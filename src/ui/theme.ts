@@ -39,31 +39,47 @@ const LIGHT = `
   --mj-shadow: 0 2px 5px rgba(0, 0, 0, 0.15), 0 10px 16px rgba(0, 0, 0, 0.12), 0 0 0.5px rgba(0, 0, 0, 0.15);
   --mj-frame-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 4px 18px rgba(0, 0, 0, 0.08);
   --mj-scroll: rgba(0, 0, 0, 0.18);
+  --mj-thumb: #ffffff;
+  --mj-dot: rgba(0, 0, 0, 0.07);
+  --mj-glow: rgba(255, 255, 255, 0.6);
   color-scheme: light;
 `;
 
+/**
+ * Dark: the Everforest palette (Omarchy). Layered by elevation rather than
+ * borders — desk < panels < controls < raised thumbs — so the white email
+ * sheet is the only bright object in the room.
+ */
 const DARK = `
-  --mj-bg: #2c2c2c;
-  --mj-bg-2: #383838;
-  --mj-bg-3: #444444;
-  --mj-canvas: #1e1e1e;
-  --mj-fg: #ffffff;
-  --mj-fg-2: rgba(255, 255, 255, 0.7);
-  --mj-fg-3: rgba(255, 255, 255, 0.42);
-  --mj-line: #444444;
-  --mj-line-2: #555555;
-  --mj-hover: rgba(255, 255, 255, 0.06);
-  --mj-active: rgba(255, 255, 255, 0.1);
-  --mj-input: #383838;
-  --mj-input-hover: #404040;
-  --mj-accent-soft: rgba(13, 153, 255, 0.2);
-  --mj-accent-soft-2: rgba(13, 153, 255, 0.35);
-  --mj-override: #b58bff;
-  --mj-override-soft: rgba(138, 56, 245, 0.22);
-  --mj-warn: #ffb547;
-  --mj-shadow: 0 2px 5px rgba(0, 0, 0, 0.35), 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 0.5px rgba(255, 255, 255, 0.25);
-  --mj-frame-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 18px rgba(0, 0, 0, 0.4);
-  --mj-scroll: rgba(255, 255, 255, 0.2);
+  --mj-bg: #21272c;
+  --mj-bg-2: #2d353b;
+  --mj-bg-3: #3d484d;
+  --mj-canvas: #181d20;
+  --mj-fg: #d3c6aa;
+  --mj-fg-2: #9da9a0;
+  --mj-fg-3: #7a8478;
+  --mj-line: rgba(211, 198, 170, 0.07);
+  --mj-line-2: rgba(211, 198, 170, 0.14);
+  --mj-hover: rgba(211, 198, 170, 0.05);
+  --mj-active: rgba(211, 198, 170, 0.09);
+  --mj-input: #2d353b;
+  --mj-input-hover: #343f44;
+  --mj-thumb: #475258;
+  --mj-accent: #7fbbb3;
+  --mj-accent-2: #93c9c1;
+  --mj-accent-fg: #1e2326;
+  --mj-accent-soft: rgba(127, 187, 179, 0.15);
+  --mj-accent-soft-2: rgba(127, 187, 179, 0.3);
+  --mj-override: #d699b6;
+  --mj-override-soft: rgba(214, 153, 182, 0.16);
+  --mj-warn: #dbbc7f;
+  --mj-danger: #e67e80;
+  --mj-success: #a7c080;
+  --mj-shadow: 0 0 0 1px rgba(211, 198, 170, 0.08), 0 8px 20px rgba(0, 0, 0, 0.4), 0 24px 48px -12px rgba(0, 0, 0, 0.55);
+  --mj-frame-shadow: 0 0 0 1px rgba(211, 198, 170, 0.06), 0 2px 6px rgba(0, 0, 0, 0.3), 0 30px 80px -20px rgba(0, 0, 0, 0.8);
+  --mj-dot: rgba(211, 198, 170, 0.06);
+  --mj-glow: rgba(167, 192, 128, 0.05);
+  --mj-scroll: rgba(211, 198, 170, 0.16);
   color-scheme: dark;
 `;
 
@@ -92,11 +108,20 @@ ${E} .gjs-pn-commands .gjs-pn-btn.gjs-pn-active, ${E} .gjs-pn-options .gjs-pn-bt
 }
 
 /* ---------- canvas ---------- */
-${E} .gjs-cv-canvas { background: var(--mj-canvas); }
-${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); }
+/* The desk: a faint dot grid under a soft pool of light where the email sits. */
+${E} .gjs-cv-canvas {
+  background-color: var(--mj-canvas);
+  background-image:
+    radial-gradient(ellipse 60% 70% at 50% 35%, var(--mj-glow), transparent 70%),
+    radial-gradient(var(--mj-dot) 1px, transparent 1.2px);
+  background-size: 100% 100%, 16px 16px;
+  background-position: 0 0, 8px 8px;
+}
+${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: 2px; }
+${E} .gjs-frame { border-radius: 2px; }
 ${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }
 ${E} .gjs-badge {
-  background: var(--mj-accent); color: #fff; font: 500 11px/1 var(--mj-font); padding: 4px 6px; border-radius: 3px;
+  background: var(--mj-accent); color: var(--mj-accent-fg); font: 500 11px/1 var(--mj-font); padding: 4px 6px; border-radius: 3px;
   white-space: nowrap; box-shadow: none;
 }
 ${E} .gjs-badge__icon { display: none; }
@@ -109,7 +134,7 @@ ${E} .gjs-placeholder, ${E} .gjs-placeholder-int { border-color: transparent var
 ${E} .gjs-placeholder-int { background-color: var(--mj-accent) !important; box-shadow: 0 0 0 1px #fff; }
 ${E} .gjs-resizer-h { border: 1px solid var(--mj-accent); background: #fff; border-radius: 1px; width: 8px; height: 8px; }
 ${E} .gjs-offset-v-top, ${E} .gjs-offset-v-bottom, ${E} .gjs-offset-v-left, ${E} .gjs-offset-v-right,
-${E} .gjs-padding-v-top, ${E} .gjs-padding-v-bottom, ${E} .gjs-padding-v-left, ${E} .gjs-padding-v-right { background-color: rgba(13, 153, 255, 0.12); }
+${E} .gjs-padding-v-top, ${E} .gjs-padding-v-bottom, ${E} .gjs-padding-v-left, ${E} .gjs-padding-v-right { background-color: var(--mj-accent-soft); }
 
 /* ---------- inputs / buttons (core) ---------- */
 ${E} .gjs-field, ${E} .gjs-input-holder input, ${E} .gjs-field input, ${E} .gjs-field select, ${E} .gjs-field textarea {
@@ -163,6 +188,8 @@ ${E} .gjs-layer-move { right: 28px; top: 0; height: 32px; padding: 0; display: f
 ${E} .gjs-layer-title-c:hover ~ .gjs-layer-move { opacity: 1; }
 ${E} .gjs-layer-move svg { width: 14px; height: 14px; }
 ${E} .gjs-layer.gjs-layer--hidden { opacity: 0.45; }
+/* The root (Body) is always open: its caret would only mislead. */
+${E} .mjf-layers > .gjs-layer > .gjs-layer-title-c .gjs-layer-caret { visibility: hidden; }
 
 /* ---------- blocks ---------- */
 ${E} .gjs-blocks-c { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; padding: 4px 12px 12px; }
@@ -216,12 +243,20 @@ ${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; t
 
 /** Canvas (iframe) CSS: selection outlines and editing affordances. */
 export const CANVAS_THEME_CSS = `
-.gjs-selected { outline: 2px solid #0d99ff !important; outline-offset: -2px !important; }
-.gjs-selected-parent { outline: 1px dashed rgba(13, 153, 255, 0.6) !important; outline-offset: -1px; }
-.gjs-dashed *[data-gjs-highlightable] { outline: 1px dashed rgba(13, 153, 255, 0.28); outline-offset: -1px; }
+:root { --mj-sel: #0d99ff; }
+.gjs-selected { outline: 2px solid var(--mj-sel) !important; outline-offset: -2px !important; }
+.gjs-selected-parent { outline: 1px dashed color-mix(in srgb, var(--mj-sel) 60%, transparent) !important; outline-offset: -1px; }
+.gjs-dashed *[data-gjs-highlightable] { outline: 1px dashed color-mix(in srgb, var(--mj-sel) 30%, transparent); outline-offset: -1px; }
 .gjs-freezed { opacity: 0.5; pointer-events: none; }
-*::selection { background: rgba(13, 153, 255, 0.28); }
+*::selection { background: color-mix(in srgb, var(--mj-sel) 30%, transparent); }
 `;
+
+/** Push the editor accent into a canvas frame (its CSS can't see our tokens). */
+export function syncFrameAccent(doc?: Document | null) {
+  if (!doc?.documentElement || typeof document === 'undefined') return;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--mj-accent').trim();
+  accent && doc.documentElement.style.setProperty('--mj-sel', accent);
+}
 
 function ensureThemeCss() {
   if (typeof document === 'undefined' || document.head.querySelector(`style[${STYLE_ATTR}]`)) return;

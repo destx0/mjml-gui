@@ -142,7 +142,7 @@ export const CARD_CANVAS_CSS = `
 .${MJIC.grid}[data-pos="right"][data-icon]::after { grid-column: 1; grid-row: -2 / -1; }
 .${MJIC.grid}[data-pos="right"][data-icon] > :first-child { grid-column: 2; grid-row: 1 / -1; }
 .${MJIC.grid}[data-pos="top"][data-icon] > :first-child { margin-bottom: var(--mjic-gap); }
-.${MJIC.grid}:empty { min-height: 40px; outline: 1px dashed rgba(13, 153, 255, .5); outline-offset: -1px; }
+.${MJIC.grid}:empty { min-height: 40px; outline: 1px dashed color-mix(in srgb, var(--mj-sel, #0d99ff) 50%, transparent); outline-offset: -1px; }
 /* Stack on mobile: same as the exported max-width media query. */
 .mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon] { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none !important; column-gap: 0; }
 .mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon]::before, .mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon]::after { display: none; }

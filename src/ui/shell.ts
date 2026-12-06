@@ -21,7 +21,7 @@ import { getLayout } from './layout';
 import { mountImageHandles } from './imageHandles';
 import { attachSplitter } from './splitter';
 import { ensureUiStyles } from './styles';
-import { CANVAS_THEME_CSS } from './theme';
+import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
 
 export const LEFT_WIDTH_KEY = 'mjml-left-width';
 export const LEFT_TAB_KEY = 'mjml-left-tab';
@@ -215,7 +215,14 @@ export default function loadShell(editor: Editor, opts: RequiredPluginOptions) {
   const config = editor.getConfig() as any;
   config.canvasCss = `${config.canvasCss || ''}${CANVAS_THEME_CSS}`;
   setLayerIcons(editor);
+  // Canvas outlines follow the editor accent (frames can't read our tokens).
+  const syncAccent = () => syncFrameAccent(editor.Canvas.getDocument?.());
+  editor.on('canvas:frame:load', ({ window: win }: { window?: Window } = {}) => syncFrameAccent(win?.document));
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    new MutationObserver(syncAccent).observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+  }
   editor.onReady(() => {
+    syncAccent();
     try {
       mountShell(editor, opts);
     } catch (err) {

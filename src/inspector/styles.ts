@@ -38,7 +38,7 @@ export const INSPECTOR_CSS = `
 }
 .${C}-tierbar-btn svg { width: 14px; height: 14px; }
 .${C}-tierbar-btn:hover { color: var(--mj-fg); }
-.${C}-tierbar-btn[aria-checked="true"] { background: var(--mj-bg); color: var(--mj-fg); box-shadow: 0 0 0 1px var(--mj-line), 0 1px 2px rgba(0,0,0,.06); }
+.${C}-tierbar-btn[aria-checked="true"] { background: var(--mj-thumb, var(--mj-bg)); color: var(--mj-fg); box-shadow: 0 0 0 1px var(--mj-line), 0 1px 2px rgba(0,0,0,.12); }
 .${C}-tierbar[data-tier="tablet"] .${C}-tierbar-btn[aria-checked="true"],
 .${C}-tierbar[data-tier="desktop"] .${C}-tierbar-btn[aria-checked="true"] { color: var(--mj-override); }
 .${C}-dot { position: absolute; top: 4px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--mj-override); }
@@ -120,7 +120,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 }
 .${C}-seg-btn svg { width: 15px; height: 15px; }
 .${C}-seg-btn:hover { color: var(--mj-fg); }
-.${C}-seg-btn[aria-checked="true"] { background: var(--mj-bg); color: var(--mj-fg); box-shadow: 0 0 0 1px var(--mj-line), 0 1px 1px rgba(0,0,0,.05); }
+.${C}-seg-btn[aria-checked="true"] { background: var(--mj-thumb, var(--mj-bg)); color: var(--mj-fg); box-shadow: 0 0 0 1px var(--mj-line), 0 1px 1px rgba(0,0,0,.12); }
 .${C}-seg[data-overridden] .${C}-seg-btn[aria-checked="true"] { color: var(--mj-override); }
 .${C}-decos { display: flex; gap: 6px; }
 .${C}-decos .${C}-seg { flex: none; }

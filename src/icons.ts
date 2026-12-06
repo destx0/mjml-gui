@@ -45,7 +45,7 @@ export const uiIconBodies = {
   unlink: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4"/><path d="M4 4l16 16"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
   // Alignment
-  alignLeft: '<path d="M4 4v16M8 8h10M8 16h6"/><path d="M8 12h12" opacity=".0"/>',
+  alignLeft: '<path d="M4 4v16M8 8h10M8 16h6"/>',
   alignCenter: '<path d="M12 4v16M6 8h12M8 16h8"/>',
   alignRight: '<path d="M20 4v16M6 8h10M10 16h6"/>',
   alignJustify: '<path d="M4 6h16M4 10h16M4 14h16M4 18h10"/>',

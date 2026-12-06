@@ -23,11 +23,13 @@ const HANDLES: Handle[] = ['nw', 'ne', 'sw', 'se', 'w', 'e'];
 
 export const IMAGE_HANDLES_CSS = `
 .${CLS}-clip { position: fixed; pointer-events: none; overflow: hidden; z-index: 4; }
-.${CLS}-box { position: absolute; pointer-events: none; box-shadow: inset 0 0 0 1px #0d99ff; }
+.${CLS}-box { position: absolute; pointer-events: none; box-shadow: inset 0 0 0 1px var(--mj-accent, #0d99ff); }
 .${CLS}-box[hidden] { display: none; }
+.${CLS}-box[data-mode="size"] { box-shadow: none; }
+.${CLS}-box[data-mode="size"] .${CLS}-h { display: none; }
 .${CLS}-h {
   position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; box-sizing: border-box;
-  background: #fff; border: 1px solid #0d99ff; border-radius: 1px; pointer-events: auto; touch-action: none;
+  background: #fff; border: 1px solid var(--mj-accent, #0d99ff); border-radius: 1px; pointer-events: auto; touch-action: none;
 }
 .${CLS}-h[data-h="nw"] { left: 0; top: 0; cursor: nwse-resize; }
 .${CLS}-h[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
@@ -38,7 +40,7 @@ export const IMAGE_HANDLES_CSS = `
 .${CLS}-h[data-h="e"] { left: 100%; }
 .${CLS}-label {
   position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); white-space: nowrap;
-  background: #0d99ff; color: #fff; font: 500 11px/16px var(--mj-font, Inter, Helvetica, Arial, sans-serif);
+  background: var(--mj-accent, #0d99ff); color: var(--mj-accent-fg, #fff); font: 500 11px/16px var(--mj-font, Inter, Helvetica, Arial, sans-serif);
   padding: 0 5px; border-radius: 3px; pointer-events: none; font-variant-numeric: tabular-nums;
 }
 .${CLS}-label i { font-style: normal; opacity: 0.75; margin-left: 4px; }
@@ -116,10 +118,13 @@ export function mountImageHandles(editor: Editor) {
     raf = 0;
     const sel = editor.getSelected() as Component | undefined;
     target = isImage(sel) ? sel : undefined;
-    const img = target && imgOf(target);
+    // Images get handles; anything else just the Figma-style size label.
+    const img = target ? imgOf(target) : (sel?.getEl() as HTMLElement | undefined);
+    box.dataset.mode = target ? 'image' : 'size';
     const frameEl = Canvas.getFrameEl?.() as HTMLIFrameElement | undefined;
     const canvasEl = (Canvas.getElement?.() as HTMLElement | undefined) || frameEl?.parentElement || undefined;
-    if (!target || !img || !frameEl || !canvasEl || editor.getModel().isEditing?.()) return hide();
+    const isBody = !sel || ['wrapper', 'mjml', 'mj-body'].includes(String(sel.get('type')));
+    if (isBody || !img || !frameEl || !canvasEl || editor.getModel().isEditing?.()) return hide();
     // Hidden while previewing.
     if (document.querySelector('.mjml-preview')) return hide();
     const cv = canvasEl.getBoundingClientRect();

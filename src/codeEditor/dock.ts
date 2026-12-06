@@ -240,7 +240,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let selDecorations: string[] = [];
   let themeObserver: MutationObserver | null = null;
   const monacoTheme = () =>
-    typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'vs' : 'vs-dark';
+    typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'vs' : 'mjml-dark';
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
 
@@ -662,6 +662,39 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       monaco = m;
       try {
         registerMjmlLanguage(monaco);
+        // Dark code view in the editor's palette (Everforest).
+        monaco.editor.defineTheme?.('mjml-dark', {
+          base: 'vs-dark',
+          inherit: true,
+          rules: [
+            { token: 'comment', foreground: '859289', fontStyle: 'italic' },
+            { token: 'tag', foreground: 'e67e80' },
+            { token: 'metatag', foreground: 'e67e80' },
+            { token: 'attribute.name', foreground: 'dbbc7f' },
+            { token: 'attribute.value', foreground: 'a7c080' },
+            { token: 'string', foreground: 'a7c080' },
+            { token: 'delimiter', foreground: '7a8478' },
+          ],
+          colors: {
+            'editor.background': '#1e2326',
+            'editor.foreground': '#d3c6aa',
+            'editorLineNumber.foreground': '#4f585e',
+            'editorLineNumber.activeForeground': '#9da9a0',
+            'editor.lineHighlightBackground': '#2d353b80',
+            'editor.lineHighlightBorder': '#00000000',
+            'editor.selectionBackground': '#475258',
+            'editor.inactiveSelectionBackground': '#3d484d',
+            'editorCursor.foreground': '#d3c6aa',
+            'editorIndentGuide.background1': '#2d353b',
+            'editorIndentGuide.activeBackground1': '#475258',
+            'editorWhitespace.foreground': '#3d484d',
+            'editorGutter.background': '#1e2326',
+            'scrollbarSlider.background': '#d3c6aa22',
+            'scrollbarSlider.hoverBackground': '#d3c6aa33',
+            'editorWidget.background': '#2d353b',
+            'editorWidget.border': '#3d484d',
+          },
+        });
         // Read before the Monaco editor exists: getMjml() prefers it.
         const initialMjml = fallbackMjml.value;
         mjmlEditor = monaco.editor.create(monacoMjmlEl, {

@@ -213,7 +213,7 @@ export type PluginOptions = {
   /**
    * Editor theme (Figma-like). The choice made with the top bar toggle is
    * remembered per browser and wins over this default.
-   * @default 'light'
+   * @default 'dark'
    */
   theme?: 'light' | 'dark' | 'system';
 

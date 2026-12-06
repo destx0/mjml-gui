@@ -67,7 +67,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     eml: {},
     canvasResize: {},
     responsive: {},
-    theme: 'light',
+    theme: 'dark',
     // Export 'mjml', 'html' or both (leave empty) TODO
     // exportOnly: '',
     ...opt,
@@ -106,7 +106,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
 
   // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
   if (opts.useCustomTheme && typeof window !== 'undefined') {
-    applyTheme(readThemeMode(opts.theme || 'light'));
+    applyTheme(readThemeMode(opts.theme || 'dark'));
   }
 
   // @ts-ignore Load i18n files

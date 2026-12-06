@@ -40,7 +40,7 @@ const STYLES = `
   --mjd-track: var(--mj-bg-2, rgba(0, 0, 0, 0.28));
   --mjd-line: transparent;
   --mjd-hover: var(--mj-hover, rgba(255, 255, 255, 0.07));
-  --mjd-thumb: var(--mj-bg, rgba(255, 255, 255, 0.13));
+  --mjd-thumb: var(--mj-thumb, rgba(255, 255, 255, 0.13));
   --mjd-menu: var(--mj-bg, #232429);
   color: var(--mj-fg, #ddd);
   font-family: var(--mj-font, Helvetica, Arial, sans-serif);

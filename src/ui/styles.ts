@@ -66,6 +66,8 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
 .gjs-editor-cont .gjs-pn-panel.gjs-pn-commands {
   background: var(--mj-bg); border-bottom: 1px solid ${LINE}; box-sizing: border-box; padding: 0 8px;
 }
+/* The right-hand button group sits on the bar: let its hairline show through. */
+.gjs-editor-cont .gjs-pn-panel.gjs-pn-options { background: none; }
 .gjs-pn-panel .gjs-pn-btn.mjml-sep { margin-left: 13px; }
 .gjs-pn-panel .gjs-pn-btn.mjml-sep::before {
   content: ''; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 1px;
@@ -103,9 +105,9 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
 }
 .mjml-code-dock.is-open { display: flex; }
 /* Canvas selection mirrored in the MJML source */
-.mjml-code-dock .mjml-code-sel { background: rgba(13, 153, 255, 0.10); }
-.mjml-code-dock .mjml-code-sel-gutter { background: #0d99ff; width: 3px !important; margin-left: 3px; }
-.mjml-code-dock .mjml-code-sel-tag { background: rgba(13, 153, 255, 0.28); border-radius: 2px; }
+.mjml-code-dock .mjml-code-sel { background: var(--mj-accent-soft, rgba(13, 153, 255, 0.10)); }
+.mjml-code-dock .mjml-code-sel-gutter { background: var(--mj-accent, #0d99ff); width: 3px !important; margin-left: 3px; }
+.mjml-code-dock .mjml-code-sel-tag { background: var(--mj-accent-soft-2, rgba(13, 153, 255, 0.28)); border-radius: 2px; }
 .mjml-code-dock--right { left: auto; right: ${VIEWS}; }
 .mjml-code-dock > .mjml-code-dock-resize { right: -5px; }
 .mjml-code-dock--right > .mjml-code-dock-resize { right: auto; left: -5px; }

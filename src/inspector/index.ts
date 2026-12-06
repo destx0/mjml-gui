@@ -443,7 +443,11 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     act('copy', 'Duplicate (⌘D)', () => editor.runCommand('tlb-clone'), cmp.get('copyable') === false);
     act('trash', 'Delete (⌫)', () => editor.runCommand('core:component-delete'), cmp.get('removable') === false);
     head.append(title, actions);
-    head.appendChild(h('div', { class: `${CLS}-head-type` }, escapeHtml(meta.label)));
+    // Subtitle: the type when the layer was renamed, otherwise where it lives.
+    const named = cmp.getName() !== meta.label;
+    const where = parent && !['wrapper', 'mjml'].includes(String(parent.get('type'))) ? `Inside ${parent.getName()}` : '';
+    const sub = named ? meta.label : where;
+    sub && head.appendChild(h('div', { class: `${CLS}-head-type` }, escapeHtml(sub)));
     return head;
   };
 

@@ -18,8 +18,9 @@ const isBrowserStorage = async (session: Session) => {
   return !session.state.workspace.name;
 };
 
+/** `#`, `?` and `%` in names are escaped per path segment (encodeURI leaves them). */
 export const vscodeUrl = (absPath: string, line?: number) =>
-  `vscode://file${absPath.startsWith('/') ? '' : '/'}${encodeURI(absPath.replace(/\\/g, '/'))}${line ? `:${line}` : ''}`;
+  `vscode://file${absPath.startsWith('/') ? '' : '/'}${absPath.replace(/\\/g, '/').split('/').map((seg) => encodeURIComponent(seg).replace(/%3A/gi, ':')).join('/')}${line ? `:${line}` : ''}`;
 
 async function folderPath(session: Session, ask: boolean) {
   let path = await kvGet<string>(key(session));

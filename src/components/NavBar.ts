@@ -1,7 +1,7 @@
 // Specs https://documentation.mjml.io/#mj-navbar
 import type { Editor } from 'grapesjs';
 import { ComponentPluginOptions } from '.';
-import { componentsToQuery, getName, isComponentType, mjmlConvert } from './utils';
+import { addFrameCss, componentsToQuery, getName, isComponentType, mjmlConvert } from './utils';
 import { type as typeColumn } from './Column';
 import { type as typeHero } from './Hero';
 import { type as typeNavBarLink } from './NavBarLink';
@@ -95,7 +95,7 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
         const mjmlResult = this.getTemplateFromMjml();
         this.el.innerHTML = mjmlResult.content;
         this.$el.attr(mjmlResult.attributes);
-        editor.addComponents(`<style>${mjmlResult.style}</style>`);
+        addFrameCss(editor, mjmlResult.style);
         this.getChildrenContainer().innerHTML = this.model.get('content')!;
         this.renderChildren();
         this.renderStyle();

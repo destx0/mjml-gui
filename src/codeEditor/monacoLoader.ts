@@ -12,7 +12,11 @@ export function loadMonaco(cdnUrl?: string): Promise<any> {
     loader.config({ paths: { vs: cdnUrl } });
   }
   if (!monacoPromise) {
-    monacoPromise = loader.init();
+    // A failed load (offline) is retried next time, not cached.
+    monacoPromise = (loader.init() as Promise<any>).catch((err: unknown) => {
+      monacoPromise = null;
+      throw err;
+    });
   }
   return monacoPromise;
 }

@@ -20,8 +20,9 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     return { id: key, label: label || key, open: key !== 'advanced' };
   };
 
-  if (typeof document !== 'undefined') {
+  if (typeof document !== 'undefined' && !document.head.querySelector('style[data-mjml-blocks]')) {
     const style = document.createElement('style');
+    style.setAttribute('data-mjml-blocks', '');
     style.textContent = blockIconCss;
     document.head.appendChild(style);
   }

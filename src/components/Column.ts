@@ -1,7 +1,7 @@
 // Specs: https://documentation.mjml.io/#mj-column
 import type { Editor } from 'grapesjs';
 import { ComponentPluginOptions } from '.';
-import { componentsToQuery, getName, isComponentType, mjmlConvert } from './utils';
+import { addFrameCss, componentsToQuery, getName, isComponentType, mjmlConvert } from './utils';
 import { type as typeSection } from './Section';
 
 export const type = 'mj-column';
@@ -94,7 +94,7 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
         const mjmlResult = this.getTemplateFromMjml();
         this.el.innerHTML = mjmlResult.content;
         this.$el.attr(mjmlResult.attributes);
-        editor.addComponents(`<style>${mjmlResult.style}</style>`);
+        addFrameCss(editor, mjmlResult.style);
         this.getChildrenContainer().innerHTML = this.model.get('content')!;
         this.renderChildren();
         this.renderStyle();
@@ -113,7 +113,7 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
         const styles = Object.keys(modelStyle)
           .filter((prop) => stylable.indexOf(prop) > -1)
           .map((prop) => `${prop}:${modelStyle[prop]};`);
-        const styleResult = `${attributes.style} ${styles.join(' ')} ${el.getAttribute('style')}`;
+        const styleResult = [attributes.style, styles.join(' '), el.getAttribute('style')].filter(Boolean).join(';');
         el.setAttribute('style', styleResult);
         // #290 Fix double borders
         el.firstElementChild?.setAttribute('style', '');

@@ -226,9 +226,15 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           t('htmlTitle'),
           t('htmlDesc'),
           button(t('copy'), 'copy', true, (btn) => {
-            Commands.run(cmdCopyHtml);
-            (btn.lastChild as HTMLElement).textContent = t('copied');
-            setTimeout(() => (btn.lastChild as HTMLElement).textContent = t('copy'), 1500);
+            const label = btn.lastChild as HTMLElement;
+            const show = (text: string) => {
+              label.textContent = text;
+              setTimeout(() => (label.textContent = t('copy')), 1500);
+            };
+            // Say "Copied" only once the clipboard took it.
+            Promise.resolve()
+              .then(() => navigator.clipboard.writeText(exportHtml(editor)))
+              .then(() => show(t('copied')), () => show("Couldn't copy"));
           }),
           button(t('download'), 'export', false, download(cmdDownloadHtml)),
         ),

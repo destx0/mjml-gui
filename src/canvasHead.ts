@@ -114,7 +114,10 @@ export default function mountCanvasHead(editor: Editor, opts: { fonts?: Record<s
 
   // Follow edits inside <mj-head> (and loads/imports, which add a new tree).
   editor.on('component:add', schedule);
-  editor.on('component:update component:remove', (cmp: Component) => {
+  // A removed component has no parent left to tell where it was: re-read
+  // (cheap, debounced; the body only re-renders when the head changed).
+  editor.on('component:remove', schedule);
+  editor.on('component:update', (cmp: Component) => {
     if (cmp?.closestType?.('mj-head') || cmp?.get?.('type') === 'mj-head') schedule();
     else if (cmp?.getAttributes?.()['font-family']) schedule();
   });

@@ -1,0 +1,11 @@
+<mjml>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-table padding="0">
+          <tr><td width="60" align="left" style="padding:6px 8px 6px 0;word-break:break-word;"><img alt="" src="cid:FundInvested" width="60" height="60" /></td><td align="left"><div class="fs-18">Your money is invested in:</div><div>${currentFundName}</div></td></tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

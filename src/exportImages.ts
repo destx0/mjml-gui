@@ -7,15 +7,19 @@
  */
 import { getLibraryContext } from './library/context';
 
-const ASSET_RE = /(\s(?:src|background|href)=["'])(\.?\/?assets\/[^"']+)(["'])/g;
+// Images only: a link to `assets/guide.pdf` isn't a MIME part.
+const ASSET_RE = /(\s(?:src|background)=["'])(\.?\/?assets\/[^"']+)(["'])/g;
 const URL_RE = /url\((['"]?)(\.?\/?assets\/[^'")]+)\1\)/g;
 
 const clean = (path: string) => path.replace(/^\.?\//, '');
-/** Content-ID for a project image: its path without `assets/`, made header-safe. */
+/**
+ * Content-ID for a project image (RFC 2392 `local@domain`): its path without
+ * `assets/`, other characters hex-escaped so `a/b.png` and `a-b.png` differ.
+ */
 export const cidFor = (path: string) =>
-  clean(path)
+  `${clean(path)
     .replace(/^assets\//, '')
-    .replace(/[^\w.-]+/g, '-');
+    .replace(/[^\w.-]/g, (c) => `=${c.charCodeAt(0).toString(16).toUpperCase()}`)}@mahmail`;
 
 /** Rewrite project image paths to `cid:` references; returns the paths found. */
 export function toCidImages(html: string): { html: string; images: string[] } {

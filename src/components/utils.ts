@@ -48,3 +48,35 @@ export function debounce<T extends (...params: any) => any>(clb: T, wait: number
     }, wait);
   } as T;
 };
+const frameCss = new WeakMap<Document, Set<string>>();
+const pendingCss = new WeakMap<Editor, Set<string>>();
+const writeCss = (doc: Document, css: string) => {
+  let seen = frameCss.get(doc);
+  if (!seen) frameCss.set(doc, (seen = new Set()));
+  if (seen.has(css)) return;
+  seen.add(css);
+  const style = doc.createElement('style');
+  style.setAttribute('data-mjml-frame-css', '');
+  style.textContent = css;
+  doc.head.appendChild(style);
+};
+/**
+ * Compiled helper CSS (column widths, navbar hamburger) for the canvas
+ * frame: one <style> per distinct rule set — not CSS rules added to the
+ * editor (and its undo history) on every render.
+ */
+export function addFrameCss(editor: Editor, css: string) {
+  if (!css.trim()) return;
+  const doc = editor.Canvas.getDocument?.();
+  if (doc?.head) return writeCss(doc, css);
+  // Frame not loaded yet: write once it is.
+  let pending = pendingCss.get(editor);
+  if (!pending) {
+    pendingCss.set(editor, (pending = new Set()));
+    editor.on('canvas:frame:load', ({ window: win }: { window?: Window } = {}) => {
+      const d = win?.document;
+      d?.head && pending!.forEach((c) => writeCss(d, c));
+    });
+  }
+  pending.add(css);
+}

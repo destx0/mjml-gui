@@ -39,8 +39,9 @@ const css = `
 export default (editor: Editor, _opts: RequiredPluginOptions) => {
   const { TraitManager } = editor;
 
-  if (typeof document !== 'undefined') {
+  if (typeof document !== 'undefined' && !document.head.querySelector('style[data-mjml-traits]')) {
     const style = document.createElement('style');
+    style.setAttribute('data-mjml-traits', '');
     style.textContent = css;
     document.head.appendChild(style);
   }

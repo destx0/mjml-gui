@@ -7,7 +7,7 @@ import { stashRawTables, parseTableDefs } from "../../src/components/tableRawCon
 // shreds table-sectioning tags outside a table context, so the plugin parses
 // the raw content in a table context into editable row/cell components.
 
-const fundMjml = fs.readFileSync("/tmp/mjml-ref-test/fund-row.mjml", "utf-8");
+const fundMjml = fs.readFileSync(`${__dirname}/../fixtures/fund-row.mjml`, "utf-8");
 
 describe("table raw content helpers", () => {
   test("stashes raw inners in document order", () => {

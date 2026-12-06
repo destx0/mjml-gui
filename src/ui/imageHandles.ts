@@ -226,8 +226,8 @@ export function mountImageHandles(editor: Editor) {
     'redo',
     'rte:enable',
     'rte:disable',
-    'run:preview',
-    'stop:preview',
+    'run:core:preview',
+    'stop:core:preview',
   ].forEach((ev) => editor.on(ev, schedule));
   editor.on('canvas:frame:load', ({ window: win }: { window?: Window } = {}) => {
     win?.addEventListener('scroll', schedule, { passive: true });

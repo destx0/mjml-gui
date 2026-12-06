@@ -5,6 +5,7 @@ import { mjmlConvert } from '../components/utils';
 import { getLayout } from '../ui/layout';
 import { createCodeDock, CodeDockHandle } from './dock';
 import { loadMonaco } from './monacoLoader';
+import { syncSelection } from './selectionSync';
 
 export const cmdCodeDock = 'mjml-code-dock';
 
@@ -17,6 +18,8 @@ const CANVAS_SYNC_MS = 300;
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Commands } = editor;
   let dock: CodeDockHandle | null = null;
+
+  let selection: ReturnType<typeof syncSelection> | null = null;
 
   const getDock = () => {
     if (!dock) {
@@ -45,8 +48,12 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           // ✕ (and Ctrl/⌘+` inside Monaco) go through the command so the
           // toolbar toggle stays in sync.
           onCloseRequest: () => editor.stopCommand(cmdCodeDock),
+          // Selection sync: code cursor → canvas, reloads → re-highlight.
+          onCursorOffset: (offset) => selection?.onCursor(offset),
+          onContentReset: () => selection?.refresh(),
         },
       );
+      selection = syncSelection(editor, dock);
 
       // Keep the dock in step with canvas edits (auto-reload when clean,
       // conflict bar when the code has unsaved edits).
@@ -65,6 +72,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       dock.destroy = () => {
         timer && clearTimeout(timer);
         editor.off('update', onCanvasUpdate);
+        selection?.destroy();
+        selection = null;
         prevDestroy();
         dock = null;
       };
@@ -76,6 +85,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   Commands.add(cmdCodeDock, {
     run() {
       getDock().open();
+      selection?.reveal();
     },
     stop() {
       dock?.close();

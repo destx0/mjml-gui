@@ -102,6 +102,10 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
   border-right: 1px solid ${LINE}; border-left: 1px solid ${LINE};
 }
 .mjml-code-dock.is-open { display: flex; }
+/* Canvas selection mirrored in the MJML source */
+.mjml-code-dock .mjml-code-sel { background: rgba(13, 153, 255, 0.10); }
+.mjml-code-dock .mjml-code-sel-gutter { background: #0d99ff; width: 3px !important; margin-left: 3px; }
+.mjml-code-dock .mjml-code-sel-tag { background: rgba(13, 153, 255, 0.28); border-radius: 2px; }
 .mjml-code-dock--right { left: auto; right: ${VIEWS}; }
 .mjml-code-dock > .mjml-code-dock-resize { right: -5px; }
 .mjml-code-dock--right > .mjml-code-dock-resize { right: auto; left: -5px; }

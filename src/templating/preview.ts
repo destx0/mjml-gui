@@ -29,7 +29,7 @@ const CSS = `
 .${P}-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${P}-btn[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-fg); }
 .${P}-btn svg { width: 16px; height: 16px; }
-@media (max-width: 1240px) { .${P}-btn { padding: 0; } .${P}-btn span { display: none; } }
+@media (max-width: 1439px) { .${P}-btn { padding: 0; } .${P}-btn span { display: none; } }
 .${P} { position: absolute; inset: 0; z-index: 20; display: flex; background: var(--mj-canvas); font: 11px/16px var(--mj-font); color: var(--mj-fg); }
 .${P}[hidden] { display: none; }
 .${P}-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; }

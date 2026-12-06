@@ -14,34 +14,36 @@ const STYLE_ATTR = 'data-mjml-theme-css';
 const LIGHT = `
   --mj-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mj-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --mj-bg: #ffffff;
-  --mj-bg-2: #f5f5f5;
-  --mj-bg-3: #ebebeb;
-  --mj-canvas: #f0f0f0;
-  --mj-fg: #1e1e1e;
-  --mj-fg-2: rgba(0, 0, 0, 0.6);
-  --mj-fg-3: rgba(0, 0, 0, 0.38);
-  --mj-line: #e6e6e6;
-  --mj-line-2: #d9d9d9;
-  --mj-hover: rgba(0, 0, 0, 0.05);
-  --mj-active: rgba(0, 0, 0, 0.09);
-  --mj-input: #f5f5f5;
-  --mj-input-hover: #ededed;
-  --mj-accent: #0d99ff;
-  --mj-accent-2: #007be5;
+  /* Everforest Light, the counterpart of the dark palette. */
+  --mj-bg: #fdf6e3;
+  --mj-bg-2: #f4f0d9;
+  --mj-bg-3: #e9e5cf;
+  --mj-canvas: #efebd4;
+  --mj-fg: #4f5b62;
+  --mj-fg-2: #66736b;
+  --mj-fg-3: #7d8a7f;
+  --mj-line: rgba(92, 106, 114, 0.12);
+  --mj-line-2: rgba(92, 106, 114, 0.22);
+  --mj-hover: rgba(92, 106, 114, 0.06);
+  --mj-active: rgba(92, 106, 114, 0.11);
+  --mj-input: #f4f0d9;
+  --mj-input-hover: #efebd4;
+  --mj-accent: #2f7fae;
+  --mj-accent-2: #286f99;
   --mj-accent-fg: #ffffff;
-  --mj-accent-soft: #e5f4ff;
-  --mj-accent-soft-2: #bde3ff;
-  --mj-override: #8a38f5;
-  --mj-override-soft: #f2e9fe;
-  --mj-warn: #b86200;
-  --mj-danger: #f24822;
-  --mj-shadow: 0 2px 5px rgba(0, 0, 0, 0.15), 0 10px 16px rgba(0, 0, 0, 0.12), 0 0 0.5px rgba(0, 0, 0, 0.15);
-  --mj-frame-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 4px 18px rgba(0, 0, 0, 0.08);
-  --mj-scroll: rgba(0, 0, 0, 0.18);
-  --mj-thumb: #ffffff;
-  --mj-dot: rgba(0, 0, 0, 0.07);
-  --mj-glow: rgba(255, 255, 255, 0.6);
+  --mj-accent-soft: rgba(58, 148, 197, 0.13);
+  --mj-accent-soft-2: rgba(58, 148, 197, 0.28);
+  --mj-override: #b8478f;
+  --mj-override-soft: rgba(223, 105, 186, 0.14);
+  --mj-warn: #a36200;
+  --mj-danger: #c9393c;
+  --mj-success: #6f8a00;
+  --mj-shadow: 0 0 0 1px rgba(92, 106, 114, 0.1), 0 6px 16px rgba(92, 80, 50, 0.12), 0 18px 40px -12px rgba(92, 80, 50, 0.18);
+  --mj-frame-shadow: 0 0 0 1px rgba(92, 106, 114, 0.1), 0 4px 18px rgba(92, 80, 50, 0.1);
+  --mj-scroll: rgba(92, 106, 114, 0.25);
+  --mj-thumb: #fffbef;
+  --mj-dot: rgba(92, 106, 114, 0.08);
+  --mj-glow: rgba(255, 251, 239, 0.6);
   color-scheme: light;
 `;
 
@@ -88,6 +90,10 @@ const E = '.gjs-editor-cont';
 export const THEME_CSS = `
 html[data-mjml-theme] { ${LIGHT} }
 html[data-mjml-theme="dark"] { ${DARK} }
+/* Browser surfaces follow the theme too. */
+html[data-mjml-theme] { accent-color: var(--mj-accent); caret-color: var(--mj-accent); }
+html[data-mjml-theme] ::selection { background: var(--mj-accent-soft-2); }
+html[data-mjml-theme] :where(button, a, summary, [role="button"], [role="tab"], [tabindex]:not(input, textarea)):focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 
 ${E} { font-family: var(--mj-font); font-size: 11px; color: var(--mj-fg); background: var(--mj-canvas); -webkit-font-smoothing: antialiased; }
 ${E} .gjs-one-bg { background-color: var(--mj-bg); }
@@ -118,6 +124,8 @@ ${E} .gjs-cv-canvas {
   background-position: 0 0, 8px 8px;
 }
 ${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: 2px; }
+/* The email sits on the canvas like an artboard: room above and below. */
+${E} .gjs-cv-canvas .gjs-frame-wrapper { top: 20px !important; bottom: 20px; height: auto !important; margin: 0 auto; }
 ${E} .gjs-frame { border-radius: 2px; }
 ${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }
 ${E} .gjs-badge {
@@ -150,13 +158,17 @@ ${E} .gjs-btn-prim, .gjs-mdl-dialog .gjs-btn-prim {
 ${E} .gjs-btn-prim:hover, .gjs-mdl-dialog .gjs-btn-prim:hover { background: var(--mj-accent-2); }
 
 /* ---------- traits (Settings section of the Design panel) ---------- */
-${E} .gjs-trt-traits { font-size: 11px; }
-${E} .gjs-trt-trait { padding: 3px 0; display: flex; align-items: center; gap: 8px; }
-${E} .gjs-trt-trait .gjs-label-wrp { width: 72px; min-width: 72px; color: var(--mj-fg-2); }
-${E} .gjs-trt-trait .gjs-label { font-weight: 400; }
-${E} .gjs-trt-trait .gjs-field-wrp { flex: 1; }
-${E} .gjs-trt-trait .gjs-field { height: 28px; display: flex; align-items: center; }
-${E} .gjs-trt-trait .gjs-field input, ${E} .gjs-trt-trait .gjs-field select { height: 26px; padding: 0 8px; width: 100%; }
+/* Same grid and fields as the Design panel's own rows (64px label, 8px gap). */
+${E} .gjs-trt-traits { font-size: 11px; display: grid; gap: 2px; }
+${E} .gjs-trt-trait { padding: 0; min-height: 28px; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; }
+${E} .gjs-trt-trait .gjs-label-wrp { width: auto; min-width: 0; color: var(--mj-fg-2); }
+${E} .gjs-trt-trait .gjs-label { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+${E} .gjs-trt-trait .gjs-field-wrp { min-width: 0; }
+${E} .gjs-trt-trait .gjs-field { height: 28px; display: flex; align-items: center; border-radius: 5px; border: 1px solid transparent; background: var(--mj-input); }
+${E} .gjs-trt-trait .gjs-field:hover { border-color: var(--mj-line-2); background: var(--mj-input); }
+${E} .gjs-trt-trait .gjs-field:focus-within { border-color: var(--mj-accent); background: var(--mj-bg); }
+${E} .gjs-trt-trait .gjs-field input, ${E} .gjs-trt-trait .gjs-field select { height: 26px; padding: 0 6px; width: 100%; font: 11px var(--mj-font); color: var(--mj-fg); }
+${E} .gjs-trt-trait .gjs-field input::placeholder { color: var(--mj-fg-3); opacity: 1; }
 ${E} .gjs-trt-trait .gjs-field-checkbox { width: 16px; height: 16px; padding: 0; background: var(--mj-input); }
 ${E} .gjs-trt-header { display: none; }
 
@@ -194,7 +206,8 @@ ${E} .gjs-layer.gjs-layer--hidden { opacity: 0.45; }
 /* Leaf rows keep the caret's room, so they line up with their siblings. */
 ${E} .gjs-layer-no-chld .gjs-layer-caret { display: inline-flex !important; visibility: hidden; }
 /* Rows inside an #if / #foreach block are indented under it. */
-${E} .gjs-layer-title-inn { margin-left: calc(var(--mjtpl-depth, 0) * 12px); }
+/* The core indents from 30px + 10px/level: start at the panel gutter (16px). */
+${E} .gjs-layer-title-inn { margin-left: calc(var(--mjtpl-depth, 0) * 12px - 24px); }
 ${E} .gjs-layer__t-mj-tpl .gjs-layer-name { font-family: var(--mj-mono); font-size: 11px; color: var(--mj-fg-2); font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0; }
 /* The root (Body) is always open: its caret would only mislead. */
 ${E} .mjf-layers > .gjs-layer > .gjs-layer-title-c .gjs-layer-caret { visibility: hidden; }
@@ -246,7 +259,10 @@ ${E} .gjs-rte-active { background: var(--mj-accent-soft); color: var(--mj-accent
 .sp-container button { border-radius: 5px; }
 
 /* ---------- preview mode ---------- */
-${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: 0 !important; height: 100% !important; }
+/* The top bar stays (devices, exit with the eye button or Esc); the canvas
+   fills the rest. The core's corner exit icon isn't used. */
+${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: 48px !important; height: calc(100% - 48px) !important; }
+${E} .gjs-off-prv { display: none !important; }
 `;
 
 /** Canvas (iframe) CSS: selection outlines and editing affordances. */
@@ -255,6 +271,7 @@ export const CANVAS_THEME_CSS = `
 .gjs-selected { outline: 2px solid var(--mj-sel) !important; outline-offset: -2px !important; }
 .gjs-selected-parent { outline: 1px dashed color-mix(in srgb, var(--mj-sel) 60%, transparent) !important; outline-offset: -1px; }
 .gjs-dashed *[data-gjs-highlightable] { outline: 1px dashed color-mix(in srgb, var(--mj-sel) 30%, transparent); outline-offset: -1px; }
+html.mjml-previewing .gjs-dashed *[data-gjs-highlightable] { outline: none !important; }
 .gjs-freezed { opacity: 0.5; pointer-events: none; }
 *::selection { background: color-mix(in srgb, var(--mj-sel) 30%, transparent); }
 `;

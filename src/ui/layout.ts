@@ -155,8 +155,21 @@ export function getLayout(editor: Editor): EditorLayout {
 
   // Core preview hides the panels; hide our chrome too.
   try {
-    editor.on('run:core:preview', () => root.classList.add('mjml-preview'));
-    editor.on('stop:core:preview', () => root.classList.remove('mjml-preview'));
+    const frameRoot = () => (editor as any).Canvas?.getDocument?.()?.documentElement as HTMLElement | undefined;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && editor.stopCommand('core:preview');
+    editor.on('run:core:preview', () => {
+      root.classList.add('mjml-preview');
+      frameRoot()?.classList.add('mjml-previewing');
+      // The core hides every panel; the top bar stays (side panels are
+      // hidden by CSS), so devices and the eye button remain to hand.
+      editor.Panels?.getPanels()?.forEach((p: any) => p.set('visible', true));
+      document.addEventListener('keydown', onKey);
+    });
+    editor.on('stop:core:preview', () => {
+      root.classList.remove('mjml-preview');
+      frameRoot()?.classList.remove('mjml-previewing');
+      document.removeEventListener('keydown', onKey);
+    });
     editor.on('destroy', () => layout.destroy());
   } catch {
     // event bus unavailable

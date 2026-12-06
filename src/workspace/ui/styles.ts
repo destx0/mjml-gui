@@ -126,7 +126,7 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
 .${W}-home-folder:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${W}-welcome { max-width: 560px; margin: 0 auto; padding: 14vh 24px 48px; }
 .${W}-welcome h1 { margin: 0 0 12px; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; }
-.${W}-lead { margin: 0 0 28px; font-size: 14px; line-height: 1.6; color: var(--mj-fg-2); max-width: 60ch; }
+.${W}-lead { margin: 0 0 28px; font-size: 14px; line-height: 1.6; color: var(--mj-fg-2); max-width: 60ch; text-wrap: pretty; }
 .${W}-welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .${W}-projects { max-width: 1180px; margin: 0 auto; padding: 32px 24px 64px; }
 .${W}-projects-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
@@ -148,6 +148,9 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
   transform: scale(.4); transform-origin: 0 0; pointer-events: none;
 }
 .${W}-thumb-lib { display: grid; place-items: center; background: var(--mj-bg-2); color: var(--mj-accent); }
+.${W}-thumb-new { display: grid; place-items: center; background: none; color: var(--mj-fg-3); box-shadow: inset 0 0 0 1px var(--mj-line-2); }
+.${W}-thumb-new .${W}-ico svg { width: 28px; height: 28px; stroke-width: 1.4; }
+.${W}-card-new:hover .${W}-thumb-new { color: var(--mj-accent); background: var(--mj-accent-soft); }
 .${W}-thumb-lib .${W}-ico svg { width: 40px; height: 40px; stroke-width: 1.2; }
 .${W}-card-meta { padding: 10px 2px 0; }
 .${W}-card-name { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 28px; }
@@ -220,11 +223,13 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
 }
 .${W}-save .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-save:disabled { cursor: default; }
-.${W}-save-dirty { background: var(--mj-accent); color: var(--mj-accent-fg); }
-.${W}-save-dirty:hover { background: var(--mj-accent-2); }
+/* Unsaved: tinted, not filled — Export is the one primary action on the bar. */
+.${W}-save-dirty { background: var(--mj-accent-soft); color: var(--mj-fg); }
+.${W}-save-dirty .${W}-save-ico { color: var(--mj-accent); }
+.${W}-save-dirty:hover { background: var(--mj-accent-soft-2); }
 .${W}-save-ico { display: inline-flex; }
 /* Narrow windows: the device bar needs the room; the icon and its color still say it. */
-@media (max-width: 1240px) {
+@media (max-width: 1439px) {
   .${W}-save { width: 30px; padding: 0; justify-content: center; }
   .${W}-save-label { display: none; }
 }

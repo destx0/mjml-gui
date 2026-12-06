@@ -240,7 +240,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let selDecorations: string[] = [];
   let themeObserver: MutationObserver | null = null;
   const monacoTheme = () =>
-    typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'vs' : 'mjml-dark';
+    typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'mjml-light' : 'mjml-dark';
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
 

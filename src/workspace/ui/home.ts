@@ -157,9 +157,15 @@ export function createHome(editor: Editor, session: Session) {
       grid.append(el('p', { class: `${W}-hint` }, `Couldn't read the folder: ${err?.message || err}`));
       return;
     }
+    // No projects: the first tile is the way to make one.
     if (!projects.length) {
-      const empty = el('div', { class: `${W}-empty` }, el('p', {}, 'No projects yet'));
-      grid.append(empty);
+      const tile = el('button', { type: 'button', class: `${W}-card ${W}-card-new` });
+      tile.append(
+        el('div', { class: `${W}-thumb ${W}-thumb-new` }, icon('plus')),
+        el('div', { class: `${W}-card-meta` }, el('div', { class: `${W}-card-name` }, 'New project'), el('div', { class: `${W}-card-sub` }, 'No projects yet')),
+      );
+      tile.addEventListener('click', () => create.click());
+      grid.append(tile);
     }
     projects.forEach((info) => grid.append(card(info)));
 

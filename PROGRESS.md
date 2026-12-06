@@ -286,3 +286,11 @@ fixed. Branch `fix/ux-audit`.
   also on keyboard focus). Tier strip is two lines; empty Presets and
   Components say nothing; export checks are short facts with the reason on
   hover; dialog hints and toasts cut to one short line.
+- **CodeMirror removed**: the Monaco code dock is the only code view
+  (Code and Export MJML open it); Import is a plain themed text box.
+- **Whole-UI polish**: light theme is Everforest Light (tokens, tooltip,
+  Monaco `mjml-light`); themed focus rings, selection and caret; canvas
+  frame inset 20px; traits match Design fields; layers root stays open;
+  preview mode keeps the top bar, hides template markers and highlights,
+  Esc exits; dirty Save is accent-tinted; projects empty state is a
+  "New project" tile.

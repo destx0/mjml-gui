@@ -351,4 +351,40 @@ export function defineMjmlTheme(monaco: any) {
       'editorWidget.border': '#3d484d',
     },
   });
+  // Everforest Light, the light theme's counterpart.
+  monaco.editor.defineTheme?.('mjml-light', {
+    base: 'vs',
+    inherit: true,
+    rules: [
+      { token: 'comment', foreground: '939f91', fontStyle: 'italic' },
+      { token: 'tag', foreground: 'd6494b' },
+      { token: 'metatag', foreground: 'd6494b' },
+      { token: 'attribute.name', foreground: 'a87a00' },
+      { token: 'attribute.value', foreground: '6f8a00' },
+      { token: 'string', foreground: '6f8a00' },
+      { token: 'delimiter', foreground: '939f91' },
+      { token: 'keyword.vtl', foreground: 'b8478f', fontStyle: 'bold' },
+      { token: 'variable.vtl', foreground: '2a8a64' },
+      { token: 'comment.vtl', foreground: '939f91', fontStyle: 'italic' },
+    ],
+    colors: {
+      'editor.background': '#fdf6e3',
+      'editor.foreground': '#4f5b62',
+      'editorLineNumber.foreground': '#b9bfa9',
+      'editorLineNumber.activeForeground': '#66736b',
+      'editor.lineHighlightBackground': '#f4f0d980',
+      'editor.lineHighlightBorder': '#00000000',
+      'editor.selectionBackground': '#e0dcc7',
+      'editor.inactiveSelectionBackground': '#e9e5cf',
+      'editorCursor.foreground': '#4f5b62',
+      'editorIndentGuide.background1': '#efebd4',
+      'editorIndentGuide.activeBackground1': '#e0dcc7',
+      'editorWhitespace.foreground': '#e0dcc7',
+      'editorGutter.background': '#fdf6e3',
+      'scrollbarSlider.background': '#5c6a7222',
+      'scrollbarSlider.hoverBackground': '#5c6a7233',
+      'editorWidget.background': '#f4f0d9',
+      'editorWidget.border': '#e0dcc7',
+    },
+  });
 }

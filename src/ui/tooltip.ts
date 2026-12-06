@@ -20,7 +20,7 @@ const CSS = `
   opacity: 0; transform: translateY(2px); transition: opacity 90ms ease-out, transform 120ms cubic-bezier(.2,.8,.2,1);
 }
 #${ID}[data-show] { opacity: 1; transform: none; }
-html[data-mjml-theme="light"] #${ID} { --mj-tip-bg: #1f2326; --mj-tip-fg: #f2efe6; }
+html[data-mjml-theme="light"] #${ID} { --mj-tip-bg: #2d353b; --mj-tip-fg: #ece6d3; }
 @media (prefers-reduced-motion: reduce) { #${ID} { transition: none; transform: none; } }
 `;
 

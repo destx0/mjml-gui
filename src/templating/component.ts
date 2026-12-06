@@ -112,6 +112,7 @@ export const MARKER_CANVAS_CSS = `
 .mjtpl-broken { --c: #d0473d; --bg: #fdecea; --fg: #8f2a22; }
 .mjtpl-broken .mjtpl-line { border-top-style: solid; opacity: 1; }
 .mjtpl-broken .mjtpl-kw::after { content: ' · unmatched'; text-transform: none; letter-spacing: 0; font-weight: 600; }
+html.mjml-previewing .mjtpl { display: none; }
 td.mjtpl-cell { padding: 0 !important; }
 td.mjtpl-cell > .mjtpl { margin: 4px 0; }
 `;

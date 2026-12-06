@@ -54,8 +54,8 @@ export const INSPECTOR_CSS = `
 .${C}-sec-collapsible .${C}-sec-head { cursor: pointer; margin-bottom: 0; }
 .${C}-sec-collapsible .${C}-sec-body { display: none; margin-top: 6px; }
 .${C}-sec-collapsible[data-open] .${C}-sec-body { display: grid; }
-.${C}-sec-chev { color: var(--mj-fg-3); transform: rotate(-90deg); transition: transform .12s; display: inline-flex; }
-.${C}-sec-collapsible[data-open] .${C}-sec-chev { transform: none; }
+.${C}-chev.${C}-sec-chev { position: static; margin-left: auto; color: var(--mj-fg-3); transform: rotate(-90deg); transition: transform .12s; display: inline-flex; }
+.${C}-sec-collapsible[data-open] .${C}-chev.${C}-sec-chev { transform: none; }
 .${C}-sec-card { background: linear-gradient(var(--mj-accent-soft), transparent 64px); }
 .${C}-sec-card .${C}-sec-title svg { color: var(--mj-accent); }
 
@@ -175,7 +175,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-img { display: flex; align-items: center; gap: 8px; }
 .${C}-thumb {
   flex: none; width: 32px; height: 32px; border: 0; padding: 0; border-radius: 4px; cursor: pointer;
-  background: var(--mj-bg-2) center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
+  background: var(--mj-bg-2) center / contain no-repeat; box-shadow: inset 0 0 0 1px var(--mj-line);
 }
 .${C}-thumb-lg { width: 56px; height: 40px; border-radius: 5px; }
 .${C}-thumb:hover { box-shadow: inset 0 0 0 2px var(--mj-accent); }

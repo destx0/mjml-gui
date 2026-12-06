@@ -10,6 +10,14 @@ const BUILTIN = new Set(['if', 'elseif', 'else', 'end', 'foreach', 'set', 'macro
 /** Built-ins that take `(…)`. */
 const WITH_ARGS = new Set(['if', 'elseif', 'foreach', 'set', 'macro', 'parse', 'include', 'evaluate', 'define']);
 
+/**
+ * Fast pre-check for real Velocity or Marketo syntax — skips hex colors
+ * (`#fff`, `#f0f0f0`), anchor links (`#top`), HTML entities (`&#39;`), and
+ * prices (`$5`).
+ */
+export const VELOCITY_SYNTAX_RE =
+  /##|#\*|#\[\[|#(?:\{?(?:else|end|stop|break)\b\}?|\{?[a-zA-Z]\w*\}?[ \t]*\()|\$!?\{?[a-zA-Z_]|\{\{\s*[a-zA-Z]/;
+
 /** Index of the `)` matching the `(` at `open`, honoring quotes; -1 if unbalanced. */
 export function matchParen(src: string, open: number, closeChar = ')', openChar = '('): number {
   let depth = 0;
@@ -261,6 +269,7 @@ function variables(src: string): string[] {
 export const velocity: TemplateLanguage = {
   id: 'velocity',
   label: 'Velocity',
+  hasSyntax: (src: string) => VELOCITY_SYNTAX_RE.test(src),
   lex: lexVelocity,
   describe,
   render(html, data) {

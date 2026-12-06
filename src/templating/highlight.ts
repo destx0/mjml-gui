@@ -5,6 +5,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { getTemplateLanguage } from '.';
+import { hasTemplateSyntax } from './transform';
 
 /**
  * Two variants per kind: dark text on a light tint for light backgrounds, light
@@ -27,7 +28,7 @@ type Rgba = [number, number, number, number];
 const parseRgb = (value: string): Rgba | null => {
   const m = value.match(/rgba?\(([^)]+)\)/);
   if (!m) return null;
-  const [r, g, b, a = '1'] = m[1].split(/[\s,\/]+/).filter(Boolean);
+  const [r, g, b, a = '1'] = m[1].split(/[\s,/]+/).filter(Boolean);
   return [parseFloat(r), parseFloat(g), parseFloat(b), parseFloat(a)];
 };
 /** Relative luminance (0 black … 1 white). */
@@ -63,7 +64,7 @@ export function onDarkBackground(el: Element | null, win: Window): boolean {
 }
 
 export default function mountTemplateHighlights(editor: Editor) {
-  const lang = getTemplateLanguage();
+  const lang = getTemplateLanguage(editor);
   if (!lang) return;
   let observer: MutationObserver | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -87,7 +88,7 @@ export default function mountTemplateHighlights(editor: Editor) {
     const darkCache = new Map<Element, boolean>();
     const walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */, {
       acceptNode: (node: Node) =>
-        (node.parentElement?.closest('.mjtpl, style, script') ? 2 /* REJECT */ : /[#$]|\{\{/.test(node.nodeValue || '') ? 1 /* ACCEPT */ : 3) as number,
+        (node.parentElement?.closest('.mjtpl, style, script') ? 2 /* REJECT */ : hasTemplateSyntax(lang, node.nodeValue || '') ? 1 /* ACCEPT */ : 3) as number,
     });
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.nodeValue || '';

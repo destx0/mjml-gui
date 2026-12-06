@@ -2,7 +2,7 @@ import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
 import { TPL_TYPE } from '../../src/templating/component';
-import { protectTemplates, restoreTemplates, splitMarkers } from '../../src/templating/transform';
+import { hasTemplateSyntax, protectTemplates, restoreTemplates, splitMarkers } from '../../src/templating/transform';
 import { lexVelocity, scaffoldData, velocity } from '../../src/templating/velocity';
 
 const kinds = (src: string) => lexVelocity(src).filter((t) => t.kind !== 'text').map((t) => [t.kind, t.text]);
@@ -39,6 +39,18 @@ describe('velocity lexer', () => {
 
   test('ordinary # and $ stay text', () => {
     expect(kinds('color: #fff; <a href="#top">#top</a> costs $5 \\$escaped #1')).toEqual([]);
+  });
+
+  test('syntax pre-check ignores hex colors, anchors, entities, and prices', () => {
+    expect(hasTemplateSyntax(velocity, '<mj-section background-color="#f0f0f0"><mj-button href="#top">Buy for $19.99 &#39;now&#39;</mj-button></mj-section>')).toBe(false);
+    expect(hasTemplateSyntax(velocity, '<mj-text color="#fff">Hi</mj-text>')).toBe(false);
+    // Real Velocity directives, comments, literals, references, and Marketo tokens still match.
+    for (const sample of ['#if($x)', '#else', '#{end}', '#myMacro(1)', '## note', '#* block *#', '#[[raw]]#', '$lead.Name', '$!{x}', '{{lead.Email}}']) {
+      expect(hasTemplateSyntax(velocity, sample)).toBe(true);
+    }
+    // Plain MJML with hex colors and doctype/stray text is untouched by protectTemplates.
+    const plain = '<!doctype html>\n<mjml><mj-body><mj-section background-color="#abcdef"><mj-column><mj-text>Only $5</mj-text></mj-column></mj-section></mj-body></mjml>';
+    expect(protectTemplates(plain, velocity)).toBe(plain);
   });
 
   test('describe', () => {

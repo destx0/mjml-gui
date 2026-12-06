@@ -293,12 +293,23 @@ fixed. Branch `fix/ux-audit`.
   Esc exits; dirty Save is accent-tinted; projects empty state is a
   "New project" tile.
 - **Architecture audit (2026-12-07)**: fixed the verified data-loss,
-  security and correctness bugs (3 commits). Left as decisions, not bugs:
-  mobile-first tiers (user choice, Outlook guardrails), `cid:` in HTML
-  exports (user choice), ⌘S scoped by focus (dock applies, else Save
-  version), `&quot;`→`'` in template attributes. Open, larger work: the
-  GrapesJS fork's SCSS isn't compiled (CSS comes from the CDN), no
-  production app build, ESLint doesn't parse TypeScript, per-editor state
-  is module-global, Home/History previews also get the open project's
-  presets.
+  security and correctness bugs (3 commits), plus the follow-up items:
+  - Fork SCSS (`libs/grapesjs-core/src/styles/scss/main.scss`) is compiled
+    via `tools/scss-loader.js` and injected by `dev/styles.ts`; the unpkg
+    CDN stylesheet link is gone from `index.html`.
+  - Standalone production app build (`npm run build:app` → `dist-app/`) via
+    `tools/build-app.js` sharing aliases/SCSS loader with `webpack.config.js`.
+  - ESLint now parses and checks TypeScript (`@typescript-eslint/parser` +
+    `eslint --ext .ts,.tsx,.js src dev`).
+  - Editor state (`library/context`, `templating`, `exportFiles`,
+    `inspector/template`) moved from module globals to per-editor `WeakMap`
+    state (with backwards-compatible fallback for standalone calls).
+  - Home thumbnails and History previews pass an explicit `library` option
+    to `mjml-code-to-html`, so they no longer pick up the open project's
+    presets or document attributes.
+  - Template syntax pre-check (`hasSyntax` / `VELOCITY_SYNTAX_RE` +
+    `gapMarkers`) ignores hex colors, anchors, HTML entities and prices.
+  Left as decisions, not bugs: mobile-first tiers (user choice, Outlook
+  guardrails), `cid:` in HTML exports (user choice), ⌘S scoped by focus
+  (dock applies, else Save version), `&quot;`→`'` in template attributes.
 

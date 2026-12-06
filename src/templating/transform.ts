@@ -17,6 +17,10 @@ import { TemplateLanguage, TemplateToken } from './types';
 
 export const MARKER_ATTR = 'data-tpl';
 
+/** Fast pre-check for whether `src` may contain template syntax for `lang`. */
+export const hasTemplateSyntax = (lang: TemplateLanguage, src: string) =>
+  lang.hasSyntax ? lang.hasSyntax(src) : lang.lex(src).some((t) => t.kind !== 'text');
+
 /** Split text found between elements into marker sources. */
 export function splitMarkers(lang: TemplateLanguage, text: string): string[] {
   const out: string[] = [];
@@ -61,7 +65,8 @@ function gapMarkers(lang: TemplateLanguage, text: string, position = '') {
   let last = 0;
   let changed = false;
   const piece = (chunk: string) => {
-    const markers = chunk.trim() ? splitMarkers(lang, chunk) : [];
+    if (!chunk.trim() || !lang.lex(chunk).some((t) => t.kind !== 'text')) return chunk;
+    const markers = splitMarkers(lang, chunk);
     if (!markers.length) return chunk;
     changed = true;
     return `\n${markers.map((m) => markerTag(m, position)).join('\n')}\n`;
@@ -76,7 +81,7 @@ function gapMarkers(lang: TemplateLanguage, text: string, position = '') {
 }
 
 export function protectTemplates(src: string, lang: TemplateLanguage | null): string {
-  if (!lang || typeof src !== 'string' || !/[#$]|\{\{/.test(src)) return src;
+  if (!lang || typeof src !== 'string' || (!src.includes(MARKER_ATTR) && !hasTemplateSyntax(lang, src))) return src;
   const roots = scanMjml(src);
   if (!roots.length) return src;
   const edits: { start: number; end: number; text: string }[] = [];

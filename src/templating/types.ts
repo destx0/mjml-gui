@@ -58,6 +58,8 @@ export interface TemplateSnippet {
 export interface TemplateLanguage {
   id: string;
   label: string;
+  /** Fast pre-check: whether `src` may contain template syntax (avoids false hits on hex colors, etc.). */
+  hasSyntax?(src: string): boolean;
   /** Split source text into template tokens (never throws). */
   lex(src: string): TemplateToken[];
   /** Describe one marker's text (a directive, comment or output). */

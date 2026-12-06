@@ -2,6 +2,8 @@ import type { Editor } from 'grapesjs';
 import { CommandOptionsMjmlToHtml, RequiredPluginOptions } from '..';
 import { setCustomWidth, readStoredCanvasWidth } from '../canvasResize';
 import { mjmlConvert } from '../components/utils';
+import { getTemplateLanguage } from '../templating';
+import { hoistFileStart, restoreTemplates } from '../templating/transform';
 import exportEml from './exportEml';
 import exportMenu from './exportMenu';
 import openExportMjml from './openExportMjml';
@@ -21,7 +23,10 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   const cmdOpenExport = opts.overwriteExport ? 'export-template' : cmdExportMjml;
 
   Commands.add(cmdGetMjml, () => {
-    return `${opts.preMjml}${editor.getHtml().trim()}${opts.postMjml}`;
+    // Template code comes back HTML-escaped from the editor: undo that.
+    const lang = getTemplateLanguage();
+    const mjml = restoreTemplates(`${opts.preMjml}${editor.getHtml().trim()}${opts.postMjml}`, lang);
+    return lang ? hoistFileStart(mjml) : mjml;
   });
 
   Commands.add(cmdGetMjmlToHtml, (ed, _, opt) => {

@@ -245,4 +245,12 @@ export type PluginOptions = {
    * @default { breakpoints: { tablet: 480, desktop: 768 }, startTier: 'mobile' }
    */
   responsive?: ResponsiveOptions;
+
+  /**
+   * Template language used in the MJML (directives between elements become
+   * canvas markers; template code is kept exactly on export). `false` turns
+   * it off. Languages: 'velocity' (Velocity + Marketo tokens).
+   * @default 'velocity'
+   */
+  templateLanguage?: string | false;
 };

@@ -1,0 +1,73 @@
+/**
+ * Template languages (Velocity today; Handlebars, Liquid… later) plug into the
+ * editor through this interface: how to find their syntax in MJML, how to
+ * describe a directive on the canvas, and how to render with sample data.
+ */
+
+export type TokenKind =
+  /** `#if(…)`, `#end`, `#set(…)`, `#myMacro(…)` */
+  | 'directive'
+  /** `## …`, `#* … *#` */
+  | 'comment'
+  /** `$name`, `${name}`, `$!name.method(…)` */
+  | 'reference'
+  /** Platform tokens, e.g. Marketo `{{lead.First Name}}` */
+  | 'token'
+  /** Unparsed block, e.g. `#[[ … ]]#` */
+  | 'literal'
+  /** Anything else */
+  | 'text';
+
+export interface TemplateToken {
+  kind: TokenKind;
+  text: string;
+  start: number;
+  end: number;
+  /** Directive name (`if`, `foreach`, a macro name…). */
+  name?: string;
+}
+
+/** What a block-level directive does, for labels, colors and pairing. */
+export type MarkerRole =
+  | 'open' // #if, #foreach, #macro, #define
+  | 'branch' // #elseif, #else
+  | 'close' // #end
+  | 'statement' // #set, #parse, #stop, macro calls…
+  | 'comment'
+  | 'output'; // a reference or text printed between elements
+
+export interface MarkerInfo {
+  role: MarkerRole;
+  /** Short keyword shown on the chip, e.g. `#if`, `#foreach`, `$`. */
+  keyword: string;
+  /** The rest, e.g. `$lead.Country == "US"`. */
+  detail: string;
+  /** Kind used for coloring: if | loop | set | macro | comment | output | other. */
+  family: 'if' | 'loop' | 'set' | 'macro' | 'comment' | 'output' | 'other';
+}
+
+export interface TemplateSnippet {
+  id: string;
+  label: string;
+  /** Markers, in order, that the snippet inserts. */
+  markers: string[];
+  /** Index of the marker to select after inserting. */
+  select?: number;
+}
+
+export interface TemplateLanguage {
+  id: string;
+  label: string;
+  /** Split source text into template tokens (never throws). */
+  lex(src: string): TemplateToken[];
+  /** Describe one marker's text (a directive, comment or output). */
+  describe(text: string): MarkerInfo;
+  /** Render a compiled email with sample data. Throws on template errors. */
+  render(html: string, data: Record<string, any>): string;
+  /** Variables the template reads, as paths (`lead.FirstName`, `items`…), for sample data. */
+  variables(src: string): string[];
+  /** Insert-panel snippets ("If", "For each"…). */
+  snippets: TemplateSnippet[];
+  /** Wrap a block in a condition / loop (Design panel actions). */
+  wrap: { condition: [string, string]; loop: [string, string] };
+}

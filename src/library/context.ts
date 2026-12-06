@@ -143,9 +143,30 @@ export function injectPresets(src: string, presets = context.presets || ''): str
   return src.slice(0, root.index + root[0].length) + `<mj-head>${block}</mj-head>` + src.slice(root.index + root[0].length);
 }
 
+/**
+ * The open email's own `<mj-attributes>` content (mj-all, mj-class, per-tag
+ * defaults). The canvas compiles one element at a time without the head, so
+ * these are added to every compile that has no head of its own; a full
+ * document (export, preview) already carries them.
+ */
+let documentAttributes = '';
+export const getDocumentAttributes = () => documentAttributes;
+export function setDocumentAttributes(next: string) {
+  documentAttributes = next || '';
+}
+
+function injectDocumentAttributes(src: string): string {
+  if (!documentAttributes.trim() || /<mj-head\b/.test(src)) return src;
+  const root = /<mjml\b[^>]*>/.exec(src);
+  if (!root) return src;
+  const at = root.index + root[0].length;
+  return `${src.slice(0, at)}<mj-head><mj-attributes>${documentAttributes}</mj-attributes></mj-head>${src.slice(at)}`;
+}
+
 /** Everything the library adds before MJML compiles. */
 export function expandLibrary(src: string): string {
-  return injectPresets(expandComponents(src));
+  // Presets go first in <mj-attributes>, so the email's own attributes win.
+  return injectPresets(injectDocumentAttributes(expandComponents(src)));
 }
 
 /** Project-relative image paths → canvas URLs (exports keep the paths). */

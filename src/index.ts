@@ -6,6 +6,7 @@ import loadComponents from './components';
 import mjml2html from './components/parser';
 import en from './locale/en';
 import loadCanvasResize from './canvasResize';
+import mountCanvasHead from './canvasHead';
 import loadPanels from './panels';
 import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
@@ -153,6 +154,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   ].forEach((module) => module(editor, opts));
   loadTemplateBlocks(editor);
   mountTemplateHighlights(editor);
+  mountCanvasHead(editor, { fonts: opts.fonts });
   mountDataPreview(editor);
 };
 

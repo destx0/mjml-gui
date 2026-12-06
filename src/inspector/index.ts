@@ -10,7 +10,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { UiIconName, uiIcon } from '../icons';
-import { TIERS, Tier, getOverrides, getResponsive, isOverrideTier, supportsResponsive, evResponsiveUpdate } from '../responsive';
+import { OverrideTier, TIERS, Tier, getOverrides, getResponsive, isOverrideTier, supportsResponsive, evResponsiveUpdate } from '../responsive';
 import { closestCard } from '../components/IconCard';
 import { Binding, createBinding } from './binding';
 import { SectionView, cardSection, openImagePicker } from './cardSection';
@@ -33,6 +33,7 @@ import { addLibraryKeymaps, instanceSection, libraryHeaderActions, managePresets
 import { onLibraryContext } from '../library/context';
 import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSection } from './template';
 import { isMarker } from '../templating/component';
+import { emailSettingsSection } from './emailSettings';
 
 /** Extra MJML attributes (not in `stylable`) worth a control. */
 const EXTRA_ATTRS: Record<string, string[]> = {
@@ -459,34 +460,46 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     return head;
   };
 
+  /**
+   * Which tier the edits go to. The top bar's device switch is the one
+   * control; this only says what it means, and warns that Tablet/Desktop
+   * overrides are media queries that Outlook desktop (and other clients
+   * without <style> support) never apply.
+   */
   const tierStrip = (cmp?: Component) => {
     const tier = ctrl.getTier();
     const bp = ctrl.getBreakpoints();
     const strip = h('div', { class: `${CLS}-tierbar`, 'data-tier': tier });
-    const seg = h('div', { class: `${CLS}-tierbar-seg`, role: 'radiogroup', 'aria-label': 'Device' });
+    const override = isOverrideTier(tier);
+    const responsive = !cmp || supportsResponsive(String(cmp.get('type')));
+    const title = !override ? 'Base styles' : `${tierLabel(tier)} overrides · ${bp[tier]}px and up`;
+    strip.appendChild(h('div', { class: `${CLS}-tierbar-head` }, `${uiIcon(tier as UiIconName)}<span>${title}</span>`));
+    if (!override) {
+      strip.appendChild(h('div', { class: `${CLS}-tierbar-note` }, 'Every device and every email client starts from these, Outlook included.'));
+      return strip;
+    }
+    if (cmp && !responsive) {
+      strip.appendChild(h('div', { class: `${CLS}-tierbar-note` }, `${escapeHtml(cmp.getName())} looks the same on every device; edits change the base styles.`));
+      return strip;
+    }
+    strip.appendChild(
+      h(
+        'div',
+        { class: `${CLS}-tierbar-warn` },
+        `${uiIcon('alert')}<span><b>Outlook desktop won’t show these.</b> It ignores media queries and keeps the base styles, so check the email still works without them.</span>`,
+      ),
+    );
+    const actions = h('div', { class: `${CLS}-tierbar-actions` });
+    const base = h('button', { type: 'button', class: `${CLS}-link` }, 'Edit base styles');
+    base.addEventListener('click', () => ctrl.setTier(TIERS[0]));
+    actions.appendChild(base);
     const overrides = cmp ? getOverrides(cmp) : {};
-    TIERS.forEach((t) => {
-      const btn = h(
-        'button',
-        { type: 'button', role: 'radio', 'aria-checked': String(t === tier), class: `${CLS}-tierbar-btn`, title: `Edit ${tierLabel(t)}` },
-        `${uiIcon(t as UiIconName)}<span>${tierLabel(t)}</span>${isOverrideTier(t) && overrides[t] ? `<i class="${CLS}-dot"></i>` : ''}`,
-      );
-      btn.addEventListener('click', () => ctrl.setTier(t));
-      seg.appendChild(btn);
-    });
-    strip.appendChild(seg);
-    let note: string;
-    if (!isOverrideTier(tier)) note = 'Base styles — every device starts from these.';
-    else if (cmp && !supportsResponsive(String(cmp.get('type'))))
-      note = `${escapeHtml(cmp.getName())} looks the same on every device; edits apply everywhere.`;
-    else note = `Changes here only apply from <b>${bp[tier]}px</b> up.`;
-    const noteEl = h('div', { class: `${CLS}-tierbar-note` }, note);
-    if (cmp && isOverrideTier(tier) && overrides[tier]) {
+    if (cmp && overrides[tier]) {
       const clear = h('button', { type: 'button', class: `${CLS}-link` }, `Clear ${tierLabel(tier)} overrides`);
       clear.addEventListener('click', () => ctrl.setTierStyle(cmp, tier, {}));
-      noteEl.appendChild(clear);
+      actions.appendChild(clear);
     }
-    strip.appendChild(noteEl);
+    strip.appendChild(actions);
     return strip;
   };
 
@@ -506,8 +519,9 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       r2.append(h('div', { class: `${CLS}-row-lab` }, 'Background'), bg.el);
       content.append(r1, r2);
       sec.appendChild(content);
-      box.appendChild(sec);
-      built = { update: () => (widthField.update(), bg.update()) };
+      const inbox = emailSettingsSection(editor, WEB_FONTS);
+      box.append(inbox.el, sec);
+      built = { update: () => (widthField.update(), bg.update(), inbox.update()) };
     }
     const presets = managePresetsSection(editor);
     presets && box.appendChild(presets);
@@ -577,15 +591,11 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       const cmp = editor.getSelected();
       const name = el.querySelector(`.${CLS}-head-name`);
       if (cmp && name && name.textContent !== cmp.getName()) name.textContent = cmp.getName();
-      if (cmp) {
-        const overrides = getOverrides(cmp);
-        el.querySelectorAll(`.${CLS}-tierbar-btn`).forEach((btn, i) => {
-          const t = TIERS[i];
-          const has = isOverrideTier(t) && !!overrides[t];
-          const dot = btn.querySelector(`.${CLS}-dot`);
-          if (has && !dot) btn.appendChild(h('i', { class: `${CLS}-dot` }));
-          if (!has && dot) dot.remove();
-        });
+      // "Clear overrides" appears/disappears with this tier's overrides.
+      if (cmp && isOverrideTier(ctrl.getTier())) {
+        const has = !!getOverrides(cmp)[ctrl.getTier() as OverrideTier];
+        const shown = Array.from(el.querySelectorAll(`.${CLS}-tierbar .${CLS}-link`)).some((b) => /^Clear/.test(b.textContent || ''));
+        has !== shown && schedule();
       }
     };
     upRaf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : (setTimeout(run) as unknown as number);

@@ -176,13 +176,15 @@ export function createHistory(editor: Editor, session: Session, right: HTMLEleme
   async function restoreTo(v: Version) {
     const project = session.state.project;
     if (!project) return;
+    await session.flush();
+    const dirty = await project.repo.isDirty().catch(() => false);
     const ok = await confirm(
       'Restore this version?',
-      `Files go back to “${v.message}” as unsaved changes. Every version stays in History.`,
+      `Files go back to “${v.message}” as unsaved changes.${dirty ? ' Your current unsaved changes are replaced.' : ''} Every version stays in History.`,
       'Restore',
+      dirty,
     );
     if (!ok) return;
-    await session.flush();
     await project.repo.restore(v.oid);
     await session.reload();
     toast('Version restored. Save version to keep it.', { action: 'Save version', onAction: () => editor.runCommand('mjws:save-version') });
@@ -266,16 +268,26 @@ export function createHistory(editor: Editor, session: Session, right: HTMLEleme
     o.tools.append(seg);
 
     let diffEditor: any = null;
-    o.cleanup.push(() => diffEditor?.dispose());
-    const show = async () => {
+    /** The editor and its two models (disposing the editor keeps the models). */
+    const disposeDiff = () => {
+      const model = diffEditor?.getModel?.();
       diffEditor?.dispose();
+      model?.original?.dispose();
+      model?.modified?.dispose();
       diffEditor = null;
+    };
+    o.cleanup.push(disposeDiff);
+    let showing = 0;
+    const show = async () => {
+      const run = ++showing;
+      disposeDiff();
       o.body.innerHTML = '';
       const isCurrent = !!file && path === session.pathOf(file);
       const [before, after] = await Promise.all([
         compileAt(editor, session, v.oid, path),
         isCurrent ? compileAt(editor, session, null, path) : compileOnDisk(path),
       ]);
+      if (run !== showing) return; // switched again meanwhile
       if (mode === 'visual') {
         const side = (label: string, out: { html: string } | null) =>
           el('figure', { class: `${W}-compare-side` }, el('figcaption', {}, label), out ? frame(out.html, label) : el('p', { class: `${W}-hist-note` }, 'Not in this version'));
@@ -286,10 +298,11 @@ export function createHistory(editor: Editor, session: Session, right: HTMLEleme
       o.body.append(host);
       try {
         const monaco = await loadMonaco();
+        if (run !== showing) return;
         registerMjmlLanguage(monaco);
         defineMjmlTheme(monaco);
         const light = document.documentElement.getAttribute('data-mjml-theme') === 'light';
-        diffEditor = monaco.editor.createDiffEditor(host, { readOnly: true, automaticLayout: true, renderSideBySide: true, theme: light ? 'vs' : 'mjml-dark', minimap: { enabled: false }, fontSize: 12.5, scrollBeyondLastLine: false });
+        diffEditor = monaco.editor.createDiffEditor(host, { readOnly: true, automaticLayout: true, renderSideBySide: true, theme: light ? 'mjml-light' : 'mjml-dark', minimap: { enabled: false }, fontSize: 12.5, scrollBeyondLastLine: false });
         diffEditor.setModel({
           original: monaco.editor.createModel(before?.mjml ?? '', 'mjml'),
           modified: monaco.editor.createModel(after?.mjml ?? '', 'mjml'),

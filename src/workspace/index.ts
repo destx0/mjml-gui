@@ -17,7 +17,7 @@ import { bindProjectAssets } from './ui/assets';
 import { createComponentBlocks } from './ui/blocks';
 import { createHistory } from './ui/history';
 import { createHome } from './ui/home';
-import { toast } from './ui/kit';
+import { confirm, toast } from './ui/kit';
 import { createPages } from './ui/pages';
 import { ensureWorkspaceStyles } from './ui/styles';
 import { createTopbar } from './ui/topbar';
@@ -80,8 +80,16 @@ function watchExternalEdits(editor: Editor, session: Session) {
     busy = true;
     try {
       if (await session.checkExternal()) {
-        // Autosave keeps the canvas on disk, so the folder is the truth here.
+        // Autosave keeps the canvas on disk, so the folder is the truth here —
+        // unless edits are still waiting to be saved: then ask.
         const name = session.state.file?.name;
+        if (
+          session.hasPendingEdits() &&
+          !(await confirm(`“${name}” changed on disk`, 'Load the version on disk? Your latest edits here would be lost.', 'Load from disk', true))
+        ) {
+          await session.flush();
+          return;
+        }
         await session.reload();
         toast(`Loaded “${name}” — it changed on disk`);
       } else {

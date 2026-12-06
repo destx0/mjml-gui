@@ -42,6 +42,34 @@ export interface MergeConflict {
 }
 
 const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+const strict = new TextDecoder('utf-8', { fatal: true });
+
+interface MergeFile {
+  path: string;
+  conflict: boolean;
+  /** Merged content (`null`: deleted). */
+  result: Uint8Array | null;
+  ours: Uint8Array | null;
+  theirs: Uint8Array | null;
+}
+
+const sameBytes = (a: Uint8Array | null, b: Uint8Array | null) => {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+/** Text content, or `null` for binary files (images…). */
+const asText = (bytes: Uint8Array) => {
+  if (bytes.includes(0)) return null;
+  try {
+    return strict.decode(bytes);
+  } catch {
+    return null;
+  }
+};
 
 /** Three-way merge of text; `conflict` when both sides changed the same lines. */
 export function mergeText(base: string, ours: string, theirs: string): { clean: boolean; text: string } {
@@ -65,6 +93,48 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
   const author = () => {
     const a = getAuthor();
     return { name: a.name || DEFAULT_AUTHOR.name, email: a.email || DEFAULT_AUTHOR.email };
+  };
+
+  const blobAt = async (oid: string, filepath: string): Promise<Uint8Array | null> => {
+    try {
+      return (await git.readBlob({ ...base, oid, filepath })).blob;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * What merging `theirs` into the current branch does, per file (nothing is
+   * written). `null`: already merged.
+   */
+  const mergePlan = async (theirs: string) => {
+    const oursOid = await git.resolveRef({ ...base, ref: await repo.currentBranch() });
+    const theirsOid = await git.resolveRef({ ...base, ref: theirs });
+    const [baseOid] = await git.findMergeBase({ ...base, oids: [oursOid, theirsOid] });
+    if (baseOid === theirsOid) return null;
+    const plan = { oursOid, theirsOid, fastForward: baseOid === oursOid, files: [] as MergeFile[], conflicts: [] as MergeConflict[] };
+    if (plan.fastForward) return plan;
+    const paths = new Set([...(baseOid ? await repo.filesAt(baseOid) : []), ...(await repo.filesAt(oursOid)), ...(await repo.filesAt(theirsOid))]);
+    for (const path of Array.from(paths).sort()) {
+      const [b, o, t] = await Promise.all([baseOid ? blobAt(baseOid, path) : null, blobAt(oursOid, path), blobAt(theirsOid, path)]);
+      if (sameBytes(o, t) || sameBytes(t, b)) continue; // ours already right
+      if (sameBytes(o, b)) {
+        plan.files.push({ path, conflict: false, result: t, ours: o, theirs: t });
+        continue;
+      }
+      const [bt, ot, tt] = [b ? asText(b) : '', o && asText(o), t && asText(t)];
+      if (bt != null && ot != null && tt != null) {
+        const merged = mergeText(bt, ot, tt);
+        if (merged.clean) {
+          plan.files.push({ path, conflict: false, result: encoder.encode(merged.text), ours: o, theirs: t });
+          continue;
+        }
+      }
+      plan.files.push({ path, conflict: true, result: null, ours: o, theirs: t });
+      const show = (x: Uint8Array | null, text: string | null | undefined) => (x == null ? '' : text ?? '(binary file)');
+      plan.conflicts.push({ path, ours: show(o, ot), theirs: show(t, tt) });
+    }
+    return plan;
   };
 
   const repo = {
@@ -229,45 +299,33 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
 
     /** Files both branches changed in incompatible ways (nothing is written). */
     async mergeConflicts(theirs: string): Promise<MergeConflict[]> {
-      const oursOid = await git.resolveRef({ ...base, ref: await repo.currentBranch() });
-      const theirsOid = await git.resolveRef({ ...base, ref: theirs });
-      const [baseOid] = await git.findMergeBase({ ...base, oids: [oursOid, theirsOid] });
-      if (!baseOid || baseOid === theirsOid || baseOid === oursOid) return []; // up to date / fast-forward
-      const files = new Set([...(await repo.filesAt(oursOid)), ...(await repo.filesAt(theirsOid))]);
-      const conflicts: MergeConflict[] = [];
-      for (const path of Array.from(files).sort()) {
-        const [b, o, t] = await Promise.all([repo.readAt(baseOid, path), repo.readAt(oursOid, path), repo.readAt(theirsOid, path)]);
-        if (o === t || t === b || o === b) continue; // one side unchanged
-        if (o === null || t === null || !mergeText(b ?? '', o, t).clean) conflicts.push({ path, ours: o ?? '', theirs: t ?? '' });
-      }
-      return conflicts;
+      const plan = await mergePlan(theirs);
+      return plan ? plan.conflicts : [];
     },
 
     /**
      * Merge `theirs` into the current branch. Conflicting files keep the side
-     * chosen in `choices` (default: ours). Updates the working folder.
+     * chosen in `choices` (default: ours); a side that deleted the file keeps
+     * it deleted. Binary files are never merged line by line. Updates the
+     * working folder and commits with both parents.
      */
     async merge(theirs: string, choices: Record<string, 'ours' | 'theirs'> = {}) {
       if (await repo.isDirty()) throw Object.assign(new Error('Save or discard your changes before merging.'), { code: 'EDIRTY' });
       const ours = await repo.currentBranch();
-      // The merge driver only gets a basename: match conflicts by content.
-      const conflicts = await repo.mergeConflicts(theirs);
-      const result = await git.merge({
-        ...base,
-        ours,
-        theirs,
-        author: author(),
-        message: `Merge ${theirs} into ${ours}`,
-        mergeDriver: ({ contents, path }) => {
-          const [b, o, t] = contents;
-          const merged = mergeText(b, o, t);
-          if (merged.clean) return { cleanMerge: true, mergedText: merged.text };
-          const conflict = conflicts.find((c) => c.ours === o && c.theirs === t && (c.path === path || c.path.endsWith(`/${path}`)));
-          return { cleanMerge: true, mergedText: conflict && choices[conflict.path] === 'theirs' ? t : o };
-        },
-      });
-      await git.checkout({ ...base, ref: ours, force: true });
-      return result;
+      const plan = await mergePlan(theirs);
+      if (!plan) return { alreadyMerged: true };
+      if (plan.fastForward) {
+        await git.writeRef({ ...base, ref: `refs/heads/${ours}`, value: plan.theirsOid, force: true });
+        await git.checkout({ ...base, ref: ours, force: true });
+        return { fastForward: true, oid: plan.theirsOid };
+      }
+      for (const f of plan.files) {
+        const bytes = f.conflict ? (choices[f.path] === 'theirs' ? f.theirs : f.ours) : f.result;
+        if (bytes) await fs.promises.writeFile(`${dir}/${f.path}`, bytes);
+        else await fs.promises.unlink(`${dir}/${f.path}`).catch(() => {});
+      }
+      const oid = await repo.commitAll(`Merge ${theirs} into ${ours}`, { parents: [plan.oursOid, plan.theirsOid] });
+      return { oid };
     },
   };
   return repo;

@@ -65,7 +65,18 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   paint();
 
   /* ---------------- save version ---------------- */
+  let savingVersion = false;
+  /** One Save version dialog at a time (⌘S pressed twice). */
   async function saveVersion() {
+    if (savingVersion) return;
+    savingVersion = true;
+    try {
+      await saveVersionNow();
+    } finally {
+      savingVersion = false;
+    }
+  }
+  async function saveVersionNow() {
     const { project, changes, file } = session.state;
     if (!project) return;
     await session.flush();

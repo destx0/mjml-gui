@@ -106,6 +106,7 @@ export default function mountDataPreview(editor: Editor) {
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const esc = (t: unknown) => String(t ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const setStatus = (html: string, kind: 'ok' | 'error' = 'ok') => {
     status.innerHTML = html;
     status.dataset.kind = kind;
@@ -135,7 +136,10 @@ export default function mountDataPreview(editor: Editor) {
   const save = () => {
     saveTimer && clearTimeout(saveTimer);
     saveTimer = null;
-    getTemplateDataStore().save(serializeScenarios(scenarios));
+    const store = getTemplateDataStore();
+    // Another email is open now: never write this one's data into its file.
+    if (store.key() !== loadedKey) return;
+    store.save(serializeScenarios(scenarios)).catch(() => setStatus("Couldn't save the test data", 'error'));
   };
   /** Shows the active scenario's data and the tabs. */
   function showActive() {
@@ -146,7 +150,7 @@ export default function mountDataPreview(editor: Editor) {
   const commit = () => {
     const data = parse();
     if (data instanceof Error) {
-      setStatus(`Fix the data first: ${data.message.replace(/</g, '&lt;')}`, 'error');
+      setStatus(`Fix the data first: ${esc(data.message)}`, 'error');
       return false;
     }
     scenarios = setScenarioData(scenarios, data);
@@ -229,12 +233,12 @@ export default function mountDataPreview(editor: Editor) {
     renderTimer = null;
     if (!open) return;
     const data = parse();
-    if (data instanceof Error) return setStatus(data.message.replace(/</g, '&lt;'), 'error');
+    if (data instanceof Error) return setStatus(esc(data.message), 'error');
     let html = '';
     try {
       html = (editor.runCommand(cmdGetMjmlToHtml) as any)?.html || '';
     } catch (err: any) {
-      return setStatus(`The email doesn't compile: ${firstLine(err?.message).replace(/</g, '&lt;')}`, 'error');
+      return setStatus(`The email doesn't compile: ${esc(firstLine(err?.message))}`, 'error');
     }
     try {
       const out = lang!.render(resolveAssets(html), data);
@@ -248,10 +252,10 @@ export default function mountDataPreview(editor: Editor) {
       const width = (editor.Canvas.getFrameEl?.() as HTMLElement | undefined)?.offsetWidth || 600;
       frame.style.width = `${width}px`;
       const many = scenarios.list.length > 1;
-      const name = scenarios.active.replace(/</g, '&lt;');
-      setStatus(`<b>Preview with data</b>${many ? `<span>${name}</span>` : ''}`);
+      const name = scenarios.active;
+      setStatus(`<b>Preview with data</b>${many ? `<span>${esc(name)}</span>` : ''}`);
     } catch (err: any) {
-      setStatus(`<b>${lang!.label} error</b> ${firstLine(err?.message).replace(/</g, '&lt;')}`, 'error');
+      setStatus(`<b>${lang!.label} error</b> ${esc(firstLine(err?.message))}`, 'error');
     }
   }
   const schedule = (ms = 300) => {
@@ -266,7 +270,7 @@ export default function mountDataPreview(editor: Editor) {
   });
   fill.addEventListener('click', () => {
     const data = parse();
-    if (data instanceof Error) return setStatus(data.message, 'error');
+    if (data instanceof Error) return setStatus(esc(data.message), 'error');
     area.value = JSON.stringify(scaffoldData(lang!.variables(mjml()), data), null, 2);
     area.dispatchEvent(new Event('input'));
   });

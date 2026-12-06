@@ -118,6 +118,46 @@ describe('project repo', () => {
     expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('one\nTHEIRS\nthree\n');
     expect((await repo.log())[0].parents).toHaveLength(2);
   });
+
+  test('merge: delete/modify, add/add and binary conflicts resolve by side', async () => {
+    const { root, repo } = await setup();
+    const png = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0xff, 0xfe, n]);
+    await writeFile(root, '/proj/assets/a.png', png(1));
+    await writeFile(root, '/proj/emails/gone.mjml', 'x\n');
+    await repo.commitAll('base');
+    await repo.createBranch('b');
+    await writeFile(root, '/proj/assets/a.png', png(2));
+    await writeFile(root, '/proj/emails/new.mjml', 'theirs\n');
+    await writeFile(root, '/proj/emails/gone.mjml', 'edited\n');
+    await repo.commitAll('theirs');
+    await repo.switchBranch('main');
+    await writeFile(root, '/proj/assets/a.png', png(3));
+    await writeFile(root, '/proj/emails/new.mjml', 'ours\n');
+    await createGitFs(root).promises.unlink('/proj/emails/gone.mjml');
+    await repo.commitAll('ours');
+
+    const conflicts = await repo.mergeConflicts('b');
+    expect(conflicts.map((c) => c.path)).toEqual(['assets/a.png', 'emails/gone.mjml', 'emails/new.mjml']);
+    expect(conflicts[0].ours).toBe('(binary file)');
+    await repo.merge('b', { 'assets/a.png': 'theirs', 'emails/new.mjml': 'ours', 'emails/gone.mjml': 'ours' });
+    const fs = createGitFs(root).promises;
+    expect(Array.from(new Uint8Array((await fs.readFile('/proj/assets/a.png')) as any))).toEqual(Array.from(png(2)));
+    expect(await readText(root, 'proj/emails/new.mjml')).toBe('ours\n');
+    expect(await exists(root, 'proj/emails/gone.mjml')).toBe(null);
+    expect((await repo.log())[0].parents).toHaveLength(2);
+    expect(await repo.isDirty()).toBe(false);
+  });
+
+  test('merge: fast-forward', async () => {
+    const { root, repo } = await setup();
+    await repo.createBranch('b');
+    await writeFile(root, '/proj/emails/welcome.mjml', 'ff\n');
+    const tip = await repo.commitAll('ahead');
+    await repo.switchBranch('main');
+    await repo.merge('b');
+    expect(await repo.head()).toBe(tip);
+    expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('ff\n');
+  });
 });
 
 test('mergeText: clean three-way merge and conflicts', () => {

@@ -25,6 +25,9 @@ async function opfsRoot() {
 async function permission(handle: FileSystemDirectoryHandle, request: boolean) {
   const h = handle as any;
   const opts = { mode: 'readwrite' };
+  // Browser storage (OPFS) handles carry no permission API in Firefox/Safari:
+  // they're always ours.
+  if (typeof h.queryPermission !== 'function') return true;
   if ((await h.queryPermission?.(opts)) === 'granted') return true;
   return request ? (await h.requestPermission?.(opts)) === 'granted' : false;
 }
@@ -50,7 +53,15 @@ export function createHome(editor: Editor, session: Session) {
     document.documentElement.classList.toggle('mjws-home-open', on);
   };
 
+  /** Projects opened for thumbnails: their image blob URLs go with the view. */
+  let thumbProjects: { releaseAssets(): void }[] = [];
+  const releaseThumbs = () => {
+    thumbProjects.forEach((p) => p.releaseAssets());
+    thumbProjects = [];
+  };
+
   const shell = (content: Node, sub?: string) => {
+    releaseThumbs();
     root.innerHTML = '';
     const head = el('header', { class: `${W}-home-head` });
     const brand = el('div', { class: `${W}-home-brand` });
@@ -212,6 +223,7 @@ export function createHome(editor: Editor, session: Session) {
       const ws = session.state.workspace;
       if (!ws || !count) return;
       const project = ws.project(info.id);
+      thumbProjects.push(project);
       try {
         const [src, ctx] = await Promise.all([project.readEmail(info.emails[0]), project.libraryContext()]);
         const html = thumbnailHtml(editor, src, ctx);

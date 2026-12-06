@@ -45,7 +45,6 @@ export const MJML_VOID_TAGS = new Set([
   'mj-image',
   'mj-divider',
   'mj-spacer',
-  'mj-social-element',
   'mj-font',
   'area',
   'base',
@@ -84,7 +83,10 @@ function tagNameOf(rawTag: string): string {
 export function formatMjml(src: string, indentUnit = '  '): string {
   const pad = (depth: number) => indentUnit.repeat(Math.max(0, depth));
   const lines: string[] = [];
-  const re = /(<!--[\s\S]*?-->)|(<\/[a-zA-Z][^<>]*>)|(<[a-zA-Z][^<>]*\/>)|(<[a-zA-Z][^<>]*>)|([^<>]+)/g;
+  // Attribute values may hold `<`/`>` (template code): skip quoted runs.
+  const attrs = `(?:[^<>"']|"[^"]*"|'[^']*')*`;
+  // Text keeps every character, a stray `<` (`#if($n < 10)`) included.
+  const re = new RegExp(`(<!--[\\s\\S]*?-->)|(</[a-zA-Z]${attrs}>)|(<[a-zA-Z]${attrs}/>)|(<[a-zA-Z]${attrs}>)|([^<]+|<)`, 'g');
   let m: RegExpExecArray | null;
   let depth = 0;
 
@@ -94,7 +96,20 @@ export function formatMjml(src: string, indentUnit = '  '): string {
     void name;
   };
 
+  /** Text between tags, a stray `<` included, flushed as whole lines. */
+  let text = '';
+  const flushText = () => {
+    // Line breaks stay: template code is line-based (`## comment`).
+    text
+      .split('\n')
+      .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+      .filter(Boolean)
+      .forEach((l) => lines.push(`${pad(depth)}${l}`));
+    text = '';
+  };
+
   while ((m = re.exec(src))) {
+    if (!m[5]) flushText();
     if (m[1]) {
       // Comment (may span lines — keep each line, trimmed of trailing space).
       m[1]
@@ -103,7 +118,8 @@ export function formatMjml(src: string, indentUnit = '  '): string {
         .filter((l) => l.trim())
         .forEach((l) => lines.push(`${pad(depth)}${l.trim()}`));
     } else if (m[2]) {
-      depth = Math.max(0, depth - 1);
+      // `<mj-image …></mj-image>`: a void tag never opened a level.
+      if (!MJML_VOID_TAGS.has(tagNameOf(m[2]))) depth = Math.max(0, depth - 1);
       lines.push(`${pad(depth)}${m[2].trim()}`);
     } else if (m[3]) {
       lines.push(`${pad(depth)}${m[3].trim()}`);
@@ -134,10 +150,10 @@ export function formatMjml(src: string, indentUnit = '  '): string {
         pushOpen(raw, name);
       }
     } else if (m[5]) {
-      const text = m[5].replace(/\s+/g, ' ').trim();
-      if (text) lines.push(`${pad(depth)}${text}`);
+      text += m[5];
     }
   }
+  flushText();
 
   // Merge short `<tag>text</tag>` (and `<tag></tag>`) runs onto one line.
   const merged: string[] = [];
@@ -273,7 +289,8 @@ export function registerMjmlLanguage(monaco: any) {
       // CSS inside <mj-style> … </mj-style>.
       styleContent: [
         [/\/\*/, 'comment', '@cssComment'],
-        [/(<\/)(mj-style)(\s*)(>)/, ['delimiter', 'tag', 'white', 'delimiter'], '@pop'],
+        // root → openTag → mjStyleTagBody → here: back to root in one go.
+        [/(<\/)(mj-style)(\s*)(>)/, ['delimiter', 'tag', 'white', { token: 'delimiter', next: '@popall' }]],
         [/\s+/, 'white'],
         [/@[\w-]+/, 'keyword'],
         [/[{}]/, 'delimiter.bracket'],
@@ -285,7 +302,7 @@ export function registerMjmlLanguage(monaco: any) {
         [/[a-zA-Z-]+(?=\s*:)/, 'attribute.name'],
         [/[a-zA-Z-]+/, 'attribute.value'],
         // Safety hatch: CSS never contains `<` — bail to root on malformed input.
-        [/</, 'delimiter', '@pop'],
+        [/</, 'delimiter', '@popall'],
       ],
       cssComment: [[/\*\//, 'comment', '@pop'], [/[^*]+/, 'comment'], [/\*/, 'comment']],
     },

@@ -71,11 +71,11 @@ export const STARTER_EMAIL = `<mjml>
 `;
 
 /** Pick a name that isn't taken: "Name", "Name 2", "Name 3"… */
-export function uniqueName(name: string, taken: string[]) {
+export function uniqueName(name: string, taken: string[], sep = ' ') {
   const lower = new Set(taken.map((t) => t.toLowerCase()));
   if (!lower.has(name.toLowerCase())) return name;
-  const base = name.replace(/\s+\d+$/, '');
-  for (let i = 2; ; i++) if (!lower.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
+  const base = sep === ' ' ? name.replace(/\s+\d+$/, '') : name;
+  for (let i = 2; ; i++) if (!lower.has(`${base}${sep}${i}`.toLowerCase())) return `${base}${sep}${i}`;
 }
 
 export function createProject(root: DirHandle, id: string, getAuthor?: () => Author) {
@@ -304,11 +304,13 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
 
     async createProject(name: string) {
       const taken = (await list(root)).map((e) => e.name);
-      const id = uniqueName(slug(name), taken).replace(/\s+/g, '-');
+      const id = uniqueName(slug(name), taken, '-');
       const project = open(id);
       await project.setMeta({ name: safeName(name), createdAt: Date.now() });
       await project.createEmail('Welcome');
       await writeFile(root, `/${id}/${PRESETS_FILE}`, presetsFile(''));
+      // OS clutter never becomes a "change" to save.
+      await writeFile(root, `/${id}/.gitignore`, '.DS_Store\nThumbs.db\ndesktop.ini\n');
       await project.repo.init('Create project');
       return project;
     },
@@ -317,7 +319,7 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       const src = open(id);
       const meta = await src.meta();
       const taken = (await list(root)).map((e) => e.name);
-      const newId = uniqueName(`${id}-copy`, taken);
+      const newId = uniqueName(`${id}-copy`, taken, '-');
       await copy(root, `/${id}`, `/${newId}`);
       const copyProject = open(newId);
       await copyProject.setMeta({ name: `${meta.name} copy` });

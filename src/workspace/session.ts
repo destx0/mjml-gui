@@ -229,6 +229,9 @@ export function createSession(editor: Editor) {
       return true;
     },
 
+    /** Canvas edits not yet on disk (autosave pending). */
+    hasPendingEdits: () => timer != null,
+
     flush,
     refreshStatus,
     refreshLibrary,

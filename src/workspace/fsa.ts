@@ -68,9 +68,12 @@ export async function writeFile(root: DirHandle, path: string, data: string | Ui
   const writable = await (handle as any).createWritable();
   try {
     await writable.write(data);
-  } finally {
-    await writable.close();
+  } catch (err) {
+    // close() would commit what was written so far: abort keeps the old file.
+    await writable.abort?.().catch?.(() => {});
+    throw err;
   }
+  await writable.close();
 }
 
 export async function exists(root: DirHandle, path: string): Promise<'file' | 'directory' | null> {

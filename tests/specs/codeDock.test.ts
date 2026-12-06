@@ -398,7 +398,8 @@ describe('registerMjmlLanguage', () => {
     expect(styleSrc).toContain('[{}]');
     const cssClose = grammar.tokenizer.styleContent[1];
     expect(String(cssClose[0])).toContain('mj-style');
-    expect(cssClose[2]).toBe('@pop');
+    // Opened from root → openTag → mjStyleTagBody: one @pop would strand it.
+    expect(cssClose[1][3]).toMatchObject({ next: '@popall' });
   });
 
   test('formatting provider delegates to formatMjml', () => {
@@ -435,3 +436,28 @@ describe('validateMjml (real mjml-browser parser)', () => {
     expect(blockingErrors(errs)).toBe(errs);
   });
 });
+
+describe('formatMjml keeps template code intact', () => {
+  const src =
+    '<mjml><mj-body><mj-raw>#if($n < 10 && $m > 2)\n## note\n#set($x = 1)#end</mj-raw>' +
+    '<mj-button href="#if($a > 1)x#end">Go</mj-button>' +
+    '<mj-social><mj-social-element name="facebook">Facebook</mj-social-element></mj-social>' +
+    '<mj-image src="a.png"></mj-image><mj-text>Hi</mj-text></mj-body></mjml>';
+  const out = formatMjml(src);
+
+  test('no character of the code is dropped, lines stay lines', () => {
+    expect(out).toContain('#if($n < 10 && $m > 2)');
+    expect(out).toContain('## note\n');
+    expect(out).toMatch(/\n\s*#set\(\$x = 1\)#end/);
+    expect(out).toContain('href="#if($a > 1)x#end"');
+  });
+
+  test('wrapping elements and void close tags keep the nesting', () => {
+    expect(out).toContain('      <mj-social-element name="facebook">Facebook</mj-social-element>');
+    expect(out).toContain('    <mj-text>Hi</mj-text>');
+    expect(out.split('\n').pop()).toBe('</mjml>');
+  });
+
+  test('idempotent', () => expect(formatMjml(out)).toBe(out));
+});
+

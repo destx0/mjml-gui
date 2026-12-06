@@ -10,10 +10,12 @@ import { el, prompt, toast, W } from './kit';
 
 const key = (session: Session) => `vscode-path:${session.state.workspace?.name || ''}`;
 
-const isBrowserStorage = (session: Session) => {
-  // OPFS roots have an empty name or our internal folder name, and no disk path.
-  const name = session.state.workspace?.name || '';
-  return !name || name === 'mjml-workspace';
+/** Browser storage (OPFS) has no folder on disk; the home screen records which kind is open. */
+const isBrowserStorage = async (session: Session) => {
+  if (!session.state.workspace) return true;
+  const root = await kvGet<{ kind?: string; handle?: FileSystemDirectoryHandle }>('root');
+  if (root?.handle && (await (root.handle as any).isSameEntry?.(session.state.workspace.root).catch(() => false))) return root.kind === 'opfs';
+  return !session.state.workspace.name;
 };
 
 export const vscodeUrl = (absPath: string, line?: number) =>
@@ -36,7 +38,7 @@ async function folderPath(session: Session, ask: boolean) {
 }
 
 export async function openInVsCode(session: Session, opts: { scope: 'file' | 'project' | 'workspace'; projectId?: string } = { scope: 'file' }) {
-  if (isBrowserStorage(session)) {
+  if (await isBrowserStorage(session)) {
     toast('Projects in browser storage have no folder on disk. Choose a folder workspace to use VS Code.', { kind: 'error' });
     return;
   }
@@ -54,7 +56,7 @@ export async function openInVsCode(session: Session, opts: { scope: 'file' | 'pr
 
 /** Settings row: the folder path (for the Settings dialog). */
 export async function vscodeSettingsField(session: Session) {
-  if (!session.state.workspace || isBrowserStorage(session)) return null;
+  if (!session.state.workspace || (await isBrowserStorage(session))) return null;
   const input = el('input', { class: `${W}-input`, value: (await kvGet<string>(key(session))) || '', placeholder: `/home/you/${session.state.workspace.name}` });
   const wrap = el('div', { class: `${W}-form` }, el('label', { class: `${W}-label` }, 'Folder path (for Open in VS Code)'), input);
   return {

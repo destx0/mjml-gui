@@ -278,8 +278,6 @@ fixed. Branch `fix/ux-audit`.
   `:default=` (empty default for fields without an obvious one).
 
 ## Known
-- `tests/specs/table-raw.test.ts` fails on a missing `/tmp` fixture
-  (pre-existing); `tsc` over tests flags `mjml-browser` types (pre-existing).
 - **Help text lives in tooltips** (user request): panels carry no
   explanatory paragraphs. One app tooltip (`src/ui/tooltip.ts`) styles
   every `title` (shows after 450ms, instantly when moving between controls,
@@ -294,3 +292,13 @@ fixed. Branch `fix/ux-audit`.
   preview mode keeps the top bar, hides template markers and highlights,
   Esc exits; dirty Save is accent-tinted; projects empty state is a
   "New project" tile.
+- **Architecture audit (2026-12-07)**: fixed the verified data-loss,
+  security and correctness bugs (3 commits). Left as decisions, not bugs:
+  mobile-first tiers (user choice, Outlook guardrails), `cid:` in HTML
+  exports (user choice), ⌘S scoped by focus (dock applies, else Save
+  version), `&quot;`→`'` in template attributes. Open, larger work: the
+  GrapesJS fork's SCSS isn't compiled (CSS comes from the CDN), no
+  production app build, ESLint doesn't parse TypeScript, per-editor state
+  is module-global, Home/History previews also get the open project's
+  presets.
+

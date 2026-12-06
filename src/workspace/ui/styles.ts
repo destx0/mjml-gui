@@ -118,7 +118,6 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
   height: 48px; padding: 0 16px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line);
 }
 .${W}-home-brand { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; letter-spacing: -.01em; }
-.${W}-home-brand b { font-weight: 700; }
 .${W}-home-brand .${W}-ico { color: var(--mj-accent); }
 .${W}-home-folder {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px;
@@ -186,15 +185,17 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
 .${W}-page-more { opacity: 0; margin-right: 3px; }
 .${W}-page:hover .${W}-page-more, .${W}-page-more:focus-visible { opacity: 1; }
 
+/* Import: drop files on the list; pasted MJML */
+.${W}-pages-drop { box-shadow: inset 0 0 0 2px var(--mj-accent); background: var(--mj-accent-soft); }
+.${W}-code-input { height: auto; min-height: 220px; padding: 8px; font: 11px/16px var(--mj-mono); resize: vertical; white-space: pre; }
+
 /* ---------- top bar ---------- */
 .${W}-brand {
-  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 4px; margin-right: 6px; border: 0; border-radius: 7px;
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; margin-right: 4px; border: 0; border-radius: 7px;
   background: none; color: var(--mj-fg); font: 500 13px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;
 }
 .${W}-brand:hover { background: var(--mj-hover); }
-.${W}-brand b { font-weight: 700; }
-.${W}-mark { width: 20px; height: 20px; flex: none; display: block; }
-.${W}-home-brand .${W}-mark { width: 22px; height: 22px; }
+.${W}-wordmark { font-weight: 650; letter-spacing: -.02em; }
 .${W}-crumb { display: flex; align-items: center; gap: 4px; height: 100%; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--mj-line); font: 500 11px var(--mj-font); color: var(--mj-fg); min-width: 0; }
 .${W}-crumb[hidden] { display: none; }
 .${W}-crumb-file { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 0 4px; }
@@ -227,9 +228,7 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
   .${W}-save { width: 30px; padding: 0; justify-content: center; }
   .${W}-save-label { display: none; }
 }
-@media (max-width: 1100px) {
-  .${W}-brand > span { display: none; }
-}
+
 
 /* ---------- right panel: Design | History ---------- */
 .mjf-right:has(> .${W}-right-tabs:not([hidden])) { display: flex; flex-direction: column; }

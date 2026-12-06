@@ -211,14 +211,13 @@ describe('top bar', () => {
 
   afterEach(() => editor.destroy());
 
-  test('options are grouped: history | view | theme, file — with separators', () => {
+  test('options: history | preview, more menu, export — outlines/fullscreen/theme/import live in More', () => {
     const ids = editor.Panels.getPanel('options')!.get('buttons').map((b: any) => b.get('id'));
-    expect(ids).toEqual(['undo', 'redo', 'sw-visibility', 'preview', 'fullscreen', 'mjml-theme', cmdImportMjml, cmdExportMenu]);
+    expect(ids).toEqual(['undo', 'redo', 'preview', 'mjml-more', cmdExportMenu]);
     const sep = (id: string) => String(editor.Panels.getButton('options', id)?.get('className')).includes('mjml-sep');
-    expect(sep('sw-visibility')).toBe(true);
-    expect(sep('mjml-theme')).toBe(true);
-    expect(sep(cmdImportMjml)).toBe(false);
+    expect(sep('preview')).toBe(true);
     expect(sep('undo')).toBe(false);
+    expect(editor.Commands.get(cmdImportMjml)).toBeTruthy();
   });
 
   test('undo/redo are disabled until there is history', () => {
@@ -234,7 +233,7 @@ describe('top bar', () => {
   });
 
   test('core buttons use the same SVG icon set as the plugin', () => {
-    ['sw-visibility', 'preview', 'fullscreen'].forEach((id) => {
+    ['preview', 'mjml-more'].forEach((id) => {
       const btn = editor.Panels.getButton('options', id)!;
       expect(btn.get('className')).not.toMatch(/\bfa\b/);
       expect(btn.get('label')).toContain('<svg');

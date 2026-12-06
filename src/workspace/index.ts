@@ -5,6 +5,8 @@
  * browser storage. Each project is a git repo with emails, components,
  * presets and assets as plain files. No server involved.
  */
+import { cmdImportMjml } from '../commands';
+import { setExportName } from '../exportFiles';
 import type { Editor } from 'grapesjs';
 import './buffer';
 import { evEditComponent } from '../components/LinkedComponent';
@@ -52,7 +54,9 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
   editor.onReady(() => {
     const home = createHome(editor, session);
     const mount = (shell: { left: HTMLElement; right: HTMLElement }) => {
-      createPages(editor, session, shell.left, () => home.show());
+      const pages = createPages(editor, session, shell.left, () => home.show());
+      // Import never replaces the open email here: it adds a new one.
+      editor.Commands.add(cmdImportMjml, { run: () => pages.importEmail() });
       createHistory(editor, session, shell.right);
       createTopbar(editor, session, () => home.show());
       createComponentBlocks(editor, session);
@@ -60,6 +64,8 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     };
     const shell = getShell(editor);
     shell ? mount(shell) : editor.once(evShellReady, mount);
+    // Downloads are named after the open email.
+    editor.on(evState, () => setExportName(session.state.file?.name));
     watchExternalEdits(editor, session);
     followComponentEdits(editor, session);
     if (opts.autoStart !== false) home.start();

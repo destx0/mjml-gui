@@ -18,7 +18,7 @@ describe('buildEml', () => {
     expect(eml).toContain('To: b@x.com\r\n');
     expect(eml).toContain('Subject: Hi\r\n');
     expect(eml).toContain('Date: Tue, 06 Oct 2026 12:00:00 GMT\r\n');
-    expect(eml).toMatch(/Message-ID: <.+@mjml-gui>\r\n/);
+    expect(eml).toMatch(/Message-ID: <.+@mahmail>\r\n/);
     expect(eml).toContain('MIME-Version: 1.0\r\n');
     expect(eml).toContain('Content-Type: text/html; charset=UTF-8\r\n');
     expect(eml).toContain('Content-Transfer-Encoding: base64\r\n');

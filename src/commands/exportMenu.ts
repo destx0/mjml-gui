@@ -1,27 +1,125 @@
-import type { Editor } from 'grapesjs';
+import type { Component, Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '.';
 import { cmdExportEml } from './exportEml';
-import { downloadFile } from '../exportFiles';
+import { downloadFile, getExportName } from '../exportFiles';
+import { toCidImages } from '../exportImages';
+import { uiIcon, UiIconName } from '../icons';
+import { headText } from '../inspector/emailSettings';
+import { getTemplateLanguage } from '../templating';
+import { isMarker, markerBlocks } from '../templating/component';
 
 export const cmdExportMenu = 'mjml-export-menu';
 export const cmdDownloadMjml = 'mjml-download-mjml';
 export const cmdDownloadHtml = 'mjml-download-html';
+export const cmdCopyHtml = 'mjml-copy-html';
+
+/** The compiled HTML as exported: project images become `cid:` references. */
+export const exportHtml = (editor: Editor): string => toCidImages((editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '').html;
+
+export interface ExportCheck {
+  level: 'warn' | 'info';
+  text: string;
+  /** Component to select from the check. */
+  target?: Component;
+}
+
+/** Things worth fixing before an email goes out. */
+export function exportChecks(editor: Editor): ExportCheck[] {
+  const checks: ExportCheck[] = [];
+  const wrapper = editor.getWrapper();
+  if (!wrapper) return checks;
+
+  if (getTemplateLanguage()) {
+    const { unmatched } = markerBlocks(editor);
+    if (unmatched.size) {
+      const first = Array.from(unmatched)[0];
+      checks.push({ level: 'warn', text: `${unmatched.size} Velocity directive${unmatched.size === 1 ? ' has' : 's have'} no matching #if/#foreach or #end (“${String(first.get('code')).slice(0, 40)}”).`, target: first });
+    }
+  }
+
+  let mjml = '';
+  let html = '';
+  try {
+    mjml = String(editor.Commands.run(cmdGetMjml) || '');
+    html = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+  } catch {
+    // Nothing to compile yet (empty editor).
+  }
+  const noDefault = new Set<string>();
+  mjml.replace(/\{\{\s*(lead|company)\.([^}:]+?)\s*\}\}/g, (m) => (noDefault.add(m), m));
+  if (noDefault.size) {
+    const list = Array.from(noDefault);
+    checks.push({ level: 'warn', text: `${list.length} Marketo token${list.length === 1 ? '' : 's'} without a default (${list.slice(0, 2).join(', ')}${list.length > 2 ? '…' : ''}): an empty field prints nothing. Add “:default=…”.` });
+  }
+
+  let noAlt = 0;
+  let firstNoAlt: Component | undefined;
+  let emptyLinks = 0;
+  let firstEmptyLink: Component | undefined;
+  wrapper.onAll((cmp) => {
+    if (isMarker(cmp)) return;
+    const type = String(cmp.get('type'));
+    const attrs = cmp.getAttributes();
+    if (type === 'mj-image' && !String(attrs.alt || '').trim()) {
+      noAlt++;
+      firstNoAlt = firstNoAlt || cmp;
+    }
+    if ((type === 'mj-button' || (type === 'mj-image' && 'href' in attrs)) && /^\s*#?\s*$/.test(String(attrs.href ?? ''))) {
+      emptyLinks++;
+      firstEmptyLink = firstEmptyLink || cmp;
+    }
+  });
+  emptyLinks && checks.push({ level: 'warn', text: `${emptyLinks} button${emptyLinks === 1 ? '' : 's'} or linked image${emptyLinks === 1 ? '' : 's'} point${emptyLinks === 1 ? 's' : ''} nowhere (empty or “#”).`, target: firstEmptyLink });
+  noAlt && checks.push({ level: 'info', text: `${noAlt} image${noAlt === 1 ? ' has' : 's have'} no alt text, which many inboxes show while images are blocked.`, target: firstNoAlt });
+  !headText(editor, 'mj-preview') && checks.push({ level: 'info', text: 'No preview text: inboxes show the first words of the email instead. Set it in Design with nothing selected.' });
+
+  const { images } = toCidImages(html);
+  images.length &&
+    checks.push({
+      level: 'info',
+      text: `${images.length} project image${images.length === 1 ? ' is' : 's are'} referenced as cid: and embedded in the email file. For HTML pasted elsewhere, upload ${images.length === 1 ? 'it' : 'them'} and replace the cid: links.`,
+    });
+  return checks;
+}
+
+const MENU_CSS = `
+.mjml-export { width: min(520px, 86vw); font: 12px/18px var(--mj-font, sans-serif); color: var(--mj-fg); }
+.mjml-export-checks { display: grid; gap: 6px; margin: 0 0 12px; }
+.mjml-export-check { display: grid; grid-template-columns: 16px 1fr; gap: 8px; padding: 8px 10px; border-radius: 6px; background: var(--mj-bg-2); color: var(--mj-fg-2); }
+.mjml-export-check svg { width: 15px; height: 15px; margin-top: 1px; }
+.mjml-export-check[data-level="warn"] svg { color: var(--mj-override, #e69875); }
+.mjml-export-check[data-level="info"] svg { color: var(--mj-fg-3); }
+.mjml-export-check button { border: 0; background: none; padding: 0; color: var(--mj-accent); cursor: pointer; font: inherit; }
+.mjml-export-ok { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--mj-fg-2); }
+.mjml-export-ok svg { width: 15px; height: 15px; color: var(--mj-accent); }
+.mjml-export-row { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); }
+.mjml-export-info { flex: 1; min-width: 0; }
+.mjml-export-title { font-weight: 600; color: var(--mj-fg); }
+.mjml-export-desc { color: var(--mj-fg-3); font-size: 11px; }
+.mjml-export-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; cursor: pointer;
+  background: var(--mj-bg-2); color: var(--mj-fg); font: 500 11px var(--mj-font, sans-serif);
+}
+.mjml-export-btn:hover { background: var(--mj-bg-3, var(--mj-hover)); }
+.mjml-export-btn.is-primary { background: var(--mj-accent); color: var(--mj-accent-fg); }
+.mjml-export-btn.is-primary:hover { background: var(--mj-accent-2, var(--mj-accent)); }
+.mjml-export-btn svg { width: 14px; height: 14px; }
+`;
 
 /**
- * Export menu — one modal, three downloads: MJML source, compiled HTML,
- * and the .eml MIME message. Buttons use the native `gjs-btn-prim` class,
- * like the Import modal.
+ * Export: checks first (things to fix before sending), then the email as
+ * HTML (copy to paste into an ESP, or download), MJML source, or a .eml
+ * file with images embedded.
  */
 export default (editor: Editor, _opts: RequiredPluginOptions) => {
   const { Commands } = editor;
-  const pfx = editor.getConfig().stylePrefix || 'gjs-';
-  const t = (key: string) => editor.I18n.t(`grapesjs-mjml.panels.exportMenu.${key}`);
+  const t = (key: string) => editor.I18n.t(`grapesjs-mjml.panels.exportMenu.${key}`) as string;
 
   Commands.add(cmdDownloadMjml, () => {
     const mjml = Commands.run(cmdGetMjml);
     try {
-      downloadFile(mjml, 'template.mjml', 'application/xml');
+      downloadFile(mjml, `${getExportName()}.mjml`, 'application/xml');
     } catch {
       // No download API (jsdom, blocked popup) — caller still gets the content.
     }
@@ -29,51 +127,108 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   });
 
   Commands.add(cmdDownloadHtml, () => {
-    const { html } = Commands.run(cmdGetMjmlToHtml) ?? {};
+    const html = exportHtml(editor);
     try {
-      downloadFile(html ?? '', 'template.html', 'text/html');
+      downloadFile(html, `${getExportName()}.html`, 'text/html');
     } catch {
       // No download API — caller still gets the content.
     }
-    return html ?? '';
+    return html;
   });
 
-  const row = (titleKey: string, descKey: string, cmdId: string) => {
-    const el = document.createElement('div');
-    el.className = 'mjml-export-row';
-    el.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid rgba(255,255,255,0.08);';
+  Commands.add(cmdCopyHtml, () => {
+    const html = exportHtml(editor);
+    navigator.clipboard?.writeText?.(html);
+    return html;
+  });
 
-    const info = document.createElement('div');
-    info.style.cssText = 'flex:1;';
-    const title = document.createElement('div');
-    title.style.cssText = 'font-weight:bold;';
-    title.textContent = t(titleKey);
-    const desc = document.createElement('div');
-    desc.style.cssText = 'color:#999;font-size:12px;margin-top:2px;';
-    desc.textContent = t(descKey);
-    info.append(title, desc);
+  const ensureCss = () => {
+    if (document.head.querySelector('style[data-mjml-export]')) return;
+    const style = document.createElement('style');
+    style.setAttribute('data-mjml-export', '');
+    style.textContent = MENU_CSS;
+    document.head.appendChild(style);
+  };
 
+  const button = (label: string, icon: UiIconName, primary: boolean, run: (btn: HTMLButtonElement) => void) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `${pfx}btn-prim`;
-    btn.textContent = t('download');
-    btn.onclick = () => {
-      Commands.run(cmdId);
-      editor.Modal.close();
-    };
+    btn.className = `mjml-export-btn${primary ? ' is-primary' : ''}`;
+    btn.innerHTML = `${uiIcon(icon)}<span></span>`;
+    (btn.lastChild as HTMLElement).textContent = label;
+    btn.addEventListener('click', () => run(btn));
+    return btn;
+  };
 
-    el.append(info, btn);
+  const row = (title: string, desc: string, ...buttons: HTMLButtonElement[]) => {
+    const el = document.createElement('div');
+    el.className = 'mjml-export-row';
+    const info = document.createElement('div');
+    info.className = 'mjml-export-info';
+    info.innerHTML = '<div class="mjml-export-title"></div><div class="mjml-export-desc"></div>';
+    (info.firstChild as HTMLElement).textContent = title;
+    (info.lastChild as HTMLElement).textContent = desc;
+    el.append(info, ...buttons);
     return el;
+  };
+
+  const download = (cmd: string) => (btn: HTMLButtonElement) => {
+    const out = Commands.run(cmd);
+    btn.disabled = true;
+    Promise.resolve(out).finally(() => editor.Modal.close());
   };
 
   Commands.add(cmdExportMenu, {
     run(_ed: unknown, sender: any = {}) {
+      ensureCss();
       const wrap = document.createElement('div');
-      wrap.style.cssText = 'min-width:min(420px,80vw);';
+      wrap.className = 'mjml-export';
+
+      const checks = exportChecks(editor);
+      if (checks.length) {
+        const list = document.createElement('div');
+        list.className = 'mjml-export-checks';
+        checks.forEach((check) => {
+          const item = document.createElement('div');
+          item.className = 'mjml-export-check';
+          item.dataset.level = check.level;
+          item.innerHTML = `${uiIcon(check.level === 'warn' ? 'alert' : 'check')}<span></span>`;
+          const text = item.lastChild as HTMLElement;
+          text.textContent = `${check.text} `;
+          if (check.target) {
+            const show = document.createElement('button');
+            show.type = 'button';
+            show.textContent = 'Show';
+            show.addEventListener('click', () => {
+              editor.Modal.close();
+              editor.select(check.target!);
+              check.target!.view?.el?.scrollIntoView?.({ block: 'center' });
+            });
+            text.appendChild(show);
+          }
+          list.appendChild(item);
+        });
+        wrap.appendChild(list);
+      } else {
+        const ok = document.createElement('div');
+        ok.className = 'mjml-export-ok';
+        ok.innerHTML = `${uiIcon('check')}<span>No issues found.</span>`;
+        wrap.appendChild(ok);
+      }
+
       wrap.append(
-        row('mjmlTitle', 'mjmlDesc', cmdDownloadMjml),
-        row('htmlTitle', 'htmlDesc', cmdDownloadHtml),
-        row('emlTitle', 'emlDesc', cmdExportEml),
+        row(
+          t('htmlTitle'),
+          t('htmlDesc'),
+          button(t('copy'), 'copy', true, (btn) => {
+            Commands.run(cmdCopyHtml);
+            (btn.lastChild as HTMLElement).textContent = t('copied');
+            setTimeout(() => (btn.lastChild as HTMLElement).textContent = t('copy'), 1500);
+          }),
+          button(t('download'), 'export', false, download(cmdDownloadHtml)),
+        ),
+        row(t('emlTitle'), t('emlDesc'), button(t('download'), 'export', false, download(cmdExportEml))),
+        row(t('mjmlTitle'), t('mjmlDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml))),
       );
       editor.Modal.open({ title: t('title'), content: wrap }).onceClose(() => {
         sender.set && sender.set('active', false);

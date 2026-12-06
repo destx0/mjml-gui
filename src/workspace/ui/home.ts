@@ -54,7 +54,7 @@ export function createHome(editor: Editor, session: Session) {
     root.innerHTML = '';
     const head = el('header', { class: `${W}-home-head` });
     const brand = el('div', { class: `${W}-home-brand` });
-    brand.innerHTML = `${BRAND_MARK}<span>mah<b>Mail</b></span>`;
+    brand.innerHTML = BRAND_MARK;
     head.append(brand);
     if (session.state.workspace) {
       const where = el('button', { type: 'button', class: `${W}-home-folder`, title: 'Workspace folder' }, icon('folder'), el('span', {}, sub || session.state.workspace.name));

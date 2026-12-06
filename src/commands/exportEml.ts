@@ -2,6 +2,9 @@ import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
 import { cmdGetMjmlToHtml } from '.';
 import { buildEml, downloadEml, EML_DEFAULTS } from '../eml';
+import { toCidImages, inlineParts } from '../exportImages';
+import { getExportName } from '../exportFiles';
+import { headText } from '../inspector/emailSettings';
 
 export const cmdExportEml = 'mjml-export-eml';
 
@@ -14,6 +17,10 @@ export const cmdExportEml = 'mjml-export-eml';
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Commands } = editor;
 
+  /**
+   * Returns the EML (a string), or a Promise of it when project images have
+   * to be read and embedded first.
+   */
   Commands.add(cmdExportEml, () => {
     const result = Commands.run(cmdGetMjmlToHtml) ?? {};
     (result.errors ?? []).forEach((error: any) => {
@@ -25,16 +32,22 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       });
     });
     const emlOpts = opts.eml ?? {};
-    const eml = buildEml(result.html ?? '', {
+    const { html, images } = toCidImages(result.html ?? '');
+    const headers = {
       from: emlOpts.from ?? EML_DEFAULTS.from,
       to: emlOpts.to ?? EML_DEFAULTS.to,
-      subject: emlOpts.subject ?? EML_DEFAULTS.subject,
-    });
-    try {
-      downloadEml(eml, emlOpts.filename ?? EML_DEFAULTS.filename);
-    } catch {
-      // No download API (jsdom, blocked popup) — caller still gets the EML.
-    }
-    return eml;
+      subject: emlOpts.subject ?? (headText(editor, 'mj-title') || EML_DEFAULTS.subject),
+    };
+    const filename = emlOpts.filename ?? `${getExportName()}.eml`;
+    const finish = (eml: string) => {
+      try {
+        downloadEml(eml, filename);
+      } catch {
+        // No download API (jsdom, blocked popup) — caller still gets the EML.
+      }
+      return eml;
+    };
+    if (!images.length) return finish(buildEml(html, headers));
+    return inlineParts(images).then(({ parts }) => finish(buildEml(html, headers, new Date(), parts)));
   });
 };

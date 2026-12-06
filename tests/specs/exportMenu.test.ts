@@ -29,7 +29,8 @@ describe('export menu', () => {
     expect(editor.Commands.get(cmdDownloadHtml)).toBeTruthy();
   });
 
-  test('opens a modal with MJML / HTML / EML rows and native buttons', () => {
+  test('opens a modal with HTML / email file / MJML rows', () => {
+    editor.setComponents(MJML);
     editor.Commands.run(cmdExportMenu);
     // Modal renders inside the editor element (detached in jsdom), not document.
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
@@ -38,19 +39,27 @@ describe('export menu', () => {
     const text = rows.map((r) => r.textContent).join('\n');
     expect(text).toContain('MJML');
     expect(text).toContain('HTML');
-    expect(text).toContain('EML');
-    rows.forEach((row) => {
-      expect(row.querySelectorAll('.gjs-btn-prim')).toHaveLength(1);
-    });
+    expect(text).toContain('.eml');
+    // HTML: Copy + Download; the others: Download.
+    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([2, 1, 1]);
   });
 
-  test('row Download closes the modal', () => {
+  test('lists checks before export (no preview text, links to nowhere)', () => {
+    editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-button href="#">Go</mj-button></mj-column></mj-section></mj-body></mjml>');
+    editor.Commands.run(cmdExportMenu);
+    const text = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-checks')!.textContent!;
+    expect(text).toContain('point');
+    expect(text).toContain('No preview text');
+  });
+
+  test('row Download closes the modal', async () => {
     editor.setComponents(MJML);
     editor.Commands.run(cmdExportMenu);
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
-    const firstBtn = contentEl.querySelector('.mjml-export-row .gjs-btn-prim') as HTMLButtonElement;
+    const download = contentEl.querySelectorAll('.mjml-export-row')[2].querySelector('button') as HTMLButtonElement;
     expect(editor.Modal.isOpen()).toBe(true);
-    firstBtn.click();
+    download.click();
+    await Promise.resolve();
     expect(editor.Modal.isOpen()).toBe(false);
   });
 

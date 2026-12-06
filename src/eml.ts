@@ -1,4 +1,5 @@
 import { downloadFile } from './exportFiles';
+import type { InlinePart } from './exportImages';
 
 /**
  * Minimal RFC 5322 / MIME builder for downloading the compiled email as
@@ -47,27 +48,39 @@ export function encodeSubject(subject: string): string {
   return `=?UTF-8?B?${utf8ToBase64(subject)}?=`;
 }
 
-export function buildEml(html: string, opts: EmlOptions = {}, date = new Date()): string {
+const wrap76 = (b64: string) => b64.replace(/.{1,76}/g, '$&\r\n').replace(/\r\n$/, '');
+
+/**
+ * Build the message. With `inline` images it's multipart/related: the HTML
+ * part references them as `cid:<id>` (see exportImages).
+ */
+export function buildEml(html: string, opts: EmlOptions = {}, date = new Date(), inline: InlinePart[] = []): string {
   const from = sanitizeHeader(opts.from ?? EML_DEFAULTS.from);
   const to = sanitizeHeader(opts.to ?? EML_DEFAULTS.to);
   const subject = sanitizeHeader(opts.subject ?? EML_DEFAULTS.subject);
-  const messageId = `<${date.getTime()}.${Math.random().toString(36).slice(2)}@mjml-gui>`;
-  const body = utf8ToBase64(html).replace(/.{1,76}/g, '$&\r\n').replace(/\r\n$/, '');
+  const messageId = `<${date.getTime()}.${Math.random().toString(36).slice(2)}@mahmail>`;
+  const body = wrap76(utf8ToBase64(html));
+  const headers = [`From: ${from}`, `To: ${to}`, `Subject: ${encodeSubject(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${messageId}`, 'MIME-Version: 1.0'];
 
-  return (
-    [
-      `From: ${from}`,
-      `To: ${to}`,
-      `Subject: ${encodeSubject(subject)}`,
-      `Date: ${date.toUTCString()}`,
-      `Message-ID: ${messageId}`,
-      'MIME-Version: 1.0',
-      'Content-Type: text/html; charset=UTF-8',
-      'Content-Transfer-Encoding: base64',
-      '',
-      body,
-    ].join('\r\n') + '\r\n'
-  );
+  if (!inline.length) {
+    return [...headers, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body].join('\r\n') + '\r\n';
+  }
+  const boundary = `----=_mahmail_${date.getTime().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  const parts = [
+    [`--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body].join('\r\n'),
+    ...inline.map((part) =>
+      [
+        `--${boundary}`,
+        `Content-Type: ${sanitizeHeader(part.contentType)}; name="${sanitizeHeader(part.filename).replace(/"/g, '')}"`,
+        'Content-Transfer-Encoding: base64',
+        `Content-ID: <${sanitizeHeader(part.cid)}>`,
+        `Content-Disposition: inline; filename="${sanitizeHeader(part.filename).replace(/"/g, '')}"`,
+        '',
+        wrap76(part.data),
+      ].join('\r\n'),
+    ),
+  ];
+  return [...headers, `Content-Type: multipart/related; boundary="${boundary}"; type="text/html"`, '', ...parts, `--${boundary}--`].join('\r\n') + '\r\n';
 }
 
 export function downloadEml(eml: string, filename: string) {

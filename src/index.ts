@@ -156,6 +156,16 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   addDeferredBlocks(editor);
   mountTemplateHighlights(editor);
   mountCanvasHead(editor, { fonts: opts.fonts });
+  // Esc closes the editor's modals (Import, Export…) like every other dialog.
+  if (typeof document !== 'undefined') {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !editor.Modal?.isOpen?.()) return;
+      e.stopPropagation();
+      editor.Modal.close();
+    };
+    editor.on('modal:open', () => document.addEventListener('keydown', onKey, true));
+    editor.on('modal:close', () => document.removeEventListener('keydown', onKey, true));
+  }
   mountDataPreview(editor);
 };
 

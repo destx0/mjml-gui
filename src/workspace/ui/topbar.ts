@@ -8,8 +8,8 @@ import { Session, evState } from '../session';
 import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 
-/** The app mark: a rounded tile with an envelope, in the accent color. */
-export const BRAND_MARK = `<svg class="${W}-mark" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="5.5" fill="var(--mj-accent)"/><path d="M5.2 7.2 10 10.6l4.8-3.4M5.2 6.3h9.6v7.4H5.2z" fill="none" stroke="var(--mj-accent-fg)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+/** The app's name, as a plain wordmark. */
+export const BRAND_MARK = `<span class="${W}-wordmark">mahMail</span>`;
 
 export function createTopbar(editor: Editor, session: Session, onHome?: () => void) {
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
@@ -17,7 +17,7 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
 
   /* ---------------- left: file + branch ---------------- */
   const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
-  brand.innerHTML = `${BRAND_MARK}<span>mah<b>Mail</b></span>`;
+  brand.innerHTML = BRAND_MARK;
   brand.addEventListener('click', () => onHome?.());
   commandsEl?.prepend(brand);
   const crumb = el('div', { class: `${W}-crumb` });

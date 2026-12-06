@@ -24,12 +24,14 @@ export default {
       exportMenu: {
         title: 'Export',
         mjmlTitle: 'MJML',
-        mjmlDesc: 'Email source markup (.mjml)',
+        mjmlDesc: 'The source, as saved (.mjml)',
         htmlTitle: 'HTML',
-        htmlDesc: 'Compiled responsive email (.html)',
-        emlTitle: 'EML',
-        emlDesc: 'MIME message, opens in mail clients (.eml)',
+        htmlDesc: 'The compiled email, ready to paste (.html)',
+        emlTitle: 'Email file',
+        emlDesc: 'Opens in mail apps, images embedded (.eml)',
         download: 'Download',
+        copy: 'Copy',
+        copied: 'Copied',
       },
       import: {
         title: 'Import MJML',

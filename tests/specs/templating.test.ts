@@ -1,0 +1,160 @@
+import grapesjs, { Editor } from 'grapesjs';
+import grapesJSMJML from '../../src';
+import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
+import { TPL_TYPE } from '../../src/templating/component';
+import { protectTemplates, restoreTemplates, splitMarkers } from '../../src/templating/transform';
+import { lexVelocity, scaffoldData, velocity } from '../../src/templating/velocity';
+
+const kinds = (src: string) => lexVelocity(src).filter((t) => t.kind !== 'text').map((t) => [t.kind, t.text]);
+
+describe('velocity lexer', () => {
+  test('directives, comments, references, Marketo tokens', () => {
+    expect(kinds('#if($a && ($b || $c == "x)"))A#elseif( $d )B#else C#end')).toEqual([
+      ['directive', '#if($a && ($b || $c == "x)"))'],
+      ['directive', '#elseif( $d )'],
+      ['directive', '#else'],
+      ['directive', '#end'],
+    ]);
+    expect(kinds('## note\n#* block\ncomment *# #{else} #[[ $raw ]]#')).toEqual([
+      ['comment', '## note'],
+      ['comment', '#* block\ncomment *#'],
+      ['directive', '#{else}'],
+      ['literal', '#[[ $raw ]]#'],
+    ]);
+    expect(kinds('Hi $lead.FirstName, ${x}! $!y.z(1, "a") $list[0].name. {{lead.First Name:default=friend}}')).toEqual([
+      ['reference', '$lead.FirstName'],
+      ['reference', '${x}'],
+      ['reference', '$!y.z(1, "a")'],
+      ['reference', '$list[0].name'],
+      ['token', '{{lead.First Name:default=friend}}'],
+    ]);
+    expect(kinds('#myMacro($a) #foreach ($i in $list)')).toEqual([
+      ['directive', '#myMacro($a)'],
+      ['reference', '$a'],
+      ['directive', '#foreach ($i in $list)'],
+      ['reference', '$i'],
+      ['reference', '$list'],
+    ].filter((k) => k[0] === 'directive'));
+  });
+
+  test('ordinary # and $ stay text', () => {
+    expect(kinds('color: #fff; <a href="#top">#top</a> costs $5 \\$escaped #1')).toEqual([]);
+  });
+
+  test('describe', () => {
+    expect(velocity.describe('#if($x > 1)')).toMatchObject({ role: 'open', keyword: '#if', detail: '$x > 1', family: 'if' });
+    expect(velocity.describe('#else')).toMatchObject({ role: 'branch', keyword: '#else' });
+    expect(velocity.describe('#end')).toMatchObject({ role: 'close' });
+    expect(velocity.describe('#foreach($i in $items)')).toMatchObject({ role: 'open', family: 'loop' });
+    expect(velocity.describe('## hi')).toMatchObject({ role: 'comment', detail: 'hi' });
+    expect(velocity.describe('$greeting')).toMatchObject({ role: 'output' });
+  });
+});
+
+describe('markers', () => {
+  test('split text between elements', () => {
+    expect(splitMarkers(velocity, '\n  #set($a = 1)#if($a)\n  $out text\n  ## c\n')).toEqual(['#set($a = 1)', '#if($a)', '$out text', '## c']);
+  });
+
+  test('protect: directives between elements, mj-raw code, code outside <mjml>', () => {
+    const src = `#set($x = "a&b")
+<mjml><mj-body>
+  #if($show && $x < 3)
+  <mj-section><mj-column><mj-text>#if($a && $b)Hi#end</mj-text></mj-column></mj-section>
+  <!-- keep me -->
+  #end
+  <mj-raw>#foreach($i in $items)</mj-raw>
+  <mj-raw><p>real html</p></mj-raw>
+</mj-body></mjml>`;
+    const out = protectTemplates(src, velocity);
+    const markers = Array.from(out.matchAll(/data-tpl="([^"]*)"(?: position="([^"]*)")?/g)).map((m) => [decodeURIComponent(m[1]), m[2] || '']);
+    expect(markers).toEqual([
+      ['#set($x = "a&b")', 'file-start'],
+      ['#if($show && $x < 3)', ''],
+      ['#end', ''],
+      ['#foreach($i in $items)', ''],
+    ]);
+    expect(out).toContain('<mj-text>#if($a && $b)Hi#end</mj-text>');
+    expect(out).toContain('<!-- keep me -->');
+    expect(out).toContain('<mj-raw><p>real html</p></mj-raw>');
+    expect(out.startsWith('\n<mjml>') || out.startsWith('<mjml>')).toBe(true);
+    expect(protectTemplates(out, velocity)).toBe(out);
+  });
+
+  test('restore: escaped code inside text and attributes', () => {
+    expect(restoreTemplates('<mj-text>#if($a &amp;&amp; $b &lt; 3)x &amp; y#end</mj-text>', velocity)).toBe('<mj-text>#if($a && $b < 3)x &amp; y#end</mj-text>');
+    expect(restoreTemplates('<mj-button href="#if($x == &quot;a&quot;)u#end">b</mj-button>', velocity)).toBe(`<mj-button href="#if($x == 'a')u#end">b</mj-button>`);
+  });
+});
+
+describe('templates in the editor', () => {
+  let editor: Editor;
+
+  beforeEach((done) => {
+    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor.getModel().loadOnStart();
+    editor.on('change:readyLoad', () => done());
+  });
+
+  afterEach(async () => {
+    await new Promise((resolve) => setTimeout(resolve));
+    editor.destroy();
+  });
+
+  const SRC = `#set($greeting = "Hello")
+<mjml>
+  <mj-body>
+    #if($lead.Country == "US" && $show)
+    <mj-section>
+      <mj-column>
+        <mj-text>$greeting {{lead.First Name:default=friend}}, #if($n < 3)few#else many#end</mj-text>
+        #foreach($item in $items)
+        <mj-button href="$item.url">$item.name</mj-button>
+        #end
+      </mj-column>
+    </mj-section>
+    #else
+    <mj-section><mj-column><mj-text>Elsewhere</mj-text></mj-column></mj-section>
+    #end
+  </mj-body>
+</mjml>`;
+
+  test('round-trips without losing or escaping anything', () => {
+    editor.setComponents(SRC);
+    const markers: string[] = [];
+    editor.getWrapper()!.onAll((c) => c.get('type') === TPL_TYPE && markers.push(c.get('code')));
+    expect(markers).toEqual(['#set($greeting = "Hello")', '#if($lead.Country == "US" && $show)', '#foreach($item in $items)', '#end', '#else', '#end']);
+    const mjml = editor.runCommand(cmdGetMjml) as string;
+    expect(mjml).toMatch(/^<mjml>\s*<mj-raw position="file-start">#set\(\$greeting = "Hello"\)<\/mj-raw>/);
+    expect(mjml).toContain('<mj-raw>#if($lead.Country == "US" && $show)</mj-raw>');
+    expect(mjml).toContain('$greeting {{lead.First Name:default=friend}}, #if($n < 3)few#else many#end');
+    expect(mjml).toContain('href="$item.url"');
+    // Loading the export again gives the same export.
+    editor.setComponents(mjml);
+    expect(editor.runCommand(cmdGetMjml)).toBe(mjml);
+  });
+
+  test('compiled HTML keeps directives in place and renders with data', () => {
+    editor.setComponents(SRC);
+    const { html } = editor.runCommand(cmdGetMjmlToHtml) as { html: string };
+    expect(html.indexOf('#set($greeting')).toBeLessThan(html.indexOf('<html'));
+    expect(html).toContain('#foreach($item in $items)');
+    const us = velocity.render(html, { lead: { Country: 'US', 'First Name': 'Ana' }, show: true, n: 1, items: [{ name: 'Shoes', url: 'https://x/s' }, { name: 'Hats', url: 'https://x/h' }] });
+    expect(us).toContain('Hello Ana, few');
+    expect(us).toContain('Shoes');
+    expect(us).toContain('https://x/h');
+    expect(us).not.toContain('Elsewhere');
+    const other = velocity.render(html, { lead: { Country: 'FR' }, items: [] });
+    expect(other).toContain('Elsewhere');
+    expect(other).not.toContain('friend,');
+  });
+
+  test('sample data from the variables a template reads', () => {
+    const vars = velocity.variables(SRC);
+    expect(vars).toEqual(['items[].name', 'items[].url', 'lead.Country', 'lead.First Name', 'n', 'show']);
+    const data = scaffoldData(vars);
+    expect(data.lead).toMatchObject({ 'First Name': 'Ana', Country: 'US' });
+    expect(Array.isArray(data.items) && data.items.length).toBe(2);
+    expect(data.items[0]).toHaveProperty('url');
+  });
+});

@@ -1,5 +1,6 @@
 import type { Editor, ToHTMLOptions } from 'grapesjs';
 import { mjmlConvert, debounce, componentsToQuery } from './utils';
+import loadTemplateMarker from '../templating/component';
 import { resolveAssets } from '../library/context';
 import loadMjml from './mjml';
 import loadHead from './Head';
@@ -396,6 +397,8 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
     loadIconCard,
     loadLinkedComponent,
     loadRaw,
+    // After mj-raw: template markers are mj-raw elements too.
+    loadTemplateMarker,
     ...opt.customComponents,
   ].forEach((module) => module(editor, compOpts));
 };

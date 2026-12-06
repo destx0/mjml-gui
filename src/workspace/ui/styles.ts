@@ -211,6 +211,11 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
 .${W}-save:disabled { cursor: default; }
 .${W}-save-dirty { background: var(--mj-accent); color: var(--mj-accent-fg); }
 .${W}-save-dirty:hover { background: var(--mj-accent-2); }
+/* Narrower windows: the device bar needs the room; the icon and its color still say it all. */
+@media (max-width: 1560px) {
+  .${W}-save { width: 30px; padding: 0; justify-content: center; }
+  .${W}-save-label { display: none; }
+}
 
 /* ---------- right panel: Design | History ---------- */
 .mjf-right:has(> .${W}-right-tabs:not([hidden])) { display: flex; flex-direction: column; }

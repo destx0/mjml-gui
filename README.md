@@ -256,6 +256,28 @@ grapesjs.init({
 
 The dev server (`npm start`) runs the full app.
 
+## Velocity / Marketo templates
+
+MJML can contain Velocity (and Marketo `{{lead.Field}}` tokens) anywhere: in
+text, in attribute values, and around elements:
+
+```html
+<mjml>
+  <mj-body>
+    <mj-raw>#if($lead.Country == "US")</mj-raw>
+    <mj-section>…Hi {{lead.First Name:default=there}}…</mj-section>
+    <mj-raw>#end</mj-raw>
+  </mj-body>
+</mjml>
+```
+
+Directives between elements show as markers on the canvas (edit them in
+Design, add them from Insert → Logic, or wrap a selection with *Show only
+if…*). The export keeps every directive exactly (nothing HTML-escaped), and
+**Preview with data** renders the email with sample JSON. Bare directives
+(`#if(...)` without `<mj-raw>`) are converted on import. Set
+`templateLanguage: false` to turn this off.
+
 ## Development
 
 Clone the repository

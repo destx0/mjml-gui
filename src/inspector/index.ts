@@ -31,6 +31,8 @@ import {
 import { INSPECTOR_CSS } from './styles';
 import { addLibraryKeymaps, instanceSection, libraryHeaderActions, managePresetsSection, presetSection } from './library';
 import { onLibraryContext } from '../library/context';
+import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSection } from './template';
+import { isMarker } from '../templating/component';
 
 /** Extra MJML attributes (not in `stylable`) worth a control. */
 const EXTRA_ATTRS: Record<string, string[]> = {
@@ -89,6 +91,7 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mj-raw': { label: 'Raw HTML', icon: 'tRaw' },
   'mj-hero': { label: 'Hero', icon: 'tHero' },
   'mj-component': { label: 'Component instance', icon: 'instance' },
+  'mj-tpl': { label: 'Template code', icon: 'logic' },
   'mj-navbar': { label: 'Navbar', icon: 'tNav' },
   'mj-navbar-link': { label: 'Nav link', icon: 'link' },
   'mj-accordion': { label: 'Accordion', icon: 'tAccordion' },
@@ -104,7 +107,7 @@ function ensureCss() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjf]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjf', '');
-  style.textContent = INSPECTOR_CSS;
+  style.textContent = INSPECTOR_CSS + TEMPLATE_PANEL_CSS;
   document.head.appendChild(style);
 }
 
@@ -446,6 +449,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     act('copy', 'Duplicate (⌘D)', () => editor.runCommand('tlb-clone'), cmp.get('copyable') === false);
     act('trash', 'Delete (⌫)', () => editor.runCommand('core:component-delete'), cmp.get('removable') === false);
     libraryHeaderActions(editor, cmp, act);
+    templateHeaderActions(editor, cmp, act);
     head.append(title, actions);
     // Subtitle: the type when the layer was renamed, otherwise where it lives.
     const named = cmp.getName() !== meta.label;
@@ -536,6 +540,15 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       return;
     }
     el.appendChild(header(cmp));
+    if (isMarker(cmp)) {
+      // Template code: just its code and block, no styles.
+      const scroller = h('div', { class: `${CLS}-scroll` });
+      const sec = templateSection(editor, cmp);
+      sec && scroller.appendChild(sec);
+      el.appendChild(scroller);
+      lastCmp = cmp;
+      return;
+    }
     el.appendChild(tierStrip(cmp));
     const scroller = h('div', { class: `${CLS}-scroll` });
     el.appendChild(scroller);
@@ -602,6 +615,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   });
   const offLibrary = onLibraryContext(schedule);
   addLibraryKeymaps(editor);
+  onMarkerEdit(editor, schedule);
   render();
 
   return {

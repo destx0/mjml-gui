@@ -175,3 +175,59 @@ git versioning; Chromium only; "Open in VS Code" in the header.
 - The code diff in Compare loads Monaco from the CDN (needs network once).
 - `tests/specs/table-raw.test.ts` reads a fixture from `/tmp` that isn't in the
   repo (pre-existing).
+
+---
+
+# Run 4 (2026-12-06/07): Velocity / Marketo templating
+
+Agreed: Velocity can appear anywhere (text, attributes, and directives around
+sections and rows); the canvas shows directives as markers and has a "Preview
+with data" toggle; the emails run on Marketo; languages are pluggable.
+
+## Done
+- [x] `src/templating`: `TemplateLanguage` interface + registry; Velocity
+      (lexer, describe, render via velocityjs, variables, snippets) with
+      Marketo `{{ns.Field:default=x}}` tokens. Option `templateLanguage`
+      (default `'velocity'`, `false` turns it off).
+- [x] Import/export without loss: directives between elements become
+      `mj-tpl` markers; export restores them and un-escapes template code.
+- [x] Canvas markers (colored by block, block outline on select), Design
+      panel editing, "Show only if… / Repeat for each…", Logic blocks.
+- [x] Inline `$vars` / `{{tokens}}` / directives tinted on the canvas and in
+      the MJML code view.
+- [x] Preview with data (live, JSON beside it, saved as
+      `emails/<Name>.data.json`).
+
+## Decisions (review these)
+- **Directives between elements are stored as `<mj-raw>`**:
+  `<mj-raw>#if($x)</mj-raw>` before a section. MJML drops bare text between
+  elements, so this is also what makes the compiled HTML carry the directive
+  at that spot. Bare directives in imported files are converted on load; the
+  saved file then uses `<mj-raw>`.
+- **Code before `<mjml>`** (e.g. `#set` at the top of a .vm file) becomes
+  `<mj-raw position="file-start">` directly under `<mjml>` (MJML prints it
+  before the doctype). In the editor it shows at the top of the body.
+- **Escaping**: GrapesJS HTML-escapes text and attributes; inside template
+  constructs only, `&amp; &lt; &gt; &quot;` are turned back. Inside an
+  attribute value a `"` in template code becomes `'` (Velocity accepts
+  both) so the attribute stays valid.
+- **What counts as Velocity**: `#if/#elseif/#else/#end/#foreach/#set/
+  #macro/#parse/#include/#evaluate/#define/#stop/#break`, `#name(…)` macro
+  calls, `##`/`#* *#` comments, `#[[ ]]#`, `$ref`/`${ref}`/`$!ref` with
+  properties, methods and indexes. `#fff`, `href="#top"`, `$5` stay text.
+  Identifiers don't include `-` (Velocity 2 rule) so "$name-based" reads
+  `$name`.
+- **Preview renders the compiled HTML** (like Marketo, which runs Velocity
+  on the email's HTML), then Marketo tokens. `{{system.*}}` tokens get
+  placeholder links unless the data sets them.
+- **Sample data is a file next to the email** and is versioned with it.
+  It's generated from the template's variables until you edit it.
+- **Not supported**: directives *inside a tag* (`<mj-section #if(...)
+  css-class="a" #end>`) — the HTML parser can't keep them. Template code in
+  attribute values and text is fine.
+
+## Known
+- Design fields that hold template code (e.g. `width="$w"`) show the raw
+  value; the canvas can't lay out an unknown width.
+- The canvas compiles per element, so `#if` markers don't hide anything on
+  the canvas; use Preview with data to see a branch.

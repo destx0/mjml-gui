@@ -13,6 +13,12 @@ import loadStyle from './style';
 import loadShell from './ui/shell';
 import { applyTheme, readThemeMode } from './ui/theme';
 import { expandSelfClosing } from './mjmlScan';
+import { getTemplateLanguage, setTemplateLanguage } from './templating';
+import { MARKER_CANVAS_CSS } from './templating/component';
+import loadTemplateBlocks from './templating/blocks';
+import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/highlight';
+import mountDataPreview from './templating/preview';
+import { protectTemplates } from './templating/transform';
 import loadTraits from './traits';
 import { PluginOptions } from './types';
 
@@ -69,6 +75,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     canvasResize: {},
     responsive: {},
     theme: 'dark',
+    templateLanguage: 'velocity',
     // Export 'mjml', 'html' or both (leave empty) TODO
     // exportOnly: '',
     ...opt,
@@ -109,7 +116,15 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   // siblings): spell self-closing MJML tags out before parsing.
   const parser = editor.Parser as any;
   const parseHtml = parser.parseHtml.bind(parser);
-  parser.parseHtml = (input: any, options?: any) => parseHtml(typeof input === 'string' ? expandSelfClosing(input) : input, options);
+  // Template code (Velocity…) between elements becomes marker elements, so
+  // the parser keeps it exactly (see templating/transform.ts).
+  setTemplateLanguage(opts.templateLanguage);
+  parser.parseHtml = (input: any, options?: any) =>
+    parseHtml(typeof input === 'string' ? protectTemplates(expandSelfClosing(input), getTemplateLanguage()) : input, options);
+  if (opts.templateLanguage) {
+    // @ts-ignore
+    config.canvasCss = `${config.canvasCss || ''}${MARKER_CANVAS_CSS}${HIGHLIGHT_CANVAS_CSS}`;
+  }
 
   // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
   if (opts.useCustomTheme && typeof window !== 'undefined') {
@@ -136,6 +151,9 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     loadStyle,
     loadShell,
   ].forEach((module) => module(editor, opts));
+  loadTemplateBlocks(editor);
+  mountTemplateHighlights(editor);
+  mountDataPreview(editor);
 };
 
 export default plugin;

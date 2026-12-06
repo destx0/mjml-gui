@@ -9,6 +9,7 @@ import type { Editor } from 'grapesjs';
 import './buffer';
 import { evEditComponent } from '../components/LinkedComponent';
 import { evShellReady, getShell } from '../ui/shell';
+import { setTemplateDataStore } from '../templating';
 import { Session, createSession, evState } from './session';
 import { bindProjectAssets } from './ui/assets';
 import { createComponentBlocks } from './ui/blocks';
@@ -29,6 +30,24 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
   ensureWorkspaceStyles();
   const session = createSession(editor);
   (editor as any).workspace = session;
+
+  // "Preview with data": sample data lives next to the open email.
+  setTemplateDataStore({
+    key: () => {
+      const { project, file } = session.state;
+      return project && file ? `${project.id}/${file.kind}/${file.name}` : 'none';
+    },
+    async load() {
+      const { project, file } = session.state;
+      return project && file ? project.readData(file.kind, file.name) : null;
+    },
+    async save(text) {
+      const { project, file } = session.state;
+      if (!project || !file) return;
+      await project.writeData(file.kind, file.name, text.endsWith('\n') ? text : `${text}\n`);
+      session.refreshStatus();
+    },
+  });
 
   editor.onReady(() => {
     const home = createHome(editor, session);

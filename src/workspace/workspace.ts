@@ -23,6 +23,8 @@ export const ASSETS = 'assets';
 export const PRESETS_FILE = 'presets.mjml';
 export const META_FILE = 'project.json';
 const EXT = '.mjml';
+/** Sample data for "Preview with data", next to its email: `Welcome.data.json`. */
+export const DATA_EXT = '.data.json';
 
 export interface ProjectMeta {
   name: string;
@@ -125,12 +127,24 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     async renameEmail(from: string, to: string) {
       const finalName = uniqueName(safeName(to), (await project.emails()).filter((n) => n !== from));
       await rename(root, p(EMAILS, `${from}${EXT}`), p(EMAILS, `${finalName}${EXT}`));
+      if (await exists(root, p(EMAILS, `${from}${DATA_EXT}`))) await rename(root, p(EMAILS, `${from}${DATA_EXT}`), p(EMAILS, `${finalName}${DATA_EXT}`));
       return finalName;
     },
     async duplicateEmail(name: string) {
-      return project.createEmail(`${name} copy`, await project.readEmail(name));
+      const copy = await project.createEmail(`${name} copy`, await project.readEmail(name));
+      const data = await project.readData('email', name);
+      data != null && (await project.writeData('email', copy, data));
+      return copy;
     },
-    deleteEmail: (name: string) => remove(root, p(EMAILS, `${name}${EXT}`)),
+    async deleteEmail(name: string) {
+      await remove(root, p(EMAILS, `${name}${EXT}`));
+      if (await exists(root, p(EMAILS, `${name}${DATA_EXT}`))) await remove(root, p(EMAILS, `${name}${DATA_EXT}`));
+    },
+
+    /* ---------------- sample data (template preview) ---------------- */
+    dataPath: (kind: 'email' | 'component', name: string) => `${kind === 'email' ? EMAILS : COMPONENTS}/${name}${DATA_EXT}`,
+    readData: (kind: 'email' | 'component', name: string) => readTextOr(root, p(project.dataPath(kind, name))),
+    writeData: (kind: 'email' | 'component', name: string, text: string) => writeFile(root, p(project.dataPath(kind, name)), text),
 
     /* ---------------- components ---------------- */
     components: () => names(COMPONENTS),

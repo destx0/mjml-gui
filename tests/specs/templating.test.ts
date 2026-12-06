@@ -153,7 +153,7 @@ describe('templates in the editor', () => {
     const vars = velocity.variables(SRC);
     expect(vars).toEqual(['items[].name', 'items[].url', 'lead.Country', 'lead.First Name', 'n', 'show']);
     const data = scaffoldData(vars);
-    expect(data.lead).toMatchObject({ 'First Name': 'Ana' });
+    expect(data.lead).toMatchObject({ 'First Name': 'Ana', Country: 'US' });
     expect(Array.isArray(data.items) && data.items.length).toBe(2);
     expect(data.items[0]).toHaveProperty('url');
   });

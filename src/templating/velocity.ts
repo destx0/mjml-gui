@@ -176,9 +176,17 @@ function describe(text: string): MarkerInfo {
 /** Marketo tokens: `{{lead.First Name:default=friend}}`. */
 const MKTO_TOKEN = /\{\{\s*([a-zA-Z]+)\.([^}:]+?)\s*(?::\s*default\s*=\s*([^}]*))?\}\}/g;
 
+/** Marketo system tokens, for previews when the data doesn't set them. */
+const SYSTEM_TOKENS: Record<string, string> = {
+  unsubscribeLink: 'https://example.com/unsubscribe',
+  viewAsWebpageLink: 'https://example.com/view',
+  forwardToFriendLink: 'https://example.com/forward',
+  date: new Date().toISOString().slice(0, 10),
+};
+
 function renderTokens(html: string, data: Record<string, any>) {
   return html.replace(MKTO_TOKEN, (m, ns: string, field: string, fallback?: string) => {
-    const scope = data[ns] ?? data[ns.toLowerCase()];
+    const scope = ns === 'system' ? { ...SYSTEM_TOKENS, ...(data.system || {}) } : data[ns] ?? data[ns.toLowerCase()];
     const value = scope && typeof scope === 'object' ? scope[field] ?? scope[field.replace(/\s+/g, '')] : undefined;
     if (value != null && value !== '') return String(value);
     return fallback != null ? fallback.trim() : m;
@@ -238,7 +246,7 @@ function variables(src: string): string[] {
   const out = new Set<string>();
   paths.forEach((p) => {
     const [head, ...rest] = p.split('.');
-    if (head === 'velocityCount' || head === 'foreach') return;
+    if (head === 'velocityCount' || head === 'foreach' || head === 'system') return;
     if (loops.has(head)) rest.length && out.add(`${loops.get(head)}[].${rest.join('.')}`.replace(/\.$/, ''));
     else if (!locals.has(head)) out.add(p);
   });
@@ -278,14 +286,20 @@ export const velocity: TemplateLanguage = {
 export function scaffoldData(paths: string[], existing: Record<string, any> = {}) {
   const data: Record<string, any> = JSON.parse(JSON.stringify(existing || {}));
   const sample = (key: string) => {
-    const k = key.toLowerCase();
-    if (/first.?name/.test(k)) return 'Ana';
-    if (/last.?name/.test(k)) return 'Silva';
-    if (/email/.test(k)) return 'ana@example.com';
-    if (/(url|link|href)$/.test(k)) return 'https://example.com';
-    if (/(count|total|qty|quantity|amount|price|number)/.test(k)) return 3;
-    if (/^(is|has|show|enabled)/.test(k)) return true;
-    return key.replace(/([a-z])([A-Z])/g, '$1 $2');
+    // Words of the key: "firstName", "First Name", "first_name" → first, name
+    const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[\s_.-]+/).filter(Boolean);
+    const has = (...w: string[]) => w.some((x) => words.includes(x));
+    const k = words.join(' ');
+    if (k === 'first name' || k === 'firstname') return 'Ana';
+    if (k === 'last name' || k === 'lastname') return 'Silva';
+    if (has('email')) return 'ana@example.com';
+    if (has('url', 'link', 'href', 'website')) return 'https://example.com';
+    if (has('country')) return 'US';
+    if (has('city')) return 'Lisbon';
+    if (has('company')) return 'Acme';
+    if (has('count', 'total', 'qty', 'quantity', 'amount', 'price', 'number', 'points')) return 3;
+    if (['is', 'has', 'show', 'enabled'].includes(words[0])) return true;
+    return words.map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
   };
   paths.forEach((path) => {
     let node: any = data;

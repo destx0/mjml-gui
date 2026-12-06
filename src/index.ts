@@ -17,6 +17,7 @@ import { getTemplateLanguage, setTemplateLanguage } from './templating';
 import { MARKER_CANVAS_CSS } from './templating/component';
 import loadTemplateBlocks from './templating/blocks';
 import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/highlight';
+import mountDataPreview from './templating/preview';
 import { protectTemplates } from './templating/transform';
 import loadTraits from './traits';
 import { PluginOptions } from './types';
@@ -152,6 +153,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   ].forEach((module) => module(editor, opts));
   loadTemplateBlocks(editor);
   mountTemplateHighlights(editor);
+  mountDataPreview(editor);
 };
 
 export default plugin;

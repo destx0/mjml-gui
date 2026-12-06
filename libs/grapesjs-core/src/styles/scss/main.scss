@@ -1,6 +1,4 @@
 /* stylelint-disable */
-@import "codemirror/lib/codemirror";
-@import "codemirror/theme/hopscotch";
 
 @import "spectrum.scss";
 @import "gjs_variables.scss";
@@ -356,37 +354,6 @@ $colorsAll: (one, $primaryColor),
 	}
 }
 
-
-/********* Code Manager **********/
-
-.#{$cm-prefix}editor-c{
-	float:left;
-	box-sizing: border-box;
-	width:50%;
-
-	.CodeMirror{
-		 height: 450px;
-	}
-}
-.#{$cm-prefix}editor{
-	font-size: 12px;
-
-	&##{$cm-prefix}htmlmixed {
-		padding-right: 10px;
-		border-right: 1px solid $mainDkColor;
-		##{$cm-prefix}title { color: #a97d44;}
-	}
-	&##{$cm-prefix}css {
-		padding-left: 10px;
-		##{$cm-prefix}title { color: #ddca7e;}
-	}
-	##{$cm-prefix}title {
-	  background-color: $mainDkColor;
-	  font-size: 12px;
-	  padding: 5px 10px 3px;
-	  text-align: right;
-	}
-}
 
 /*************RTE****************/
 

@@ -23,16 +23,15 @@ import gHtml from './model/HtmlGenerator';
 import gCss from './model/CssGenerator';
 import gJson from './model/JsonGenerator';
 import gJs from './model/JsGenerator';
-import eCM from './model/CodeMirrorEditor';
 import CodeEditorView from './view/EditorView';
 import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
 
-const defaultViewer = 'CodeMirror';
+const defaultViewer = 'default';
 
 export default class CodeManagerModule extends Module<CodeManagerConfig & { pStylePrefix?: string }> {
   defGenerators: Record<string, any>;
-  defViewers: Record<string, any>;
+  defViewers: Record<string, any> = {};
   generators: Record<string, any>;
   viewers: Record<string, any>;
 
@@ -52,7 +51,7 @@ export default class CodeManagerModule extends Module<CodeManagerConfig & { pSty
       json: new gJson(),
       js: new gJs(),
     };
-    this.defViewers = { CodeMirror: new eCM() };
+    // No built-in viewer: mahMail has its own code view. Add one with addViewer.
     this.loadDefaultGenerators().loadDefaultViewers();
   }
 
@@ -140,7 +139,9 @@ export default class CodeManagerModule extends Module<CodeManagerConfig & { pSty
 
   createViewer(opts: any = {}) {
     const type = !isUndefined(opts.type) ? opts.type : defaultViewer;
-    const viewer = this.getViewer(type) && this.getViewer(type).clone();
+    const base = this.getViewer(type);
+    if (!base) throw new Error(`No code viewer "${type}" registered`);
+    const viewer = base.clone();
     const cont = document.createElement('div');
     const txtarea = document.createElement('textarea');
     cont.appendChild(txtarea);

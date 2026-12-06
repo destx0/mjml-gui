@@ -6,7 +6,6 @@ import { getTemplateLanguage } from '../templating';
 import { hoistFileStart, restoreTemplates } from '../templating/transform';
 import exportEml from './exportEml';
 import exportMenu from './exportMenu';
-import openExportMjml from './openExportMjml';
 import openImportMjml from './openImportMjml';
 
 export const cmdDeviceDesktop = 'set-device-desktop';
@@ -20,8 +19,6 @@ export const cmdGetMjmlToHtml = 'mjml-code-to-html';
 
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Commands } = editor;
-  const cmdOpenExport = opts.overwriteExport ? 'export-template' : cmdExportMjml;
-
   Commands.add(cmdGetMjml, () => {
     // Template code comes back HTML-escaped from the editor: undo that.
     const lang = getTemplateLanguage();
@@ -35,7 +32,6 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     return mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest);
   });
 
-  openExportMjml(editor, opts, cmdOpenExport);
   openImportMjml(editor, opts, cmdImportMjml);
   exportEml(editor, opts);
   exportMenu(editor, opts);

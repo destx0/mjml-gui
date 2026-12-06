@@ -140,6 +140,14 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
       const type = cmp?.get?.('type');
       if (type === 'mjml' || type === 'mj-body') setTimeout(reroot);
     });
+    // Selecting re-collapses what selection opened before, the root (Body)
+    // included; the root row has no caret, so keep it open.
+    editor.on('component:toggled', () =>
+      setTimeout(() => {
+        const root = lm.getRoot?.();
+        root && !lm.isOpen?.(root) && lm.setOpen?.(root, true);
+      }),
+    );
     const layersEl = lm.render?.();
     layersEl && layersPanel.appendChild(layersEl);
     typeof MutationObserver !== 'undefined' && mountLayerSummaries(editor, layersPanel);

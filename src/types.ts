@@ -101,11 +101,6 @@ export type PluginOptions = {
   block?: (blockId: string) => {};
 
   /**
-   * Code viewer theme.
-   * @default 'hopscotch'
-   */
-  codeViewerTheme?: string;
-
   /**
    * Add custom MJML components
    *

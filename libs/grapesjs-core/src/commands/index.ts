@@ -60,7 +60,6 @@ const commandsDef = [
   ['paste', 'PasteComponent'],
   ['canvas-move', 'CanvasMove'],
   ['canvas-clear', 'CanvasClear'],
-  ['open-code', 'ExportTemplate', 'export-template'],
   ['open-layers', 'OpenLayers', 'open-layers'],
   ['open-styles', 'OpenStyleManager', 'open-sm'],
   ['open-traits', 'OpenTraitManager', 'open-tm'],

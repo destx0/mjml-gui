@@ -56,7 +56,6 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
       'mj-raw',
     ],
     block: () => ({}),
-    codeViewerTheme: 'hopscotch',
     customComponents: [],
     importPlaceholder: '',
     imagePlaceholderSrc: '',

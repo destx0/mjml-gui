@@ -67,7 +67,6 @@ The icon size per breakpoint is the icon image's own width (base attribute + Tab
 |-|-|-
 |`blocks`|Which blocks to add|(all)|
 |`block`|Add custom block options, based on block id.|`(blockId) => ({})`|
-|`codeViewerTheme`|Code viewer theme.|`hopscotch`|
 |`customComponents`|List of components which will be added to default one |`[]` |
 |`importPlaceholder`|Placeholder MJML template for the import modal|`''`|
 |`imagePlaceholderSrc`|Image placeholder source|`'https://placehold.co/350x250/78c5d6/fff/png'`|

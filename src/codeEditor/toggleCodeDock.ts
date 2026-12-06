@@ -1,6 +1,6 @@
 import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
-import { cmdGetMjml } from '../commands';
+import { cmdExportMjml, cmdGetMjml } from '../commands';
 import { mjmlConvert } from '../components/utils';
 import { getLayout } from '../ui/layout';
 import { createCodeDock, CodeDockHandle } from './dock';
@@ -91,6 +91,11 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       dock?.close();
     },
   });
+
+  // One code view: "view code" commands open the dock.
+  const openDock = { run: () => !Commands.isActive(cmdCodeDock) && editor.runCommand(cmdCodeDock) };
+  Commands.add('core:open-code', openDock);
+  Commands.add(opts.overwriteExport ? 'export-template' : cmdExportMjml, openDock);
 
   // Ctrl/⌘+` toggles the code view (outside text inputs — Monaco binds its own).
   const toggle = () => (Commands.isActive(cmdCodeDock) ? editor.stopCommand(cmdCodeDock) : editor.runCommand(cmdCodeDock));

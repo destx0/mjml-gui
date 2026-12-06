@@ -225,6 +225,37 @@ grapesJS.init({
 });
 ```
 
+## Local workspace (app)
+
+`src/workspace` is an optional second plugin, `grapesjs-mjml-workspace`, that
+turns the editor into a local-first app (Chromium): projects in a folder you
+pick, each a git repository with plain files:
+
+```
+my-emails/                 ← the workspace folder
+  _library/                ← shared components + presets (its own repo)
+  spring-sale/             ← a project (git repo)
+    emails/Welcome.mjml
+    components/Header.mjml ← <mj-component ref="Header"> in emails
+    presets.mjml           ← <mj-class> presets
+    assets/logo.png
+    project.json
+```
+
+Edits autosave to the folder; **Save version** (⌘S) commits. History shows
+versions (preview, compare, restore); the branch menu creates, switches and
+merges branches. Nothing leaves the machine; push with the git CLI if you want
+a remote. **Open in VS Code** opens the file or project folder.
+
+```js
+grapesjs.init({
+  container: '#gjs',
+  plugins: ['grapesjs-mjml', 'grapesjs-mjml-workspace'],
+});
+```
+
+The dev server (`npm start`) runs the full app.
+
 ## Development
 
 Clone the repository

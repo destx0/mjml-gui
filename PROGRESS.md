@@ -111,3 +111,67 @@ make it the only device switch.
   unused (left in place in all locales).
 - Removed the now-unused `mj-image-picker` trait (mj-image already opens the
   Asset Manager on double-click) and unused UI icons.
+
+---
+
+# Run 3 (2026-12-06): local-first workspace
+
+Agreed: projects on disk without a server, a component library, presets and
+git versioning; Chromium only; "Open in VS Code" in the header.
+
+## Done
+- [x] Workspace folder (File System Access) or browser storage (OPFS); one git
+      repo per project (isomorphic-git), plus `_library` (its own repo) for
+      shared components and presets.
+- [x] Projects screen (thumbnails, rename/duplicate/delete, settings), left
+      panel Emails/Components, top bar branch menu + Save version (⌘S) + Open
+      in VS Code, right panel Design | History (preview, compare visual/code,
+      restore, discard).
+- [x] Branches: create, switch, merge (per-file Keep mine / Take theirs),
+      delete.
+- [x] Linked components (`<mj-component ref>`): create from the selection
+      (⌥⌘K), edit main component (double-click or Design), detach, Insert
+      categories Components / Library, Add to library.
+- [x] Presets (`mj-class`): apply, save element style as preset, detach,
+      manage; Library presets are copied into the project on use.
+- [x] Project images in `assets/`, uploaded through the asset manager.
+- [x] Picks up edits made outside (VS Code, git CLI) when the window regains
+      focus.
+
+## Decisions (review these)
+- **Versions are manual only.** Edits autosave to the folder (600 ms); a
+  version is a commit made with Save version. No auto or safety commits.
+- **Restore leaves changes uncommitted.** Restoring writes that version's files
+  and shows them as unsaved changes; Save version keeps it. Nothing is lost.
+- **Branch switch/merge need a clean folder**: you're asked to Save version or
+  Discard first.
+- **Merge conflicts are per file**, not per line: both-sides-changed files get
+  Keep mine / Take theirs; everything else merges normally (diff3).
+- **Library is copy-on-use.** Dropping a Library component or applying a
+  Library preset copies it into the project, so each project folder stands on
+  its own (and builds without the library). Add to library copies the other
+  way and overwrites after confirmation.
+- **Component file format**: a normal MJML document per component in
+  `components/<Name>.mjml`. Content-level components (inside a column) are
+  wrapped in `<mj-section css-class="mjcmp-content">`; section-level ones are
+  the body's sections. References are `<mj-component ref="Name">`, expanded
+  before MJML compiles (canvas and export).
+- **Presets** live in `presets.mjml` as `<mj-class>` and are injected first in
+  `<mj-attributes>` on every compile, so an element's own attributes win.
+  Saving a preset moves the element's style into it (the element then uses
+  the preset).
+- **Open in VS Code** uses `vscode://file/<path>`. Browsers don't expose a
+  picked folder's real path, so the app asks for it once per workspace (stored
+  in IndexedDB, editable in Settings). Not available for browser storage.
+- **No remotes in the app.** Push and pull with the git CLI; the app notices
+  file changes on focus.
+- The workspace is a separate plugin (`src/workspace`, id
+  `grapesjs-mjml-workspace`); the editor plugin works without it and only shows
+  preset/component controls when the workspace provides library actions.
+
+## Known
+- The Design panel's fields show an element's own values only; values coming
+  from a preset show as empty (the preset chip says which preset applies).
+- The code diff in Compare loads Monaco from the CDN (needs network once).
+- `tests/specs/table-raw.test.ts` reads a fixture from `/tmp` that isn't in the
+  repo (pre-existing).

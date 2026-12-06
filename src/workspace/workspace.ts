@@ -1,0 +1,332 @@
+/**
+ * Workspace = one folder the user picked. Each project is a subfolder with
+ * its own git repo; `_library/` is the shared library (also a repo).
+ *
+ *   my-emails/
+ *     acme-newsletters/
+ *       .git/
+ *       project.json        { name, createdAt }
+ *       emails/Welcome.mjml
+ *       components/Pricing card.mjml
+ *       presets.mjml        <mj-class> definitions
+ *       assets/logo.png
+ *     _library/             same layout, no emails
+ */
+import { componentFile, LibraryContext, parseComponentFile, parsePresetsFile, Preset, presetsFile, presetsToClasses, listPresets } from '../library/context';
+import { Author, createRepo, Repo } from './git';
+import { copy, DirHandle, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
+
+export const LIBRARY_ID = '_library';
+export const EMAILS = 'emails';
+export const COMPONENTS = 'components';
+export const ASSETS = 'assets';
+export const PRESETS_FILE = 'presets.mjml';
+export const META_FILE = 'project.json';
+const EXT = '.mjml';
+
+export interface ProjectMeta {
+  name: string;
+  createdAt: number;
+}
+
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  emails: string[];
+  updatedAt: number;
+  library: boolean;
+}
+
+/** A file/folder name from a display name (keeps spaces, drops path chars). */
+export const safeName = (name: string) =>
+  name
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\.+/, '')
+    .slice(0, 80) || 'Untitled';
+
+const slug = (name: string) =>
+  safeName(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'project';
+
+export const STARTER_EMAIL = `<mjml>
+  <mj-head>
+    <mj-title>New email</mj-title>
+  </mj-head>
+  <mj-body background-color="#f4f5f7">
+    <mj-section padding="32px 24px 8px">
+      <mj-column>
+        <mj-text font-size="28px" font-weight="700" line-height="36px" color="#1f2d3d">Hello there</mj-text>
+        <mj-text font-size="16px" line-height="24px" color="#5b6b7b">Start writing your email. Drag blocks in from Insert, or select anything to edit it in Design.</mj-text>
+        <mj-button background-color="#1f2d3d" border-radius="6px" href="#" align="left">Call to action</mj-button>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>
+`;
+
+/** Pick a name that isn't taken: "Name", "Name 2", "Name 3"… */
+export function uniqueName(name: string, taken: string[]) {
+  const lower = new Set(taken.map((t) => t.toLowerCase()));
+  if (!lower.has(name.toLowerCase())) return name;
+  const base = name.replace(/\s+\d+$/, '');
+  for (let i = 2; ; i++) if (!lower.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
+}
+
+export function createProject(root: DirHandle, id: string, getAuthor?: () => Author) {
+  const dir = `/${id}`;
+  const p = (...parts: string[]) => [dir, ...parts].join('/');
+  const repo: Repo = createRepo(root, dir, getAuthor);
+  const assetUrls = new Map<string, string>();
+
+  const names = async (folder: string) => {
+    try {
+      return (await list(root, p(folder))).filter((e) => e.kind === 'file' && e.name.endsWith(EXT)).map((e) => e.name.slice(0, -EXT.length));
+    } catch {
+      return [];
+    }
+  };
+
+  const project = {
+    id,
+    dir,
+    repo,
+    isLibrary: id === LIBRARY_ID,
+
+    async meta(): Promise<ProjectMeta> {
+      try {
+        return { name: id, createdAt: 0, ...JSON.parse((await readTextOr(root, p(META_FILE))) || '{}') };
+      } catch {
+        return { name: id, createdAt: 0 };
+      }
+    },
+    async setMeta(patch: Partial<ProjectMeta>) {
+      const next = { ...(await project.meta()), ...patch };
+      await writeFile(root, p(META_FILE), `${JSON.stringify(next, null, 2)}\n`);
+      return next;
+    },
+
+    /** Path of an email/component file inside the project (for git + VS Code). */
+    emailPath: (name: string) => `${EMAILS}/${name}${EXT}`,
+    componentPath: (name: string) => `${COMPONENTS}/${name}${EXT}`,
+
+    /* ---------------- emails ---------------- */
+    emails: () => names(EMAILS),
+    readEmail: (name: string) => readText(root, p(EMAILS, `${name}${EXT}`)),
+    writeEmail: (name: string, src: string) => writeFile(root, p(EMAILS, `${name}${EXT}`), src),
+    async createEmail(name: string, src = STARTER_EMAIL) {
+      const finalName = uniqueName(safeName(name), await project.emails());
+      await project.writeEmail(finalName, src);
+      return finalName;
+    },
+    async renameEmail(from: string, to: string) {
+      const finalName = uniqueName(safeName(to), (await project.emails()).filter((n) => n !== from));
+      await rename(root, p(EMAILS, `${from}${EXT}`), p(EMAILS, `${finalName}${EXT}`));
+      return finalName;
+    },
+    async duplicateEmail(name: string) {
+      return project.createEmail(`${name} copy`, await project.readEmail(name));
+    },
+    deleteEmail: (name: string) => remove(root, p(EMAILS, `${name}${EXT}`)),
+
+    /* ---------------- components ---------------- */
+    components: () => names(COMPONENTS),
+    readComponent: (name: string) => readText(root, p(COMPONENTS, `${name}${EXT}`)),
+    writeComponent: (name: string, src: string) => writeFile(root, p(COMPONENTS, `${name}${EXT}`), src),
+    async createComponent(name: string, level: 'section' | 'content', fragment: string) {
+      const finalName = uniqueName(safeName(name), await project.components());
+      await project.writeComponent(finalName, componentFile(finalName, level, fragment));
+      return finalName;
+    },
+    deleteComponent: (name: string) => remove(root, p(COMPONENTS, `${name}${EXT}`)),
+    /** Rename and update every reference in the project's emails and components. */
+    async renameComponent(from: string, to: string) {
+      const finalName = uniqueName(safeName(to), (await project.components()).filter((n) => n !== from));
+      if (finalName === from) return from;
+      await rename(root, p(COMPONENTS, `${from}${EXT}`), p(COMPONENTS, `${finalName}${EXT}`));
+      const esc = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(<mj-component\\b[^>]*\\bref=")${esc}(")`, 'g');
+      const update = async (folder: string, n: string) => {
+        const path = p(folder, `${n}${EXT}`);
+        const src = await readText(root, path);
+        const next = src.replace(re, `$1${finalName.replace(/\$/g, '$$$$')}$2`);
+        next !== src && (await writeFile(root, path, next));
+      };
+      for (const n of await project.emails()) await update(EMAILS, n);
+      for (const n of await project.components()) await update(COMPONENTS, n);
+      return finalName;
+    },
+    /** Which emails use a component. */
+    async usages(name: string) {
+      const out: string[] = [];
+      for (const n of await project.emails()) {
+        if ((await project.readEmail(n)).includes(`ref="${name}"`)) out.push(n);
+      }
+      return out;
+    },
+
+    /* ---------------- presets ---------------- */
+    async presets(): Promise<Preset[]> {
+      return listPresets(parsePresetsFile((await readTextOr(root, p(PRESETS_FILE))) || ''));
+    },
+    async writePresets(presets: Preset[]) {
+      await writeFile(root, p(PRESETS_FILE), presetsFile(presetsToClasses(presets)));
+    },
+    async savePreset(preset: Preset) {
+      const all = await project.presets();
+      const at = all.findIndex((x) => x.name === preset.name);
+      at >= 0 ? (all[at] = preset) : all.push(preset);
+      await project.writePresets(all);
+    },
+    async deletePreset(name: string) {
+      await project.writePresets((await project.presets()).filter((x) => x.name !== name));
+    },
+
+    /* ---------------- assets ---------------- */
+    async assets() {
+      try {
+        return (await list(root, p(ASSETS))).filter((e) => e.kind === 'file').map((e) => `${ASSETS}/${e.name}`);
+      } catch {
+        return [];
+      }
+    },
+    /** Store an image; returns its project-relative path (`assets/name.png`). */
+    async addAsset(file: File) {
+      const existing = (await project.assets()).map((a) => a.slice(ASSETS.length + 1));
+      const dot = file.name.lastIndexOf('.');
+      const stem = safeName(dot > 0 ? file.name.slice(0, dot) : file.name);
+      const ext = dot > 0 ? file.name.slice(dot).toLowerCase() : '';
+      const taken = existing.map((n) => n.replace(/\.[^.]+$/, ''));
+      const name = `${uniqueName(stem, taken)}${ext}`;
+      await writeFile(root, p(ASSETS, name), file);
+      const path = `${ASSETS}/${name}`;
+      assetUrls.set(path, URL.createObjectURL(file));
+      return path;
+    },
+    /** Blob URLs for every asset (the canvas resolves `assets/…` with these). */
+    async loadAssetUrls() {
+      for (const path of await project.assets()) {
+        if (assetUrls.has(path)) continue;
+        const file = await (await getFile(root, p(path))).getFile();
+        assetUrls.set(path, URL.createObjectURL(file));
+      }
+      return assetUrls;
+    },
+    assetUrl: (path: string) => assetUrls.get(path),
+    releaseAssets() {
+      assetUrls.forEach((url) => URL.revokeObjectURL(url));
+      assetUrls.clear();
+    },
+
+    /** Everything an email of this project may reference, for the compiler. */
+    async libraryContext(): Promise<LibraryContext> {
+      const components: LibraryContext['components'] = {};
+      for (const name of await project.components()) {
+        try {
+          components[name] = parseComponentFile(name, await project.readComponent(name));
+        } catch {
+          // unreadable component: references show as missing
+        }
+      }
+      await project.loadAssetUrls();
+      return {
+        presets: presetsToClasses(await project.presets()),
+        components,
+        assetUrl: (path) => assetUrls.get(path),
+      };
+    },
+
+    /** Latest modification among the project's files (for "edited 2h ago"). */
+    async updatedAt() {
+      let latest = 0;
+      for (const folder of [EMAILS, COMPONENTS]) {
+        try {
+          for (const e of await list(root, p(folder))) {
+            if (e.kind !== 'file') continue;
+            const f = await (await getFile(root, p(folder, e.name))).getFile();
+            latest = Math.max(latest, f.lastModified);
+          }
+        } catch {
+          // folder missing
+        }
+      }
+      return latest;
+    },
+  };
+  return project;
+}
+
+export type Project = ReturnType<typeof createProject>;
+
+export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
+  const open = (id: string) => createProject(root, id, getAuthor);
+
+  const ws = {
+    root,
+    name: root.name,
+
+    async listProjects(): Promise<ProjectInfo[]> {
+      const out: ProjectInfo[] = [];
+      for (const entry of await list(root)) {
+        if (entry.kind !== 'directory' || entry.name.startsWith('.') || entry.name === LIBRARY_ID) continue;
+        // A project is a folder with project.json or emails/.
+        if (!(await exists(root, `${entry.name}/${META_FILE}`)) && !(await exists(root, `${entry.name}/${EMAILS}`))) continue;
+        const project = open(entry.name);
+        out.push({
+          id: entry.name,
+          name: (await project.meta()).name,
+          emails: await project.emails(),
+          updatedAt: await project.updatedAt(),
+          library: false,
+        });
+      }
+      return out.sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name));
+    },
+
+    project: open,
+
+    async createProject(name: string) {
+      const taken = (await list(root)).map((e) => e.name);
+      const id = uniqueName(slug(name), taken).replace(/\s+/g, '-');
+      const project = open(id);
+      await project.setMeta({ name: safeName(name), createdAt: Date.now() });
+      await project.createEmail('Welcome');
+      await writeFile(root, `/${id}/${PRESETS_FILE}`, presetsFile(''));
+      await project.repo.init('Create project');
+      return project;
+    },
+
+    async duplicateProject(id: string) {
+      const src = open(id);
+      const meta = await src.meta();
+      const taken = (await list(root)).map((e) => e.name);
+      const newId = uniqueName(`${id}-copy`, taken);
+      await copy(root, `/${id}`, `/${newId}`);
+      const copyProject = open(newId);
+      await copyProject.setMeta({ name: `${meta.name} copy` });
+      return copyProject;
+    },
+
+    async deleteProject(id: string) {
+      if (!id || id === LIBRARY_ID) throw new Error('Not a project');
+      await remove(root, `/${id}`, true);
+    },
+
+    /** The shared library (created on first use). */
+    async library() {
+      const lib = open(LIBRARY_ID);
+      if (!(await exists(root, `/${LIBRARY_ID}/${META_FILE}`))) {
+        await lib.setMeta({ name: 'Library', createdAt: Date.now() });
+        await writeFile(root, `/${LIBRARY_ID}/${PRESETS_FILE}`, presetsFile(''));
+        await lib.repo.init('Create library');
+      }
+      return lib;
+    },
+  };
+  return ws;
+}
+
+export type Workspace = ReturnType<typeof createWorkspace>;

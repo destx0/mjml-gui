@@ -48,7 +48,7 @@ describe('export menu', () => {
     editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-button href="#">Go</mj-button></mj-column></mj-section></mj-body></mjml>');
     editor.Commands.run(cmdExportMenu);
     const text = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-checks')!.textContent!;
-    expect(text).toContain('point');
+    expect(text).toContain('to nowhere');
     expect(text).toContain('No preview text');
   });
 

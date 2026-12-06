@@ -69,7 +69,7 @@ export default function loadTokenPicker(editor: Editor) {
       );
       items.push({ heading: 'Marketo system' });
       SYSTEM.forEach((name) => items.push({ label: `{{system.${name}}}`, mono: true, run: () => insert(`{{system.${name}}}`) }));
-      const anchor = (rte.actionbar?.querySelector('[title="Insert token"]') || rte.actionbar) as HTMLElement | undefined;
+      const anchor = (rte.actionbar?.querySelector('[title="Insert token"], [data-mj-tip="Insert token"]') || rte.actionbar) as HTMLElement | undefined;
       popoverMenu(anchor, items);
     },
   };

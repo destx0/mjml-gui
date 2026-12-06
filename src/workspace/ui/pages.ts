@@ -54,7 +54,7 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
   function group(label: string, kind: OpenFile['kind'], names: string[]) {
     const wrap = el('div', { class: `${W}-pages-group` });
     const gh = el('div', { class: `${W}-pages-group-head` }, el('span', {}, label));
-    const add = el('button', { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: kind === 'email' ? 'New email' : 'New component', 'aria-label': kind === 'email' ? 'New email' : 'New component' }, icon('plus'));
+    const add = el('button', { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: kind === 'email' ? 'New email or import' : session.state.project?.isLibrary ? 'New component, shared with every project' : 'New component\nOr select something and use Create component (⌥⌘K)', 'aria-label': kind === 'email' ? 'New email' : 'New component' }, icon('plus'));
     add.addEventListener('click', () =>
       kind === 'email'
         ? menu(add, [
@@ -66,19 +66,8 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
     );
     gh.append(add);
     wrap.append(gh);
-    if (!names.length) {
-      wrap.append(
-        el(
-          'div',
-          { class: `${W}-pages-empty` },
-          kind === 'email'
-            ? 'No emails yet'
-            : session.state.project?.isLibrary
-              ? 'Components here can be used in every project. Add one with +, or use Add to library on a project’s component.'
-              : 'Select something on the canvas and choose Create component',
-        ),
-      );
-    }
+    // An empty Components list says nothing: + explains itself on hover.
+    if (!names.length && kind === 'email') wrap.append(el('div', { class: `${W}-pages-empty` }, 'No emails yet'));
     names.forEach((name) => {
       const project = session.state.project!;
       const path = kind === 'email' ? project.emailPath(name) : project.componentPath(name);
@@ -178,17 +167,17 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
   async function pasteEmail() {
     const project = session.state.project;
     if (!project) return;
-    if (project.isLibrary) return toast('Open a project to import an email; the library holds components and presets.');
+    if (project.isLibrary) return toast('Open a project to import emails.');
     const name = el('input', { class: `${W}-input`, type: 'text', placeholder: 'From its <mj-title>, or “Imported”', 'aria-label': 'Name' }) as HTMLInputElement;
     const code = el('textarea', { class: `${W}-input ${W}-code-input`, rows: '14', spellcheck: 'false', placeholder: '<mjml>…</mjml>', 'aria-label': 'MJML' }) as HTMLTextAreaElement;
     const body = el(
       'div',
       { class: `${W}-form` },
-      el('label', { class: `${W}-label` }, 'MJML (Velocity and Marketo tokens are kept)'),
+      el('label', { class: `${W}-label` }, 'MJML'),
       code,
       el('label', { class: `${W}-label` }, 'Name'),
       name,
-      el('p', { class: `${W}-hint` }, 'Creates a new email in this project; nothing is overwritten. You can also drop .mjml / .vm files on the Emails list.'),
+      el('p', { class: `${W}-hint` }, 'Adds a new email. You can also drop files on Emails.'),
     );
     const ok = await dialog({ title: 'Import email', body, wide: true, buttons: [{ label: 'Cancel', value: '' }, { label: 'Import', value: 'ok', primary: true }] });
     if (ok !== 'ok' || !code.value.trim()) return;
@@ -218,7 +207,7 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
   async function newComponent() {
     const project = session.state.project;
     if (!project) return;
-    const name = await prompt('New component', { label: 'Name', placeholder: 'Footer', ok: 'Create', hint: 'Starts as an empty section. Tip: select something on the canvas and use Create component in Design to make one from it.' });
+    const name = await prompt('New component', { label: 'Name', placeholder: 'Footer', ok: 'Create', hint: 'Starts as an empty section.' });
     if (!name) return;
     const finalName = await project.createComponent(name, 'section', '<mj-section>\n      <mj-column>\n        <mj-text>New component</mj-text>\n      </mj-column>\n    </mj-section>');
     await session.refreshLibrary();
@@ -261,7 +250,7 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
     await session.flush();
     const library = await session.library();
     const existing = new Set(await library.components());
-    if (existing.has(name) && !(await confirm('Replace in library?', `The library already has “${name}”. Replace it with this project’s version? Projects that copied it keep their own copy.`, 'Replace'))) return;
+    if (existing.has(name) && !(await confirm('Replace in library?', `Replace the library’s “${name}” with this one? Projects keep their own copies.`, 'Replace'))) return;
     const queue = [name];
     const done = new Set<string>();
     while (queue.length) {
@@ -274,7 +263,7 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
       await library.writeComponent(next, src);
       queue.push(...Array.from(src.matchAll(/<mj-component\b[^>]*\bref="([^"]+)"/g), (m) => m[1]));
     }
-    toast(`Added “${name}” to the library. Open Library and save a version to keep it in its history.`, { ms: 6000 });
+    toast(`Added “${name}” to the library`);
     editor.trigger('workspace:library-changed');
   }
 

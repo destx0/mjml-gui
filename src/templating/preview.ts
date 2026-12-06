@@ -57,7 +57,6 @@ const CSS = `
 .${P}-scn-add { padding: 0 6px; background: none; color: var(--mj-fg-3); }
 .${P}-scn-in { width: 120px; height: 24px; padding: 0 7px; border: 0; border-radius: 5px; outline: none; background: var(--mj-bg-2); color: var(--mj-fg);
   box-shadow: inset 0 0 0 1px var(--mj-accent); font: 500 11px var(--mj-font); }
-.${P}-note { flex: none; padding: 8px 14px 12px; color: var(--mj-fg-3); border-top: 1px solid var(--mj-line); }
 @media (max-width: 900px) { .${P}-data { width: 220px; } }
 `;
 
@@ -90,16 +89,14 @@ export default function mountDataPreview(editor: Editor) {
       <div class="${P}-scroll"><iframe class="${P}-frame" title="Email rendered with sample data" sandbox="allow-same-origin"></iframe></div>
     </div>
     <aside class="${P}-data" aria-label="Sample data">
-      <div class="${P}-data-head"><span>Sample data</span><button type="button" class="${P}-link" title="Add every variable the email uses that the data doesn't have yet">Add missing</button></div>
+      <div class="${P}-data-head"><span title="Starts from the variables this email uses. Add a scenario (+) per case to check each branch. Saved with the email.">Sample data</span><button type="button" class="${P}-link" title="Add every variable the email uses that the data doesn't have yet">Add missing</button></div>
       <div class="${P}-scns" role="tablist" aria-label="Scenarios"></div>
       <textarea class="${P}-json" spellcheck="false" aria-label="Sample data (JSON)"></textarea>
-      <div class="${P}-note"></div>
     </aside>`;
   const status = overlay.querySelector(`.${P}-status`) as HTMLElement;
   const frame = overlay.querySelector('iframe') as HTMLIFrameElement;
   const area = overlay.querySelector('textarea') as HTMLTextAreaElement;
   const fill = overlay.querySelector(`.${P}-link`) as HTMLButtonElement;
-  const note = overlay.querySelector(`.${P}-note`) as HTMLElement;
   const tabs = overlay.querySelector(`.${P}-scns`) as HTMLElement;
   area.addEventListener('keydown', (e) => e.stopPropagation());
 
@@ -133,16 +130,12 @@ export default function mountDataPreview(editor: Editor) {
     const parsed = parseScenarios(saved);
     scenarios = parsed || { list: [{ name: DEFAULT_SCENARIO, data: scaffoldData(lang!.variables(mjml())) }], active: DEFAULT_SCENARIO };
     showActive();
-    note.textContent = parsed
-      ? 'Saved with this email.'
-      : 'Generated from the variables this email uses. Edit it, or add a scenario (+) per case to check each branch. Saved with the email.';
   }
 
   const save = () => {
     saveTimer && clearTimeout(saveTimer);
     saveTimer = null;
     getTemplateDataStore().save(serializeScenarios(scenarios));
-    note.textContent = 'Saved with this email.';
   };
   /** Shows the active scenario's data and the tabs. */
   function showActive() {
@@ -256,7 +249,7 @@ export default function mountDataPreview(editor: Editor) {
       frame.style.width = `${width}px`;
       const many = scenarios.list.length > 1;
       const name = scenarios.active.replace(/</g, '&lt;');
-      setStatus(many ? `<b>${name}</b> What this recipient gets. Switch scenarios on the right to check each case.` : `<b>Preview with data</b> What recipients get with this sample data. Edits to the email and the data show here.`);
+      setStatus(`<b>Preview with data</b>${many ? `<span>${name}</span>` : ''}`);
     } catch (err: any) {
       setStatus(`<b>${lang!.label} error</b> ${firstLine(err?.message).replace(/</g, '&lt;')}`, 'error');
     }

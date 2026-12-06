@@ -30,7 +30,7 @@ async function folderPath(session: Session, ask: boolean) {
         label: `Full path of “${name}” on this computer`,
         placeholder: `/home/you/${name}`,
         ok: 'Open',
-        hint: 'Browsers don’t tell web pages where a folder lives. Paste its full path once; it’s remembered in this browser.',
+        hint: 'Browsers can’t see folder paths. Asked once.',
       })) || undefined;
     if (path) await kvSet(key(session), path.replace(/[\\/]+$/, ''));
   }
@@ -39,7 +39,7 @@ async function folderPath(session: Session, ask: boolean) {
 
 export async function openInVsCode(session: Session, opts: { scope: 'file' | 'project' | 'workspace'; projectId?: string } = { scope: 'file' }) {
   if (await isBrowserStorage(session)) {
-    toast('Projects in browser storage have no folder on disk. Choose a folder workspace to use VS Code.', { kind: 'error' });
+    toast('Browser-storage projects have no folder to open in VS Code.', { kind: 'error' });
     return;
   }
   const base = await folderPath(session, true);

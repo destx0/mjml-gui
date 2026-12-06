@@ -12,6 +12,7 @@ import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
 import loadStyle from './style';
 import loadShell from './ui/shell';
+import mountTooltips from './ui/tooltip';
 import { applyTheme, readThemeMode } from './ui/theme';
 import { expandSelfClosing } from './mjmlScan';
 import { getTemplateLanguage, setTemplateLanguage } from './templating';
@@ -168,6 +169,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     editor.on('modal:close', () => document.removeEventListener('keydown', onKey, true));
   }
   mountDataPreview(editor);
+  typeof document !== 'undefined' && mountTooltips();
   loadTokenPicker(editor);
 };
 

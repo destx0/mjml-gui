@@ -483,34 +483,35 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const strip = h('div', { class: `${CLS}-tierbar`, 'data-tier': tier });
     const override = isOverrideTier(tier);
     const responsive = !cmp || supportsResponsive(String(cmp.get('type')));
-    const title = !override ? 'Base styles' : `${tierLabel(tier)} overrides · ${bp[tier]}px and up`;
-    strip.appendChild(h('div', { class: `${CLS}-tierbar-head` }, `${uiIcon(tier as UiIconName)}<span>${title}</span>`));
+    const head = (label: string, meta: string, tip: string) =>
+      h('div', { class: `${CLS}-tierbar-head`, title: tip }, `${uiIcon(tier as UiIconName)}<span>${label}</span>${meta ? `<span class="${CLS}-tierbar-meta">${meta}</span>` : ''}`);
     if (!override) {
-      strip.appendChild(h('div', { class: `${CLS}-tierbar-note` }, 'Every device and every email client starts from these, Outlook included.'));
+      strip.appendChild(head('Base styles', '', 'Every device and every email client starts from these, Outlook included.'));
       return strip;
     }
     if (cmp && !responsive) {
-      strip.appendChild(h('div', { class: `${CLS}-tierbar-note` }, `${escapeHtml(cmp.getName())} looks the same on every device; edits change the base styles.`));
+      strip.appendChild(head('Same on every device', '', `${cmp.getName()} has no ${tierLabel(tier)} overrides; edits change the base styles.`));
       return strip;
     }
-    strip.appendChild(
+    strip.appendChild(head(`${tierLabel(tier)} overrides`, `${bp[tier]}px and up`, `Apply from ${bp[tier]}px wide. Narrower screens use the base styles.`));
+    const row = h('div', { class: `${CLS}-tierbar-row` });
+    row.appendChild(
       h(
-        'div',
-        { class: `${CLS}-tierbar-warn` },
-        `${uiIcon('alert')}<span><b>Outlook desktop won’t show these.</b> It ignores media queries and keeps the base styles, so check the email still works without them.</span>`,
+        'span',
+        { class: `${CLS}-tierbar-warn`, title: 'Outlook desktop ignores media queries and keeps the base styles. Check the email still works without these.' },
+        `${uiIcon('alert')}<span>Not in Outlook desktop</span>`,
       ),
     );
-    const actions = h('div', { class: `${CLS}-tierbar-actions` });
-    const base = h('button', { type: 'button', class: `${CLS}-link` }, 'Edit base styles');
+    const base = h('button', { type: 'button', class: `${CLS}-link`, title: 'Switch to base styles' }, 'Edit base');
     base.addEventListener('click', () => ctrl.setTier(TIERS[0]));
-    actions.appendChild(base);
+    row.appendChild(base);
     const overrides = cmp ? getOverrides(cmp) : {};
     if (cmp && overrides[tier]) {
-      const clear = h('button', { type: 'button', class: `${CLS}-link` }, `Clear ${tierLabel(tier)} overrides`);
+      const clear = h('button', { type: 'button', class: `${CLS}-link`, title: `Clear this element’s ${tierLabel(tier)} overrides` }, 'Clear');
       clear.addEventListener('click', () => ctrl.setTierStyle(cmp, tier, {}));
-      actions.appendChild(clear);
+      row.appendChild(clear);
     }
-    strip.appendChild(actions);
+    strip.appendChild(row);
     return strip;
   };
 
@@ -536,15 +537,6 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     }
     const presets = managePresetsSection(editor);
     presets && box.appendChild(presets);
-    box.appendChild(
-      h(
-        'div',
-        { class: `${CLS}-hint` },
-        `<p><b>Click</b> anything on the canvas or in Layers to edit it.</p>
-         <p><b>Drag</b> blocks from <i>Insert</i> into a column.</p>
-         <p><kbd>Esc</kbd> selects the parent · <kbd>⌘D</kbd> duplicates · <kbd>⌫</kbd> deletes</p>`,
-      ),
-    );
     return box;
   };
 

@@ -106,7 +106,7 @@ function followComponentEdits(editor: Editor, session: Session) {
     const from = session.state.file;
     await session.openFile({ kind: 'component', name: ref });
     if (from && from.kind === 'email')
-      toast(`Editing the main component “${ref}”. Changes update every email that uses it.`, {
+      toast(`Editing “${ref}”: changes reach every email using it`, {
         action: `Back to ${from.name}`,
         onAction: () => session.openFile(from),
         ms: 8000,

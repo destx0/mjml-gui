@@ -280,3 +280,9 @@ fixed. Branch `fix/ux-audit`.
 ## Known
 - `tests/specs/table-raw.test.ts` fails on a missing `/tmp` fixture
   (pre-existing); `tsc` over tests flags `mjml-browser` types (pre-existing).
+- **Help text lives in tooltips** (user request): panels carry no
+  explanatory paragraphs. One app tooltip (`src/ui/tooltip.ts`) styles
+  every `title` (shows after 450ms, instantly when moving between controls,
+  also on keyboard focus). Tier strip is two lines; empty Presets and
+  Components say nothing; export checks are short facts with the reason on
+  hover; dialog hints and toasts cut to one short line.

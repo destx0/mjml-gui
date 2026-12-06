@@ -20,6 +20,8 @@ export const exportHtml = (editor: Editor): string => toCidImages((editor.Comman
 export interface ExportCheck {
   level: 'warn' | 'info';
   text: string;
+  /** Why it matters / how to fix (tooltip). */
+  detail?: string;
   /** Component to select from the check. */
   target?: Component;
 }
@@ -34,7 +36,7 @@ export function exportChecks(editor: Editor): ExportCheck[] {
     const { unmatched } = markerBlocks(editor);
     if (unmatched.size) {
       const first = Array.from(unmatched)[0];
-      checks.push({ level: 'warn', text: `${unmatched.size} Velocity directive${unmatched.size === 1 ? ' has' : 's have'} no matching #if/#foreach or #end (“${String(first.get('code')).slice(0, 40)}”).`, target: first });
+      checks.push({ level: 'warn', text: `${unmatched.size} unmatched Velocity directive${unmatched.size === 1 ? '' : 's'}`, detail: `No matching #if/#foreach or #end: ${String(first.get('code')).slice(0, 60)}`, target: first });
     }
   }
 
@@ -50,7 +52,7 @@ export function exportChecks(editor: Editor): ExportCheck[] {
   mjml.replace(/\{\{\s*(lead|company)\.([^}:]+?)\s*\}\}/g, (m) => (noDefault.add(m), m));
   if (noDefault.size) {
     const list = Array.from(noDefault);
-    checks.push({ level: 'warn', text: `${list.length} Marketo token${list.length === 1 ? '' : 's'} without a default (${list.slice(0, 2).join(', ')}${list.length > 2 ? '…' : ''}): an empty field prints nothing. Add “:default=…”.` });
+    checks.push({ level: 'warn', text: `${list.length} Marketo token${list.length === 1 ? '' : 's'} without a default`, detail: `${list.join('\n')}\nAn empty field prints nothing. Add :default=…` });
   }
 
   let noAlt = 0;
@@ -70,23 +72,25 @@ export function exportChecks(editor: Editor): ExportCheck[] {
       firstEmptyLink = firstEmptyLink || cmp;
     }
   });
-  emptyLinks && checks.push({ level: 'warn', text: `${emptyLinks} button${emptyLinks === 1 ? '' : 's'} or linked image${emptyLinks === 1 ? '' : 's'} point${emptyLinks === 1 ? 's' : ''} nowhere (empty or “#”).`, target: firstEmptyLink });
-  noAlt && checks.push({ level: 'info', text: `${noAlt} image${noAlt === 1 ? ' has' : 's have'} no alt text, which many inboxes show while images are blocked.`, target: firstNoAlt });
-  !headText(editor, 'mj-preview') && checks.push({ level: 'info', text: 'No preview text: inboxes show the first words of the email instead. Set it in Design with nothing selected.' });
+  emptyLinks && checks.push({ level: 'warn', text: `${emptyLinks} link${emptyLinks === 1 ? '' : 's'} to nowhere`, detail: 'Buttons or linked images with an empty or “#” link.', target: firstEmptyLink });
+  noAlt && checks.push({ level: 'info', text: `${noAlt} image${noAlt === 1 ? '' : 's'} without alt text`, detail: 'Many inboxes show alt text while images are blocked.', target: firstNoAlt });
+  !headText(editor, 'mj-preview') && checks.push({ level: 'info', text: 'No preview text', detail: 'Inboxes show the first words of the email instead. Set it in Design with nothing selected.' });
 
   const { images } = toCidImages(html);
   images.length &&
     checks.push({
       level: 'info',
-      text: `${images.length} project image${images.length === 1 ? ' is' : 's are'} referenced as cid: and embedded in the email file. For HTML pasted elsewhere, upload ${images.length === 1 ? 'it' : 'them'} and replace the cid: links.`,
+      text: `${images.length} image${images.length === 1 ? '' : 's'} as cid: links`,
+      detail: `Embedded in the email file. For pasted HTML, upload ${images.length === 1 ? 'it' : 'them'} and replace the cid: links.`,
     });
   return checks;
 }
 
 const MENU_CSS = `
-.mjml-export { width: min(520px, 86vw); font: 12px/18px var(--mj-font, sans-serif); color: var(--mj-fg); }
+.mjml-export-modal .gjs-mdl-dialog { max-width: 560px; }
+.mjml-export { font: 12px/18px var(--mj-font, sans-serif); color: var(--mj-fg); }
 .mjml-export-checks { display: grid; gap: 6px; margin: 0 0 12px; }
-.mjml-export-check { display: grid; grid-template-columns: 16px 1fr; gap: 8px; padding: 8px 10px; border-radius: 6px; background: var(--mj-bg-2); color: var(--mj-fg-2); }
+.mjml-export-check { display: grid; grid-template-columns: 16px 1fr auto; align-items: start; gap: 8px; cursor: default; padding: 8px 10px; border-radius: 6px; background: var(--mj-bg-2); color: var(--mj-fg-2); }
 .mjml-export-check svg { width: 15px; height: 15px; margin-top: 1px; }
 .mjml-export-check[data-level="warn"] svg { color: var(--mj-override, #e69875); }
 .mjml-export-check[data-level="info"] svg { color: var(--mj-fg-3); }
@@ -192,9 +196,10 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           const item = document.createElement('div');
           item.className = 'mjml-export-check';
           item.dataset.level = check.level;
-          item.innerHTML = `${uiIcon(check.level === 'warn' ? 'alert' : 'check')}<span></span>`;
+          check.detail && (item.title = check.detail);
+          item.innerHTML = `${uiIcon(check.level === 'warn' ? 'alert' : 'info')}<span></span>`;
           const text = item.lastChild as HTMLElement;
-          text.textContent = `${check.text} `;
+          text.textContent = check.text;
           if (check.target) {
             const show = document.createElement('button');
             show.type = 'button';
@@ -204,7 +209,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
               editor.select(check.target!);
               check.target!.view?.el?.scrollIntoView?.({ block: 'center' });
             });
-            text.appendChild(show);
+            item.appendChild(show);
           }
           list.appendChild(item);
         });
@@ -230,7 +235,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         row(t('emlTitle'), t('emlDesc'), button(t('download'), 'export', false, download(cmdExportEml))),
         row(t('mjmlTitle'), t('mjmlDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml))),
       );
-      editor.Modal.open({ title: t('title'), content: wrap }).onceClose(() => {
+      editor.Modal.open({ title: t('title'), content: wrap, attributes: { class: 'mjml-export-modal' } }).onceClose(() => {
         sender.set && sender.set('active', false);
         editor.stopCommand(cmdExportMenu);
       });

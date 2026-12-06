@@ -123,7 +123,7 @@ export function createHistory(editor: Editor, session: Session, right: HTMLEleme
       save.addEventListener('click', () => editor.runCommand('mjws:save-version'));
       now.append(list, el('div', { class: `${W}-hist-actions` }, discard, save));
     } else {
-      now.append(el('p', { class: `${W}-hist-note` }, 'Everything is in the last version. Edits autosave to the folder; Save version (⌘S) records a point you can come back to.'));
+      now.append(el('p', { class: `${W}-hist-note`, title: 'Edits autosave. Save version (⌘S) marks a point to come back to.' }, 'No unsaved changes'));
     }
     panel.append(now);
 
@@ -178,7 +178,7 @@ export function createHistory(editor: Editor, session: Session, right: HTMLEleme
     if (!project) return;
     const ok = await confirm(
       'Restore this version?',
-      `The project’s files go back to “${v.message}”. Nothing is lost: it shows up as unsaved changes, and every version stays in History.`,
+      `Files go back to “${v.message}” as unsaved changes. Every version stays in History.`,
       'Restore',
     );
     if (!ok) return;

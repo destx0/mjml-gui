@@ -86,8 +86,8 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
 
   const previewBox = h('label', { class: `${CLS}-input ${CLS}-area ${CLS}-full` });
   const preview = h('textarea', { rows: '2', spellcheck: 'true', placeholder: 'Shown after the subject in most inboxes', 'aria-label': 'Preview text (preheader)' });
-  previewBox.append(preview);
-  const count = h('div', { class: `${CLS}-field-hint` });
+  const count = h('span', { class: `${CLS}-count`, title: 'Most inboxes show 40–130 characters' });
+  previewBox.append(preview, count);
 
   const fontBox = h('label', { class: `${CLS}-input ${CLS}-select ${CLS}-full` });
   const font = h('select', { 'aria-label': 'Default font' });
@@ -95,7 +95,8 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
 
   const paintCount = () => {
     const n = preview.value.trim().length;
-    count.textContent = n ? `${n} characters · inboxes show about 40–130` : 'Without it, inboxes show the first text of the email.';
+    count.textContent = n ? `${n} / 130` : '';
+    count.toggleAttribute('data-over', n > 130);
   };
   const update = () => {
     if (document.activeElement !== subject) subject.value = headText(editor, 'mj-title');
@@ -120,11 +121,6 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
   body.append(
     row('Title', subjectBox),
     row('Preview text', previewBox),
-    (() => {
-      const hint = h('div', { class: `${CLS}-row ${CLS}-row-hint` });
-      hint.appendChild(count);
-      return hint;
-    })(),
     row('Font', fontBox),
   );
   sec.appendChild(body);

@@ -103,7 +103,7 @@ export function createHome(editor: Editor, session: Session) {
       el(
         'p',
         { class: `${W}-lead` },
-        'Pick a folder for your projects. Each project is a subfolder with real .mjml files and its own git history, so you can open it in VS Code, sync it, or push it anywhere. Nothing is uploaded.',
+        'Projects are folders of .mjml files with their own git history. Nothing is uploaded.',
       ),
     );
     const actions = el('div', { class: `${W}-welcome-actions` });
@@ -158,7 +158,7 @@ export function createHome(editor: Editor, session: Session) {
       return;
     }
     if (!projects.length) {
-      const empty = el('div', { class: `${W}-empty` }, el('p', {}, 'No projects yet.'), el('p', { class: `${W}-hint` }, 'Create one to start an email. Existing project folders in this workspace show up here.'));
+      const empty = el('div', { class: `${W}-empty` }, el('p', {}, 'No projects yet'));
       grid.append(empty);
     }
     projects.forEach((info) => grid.append(card(info)));
@@ -167,7 +167,7 @@ export function createHome(editor: Editor, session: Session) {
     const libCard = el('button', { type: 'button', class: `${W}-card ${W}-card-lib` });
     libCard.append(
       el('div', { class: `${W}-thumb ${W}-thumb-lib` }, icon('component')),
-      el('div', { class: `${W}-card-meta` }, el('div', { class: `${W}-card-name` }, 'Library'), el('div', { class: `${W}-card-sub` }, 'Components and presets for every project')),
+      el('div', { class: `${W}-card-meta` }, el('div', { class: `${W}-card-name` }, 'Library'), el('div', { class: `${W}-card-sub` }, 'Shared components and presets')),
     );
     libCard.addEventListener('click', async () => {
       await session.library();

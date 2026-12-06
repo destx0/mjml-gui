@@ -58,7 +58,7 @@ export function templateSection(editor: Editor, cmp: Component): HTMLElement | n
   body.appendChild(area);
 
   const hint = HINTS[`${info.role}:${info.family}`] || HINTS[`${info.role}:other`];
-  hint && body.appendChild(h('div', { class: `${CLS}-preset-empty` }, esc(hint)));
+  if (hint) (sec.querySelector(`.${CLS}-sec-title`) as HTMLElement | null)?.setAttribute('title', hint);
 
   // The block this marker belongs to: #if → #elseif → #else → #end.
   const block = markerBlocks(editor).blocks.get(cmp);
@@ -124,7 +124,7 @@ export function templateHeaderActions(editor: Editor, cmp: Component, act: (icon
   const lang = getTemplateLanguage();
   if (!lang || !canWrap(cmp)) return;
   act('logic', 'Show only if… / Repeat for each…', () => {
-    const anchor = document.querySelector(`.${CLS}-head-actions [title^="Show only if"]`) as HTMLElement;
+    const anchor = document.querySelector(`.${CLS}-head-actions [title^="Show only if"], .${CLS}-head-actions [data-mj-tip^="Show only if"]`) as HTMLElement;
     menu(anchor, [
       { label: 'Show only if…', icon: 'logic', hint: lang.wrap.condition[0], run: () => wrapIn(editor, cmp, lang.wrap.condition) },
       { label: 'Repeat for each…', icon: 'loop', hint: lang.wrap.loop[0], run: () => wrapIn(editor, cmp, lang.wrap.loop) },

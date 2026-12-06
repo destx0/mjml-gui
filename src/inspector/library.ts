@@ -85,7 +85,7 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
       row.appendChild(detach);
     }
     sec.toggleAttribute('data-applied', applied.length > 0);
-    save.title = 'Presets keep repeated styles in one place: change the preset and every element using it follows.';
+    save.title = 'Save this style once; every element using it follows changes.';
     body.appendChild(row);
   };
 
@@ -112,7 +112,7 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
 
   async function saveAsPreset() {
     const style = ownStyle(cmp);
-    if (!Object.keys(style).length) return toast('Style this element first — a preset captures its colors, fonts and spacing.');
+    if (!Object.keys(style).length) return toast('Style this element first: a preset saves its colors, fonts and spacing.');
     const suggested = `${String(cmp.get('type')).replace(/^mj-/, '')}-${Object.keys(listPresets()).length + 1}`;
     const raw = await prompt('Save as preset', { label: 'Name', placeholder: suggested, ok: 'Save preset', hint: `Captures ${Object.keys(style).join(', ')}. This element then uses the preset.` });
     if (!raw) return;
@@ -165,7 +165,7 @@ export async function createComponentFrom(editor: Editor, cmp: Component) {
     label: 'Name',
     placeholder: level === 'section' ? 'Header' : 'Signature',
     ok: 'Create component',
-    hint: 'This becomes the main component. Use it in any email of the project — edits to it update every copy.',
+    hint: 'Edits to it update every copy.',
   });
   if (!raw?.trim()) return;
   try {
@@ -213,10 +213,8 @@ export function managePresetsSection(editor: Editor): HTMLElement | null {
   sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('preset')}Presets</span></div>`;
   const body = h('div', { class: `${CLS}-sec-body` });
   sec.appendChild(body);
-  if (!presets.length) {
-    body.appendChild(h('div', { class: `${CLS}-preset-empty` }, 'No presets yet. Select an element, style it, then use <b>Save style as preset</b>.'));
-    return sec;
-  }
+  // None yet: nothing to manage (elements offer “Save style as preset”).
+  if (!presets.length) return null;
   const used = (name: string) => {
     let n = 0;
     editor.getWrapper()?.onAll((c) => classesOf(c).includes(name) && n++);
@@ -233,7 +231,7 @@ export function managePresetsSection(editor: Editor): HTMLElement | null {
     const del = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: `Delete ${p.name}`, 'aria-label': `Delete ${p.name}` }, uiIcon('trash'));
     del.addEventListener('click', async () => {
       await actions.deletePreset(p.name);
-      toast(`Deleted preset “${p.name}”. Elements using it keep the name until you detach or remove it.`);
+      toast(`Deleted preset “${p.name}”`);
     });
     row.appendChild(del);
     body.appendChild(row);
@@ -248,14 +246,11 @@ export function instanceSection(editor: Editor, cmp: Component): HTMLElement | n
   const sec = h('section', { class: `${CLS}-sec ${CLS}-sec-preset` });
   sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('component')}Main component</span></div>`;
   const body = h('div', { class: `${CLS}-sec-body` });
-  const chip = h('span', { class: `${CLS}-chip` });
+  const chip = h('span', { class: `${CLS}-chip`, title: 'A linked copy. Edit the main component to change every copy, or detach this one to edit it here.' });
   chip.append(h('span', { class: `${CLS}-chip-ico` }, uiIcon('component')), h('span', { class: `${CLS}-chip-name` }, esc(ref)));
   const chips = h('div', { class: `${CLS}-chips` });
   chips.append(chip);
-  body.append(
-    chips,
-    h('div', { class: `${CLS}-preset-empty` }, 'This is a copy of a main component. Edit the main component to change every copy, or detach this one to edit it here.'),
-  );
+  body.append(chips);
   const row = h('div', { class: `${CLS}-preset-actions` });
   const edit = h('button', { type: 'button', class: `${CLS}-link` }, 'Edit main component');
   edit.addEventListener('click', () => editor.trigger(evEditComponent, { ref, component: cmp }));

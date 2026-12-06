@@ -157,7 +157,7 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
 
   async function chooseSides(conflicts: MergeConflict[], theirs: string, ours: string) {
     const body = el('div', { class: `${W}-form` });
-    body.append(el('p', {}, `These files changed on both branches. Choose which version to keep for each — the other branch's other changes still merge in.`));
+    body.append(el('p', {}, `Changed on both branches. Pick a side for each file; everything else merges.`));
     const picks: Record<string, 'ours' | 'theirs'> = {};
     conflicts.forEach((c) => {
       picks[c.path] = 'ours';

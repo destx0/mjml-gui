@@ -46,7 +46,7 @@ const rootNode = (nodes: MjmlNode[]) => nodes.find((n) => n.tag === 'mjml');
 /** The source element of `target` (null when it can't be matched). */
 export function nodeForComponent(nodes: MjmlNode[], target: Component): MjmlNode | null {
   const rootCmp = mjmlRootCmp(target);
-  let node = rootNode(nodes);
+  const node = rootNode(nodes);
   if (!rootCmp || !node) return null;
   // Ancestor chain below <mjml>, outermost first.
   const chain: Component[] = [];

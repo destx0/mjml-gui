@@ -42,6 +42,7 @@ export interface ProjectInfo {
 /** A file/folder name from a display name (keeps spaces, drops path chars). */
 export const safeName = (name: string) =>
   name
+    // eslint-disable-next-line no-control-regex
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

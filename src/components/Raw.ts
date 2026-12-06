@@ -36,13 +36,13 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         const getInnerMjmlTemplate = parentView?.getInnerMjmlTemplate;
 
         if (getInnerMjmlTemplate && parentTag === 'mj-body') {
-          let mjmlBody = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          const mjmlBody = coreMjmlView.getInnerMjmlTemplate.call(parentView);
           return {
             start: `<mjml>${mjmlBody.start}`,
             end: `${mjmlBody.end}</mjml>`,
           };
         } else if (getInnerMjmlTemplate && parentTag === 'mj-head') {
-          let mjmlHead = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          const mjmlHead = coreMjmlView.getInnerMjmlTemplate.call(parentView);
           return {
             start: `<mjml>${mjmlHead.start}`,
             end: `${mjmlHead.end}</mjml>`,

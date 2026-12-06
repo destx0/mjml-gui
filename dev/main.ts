@@ -1,8 +1,10 @@
 /**
- * Dev-server entry (see webpack.config.js). Exposes the local GrapesJS
- * fork as `window.grapesjs` and registers the plugins under their ids, so
- * index.html can use `plugins: ['grapesjs-mjml', 'grapesjs-mjml-workspace']`.
+ * App entry (see webpack.config.js and tools/build-app.js). Injects the
+ * local GrapesJS fork's compiled CSS, exposes the fork as `window.grapesjs`,
+ * and registers both plugins so index.html can use
+ * `plugins: ['grapesjs-mjml', 'grapesjs-mjml-workspace']`.
  */
+import './styles';
 import grapesjs from 'grapesjs';
 import plugin from '../src';
 import workspace from '../src/workspace';

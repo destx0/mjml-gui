@@ -1,13 +1,35 @@
 const path = require('path');
 const webpack = require('webpack');
 
+const ROOT = __dirname;
+
+/**
+ * Shared app-bundle settings (local GrapesJS fork JS + compiled SCSS +
+ * both plugins), used by `npm start` (dev server) and `npm run build:app`
+ * (standalone production build in `dist-app/`).
+ */
+const appAliases = {
+  grapesjs$: path.resolve(ROOT, 'libs/grapesjs-core/src/index.ts'),
+  'grapesjs-styles': path.resolve(ROOT, 'libs/grapesjs-core/src/styles/scss'),
+  // Same as upstream's build: Backbone probes for jQuery, core ships cash-dom.
+  jquery: path.resolve(ROOT, 'libs/grapesjs-core/src/utils/cash-dom.ts'),
+};
+
+const scssRule = {
+  test: /\.scss$/,
+  use: [path.resolve(ROOT, 'tools/scss-loader.js')],
+};
+
+const defineForkVersion = () => new webpack.DefinePlugin({ __GJS_VERSION__: JSON.stringify('0.21.2-fork') });
+
 /**
  * grapesjs-cli hook. Dev server only: bundle the local GrapesJS fork
- * (libs/grapesjs-core) together with the plugin, so `npm start` runs the
- * exact core the tests and the shipped editor use — never unpkg@latest.
- * Production builds are left untouched (the plugin only type-imports core).
+ * (libs/grapesjs-core) + its compiled SCSS together with the plugin, so
+ * `npm start` runs the exact core the tests and shipped app use — never CDN.
+ * Production library builds (`npm run build`) stay untouched (plugin only
+ * type-imports core).
  */
-module.exports = ({ config }) => {
+function grapesjsCliHook({ config }) {
   // isomorphic-git (workspace versioning) needs Node's Buffer in the browser.
   config.resolve = config.resolve || {};
   config.resolve.fallback = { ...(config.resolve.fallback || {}), buffer: require.resolve('buffer/') };
@@ -18,19 +40,24 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
-    entry: path.resolve(__dirname, 'dev/main.ts'),
+    entry: path.resolve(ROOT, 'dev/main.ts'),
+    module: {
+      ...config.module,
+      rules: [...config.module.rules, scssRule],
+    },
     resolve: {
       ...config.resolve,
       alias: {
         ...(config.resolve.alias || {}),
-        grapesjs$: path.resolve(__dirname, 'libs/grapesjs-core/src/index.ts'),
-        // Same as upstream's build: Backbone probes for jQuery, core ships cash-dom.
-        jquery: path.resolve(__dirname, 'libs/grapesjs-core/src/utils/cash-dom.ts'),
+        ...appAliases,
       },
     },
-    plugins: [
-      ...config.plugins,
-      new webpack.DefinePlugin({ __GJS_VERSION__: JSON.stringify('0.21.2-fork') }),
-    ],
+    plugins: [...config.plugins, defineForkVersion()],
   };
-};
+}
+
+grapesjsCliHook.appAliases = appAliases;
+grapesjsCliHook.scssRule = scssRule;
+grapesjsCliHook.defineForkVersion = defineForkVersion;
+
+module.exports = grapesjsCliHook;

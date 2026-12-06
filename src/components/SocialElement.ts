@@ -68,11 +68,11 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       },
 
       getMjmlTemplate() {
-        let parentView = this.model.parent()?.view;
+        const parentView = this.model.parent()?.view;
 
         // @ts-ignore
         if (parentView.getInnerMjmlTemplate) {
-          let mjmlSocial = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          const mjmlSocial = coreMjmlView.getInnerMjmlTemplate.call(parentView);
           return {
             start: `<mjml><mj-body><mj-column>${mjmlSocial.start}`,
             end: `${mjmlSocial.end}</mj-column></mj-body></mjml>`,

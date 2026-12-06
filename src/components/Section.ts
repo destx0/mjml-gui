@@ -62,7 +62,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         const getInnerMjmlTemplate = parentView?.getInnerMjmlTemplate;
 
         if (getInnerMjmlTemplate && parentTag === typeBody) {
-          let mjmlBody = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          const mjmlBody = coreMjmlView.getInnerMjmlTemplate.call(parentView);
           return {
             // mjmlBody is already the <mj-body …> with the body's attributes.
             start: `<mjml>${mjmlBody.start}`,

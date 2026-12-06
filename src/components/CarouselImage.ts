@@ -34,10 +34,10 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       },
 
       getMjmlTemplate() {
-        let parentView = this.model.parent()?.view;
+        const parentView = this.model.parent()?.view;
         // @ts-ignore
         if (parentView?.getInnerMjmlTemplate) {
-          let mjmlCarousel = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          const mjmlCarousel = coreMjmlView.getInnerMjmlTemplate.call(parentView);
           return {
             start: `<mjml><mj-body><mj-column>${mjmlCarousel.start}`,
             end: `${mjmlCarousel.end}</mj-column></mj-body></mjml>`,

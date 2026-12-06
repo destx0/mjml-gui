@@ -42,10 +42,10 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       },
 
       getMjmlTemplate() {
-        let parentView = this.model.parent()?.view;
+        const parentView = this.model.parent()?.view;
         // @ts-ignore
         if (parentView?.getInnerMjmlTemplate) {
-          let mjmlNavBar = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          const mjmlNavBar = coreMjmlView.getInnerMjmlTemplate.call(parentView);
           return {
             start: `<mjml><mj-body><mj-column>${mjmlNavBar.start}`,
             end: `${mjmlNavBar.end}</mj-column></mj-body></mjml>`,

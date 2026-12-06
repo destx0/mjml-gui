@@ -41,7 +41,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   };
 
   // @ts-ignore
-  const getI18nLabel = (label: string) => editor.I18n.t(`grapesjs-mjml.components.names.${label}`)
+  const getI18nLabel = (label: string) => editor.I18n.t(`grapesjs-mjml.components.names.${label}`);
 
   addBlock('mj-1-column', {
     label: getI18nLabel('oneColumn'),

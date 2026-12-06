@@ -86,14 +86,30 @@ export function effectiveIconSize(sizes: IconSizes, tier: Tier): number {
  * Set an image's width on one tier. Mobile = the base attribute; Tablet /
  * Desktop = responsive overrides (`null` clears the override → inherit).
  */
-export function setImageWidth(editor: Editor, image: Component, tier: Tier, width: number | null) {
+export function setImageWidth(editor: Editor, image: Component, tier: Tier, width: number | null, opts: { transient?: boolean } = {}) {
   const ctrl = getResponsive(editor);
+  const setOpts = opts.transient ? { avoidStore: true } : {};
   if (!isOverrideTier(tier)) {
-    if (width && width > 0) image.addAttributes({ width: `${Math.round(width)}px` });
+    if (width && width > 0) image.addAttributes({ width: `${Math.round(width)}px` }, setOpts);
     return;
   }
   const { width: _old, ...rest } = getOverrides(image)[tier] || {};
-  ctrl.setTierStyle(image, tier, width && width > 0 ? { ...rest, width: `${Math.round(width)}px` } : rest);
+  ctrl.setTierStyle(image, tier, width && width > 0 ? { ...rest, width: `${Math.round(width)}px` } : rest, setOpts);
+}
+
+/**
+ * Live width changes (drag, slider) end here: one undoable change from
+ * `before` (the tier's own value when the gesture started, `null` = inherit).
+ */
+export function commitImageWidth(editor: Editor, image: Component, tier: Tier, width: number | null, before: number | null) {
+  setImageWidth(editor, image, tier, before, { transient: true });
+  setImageWidth(editor, image, tier, width);
+}
+
+/** The tier's own icon width (`null` = inherits on Tablet/Desktop). */
+export function ownImageWidth(image: Component, tier: Tier): number | null {
+  const sizes = readIconSizes(image);
+  return (tier === 'mobile' ? sizes.mobile : sizes[tier]) ?? null;
 }
 
 /** Update card attributes; `''`/`undefined` removes one (back to its default). */

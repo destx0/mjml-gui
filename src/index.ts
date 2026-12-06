@@ -10,6 +10,8 @@ import loadPanels from './panels';
 import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
 import loadStyle from './style';
+import loadShell from './ui/shell';
+import { applyTheme, readThemeMode } from './ui/theme';
 import loadTraits from './traits';
 import { PluginOptions } from './types';
 
@@ -65,6 +67,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     eml: {},
     canvasResize: {},
     responsive: {},
+    theme: 'light',
     // Export 'mjml', 'html' or both (leave empty) TODO
     // exportOnly: '',
     ...opt,
@@ -101,35 +104,9 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     editor.Parser.getConfig().optionsHtml!.htmlType = 'text/xml';
   }
 
+  // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
   if (opts.useCustomTheme && typeof window !== 'undefined') {
-    const primaryColor = '#2c2e35';
-    const secondaryColor = '#888686';
-    const quaternaryColor = '#f45e43';
-    const prefix = 'gjs-';
-    // Accent for plugin chrome (splitters, dock tabs) follows the theme.
-    let cssString = `.${prefix}editor-cont { --mjml-accent: ${quaternaryColor}; }`;
-
-    [
-      ['one', primaryColor],
-      ['two', secondaryColor],
-      ['four', quaternaryColor],
-    ].forEach(([cnum, ccol]) => {
-      cssString += `
-        .${prefix}${cnum}-bg {
-          background-color: ${ccol};
-        }
-        .${prefix}${cnum}-color {
-          color: ${ccol};
-        }
-        .${prefix}${cnum}-color-h:hover {
-          color: ${ccol};
-        }
-      `;
-    });
-
-    const style = document.createElement('style');
-    style.innerText = cssString;
-    document.head.appendChild(style);
+    applyTheme(readThemeMode(opts.theme || 'light'));
   }
 
   // @ts-ignore Load i18n files
@@ -150,6 +127,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     loadPanelsResize,
     loadCanvasResize,
     loadStyle,
+    loadShell,
   ].forEach((module) => module(editor, opts));
 };
 

@@ -1,0 +1,625 @@
+/**
+ * Compact, Figma-like controls for the Design panel. Every control is bound
+ * to MJML attributes through a `Binding` and can `update()` itself in place
+ * (values change from the canvas, undo, the code dock…) without losing focus.
+ */
+import { UiIconName, uiIcon } from '../icons';
+import { Binding, FieldValue } from './binding';
+
+export interface Field {
+  el: HTMLElement;
+  update(): void;
+}
+
+export const CLS = 'mjf';
+
+export const h = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | undefined> = {},
+  html = '',
+): HTMLElementTagNameMap[K] => {
+  const node = document.createElement(tag);
+  Object.keys(attrs).forEach((name) => attrs[name] !== undefined && node.setAttribute(name, attrs[name]!));
+  if (html) node.innerHTML = html;
+  return node;
+};
+
+const isFocused = (el: Element) => typeof document !== 'undefined' && el.contains(document.activeElement);
+
+/** Mark a field container with the value's state (override / inherited / base-only). */
+function paintState(el: HTMLElement, v: FieldValue, binding: Binding) {
+  el.toggleAttribute?.('data-overridden', v.overridden);
+  el.toggleAttribute?.('data-inherited', v.inherited);
+  el.toggleAttribute?.('data-base-only', v.baseOnly);
+  const tierName = binding.tier[0].toUpperCase() + binding.tier.slice(1);
+  if (v.baseOnly) el.title = 'Applies to all devices (can’t vary per device)';
+  else if (v.overridden) el.title = `${tierName} override — click ↺ to inherit`;
+  else if (v.inherited) el.title = `Inherited — editing sets a ${tierName} override`;
+  else el.removeAttribute('title');
+}
+
+/** Small ↺ button that clears a tier override. */
+function resetButton(binding: Binding, attrs: string[]) {
+  const btn = h('button', { type: 'button', class: `${CLS}-reset`, title: 'Reset to inherited value', 'aria-label': 'Reset' }, uiIcon('reset'));
+  btn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    binding.reset(attrs);
+  });
+  return btn;
+}
+
+// ---------------------------------------------------------------------------
+// Value helpers
+// ---------------------------------------------------------------------------
+export const splitUnit = (value: string): { num: number | null; unit: string } => {
+  const match = /^\s*(-?\d*\.?\d+)\s*([a-z%]*)\s*$/i.exec(String(value ?? ''));
+  if (!match) return { num: null, unit: '' };
+  return { num: parseFloat(match[1]), unit: match[2] };
+};
+
+const round = (n: number, step: number) => {
+  const decimals = (String(step).split('.')[1] || '').length;
+  return parseFloat((Math.round(n / step) * step).toFixed(decimals));
+};
+
+/**
+ * Turn what was typed into an attribute value: bare numbers get `unit`,
+ * anything else (`auto`, `50%`, `1.5`, `normal`) is kept as typed.
+ */
+export const normalizeInput = (raw: string, unit: string): string => {
+  const text = raw.trim();
+  if (!text) return '';
+  if (/^-?\d*\.?\d+$/.test(text)) return unit ? `${text}${unit}` : text;
+  return text;
+};
+
+// ---------------------------------------------------------------------------
+// Number field: [label] [value] [unit] — drag the label to scrub
+// ---------------------------------------------------------------------------
+export interface NumberFieldOptions {
+  attr: string;
+  /** Short text (`W`) or an icon name. */
+  label?: string;
+  icon?: UiIconName;
+  title?: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  placeholder?: string;
+  /** Read/write through custom functions (e.g. card gap) instead of the binding's attribute. */
+  read?: () => FieldValue;
+  write?: (value: string, opts?: { transient?: boolean }) => void;
+  commit?: (value: string, before: string) => void;
+  full?: boolean;
+}
+
+export function numberField(binding: Binding, o: NumberFieldOptions): Field {
+  const unit = o.unit ?? 'px';
+  const step = o.step ?? 1;
+  const el = h('label', { class: `${CLS}-input ${CLS}-num${o.full ? ` ${CLS}-full` : ''}`, 'data-attr': o.attr });
+  const lab = h(
+    'span',
+    { class: `${CLS}-lab`, title: o.title ? `${o.title} — drag to adjust` : 'Drag to adjust' },
+    o.icon ? uiIcon(o.icon) : o.label || '',
+  );
+  const input = h('input', { type: 'text', spellcheck: 'false', 'aria-label': o.title || o.attr, inputmode: 'decimal' });
+  const unitEl = h('span', { class: `${CLS}-unit` }, unit);
+  el.append(lab, input, unitEl, resetButton(binding, [o.attr]));
+
+  const read = () => (o.read ? o.read() : binding.get(o.attr));
+  const write = (value: string, opts?: { transient?: boolean }) =>
+    o.write ? o.write(value, opts) : binding.set({ [o.attr]: value }, opts);
+  const commit = (value: string, before: string) =>
+    o.commit ? o.commit(value, before) : binding.commit({ [o.attr]: value }, { [o.attr]: before });
+
+  const clamp = (n: number) => Math.min(Math.max(n, o.min ?? -Infinity), o.max ?? Infinity);
+
+  const update = () => {
+    const v = read();
+    paintState(el, v, binding);
+    const { num, unit: u } = splitUnit(v.value);
+    unitEl.textContent = num !== null ? u || unit : '';
+    if (isFocused(input)) return;
+    if (v.inherited) {
+      input.value = '';
+      input.placeholder = num !== null ? String(num) : v.value || o.placeholder || '';
+    } else {
+      input.value = num !== null ? String(num) : v.value;
+      input.placeholder = o.placeholder || '';
+    }
+  };
+
+  const commitTyped = () => {
+    const next = normalizeInput(input.value, splitUnit(read().value).unit || unit);
+    const current = read();
+    if (next === '' && current.inherited) return update();
+    if (next !== (current.inherited ? '' : current.value)) write(next);
+    update();
+  };
+
+  input.addEventListener('change', commitTyped);
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') input.blur();
+    if (ev.key === 'Escape') {
+      update();
+      input.blur();
+    }
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      const v = read();
+      const { num, unit: u } = splitUnit(input.value || v.value);
+      const delta = (ev.shiftKey ? 10 : 1) * step * (ev.key === 'ArrowUp' ? 1 : -1);
+      const next = `${clamp(round((num ?? 0) + delta, step))}${u || splitUnit(v.value).unit || unit}`;
+      write(next);
+      input.value = String(splitUnit(next).num);
+    }
+  });
+
+  // Scrub: drag the label horizontally (Shift = ×10).
+  lab.addEventListener('pointerdown', (ev: PointerEvent) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    const start = read();
+    const before = start.inherited ? '' : start.value;
+    const { num, unit: u } = splitUnit(start.value);
+    const startNum = num ?? 0;
+    const usedUnit = u || unit;
+    const startX = ev.clientX;
+    let last = before;
+    lab.setPointerCapture?.(ev.pointerId);
+    document.documentElement.classList.add('mjf-scrubbing');
+    const onMove = (mv: PointerEvent) => {
+      const dx = mv.clientX - startX;
+      const next = `${clamp(round(startNum + Math.round(dx / 2) * step * (mv.shiftKey ? 10 : 1), step))}${usedUnit}`;
+      if (next === last) return;
+      last = next;
+      write(next, { transient: true });
+      input.value = String(splitUnit(next).num);
+    };
+    const onUp = () => {
+      lab.removeEventListener('pointermove', onMove);
+      document.documentElement.classList.remove('mjf-scrubbing');
+      if (last !== before) commit(last, before);
+      update();
+    };
+    lab.addEventListener('pointermove', onMove);
+    lab.addEventListener('pointerup', onUp, { once: true });
+    lab.addEventListener('pointercancel', onUp, { once: true });
+  });
+
+  update();
+  return { el, update };
+}
+
+// ---------------------------------------------------------------------------
+// Text field
+// ---------------------------------------------------------------------------
+export function textField(
+  binding: Binding,
+  o: { attr: string; label?: string; icon?: UiIconName; placeholder?: string; title?: string; full?: boolean; mono?: boolean },
+): Field {
+  const el = h('label', { class: `${CLS}-input ${CLS}-text${o.full !== false ? ` ${CLS}-full` : ''}`, 'data-attr': o.attr });
+  const lab = h('span', { class: `${CLS}-lab ${CLS}-lab-static` }, o.icon ? uiIcon(o.icon) : o.label || '');
+  const input = h('input', { type: 'text', spellcheck: 'false', placeholder: o.placeholder || '', 'aria-label': o.title || o.attr });
+  if (o.mono) input.classList.add(`${CLS}-mono`);
+  if (o.icon || o.label) el.append(lab);
+  el.append(input, resetButton(binding, [o.attr]));
+  const update = () => {
+    const v = binding.get(o.attr);
+    paintState(el, v, binding);
+    if (isFocused(input)) return;
+    input.value = v.inherited ? '' : v.value;
+    input.placeholder = v.inherited ? v.value : o.placeholder || '';
+  };
+  input.addEventListener('change', () => {
+    binding.set({ [o.attr]: input.value.trim() });
+    update();
+  });
+  input.addEventListener('keydown', (ev) => ev.key === 'Enter' && input.blur());
+  update();
+  return { el, update };
+}
+
+// ---------------------------------------------------------------------------
+// Select
+// ---------------------------------------------------------------------------
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export function selectField(
+  binding: Binding,
+  o: { attr: string; options: Option[]; label?: string; icon?: UiIconName; title?: string; full?: boolean; allowEmpty?: string },
+): Field {
+  const el = h('label', { class: `${CLS}-input ${CLS}-select${o.full ? ` ${CLS}-full` : ''}`, 'data-attr': o.attr });
+  const select = h('select', { 'aria-label': o.title || o.attr });
+  const chevron = h('span', { class: `${CLS}-chev` }, uiIcon('chevron'));
+  if (o.icon || o.label) el.append(h('span', { class: `${CLS}-lab ${CLS}-lab-static` }, o.icon ? uiIcon(o.icon) : o.label!));
+  el.append(select, chevron, resetButton(binding, [o.attr]));
+
+  const fill = (current: string) => {
+    const options = [...o.options];
+    if (o.allowEmpty !== undefined) options.unshift({ value: '', label: o.allowEmpty });
+    if (current && !options.some((opt) => opt.value === current)) options.push({ value: current, label: current });
+    select.innerHTML = options.map((opt) => `<option value="${escapeAttr(opt.value)}">${escapeHtml(opt.label)}</option>`).join('');
+  };
+  const update = () => {
+    const v = binding.get(o.attr);
+    paintState(el, v, binding);
+    if (isFocused(select)) return;
+    fill(v.value);
+    select.value = v.value;
+  };
+  select.addEventListener('change', () => binding.set({ [o.attr]: select.value }));
+  update();
+  return { el, update };
+}
+
+// ---------------------------------------------------------------------------
+// Segmented control (icons)
+// ---------------------------------------------------------------------------
+export interface Segment {
+  value: string;
+  icon?: UiIconName;
+  label?: string;
+  title: string;
+}
+
+export function segmentedField(
+  binding: Binding,
+  o: {
+    attr: string;
+    segments: Segment[];
+    full?: boolean;
+    title?: string;
+    /** Value when the attribute is empty (MJML default). */
+    fallback?: string;
+    read?: () => FieldValue;
+    write?: (value: string) => void;
+    /** Clicking the active segment clears the value (toggle buttons). */
+    toggle?: boolean;
+  },
+): Field {
+  const el = h('div', {
+    class: `${CLS}-seg${o.full ? ` ${CLS}-full` : ''}`,
+    role: 'radiogroup',
+    'aria-label': o.title || o.attr,
+    'data-attr': o.attr,
+  });
+  const read = () => (o.read ? o.read() : binding.get(o.attr));
+  const write = (value: string) => (o.write ? o.write(value) : binding.set({ [o.attr]: value }));
+  const buttons = o.segments.map((seg) => {
+    const btn = h(
+      'button',
+      { type: 'button', role: 'radio', class: `${CLS}-seg-btn`, title: seg.title, 'aria-label': seg.title, 'data-value': seg.value },
+      seg.icon ? uiIcon(seg.icon) : `<span>${escapeHtml(seg.label || seg.value)}</span>`,
+    );
+    btn.addEventListener('click', () => {
+      const current = read().value || o.fallback || '';
+      if (current === seg.value) {
+        o.toggle && write('');
+        return;
+      }
+      write(seg.value);
+    });
+    el.appendChild(btn);
+    return btn;
+  });
+  el.appendChild(resetButton(binding, [o.attr]));
+  const update = () => {
+    const v = read();
+    paintState(el, v, binding);
+    const current = v.value || o.fallback || '';
+    buttons.forEach((btn) => btn.setAttribute('aria-checked', String(btn.dataset.value === current)));
+  };
+  update();
+  return { el, update };
+}
+
+// ---------------------------------------------------------------------------
+// Color field: [swatch] [#hex] — swatch opens the native picker
+// ---------------------------------------------------------------------------
+export function toHexColor(value: string): string | null {
+  const v = String(value || '').trim();
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(v)) return `#${v.slice(1).split('').map((c) => c + c).join('')}`.toLowerCase();
+  if (!v || typeof document === 'undefined') return null;
+  const probe = document.createElement('span');
+  probe.style.color = v;
+  if (!probe.style.color) return null;
+  document.body.appendChild(probe);
+  const rgb = getComputedStyle(probe).color;
+  probe.remove();
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb);
+  return m ? `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}` : null;
+}
+
+export function colorField(binding: Binding, o: { attr: string; label?: string; title?: string; placeholder?: string }): Field {
+  const el = h('div', { class: `${CLS}-input ${CLS}-color ${CLS}-full`, 'data-attr': o.attr });
+  const swatch = h('span', { class: `${CLS}-swatch`, title: 'Pick a color' });
+  const picker = h('input', { type: 'color', tabindex: '-1', 'aria-label': `${o.title || o.attr} picker` });
+  swatch.appendChild(picker);
+  const input = h('input', { type: 'text', spellcheck: 'false', 'aria-label': o.title || o.attr, placeholder: o.placeholder || 'None' });
+  const lab = o.label ? h('span', { class: `${CLS}-color-lab` }, escapeHtml(o.label)) : null;
+  const clear = h('button', { type: 'button', class: `${CLS}-clear`, title: 'Remove', 'aria-label': 'Remove color' }, uiIcon('minus'));
+  el.append(swatch, input);
+  lab && el.append(lab);
+  el.append(clear, resetButton(binding, [o.attr]));
+
+  const update = () => {
+    const v = binding.get(o.attr);
+    paintState(el, v, binding);
+    const hex = toHexColor(v.value);
+    swatch.style.setProperty('--sw', v.value || 'transparent');
+    el.toggleAttribute?.('data-empty', !v.value);
+    if (hex) picker.value = hex;
+    if (isFocused(input)) return;
+    input.value = v.inherited ? '' : /^#[0-9a-f]{3,8}$/i.test(v.value) ? v.value.toUpperCase() : v.value;
+    input.placeholder = v.inherited ? v.value : o.placeholder || 'None';
+  };
+  const set = (value: string, transient = false) => binding.set({ [o.attr]: value }, { transient });
+
+  let before: string | null = null;
+  picker.addEventListener('focus', () => (before = binding.get(o.attr).inherited ? '' : binding.get(o.attr).value));
+  picker.addEventListener('click', () => (before = binding.get(o.attr).inherited ? '' : binding.get(o.attr).value));
+  picker.addEventListener('input', () => {
+    set(picker.value, true);
+    input.value = picker.value.toUpperCase();
+    swatch.style.setProperty('--sw', picker.value);
+  });
+  picker.addEventListener('change', () => {
+    binding.commit({ [o.attr]: picker.value }, { [o.attr]: before ?? '' });
+    before = null;
+    update();
+  });
+  input.addEventListener('change', () => {
+    let next = input.value.trim();
+    if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(next)) next = `#${next}`;
+    set(next);
+    update();
+  });
+  input.addEventListener('keydown', (ev) => ev.key === 'Enter' && input.blur());
+  clear.addEventListener('click', () => set(''));
+  update();
+  return { el, update };
+}
+
+// ---------------------------------------------------------------------------
+// Toggle (switch)
+// ---------------------------------------------------------------------------
+export function toggleField(
+  binding: Binding,
+  o: { attr: string; label: string; on?: string; off?: string; read?: () => boolean; write?: (on: boolean) => void },
+): Field {
+  const el = h('label', { class: `${CLS}-toggle ${CLS}-full`, 'data-attr': o.attr });
+  const input = h('input', { type: 'checkbox', role: 'switch' });
+  el.append(input, h('span', { class: `${CLS}-switch` }), h('span', { class: `${CLS}-toggle-lab` }, escapeHtml(o.label)));
+  const onValue = o.on ?? 'true';
+  const read = () => (o.read ? o.read() : binding.get(o.attr).value === onValue);
+  const update = () => {
+    input.checked = read();
+  };
+  input.addEventListener('change', () => {
+    if (o.write) o.write(input.checked);
+    else binding.set({ [o.attr]: input.checked ? onValue : o.off ?? '' });
+  });
+  update();
+  return { el, update };
+}
+
+// ---------------------------------------------------------------------------
+// Box (padding) field: H/V pair, or four sides
+// ---------------------------------------------------------------------------
+type Side = 'top' | 'right' | 'bottom' | 'left';
+const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
+
+export const parseBoxValue = (value: string): Record<Side, string> => {
+  const parts = String(value || '').trim().split(/\s+/).filter(Boolean);
+  const [top = '0px', right = top, bottom = top, left = right] = parts;
+  return { top, right, bottom, left };
+};
+
+const pxNum = (value: string) => splitUnit(value).num ?? 0;
+const withPx = (value: string) => (splitUnit(value).unit ? value : `${pxNum(value)}px`);
+
+/** CSS shorthand from four sides (shortest form). */
+export function boxShorthand(box: Record<Side, string>): string {
+  const [t, r, b, l] = SIDES.map((side) => withPx(box[side]));
+  if (t === b && r === l) return t === r ? t : `${t} ${r}`;
+  if (r === l) return `${t} ${r} ${b}`;
+  return `${t} ${r} ${b} ${l}`;
+}
+
+export interface BoxFieldOptions {
+  /** Shorthand attribute (`padding`, `inner-padding`). */
+  attr: string;
+  /** Longhand prefix, if the component supports `padding-top`… */
+  longhands?: boolean;
+  title?: string;
+}
+
+export function boxField(binding: Binding, o: BoxFieldOptions): Field {
+  const el = h('div', { class: `${CLS}-box ${CLS}-full`, 'data-attr': o.attr });
+  const grid = h('div', { class: `${CLS}-box-grid` });
+  const modeBtn = h(
+    'button',
+    { type: 'button', class: `${CLS}-icon-btn ${CLS}-box-mode`, title: 'Individual sides', 'aria-pressed': 'false' },
+    uiIcon('sides'),
+  );
+  el.append(grid, modeBtn);
+  const longs = SIDES.map((side) => `${o.attr}-${side}`);
+  let four = false;
+
+  /** Effective sides: shorthand, then longhands (they win, like MJML). */
+  const readBox = (): { box: Record<Side, string>; v: FieldValue } => {
+    const v = binding.get(o.attr);
+    const box = parseBoxValue(v.value);
+    if (o.longhands) {
+      SIDES.forEach((side, i) => {
+        const lv = binding.get(longs[i]);
+        if (lv.value !== '' && (!lv.inherited || v.inherited)) box[side] = lv.value;
+      });
+    }
+    const anyOverride = binding.get(o.attr).overridden || (o.longhands && longs.some((l) => binding.get(l).overridden));
+    return { box, v: { ...v, overridden: !!anyOverride, inherited: !anyOverride && v.inherited } };
+  };
+
+  const writeBox = (box: Record<Side, string>, opts?: { transient?: boolean }) => {
+    const values: Record<string, string> = { [o.attr]: boxShorthand(box) };
+    if (o.longhands) longs.forEach((l) => (values[l] = ''));
+    binding.set(values, opts);
+  };
+  const commitBox = (box: Record<Side, string>, before: Record<Side, string>) => {
+    const values: Record<string, string> = { [o.attr]: boxShorthand(box) };
+    const prev: Record<string, string> = { [o.attr]: boxShorthand(before) };
+    if (o.longhands) longs.forEach((l) => ((values[l] = ''), (prev[l] = '')));
+    binding.commit(values, prev);
+  };
+
+  let fields: Field[] = [];
+  const build = () => {
+    grid.innerHTML = '';
+    const make = (sides: Side[], icon: UiIconName, title: string) =>
+      numberField(binding, {
+        attr: `${o.attr}:${sides.join('-')}`,
+        icon,
+        title,
+        min: 0,
+        read: () => {
+          const { box, v } = readBox();
+          return { ...v, value: box[sides[0]] };
+        },
+        write: (value, opts) => {
+          const { box } = readBox();
+          sides.forEach((side) => (box[side] = value || '0px'));
+          writeBox(box, opts);
+        },
+        commit: (value, before) => {
+          const { box } = readBox();
+          const prev = { ...box };
+          sides.forEach((side) => ((box[side] = value || '0px'), (prev[side] = before || box[side])));
+          commitBox(box, prev);
+        },
+      });
+    fields = four
+      ? [
+          make(['top'], 'padT', 'Top'),
+          make(['right'], 'padR', 'Right'),
+          make(['bottom'], 'padB', 'Bottom'),
+          make(['left'], 'padL', 'Left'),
+        ]
+      : [make(['left', 'right'], 'padH', 'Horizontal'), make(['top', 'bottom'], 'padV', 'Vertical')];
+    fields.forEach((f) => grid.appendChild(f.el));
+    el.toggleAttribute?.('data-four', four);
+    modeBtn.setAttribute('aria-pressed', String(four));
+  };
+
+  modeBtn.addEventListener('click', () => {
+    four = !four;
+    build();
+  });
+
+  const update = () => {
+    const { box } = readBox();
+    const symmetric = box.left === box.right && box.top === box.bottom;
+    if (!symmetric && !four) {
+      four = true;
+      build();
+    }
+    fields.forEach((f) => f.update());
+  };
+  const { box } = readBox();
+  four = !(box.left === box.right && box.top === box.bottom);
+  build();
+  return { el, update };
+}
+
+// ---------------------------------------------------------------------------
+// Border: [width] [style] [color] → `border` shorthand
+// ---------------------------------------------------------------------------
+const BORDER_STYLES = ['solid', 'dashed', 'dotted', 'double', 'none'];
+
+export function parseBorder(value: string): { width: string; style: string; color: string } {
+  const out = { width: '', style: '', color: '' };
+  String(value || '')
+    .trim()
+    .split(/\s+(?![^(]*\))/)
+    .filter(Boolean)
+    .forEach((part) => {
+      if (BORDER_STYLES.includes(part) || ['groove', 'ridge', 'inset', 'outset', 'hidden'].includes(part)) out.style = part;
+      else if (/^-?\d*\.?\d+[a-z%]*$/i.test(part)) out.width = part;
+      else out.color = part;
+    });
+  return out;
+}
+
+export function borderField(binding: Binding, o: { attr: string }): Field {
+  const el = h('div', { class: `${CLS}-border ${CLS}-full`, 'data-attr': o.attr });
+  const read = () => {
+    const v = binding.get(o.attr);
+    return { v, parts: parseBorder(v.value === 'none' ? '' : v.value) };
+  };
+  const write = (parts: { width: string; style: string; color: string }, opts?: { transient?: boolean }) => {
+    const width = parts.width || '1px';
+    const value = parts.style === 'none' || (!parts.color && !parts.width && !parts.style) ? '' : `${withPx(width)} ${parts.style || 'solid'} ${parts.color || '#000000'}`;
+    binding.set({ [o.attr]: value }, opts);
+  };
+
+  const width = numberField(binding, {
+    attr: `${o.attr}:width`,
+    label: 'W',
+    title: 'Border width',
+    min: 0,
+    read: () => {
+      const { v, parts } = read();
+      return { ...v, value: parts.width };
+    },
+    write: (value, opts) => write({ ...read().parts, width: value || '0px' }, opts),
+    commit: (value) => write({ ...read().parts, width: value || '0px' }),
+  });
+  const style = h('label', { class: `${CLS}-input ${CLS}-select` });
+  const select = h('select', { 'aria-label': 'Border style' });
+  select.innerHTML = BORDER_STYLES.map((s) => `<option value="${s}">${s[0].toUpperCase()}${s.slice(1)}</option>`).join('');
+  style.append(select, h('span', { class: `${CLS}-chev` }, uiIcon('chevron')));
+  select.addEventListener('change', () => write({ ...read().parts, style: select.value }));
+
+  const color = h('div', { class: `${CLS}-input ${CLS}-color ${CLS}-full` });
+  const swatch = h('span', { class: `${CLS}-swatch` });
+  const picker = h('input', { type: 'color', tabindex: '-1', 'aria-label': 'Border color' });
+  swatch.appendChild(picker);
+  const hex = h('input', { type: 'text', spellcheck: 'false', 'aria-label': 'Border color', placeholder: 'Color' });
+  color.append(swatch, hex);
+  picker.addEventListener('input', () => write({ ...read().parts, color: picker.value }, { transient: true }));
+  picker.addEventListener('change', () => write({ ...read().parts, color: picker.value }));
+  hex.addEventListener('change', () => {
+    let next = hex.value.trim();
+    if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(next)) next = `#${next}`;
+    write({ ...read().parts, color: next });
+  });
+
+  const row = h('div', { class: `${CLS}-row2` });
+  row.append(width.el, style);
+  el.append(row, color, resetButton(binding, [o.attr]));
+
+  const update = () => {
+    const { v, parts } = read();
+    paintState(el, v, binding);
+    width.update();
+    if (!isFocused(select)) select.value = parts.style || (parts.width || parts.color ? 'solid' : 'none');
+    swatch.style.setProperty('--sw', parts.color || 'transparent');
+    const hx = toHexColor(parts.color);
+    if (hx) picker.value = hx;
+    if (!isFocused(hex)) hex.value = parts.color.toUpperCase();
+    el.toggleAttribute?.('data-empty', !v.value || v.value === 'none');
+  };
+  update();
+  return { el, update };
+}
+
+export function escapeHtml(str: string) {
+  return String(str).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+}
+const escapeAttr = escapeHtml;

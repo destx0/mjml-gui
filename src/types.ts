@@ -211,6 +211,13 @@ export type PluginOptions = {
   useCustomTheme?: boolean;
 
   /**
+   * Editor theme (Figma-like). The choice made with the top bar toggle is
+   * remembered per browser and wins over this default.
+   * @default 'light'
+   */
+  theme?: 'light' | 'dark' | 'system';
+
+  /**
    * Docked Monaco code view (MJML editable + HTML read-only).
    * @default { startOpen: false, side: 'left' }
    */

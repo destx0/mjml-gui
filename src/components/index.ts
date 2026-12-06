@@ -58,7 +58,9 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
   const { Components } = editor;
   // @ts-ignore
   const ComponentsView = Components.ComponentsView;
-  const sandboxEl = document.createElement('div');
+  // An inert document: markup parsed here never loads images or runs
+  // handlers (`<img onerror>` in imported MJML) in the editor's window.
+  const sandboxEl = document.implementation.createHTMLDocument('').createElement('div');
 
   const responsive = getResponsive(editor);
   const BaseModel = Components.getType('default')!.model.prototype as any;
@@ -258,7 +260,8 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
 
       for (let prop in attr) {
         const val = attr[prop];
-        strAttr += typeof val !== 'undefined' && val !== '' ? ' ' + prop + '="' + val + '"' : '';
+        // A `"` in a value would end the attribute (and inject markup).
+        strAttr += typeof val !== 'undefined' && val !== '' ? ` ${prop}="${String(val).replace(/"/g, '&quot;')}"` : '';
       }
 
       return {

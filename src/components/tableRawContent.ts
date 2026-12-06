@@ -111,7 +111,8 @@ function elToDef(el: Element): any {
  * wrapped so nothing gets dropped.
  */
 export function parseTableDefs(raw: string): any[] {
-  const holder = document.createElement('table');
+  // Inert document: no image loads or handlers in the editor's window.
+  const holder = document.implementation.createHTMLDocument('').createElement('table');
   holder.innerHTML = /<tr[\s>]/i.test(raw) ? raw : `<tr>${raw}</tr>`;
   return nodesToDefs(holder);
 }

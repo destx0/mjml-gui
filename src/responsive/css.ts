@@ -75,7 +75,8 @@ export function buildExportCss(entries: ResponsiveEntry[], breakpoints: Breakpoi
 
   if (!blocks.length && !base.length) return '';
 
-  return [serializeMeta({ breakpoints, overrides: toOverrideMap(entries) }), ...base, ...blocks].join('\n');
+  // `</` could close the <style> the CSS ends up in.
+  return [serializeMeta({ breakpoints, overrides: toOverrideMap(entries) }), ...base, ...blocks].join('\n').replace(/<\//g, '<\\/');
 }
 
 /**

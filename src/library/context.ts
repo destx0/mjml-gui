@@ -106,11 +106,16 @@ export function listPresets(classes = context.presets || ''): Preset[] {
   return scanMjml(`<mj-attributes>${classes}</mj-attributes>`)[0]
     .children.filter((n) => n.tag === 'mj-class' && n.attrs.name)
     .map((n) => {
-      const { name, ...attrs } = n.attrs;
+      // Values come back as written (escaped): decode, or every save would
+      // escape them again (`&quot;` → `&amp;quot;`).
+      const decoded = Object.fromEntries(Object.entries(n.attrs).map(([k, v]) => [k, decodeAttrValue(String(v))]));
+      const { name, ...attrs } = decoded;
       return { name, attrs };
     });
 }
 
+const decodeAttrValue = (v: string) =>
+  v.replace(/&(quot|lt|gt|#39|apos|amp);/g, (_m, e: string) => ({ quot: '"', lt: '<', gt: '>', '#39': "'", apos: "'", amp: '&' })[e]!);
 const escAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 export function presetsToClasses(presets: Preset[]) {
@@ -127,8 +132,9 @@ export function expandComponents(src: string, components = context.components ||
   if (depth > 5 || src.indexOf(`<${COMPONENT_TAG}`) < 0) return src;
   return src.replace(REF_RE, (_m, attrs: string) => {
     const ref = refOf(attrs);
-    const cmp = components[ref];
-    if (!cmp) return `<mj-raw><!-- missing component: ${ref.replace(/--/g, '')} --></mj-raw>`;
+    // Own keys only: ref="toString" isn't a component.
+    const cmp = Object.prototype.hasOwnProperty.call(components, ref) ? components[ref] : undefined;
+    if (!cmp?.body) return `<mj-raw><!-- missing component: ${ref.replace(/--/g, '')} --></mj-raw>`;
     return expandComponents(cmp.body, components, depth + 1);
   });
 }

@@ -215,7 +215,7 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
       const css = buildExportCss(this.collectEntries(root), bp, extraCss(root, bp));
       if (!css) return mjml;
       const style = `<mj-style>\n${css}\n</mj-style>`;
-      if (mjml.includes('</mj-head>')) return mjml.replace('</mj-head>', `${style}</mj-head>`);
+      if (mjml.includes('</mj-head>')) return mjml.replace('</mj-head>', () => `${style}</mj-head>`);
       return mjml.replace(/^<mjml[^>]*>/, (open) => `${open}<mj-head>${style}</mj-head>`);
     },
 

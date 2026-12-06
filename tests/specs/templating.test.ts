@@ -157,4 +157,14 @@ describe('templates in the editor', () => {
     expect(Array.isArray(data.items) && data.items.length).toBe(2);
     expect(data.items[0]).toHaveProperty('url');
   });
+
+  test('sample data: nested arrays, prototype keys, user values kept', () => {
+    const data = scaffoldData(['a[].b[].c', '__proto__.polluted', 'constructor.prototype.x']);
+    expect(({} as any).polluted).toBeUndefined();
+    expect(data.a[0].b[0]).toHaveProperty('c');
+    const mine = { items: [{ name: 'Shoes' }, { name: 'Hat' }] };
+    const out = scaffoldData(['items[].name', 'items[].url'], mine);
+    expect(out.items.map((i: any) => i.name)).toEqual(['Shoes', 'Hat']);
+    expect(out.items[1]).toHaveProperty('url');
+  });
 });

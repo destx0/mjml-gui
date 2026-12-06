@@ -43,8 +43,8 @@ export function parseScenarios(text: string | null | undefined): Scenarios | nul
 
 export function serializeScenarios(s: Scenarios): string {
   if (s.list.length === 1) return JSON.stringify(s.list[0].data, null, 2);
-  const $scenarios: Record<string, ScenarioData> = {};
-  s.list.forEach(({ name, data }) => ($scenarios[name] = data));
+  // fromEntries: a scenario named "__proto__" stays a plain key.
+  const $scenarios = Object.fromEntries(s.list.map(({ name, data }) => [name, data]));
   return JSON.stringify({ $active: s.active, $scenarios }, null, 2);
 }
 

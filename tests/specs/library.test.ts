@@ -40,6 +40,17 @@ describe('library files', () => {
     expect(presetsToClasses(listPresets(classes))).toBe('<mj-class name="muted" color="#888888" font-size="12px" />');
   });
 
+  test('presets: quoted values survive repeated saves', () => {
+    const once = presetsToClasses([{ name: 'brand', attrs: { 'font-family': '"Helvetica Neue", Arial', title: 'A & B' } }]);
+    const twice = presetsToClasses(listPresets(once));
+    expect(twice).toBe(once);
+    expect(listPresets(twice)[0].attrs['font-family']).toBe('"Helvetica Neue", Arial');
+  });
+
+  test('component refs only match own keys', () => {
+    expect(expandComponents('<mj-component ref="toString" />', {})).toContain('missing component');
+  });
+
   test('references expand (nested, missing ones become a comment)', () => {
     useLibrary();
     const out = expandComponents('<mj-column><mj-component ref="Promo"/><mj-component ref="Nope"></mj-component></mj-column>');

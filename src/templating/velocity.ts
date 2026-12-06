@@ -304,7 +304,10 @@ export function scaffoldData(paths: string[], existing: Record<string, any> = {}
   paths.forEach((path) => {
     let node: any = data;
     const parts = path.split('.');
+    // Template paths come from imported files: never walk into prototypes.
+    if (parts.some((p) => /^(__proto__|constructor|prototype)(\[\])?$/.test(p))) return;
     parts.forEach((raw, idx) => {
+      if (node == null) return;
       const isArr = raw.endsWith('[]');
       const key = isArr ? raw.slice(0, -2) : raw;
       const last = idx === parts.length - 1;
@@ -316,14 +319,15 @@ export function scaffoldData(paths: string[], existing: Record<string, any> = {}
         const rest = parts.slice(idx + 1).join('.');
         (node as any[]).forEach((item, n) => {
           if (typeof item !== 'object' || !item) return;
+          const had = new Set(Object.keys(item));
           const sub = scaffoldData([rest], item);
           if (/[a-z]/i.test(rest) && typeof sub === 'object') Object.assign(item, sub);
-          if (n > 0) Object.keys(item).forEach((k) => typeof item[k] === 'string' && !/\d$/.test(item[k]) && (item[k] = `${item[k]} ${n + 1}`));
+          // Number the samples just added ("Item 2"); the user's values stay.
+          if (n > 0) Object.keys(item).forEach((k) => !had.has(k) && typeof item[k] === 'string' && !/\d$/.test(item[k]) && (item[k] = `${item[k]} ${n + 1}`));
         });
         node = null;
         return;
       }
-      if (node == null) return;
       if (last) {
         if (node[key] === undefined) node[key] = sample(key);
       } else {

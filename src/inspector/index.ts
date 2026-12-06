@@ -175,12 +175,14 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   // --- Layout ------------------------------------------------------------
   {
     const sec = section('Layout', 'layout');
-    if (has('width') || has('height')) {
+    // Text grows with its content: its rarely used height stays in Advanced.
+    const sized = (attr: string) => has(attr) && !(attr === 'height' && type === 'mj-text');
+    if (sized('width') || sized('height')) {
       const items: Field[] = [];
-      has('width') && items.push(numberField(binding, { attr: 'width', label: 'W', title: 'Width', min: 0 }));
-      has('height') && items.push(numberField(binding, { attr: 'height', label: 'H', title: 'Height', min: 0 }));
+      sized('width') && items.push(numberField(binding, { attr: 'width', label: 'W', title: 'Width', min: 0 }));
+      sized('height') && items.push(numberField(binding, { attr: 'height', label: 'H', title: 'Height', min: 0 }));
       row(sec, 'Size', ...items);
-      use('width', 'height');
+      use(...['width', 'height'].filter(sized));
     }
     if (has('align')) {
       const isText = ['mj-text', 'mj-table'].includes(type);
@@ -363,6 +365,15 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   }
 
   // --- Component settings (traits) ----------------------------------------
+  // Core's default Id / Title traits mean nothing in an email (MJML has no
+  // title on text or sections); images keep Title, which MJML supports.
+  try {
+    const noise = ['mj-image', 'mj-carousel-image'].includes(type) ? ['id'] : ['id', 'title'];
+    const present = noise.filter((name) => (cmp as any).getTrait?.(name));
+    present.length && (cmp as any).removeTrait?.(present);
+  } catch {
+    // traits API unavailable
+  }
   const traitCount = ((cmp as any).getTraits?.() || cmp.get('traits')?.models || []).filter((t: any) => t.get?.('type') !== 'mj-trait-group').length;
   if (traitsEl && traitCount) {
     const sec = section('Settings', 'settings');
@@ -567,8 +578,15 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const scroller = h('div', { class: `${CLS}-scroll` });
     el.appendChild(scroller);
     built = buildSections(editor, cmp, scroller, traitsEl);
+    // A preset in use matters first; the "save as preset" offer can wait at the end.
     const preset = presetSection(editor, cmp) || instanceSection(editor, cmp);
-    preset && scroller.prepend(preset);
+    if (preset) {
+      if (preset.hasAttribute('data-applied') || !preset.classList.contains(`${CLS}-sec-preset`)) scroller.prepend(preset);
+      else {
+        const tail = Array.from(scroller.children).find((sec) => /^(Settings|Advanced)$/.test(sec.querySelector(`.${CLS}-sec-title`)?.textContent?.trim() || ''));
+        scroller.insertBefore(preset, tail || null);
+      }
+    }
     if (openAdvanced) scroller.querySelector(`.${CLS}-sec-collapsible`)?.setAttribute('data-open', '');
     // Same component re-rendered (tier switch…): keep the scroll position.
     if (lastCmp === cmp) scroller.scrollTop = scroll;

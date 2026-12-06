@@ -83,9 +83,9 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
       const detach = h('button', { type: 'button', class: `${CLS}-link`, title: 'Copy the preset values onto this element and unlink it' }, 'Detach');
       detach.addEventListener('click', detachPresets);
       row.appendChild(detach);
-    } else {
-      body.appendChild(h('div', { class: `${CLS}-preset-empty` }, 'Presets keep repeated styles in one place. Change a preset and every element using it follows.'));
     }
+    sec.toggleAttribute('data-applied', applied.length > 0);
+    save.title = 'Presets keep repeated styles in one place: change the preset and every element using it follows.';
     body.appendChild(row);
   };
 

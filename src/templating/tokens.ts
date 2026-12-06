@@ -1,0 +1,84 @@
+/**
+ * "Insert token" in the text toolbar: Marketo tokens and the variables this
+ * email already uses, so personalization isn't typed by hand (a typo there
+ * silently prints as text).
+ */
+import type { Editor } from 'grapesjs';
+import { getTemplateLanguage } from '.';
+import { uiIcon } from '../icons';
+import { popoverMenu, PopoverItem } from '../panels';
+
+const LEAD_FIELDS: [string, string][] = [
+  ['First Name', 'there'],
+  ['Last Name', ''],
+  ['Email Address', ''],
+  ['Company', 'your company'],
+  ['Job Title', ''],
+  ['City', ''],
+  ['Country', ''],
+];
+const SYSTEM = ['unsubscribeLink', 'viewAsWebpageLink', 'date'];
+
+/** Tokens and references the email already uses, most used first. */
+export function usedTokens(src: string): string[] {
+  const counts = new Map<string, number>();
+  const bump = (t: string) => counts.set(t, (counts.get(t) || 0) + 1);
+  (src.match(/\{\{\s*[a-zA-Z]+\.[^}]+\}\}/g) || []).forEach(bump);
+  getTemplateLanguage()?.variables(src).forEach((path) => bump(`$${path}`));
+  return Array.from(counts.keys())
+    .sort((a, b) => counts.get(b)! - counts.get(a)!)
+    .slice(0, 12);
+}
+
+export default function loadTokenPicker(editor: Editor) {
+  const rteModule = editor.RichTextEditor as any;
+  if (!getTemplateLanguage() || !rteModule?.add) return;
+
+  const action = {
+    name: 'mjml-insert-token',
+    icon: uiIcon('logic'),
+    attributes: { title: 'Insert token' },
+    result: (rte: any) => {
+      const doc: Document = rte.doc;
+      const sel = doc.getSelection();
+      const range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+      const insert = (text: string) => {
+        rte.el.focus();
+        const current = doc.getSelection();
+        if (range && current) {
+          current.removeAllRanges();
+          current.addRange(range);
+        }
+        doc.execCommand('insertText', false, text);
+      };
+      let src = '';
+      try {
+        src = String(editor.getHtml());
+      } catch {
+        // empty editor
+      }
+      const items: PopoverItem[] = [];
+      const used = usedTokens(src);
+      if (used.length) {
+        items.push({ heading: 'In this email' });
+        used.forEach((token) => items.push({ label: token, mono: true, run: () => insert(token) }));
+      }
+      items.push({ heading: 'Marketo lead' });
+      LEAD_FIELDS.forEach(([field, fallback]) =>
+        items.push({ label: field, key: fallback ? `default “${fallback}”` : 'empty default', run: () => insert(`{{lead.${field}:default=${fallback}}}`) }),
+      );
+      items.push({ heading: 'Marketo system' });
+      SYSTEM.forEach((name) => items.push({ label: `{{system.${name}}}`, mono: true, run: () => insert(`{{system.${name}}}`) }));
+      const anchor = (rte.actionbar?.querySelector('[title="Insert token"]') || rte.actionbar) as HTMLElement | undefined;
+      popoverMenu(anchor, items);
+    },
+  };
+
+  // The toolbar exists once the editor (or the first text edit) is up.
+  const register = () => {
+    if (rteModule.get?.('mjml-insert-token')) return;
+    rteModule.add('mjml-insert-token', action);
+  };
+  editor.onReady(register);
+  editor.on('rte:enable', register);
+}

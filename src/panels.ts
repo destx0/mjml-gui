@@ -11,19 +11,28 @@ import { applyTheme, currentTheme } from './ui/theme';
 export const VIEWS_TAB_KEY = 'mjml-views-tab';
 
 /** A small popover menu under `anchor`; closes on outside click, Esc or pick. */
-export function popoverMenu(anchor: HTMLElement | undefined, items: ({ label: string; icon?: UiIconName; checked?: boolean; key?: string; run: () => void } | 'sep')[]) {
+export type PopoverItem = { label: string; icon?: UiIconName; checked?: boolean; key?: string; mono?: boolean; run: () => void } | { heading: string } | 'sep';
+
+export function popoverMenu(anchor: HTMLElement | undefined, items: PopoverItem[]) {
   document.querySelector('.mjml-menu')?.remove();
   const menu = document.createElement('div');
   menu.className = 'mjml-menu';
   menu.setAttribute('role', 'menu');
   items.forEach((item) => {
     if (item === 'sep') return menu.appendChild(document.createElement('hr'));
+    if ('heading' in item) {
+      const head = document.createElement('div');
+      head.className = 'mjml-menu-heading';
+      head.textContent = item.heading;
+      return menu.appendChild(head);
+    }
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
     item.checked !== undefined && b.setAttribute('aria-checked', String(item.checked));
     b.innerHTML = `${item.icon ? uiIcon(item.icon) : ''}<span></span>${item.checked ? `<span class="mjml-menu-check">${uiIcon('check')}</span>` : item.key ? `<span class="mjml-menu-key">${item.key}</span>` : ''}`;
     (b.querySelector('span') as HTMLElement).textContent = item.label;
+    item.mono && b.classList.add('mjml-menu-mono');
     b.addEventListener('click', () => {
       close();
       item.run();
@@ -103,6 +112,9 @@ const PANEL_CSS = `
 .mjml-menu button svg { width: 15px; height: 15px; flex: none; color: var(--mj-fg-2); }
 .mjml-menu .mjml-menu-check { margin-left: auto; color: var(--mj-accent); }
 .mjml-menu .mjml-menu-key { margin-left: auto; color: var(--mj-fg-3); font-size: 11px; }
+.mjml-menu { max-height: min(420px, 70vh); overflow: auto; }
+.mjml-menu-heading { padding: 8px 8px 4px; color: var(--mj-fg-3); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+.mjml-menu button.mjml-menu-mono > span:first-of-type { font-family: var(--mj-mono, monospace); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mjml-menu hr { border: 0; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); margin: 4px 2px; }
 @media (max-width: 1100px) { .gjs-pn-commands .mjml-brand { display: none; } }
 `;

@@ -21,8 +21,11 @@ describe("blocks", () => {
     return cat && (cat.get ? cat.get("id") : cat.id || cat);
   };
 
+  // Template-language blocks ("Logic") come after the default ones.
+  const defaults = () => editor.Blocks.getAll().filter((b: any) => !String(b.getId()).startsWith("tpl-"));
+
   test("every default block has a themed SVG thumbnail", () => {
-    const blocks = editor.Blocks.getAll();
+    const blocks = defaults();
     expect(blocks.length).toBeGreaterThan(0);
     blocks.forEach((block: any) => {
       expect(block.get("media")).toBe(blockIcons[block.getId()]);
@@ -31,9 +34,16 @@ describe("blocks", () => {
   });
 
   test("blocks are added grouped in category order", () => {
-    const ranks = editor.Blocks.getAll().map((b: any) => categoryOrder.indexOf(catId(b)));
+    const ranks = defaults().map((b: any) => categoryOrder.indexOf(catId(b)));
     expect(ranks.every((r: number) => r >= 0)).toBe(true);
     expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
+  });
+
+  test("logic blocks insert template markers", () => {
+    const logic = editor.Blocks.getAll().filter((b: any) => catId(b) === "logic");
+    expect(logic.map((b: any) => b.getId())).toEqual(["tpl-if", "tpl-if-else", "tpl-foreach", "tpl-set", "tpl-comment", "tpl-output"]);
+    expect(logic[0].get("content")).toEqual([{ type: "mj-tpl", code: "#if($condition)" }, { type: "mj-tpl", code: "#end" }]);
+    logic.forEach((b: any) => expect(b.get("media")).toContain('class="mj-block-icon"'));
   });
 
   test("card presets compile to valid MJML", () => {

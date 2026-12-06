@@ -67,12 +67,13 @@ export function markerBlocks(editor: Editor) {
 export const MARKER_CANVAS_CSS = `
 .mjtpl { display: flex; align-items: baseline; gap: 6px; box-sizing: border-box; min-height: 22px; margin: 2px 0; padding: 3px 8px;
   border-radius: 4px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: left;
-  color: #6d3a58; background: rgba(214, 153, 182, .16); box-shadow: inset 2px 0 0 #c27aa0; white-space: nowrap; overflow: hidden; cursor: default; }
+  color: #6d3a58; background: rgba(214, 153, 182, .16); box-shadow: inset 2px 0 0 #c27aa0; white-space: nowrap; overflow: hidden; cursor: default;
+  font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0; }
 .mjtpl-kw { font-weight: 700; flex: none; }
 .mjtpl-detail { overflow: hidden; text-overflow: ellipsis; opacity: .85; }
-.mjtpl-loop { color: #2f6b64; background: rgba(127, 187, 179, .18); box-shadow: inset 2px 0 0 #5fa59b; }
+.mjtpl-loop, .mjtpl-in-loop { color: #2f6b64; background: rgba(127, 187, 179, .18); box-shadow: inset 2px 0 0 #5fa59b; }
 .mjtpl-set, .mjtpl-output { color: #7a5b16; background: rgba(219, 188, 127, .2); box-shadow: inset 2px 0 0 #c9a456; }
-.mjtpl-macro { color: #35577a; background: rgba(127, 160, 200, .16); box-shadow: inset 2px 0 0 #6f95c0; }
+.mjtpl-macro, .mjtpl-in-macro { color: #35577a; background: rgba(127, 160, 200, .16); box-shadow: inset 2px 0 0 #6f95c0; }
 .mjtpl-comment { color: #6b6f6a; background: rgba(140, 140, 140, .12); box-shadow: inset 2px 0 0 #9a9d98; font-style: italic; }
 .mjtpl-close .mjtpl-kw, .mjtpl-branch .mjtpl-kw { opacity: .9; }
 .mjtpl-pair { outline: 1.5px dashed currentColor; outline-offset: 1px; }
@@ -161,6 +162,35 @@ export default function loadTemplateMarker(editor: Editor) {
     outlined.forEach((c) => c.view?.el?.querySelector('.mjtpl')?.classList.add('mjtpl-pair'));
   };
   editor.on('component:toggled', outline);
+
+  // #else / #end take their block's color (#end of a loop looks like the loop).
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let alive = true;
+  const paintFamilies = () => {
+    timer = null;
+    if (!alive) return;
+    let blocks: Map<Component, Component[]>;
+    try {
+      blocks = markerBlocks(editor).blocks;
+    } catch {
+      return; // editor torn down
+    }
+    blocks.forEach((block, cmp) => {
+      const family = describeMarker(codeOf(block[0])).family;
+      const bar = cmp.view?.el?.querySelector('.mjtpl');
+      if (!bar || cmp === block[0]) return;
+      bar.classList.remove('mjtpl-in-loop', 'mjtpl-in-macro');
+      (family === 'loop' || family === 'macro') && bar.classList.add(`mjtpl-in-${family}`);
+    });
+  };
+  const schedule = () => {
+    if (!timer) timer = setTimeout(paintFamilies, 60);
+  };
+  editor.on('load component:add component:remove component:update:code canvas:frame:load', schedule);
+  editor.on('destroy', () => {
+    alive = false;
+    timer && clearTimeout(timer);
+  });
 }
 
 /** A marker definition (for blocks and inserts). */

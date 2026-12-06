@@ -15,6 +15,8 @@ import { applyTheme, readThemeMode } from './ui/theme';
 import { expandSelfClosing } from './mjmlScan';
 import { getTemplateLanguage, setTemplateLanguage } from './templating';
 import { MARKER_CANVAS_CSS } from './templating/component';
+import loadTemplateBlocks from './templating/blocks';
+import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/highlight';
 import { protectTemplates } from './templating/transform';
 import loadTraits from './traits';
 import { PluginOptions } from './types';
@@ -120,7 +122,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     parseHtml(typeof input === 'string' ? protectTemplates(expandSelfClosing(input), getTemplateLanguage()) : input, options);
   if (opts.templateLanguage) {
     // @ts-ignore
-    config.canvasCss = `${config.canvasCss || ''}${MARKER_CANVAS_CSS}`;
+    config.canvasCss = `${config.canvasCss || ''}${MARKER_CANVAS_CSS}${HIGHLIGHT_CANVAS_CSS}`;
   }
 
   // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
@@ -148,6 +150,8 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     loadStyle,
     loadShell,
   ].forEach((module) => module(editor, opts));
+  loadTemplateBlocks(editor);
+  mountTemplateHighlights(editor);
 };
 
 export default plugin;

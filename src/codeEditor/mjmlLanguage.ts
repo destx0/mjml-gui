@@ -217,8 +217,17 @@ export function registerMjmlLanguage(monaco: any) {
       root: [
         [/<!--/, 'comment', '@comment'],
         ['<', { token: 'delimiter', next: '@openTag' }],
-        [/[^<]+/, ''],
+        // Template code (Velocity, Marketo tokens) in text.
+        [/##.*$/, 'comment.vtl'],
+        [/#\*/, 'comment.vtl', '@vtlComment'],
+        [/#\{?(?:if|elseif|else|end|foreach|set|macro|parse|include|evaluate|define|stop|break)\b\}?/, 'keyword.vtl'],
+        [/\$!?\{[^}\n]*\}/, 'variable.vtl'],
+        [/\$!?[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*(?:\([^)\n]*\))?)*/, 'variable.vtl'],
+        [/\{\{[^}\n]+\}\}/, 'variable.vtl'],
+        [/[^<#${]+/, ''],
+        [/[#${]/, ''],
       ],
+      vtlComment: [[/\*#/, 'comment.vtl', '@pop'], [/[^*]+/, 'comment.vtl'], [/\*/, 'comment.vtl']],
       comment: [[/-->/, 'comment', '@pop'], [/-+(?!>)/, 'comment'], [/[^\\-]+/, 'comment']],
       openTag: [
         [/\s+/, 'white'],
@@ -238,8 +247,20 @@ export function registerMjmlLanguage(monaco: any) {
         [/'/, 'attribute.value', '@stringSq'],
         [/\/?>/, 'delimiter', '@pop'],
       ],
-      stringDq: [[/[^"]+/, 'attribute.value'], [/"/, 'attribute.value', '@pop']],
-      stringSq: [[/[^']+/, 'attribute.value'], [/'/, 'attribute.value', '@pop']],
+      stringDq: [
+        [/\$!?\{[^}"]*\}|\$!?[a-zA-Z_][\w.]*|\{\{[^}"]+\}\}/, 'variable.vtl'],
+        [/#\{?(?:if|elseif|else|end|foreach|set)\b\}?/, 'keyword.vtl'],
+        [/[^"$#{]+/, 'attribute.value'],
+        [/[$#{]/, 'attribute.value'],
+        [/"/, 'attribute.value', '@pop'],
+      ],
+      stringSq: [
+        [/\$!?\{[^}']*\}|\$!?[a-zA-Z_][\w.]*|\{\{[^}']+\}\}/, 'variable.vtl'],
+        [/#\{?(?:if|elseif|else|end|foreach|set)\b\}?/, 'keyword.vtl'],
+        [/[^'$#{]+/, 'attribute.value'],
+        [/[$#{]/, 'attribute.value'],
+        [/'/, 'attribute.value', '@pop'],
+      ],
       // Same as tagBody, but the closing `>` enters CSS mode instead of root.
       mjStyleTagBody: [
         [/\s+/, 'white'],
@@ -306,6 +327,9 @@ export function defineMjmlTheme(monaco: any) {
       { token: 'attribute.value', foreground: 'a7c080' },
       { token: 'string', foreground: 'a7c080' },
       { token: 'delimiter', foreground: '7a8478' },
+      { token: 'keyword.vtl', foreground: 'd699b6', fontStyle: 'bold' },
+      { token: 'variable.vtl', foreground: '83c092' },
+      { token: 'comment.vtl', foreground: '859289', fontStyle: 'italic' },
     ],
     colors: {
       'editor.background': '#1e2326',

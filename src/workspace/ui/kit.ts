@@ -3,6 +3,7 @@
  * menus and toasts — themed with the editor tokens.
  */
 import { uiIcon, UiIconName } from '../../icons';
+import { ensureWorkspaceStyles } from './styles';
 
 export const W = 'mjws';
 
@@ -54,6 +55,7 @@ export interface DialogButton {
 
 /** A modal; resolves with the clicked button's value (`''` on Esc / backdrop). */
 export function dialog(opts: { title: string; body?: Node | string; buttons: DialogButton[]; wide?: boolean; onOpen?: (root: HTMLElement) => void }) {
+  ensureWorkspaceStyles();
   return new Promise<string>((resolve) => {
     const back = el('div', { class: `${W}-backdrop` });
     const box = el('div', { class: `${W}-dialog${opts.wide ? ` ${W}-dialog-wide` : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.title });
@@ -132,6 +134,7 @@ let openMenu: (() => void) | null = null;
 
 /** A popup menu under (or beside) `anchor`. */
 export function menu(anchor: HTMLElement, items: MenuItem[], opts: { align?: 'left' | 'right' } = {}) {
+  ensureWorkspaceStyles();
   openMenu?.();
   const box = el('div', { class: `${W}-menu`, role: 'menu' });
   items.forEach((item) => {
@@ -183,6 +186,7 @@ export function menu(anchor: HTMLElement, items: MenuItem[], opts: { align?: 'le
 
 /* ---------------- toasts ---------------- */
 export function toast(message: string, opts: { action?: string; onAction?: () => void; kind?: 'info' | 'error'; ms?: number } = {}) {
+  ensureWorkspaceStyles();
   let host = document.querySelector<HTMLElement>(`.${W}-toasts`);
   if (!host) {
     host = el('div', { class: `${W}-toasts`, role: 'status', 'aria-live': 'polite' });

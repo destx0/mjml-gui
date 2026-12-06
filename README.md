@@ -225,7 +225,7 @@ grapesJS.init({
 });
 ```
 
-## Local workspace (app)
+## mahMail: the local workspace app
 
 `src/workspace` is an optional second plugin, `grapesjs-mjml-workspace`, that
 turns the editor into a local-first app (Chromium): projects in a folder you

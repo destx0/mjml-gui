@@ -212,8 +212,11 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     </mj-icon-card>`,
   });
 
+  const limited = { title: 'Interactive: works in Apple Mail and some webmail. Gmail and Outlook show every item open or only the first image.' };
+
   addBlock('mj-accordion', {
     label: getI18nLabel('accordion'),
+    attributes: limited,
     content: `<mj-accordion>
       <mj-accordion-element>
         <mj-accordion-title>Why use an accordion?</mj-accordion-title>
@@ -224,6 +227,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
 
   addBlock('mj-carousel', {
     label: getI18nLabel('carousel'),
+    attributes: limited,
     content: `<mj-carousel>
       <mj-carousel-image src="${imagePlaceholderSrc}" />
       <mj-carousel-image src="${imagePlaceholderSrc}" />
@@ -232,24 +236,27 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
 
   addBlock('mj-raw', {
     label: getI18nLabel('raw'),
-    content: `<mj-raw>
-      <div class="container">
-        <img class="item" src="https://source.unsplash.com/random/200x141" alt="Example image">
-        <img class="item" src="https://source.unsplash.com/random/200x142" alt="Example image">
-        <img class="item" src="https://source.unsplash.com/random/200x143" alt="Example image">
-        <img class="item" src="https://source.unsplash.com/random/200x144" alt="Example image">
-        <img class="item" src="https://source.unsplash.com/random/200x145" alt="Example image">
-        <img class="item" src="https://source.unsplash.com/random/200x146" alt="Example image">
-      </div>
-    </mj-raw>`,
+    attributes: { title: 'Raw HTML, sent as is (not responsive, not checked).' },
+    content: `<mj-raw><!-- Your HTML here --></mj-raw>`,
   });
 
   const rank = (id: string) => {
     const index = categoryOrder.indexOf(blockCategories[id]);
     return index < 0 ? categoryOrder.length : index;
   };
-  pending
+  const sorted = pending
     .map((entry, index) => ({ entry, index }))
     .sort((a, b) => (legacyCategory ? 0 : rank(a.entry[0]) - rank(b.entry[0])) || a.index - b.index)
-    .forEach(({ entry: [id, def] }) => Blocks.add(id, def));
+    .map(({ entry }) => entry);
+  // Advanced waits until other modules (Logic blocks) have added theirs.
+  const later = legacyCategory ? [] : sorted.filter(([id]) => blockCategories[id] === 'advanced');
+  sorted.filter((e) => !later.includes(e)).forEach(([id, def]) => Blocks.add(id, def));
+  deferred.set(editor, () => later.forEach(([id, def]) => Blocks.add(id, def)));
 };
+
+const deferred = new WeakMap<Editor, () => void>();
+/** Add the blocks kept for last (the collapsed Advanced category). */
+export function addDeferredBlocks(editor: Editor) {
+  deferred.get(editor)?.();
+  deferred.delete(editor);
+}

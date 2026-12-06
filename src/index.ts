@@ -1,5 +1,5 @@
 import type { Plugin } from 'grapesjs';
-import loadBlocks from './blocks';
+import loadBlocks, { addDeferredBlocks } from './blocks';
 import loadCodeDock from './codeEditor/toggleCodeDock';
 import loadCommands from './commands';
 import loadComponents from './components';
@@ -153,6 +153,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     loadShell,
   ].forEach((module) => module(editor, opts));
   loadTemplateBlocks(editor);
+  addDeferredBlocks(editor);
   mountTemplateHighlights(editor);
   mountCanvasHead(editor, { fonts: opts.fonts });
   mountDataPreview(editor);

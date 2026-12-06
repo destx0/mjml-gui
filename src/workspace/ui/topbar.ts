@@ -8,11 +8,18 @@ import { Session, evState } from '../session';
 import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 
-export function createTopbar(editor: Editor, session: Session) {
+/** The app mark: a rounded tile with an envelope, in the accent color. */
+export const BRAND_MARK = `<svg class="${W}-mark" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="5.5" fill="var(--mj-accent)"/><path d="M5.2 7.2 10 10.6l4.8-3.4M5.2 6.3h9.6v7.4H5.2z" fill="none" stroke="var(--mj-accent-fg)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+
+export function createTopbar(editor: Editor, session: Session, onHome?: () => void) {
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
   /* ---------------- left: file + branch ---------------- */
+  const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
+  brand.innerHTML = `${BRAND_MARK}<span>mah<b>Mail</b></span>`;
+  brand.addEventListener('click', () => onHome?.());
+  commandsEl?.prepend(brand);
   const crumb = el('div', { class: `${W}-crumb` });
   const fileLabel = el('span', { class: `${W}-crumb-file` });
   const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
@@ -28,7 +35,8 @@ export function createTopbar(editor: Editor, session: Session) {
       { label: 'Open project folder', icon: 'folder', run: () => openInVsCode(session, { scope: 'project' }) },
     ], { align: 'right' }),
   );
-  const saveBtn = el('button', { type: 'button', class: `${W}-save` }, icon('history'), el('span', { class: `${W}-save-label` }, 'Save version'));
+  const saveIcon = el('span', { class: `${W}-save-ico` });
+  const saveBtn = el('button', { type: 'button', class: `${W}-save` }, saveIcon, el('span', { class: `${W}-save-label` }, 'Save version'));
   saveBtn.title = 'Save a version of the project (⌘S)';
   saveBtn.addEventListener('click', () => saveVersion());
   right.append(vscodeBtn, saveBtn);
@@ -45,9 +53,13 @@ export function createTopbar(editor: Editor, session: Session) {
     branchBtn.append(icon('branch'), el('span', {}, branch), icon('chevron'));
     const n = changes.length;
     saveBtn.classList.toggle(`${W}-save-dirty`, n > 0);
+    saveIcon.innerHTML = '';
+    saveIcon.append(icon(n ? 'commit' : 'check'));
     saveBtn.disabled = !n;
     (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? `Save version` : 'Saved';
-    saveBtn.title = n ? `${n} file${n === 1 ? '' : 's'} changed since the last version (⌘S)` : 'Everything is in the last version';
+    saveBtn.title = n
+      ? `Edits are saved to disk. ${n} file${n === 1 ? '' : 's'} changed since the last version: save a version to keep this point in History (⌘S).`
+      : 'Everything is in the last version.';
   };
   editor.on(evState, paint);
   paint();

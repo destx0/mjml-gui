@@ -10,6 +10,57 @@ import { applyTheme, currentTheme } from './ui/theme';
 
 export const VIEWS_TAB_KEY = 'mjml-views-tab';
 
+/** A small popover menu under `anchor`; closes on outside click, Esc or pick. */
+export function popoverMenu(anchor: HTMLElement | undefined, items: ({ label: string; icon?: UiIconName; checked?: boolean; key?: string; run: () => void } | 'sep')[]) {
+  document.querySelector('.mjml-menu')?.remove();
+  const menu = document.createElement('div');
+  menu.className = 'mjml-menu';
+  menu.setAttribute('role', 'menu');
+  items.forEach((item) => {
+    if (item === 'sep') return menu.appendChild(document.createElement('hr'));
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
+    item.checked !== undefined && b.setAttribute('aria-checked', String(item.checked));
+    b.innerHTML = `${item.icon ? uiIcon(item.icon) : ''}<span></span>${item.checked ? `<span class="mjml-menu-check">${uiIcon('check')}</span>` : item.key ? `<span class="mjml-menu-key">${item.key}</span>` : ''}`;
+    (b.querySelector('span') as HTMLElement).textContent = item.label;
+    b.addEventListener('click', () => {
+      close();
+      item.run();
+    });
+    menu.appendChild(b);
+  });
+  document.body.appendChild(menu);
+  const rect = anchor?.getBoundingClientRect();
+  const w = menu.offsetWidth;
+  menu.style.top = `${(rect?.bottom ?? 48) + 6}px`;
+  menu.style.left = `${Math.max(8, Math.min((rect?.right ?? w) - w, innerWidth - w - 8))}px`;
+  const onDown = (e: Event) => !menu.contains(e.target as Node) && !anchor?.contains(e.target as Node) && close();
+  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close());
+  function close() {
+    menu.remove();
+    document.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('keydown', onKey, true);
+  }
+  setTimeout(() => {
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+  });
+  (menu.querySelector('button') as HTMLElement | null)?.focus();
+  return close;
+}
+
+function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
+  const dark = currentTheme() === 'dark';
+  popoverMenu(anchor, [
+    { label: 'Element outlines', icon: 'outline', checked: editor.Commands.isActive('sw-visibility'), run: () => (editor.Commands.isActive('sw-visibility') ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility')) },
+    { label: 'Fullscreen', icon: 'fullscreen', run: () => (editor.Commands.isActive('core:fullscreen') ? editor.stopCommand('core:fullscreen') : editor.runCommand('core:fullscreen')) },
+    { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) },
+    'sep',
+    { label: editor.I18n.t('grapesjs-mjml.panels.buttons.import') as string, icon: 'import', run: () => editor.runCommand(cmdImportMjml) },
+  ]);
+}
+
 const modKey = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl';
 
 const addClass = (btn: any, cls: string) => {
@@ -18,11 +69,7 @@ const addClass = (btn: any, cls: string) => {
 };
 
 /** Core buttons re-skinned with the plugin's icon set: [panel, button, icon]. */
-const CORE_BUTTON_ICONS: [string, string, UiIconName][] = [
-  ['options', 'sw-visibility', 'outline'],
-  ['options', 'preview', 'eye'],
-  ['options', 'fullscreen', 'fullscreen'],
-];
+const CORE_BUTTON_ICONS: [string, string, UiIconName][] = [['options', 'preview', 'eye']];
 
 /** Top bar polish: one button shape, hover and active state everywhere. */
 const PANEL_CSS = `
@@ -43,6 +90,20 @@ const PANEL_CSS = `
 .gjs-pn-options .gjs-pn-btn.mjml-export-btn > svg { width: 15px; height: 15px; }
 .gjs-pn-commands .mjml-brand { display: inline-flex; align-items: center; gap: 8px; margin-left: 6px; font: 600 12px/1 var(--mj-font); color: var(--mj-fg); white-space: nowrap; }
 .gjs-pn-commands .mjml-brand small { font-weight: 400; color: var(--mj-fg-3); }
+.mjml-menu {
+  position: fixed; z-index: 1000; min-width: 210px; padding: 4px; border-radius: 8px;
+  background: var(--mj-bg, #232429); color: var(--mj-fg, #ddd); font: 12px/16px var(--mj-font, sans-serif);
+  box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), 0 12px 32px rgba(0,0,0,.35);
+}
+.mjml-menu button {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 5px;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.mjml-menu button:hover, .mjml-menu button:focus-visible { background: var(--mj-hover); outline: none; }
+.mjml-menu button svg { width: 15px; height: 15px; flex: none; color: var(--mj-fg-2); }
+.mjml-menu .mjml-menu-check { margin-left: auto; color: var(--mj-accent); }
+.mjml-menu .mjml-menu-key { margin-left: auto; color: var(--mj-fg-3); font-size: 11px; }
+.mjml-menu hr { border: 0; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); margin: 4px 2px; }
 @media (max-width: 1100px) { .gjs-pn-commands .mjml-brand { display: none; } }
 `;
 
@@ -99,13 +160,6 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   if (optBtns?.add) optBtns.add(undoRedo, { at: 0 });
   else undoRedo.forEach((b) => Panels.addButton('options', b));
 
-  Panels.addButton('options', {
-    id: cmdImportMjml,
-    command: cmdImportMjml,
-    className: 'mjml-sep',
-    attributes: { title: t('import') },
-    label: uiIcon('import'),
-  });
   // One Export entry point: MJML source, compiled HTML or .eml file.
   Panels.addButton('options', {
     id: cmdExportMenu,
@@ -114,10 +168,6 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     attributes: { title: t('exportMenu') },
     label: `${uiIcon('export')}<span>Export</span>`,
   });
-  // Separator before the first view-mode button that follows redo.
-  const afterRedo = optBtns?.at?.((optBtns.indexOf?.(Panels.getButton('options', 'redo')) ?? -2) + 1);
-  afterRedo && afterRedo.get('id') !== cmdImportMjml && addClass(afterRedo, 'mjml-sep');
-
   // Undo/redo reflect whether there is anything to undo/redo.
   const syncUndo = () => {
     const um: any = editor.UndoManager;
@@ -136,30 +186,34 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     // no views panel
   }
 
-  // Light / dark theme toggle.
-  const themeBtn: any = Panels.addButton('options', {
-    id: 'mjml-theme',
-    command: () => {
-      const next = currentTheme() === 'dark' ? 'light' : 'dark';
-      applyTheme(next, true);
-      themeBtn?.set?.('label', uiIcon(next === 'dark' ? 'sun' : 'moon'));
-    },
+  // Rarely used view switches live in one "More" menu: outlines, fullscreen,
+  // theme and import. The bar keeps what you use while editing.
+  Panels.removeButton('options', 'sw-visibility');
+  Panels.removeButton('options', 'fullscreen');
+  const moreBtn: any = Panels.addButton('options', {
+    id: 'mjml-more',
     className: 'mjml-sep',
     togglable: false,
-    attributes: { title: 'Light / dark theme' },
-    label: uiIcon(currentTheme() === 'dark' ? 'sun' : 'moon'),
+    command: () => openMoreMenu(editor, moreBtn?.view?.el as HTMLElement | undefined),
+    attributes: { title: 'View and import' },
+    label: uiIcon('dots'),
   } as any);
-  // Sit right before Import, so Export stays the last (primary) button.
+  // Preview sits with More, after undo/redo; Export stays last.
   try {
-    const importBtn = Panels.getButton('options', cmdImportMjml);
-    if (optBtns?.remove && importBtn && themeBtn) {
-      optBtns.remove(themeBtn, { silent: true });
-      optBtns.add(themeBtn, { at: optBtns.indexOf(importBtn) });
-      importBtn.set('className', String(importBtn.get('className') || '').replace('mjml-sep', '').trim());
+    const exportBtn = Panels.getButton('options', cmdExportMenu);
+    const preview = Panels.getButton('options', 'preview');
+    if (optBtns?.remove && exportBtn) {
+      [preview, moreBtn].forEach((b) => b && optBtns.remove(b, { silent: true }));
+      preview && optBtns.add(preview, { at: optBtns.indexOf(exportBtn) });
+      optBtns.add(moreBtn, { at: optBtns.indexOf(exportBtn) });
+      preview && addClass(preview, 'mjml-sep');
+      moreBtn.set('className', '');
     }
   } catch {
     // keep default order
   }
+  // Element outlines start on, as with the old toggle button.
+  editor.onReady(() => !editor.Commands.isActive('sw-visibility') && editor.runCommand('sw-visibility'));
 
   if (opts.resetDevices) {
     // The device bar (tier switch + width + breakpoints) replaces the core

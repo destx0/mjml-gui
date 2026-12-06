@@ -54,7 +54,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     const mount = (shell: { left: HTMLElement; right: HTMLElement }) => {
       createPages(editor, session, shell.left, () => home.show());
       createHistory(editor, session, shell.right);
-      createTopbar(editor, session);
+      createTopbar(editor, session, () => home.show());
       createComponentBlocks(editor, session);
       bindProjectAssets(editor, session);
     };

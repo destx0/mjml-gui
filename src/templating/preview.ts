@@ -13,11 +13,12 @@ import { scaffoldData } from './velocity';
 const P = 'mjtplp';
 
 const CSS = `
-.${P}-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-right: 4px; padding: 0; border: 0; border-radius: 6px;
+.${P}-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 30px; height: 30px; margin-right: 4px; padding: 0 8px; border: 0; border-radius: 6px; font: 500 11px var(--mj-font);
   background: none; color: var(--mj-fg-2); font: 500 11px var(--mj-font); cursor: pointer; vertical-align: middle; }
 .${P}-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${P}-btn[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-fg); }
 .${P}-btn svg { width: 16px; height: 16px; }
+@media (max-width: 1240px) { .${P}-btn { padding: 0; } .${P}-btn span { display: none; } }
 .${P} { position: absolute; inset: 0; z-index: 20; display: flex; background: var(--mj-canvas); font: 11px/16px var(--mj-font); color: var(--mj-fg); }
 .${P}[hidden] { display: none; }
 .${P}-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -55,7 +56,7 @@ export default function mountDataPreview(editor: Editor) {
   button.setAttribute('aria-pressed', 'false');
   button.title = `Render the email with sample data (${lang.label})`;
   button.setAttribute('aria-label', 'Preview with data');
-  button.innerHTML = uiIcon('data');
+  button.innerHTML = `${uiIcon('data')}<span>Test data</span>`;
 
   const overlay = document.createElement('div');
   overlay.className = P;

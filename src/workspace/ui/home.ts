@@ -9,6 +9,7 @@ import { Session } from '../session';
 import { ProjectInfo } from '../workspace';
 import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode, vscodeSettingsField } from './vscode';
+import { BRAND_MARK } from './topbar';
 
 const ROOT_KEY = 'root';
 
@@ -52,7 +53,8 @@ export function createHome(editor: Editor, session: Session) {
   const shell = (content: Node, sub?: string) => {
     root.innerHTML = '';
     const head = el('header', { class: `${W}-home-head` });
-    const brand = el('div', { class: `${W}-home-brand` }, icon('mail'), el('span', {}, 'MJML Studio'));
+    const brand = el('div', { class: `${W}-home-brand` });
+    brand.innerHTML = `${BRAND_MARK}<span>mah<b>Mail</b></span>`;
     head.append(brand);
     if (session.state.workspace) {
       const where = el('button', { type: 'button', class: `${W}-home-folder`, title: 'Workspace folder' }, icon('folder'), el('span', {}, sub || session.state.workspace.name));

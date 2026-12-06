@@ -177,43 +177,39 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     </mj-table>`,
   });
 
-  // Icon cards: plain sections made of real, individually editable parts
-  // (see components/IconCard.ts for the card-level layout settings).
+  // Icon cards: <mj-icon-card> (custom component, see components/IconCard.ts).
+  // The first child image is the icon; every other child is ordinary content.
   const cardIcon = 'https://placehold.co/120x120/3b82f6/ffffff/png?text=Icon';
-  const cardSide = (position: 'left' | 'right') => {
-    const icon = `<mj-column css-class="icon-card-icon" width="12.67%" ${position === 'left' ? 'padding-right' : 'padding-left'}="16px" vertical-align="middle">
-          <mj-image src="${cardIcon}" width="60px" padding="0" border-radius="50%" alt=""></mj-image>
-        </mj-column>`;
-    const content = `<mj-column css-class="icon-card-body" width="87.33%" vertical-align="middle">
-          <mj-text padding="0" font-size="18px" font-weight="bold" line-height="26px" color="#1f2d3d">Card title</mj-text>
-          <mj-text padding="4px 0 0 0" font-size="15px" line-height="22px" color="#5b6b7b">A short description goes here.</mj-text>
-        </mj-column>`;
-    return `<mj-section css-class="icon-card" padding="12px 0">
-      <mj-group>
-        ${position === 'left' ? icon + content : content + icon}
-      </mj-group>
-    </mj-section>`;
-  };
+  const cardTitle = (text: string, extra = '') =>
+    `<mj-text padding="0" font-size="17px" font-weight="bold" line-height="24px" color="#1f2d3d"${extra}>${text}</mj-text>`;
+  const cardText = (text: string, extra = '') =>
+    `<mj-text padding="4px 0 0 0" font-size="14px" line-height="21px" color="#5b6b7b"${extra}>${text}</mj-text>`;
 
   addBlock('mj-icon-card', {
     label: getI18nLabel('iconCard'),
-    content: cardSide('left'),
+    content: `<mj-icon-card icon-position="left" gap="16px" vertical-align="middle">
+      <mj-image src="${cardIcon}" width="56px" padding="0" border-radius="50%" alt=""></mj-image>
+      ${cardTitle('Card title')}
+      ${cardText('A short description goes here.')}
+    </mj-icon-card>`,
   });
 
   addBlock('mj-icon-card-right', {
     label: getI18nLabel('iconCardRight'),
-    content: cardSide('right'),
+    content: `<mj-icon-card icon-position="right" gap="16px" vertical-align="middle">
+      <mj-image src="${cardIcon}" width="56px" padding="0" border-radius="50%" alt=""></mj-image>
+      ${cardTitle('Card title')}
+      ${cardText('A short description goes here.')}
+    </mj-icon-card>`,
   });
 
   addBlock('mj-icon-card-top', {
     label: getI18nLabel('iconCardTop'),
-    content: `<mj-section css-class="icon-card" padding="24px 16px" background-color="#f3f6fb" border-radius="12px">
-      <mj-column>
-        <mj-image src="${cardIcon}" width="64px" padding="0 0 16px 0" border-radius="50%" align="center" alt=""></mj-image>
-        <mj-text align="center" padding="0" font-size="20px" font-weight="bold" line-height="26px" color="#1f2d3d">Feature title</mj-text>
-        <mj-text align="center" padding="8px 0 0 0" font-size="15px" line-height="22px" color="#5b6b7b">Describe the feature in a sentence or two.</mj-text>
-      </mj-column>
-    </mj-section>`,
+    content: `<mj-icon-card icon-position="top" gap="16px" background-color="#f3f6fb" border-radius="12px" inner-padding="24px 16px">
+      <mj-image src="${cardIcon}" width="64px" padding="0" border-radius="50%" align="center" alt=""></mj-image>
+      ${cardTitle('Feature title', ' align="center" font-size="20px" line-height="26px"')}
+      ${cardText('Describe the feature in a sentence or two.', ' align="center" padding="8px 0 0 0" font-size="15px" line-height="22px"')}
+    </mj-icon-card>`,
   });
 
   addBlock('mj-accordion', {

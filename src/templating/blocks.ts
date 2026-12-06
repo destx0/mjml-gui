@@ -19,7 +19,7 @@ const MEDIA: Record<string, string> = {
 };
 
 export default function loadTemplateBlocks(editor: Editor) {
-  const lang = getTemplateLanguage();
+  const lang = getTemplateLanguage(editor);
   if (!lang) return;
   lang.snippets.forEach((snippet) => {
     editor.Blocks.add(`tpl-${snippet.id}`, {

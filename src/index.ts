@@ -120,9 +120,9 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   const parseHtml = parser.parseHtml.bind(parser);
   // Template code (Velocity…) between elements becomes marker elements, so
   // the parser keeps it exactly (see templating/transform.ts).
-  setTemplateLanguage(opts.templateLanguage);
+  setTemplateLanguage(opts.templateLanguage, editor);
   parser.parseHtml = (input: any, options?: any) =>
-    parseHtml(typeof input === 'string' ? protectTemplates(expandSelfClosing(input), getTemplateLanguage()) : input, options);
+    parseHtml(typeof input === 'string' ? protectTemplates(expandSelfClosing(input), getTemplateLanguage(editor)) : input, options);
   if (opts.templateLanguage) {
     // @ts-ignore
     config.canvasCss = `${config.canvasCss || ''}${MARKER_CANVAS_CSS}${HIGHLIGHT_CANVAS_CSS}`;

@@ -3,6 +3,8 @@ import grapesJSMJML from '../../src';
 import {
   componentFile,
   expandComponents,
+  getDocumentAttributes,
+  getLibraryContext,
   injectPresets,
   listPresets,
   parseComponentFile,
@@ -10,8 +12,11 @@ import {
   presetsFile,
   presetsToClasses,
   resolveAssets,
+  setDocumentAttributes,
   setLibraryContext,
 } from '../../src/library/context';
+import { getExportName, setExportName } from '../../src/exportFiles';
+import { getTemplateDataStore, getTemplateLanguage, setTemplateDataStore } from '../../src/templating';
 import { cmdDetach } from '../../src/components/LinkedComponent';
 
 const CARD = componentFile('Promo', 'content', '<mj-text css-class="promo">Big promo</mj-text><mj-button href="#">Shop</mj-button>');
@@ -152,6 +157,64 @@ describe('linked components in the editor', () => {
     editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-component ref="Ghost"/></mj-column></mj-section></mj-body></mjml>');
     const { html } = editor.Commands.run('mjml-code-to-html') as any;
     expect(html).toContain('missing component: Ghost');
+  });
+
+  test('explicit library option compiles without leaking open project presets or document attributes', () => {
+    setLibraryContext({ presets: '<mj-class name="brand" color="#ff0000" />' }, editor);
+    setDocumentAttributes('<mj-all font-family="Courier New" />', editor);
+    const otherMjml = '<mjml><mj-body><mj-section><mj-column><mj-text mj-class="brand">Other</mj-text></mj-column></mj-section></mj-body></mjml>';
+    // Compiling with another project's presets uses only that project's presets.
+    const other = editor.Commands.run('mjml-code-to-html', {
+      mjml: otherMjml,
+      library: { presets: '<mj-class name="brand" color="#00aa00" />' },
+    }) as any;
+    expect(other.html).toContain('#00aa00');
+    expect(other.html).not.toContain('#ff0000');
+    expect(other.html).not.toContain('Courier New');
+    // Compiling with library: {} (no presets) picks up neither open project presets nor doc attrs.
+    const empty = editor.Commands.run('mjml-code-to-html', { mjml: otherMjml, library: {} }) as any;
+    expect(empty.html).not.toContain('#ff0000');
+    expect(empty.html).not.toContain('Courier New');
+  });
+});
+
+describe('per-editor state isolation', () => {
+  test('two editors keep separate library, template, store, and export-name state', async () => {
+    const edA = grapesjs.init({ container: '#gjs-a', plugins: [(ed) => grapesJSMJML(ed, { templateLanguage: 'velocity' })] });
+    const edB = grapesjs.init({ container: '#gjs-b', plugins: [(ed) => grapesJSMJML(ed, { templateLanguage: false })] });
+    try {
+      setLibraryContext({ presets: '<mj-class name="a" color="#111111" />' }, edA);
+      setLibraryContext({ presets: '<mj-class name="b" color="#222222" />' }, edB);
+      setDocumentAttributes('<mj-all color="#123456" />', edA);
+      setDocumentAttributes('<mj-all color="#654321" />', edB);
+      setExportName('welcome', edA);
+      setExportName('receipt', edB);
+      setTemplateDataStore({ key: () => 'a', load: async () => null, save: async () => {} }, edA);
+      setTemplateDataStore({ key: () => 'b', load: async () => null, save: async () => {} }, edB);
+
+      expect(getLibraryContext(edA).presets).toContain('#111111');
+      expect(getLibraryContext(edB).presets).toContain('#222222');
+      expect(getDocumentAttributes(edA)).toContain('#123456');
+      expect(getDocumentAttributes(edB)).toContain('#654321');
+      expect(getTemplateLanguage(edA)?.id).toBe('velocity');
+      expect(getTemplateLanguage(edB)).toBeNull();
+      expect(getTemplateDataStore(edA).key()).toBe('a');
+      expect(getTemplateDataStore(edB).key()).toBe('b');
+      expect(getExportName(edA)).toBe('welcome');
+      expect(getExportName(edB)).toBe('receipt');
+      // Compiling in edA uses edA's presets, and in edB uses edB's presets.
+      const sample = '<mjml><mj-body><mj-section><mj-column><mj-text mj-class="a b">Hi</mj-text></mj-column></mj-section></mj-body></mjml>';
+      const htmlA = (edA.Commands.run('mjml-code-to-html', { mjml: sample }) as any).html;
+      const htmlB = (edB.Commands.run('mjml-code-to-html', { mjml: sample }) as any).html;
+      expect(htmlA).toContain('#111111');
+      expect(htmlA).not.toContain('#222222');
+      expect(htmlB).toContain('#222222');
+      expect(htmlB).not.toContain('#111111');
+    } finally {
+      await new Promise((resolve) => setTimeout(resolve));
+      edA.destroy();
+      edB.destroy();
+    }
   });
 });
 

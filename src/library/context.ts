@@ -10,6 +10,7 @@
  *
  * The workspace sets this when a project opens; the plugin works without it.
  */
+import type { Editor } from 'grapesjs';
 import { MjmlNode, scanMjml } from '../mjmlScan';
 
 export const COMPONENT_TAG = 'mj-component';
@@ -34,19 +35,68 @@ export interface LibraryContext {
   assetUrl?: (path: string) => string | undefined;
 }
 
-let context: LibraryContext = {};
-const listeners = new Set<(ctx: LibraryContext) => void>();
-
-export const getLibraryContext = () => context;
-
-export function setLibraryContext(next: LibraryContext) {
-  context = { ...next };
-  listeners.forEach((fn) => fn(context));
+interface EditorLibraryState {
+  context?: LibraryContext;
+  listeners: Set<(ctx: LibraryContext) => void>;
+  documentAttributes: string;
+  actions?: LibraryActions | null;
 }
 
-export function onLibraryContext(fn: (ctx: LibraryContext) => void) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+const defaultState: Required<EditorLibraryState> = {
+  context: {},
+  listeners: new Set(),
+  documentAttributes: '',
+  actions: null,
+};
+
+const editorStates = new WeakMap<Editor, EditorLibraryState>();
+const stateOf = (editor: Editor): EditorLibraryState => {
+  let st = editorStates.get(editor);
+  if (!st) {
+    st = { listeners: new Set(), documentAttributes: '' };
+    editorStates.set(editor, st);
+  }
+  return st;
+};
+
+export const getLibraryContext = (editor?: Editor): LibraryContext => {
+  if (editor) {
+    const st = editorStates.get(editor);
+    if (st?.context !== undefined) return st.context;
+  }
+  return defaultState.context;
+};
+
+export function setLibraryContext(next: LibraryContext, editor?: Editor) {
+  const copy = { ...next };
+  if (editor) {
+    const st = stateOf(editor);
+    st.context = copy;
+    st.listeners.forEach((fn) => fn(copy));
+    return;
+  }
+  defaultState.context = copy;
+  defaultState.listeners.forEach((fn) => fn(copy));
+}
+
+export function onLibraryContext(fn: (ctx: LibraryContext) => void, editor?: Editor) {
+  if (!editor) {
+    defaultState.listeners.add(fn);
+    return () => defaultState.listeners.delete(fn);
+  }
+  const st = stateOf(editor);
+  st.listeners.add(fn);
+  // If this editor hasn't set an isolated context yet, also follow default updates.
+  const onDefault = (ctx: LibraryContext) => {
+    if (st.context === undefined) fn(ctx);
+  };
+  defaultState.listeners.add(onDefault);
+  const off = () => {
+    st.listeners.delete(fn);
+    defaultState.listeners.delete(onDefault);
+  };
+  editor.on?.('destroy', off);
+  return off;
 }
 
 const innerOf = (src: string, node: MjmlNode) => (node.selfClosing || node.closeStart < 0 ? '' : src.slice(node.openEnd, node.closeStart));
@@ -102,8 +152,9 @@ export interface Preset {
   attrs: Record<string, string>;
 }
 
-export function listPresets(classes = context.presets || ''): Preset[] {
-  return scanMjml(`<mj-attributes>${classes}</mj-attributes>`)[0]
+export function listPresets(classes?: string, editor?: Editor): Preset[] {
+  const src = classes ?? getLibraryContext(editor).presets ?? '';
+  return scanMjml(`<mj-attributes>${src}</mj-attributes>`)[0]
     .children.filter((n) => n.tag === 'mj-class' && n.attrs.name)
     .map((n) => {
       // Values come back as written (escaped): decode, or every save would
@@ -128,21 +179,23 @@ const REF_RE = new RegExp(`<${COMPONENT_TAG}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${CO
 const refOf = (attrs: string) => /\bref\s*=\s*"([^"]*)"/.exec(attrs)?.[1] ?? /\bref\s*=\s*'([^']*)'/.exec(attrs)?.[1] ?? '';
 
 /** Replace component references with their MJML (nested up to 5 levels). */
-export function expandComponents(src: string, components = context.components || {}, depth = 0): string {
+export function expandComponents(src: string, components?: Record<string, LibraryComponent>, depth = 0, editor?: Editor): string {
+  const map = components ?? getLibraryContext(editor).components ?? {};
   if (depth > 5 || src.indexOf(`<${COMPONENT_TAG}`) < 0) return src;
   return src.replace(REF_RE, (_m, attrs: string) => {
     const ref = refOf(attrs);
     // Own keys only: ref="toString" isn't a component.
-    const cmp = Object.prototype.hasOwnProperty.call(components, ref) ? components[ref] : undefined;
+    const cmp = Object.prototype.hasOwnProperty.call(map, ref) ? map[ref] : undefined;
     if (!cmp?.body) return `<mj-raw><!-- missing component: ${ref.replace(/--/g, '')} --></mj-raw>`;
-    return expandComponents(cmp.body, components, depth + 1);
+    return expandComponents(cmp.body, map, depth + 1);
   });
 }
 
 /** Put the presets in the document's `<mj-attributes>` (first, so the email's own win). */
-export function injectPresets(src: string, presets = context.presets || ''): string {
-  if (!presets.trim() || !/<mjml\b/.test(src)) return src;
-  const block = `<mj-attributes>${presets}</mj-attributes>`;
+export function injectPresets(src: string, presets?: string, editor?: Editor): string {
+  const classes = presets ?? getLibraryContext(editor).presets ?? '';
+  if (!classes.trim() || !/<mjml\b/.test(src)) return src;
+  const block = `<mj-attributes>${classes}</mj-attributes>`;
   const head = /<mj-head\b[^>]*>/.exec(src);
   if (head) return src.slice(0, head.index + head[0].length) + block + src.slice(head.index + head[0].length);
   const root = /<mjml\b[^>]*>/.exec(src)!;
@@ -155,29 +208,33 @@ export function injectPresets(src: string, presets = context.presets || ''): str
  * these are added to every compile that has no head of its own; a full
  * document (export, preview) already carries them.
  */
-let documentAttributes = '';
-export const getDocumentAttributes = () => documentAttributes;
-export function setDocumentAttributes(next: string) {
-  documentAttributes = next || '';
+export const getDocumentAttributes = (editor?: Editor) =>
+  editor ? editorStates.get(editor)?.documentAttributes ?? '' : defaultState.documentAttributes;
+export function setDocumentAttributes(next: string, editor?: Editor) {
+  const val = next || '';
+  if (editor) stateOf(editor).documentAttributes = val;
+  else defaultState.documentAttributes = val;
 }
 
-function injectDocumentAttributes(src: string): string {
-  if (!documentAttributes.trim() || /<mj-head\b/.test(src)) return src;
+function injectDocumentAttributes(src: string, docAttrs: string): string {
+  if (!docAttrs.trim() || /<mj-head\b/.test(src)) return src;
   const root = /<mjml\b[^>]*>/.exec(src);
   if (!root) return src;
   const at = root.index + root[0].length;
-  return `${src.slice(0, at)}<mj-head><mj-attributes>${documentAttributes}</mj-attributes></mj-head>${src.slice(at)}`;
+  return `${src.slice(0, at)}<mj-head><mj-attributes>${docAttrs}</mj-attributes></mj-head>${src.slice(at)}`;
 }
 
 /** Everything the library adds before MJML compiles. */
-export function expandLibrary(src: string): string {
+export function expandLibrary(src: string, editor?: Editor): string {
   // Presets go first in <mj-attributes>, so the email's own attributes win.
-  return injectPresets(injectDocumentAttributes(expandComponents(src)));
+  const ctx = getLibraryContext(editor);
+  const docAttrs = getDocumentAttributes(editor);
+  return injectPresets(injectDocumentAttributes(expandComponents(src, ctx.components || {}), docAttrs), ctx.presets || '');
 }
 
 /** Project-relative image paths → canvas URLs (exports keep the paths). */
-export function resolveAssets(html: string): string {
-  const { assetUrl } = context;
+export function resolveAssets(html: string, editor?: Editor): string {
+  const { assetUrl } = getLibraryContext(editor);
   if (!assetUrl) return html;
   return html.replace(/(\s(?:src|background|href)=["'])(\.?\/?assets\/[^"']+)(["'])/g, (m, a, path, z) => {
     const url = assetUrl(path.replace(/^\.?\//, ''));
@@ -203,8 +260,14 @@ export interface LibraryActions {
   createComponent?(name: string, level: ComponentLevel, fragment: string): Promise<string>;
 }
 
-let actions: LibraryActions | null = null;
-export const getLibraryActions = () => actions;
-export function setLibraryActions(next: LibraryActions | null) {
-  actions = next;
+export const getLibraryActions = (editor?: Editor): LibraryActions | null => {
+  if (editor) {
+    const st = editorStates.get(editor);
+    if (st && st.actions !== undefined) return st.actions;
+  }
+  return defaultState.actions;
+};
+export function setLibraryActions(next: LibraryActions | null, editor?: Editor) {
+  if (editor) stateOf(editor).actions = next;
+  else defaultState.actions = next;
 }

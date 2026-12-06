@@ -49,7 +49,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
       await project.writeData(file.kind, file.name, text.endsWith('\n') ? text : `${text}\n`);
       session.refreshStatus();
     },
-  });
+  }, editor);
 
   editor.onReady(() => {
     const home = createHome(editor, session);
@@ -65,7 +65,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     const shell = getShell(editor);
     shell ? mount(shell) : editor.once(evShellReady, mount);
     // Downloads are named after the open email.
-    editor.on(evState, () => setExportName(session.state.file?.name));
+    editor.on(evState, () => setExportName(session.state.file?.name, editor));
     watchExternalEdits(editor, session);
     followComponentEdits(editor, session);
     if (opts.autoStart !== false) home.start();

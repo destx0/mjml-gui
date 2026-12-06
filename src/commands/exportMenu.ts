@@ -32,7 +32,7 @@ export function exportChecks(editor: Editor): ExportCheck[] {
   const wrapper = editor.getWrapper();
   if (!wrapper) return checks;
 
-  if (getTemplateLanguage()) {
+  if (getTemplateLanguage(editor)) {
     const { unmatched } = markerBlocks(editor);
     if (unmatched.size) {
       const first = Array.from(unmatched)[0];
@@ -123,7 +123,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   Commands.add(cmdDownloadMjml, () => {
     const mjml = Commands.run(cmdGetMjml);
     try {
-      downloadFile(mjml, `${getExportName()}.mjml`, 'application/xml');
+      downloadFile(mjml, `${getExportName(editor)}.mjml`, 'application/xml');
     } catch {
       // No download API (jsdom, blocked popup) — caller still gets the content.
     }
@@ -133,7 +133,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   Commands.add(cmdDownloadHtml, () => {
     const html = exportHtml(editor);
     try {
-      downloadFile(html, `${getExportName()}.html`, 'text/html');
+      downloadFile(html, `${getExportName(editor)}.html`, 'text/html');
     } catch {
       // No download API — caller still gets the content.
     }

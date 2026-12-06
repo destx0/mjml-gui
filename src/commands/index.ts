@@ -21,7 +21,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Commands } = editor;
   Commands.add(cmdGetMjml, () => {
     // Template code comes back HTML-escaped from the editor: undo that.
-    const lang = getTemplateLanguage();
+    const lang = getTemplateLanguage(editor);
     const mjml = restoreTemplates(`${opts.preMjml}${editor.getHtml().trim()}${opts.postMjml}`, lang);
     return lang ? hoistFileStart(mjml) : mjml;
   });
@@ -29,7 +29,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   Commands.add(cmdGetMjmlToHtml, (ed, _, opt) => {
     const { mjml, ...rest } = (opt || {}) as CommandOptionsMjmlToHtml;
     const mjmlToParse = mjml || Commands.run(cmdGetMjml);
-    return mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest);
+    return mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest, ed);
   });
 
   openImportMjml(editor, opts, cmdImportMjml);

@@ -70,7 +70,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
   // `attributes`, which hold the base (mobile) tier. While the Style Manager
   // edits a Tablet/Desktop tier, `getStyle`/`setStyle` read and write that
   // tier's overrides instead (see `responsive/`).
-  let coreMjmlModel = {
+  const coreMjmlModel = {
     init() {
       const own = { ...this.get('style'), ...this.get('attributes') };
       const defaults = { ...this.get('style-default') };
@@ -159,7 +159,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       const { style, id, ...attr } = this.get('attributes') || {};
       const defaults = this.get('style-default') || {};
 
-      for (let prop in attr) {
+      for (const prop in attr) {
         const value = attr[prop];
         if (value && value === defaults[prop]) delete attr[prop];
       }
@@ -176,7 +176,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       const attr = this.getAttrToHTML();
       let strAttr = '';
 
-      for (let prop in attr) {
+      for (const prop in attr) {
         const val = attr[prop];
         strAttr += typeof val !== 'undefined' && val !== '' ? ` ${prop}="${val}"` : '';
       }
@@ -216,7 +216,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
    * "View HTML" enabled and check there how it changes in order to override properly provided helpers.
    *
    */
-  let coreMjmlView = {
+  const coreMjmlView = {
     init() {
       this.stopListening(this.model, 'change:style');
       this.listenTo(this.model, 'change:attributes change:src', this.rerender);
@@ -258,7 +258,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       const attr = model.getMjmlAttributes();
       let strAttr = '';
 
-      for (let prop in attr) {
+      for (const prop in attr) {
         const val = attr[prop];
         // A `"` in a value would end the attribute (and inject markup).
         strAttr += typeof val !== 'undefined' && val !== '' ? ` ${prop}="${String(val).replace(/"/g, '&quot;')}"` : '';
@@ -284,12 +284,12 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       const mjmlTmpl = this.getMjmlTemplate();
       const innerMjml = this.getInnerMjmlTemplate();
       const mjml = `${mjmlTmpl.start}${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`;
-      const htmlOutput = mjmlConvert(opt.mjmlParser, mjml, opt.fonts);
+      const htmlOutput = mjmlConvert(opt.mjmlParser, mjml, opt.fonts, {}, editor);
       // Project-relative images (assets/…) load from the workspace on the canvas.
-      let html = resolveAssets(htmlOutput.html);
+      let html = resolveAssets(htmlOutput.html, editor);
       html = html.replace(/<body(.*)>/, '<body>');
-      let start = html.indexOf('<body>') + 6;
-      let end = html.indexOf('</body>');
+      const start = html.indexOf('<body>') + 6;
+      const end = html.indexOf('</body>');
       html = html.substring(start, end).trim();
       sandboxEl.innerHTML = html;
       return this.getTemplateFromEl(sandboxEl);

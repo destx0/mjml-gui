@@ -3,7 +3,7 @@
  * duplicate / delete projects. The shared library opens like a project.
  */
 import type { Editor } from 'grapesjs';
-import { expandComponents, injectPresets, LibraryContext } from '../../library/context';
+import { LibraryContext } from '../../library/context';
 import { kvDel, kvGet, kvSet } from '../idb';
 import { Session } from '../session';
 import { ProjectInfo } from '../workspace';
@@ -32,11 +32,10 @@ async function permission(handle: FileSystemDirectoryHandle, request: boolean) {
   return request ? (await h.requestPermission?.(opts)) === 'granted' : false;
 }
 
-/** Compile a project's email for a thumbnail, with that project's library. */
+/** Compile a project's email for a thumbnail, with that project's library only. */
 function thumbnailHtml(editor: Editor, src: string, ctx: LibraryContext) {
   try {
-    const mjml = injectPresets(expandComponents(src, ctx.components || {}), ctx.presets || '');
-    const { html } = editor.Commands.run('mjml-code-to-html', { mjml }) as any;
+    const { html } = editor.Commands.run('mjml-code-to-html', { mjml: src, library: ctx }) as any;
     return String(html || '');
   } catch {
     return '';

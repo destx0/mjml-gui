@@ -25,12 +25,12 @@ const HINTS: Record<string, string> = {
 };
 
 /** Focus requested for the next render (after wrapping or double-click). */
-let focusNext: Component | null = null;
+const focusNext = new WeakMap<Editor, Component | null>();
 
 export function templateSection(editor: Editor, cmp: Component): HTMLElement | null {
-  const lang = getTemplateLanguage();
+  const lang = getTemplateLanguage(editor);
   if (!lang || !isMarker(cmp)) return null;
-  const info = describeMarker(codeOf(cmp));
+  const info = describeMarker(codeOf(cmp), editor);
   const sec = h('section', { class: `${CLS}-sec ${CLS}-sec-tpl` });
   sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('logic')}${esc(lang.label)}</span></div>`;
   const body = h('div', { class: `${CLS}-sec-body` });
@@ -65,7 +65,7 @@ export function templateSection(editor: Editor, cmp: Component): HTMLElement | n
   if (block && block.length > 1) {
     const nav = h('div', { class: `${CLS}-tpl-block`, role: 'group', 'aria-label': 'Block' });
     block.forEach((part) => {
-      const p = describeMarker(codeOf(part));
+      const p = describeMarker(codeOf(part), editor);
       const btn = h('button', { type: 'button', class: `${CLS}-tpl-step${part === cmp ? ' is-current' : ''}`, title: codeOf(part) }, esc(p.keyword));
       part !== cmp && btn.addEventListener('click', () => editor.select(part));
       btn.toggleAttribute('aria-current', part === cmp);
@@ -91,8 +91,8 @@ export function templateSection(editor: Editor, cmp: Component): HTMLElement | n
     body.appendChild(label);
   }
 
-  if (focusNext === cmp) {
-    focusNext = null;
+  if (focusNext.get(editor) === cmp) {
+    focusNext.delete(editor);
     setTimeout(() => {
       area.focus();
       // Select the placeholder ($condition / $items) to type over it.
@@ -113,7 +113,7 @@ export function wrapIn(editor: Editor, cmp: Component, [open, close]: [string, s
   coll.add(markerDef(close) as any, { at: at + 1 });
   const added = coll.add(markerDef(open) as any, { at }) as unknown as Component | Component[];
   const marker = Array.isArray(added) ? added[0] : added;
-  focusNext = marker;
+  focusNext.set(editor, marker);
   editor.select(marker);
 }
 
@@ -121,7 +121,7 @@ const canWrap = (cmp: Component) => !isMarker(cmp) && MARKER_PARENTS.includes(St
 
 /** Header button: wrap the selection in a condition or a loop. */
 export function templateHeaderActions(editor: Editor, cmp: Component, act: (icon: any, label: string, fn: () => void, disabled?: boolean) => void) {
-  const lang = getTemplateLanguage();
+  const lang = getTemplateLanguage(editor);
   if (!lang || !canWrap(cmp)) return;
   act('logic', 'Show only if… / Repeat for each…', () => {
     const anchor = document.querySelector(`.${CLS}-head-actions [title^="Show only if"], .${CLS}-head-actions [data-mj-tip^="Show only if"]`) as HTMLElement;
@@ -135,7 +135,7 @@ export function templateHeaderActions(editor: Editor, cmp: Component, act: (icon
 /** Double-click on a marker: focus its code. */
 export function onMarkerEdit(editor: Editor, schedule: () => void) {
   editor.on('template:marker:edit', (cmp: Component) => {
-    focusNext = cmp;
+    focusNext.set(editor, cmp);
     schedule();
   });
 }

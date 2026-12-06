@@ -73,9 +73,9 @@ export function createSession(editor: Editor) {
   };
 
   const refreshLibrary = async () => {
-    if (!state.project) return setLibraryContext({});
+    if (!state.project) return setLibraryContext({}, editor);
     const ctx: LibraryContext = await state.project.libraryContext();
-    setLibraryContext(ctx);
+    setLibraryContext(ctx, editor);
   };
 
   /** Write the canvas to disk now (if it changed). */
@@ -174,7 +174,7 @@ export function createSession(editor: Editor) {
       state.project?.releaseAssets();
       state.project = null;
       state.file = null;
-      setLibraryContext({});
+      setLibraryContext({}, editor);
       emit();
     },
 
@@ -290,7 +290,7 @@ export function createSession(editor: Editor) {
         refreshStatus();
       }
     },
-  });
+  }, editor);
 
   return session;
 }

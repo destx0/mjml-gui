@@ -35,7 +35,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           loadMonaco: () => loadMonaco(opts.codeDock?.cdnUrl),
           readMjml: () => Commands.run(cmdGetMjml),
           compileMjml: (mjml: string) => {
-            const result = mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {});
+            const result = mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, {}, editor);
             return { html: result?.html ?? '', errors: result?.errors ?? [] };
           },
           writeMjml: (mjml: string) => {

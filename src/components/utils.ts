@@ -2,16 +2,28 @@ import type { Editor } from 'grapesjs';
 import { MJMLParsingOptions } from "mjml-core";
 import { MjmlParser } from "./parser";
 import { expandIconCards } from "./iconCardMjml";
-import { expandLibrary } from "../library/context";
+import { expandComponents, expandLibrary, injectPresets, LibraryContext } from "../library/context";
 
 export const isComponentType = (type: string) => (el: Element) => (el.tagName || '').toLowerCase() === type;
 
-export function mjmlConvert (parser: MjmlParser, mjml: string, fonts: Record<string, string>, opts: Partial<MJMLParsingOptions> = {}) {
+export type MjmlConvertOptions = Partial<MJMLParsingOptions> & {
+  /** Override the editor's library context, or `false` to skip expansion. */
+  library?: LibraryContext | false;
+};
+
+export function mjmlConvert(
+  parser: MjmlParser,
+  mjml: string,
+  fonts: Record<string, string>,
+  opts: MjmlConvertOptions = {},
+  editor?: Editor,
+) {
+  const { library, ...rest } = opts;
   const options: MJMLParsingOptions = {
     useMjmlConfigOptions: false,
     mjmlConfigPath: undefined,
     filePath: undefined,
-    ...opts,
+    ...rest,
   };
 
   // Check that fonts parameter is not empty for add to options
@@ -22,9 +34,14 @@ export function mjmlConvert (parser: MjmlParser, mjml: string, fonts: Record<str
 
   // Library (linked components, presets), then custom components
   // (e.g. <mj-icon-card>) become standard MJML first.
-  const source = typeof mjml === 'string'
-    ? expandIconCards(expandLibrary(mjml), (src) => parser(src, { ...options, keepComments: true } as MJMLParsingOptions))
-    : mjml;
+  let expanded = mjml;
+  if (typeof mjml === 'string') {
+    if (library === undefined) expanded = expandLibrary(mjml, editor);
+    else if (library !== false) expanded = injectPresets(expandComponents(mjml, library.components || {}), library.presets || '');
+  }
+  const source = typeof expanded === 'string'
+    ? expandIconCards(expanded, (src) => parser(src, { ...options, keepComments: true } as MJMLParsingOptions))
+    : expanded;
 
   return parser(source, options);
 }
@@ -47,7 +64,7 @@ export function debounce<T extends (...params: any) => any>(clb: T, wait: number
       clb.apply(this, args);
     }, wait);
   } as T;
-};
+}
 const frameCss = new WeakMap<Document, Set<string>>();
 const pendingCss = new WeakMap<Editor, Set<string>>();
 const writeCss = (doc: Document, css: string) => {

@@ -47,7 +47,8 @@ export function usedFonts(editor: Editor, extra: Record<string, string> = {}): R
       if (name && href) known[name] = href;
     });
   // Every font-family value in the email, its attributes and presets.
-  const families: string[] = [getDocumentAttributes(), getLibraryContext().presets || ''];
+  const docAttrs = getDocumentAttributes(editor);
+  const families: string[] = [docAttrs, getLibraryContext(editor).presets || ''];
   editor.getWrapper()?.onAll((c: Component) => {
     const ff = c.getAttributes?.()['font-family'];
     ff && families.push(String(ff));
@@ -58,7 +59,7 @@ export function usedFonts(editor: Editor, extra: Record<string, string> = {}): R
     if (new RegExp(`(^|[\\s,'"])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[\\s,'"])`, 'i').test(text)) used[name] = known[name];
   });
   // MJML's text, button… default to Ubuntu unless an mj-all sets a font.
-  if (!/font-family/.test(getDocumentAttributes())) used.Ubuntu = MJML_DEFAULT_FONTS.Ubuntu;
+  if (!/font-family/.test(docAttrs)) used.Ubuntu = MJML_DEFAULT_FONTS.Ubuntu;
   return used;
 }
 
@@ -102,8 +103,8 @@ export default function mountCanvasHead(editor: Editor, opts: { fonts?: Record<s
     timer = null;
     if (!alive || !editor.Components) return;
     const next = readDocumentAttributes(editor);
-    if (next !== getDocumentAttributes()) {
-      setDocumentAttributes(next);
+    if (next !== getDocumentAttributes(editor)) {
+      setDocumentAttributes(next, editor);
       rerenderBody();
     }
     linkFonts();

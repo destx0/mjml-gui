@@ -63,7 +63,7 @@ const CSS = `
 const firstLine = (s: string) => String(s || '').split('\n').filter(Boolean).slice(0, 2).join(' — ');
 
 export default function mountDataPreview(editor: Editor) {
-  const lang = getTemplateLanguage();
+  const lang = getTemplateLanguage(editor);
   if (!lang || typeof document === 'undefined') return;
   if (!document.getElementById(`${P}-css`)) {
     const style = document.createElement('style');
@@ -123,7 +123,7 @@ export default function mountDataPreview(editor: Editor) {
   };
 
   async function loadData() {
-    const store = getTemplateDataStore();
+    const store = getTemplateDataStore(editor);
     const key = store.key();
     if (key === loadedKey) return;
     loadedKey = key;
@@ -136,7 +136,7 @@ export default function mountDataPreview(editor: Editor) {
   const save = () => {
     saveTimer && clearTimeout(saveTimer);
     saveTimer = null;
-    const store = getTemplateDataStore();
+    const store = getTemplateDataStore(editor);
     // Another email is open now: never write this one's data into its file.
     if (store.key() !== loadedKey) return;
     store.save(serializeScenarios(scenarios)).catch(() => setStatus("Couldn't save the test data", 'error'));
@@ -241,7 +241,7 @@ export default function mountDataPreview(editor: Editor) {
       return setStatus(`The email doesn't compile: ${esc(firstLine(err?.message))}`, 'error');
     }
     try {
-      const out = lang!.render(resolveAssets(html), data);
+      const out = lang!.render(resolveAssets(html, editor), data);
       const y = frame.contentWindow?.scrollY || 0;
       frame.onload = () => {
         frame.contentWindow?.scrollTo(0, y);
@@ -288,7 +288,7 @@ export default function mountDataPreview(editor: Editor) {
   editor.on('update', () => open && schedule());
   // Another email opened (workspace): its own data.
   editor.on('workspace:state', async () => {
-    if (!open || getTemplateDataStore().key() === loadedKey) return;
+    if (!open || getTemplateDataStore(editor).key() === loadedKey) return;
     await loadData();
     schedule(0);
   });

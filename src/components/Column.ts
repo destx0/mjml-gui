@@ -56,6 +56,8 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
           `${mjmlTmpl.start}
           ${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`,
           opt.fonts,
+          {},
+          editor,
         );
         const html = htmlOutput.html;
 
@@ -124,7 +126,7 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
         // Need it for responsive columns
         let cols = this.model.collection.length - 1;
         cols = cols ? cols : 0;
-        let addColmn = Array(cols).fill('<mj-column></mj-column>').join('');
+        const addColmn = Array(cols).fill('<mj-column></mj-column>').join('');
         // Columns inside an mj-group must be previewed inside one as well.
         // Otherwise the official renderer misses the group context
         // (mjml-group passes `mobileWidth` to its columns, see

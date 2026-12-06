@@ -20,11 +20,11 @@ const LEAD_FIELDS: [string, string][] = [
 const SYSTEM = ['unsubscribeLink', 'viewAsWebpageLink', 'date'];
 
 /** Tokens and references the email already uses, most used first. */
-export function usedTokens(src: string): string[] {
+export function usedTokens(src: string, editor?: Editor): string[] {
   const counts = new Map<string, number>();
   const bump = (t: string) => counts.set(t, (counts.get(t) || 0) + 1);
   (src.match(/\{\{\s*[a-zA-Z]+\.[^}]+\}\}/g) || []).forEach(bump);
-  getTemplateLanguage()?.variables(src).forEach((path) => bump(`$${path}`));
+  getTemplateLanguage(editor)?.variables(src).forEach((path) => bump(`$${path}`));
   return Array.from(counts.keys())
     .sort((a, b) => counts.get(b)! - counts.get(a)!)
     .slice(0, 12);
@@ -32,7 +32,7 @@ export function usedTokens(src: string): string[] {
 
 export default function loadTokenPicker(editor: Editor) {
   const rteModule = editor.RichTextEditor as any;
-  if (!getTemplateLanguage() || !rteModule?.add) return;
+  if (!getTemplateLanguage(editor) || !rteModule?.add) return;
 
   const action = {
     name: 'mjml-insert-token',
@@ -58,7 +58,7 @@ export default function loadTokenPicker(editor: Editor) {
         // empty editor
       }
       const items: PopoverItem[] = [];
-      const used = usedTokens(src);
+      const used = usedTokens(src, editor);
       if (used.length) {
         items.push({ heading: 'In this email' });
         used.forEach((token) => items.push({ label: token, mono: true, run: () => insert(token) }));

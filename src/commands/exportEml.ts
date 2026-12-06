@@ -38,7 +38,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       to: emlOpts.to ?? EML_DEFAULTS.to,
       subject: emlOpts.subject ?? (headText(editor, 'mj-title') || EML_DEFAULTS.subject),
     };
-    const filename = emlOpts.filename ?? `${getExportName()}.eml`;
+    const filename = emlOpts.filename ?? `${getExportName(editor)}.eml`;
     const finish = (eml: string) => {
       try {
         downloadEml(eml, filename);
@@ -48,6 +48,6 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       return eml;
     };
     if (!images.length) return finish(buildEml(html, headers));
-    return inlineParts(images).then(({ parts }) => finish(buildEml(html, headers, new Date(), parts)));
+    return inlineParts(images, editor).then(({ parts }) => finish(buildEml(html, headers, new Date(), parts)));
   });
 };

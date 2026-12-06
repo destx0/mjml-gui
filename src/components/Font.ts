@@ -48,6 +48,8 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
           `${mjmlTmpl.start}
           ${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`,
           opt.fonts,
+          {},
+          editor,
         );
         let html = htmlOutput.html;
         const start = html.indexOf('<head>') + 6;

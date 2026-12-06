@@ -2,10 +2,17 @@ import type { Editor } from 'grapesjs';
 import type { MJMLParsingOptions } from 'mjml-core';
 import { ComponentPluginOptions } from './components';
 import { MjmlParser } from './components/parser';
+import type { LibraryContext } from './library/context';
 import type { Breakpoints, Tier } from './responsive/breakpoints';
 
 export interface CommandOptionsMjmlToHtml extends MJMLParsingOptions {
   mjml?: string;
+  /**
+   * Override the library context used during compilation (e.g. a thumbnail
+   * for another project or a historical commit). Pass `false` to skip all
+   * library expansion.
+   */
+  library?: LibraryContext | false;
 }
 
 export type CodeDockOptions = {
@@ -98,7 +105,7 @@ export type PluginOptions = {
    * @default (blockId) => ({})
    * @example (blockId) => (blockId === 'mj-hero' ? { attributes: {...} } : {})
    */
-  block?: (blockId: string) => {};
+  block?: (blockId: string) => Record<string, any>;
 
   /**
   /**

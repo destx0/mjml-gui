@@ -48,7 +48,7 @@ export const canHavePreset = (cmp: Component) => !NO_PRESETS.has(String(cmp.get(
 
 /** "Preset" section: applied presets, apply / save as / detach. */
 export function presetSection(editor: Editor, cmp: Component): HTMLElement | null {
-  const actions = getLibraryActions();
+  const actions = getLibraryActions(editor);
   if (!actions || !canHavePreset(cmp)) return null;
   const sec = h('section', { class: `${CLS}-sec ${CLS}-sec-preset` });
   const head = h('div', { class: `${CLS}-sec-head` }, `<span class="${CLS}-sec-title">${uiIcon('preset')}Preset</span>`);
@@ -61,7 +61,7 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
   const paint = () => {
     body.innerHTML = '';
     const applied = classesOf(cmp);
-    const known = listPresets();
+    const known = listPresets(undefined, editor);
     if (applied.length) {
       const chips = h('div', { class: `${CLS}-chips` });
       applied.forEach((name) => {
@@ -90,7 +90,7 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
   };
 
   applyBtn.addEventListener('click', async () => {
-    const own = listPresets();
+    const own = listPresets(undefined, editor);
     const global = (await actions.globalPresets()).filter((g) => !own.some((p) => p.name === g.name));
     const applied = classesOf(cmp);
     const item = (p: Preset, fromLibrary: boolean) => ({
@@ -113,12 +113,12 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
   async function saveAsPreset() {
     const style = ownStyle(cmp);
     if (!Object.keys(style).length) return toast('Style this element first: a preset saves its colors, fonts and spacing.');
-    const suggested = `${String(cmp.get('type')).replace(/^mj-/, '')}-${Object.keys(listPresets()).length + 1}`;
+    const suggested = `${String(cmp.get('type')).replace(/^mj-/, '')}-${Object.keys(listPresets(undefined, editor)).length + 1}`;
     const raw = await prompt('Save as preset', { label: 'Name', placeholder: suggested, ok: 'Save preset', hint: `Captures ${Object.keys(style).join(', ')}. This element then uses the preset.` });
     if (!raw) return;
     const name = raw.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
     if (!name) return;
-    if (listPresets().some((p) => p.name === name)) return toast(`A preset named “${name}” already exists.`, { kind: 'error' });
+    if (listPresets(undefined, editor).some((p) => p.name === name)) return toast(`A preset named “${name}” already exists.`, { kind: 'error' });
     await actions!.savePreset({ name, attrs: style });
     // The element now follows the preset instead of its own copies.
     const attrs = { ...cmp.getAttributes() };
@@ -129,7 +129,7 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
   }
 
   function detachPresets() {
-    const known = listPresets();
+    const known = listPresets(undefined, editor);
     const attrs = { ...cmp.getAttributes() } as Record<string, string>;
     const defaults = (cmp.get('style-default') || {}) as Record<string, string>;
     classesOf(cmp).forEach((name) => {
@@ -158,7 +158,7 @@ export const levelFor = (cmp: Component): ComponentLevel | null => {
 
 /** Turn the selection into a linked component and put an instance in its place. */
 export async function createComponentFrom(editor: Editor, cmp: Component) {
-  const actions = getLibraryActions();
+  const actions = getLibraryActions(editor);
   const level = levelFor(cmp);
   if (!actions?.createComponent || !level) return;
   const raw = await prompt('Create component', {
@@ -186,7 +186,7 @@ export async function createComponentFrom(editor: Editor, cmp: Component) {
 
 /** Extra Design-header buttons for the library. */
 export function libraryHeaderActions(editor: Editor, cmp: Component, act: (icon: any, label: string, fn: () => void, disabled?: boolean) => void) {
-  const actions = getLibraryActions();
+  const actions = getLibraryActions(editor);
   if (!actions) return;
   if (isInstance(cmp)) {
     act('component', 'Edit main component', () => editor.trigger(evEditComponent, { ref: refOf(cmp), component: cmp }));
@@ -200,15 +200,15 @@ export function libraryHeaderActions(editor: Editor, cmp: Component, act: (icon:
 export function addLibraryKeymaps(editor: Editor) {
   editor.Keymaps.add('mjml:create-component', '⌘+alt+k, ctrl+alt+k', () => {
     const cmp = editor.getSelected();
-    cmp && getLibraryActions()?.createComponent && createComponentFrom(editor, cmp);
+    cmp && getLibraryActions(editor)?.createComponent && createComponentFrom(editor, cmp);
   }, { prevent: true } as any);
 }
 
 /** Nothing selected: the project's presets, to review and delete. */
 export function managePresetsSection(editor: Editor): HTMLElement | null {
-  const actions = getLibraryActions();
+  const actions = getLibraryActions(editor);
   if (!actions) return null;
-  const presets = listPresets();
+  const presets = listPresets(undefined, editor);
   const sec = h('section', { class: `${CLS}-sec ${CLS}-sec-preset` });
   sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('preset')}Presets</span></div>`;
   const body = h('div', { class: `${CLS}-sec-body` });

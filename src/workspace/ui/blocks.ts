@@ -44,7 +44,7 @@ export function createComponentBlocks(editor: Editor, session: Session) {
   let projectKey = '';
   const paintProject = () => {
     const project = session.state.project;
-    const components = getLibraryContext().components || {};
+    const components = getLibraryContext(editor).components || {};
     const file = session.state.file;
     const key = project ? `${project.id}|${file?.kind}:${file?.name}|${Object.values(components).map((c) => `${c.name}/${c.level}`).join(',')}` : '';
     if (key === projectKey) return;
@@ -69,14 +69,14 @@ export function createComponentBlocks(editor: Editor, session: Session) {
   /** Shared library components the project doesn't have yet. */
   const paintLibrary = async () => {
     const project = session.state.project;
-    const key = project ? `${project.id}:${Object.keys(getLibraryContext().components || {}).join(',')}` : '';
+    const key = project ? `${project.id}:${Object.keys(getLibraryContext(editor).components || {}).join(',')}` : '';
     if (key === libraryKey) return;
     libraryKey = key;
     removeOurs(LIB_PREFIX);
     if (!project || project.isLibrary || !session.state.workspace) return;
     try {
       const library = await session.library();
-      const own = getLibraryContext().components || {};
+      const own = getLibraryContext(editor).components || {};
       const ctx = await library.libraryContext();
       Object.values(ctx.components || {})
         .filter((cmp) => !own[cmp.name])
@@ -130,7 +130,7 @@ export function createComponentBlocks(editor: Editor, session: Session) {
     paintProject();
     paintLibrary();
   };
-  onLibraryContext(paint);
+  onLibraryContext(paint, editor);
   editor.on('workspace:library-changed', () => {
     libraryKey = '';
     paintLibrary();

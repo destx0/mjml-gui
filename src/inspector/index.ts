@@ -633,7 +633,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const prev = (cmp.previous('attributes') || {}) as Record<string, string>;
     if (prev['mj-class'] !== cmp.getAttributes()['mj-class']) schedule();
   });
-  const offLibrary = onLibraryContext(schedule);
+  const offLibrary = onLibraryContext(schedule, editor);
   addLibraryKeymaps(editor);
   onMarkerEdit(editor, schedule);
   render();

@@ -33,8 +33,8 @@ const safeDecode = (s: string) => {
   }
 };
 
-export function describeMarker(code: string) {
-  const lang = getTemplateLanguage();
+export function describeMarker(code: string, editor?: Editor) {
+  const lang = getTemplateLanguage(editor);
   return lang ? lang.describe(code) : { role: 'output' as const, keyword: '', detail: code, family: 'other' as const };
 }
 
@@ -47,7 +47,7 @@ export function markerBlocks(editor: Editor) {
   const unmatched = new Set<Component>();
   editor.getWrapper()?.onAll((cmp) => {
     if (!isMarker(cmp)) return;
-    const { role } = describeMarker(codeOf(cmp));
+    const { role } = describeMarker(codeOf(cmp), editor);
     if (role === 'open') {
       const block = [cmp];
       stack.push(block);
@@ -152,7 +152,7 @@ export default function loadTemplateMarker(editor: Editor) {
         this.on('change:code', this.syncName);
       },
       syncName(this: any) {
-        const info = describeMarker(codeOf(this));
+        const info = describeMarker(codeOf(this), editor);
         this.set('name', `${info.keyword}${info.detail ? ` ${info.detail}` : ''}`.trim().slice(0, 80) || 'Template');
       },
       toHTML(this: any) {
@@ -176,7 +176,7 @@ export default function loadTemplateMarker(editor: Editor) {
       render(this: any) {
         this.renderAttributes();
         const code = codeOf(this.model);
-        const info = describeMarker(code);
+        const info = describeMarker(code, editor);
         const keyword = (info.keyword || '').replace(/^#/, '') || (info.role === 'comment' ? 'note' : 'code');
         const label = info.role === 'comment' ? 'note' : info.role === 'output' ? 'output' : keyword;
         const detail = info.keyword ? info.detail : code;
@@ -227,19 +227,19 @@ export default function loadTemplateMarker(editor: Editor) {
     const { blocks, unmatched } = found;
     // #else / #end take their block's color and name (“end foreach”).
     blocks.forEach((block, cmp) => {
-      const opener = describeMarker(codeOf(block[0]));
+      const opener = describeMarker(codeOf(block[0]), editor);
       const bar = cmp.view?.el?.querySelector('.mjtpl');
       if (!bar || cmp === block[0]) return;
       bar.classList.remove('mjtpl-in-loop', 'mjtpl-in-macro');
       (opener.family === 'loop' || opener.family === 'macro') && bar.classList.add(`mjtpl-in-${opener.family}`);
       const kw = bar.querySelector('.mjtpl-kw');
-      if (kw && describeMarker(codeOf(cmp)).role === 'close') kw.textContent = `end ${opener.keyword.replace(/^#/, '')}`;
+      if (kw && describeMarker(codeOf(cmp), editor).role === 'close') kw.textContent = `end ${opener.keyword.replace(/^#/, '')}`;
     });
     editor.getWrapper()?.onAll((cmp) => {
       if (!isMarker(cmp)) return;
       const bar = cmp.view?.el?.querySelector('.mjtpl');
       bar?.classList.toggle('mjtpl-broken', unmatched.has(cmp));
-      bar?.setAttribute('title', unmatched.has(cmp) ? `${codeOf(cmp)} — ${describeMarker(codeOf(cmp)).role === 'open' ? 'no matching #end' : 'no matching opener'}` : codeOf(cmp));
+      bar?.setAttribute('title', unmatched.has(cmp) ? `${codeOf(cmp)} — ${describeMarker(codeOf(cmp), editor).role === 'open' ? 'no matching #end' : 'no matching opener'}` : codeOf(cmp));
     });
 
     // Layer indent: siblings between an opener and its #end sit one level in.
@@ -248,7 +248,7 @@ export default function loadTemplateMarker(editor: Editor) {
       if (cmp !== block[0]) return;
       const close = block[block.length - 1];
       const parent = cmp.parent();
-      if (!parent || close === cmp || close.parent() !== parent || describeMarker(codeOf(close)).role !== 'close') return;
+      if (!parent || close === cmp || close.parent() !== parent || describeMarker(codeOf(close), editor).role !== 'close') return;
       const siblings = parent.components().models as Component[];
       const to = siblings.indexOf(close);
       for (let i = siblings.indexOf(cmp) + 1; i < to; i++) {

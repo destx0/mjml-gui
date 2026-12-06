@@ -1,3 +1,5 @@
+import type { Editor } from 'grapesjs';
+
 /**
  * Trigger a same-origin file download via a Blob URL.
  * Throws where the download API is unavailable (jsdom, blocked popups) —
@@ -15,9 +17,14 @@ export function downloadFile(content: string | Blob, filename: string, mime: str
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-let exportName = 'template';
+let defaultExportName = 'template';
+const exportNames = new WeakMap<Editor, string>();
+
 /** Base name for downloads (the open email's name in the app). */
-export const getExportName = () => exportName;
-export function setExportName(name: string | null | undefined) {
-  exportName = String(name || 'template').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'template';
+export const getExportName = (editor?: Editor) => (editor ? exportNames.get(editor) ?? defaultExportName : defaultExportName);
+
+export function setExportName(name: string | null | undefined, editor?: Editor) {
+  const clean = String(name || 'template').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'template';
+  if (editor) exportNames.set(editor, clean);
+  else defaultExportName = clean;
 }

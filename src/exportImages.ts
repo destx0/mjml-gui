@@ -5,6 +5,7 @@
  * inline MIME part with that Content-ID (multipart/related), which is how
  * mail clients show images that travel with the message.
  */
+import type { Editor } from 'grapesjs';
 import { getLibraryContext } from './library/context';
 
 // Images only: a link to `assets/guide.pdf` isn't a MIME part.
@@ -54,8 +55,8 @@ async function blobToBase64(blob: Blob) {
 }
 
 /** Read project images (through the workspace's asset URLs) as inline parts. */
-export async function inlineParts(paths: string[]): Promise<{ parts: InlinePart[]; missing: string[] }> {
-  const { assetUrl } = getLibraryContext();
+export async function inlineParts(paths: string[], editor?: Editor): Promise<{ parts: InlinePart[]; missing: string[] }> {
+  const { assetUrl } = getLibraryContext(editor);
   const parts: InlinePart[] = [];
   const missing: string[] = [];
   for (const path of paths) {

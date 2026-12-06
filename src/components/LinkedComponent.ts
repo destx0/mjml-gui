@@ -20,12 +20,13 @@ export const cmdDetach = 'mjml-component-detach';
 export const evEditComponent = 'mjml:component:edit';
 
 export const refOf = (cmp: Component) => String(cmp.getAttributes().ref || '');
-export const levelOf = (cmp: Component) => getLibraryContext().components?.[refOf(cmp)]?.level ?? 'content';
+export const levelOf = (cmp: Component, editor?: Editor) =>
+  getLibraryContext(editor ?? cmp.em?.getEditor?.()).components?.[refOf(cmp)]?.level ?? 'content';
 export const isInstance = (cmp?: Component | null) => cmp?.get('type') === type;
 
 export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPluginOptions) => {
   const dropTargets = (cmp: Component) =>
-    levelOf(cmp) === 'section' ? componentsToQuery([typeBody, typeWrapper]) : componentsToQuery([typeColumn, typeHero, 'mj-icon-card']);
+    levelOf(cmp, editor) === 'section' ? componentsToQuery([typeBody, typeWrapper]) : componentsToQuery([typeColumn, typeHero, 'mj-icon-card']);
 
   editor.Components.addType(type, {
     isComponent: isComponentType(type),
@@ -56,11 +57,11 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       ...coreMjmlView,
       // Section-level instances render like sections, content-level like rows.
       tagName(this: any) {
-        return levelOf(this.model) === 'section' ? 'div' : 'tr';
+        return levelOf(this.model, editor) === 'section' ? 'div' : 'tr';
       },
       attributes(this: any) {
         return {
-          style: levelOf(this.model) === 'section' ? 'pointer-events: all;' : 'pointer-events: all; display: table; width: 100%',
+          style: levelOf(this.model, editor) === 'section' ? 'pointer-events: all;' : 'pointer-events: all; display: table; width: 100%',
         };
       },
       events: {
@@ -69,7 +70,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
 
       init(this: any) {
         coreMjmlView.init.call(this);
-        this.level = levelOf(this.model);
+        this.level = levelOf(this.model, editor);
       },
 
       onOpen(this: any, ev: Event) {
@@ -88,7 +89,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       },
 
       getTemplateFromEl(this: any, sandboxEl: HTMLElement) {
-        if (!getLibraryContext().components?.[refOf(this.model)]) {
+        if (!getLibraryContext(editor).components?.[refOf(this.model)]) {
           const msg = `Missing component “${refOf(this.model)}”`;
           const box = `<div style="padding:16px;font:13px sans-serif;color:#b00;background:#fff4f4;border:1px dashed #e88">${msg}</div>`;
           return this.level === 'section' ? box : `<td>${box}</td>`;
@@ -108,7 +109,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       updateContent() {},
 
       renderStyle(this: any) {
-        this.el.style.cssText = levelOf(this.model) === 'section' ? 'pointer-events: all;' : 'pointer-events: all; display: table; width: 100%';
+        this.el.style.cssText = levelOf(this.model, editor) === 'section' ? 'pointer-events: all;' : 'pointer-events: all; display: table; width: 100%';
         this.checkVisibility?.();
       },
     },
@@ -128,14 +129,14 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       (cmp as any).syncInstance?.();
       const view = cmp.view as any;
       if (!view) return;
-      if (view.level !== levelOf(cmp)) {
+      if (view.level !== levelOf(cmp, editor)) {
         const parent = cmp.parent();
         const at = cmp.index();
         const json = cmp.toJSON();
         parent && (cmp.remove({ temporary: true } as any), parent.components().add(json, { at }));
       } else view.rerender();
     });
-  });
+  }, editor);
   editor.on('destroy', () => off());
 
   editor.Commands.add(cmdDetach, {
@@ -145,7 +146,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       const parent = cmp.parent();
       if (!parent) return;
       const at = cmp.index();
-      const mjml = expandComponents(cmp.toHTML());
+      const mjml = expandComponents(cmp.toHTML(), undefined, 0, ed);
       const added = parent.components().add(mjml as any, { at });
       cmp.remove();
       const first = Array.isArray(added) ? added[0] : added;

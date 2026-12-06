@@ -140,6 +140,11 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       const { style, ...attr } = this.get('attributes') || {};
       const src = this.get('src');
       if (src) attr.src = src;
+      // With a preset (mj-class), default values must not mask the preset's.
+      if (attr['mj-class']) {
+        const defaults = this.get('style-default') || {};
+        for (const prop in attr) if (prop !== 'mj-class' && attr[prop] && attr[prop] === defaults[prop]) delete attr[prop];
+      }
       return this.withResponsiveClass(attr);
     },
 

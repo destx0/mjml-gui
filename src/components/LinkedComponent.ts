@@ -103,6 +103,14 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       getChildrenContainer(this: any) {
         return this.el;
       },
+
+      // No children or text content: keep the compiled markup render() put in.
+      updateContent() {},
+
+      renderStyle(this: any) {
+        this.el.style.cssText = levelOf(this.model) === 'section' ? 'pointer-events: all;' : 'pointer-events: all; display: table; width: 100%';
+        this.checkVisibility?.();
+      },
     },
   });
 

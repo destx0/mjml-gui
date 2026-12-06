@@ -238,8 +238,9 @@ fixed. Branch `fix/ux-audit`.
 
 ## Done
 - [x] Velocity tokens readable on dark sections; quieter canvas markers
-      (keyword chip + hairline, "end if" labels, rails on what a block
-      wraps, unmatched `#if`/`#end` flagged), nesting indent in Layers.
+      (keyword chip + hairline, "end if" labels, unmatched `#if`/`#end`
+      flagged), nesting indent in Layers. No colored left stripes anywhere
+      (user found them ugly): overrides show in the value's color instead.
 - [x] Inbox settings with nothing selected: title, preview text (with
       length hint), default font. `mj-title`/`mj-preview` no longer render
       on the canvas. Canvas loads the email's fonts and `mj-attributes`.

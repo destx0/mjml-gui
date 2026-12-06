@@ -10,7 +10,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { UiIconName, uiIcon } from '../icons';
-import { TIERS, Tier, getOverrides, getResponsive, isOverrideTier, supportsResponsive, evResponsiveUpdate } from '../responsive';
+import { OverrideTier, TIERS, Tier, getOverrides, getResponsive, isOverrideTier, supportsResponsive, evResponsiveUpdate } from '../responsive';
 import { closestCard } from '../components/IconCard';
 import { Binding, createBinding } from './binding';
 import { SectionView, cardSection, openImagePicker } from './cardSection';
@@ -33,6 +33,7 @@ import { addLibraryKeymaps, instanceSection, libraryHeaderActions, managePresets
 import { onLibraryContext } from '../library/context';
 import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSection } from './template';
 import { isMarker } from '../templating/component';
+import { emailSettingsSection } from './emailSettings';
 
 /** Extra MJML attributes (not in `stylable`) worth a control. */
 const EXTRA_ATTRS: Record<string, string[]> = {
@@ -174,12 +175,14 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   // --- Layout ------------------------------------------------------------
   {
     const sec = section('Layout', 'layout');
-    if (has('width') || has('height')) {
+    // Text grows with its content: its rarely used height stays in Advanced.
+    const sized = (attr: string) => has(attr) && !(attr === 'height' && type === 'mj-text');
+    if (sized('width') || sized('height')) {
       const items: Field[] = [];
-      has('width') && items.push(numberField(binding, { attr: 'width', label: 'W', title: 'Width', min: 0 }));
-      has('height') && items.push(numberField(binding, { attr: 'height', label: 'H', title: 'Height', min: 0 }));
+      sized('width') && items.push(numberField(binding, { attr: 'width', label: 'W', title: 'Width', min: 0 }));
+      sized('height') && items.push(numberField(binding, { attr: 'height', label: 'H', title: 'Height', min: 0 }));
       row(sec, 'Size', ...items);
-      use('width', 'height');
+      use(...['width', 'height'].filter(sized));
     }
     if (has('align')) {
       const isText = ['mj-text', 'mj-table'].includes(type);
@@ -362,6 +365,15 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   }
 
   // --- Component settings (traits) ----------------------------------------
+  // Core's default Id / Title traits mean nothing in an email (MJML has no
+  // title on text or sections); images keep Title, which MJML supports.
+  try {
+    const noise = ['mj-image', 'mj-carousel-image'].includes(type) ? ['id'] : ['id', 'title'];
+    const present = noise.filter((name) => (cmp as any).getTrait?.(name));
+    present.length && (cmp as any).removeTrait?.(present);
+  } catch {
+    // traits API unavailable
+  }
   const traitCount = ((cmp as any).getTraits?.() || cmp.get('traits')?.models || []).filter((t: any) => t.get?.('type') !== 'mj-trait-group').length;
   if (traitsEl && traitCount) {
     const sec = section('Settings', 'settings');
@@ -459,34 +471,46 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     return head;
   };
 
+  /**
+   * Which tier the edits go to. The top bar's device switch is the one
+   * control; this only says what it means, and warns that Tablet/Desktop
+   * overrides are media queries that Outlook desktop (and other clients
+   * without <style> support) never apply.
+   */
   const tierStrip = (cmp?: Component) => {
     const tier = ctrl.getTier();
     const bp = ctrl.getBreakpoints();
     const strip = h('div', { class: `${CLS}-tierbar`, 'data-tier': tier });
-    const seg = h('div', { class: `${CLS}-tierbar-seg`, role: 'radiogroup', 'aria-label': 'Device' });
+    const override = isOverrideTier(tier);
+    const responsive = !cmp || supportsResponsive(String(cmp.get('type')));
+    const title = !override ? 'Base styles' : `${tierLabel(tier)} overrides · ${bp[tier]}px and up`;
+    strip.appendChild(h('div', { class: `${CLS}-tierbar-head` }, `${uiIcon(tier as UiIconName)}<span>${title}</span>`));
+    if (!override) {
+      strip.appendChild(h('div', { class: `${CLS}-tierbar-note` }, 'Every device and every email client starts from these, Outlook included.'));
+      return strip;
+    }
+    if (cmp && !responsive) {
+      strip.appendChild(h('div', { class: `${CLS}-tierbar-note` }, `${escapeHtml(cmp.getName())} looks the same on every device; edits change the base styles.`));
+      return strip;
+    }
+    strip.appendChild(
+      h(
+        'div',
+        { class: `${CLS}-tierbar-warn` },
+        `${uiIcon('alert')}<span><b>Outlook desktop won’t show these.</b> It ignores media queries and keeps the base styles, so check the email still works without them.</span>`,
+      ),
+    );
+    const actions = h('div', { class: `${CLS}-tierbar-actions` });
+    const base = h('button', { type: 'button', class: `${CLS}-link` }, 'Edit base styles');
+    base.addEventListener('click', () => ctrl.setTier(TIERS[0]));
+    actions.appendChild(base);
     const overrides = cmp ? getOverrides(cmp) : {};
-    TIERS.forEach((t) => {
-      const btn = h(
-        'button',
-        { type: 'button', role: 'radio', 'aria-checked': String(t === tier), class: `${CLS}-tierbar-btn`, title: `Edit ${tierLabel(t)}` },
-        `${uiIcon(t as UiIconName)}<span>${tierLabel(t)}</span>${isOverrideTier(t) && overrides[t] ? `<i class="${CLS}-dot"></i>` : ''}`,
-      );
-      btn.addEventListener('click', () => ctrl.setTier(t));
-      seg.appendChild(btn);
-    });
-    strip.appendChild(seg);
-    let note: string;
-    if (!isOverrideTier(tier)) note = 'Base styles — every device starts from these.';
-    else if (cmp && !supportsResponsive(String(cmp.get('type'))))
-      note = `${escapeHtml(cmp.getName())} looks the same on every device; edits apply everywhere.`;
-    else note = `Changes here only apply from <b>${bp[tier]}px</b> up.`;
-    const noteEl = h('div', { class: `${CLS}-tierbar-note` }, note);
-    if (cmp && isOverrideTier(tier) && overrides[tier]) {
+    if (cmp && overrides[tier]) {
       const clear = h('button', { type: 'button', class: `${CLS}-link` }, `Clear ${tierLabel(tier)} overrides`);
       clear.addEventListener('click', () => ctrl.setTierStyle(cmp, tier, {}));
-      noteEl.appendChild(clear);
+      actions.appendChild(clear);
     }
-    strip.appendChild(noteEl);
+    strip.appendChild(actions);
     return strip;
   };
 
@@ -506,8 +530,9 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       r2.append(h('div', { class: `${CLS}-row-lab` }, 'Background'), bg.el);
       content.append(r1, r2);
       sec.appendChild(content);
-      box.appendChild(sec);
-      built = { update: () => (widthField.update(), bg.update()) };
+      const inbox = emailSettingsSection(editor, WEB_FONTS);
+      box.append(inbox.el, sec);
+      built = { update: () => (widthField.update(), bg.update(), inbox.update()) };
     }
     const presets = managePresetsSection(editor);
     presets && box.appendChild(presets);
@@ -553,8 +578,15 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const scroller = h('div', { class: `${CLS}-scroll` });
     el.appendChild(scroller);
     built = buildSections(editor, cmp, scroller, traitsEl);
+    // A preset in use matters first; the "save as preset" offer can wait at the end.
     const preset = presetSection(editor, cmp) || instanceSection(editor, cmp);
-    preset && scroller.prepend(preset);
+    if (preset) {
+      if (preset.hasAttribute('data-applied') || !preset.classList.contains(`${CLS}-sec-preset`)) scroller.prepend(preset);
+      else {
+        const tail = Array.from(scroller.children).find((sec) => /^(Settings|Advanced)$/.test(sec.querySelector(`.${CLS}-sec-title`)?.textContent?.trim() || ''));
+        scroller.insertBefore(preset, tail || null);
+      }
+    }
     if (openAdvanced) scroller.querySelector(`.${CLS}-sec-collapsible`)?.setAttribute('data-open', '');
     // Same component re-rendered (tier switch…): keep the scroll position.
     if (lastCmp === cmp) scroller.scrollTop = scroll;
@@ -577,15 +609,11 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       const cmp = editor.getSelected();
       const name = el.querySelector(`.${CLS}-head-name`);
       if (cmp && name && name.textContent !== cmp.getName()) name.textContent = cmp.getName();
-      if (cmp) {
-        const overrides = getOverrides(cmp);
-        el.querySelectorAll(`.${CLS}-tierbar-btn`).forEach((btn, i) => {
-          const t = TIERS[i];
-          const has = isOverrideTier(t) && !!overrides[t];
-          const dot = btn.querySelector(`.${CLS}-dot`);
-          if (has && !dot) btn.appendChild(h('i', { class: `${CLS}-dot` }));
-          if (!has && dot) dot.remove();
-        });
+      // "Clear overrides" appears/disappears with this tier's overrides.
+      if (cmp && isOverrideTier(ctrl.getTier())) {
+        const has = !!getOverrides(cmp)[ctrl.getTier() as OverrideTier];
+        const shown = Array.from(el.querySelectorAll(`.${CLS}-tierbar .${CLS}-link`)).some((b) => /^Clear/.test(b.textContent || ''));
+        has !== shown && schedule();
       }
     };
     upRaf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : (setTimeout(run) as unknown as number);

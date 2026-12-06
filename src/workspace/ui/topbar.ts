@@ -8,11 +8,18 @@ import { Session, evState } from '../session';
 import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 
-export function createTopbar(editor: Editor, session: Session) {
+/** The app's name, as a plain wordmark. */
+export const BRAND_MARK = `<span class="${W}-wordmark">mahMail</span>`;
+
+export function createTopbar(editor: Editor, session: Session, onHome?: () => void) {
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
   /* ---------------- left: file + branch ---------------- */
+  const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
+  brand.innerHTML = BRAND_MARK;
+  brand.addEventListener('click', () => onHome?.());
+  commandsEl?.prepend(brand);
   const crumb = el('div', { class: `${W}-crumb` });
   const fileLabel = el('span', { class: `${W}-crumb-file` });
   const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
@@ -28,7 +35,8 @@ export function createTopbar(editor: Editor, session: Session) {
       { label: 'Open project folder', icon: 'folder', run: () => openInVsCode(session, { scope: 'project' }) },
     ], { align: 'right' }),
   );
-  const saveBtn = el('button', { type: 'button', class: `${W}-save` }, icon('history'), el('span', { class: `${W}-save-label` }, 'Save version'));
+  const saveIcon = el('span', { class: `${W}-save-ico` });
+  const saveBtn = el('button', { type: 'button', class: `${W}-save` }, saveIcon, el('span', { class: `${W}-save-label` }, 'Save version'));
   saveBtn.title = 'Save a version of the project (⌘S)';
   saveBtn.addEventListener('click', () => saveVersion());
   right.append(vscodeBtn, saveBtn);
@@ -45,9 +53,13 @@ export function createTopbar(editor: Editor, session: Session) {
     branchBtn.append(icon('branch'), el('span', {}, branch), icon('chevron'));
     const n = changes.length;
     saveBtn.classList.toggle(`${W}-save-dirty`, n > 0);
+    saveIcon.innerHTML = '';
+    saveIcon.append(icon(n ? 'commit' : 'check'));
     saveBtn.disabled = !n;
     (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? `Save version` : 'Saved';
-    saveBtn.title = n ? `${n} file${n === 1 ? '' : 's'} changed since the last version (⌘S)` : 'Everything is in the last version';
+    saveBtn.title = n
+      ? `Edits are saved to disk. ${n} file${n === 1 ? '' : 's'} changed since the last version: save a version to keep this point in History (⌘S).`
+      : 'Everything is in the last version.';
   };
   editor.on(evState, paint);
   paint();

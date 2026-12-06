@@ -17,7 +17,7 @@ export interface Author {
   email: string;
 }
 
-export const DEFAULT_AUTHOR: Author = { name: 'MJML Studio', email: 'studio@localhost' };
+export const DEFAULT_AUTHOR: Author = { name: 'mahMail', email: 'mahmail@localhost' };
 export const DEFAULT_BRANCH = 'main';
 
 export interface Version {

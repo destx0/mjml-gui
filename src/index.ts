@@ -1,11 +1,12 @@
 import type { Plugin } from 'grapesjs';
-import loadBlocks from './blocks';
+import loadBlocks, { addDeferredBlocks } from './blocks';
 import loadCodeDock from './codeEditor/toggleCodeDock';
 import loadCommands from './commands';
 import loadComponents from './components';
 import mjml2html from './components/parser';
 import en from './locale/en';
 import loadCanvasResize from './canvasResize';
+import mountCanvasHead from './canvasHead';
 import loadPanels from './panels';
 import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
@@ -18,6 +19,7 @@ import { MARKER_CANVAS_CSS } from './templating/component';
 import loadTemplateBlocks from './templating/blocks';
 import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/highlight';
 import mountDataPreview from './templating/preview';
+import loadTokenPicker from './templating/tokens';
 import { protectTemplates } from './templating/transform';
 import loadTraits from './traits';
 import { PluginOptions } from './types';
@@ -152,8 +154,21 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     loadShell,
   ].forEach((module) => module(editor, opts));
   loadTemplateBlocks(editor);
+  addDeferredBlocks(editor);
   mountTemplateHighlights(editor);
+  mountCanvasHead(editor, { fonts: opts.fonts });
+  // Esc closes the editor's modals (Import, Export…) like every other dialog.
+  if (typeof document !== 'undefined') {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !editor.Modal?.isOpen?.()) return;
+      e.stopPropagation();
+      editor.Modal.close();
+    };
+    editor.on('modal:open', () => document.addEventListener('keydown', onKey, true));
+    editor.on('modal:close', () => document.removeEventListener('keydown', onKey, true));
+  }
   mountDataPreview(editor);
+  loadTokenPicker(editor);
 };
 
 export default plugin;

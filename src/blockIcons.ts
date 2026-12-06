@@ -80,14 +80,20 @@ export const blockIcons: Record<string, string> = {
 };
 
 /** Category keys in panel order. */
-export const categoryOrder = ['layout', 'content', 'cards', 'navigation', 'interactive', 'advanced'];
+/**
+ * Insert panel order. "Advanced" (collapsed) holds what rarely belongs in a
+ * campaign email: sub-elements you add inside their parent, Group, and the
+ * interactive blocks that most inboxes (Gmail, Outlook) only show as a
+ * fallback. It's added after the Logic blocks so it stays last.
+ */
+export const categoryOrder = ['layout', 'content', 'cards', 'navigation', 'advanced'];
 
 /** Block id → category key (labels in `grapesjs-mjml.categories.*`). */
 export const blockCategories: Record<string, string> = {
   'mj-1-column': 'layout',
   'mj-2-columns': 'layout',
   'mj-3-columns': 'layout',
-  'mj-group': 'layout',
+  'mj-group': 'advanced',
   'mj-wrapper': 'layout',
   'mj-hero': 'layout',
   'mj-text': 'content',
@@ -100,11 +106,11 @@ export const blockCategories: Record<string, string> = {
   'mj-icon-card-right': 'cards',
   'mj-icon-card-top': 'cards',
   'mj-navbar': 'navigation',
-  'mj-navbar-link': 'navigation',
+  'mj-navbar-link': 'advanced',
   'mj-social-group': 'navigation',
-  'mj-social-element': 'navigation',
-  'mj-accordion': 'interactive',
-  'mj-carousel': 'interactive',
+  'mj-social-element': 'advanced',
+  'mj-accordion': 'advanced',
+  'mj-carousel': 'advanced',
   'mj-raw': 'advanced',
 };
 

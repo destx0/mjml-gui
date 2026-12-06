@@ -19,6 +19,7 @@ import { createDesignPanel, typeMeta } from '../inspector';
 import { CLS, h } from '../inspector/fields';
 import { getLayout } from './layout';
 import { mountImageHandles } from './imageHandles';
+import mountLayerSummaries from './layerSummaries';
 import { attachSplitter } from './splitter';
 import { ensureUiStyles } from './styles';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
@@ -141,6 +142,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     });
     const layersEl = lm.render?.();
     layersEl && layersPanel.appendChild(layersEl);
+    typeof MutationObserver !== 'undefined' && mountLayerSummaries(editor, layersPanel);
   } catch {
     // headless
   }

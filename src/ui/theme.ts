@@ -172,7 +172,10 @@ ${E} .gjs-layer.gjs-hovered .gjs-layer-title { background: var(--mj-hover); }
 ${E} .gjs-layer.gjs-selected.gjs-hovered .gjs-layer-title { background: var(--mj-accent-soft); }
 ${E} .gjs-layer.gjs-selected .gjs-layer-name { font-weight: 600; }
 ${E} .gjs-layer-title-inn { display: flex; align-items: center; gap: 6px; min-width: 0; }
-${E} .gjs-layer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; margin: 0 48px 0 0; height: auto; max-width: none; line-height: 16px; letter-spacing: 0; font-weight: 400; flex: 1 1 auto; min-width: 0; }
+${E} .gjs-layer-title-inn { padding-right: 48px; }
+${E} .gjs-layer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; margin: 0; height: auto; max-width: none; line-height: 16px; letter-spacing: 0; font-weight: 400; flex: 0 1 auto; min-width: 0; }
+${E} .gjs-layer-title-inn:not(:has(.mjl-sum)) .gjs-layer-name { flex: 1 1 auto; }
+${E} .mjl-sum { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mj-fg-3); font-size: 11px; line-height: 16px; }
 ${E} .gjs-layer-title { font-weight: 400; letter-spacing: 0; font-size: 12px; }
 ${E} .gjs-layer__icon { padding: 0; max-width: none; width: auto; }
 ${E} .gjs-layer__icon { display: inline-flex; color: var(--mj-fg-2); }
@@ -188,6 +191,11 @@ ${E} .gjs-layer-move { right: 28px; top: 0; height: 32px; padding: 0; display: f
 ${E} .gjs-layer-title-c:hover ~ .gjs-layer-move { opacity: 1; }
 ${E} .gjs-layer-move svg { width: 14px; height: 14px; }
 ${E} .gjs-layer.gjs-layer--hidden { opacity: 0.45; }
+/* Leaf rows keep the caret's room, so they line up with their siblings. */
+${E} .gjs-layer-no-chld .gjs-layer-caret { display: inline-flex !important; visibility: hidden; }
+/* Rows inside an #if / #foreach block are indented under it. */
+${E} .gjs-layer-title-inn { margin-left: calc(var(--mjtpl-depth, 0) * 12px); }
+${E} .gjs-layer__t-mj-tpl .gjs-layer-name { font-family: var(--mj-mono); font-size: 11px; color: var(--mj-fg-2); font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0; }
 /* The root (Body) is always open: its caret would only mislead. */
 ${E} .mjf-layers > .gjs-layer > .gjs-layer-title-c .gjs-layer-caret { visibility: hidden; }
 

@@ -231,3 +231,51 @@ with data" toggle; the emails run on Marketo; languages are pluggable.
   value; the canvas can't lay out an unknown width.
 - The canvas compiles per element, so `#if` markers don't hide anything on
   the canvas; use Preview with data to see a branch.
+
+# Run 5 (2026-12-07): UX audit fixes, mahMail
+Audit of the editor for "Marketo emails with Velocity" (17 findings), then
+fixed. Branch `fix/ux-audit`.
+
+## Done
+- [x] Velocity tokens readable on dark sections; quieter canvas markers
+      (keyword chip + hairline, "end if" labels, rails on what a block
+      wraps, unmatched `#if`/`#end` flagged), nesting indent in Layers.
+- [x] Inbox settings with nothing selected: title, preview text (with
+      length hint), default font. `mj-title`/`mj-preview` no longer render
+      on the canvas. Canvas loads the email's fonts and `mj-attributes`.
+- [x] Renamed to **mahMail**; plain wordmark in the top bar (goes to all
+      projects). Labelled Save, "Test data" button, a More menu (outlines,
+      fullscreen, theme, import) so the bar fits at 1280px.
+- [x] Insert: Layout / Content / Cards / Navigation / Logic / Advanced
+      (group, menu link, social icon, accordion, carousel; the last two
+      note limited client support).
+- [x] Export: checks first (unmatched directives, Marketo tokens without a
+      default, links to nowhere, images without alt, no preview text),
+      Copy HTML, project images as `cid:`, `.eml` embeds them.
+- [x] Import adds a new email (file, paste, drag onto Emails); never
+      replaces the open one. Plugin-only import asks before replacing.
+- [x] Esc closes modals; Insert token in the text toolbar; Layers show a
+      content summary; Design panel drops Id/Title and other noise.
+- [x] Test data scenarios (tabs over the JSON), saved in the same
+      `.data.json`.
+
+## Decisions (review these)
+- **Mobile-first kept**, with a guardrail: overrides show a warning that
+  Outlook desktop ignores them, plus "Edit base styles" / "Clear
+  overrides". **Still opens on base styles (320px), not 600px**: 600px is
+  in the Tablet tier, so first edits would become overrides Outlook drops.
+- **Images export as `cid:`** in HTML (checks say to upload and replace for
+  pasting elsewhere); the `.eml` is multipart/related with the images.
+- **Import never overwrites**: it always creates a new email, named from
+  the file or `<mj-title>`.
+- **Marketo specifics left alone** (no `mktoName` editable regions, no
+  module mapping): export stays faithful to the MJML.
+- **Brand is a text wordmark**, no icon (user preference).
+- **Scenarios storage**: one scenario saves as a plain object (old files
+  load as "Default"); several save as `{ "$active", "$scenarios" }`.
+- Tokens inserted from the picker for lead fields always carry
+  `:default=` (empty default for fields without an obvious one).
+
+## Known
+- `tests/specs/table-raw.test.ts` fails on a missing `/tmp` fixture
+  (pre-existing); `tsc` over tests flags `mjml-browser` types (pre-existing).

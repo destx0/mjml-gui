@@ -12,6 +12,9 @@ export default (editor: Editor, opts: RequiredPluginOptions, cmdId: string) => {
     codeEditorMjml: null as any,
 
     onImport(code: string) {
+      if (!code.trim()) return;
+      // Replaces the whole email: say so (undo still works).
+      if (editor.getHtml().trim() && !window.confirm('Replace the current email with the imported MJML? You can undo this.')) return;
       editor.Components.getWrapper()?.set('content', '');
       editor.setComponents(code.trim());
       editor.Modal.close();

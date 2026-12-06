@@ -45,6 +45,18 @@ export const INSPECTOR_CSS = `
 .${C}-tierbar-note { color: var(--mj-fg-2); line-height: 15px; }
 .${C}-tierbar-note b { color: var(--mj-fg); font-weight: 600; }
 .${C}-tierbar[data-tier="tablet"] .${C}-tierbar-note b, .${C}-tierbar[data-tier="desktop"] .${C}-tierbar-note b { color: var(--mj-override); }
+.${C}-tierbar-head { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--mj-fg); }
+.${C}-tierbar-head svg { width: 14px; height: 14px; color: var(--mj-fg-2); }
+.${C}-tierbar[data-tier="tablet"] .${C}-tierbar-head, .${C}-tierbar[data-tier="desktop"] .${C}-tierbar-head,
+.${C}-tierbar[data-tier="tablet"] .${C}-tierbar-head svg, .${C}-tierbar[data-tier="desktop"] .${C}-tierbar-head svg { color: var(--mj-override); }
+.${C}-tierbar-warn {
+  display: grid; grid-template-columns: 14px 1fr; gap: 6px; padding: 6px 8px; border-radius: 5px;
+  background: color-mix(in srgb, var(--mj-override) 12%, transparent); color: var(--mj-fg-2); line-height: 15px;
+}
+.${C}-tierbar-warn svg { width: 14px; height: 14px; color: var(--mj-override); margin-top: 1px; }
+.${C}-tierbar-warn b { color: var(--mj-fg); font-weight: 600; }
+.${C}-tierbar-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.${C}-tierbar-actions .${C}-link { margin-left: 0; }
 .${C}-link { border: 0; background: none; padding: 0; margin-left: 6px; color: var(--mj-accent); cursor: pointer; font-weight: 500; }
 .${C}-link:hover { text-decoration: underline; }
 
@@ -84,6 +96,17 @@ export const INSPECTOR_CSS = `
 .${C}-input input::placeholder { color: var(--mj-fg-3); }
 .${C}-input select { appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 22px; }
 .${C}-input select option { color: initial; background: initial; }
+.${C}-area { height: auto; align-items: stretch; }
+.${C}-area textarea {
+  flex: 1; min-width: 0; padding: 6px; border: 0; outline: 0; background: none; resize: vertical; min-height: 44px;
+  color: var(--mj-fg); font: inherit; line-height: 16px;
+}
+.${C}-area textarea::placeholder { color: var(--mj-fg-3); }
+.${C}-row:has(> .${C}-area) { align-items: start; }
+.${C}-row:has(> .${C}-area) > .${C}-row-lab { padding-top: 6px; }
+.${C}-row-hint { min-height: 0; margin-top: -4px; }
+.${C}-row-hint > .${C}-field-hint { grid-column: 2; }
+.${C}-field-hint { color: var(--mj-fg-3); line-height: 15px; }
 .${C}-mono { font-family: var(--mj-mono) !important; font-size: 10.5px !important; }
 .${C}-lab {
   display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 100%;

@@ -24,8 +24,9 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
     view: {
       ...coreMjmlView,
       tagName: 'div',
+      // Not part of the email's body: edited in Design → Inbox (nothing selected).
       attributes: {
-        style: 'pointer-events: all; width: 100%; padding: 5px;',
+        style: 'display: none;',
       },
 
       getMjmlTemplate() {

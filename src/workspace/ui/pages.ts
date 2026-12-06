@@ -5,7 +5,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { Session, evFiles, evState, OpenFile } from '../session';
-import { confirm, el, icon, menu, prompt, toast, W } from './kit';
+import { confirm, dialog, el, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 
 export function createPages(editor: Editor, session: Session, host: HTMLElement, onHome: () => void) {
@@ -55,7 +55,15 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
     const wrap = el('div', { class: `${W}-pages-group` });
     const gh = el('div', { class: `${W}-pages-group-head` }, el('span', {}, label));
     const add = el('button', { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: kind === 'email' ? 'New email' : 'New component', 'aria-label': kind === 'email' ? 'New email' : 'New component' }, icon('plus'));
-    add.addEventListener('click', () => (kind === 'email' ? newEmail() : newComponent()));
+    add.addEventListener('click', () =>
+      kind === 'email'
+        ? menu(add, [
+            { label: 'New email', icon: 'plus', run: newEmail },
+            { label: 'Import file…', icon: 'import', hint: '.mjml .vm', run: pickFiles },
+            { label: 'Paste MJML…', icon: 'code', run: pasteEmail },
+          ], { align: 'right' })
+        : newComponent(),
+    );
     gh.append(add);
     wrap.append(gh);
     if (!names.length) {
@@ -123,6 +131,89 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
     await session.openFile({ kind: 'email', name: finalName });
     session.refreshStatus();
   }
+
+  /* ---------------- import: always a new email ---------------- */
+  /** MJML source from an imported file or paste; null when it isn't MJML. */
+  const toMjml = (text: string): string | null => {
+    const src = text.replace(/^\uFEFF/, '');
+    if (/<mjml[\s>]/i.test(src)) return src;
+    // A body fragment (sections, or a whole <mj-body>): wrap it.
+    if (/<mj-body[\s>]/i.test(src)) return `<mjml>\n${src.trim()}\n</mjml>\n`;
+    if (/<mj-[a-z]/i.test(src)) return `<mjml>\n  <mj-body>\n${src.trim()}\n  </mj-body>\n</mjml>\n`;
+    return null;
+  };
+
+  async function importEmail(name: string, text: string) {
+    const project = session.state.project;
+    if (!project) return null;
+    const src = toMjml(text);
+    if (src == null) {
+      toast(`“${name}” isn't MJML: there's no <mjml> or <mj-…> element in it.`, { kind: 'error', ms: 6000 });
+      return null;
+    }
+    await session.flush();
+    const finalName = await project.createEmail(name.replace(/\.(mjml|vm|txt|html?)$/i, '') || 'Imported', src.endsWith('\n') ? src : `${src}\n`);
+    return finalName;
+  }
+
+  async function importFiles(files: File[]) {
+    let last: string | null = null;
+    for (const file of files) {
+      const name = await importEmail(file.name, await file.text());
+      if (name) last = name;
+    }
+    if (!last) return;
+    await loadFiles();
+    await session.openFile({ kind: 'email', name: last });
+    session.refreshStatus();
+    toast(files.length > 1 ? `Imported ${files.length} emails` : `Imported “${last}”`);
+  }
+
+  function pickFiles() {
+    const input = el('input', { type: 'file', accept: '.mjml,.vm,.txt,.html,text/plain', multiple: '' }) as HTMLInputElement;
+    input.addEventListener('change', () => input.files?.length && importFiles(Array.from(input.files)));
+    input.click();
+  }
+
+  async function pasteEmail() {
+    const project = session.state.project;
+    if (!project) return;
+    if (project.isLibrary) return toast('Open a project to import an email; the library holds components and presets.');
+    const name = el('input', { class: `${W}-input`, type: 'text', placeholder: 'From its <mj-title>, or “Imported”', 'aria-label': 'Name' }) as HTMLInputElement;
+    const code = el('textarea', { class: `${W}-input ${W}-code-input`, rows: '14', spellcheck: 'false', placeholder: '<mjml>…</mjml>', 'aria-label': 'MJML' }) as HTMLTextAreaElement;
+    const body = el(
+      'div',
+      { class: `${W}-form` },
+      el('label', { class: `${W}-label` }, 'MJML (Velocity and Marketo tokens are kept)'),
+      code,
+      el('label', { class: `${W}-label` }, 'Name'),
+      name,
+      el('p', { class: `${W}-hint` }, 'Creates a new email in this project; nothing is overwritten. You can also drop .mjml / .vm files on the Emails list.'),
+    );
+    const ok = await dialog({ title: 'Import email', body, wide: true, buttons: [{ label: 'Cancel', value: '' }, { label: 'Import', value: 'ok', primary: true }] });
+    if (ok !== 'ok' || !code.value.trim()) return;
+    const title = /<mj-title[^>]*>([^<]{1,60})<\/mj-title>/i.exec(code.value)?.[1]?.trim();
+    const finalName = await importEmail(name.value.trim() || title || 'Imported', code.value);
+    if (!finalName) return;
+    await loadFiles();
+    await session.openFile({ kind: 'email', name: finalName });
+    session.refreshStatus();
+  }
+
+  // Drop .mjml / .vm files anywhere on the project files list.
+  root.addEventListener('dragover', (e) => {
+    if (!session.state.project || session.state.project.isLibrary || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    root.classList.add(`${W}-pages-drop`);
+  });
+  root.addEventListener('dragleave', (e) => !root.contains(e.relatedTarget as Node) && root.classList.remove(`${W}-pages-drop`));
+  root.addEventListener('drop', (e) => {
+    root.classList.remove(`${W}-pages-drop`);
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (!files.length || !session.state.project || session.state.project.isLibrary) return;
+    e.preventDefault();
+    importFiles(files);
+  });
 
   async function newComponent() {
     const project = session.state.project;
@@ -203,5 +294,5 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
 
   editor.on(evFiles, loadFiles);
   editor.on(evState, paint);
-  return { el: root, refresh: loadFiles };
+  return { el: root, refresh: loadFiles, importEmail: pasteEmail, importFiles: pickFiles };
 }

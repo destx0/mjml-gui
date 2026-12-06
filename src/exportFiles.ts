@@ -14,3 +14,10 @@ export function downloadFile(content: string | Blob, filename: string, mime: str
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+let exportName = 'template';
+/** Base name for downloads (the open email's name in the app). */
+export const getExportName = () => exportName;
+export function setExportName(name: string | null | undefined) {
+  exportName = String(name || 'template').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'template';
+}

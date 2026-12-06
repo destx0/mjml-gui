@@ -1,5 +1,6 @@
 import type { Editor, ToHTMLOptions } from 'grapesjs';
 import { mjmlConvert, debounce, componentsToQuery } from './utils';
+import { resolveAssets } from '../library/context';
 import loadMjml from './mjml';
 import loadHead from './Head';
 import loadStyle from './Style';
@@ -33,6 +34,7 @@ import loadNavBar from './NavBar';
 import loadNavBarLink from './NavBarLink';
 import loadHero from './Hero';
 import loadIconCard from './IconCard';
+import loadLinkedComponent from './LinkedComponent';
 import loadRaw from './Raw';
 import { RequiredPluginOptions, PluginOptions } from '..';
 import { RESPONSIVE_PROP, getOverrides, getResponsive } from '../responsive';
@@ -274,7 +276,8 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       const innerMjml = this.getInnerMjmlTemplate();
       const mjml = `${mjmlTmpl.start}${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`;
       const htmlOutput = mjmlConvert(opt.mjmlParser, mjml, opt.fonts);
-      let html = htmlOutput.html;
+      // Project-relative images (assets/…) load from the workspace on the canvas.
+      let html = resolveAssets(htmlOutput.html);
       html = html.replace(/<body(.*)>/, '<body>');
       let start = html.indexOf('<body>') + 6;
       let end = html.indexOf('</body>');
@@ -386,6 +389,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
     loadNavBarLink,
     loadHero,
     loadIconCard,
+    loadLinkedComponent,
     loadRaw,
     ...opt.customComponents,
   ].forEach((module) => module(editor, compOpts));

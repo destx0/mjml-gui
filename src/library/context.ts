@@ -1,0 +1,162 @@
+/**
+ * Project library context: what an email may reference besides itself.
+ *
+ * - Presets: `<mj-class>` definitions, injected into every compile's
+ *   `<mj-attributes>` so `mj-class="…"` works on the canvas and in exports.
+ * - Components: linked fragments, `<mj-component ref="name"/>` expands to the
+ *   component's MJML at compile time (like Figma instances).
+ * - Assets: project-relative image paths (`assets/logo.png`) resolve to
+ *   browser URLs on the canvas.
+ *
+ * The workspace sets this when a project opens; the plugin works without it.
+ */
+import { MjmlNode, scanMjml } from '../mjmlScan';
+
+export const COMPONENT_TAG = 'mj-component';
+/** Marks a component file whose content goes inside a column (not sections). */
+export const CONTENT_MARKER = 'mjcmp-content';
+
+export type ComponentLevel = 'section' | 'content';
+
+export interface LibraryComponent {
+  /** Display name (also the reference). */
+  name: string;
+  level: ComponentLevel;
+  /** The MJML that replaces a reference. */
+  body: string;
+}
+
+export interface LibraryContext {
+  /** `<mj-class …/>` elements (inner of `<mj-attributes>`). */
+  presets?: string;
+  components?: Record<string, LibraryComponent>;
+  /** Resolve a project-relative asset path to a URL the canvas can load. */
+  assetUrl?: (path: string) => string | undefined;
+}
+
+let context: LibraryContext = {};
+const listeners = new Set<(ctx: LibraryContext) => void>();
+
+export const getLibraryContext = () => context;
+
+export function setLibraryContext(next: LibraryContext) {
+  context = { ...next };
+  listeners.forEach((fn) => fn(context));
+}
+
+export function onLibraryContext(fn: (ctx: LibraryContext) => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+const innerOf = (src: string, node: MjmlNode) => (node.selfClosing || node.closeStart < 0 ? '' : src.slice(node.openEnd, node.closeStart));
+const find = (nodes: MjmlNode[], tag: string): MjmlNode | undefined => {
+  for (const node of nodes) {
+    if (node.tag === tag) return node;
+    const hit = find(node.children, tag);
+    if (hit) return hit;
+  }
+  return undefined;
+};
+
+/** Read a component file (a full MJML document) into a library entry. */
+export function parseComponentFile(name: string, src: string): LibraryComponent {
+  const nodes = scanMjml(src);
+  const body = find(nodes, 'mj-body');
+  if (!body) return { name, level: 'content', body: '' };
+  const first = body.children[0];
+  if (first && body.children.length === 1 && first.tag === 'mj-section' && (first.attrs['css-class'] || '').split(/\s+/).includes(CONTENT_MARKER)) {
+    const column = first.children.find((c) => c.tag === 'mj-column');
+    return { name, level: 'content', body: column ? innerOf(src, column).trim() : '' };
+  }
+  return { name, level: 'section', body: innerOf(src, body).trim() };
+}
+
+/** Wrap a fragment as a component file. */
+export function componentFile(name: string, level: ComponentLevel, fragment: string) {
+  const content =
+    level === 'content'
+      ? `<mj-section css-class="${CONTENT_MARKER}" padding="0">\n      <mj-column>\n        ${fragment}\n      </mj-column>\n    </mj-section>`
+      : fragment;
+  return `<mjml>\n  <mj-head>\n    <mj-title>${name.replace(/[<>&]/g, '')}</mj-title>\n  </mj-head>\n  <mj-body>\n    ${content}\n  </mj-body>\n</mjml>\n`;
+}
+
+/** The `<mj-class>` elements of a presets file. */
+export function parsePresetsFile(src: string): string {
+  const nodes = scanMjml(src);
+  const attrs = find(nodes, 'mj-attributes');
+  return attrs ? innerOf(src, attrs).trim() : '';
+}
+
+/** A presets file from `<mj-class>` definitions. */
+export function presetsFile(classes: string) {
+  return `<mjml>\n  <mj-head>\n    <mj-attributes>\n${classes
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => `      ${l.trim()}`)
+    .join('\n')}\n    </mj-attributes>\n  </mj-head>\n  <mj-body></mj-body>\n</mjml>\n`;
+}
+
+export interface Preset {
+  name: string;
+  attrs: Record<string, string>;
+}
+
+export function listPresets(classes = context.presets || ''): Preset[] {
+  return scanMjml(`<mj-attributes>${classes}</mj-attributes>`)[0]
+    .children.filter((n) => n.tag === 'mj-class' && n.attrs.name)
+    .map((n) => {
+      const { name, ...attrs } = n.attrs;
+      return { name, attrs };
+    });
+}
+
+const escAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+export function presetsToClasses(presets: Preset[]) {
+  return presets
+    .map(({ name, attrs }) => `<mj-class name="${escAttr(name)}"${Object.keys(attrs).map((k) => ` ${k}="${escAttr(attrs[k])}"`).join('')} />`)
+    .join('\n');
+}
+
+const REF_RE = new RegExp(`<${COMPONENT_TAG}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${COMPONENT_TAG}>)`, 'g');
+const refOf = (attrs: string) => /\bref\s*=\s*"([^"]*)"/.exec(attrs)?.[1] ?? /\bref\s*=\s*'([^']*)'/.exec(attrs)?.[1] ?? '';
+
+/** Replace component references with their MJML (nested up to 5 levels). */
+export function expandComponents(src: string, components = context.components || {}, depth = 0): string {
+  if (depth > 5 || src.indexOf(`<${COMPONENT_TAG}`) < 0) return src;
+  return src.replace(REF_RE, (_m, attrs: string) => {
+    const ref = refOf(attrs);
+    const cmp = components[ref];
+    if (!cmp) return `<mj-raw><!-- missing component: ${ref.replace(/--/g, '')} --></mj-raw>`;
+    return expandComponents(cmp.body, components, depth + 1);
+  });
+}
+
+/** Put the presets in the document's `<mj-attributes>` (first, so the email's own win). */
+export function injectPresets(src: string, presets = context.presets || ''): string {
+  if (!presets.trim() || !/<mjml\b/.test(src)) return src;
+  const block = `<mj-attributes>${presets}</mj-attributes>`;
+  const head = /<mj-head\b[^>]*>/.exec(src);
+  if (head) return src.slice(0, head.index + head[0].length) + block + src.slice(head.index + head[0].length);
+  const root = /<mjml\b[^>]*>/.exec(src)!;
+  return src.slice(0, root.index + root[0].length) + `<mj-head>${block}</mj-head>` + src.slice(root.index + root[0].length);
+}
+
+/** Everything the library adds before MJML compiles. */
+export function expandLibrary(src: string): string {
+  return injectPresets(expandComponents(src));
+}
+
+/** Project-relative image paths → canvas URLs (exports keep the paths). */
+export function resolveAssets(html: string): string {
+  const { assetUrl } = context;
+  if (!assetUrl) return html;
+  return html.replace(/(\s(?:src|background|href)=["'])(\.?\/?assets\/[^"']+)(["'])/g, (m, a, path, z) => {
+    const url = assetUrl(path.replace(/^\.?\//, ''));
+    return url ? `${a}${url}${z}` : m;
+  }).replace(/url\((['"]?)(\.?\/?assets\/[^'")]+)\1\)/g, (m, q, path) => {
+    const url = assetUrl(path.replace(/^\.?\//, ''));
+    return url ? `url(${q}${url}${q})` : m;
+  });
+}

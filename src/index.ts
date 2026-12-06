@@ -12,6 +12,7 @@ import loadResponsive from './responsive';
 import loadStyle from './style';
 import loadShell from './ui/shell';
 import { applyTheme, readThemeMode } from './ui/theme';
+import { expandSelfClosing } from './mjmlScan';
 import loadTraits from './traits';
 import { PluginOptions } from './types';
 
@@ -103,6 +104,12 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   if (opts.useXmlParser) {
     editor.Parser.getConfig().optionsHtml!.htmlType = 'text/xml';
   }
+
+  // The HTML parser reads `<mj-x/>` as an open tag (swallowing its next
+  // siblings): spell self-closing MJML tags out before parsing.
+  const parser = editor.Parser as any;
+  const parseHtml = parser.parseHtml.bind(parser);
+  parser.parseHtml = (input: any, options?: any) => parseHtml(typeof input === 'string' ? expandSelfClosing(input) : input, options);
 
   // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
   if (opts.useCustomTheme && typeof window !== 'undefined') {

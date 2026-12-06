@@ -1,0 +1,315 @@
+/**
+ * Projects screen: choose a workspace folder, then create / open / rename /
+ * duplicate / delete projects. The shared library opens like a project.
+ */
+import type { Editor } from 'grapesjs';
+import { expandComponents, injectPresets, LibraryContext } from '../../library/context';
+import { kvDel, kvGet, kvSet } from '../idb';
+import { Session } from '../session';
+import { ProjectInfo } from '../workspace';
+import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
+import { openInVsCode, vscodeSettingsField } from './vscode';
+
+const ROOT_KEY = 'root';
+
+type RootRecord = { kind: 'folder' | 'opfs'; handle?: FileSystemDirectoryHandle };
+
+const hasPicker = () => typeof (window as any).showDirectoryPicker === 'function';
+
+async function opfsRoot() {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle('mjml-workspace', { create: true });
+}
+
+async function permission(handle: FileSystemDirectoryHandle, request: boolean) {
+  const h = handle as any;
+  const opts = { mode: 'readwrite' };
+  if ((await h.queryPermission?.(opts)) === 'granted') return true;
+  return request ? (await h.requestPermission?.(opts)) === 'granted' : false;
+}
+
+/** Compile a project's email for a thumbnail, with that project's library. */
+function thumbnailHtml(editor: Editor, src: string, ctx: LibraryContext) {
+  try {
+    const mjml = injectPresets(expandComponents(src, ctx.components || {}), ctx.presets || '');
+    const { html } = editor.Commands.run('mjml-code-to-html', { mjml }) as any;
+    return String(html || '');
+  } catch {
+    return '';
+  }
+}
+
+export function createHome(editor: Editor, session: Session) {
+  const root = el('div', { class: `${W}-home`, role: 'dialog', 'aria-label': 'Projects' });
+  // Outside the editor: the editor is hidden while Projects shows.
+  document.body.append(root);
+
+  const show = (on: boolean) => {
+    root.hidden = !on;
+    document.documentElement.classList.toggle('mjws-home-open', on);
+  };
+
+  const shell = (content: Node, sub?: string) => {
+    root.innerHTML = '';
+    const head = el('header', { class: `${W}-home-head` });
+    const brand = el('div', { class: `${W}-home-brand` }, icon('mail'), el('span', {}, 'MJML Studio'));
+    head.append(brand);
+    if (session.state.workspace) {
+      const where = el('button', { type: 'button', class: `${W}-home-folder`, title: 'Workspace folder' }, icon('folder'), el('span', {}, sub || session.state.workspace.name));
+      where.addEventListener('click', () =>
+        menu(where, [
+          { label: 'Open in VS Code', icon: 'vscode', run: () => openInVsCode(session, { scope: 'workspace' }) },
+          { label: 'Settings…', icon: 'settings', run: () => settings() },
+          { separator: true, label: '' },
+          { label: 'Switch folder…', icon: 'folder', run: () => pickFolder() },
+        ]),
+      );
+      head.append(where);
+    }
+    root.append(head, content);
+  };
+
+  /* ---------------- choosing the workspace ---------------- */
+  async function useRoot(handle: FileSystemDirectoryHandle, kind: RootRecord['kind']) {
+    await kvSet(ROOT_KEY, { kind, handle } as RootRecord);
+    session.useWorkspace(handle);
+    await renderProjects();
+  }
+
+  async function pickFolder() {
+    try {
+      const handle = await (window as any).showDirectoryPicker({ id: 'mjml-workspace', mode: 'readwrite', startIn: 'documents' });
+      await useRoot(handle, 'folder');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') toast(`Couldn't open that folder: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  async function useBrowserStorage() {
+    try {
+      await navigator.storage.persist?.();
+      await useRoot(await opfsRoot(), 'opfs');
+    } catch (err: any) {
+      toast(`Browser storage isn't available: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  function renderWelcome(reopen?: FileSystemDirectoryHandle) {
+    const box = el('section', { class: `${W}-welcome` });
+    box.append(
+      el('h1', {}, 'Your emails, on your disk'),
+      el(
+        'p',
+        { class: `${W}-lead` },
+        'Pick a folder for your projects. Each project is a subfolder with real .mjml files and its own git history, so you can open it in VS Code, sync it, or push it anywhere. Nothing is uploaded.',
+      ),
+    );
+    const actions = el('div', { class: `${W}-welcome-actions` });
+    if (reopen) {
+      const again = el('button', { type: 'button', class: `${W}-btn ${W}-btn-primary ${W}-btn-lg` }, icon('folder'), `Reopen “${reopen.name}”`);
+      again.addEventListener('click', async () => {
+        if (await permission(reopen, true)) {
+          session.useWorkspace(reopen);
+          await renderProjects();
+        } else toast('Access was not granted.', { kind: 'error' });
+      });
+      actions.append(again);
+    }
+    const pick = el('button', { type: 'button', class: `${W}-btn ${reopen ? '' : `${W}-btn-primary `}${W}-btn-lg`, disabled: !hasPicker() }, icon('folder'), reopen ? 'Choose another folder…' : 'Choose a folder…');
+    pick.addEventListener('click', pickFolder);
+    const opfs = el('button', { type: 'button', class: `${W}-btn ${W}-btn-lg` }, 'Use browser storage');
+    opfs.title = 'Keep projects inside this browser (no folder on disk). You can still export them.';
+    opfs.addEventListener('click', useBrowserStorage);
+    actions.append(pick, opfs);
+    box.append(actions);
+    if (!hasPicker()) box.append(el('p', { class: `${W}-hint` }, 'Folder access needs a Chromium browser (Chrome, Edge, Brave, Arc).'));
+    shell(box);
+    show(true);
+  }
+
+  /* ---------------- projects ---------------- */
+  async function renderProjects() {
+    const ws = session.state.workspace;
+    if (!ws) return renderWelcome();
+    const page = el('main', { class: `${W}-projects` });
+    const top = el('div', { class: `${W}-projects-top` }, el('h1', {}, 'Projects'));
+    const create = el('button', { type: 'button', class: `${W}-btn ${W}-btn-primary` }, icon('plus'), 'New project');
+    create.addEventListener('click', async () => {
+      const name = await prompt('New project', { label: 'Name', placeholder: 'Acme newsletters', ok: 'Create' });
+      if (!name) return;
+      const project = await ws.createProject(name);
+      await openProject(project.id);
+    });
+    top.append(create);
+    page.append(top);
+
+    const grid = el('div', { class: `${W}-grid` });
+    page.append(grid);
+    shell(page, ws.name);
+    show(true);
+
+    let projects: ProjectInfo[] = [];
+    try {
+      projects = await ws.listProjects();
+    } catch (err: any) {
+      grid.append(el('p', { class: `${W}-hint` }, `Couldn't read the folder: ${err?.message || err}`));
+      return;
+    }
+    if (!projects.length) {
+      const empty = el('div', { class: `${W}-empty` }, el('p', {}, 'No projects yet.'), el('p', { class: `${W}-hint` }, 'Create one to start an email. Existing project folders in this workspace show up here.'));
+      grid.append(empty);
+    }
+    projects.forEach((info) => grid.append(card(info)));
+
+    // The shared library, last.
+    const libCard = el('button', { type: 'button', class: `${W}-card ${W}-card-lib` });
+    libCard.append(
+      el('div', { class: `${W}-thumb ${W}-thumb-lib` }, icon('component')),
+      el('div', { class: `${W}-card-meta` }, el('div', { class: `${W}-card-name` }, 'Library'), el('div', { class: `${W}-card-sub` }, 'Components and presets for every project')),
+    );
+    libCard.addEventListener('click', async () => {
+      await session.library();
+      await openProject('_library');
+    });
+    grid.append(libCard);
+  }
+
+  function card(info: ProjectInfo) {
+    const node = el('div', { class: `${W}-card`, tabindex: '0', role: 'button', 'aria-label': `Open ${info.name}` });
+    const thumb = el('div', { class: `${W}-thumb` });
+    const meta = el('div', { class: `${W}-card-meta` });
+    const count = info.emails.length;
+    meta.append(
+      el('div', { class: `${W}-card-name`, title: info.name }, info.name),
+      el('div', { class: `${W}-card-sub` }, `${count} email${count === 1 ? '' : 's'}${info.updatedAt ? ` · edited ${ago(info.updatedAt)}` : ''}`),
+    );
+    const more = el('button', { type: 'button', class: `${W}-icon-btn ${W}-card-more`, title: 'More', 'aria-label': `More for ${info.name}` }, icon('more'));
+    more.addEventListener('click', (e) => {
+      e.stopPropagation();
+      menu(more, [
+        { label: 'Open', run: () => openProject(info.id) },
+        { label: 'Open in VS Code', icon: 'vscode', run: () => openInVsCode(session, { scope: 'project', projectId: info.id }) },
+        { separator: true, label: '' },
+        { label: 'Rename…', run: () => renameProject(info) },
+        { label: 'Duplicate', icon: 'copy', run: () => duplicateProject(info) },
+        { separator: true, label: '' },
+        { label: 'Delete…', icon: 'trash', danger: true, run: () => deleteProject(info) },
+      ], { align: 'right' });
+    });
+    node.append(thumb, meta, more);
+    node.addEventListener('click', () => openProject(info.id));
+    node.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openProject(info.id)));
+    // Thumbnail: the first email, rendered small.
+    (async () => {
+      const ws = session.state.workspace;
+      if (!ws || !count) return;
+      const project = ws.project(info.id);
+      try {
+        const [src, ctx] = await Promise.all([project.readEmail(info.emails[0]), project.libraryContext()]);
+        const html = thumbnailHtml(editor, src, ctx);
+        if (!html) return;
+        const frame = el('iframe', { class: `${W}-thumb-frame`, tabindex: '-1', 'aria-hidden': 'true', sandbox: 'allow-same-origin', loading: 'lazy' });
+        (frame as HTMLIFrameElement).srcdoc = html.replace(/(src|background)="(assets\/[^"]+)"/g, (m, a, p) => {
+          const url = ctx.assetUrl?.(p);
+          return url ? `${a}="${url}"` : m;
+        });
+        thumb.append(frame);
+      } catch {
+        // thumbnail is decoration
+      }
+    })();
+    return node;
+  }
+
+  async function renameProject(info: ProjectInfo) {
+    const name = await prompt('Rename project', { value: info.name, label: 'Name', ok: 'Rename', hint: 'The folder keeps its name; only the display name changes.' });
+    if (!name || !session.state.workspace) return;
+    await session.state.workspace.project(info.id).setMeta({ name });
+    await renderProjects();
+  }
+
+  async function duplicateProject(info: ProjectInfo) {
+    await session.state.workspace?.duplicateProject(info.id);
+    toast(`Duplicated “${info.name}”`);
+    await renderProjects();
+  }
+
+  async function deleteProject(info: ProjectInfo) {
+    const ok = await confirm('Delete project?', `“${info.name}” and its whole version history will be deleted from the folder. This can't be undone.`, 'Delete', true);
+    if (!ok || !session.state.workspace) return;
+    await session.state.workspace.deleteProject(info.id);
+    toast(`Deleted “${info.name}”`);
+    await renderProjects();
+  }
+
+  async function openProject(id: string) {
+    show(false);
+    try {
+      await session.openProject(id);
+    } catch (err: any) {
+      show(true);
+      toast(`Couldn't open the project: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  async function settings() {
+    const author = session.getAuthor();
+    const body = el('div', { class: `${W}-form` });
+    const name = el('input', { class: `${W}-input`, value: author.name, placeholder: 'Your name' });
+    const email = el('input', { class: `${W}-input`, value: author.email, placeholder: 'you@example.com', type: 'email' });
+    body.append(
+      el('label', { class: `${W}-label` }, 'Name on versions'),
+      name,
+      el('label', { class: `${W}-label` }, 'Email on versions'),
+      email,
+      el('p', { class: `${W}-hint` }, 'Stored in this browser only; written into the commits you save.'),
+    );
+    const vscode = await vscodeSettingsField(session);
+    vscode && body.append(vscode.el);
+    if ((await dialog({ title: 'Settings', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Save', value: 'ok', primary: true }] })) !== 'ok') return;
+    await session.setAuthor({ name: name.value.trim(), email: email.value.trim() });
+    await vscode?.save();
+  }
+
+  /** Start: reuse the last workspace when we still have access. */
+  async function start() {
+    const rec = await kvGet<RootRecord>(ROOT_KEY);
+    if (rec?.handle) {
+      let granted = false;
+      try {
+        granted = await permission(rec.handle, false);
+      } catch {
+        await kvDel(ROOT_KEY);
+      }
+      if (granted) {
+        session.useWorkspace(rec.handle);
+        const last = await kvGet<string>(`last-project:${rec.handle.name}`);
+        if (last) {
+          try {
+            show(false);
+            await session.openProject(last);
+            return;
+          } catch {
+            // project gone: show the list
+          }
+        }
+        return renderProjects();
+      }
+      return renderWelcome(rec.handle);
+    }
+    renderWelcome();
+  }
+
+  return {
+    el: root,
+    start,
+    show: async () => {
+      await session.closeProject();
+      await renderProjects();
+    },
+    settings,
+  };
+}
+
+export type Home = ReturnType<typeof createHome>;
+export { esc };

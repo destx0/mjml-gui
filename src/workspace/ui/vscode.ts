@@ -1,0 +1,66 @@
+/**
+ * "Open in VS Code" via `vscode://file/<absolute path>` links.
+ *
+ * Browsers never reveal a picked folder's real path, so we ask for it once
+ * per workspace (e.g. `/home/me/emails`) and remember it in this browser.
+ */
+import { kvGet, kvSet } from '../idb';
+import { Session } from '../session';
+import { el, prompt, toast, W } from './kit';
+
+const key = (session: Session) => `vscode-path:${session.state.workspace?.name || ''}`;
+
+/** Browser storage (OPFS) has no folder on disk; the home screen records which kind is open. */
+const isBrowserStorage = async (session: Session) => {
+  if (!session.state.workspace) return true;
+  const root = await kvGet<{ kind?: string; handle?: FileSystemDirectoryHandle }>('root');
+  if (root?.handle && (await (root.handle as any).isSameEntry?.(session.state.workspace.root).catch(() => false))) return root.kind === 'opfs';
+  return !session.state.workspace.name;
+};
+
+export const vscodeUrl = (absPath: string, line?: number) =>
+  `vscode://file${absPath.startsWith('/') ? '' : '/'}${encodeURI(absPath.replace(/\\/g, '/'))}${line ? `:${line}` : ''}`;
+
+async function folderPath(session: Session, ask: boolean) {
+  let path = await kvGet<string>(key(session));
+  if (!path && ask) {
+    const name = session.state.workspace?.name || 'your workspace folder';
+    path =
+      (await prompt('Where is this folder?', {
+        label: `Full path of “${name}” on this computer`,
+        placeholder: `/home/you/${name}`,
+        ok: 'Open',
+        hint: 'Browsers don’t tell web pages where a folder lives. Paste its full path once; it’s remembered in this browser.',
+      })) || undefined;
+    if (path) await kvSet(key(session), path.replace(/[\\/]+$/, ''));
+  }
+  return path?.replace(/[\\/]+$/, '');
+}
+
+export async function openInVsCode(session: Session, opts: { scope: 'file' | 'project' | 'workspace'; projectId?: string } = { scope: 'file' }) {
+  if (await isBrowserStorage(session)) {
+    toast('Projects in browser storage have no folder on disk. Choose a folder workspace to use VS Code.', { kind: 'error' });
+    return;
+  }
+  const base = await folderPath(session, true);
+  if (!base) return;
+  const projectId = opts.projectId || session.state.project?.id;
+  let target = base;
+  if (opts.scope !== 'workspace' && projectId) target += `/${projectId}`;
+  if (opts.scope === 'file' && session.state.file && session.state.project) {
+    await session.flush();
+    target += `/${session.pathOf(session.state.file)}`;
+  }
+  window.location.href = vscodeUrl(target);
+}
+
+/** Settings row: the folder path (for the Settings dialog). */
+export async function vscodeSettingsField(session: Session) {
+  if (!session.state.workspace || (await isBrowserStorage(session))) return null;
+  const input = el('input', { class: `${W}-input`, value: (await kvGet<string>(key(session))) || '', placeholder: `/home/you/${session.state.workspace.name}` });
+  const wrap = el('div', { class: `${W}-form` }, el('label', { class: `${W}-label` }, 'Folder path (for Open in VS Code)'), input);
+  return {
+    el: wrap,
+    save: () => kvSet(key(session), input.value.trim().replace(/[\\/]+$/, '')),
+  };
+}

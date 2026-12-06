@@ -8,6 +8,9 @@ const webpack = require('webpack');
  * Production builds are left untouched (the plugin only type-imports core).
  */
 module.exports = ({ config }) => {
+  // isomorphic-git (workspace versioning) needs Node's Buffer in the browser.
+  config.resolve = config.resolve || {};
+  config.resolve.fallback = { ...(config.resolve.fallback || {}), buffer: require.resolve('buffer/') };
   if (config.mode === 'production') return config;
 
   const tsRule = config.module.rules.find((r) => String(r.test) === String(/\.tsx?$/));

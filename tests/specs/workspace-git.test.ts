@@ -1,0 +1,126 @@
+/**
+ * @jest-environment node
+ */
+import { TextDecoder, TextEncoder } from 'util';
+Object.assign(globalThis, { TextEncoder, TextDecoder });
+
+import { createGitFs, exists, list, readText, rename, writeFile } from '../../src/workspace/fsa';
+import { createRepo, mergeText } from '../../src/workspace/git';
+import { memRoot } from '../helpers/memoryFsa';
+
+describe('File System Access helpers', () => {
+  test('write, read, list, rename', async () => {
+    const root = memRoot();
+    await writeFile(root, '/p/emails/a.mjml', '<mjml></mjml>');
+    expect(await readText(root, 'p/emails/a.mjml')).toBe('<mjml></mjml>');
+    expect((await list(root, 'p')).map((e) => e.name)).toEqual(['emails']);
+    await rename(root, 'p/emails/a.mjml', 'p/emails/b.mjml');
+    expect(await exists(root, 'p/emails/a.mjml')).toBe(null);
+    expect(await exists(root, 'p/emails/b.mjml')).toBe('file');
+  });
+
+  test('git fs adapter reports node-style errors', async () => {
+    const fs = createGitFs(memRoot()).promises;
+    await expect(fs.readFile('/nope')).rejects.toMatchObject({ code: 'ENOENT' });
+    await fs.mkdir('/d');
+    await expect(fs.mkdir('/d')).rejects.toMatchObject({ code: 'EEXIST' });
+    await fs.writeFile('/d/f', 'x');
+    await expect(fs.rmdir('/d')).rejects.toMatchObject({ code: 'ENOTEMPTY' });
+    expect((await fs.stat('/d/f')).isFile()).toBe(true);
+    expect(await fs.readFile('/d/f', { encoding: 'utf8' })).toBe('x');
+  });
+});
+
+describe('project repo', () => {
+  const setup = async () => {
+    const root = memRoot();
+    await writeFile(root, '/proj/emails/welcome.mjml', 'one\ntwo\nthree\n');
+    const repo = createRepo(root, '/proj', () => ({ name: 'Tester', email: 't@localhost' }));
+    await repo.init('Create project');
+    return { root, repo };
+  };
+
+  test('init commits the files; status sees edits, additions and deletions', async () => {
+    const { root, repo } = await setup();
+    expect(await repo.isRepo()).toBe(true);
+    expect((await repo.log()).map((v) => v.message)).toEqual(['Create project']);
+    expect(await repo.status()).toEqual([]);
+
+    await writeFile(root, '/proj/emails/welcome.mjml', 'one\nTWO\nthree\n');
+    await writeFile(root, '/proj/emails/new.mjml', 'new');
+    expect(await repo.status()).toEqual([
+      { path: 'emails/new.mjml', state: 'added' },
+      { path: 'emails/welcome.mjml', state: 'modified' },
+    ]);
+    const oid = await repo.commitAll('Edit');
+    expect(oid).toBeTruthy();
+    expect(await repo.status()).toEqual([]);
+    expect(await repo.commitAll('Nothing')).toBe(null);
+    expect((await repo.log())[0]).toMatchObject({ message: 'Edit', author: 'Tester' });
+  });
+
+  test('restore brings an old version back as uncommitted changes', async () => {
+    const { root, repo } = await setup();
+    const [first] = await repo.log();
+    await writeFile(root, '/proj/emails/welcome.mjml', 'changed\n');
+    await writeFile(root, '/proj/emails/extra.mjml', 'x');
+    await repo.commitAll('Second');
+    await repo.restore(first.oid);
+    expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('one\ntwo\nthree\n');
+    expect(await exists(root, 'proj/emails/extra.mjml')).toBe(null);
+    expect((await repo.status()).map((s) => s.state).sort()).toEqual(['deleted', 'modified']);
+    expect(await repo.readAt(first.oid, 'emails/welcome.mjml')).toBe('one\ntwo\nthree\n');
+  });
+
+  test('discard throws away edits and new files', async () => {
+    const { root, repo } = await setup();
+    await writeFile(root, '/proj/emails/welcome.mjml', 'oops');
+    await writeFile(root, '/proj/emails/tmp.mjml', 'tmp');
+    await repo.discard();
+    expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('one\ntwo\nthree\n');
+    expect(await exists(root, 'proj/emails/tmp.mjml')).toBe(null);
+    expect(await repo.status()).toEqual([]);
+  });
+
+  test('branches: create, switch (refused when dirty), merge cleanly', async () => {
+    const { root, repo } = await setup();
+    await repo.createBranch('redesign');
+    expect(await repo.currentBranch()).toBe('redesign');
+    await writeFile(root, '/proj/emails/welcome.mjml', 'one\ntwo\nthree\nfour\n');
+    await repo.commitAll('Add four');
+
+    await writeFile(root, '/proj/emails/welcome.mjml', 'dirty');
+    await expect(repo.switchBranch('main')).rejects.toMatchObject({ code: 'EDIRTY' });
+    await repo.discard();
+    await repo.switchBranch('main');
+    expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('one\ntwo\nthree\n');
+
+    await writeFile(root, '/proj/emails/welcome.mjml', 'zero\none\ntwo\nthree\n');
+    await repo.commitAll('Add zero');
+    expect(await repo.mergeConflicts('redesign')).toEqual([]);
+    await repo.merge('redesign');
+    expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('zero\none\ntwo\nthree\nfour\n');
+    expect((await repo.branches()).sort()).toEqual(['main', 'redesign']);
+  });
+
+  test('merge conflicts are listed, then resolved by picking a side', async () => {
+    const { root, repo } = await setup();
+    await repo.createBranch('b');
+    await writeFile(root, '/proj/emails/welcome.mjml', 'one\nTHEIRS\nthree\n');
+    await repo.commitAll('theirs');
+    await repo.switchBranch('main');
+    await writeFile(root, '/proj/emails/welcome.mjml', 'one\nOURS\nthree\n');
+    await repo.commitAll('ours');
+
+    const conflicts = await repo.mergeConflicts('b');
+    expect(conflicts.map((c) => c.path)).toEqual(['emails/welcome.mjml']);
+    await repo.merge('b', { 'emails/welcome.mjml': 'theirs' });
+    expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('one\nTHEIRS\nthree\n');
+    expect((await repo.log())[0].parents).toHaveLength(2);
+  });
+});
+
+test('mergeText: clean three-way merge and conflicts', () => {
+  expect(mergeText('a\nb\nc', 'A\nb\nc', 'a\nb\nC')).toEqual({ clean: true, text: 'A\nb\nC' });
+  expect(mergeText('a', 'x', 'y').clean).toBe(false);
+});

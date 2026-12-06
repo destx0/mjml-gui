@@ -29,6 +29,8 @@ import {
   textField,
 } from './fields';
 import { INSPECTOR_CSS } from './styles';
+import { addLibraryKeymaps, instanceSection, libraryHeaderActions, managePresetsSection, presetSection } from './library';
+import { onLibraryContext } from '../library/context';
 
 /** Extra MJML attributes (not in `stylable`) worth a control. */
 const EXTRA_ATTRS: Record<string, string[]> = {
@@ -86,6 +88,7 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mj-table': { label: 'Table', icon: 'tTable' },
   'mj-raw': { label: 'Raw HTML', icon: 'tRaw' },
   'mj-hero': { label: 'Hero', icon: 'tHero' },
+  'mj-component': { label: 'Component instance', icon: 'instance' },
   'mj-navbar': { label: 'Navbar', icon: 'tNav' },
   'mj-navbar-link': { label: 'Nav link', icon: 'link' },
   'mj-accordion': { label: 'Accordion', icon: 'tAccordion' },
@@ -442,6 +445,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     act('arrowUp', 'Select parent (Esc)', () => parent && editor.select(parent), !parentSelectable);
     act('copy', 'Duplicate (⌘D)', () => editor.runCommand('tlb-clone'), cmp.get('copyable') === false);
     act('trash', 'Delete (⌫)', () => editor.runCommand('core:component-delete'), cmp.get('removable') === false);
+    libraryHeaderActions(editor, cmp, act);
     head.append(title, actions);
     // Subtitle: the type when the layer was renamed, otherwise where it lives.
     const named = cmp.getName() !== meta.label;
@@ -501,6 +505,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       box.appendChild(sec);
       built = { update: () => (widthField.update(), bg.update()) };
     }
+    const presets = managePresetsSection(editor);
+    presets && box.appendChild(presets);
     box.appendChild(
       h(
         'div',
@@ -534,6 +540,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const scroller = h('div', { class: `${CLS}-scroll` });
     el.appendChild(scroller);
     built = buildSections(editor, cmp, scroller, traitsEl);
+    const preset = presetSection(editor, cmp) || instanceSection(editor, cmp);
+    preset && scroller.prepend(preset);
     if (openAdvanced) scroller.querySelector(`.${CLS}-sec-collapsible`)?.setAttribute('data-open', '');
     // Same component re-rendered (tier switch…): keep the scroll position.
     if (lastCmp === cmp) scroller.scrollTop = scroll;
@@ -586,6 +594,14 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const sel = editor.getSelected();
     sel && closestCard(sel) ? schedule() : update();
   });
+  // Presets: applying one, or the library changing, redraws the panel.
+  editor.on('component:update:attributes', (cmp: Component) => {
+    if (cmp !== editor.getSelected()) return;
+    const prev = (cmp.previous('attributes') || {}) as Record<string, string>;
+    if (prev['mj-class'] !== cmp.getAttributes()['mj-class']) schedule();
+  });
+  const offLibrary = onLibraryContext(schedule);
+  addLibraryKeymaps(editor);
   render();
 
   return {
@@ -593,6 +609,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     render: schedule,
     update,
     destroy() {
+      offLibrary();
       editor.off('component:toggled', schedule);
       el.remove();
     },

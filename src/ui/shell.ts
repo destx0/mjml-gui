@@ -90,6 +90,11 @@ function addShortcuts(editor: Editor) {
   km.add('mjml:duplicate', '⌘+d, ctrl+d', () => selected() && editor.runCommand('tlb-clone'), { prevent: true });
 }
 
+const shells = new WeakMap<Editor, Shell>();
+/** The mounted shell (left/right panels), for modules that add to it. */
+export const getShell = (editor: Editor) => shells.get(editor);
+export const evShellReady = 'mjml:shell:ready';
+
 export interface Shell {
   left: HTMLElement;
   right: HTMLElement;
@@ -207,7 +212,10 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
 
   addShortcuts(editor);
   mountImageHandles(editor);
-  return { left, right, setLeftTab };
+  const shell = { left, right, setLeftTab };
+  shells.set(editor, shell);
+  editor.trigger(evShellReady, shell);
+  return shell;
 }
 
 export default function loadShell(editor: Editor, opts: RequiredPluginOptions) {

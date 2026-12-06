@@ -211,12 +211,13 @@ describe('top bar', () => {
 
   afterEach(() => editor.destroy());
 
-  test('options are grouped: history | view | file, with separators', () => {
+  test('options are grouped: history | view | theme, file — with separators', () => {
     const ids = editor.Panels.getPanel('options')!.get('buttons').map((b: any) => b.get('id'));
-    expect(ids).toEqual(['undo', 'redo', 'sw-visibility', 'preview', 'fullscreen', cmdImportMjml, cmdExportMenu]);
+    expect(ids).toEqual(['undo', 'redo', 'sw-visibility', 'preview', 'fullscreen', 'mjml-theme', cmdImportMjml, cmdExportMenu]);
     const sep = (id: string) => String(editor.Panels.getButton('options', id)?.get('className')).includes('mjml-sep');
     expect(sep('sw-visibility')).toBe(true);
-    expect(sep(cmdImportMjml)).toBe(true);
+    expect(sep('mjml-theme')).toBe(true);
+    expect(sep(cmdImportMjml)).toBe(false);
     expect(sep('undo')).toBe(false);
   });
 

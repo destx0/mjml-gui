@@ -37,11 +37,13 @@ export const WIDTH_PRESETS: { width: number; key: string }[] = [
 const STYLES = `
 .${CLS}, .${CLS}-pop {
   /* Popovers live in <body> (outside the bar): they need the tokens too. */
-  --mjd-track: rgba(0, 0, 0, 0.28);
-  --mjd-line: rgba(255, 255, 255, 0.08);
-  --mjd-hover: rgba(255, 255, 255, 0.07);
-  --mjd-thumb: rgba(255, 255, 255, 0.13);
-  --mjd-menu: #232429;
+  --mjd-track: var(--mj-bg-2, rgba(0, 0, 0, 0.28));
+  --mjd-line: transparent;
+  --mjd-hover: var(--mj-hover, rgba(255, 255, 255, 0.07));
+  --mjd-thumb: var(--mj-thumb, rgba(255, 255, 255, 0.13));
+  --mjd-menu: var(--mj-bg, #232429);
+  color: var(--mj-fg, #ddd);
+  font-family: var(--mj-font, Helvetica, Arial, sans-serif);
 }
 .${CLS} {
   display: flex; align-items: center; gap: 8px; height: 100%;
@@ -57,7 +59,7 @@ const STYLES = `
 }
 .${CLS}-thumb {
   position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 6px;
-  background: var(--mjd-thumb); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 0 0 1px var(--mjd-line);
+  background: var(--mjd-thumb); box-shadow: 0 0 0 1px var(--mj-line, transparent), 0 1px 2px rgba(0, 0, 0, 0.08);
   transition: transform 0.22s cubic-bezier(.3,.7,.3,1), width 0.22s cubic-bezier(.3,.7,.3,1);
   pointer-events: none;
 }
@@ -102,10 +104,10 @@ const STYLES = `
 /* Popovers (presets menu, breakpoints) */
 .${CLS}-pop {
   position: fixed; z-index: 1000; min-width: 220px; padding: 6px;
-  background: #232429; background: var(--mjd-menu); color: #ddd; border-radius: 10px;
-  font-family: Helvetica, Arial, sans-serif; /* the editor's font; popovers sit outside it */
+  background: #232429; background: var(--mjd-menu); color: var(--mj-fg, #ddd); border-radius: 10px;
+  font-family: var(--mj-font, Helvetica, Arial, sans-serif); /* popovers sit outside the editor */
   font-size: 12px; line-height: 1; user-select: none; white-space: nowrap;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0 0 1px var(--mjd-line);
+  box-shadow: var(--mj-shadow, 0 12px 32px rgba(0, 0, 0, 0.45));
   opacity: 0; transform: translateY(-4px); transition: opacity 0.14s, transform 0.14s;
 }
 .${CLS}-pop[data-open] { opacity: 1; transform: none; }

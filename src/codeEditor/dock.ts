@@ -30,6 +30,10 @@ export interface CodeDockDeps {
   maxWidth?: () => number;
   /** ✕ clicked. Should stop the dock command (keeps the toolbar button in sync). */
   onCloseRequest?: () => void;
+  /** The user moved the MJML cursor (click / arrows) — `offset` into the source. */
+  onCursorOffset?: (offset: number) => void;
+  /** The MJML text was (re)loaded or the editor became ready: re-apply highlights. */
+  onContentReset?: () => void;
 }
 
 export interface CodeDockOptions {
@@ -70,6 +74,11 @@ export interface CodeDockHandle {
   setWidth: (px: number) => number;
   isColorizerEnabled: () => boolean;
   setColorizerEnabled: (on: boolean) => void;
+  /**
+   * Highlight a source range (the selected component's MJML) — `null` clears.
+   * `reveal` scrolls it into view when it's off-screen.
+   */
+  highlightRange: (range: { start: number; end: number; openEnd?: number } | null, opts?: { reveal?: boolean }) => void;
   destroy: () => void;
 }
 
@@ -228,6 +237,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let destroyed = false;
   let colorizerEnabled = opts.tagColorizer ?? true;
   let disposeColorizer: (() => void) | null = null;
+  let selDecorations: string[] = [];
+  let themeObserver: MutationObserver | null = null;
+  const monacoTheme = () =>
+    typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'vs' : 'mjml-dark';
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
 
@@ -408,6 +421,45 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       applyColorizerState();
     },
 
+    highlightRange: (range, { reveal = false } = {}) => {
+      if (!monaco || !mjmlEditor) return;
+      try {
+        const model = mjmlEditor.getModel?.();
+        if (!model) return;
+        const len = model.getValueLength();
+        if (!range || range.end > len || range.start >= range.end) {
+          selDecorations = mjmlEditor.deltaDecorations(selDecorations, []);
+          return;
+        }
+        const from = model.getPositionAt(range.start);
+        const to = model.getPositionAt(range.end);
+        const openTo = model.getPositionAt(Math.min(range.openEnd ?? range.end, range.end));
+        const { Range } = monaco;
+        selDecorations = mjmlEditor.deltaDecorations(selDecorations, [
+          {
+            range: new Range(from.lineNumber, 1, to.lineNumber, 1),
+            options: { isWholeLine: true, className: 'mjml-code-sel', linesDecorationsClassName: 'mjml-code-sel-gutter' },
+          },
+          {
+            range: new Range(from.lineNumber, from.column, openTo.lineNumber, openTo.column),
+            options: { inlineClassName: 'mjml-code-sel-tag' },
+          },
+        ]);
+        if (reveal) {
+          const lines = to.lineNumber - from.lineNumber;
+          const visible = mjmlEditor.getVisibleRanges?.()[0];
+          const inView = visible && from.lineNumber >= visible.startLineNumber && from.lineNumber <= visible.endLineNumber;
+          if (!inView) {
+            // Short elements: centre them; long ones: show their opening tag near the top.
+            if (lines < 20) mjmlEditor.revealLinesInCenter(from.lineNumber, to.lineNumber, 0);
+            else mjmlEditor.revealLineNearTop(from.lineNumber, 0);
+          }
+        }
+      } catch {
+        // decorations are best-effort
+      }
+    },
+
     refresh: () => {
       hideBanner();
       setConflict(false);
@@ -428,6 +480,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         paintStatus();
       }
       paintTabs();
+      deps.onContentReset?.();
     },
 
     notifyCanvasChanged: () => {
@@ -493,6 +546,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       }
       disposeColorizer = null;
       try {
+        themeObserver?.disconnect();
         mjmlEditor?.dispose?.();
         htmlEditor?.dispose?.();
       } catch {
@@ -608,12 +662,45 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       monaco = m;
       try {
         registerMjmlLanguage(monaco);
+        // Dark code view in the editor's palette (Everforest).
+        monaco.editor.defineTheme?.('mjml-dark', {
+          base: 'vs-dark',
+          inherit: true,
+          rules: [
+            { token: 'comment', foreground: '859289', fontStyle: 'italic' },
+            { token: 'tag', foreground: 'e67e80' },
+            { token: 'metatag', foreground: 'e67e80' },
+            { token: 'attribute.name', foreground: 'dbbc7f' },
+            { token: 'attribute.value', foreground: 'a7c080' },
+            { token: 'string', foreground: 'a7c080' },
+            { token: 'delimiter', foreground: '7a8478' },
+          ],
+          colors: {
+            'editor.background': '#1e2326',
+            'editor.foreground': '#d3c6aa',
+            'editorLineNumber.foreground': '#4f585e',
+            'editorLineNumber.activeForeground': '#9da9a0',
+            'editor.lineHighlightBackground': '#2d353b80',
+            'editor.lineHighlightBorder': '#00000000',
+            'editor.selectionBackground': '#475258',
+            'editor.inactiveSelectionBackground': '#3d484d',
+            'editorCursor.foreground': '#d3c6aa',
+            'editorIndentGuide.background1': '#2d353b',
+            'editorIndentGuide.activeBackground1': '#475258',
+            'editorWhitespace.foreground': '#3d484d',
+            'editorGutter.background': '#1e2326',
+            'scrollbarSlider.background': '#d3c6aa22',
+            'scrollbarSlider.hoverBackground': '#d3c6aa33',
+            'editorWidget.background': '#2d353b',
+            'editorWidget.border': '#3d484d',
+          },
+        });
         // Read before the Monaco editor exists: getMjml() prefers it.
         const initialMjml = fallbackMjml.value;
         mjmlEditor = monaco.editor.create(monacoMjmlEl, {
           value: initialMjml,
           language: 'mjml',
-          theme: 'vs-dark',
+          theme: monacoTheme(),
           tabSize: 2,
           insertSpaces: true,
           autoIndent: 'full',
@@ -626,7 +713,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         htmlEditor = monaco.editor.create(monacoHtmlEl, {
           value: fallbackHtml.value,
           language: 'html',
-          theme: 'vs-dark',
+          theme: monacoTheme(),
           readOnly: true,
           automaticLayout: true,
           minimap: { enabled: false },
@@ -644,9 +731,21 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         // Ctrl/⌘+` inside the editor closes the dock (same key that opens it).
         mjmlEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
         htmlEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
+        // Cursor moves by the user (not typing, not our own API calls) select on the canvas.
+        mjmlEditor.onDidChangeCursorPosition?.((e: any) => {
+          if (e.source === 'api' || e.reason !== 3 /* Explicit */) return;
+          const model = mjmlEditor.getModel?.();
+          model && deps.onCursorOffset?.(model.getOffsetAt(e.position));
+        });
+        // Follow the editor theme (light / dark).
+        if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+          themeObserver = new MutationObserver(() => monaco.editor.setTheme?.(monacoTheme()));
+          themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+        }
         monacoReady = true;
         useFallback = false;
         applyColorizerState();
+        deps.onContentReset?.();
       } catch {
         useFallback = true;
       }

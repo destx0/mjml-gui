@@ -1,6 +1,6 @@
 import type { Editor } from 'grapesjs';
 import { mountViewsResize, readStoredViewsWidth, VIEWS_WIDTH_KEY, VIEWS_WIDTH_MIN } from '../../src/panelsResize';
-import { CANVAS_MIN_WIDTH, getLayout } from '../../src/ui/layout';
+import { CANVAS_MIN_WIDTH, getLayout, LEFT_DEFAULT_WIDTH, VIEWS_DEFAULT_WIDTH } from '../../src/ui/layout';
 import { attachSplitter, DRAGGING_CLASS } from '../../src/ui/splitter';
 import { UI_CSS } from '../../src/ui/styles';
 
@@ -111,9 +111,12 @@ describe('editor layout + sidebar resize', () => {
   }
 
   test('canvas, top bar and sidebar all read the same width variables', () => {
-    expect(UI_CSS).toMatch(/\.gjs-cv-canvas \{[^}]*width: calc\(100% - var\(--mjml-dock-l, 0px\) - var\(--mjml-dock-r, 0px\) - var\(--mjml-views-w, 15%\)\)/);
-    expect(UI_CSS).toMatch(/\.gjs-pn-options \{ right: var\(--mjml-views-w, 15%\); \}/);
-    expect(UI_CSS).toMatch(/\.gjs-pn-views,\s*\.gjs-editor-cont \.gjs-pn-views-container \{ width: var\(--mjml-views-w, 15%\); \}/);
+    expect(UI_CSS).toMatch(
+      /\.gjs-cv-canvas \{[^}]*width: calc\(100% - var\(--mjml-left-w, 240px\) - var\(--mjml-dock-l, 0px\) - var\(--mjml-dock-r, 0px\) - var\(--mjml-views-w, 264px\)\)/,
+    );
+    expect(UI_CSS).toMatch(/\.gjs-cv-canvas \{[^}]*left: calc\(var\(--mjml-left-w, 240px\) \+ var\(--mjml-dock-l, 0px\)\)/);
+    // The core views panel is replaced by the Design panel.
+    expect(UI_CSS).toMatch(/\.gjs-pn-views,\s*\.gjs-editor-cont \.gjs-pn-views-container \{ display: none !important; \}/);
   });
 
   test('mounts one handle on the editor element (not inside the scrolling sidebar)', () => {
@@ -122,10 +125,10 @@ describe('editor layout + sidebar resize', () => {
   });
 
   test('dragging left grows the sidebar, persists and re-measures the canvas', async () => {
-    // 15% of 1400 = 210 → +100
+    // 264 default → +100
     drag(500, 400);
-    expect(getLayout(editor).getViewsWidth()).toBe(310);
-    expect(global.localStorage.getItem(VIEWS_WIDTH_KEY)).toBe('310');
+    expect(getLayout(editor).getViewsWidth()).toBe(364);
+    expect(global.localStorage.getItem(VIEWS_WIDTH_KEY)).toBe('364');
     await new Promise((r) => setTimeout(r, 50)); // refresh is batched per animation frame
     expect(editor.refresh).toHaveBeenCalled();
   });
@@ -134,22 +137,24 @@ describe('editor layout + sidebar resize', () => {
     drag(500, 1400);
     expect(getLayout(editor).getViewsWidth()).toBe(VIEWS_WIDTH_MIN);
     drag(500, -2000);
-    expect(getLayout(editor).getViewsWidth()).toBe(1400 - CANVAS_MIN_WIDTH);
+    // The left panel (240 by default) also needs its room.
+    expect(getLayout(editor).getViewsWidth()).toBe(1400 - LEFT_DEFAULT_WIDTH - CANVAS_MIN_WIDTH);
   });
 
-  test('double-click restores the core 15% default', () => {
+  test('double-click restores the default width', () => {
     drag(500, 400);
     handle().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    expect(getLayout(editor).getViewsWidth()).toBe(210); // 15% of 1400
+    expect(getLayout(editor).getViewsWidth()).toBe(VIEWS_DEFAULT_WIDTH);
     expect(global.localStorage.getItem(VIEWS_WIDTH_KEY)).toBeFalsy();
   });
 
   test('sidebar and dock together never squeeze the canvas below its minimum', () => {
     const layout = getLayout(editor);
     layout.setViewsWidth(500);
-    expect(layout.setDockWidth('left', 900)).toBe(1400 - 500 - CANVAS_MIN_WIDTH);
-    expect(layout.getDockWidth()).toBe(580);
-    expect(layout.maxViewsWidth()).toBe(1400 - 580 - CANVAS_MIN_WIDTH);
+    const dock = 1400 - 500 - LEFT_DEFAULT_WIDTH - CANVAS_MIN_WIDTH;
+    expect(layout.setDockWidth('left', 900)).toBe(dock);
+    expect(layout.getDockWidth()).toBe(dock);
+    expect(layout.maxViewsWidth()).toBe(1400 - dock - LEFT_DEFAULT_WIDTH - CANVAS_MIN_WIDTH);
     layout.setDockWidth('left', 0);
     expect(layout.getDockWidth()).toBe(0);
   });

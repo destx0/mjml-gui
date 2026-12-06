@@ -166,10 +166,11 @@ function ensureStyleElement(palette: readonly string[], pairHighlight: string): 
     style.id = STYLE_ELEMENT_ID;
     document.head.appendChild(style);
   }
-  const rules = palette.map(
-    (color, i) =>
-      `.${TAG_COLOR_CSS_PREFIX}${i} { color: ${color} !important; font-weight: 600; }`,
-  );
+  const rules = palette.flatMap((color, i) => [
+    `.${TAG_COLOR_CSS_PREFIX}${i} { color: ${color} !important; font-weight: 600; }`,
+    // The palette is tuned for dark backgrounds — deepen it on the light theme.
+    `html[data-mjml-theme="light"] .${TAG_COLOR_CSS_PREFIX}${i} { color: color-mix(in srgb, ${color} 55%, #000) !important; }`,
+  ]);
   rules.push(
     `.${TAG_PAIR_ACTIVE_CLASS} { background: ${pairHighlight}; border-radius: 3px; }`,
   );

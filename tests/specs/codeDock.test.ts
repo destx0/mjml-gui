@@ -54,9 +54,9 @@ describe('codeDock command wiring', () => {
     expect(cmdBtns?.at(0)?.get('id')).toBe(cmdCodeDock);
   });
 
-  test('devices panel is offset past the code button', () => {
+  test('devices panel is centered in the top bar', () => {
     const style = document.head.querySelector('style[data-mjml-ui]');
-    expect(style?.textContent).toContain('.gjs-pn-panel.gjs-pn-devices-c { left: 44px;');
+    expect(style?.textContent).toMatch(/\.gjs-pn-panel\.gjs-pn-devices-c \{[^}]*left: 50%;[^}]*transform: translateX\(-50%\)/);
   });
 
   test('toolbar button follows the command (✕ / API stop deactivates it)', () => {

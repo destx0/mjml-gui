@@ -1,518 +1,368 @@
-// Icon card: a regular mj-section (marked with `css-class="icon-card"`) whose
-// children are ordinary MJML components — an icon column holding an mj-image
-// and a content column holding mj-text (and anything else dropped there).
-// Every part is selected and edited like any other component (full Style
-// Manager, rich text, per-breakpoint overrides). The card itself only adds
-// layout settings — icon position, icon size per breakpoint, gap, vertical
-// alignment and "stack on mobile" — which restructure the children in place.
+// `<mj-icon-card>` in the editor: a column child (like mj-text) holding an
+// icon (its first child, an ordinary mj-image) and content (ordinary
+// mj-text / mj-button / … components). Everything inside is selected and
+// edited like anywhere else; the card adds layout settings (icon position,
+// gap, vertical alignment, stack on mobile, box styles).
 //
-// The layout is never stored separately: it's derived from the children, so
-// imported/hand-written MJML with the marker class is recognised as is.
+// Export: see `iconCardMjml.ts` — the tag is expanded to an email-safe
+// table right before compiling. Canvas: the card compiles its own box and
+// lays its children out with a CSS grid (icon column + content column),
+// so children stay real, droppable components.
 //
-// Fixed icon, fluid text: MJML columns only do % or px (px columns overflow
-// between MJML's breakpoint and the body width). So the columns carry a %
-// width matching the Mobile icon size (fallback for clients without <style>
-// support, e.g. Outlook desktop — mobile-first, like all responsive styles),
-// and generated rules pin the icon column to `size + gap` px per breakpoint
-// with the content column taking `calc(100% - …)`. The icon size per
-// breakpoint is the icon image's own width (base attribute + Tablet/Desktop
-// overrides), so editing the image in the Style Manager stays in sync.
+// Icon size per breakpoint = the icon image's width (base attribute +
+// Tablet/Desktop overrides), so the card controls, the canvas resize
+// handles and the image's own settings always agree.
 import type { Component, Editor } from 'grapesjs';
 import { ComponentPluginOptions } from '.';
-import { getName } from './utils';
+import { componentsToQuery, getName, isComponentType } from './utils';
+import { type as typeColumn } from './Column';
+import { type as typeHero } from './Hero';
 import { type as typeSection } from './Section';
 import { type as typeGroup } from './Group';
-import { type as typeColumn } from './Column';
-import { type as typeImage } from './Image';
-import { type as typeBody } from './Body';
-import { type as typeWrapper } from './Wrapper';
-import { groupTrait } from '../traits';
-import { OVERRIDE_TIERS, OverrideTier, Tier, TierCss, getOverrides, getResponsive, RESPONSIVE_PROP } from '../responsive';
+import {
+  CardSettings,
+  DEFAULT_ICON_WIDTH,
+  ICON_CARD_DEFAULTS,
+  ICON_CARD_TAG,
+  IconPosition,
+  MJIC,
+  cardSettings,
+  toPx,
+} from './iconCardMjml';
+import { OVERRIDE_TIERS, OverrideTier, Tier, getOverrides, getResponsive, isOverrideTier } from '../responsive';
 
-export const type = 'mj-icon-card';
-export const CARD_CLASS = 'icon-card';
-/** css-class of the icon / content columns. */
-export const ICON_COL_CLASS = 'icon-card-icon';
-export const BODY_COL_CLASS = 'icon-card-body';
-/** Prefix of the generated, size-derived class added to the card on export. */
-export const SIZE_CLASS_PREFIX = 'icon-card--';
+export const type = ICON_CARD_TAG;
+export { MJIC } from './iconCardMjml';
 
-export type IconPosition = 'left' | 'right' | 'top';
+/** Components that may sit inside a card. */
+export const CARD_CHILD_TYPES = ['mj-image', 'mj-text', 'mj-button', 'mj-divider', 'mj-spacer', 'mj-table', 'mj-social'];
 
-/** Icon width (px) per breakpoint; Tablet/Desktop inherit when unset. */
+const typeOf = (cmp?: Component | null) => cmp?.get?.('type');
+
+/** The card's icon: its first child when that's an image. */
+export const getCardIcon = (card: Component): Component | undefined => {
+  const first = card.components().at(0);
+  return typeOf(first) === 'mj-image' ? first : undefined;
+};
+
+/** `cmp` itself when it's a card, else its parent card (if any). */
+export function closestCard(cmp?: Component | null): Component | undefined {
+  for (let node = cmp; node; node = node.parent()) {
+    if (typeOf(node) === type) return node;
+    if (typeOf(node) === typeColumn || typeOf(node) === typeSection) return undefined;
+  }
+  return undefined;
+}
+
+export const isCardIcon = (cmp?: Component | null) => {
+  const parent = cmp?.parent();
+  return !!parent && typeOf(parent) === type && getCardIcon(parent) === cmp;
+};
+
+export const getCardSettings = (card: Component): CardSettings => cardSettings(card.getAttributes());
+
+/** Icon width per breakpoint (Tablet/Desktop `undefined` = inherit). */
 export type IconSizes = { mobile: number } & Partial<Record<OverrideTier, number>>;
 
-export interface CardLayout {
-  position: IconPosition;
-  sizes: IconSizes;
-  /** Space between icon and content in px. */
-  gap: number;
-  valign: 'top' | 'middle' | 'bottom';
-  /** Columns stack below the MJML breakpoint (no mj-group). */
-  stack: boolean;
-}
-
-export const LAYOUT_PROPS = {
-  position: 'card-position',
-  sizeMobile: 'card-size-mobile',
-  sizeTablet: 'card-size-tablet',
-  sizeDesktop: 'card-size-desktop',
-  gap: 'card-gap',
-  valign: 'card-valign',
-  stack: 'card-stack',
-};
-
-const SIZE_PROPS: Record<Tier, string> = {
-  mobile: LAYOUT_PROPS.sizeMobile,
-  tablet: LAYOUT_PROPS.sizeTablet,
-  desktop: LAYOUT_PROPS.sizeDesktop,
-};
-
-export const DEFAULT_LAYOUT: CardLayout = { position: 'left', sizes: { mobile: 60 }, gap: 16, valign: 'middle', stack: false };
-const DEFAULT_BODY_WIDTH = 600;
-
-const classTokens = (cssClass: unknown) => String(cssClass || '').split(/\s+/).filter(Boolean);
-export const hasCardClass = (cssClass: unknown) => classTokens(cssClass).includes(CARD_CLASS);
-const hasClass = (cmp: Component, cls: string) => classTokens(cmp.getAttributes()['css-class']).includes(cls);
-
-const px = (value: unknown): number => {
-  const num = parseFloat(String(value ?? ''));
-  return isFinite(num) ? num : 0;
-};
-/** Positive px value or `undefined` (empty = inherit). */
-const optionalPx = (value: unknown) => (px(value) > 0 ? Math.round(px(value)) : undefined);
-
-const typeOf = (cmp?: Component) => cmp?.get('type');
-
-const SIDES = ['top', 'right', 'bottom', 'left'] as const;
-type Side = (typeof SIDES)[number];
-
-/**
- * Effective padding on one side. A longhand that only mirrors the type's
- * `style-default` (merged into the attributes on init) loses to an explicit
- * `padding` shorthand from the source.
- */
-export function paddingSide(cmp: Component, side: Side): number {
-  const attrs = cmp.getAttributes();
-  const longhand = attrs[`padding-${side}`];
-  const isDefault = longhand !== undefined && longhand === (cmp.get('style-default') || {})[`padding-${side}`];
-  if (longhand !== undefined && longhand !== '' && !(isDefault && attrs.padding)) return px(longhand);
-  const parts = String(attrs.padding || '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return 0;
-  const [top, right = top, bottom = top, left = right] = parts;
-  return px({ top, right, bottom, left }[side]);
-}
-
-/** Explicit longhands (they always win over merged defaults); clears the shorthand. */
-const paddingAttrs = (values: Partial<Record<Side, number>>) => ({
-  padding: '',
-  ...Object.fromEntries(SIDES.map((side) => [`padding-${side}`, `${values[side] || 0}px`])),
-});
-
-/** All columns of the card, in DOM order (directly or inside an mj-group). */
-export const getColumns = (card: Component): Component[] =>
-  card.components().models.flatMap((child: Component) => {
-    if (typeOf(child) === typeColumn) return [child];
-    if (typeOf(child) === typeGroup) return child.components().filter((c: Component) => typeOf(c) === typeColumn);
-    return [];
-  });
-
-/** Width available to the card's columns: body − wrapper padding − card padding. */
-export function getInnerWidth(card: Component): number {
-  let width = DEFAULT_BODY_WIDTH;
-  const horizontal = (cmp: Component) => paddingSide(cmp, 'left') + paddingSide(cmp, 'right');
-  let paddings = horizontal(card);
-  let parent = card.parent();
-  while (parent) {
-    const parentType = typeOf(parent);
-    if (parentType === typeWrapper) paddings += horizontal(parent);
-    if (parentType === typeBody) {
-      width = px(parent.getAttributes().width) || DEFAULT_BODY_WIDTH;
-      break;
-    }
-    parent = parent.parent();
-  }
-  return Math.max(width - paddings, 0);
-}
-
-/** Index of the icon column: marked by class, else the narrowest one. */
-const iconColumnIndex = (columns: Component[]) => {
-  const marked = columns.findIndex((col) => hasClass(col, ICON_COL_CLASS));
-  if (marked >= 0) return marked;
-  const widths = columns.map((col) => px(col.getAttributes().width) || Infinity);
-  return widths.indexOf(Math.min(...widths));
-};
-
-/** The card's icon image, if any. */
-export function getIcon(card: Component): Component | undefined {
-  const columns = getColumns(card);
-  if (columns.length < 2) {
-    const first = columns[0]?.components().at(0);
-    return typeOf(first) === typeImage ? first : undefined;
-  }
-  return columns[iconColumnIndex(columns)].components().find((c: Component) => typeOf(c) === typeImage);
-}
-
-/** Icon sizes per breakpoint, read from the icon image. */
-export function readSizes(icon?: Component): IconSizes {
-  if (!icon) return { ...DEFAULT_LAYOUT.sizes };
+export function readIconSizes(icon?: Component): IconSizes {
+  if (!icon) return { mobile: DEFAULT_ICON_WIDTH };
   const overrides = getOverrides(icon);
-  const sizes: IconSizes = { mobile: optionalPx(icon.getAttributes().width) || DEFAULT_LAYOUT.sizes.mobile };
+  const sizes: IconSizes = { mobile: Math.round(toPx(icon.getAttributes().width, DEFAULT_ICON_WIDTH)) || DEFAULT_ICON_WIDTH };
   OVERRIDE_TIERS.forEach((tier) => {
-    const value = optionalPx(overrides[tier]?.width);
-    if (value) sizes[tier] = value;
+    const value = Math.round(toPx(overrides[tier]?.width));
+    if (value > 0) sizes[tier] = value;
   });
   return sizes;
 }
 
-/** Effective size on each breakpoint (inheritance resolved). */
-export const effectiveSizes = (sizes: IconSizes): Record<Tier, number> => {
+/** Effective size on a tier (inheritance resolved). */
+export function effectiveIconSize(sizes: IconSizes, tier: Tier): number {
+  if (tier === 'mobile') return sizes.mobile;
   const tablet = sizes.tablet || sizes.mobile;
-  return { mobile: sizes.mobile, tablet, desktop: sizes.desktop || tablet };
-};
-
-/** Read the layout back from the children. */
-export function deriveLayout(card: Component): CardLayout {
-  const columns = getColumns(card);
-  const hasGroup = card.components().some((c: Component) => typeOf(c) === typeGroup);
-  const icon = getIcon(card);
-  const sizes = readSizes(icon);
-
-  if (columns.length < 2) {
-    return { ...DEFAULT_LAYOUT, position: 'top', sizes, gap: icon ? paddingSide(icon, 'bottom') : 0, stack: !hasGroup };
-  }
-
-  const iconIndex = iconColumnIndex(columns);
-  const iconCol = columns[iconIndex];
-  const contentCol = columns[iconIndex === 0 ? 1 : 0];
-  const position: IconPosition = iconIndex === 0 ? 'left' : 'right';
-  const valign = (contentCol.getAttributes()['vertical-align'] || 'top') as CardLayout['valign'];
-
-  return {
-    position,
-    sizes,
-    gap: paddingSide(iconCol, position === 'left' ? 'right' : 'left'),
-    valign: ['top', 'middle', 'bottom'].includes(valign) ? valign : 'top',
-    stack: !hasGroup,
-  };
-}
-
-const pct = (value: number) => `${Math.round(value * 100) / 100}%`;
-
-/**
- * Fallback [icon, content] column widths (%) for an icon box of `iconPx`.
- * The icon share is rounded *up*: MJML sizes the image from the column box,
- * and rounding down (e.g. 9.33% of 600 = 55.98px) would shave a pixel off.
- */
-export function columnWidths(card: Component, iconPx: number): [string, string] {
-  const inner = getInnerWidth(card) || DEFAULT_BODY_WIDTH;
-  const icon = Math.min(Math.max(Math.ceil((iconPx / inner) * 10000) / 100, 0), 100);
-  return [pct(icon), pct(100 - icon)];
-}
-
-/** Write the icon sizes to the image: base width + Tablet/Desktop overrides. */
-function writeSizes(icon: Component, sizes: IconSizes, base: Record<string, string>) {
-  const overrides = { ...getOverrides(icon) };
-  OVERRIDE_TIERS.forEach((tier) => {
-    const { width, ...rest } = overrides[tier] || {};
-    const next = sizes[tier] ? { ...rest, width: `${sizes[tier]}px` } : rest;
-    if (Object.keys(next).length) overrides[tier] = next;
-    else delete overrides[tier];
-  });
-  // One attribute update per component: consecutive `addAttributes` calls
-  // can re-apply stale values through the core's style mirroring.
-  icon.addAttributes({ ...base, width: `${sizes.mobile}px` });
-  Object.keys(overrides).length ? icon.set(RESPONSIVE_PROP, overrides) : icon.unset(RESPONSIVE_PROP);
+  return tier === 'tablet' ? tablet : sizes.desktop || tablet;
 }
 
 /**
- * Rebuild the card's structure for `layout`, moving (not cloning) the existing
- * icon and content components so their settings and overrides are kept.
+ * Set an image's width on one tier. Mobile = the base attribute; Tablet /
+ * Desktop = responsive overrides (`null` clears the override → inherit).
  */
-export function applyLayout(card: Component, layout: CardLayout) {
-  const columns = getColumns(card);
-  const current = deriveLayout(card);
-
-  // Collect the icon and the content, in order.
-  let icon: Component | undefined;
-  let content: Component[] = [];
-  if (current.position === 'top') {
-    const children = columns.flatMap((col) => col.components().models.slice());
-    icon = children[0] && typeOf(children[0]) === typeImage ? children[0] : undefined;
-    content = children.filter((c) => c !== icon);
-  } else {
-    const iconIndex = iconColumnIndex(columns);
-    columns.forEach((col, index) => {
-      const children = col.components().models.slice();
-      if (index === iconIndex) {
-        icon = children.find((c) => typeOf(c) === typeImage);
-        content.push(...children.filter((c) => c !== icon));
-      } else {
-        content.push(...children);
-      }
-    });
-  }
-
-  const sizes: IconSizes = { ...layout.sizes, mobile: Math.max(Math.round(layout.sizes.mobile), 1) };
-  const gap = Math.max(Math.round(layout.gap), 0);
-
-  // Detach the parts, then rebuild the card's children around them.
-  const parts = [icon, ...content].filter(Boolean) as Component[];
-  parts.forEach((part) => part.remove({ temporary: true } as any));
-  card.components().reset();
-
-  if (layout.position === 'top') {
-    const column = card.components().add({ type: typeColumn, tagName: typeColumn }) as unknown as Component;
-    icon && writeSizes(icon, sizes, paddingAttrs({ bottom: gap }));
-    column.components().add(parts);
+export function setImageWidth(editor: Editor, image: Component, tier: Tier, width: number | null, opts: { transient?: boolean } = {}) {
+  const ctrl = getResponsive(editor);
+  const setOpts = opts.transient ? { avoidStore: true } : {};
+  if (!isOverrideTier(tier)) {
+    if (width && width > 0) image.addAttributes({ width: `${Math.round(width)}px` }, setOpts);
     return;
   }
-
-  const container = layout.stack
-    ? card
-    : (card.components().add({ type: typeGroup, tagName: typeGroup }) as unknown as Component);
-  const [iconWidth, contentWidth] = columnWidths(card, sizes.mobile + gap);
-  // Components created from a type need an explicit MJML tag (parsed ones
-  // get it from the source element).
-  const iconCol = {
-    type: typeColumn,
-    tagName: typeColumn,
-    attributes: {
-      'css-class': ICON_COL_CLASS,
-      width: iconWidth,
-      'vertical-align': layout.valign,
-      ...paddingAttrs({ [layout.position === 'left' ? 'right' : 'left']: gap }),
-    },
-  };
-  const contentCol = {
-    type: typeColumn,
-    tagName: typeColumn,
-    attributes: { 'css-class': BODY_COL_CLASS, width: contentWidth, 'vertical-align': layout.valign },
-  };
-  const added = container.components().add(layout.position === 'left' ? [iconCol, contentCol] : [contentCol, iconCol]) as unknown as Component[];
-  const [iconColumn, contentColumn] = layout.position === 'left' ? added : [added[1], added[0]];
-  if (icon) {
-    writeSizes(icon, sizes, paddingAttrs({}));
-    iconColumn.components().add(icon);
-  }
-  contentColumn.components().add(content);
-}
-
-/** Keep the fallback column widths right after padding/size changes. */
-export function syncColumnWidths(card: Component) {
-  const layout = deriveLayout(card);
-  if (layout.position === 'top') return;
-  const columns = getColumns(card);
-  const iconIndex = iconColumnIndex(columns);
-  const [iconWidth, contentWidth] = columnWidths(card, layout.sizes.mobile + layout.gap);
-  const iconCol = columns[iconIndex];
-  const contentCol = columns[iconIndex === 0 ? 1 : 0];
-  iconCol && iconCol.getAttributes().width !== iconWidth && iconCol.addAttributes({ width: iconWidth });
-  contentCol && contentCol.getAttributes().width !== contentWidth && contentCol.addAttributes({ width: contentWidth });
-}
-
-/** Icon column box (icon + gap) per breakpoint for a side-by-side card. */
-const columnBoxes = (layout: CardLayout) => {
-  const sizes = effectiveSizes(layout.sizes);
-  return { mobile: sizes.mobile + layout.gap, tablet: sizes.tablet + layout.gap, desktop: sizes.desktop + layout.gap };
-};
-
-/** Size-derived class for the card (`icon-card--56-56-76`), '' when not needed. */
-export function sizeClassName(layout: CardLayout): string {
-  if (layout.position === 'top') return '';
-  const box = columnBoxes(layout);
-  return `${SIZE_CLASS_PREFIX}${layout.stack ? 's-' : ''}${box.mobile}-${box.tablet}-${box.desktop}`;
-}
-
-/** Per-breakpoint rules pinning the icon column and letting the content fill the rest. */
-export function cardCss(layout: CardLayout): TierCss {
-  const token = sizeClassName(layout);
-  if (!token) return {};
-  const box = columnBoxes(layout);
-  const rules = (width: number) => [
-    `.${token} .${ICON_COL_CLASS} { width: ${width}px !important; max-width: ${width}px !important; }`,
-    `.${token} .${BODY_COL_CLASS} { width: calc(100% - ${width}px) !important; max-width: calc(100% - ${width}px) !important; }`,
-  ];
-  const css: TierCss = {};
-  // Stacked on mobile: leave MJML's full-width columns alone there.
-  if (!layout.stack) css.mobile = rules(box.mobile);
-  if (layout.stack || box.tablet !== box.mobile) css.tablet = rules(box.tablet);
-  if (box.desktop !== box.tablet) css.desktop = rules(box.desktop);
-  return css;
+  const { width: _old, ...rest } = getOverrides(image)[tier] || {};
+  ctrl.setTierStyle(image, tier, width && width > 0 ? { ...rest, width: `${Math.round(width)}px` } : rest, setOpts);
 }
 
 /**
- * Tag the card's canvas element(s) with its size class: the canvas element
- * doesn't carry the compiled `css-class`, so the preview rules need it here.
+ * Live width changes (drag, slider) end here: one undoable change from
+ * `before` (the tier's own value when the gesture started, `null` = inherit).
  */
-function syncPreviewClass(card: Component) {
-  const token = sizeClassName(deriveLayout(card));
-  ((card as any).views || []).forEach((view: any) => {
-    const el: HTMLElement | undefined = view.el;
-    if (!el?.classList) return;
-    Array.from(el.classList)
-      .filter((cls) => cls.startsWith(SIZE_CLASS_PREFIX) && cls !== token)
-      .forEach((cls) => el.classList.remove(cls));
-    token && el.classList.add(token);
-  });
+export function commitImageWidth(editor: Editor, image: Component, tier: Tier, width: number | null, before: number | null) {
+  setImageWidth(editor, image, tier, before, { transient: true });
+  setImageWidth(editor, image, tier, width);
 }
 
-/** Remove generated size classes (from imported MJML); they're re-added on export. */
-const withoutSizeClass = (cssClass: unknown) =>
-  classTokens(cssClass).filter((cls) => !cls.startsWith(SIZE_CLASS_PREFIX)).join(' ');
+/** The tier's own icon width (`null` = inherits on Tablet/Desktop). */
+export function ownImageWidth(image: Component, tier: Tier): number | null {
+  const sizes = readIconSizes(image);
+  return (tier === 'mobile' ? sizes.mobile : sizes[tier]) ?? null;
+}
 
-export default (editor: Editor, _opts: ComponentPluginOptions) => {
-  const t = (key: string, fallback: string) => {
-    const res = editor.I18n.t(`grapesjs-mjml.iconCard.${key}`);
-    return res && res !== `grapesjs-mjml.iconCard.${key}` ? res : fallback;
-  };
-  const opt = (id: string, name: string) => ({ id, value: id, name, label: name });
-  const sectionType = editor.Components.getType(typeSection) as any;
-  const sectionModel = sectionType.model.prototype;
-  const sectionTraits = sectionModel.defaults.traits || [];
-  const tierName = (tier: Tier) => editor.I18n.t(`grapesjs-mjml.responsive.tiers.${tier}`) as string;
-  const sizeTrait = (tier: Tier) => ({
-    type: 'number',
-    label: tierName(tier),
-    name: SIZE_PROPS[tier],
-    changeProp: true,
-    min: 1,
-    units: ['px'],
-    placeholder: tier === 'mobile' ? '' : t('inherit', 'inherit'),
+/** Update card attributes; `''`/`undefined` removes one (back to its default). */
+export function setCardAttrs(card: Component, attrs: Record<string, string | number | boolean | undefined>) {
+  const add: Record<string, string> = {};
+  const remove: string[] = [];
+  Object.keys(attrs).forEach((key) => {
+    const value = attrs[key];
+    if (value === undefined || value === '' || value === false) remove.push(key);
+    else add[key] = value === true ? 'true' : String(value);
   });
+  if (Object.keys(add).length) card.addAttributes(add);
+  remove.length && card.removeAttributes(remove);
+}
 
-  editor.Components.addType(type, {
-    extend: typeSection,
-    isComponent: (el: Element) =>
-      (el.tagName || '').toLowerCase() === typeSection && hasCardClass(el.getAttribute?.('css-class')),
+/** Canvas preview rules (grid layout of the card's children). */
+export const CARD_CANVAS_CSS = `
+.${MJIC.grid} { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.${MJIC.grid}::before, .${MJIC.grid}::after { content: ''; display: none; }
+.${MJIC.grid}[data-pos="left"][data-icon] { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--mjic-gap); }
+.${MJIC.grid}[data-pos="right"][data-icon] { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--mjic-gap); }
+.${MJIC.grid}[data-pos="left"][data-icon]::before, .${MJIC.grid}[data-pos="left"][data-icon]::after,
+.${MJIC.grid}[data-pos="right"][data-icon]::before, .${MJIC.grid}[data-pos="right"][data-icon]::after { display: block; }
+.${MJIC.grid}[data-pos="left"][data-icon] > * { grid-column: 2; }
+.${MJIC.grid}[data-pos="left"][data-icon]::before { grid-column: 2; grid-row: 1; }
+.${MJIC.grid}[data-pos="left"][data-icon]::after { grid-column: 2; grid-row: -2 / -1; }
+.${MJIC.grid}[data-pos="left"][data-icon] > :first-child { grid-column: 1; grid-row: 1 / -1; }
+.${MJIC.grid}[data-pos="right"][data-icon] > * { grid-column: 1; }
+.${MJIC.grid}[data-pos="right"][data-icon]::before { grid-column: 1; grid-row: 1; }
+.${MJIC.grid}[data-pos="right"][data-icon]::after { grid-column: 1; grid-row: -2 / -1; }
+.${MJIC.grid}[data-pos="right"][data-icon] > :first-child { grid-column: 2; grid-row: 1 / -1; }
+.${MJIC.grid}[data-pos="top"][data-icon] > :first-child { margin-bottom: var(--mjic-gap); }
+.${MJIC.grid}:empty { min-height: 40px; outline: 1px dashed color-mix(in srgb, var(--mj-sel, #0d99ff) 50%, transparent); outline-offset: -1px; }
+/* Stack on mobile: same as the exported max-width media query. */
+.mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon] { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none !important; column-gap: 0; }
+.mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon]::before, .mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon]::after { display: none; }
+.mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon] > * { grid-column: 1 !important; grid-row: auto !important; }
+.mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon] > :first-child { margin-bottom: var(--mjic-gap); }
+`;
 
+// ---------------------------------------------------------------------------
+// Legacy cards: `<mj-section css-class="icon-card">` with an icon column and a
+// content column (previous versions). Converted on load into
+// section > column > mj-icon-card, keeping every part (and its overrides).
+// ---------------------------------------------------------------------------
+const LEGACY_CLASS = 'icon-card';
+const classTokens = (value: unknown) => String(value || '').split(/\s+/).filter(Boolean);
+
+function paddingSide(cmp: Component, side: 'top' | 'right' | 'bottom' | 'left'): number {
+  const attrs = cmp.getAttributes();
+  const longhand = attrs[`padding-${side}`];
+  const isDefault = longhand !== undefined && longhand === (cmp.get('style-default') || {})[`padding-${side}`];
+  if (longhand !== undefined && longhand !== '' && !(isDefault && attrs.padding)) return toPx(longhand);
+  const parts = String(attrs.padding || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 0;
+  const [top, right = top, bottom = top, left = right] = parts;
+  return toPx({ top, right, bottom, left }[side]);
+}
+
+export function migrateLegacyCard(section: Component): Component | undefined {
+  const tokens = classTokens(section.getAttributes()['css-class']);
+  if (typeOf(section) !== typeSection || !tokens.includes(LEGACY_CLASS)) return undefined;
+
+  const direct = section.components().models.slice() as Component[];
+  const hasGroup = direct.some((c) => typeOf(c) === typeGroup);
+  const columns = direct.flatMap((c) =>
+    typeOf(c) === typeColumn ? [c] : typeOf(c) === typeGroup ? (c.components().filter((x: Component) => typeOf(x) === typeColumn) as Component[]) : [],
+  );
+  if (!columns.length) return undefined;
+
+  let icon: Component | undefined;
+  let content: Component[] = [];
+  let position: IconPosition = 'left';
+  let gap = 16;
+  let valign = 'middle';
+
+  if (columns.length < 2) {
+    const kids = columns[0].components().models.slice() as Component[];
+    icon = typeOf(kids[0]) === 'mj-image' ? kids[0] : undefined;
+    content = kids.filter((k) => k !== icon);
+    position = 'top';
+    gap = icon ? paddingSide(icon, 'bottom') : 16;
+  } else {
+    const marked = columns.findIndex((col) => classTokens(col.getAttributes()['css-class']).includes('icon-card-icon'));
+    const widths = columns.map((col) => toPx(col.getAttributes().width) || Infinity);
+    const iconIdx = marked >= 0 ? marked : widths.indexOf(Math.min(...widths));
+    position = iconIdx === 0 ? 'left' : 'right';
+    const iconCol = columns[iconIdx];
+    const contentCol = columns[iconIdx === 0 ? 1 : 0];
+    const iconKids = iconCol.components().models.slice() as Component[];
+    icon = iconKids.find((c) => typeOf(c) === 'mj-image');
+    content = [...iconKids.filter((c) => c !== icon), ...(contentCol.components().models.slice() as Component[])];
+    gap = paddingSide(iconCol, position === 'left' ? 'right' : 'left');
+    valign = contentCol.getAttributes()['vertical-align'] || 'top';
+  }
+
+  const parts = [icon, ...content].filter(Boolean) as Component[];
+  parts.forEach((part) => part.remove({ temporary: true } as any));
+  section.components().reset();
+
+  const rest = tokens.filter((t) => t !== LEGACY_CLASS && !t.startsWith('icon-card--')).join(' ');
+  rest ? section.addAttributes({ 'css-class': rest }) : section.removeAttributes(['css-class']);
+
+  if (icon) {
+    // The gap now lives on the card; padding 0 keeps the icon box = its width.
+    const { 'padding-top': _t, 'padding-right': _r, 'padding-bottom': _b, 'padding-left': _l, ...attrs } = icon.getAttributes();
+    icon.setAttributes({ ...attrs, padding: '0px' });
+  }
+
+  const column = section.components().add({ type: typeColumn, tagName: typeColumn }) as unknown as Component;
+  const card = column.components().add({
+    type,
+    tagName: type,
+    attributes: {
+      'icon-position': position,
+      gap: `${Math.round(gap)}px`,
+      'vertical-align': ['top', 'middle', 'bottom'].includes(valign) ? valign : 'middle',
+      ...(position !== 'top' && !hasGroup ? { 'stack-on-mobile': 'true' } : {}),
+      padding: '0px',
+    },
+  }) as unknown as Component;
+  card.components().add(parts);
+  return card;
+}
+
+export function migrateLegacyCards(editor: Editor, root?: Component) {
+  const sections = (root || editor.getWrapper())?.findType(typeSection) || [];
+  const legacy = sections.filter((s: Component) => classTokens(s.getAttributes()['css-class']).includes(LEGACY_CLASS));
+  if (!legacy.length) return;
+  const run = () => legacy.forEach((section: Component) => migrateLegacyCard(section));
+  const um: any = editor.UndoManager;
+  um?.skip ? um.skip(run) : run();
+}
+
+export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPluginOptions) => {
+  const { Components } = editor;
+
+  Components.addType(type, {
+    isComponent: isComponentType(type),
     model: {
+      ...coreMjmlModel,
       defaults: {
         name: getName(editor, 'iconCard'),
-        tagName: typeSection,
-        traits: [
-          groupTrait(t('groupLayout', 'Card layout'), 'card'),
-          {
-            type: 'select',
-            label: t('position', 'Icon'),
-            name: LAYOUT_PROPS.position,
-            changeProp: true,
-            options: [opt('left', 'Left'), opt('right', 'Right'), opt('top', 'Top')],
-          },
-          { type: 'number', label: t('gap', 'Gap'), name: LAYOUT_PROPS.gap, changeProp: true, min: 0, units: ['px'] },
-          {
-            type: 'select',
-            label: t('valign', 'Align'),
-            name: LAYOUT_PROPS.valign,
-            changeProp: true,
-            options: [opt('top', 'Top'), opt('middle', 'Middle'), opt('bottom', 'Bottom')],
-          },
-          { type: 'checkbox', label: t('stack', 'Stack on mobile'), name: LAYOUT_PROPS.stack, changeProp: true },
-          groupTrait(t('groupSize', 'Icon size'), 'width'),
-          sizeTrait('mobile'),
-          sizeTrait('tablet'),
-          sizeTrait('desktop'),
-          groupTrait(t('groupSection', 'Section'), 'layout'),
-          ...sectionTraits,
+        tagName: type,
+        draggable: componentsToQuery([typeColumn, typeHero]),
+        droppable: componentsToQuery(CARD_CHILD_TYPES),
+        highlightable: true,
+        stylable: [
+          'padding',
+          'padding-top',
+          'padding-right',
+          'padding-bottom',
+          'padding-left',
+          'background-color',
+          'border-radius',
+          'border',
+          'container-background-color',
         ],
-      },
-
-      init() {
-        sectionModel.init.call(this);
-        // Always carry the marker class (even if created without it), never
-        // a stale size class from imported MJML.
-        const cssClass = this.getAttributes()['css-class'];
-        const clean = withoutSizeClass(cssClass);
-        const next = hasCardClass(clean) ? clean : [clean, CARD_CLASS].filter(Boolean).join(' ');
-        next !== cssClass && this.addAttributes({ 'css-class': next }, { silent: true });
-        this.readLayout();
-        const props = Object.values(LAYOUT_PROPS).map((p) => `change:${p}`).join(' ');
-        this.on(props, this.onLayoutChange);
-        this.on('change:attributes', this.onCardAttrsChange);
-      },
-
-      /** Export/preview: add the size class scoping the generated column rules. */
-      withResponsiveClass(attr: Record<string, any>) {
-        const result = sectionModel.withResponsiveClass.call(this, attr);
-        const token = sizeClassName(deriveLayout(this));
-        if (token) result['css-class'] = [result['css-class'], token].filter(Boolean).join(' ');
-        return result;
-      },
-
-      /** Mirror the derived layout into the (trait-bound) props. */
-      readLayout() {
-        const layout = deriveLayout(this);
-        const values: Record<string, any> = {
-          [LAYOUT_PROPS.position]: layout.position,
-          [LAYOUT_PROPS.gap]: layout.gap,
-          [LAYOUT_PROPS.valign]: layout.valign,
-          [LAYOUT_PROPS.stack]: layout.stack,
-          [LAYOUT_PROPS.sizeMobile]: layout.sizes.mobile,
-          [LAYOUT_PROPS.sizeTablet]: layout.sizes.tablet ?? '',
-          [LAYOUT_PROPS.sizeDesktop]: layout.sizes.desktop ?? '',
-        };
-        this.__applying = true;
-        try {
-          this.set(values);
-        } finally {
-          this.__applying = false;
-        }
-      },
-
-      onLayoutChange() {
-        if (this.__applying) return;
-        const layout: CardLayout = {
-          position: this.get(LAYOUT_PROPS.position) || DEFAULT_LAYOUT.position,
-          sizes: {
-            mobile: optionalPx(this.get(LAYOUT_PROPS.sizeMobile)) || DEFAULT_LAYOUT.sizes.mobile,
-            tablet: optionalPx(this.get(LAYOUT_PROPS.sizeTablet)),
-            desktop: optionalPx(this.get(LAYOUT_PROPS.sizeDesktop)),
-          },
-          gap: px(this.get(LAYOUT_PROPS.gap)),
-          valign: this.get(LAYOUT_PROPS.valign) || DEFAULT_LAYOUT.valign,
-          stack: !!this.get(LAYOUT_PROPS.stack),
-        };
-        this.__applying = true;
-        try {
-          applyLayout(this, layout);
-        } finally {
-          this.__applying = false;
-        }
-        this.readLayout();
-        getResponsive(editor).trigger();
-      },
-
-      onCardAttrsChange() {
-        if (this.__applying) return;
-        // Padding may have changed: keep the fallback widths right.
-        syncColumnWidths(this);
+        'style-default': {
+          'padding-top': '10px',
+          'padding-bottom': '10px',
+          'padding-right': '25px',
+          'padding-left': '25px',
+          'icon-position': ICON_CARD_DEFAULTS['icon-position'],
+          gap: ICON_CARD_DEFAULTS.gap,
+          'vertical-align': ICON_CARD_DEFAULTS['vertical-align'],
+        },
+        traits: [],
       },
     },
 
     view: {
-      // Re-renders rebuild the element's classes: tag it again.
-      onRender() {
-        syncPreviewClass(this.model);
+      ...coreMjmlView,
+      tagName: 'tr',
+      attributes: {
+        style: 'pointer-events: all; display: table; width: 100%',
+      },
+
+      init() {
+        coreMjmlView.init.call(this);
+        // The grid rows depend on how many children there are.
+        this.listenTo(this.model.components(), 'add remove reset', () => this.updateGrid());
+      },
+
+      getMjmlTemplate() {
+        return { start: '<mjml><mj-body><mj-column>', end: '</mj-column></mj-body></mjml>' };
+      },
+
+      /** Compiled card box, with the layout table swapped for the grid container. */
+      getTemplateFromEl(sandboxEl: HTMLElement) {
+        const row = sandboxEl.querySelector('tr');
+        if (!row) return `<td><div class="${MJIC.grid}"></div></td>`;
+        const layout = row.querySelector(`.${MJIC.layout}`);
+        if (layout?.parentNode) {
+          const grid = sandboxEl.ownerDocument.createElement('div');
+          grid.className = MJIC.grid;
+          layout.parentNode.replaceChild(grid, layout);
+        }
+        return row.innerHTML;
+      },
+
+      getChildrenSelector() {
+        return `.${MJIC.grid}`;
+      },
+
+      render(...args: any[]) {
+        coreMjmlView.render.apply(this, args);
+        this.updateGrid();
+        return this;
+      },
+
+      updateGrid() {
+        const grid: HTMLElement | null = this.el?.querySelector?.(`.${MJIC.grid}`);
+        if (!grid) return;
+        const s = getCardSettings(this.model);
+        const hasIcon = !!getCardIcon(this.model);
+        const rows = Math.max(this.model.components().length - (hasIcon ? 1 : 0), 1);
+        const [top, bottom] = { top: ['0px', '1fr'], middle: ['1fr', '1fr'], bottom: ['1fr', '0px'] }[s.valign];
+        grid.setAttribute('data-pos', s.position);
+        hasIcon ? grid.setAttribute('data-icon', '') : grid.removeAttribute('data-icon');
+        s.stack ? grid.setAttribute('data-stack', '') : grid.removeAttribute('data-stack');
+        grid.style.setProperty('--mjic-gap', `${s.gap}px`);
+        grid.style.gridTemplateRows = s.position === 'top' || !hasIcon ? '' : `${top} repeat(${rows}, auto) ${bottom}`;
       },
     },
   });
 
-  // Column rules for every side-by-side card (export <mj-style> + canvas
-  // preview). Runs on every preview refresh, so it also re-tags the cards'
-  // canvas elements when their sizes changed.
-  getResponsive(editor).addCssProvider((root) => {
-    const css: TierCss = {};
-    (root?.findType(type) || []).forEach((card: Component) => {
-      syncPreviewClass(card);
-      const cardRules = cardCss(deriveLayout(card));
-      (Object.keys(cardRules) as Tier[]).forEach((tier) => {
-        css[tier] = [...(css[tier] || []), ...cardRules[tier]!];
-      });
-    });
-    return css;
+  // Simple column children may also be dropped inside a card.
+  CARD_CHILD_TYPES.forEach((childType) => {
+    const def = Components.getType(childType) as any;
+    const current = def?.model?.prototype?.defaults?.draggable;
+    if (typeof current !== 'string' || current.includes(`"${type}"`)) return;
+    Components.addType(childType, { model: { defaults: { draggable: `${current}, ${componentsToQuery(type)}` } } } as any);
   });
 
-  // The icon's size can also change from the image's own settings (Style
-  // Manager, per breakpoint): refresh the card's fields when it's selected.
-  editor.on('component:selected', (cmp: Component) => typeOf(cmp) === type && (cmp as any).readLayout());
+  // Canvas: grid rules + which tier is previewed (for "stack on mobile").
+  const STYLE_ID = 'mjic-canvas-css';
+  const syncCanvas = () => {
+    const doc = editor.Canvas?.getDocument?.();
+    if (!doc?.head) return;
+    if (!doc.getElementById(STYLE_ID)) {
+      const style = doc.createElement('style');
+      style.id = STYLE_ID;
+      style.textContent = CARD_CANVAS_CSS;
+      doc.head.appendChild(style);
+    }
+    doc.body?.classList.toggle('mjml-tier-mobile', getResponsive(editor).getTier() === 'mobile');
+  };
+  editor.on('canvas:frame:load device:select load', () => setTimeout(syncCanvas));
+
+  // Older templates: icon-card sections → mj-icon-card.
+  editor.onReady(() => migrateLegacyCards(editor));
+  editor.on('component:add', (cmp: Component) => {
+    if (typeOf(cmp) === 'mjml' || typeOf(cmp) === typeSection) setTimeout(() => cmp.parent() && migrateLegacyCards(editor, cmp.parent()!));
+  });
 };

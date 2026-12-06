@@ -6,6 +6,7 @@ import { cmdCodeDock } from './codeEditor/toggleCodeDock';
 import { mountDeviceBar } from './deviceBar';
 import { UiIconName, uiIcon } from './icons';
 import { ensureUiStyles } from './ui/styles';
+import { applyTheme, currentTheme } from './ui/theme';
 
 export const VIEWS_TAB_KEY = 'mjml-views-tab';
 
@@ -21,29 +22,28 @@ const CORE_BUTTON_ICONS: [string, string, UiIconName][] = [
   ['options', 'sw-visibility', 'outline'],
   ['options', 'preview', 'eye'],
   ['options', 'fullscreen', 'fullscreen'],
-  ['views', 'open-sm', 'style'],
-  ['views', 'open-tm', 'settings'],
-  ['views', 'open-layers', 'layers'],
-  ['views', 'open-blocks', 'blocks'],
 ];
 
 /** Top bar polish: one button shape, hover and active state everywhere. */
 const PANEL_CSS = `
-.gjs-pn-panel.gjs-pn-devices-c { left: 44px; top: 0; height: 40px; padding: 0 5px; display: flex; align-items: center; }
-.gjs-pn-commands, .gjs-pn-options, .gjs-pn-views { display: flex; align-items: center; }
-.gjs-pn-options .gjs-pn-buttons, .gjs-pn-views .gjs-pn-buttons, .gjs-pn-commands .gjs-pn-buttons { gap: 2px; }
-.gjs-pn-commands .gjs-pn-btn, .gjs-pn-options .gjs-pn-btn, .gjs-pn-views .gjs-pn-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 32px; height: 30px; margin: 0; padding: 0; border-radius: 8px;
-  opacity: 0.7; transition: opacity 0.15s, background 0.15s, color 0.15s;
-}
-.gjs-pn-commands .gjs-pn-btn:hover, .gjs-pn-options .gjs-pn-btn:hover, .gjs-pn-views .gjs-pn-btn:hover {
-  opacity: 1; background: rgba(255, 255, 255, 0.07);
-}
-.gjs-pn-commands .gjs-pn-btn.gjs-pn-active, .gjs-pn-options .gjs-pn-btn.gjs-pn-active, .gjs-pn-views .gjs-pn-btn.gjs-pn-active {
-  opacity: 1; background: rgba(255, 255, 255, 0.12); box-shadow: none;
+.gjs-editor-cont .gjs-pn-panel.gjs-pn-commands, .gjs-editor-cont .gjs-pn-panel.gjs-pn-options { display: flex; align-items: center; }
+.gjs-pn-options { padding: 0 8px; }
+.gjs-pn-options .gjs-pn-buttons, .gjs-pn-commands .gjs-pn-buttons { display: flex; align-items: center; gap: 2px; }
+.gjs-pn-commands .gjs-pn-btn, .gjs-pn-options .gjs-pn-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; margin: 0; padding: 0; border-radius: 6px; color: var(--mj-fg);
+  opacity: 1; transition: background 0.12s, color 0.12s;
 }
 .gjs-pn-btn > svg { display: block; width: 18px; height: 18px; }
+.gjs-pn-options .gjs-pn-btn.mjml-export-btn {
+  width: auto; padding: 0 12px; margin-left: 10px; gap: 6px; background: var(--mj-accent); color: var(--mj-accent-fg);
+  font: 600 11px/1 var(--mj-font);
+}
+.gjs-pn-options .gjs-pn-btn.mjml-export-btn:hover { background: var(--mj-accent-2); }
+.gjs-pn-options .gjs-pn-btn.mjml-export-btn > svg { width: 15px; height: 15px; }
+.gjs-pn-commands .mjml-brand { display: inline-flex; align-items: center; gap: 8px; margin-left: 6px; font: 600 12px/1 var(--mj-font); color: var(--mj-fg); white-space: nowrap; }
+.gjs-pn-commands .mjml-brand small { font-weight: 400; color: var(--mj-fg-3); }
+@media (max-width: 1100px) { .gjs-pn-commands .mjml-brand { display: none; } }
 `;
 
 export default (editor: Editor, opts: RequiredPluginOptions) => {
@@ -110,8 +110,9 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   Panels.addButton('options', {
     id: cmdExportMenu,
     command: cmdExportMenu,
+    className: 'mjml-export-btn',
     attributes: { title: t('exportMenu') },
-    label: uiIcon('export'),
+    label: `${uiIcon('export')}<span>Export</span>`,
   });
   // Separator before the first view-mode button that follows redo.
   const afterRedo = optBtns?.at?.((optBtns.indexOf?.(Panels.getButton('options', 'redo')) ?? -2) + 1);
@@ -126,31 +127,39 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   editor.on('update undo redo load', syncUndo);
   syncUndo();
 
-  // Reopen the sidebar tab the user last had open (Styles/Settings/Layers/Blocks).
-  // Read now: core activates its default tab on load, which re-saves it.
-  const VIEW_TABS = ['open-sm', 'open-tm', 'open-layers', 'open-blocks'];
-  const readTab = () => {
-    try {
-      return globalThis.localStorage?.getItem(VIEWS_TAB_KEY) ?? null;
-    } catch {
-      return null;
+  // The old right-hand views (Style Manager / Settings / Layers / Blocks
+  // tabs) are replaced by the shell's Layers/Insert and Design panels.
+  try {
+    const viewBtns: any = Panels.getPanel('views')?.get('buttons');
+    viewBtns?.reset?.([]);
+  } catch {
+    // no views panel
+  }
+
+  // Light / dark theme toggle.
+  const themeBtn: any = Panels.addButton('options', {
+    id: 'mjml-theme',
+    command: () => {
+      const next = currentTheme() === 'dark' ? 'light' : 'dark';
+      applyTheme(next, true);
+      themeBtn?.set?.('label', uiIcon(next === 'dark' ? 'sun' : 'moon'));
+    },
+    className: 'mjml-sep',
+    togglable: false,
+    attributes: { title: 'Light / dark theme' },
+    label: uiIcon(currentTheme() === 'dark' ? 'sun' : 'moon'),
+  } as any);
+  // Sit right before Import, so Export stays the last (primary) button.
+  try {
+    const importBtn = Panels.getButton('options', cmdImportMjml);
+    if (optBtns?.remove && importBtn && themeBtn) {
+      optBtns.remove(themeBtn, { silent: true });
+      optBtns.add(themeBtn, { at: optBtns.indexOf(importBtn) });
+      importBtn.set('className', String(importBtn.get('className') || '').replace('mjml-sep', '').trim());
     }
-  };
-  const lastTab = readTab();
-  editor.onReady(() => {
-    const btn = lastTab && VIEW_TABS.includes(lastTab) ? Panels.getButton('views', lastTab) : null;
-    // Next tick: Layers sets its root on the same `load` event.
-    btn && setTimeout(() => !btn.get('active') && btn.set('active', true));
-    VIEW_TABS.forEach((id) =>
-      editor.on(`run:${id}`, () => {
-        try {
-          globalThis.localStorage?.setItem(VIEWS_TAB_KEY, id);
-        } catch {
-          // storage unavailable
-        }
-      }),
-    );
-  });
+  } catch {
+    // keep default order
+  }
 
   if (opts.resetDevices) {
     // The device bar (tier switch + width + breakpoints) replaces the core

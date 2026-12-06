@@ -1,0 +1,600 @@
+/**
+ * Design panel (right side): a Figma-like inspector for the selected MJML
+ * component. Sections are built from what the component supports (its
+ * `stylable` attributes plus a few known MJML extras); anything not covered
+ * by a dedicated control lands in "Advanced" as a plain text field, so every
+ * attribute stays editable from the UI.
+ *
+ * Tier-aware through `Binding`: on Tablet/Desktop, overridable attributes
+ * become overrides (purple), the rest keep editing the base value.
+ */
+import type { Component, Editor } from 'grapesjs';
+import { UiIconName, uiIcon } from '../icons';
+import { TIERS, Tier, getOverrides, getResponsive, isOverrideTier, supportsResponsive, evResponsiveUpdate } from '../responsive';
+import { closestCard } from '../components/IconCard';
+import { Binding, createBinding } from './binding';
+import { SectionView, cardSection, openImagePicker } from './cardSection';
+import {
+  CLS,
+  Field,
+  Option,
+  borderField,
+  boxField,
+  colorField,
+  escapeHtml,
+  h,
+  numberField,
+  segmentedField,
+  selectField,
+  textField,
+} from './fields';
+import { INSPECTOR_CSS } from './styles';
+
+/** Extra MJML attributes (not in `stylable`) worth a control. */
+const EXTRA_ATTRS: Record<string, string[]> = {
+  'mj-button': ['inner-padding', 'line-height', 'letter-spacing'],
+  'mj-icon-card': ['inner-padding'],
+  'mj-body': [],
+};
+
+/** Attributes that never show in "Advanced" (handled elsewhere or not real MJML). */
+const SKIP = new Set([
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-left-radius',
+  'border-bottom-right-radius',
+  'border-detached',
+  'css-class',
+]);
+
+const WEB_FONTS: Option[] = [
+  { value: 'Ubuntu, Helvetica, Arial, sans-serif', label: 'Ubuntu (MJML default)' },
+  { value: 'Arial, Helvetica, sans-serif', label: 'Arial' },
+  { value: 'Helvetica, Arial, sans-serif', label: 'Helvetica' },
+  { value: 'Verdana, Geneva, sans-serif', label: 'Verdana' },
+  { value: 'Tahoma, Geneva, sans-serif', label: 'Tahoma' },
+  { value: "'Trebuchet MS', Helvetica, sans-serif", label: 'Trebuchet MS' },
+  { value: 'Georgia, serif', label: 'Georgia' },
+  { value: "'Times New Roman', Times, serif", label: 'Times New Roman' },
+  { value: "'Courier New', Courier, monospace", label: 'Courier New' },
+];
+
+const WEIGHTS: Option[] = [
+  { value: '300', label: 'Light' },
+  { value: 'normal', label: 'Regular' },
+  { value: '500', label: 'Medium' },
+  { value: '600', label: 'Semibold' },
+  { value: 'bold', label: 'Bold' },
+  { value: '800', label: 'Extra bold' },
+];
+
+const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
+  mjml: { label: 'Document', icon: 'tBody' },
+  'mj-body': { label: 'Body', icon: 'tBody' },
+  'mj-head': { label: 'Head', icon: 'tHead' },
+  'mj-wrapper': { label: 'Wrapper', icon: 'tWrapper' },
+  'mj-section': { label: 'Section', icon: 'tSection' },
+  'mj-group': { label: 'Group', icon: 'tGroup' },
+  'mj-column': { label: 'Column', icon: 'tColumn' },
+  'mj-text': { label: 'Text', icon: 'tText' },
+  'mj-image': { label: 'Image', icon: 'tImage' },
+  'mj-button': { label: 'Button', icon: 'tButton' },
+  'mj-divider': { label: 'Divider', icon: 'tDivider' },
+  'mj-spacer': { label: 'Spacer', icon: 'tSpacer' },
+  'mj-social': { label: 'Social', icon: 'tSocial' },
+  'mj-social-element': { label: 'Social link', icon: 'link' },
+  'mj-table': { label: 'Table', icon: 'tTable' },
+  'mj-raw': { label: 'Raw HTML', icon: 'tRaw' },
+  'mj-hero': { label: 'Hero', icon: 'tHero' },
+  'mj-navbar': { label: 'Navbar', icon: 'tNav' },
+  'mj-navbar-link': { label: 'Nav link', icon: 'link' },
+  'mj-accordion': { label: 'Accordion', icon: 'tAccordion' },
+  'mj-carousel': { label: 'Carousel', icon: 'tCarousel' },
+  'mj-icon-card': { label: 'Icon card', icon: 'card' },
+};
+
+export const typeMeta = (type: string) => TYPE_META[type] || { label: type.replace(/^mj-/, ''), icon: 'blocks' as UiIconName };
+
+const tierLabel = (tier: Tier) => tier[0].toUpperCase() + tier.slice(1);
+
+function ensureCss() {
+  if (typeof document === 'undefined' || document.head.querySelector('style[data-mjf]')) return;
+  const style = document.createElement('style');
+  style.setAttribute('data-mjf', '');
+  style.textContent = INSPECTOR_CSS;
+  document.head.appendChild(style);
+}
+
+interface Built {
+  update(): void;
+}
+
+/** Generic sections for one component. */
+function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traitsEl: HTMLElement | null): Built {
+  const binding: Binding = createBinding(editor, cmp);
+  const type = binding.type;
+  const stylable = cmp.get('stylable');
+  const list: string[] = Array.isArray(stylable) ? (stylable as unknown as string[]) : [];
+  const attrs = new Set([...list, ...(EXTRA_ATTRS[type] || [])]);
+  const has = (attr: string) => attrs.has(attr);
+  const handled = new Set<string>();
+  const use = (...names: string[]) => names.forEach((n) => handled.add(n));
+  const fields: Field[] = [];
+  const views: SectionView[] = [];
+
+  const section = (title: string, icon?: UiIconName) => {
+    const el = h('section', { class: `${CLS}-sec` });
+    el.appendChild(h('div', { class: `${CLS}-sec-head` }, `<span class="${CLS}-sec-title">${icon ? uiIcon(icon) : ''}${escapeHtml(title)}</span>`));
+    const content = h('div', { class: `${CLS}-sec-body` });
+    el.appendChild(content);
+    return { el, content, used: false };
+  };
+  const row = (sec: ReturnType<typeof section>, label: string, ...items: (Field | HTMLElement)[]) => {
+    const r = h('div', { class: `${CLS}-row` });
+    r.appendChild(h('div', { class: `${CLS}-row-lab` }, escapeHtml(label)));
+    const holder = items.length > 1 ? h('div', { class: `${CLS}-row2` }) : r;
+    items.forEach((item) => {
+      const node = (item as Field).el || (item as HTMLElement);
+      (item as Field).update && fields.push(item as Field);
+      holder.appendChild(node);
+    });
+    if (holder !== r) r.appendChild(holder);
+    sec.content.appendChild(r);
+    sec.used = true;
+  };
+  const sections: ReturnType<typeof section>[] = [];
+  const push = (sec: ReturnType<typeof section>) => sec.used && sections.push(sec);
+
+  // --- Image -------------------------------------------------------------
+  if (type === 'mj-image' || type === 'mj-carousel-image') {
+    const sec = section('Image', 'tImage');
+    const wrap = h('div', { class: `${CLS}-img` });
+    const thumb = h('button', { type: 'button', class: `${CLS}-thumb ${CLS}-thumb-lg`, title: 'Replace image' });
+    const replace = h('button', { type: 'button', class: `${CLS}-btn` }, 'Replace…');
+    wrap.append(thumb, replace);
+    const pick = () => openImagePicker(editor, cmp);
+    thumb.addEventListener('click', pick);
+    replace.addEventListener('click', pick);
+    const paintThumb = () => {
+      const src = String(cmp.get('src') || cmp.getAttributes().src || '');
+      thumb.style.backgroundImage = src ? `url("${src.replace(/"/g, '%22')}")` : '';
+    };
+    paintThumb();
+    fields.push({ el: wrap, update: paintThumb });
+    row(sec, 'Source', wrap);
+    push(sec);
+  }
+
+  // --- Layout ------------------------------------------------------------
+  {
+    const sec = section('Layout', 'layout');
+    if (has('width') || has('height')) {
+      const items: Field[] = [];
+      has('width') && items.push(numberField(binding, { attr: 'width', label: 'W', title: 'Width', min: 0 }));
+      has('height') && items.push(numberField(binding, { attr: 'height', label: 'H', title: 'Height', min: 0 }));
+      row(sec, 'Size', ...items);
+      use('width', 'height');
+    }
+    if (has('align')) {
+      const isText = ['mj-text', 'mj-table'].includes(type);
+      const segs = isText
+        ? [
+            { value: 'left', icon: 'textLeft' as UiIconName, title: 'Align left' },
+            { value: 'center', icon: 'textCenter' as UiIconName, title: 'Align center' },
+            { value: 'right', icon: 'textRight' as UiIconName, title: 'Align right' },
+            { value: 'justify', icon: 'alignJustify' as UiIconName, title: 'Justify' },
+          ]
+        : [
+            { value: 'left', icon: 'alignLeft' as UiIconName, title: 'Align left' },
+            { value: 'center', icon: 'alignCenter' as UiIconName, title: 'Align center' },
+            { value: 'right', icon: 'alignRight' as UiIconName, title: 'Align right' },
+          ];
+      row(sec, 'Align', segmentedField(binding, { attr: 'align', segments: segs, title: 'Alignment', fallback: isText ? 'left' : 'center' }));
+      use('align');
+    }
+    if (has('text-align')) {
+      row(
+        sec,
+        'Align',
+        segmentedField(binding, {
+          attr: 'text-align',
+          title: 'Content alignment',
+          fallback: 'center',
+          segments: [
+            { value: 'left', icon: 'textLeft', title: 'Left' },
+            { value: 'center', icon: 'textCenter', title: 'Center' },
+            { value: 'right', icon: 'textRight', title: 'Right' },
+          ],
+        }),
+      );
+      use('text-align');
+    }
+    if (has('vertical-align')) {
+      row(
+        sec,
+        'Vertical',
+        segmentedField(binding, {
+          attr: 'vertical-align',
+          title: 'Vertical alignment',
+          fallback: 'top',
+          segments: [
+            { value: 'top', icon: 'vTop', title: 'Top' },
+            { value: 'middle', icon: 'vMiddle', title: 'Middle' },
+            { value: 'bottom', icon: 'vBottom', title: 'Bottom' },
+          ],
+        }),
+      );
+      use('vertical-align');
+    }
+    if (has('icon-size')) {
+      row(sec, 'Icon size', numberField(binding, { attr: 'icon-size', icon: 'width', title: 'Icon size', min: 0 }));
+      use('icon-size');
+    }
+    push(sec);
+  }
+
+  // --- Spacing -----------------------------------------------------------
+  {
+    const sec = section('Spacing', 'padH');
+    if (has('padding')) {
+      row(sec, 'Padding', boxField(binding, { attr: 'padding', longhands: has('padding-top') }));
+      use('padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left');
+    }
+    if (has('inner-padding')) {
+      row(sec, type === 'mj-icon-card' ? 'Inside' : 'Inner', boxField(binding, { attr: 'inner-padding' }));
+      use('inner-padding');
+    }
+    push(sec);
+  }
+
+  // --- Typography --------------------------------------------------------
+  if (['font-size', 'font-family', 'font-weight', 'line-height', 'color'].some(has) && type !== 'mj-body') {
+    const sec = section('Typography', 'tText');
+    if (has('font-family')) {
+      const fonts = [...WEB_FONTS];
+      (editor.getWrapper()?.findType('mj-font') || []).forEach((font: Component) => {
+        const name = font.getAttributes().name;
+        name && fonts.unshift({ value: `${name}, Arial, sans-serif`, label: name });
+      });
+      row(sec, 'Font', selectField(binding, { attr: 'font-family', options: fonts, full: true, allowEmpty: 'Default' }));
+    }
+    const pair: Field[] = [];
+    has('font-weight') && pair.push(selectField(binding, { attr: 'font-weight', options: WEIGHTS, allowEmpty: 'Weight' }));
+    has('font-size') && pair.push(numberField(binding, { attr: 'font-size', icon: 'fontSize', title: 'Font size', min: 1 }));
+    pair.length && row(sec, 'Style', ...pair);
+    const pair2: Field[] = [];
+    has('line-height') && pair2.push(numberField(binding, { attr: 'line-height', icon: 'lineHeight', title: 'Line height', min: 0, placeholder: 'Auto' }));
+    has('letter-spacing') && pair2.push(numberField(binding, { attr: 'letter-spacing', icon: 'letterSpacing', title: 'Letter spacing', step: 0.5, placeholder: '0' }));
+    pair2.length && row(sec, 'Spacing', ...pair2);
+    has('color') && row(sec, 'Color', colorField(binding, { attr: 'color', title: 'Text color' }));
+    const decos: Field[] = [];
+    has('font-style') &&
+      decos.push(segmentedField(binding, { attr: 'font-style', toggle: true, title: 'Italic', segments: [{ value: 'italic', icon: 'italic', title: 'Italic' }] }));
+    has('text-decoration') &&
+      decos.push(
+        segmentedField(binding, {
+          attr: 'text-decoration',
+          toggle: true,
+          title: 'Decoration',
+          segments: [
+            { value: 'underline', icon: 'underline', title: 'Underline' },
+            { value: 'line-through', icon: 'strike', title: 'Strikethrough' },
+          ],
+        }),
+      );
+    has('text-transform') &&
+      decos.push(segmentedField(binding, { attr: 'text-transform', toggle: true, title: 'Uppercase', segments: [{ value: 'uppercase', icon: 'caseUpper', title: 'Uppercase' }] }));
+    if (decos.length) {
+      const holder = h('div', { class: `${CLS}-decos` });
+      decos.forEach((d) => (holder.appendChild(d.el), fields.push(d)));
+      row(sec, 'Decoration', holder);
+    }
+    use('font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing', 'color', 'font-style', 'text-decoration', 'text-transform');
+    push(sec);
+  }
+
+  // --- Fill --------------------------------------------------------------
+  {
+    const sec = section('Fill', 'style');
+    has('background-color') && row(sec, type === 'mj-button' ? 'Button' : 'Background', colorField(binding, { attr: 'background-color', title: 'Background color' }));
+    has('container-background-color') && row(sec, 'Behind', colorField(binding, { attr: 'container-background-color', title: 'Container background' }));
+    if (has('background-url')) {
+      row(sec, 'Image', textField(binding, { attr: 'background-url', placeholder: 'https://…', title: 'Background image URL' }));
+      has('background-size') &&
+        row(
+          sec,
+          'Size',
+          selectField(binding, {
+            attr: 'background-size',
+            full: true,
+            allowEmpty: 'Auto',
+            options: [
+              { value: 'cover', label: 'Cover' },
+              { value: 'contain', label: 'Contain' },
+            ],
+          }),
+        );
+      has('background-repeat') &&
+        row(
+          sec,
+          'Repeat',
+          selectField(binding, {
+            attr: 'background-repeat',
+            full: true,
+            options: [
+              { value: 'repeat', label: 'Repeat' },
+              { value: 'no-repeat', label: 'No repeat' },
+            ],
+          }),
+        );
+    }
+    use('background-color', 'container-background-color', 'background-url', 'background-size', 'background-repeat');
+    push(sec);
+  }
+
+  // --- Border ------------------------------------------------------------
+  {
+    const sec = section(type === 'mj-divider' ? 'Line' : 'Border', 'sides');
+    if (type === 'mj-divider') {
+      row(
+        sec,
+        'Line',
+        numberField(binding, { attr: 'border-width', label: 'W', title: 'Line width', min: 0 }),
+        selectField(binding, {
+          attr: 'border-style',
+          options: ['solid', 'dashed', 'dotted'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })),
+        }),
+      );
+      row(sec, 'Color', colorField(binding, { attr: 'border-color', title: 'Line color' }));
+      use('border-width', 'border-style', 'border-color');
+    } else {
+      if (has('border')) row(sec, 'Stroke', borderField(binding, { attr: 'border' }));
+      if (has('border-radius')) row(sec, 'Radius', numberField(binding, { attr: 'border-radius', icon: 'radius', title: 'Corner radius', min: 0, full: true }));
+      use('border', 'border-radius', 'border-width', 'border-style', 'border-color');
+    }
+    push(sec);
+  }
+
+  // --- Component settings (traits) ----------------------------------------
+  const traitCount = ((cmp as any).getTraits?.() || cmp.get('traits')?.models || []).filter((t: any) => t.get?.('type') !== 'mj-trait-group').length;
+  if (traitsEl && traitCount) {
+    const sec = section('Settings', 'settings');
+    sec.content.appendChild(traitsEl);
+    sec.used = true;
+    push(sec);
+  }
+
+  // --- Advanced: css-class + everything else ------------------------------
+  {
+    const sec = section('Advanced', 'code');
+    sec.el.classList.add(`${CLS}-sec-collapsible`);
+    const rest = list.filter((a) => !handled.has(a) && !SKIP.has(a) && !/^padding-/.test(a));
+    rest.forEach((attr) => row(sec, attr, textField(binding, { attr, placeholder: '—', mono: true })));
+    if (!['mjml', 'mj-head', 'mj-body'].includes(type)) row(sec, 'Class', textField(binding, { attr: 'css-class', placeholder: 'class names', mono: true }));
+    // Collapsed by default: click the title to open.
+    const headEl = sec.el.firstElementChild as HTMLElement;
+    headEl.setAttribute('role', 'button');
+    headEl.tabIndex = 0;
+    headEl.appendChild(h('span', { class: `${CLS}-chev ${CLS}-sec-chev` }, uiIcon('chevron')));
+    const toggle = () => sec.el.toggleAttribute?.('data-open', !sec.el.hasAttribute('data-open'));
+    headEl.addEventListener('click', toggle);
+    headEl.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), toggle()));
+    push(sec);
+  }
+
+  // Icon card section first: it's the main thing to tune on any card part.
+  const card = cardSection(editor, cmp);
+  if (card) {
+    views.push(card);
+    body.appendChild(card.el);
+  }
+  sections.forEach((sec) => body.appendChild(sec.el));
+
+  return {
+    update() {
+      fields.forEach((f) => f.update());
+      views.forEach((v) => v.update());
+    },
+  };
+}
+
+export interface DesignPanel {
+  el: HTMLElement;
+  render(): void;
+  update(): void;
+  destroy(): void;
+}
+
+/** Mount the Design panel into `host`. */
+export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPanel {
+  ensureCss();
+  const ctrl = getResponsive(editor);
+  const el = h('div', { class: `${CLS}-panel` });
+  host.appendChild(el);
+
+  // Core trait view, rendered once and moved into the Settings section.
+  let traitsEl: HTMLElement | null = null;
+  try {
+    traitsEl = (editor.TraitManager as any).render?.() || null;
+    traitsEl?.classList.add(`${CLS}-traits`);
+  } catch {
+    traitsEl = null;
+  }
+
+  let built: Built | null = null;
+  let raf = 0;
+
+  const header = (cmp: Component) => {
+    const type = String(cmp.get('type'));
+    const meta = typeMeta(type);
+    const head = h('div', { class: `${CLS}-head` });
+    const title = h('div', { class: `${CLS}-head-title` });
+    title.innerHTML = `<span class="${CLS}-head-ico">${uiIcon(meta.icon)}</span><span class="${CLS}-head-name">${escapeHtml(cmp.getName())}</span>`;
+    const actions = h('div', { class: `${CLS}-head-actions` });
+    const parent = cmp.parent();
+    const act = (icon: UiIconName, label: string, fn: () => void, disabled = false) => {
+      const btn = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: label, 'aria-label': label }, uiIcon(icon));
+      btn.disabled = disabled;
+      btn.addEventListener('click', fn);
+      actions.appendChild(btn);
+    };
+    const parentSelectable = parent && !['wrapper', 'mjml'].includes(String(parent.get('type'))) && parent.get('selectable') !== false;
+    act('arrowUp', 'Select parent (Esc)', () => parent && editor.select(parent), !parentSelectable);
+    act('copy', 'Duplicate (⌘D)', () => editor.runCommand('tlb-clone'), cmp.get('copyable') === false);
+    act('trash', 'Delete (⌫)', () => editor.runCommand('core:component-delete'), cmp.get('removable') === false);
+    head.append(title, actions);
+    // Subtitle: the type when the layer was renamed, otherwise where it lives.
+    const named = cmp.getName() !== meta.label;
+    const where = parent && !['wrapper', 'mjml'].includes(String(parent.get('type'))) ? `Inside ${parent.getName()}` : '';
+    const sub = named ? meta.label : where;
+    sub && head.appendChild(h('div', { class: `${CLS}-head-type` }, escapeHtml(sub)));
+    return head;
+  };
+
+  const tierStrip = (cmp?: Component) => {
+    const tier = ctrl.getTier();
+    const bp = ctrl.getBreakpoints();
+    const strip = h('div', { class: `${CLS}-tierbar`, 'data-tier': tier });
+    const seg = h('div', { class: `${CLS}-tierbar-seg`, role: 'radiogroup', 'aria-label': 'Device' });
+    const overrides = cmp ? getOverrides(cmp) : {};
+    TIERS.forEach((t) => {
+      const btn = h(
+        'button',
+        { type: 'button', role: 'radio', 'aria-checked': String(t === tier), class: `${CLS}-tierbar-btn`, title: `Edit ${tierLabel(t)}` },
+        `${uiIcon(t as UiIconName)}<span>${tierLabel(t)}</span>${isOverrideTier(t) && overrides[t] ? `<i class="${CLS}-dot"></i>` : ''}`,
+      );
+      btn.addEventListener('click', () => ctrl.setTier(t));
+      seg.appendChild(btn);
+    });
+    strip.appendChild(seg);
+    let note: string;
+    if (!isOverrideTier(tier)) note = 'Base styles — every device starts from these.';
+    else if (cmp && !supportsResponsive(String(cmp.get('type'))))
+      note = `${escapeHtml(cmp.getName())} looks the same on every device; edits apply everywhere.`;
+    else note = `Changes here only apply from <b>${bp[tier]}px</b> up.`;
+    const noteEl = h('div', { class: `${CLS}-tierbar-note` }, note);
+    if (cmp && isOverrideTier(tier) && overrides[tier]) {
+      const clear = h('button', { type: 'button', class: `${CLS}-link` }, `Clear ${tierLabel(tier)} overrides`);
+      clear.addEventListener('click', () => ctrl.setTierStyle(cmp, tier, {}));
+      noteEl.appendChild(clear);
+    }
+    strip.appendChild(noteEl);
+    return strip;
+  };
+
+  const emptyState = () => {
+    const box = h('div', { class: `${CLS}-empty` });
+    const bodyCmp = editor.getWrapper()?.findType('mj-body')[0] as Component | undefined;
+    if (bodyCmp) {
+      const binding = createBinding(editor, bodyCmp);
+      const sec = h('section', { class: `${CLS}-sec` });
+      sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('tBody')}Email body</span></div>`;
+      const content = h('div', { class: `${CLS}-sec-body` });
+      const widthField = numberField(binding, { attr: 'width', label: 'W', title: 'Email width', min: 240, placeholder: '600' });
+      const bg = colorField(binding, { attr: 'background-color', title: 'Page background' });
+      const r1 = h('div', { class: `${CLS}-row` });
+      r1.append(h('div', { class: `${CLS}-row-lab` }, 'Width'), widthField.el);
+      const r2 = h('div', { class: `${CLS}-row` });
+      r2.append(h('div', { class: `${CLS}-row-lab` }, 'Background'), bg.el);
+      content.append(r1, r2);
+      sec.appendChild(content);
+      box.appendChild(sec);
+      built = { update: () => (widthField.update(), bg.update()) };
+    }
+    box.appendChild(
+      h(
+        'div',
+        { class: `${CLS}-hint` },
+        `<p><b>Click</b> anything on the canvas or in Layers to edit it.</p>
+         <p><b>Drag</b> blocks from <i>Insert</i> into a column.</p>
+         <p><kbd>Esc</kbd> selects the parent · <kbd>⌘D</kbd> duplicates · <kbd>⌫</kbd> deletes</p>`,
+      ),
+    );
+    return box;
+  };
+
+  const render = () => {
+    raf = 0;
+    const cmp = editor.getSelected() as Component | undefined;
+    const scroll = el.querySelector(`.${CLS}-scroll`)?.scrollTop || 0;
+    const openAdvanced = !!el.querySelector(`.${CLS}-sec-collapsible[data-open]`);
+    el.innerHTML = '';
+    built = null;
+    traitsEl?.remove();
+    if (!cmp) {
+      el.appendChild(h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('tBody')}</span><span class="${CLS}-head-name">Email</span></div><div class="${CLS}-head-type">Nothing selected</div>`));
+      el.appendChild(tierStrip());
+      const scroller = h('div', { class: `${CLS}-scroll` });
+      scroller.appendChild(emptyState());
+      el.appendChild(scroller);
+      return;
+    }
+    el.appendChild(header(cmp));
+    el.appendChild(tierStrip(cmp));
+    const scroller = h('div', { class: `${CLS}-scroll` });
+    el.appendChild(scroller);
+    built = buildSections(editor, cmp, scroller, traitsEl);
+    if (openAdvanced) scroller.querySelector(`.${CLS}-sec-collapsible`)?.setAttribute('data-open', '');
+    // Same component re-rendered (tier switch…): keep the scroll position.
+    if (lastCmp === cmp) scroller.scrollTop = scroll;
+    lastCmp = cmp;
+  };
+  let lastCmp: Component | undefined;
+
+  const schedule = () => {
+    if (raf) return;
+    raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(render) : (setTimeout(render) as unknown as number);
+  };
+
+  let upRaf = 0;
+  const update = () => {
+    if (upRaf) return;
+    const run = () => {
+      upRaf = 0;
+      built?.update();
+      // Header name and override dots can change too.
+      const cmp = editor.getSelected();
+      const name = el.querySelector(`.${CLS}-head-name`);
+      if (cmp && name && name.textContent !== cmp.getName()) name.textContent = cmp.getName();
+      if (cmp) {
+        const overrides = getOverrides(cmp);
+        el.querySelectorAll(`.${CLS}-tierbar-btn`).forEach((btn, i) => {
+          const t = TIERS[i];
+          const has = isOverrideTier(t) && !!overrides[t];
+          const dot = btn.querySelector(`.${CLS}-dot`);
+          if (has && !dot) btn.appendChild(h('i', { class: `${CLS}-dot` }));
+          if (!has && dot) dot.remove();
+        });
+      }
+    };
+    upRaf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : (setTimeout(run) as unknown as number);
+  };
+
+  const onUpdate = (cmp: Component) => {
+    const sel = editor.getSelected();
+    if (!sel) return update();
+    // The selection, its card, or anything inside that card.
+    const card = closestCard(sel);
+    if (cmp === sel || (card && (cmp === card || closestCard(cmp) === card))) update();
+  };
+
+  editor.on('component:toggled', schedule);
+  editor.on(`device:select ${evResponsiveUpdate}`, schedule);
+  editor.on('component:update', onUpdate);
+  editor.on('component:styleUpdate undo redo', update);
+  editor.on('component:add component:remove', () => {
+    const sel = editor.getSelected();
+    sel && closestCard(sel) ? schedule() : update();
+  });
+  render();
+
+  return {
+    el,
+    render: schedule,
+    update,
+    destroy() {
+      editor.off('component:toggled', schedule);
+      el.remove();
+    },
+  };
+}

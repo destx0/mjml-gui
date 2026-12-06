@@ -225,7 +225,9 @@ export function registerMjmlLanguage(monaco: any) {
         // <mj-style> opens CSS mode (attributes still tokenized in mjStyleTagBody).
         // Closing </mj-style> falls through to the generic rule → back to root.
         [/mj-style(?=[\s/>])/, 'tag', '@mjStyleTagBody'],
-        [/(\/?)([a-zA-Z][\w-]*)/, ['delimiter', 'tag'], '@tagBody'],
+        // `next` must sit on the last group's action — a third array item is ignored.
+        // switchTo: tagBody's closing `>` then pops straight back to root.
+        [/(\/?)([a-zA-Z][\w-]*)/, ['delimiter', { token: 'tag', switchTo: '@tagBody' }]],
         [/./, 'delimiter', '@pop'],
       ],
       tagBody: [

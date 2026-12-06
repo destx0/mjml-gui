@@ -1,37 +1,40 @@
 /**
  * All editor-chrome CSS added by the plugin, in one stylesheet.
  *
- * Layout model: GrapesJS core positions its panels absolutely with fixed
- * percentages (canvas 85%, sidebar 15%). We keep that model — so the
- * editor still looks and behaves like stock GrapesJS — but drive every
- * coordinate from three CSS variables on the editor container:
+ * Layout model (Figma-like): a 48px top bar, the Layers / Insert panel on
+ * the left, the Design panel on the right and the canvas in between. Every
+ * coordinate is driven by CSS variables on the editor container:
  *
- *   --mjml-views-w   right sidebar width     (default 15%, like core)
+ *   --mjml-left-w    left panel width        (default 240px)
+ *   --mjml-views-w   right panel width       (default 264px)
  *   --mjml-dock-l    code dock on the left   (0px when closed)
  *   --mjml-dock-r    code dock on the right  (0px when closed)
  *
- * Canvas, top bar, sidebar tabs and sidebar body all read the same
- * variables, so they can never overlap or drift apart.
+ * Canvas, top bar, panels and code dock all read the same variables, so
+ * they can never overlap or drift apart. Colors come from theme.ts tokens.
  */
 export const UI_STYLE_ATTR = 'data-mjml-ui';
 
-const VIEWS = 'var(--mjml-views-w, 15%)';
+const VIEWS = 'var(--mjml-views-w, 264px)';
+const LEFT = 'var(--mjml-left-w, 240px)';
 const DOCK_L = 'var(--mjml-dock-l, 0px)';
 const DOCK_R = 'var(--mjml-dock-r, 0px)';
-const ACCENT = 'var(--mjml-accent, #d278c9)';
-const LINE = 'rgba(0,0,0,0.25)';
-const SOFT = 'rgba(255,255,255,0.12)';
+const TOP = '48px';
+const ACCENT = 'var(--mj-accent, #0d99ff)';
+const LINE = 'var(--mj-line, rgba(0,0,0,0.15))';
+const SOFT = 'var(--mj-line, rgba(255,255,255,0.12))';
 
 export const UI_CSS = `
 /* ---------- layout (driven by CSS variables, see layout.ts) ---------- */
 .gjs-editor-cont .gjs-cv-canvas {
-  left: ${DOCK_L};
-  width: calc(100% - ${DOCK_L} - ${DOCK_R} - ${VIEWS});
+  top: ${TOP}; height: calc(100% - ${TOP});
+  left: calc(${LEFT} + ${DOCK_L});
+  width: calc(100% - ${LEFT} - ${DOCK_L} - ${DOCK_R} - ${VIEWS});
 }
-.gjs-editor-cont .gjs-pn-commands { width: calc(100% - ${VIEWS}); }
-.gjs-editor-cont .gjs-pn-options { right: ${VIEWS}; }
+.gjs-editor-cont .gjs-pn-commands { left: 0; width: 100%; height: ${TOP}; }
+.gjs-editor-cont .gjs-pn-options { right: 0; top: 0; height: ${TOP}; }
 .gjs-editor-cont .gjs-pn-views,
-.gjs-editor-cont .gjs-pn-views-container { width: ${VIEWS}; }
+.gjs-editor-cont .gjs-pn-views-container { display: none !important; }
 
 /* ---------- splitter handles ---------- */
 .mjml-splitter {
@@ -45,7 +48,8 @@ export const UI_CSS = `
 .mjml-splitter:hover::after,
 .mjml-splitter:focus-visible::after,
 .mjml-splitter.is-active::after { left: 3px; width: 3px; background: ${ACCENT}; }
-.mjml-views-resize { top: 40px; right: ${VIEWS}; transform: translateX(50%); }
+.mjml-views-resize { top: ${TOP}; right: ${VIEWS}; transform: translateX(50%); }
+.mjml-left-resize { top: ${TOP}; left: ${LEFT}; transform: translateX(-50%); }
 
 html.mjml-dragging iframe { pointer-events: none !important; }
 html.mjml-dragging, html.mjml-dragging * { cursor: ew-resize !important; user-select: none !important; }
@@ -54,18 +58,24 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
 /* Core preview hides panels; hide our chrome with them. */
 .mjml-preview .mjml-code-dock,
 .mjml-preview .mjml-splitter,
+.mjml-preview .mjf-panel-host,
+.mjml-preview .mjml-left-resize,
 .mjml-preview .mjml-frame-grip { display: none !important; }
 
 /* ---------- top bar ---------- */
-.gjs-pn-panel .gjs-pn-btn.mjml-sep { margin-left: 11px; }
+.gjs-editor-cont .gjs-pn-panel.gjs-pn-commands {
+  background: var(--mj-bg); border-bottom: 1px solid ${LINE}; box-sizing: border-box; padding: 0 8px;
+}
+/* The right-hand button group sits on the bar: let its hairline show through. */
+.gjs-editor-cont .gjs-pn-panel.gjs-pn-options { background: none; }
+.gjs-pn-panel .gjs-pn-btn.mjml-sep { margin-left: 13px; }
 .gjs-pn-panel .gjs-pn-btn.mjml-sep::before {
-  content: ''; position: absolute; left: -8px; top: 7px; bottom: 7px; width: 1px;
+  content: ''; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 1px;
   background: ${SOFT}; pointer-events: none;
 }
 .gjs-pn-panel .gjs-pn-btn.gjs-disabled { opacity: .3; cursor: default; pointer-events: none; }
-.gjs-pn-panel.gjs-pn-devices-c { left: 44px; padding-left: 12px; }
-.gjs-pn-panel.gjs-pn-devices-c::before {
-  content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 1px; background: ${SOFT};
+.gjs-editor-cont .gjs-pn-panel.gjs-pn-devices-c {
+  left: 50%; transform: translateX(-50%); top: 0; height: ${TOP}; padding: 0; background: none; z-index: 4;
 }
 
 /* ---------- canvas frame grips ---------- */
@@ -87,34 +97,39 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
 
 /* ---------- code dock ---------- */
 .mjml-code-dock {
-  position: absolute; top: 40px; bottom: 0; left: 0; z-index: 2;
+  position: absolute; top: ${TOP}; bottom: 0; left: ${LEFT}; z-index: 2;
   width: 480px; box-sizing: border-box; display: none; flex-direction: column;
-  font-family: Helvetica, sans-serif; font-size: .75rem;
-  border-right: 1px solid ${LINE}; box-shadow: 0 0 5px rgba(0,0,0,.2);
+  font-family: var(--mj-font, Helvetica, sans-serif); font-size: 11px;
+  background: var(--mj-bg); color: var(--mj-fg);
+  border-right: 1px solid ${LINE}; border-left: 1px solid ${LINE};
 }
 .mjml-code-dock.is-open { display: flex; }
-.mjml-code-dock--right { left: auto; right: ${VIEWS}; border-right: 0; border-left: 1px solid ${LINE}; }
+/* Canvas selection mirrored in the MJML source */
+.mjml-code-dock .mjml-code-sel { background: var(--mj-accent-soft, rgba(13, 153, 255, 0.10)); }
+.mjml-code-dock .mjml-code-sel-gutter { background: var(--mj-accent, #0d99ff); width: 3px !important; margin-left: 3px; }
+.mjml-code-dock .mjml-code-sel-tag { background: var(--mj-accent-soft-2, rgba(13, 153, 255, 0.28)); border-radius: 2px; }
+.mjml-code-dock--right { left: auto; right: ${VIEWS}; }
 .mjml-code-dock > .mjml-code-dock-resize { right: -5px; }
 .mjml-code-dock--right > .mjml-code-dock-resize { right: auto; left: -5px; }
 
 .mjml-dock-bar {
   display: flex; align-items: center; gap: 2px; flex: none;
-  height: 34px; padding: 0 6px; border-bottom: 1px solid ${LINE};
+  height: 40px; padding: 0 8px; border-bottom: 1px solid ${LINE}; background: var(--mj-bg);
 }
 .mjml-dock-spacer { flex: 1; }
 .mjml-dock-tab {
   height: 100%; padding: 0 10px; background: none; border: 0;
-  border-bottom: 2px solid transparent; color: inherit; font: inherit;
-  opacity: .6; cursor: pointer;
+  border-bottom: 2px solid transparent; color: inherit; font: inherit; font-weight: 600;
+  opacity: .55; cursor: pointer;
 }
 .mjml-dock-tab:hover { opacity: .9; }
 .mjml-dock-tab.is-active { opacity: 1; border-bottom-color: ${ACCENT}; }
 .mjml-dock-icon {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 26px; padding: 0; border: 0; border-radius: 3px;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px;
   background: none; color: inherit; opacity: .7; cursor: pointer;
 }
-.mjml-dock-icon:hover { opacity: 1; background: rgba(255,255,255,.08); }
+.mjml-dock-icon:hover { opacity: 1; background: var(--mj-hover); }
 .mjml-dock-icon.is-on { opacity: 1; color: ${ACCENT}; }
 .mjml-dock-icon svg { width: 16px; height: 16px; fill: currentColor; }
 .mjml-dock-icon[hidden], .mjml-dock-apply[hidden] { display: none; }
@@ -144,8 +159,8 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
   background: #1e1e1e; color: #d4d4d4; font-family: monospace; font-size: 12px;
 }
 .mjml-dock-status {
-  flex: none; display: flex; gap: 8px; padding: 4px 10px; font-size: 11px;
-  opacity: .75; border-top: 1px solid ${LINE};
+  flex: none; display: flex; gap: 8px; padding: 6px 10px; font-size: 11px;
+  color: var(--mj-fg-2); border-top: 1px solid ${LINE}; background: var(--mj-bg);
 }
 .mjml-dock-status .is-dirty { color: ${ACCENT}; }
 `;

@@ -131,8 +131,10 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-reset svg { width: 12px; height: 12px; }
 .${C}-reset:hover { background: var(--mj-override-soft); }
 [data-overridden] > .${C}-reset { display: inline-flex; }
-.${C}-input[data-overridden], .${C}-seg[data-overridden], .${C}-box[data-overridden] .${C}-input { box-shadow: inset 2px 0 0 var(--mj-override); }
-.${C}-input[data-overridden] input { color: var(--mj-override); }
+/* An override reads in the value itself: value, unit and field icon take the
+   override color, and the reset button sits where the unit ends. */
+.${C}-input[data-overridden] :is(input, select, .${C}-lab, .${C}-unit),
+.${C}-box[data-overridden] .${C}-input :is(input, .${C}-lab, .${C}-unit) { color: var(--mj-override); }
 .${C}-input[data-inherited] input::placeholder { color: var(--mj-fg-2); }
 
 /* segmented */

@@ -69,8 +69,8 @@ export function markerBlocks(editor: Editor) {
 
 /**
  * Markers are quiet chips on a hairline, aligned with the email's content
- * width; the sections a block controls get a rail on their left edge in the
- * block's color, so you can see what an #if or #foreach wraps.
+ * width. An opener and its "end if" / "end foreach" bracket what the block
+ * wraps; Layers indent it.
  */
 export const MARKER_CANVAS_CSS = `
 .mjtpl {
@@ -112,7 +112,6 @@ export const MARKER_CANVAS_CSS = `
 .mjtpl-broken { --c: #d0473d; --bg: #fdecea; --fg: #8f2a22; }
 .mjtpl-broken .mjtpl-line { border-top-style: solid; opacity: 1; }
 .mjtpl-broken .mjtpl-kw::after { content: ' · unmatched'; text-transform: none; letter-spacing: 0; font-weight: 600; }
-[data-mjtpl-rail] { box-shadow: var(--mjtpl-rail) !important; }
 td.mjtpl-cell { padding: 0 !important; }
 td.mjtpl-cell > .mjtpl { margin: 4px 0; }
 `;
@@ -214,9 +213,7 @@ export default function loadTemplateMarker(editor: Editor) {
   // #else / #end take their block's color (#end of a loop looks like the loop).
   let timer: ReturnType<typeof setTimeout> | null = null;
   let alive = true;
-  const RAIL: Record<string, string> = { if: '#b0628e', loop: '#3a8a7f', macro: '#557dab', other: '#8a8e88' };
-  let railed = new Set<Component>();
-  const railTargets = new WeakMap<Component, HTMLElement>();
+  let indented = new Set<Component>();
   const paintFamilies = () => {
     timer = null;
     if (!alive) return;
@@ -244,59 +241,23 @@ export default function loadTemplateMarker(editor: Editor) {
       bar?.setAttribute('title', unmatched.has(cmp) ? `${codeOf(cmp)} — ${describeMarker(codeOf(cmp)).role === 'open' ? 'no matching #end' : 'no matching opener'}` : codeOf(cmp));
     });
 
-    // Rails + layer indent: siblings between an opener and its #end.
-    const scopes = new Map<Component, string[]>();
+    // Layer indent: siblings between an opener and its #end sit one level in.
+    const depth = new Map<Component, number>();
     blocks.forEach((block, cmp) => {
       if (cmp !== block[0]) return;
       const close = block[block.length - 1];
       const parent = cmp.parent();
       if (!parent || close === cmp || close.parent() !== parent || describeMarker(codeOf(close)).role !== 'close') return;
       const siblings = parent.components().models as Component[];
-      const from = siblings.indexOf(cmp);
       const to = siblings.indexOf(close);
-      const color = RAIL[describeMarker(codeOf(cmp)).family] || RAIL.other;
-      for (let i = from + 1; i < to; i++) {
+      for (let i = siblings.indexOf(cmp) + 1; i < to; i++) {
         if (block.includes(siblings[i])) continue; // its own #else / #elseif
-        const list = scopes.get(siblings[i]) || [];
-        list.push(color);
-        scopes.set(siblings[i], list);
+        depth.set(siblings[i], (depth.get(siblings[i]) || 0) + 1);
       }
     });
-    const next = new Set<Component>();
-    scopes.forEach((colors, cmp) => {
-      next.add(cmp);
-      const el = cmp.view?.el as HTMLElement | undefined;
-      // Innermost block closest to the element; 3px per level.
-      const rail = colors
-        .slice()
-        .reverse()
-        .map((c, k) => `-${3 * (k + 1)}px 0 0 0 ${c}`)
-        .join(', ');
-      // The section's element spans the canvas; its content box is the
-      // centered child (max-width = email width), so the rail goes there.
-      const target = el && !isMarker(cmp) ? ((el.querySelector('div[style*="max-width"]') as HTMLElement | null) ?? el) : null;
-      if (target) {
-        const prev = railTargets.get(cmp);
-        if (prev && prev !== target) {
-          prev.removeAttribute('data-mjtpl-rail');
-          prev.style.removeProperty('--mjtpl-rail');
-        }
-        railTargets.set(cmp, target);
-        target.setAttribute('data-mjtpl-rail', '');
-        target.style.setProperty('--mjtpl-rail', target === el ? rail.replace(/-(\d+)px 0 0 0/g, 'inset $1px 0 0 0') : rail);
-      }
-      const layer = (cmp as any).viewLayer?.el as HTMLElement | undefined;
-      layer?.style.setProperty('--mjtpl-depth', String(colors.length));
-    });
-    railed.forEach((cmp) => {
-      if (next.has(cmp)) return;
-      const target = railTargets.get(cmp);
-      target?.removeAttribute('data-mjtpl-rail');
-      target?.style.removeProperty('--mjtpl-rail');
-      railTargets.delete(cmp);
-      ((cmp as any).viewLayer?.el as HTMLElement | undefined)?.style.removeProperty('--mjtpl-depth');
-    });
-    railed = next;
+    depth.forEach((n, cmp) => ((cmp as any).viewLayer?.el as HTMLElement | undefined)?.style.setProperty('--mjtpl-depth', String(n)));
+    indented.forEach((cmp) => depth.has(cmp) || ((cmp as any).viewLayer?.el as HTMLElement | undefined)?.style.removeProperty('--mjtpl-depth'));
+    indented = new Set(depth.keys());
   };
   const schedule = () => {
     if (!timer) timer = setTimeout(paintFamilies, 60);

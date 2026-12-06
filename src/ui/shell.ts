@@ -18,6 +18,7 @@ import { uiIcon, UiIconName } from '../icons';
 import { createDesignPanel, typeMeta } from '../inspector';
 import { CLS, h } from '../inspector/fields';
 import { getLayout } from './layout';
+import { mountImageHandles } from './imageHandles';
 import { attachSplitter } from './splitter';
 import { ensureUiStyles } from './styles';
 import { CANVAS_THEME_CSS } from './theme';
@@ -205,6 +206,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   );
 
   addShortcuts(editor);
+  mountImageHandles(editor);
   return { left, right, setLeftTab };
 }
 

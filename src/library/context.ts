@@ -160,3 +160,24 @@ export function resolveAssets(html: string): string {
     return url ? `url(${q}${url}${q})` : m;
   });
 }
+
+/**
+ * What the app can do with the library (set by the workspace). The Design
+ * panel shows preset controls only when actions are available.
+ */
+export interface LibraryActions {
+  savePreset(preset: Preset): Promise<void>;
+  deletePreset(name: string): Promise<void>;
+  /** Presets of the shared library (not yet in the project). */
+  globalPresets(): Promise<Preset[]>;
+  /** A preset is applied: copy it into the project if it came from the library. */
+  usePreset(preset: Preset): Promise<void>;
+  /** Make a component from MJML (the selection); resolves with its name. */
+  createComponent?(name: string, level: ComponentLevel, fragment: string): Promise<string>;
+}
+
+let actions: LibraryActions | null = null;
+export const getLibraryActions = () => actions;
+export function setLibraryActions(next: LibraryActions | null) {
+  actions = next;
+}

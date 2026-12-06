@@ -1,0 +1,205 @@
+/**
+ * Top bar additions: where you are (file + branch menu), Save version (⌘S)
+ * and Open in VS Code.
+ */
+import type { Editor } from 'grapesjs';
+import { MergeConflict } from '../git';
+import { Session, evState } from '../session';
+import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
+import { openInVsCode } from './vscode';
+
+export function createTopbar(editor: Editor, session: Session) {
+  const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
+  const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
+
+  /* ---------------- left: file + branch ---------------- */
+  const crumb = el('div', { class: `${W}-crumb` });
+  const fileLabel = el('span', { class: `${W}-crumb-file` });
+  const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
+  crumb.append(fileLabel, branchBtn);
+  commandsEl?.append(crumb);
+
+  /* ---------------- right: VS Code + Save version ---------------- */
+  const right = el('div', { class: `${W}-bar-actions` });
+  const vscodeBtn = el('button', { type: 'button', class: `${W}-bar-btn`, title: 'Open in VS Code', 'aria-label': 'Open in VS Code' }, icon('vscode'));
+  vscodeBtn.addEventListener('click', () =>
+    menu(vscodeBtn, [
+      { label: 'Open this file', icon: 'mail', run: () => openInVsCode(session, { scope: 'file' }) },
+      { label: 'Open project folder', icon: 'folder', run: () => openInVsCode(session, { scope: 'project' }) },
+    ], { align: 'right' }),
+  );
+  const saveBtn = el('button', { type: 'button', class: `${W}-save` }, icon('history'), el('span', { class: `${W}-save-label` }, 'Save version'));
+  saveBtn.title = 'Save a version of the project (⌘S)';
+  saveBtn.addEventListener('click', () => saveVersion());
+  right.append(vscodeBtn, saveBtn);
+  optionsEl?.prepend(right);
+
+  const paint = () => {
+    const { project, file, branch, changes, saving } = session.state;
+    crumb.hidden = !project;
+    right.hidden = !project;
+    if (!project) return;
+    fileLabel.innerHTML = '';
+    if (file) fileLabel.append(icon(file.kind === 'email' ? 'mail' : 'component'), el('span', {}, file.name));
+    branchBtn.innerHTML = '';
+    branchBtn.append(icon('branch'), el('span', {}, branch), icon('chevron'));
+    const n = changes.length;
+    saveBtn.classList.toggle(`${W}-save-dirty`, n > 0);
+    saveBtn.disabled = !n;
+    (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? `Save version` : 'Saved';
+    saveBtn.title = n ? `${n} file${n === 1 ? '' : 's'} changed since the last version (⌘S)` : 'Everything is in the last version';
+  };
+  editor.on(evState, paint);
+  paint();
+
+  /* ---------------- save version ---------------- */
+  async function saveVersion() {
+    const { project, changes, file } = session.state;
+    if (!project) return;
+    await session.flush();
+    await session.refreshStatus(0);
+    const status = await project.repo.status();
+    if (!status.length) return toast('No changes since the last version.');
+    const list = el('ul', { class: `${W}-changes` });
+    status.forEach((s) => list.append(el('li', {}, el('span', { class: `${W}-dot ${W}-dot-${s.state}` }), el('span', {}, s.path), el('span', { class: `${W}-change-kind` }, s.state))));
+    const input = el('input', { class: `${W}-input`, placeholder: 'What changed?', value: file ? `Update ${file.name}` : '' });
+    const body = el('div', { class: `${W}-form` }, el('label', { class: `${W}-label` }, 'Description'), input, el('label', { class: `${W}-label` }, `${status.length} changed file${status.length === 1 ? '' : 's'}`), list);
+    void changes;
+    if ((await dialog({ title: 'Save version', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Save version', value: 'ok', primary: true }] })) !== 'ok') return;
+    try {
+      await session.commit(input.value.trim() || `Update ${file?.name || 'project'}`);
+      toast('Version saved');
+      editor.trigger('workspace:committed');
+    } catch (err: any) {
+      toast(`Couldn't save the version: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  /* ---------------- branches ---------------- */
+  branchBtn.addEventListener('click', async () => {
+    const project = session.state.project;
+    if (!project) return;
+    const [branches, current] = await Promise.all([project.repo.branches(), project.repo.currentBranch()]);
+    const others = branches.filter((b) => b !== current);
+    menu(branchBtn, [
+      { label: 'Branches', heading: true },
+      ...branches.map((b) => ({ label: b, checked: b === current, run: () => b !== current && switchTo(b) })),
+      { separator: true, label: '' },
+      { label: 'New branch…', icon: 'plus' as const, run: newBranch },
+      ...(others.length ? [{ label: 'Merge into current', heading: true }, ...others.map((b) => ({ label: `Merge “${b}” into “${current}”`, icon: 'merge' as const, run: () => merge(b) }))] : []),
+      ...(others.length ? [{ separator: true, label: '' }, ...others.map((b) => ({ label: `Delete “${b}”…`, icon: 'trash' as const, danger: true, run: () => deleteBranch(b) }))] : []),
+    ]);
+  });
+
+  /** Branch operations need a clean folder: offer to save or discard first. */
+  async function ensureClean(action: string) {
+    const project = session.state.project!;
+    await session.flush();
+    const status = await project.repo.status();
+    if (!status.length) return true;
+    const choice = await dialog({
+      title: 'Unsaved changes',
+      body: el('p', {}, `${status.length} file${status.length === 1 ? ' has' : 's have'} changed since the last version. Save a version or discard the changes before you ${action}.`),
+      buttons: [
+        { label: 'Cancel', value: '' },
+        { label: 'Discard changes', value: 'discard', danger: true },
+        { label: 'Save version…', value: 'save', primary: true },
+      ],
+    });
+    if (choice === 'save') {
+      await saveVersion();
+      return !(await project.repo.status()).length;
+    }
+    if (choice === 'discard') {
+      await project.repo.discard();
+      await session.reload();
+      return true;
+    }
+    return false;
+  }
+
+  async function switchTo(branch: string) {
+    if (!(await ensureClean('switch branches'))) return;
+    try {
+      await session.state.project!.repo.switchBranch(branch);
+      await session.reload();
+      toast(`Switched to “${branch}”`);
+    } catch (err: any) {
+      toast(err?.message || String(err), { kind: 'error' });
+    }
+  }
+
+  async function newBranch() {
+    const name = await prompt('New branch', { label: 'Name', placeholder: 'redesign', ok: 'Create', hint: 'Starts from the current version. Your unsaved changes come along.' });
+    if (!name) return;
+    const ref = name.trim().replace(/\s+/g, '-').replace(/[^\w./-]/g, '');
+    try {
+      await session.flush();
+      await session.state.project!.repo.createBranch(ref);
+      session.refreshStatus(0);
+      toast(`Created and switched to “${ref}”`);
+    } catch (err: any) {
+      toast(`Couldn't create the branch: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  async function chooseSides(conflicts: MergeConflict[], theirs: string, ours: string) {
+    const body = el('div', { class: `${W}-form` });
+    body.append(el('p', {}, `These files changed on both branches. Choose which version to keep for each — the other branch's other changes still merge in.`));
+    const picks: Record<string, 'ours' | 'theirs'> = {};
+    conflicts.forEach((c) => {
+      picks[c.path] = 'ours';
+      const row = el('div', { class: `${W}-conflict` }, el('span', { class: `${W}-conflict-path` }, c.path));
+      const seg = el('div', { class: `${W}-seg`, role: 'radiogroup', 'aria-label': c.path });
+      (['ours', 'theirs'] as const).forEach((side) => {
+        const b = el('button', { type: 'button', role: 'radio', 'aria-checked': side === 'ours' ? 'true' : 'false' }, side === 'ours' ? `Keep “${ours}”` : `Take “${theirs}”`);
+        b.addEventListener('click', () => {
+          picks[c.path] = side;
+          seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+        });
+        seg.append(b);
+      });
+      row.append(seg);
+      body.append(row);
+    });
+    const ok = await dialog({ title: `Merge “${theirs}”`, body, wide: true, buttons: [{ label: 'Cancel', value: '' }, { label: 'Merge', value: 'ok', primary: true }] });
+    return ok === 'ok' ? picks : null;
+  }
+
+  async function merge(theirs: string) {
+    const project = session.state.project!;
+    if (!(await ensureClean('merge'))) return;
+    const ours = await project.repo.currentBranch();
+    try {
+      const conflicts = await project.repo.mergeConflicts(theirs);
+      let picks: Record<string, 'ours' | 'theirs'> = {};
+      if (conflicts.length) {
+        const chosen = await chooseSides(conflicts, theirs, ours);
+        if (!chosen) return;
+        picks = chosen;
+      }
+      await project.repo.merge(theirs, picks);
+      await session.reload();
+      toast(`Merged “${theirs}” into “${ours}”`);
+      editor.trigger('workspace:committed');
+    } catch (err: any) {
+      toast(`Couldn't merge: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  async function deleteBranch(branch: string) {
+    if (!(await confirm('Delete branch?', `“${esc(branch)}” is deleted. Versions only on that branch are lost unless merged.`, 'Delete', true))) return;
+    try {
+      await session.state.project!.repo.deleteBranch(branch);
+      toast(`Deleted “${branch}”`);
+    } catch (err: any) {
+      toast(err?.message || String(err), { kind: 'error' });
+    }
+  }
+
+  editor.Commands.add('mjws:save-version', { run: () => saveVersion() });
+  // ⌘S / Ctrl+S anywhere in the editor (the code view keeps its own ⌘S = Apply).
+  editor.Keymaps.add('mjws:save', '⌘+s, ctrl+s', () => session.state.project && saveVersion(), { prevent: true } as any);
+
+  return { saveVersion, paint };
+}

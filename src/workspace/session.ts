@@ -1,0 +1,295 @@
+/**
+ * Editor ⇄ workspace binding: which project and file are open, autosave to
+ * disk, git status, the library context, and picking up edits made outside
+ * the app (VS Code…).
+ */
+import type { Editor } from 'grapesjs';
+import { formatMjml } from '../codeEditor/mjmlLanguage';
+import { cmdGetMjml } from '../commands';
+import { ComponentLevel, setLibraryContext, setLibraryActions, LibraryContext, Preset } from '../library/context';
+import { expandSelfClosing } from '../mjmlScan';
+import { Author, FileStatus } from './git';
+import { kvGet, kvSet } from './idb';
+import { createWorkspace, Project, Workspace } from './workspace';
+
+export type FileKind = 'email' | 'component';
+
+export interface OpenFile {
+  kind: FileKind;
+  name: string;
+}
+
+export interface SessionState {
+  workspace: Workspace | null;
+  project: Project | null;
+  projectName: string;
+  file: OpenFile | null;
+  branch: string;
+  changes: FileStatus[];
+  saving: boolean;
+}
+
+const AUTOSAVE_MS = 600;
+
+export const evState = 'workspace:state';
+export const evFiles = 'workspace:files';
+
+export function createSession(editor: Editor) {
+  const state: SessionState = { workspace: null, project: null, projectName: '', file: null, branch: 'main', changes: [], saving: false };
+  let author: Author = { name: '', email: '' };
+  kvGet<Author>('author').then((a) => a && (author = a));
+
+  /** What's on disk for the open file, as we last read or wrote it. */
+  let diskText = '';
+  /** Formatted canvas MJML right after loading (unchanged canvas → no write). */
+  let loadedText = '';
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let loading = false;
+  let library: Project | null = null;
+
+  const emit = () => editor.trigger(evState, state);
+  const filesChanged = () => editor.trigger(evFiles, state);
+
+  const readCanvas = () => formatMjml(String(editor.Commands.run(cmdGetMjml) || ''));
+
+  const pathOf = (file: OpenFile) => (file.kind === 'email' ? state.project!.emailPath(file.name) : state.project!.componentPath(file.name));
+  const read = (file: OpenFile) => (file.kind === 'email' ? state.project!.readEmail(file.name) : state.project!.readComponent(file.name));
+  const write = (file: OpenFile, src: string) => (file.kind === 'email' ? state.project!.writeEmail(file.name, src) : state.project!.writeComponent(file.name, src));
+
+  let statusTimer: ReturnType<typeof setTimeout> | null = null;
+  const refreshStatus = (delay = 250) => {
+    statusTimer && clearTimeout(statusTimer);
+    statusTimer = setTimeout(async () => {
+      const project = state.project;
+      if (!project) return;
+      try {
+        state.changes = await project.repo.status();
+        state.branch = await project.repo.currentBranch();
+      } catch {
+        state.changes = [];
+      }
+      if (project === state.project) emit();
+    }, delay);
+  };
+
+  const refreshLibrary = async () => {
+    if (!state.project) return setLibraryContext({});
+    const ctx: LibraryContext = await state.project.libraryContext();
+    setLibraryContext(ctx);
+  };
+
+  /** Write the canvas to disk now (if it changed). */
+  const flush = async () => {
+    timer && clearTimeout(timer);
+    timer = null;
+    const file = state.file;
+    if (!file || !state.project || loading) return;
+    const text = readCanvas();
+    if (text === loadedText && text !== diskText && diskText) return; // untouched canvas: keep the file's own formatting
+    if (text === diskText) return;
+    state.saving = true;
+    emit();
+    try {
+      await write(file, text);
+      diskText = text;
+      loadedText = text;
+      if (file.kind === 'component') await refreshLibrary();
+    } finally {
+      state.saving = false;
+      refreshStatus();
+      emit();
+    }
+  };
+
+  const schedule = () => {
+    if (loading || !state.file) return;
+    timer && clearTimeout(timer);
+    timer = setTimeout(flush, AUTOSAVE_MS);
+  };
+  editor.on('update', schedule);
+
+  const loadIntoCanvas = (src: string) => {
+    loading = true;
+    try {
+      editor.select(undefined as any);
+      editor.Components.getWrapper()?.set('content', '');
+      editor.setComponents(expandSelfClosing(src.trim()));
+      (editor.UndoManager as any).clear?.();
+    } finally {
+      // 'update' fires async after loading: ignore it.
+      setTimeout(() => {
+        loading = false;
+        loadedText = readCanvas();
+      }, 0);
+    }
+  };
+
+  const session = {
+    state,
+    getAuthor: () => author,
+    async setAuthor(next: Author) {
+      author = next;
+      await kvSet('author', next);
+    },
+
+    useWorkspace(root: FileSystemDirectoryHandle | null) {
+      state.workspace = root ? createWorkspace(root, () => author) : null;
+      state.project = null;
+      state.file = null;
+      library = null;
+      emit();
+    },
+
+    async library() {
+      if (!state.workspace) throw new Error('No workspace');
+      if (!library) library = await state.workspace.library();
+      return library;
+    },
+
+    async openProject(id: string, file?: OpenFile) {
+      if (!state.workspace) return;
+      await flush();
+      state.project?.releaseAssets();
+      const project = state.workspace.project(id);
+      state.project = project;
+      state.projectName = (await project.meta()).name;
+      state.file = null;
+      state.branch = await project.repo.currentBranch().catch(() => 'main');
+      await refreshLibrary();
+      await kvSet(`last-project:${state.workspace.name}`, id);
+      const emails = await project.emails();
+      const components = await project.components();
+      const target =
+        file ||
+        (emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null);
+      if (target) await session.openFile(target);
+      else loadIntoCanvas('<mjml><mj-body></mj-body></mjml>');
+      refreshStatus(0);
+      filesChanged();
+      emit();
+    },
+
+    async closeProject() {
+      await flush();
+      state.project?.releaseAssets();
+      state.project = null;
+      state.file = null;
+      setLibraryContext({});
+      emit();
+    },
+
+    async openFile(file: OpenFile) {
+      if (!state.project) return;
+      await flush();
+      const src = await read(file);
+      state.file = file;
+      diskText = src;
+      loadIntoCanvas(src);
+      emit();
+    },
+
+    /** Re-read the open file (after restore, branch switch, external edit). */
+    async reload() {
+      if (!state.project) return;
+      timer && clearTimeout(timer);
+      timer = null;
+      const file = state.file;
+      const emails = await state.project.emails();
+      const components = await state.project.components();
+      const stillThere = file && (file.kind === 'email' ? emails : components).includes(file.name);
+      await refreshLibrary();
+      if (stillThere) {
+        const src = await read(file!);
+        diskText = src;
+        loadIntoCanvas(src);
+      } else {
+        state.file = null;
+        const first = emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null;
+        first ? await session.openFile(first) : loadIntoCanvas('<mjml><mj-body></mj-body></mjml>');
+      }
+      refreshStatus(0);
+      filesChanged();
+      emit();
+    },
+
+    /** Did the open file change on disk behind our back? */
+    async checkExternal() {
+      const file = state.file;
+      if (!file || !state.project || loading) return false;
+      let src: string;
+      try {
+        src = await read(file);
+      } catch {
+        return false;
+      }
+      if (src === diskText) {
+        refreshStatus();
+        return false;
+      }
+      return true;
+    },
+
+    flush,
+    refreshStatus,
+    refreshLibrary,
+    filesChanged,
+    emit,
+    pathOf,
+    readCanvas,
+
+    /** Save version: commit everything. */
+    async commit(message: string) {
+      await flush();
+      const oid = await state.project!.repo.commitAll(message);
+      refreshStatus(0);
+      return oid;
+    },
+  };
+
+  // Presets and components created from the Design panel.
+  setLibraryActions({
+    async createComponent(name: string, level: ComponentLevel, fragment: string) {
+      if (!state.project) throw new Error('Open a project first');
+      const finalName = await state.project.createComponent(name, level, fragment);
+      // Store it formatted, like every other file the app writes.
+      await state.project.writeComponent(finalName, formatMjml(await state.project.readComponent(finalName)));
+      await refreshLibrary();
+      filesChanged();
+      refreshStatus();
+      return finalName;
+    },
+    async savePreset(preset: Preset) {
+      if (!state.project) return;
+      await state.project.savePreset(preset);
+      await refreshLibrary();
+      refreshStatus();
+    },
+    async deletePreset(name: string) {
+      if (!state.project) return;
+      await state.project.deletePreset(name);
+      await refreshLibrary();
+      refreshStatus();
+    },
+    async globalPresets() {
+      try {
+        return state.workspace && state.project && !state.project.isLibrary ? await (await session.library()).presets() : [];
+      } catch {
+        return [];
+      }
+    },
+    async usePreset(preset: Preset) {
+      // Library presets are copied into the project on first use.
+      if (!state.project) return;
+      const own = await state.project.presets();
+      if (!own.some((p) => p.name === preset.name)) {
+        await state.project.savePreset(preset);
+        await refreshLibrary();
+        refreshStatus();
+      }
+    },
+  });
+
+  return session;
+}
+
+export type Session = ReturnType<typeof createSession>;

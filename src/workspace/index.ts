@@ -1,0 +1,91 @@
+/**
+ * grapesjs-mjml workspace: a local-first app around the editor.
+ *
+ * Projects live in a folder you pick (File System Access API, Chromium) or in
+ * browser storage. Each project is a git repo with emails, components,
+ * presets and assets as plain files. No server involved.
+ */
+import type { Editor } from 'grapesjs';
+import './buffer';
+import { evEditComponent } from '../components/LinkedComponent';
+import { evShellReady, getShell } from '../ui/shell';
+import { Session, createSession, evState } from './session';
+import { bindProjectAssets } from './ui/assets';
+import { createComponentBlocks } from './ui/blocks';
+import { createHistory } from './ui/history';
+import { createHome } from './ui/home';
+import { toast } from './ui/kit';
+import { createPages } from './ui/pages';
+import { ensureWorkspaceStyles } from './ui/styles';
+import { createTopbar } from './ui/topbar';
+
+export interface WorkspacePluginOptions {
+  /** Start on the projects screen (default true). */
+  autoStart?: boolean;
+}
+
+export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOptions = {}) {
+  if (typeof document === 'undefined') return;
+  ensureWorkspaceStyles();
+  const session = createSession(editor);
+  (editor as any).workspace = session;
+
+  editor.onReady(() => {
+    const home = createHome(editor, session);
+    const mount = (shell: { left: HTMLElement; right: HTMLElement }) => {
+      createPages(editor, session, shell.left, () => home.show());
+      createHistory(editor, session, shell.right);
+      createTopbar(editor, session);
+      createComponentBlocks(editor, session);
+      bindProjectAssets(editor, session);
+    };
+    const shell = getShell(editor);
+    shell ? mount(shell) : editor.once(evShellReady, mount);
+    watchExternalEdits(editor, session);
+    followComponentEdits(editor, session);
+    if (opts.autoStart !== false) home.start();
+  });
+}
+
+/** Files edited elsewhere (VS Code, git pull…): pick the change up on focus. */
+function watchExternalEdits(editor: Editor, session: Session) {
+  let busy = false;
+  const check = async () => {
+    if (busy || !session.state.project || document.visibilityState === 'hidden') return;
+    busy = true;
+    try {
+      if (await session.checkExternal()) {
+        // Autosave keeps the canvas on disk, so the folder is the truth here.
+        const name = session.state.file?.name;
+        await session.reload();
+        toast(`Loaded “${name}” — it changed on disk`);
+      } else {
+        // New or removed files, branch switched from the CLI…
+        session.filesChanged();
+        session.refreshStatus();
+      }
+    } finally {
+      busy = false;
+    }
+  };
+  window.addEventListener('focus', check);
+  document.addEventListener('visibilitychange', check);
+}
+
+/** Double-click an instance / "Edit main component": open the component, with a way back. */
+function followComponentEdits(editor: Editor, session: Session) {
+  editor.on(evEditComponent, async ({ ref }: { ref: string }) => {
+    const project = session.state.project;
+    if (!project || !ref) return;
+    if (!(await project.components()).includes(ref)) return toast(`“${ref}” isn't in this project.`, { kind: 'error' });
+    const from = session.state.file;
+    await session.openFile({ kind: 'component', name: ref });
+    if (from && from.kind === 'email')
+      toast(`Editing the main component “${ref}”. Changes update every email that uses it.`, {
+        action: `Back to ${from.name}`,
+        onAction: () => session.openFile(from),
+        ms: 8000,
+      });
+  });
+  void evState;
+}

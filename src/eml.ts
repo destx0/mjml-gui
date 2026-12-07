@@ -18,6 +18,12 @@ export interface EmlOptions {
   subject?: string;
   /** Download filename. @default 'template.eml' */
   filename?: string;
+  /**
+   * Mark as unsent (`X-Unsent: 1`): Outlook opens the file as a new message
+   * to edit and send instead of a received one. From/To are left out unless
+   * given, so Outlook uses the signed-in account.
+   */
+  draft?: boolean;
 }
 
 export const EML_DEFAULTS = {
@@ -55,12 +61,20 @@ const wrap76 = (b64: string) => b64.replace(/.{1,76}/g, '$&\r\n').replace(/\r\n$
  * part references them as `cid:<id>` (see exportImages).
  */
 export function buildEml(html: string, opts: EmlOptions = {}, date = new Date(), inline: InlinePart[] = []): string {
-  const from = sanitizeHeader(opts.from ?? EML_DEFAULTS.from);
-  const to = sanitizeHeader(opts.to ?? EML_DEFAULTS.to);
+  const from = sanitizeHeader(opts.from ?? (opts.draft ? '' : EML_DEFAULTS.from));
+  const to = sanitizeHeader(opts.to ?? (opts.draft ? '' : EML_DEFAULTS.to));
   const subject = sanitizeHeader(opts.subject ?? EML_DEFAULTS.subject);
   const messageId = `<${date.getTime()}.${Math.random().toString(36).slice(2)}@mahmail>`;
   const body = wrap76(utf8ToBase64(html));
-  const headers = [`From: ${from}`, `To: ${to}`, `Subject: ${encodeSubject(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${messageId}`, 'MIME-Version: 1.0'];
+  const headers = [
+    ...(from ? [`From: ${from}`] : []),
+    ...(to ? [`To: ${to}`] : []),
+    `Subject: ${encodeSubject(subject)}`,
+    ...(opts.draft ? ['X-Unsent: 1'] : []),
+    `Date: ${date.toUTCString()}`,
+    `Message-ID: ${messageId}`,
+    'MIME-Version: 1.0',
+  ];
 
   if (!inline.length) {
     return [...headers, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body].join('\r\n') + '\r\n';

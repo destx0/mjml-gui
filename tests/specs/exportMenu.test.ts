@@ -7,7 +7,13 @@ const MJML = '<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj
 describe('export menu', () => {
   let editor: Editor;
 
+  let fetchMock: jest.Mock;
+  const realFetch = global.fetch;
+
   beforeEach((done) => {
+    // No send server by default.
+    fetchMock = jest.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    (global as any).fetch = fetchMock;
     editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
@@ -21,6 +27,47 @@ describe('export menu', () => {
     }
     editor.destroy();
     document.querySelectorAll('.mjml-export-row').forEach((el) => el.remove());
+    (global as any).fetch = realFetch;
+  });
+
+  test('offers Send test only when the server can send, and posts the email', async () => {
+    fetchMock.mockImplementation(async (_url: string, init?: any) =>
+      init?.method === 'POST'
+        ? { ok: true, status: 200, json: async () => ({ ok: true, to: JSON.parse(init.body).to }) }
+        : { ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) },
+    );
+    editor.setComponents(MJML);
+    editor.Commands.run(cmdExportMenu);
+    const contentEl = editor.Modal.getContentEl() as HTMLElement;
+    await new Promise((r) => setTimeout(r, 0));
+    localStorage.setItem('mahmail.sendLast', JSON.stringify(['last@example.com']));
+    localStorage.setItem('mahmail.sendRecent', JSON.stringify(['last@example.com', 'old@example.com']));
+    editor.Modal.close();
+    editor.Commands.run(cmdExportMenu);
+    await new Promise((r) => setTimeout(r, 0));
+    const sendRow = contentEl.querySelector('.mjml-export-send') as HTMLElement;
+    expect(sendRow.textContent).toContain('Send test');
+    // Last recipients prefilled; earlier ones offered under Recent.
+    const chips = () => Array.from(sendRow.querySelectorAll('.mjml-export-to .mjml-export-chip')).map((c) => c.firstChild!.textContent);
+    expect(chips()).toEqual(['last@example.com']);
+    expect(sendRow.querySelector('.mjml-export-recent')!.textContent).toContain('old@example.com');
+    (sendRow.querySelector('.mjml-export-recent .mjml-export-chip button') as HTMLButtonElement).click();
+    expect(chips()).toEqual(['last@example.com', 'old@example.com']);
+    (sendRow.querySelector('.mjml-export-to .mjml-export-chip button') as HTMLButtonElement).click();
+    expect(chips()).toEqual(['old@example.com']);
+    // Typed addresses (several at once) become chips on send.
+    (sendRow.querySelector('input') as HTMLInputElement).value = 'me@example.com, you@example.com';
+    (sendRow.querySelector('.mjml-export-row button') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    const body = JSON.parse(post[1].body);
+    expect(post[0]).toBe('/api/send');
+    expect(body.to).toEqual(['old@example.com', 'me@example.com', 'you@example.com']);
+    expect(body.html).toContain('Hello');
+    expect(sendRow.querySelector('.mjml-export-desc')!.textContent).toBe('Sent to 3 people');
+    expect(JSON.parse(localStorage.getItem('mahmail.sendLast')!)).toEqual(['old@example.com', 'me@example.com', 'you@example.com']);
+    expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!)).toEqual(['old@example.com', 'me@example.com', 'you@example.com', 'last@example.com']);
   });
 
   test('registers menu and download commands', () => {
@@ -41,7 +88,7 @@ describe('export menu', () => {
     expect(text).toContain('HTML');
     expect(text).toContain('.eml');
     // HTML: Copy + Download; the others: Download.
-    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([2, 1, 1]);
+    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([2, 2, 1]);
   });
 
   test('lists checks before export (no preview text, links to nowhere)', () => {

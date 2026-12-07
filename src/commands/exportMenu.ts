@@ -13,6 +13,7 @@ import { groupIssues } from '../compat/diagnose';
 import { emailIssues } from '../compat/guide';
 import { cmdCompatGuide } from '../compat/monaco';
 import { compatSettings } from '../compat/settings';
+import { forgetRecipient, isEmail, lastRecipients, recentRecipients, rememberRecipients, sendStatus, sendTestEmail } from '../sendTest';
 
 export const cmdExportMenu = 'mjml-export-menu';
 export const cmdDownloadMjml = 'mjml-download-mjml';
@@ -132,6 +133,36 @@ const MENU_CSS = `
 .mjml-export-btn.is-primary { background: var(--mj-accent); color: var(--mj-accent-fg); }
 .mjml-export-btn.is-primary:hover { background: var(--mj-accent-2, var(--mj-accent)); }
 .mjml-export-btn svg { width: 14px; height: 14px; }
+.mjml-export-btn:disabled { opacity: .6; cursor: default; }
+.mjml-export-send { padding: 12px 2px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); }
+.mjml-export-send > .mjml-export-row { padding: 0 0 8px; border-top: 0; }
+.mjml-export-to {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 4px; cursor: text;
+  border: 1px solid transparent; border-radius: 6px; background: var(--mj-bg-2);
+}
+.mjml-export-to:focus-within { border-color: var(--mj-accent); }
+.mjml-export-to input {
+  flex: 1; min-width: 160px; height: 22px; padding: 0 4px; border: 0; outline: 0; background: none;
+  color: var(--mj-fg); font: 12px var(--mj-font, sans-serif);
+}
+.mjml-export-chip {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 22px; padding: 0 2px 0 8px; border-radius: 11px;
+  background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); font-size: 11px; white-space: nowrap;
+}
+.mjml-export-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.mjml-export-chip[data-invalid] { color: var(--mj-override, #e69875); }
+.mjml-export-chip button {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px;
+  background: none; color: var(--mj-fg-3); font: 13px/1 var(--mj-font, sans-serif); cursor: pointer;
+}
+.mjml-export-chip button:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mjml-export-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; color: var(--mj-fg-3); font-size: 11px; }
+.mjml-export-recent[hidden] { display: none; }
+.mjml-export-recent .mjml-export-chip { background: none; box-shadow: inset 0 0 0 1px var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg-2); }
+.mjml-export-recent .mjml-export-chip > button:first-child { width: auto; height: auto; padding: 0; border-radius: 0; color: inherit; font: inherit; }
+.mjml-export-recent .mjml-export-chip > button:first-child:hover { background: none; color: var(--mj-fg); }
+.mjml-export-desc[data-state="error"] { color: var(--mj-override, #e69875); }
+.mjml-export-desc[data-state="ok"] { color: var(--mj-accent); }
 `;
 
 /**
@@ -187,7 +218,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     return btn;
   };
 
-  const row = (title: string, desc: string, ...buttons: HTMLButtonElement[]) => {
+  const row = (title: string, desc: string, ...buttons: HTMLElement[]) => {
     const el = document.createElement('div');
     el.className = 'mjml-export-row';
     const info = document.createElement('div');
@@ -199,10 +230,130 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     return el;
   };
 
-  const download = (cmd: string) => (btn: HTMLButtonElement) => {
-    const out = Commands.run(cmd);
+  const download = (cmd: string, options?: Record<string, unknown>) => (btn: HTMLButtonElement) => {
+    const out = Commands.run(cmd, options);
     btn.disabled = true;
     Promise.resolve(out).finally(() => editor.Modal.close());
+  };
+
+  /** "Send test": recipients as chips, last ones prefilled, earlier ones one click away. */
+  const sendSection = (from: string) => {
+    let to = lastRecipients();
+    const section = document.createElement('div');
+    section.className = 'mjml-export-send';
+
+    const field = document.createElement('div');
+    field.className = 'mjml-export-to';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = 'email';
+    input.autocomplete = 'email';
+    input.placeholder = t('sendPlaceholder');
+    input.setAttribute('aria-label', t('sendTo'));
+    field.appendChild(input);
+    field.addEventListener('mousedown', (e) => e.target === field && (e.preventDefault(), input.focus()));
+
+    const recent = document.createElement('div');
+    recent.className = 'mjml-export-recent';
+
+    const chip = (addr: string, actions: HTMLButtonElement[], label?: HTMLElement) => {
+      const el = document.createElement('span');
+      el.className = 'mjml-export-chip';
+      if (label) el.appendChild(label);
+      else {
+        const text = document.createElement('span');
+        text.textContent = addr;
+        el.appendChild(text);
+      }
+      el.append(...actions);
+      return el;
+    };
+    const iconBtn = (text: string, title: string, run: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.title = title;
+      b.setAttribute('aria-label', `${title} ${text === '×' ? '' : text}`.trim());
+      b.addEventListener('click', (e) => (e.stopPropagation(), run()));
+      return b;
+    };
+
+    const render = () => {
+      field.querySelectorAll('.mjml-export-chip').forEach((el) => el.remove());
+      to.forEach((addr) => {
+        const el = chip(addr, [iconBtn('×', `Remove ${addr}`, () => ((to = to.filter((v) => v !== addr)), render()))]);
+        if (!isEmail(addr)) {
+          el.dataset.invalid = '';
+          el.title = t('sendInvalid');
+        }
+        field.insertBefore(el, input);
+      });
+      const has = new Set(to.map((v) => v.toLowerCase()));
+      const rest = recentRecipients().filter((v) => !has.has(v.toLowerCase()));
+      recent.textContent = '';
+      recent.hidden = !rest.length;
+      if (!rest.length) return;
+      const label = document.createElement('span');
+      label.textContent = t('sendRecent');
+      recent.appendChild(label);
+      rest.forEach((addr) => {
+        const add = iconBtn(addr, `Add ${addr}`, () => ((to = [...to, addr]), render(), input.focus()));
+        const forget = iconBtn('×', `Forget ${addr}`, () => (forgetRecipient(addr), render()));
+        recent.appendChild(chip(addr, [forget], add));
+      });
+    };
+
+    /** Typed text → chips (comma, semicolon, space or newline separated). */
+    const commit = () => {
+      const typed = input.value.split(/[\s,;]+/).map((v) => v.trim()).filter(Boolean);
+      input.value = '';
+      if (!typed.length) return false;
+      const has = new Set(to.map((v) => v.toLowerCase()));
+      typed.forEach((v) => !has.has(v.toLowerCase()) && (has.add(v.toLowerCase()), to.push(v)));
+      render();
+      return true;
+    };
+
+    input.addEventListener('keydown', (e) => {
+      if (['Enter', ',', ';', ' ', 'Tab'].includes(e.key) && input.value.trim()) {
+        if (e.key !== 'Tab') e.preventDefault();
+        commit();
+        if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) return;
+      }
+      if (e.key === 'Enter') (e.preventDefault(), send.click());
+      if (e.key === 'Backspace' && !input.value && to.length) (to = to.slice(0, -1)), render();
+    });
+    input.addEventListener('paste', () => setTimeout(commit));
+    input.addEventListener('blur', () => commit());
+
+    const send = button(t('send'), 'mail', true, async (btn) => {
+      commit();
+      const bad = to.find((v) => !isEmail(v));
+      if (!to.length || bad) {
+        desc.dataset.state = 'error';
+        desc.textContent = bad ? `“${bad}” ${t('sendInvalidShort')}` : t('sendNone');
+        input.focus();
+        return;
+      }
+      const label = btn.lastChild as HTMLElement;
+      btn.disabled = true;
+      label.textContent = t('sending');
+      const res = await sendTestEmail(editor, to);
+      btn.disabled = false;
+      label.textContent = t('send');
+      desc.dataset.state = res.ok ? 'ok' : 'error';
+      desc.textContent = res.ok ? `${t('sent')} to ${res.to.length > 2 ? `${res.to.length} people` : res.to.join(' and ')}` : res.error;
+      if (res.ok) {
+        rememberRecipients(res.to);
+        render();
+      }
+    });
+    const header = row(t('sendTitle'), t('sendDesc'), send);
+    header.title = `Sends from ${from}`;
+    const desc = header.querySelector('.mjml-export-desc') as HTMLElement;
+    section.append(header, field, recent);
+    render();
+    return section;
   };
 
   Commands.add(cmdExportMenu, {
@@ -270,9 +421,18 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           }),
           button(t('download'), 'export', false, download(cmdDownloadHtml)),
         ),
-        row(t('emlTitle'), t('emlDesc'), button(t('download'), 'export', false, download(cmdExportEml))),
+        row(
+          t('emlTitle'),
+          t('emlDesc'),
+          Object.assign(button(t('outlook'), 'mail', false, download(cmdExportEml, { draft: true })), { title: t('outlookTip') }),
+          button(t('download'), 'export', false, download(cmdExportEml)),
+        ),
         row(t('mjmlTitle'), t('mjmlDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml))),
       );
+      sendStatus().then(({ enabled, from }) => {
+        // Only if this dialog is still the one showing.
+        enabled && editor.Modal.isOpen() && editor.Modal.getContentEl()?.contains(wrap) && wrap.appendChild(sendSection(from));
+      });
       editor.Modal.open({ title: t('title'), content: wrap, attributes: { class: 'mjml-export-modal' } }).onceClose(() => {
         sender.set && sender.set('active', false);
         editor.stopCommand(cmdExportMenu);

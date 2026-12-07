@@ -51,6 +51,16 @@ describe('buildEml', () => {
     expect(eml).toContain(`Subject: ${encoded}\r\n`);
   });
 
+  test('Outlook draft: X-Unsent, no placeholder From/To', () => {
+    const eml = buildEml(HTML, { subject: 'Hi', draft: true });
+    const head = eml.split('\r\n\r\n')[0];
+    expect(head).toContain('X-Unsent: 1');
+    expect(head).not.toMatch(/^From:/m);
+    expect(head).not.toMatch(/^To:/m);
+    expect(buildEml(HTML, { draft: true, to: 'b@x.com' })).toContain('To: b@x.com');
+    expect(buildEml(HTML)).not.toContain('X-Unsent');
+  });
+
   test('uses defaults when options are omitted', () => {
     const eml = buildEml(HTML);
     expect(eml).toContain('From: sender@example.com\r\n');

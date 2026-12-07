@@ -15,3 +15,8 @@ _index.html
 
 # Commercial fonts (licensed; never commit)
 /fonts/hurme/
+
+# Secrets (Resend key etc.) — never commit
+.env
+.env.*
+!.env.example

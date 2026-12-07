@@ -1,0 +1,95 @@
+import type { Editor } from 'grapesjs';
+import { cmdGetMjmlToHtml } from './commands';
+import { toCidImages, inlineParts } from './exportImages';
+import { getExportName } from './exportFiles';
+import { headText } from './inspector/emailSettings';
+
+/**
+ * Test sends go through the hosting server (`tools/mail-api.js`), which holds
+ * the Resend key. Static hosts without it simply don't offer sending.
+ */
+export const SEND_ENDPOINT = '/api/send';
+export const SEND_LAST_KEY = 'mahmail.sendLast';
+export const SEND_RECENT_KEY = 'mahmail.sendRecent';
+const RECENT_MAX = 12;
+
+export const EMAIL_RE = /^[^\s@<>(),;:"[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+export const isEmail = (value: string) => EMAIL_RE.test(value.trim());
+
+export interface SendStatus {
+  enabled: boolean;
+  from: string;
+}
+
+export async function sendStatus(): Promise<SendStatus> {
+  try {
+    if (typeof fetch !== 'function') return { enabled: false, from: '' };
+    const res = await fetch(SEND_ENDPOINT, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return { enabled: false, from: '' };
+    const data = await res.json();
+    return { enabled: Boolean(data?.enabled), from: String(data?.from || '') };
+  } catch {
+    return { enabled: false, from: '' };
+  }
+}
+
+/** The compiled email as the server expects it: `cid:` images plus their parts. */
+export async function sendPayload(editor: Editor, to: string[]) {
+  const { html, images } = toCidImages((editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '');
+  const { parts } = images.length ? await inlineParts(images, editor) : { parts: [] };
+  const subject = headText(editor, 'mj-title') || getExportName(editor);
+  return { to, subject, html, inline: parts };
+}
+
+export async function sendTestEmail(editor: Editor, to: string[]): Promise<{ ok: true; to: string[] } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(SEND_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(await sendPayload(editor, to)),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: String(data?.error || `Sending failed (${res.status}).`) };
+    return { ok: true, to: Array.isArray(data?.to) ? data.to.map(String) : to };
+  } catch {
+    return { ok: false, error: 'Couldn’t reach the server.' };
+  }
+}
+
+const readList = (key: string): string[] => {
+  try {
+    const list = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(list) ? list.filter((v) => typeof v === 'string' && isEmail(v)) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeList = (key: string, list: string[]) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    // Private mode — nothing to remember.
+  }
+};
+
+const uniq = (list: string[]) => {
+  const seen = new Set<string>();
+  return list.filter((v) => !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()));
+};
+
+/** Recipients of the last send (prefilled next time). */
+export const lastRecipients = () => readList(SEND_LAST_KEY);
+
+/** Everyone sent to before, most recent first. */
+export const recentRecipients = () => readList(SEND_RECENT_KEY);
+
+export function rememberRecipients(to: string[]) {
+  writeList(SEND_LAST_KEY, uniq(to));
+  writeList(SEND_RECENT_KEY, uniq([...to, ...recentRecipients()]).slice(0, RECENT_MAX));
+}
+
+export function forgetRecipient(addr: string) {
+  const key = addr.toLowerCase();
+  writeList(SEND_RECENT_KEY, recentRecipients().filter((v) => v.toLowerCase() !== key));
+}

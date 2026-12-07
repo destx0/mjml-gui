@@ -1,0 +1,240 @@
+'use strict';
+
+/**
+ * Test-send endpoint for the hosted app, mounted by `mahmail-serve`.
+ *
+ *   GET  /api/send   → { enabled, from }
+ *   POST /api/send   ← { to: string | string[], subject, html, inline: [{ cid, filename, contentType, data }] }
+ *
+ * Sends through the Resend HTTP API. The key only ever lives on the server,
+ * in the repo's git-ignored `.env` (see `.env.example`), re-read on each
+ * request so edits apply without a restart. Real env vars take precedence:
+ *
+ *   RESEND_API_KEY       Resend key, "Sending access" only
+ *   MAIL_FROM            sender on the verified domain
+ *   ALLOWED_RECIPIENTS   comma list of addresses / @domains, or *
+ *   SEND_HOURLY_LIMIT    sends per person per hour (default 10)
+ *   SEND_DAILY_LIMIT     recipients per day, whole server (default 90; Resend free is 100/day)
+ *   SEND_MAX_RECIPIENTS  per send (default 10)
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const ENV_FILE = path.join(__dirname, '..', '.env');
+const MAX_BODY = 15 * 1024 * 1024;
+const EMAIL_RE = /^[^\s@<>(),;:"[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+
+/** Parse KEY=value lines (no interpolation); quotes around values are stripped. */
+function parseEnv(text) {
+  const out = {};
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+    if (!m) continue;
+    out[m[1]] = m[2].trim().replace(/^(['"])(.*)\1$/, '$2');
+  }
+  return out;
+}
+
+function readEnvFile(file = ENV_FILE) {
+  try {
+    return parseEnv(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function config(env) {
+  env = env || { ...readEnvFile(), ...process.env };
+  return {
+    key: (env.RESEND_API_KEY || '').trim(),
+    from: (env.MAIL_FROM || '').trim(),
+    allowed: (env.ALLOWED_RECIPIENTS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+    hourly: Number(env.SEND_HOURLY_LIMIT) || 10,
+    daily: Number(env.SEND_DAILY_LIMIT) || 90,
+    maxTo: Number(env.SEND_MAX_RECIPIENTS) || 10,
+  };
+}
+
+/** `*`, an exact address, or `@domain` (which also matches subdomains). */
+function recipientAllowed(to, allowed) {
+  const addr = String(to).trim().toLowerCase();
+  if (!EMAIL_RE.test(addr)) return false;
+  const domain = addr.slice(addr.lastIndexOf('@') + 1);
+  return allowed.some((rule) => {
+    if (rule === '*') return true;
+    if (rule.startsWith('@')) {
+      const d = rule.slice(1);
+      return domain === d || domain.endsWith(`.${d}`);
+    }
+    return rule === addr;
+  });
+}
+
+/** Who is sending: the Cloudflare Access login when there is one, else the client IP. */
+function senderId(req) {
+  const h = req.headers;
+  return String(h['cf-access-authenticated-user-email'] || h['cf-connecting-ip'] || req.socket.remoteAddress || 'unknown').toLowerCase();
+}
+
+/** Sliding-window counters, in memory (reset on restart; Resend enforces its own caps too). */
+function createLimiter(now = () => Date.now()) {
+  const hits = new Map();
+  let all = [];
+  const prune = (list, ms) => list.filter((t) => now() - t < ms);
+  return {
+    /** `n` = recipients in this send (the daily cap counts recipients, the hourly one sends). */
+    check(id, { hourly, daily }, n = 1) {
+      all = prune(all, 864e5);
+      const mine = prune(hits.get(id) || [], 36e5);
+      hits.set(id, mine);
+      if (all.length + n > daily) {
+        const left = Math.max(0, daily - all.length);
+        return left ? `Only ${left} more test email${left === 1 ? '' : 's'} today. Use fewer recipients.` : 'The team has used today’s test sends. Try again tomorrow.';
+      }
+      if (mine.length >= hourly) return `You can send ${hourly} tests an hour. Try again in a bit.`;
+      return null;
+    },
+    record(id, n = 1) {
+      for (let i = 0; i < n; i++) all.push(now());
+      hits.set(id, [...(hits.get(id) || []), now()]);
+    },
+  };
+}
+
+/** Validate the client payload and shape it for Resend. Returns { error } or { message }. */
+function buildMessage(body, cfg) {
+  if (!body || typeof body !== 'object') return { error: 'Bad request.' };
+  const to = parseRecipients(body.to);
+  if (!to.length) return { error: 'Add at least one email address.' };
+  if (to.length > cfg.maxTo) return { error: `Up to ${cfg.maxTo} recipients per test.` };
+  const bad = to.find((addr) => !EMAIL_RE.test(addr));
+  if (bad) return { error: `“${bad}” isn’t a valid email address.` };
+  const blocked = to.find((addr) => !recipientAllowed(addr, cfg.allowed));
+  if (blocked) return { error: `Test emails can't go to ${blocked}.` };
+  const html = String(body.html || '');
+  if (!html.trim()) return { error: 'The email is empty.' };
+  const subject = String(body.subject || 'Test email').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) || 'Test email';
+  const inline = Array.isArray(body.inline) ? body.inline.slice(0, 50) : [];
+  const attachments = [];
+  for (const part of inline) {
+    const cid = String(part && part.cid || '').slice(0, 127);
+    const data = String(part && part.data || '');
+    if (!cid || !/^[A-Za-z0-9+/=\s]+$/.test(data)) return { error: 'An embedded image could not be read.' };
+    attachments.push({
+      filename: String(part.filename || cid).replace(/[\r\n"]+/g, '').slice(0, 200),
+      content: data.replace(/\s+/g, ''),
+      content_type: String(part.contentType || 'application/octet-stream').replace(/[\r\n]+/g, ''),
+      content_id: cid,
+    });
+  }
+  return { message: { from: cfg.from, to, subject, html, ...(attachments.length ? { attachments } : {}) } };
+}
+
+/** A string ("a@x, b@y; c@z") or an array of them → unique, trimmed addresses. */
+function parseRecipients(value) {
+  const list = (Array.isArray(value) ? value : [value]).flatMap((v) => String(v ?? '').split(/[\s,;]+/));
+  const seen = new Set();
+  return list
+    .map((v) => v.trim())
+    .filter((v) => v && !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()));
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(Object.assign(new Error('The email is too large to send (15 MB max).'), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(Object.assign(new Error('Bad request.'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function json(res, status, data) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(JSON.stringify(data));
+}
+
+/** Only accept posts from the app's own pages (blocks other sites riding a colleague's login). */
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+function createMailApi({ env, fetchImpl = globalThis.fetch, log = console.log } = {}) {
+  const limiter = createLimiter();
+
+  /** Returns true when the request was handled. */
+  return function handle(req, res) {
+    const pathname = (req.url || '').split('?')[0];
+    if (pathname !== '/api/send') return false;
+    const cfg = config(env);
+    const enabled = Boolean(cfg.key && cfg.from && cfg.allowed.length);
+
+    if (req.method === 'GET') {
+      json(res, 200, { enabled, from: enabled ? cfg.from : '' });
+      return true;
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(405, { Allow: 'GET, POST' });
+      res.end();
+      return true;
+    }
+    if (!enabled) return json(res, 503, { error: 'Sending isn’t set up on this server.' }), true;
+    if (!sameOrigin(req) || !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) {
+      return json(res, 403, { error: 'Forbidden.' }), true;
+    }
+
+    const id = senderId(req);
+    const limited = limiter.check(id, cfg);
+    if (limited) return json(res, 429, { error: limited }), true;
+
+    readJson(req)
+      .then(async (body) => {
+        const built = buildMessage(body, cfg);
+        if (built.error) return json(res, 400, { error: built.error });
+        const n = built.message.to.length;
+        const over = n > 1 && limiter.check(id, cfg, n);
+        if (over) return json(res, 429, { error: over });
+        limiter.record(id, n);
+        const r = await fetchImpl('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(built.message),
+        });
+        const out = await r.json().catch(() => ({}));
+        log(`[send] ${new Date().toISOString()} ${id} -> ${built.message.to.join(', ')} ${r.status}${out.id ? ` ${out.id}` : ''}`);
+        if (!r.ok) return json(res, 502, { error: `Resend: ${out.message || `error ${r.status}`}` });
+        json(res, 200, { ok: true, id: out.id, to: built.message.to });
+      })
+      .catch((err) => {
+        if (!res.headersSent) json(res, err.status || 500, { error: err.status ? err.message : 'Sending failed.' });
+        if (!err.status) log(`[send] error: ${err.message}`);
+      });
+    return true;
+  };
+}
+
+module.exports = { createMailApi, parseEnv, parseRecipients, recipientAllowed, buildMessage, createLimiter, config, sameOrigin };

@@ -30,9 +30,16 @@ export interface WorkspacePluginOptions {
   routing?: boolean;
 }
 
+const BOOT_CLASS = 'mjws-booting';
+
 export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOptions = {}) {
   if (typeof document === 'undefined') return;
   ensureWorkspaceStyles();
+  // Until the last project (or Projects) is open, the editor stays hidden: no
+  // empty canvas or half-built UI flashes on reload.
+  const booting = opts.autoStart !== false;
+  booting && document.documentElement.classList.add(BOOT_CLASS);
+  const unveil = () => document.documentElement.classList.remove(BOOT_CLASS);
   const session = createSession(editor);
   (editor as any).workspace = session;
 
@@ -71,9 +78,11 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     editor.on(evState, () => setExportName(session.state.file?.name, editor));
     watchExternalEdits(editor, session);
     followComponentEdits(editor, session);
-    if (opts.autoStart === false) return;
-    if (opts.routing === false) home.start();
-    else createRouter(editor, session, home).start();
+    if (!booting) return;
+    const started = opts.routing === false ? home.start() : createRouter(editor, session, home).start();
+    Promise.resolve(started).finally(unveil);
+    // Never stay hidden (a stuck folder permission, a slow disk…).
+    setTimeout(unveil, 8000);
   });
 }
 

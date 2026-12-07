@@ -109,6 +109,7 @@ export const WORKSPACE_CSS = `
 
 /* ---------- home: welcome + projects ---------- */
 html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
+html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: hidden; }
 .${W}-home {
   position: fixed; inset: 0; z-index: 900; overflow: auto; background: var(--mj-canvas); color: var(--mj-fg);
   font: 12px/1.5 var(--mj-font); -webkit-font-smoothing: antialiased;

@@ -115,6 +115,10 @@ export interface Shell {
   setLeftTab(tab: LeftTab | 'insert'): void;
   /** Called by the code view as it opens and closes. */
   showCode(open: boolean): void;
+  /** Put the code view's actions in the tab row (shown while Code is open). */
+  mountCodeToolbar(el: HTMLElement): void;
+  /** Code over the whole editor below the top bar. */
+  setCodeFullscreen(on: boolean): void;
   getLeftTab(): LeftTab;
   setRightTab(id: string): void;
   getRightTab(): string;
@@ -172,7 +176,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const leftTabs = tabStrip(left, (id) => setLeftTab(id as LeftTab));
   leftTabs.add('layers', 'Layers', layersPanel);
   leftTabs.add('code', 'Code', codeHost);
-  leftTabs.bar.title = `Code view: ${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl'}+\``;
+  leftTabs.bar.querySelector('[data-tab="code"]')?.setAttribute('title', `Code view (${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl'}+\`)`);
 
   try {
     const lm = editor.LayerManager as any;
@@ -286,6 +290,11 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   );
 
   /** The code view opened or closed: switch tabs and widths (no command). */
+  function setCodeFullscreen(on: boolean) {
+    left.classList.toggle('mjf-left-full', on);
+    grip.hidden = on;
+  }
+
   function showCode(open: boolean) {
     const tab: LeftTab = open ? 'code' : 'layers';
     if (tab === leftTab && leftTabs.active() === tab) return;
@@ -315,6 +324,11 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     codeHost,
     setLeftTab,
     showCode,
+    mountCodeToolbar: (el) => {
+      el.classList.add('mjf-code-bar');
+      leftTabs.bar.appendChild(el);
+    },
+    setCodeFullscreen,
     getLeftTab: () => leftTab,
     setRightTab,
     getRightTab: () => rightTabs.active(),

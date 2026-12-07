@@ -67,7 +67,7 @@ function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
     { label: 'Fullscreen', icon: 'fullscreen', run: () => (editor.Commands.isActive('core:fullscreen') ? editor.stopCommand('core:fullscreen') : editor.runCommand('core:fullscreen')) },
     { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) },
     'sep',
-    { label: 'Email support guide', icon: 'mail', run: () => editor.runCommand(cmdCompatGuide) },
+    { label: 'Can I email…', icon: 'mail', run: () => editor.runCommand(cmdCompatGuide) },
     { label: editor.I18n.t('grapesjs-mjml.panels.buttons.import') as string, icon: 'import', run: () => editor.runCommand(cmdImportMjml) },
   ]);
 }

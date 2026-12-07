@@ -11,11 +11,11 @@ import { diagnose, groupIssues } from './diagnose';
 import { emailIssues } from './guide';
 import { cmdCompatGuide } from './monaco';
 import { compatSettings } from './settings';
-import { ensureCompatStyles, h, issueList } from './ui';
+import { COMPAT_NAME, ensureCompatStyles, h, issueList } from './ui';
 
 const CSS = `
-.mjc-panel .mjc-pop-list { margin: 0 8px 4px 12px; }
-.mjc-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 0 16px; color: var(--mj-fg-3); font-size: 11px; }
+.mjc-panel .mjc-list { margin: 0 8px 4px 10px; }
+.mjc-panel .mjc-panel-open { font-size: 11px; }
 `;
 
 function ensurePanelStyles() {
@@ -53,19 +53,14 @@ export function compatSection(editor: Editor, cmp: Component | undefined, onLoad
   const sec = h('section', `${CLS}-sec mjc-panel`);
   const head = h('div', `${CLS}-sec-head`);
   const title = h('span', `${CLS}-sec-title`);
-  title.innerHTML = uiIcon('alert');
-  title.appendChild(document.createTextNode('Email support'));
-  title.title = 'Features here that fail in some of your inboxes. Click one for details and what to use instead.';
-  head.appendChild(title);
-  sec.append(
-    head,
-    issueList(groups, { onPick: (g) => editor.runCommand(cmdCompatGuide, { slug: g.feature.slug, tab: 'email' }), limit: 6 }),
-  );
-  const foot = h('div', 'mjc-panel-foot');
-  const all = h('button', 'mjc-link', 'Open guide');
+  title.innerHTML = uiIcon('mail');
+  title.appendChild(document.createTextNode(COMPAT_NAME));
+  title.title = 'What here fails in some of your inboxes. Click one for details and what to use instead.';
+  const all = h('button', 'mjc-link mjc-panel-open', 'Open');
   all.type = 'button';
+  all.title = 'Open the Can I email guide on this email';
   all.addEventListener('click', () => editor.runCommand(cmdCompatGuide, { tab: 'email' }));
-  foot.append(h('span', '', `For ${compatSettings().families.length === 5 ? 'the main inboxes' : 'your chosen inboxes'}`), all);
-  sec.appendChild(foot);
+  head.append(title, all);
+  sec.append(head, issueList(groups, { onPick: (g) => editor.runCommand(cmdCompatGuide, { slug: g.feature.slug, tab: 'email' }), limit: 6 }));
   return sec;
 }

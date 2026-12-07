@@ -153,5 +153,6 @@ describe('compat in the editor', () => {
     expect(guide.querySelector('.mjc-g-row.is-active')!.getAttribute('data-slug')).toBe('css-gap');
     expect(guide.querySelector('.mjc-g-detail')!.textContent).toMatch(/In this email \(1\)/);
     expect(guide.querySelector('.mjc-seg')!.textContent).toMatch(/This email \(1\)/);
+    expect(guide.getAttribute('aria-label')).toBe('Can I email');
   });
 });

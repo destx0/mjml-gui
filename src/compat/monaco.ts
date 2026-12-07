@@ -1,5 +1,5 @@
 /**
- * Email support in the MJML code view: squiggles for features that break
+ * Can I email in the MJML code view: squiggles for features that break
  * in the chosen inboxes, and a hover on every detected feature (safe ones
  * too) with the verdict, the clients that fail, notes and what to use.
  */
@@ -58,7 +58,7 @@ export function hoverMarkdown(hit: CompatHit, families = compatSettings().famili
   const alt = v.tier !== 'safe' && v.tier !== 'partial' ? alternativeFor(f.slug) : undefined;
   alt && lines.push(`**Instead:** ${md(alt)}`);
   const args = encodeURIComponent(JSON.stringify([f.slug]));
-  lines.push(`[Open in Email support guide](command:${GUIDE_COMMAND}?${args}) · [caniemail.com](${caniemailUrl(f.slug)})`);
+  lines.push(`[Open in Can I email](command:${GUIDE_COMMAND}?${args}) · [caniemail.com](${caniemailUrl(f.slug)})`);
   return lines.join('\n\n');
 }
 
@@ -135,7 +135,7 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, onUpd
             severity: monaco.MarkerSeverity[SEVERITY[i.severity]],
             // What to use instead is in the hover right below.
             message: i.message.split(' Instead: ')[0],
-            source: 'Email support',
+            source: 'Can I email',
             code: { value: i.feature.slug, target: monaco.Uri.parse(caniemailUrl(i.feature.slug)) },
             startLineNumber: a.lineNumber,
             startColumn: a.column,

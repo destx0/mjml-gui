@@ -47,6 +47,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           },
           mountTo: () => shell?.codeHost ?? layout.editorEl,
           maxWidth: () => (shell ? Number.MAX_SAFE_INTEGER : layout.maxDockWidth()),
+          onFullscreen: shell ? (on) => shell.setCodeFullscreen(on) : undefined,
           onLayout: ({ open, width, side }) => (shell ? shell.showCode(open) : layout.setDockWidth(side, open ? width : 0)),
           // ✕ (and Ctrl/⌘+` inside Monaco) go through the command so the
           // toolbar toggle stays in sync.
@@ -57,6 +58,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         },
       );
       selection = syncSelection(editor, dock);
+      // One header row: the code actions join the panel's Layers | Code tabs.
+      shell?.mountCodeToolbar(dock.toolbar);
 
       // Keep the dock in step with canvas edits (auto-reload when clean,
       // conflict bar when the code has unsaved edits).

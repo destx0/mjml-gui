@@ -438,3 +438,27 @@ as tabs; Insert renamed Elements and moved to the right panel.
 ## Decisions (review these)
 - Without the app shell (embedded plugin, tests) the code view is still the
   old side dock.
+
+# Run 9 (2026-12-07): "Can I email" redesign, one-row code header, fullscreen
+Asked: rename Email support to "Can I email", make it simple and minimal;
+merge the two Code header rows into one; add a fullscreen button for code.
+
+## Done
+- [x] **Renamed** to "Can I email" everywhere (More menu, status bar, hovers,
+      markers, inspector section, guide).
+- [x] **Status-bar popover**: title + All / Errors / Off, "Check for" client
+      checkboxes, the issues in this file (dot · name · count), "Open the guide".
+- [x] **Guide**: one header (title · search · "Main inboxes ▾" · close);
+      All features / This email; three native selects (Breaks in · Verdict ·
+      Type) instead of chip rows; plain list rows with a dot verdict.
+      Detail: verdict line, Fails in / Partly in / Instead facts, the
+      occurrences in this email, a support grid for your clients ("N more
+      clients" expands the rest), notes and links. Phone width: list ↔ detail.
+- [x] **Code header in one row**: Layers | Code tabs, a divider, then
+      MJML | HTML and the code actions in the same bar.
+- [x] **Fullscreen code** button (next to ✕): the code view covers the
+      editor below the top bar; the same button (or ✕) exits.
+
+## Decisions (review these)
+- Color only on small dots; no tinted boxes or pills.
+- Fullscreen is not remembered across reloads.

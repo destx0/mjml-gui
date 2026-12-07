@@ -104,6 +104,7 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
   border-right: 1px solid ${LINE}; border-left: 1px solid ${LINE};
 }
 .mjml-code-dock.is-open { display: flex; }
+.mjml-code-dock.is-fullscreen { left: 0; right: 0; width: auto !important; z-index: 30; }
 /* Canvas selection mirrored in the MJML source */
 .mjml-code-dock .mjml-code-sel { background: var(--mj-accent-soft, rgba(13, 153, 255, 0.10)); }
 .mjml-code-dock .mjml-code-sel-gutter { background: var(--mj-accent, #0d99ff); width: 3px !important; margin-left: 3px; }

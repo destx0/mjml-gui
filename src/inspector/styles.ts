@@ -250,6 +250,18 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-codepanel { position: relative; overflow: hidden; }
 .mjf-codepanel > .mjml-code-dock { top: 0; bottom: 0; left: 0; right: 0; width: auto !important; border: 0; z-index: auto; }
 .mjf-codepanel .mjml-code-dock-resize { display: none; }
+/* One header row with Code open: Layers | Code, then MJML | HTML and the actions. */
+.mjf-left .mjf-tabs > .mjf-code-bar { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 6px; margin-left: 6px; gap: 2px; border: 0; background: none; overflow: hidden; }
+.mjf-left .mjf-tabs > .mjf-code-bar::before { content: ''; flex: none; width: 1px; height: 16px; margin-right: 6px; background: var(--mj-line); }
+.mjf-left:not(.mjf-left-code) .mjf-tabs > .mjf-code-bar { display: none; }
+.mjf-code-bar .mjml-dock-tab { height: 24px; padding: 0 8px; border: 0; border-radius: 5px; color: var(--mj-fg-3); font-weight: 500; opacity: 1; }
+.mjf-code-bar .mjml-dock-tab:hover { color: var(--mj-fg); background: var(--mj-hover); }
+.mjf-code-bar .mjml-dock-tab.is-active { color: var(--mj-fg); background: var(--mj-bg-2); }
+.mjf-code-bar .mjml-dock-icon { width: 26px; height: 26px; }
+.mjf-code-bar .mjml-dock-close { display: none; }
+.mjf-code-bar .mjml-dock-apply { height: 24px; padding: 0 10px; margin: 0 2px 0 4px; }
+.mjf-left-full { right: 0; width: auto; z-index: 30; }
+.mjf-left-full ~ .mjml-left-resize { display: none; }
 .mjf-tab[hidden] { display: none; }
 .mjf-tabs { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px; border-bottom: 1px solid var(--mj-line); flex: none; }
 .mjf-tab {

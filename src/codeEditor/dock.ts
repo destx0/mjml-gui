@@ -34,6 +34,8 @@ export interface CodeDockDeps {
   maxWidth?: () => number;
   /** ✕ clicked. Should stop the dock command (keeps the toolbar button in sync). */
   onCloseRequest?: () => void;
+  /** Fullscreen toggled. Default: the dock covers the editor below the top bar. */
+  onFullscreen?: (on: boolean) => void;
   /** The user moved the MJML cursor (click / arrows) — `offset` into the source. */
   onCursorOffset?: (offset: number) => void;
   /** The MJML text was (re)loaded or the editor became ready: re-apply highlights. */
@@ -60,6 +62,10 @@ export interface ApplyResult {
 
 export interface CodeDockHandle {
   el: HTMLElement;
+  /** MJML / HTML switch and actions (a host may move it into its own header). */
+  toolbar: HTMLElement;
+  isFullscreen: () => boolean;
+  setFullscreen: (on: boolean) => void;
   isOpen: () => boolean;
   open: () => void;
   close: () => void;
@@ -118,6 +124,8 @@ const ICONS = {
   colors:
     'M17.5,12A1.5,1.5 0 0,1 16,10.5A1.5,1.5 0 0,1 17.5,9A1.5,1.5 0 0,1 19,10.5A1.5,1.5 0 0,1 17.5,12M14.5,8A1.5,1.5 0 0,1 13,6.5A1.5,1.5 0 0,1 14.5,5A1.5,1.5 0 0,1 16,6.5A1.5,1.5 0 0,1 14.5,8M9.5,8A1.5,1.5 0 0,1 8,6.5A1.5,1.5 0 0,1 9.5,5A1.5,1.5 0 0,1 11,6.5A1.5,1.5 0 0,1 9.5,8M6.5,12A1.5,1.5 0 0,1 5,10.5A1.5,1.5 0 0,1 6.5,9A1.5,1.5 0 0,1 8,10.5A1.5,1.5 0 0,1 6.5,12M12,3A9,9 0 0,0 3,12A9,9 0 0,0 12,21A1.5,1.5 0 0,0 13.5,19.5C13.5,19.11 13.35,18.76 13.11,18.5C12.88,18.23 12.73,17.88 12.73,17.5A1.5,1.5 0 0,1 14.23,16H16A5,5 0 0,0 21,11C21,6.58 16.97,3 12,3Z',
   copy: 'M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z',
+  fullscreen: 'M7,14H5V19H10V17H7V14M5,10H7V7H10V5H5V10M17,17H14V19H19V14H17V17M14,5V7H17V10H19V5H14Z',
+  'fullscreen-exit': 'M14,14H19V16H16V19H14V14M5,14H10V19H8V16H5V14M8,5H10V10H5V8H8V5M19,8V10H14V5H16V8H19Z',
   close:
     'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z',
 };
@@ -178,13 +186,14 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const formatBtn = iconButton('format', 'Format document');
   const colorsBtn = iconButton('colors', 'Tag-pair colors');
   const copyBtn = iconButton('copy', 'Copy HTML to clipboard');
+  const fullBtn = iconButton('fullscreen', 'Fullscreen code');
   const closeBtn = iconButton('close', `Close code view (${isMac() ? '⌘' : 'Ctrl'}+\`)`);
   const applyBtn = document.createElement('button');
   applyBtn.type = 'button';
   applyBtn.className = 'gjs-btn-prim mjml-dock-apply';
   applyBtn.textContent = 'Apply';
   applyBtn.title = `Validate MJML and apply to canvas (${isMac() ? '⌘' : 'Ctrl'}+S)`;
-  toolbar.append(mjmlTab, htmlTab, div('mjml-dock-spacer'), refreshBtn, formatBtn, colorsBtn, copyBtn, applyBtn, div('mjml-dock-sep'), closeBtn);
+  toolbar.append(mjmlTab, htmlTab, div('mjml-dock-spacer'), refreshBtn, formatBtn, colorsBtn, copyBtn, applyBtn, div('mjml-dock-sep'), fullBtn, closeBtn);
   el.appendChild(toolbar);
 
   // Validation errors — $colorRed-tinted, like a native validation warning.
@@ -224,11 +233,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const statusText = document.createElement('span');
   statusText.style.flex = '1';
   const statusHint = document.createElement('span');
-  // Email support: issue counts; click for client filters and the list.
+  // Can I email: issue counts; click for inbox filters and the list.
   const compatBtn = document.createElement('button');
   compatBtn.type = 'button';
   compatBtn.className = 'mjml-dock-compat';
-  compatBtn.title = 'Email support: what breaks in which inbox. Click for filters.';
+  compatBtn.title = 'Can I email: what breaks in which inbox. Click for filters.';
   compatBtn.hidden = true;
   status.append(statusText, statusHint, compatBtn);
   el.appendChild(status);
@@ -261,6 +270,25 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'mjml-light' : 'mjml-dark';
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
+
+  let fullscreen = false;
+  const setFullscreen = (on: boolean) => {
+    if (on === fullscreen) return;
+    fullscreen = on;
+    if (deps.onFullscreen) deps.onFullscreen(on);
+    else el.classList.toggle('is-fullscreen', on);
+    const label = on ? 'Exit fullscreen' : 'Fullscreen code';
+    fullBtn.title = label;
+    fullBtn.setAttribute('aria-label', label);
+    fullBtn.setAttribute('aria-pressed', String(on));
+    fullBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[on ? 'fullscreen-exit' : 'fullscreen']}"/></svg>`;
+    try {
+      mjmlEditor?.layout?.();
+      htmlEditor?.layout?.();
+    } catch {
+      // layout before visible — harmless
+    }
+  };
 
   const paintColorsBtn = () => {
     toggleOn(colorsBtn, colorizerEnabled);
@@ -371,6 +399,9 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const handle: CodeDockHandle = {
     el,
+    toolbar,
+    isFullscreen: () => fullscreen,
+    setFullscreen,
 
     isOpen: () => open,
 
@@ -391,6 +422,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
     close: () => {
       if (!open) return;
+      setFullscreen(false);
       open = false;
       el.classList.remove('is-open');
       layoutDock();
@@ -645,6 +677,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       },
       openGuide: (slug) => editor.runCommand(cmdCompatGuide, { slug }),
     });
+  fullBtn.onclick = () => setFullscreen(!fullscreen);
   closeBtn.onclick = () => (deps.onCloseRequest ? deps.onCloseRequest() : handle.close());
   colorsBtn.onclick = () => {
     colorizerEnabled = !colorizerEnabled;

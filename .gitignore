@@ -20,3 +20,6 @@ _index.html
 .env
 .env.*
 !.env.example
+
+# Claude Code local state (worktrees, settings)
+/.claude/

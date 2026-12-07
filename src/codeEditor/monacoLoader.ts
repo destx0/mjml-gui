@@ -20,8 +20,3 @@ export function loadMonaco(cdnUrl?: string): Promise<any> {
   }
   return monacoPromise;
 }
-
-/** Test-only: reset the cached promise between test cases. */
-export function resetMonacoLoaderCache() {
-  monacoPromise = null;
-}

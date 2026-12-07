@@ -6,7 +6,6 @@ import {
   getCardIcon,
   getCardSettings,
   isCardIcon,
-  migrateLegacyCard,
   readIconSizes,
   setCardAttrs,
   setImageWidth,
@@ -119,28 +118,6 @@ describe("icon card", () => {
     expect(readIconSizes(getCardIcon(again))).toEqual({ mobile: 56, desktop: 70 });
     const normalize = (code: string) => code.replace(/mjr-c\d+/g, "mjr-c#");
     expect(normalize(exported())).toBe(normalize(mjml));
-  });
-
-  test("legacy icon-card sections migrate to mj-icon-card", () => {
-    editor.setComponents(`<mjml><mj-body>
-      <mj-section css-class="icon-card" padding="12px 24px">
-        <mj-group>
-          <mj-column css-class="icon-card-body" width="86%" vertical-align="top">
-            <mj-text padding="0">Title</mj-text>
-          </mj-column>
-          <mj-column css-class="icon-card-icon" width="14%" padding-left="20px" vertical-align="top">
-            <mj-image src="x.png" width="60px" padding="0"></mj-image>
-          </mj-column>
-        </mj-group>
-      </mj-section></mj-body></mjml>`);
-    const section = editor.getWrapper()!.findType("mj-section")[0] as any;
-    const card = migrateLegacyCard(section)!;
-    expect(card).toBeTruthy();
-    expect(section.getAttributes()["css-class"]).toBeUndefined();
-    expect(getCardSettings(card)).toMatchObject({ position: "right", gap: 20, valign: "top", stack: false });
-    expect(getCardIcon(card)!.getAttributes().width).toBe("60px");
-    expect(card.findType("mj-text")).toHaveLength(1);
-    expect(compile().errors).toHaveLength(0);
   });
 });
 

@@ -11,8 +11,6 @@ import { applyTheme, currentTheme } from './ui/theme';
 import { getTemplateLanguage } from './templating';
 import { isVmHidden, setVmHidden } from './templating/component';
 
-export const VIEWS_TAB_KEY = 'mjml-views-tab';
-
 /** A small popover menu under `anchor`; closes on outside click, Esc or pick. */
 export type PopoverItem = { label: string; icon?: UiIconName; checked?: boolean; key?: string; mono?: boolean; run: () => void } | { heading: string } | 'sep';
 

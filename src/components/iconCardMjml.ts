@@ -20,7 +20,7 @@
  *
  * The expansion keeps the line count, so MJML error line numbers stay right.
  */
-import { MjmlNode, findMjml, parseAttrs, scanMjml } from '../mjmlScan';
+import { MjmlNode, findMjml, scanMjml } from '../mjmlScan';
 
 export const ICON_CARD_TAG = 'mj-icon-card';
 
@@ -333,6 +333,3 @@ function injectHeadStyle(src: string, css: string): string {
   const at = open.index + open[0].length;
   return `${src.slice(0, at)}<mj-head>${style}</mj-head>${src.slice(at)}`;
 }
-
-/** Attributes of an `<mj-icon-card …>` open tag (helper for tests/tools). */
-export const cardAttrsFromTag = (openTag: string) => parseAttrs(openTag.replace(/^<mj-icon-card|\/?>$/g, ''));

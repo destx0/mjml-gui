@@ -200,11 +200,6 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       const src = (await readTextOr(root, p(PRESETS_FILE))) || '';
       return listPresets(parsePresetsFile(src), undefined, parsePresetMeta(src) || {});
     },
-    /** True when the presets file predates text styles (no meta block yet). */
-    async presetsNeedMeta() {
-      const src = await readTextOr(root, p(PRESETS_FILE));
-      return src != null && parsePresetMeta(src) === null;
-    },
     async writePresets(presets: Preset[]) {
       await writeFile(root, p(PRESETS_FILE), presetsFile(presetsToClasses(presets), presetsMeta(presets)));
     },
@@ -366,15 +361,9 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
         await lib.setMeta({ name: 'Library', createdAt: Date.now() });
         await lib.writePresets(STARTER_TEXT_STYLES);
         await lib.repo.init('Create library');
-      } else {
-        if (await lib.presetsNeedMeta()) {
-          // A library from before text styles: add the starter set once (the
-          // meta block written now marks it done).
-          const own = await lib.presets();
-          await lib.writePresets([...own, ...STARTER_TEXT_STYLES.filter((s) => !own.some((p) => p.name === s.name))]);
-        }
-        // Heal a library whose initial git init failed before the `.git` fallback.
-        if (!(await lib.repo.isRepo())) await lib.repo.init('Create library');
+      } else if (!(await lib.repo.isRepo())) {
+        // Heal a library whose initial git init failed.
+        await lib.repo.init('Create library');
       }
       return lib;
     },

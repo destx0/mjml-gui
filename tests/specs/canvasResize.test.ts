@@ -1,7 +1,7 @@
 import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
 import { cmdDeviceCustom } from '../../src/commands';
-import { cmdDeviceDesktop, cmdDeviceTablet, cmdImportMjml } from '../../src/commands';
+import { cmdImportMjml } from '../../src/commands';
 import { cmdExportMenu } from '../../src/commands/exportMenu';
 import {
   CANVAS_DEVICE_KEY,
@@ -12,7 +12,6 @@ import {
   getCurrentCanvasWidth,
   parseWidthPx,
   readStoredCanvasWidth,
-  removeLegacyCanvasBadges,
   restoreDevice,
   trackDevice,
   setCustomWidth,
@@ -88,14 +87,6 @@ describe('canvasResize editor wiring', () => {
     editor.runCommand(cmdDeviceCustom);
     expect(editor.Devices.getSelected()?.get('name')).toBe('Custom');
     expect(editor.Devices.get('Custom')?.get('width')).toBe('700px');
-  });
-
-  test('legacy below-bar badges are removed', () => {
-    const badge = document.createElement('span');
-    badge.className = 'mjml-canvas-width-badge';
-    document.body.appendChild(badge);
-    removeLegacyCanvasBadges();
-    expect(document.querySelector('.mjml-canvas-width-badge')).toBeFalsy();
   });
 
   test('decorateFrameWrapper adds grips only once, nothing on the frame bar', () => {

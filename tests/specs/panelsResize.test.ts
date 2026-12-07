@@ -69,13 +69,13 @@ function stubEditor(width = 1400) {
   root.appendChild(editorEl);
   document.body.appendChild(root);
   Object.defineProperty(root, 'clientWidth', { configurable: true, get: () => width });
-  const handlers: Record<string, Function[]> = {};
+  const handlers: Record<string, (() => void)[]> = {};
   const editor: any = {
     getContainer: () => root,
     getEl: () => editorEl,
     refresh: jest.fn(),
     trigger: (ev: string) => (handlers[ev] || []).forEach((h) => h()),
-    on: (evs: string, h: Function) => evs.split(' ').forEach((ev) => (handlers[ev] = [...(handlers[ev] || []), h])),
+    on: (evs: string, h: () => void) => evs.split(' ').forEach((ev) => (handlers[ev] = [...(handlers[ev] || []), h])),
     runCommand: (id: string) => editor.trigger(`run:${id}`),
     stopCommand: (id: string) => editor.trigger(`stop:${id}`),
     destroy: () => {

@@ -18,13 +18,11 @@ import { componentsToQuery, getName, isComponentType } from './utils';
 import { type as typeColumn } from './Column';
 import { type as typeHero } from './Hero';
 import { type as typeSection } from './Section';
-import { type as typeGroup } from './Group';
 import {
   CardSettings,
   DEFAULT_ICON_WIDTH,
   ICON_CARD_DEFAULTS,
   ICON_CARD_TAG,
-  IconPosition,
   MJIC,
   cardSettings,
   toPx,
@@ -150,100 +148,6 @@ export const CARD_CANVAS_CSS = `
 .mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon] > :first-child { margin-bottom: var(--mjic-gap); }
 `;
 
-// ---------------------------------------------------------------------------
-// Legacy cards: `<mj-section css-class="icon-card">` with an icon column and a
-// content column (previous versions). Converted on load into
-// section > column > mj-icon-card, keeping every part (and its overrides).
-// ---------------------------------------------------------------------------
-const LEGACY_CLASS = 'icon-card';
-const classTokens = (value: unknown) => String(value || '').split(/\s+/).filter(Boolean);
-
-function paddingSide(cmp: Component, side: 'top' | 'right' | 'bottom' | 'left'): number {
-  const attrs = cmp.getAttributes();
-  const longhand = attrs[`padding-${side}`];
-  const isDefault = longhand !== undefined && longhand === (cmp.get('style-default') || {})[`padding-${side}`];
-  if (longhand !== undefined && longhand !== '' && !(isDefault && attrs.padding)) return toPx(longhand);
-  const parts = String(attrs.padding || '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return 0;
-  const [top, right = top, bottom = top, left = right] = parts;
-  return toPx({ top, right, bottom, left }[side]);
-}
-
-export function migrateLegacyCard(section: Component): Component | undefined {
-  const tokens = classTokens(section.getAttributes()['css-class']);
-  if (typeOf(section) !== typeSection || !tokens.includes(LEGACY_CLASS)) return undefined;
-
-  const direct = section.components().models.slice() as Component[];
-  const hasGroup = direct.some((c) => typeOf(c) === typeGroup);
-  const columns = direct.flatMap((c) =>
-    typeOf(c) === typeColumn ? [c] : typeOf(c) === typeGroup ? (c.components().filter((x: Component) => typeOf(x) === typeColumn) as Component[]) : [],
-  );
-  if (!columns.length) return undefined;
-
-  let icon: Component | undefined;
-  let content: Component[] = [];
-  let position: IconPosition = 'left';
-  let gap = 16;
-  let valign = 'middle';
-
-  if (columns.length < 2) {
-    const kids = columns[0].components().models.slice() as Component[];
-    icon = typeOf(kids[0]) === 'mj-image' ? kids[0] : undefined;
-    content = kids.filter((k) => k !== icon);
-    position = 'top';
-    gap = icon ? paddingSide(icon, 'bottom') : 16;
-  } else {
-    const marked = columns.findIndex((col) => classTokens(col.getAttributes()['css-class']).includes('icon-card-icon'));
-    const widths = columns.map((col) => toPx(col.getAttributes().width) || Infinity);
-    const iconIdx = marked >= 0 ? marked : widths.indexOf(Math.min(...widths));
-    position = iconIdx === 0 ? 'left' : 'right';
-    const iconCol = columns[iconIdx];
-    const contentCol = columns[iconIdx === 0 ? 1 : 0];
-    const iconKids = iconCol.components().models.slice() as Component[];
-    icon = iconKids.find((c) => typeOf(c) === 'mj-image');
-    content = [...iconKids.filter((c) => c !== icon), ...(contentCol.components().models.slice() as Component[])];
-    gap = paddingSide(iconCol, position === 'left' ? 'right' : 'left');
-    valign = contentCol.getAttributes()['vertical-align'] || 'top';
-  }
-
-  const parts = [icon, ...content].filter(Boolean) as Component[];
-  parts.forEach((part) => part.remove({ temporary: true } as any));
-  section.components().reset();
-
-  const rest = tokens.filter((t) => t !== LEGACY_CLASS && !t.startsWith('icon-card--')).join(' ');
-  rest ? section.addAttributes({ 'css-class': rest }) : section.removeAttributes(['css-class']);
-
-  if (icon) {
-    // The gap now lives on the card; padding 0 keeps the icon box = its width.
-    const { 'padding-top': _t, 'padding-right': _r, 'padding-bottom': _b, 'padding-left': _l, ...attrs } = icon.getAttributes();
-    icon.setAttributes({ ...attrs, padding: '0px' });
-  }
-
-  const column = section.components().add({ type: typeColumn, tagName: typeColumn }) as unknown as Component;
-  const card = column.components().add({
-    type,
-    tagName: type,
-    attributes: {
-      'icon-position': position,
-      gap: `${Math.round(gap)}px`,
-      'vertical-align': ['top', 'middle', 'bottom'].includes(valign) ? valign : 'middle',
-      ...(position !== 'top' && !hasGroup ? { 'stack-on-mobile': 'true' } : {}),
-      padding: '0px',
-    },
-  }) as unknown as Component;
-  card.components().add(parts);
-  return card;
-}
-
-export function migrateLegacyCards(editor: Editor, root?: Component) {
-  const sections = (root || editor.getWrapper())?.findType(typeSection) || [];
-  const legacy = sections.filter((s: Component) => classTokens(s.getAttributes()['css-class']).includes(LEGACY_CLASS));
-  if (!legacy.length) return;
-  const run = () => legacy.forEach((section: Component) => migrateLegacyCard(section));
-  const um: any = editor.UndoManager;
-  um?.skip ? um.skip(run) : run();
-}
-
 export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPluginOptions) => {
   const { Components } = editor;
 
@@ -360,9 +264,4 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
   };
   editor.on('canvas:frame:load device:select load', () => setTimeout(syncCanvas));
 
-  // Older templates: icon-card sections → mj-icon-card.
-  editor.onReady(() => migrateLegacyCards(editor));
-  editor.on('component:add', (cmp: Component) => {
-    if (typeOf(cmp) === 'mjml' || typeOf(cmp) === typeSection) setTimeout(() => cmp.parent() && migrateLegacyCards(editor, cmp.parent()!));
-  });
 };

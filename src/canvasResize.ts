@@ -199,16 +199,6 @@ export function decorateFrameWrapper(editor: any, slots: Record<string, HTMLElem
   }
 }
 
-/** Remove readouts left behind by older versions (below the top bar). */
-export function removeLegacyCanvasBadges() {
-  if (typeof document === 'undefined') return;
-  try {
-    document.querySelectorAll('.mjml-canvas-width-badge').forEach((el) => el.remove());
-  } catch {
-    // DOM unavailable — skip
-  }
-}
-
 /** Remember the selected device id (the device bar re-renders on `device:select`). */
 export function trackDevice(editor: Editor) {
   editor.on('device:select', ((device: any) => {
@@ -243,7 +233,6 @@ export function restoreDevice(editor: Editor, opts: ResizableCanvasOptions = {},
 export default function loadCanvasResize(editor: Editor, pluginOpts: RequiredPluginOptions) {
   const opts: ResizableCanvasOptions = { ...(pluginOpts?.canvasResize || {}) };
   editor.onReady(() => {
-    removeLegacyCanvasBadges();
     const install = () => {
       try {
         // Future full re-renders (e.g. page switch) re-decorate via onRender.

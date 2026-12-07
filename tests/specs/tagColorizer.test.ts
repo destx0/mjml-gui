@@ -109,7 +109,7 @@ describe('enableTagColorizer (fake Monaco)', () => {
     expect(calls[0]).toHaveLength(4);
     expect(calls[0][0].options.inlineClassName).toMatch(/^mjml-tag-color-\d+$/);
     // Same tag name => same class for the open/close pair.
-    const textClasses = calls[0].filter((d: any) => true).map((d: any) => d.options.inlineClassName);
+    const textClasses = calls[0].map((d: any) => d.options.inlineClassName);
     expect(textClasses.length).toBe(4);
     const callsBeforeDispose = (editor.deltaDecorations as jest.Mock).mock.calls.length;
     dispose();

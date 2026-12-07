@@ -304,13 +304,6 @@ export function presetValuesAt(names: string[], tier: Tier, editor?: Editor, pre
   return out;
 }
 
-/** Tablet/Desktop values per preset of the open project (for the CSS). */
-export function presetTierEntries(editor?: Editor): { className: string; overrides: TierOverrides }[] {
-  return listPresets(undefined, editor)
-    .filter(hasTiers)
-    .map((p) => ({ className: styleClassName(p.name), overrides: p.tiers! }));
-}
-
 export type { OverrideTier };
 
 const REF_RE = new RegExp(`<${COMPONENT_TAG}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${COMPONENT_TAG}>)`, 'g');

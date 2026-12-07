@@ -18,6 +18,7 @@ import {
 import { getExportName, setExportName } from '../../src/exportFiles';
 import { getTemplateDataStore, getTemplateLanguage, setTemplateDataStore } from '../../src/templating';
 import { cmdDetach } from '../../src/components/LinkedComponent';
+import { expandSelfClosing } from '../../src/mjmlScan';
 
 const CARD = componentFile('Promo', 'content', '<mj-text css-class="promo">Big promo</mj-text><mj-button href="#">Shop</mj-button>');
 const HEADER = componentFile('Header', 'section', '<mj-section><mj-column><mj-text>Acme header</mj-text></mj-column></mj-section>');
@@ -219,7 +220,6 @@ describe('per-editor state isolation', () => {
 });
 
 test('self-closing MJML tags are spelled out before parsing', () => {
-  const { expandSelfClosing } = require('../../src/mjmlScan');
   expect(expandSelfClosing('<mj-image src="a/b.png" alt="x>y"/><mj-divider /><br/>')).toBe(
     '<mj-image src="a/b.png" alt="x>y"></mj-image><mj-divider></mj-divider><br/>',
   );

@@ -76,7 +76,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     shell ? mount(shell) : editor.once(evShellReady, mount);
     // Downloads are named after the open email.
     editor.on(evState, () => setExportName(session.state.file?.name, editor));
-    watchExternalEdits(editor, session);
+    watchExternalEdits(session);
     followComponentEdits(editor, session);
     if (!booting) return;
     const started = opts.routing === false ? home.start() : createRouter(editor, session, home).start();
@@ -87,7 +87,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
 }
 
 /** Files edited elsewhere (VS Code, git pull…): pick the change up on focus. */
-function watchExternalEdits(editor: Editor, session: Session) {
+function watchExternalEdits(session: Session) {
   let busy = false;
   const check = async () => {
     if (busy || !session.state.project || document.visibilityState === 'hidden') return;
@@ -134,5 +134,4 @@ function followComponentEdits(editor: Editor, session: Session) {
         ms: 8000,
       });
   });
-  void evState;
 }

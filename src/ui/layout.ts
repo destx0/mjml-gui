@@ -7,8 +7,6 @@ export const CANVAS_MIN_WIDTH = 320;
 export const VIEWS_DEFAULT_WIDTH = 264;
 /** Left (Layers / Insert) panel width when nothing was resized. */
 export const LEFT_DEFAULT_WIDTH = 240;
-/** Top bar height. */
-export const TOPBAR_HEIGHT = 48;
 
 export type DockSide = 'left' | 'right';
 

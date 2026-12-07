@@ -32,7 +32,6 @@ interface State {
   fonts: WebFont[];
   /** Absolute URL → `data:` URL, filled in as files load. */
   data: Map<string, string>;
-  ready: Promise<void>;
 }
 
 const states = new WeakMap<Editor, State>();
@@ -169,9 +168,6 @@ function injectInto(doc: Document | undefined | null, fonts: WebFont[]) {
 
 export const getWebFonts = (editor: Editor): WebFont[] => states.get(editor)?.fonts || [];
 
-/** Resolves once every font file was read (or failed) for embedding. */
-export const webFontsReady = (editor: Editor) => states.get(editor)?.ready || Promise.resolve();
-
 /** Exported HTML with the email's web fonts embedded. */
 export const embedEditorFonts = (editor: Editor, html: string) => {
   const st = states.get(editor);
@@ -182,18 +178,15 @@ export const embedEditorFonts = (editor: Editor, html: string) => {
 export default function loadWebFonts(editor: Editor, fonts: WebFont[] = []) {
   const list = fonts.filter((f) => f?.family && Array.isArray(f.faces) && f.faces.length);
   const data = new Map<string, string>();
-  const ready =
-    typeof fetch === 'function' && list.length
-      ? Promise.all(
-          allFaces(list).map(({ face }) => {
-            const url = absUrl(face.url);
-            return toDataUrl(url)
-              .then((d) => void data.set(url, d))
-              .catch((err) => console.warn(`[mahMail] font not available: ${url}`, err));
-          }),
-        ).then(() => undefined)
-      : Promise.resolve();
-  states.set(editor, { fonts: list, data, ready });
+  // Fetch every face now so exports can embed them as data: URLs.
+  if (typeof fetch === 'function')
+    allFaces(list).forEach(({ face }) => {
+      const url = absUrl(face.url);
+      toDataUrl(url)
+        .then((d) => void data.set(url, d))
+        .catch((err) => console.warn(`[mahMail] font not available: ${url}`, err));
+    });
+  states.set(editor, { fonts: list, data });
   if (!list.length || typeof document === 'undefined') return;
   // The app document (style pickers, previews) and the canvas frame.
   injectInto(document, list);

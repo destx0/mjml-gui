@@ -537,3 +537,23 @@ merge the two Code header rows into one; add a fullscreen button for code.
 - A new list item is a copy of the last one (edit its values) rather than blank.
 - Folding: top-level groups and lists start open; list items folded with a
   summary (their first text value).
+
+# Run 13 (2026-12-07): Cleanup audit
+
+## Done
+- [x] Dead code removed (knip + manual check): `src/traits.ts` (its traits were
+      never shown; the inspector has its own fields), the legacy icon-card
+      migration, legacy canvas badge cleanup, the library text-styles upgrade,
+      and unused helpers (`TOPBAR_HEIGHT`, `presetTierEntries`, `webFontsReady`,
+      `basename`, `VIEWS_TAB_KEY`, `resetMonacoLoaderCache`, `cardAttrsFromTag`).
+- [x] Tests for removed migrations dropped; test files now lint clean.
+- [x] Repo: untracked the `.claude/worktrees/ui-fixes` gitlink (`/.claude/` is
+      ignored now), removed the upstream npm-publish workflow, issue templates
+      and `tests/test_utils.js`; CI build runs on `main` with Node 20.
+
+## Decisions (review these)
+- Kept dependencies knip calls unused (backbone, underscore, backbone-undo,
+  promise-polyfill) because the vendored GrapesJS core uses them; kept `ajv`
+  and `@babel/cli` (from the fork, low value to remove, some risk).
+- Exports only used inside their own module keep their `export` keyword.
+- The README is still upstream grapesjs-mjml's; rewriting it is a follow-up.

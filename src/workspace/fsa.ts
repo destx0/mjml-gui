@@ -15,7 +15,6 @@ const fsError = (code: string, path: string, message = code) => Object.assign(ne
 export const splitPath = (path: string) => path.split('/').filter((p) => p && p !== '.');
 export const joinPath = (...parts: string[]) => `/${parts.flatMap(splitPath).join('/')}`;
 export const dirname = (path: string) => joinPath(...splitPath(path).slice(0, -1));
-export const basename = (path: string) => splitPath(path).pop() || '';
 
 const isNotFound = (err: any) => err?.name === 'NotFoundError' || err?.code === 'ENOENT';
 const isTypeMismatch = (err: any) => err?.name === 'TypeMismatchError';

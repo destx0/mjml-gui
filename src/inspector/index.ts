@@ -360,7 +360,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   } catch {
     // traits API unavailable
   }
-  const traitCount = ((cmp as any).getTraits?.() || cmp.get('traits')?.models || []).filter((t: any) => t.get?.('type') !== 'mj-trait-group').length;
+  const traitCount = ((cmp as any).getTraits?.() || cmp.get('traits')?.models || []).length;
   if (traitsEl && traitCount) {
     const sec = section('Settings', 'settings');
     sec.content.appendChild(traitsEl);

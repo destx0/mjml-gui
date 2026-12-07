@@ -24,7 +24,6 @@ import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/high
 import mountDataPreview from './templating/preview';
 import loadTokenPicker from './templating/tokens';
 import { protectTemplates } from './templating/transform';
-import loadTraits from './traits';
 import { PluginOptions } from './types';
 
 export * from './types';
@@ -149,7 +148,6 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   // Responsive first: components read its controller.
   [
     loadResponsive,
-    loadTraits,
     loadBlocks,
     loadComponents,
     loadCommands,

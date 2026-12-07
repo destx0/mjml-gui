@@ -1,8 +1,21 @@
 import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
+import { cmdExportEml } from '../../src/commands/exportEml';
 import { cmdDownloadHtml, cmdDownloadMjml, cmdExportMenu } from '../../src/commands/exportMenu';
+import { setTemplateDataStore } from '../../src/templating';
 
 const MJML = '<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>';
+const VM_MJML = `#set($greet = "Hi")
+<mjml>
+  <mj-head><mj-title>Update for $lead.FirstName</mj-title></mj-head>
+  <mj-body>
+    #if($lead.Tier == "Gold")
+    <mj-section><mj-column><mj-text>$greet {{lead.First Name:default=friend}}, Gold perk!</mj-text></mj-column></mj-section>
+    #else
+    <mj-section><mj-column><mj-text>$greet {{lead.First Name:default=friend}}, Standard</mj-text></mj-column></mj-section>
+    #end
+  </mj-body>
+</mjml>`;
 
 describe('export menu', () => {
   let editor: Editor;
@@ -152,5 +165,68 @@ describe('export menu', () => {
     const html = editor.Commands.run(cmdDownloadHtml) as string;
     expect(html).toContain('Hello');
     expect(html).toContain('<html');
+  });
+
+  test('EML and Send test strip VM syntax using saved scenario or placeholder values', async () => {
+    let saved: string | null = JSON.stringify({
+      $active: 'Gold',
+      $scenarios: { Gold: { lead: { FirstName: 'Asha', Tier: 'Gold' } } },
+    });
+    setTemplateDataStore({ load: async () => saved, save: async (t) => void (saved = t), key: () => 'test-vm' }, editor);
+    editor.setComponents(VM_MJML);
+
+    // EML renders using active scenario and has no raw Velocity/Marketo syntax.
+    const eml = (await editor.Commands.run(cmdExportEml)) as string;
+    const body = Buffer.from(eml.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8');
+    expect(eml).toContain('Subject: Update for Asha\r\n');
+    expect(body).toContain('Hi Asha, Gold perk!');
+    expect(body).not.toContain('#if(');
+    expect(body).not.toContain('{{lead.');
+    expect(body).not.toContain('$greet');
+
+    // Without saved data, falls back to scaffolded placeholder values.
+    saved = null;
+    fetchMock.mockImplementation(async (_url: string, init?: any) =>
+      init?.method === 'POST'
+        ? { ok: true, status: 200, json: async () => ({ ok: true, to: JSON.parse(init.body).to }) }
+        : { ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) },
+    );
+    editor.Commands.run(cmdExportMenu);
+    await new Promise((r) => setTimeout(r, 0));
+    const sendRow = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-send') as HTMLElement;
+    (sendRow.querySelector('input') as HTMLInputElement).value = 'me@example.com';
+    (sendRow.querySelector('.mjml-export-row button') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 20));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    const payload = JSON.parse(post[1].body);
+    expect(payload.subject).toBe('Update for Ana');
+    expect(payload.html).toContain('Hi Ana, Standard');
+    expect(payload.html).not.toContain('#if(');
+    expect(payload.html).not.toContain('$lead.');
+  });
+
+  test('HTML export offers With VM script and Without VM script modes', async () => {
+    setTemplateDataStore({ load: async () => null, save: async () => {}, key: () => 'test-html-vm' }, editor);
+    editor.setComponents(VM_MJML);
+
+    const withScript = editor.Commands.run(cmdDownloadHtml, { withScript: true }) as string;
+    expect(withScript).toContain('#if($lead.Tier == "Gold")');
+    expect(withScript).toContain('{{lead.First Name:default=friend}}');
+
+    const withoutScript = (await editor.Commands.run(cmdDownloadHtml, { withScript: false })) as string;
+    expect(withoutScript).toContain('Hi Ana, Standard');
+    expect(withoutScript).not.toContain('#if(');
+    expect(withoutScript).not.toContain('{{lead.');
+
+    // Export modal exposes the With / Without VM script segmented switch.
+    editor.Commands.run(cmdExportMenu);
+    const contentEl = editor.Modal.getContentEl() as HTMLElement;
+    const withBtn = contentEl.querySelector('[data-vm-mode="with"]') as HTMLButtonElement;
+    const withoutBtn = contentEl.querySelector('[data-vm-mode="without"]') as HTMLButtonElement;
+    expect(withBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(withoutBtn.getAttribute('aria-pressed')).toBe('false');
+    withoutBtn.click();
+    expect(withoutBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(contentEl.querySelector('.mjml-export-group .mjml-export-desc')!.textContent).toContain('placeholder');
   });
 });

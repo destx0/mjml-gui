@@ -3,6 +3,7 @@ import { cmdGetMjmlToHtml } from './commands';
 import { toCidImages, inlineParts } from './exportImages';
 import { getExportName } from './exportFiles';
 import { headText } from './inspector/emailSettings';
+import { renderTemplateOutput } from './templating/renderExport';
 
 /**
  * Test sends go through the hosting server (`tools/mail-api.js`), which holds
@@ -33,12 +34,14 @@ export async function sendStatus(): Promise<SendStatus> {
   }
 }
 
-/** The compiled email as the server expects it: `cid:` images plus their parts. */
+/** The compiled email as the server expects it: template rendered, `cid:` images plus their parts. */
 export async function sendPayload(editor: Editor, to: string[]) {
-  const { html, images } = toCidImages((editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '');
+  const rawHtml = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+  const rawSubject = headText(editor, 'mj-title') || getExportName(editor);
+  const rendered = await renderTemplateOutput(editor, rawHtml, rawSubject);
+  const { html, images } = toCidImages(rendered.html);
   const { parts } = images.length ? await inlineParts(images, editor) : { parts: [] };
-  const subject = headText(editor, 'mj-title') || getExportName(editor);
-  return { to, subject, html, inline: parts };
+  return { to, subject: rendered.subject, html, inline: parts };
 }
 
 export async function sendTestEmail(editor: Editor, to: string[]): Promise<{ ok: true; to: string[] } | { ok: false; error: string }> {

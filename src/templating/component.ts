@@ -18,8 +18,48 @@ import { getTemplateLanguage } from '.';
 import { MARKER_ATTR } from './transform';
 
 export const TPL_TYPE = 'mj-tpl';
+export const VM_HIDE_KEY = 'mjml-hide-vm';
+export const evVmVisibility = 'mjml:vm-visibility';
 export const isMarker = (cmp?: Component | null) => cmp?.get('type') === TPL_TYPE;
 export const codeOf = (cmp: Component) => String(cmp.get('code') || '');
+
+const vmHiddenMap = new WeakMap<Editor, boolean>();
+const readStoredVmHidden = (): boolean => {
+  try {
+    return globalThis.localStorage?.getItem(VM_HIDE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** True when VM script markers are hidden in the canvas viewport. */
+export function isVmHidden(editor?: Editor): boolean {
+  if (!editor) return readStoredVmHidden();
+  let hidden = vmHiddenMap.get(editor);
+  if (hidden === undefined) {
+    hidden = readStoredVmHidden();
+    vmHiddenMap.set(editor, hidden);
+  }
+  return hidden;
+}
+
+const applyVmHiddenClass = (editor: Editor, hidden: boolean) => {
+  editor.Canvas.getDocument?.()?.documentElement?.classList.toggle('mjml-hide-vm', hidden);
+};
+
+/** Show or hide VM script markers in the canvas viewport. */
+export function setVmHidden(editor: Editor, hidden: boolean) {
+  vmHiddenMap.set(editor, hidden);
+  try {
+    if (hidden) globalThis.localStorage?.setItem(VM_HIDE_KEY, '1');
+    else globalThis.localStorage?.removeItem(VM_HIDE_KEY);
+  } catch {
+    // storage unavailable
+  }
+  applyVmHiddenClass(editor, hidden);
+  if (hidden && isMarker(editor.getSelected())) editor.select(undefined as any);
+  editor.trigger(evVmVisibility, !hidden);
+}
 
 /** Parents that accept `<mj-raw>` (and so markers). */
 export const MARKER_PARENTS = [typeBody, typeWrapper, typeSection, typeGroup, typeColumn, typeHero];
@@ -113,6 +153,8 @@ export const MARKER_CANVAS_CSS = `
 .mjtpl-broken .mjtpl-line { border-top-style: solid; opacity: 1; }
 .mjtpl-broken .mjtpl-kw::after { content: ' · unmatched'; text-transform: none; letter-spacing: 0; font-weight: 600; }
 html.mjml-previewing .mjtpl { display: none; }
+html.mjml-hide-vm .mjtpl { display: none; }
+html.mjml-hide-vm tr:has(> td.mjtpl-cell) { display: none; }
 td.mjtpl-cell { padding: 0 !important; }
 td.mjtpl-cell > .mjtpl { margin: 4px 0; }
 `;
@@ -263,6 +305,10 @@ export default function loadTemplateMarker(editor: Editor) {
   const schedule = () => {
     if (!timer) timer = setTimeout(paintFamilies, 60);
   };
+  const syncVmHidden = () => applyVmHiddenClass(editor, isVmHidden(editor));
+  editor.on('load canvas:frame:load', syncVmHidden);
+  syncVmHidden();
+
   editor.on('load component:add component:remove component:update component:update:code canvas:frame:load layer:component', schedule);
   editor.on('destroy', () => {
     alive = false;

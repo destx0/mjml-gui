@@ -15,7 +15,9 @@ import { hasTemplateSyntax } from './transform';
  */
 export const HIGHLIGHT_CANVAS_CSS = `
 html.mjml-previewing ::highlight(tpl-ref), html.mjml-previewing ::highlight(tpl-dir), html.mjml-previewing ::highlight(tpl-comment),
-html.mjml-previewing ::highlight(tpl-ref-on-dark), html.mjml-previewing ::highlight(tpl-dir-on-dark), html.mjml-previewing ::highlight(tpl-comment-on-dark) { background-color: transparent; color: inherit; text-decoration: none; }
+html.mjml-previewing ::highlight(tpl-ref-on-dark), html.mjml-previewing ::highlight(tpl-dir-on-dark), html.mjml-previewing ::highlight(tpl-comment-on-dark),
+html.mjml-hide-vm ::highlight(tpl-ref), html.mjml-hide-vm ::highlight(tpl-dir), html.mjml-hide-vm ::highlight(tpl-comment),
+html.mjml-hide-vm ::highlight(tpl-ref-on-dark), html.mjml-hide-vm ::highlight(tpl-dir-on-dark), html.mjml-hide-vm ::highlight(tpl-comment-on-dark) { background-color: transparent; color: inherit; text-decoration: none; }
 ::highlight(tpl-ref) { background-color: rgba(127, 187, 179, .3); color: #1d4f49; text-decoration: underline dotted rgba(36, 95, 88, .6); }
 ::highlight(tpl-dir) { background-color: rgba(214, 153, 182, .26); color: #5c2d48; }
 ::highlight(tpl-comment) { color: #6f736e; }

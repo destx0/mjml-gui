@@ -338,7 +338,8 @@ export function scaffoldData(paths: string[], existing: Record<string, any> = {}
         return;
       }
       if (last) {
-        if (node[key] === undefined) node[key] = sample(key);
+        // Respect existing values (including camelCase/spaced equivalents like FirstName vs First Name).
+        if (node[key] === undefined && node[key.replace(/\s+/g, '')] === undefined) node[key] = sample(key);
       } else {
         if (typeof node[key] !== 'object' || node[key] === null) node[key] = {};
         node = node[key];

@@ -8,6 +8,8 @@ import { mountDeviceBar } from './deviceBar';
 import { UiIconName, uiIcon } from './icons';
 import { ensureUiStyles } from './ui/styles';
 import { applyTheme, currentTheme } from './ui/theme';
+import { getTemplateLanguage } from './templating';
+import { isVmHidden, setVmHidden } from './templating/component';
 
 export const VIEWS_TAB_KEY = 'mjml-views-tab';
 
@@ -62,8 +64,10 @@ export function popoverMenu(anchor: HTMLElement | undefined, items: PopoverItem[
 
 function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
   const dark = currentTheme() === 'dark';
+  const vmShown = !isVmHidden(editor);
   popoverMenu(anchor, [
     { label: 'Element outlines', icon: 'outline', checked: editor.Commands.isActive('sw-visibility'), run: () => (editor.Commands.isActive('sw-visibility') ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility')) },
+    ...(getTemplateLanguage(editor) ? [{ label: 'VM script in viewport', icon: 'code' as const, checked: vmShown, run: () => setVmHidden(editor, vmShown) }] : []),
     { label: 'Fullscreen', icon: 'fullscreen', run: () => (editor.Commands.isActive('core:fullscreen') ? editor.stopCommand('core:fullscreen') : editor.runCommand('core:fullscreen')) },
     { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) },
     'sep',

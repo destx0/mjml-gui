@@ -63,9 +63,10 @@ const CSS = `
 .mjc-muted { color: var(--mj-fg-3); }
 .mjc-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--mj-accent); font: 500 12px var(--mj-font, sans-serif); cursor: pointer; }
 .mjc-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.mjc-count { display: inline-flex; align-items: center; gap: 6px; }
-.mjml-dock-compat { display: inline-flex; align-items: center; height: 20px; margin-left: 8px; padding: 0 6px; border: 0; border-radius: 4px; background: none;
-  color: var(--mj-fg-3); font: inherit; cursor: pointer; }
+.mjc-count { display: inline-flex; align-items: center; gap: 5px; line-height: 1; }
+.mjc-count svg { width: 12px; height: 12px; flex: none; color: var(--mj-success, #a7c080); }
+.mjml-dock-compat { display: inline-flex; align-items: center; flex: none; height: 18px; margin-left: 4px; padding: 0 6px; border: 0; border-radius: 4px; background: none;
+  color: var(--mj-fg-3); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; }
 .mjml-dock-compat:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mjml-dock-compat[hidden] { display: none; }
 `;
@@ -144,17 +145,20 @@ export const LEVELS: [CompatLevel, string, string][] = [
   ['off', 'Off', 'Hide every marker'],
 ];
 
-/** Status-bar summary: "Can I email ✓" or "● 2 errors, 3 warnings". */
+/** Compact status-bar summary: "Compat ✓", "Compat: off", or "● 2 err, 3 warn". */
 export function issueCounts(issues: CompatIssue[], level = compatSettings().level) {
   const wrap = h('span', 'mjc-count');
   const { errors, warnings } = countIssues(issues);
   const shownWarnings = level === 'all' ? warnings : 0;
   if (level === 'off' || (!errors && !shownWarnings)) {
-    wrap.append(document.createTextNode(level === 'off' ? `${COMPAT_NAME}: off` : COMPAT_NAME));
+    wrap.append(document.createTextNode(level === 'off' ? 'Compat: off' : 'Compat'));
     level !== 'off' && wrap.insertAdjacentHTML('beforeend', uiIcon('check'));
     return wrap;
   }
-  const parts = [errors ? `${errors} error${errors === 1 ? '' : 's'}` : '', shownWarnings ? `${shownWarnings} warning${shownWarnings === 1 ? '' : 's'}` : ''].filter(Boolean);
+  const parts =
+    errors && shownWarnings
+      ? [`${errors} err`, `${shownWarnings} warn`]
+      : [errors ? `${errors} error${errors === 1 ? '' : 's'}` : '', shownWarnings ? `${shownWarnings} warning${shownWarnings === 1 ? '' : 's'}` : ''].filter(Boolean);
   wrap.append(dot(errors ? SEVERITY_COLOR.error : SEVERITY_COLOR.warning), document.createTextNode(parts.join(', ')));
   return wrap;
 }

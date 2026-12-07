@@ -8,6 +8,7 @@ import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
 import { getTemplateLanguage } from '../templating';
 import { isMarker, markerBlocks } from '../templating/component';
+import { hasTemplates, loadRenderData, renderTemplateOutput, renderWithData } from '../templating/renderExport';
 import { compatData, familyName } from '../compat/data';
 import { groupIssues } from '../compat/diagnose';
 import { emailIssues } from '../compat/guide';
@@ -22,6 +23,13 @@ export const cmdCopyHtml = 'mjml-copy-html';
 
 /** The compiled HTML as exported: project images become `cid:` references. */
 export const exportHtml = (editor: Editor): string => toCidImages((editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '').html;
+
+/** Compiled HTML with VM/template syntax rendered using active sample data or placeholder values. */
+export async function exportHtmlRendered(editor: Editor, preloadedData?: Record<string, any>): Promise<string> {
+  const rawHtml = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+  const { html } = await renderTemplateOutput(editor, rawHtml, undefined, preloadedData);
+  return toCidImages(html).html;
+}
 
 export interface ExportCheck {
   level: 'warn' | 'info';
@@ -137,6 +145,15 @@ const MENU_CSS = `
 .mjml-export-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .mjml-export-send { padding: 12px 2px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); }
 .mjml-export-send > .mjml-export-row { padding: 0 0 8px; border-top: 0; }
+.mjml-export-group { padding: 12px 2px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); }
+.mjml-export-group > .mjml-export-row { padding: 0; border-top: 0; }
+.mjml-export-seg { display: inline-flex; margin-top: 8px; padding: 2px; border-radius: 7px; background: var(--mj-bg-2); }
+.mjml-export-seg button {
+  height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3);
+  font: 500 11px/1 var(--mj-font, sans-serif); cursor: pointer;
+}
+.mjml-export-seg button:hover { color: var(--mj-fg); }
+.mjml-export-seg button.is-on { background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
 .mjml-export-to {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 4px; cursor: text;
   border: 1px solid transparent; border-radius: 6px; background: var(--mj-bg-2);
@@ -185,17 +202,28 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     return mjml;
   });
 
-  Commands.add(cmdDownloadHtml, () => {
-    const html = exportHtml(editor);
-    try {
-      downloadFile(html, `${getExportName(editor)}.html`, 'text/html');
-    } catch {
-      // No download API — caller still gets the content.
+  Commands.add(cmdDownloadHtml, (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
+    const finish = (html: string) => {
+      try {
+        downloadFile(html, `${getExportName(editor)}.html`, 'text/html');
+      } catch {
+        // No download API — caller still gets the content.
+      }
+      return html;
+    };
+    if (opts?.withScript === false) {
+      return exportHtmlRendered(editor, opts.data).then(finish);
     }
-    return html;
+    return finish(exportHtml(editor));
   });
 
-  Commands.add(cmdCopyHtml, () => {
+  Commands.add(cmdCopyHtml, (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
+    if (opts?.withScript === false) {
+      return exportHtmlRendered(editor, opts.data).then((html) => {
+        navigator.clipboard?.writeText?.(html);
+        return html;
+      });
+    }
     const html = exportHtml(editor);
     navigator.clipboard?.writeText?.(html);
     return html;
@@ -231,8 +259,8 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     return el;
   };
 
-  const download = (cmd: string) => (btn: HTMLButtonElement) => {
-    const out = Commands.run(cmd);
+  const download = (cmd: string, opts?: () => Record<string, any> | undefined) => (btn: HTMLButtonElement) => {
+    const out = Commands.run(cmd, opts?.());
     btn.disabled = true;
     Promise.resolve(out).finally(() => editor.Modal.close());
   };
@@ -261,7 +289,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   };
 
   /** "Send test": recipients as chips, last ones prefilled, earlier ones one click away. */
-  const sendSection = (from: string) => {
+  const sendSection = (from: string, hasVm: boolean) => {
     let to = lastRecipients();
     const section = document.createElement('div');
     section.className = 'mjml-export-send';
@@ -372,7 +400,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         render();
       }
     });
-    const header = row(t('sendTitle'), t('sendDesc'), send);
+    const header = row(t('sendTitle'), hasVm ? t('sendDescRendered') : t('sendDesc'), send);
     header.title = `Sends from ${from}`;
     const desc = header.querySelector('.mjml-export-desc') as HTMLElement;
     section.append(header, field, recent);
@@ -428,37 +456,93 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         wrap.appendChild(ok);
       }
 
+      let rawHtml = '';
+      try {
+        rawHtml = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+      } catch {
+        // empty editor
+      }
+      const hasVm = hasTemplates(editor, rawHtml, headText(editor, 'mj-title'));
+      let cachedData: Record<string, any> | undefined;
+      if (hasVm) loadRenderData(editor, rawHtml).then((d) => (cachedData = d));
+
+      let withScript = true;
+      const getHtml = (): string | Promise<string> => {
+        if (withScript || !hasVm) return exportHtml(editor);
+        if (cachedData) {
+          const cur = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+          return toCidImages(renderWithData(editor, cur, cachedData)).html;
+        }
+        return exportHtmlRendered(editor);
+      };
+
+      const htmlRow = row(
+        t('htmlTitle'),
+        t('htmlDesc'),
+        button(t('copy'), 'copy', true, (btn) => {
+          const label = btn.lastChild as HTMLElement;
+          const show = (text: string) => {
+            label.textContent = text;
+            setTimeout(() => (label.textContent = t('copy')), 1500);
+          };
+          // Say "Copied" only once the clipboard took it; render synchronously when data is cached to keep user activation.
+          Promise.resolve()
+            .then(() => getHtml())
+            .then((html) => navigator.clipboard.writeText(html))
+            .then(() => show(t('copied')), () => show("Couldn't copy"));
+        }),
+        button(t('download'), 'export', false, download(cmdDownloadHtml, () => (withScript ? undefined : { withScript: false, data: cachedData }))),
+      );
+
+      let htmlBlock: HTMLElement = htmlRow;
+      if (hasVm) {
+        const group = document.createElement('div');
+        group.className = 'mjml-export-group';
+        const seg = document.createElement('div');
+        seg.className = 'mjml-export-seg';
+        seg.setAttribute('role', 'group');
+        seg.setAttribute('aria-label', 'HTML script mode');
+        const htmlDesc = htmlRow.querySelector('.mjml-export-desc') as HTMLElement;
+        const makeSegBtn = (label: string, value: boolean) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          b.dataset.vmMode = value ? 'with' : 'without';
+          const sync = () => {
+            const on = withScript === value;
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-pressed', String(on));
+          };
+          b.addEventListener('click', () => {
+            withScript = value;
+            htmlDesc.textContent = withScript ? t('htmlDesc') : t('htmlDescRendered');
+            Array.from(seg.children).forEach((c) => (c as any)._sync?.());
+          });
+          (b as any)._sync = sync;
+          sync();
+          return b;
+        };
+        seg.append(makeSegBtn(t('htmlWithScript'), true), makeSegBtn(t('htmlWithoutScript'), false));
+        group.append(htmlRow, seg);
+        htmlBlock = group;
+      }
+
       const emlDesc = () => emlRow.querySelector('.mjml-export-desc') as HTMLElement;
       const emlRow = row(
         t('emlTitle'),
-        t('emlDesc'),
+        hasVm ? t('emlDescRendered') : t('emlDesc'),
         outlookButton(t('outlookNew'), 'Outlook (new)', emlDesc),
         outlookButton(t('outlookClassic'), 'Outlook (classic)', emlDesc),
         button(t('download'), 'export', false, download(cmdExportEml)),
       );
       wrap.append(
-        row(
-          t('htmlTitle'),
-          t('htmlDesc'),
-          button(t('copy'), 'copy', true, (btn) => {
-            const label = btn.lastChild as HTMLElement;
-            const show = (text: string) => {
-              label.textContent = text;
-              setTimeout(() => (label.textContent = t('copy')), 1500);
-            };
-            // Say "Copied" only once the clipboard took it.
-            Promise.resolve()
-              .then(() => navigator.clipboard.writeText(exportHtml(editor)))
-              .then(() => show(t('copied')), () => show("Couldn't copy"));
-          }),
-          button(t('download'), 'export', false, download(cmdDownloadHtml)),
-        ),
+        htmlBlock,
         emlRow,
         row(t('mjmlTitle'), t('mjmlDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml))),
       );
       sendStatus().then(({ enabled, from }) => {
         // Only if this dialog is still the one showing.
-        enabled && editor.Modal.isOpen() && editor.Modal.getContentEl()?.contains(wrap) && wrap.appendChild(sendSection(from));
+        enabled && editor.Modal.isOpen() && editor.Modal.getContentEl()?.contains(wrap) && wrap.appendChild(sendSection(from, hasVm));
       });
       editor.Modal.open({ title: t('title'), content: wrap, attributes: { class: 'mjml-export-modal' } }).onceClose(() => {
         sender.set && sender.set('active', false);

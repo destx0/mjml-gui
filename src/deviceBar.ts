@@ -16,6 +16,8 @@ import { RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './responsive/
 import { createBreakpointEditor } from './responsive/ui';
 import { getResponsive } from './responsive';
 import { getCurrentCanvasWidth, setCustomWidth } from './canvasResize';
+import { getTemplateLanguage } from './templating';
+import { evVmVisibility, isVmHidden, setVmHidden } from './templating/component';
 
 const CLS = 'mjd';
 
@@ -100,6 +102,15 @@ const STYLES = `
 }
 .${CLS}-icon-btn:hover, .${CLS}-icon-btn[aria-expanded="true"] { opacity: 1; background: var(--mjd-hover); }
 .${CLS}-bp-btn { width: 32px; height: 32px; background: var(--mjd-track); box-shadow: inset 0 0 0 1px var(--mjd-line); border-radius: 9px; }
+.${CLS}-vm-btn {
+  width: auto; height: 32px; padding: 0 9px; gap: 5px;
+  background: var(--mjd-track); box-shadow: inset 0 0 0 1px var(--mjd-line); border-radius: 9px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+}
+.${CLS}-vm-btn[aria-pressed="true"] { opacity: 1; }
+.${CLS}-vm-btn[aria-pressed="false"] { opacity: 0.5; }
+.${CLS}-vm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mj-accent, #7fbbb3); flex: none; }
+.${CLS}-vm-btn[aria-pressed="false"] .${CLS}-vm-dot { background: currentColor; opacity: 0.45; }
 
 /* Popovers (presets menu, breakpoints) */
 .${CLS}-pop {
@@ -240,7 +251,19 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     uiIcon('ruler'),
   ) as HTMLButtonElement;
 
+  // --- VM script visibility toggle (viewport) ---
+  let vmBtn: HTMLButtonElement | null = null;
+  if (getTemplateLanguage(editor)) {
+    vmBtn = h(
+      'button',
+      { type: 'button', class: `${CLS}-icon-btn ${CLS}-vm-btn`, 'aria-pressed': 'true' },
+      `<span class="${CLS}-vm-dot" aria-hidden="true"></span><span>VM</span>`,
+    ) as HTMLButtonElement;
+    vmBtn.addEventListener('click', () => setVmHidden(editor, !isVmHidden(editor)));
+  }
+
   root.append(seg, chip, bpBtn);
+  vmBtn && root.append(vmBtn);
 
   // --- Popovers ---
   const presetsPop = h('div', { class: `${CLS}-pop ${pfx}two-color`, role: 'menu', hidden: '' });
@@ -347,10 +370,15 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       btn.querySelector(`.${CLS}-preset-icon`)!.innerHTML = uiIcon(presetTier);
       btn.title = tierName(presetTier);
     });
+    if (vmBtn) {
+      const shown = !isVmHidden(editor);
+      vmBtn.setAttribute('aria-pressed', String(shown));
+      vmBtn.title = shown ? 'Hide VM script in viewport' : 'Show VM script in viewport';
+    }
     if (!bpPop.hidden) bpEditor.render();
   }
 
-  const events = `device:select device:update ${evResponsiveUpdate} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load mjml:layout`;
+  const events = `device:select device:update ${evResponsiveUpdate} ${evVmVisibility} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load mjml:layout`;
   editor.on(events, render);
   const onResize = () => render();
   window.addEventListener('resize', onResize);

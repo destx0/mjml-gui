@@ -160,7 +160,7 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
   background: #1e1e1e; color: #d4d4d4; font-family: monospace; font-size: 12px;
 }
 .mjml-dock-status {
-  flex: none; display: flex; gap: 8px; padding: 6px 10px; font-size: 11px;
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 11px;
   color: var(--mj-fg-2); border-top: 1px solid ${LINE}; background: var(--mj-bg);
 }
 .mjml-dock-status .is-dirty { color: ${ACCENT}; }

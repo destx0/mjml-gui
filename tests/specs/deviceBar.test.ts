@@ -3,6 +3,7 @@ import grapesJSMJML from "../../src";
 import { CANVAS_WIDTH_KEY } from "../../src/canvasResize";
 import { DeviceBar, WIDTH_PRESETS, createDeviceBar } from "../../src/deviceBar";
 import { getResponsive } from "../../src/responsive";
+import { VM_HIDE_KEY, isVmHidden } from "../../src/templating/component";
 
 describe("device bar", () => {
   let editor: Editor;
@@ -24,6 +25,7 @@ describe("device bar", () => {
     bar.destroy();
     editor.destroy();
     global.localStorage.removeItem(CANVAS_WIDTH_KEY);
+    global.localStorage.removeItem(VM_HIDE_KEY);
   });
 
   const tierBtn = (tier: string) => bar.el.querySelector(`.mjd-tier[data-tier="${tier}"]`) as HTMLButtonElement;
@@ -94,5 +96,31 @@ describe("device bar", () => {
     bar.render();
     expect(tierBtn("desktop").hasAttribute("data-overridden")).toBe(true);
     expect(tierBtn("tablet").hasAttribute("data-overridden")).toBe(false);
+  });
+
+  test("VM button toggles VM script visibility in the viewport", () => {
+    const fakeDoc = document.implementation.createHTMLDocument("");
+    const origGetDoc = editor.Canvas.getDocument;
+    (editor.Canvas as any).getDocument = () => fakeDoc;
+    try {
+      const vmBtn = bar.el.querySelector(".mjd-vm-btn") as HTMLButtonElement;
+      expect(vmBtn).toBeTruthy();
+      expect(vmBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(isVmHidden(editor)).toBe(false);
+
+      vmBtn.click();
+      expect(vmBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(isVmHidden(editor)).toBe(true);
+      expect(global.localStorage.getItem(VM_HIDE_KEY)).toBe("1");
+      expect(fakeDoc.documentElement.classList.contains("mjml-hide-vm")).toBe(true);
+
+      vmBtn.click();
+      expect(vmBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(isVmHidden(editor)).toBe(false);
+      expect(global.localStorage.getItem(VM_HIDE_KEY)).toBeNull();
+      expect(fakeDoc.documentElement.classList.contains("mjml-hide-vm")).toBe(false);
+    } finally {
+      (editor.Canvas as any).getDocument = origGetDoc;
+    }
   });
 });

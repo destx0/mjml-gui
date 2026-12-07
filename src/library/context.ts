@@ -12,6 +12,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { MjmlNode, scanMjml } from '../mjmlScan';
+import { OVERRIDE_TIERS, OverrideTier, Tier, TierOverrides, cascadeFor } from '../responsive/breakpoints';
 
 export const COMPONENT_TAG = 'mj-component';
 /** Marks a component file whose content goes inside a column (not sections). */
@@ -30,6 +31,8 @@ export interface LibraryComponent {
 export interface LibraryContext {
   /** `<mj-class …/>` elements (inner of `<mj-attributes>`). */
   presets?: string;
+  /** Per-preset extras that `<mj-class>` can't hold: kind and Tablet/Desktop values. */
+  presetMeta?: Record<string, PresetMeta>;
   components?: Record<string, LibraryComponent>;
   /** Resolve a project-relative asset path to a URL the canvas can load. */
   assetUrl?: (path: string) => string | undefined;
@@ -138,22 +141,101 @@ export function parsePresetsFile(src: string): string {
   return attrs ? innerOf(src, attrs).trim() : '';
 }
 
-/** A presets file from `<mj-class>` definitions. */
-export function presetsFile(classes: string) {
+/**
+ * Text styles (and any preset with per-device values) carry a class,
+ * `mah-<name>`, that the Tablet/Desktop media queries target.
+ */
+export const STYLE_CLASS_PREFIX = 'mah-';
+export const styleClassName = (name: string) => `${STYLE_CLASS_PREFIX}${name}`;
+
+/** What a preset stores besides its base (Mobile) attributes. */
+export interface PresetMeta {
+  /** `text`: a text style (typography), shown in the Text style picker. */
+  kind?: 'text';
+  tablet?: Record<string, string>;
+  desktop?: Record<string, string>;
+}
+
+/** Tag of the JSON comment in a presets file's `<mj-style>`. */
+export const PRESET_META_MARKER = 'mahmail:presets';
+
+/** Kind and Tablet/Desktop values per preset, from a presets file (`null` when the file has no meta block). */
+export function parsePresetMeta(src: string): Record<string, PresetMeta> | null {
+  const at = src.indexOf(PRESET_META_MARKER);
+  if (at < 0) return null;
+  const end = src.indexOf('*/', at);
+  try {
+    const body = src.slice(at + PRESET_META_MARKER.length, end < 0 ? undefined : end);
+    const brace = body.indexOf('{');
+    const raw = brace < 0 ? {} : JSON.parse(body.slice(brace));
+    const out: Record<string, PresetMeta> = {};
+    Object.keys(raw || {}).forEach((name) => {
+      const m = cleanMeta(raw[name]);
+      if (m) out[name] = m;
+    });
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function cleanMeta(input: any): PresetMeta | undefined {
+  if (!input || typeof input !== 'object') return undefined;
+  const out: PresetMeta = {};
+  if (input.kind === 'text') out.kind = 'text';
+  OVERRIDE_TIERS.forEach((tier) => {
+    const style = input[tier];
+    if (!style || typeof style !== 'object') return;
+    const clean: Record<string, string> = {};
+    Object.keys(style).forEach((k) => {
+      const v = style[k];
+      if (/^[a-z-]+$/.test(k) && v !== '' && v != null) clean[k] = String(v);
+    });
+    if (Object.keys(clean).length) out[tier] = clean;
+  });
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A presets file from `<mj-class>` definitions (and their meta). */
+export function presetsFile(classes: string, meta: Record<string, PresetMeta> = {}) {
+  // `*/` would end the comment early; `\/` is a valid JSON escape for `/`.
+  const json = JSON.stringify(meta, null, 2).replace(/\*\//g, '*\\/').replace(/<\//g, '<\\/');
   return `<mjml>\n  <mj-head>\n    <mj-attributes>\n${classes
     .split('\n')
     .filter((l) => l.trim())
     .map((l) => `      ${l.trim()}`)
-    .join('\n')}\n    </mj-attributes>\n  </mj-head>\n  <mj-body></mj-body>\n</mjml>\n`;
+    .join('\n')}\n    </mj-attributes>\n    <mj-style>\n/* ${PRESET_META_MARKER} Tablet/Desktop values and kinds, written by mahMail\n${json}\n*/\n    </mj-style>\n  </mj-head>\n  <mj-body></mj-body>\n</mjml>\n`;
 }
 
 export interface Preset {
   name: string;
+  /** Base (Mobile) attributes. */
   attrs: Record<string, string>;
+  kind?: 'text';
+  /** Tablet/Desktop values (media queries on the `mah-` class). */
+  tiers?: TierOverrides;
 }
 
-export function listPresets(classes?: string, editor?: Editor): Preset[] {
-  const src = classes ?? getLibraryContext(editor).presets ?? '';
+export const isTextStyle = (p: Preset) => p.kind === 'text';
+
+const hasTiers = (p: { tiers?: TierOverrides }) => !!p.tiers && OVERRIDE_TIERS.some((t) => Object.keys(p.tiers![t] || {}).length);
+/** Presets that need their `mah-` class (text styles, per-device values). */
+const needsClass = (p: Preset) => isTextStyle(p) || hasTiers(p);
+
+/** Parsed presets per library context (contexts are replaced, never mutated). */
+const parsedPresets = new WeakMap<LibraryContext, Preset[]>();
+
+export function listPresets(classes?: string, editor?: Editor, meta?: Record<string, PresetMeta>): Preset[] {
+  if (classes === undefined && meta === undefined) {
+    const ctx = getLibraryContext(editor);
+    let hit = parsedPresets.get(ctx);
+    if (!hit) parsedPresets.set(ctx, (hit = parsePresetList(ctx.presets ?? '', ctx.presetMeta ?? {})));
+    return hit;
+  }
+  return parsePresetList(classes ?? getLibraryContext(editor).presets ?? '', meta ?? {});
+}
+
+function parsePresetList(src: string, metas: Record<string, PresetMeta>): Preset[] {
   return scanMjml(`<mj-attributes>${src}</mj-attributes>`)[0]
     .children.filter((n) => n.tag === 'mj-class' && n.attrs.name)
     .map((n) => {
@@ -161,7 +243,18 @@ export function listPresets(classes?: string, editor?: Editor): Preset[] {
       // escape them again (`&quot;` → `&amp;quot;`).
       const decoded = Object.fromEntries(Object.entries(n.attrs).map(([k, v]) => [k, decodeAttrValue(String(v))]));
       const { name, ...attrs } = decoded;
-      return { name, attrs };
+      // The `mah-` class is derived from the name: not a preset value.
+      if (attrs['css-class']) {
+        const rest = attrs['css-class'].split(/\s+/).filter((c) => c && c !== styleClassName(name)).join(' ');
+        rest ? (attrs['css-class'] = rest) : delete attrs['css-class'];
+      }
+      const m = Object.prototype.hasOwnProperty.call(metas, name) ? metas[name] : undefined;
+      const preset: Preset = { name, attrs };
+      if (m?.kind) preset.kind = m.kind;
+      const tiers: TierOverrides = {};
+      OVERRIDE_TIERS.forEach((t) => m?.[t] && (tiers[t] = { ...m[t] }));
+      if (Object.keys(tiers).length) preset.tiers = tiers;
+      return preset;
     });
 }
 
@@ -171,9 +264,54 @@ const escAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').
 
 export function presetsToClasses(presets: Preset[]) {
   return presets
-    .map(({ name, attrs }) => `<mj-class name="${escAttr(name)}"${Object.keys(attrs).map((k) => ` ${k}="${escAttr(attrs[k])}"`).join('')} />`)
+    .map((p) => {
+      const attrs = { ...p.attrs };
+      if (needsClass(p)) attrs['css-class'] = [styleClassName(p.name), attrs['css-class']].filter(Boolean).join(' ');
+      return `<mj-class name="${escAttr(p.name)}"${Object.keys(attrs).map((k) => ` ${k}="${escAttr(attrs[k])}"`).join('')} />`;
+    })
     .join('\n');
 }
+
+/** The meta block for a presets file (only presets that have any). */
+export function presetsMeta(presets: Preset[]): Record<string, PresetMeta> {
+  const out: Record<string, PresetMeta> = {};
+  presets.forEach((p) => {
+    const m = cleanMeta({ kind: p.kind, ...(p.tiers || {}) });
+    if (m) out[p.name] = m;
+  });
+  return out;
+}
+
+/** Preset names an element uses (its `mj-class`). */
+export const presetNamesOf = (cmp: { getAttributes(): Record<string, any> }) =>
+  String(cmp.getAttributes()['mj-class'] || '').split(/\s+/).filter(Boolean);
+
+/**
+ * Values the element's presets give it at `tier` (MJML: later classes in
+ * `mj-class` win; Tablet/Desktop values cascade up from Mobile).
+ */
+export function presetValuesAt(names: string[], tier: Tier, editor?: Editor, presets?: Preset[]): Record<string, string> {
+  if (!names.length) return {};
+  const all = presets ?? listPresets(undefined, editor);
+  const out: Record<string, string> = {};
+  names.forEach((name) => {
+    const p = all.find((x) => x.name === name);
+    if (!p) return;
+    Object.assign(out, p.attrs);
+    cascadeFor(tier).forEach((t) => Object.assign(out, p.tiers?.[t] || {}));
+  });
+  delete out['css-class'];
+  return out;
+}
+
+/** Tablet/Desktop values per preset of the open project (for the CSS). */
+export function presetTierEntries(editor?: Editor): { className: string; overrides: TierOverrides }[] {
+  return listPresets(undefined, editor)
+    .filter(hasTiers)
+    .map((p) => ({ className: styleClassName(p.name), overrides: p.tiers! }));
+}
+
+export type { OverrideTier };
 
 const REF_RE = new RegExp(`<${COMPONENT_TAG}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${COMPONENT_TAG}>)`, 'g');
 const refOf = (attrs: string) => /\bref\s*=\s*"([^"]*)"/.exec(attrs)?.[1] ?? /\bref\s*=\s*'([^']*)'/.exec(attrs)?.[1] ?? '';

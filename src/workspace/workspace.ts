@@ -8,11 +8,12 @@
  *       project.json        { name, createdAt }
  *       emails/Welcome.mjml
  *       components/Pricing card.mjml
- *       presets.mjml        <mj-class> definitions
+ *       presets.mjml        <mj-class> definitions (+ text style meta)
  *       assets/logo.png
  *     _library/             same layout, no emails
  */
-import { componentFile, LibraryContext, parseComponentFile, parsePresetsFile, Preset, presetsFile, presetsToClasses, listPresets } from '../library/context';
+import { componentFile, LibraryContext, parseComponentFile, parsePresetMeta, parsePresetsFile, Preset, presetsFile, presetsMeta, presetsToClasses, listPresets } from '../library/context';
+import { STARTER_TEXT_STYLES } from './starterStyles';
 import { Author, createRepo, Repo } from './git';
 import { copy, DirHandle, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
 
@@ -185,10 +186,16 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
 
     /* ---------------- presets ---------------- */
     async presets(): Promise<Preset[]> {
-      return listPresets(parsePresetsFile((await readTextOr(root, p(PRESETS_FILE))) || ''));
+      const src = (await readTextOr(root, p(PRESETS_FILE))) || '';
+      return listPresets(parsePresetsFile(src), undefined, parsePresetMeta(src) || {});
+    },
+    /** True when the presets file predates text styles (no meta block yet). */
+    async presetsNeedMeta() {
+      const src = await readTextOr(root, p(PRESETS_FILE));
+      return src != null && parsePresetMeta(src) === null;
     },
     async writePresets(presets: Preset[]) {
-      await writeFile(root, p(PRESETS_FILE), presetsFile(presetsToClasses(presets)));
+      await writeFile(root, p(PRESETS_FILE), presetsFile(presetsToClasses(presets), presetsMeta(presets)));
     },
     async savePreset(preset: Preset) {
       const all = await project.presets();
@@ -247,8 +254,10 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
         }
       }
       await project.loadAssetUrls();
+      const presets = await project.presets();
       return {
-        presets: presetsToClasses(await project.presets()),
+        presets: presetsToClasses(presets),
+        presetMeta: presetsMeta(presets),
         components,
         assetUrl: (path) => assetUrls.get(path),
       };
@@ -337,8 +346,13 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       const lib = open(LIBRARY_ID);
       if (!(await exists(root, `/${LIBRARY_ID}/${META_FILE}`))) {
         await lib.setMeta({ name: 'Library', createdAt: Date.now() });
-        await writeFile(root, `/${LIBRARY_ID}/${PRESETS_FILE}`, presetsFile(''));
+        await lib.writePresets(STARTER_TEXT_STYLES);
         await lib.repo.init('Create library');
+      } else if (await lib.presetsNeedMeta()) {
+        // A library from before text styles: add the starter set once (the
+        // meta block written now marks it done).
+        const own = await lib.presets();
+        await lib.writePresets([...own, ...STARTER_TEXT_STYLES.filter((s) => !own.some((p) => p.name === s.name))]);
       }
       return lib;
     },

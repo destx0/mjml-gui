@@ -2,6 +2,7 @@ import type { Editor } from 'grapesjs';
 import { CommandOptionsMjmlToHtml, RequiredPluginOptions } from '..';
 import { setCustomWidth, readStoredCanvasWidth } from '../canvasResize';
 import { mjmlConvert } from '../components/utils';
+import { embedEditorFonts } from '../webFonts';
 import { getTemplateLanguage } from '../templating';
 import { hoistFileStart, restoreTemplates } from '../templating/transform';
 import exportEml from './exportEml';
@@ -29,7 +30,10 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   Commands.add(cmdGetMjmlToHtml, (ed, _, opt) => {
     const { mjml, ...rest } = (opt || {}) as CommandOptionsMjmlToHtml;
     const mjmlToParse = mjml || Commands.run(cmdGetMjml);
-    return mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest, ed);
+    const res = mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest, ed);
+    // Self-hosted fonts travel inside the email.
+    if (res && typeof res.html === 'string') res.html = embedEditorFonts(ed, res.html);
+    return res;
   });
 
   openImportMjml(editor, opts, cmdImportMjml);

@@ -16,6 +16,11 @@ export interface ResponsiveEntry {
   type: string;
   className: string;
   overrides: TierOverrides;
+  /**
+   * The element's own overrides, when `overrides` adds derived ones (kept
+   * out of the round-trip meta so re-imports don't turn them into edits).
+   */
+  own?: TierOverrides;
 }
 
 /**
@@ -38,7 +43,7 @@ const cssValue = (value: string) =>
     .trim();
 
 /** `selector { prop: value !important; … }` rules for one tier of one component. */
-function tierRules({ type, className, overrides }: ResponsiveEntry, tier: OverrideTier): string[] {
+export function tierRules({ type, className, overrides }: ResponsiveEntry, tier: OverrideTier): string[] {
   const targets = RESPONSIVE_TARGETS[type];
   const style = overrides[tier];
   if (!targets || !style) return [];
@@ -68,7 +73,8 @@ const indent = (lines: string[], pad = '  ') => lines.map((line) => pad + line);
 export function buildExportCss(entries: ResponsiveEntry[], breakpoints: Breakpoints, extra: TierCss = {}): string {
   const base = extra.mobile || [];
   const blocks = OVERRIDE_TIERS.map((tier) => {
-    const rules = [...entries.flatMap((entry) => tierRules(entry, tier)), ...(extra[tier] || [])];
+    // Extra (shared) rules first: an element's own overrides, same specificity, win.
+    const rules = [...(extra[tier] || []), ...entries.flatMap((entry) => tierRules(entry, tier))];
     if (!rules.length) return '';
     return [`@media only screen and (min-width: ${breakpoints[tier]}px) {`, ...indent(rules), '}'].join('\n');
   }).filter(Boolean);
@@ -86,12 +92,16 @@ export function buildExportCss(entries: ResponsiveEntry[], breakpoints: Breakpoi
 export function buildPreviewCss(entries: ResponsiveEntry[], tier: Tier, extra: TierCss = {}): string {
   return [
     ...(extra.mobile || []),
-    ...cascadeFor(tier).flatMap((t) => [...entries.flatMap((entry) => tierRules(entry, t)), ...(extra[t] || [])]),
+    ...cascadeFor(tier).flatMap((t) => [...(extra[t] || []), ...entries.flatMap((entry) => tierRules(entry, t))]),
   ].join('\n');
 }
 
 const toOverrideMap = (entries: ResponsiveEntry[]) =>
-  Object.fromEntries(entries.map(({ className, overrides }) => [className, overrides]));
+  Object.fromEntries(
+    entries
+      .map(({ className, overrides, own }) => [className, own ?? overrides] as const)
+      .filter(([, o]) => Object.keys(o || {}).length),
+  );
 
 export function serializeMeta(meta: ResponsiveMeta): string {
   // `*/` would close the comment early; `\/` is a valid JSON escape for `/`.

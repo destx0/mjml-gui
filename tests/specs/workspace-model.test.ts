@@ -4,7 +4,7 @@
 import { TextDecoder, TextEncoder } from 'util';
 Object.assign(globalThis, { TextEncoder, TextDecoder });
 
-import { readText } from '../../src/workspace/fsa';
+import { readText, writeFile } from '../../src/workspace/fsa';
 import { createWorkspace, safeName, uniqueName } from '../../src/workspace/workspace';
 import { memRoot } from '../helpers/memoryFsa';
 
@@ -63,5 +63,30 @@ describe('workspace', () => {
     await ws.library();
     expect((await lib.repo.log())).toHaveLength(1);
     expect(await ws.listProjects()).toEqual([]);
+  });
+});
+
+describe('library text styles', () => {
+  test('a new library starts with the starter text styles', async () => {
+    const ws = createWorkspace(memRoot());
+    const lib = await ws.library();
+    const styles = (await lib.presets()).filter((p) => p.kind === 'text');
+    expect(styles.map((p) => p.name)).toEqual(['heading-1', 'heading-2', 'heading-3', 'body', 'small', 'button']);
+    expect(styles[0].tiers?.desktop?.['font-size']).toBe('36px');
+  });
+
+  test('an older library gets them once, keeping its presets', async () => {
+    const root = memRoot();
+    const ws = createWorkspace(root);
+    await ws.library();
+    // Simulate a library written before text styles (no meta block).
+    await writeFile(root, '/_library/presets.mjml', '<mjml><mj-head><mj-attributes><mj-class name="muted" color="#777" /></mj-attributes></mj-head><mj-body></mj-body></mjml>');
+    const lib = await ws.library();
+    const names = (await lib.presets()).map((p) => p.name);
+    expect(names[0]).toBe('muted');
+    expect(names).toContain('heading-1');
+    // Deleting one later doesn't bring it back.
+    await lib.deletePreset('small');
+    expect((await (await ws.library()).presets()).map((p) => p.name)).not.toContain('small');
   });
 });

@@ -12,3 +12,6 @@ stats.json
 .idea/
 _index.html
 /mjml-upstream/
+
+# Commercial fonts (licensed; never commit)
+/fonts/hurme/

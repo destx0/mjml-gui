@@ -7,6 +7,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { Tier, getOverrides, getResponsive, isOverrideTier, supportsResponsiveProperty } from '../responsive';
+import { listPresets, presetNamesOf, presetValuesAt } from '../library/context';
 
 export interface FieldValue {
   /** Effective value (override, inherited or base). */
@@ -17,6 +18,8 @@ export interface FieldValue {
   overridden: boolean;
   /** Writes go to the base attributes even on Tablet/Desktop. */
   baseOnly: boolean;
+  /** The shown (inherited) value comes from this preset / text style. */
+  from?: string;
 }
 
 export interface SetOptions {
@@ -54,6 +57,18 @@ export function createBinding(editor: Editor, cmp: Component): Binding {
     return rest as Record<string, string>;
   };
 
+  const defaults = () => (cmp.get('style-default') || {}) as Record<string, string>;
+  /** Value the element's presets give `attr` at `at`, and which preset (the last one setting it). */
+  const fromPreset = (attr: string, at: Tier): { value: string; name: string } | null => {
+    const names = presetNamesOf(cmp);
+    if (!names.length) return null;
+    const presets = listPresets(undefined, editor);
+    const value = presetValuesAt(names, at, editor, presets)[attr];
+    if (value === undefined || value === '') return null;
+    const name = [...names].reverse().find((n) => presetValuesAt([n], at, editor, presets)[attr] !== undefined) || names[0];
+    return { value, name };
+  };
+
   const binding: Binding = {
     editor,
     cmp,
@@ -64,14 +79,22 @@ export function createBinding(editor: Editor, cmp: Component): Binding {
 
     get(attr) {
       if (!override || !canOverride(attr)) {
-        return { value: binding.base(attr), inherited: false, overridden: false, baseOnly: !!override };
+        const value = binding.base(attr);
+        const preset = !override || !canOverride(attr) ? fromPreset(attr, 'mobile') : null;
+        // Empty, or just the MJML default: the preset's value is what shows.
+        if (preset && (value === '' || value === defaults()[attr])) {
+          return { value: preset.value, inherited: true, overridden: false, baseOnly: !!override, from: preset.name };
+        }
+        return { value, inherited: false, overridden: false, baseOnly: !!override };
       }
       const own = getOverrides(cmp)[override] || {};
       if (own[attr] !== undefined && own[attr] !== '') {
         return { value: own[attr], inherited: false, overridden: true, baseOnly: false };
       }
       const inherited = ctrl.inheritedStyle(cmp, override)[attr] ?? '';
-      return { value: inherited, inherited: true, overridden: false, baseOnly: false };
+      const preset = fromPreset(attr, override);
+      const fromIt = preset && preset.value === inherited && (binding.base(attr) === '' || binding.base(attr) === defaults()[attr]);
+      return { value: inherited, inherited: true, overridden: false, baseOnly: false, ...(fromIt ? { from: preset!.name } : {}) };
     },
 
     set(values, opts = {}) {

@@ -7,6 +7,7 @@ import mjml2html from './components/parser';
 import en from './locale/en';
 import loadCanvasResize from './canvasResize';
 import mountCanvasHead from './canvasHead';
+import loadWebFonts from './webFonts';
 import loadPanels from './panels';
 import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
@@ -26,6 +27,7 @@ import loadTraits from './traits';
 import { PluginOptions } from './types';
 
 export * from './types';
+export type { WebFont, WebFontFace } from './webFonts';
 
 export type RequiredPluginOptions = Required<PluginOptions>;
 
@@ -72,6 +74,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     columnsPadding: '10px 0',
     i18n: {},
     fonts: {},
+    webFonts: [],
     codeDock: {},
     eml: {},
     canvasResize: {},
@@ -138,6 +141,9 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     en,
     ...opts.i18n,
   });
+
+  // Fonts before the panels: font pickers list them.
+  loadWebFonts(editor, opts.webFonts);
 
   // Responsive first: components read its controller.
   [

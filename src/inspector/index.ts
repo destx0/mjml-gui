@@ -17,7 +17,6 @@ import { SectionView, cardSection, openImagePicker } from './cardSection';
 import {
   CLS,
   Field,
-  Option,
   borderField,
   boxField,
   colorField,
@@ -34,6 +33,10 @@ import { onLibraryContext } from '../library/context';
 import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSection } from './template';
 import { isMarker } from '../templating/component';
 import { emailSettingsSection } from './emailSettings';
+import { WEIGHTS, fontOptions } from './fontOptions';
+import { textStylePicker, textStylesSection } from './textStyles';
+
+export { fontOptions, WEIGHTS };
 
 /** Extra MJML attributes (not in `stylable`) worth a control. */
 const EXTRA_ATTRS: Record<string, string[]> = {
@@ -51,27 +54,6 @@ const SKIP = new Set([
   'border-detached',
   'css-class',
 ]);
-
-const WEB_FONTS: Option[] = [
-  { value: 'Ubuntu, Helvetica, Arial, sans-serif', label: 'Ubuntu (MJML default)' },
-  { value: 'Arial, Helvetica, sans-serif', label: 'Arial' },
-  { value: 'Helvetica, Arial, sans-serif', label: 'Helvetica' },
-  { value: 'Verdana, Geneva, sans-serif', label: 'Verdana' },
-  { value: 'Tahoma, Geneva, sans-serif', label: 'Tahoma' },
-  { value: "'Trebuchet MS', Helvetica, sans-serif", label: 'Trebuchet MS' },
-  { value: 'Georgia, serif', label: 'Georgia' },
-  { value: "'Times New Roman', Times, serif", label: 'Times New Roman' },
-  { value: "'Courier New', Courier, monospace", label: 'Courier New' },
-];
-
-const WEIGHTS: Option[] = [
-  { value: '300', label: 'Light' },
-  { value: 'normal', label: 'Regular' },
-  { value: '500', label: 'Medium' },
-  { value: '600', label: 'Semibold' },
-  { value: 'bold', label: 'Bold' },
-  { value: '800', label: 'Extra bold' },
-];
 
 const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   mjml: { label: 'Document', icon: 'tBody' },
@@ -259,8 +241,10 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   // --- Typography --------------------------------------------------------
   if (['font-size', 'font-family', 'font-weight', 'line-height', 'color'].some(has) && type !== 'mj-body') {
     const sec = section('Typography', 'tText');
+    const textStyle = has('font-family') ? textStylePicker(editor, cmp) : null;
+    textStyle && row(sec, 'Text style', textStyle);
     if (has('font-family')) {
-      const fonts = [...WEB_FONTS];
+      const fonts = fontOptions(editor);
       (editor.getWrapper()?.findType('mj-font') || []).forEach((font: Component) => {
         const name = font.getAttributes().name;
         name && fonts.unshift({ value: `${name}, Arial, sans-serif`, label: name });
@@ -531,10 +515,12 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       r2.append(h('div', { class: `${CLS}-row-lab` }, 'Background'), bg.el);
       content.append(r1, r2);
       sec.appendChild(content);
-      const inbox = emailSettingsSection(editor, WEB_FONTS);
+      const inbox = emailSettingsSection(editor, fontOptions(editor));
       box.append(inbox.el, sec);
       built = { update: () => (widthField.update(), bg.update(), inbox.update()) };
     }
+    const textStyles = textStylesSection(editor);
+    textStyles && box.appendChild(textStyles);
     const presets = managePresetsSection(editor);
     presets && box.appendChild(presets);
     return box;

@@ -170,8 +170,8 @@ git versioning; Chromium only; "Open in VS Code" in the header.
   preset/component controls when the workspace provides library actions.
 
 ## Known
-- The Design panel's fields show an element's own values only; values coming
-  from a preset show as empty (the preset chip says which preset applies).
+- ~~The Design panel's fields show an element's own values only~~ — fixed in
+  Run 6: preset / text style values show as inherited ("From “name”").
 - The code diff in Compare loads Monaco from the CDN (needs network once).
 - `tests/specs/table-raw.test.ts` reads a fixture from `/tmp` that isn't in the
   repo (pre-existing).
@@ -313,3 +313,57 @@ fixed. Branch `fix/ux-audit`.
   guardrails), `cid:` in HTML exports (user choice), ⌘S scoped by focus
   (dock applies, else Save version), `&quot;`→`'` in template attributes.
 
+
+---
+
+# Run 6 (2026-12-07): text styles + self-hosted fonts
+Asked: a shared style system, typography first — named classes with font,
+size, weight, line height, letter spacing, color, with Mobile / Tablet /
+Desktop values; install Hurme and Mulish (as used on nestpensions.org.uk).
+
+## Done
+- [x] **Text styles** = presets with `kind: text`. Mobile values are the
+      `mj-class` attributes (inlined, Outlook sees them); Tablet/Desktop
+      values are `min-width` media queries on a `mah-<name>` class (the
+      `mj-class` carries `css-class="mah-<name>"`). Stored in
+      `presets.mjml`; kinds + tier values in a JSON comment in its
+      `<mj-style>` (`mahmail:presets`).
+- [x] Design panel: **Text style** picker at the top of Typography (project
+      + Library styles, edit, "New text style from this…"); fields show the
+      style's values as inherited. Nothing selected: **Text styles** list
+      (previews in their font; Library ones add to the project on click).
+      Editor dialog with Mobile/Tablet/Desktop tabs and a live preview.
+- [x] Generic Preset section no longer lists text styles (no duplicates).
+- [x] **Starter set** in the shared Library: heading-1/2/3 (Hurme bold,
+      Nest navy #28465f), body/small (Mulish, #3c3c3c), button. Seeded when
+      the Library is created, or once for a Library whose presets file has
+      no meta block yet.
+- [x] **Web fonts** (`webFonts` plugin option, `src/webFonts.ts`): files in
+      `fonts/`, listed first in font pickers, loaded in the UI and canvas,
+      and **embedded in exported HTML as `data:` URLs** — only families
+      that come first in a stack, only the weights used (+ bold when the
+      email has bold text), wrapped in `<!--[if !mso]>`.
+- [x] Fixed: concurrent first use of the Library could create it twice
+      and fail (session now shares one open promise).
+
+## Decisions (review these)
+- **Own value beats style on every device.** A style's Tablet/Desktop rule
+  would beat an element's own inline value, so the element gets derived
+  overrides (own value repeated per tier). They're CSS only, not saved as
+  the element's overrides.
+- **Applying a text style clears the element's own typography** for what
+  the style sets (Figma-like); editing afterwards overrides it there.
+- **Names are fixed** once created (elements refer to them by name);
+  deleting removes the name from the open email only.
+- Shared rules are emitted before per-element overrides (same specificity,
+  so element overrides win).
+- **Fonts are subset to Latin** (≈10 KB Mulish, ≈21 KB Hurme per weight).
+  Mulish is instanced from the variable font at 400/700.
+- **Hurme is commercial** (Nest's web licence): `fonts/hurme/` is git-ignored
+  (the repo is public); `npm run build:app` copies it into `dist-app/`.
+  Check the licence covers email before sending widely.
+
+## Known
+- Gmail (web) drops `@font-face` and clips messages over 102 KB; Outlook
+  desktop never uses web fonts. Both fall back to the stack (Mulish/Arial).
+- Embedded fonts count toward message size (~30 KB per weight in base64).

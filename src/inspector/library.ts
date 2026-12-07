@@ -4,7 +4,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
-import { COMPONENT_TAG, ComponentLevel, Preset, getLibraryActions, listPresets } from '../library/context';
+import { COMPONENT_TAG, ComponentLevel, Preset, getLibraryActions, isTextStyle, listPresets } from '../library/context';
 import { cmdDetach, evEditComponent, isInstance, refOf } from '../components/LinkedComponent';
 import { menu, prompt, toast } from '../workspace/ui/kit';
 import { CLS, h } from './fields';
@@ -18,6 +18,9 @@ const SECTION_LEVEL = new Set(['mj-section', 'mj-wrapper', 'mj-hero']);
 const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 const classesOf = (cmp: Component) => String(cmp.getAttributes()[PRESET_ATTR] || '').split(/\s+/).filter(Boolean);
+/** Presets that aren't text styles (those have their own picker). */
+const plainPresets = (editor: Editor) => listPresets(undefined, editor).filter((p) => !isTextStyle(p));
+const textStyleNames = (editor: Editor) => new Set(listPresets(undefined, editor).filter(isTextStyle).map((p) => p.name));
 const setClasses = (cmp: Component, names: string[]) => {
   const attrs = { ...cmp.getAttributes() };
   if (names.length) attrs[PRESET_ATTR] = names.join(' ');
@@ -60,8 +63,9 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
 
   const paint = () => {
     body.innerHTML = '';
-    const applied = classesOf(cmp);
-    const known = listPresets(undefined, editor);
+    const texts = textStyleNames(editor);
+    const applied = classesOf(cmp).filter((n) => !texts.has(n));
+    const known = plainPresets(editor);
     if (applied.length) {
       const chips = h('div', { class: `${CLS}-chips` });
       applied.forEach((name) => {
@@ -90,8 +94,9 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
   };
 
   applyBtn.addEventListener('click', async () => {
-    const own = listPresets(undefined, editor);
-    const global = (await actions.globalPresets()).filter((g) => !own.some((p) => p.name === g.name));
+    const own = plainPresets(editor);
+    const all = listPresets(undefined, editor);
+    const global = (await actions.globalPresets()).filter((g) => !isTextStyle(g) && !all.some((p) => p.name === g.name));
     const applied = classesOf(cmp);
     const item = (p: Preset, fromLibrary: boolean) => ({
       label: p.name,
@@ -132,7 +137,9 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
     const known = listPresets(undefined, editor);
     const attrs = { ...cmp.getAttributes() } as Record<string, string>;
     const defaults = (cmp.get('style-default') || {}) as Record<string, string>;
+    const texts = textStyleNames(editor);
     classesOf(cmp).forEach((name) => {
+      if (texts.has(name)) return;
       const preset = known.find((p) => p.name === name);
       preset &&
         Object.keys(preset.attrs).forEach((k) => {
@@ -140,7 +147,9 @@ export function presetSection(editor: Editor, cmp: Component): HTMLElement | nul
           if (!attrs[k] || attrs[k] === defaults[k]) attrs[k] = preset.attrs[k];
         });
     });
-    delete attrs[PRESET_ATTR];
+    // Text styles stay applied (they have their own picker).
+    const keep = classesOf(cmp).filter((n) => texts.has(n));
+    keep.length ? (attrs[PRESET_ATTR] = keep.join(' ')) : delete attrs[PRESET_ATTR];
     cmp.setAttributes(attrs);
   }
 
@@ -208,7 +217,7 @@ export function addLibraryKeymaps(editor: Editor) {
 export function managePresetsSection(editor: Editor): HTMLElement | null {
   const actions = getLibraryActions(editor);
   if (!actions) return null;
-  const presets = listPresets(undefined, editor);
+  const presets = plainPresets(editor);
   const sec = h('section', { class: `${CLS}-sec ${CLS}-sec-preset` });
   sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('preset')}Presets</span></div>`;
   const body = h('div', { class: `${CLS}-sec-body` });

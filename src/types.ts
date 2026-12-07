@@ -1,3 +1,4 @@
+import type { WebFont } from './webFonts';
 import type { Editor } from 'grapesjs';
 import type { MJMLParsingOptions } from 'mjml-core';
 import { ComponentPluginOptions } from './components';
@@ -205,6 +206,16 @@ export type PluginOptions = {
    * }
    */
   fonts?: Record<string, any>;
+
+  /**
+   * Self-hosted web fonts: listed first in font pickers, loaded in the editor,
+   * and embedded (as `data:` URLs, only the families and weights an email
+   * uses) into exported HTML. See `src/webFonts.ts`.
+   * @default []
+   * @example
+   * [{ family: 'Mulish', fallback: 'Arial, sans-serif', faces: [{ url: 'fonts/Mulish-400.woff2', weight: 400 }] }]
+   */
+  webFonts?: WebFont[];
 
   /**
    * Load custom preset theme.

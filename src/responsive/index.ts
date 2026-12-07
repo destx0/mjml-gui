@@ -20,7 +20,9 @@ import {
   buildPreviewCss,
   cleanOverrides,
   parseMeta,
+  tierRules,
 } from './css';
+import { listPresets, onLibraryContext, presetNamesOf, presetValuesAt, styleClassName } from '../library/context';
 import { supportsResponsive, supportsResponsiveProperty } from './targets';
 import { BREAKPOINTS_PROP, RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './props';
 import mountResponsiveUi from './ui';
@@ -62,8 +64,77 @@ const parsePx = (value: unknown): number | null => {
 
 export const responsiveClassName = (cmp: Component) => `${RESPONSIVE_CLASS_PREFIX}${cmp.cid}`;
 
-const hasOverrides = (cmp: Component) =>
-  supportsResponsive(cmp.get('type')!) && Object.keys(getOverrides(cmp)).length > 0;
+/** Attributes the element sets itself (a value equal to the MJML default doesn't count). */
+const ownBase = (cmp: Component): Record<string, string> => {
+  const { style, id, ...attrs } = (cmp.get('attributes') || {}) as Record<string, string>;
+  const defaults = (cmp.get('style-default') || {}) as Record<string, string>;
+  const out: Record<string, string> = {};
+  Object.keys(attrs).forEach((k) => {
+    const v = attrs[k];
+    if (v !== '' && v != null && v !== defaults[k]) out[k] = String(v);
+  });
+  return out;
+};
+
+/**
+ * The element's overrides, plus what keeps its own values on top of its
+ * presets' Tablet/Desktop values: those are media-query rules on the
+ * preset's class, which would otherwise beat the element's own (inline)
+ * value. "Own beats preset" holds on every device, like MJML's mj-class.
+ */
+export function effectiveOverrides(cmp: Component, editor?: Editor) {
+  const own = getOverrides(cmp);
+  const names = presetNamesOf(cmp);
+  if (!names.length) return own;
+  const presets = listPresets(undefined, editor).filter((p) => names.includes(p.name) && p.tiers);
+  if (!presets.length) return own;
+  const base = ownBase(cmp);
+  const out: Record<OverrideTier, Record<string, string>> = { tablet: { ...own.tablet }, desktop: { ...own.desktop } };
+  const attrs = new Set(presets.flatMap((p) => Object.values(p.tiers || {}).flatMap((style) => Object.keys(style || {}))));
+  attrs.forEach((attr) => {
+    let current = base[attr];
+    (['tablet', 'desktop'] as OverrideTier[]).forEach((tier) => {
+      const mine = own[tier]?.[attr];
+      if (mine !== undefined && mine !== '') {
+        current = mine;
+        return;
+      }
+      if (current && presets.some((p) => p.tiers?.[tier]?.[attr])) out[tier][attr] = current;
+    });
+  });
+  return cleanOverrides(out) || {};
+}
+
+const hasOverridesIn = (cmp: Component, editor?: Editor) =>
+  supportsResponsive(cmp.get('type')!) && Object.keys(effectiveOverrides(cmp, editor)).length > 0;
+
+/**
+ * Tablet/Desktop rules of the presets (text styles) this email uses, on
+ * their `mah-` class, for the element types that use them.
+ */
+function presetCss(editor: Editor, root: Component | undefined): TierCss {
+  const presets = listPresets(undefined, editor).filter((p) => p.tiers);
+  if (!presets.length || !root) return {};
+  const typesOf = new Map<string, Set<string>>();
+  root.forEachChild((cmp: Component) => {
+    const type = String(cmp.get('type'));
+    if (!supportsResponsive(type)) return;
+    presetNamesOf(cmp).forEach((name) => {
+      if (!typesOf.has(name)) typesOf.set(name, new Set());
+      typesOf.get(name)!.add(type);
+    });
+  });
+  const css: TierCss = {};
+  presets.forEach((p) => {
+    typesOf.get(p.name)?.forEach((type) => {
+      (['tablet', 'desktop'] as OverrideTier[]).forEach((tier) => {
+        const rules = tierRules({ type, className: styleClassName(p.name), overrides: p.tiers! }, tier);
+        if (rules.length) css[tier] = [...(css[tier] || []), ...rules];
+      });
+    });
+  });
+  return css;
+}
 
 /** Text content of a component (e.g. `<mj-style>`), without HTML escaping. */
 const rawText = (cmp: Component): string =>
@@ -159,13 +230,24 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
       }
     },
 
-    /** Values a tier inherits: base attributes + lower override tiers. */
+    /**
+     * Values a tier inherits: base attributes + lower override tiers, then
+     * the presets' values up to this tier for what the element doesn't set.
+     */
     inheritedStyle(cmp: Component, tier: OverrideTier): Record<string, string> {
       const { style, id, ...base } = cmp.get('attributes') || {};
       const overrides = getOverrides(cmp);
-      return cascadeFor(tier)
+      const own = cascadeFor(tier)
         .filter((t) => t !== tier)
-        .reduce((acc, t) => ({ ...acc, ...overrides[t] }), base);
+        .reduce((acc, t) => ({ ...acc, ...overrides[t] }), base as Record<string, string>);
+      const names = presetNamesOf(cmp);
+      if (!names.length) return own;
+      const fromPresets = presetValuesAt(names, tier, editor);
+      const mine = ownBase(cmp);
+      cascadeFor(tier)
+        .filter((t) => t !== tier)
+        .forEach((t) => Object.assign(mine, overrides[t] || {}));
+      return { ...own, ...fromPresets, ...mine };
     },
 
     setTierStyle(cmp: Component, tier: OverrideTier, style: Record<string, any>, setOpts: any = {}) {
@@ -187,13 +269,13 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     },
 
     /** Class token for `css-class`, empty when the component has no overrides. */
-    classNameFor: (cmp: Component) => (hasOverrides(cmp) ? responsiveClassName(cmp) : ''),
+    classNameFor: (cmp: Component) => (hasOverridesIn(cmp, editor) ? responsiveClassName(cmp) : ''),
 
     collectEntries(root = getRoot()): ResponsiveEntry[] {
       const entries: ResponsiveEntry[] = [];
       root?.forEachChild((cmp: Component) => {
-        if (hasOverrides(cmp)) {
-          entries.push({ type: cmp.get('type')!, className: responsiveClassName(cmp), overrides: getOverrides(cmp) });
+        if (hasOverridesIn(cmp, editor)) {
+          entries.push({ type: cmp.get('type')!, className: responsiveClassName(cmp), overrides: effectiveOverrides(cmp, editor), own: getOverrides(cmp) });
         }
       });
       return entries;
@@ -328,6 +410,24 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
   controllers.set(editor, ctrl);
 
   patchStyleManager(editor, ctrl);
+
+  // Presets' (text styles') Tablet/Desktop values, on their `mah-` class.
+  ctrl.addCssProvider((root) => presetCss(editor, root));
+  // A preset changed: elements using one re-render, the tier CSS follows.
+  onLibraryContext(() => {
+    try {
+      editor.getWrapper()?.onAll((cmp: Component) => {
+        if (presetNamesOf(cmp).length) (cmp.view as any)?.rerender?.();
+      });
+    } catch {
+      return; // editor torn down
+    }
+    ctrl.trigger();
+  }, editor);
+  editor.on('component:update:attributes', (cmp: Component) => {
+    const prev = (cmp.previous('attributes') || {}) as Record<string, string>;
+    if (prev['mj-class'] !== cmp.getAttributes()['mj-class']) ctrl.trigger();
+  });
 
   const refreshStyleManager = () => (editor.StyleManager as any).select(editor.getSelectedAll());
 

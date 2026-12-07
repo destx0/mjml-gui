@@ -211,6 +211,35 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-traits { display: grid; gap: 2px; }
 
 
+/* ---------- text styles ---------- */
+.${C}-select[data-inherited] select, .${C}-ts-pick[data-empty] .${C}-ts-name { color: var(--mj-fg-2); }
+.${C}-ts-pick { cursor: pointer; padding: 0 22px 0 6px; text-align: left; color: var(--mj-fg); }
+.${C}-ts-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 26px; }
+.${C}-ts-list { gap: 0; }
+.${C}-ts-row {
+  display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 0 -6px; padding: 3px 6px;
+  border: 0; border-radius: 5px; background: none; text-align: left; cursor: pointer;
+}
+.${C}-ts-row:hover { background: var(--mj-hover); }
+.${C}-ts-sample { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; color: var(--mj-fg) !important; }
+.${C}-ts-meta { flex: none; color: var(--mj-fg-3); }
+.${C}-ts-sub { padding: 8px 0 2px; color: var(--mj-fg-3); font-weight: 500; }
+.${C}-ts-editor { display: grid; gap: 8px; font: 11px/16px var(--mj-font); color: var(--mj-fg); user-select: none; }
+.${C}-ts-editor *, .${C}-ts-editor *::before, .${C}-ts-editor *::after { box-sizing: border-box; }
+.${C}-ts-editor button { font: inherit; }
+.${C}-ts-editor svg { width: 16px; height: 16px; flex: none; }
+.${C}-ts-fixed-name { font-family: var(--mj-mono); font-size: 11px; color: var(--mj-fg-2); cursor: default; }
+.${C}-ts-tabs { margin: 4px 0; }
+.${C}-ts-tabs .${C}-seg-btn { gap: 6px; height: 28px; }
+.${C}-ts-tabs .${C}-seg-btn[data-value="tablet"][aria-checked="true"], .${C}-ts-tabs .${C}-seg-btn[data-value="desktop"][aria-checked="true"] { color: var(--mj-override); }
+.${C}-ts-fields { display: grid; gap: 6px; }
+.${C}-ts-preview {
+  margin-top: 6px; padding: 16px; border-radius: 6px; background: #fff; color: #222; overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--mj-line);
+}
+.${C}-ts-preview-text { overflow-wrap: anywhere; user-select: text; }
+.${C}-ts-preview-meta { margin-top: 10px; color: #8a8a8a; font: 10.5px/14px var(--mj-font); }
+
 /* ---------- shell panels ---------- */
 .mjf-panel-host { position: absolute; top: 48px; bottom: 0; z-index: 3; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font); }
 .mjf-left { left: 0; width: var(--mjml-left-w, 240px); border-right: 1px solid var(--mj-line); display: flex; flex-direction: column; }

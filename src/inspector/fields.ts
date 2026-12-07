@@ -34,6 +34,7 @@ function paintState(el: HTMLElement, v: FieldValue, binding: Binding) {
   const tierName = binding.tier[0].toUpperCase() + binding.tier.slice(1);
   if (v.baseOnly) el.title = 'Applies to all devices (can’t vary per device)';
   else if (v.overridden) el.title = `${tierName} override — click ↺ to inherit`;
+  else if (v.from) el.title = `From “${v.from}” — editing sets this element’s own value`;
   else if (v.inherited) el.title = `Inherited — editing sets a ${tierName} override`;
   else el.removeAttribute('title');
 }

@@ -54,7 +54,7 @@ const frame = (html: string, label: string) => {
 export function createHistory(editor: Editor, session: Session, shell: Shell) {
   /* ---------------- tab: Design | Elements | History ---------------- */
   const panel = el('div', { class: `mjf-tabpanel ${W}-history` });
-  shell.addRightTab('history', 'History', panel, () => load());
+  shell.addRightTab('history', 'History', panel, () => load(), { order: 2 });
   const tabBtn = () => shell.right.querySelector<HTMLElement>('.mjf-tab[data-tab="history"]');
   const isActive = () => shell.getRightTab() === 'history';
 

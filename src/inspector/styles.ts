@@ -263,10 +263,11 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-left-full { right: 0; width: auto; z-index: 30; }
 .mjf-left-full ~ .mjml-left-resize { display: none; }
 .mjf-tab[hidden] { display: none; }
-.mjf-tabs { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px; border-bottom: 1px solid var(--mj-line); flex: none; }
+.mjf-tabs { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px; border-bottom: 1px solid var(--mj-line); flex: none; overflow-x: auto; scrollbar-width: none; }
+.mjf-tabs::-webkit-scrollbar { display: none; }
 .mjf-tab {
-  height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-2);
-  font: 600 11px/1 var(--mj-font); cursor: pointer;
+  flex: none; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-2);
+  font: 600 11px/1 var(--mj-font); white-space: nowrap; cursor: pointer;
 }
 .mjf-tab:hover { color: var(--mj-fg); background: var(--mj-hover); }
 .mjf-tab[aria-selected="true"] { color: var(--mj-fg); background: var(--mj-active); }

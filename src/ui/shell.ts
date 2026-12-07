@@ -106,6 +106,12 @@ const CODE_MIN = 320;
 
 export type LeftTab = 'layers' | 'code';
 
+export interface RightTabOptions {
+  onHide?: () => void;
+  /** Display order in the right tab strip (Design=0, Elements=1, History=2, Data=3). */
+  order?: number;
+}
+
 export interface Shell {
   left: HTMLElement;
   right: HTMLElement;
@@ -122,20 +128,22 @@ export interface Shell {
   getLeftTab(): LeftTab;
   setRightTab(id: string): void;
   getRightTab(): string;
-  /** Add a tab to the right panel (Design | Elements | …). */
-  addRightTab(id: string, label: string, panel: HTMLElement, onShow?: () => void): void;
+  /** Add a tab to the right panel (Design | Elements | History | Data). */
+  addRightTab(id: string, label: string, panel: HTMLElement, onShow?: () => void, opts?: RightTabOptions): void;
 }
 
 /** Tab strip helper: buttons + panels, one visible. */
 function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
   const bar = h('div', { class: 'mjf-tabs', role: 'tablist' });
   host.appendChild(bar);
-  const tabs: { id: string; btn: HTMLElement; panel: HTMLElement; onShow?: () => void }[] = [];
+  const tabs: { id: string; btn: HTMLElement; panel: HTMLElement; order: number; onShow?: () => void; onHide?: () => void }[] = [];
   let active = '';
   const select = (id: string) => {
     const tab = tabs.find((t) => t.id === id);
     if (!tab) return;
+    const prev = active && active !== id ? tabs.find((t) => t.id === active) : undefined;
     active = id;
+    prev?.onHide?.();
     tabs.forEach((t) => {
       t.btn.setAttribute('aria-selected', String(t.id === id));
       t.btn.tabIndex = t.id === id ? 0 : -1;
@@ -143,7 +151,8 @@ function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
     });
     tab.onShow?.();
   };
-  const add = (id: string, label: string, panel: HTMLElement, onShow?: () => void) => {
+  const add = (id: string, label: string, panel: HTMLElement, onShow?: () => void, opts?: RightTabOptions) => {
+    const order = opts?.order ?? tabs.length;
     const btn = h('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'false', 'data-tab': id }, label);
     btn.addEventListener('click', () => onChange(id));
     btn.addEventListener('keydown', (e: KeyboardEvent) => {
@@ -155,9 +164,13 @@ function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
     });
     panel.setAttribute('role', 'tabpanel');
     panel.hidden = true;
-    bar.appendChild(btn);
+    const before = tabs.find((t) => t.order > order);
+    if (before) bar.insertBefore(btn, before.btn);
+    else bar.appendChild(btn);
     host.appendChild(panel);
-    tabs.push({ id, btn, panel, onShow });
+    const entry = { id, btn, panel, order, onShow, onHide: opts?.onHide };
+    const idx = before ? tabs.indexOf(before) : tabs.length;
+    tabs.splice(idx, 0, entry);
     if (!active) select(id);
   };
   return { bar, add, select, active: () => active, has: (id: string) => tabs.some((t) => t.id === id) };
@@ -247,8 +260,8 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     noMatch.hidden = matches.length > 0;
   });
 
-  rightTabs.add('design', 'Design', designHost);
-  rightTabs.add('elements', 'Elements', elementsPanel, () => setTimeout(() => searchInput.focus()));
+  rightTabs.add('design', 'Design', designHost, undefined, { order: 0 });
+  rightTabs.add('elements', 'Elements', elementsPanel, () => setTimeout(() => searchInput.focus()), { order: 1 });
 
   function setRightTab(id: string) {
     if (!rightTabs.has(id)) return;
@@ -332,8 +345,8 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     getLeftTab: () => leftTab,
     setRightTab,
     getRightTab: () => rightTabs.active(),
-    addRightTab: (id, label, panel, onShow) => {
-      rightTabs.add(id, label, panel, onShow);
+    addRightTab: (id, label, panel, onShow, opts) => {
+      rightTabs.add(id, label, panel, onShow, opts);
       // A tab added later may be the one remembered.
       read(RIGHT_TAB_KEY) === id && setRightTab(id);
     },

@@ -1,12 +1,13 @@
 /**
- * "Preview with data": the email rendered by the template language with
- * sample data, over the canvas, next to the data (JSON) it uses. Updates as
- * you edit the email or the data.
+ * Right-panel "Data" tab (next to History): sample data scenarios (JSON) and
+ * live rendered email preview over the canvas. Updates as you edit the email
+ * or the data.
  */
 import type { Editor } from 'grapesjs';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../commands';
 import { uiIcon } from '../icons';
 import { resolveAssets } from '../library/context';
+import { Shell, evShellReady, getShell } from '../ui/shell';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import { scaffoldData } from './velocity';
 import {
@@ -24,25 +25,25 @@ import {
 const P = 'mjtplp';
 
 const CSS = `
-.${P}-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 30px; height: 30px; margin-right: 4px; padding: 0 8px; border: 0; border-radius: 6px; font: 500 11px var(--mj-font);
-  background: none; color: var(--mj-fg-2); font: 500 11px var(--mj-font); cursor: pointer; vertical-align: middle; }
-.${P}-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
-.${P}-btn[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-fg); }
-.${P}-btn svg { width: 16px; height: 16px; }
-@media (max-width: 1439px) { .${P}-btn { padding: 0; } .${P}-btn span { display: none; } }
-.${P} { position: absolute; inset: 0; z-index: 20; display: flex; background: var(--mj-canvas); font: 11px/16px var(--mj-font); color: var(--mj-fg); }
+.${P} { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--mj-canvas); font: 11px/16px var(--mj-font); color: var(--mj-fg); }
 .${P}[hidden] { display: none; }
-.${P}-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .${P}-status { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 14px; color: var(--mj-fg-2); border-bottom: 1px solid var(--mj-line); }
-.${P}-status[data-kind="error"] { color: var(--mj-danger); }
+.${P}-status-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.${P}-status[data-kind="error"] .${P}-status-text { color: var(--mj-danger); }
 .${P}-status b { color: var(--mj-fg); font-weight: 600; }
 .${P}-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 24px; }
 .${P}-frame { flex: none; height: 100%; min-height: 400px; border: 0; background: #fff; border-radius: 2px; box-shadow: var(--mj-frame-shadow, 0 0 0 1px rgba(0,0,0,.1)); }
-.${P}-data { flex: none; width: 300px; display: flex; flex-direction: column; border-left: 1px solid var(--mj-line); background: var(--mj-bg); }
-.${P}-data-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--mj-line); font-weight: 600; }
+.${P}-panel { display: flex; flex-direction: column; overflow: hidden !important; background: var(--mj-bg); font: 11px/16px var(--mj-font); color: var(--mj-fg); }
+.${P}-panel[hidden] { display: none; }
+.${P}-data-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 36px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--mj-line); font-weight: 600; }
+.${P}-data-actions { display: inline-flex; align-items: center; gap: 4px; }
 .${P}-link { border: 0; background: none; padding: 4px 6px; border-radius: 5px; color: var(--mj-accent); font: 500 11px var(--mj-font); cursor: pointer; }
 .${P}-link:hover { background: var(--mj-hover); }
-.${P}-json { flex: 1; min-height: 0; resize: none; margin: 0; padding: 10px 14px; border: 0; outline: none; background: var(--mj-bg); color: var(--mj-fg);
+.${P}-toggle { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px; border: 0; border-radius: 5px; background: var(--mj-bg-2); color: var(--mj-fg-2); font: 500 11px var(--mj-font); cursor: pointer; }
+.${P}-toggle:hover { color: var(--mj-fg); }
+.${P}-toggle[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-fg); box-shadow: inset 0 0 0 1px var(--mj-accent); }
+.${P}-toggle svg { width: 13px; height: 13px; }
+.${P}-json { flex: 1; min-height: 0; resize: none; margin: 0; padding: 10px 12px; border: 0; outline: none; background: var(--mj-bg); color: var(--mj-fg);
   font: 11.5px/17px var(--mj-mono, ui-monospace, monospace); font-variant-ligatures: none; tab-size: 2; user-select: text; }
 .${P}-json:focus { box-shadow: inset 0 0 0 1px var(--mj-accent); }
 .${P}-scns { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--mj-line); }
@@ -57,7 +58,8 @@ const CSS = `
 .${P}-scn-add { padding: 0 6px; background: none; color: var(--mj-fg-3); }
 .${P}-scn-in { width: 120px; height: 24px; padding: 0 7px; border: 0; border-radius: 5px; outline: none; background: var(--mj-bg-2); color: var(--mj-fg);
   box-shadow: inset 0 0 0 1px var(--mj-accent); font: 500 11px var(--mj-font); }
-@media (max-width: 900px) { .${P}-data { width: 220px; } }
+.${P}-err { flex: none; padding: 6px 12px; border-top: 1px solid var(--mj-line); color: var(--mj-danger); font-size: 11px; }
+.${P}-err[hidden] { display: none; }
 `;
 
 const firstLine = (s: string) => String(s || '').split('\n').filter(Boolean).slice(0, 2).join(' — ');
@@ -72,44 +74,70 @@ export default function mountDataPreview(editor: Editor) {
     document.head.appendChild(style);
   }
 
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = `${P}-btn`;
-  button.setAttribute('aria-pressed', 'false');
-  button.title = `Render the email with sample data (${lang.label})`;
-  button.setAttribute('aria-label', 'Preview with data');
-  button.innerHTML = `${uiIcon('data')}<span>Test data</span>`;
+  // Right-panel tab body: scenarios + JSON editor.
+  const panel = document.createElement('div');
+  panel.className = `mjf-tabpanel ${P}-panel`;
+  panel.setAttribute('aria-label', 'Sample data');
+  panel.innerHTML = `
+    <div class="${P}-data-head">
+      <span title="Starts from the variables this email uses. Add a scenario (+) per case to check each branch. Saved with the email.">Sample data</span>
+      <span class="${P}-data-actions">
+        <button type="button" class="${P}-link" title="Add every variable the email uses that the data doesn't have yet">Add missing</button>
+        <button type="button" class="${P}-toggle" aria-pressed="true" title="Preview the email rendered with this data">${uiIcon('eye')}<span>Preview</span></button>
+      </span>
+    </div>
+    <div class="${P}-scns" role="tablist" aria-label="Scenarios"></div>
+    <textarea class="${P}-json" spellcheck="false" aria-label="Sample data (JSON)"></textarea>
+    <div class="${P}-err" role="alert" hidden></div>`;
 
+  // Rendered preview overlay over the canvas (shown while Data tab + Preview toggle are on).
   const overlay = document.createElement('div');
   overlay.className = P;
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="${P}-stage">
-      <div class="${P}-status" role="status"></div>
-      <div class="${P}-scroll"><iframe class="${P}-frame" title="Email rendered with sample data" sandbox="allow-same-origin"></iframe></div>
+    <div class="${P}-status" role="status">
+      <div class="${P}-status-text"></div>
+      <button type="button" class="${P}-link" title="Return to the editable canvas">Edit canvas</button>
     </div>
-    <aside class="${P}-data" aria-label="Sample data">
-      <div class="${P}-data-head"><span title="Starts from the variables this email uses. Add a scenario (+) per case to check each branch. Saved with the email.">Sample data</span><button type="button" class="${P}-link" title="Add every variable the email uses that the data doesn't have yet">Add missing</button></div>
-      <div class="${P}-scns" role="tablist" aria-label="Scenarios"></div>
-      <textarea class="${P}-json" spellcheck="false" aria-label="Sample data (JSON)"></textarea>
-    </aside>`;
-  const status = overlay.querySelector(`.${P}-status`) as HTMLElement;
+    <div class="${P}-scroll"><iframe class="${P}-frame" title="Email rendered with sample data" sandbox="allow-same-origin"></iframe></div>`;
+
+  const statusBar = overlay.querySelector(`.${P}-status`) as HTMLElement;
+  const statusText = overlay.querySelector(`.${P}-status-text`) as HTMLElement;
+  const closePreviewBtn = overlay.querySelector(`.${P}-status .${P}-link`) as HTMLButtonElement;
   const frame = overlay.querySelector('iframe') as HTMLIFrameElement;
-  const area = overlay.querySelector('textarea') as HTMLTextAreaElement;
-  const fill = overlay.querySelector(`.${P}-link`) as HTMLButtonElement;
-  const tabs = overlay.querySelector(`.${P}-scns`) as HTMLElement;
+  const area = panel.querySelector('textarea') as HTMLTextAreaElement;
+  const fill = panel.querySelector(`.${P}-link`) as HTMLButtonElement;
+  const previewToggle = panel.querySelector(`.${P}-toggle`) as HTMLButtonElement;
+  const tabs = panel.querySelector(`.${P}-scns`) as HTMLElement;
+  const panelErr = panel.querySelector(`.${P}-err`) as HTMLElement;
   area.addEventListener('keydown', (e) => e.stopPropagation());
 
-  let open = false;
+  let tabOpen = false;
+  let previewOn = true;
   let loadedKey: string | null = null;
   let scenarios: Scenarios = { list: [{ name: DEFAULT_SCENARIO, data: {} }], active: DEFAULT_SCENARIO };
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let mountedShell: Shell | null = null;
+
+  const isPreviewVisible = () => tabOpen && previewOn;
+  const syncOverlay = () => {
+    overlay.hidden = !isPreviewVisible();
+    previewToggle.setAttribute('aria-pressed', String(previewOn));
+    previewToggle.title = previewOn ? 'Hide live rendered preview' : 'Preview the email rendered with this data';
+  };
 
   const esc = (t: unknown) => String(t ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const setStatus = (html: string, kind: 'ok' | 'error' = 'ok') => {
-    status.innerHTML = html;
-    status.dataset.kind = kind;
+    statusText.innerHTML = html;
+    statusBar.dataset.kind = kind;
+    if (kind === 'error') {
+      panelErr.innerHTML = html;
+      panelErr.hidden = false;
+    } else {
+      panelErr.hidden = true;
+      panelErr.textContent = '';
+    }
   };
   const mjml = () => String(editor.runCommand(cmdGetMjml) || '');
   const parse = (): Record<string, any> | Error => {
@@ -231,9 +259,12 @@ export default function mountDataPreview(editor: Editor) {
 
   function render() {
     renderTimer = null;
-    if (!open) return;
     const data = parse();
     if (data instanceof Error) return setStatus(esc(data.message), 'error');
+    if (!isPreviewVisible()) {
+      panelErr.hidden = true;
+      return;
+    }
     let html = '';
     try {
       html = (editor.runCommand(cmdGetMjmlToHtml) as any)?.html || '';
@@ -274,30 +305,58 @@ export default function mountDataPreview(editor: Editor) {
     area.value = JSON.stringify(scaffoldData(lang!.variables(mjml()), data), null, 2);
     area.dispatchEvent(new Event('input'));
   });
+  previewToggle.addEventListener('click', () => {
+    previewOn = !previewOn;
+    syncOverlay();
+    previewOn && render();
+  });
+  closePreviewBtn.addEventListener('click', () => {
+    previewOn = false;
+    syncOverlay();
+  });
 
-  async function setOpen(next: boolean) {
-    open = next;
-    button.setAttribute('aria-pressed', String(next));
-    overlay.hidden = !next;
-    if (!next) return;
+  async function onTabShow() {
+    tabOpen = true;
+    syncOverlay();
     await loadData();
     render();
   }
-  button.addEventListener('click', () => setOpen(!open));
+  function onTabHide() {
+    if (saveTimer) {
+      commit() && save();
+    }
+    tabOpen = false;
+    syncOverlay();
+  }
 
-  editor.on('update', () => open && schedule());
+  editor.on('update', () => isPreviewVisible() && schedule());
   // Another email opened (workspace): its own data.
   editor.on('workspace:state', async () => {
-    if (!open || getTemplateDataStore(editor).key() === loadedKey) return;
+    if (!tabOpen || getTemplateDataStore(editor).key() === loadedKey) return;
     await loadData();
     schedule(0);
   });
-  editor.Commands.add('mjml-template-preview', { run: () => setOpen(true), stop: () => setOpen(false) });
+  editor.Commands.add('mjml-template-preview', {
+    run: () => {
+      previewOn = true;
+      mountedShell ? mountedShell.setRightTab('data') : onTabShow();
+    },
+    stop: () => {
+      if (mountedShell && mountedShell.getRightTab() === 'data') mountedShell.setRightTab('design');
+      else onTabHide();
+    },
+  });
+
+  const mountInShell = (shell: Shell) => {
+    if (mountedShell) return;
+    mountedShell = shell;
+    shell.addRightTab('data', 'Data', panel, () => onTabShow(), { order: 3, onHide: onTabHide });
+  };
 
   editor.onReady(() => {
     const canvasEl = editor.Canvas.getElement?.() as HTMLElement | undefined;
     canvasEl?.appendChild(overlay);
-    const options = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
-    options?.prepend(button);
+    const shell = getShell(editor);
+    shell ? mountInShell(shell) : editor.once(evShellReady, mountInShell);
   });
 }

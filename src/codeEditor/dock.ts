@@ -3,6 +3,7 @@ import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
 import { formatMjml, registerMjmlLanguage, defineMjmlTheme } from './mjmlLanguage';
 import { enableTagColorizer } from './tagColorizer';
+import { enableVmHighlight } from './vmHighlight';
 import { blockingErrors } from './validate';
 import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/monaco';
 import { CompatIssue } from '../compat/diagnose';
@@ -256,6 +257,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let destroyed = false;
   let colorizerEnabled = opts.tagColorizer ?? true;
   let disposeColorizer: (() => void) | null = null;
+  let disposeVm: (() => void) | null = null;
   let selDecorations: string[] = [];
   let themeObserver: MutationObserver | null = null;
   let compat: CompatEditorHandle | null = null;
@@ -595,6 +597,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         // colorizer already torn down
       }
       disposeColorizer = null;
+      try {
+        disposeVm?.();
+      } catch {
+        // already torn down
+      }
+      disposeVm = null;
       offCompatSettings();
       compat?.dispose();
       compat = null;
@@ -788,6 +796,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         monacoReady = true;
         useFallback = false;
         applyColorizerState();
+        try {
+          disposeVm = enableVmHighlight(monaco, mjmlEditor);
+        } catch {
+          disposeVm = null; // highlighting is optional
+        }
         deps.onContentReset?.();
       } catch {
         useFallback = true;

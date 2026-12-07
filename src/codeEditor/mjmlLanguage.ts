@@ -8,6 +8,8 @@
  * MJML-aware.
  */
 
+import { registerVmLanguageFeatures } from './vmHighlight';
+
 export interface MjmlTag {
   name: string;
   doc: string;
@@ -231,6 +233,8 @@ export function registerMjmlLanguage(monaco: any) {
   L.setMonarchTokensProvider('mjml', {
     tokenizer: {
       root: [
+        // VM comments: Velocity directives between elements, `<!--[vm #if(…)]-->`.
+        [/<!--\[vm\b/, 'comment.vm', '@vm'],
         [/<!--/, 'comment', '@comment'],
         ['<', { token: 'delimiter', next: '@openTag' }],
         // Template code (Velocity, Marketo tokens) in text.
@@ -244,6 +248,26 @@ export function registerMjmlLanguage(monaco: any) {
         [/[#${]/, ''],
       ],
       vtlComment: [[/\*#/, 'comment.vtl', '@pop'], [/[^*]+/, 'comment.vtl'], [/\*/, 'comment.vtl']],
+      // Every token here is a comment to Monaco: `>` / `(` in conditions never pair with tags.
+      vm: [
+        [/\]-->/, 'comment.vm', '@pop'],
+        [/##.*?(?=\]-->|$)/, 'comment.vm.note'],
+        [/#\{?(?:if|elseif|else|end|foreach|macro|define)\b\}?/, 'comment.vm.keyword'],
+        [/#\{?(?:set|parse|include|evaluate|stop|break)\b\}?/, 'comment.vm.set'],
+        [/#@?[a-zA-Z_]\w*/, 'comment.vm.set'],
+        [/\$!?\{[^}\n]*\}/, 'comment.vm.variable'],
+        [/\$!?[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*/, 'comment.vm.variable'],
+        [/\{\{[^}\n]+\}\}/, 'comment.vm.variable'],
+        [/"(?:[^"\\]|\\.)*"/, 'comment.vm.string'],
+        [/'(?:[^'\\]|\\.)*'/, 'comment.vm.string'],
+        [/\b\d+(?:\.\d+)?\b/, 'comment.vm.number'],
+        [/\b(?:in|true|false|null|and|or|not|eq|ne|lt|gt|le|ge)\b/, 'comment.vm.operator'],
+        [/==|!=|<=|>=|&&|\|\||[<>!=+\-*/%]/, 'comment.vm.operator'],
+        [/[()[\]{},.]/, 'comment.vm.punct'],
+        [/\s+/, 'comment.vm.ident'],
+        [/[a-zA-Z_]\w*/, 'comment.vm.ident'],
+        [/./, 'comment.vm.ident'],
+      ],
       comment: [[/-->/, 'comment', '@pop'], [/-+(?!>)/, 'comment'], [/[^\\-]+/, 'comment']],
       openTag: [
         [/\s+/, 'white'],
@@ -322,6 +346,8 @@ export function registerMjmlLanguage(monaco: any) {
     }),
   });
 
+  registerVmLanguageFeatures(monaco);
+
   L.registerDocumentFormattingEditProvider('mjml', {
     provideDocumentFormattingEdits: (model: any) => [
       { range: model.getFullModelRange(), text: formatMjml(model.getValue()) },
@@ -347,6 +373,16 @@ export function defineMjmlTheme(monaco: any) {
       { token: 'keyword.vtl', foreground: 'd699b6', fontStyle: 'bold' },
       { token: 'variable.vtl', foreground: '83c092' },
       { token: 'comment.vtl', foreground: '859289', fontStyle: 'italic' },
+      { token: 'comment.vm', foreground: '9a8aa3', fontStyle: '' },
+      { token: 'comment.vm.keyword', foreground: 'd699b6', fontStyle: 'bold' },
+      { token: 'comment.vm.set', foreground: 'e69875', fontStyle: 'bold' },
+      { token: 'comment.vm.variable', foreground: '83c092', fontStyle: '' },
+      { token: 'comment.vm.string', foreground: 'dbbc7f', fontStyle: '' },
+      { token: 'comment.vm.number', foreground: 'e69875', fontStyle: '' },
+      { token: 'comment.vm.operator', foreground: '7fbbb3', fontStyle: '' },
+      { token: 'comment.vm.punct', foreground: '9da9a0', fontStyle: '' },
+      { token: 'comment.vm.ident', foreground: 'd3c6aa', fontStyle: '' },
+      { token: 'comment.vm.note', foreground: '859289', fontStyle: 'italic' },
     ],
     colors: {
       'editor.background': '#1e2326',
@@ -383,6 +419,16 @@ export function defineMjmlTheme(monaco: any) {
       { token: 'keyword.vtl', foreground: 'b8478f', fontStyle: 'bold' },
       { token: 'variable.vtl', foreground: '2a8a64' },
       { token: 'comment.vtl', foreground: '939f91', fontStyle: 'italic' },
+      { token: 'comment.vm', foreground: 'a58bab', fontStyle: '' },
+      { token: 'comment.vm.keyword', foreground: 'b8478f', fontStyle: 'bold' },
+      { token: 'comment.vm.set', foreground: 'c85f1a', fontStyle: 'bold' },
+      { token: 'comment.vm.variable', foreground: '2a8a64', fontStyle: '' },
+      { token: 'comment.vm.string', foreground: 'a87a00', fontStyle: '' },
+      { token: 'comment.vm.number', foreground: 'c85f1a', fontStyle: '' },
+      { token: 'comment.vm.operator', foreground: '3a94c5', fontStyle: '' },
+      { token: 'comment.vm.punct', foreground: '829181', fontStyle: '' },
+      { token: 'comment.vm.ident', foreground: '5c6a72', fontStyle: '' },
+      { token: 'comment.vm.note', foreground: '939f91', fontStyle: 'italic' },
     ],
     colors: {
       'editor.background': '#fdf6e3',

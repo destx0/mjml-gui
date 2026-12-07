@@ -487,3 +487,31 @@ merge the two Code header rows into one; add a fullscreen button for code.
 - Auto-selected first feature in the guide isn't put in the address; only one
   you pick.
 - No separate templates page yet: "home" is Projects.
+
+# Run 11 (2026-12-07): VM comments (Velocity as MSO-style tags)
+
+## Done
+- [x] **Format** (user's pick, option A of four): a directive between elements
+      is `<!--[vm #if($lead.Tier == "Gold")]-->` in files and the code view —
+      `#else`, `#end`, `#foreach`, `#set`, `## notes` alike. File-start code
+      (`#set` before the email) sits right under `<mjml>`.
+- [x] **Import**: VM comments, bare `#if` between elements and old
+      `<mj-raw>#if</mj-raw>` all become canvas markers; saving writes VM comments.
+- [x] **Compile/export** (`vmCommentsToMjml` in `mjmlConvert`): VM comments go
+      back to plain directives (`<mj-raw>#if(…)</mj-raw>`, file-start before
+      `<html>`, bare code inside text/tables), so the HTML/EML/send output and
+      Marketo see plain Velocity. Directives inside text stay raw VTL.
+- [x] **Demo email** uses VM comments (incl. `#foreach` between `<tr>`s in
+      `<mj-table>`, where a comment survives the HTML parser).
+- [x] **Code view** (`codeEditor/vmBlocks.ts`, `vmHighlight.ts`): VTL colors
+      inside VM comments (keywords, #set, variables, strings, numbers,
+      operators), faint line tint + scrollbar marks, the #if/#else/#end chain
+      lights up under the cursor, `#end` of a long block says what it closes,
+      errors for an unclosed #if / stray #end, hover explains the directive and
+      its block lines, folding for VM blocks (and tags), `vm-if`, `vm-ifelse`,
+      `vm-foreach`, `vm-set`… snippets.
+
+## Decisions (review these)
+- Backwards compatibility wasn't required, but old forms still load (free).
+- Directives inside `mj-text` stay inline VTL, not VM comments.
+- A provider now drives folding: tags fold by tag pairs (not indentation).

@@ -38,8 +38,12 @@ export const DEMO_FOOTER = `<mj-section padding="24px 24px 8px">
 </mj-section>`;
 
 export const DEMO_EMAIL = `## Who's reading: "there" when the first name is empty.
-#if("$!lead.FirstName" == "")#set($name = "there")#else#set($name = $lead.FirstName)#end
 <mjml>
+  <!--[vm #if("$!lead.FirstName" == "")]-->
+  <!--[vm #set($name = "there")]-->
+  <!--[vm #else]-->
+  <!--[vm #set($name = $lead.FirstName)]-->
+  <!--[vm #end]-->
   <mj-head>
     <mj-title>Your October update</mj-title>
     <mj-preview>Hi \${name}, your picks, orders and what's new this month.</mj-preview>
@@ -69,19 +73,19 @@ export const DEMO_EMAIL = `## Who's reading: "there" when the first name is empt
         <mj-button mj-class="button" background-color="#ffffff" color="${NAVY}" href="https://example.com/account?id=$!lead.Id">Open my account</mj-button>
       </mj-column>
     </mj-section>
-    #if($lead.Tier == "Gold")
+    <!--[vm #if($lead.Tier == "Gold")]-->
     <mj-section background-color="#fff4d6" padding="10px 16px">
       <mj-column>
         <mj-text mj-class="small" align="center" color="#7a5a00">★ Gold member: free express delivery on every order this month.</mj-text>
       </mj-column>
     </mj-section>
-    #else
+    <!--[vm #else]-->
     <mj-section background-color="#e6f0f7" padding="10px 16px">
       <mj-column>
         <mj-text mj-class="small" align="center" color="${NAVY}">Go Gold for free express delivery. <a href="https://example.com/gold" style="color:${NAVY};font-weight:bold;">See how</a></mj-text>
       </mj-column>
     </mj-section>
-    #end
+    <!--[vm #end]-->
     <mj-section background-color="#ffffff" padding="24px 8px 8px">
       <mj-column>
         <mj-text mj-class="heading-2">What's new</mj-text>
@@ -107,7 +111,7 @@ export const DEMO_EMAIL = `## Who's reading: "there" when the first name is empt
         <mj-text mj-class="heading-2">Picked for you</mj-text>
       </mj-column>
     </mj-section>
-    #foreach($item in $recommendations)
+    <!--[vm #foreach($item in $recommendations)]-->
     <mj-section padding="8px 16px">
       <mj-column mj-class="card" width="38%" vertical-align="middle">
         <mj-image src="$item.image" alt="$item.name" border-radius="8px" padding="0 8px" />
@@ -118,8 +122,8 @@ export const DEMO_EMAIL = `## Who's reading: "there" when the first name is empt
         <mj-button mj-class="button" href="$item.url" align="left">$item.price · Shop now</mj-button>
       </mj-column>
     </mj-section>
-    #end
-    #if($orders.size() > 0)
+    <!--[vm #end]-->
+    <!--[vm #if($orders.size() > 0)]-->
     <mj-section background-color="#ffffff" padding="24px 8px 16px">
       <mj-column>
         <mj-text mj-class="heading-2">Your recent orders</mj-text>
@@ -129,17 +133,17 @@ export const DEMO_EMAIL = `## Who's reading: "there" when the first name is empt
             <th>Date</th>
             <th style="text-align:right;">Total</th>
           </tr>
-          #foreach($order in $orders)
+          <!--[vm #foreach($order in $orders)]-->
           <tr style="border-bottom:1px solid #eef1f4;">
             <td>$order.number</td>
             <td>$order.date</td>
             <td style="text-align:right;">$order.total</td>
           </tr>
-          #end
+          <!--[vm #end]-->
         </mj-table>
       </mj-column>
     </mj-section>
-    #end
+    <!--[vm #end]-->
     <mj-section background-color="#ffffff" padding="0 8px 24px">
       <mj-column>
         <mj-divider border-color="#d8dee4" border-width="1px" padding="8px 16px 16px" />

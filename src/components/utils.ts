@@ -3,6 +3,7 @@ import { MJMLParsingOptions } from "mjml-core";
 import { MjmlParser } from "./parser";
 import { expandIconCards } from "./iconCardMjml";
 import { expandComponents, expandLibrary, injectPresets, LibraryContext } from "../library/context";
+import { vmCommentsToMjml } from "../templating/transform";
 
 export const isComponentType = (type: string) => (el: Element) => (el.tagName || '').toLowerCase() === type;
 
@@ -39,6 +40,8 @@ export function mjmlConvert(
     if (library === undefined) expanded = expandLibrary(mjml, editor);
     else if (library !== false) expanded = injectPresets(expandComponents(mjml, library.components || {}), library.presets || '');
   }
+  // VM comments (`<!--[vm #if(…)]-->`) back to plain directives.
+  if (typeof expanded === 'string') expanded = vmCommentsToMjml(expanded);
   const source = typeof expanded === 'string'
     ? expandIconCards(expanded, (src) => parser(src, { ...options, keepComments: true } as MJMLParsingOptions))
     : expanded;

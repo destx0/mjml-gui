@@ -7,10 +7,17 @@
  * URI-encoded so the parser can't touch `&&`, `<` or quotes). An `<mj-raw>`
  * that only holds template code becomes markers too.
  *
- * Export (`restoreTemplates`): markers print as `<mj-raw>#if(…)</mj-raw>`
- * (see the component). Template code inside text and attributes comes back
- * from the editor HTML-escaped (`&amp;&amp;`, `&lt;`); this undoes that inside
+ * In files and the code view a marker is a VM comment, written like an MSO
+ * conditional comment: `<!--[vm #if($lead.Tier == "Gold")]-->`. Older files
+ * (`<mj-raw>#if(…)</mj-raw>`, bare `#if` between elements) still load.
+ *
+ * Export (`restoreTemplates`): markers print as VM comments (see the
+ * component). Template code inside text and attributes comes back from the
+ * editor HTML-escaped (`&amp;&amp;`, `&lt;`); this undoes that inside
  * template constructs only.
+ *
+ * Compile (`vmCommentsToMjml`): VM comments become `<mj-raw>#if(…)</mj-raw>`
+ * again, so the HTML carries plain directives (Marketo runs them).
  */
 import { ENDING_TAGS, MjmlNode, scanMjml } from '../mjmlScan';
 import { TemplateLanguage, TemplateToken } from './types';
@@ -53,6 +60,15 @@ export function isOnlyTemplate(lang: TemplateLanguage, text: string) {
   return tokens.some((t) => t.kind !== 'text') && tokens.every((t) => t.kind !== 'text' || !t.text.trim());
 }
 
+/** `<!--[vm CODE]-->` (CODE in group 1). */
+const VM_COMMENT = /<!--\[vm\s([\s\S]*?)\]-->/g;
+const VM_ONLY = /^<!--\[vm\s([\s\S]*?)\]-->$/;
+
+/** A directive as a VM comment; null when the code can't sit in a comment (holds `-->`). */
+export const vmComment = (code: string) => (code.includes('-->') ? null : `<!--[vm ${code}]-->`);
+/** The code of a VM comment, or null for any other comment. */
+export const vmCode = (comment: string) => VM_ONLY.exec(comment.trim())?.[1].trim() ?? null;
+
 export const markerTag = (code: string, position = '') =>
   `<mj-raw ${MARKER_ATTR}="${encodeURIComponent(code)}"${position ? ` position="${position}"` : ''}></mj-raw>`;
 
@@ -72,7 +88,9 @@ function gapMarkers(lang: TemplateLanguage, text: string, position = '') {
     return `\n${markers.map((m) => markerTag(m, position)).join('\n')}\n`;
   };
   text.replace(HTML_COMMENT, (m, idx: number) => {
-    out += piece(text.slice(last, idx)) + m;
+    const code = vmCode(m);
+    code != null && (changed = true);
+    out += piece(text.slice(last, idx)) + (code != null ? `\n${markerTag(code, position)}\n` : m);
     last = idx + m.length;
     return m;
   });
@@ -108,15 +126,26 @@ export function protectTemplates(src: string, lang: TemplateLanguage | null): st
       return;
     }
     if (ENDING_TAGS.has(node.tag)) return;
+    const gap = (start: number, end: number) => {
+      let text = src.slice(start, end);
+      let taken = false;
+      // VM comments right under <mjml> are file-start code (printed there on export).
+      if (node.tag === 'mjml')
+        text = text.replace(VM_COMMENT, (_m, code: string) => {
+          leadExtra += `\n${markerTag(code.trim(), 'file-start')}`;
+          taken = true;
+          return '';
+        });
+      const markers = gapMarkers(lang, text);
+      if (markers != null || taken) edits.push({ start, end, text: markers ?? text });
+    };
     let cursor = node.openEnd;
     node.children.forEach((child) => {
-      const gap = gapMarkers(lang, src.slice(cursor, child.start));
-      gap != null && edits.push({ start: cursor, end: child.start, text: gap });
+      gap(cursor, child.start);
       visit(child);
       cursor = child.end;
     });
-    const tail = gapMarkers(lang, src.slice(cursor, node.closeStart));
-    tail != null && edits.push({ start: cursor, end: node.closeStart, text: tail });
+    gap(cursor, node.closeStart);
   };
   roots.forEach(visit);
 
@@ -155,12 +184,15 @@ const decodeText = (s: string) =>
 /** Inside an attribute value a `"` would end it: use Velocity's other quote. */
 const decodeAttr = (s: string) => s.replace(/&(amp|lt|gt);/g, (_m, e: string) => ({ amp: '&', lt: '<', gt: '>' })[e]!).replace(/&quot;/g, "'");
 
-/** MJML prints `position="file-start"` raw code only from direct children of <mjml>. */
+/**
+ * MJML prints `position="file-start"` raw code only from direct children of
+ * <mjml>: move it there (a wrapped VM comment goes there on its own).
+ */
 export function hoistFileStart(src: string): string {
   const re = /\s*<mj-raw\s+position="file-start"\s*>([\s\S]*?)<\/mj-raw>/g;
   const found: string[] = [];
-  const rest = src.replace(re, (m) => {
-    found.push(m.trim());
+  const rest = src.replace(re, (m, inner: string) => {
+    found.push(vmCode(inner) != null ? inner.trim() : m.trim());
     return '';
   });
   if (!found.length) return src;
@@ -197,4 +229,49 @@ export function restoreTemplates(src: string, lang: TemplateLanguage | null): st
     last = t.end;
   });
   return last ? out + src.slice(last) : src;
+}
+
+/** Where `<mj-raw>` (and so a directive marker) may stand. */
+const RAW_PARENTS = new Set(['mjml', 'mj-body', 'mj-wrapper', 'mj-section', 'mj-group', 'mj-column', 'mj-hero']);
+
+/**
+ * Before compiling: VM comments back to plain directives — `<mj-raw>#if(…)</mj-raw>`
+ * between elements, `position="file-start"` under (or before) <mjml>, the bare
+ * code inside text. Elsewhere MJML would drop `<mj-raw>`: the comment stays
+ * (Velocity still runs the directive inside it).
+ */
+export function vmCommentsToMjml(src: string): string {
+  if (typeof src !== 'string' || !src.includes('<!--[vm')) return src;
+  const roots = scanMjml(src);
+  const mjml = roots.find((r) => r.tag === 'mjml');
+  /** Innermost element whose content holds `pos`. */
+  const holder = (pos: number) => {
+    let found: MjmlNode | null = null;
+    let level = roots;
+    for (;;) {
+      const next = level.find((n) => !n.selfClosing && pos >= n.openEnd && pos < n.closeStart);
+      if (!next) return found;
+      found = next;
+      if (ENDING_TAGS.has(next.tag)) return found;
+      level = next.children;
+    }
+  };
+  const lead: string[] = [];
+  const out = src.replace(VM_COMMENT, (m, raw: string, at: number) => {
+    const code = raw.trim();
+    const node = holder(at);
+    if (!node) {
+      if (!mjml || at > mjml.start) return m;
+      lead.push(code); // before <mjml>: file-start
+      return '';
+    }
+    if (ENDING_TAGS.has(node.tag)) return code;
+    if (node.tag === 'mjml') return `<mj-raw position="file-start">${code}</mj-raw>`;
+    return RAW_PARENTS.has(node.tag) ? `<mj-raw>${code}</mj-raw>` : m;
+  });
+  if (!lead.length) return out;
+  const open = /<mjml\b[^>]*>/.exec(out);
+  if (!open) return out;
+  const at = open.index + open[0].length;
+  return `${out.slice(0, at)}${lead.map((c) => `<mj-raw position="file-start">${c}</mj-raw>`).join('')}${out.slice(at)}`;
 }

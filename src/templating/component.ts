@@ -2,8 +2,9 @@
  * `mj-tpl`: a template directive between elements (`#if(…)`, `#end`,
  * `#foreach(…)`, `#set(…)`, `## note`, `$output`).
  *
- * In MJML it's `<mj-raw>#if(…)</mj-raw>`, so the compiled HTML carries the
- * directive at exactly that spot. On the canvas it's a labelled bar; selecting
+ * In MJML it's a VM comment, `<!--[vm #if(…)]-->`; compiling turns it into
+ * `<mj-raw>#if(…)</mj-raw>`, so the HTML carries the directive at exactly
+ * that spot. On the canvas it's a labelled bar; selecting
  * one outlines the rest of its block (#if → #else → #end).
  */
 import type { Component, Editor } from 'grapesjs';
@@ -15,7 +16,7 @@ import { type as typeSection } from '../components/Section';
 import { type as typeWrapper } from '../components/Wrapper';
 import { componentsToQuery } from '../components/utils';
 import { getTemplateLanguage } from '.';
-import { MARKER_ATTR } from './transform';
+import { MARKER_ATTR, vmComment } from './transform';
 
 export const TPL_TYPE = 'mj-tpl';
 export const VM_HIDE_KEY = 'mjml-hide-vm';
@@ -199,7 +200,11 @@ export default function loadTemplateMarker(editor: Editor) {
       },
       toHTML(this: any) {
         const position = this.getAttributes().position;
-        return `<mj-raw${position ? ` position="${position}"` : ''}>${codeOf(this)}</mj-raw>`;
+        const code = codeOf(this);
+        const comment = vmComment(code);
+        // file-start stays wrapped so hoistFileStart can find it (it unwraps the comment).
+        if (comment && position !== 'file-start') return comment;
+        return `<mj-raw${position ? ` position="${position}"` : ''}>${comment || code}</mj-raw>`;
       },
     },
     view: defaultView.extend({

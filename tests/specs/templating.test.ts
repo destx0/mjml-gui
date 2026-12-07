@@ -2,7 +2,7 @@ import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
 import { TPL_TYPE } from '../../src/templating/component';
-import { hasTemplateSyntax, protectTemplates, restoreTemplates, splitMarkers } from '../../src/templating/transform';
+import { hasTemplateSyntax, protectTemplates, restoreTemplates, splitMarkers, vmComment, vmCommentsToMjml } from '../../src/templating/transform';
 import { lexVelocity, scaffoldData, velocity } from '../../src/templating/velocity';
 
 const kinds = (src: string) => lexVelocity(src).filter((t) => t.kind !== 'text').map((t) => [t.kind, t.text]);
@@ -137,13 +137,51 @@ describe('templates in the editor', () => {
     editor.getWrapper()!.onAll((c) => c.get('type') === TPL_TYPE && markers.push(c.get('code')));
     expect(markers).toEqual(['#set($greeting = "Hello")', '#if($lead.Country == "US" && $show)', '#foreach($item in $items)', '#end', '#else', '#end']);
     const mjml = editor.runCommand(cmdGetMjml) as string;
-    expect(mjml).toMatch(/^<mjml>\s*<mj-raw position="file-start">#set\(\$greeting = "Hello"\)<\/mj-raw>/);
-    expect(mjml).toContain('<mj-raw>#if($lead.Country == "US" && $show)</mj-raw>');
+    expect(mjml).toMatch(/^<mjml>\s*<!--\[vm #set\(\$greeting = "Hello"\)\]-->/);
+    expect(mjml).toContain('<!--[vm #if($lead.Country == "US" && $show)]-->');
+    expect(mjml).toContain('<!--[vm #foreach($item in $items)]-->');
+    expect(mjml).not.toContain('<mj-raw');
     expect(mjml).toContain('$greeting {{lead.First Name:default=friend}}, #if($n < 3)few#else many#end');
     expect(mjml).toContain('href="$item.url"');
     // Loading the export again gives the same export.
     editor.setComponents(mjml);
     expect(editor.runCommand(cmdGetMjml)).toBe(mjml);
+  });
+
+  test('VM comments load as markers, from anywhere a directive can stand', () => {
+    editor.setComponents(`<!--[vm #set($a = 1)]-->
+<mjml>
+  <!--[vm #set($b = [1, 2])]-->
+  <mj-body>
+    <!--[vm #if($a == 1 && $b.size() > 1)]-->
+    <mj-section><mj-column>
+      <!--[vm #foreach($i in $b)]-->
+      <mj-text>$i <!-- plain comment --></mj-text>
+      <!--[vm #end]-->
+    </mj-column></mj-section>
+    <!--[vm #end]-->
+    <!-- a normal comment stays -->
+  </mj-body>
+</mjml>`);
+    const markers: string[] = [];
+    editor.getWrapper()!.onAll((c) => c.get('type') === TPL_TYPE && markers.push(`${c.get('code')}|${c.getAttributes().position || ''}`));
+    expect(markers).toEqual(['#set($a = 1)|file-start', '#set($b = [1, 2])|file-start', '#if($a == 1 && $b.size() > 1)|', '#foreach($i in $b)|', '#end|', '#end|']);
+    const mjml = editor.runCommand(cmdGetMjml) as string;
+    expect(mjml).toMatch(/^<mjml>\s*<!--\[vm #set\(\$a = 1\)\]-->\s*<!--\[vm #set\(\$b = \[1, 2\]\)\]-->\s*<mj-body/);
+    expect(mjml).toContain('<!-- a normal comment stays -->');
+    editor.setComponents(mjml);
+    expect(editor.runCommand(cmdGetMjml)).toBe(mjml);
+  });
+
+  test('compile: VM comments become plain directives', () => {
+    const out = vmCommentsToMjml(`<!--[vm #set($x = 1)]--><mjml><!--[vm #set($y = 2)]--><mj-body>
+<!--[vm #if($x)]--><mj-section><mj-column><mj-text>A<!--[vm #if($y)]-->B<!--[vm #end]--></mj-text></mj-column></mj-section><!--[vm #end]-->
+</mj-body></mjml>`);
+    expect(out).toMatch(/^<mjml><mj-raw position="file-start">#set\(\$x = 1\)<\/mj-raw><mj-raw position="file-start">#set\(\$y = 2\)<\/mj-raw><mj-body>/);
+    expect(out).toContain('<mj-raw>#if($x)</mj-raw><mj-section>');
+    expect(out).toContain('<mj-text>A#if($y)B#end</mj-text>');
+    expect(out).not.toContain('[vm');
+    expect(vmComment('#if($a --> 1)')).toBeNull();
   });
 
   test('compiled HTML keeps directives in place and renders with data', () => {

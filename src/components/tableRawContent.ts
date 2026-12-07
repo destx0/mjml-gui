@@ -54,7 +54,49 @@ function attrsToDef(el: Element) {
   return { attributes, classes, style };
 }
 
-function nodesToDefs(container: Element): any[] {
+const TABLE_TEXT_MARKER = /^__mjml_table_text_(\d+)__$/;
+// Matches HTML comments or tags (not bare `<`/`>` operators like `#if($n < 3)`).
+const HTML_TOKEN_RE = /<!--[\s\S]*?-->|<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?\s*\/?>/g;
+
+/**
+ * Stash non-whitespace text between table-structure tags (outside <td>/<th>/
+ * <caption>, e.g. Velocity `#foreach` / `#if` / `#end` around `<tr>` rows) as
+ * HTML comments so HTML5 table parsing keeps them in place instead of
+ * foster-parenting them outside the table.
+ */
+function protectTableText(raw: string): { html: string; texts: string[] } {
+  const texts: string[] = [];
+  let out = '';
+  let last = 0;
+  let cellDepth = 0;
+
+  const flush = (chunk: string) => {
+    if (cellDepth === 0 && chunk.trim()) {
+      const idx = texts.push(chunk.trim()) - 1;
+      out += `<!--__mjml_table_text_${idx}__-->`;
+    } else {
+      out += chunk;
+    }
+  };
+
+  let m: RegExpExecArray | null;
+  HTML_TOKEN_RE.lastIndex = 0;
+  while ((m = HTML_TOKEN_RE.exec(raw))) {
+    flush(raw.slice(last, m.index));
+    const token = m[0];
+    if (!token.startsWith('<!--')) {
+      const open = /^<(td|th|caption)(?=[\s/>])/i.exec(token);
+      if (open && !/\/>$/.test(token)) cellDepth++;
+      else if (/^<\/(td|th|caption)[\s>]/i.test(token)) cellDepth = Math.max(0, cellDepth - 1);
+    }
+    out += token;
+    last = m.index + token.length;
+  }
+  flush(raw.slice(last));
+  return { html: out, texts };
+}
+
+function nodesToDefs(container: Element, texts: string[] = []): any[] {
   const defs: any[] = [];
   container.childNodes.forEach((node) => {
     if (node.nodeType === 3) {
@@ -63,16 +105,22 @@ function nodesToDefs(container: Element): any[] {
       // (including templating placeholders like ${...}).
       if (text.trim()) defs.push({ type: 'textnode', content: text });
     } else if (node.nodeType === 8) {
-      // Keep comments (eg. Outlook conditionals) in raw table content.
-      defs.push({ type: 'comment', content: node.nodeValue || '' });
+      const val = node.nodeValue || '';
+      const stashed = TABLE_TEXT_MARKER.exec(val);
+      if (stashed) {
+        defs.push({ type: 'textnode', content: texts[Number(stashed[1])] });
+      } else {
+        // Keep comments (eg. Outlook conditionals) in raw table content.
+        defs.push({ type: 'comment', content: val });
+      }
     } else if (node.nodeType === 1) {
-      defs.push(elToDef(node as Element));
+      defs.push(elToDef(node as Element, texts));
     }
   });
   return defs;
 }
 
-function elToDef(el: Element): any {
+function elToDef(el: Element, texts: string[] = []): any {
   const tag = el.tagName.toLowerCase();
   const { attributes, classes, style } = attrsToDef(el);
   const base: any = { tagName: tag };
@@ -80,7 +128,7 @@ function elToDef(el: Element): any {
   if (classes.length) base.classes = classes;
   if (style) base.style = style;
 
-  const children = nodesToDefs(el);
+  const children = nodesToDefs(el, texts);
   const textOnly = children.length === 1 && children[0].type === 'textnode';
 
   switch (tag) {
@@ -112,9 +160,12 @@ function elToDef(el: Element): any {
  */
 export function parseTableDefs(raw: string): any[] {
   // Inert document: no image loads or handlers in the editor's window.
+  const { html, texts } = protectTableText(raw);
   const holder = document.implementation.createHTMLDocument('').createElement('table');
-  holder.innerHTML = /<tr[\s>]/i.test(raw) ? raw : `<tr>${raw}</tr>`;
-  return nodesToDefs(holder);
+  const hasRow = /<tr[\s>]/i.test(html);
+  const hasSection = /<(?:tbody|thead|tfoot)[\s>]/i.test(html);
+  holder.innerHTML = hasRow ? (hasSection ? html : `<tbody>${html}</tbody>`) : `<tr>${html}</tr>`;
+  return nodesToDefs(holder, texts);
 }
 
 function collectTables(defs: any, out: any[] = []): any[] {

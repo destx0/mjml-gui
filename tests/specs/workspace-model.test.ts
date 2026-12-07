@@ -14,17 +14,39 @@ describe('workspace', () => {
     expect(uniqueName('Welcome', ['welcome', 'Welcome 2'])).toBe('Welcome 3');
   });
 
-  test('create project: folder, starter email, presets, first version', async () => {
+  test('create project: folder, demo starter email, footer component, presets, data, first version', async () => {
     const root = memRoot();
     const ws = createWorkspace(root);
     const project = await ws.createProject('Acme Newsletters');
     expect(project.id).toBe('acme-newsletters');
     expect(await project.emails()).toEqual(['Welcome']);
+    expect(await project.components()).toEqual(['Demo footer']);
+    expect((await project.presets()).map((p) => p.name)).toContain('card');
+    expect((await project.presets()).map((p) => p.name)).toContain('heading-1');
+    expect(await project.readEmail('Welcome')).toContain('#foreach($item in $recommendations)');
+    expect(await project.readEmail('Welcome')).toContain('<mj-component ref="Demo footer" />');
+    const data = JSON.parse((await project.readData('email', 'Welcome')) || '{}');
+    expect(data.$active).toBe('Gold member');
+    expect(Object.keys(data.$scenarios || {})).toEqual(['Gold member', 'New subscriber']);
     expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
     const [info] = await ws.listProjects();
     expect(info).toMatchObject({ id: 'acme-newsletters', name: 'Acme Newsletters', emails: ['Welcome'] });
     await ws.createProject('Acme Newsletters');
     expect((await ws.listProjects()).map((p) => p.id).sort()).toEqual(['acme-newsletters', 'acme-newsletters-2']);
+  });
+
+  test('blank email vs demo email creation', async () => {
+    const project = await createWorkspace(memRoot()).createProject('P');
+    const blank = await project.createEmail('Blank');
+    expect(await project.readEmail(blank)).not.toContain('#foreach');
+    expect(await project.readData('email', blank)).toBeNull();
+    const presetsBefore = await project.presets();
+    const demo = await project.createDemoEmail('Showcase');
+    expect(await project.readEmail(demo)).toContain('<mj-icon-card');
+    expect(await project.readData('email', demo)).toContain('Gold member');
+    // Existing presets and Demo footer aren't duplicated.
+    expect(await project.presets()).toEqual(presetsBefore);
+    expect(await project.components()).toEqual(['Demo footer']);
   });
 
   test('emails: create, rename, duplicate, delete', async () => {
@@ -52,7 +74,8 @@ describe('workspace', () => {
     const project = await createWorkspace(root).createProject('P');
     await project.savePreset({ name: 'muted', attrs: { color: '#888' } });
     await project.savePreset({ name: 'muted', attrs: { color: '#777' } });
-    expect(await project.presets()).toEqual([{ name: 'muted', attrs: { color: '#777' } }]);
+    const muted = (await project.presets()).filter((p) => p.name === 'muted');
+    expect(muted).toEqual([{ name: 'muted', attrs: { color: '#777' } }]);
     expect(await readText(root, '/p/presets.mjml')).toContain('<mj-class name="muted" color="#777" />');
   });
 

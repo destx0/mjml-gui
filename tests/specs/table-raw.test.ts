@@ -56,6 +56,18 @@ describe("table raw content helpers", () => {
     expect(row.components[0]).toMatchObject({ type: "cell" });
     expect(row.components[1]).toMatchObject({ type: "comment" });
   });
+
+  test("keeps template directives between rows in place instead of foster-parenting", () => {
+    const defs = parseTableDefs(
+      `<tr><th>Item</th></tr>\n#foreach($item in $items)\n<tr><td>$item.name</td></tr>\n#end`
+    );
+    expect(defs).toHaveLength(1);
+    expect(defs[0].type).toBe("tbody");
+    const kids = defs[0].components;
+    expect(kids.map((c: any) => c.type)).toEqual(["row", "textnode", "row", "textnode"]);
+    expect(kids[1].content).toBe("#foreach($item in $items)");
+    expect(kids[3].content).toBe("#end");
+  });
 });
 
 describe("mj-table round trip", () => {

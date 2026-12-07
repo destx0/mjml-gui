@@ -112,7 +112,8 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     add.addEventListener('click', () =>
       kind === 'email'
         ? menu(add, [
-            { label: 'New email', icon: 'plus', run: newEmail },
+            { label: 'Blank email', icon: 'plus', run: () => newEmail() },
+            { label: 'Demo email', icon: 'layout', hint: 'Every feature', run: () => newEmail(true) },
             { label: 'Import file…', icon: 'import', hint: '.mjml .vm', run: pickFiles },
             { label: 'Paste MJML…', icon: 'code', run: pasteEmail },
           ], { align: 'right' })
@@ -164,12 +165,14 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     list.append(group('Components', 'component', files.components));
   }
 
-  async function newEmail() {
+  async function newEmail(demo = false) {
     const project = session.state.project;
     if (!project) return;
-    const name = await prompt('New email', { label: 'Name', placeholder: 'Monthly update', ok: 'Create' });
+    const name = await prompt(demo ? 'New demo email' : 'New email', { label: 'Name', value: demo ? 'Demo' : '', placeholder: 'Monthly update', ok: 'Create' });
     if (!name) return;
-    const finalName = await project.createEmail(name);
+    const finalName = demo ? await project.createDemoEmail(name) : await project.createEmail(name);
+    // The demo may add presets and its footer component.
+    demo && (await session.refreshLibrary());
     await loadFiles();
     await session.openFile({ kind: 'email', name: finalName });
     session.refreshStatus();

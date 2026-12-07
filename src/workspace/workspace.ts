@@ -14,6 +14,7 @@
  */
 import { componentFile, LibraryContext, parseComponentFile, parsePresetMeta, parsePresetsFile, Preset, presetsFile, presetsMeta, presetsToClasses, listPresets } from '../library/context';
 import { STARTER_TEXT_STYLES } from './starterStyles';
+import { DEMO_DATA, DEMO_EMAIL, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from './demoEmail';
 import { Author, createRepo, Repo } from './git';
 import { copy, DirHandle, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
 
@@ -124,6 +125,16 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     async createEmail(name: string, src = STARTER_EMAIL) {
       const finalName = uniqueName(safeName(name), await project.emails());
       await project.writeEmail(finalName, src);
+      return finalName;
+    },
+    /** The demo email, with its sample data, footer component and presets (added when missing). */
+    async createDemoEmail(name = 'Demo') {
+      const own = await project.presets();
+      const missing = DEMO_PRESETS.filter((d) => !own.some((o) => o.name === d.name));
+      missing.length && (await project.writePresets([...own, ...missing]));
+      if (!(await project.components()).includes(DEMO_FOOTER_NAME)) await project.createComponent(DEMO_FOOTER_NAME, 'section', DEMO_FOOTER);
+      const finalName = await project.createEmail(name, DEMO_EMAIL);
+      await project.writeData('email', finalName, DEMO_DATA);
       return finalName;
     },
     async renameEmail(from: string, to: string) {
@@ -317,8 +328,8 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       const id = uniqueName(slug(name), taken, '-');
       const project = open(id);
       await project.setMeta({ name: safeName(name), createdAt: Date.now() });
-      await project.createEmail('Welcome');
       await writeFile(root, `/${id}/${PRESETS_FILE}`, presetsFile(''));
+      await project.createDemoEmail('Welcome');
       // OS clutter never becomes a "change" to save.
       await writeFile(root, `/${id}/.gitignore`, '.DS_Store\nThumbs.db\ndesktop.ini\n');
       await project.repo.init('Create project');

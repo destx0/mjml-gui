@@ -53,6 +53,8 @@ function grapesjsCliHook({ config }) {
       },
     },
     plugins: [...config.plugins, defineForkVersion()],
+    // App routes (/projects/…, /can-i-email/…) all serve index.html.
+    devServer: { ...(config.devServer || {}), historyApiFallback: true },
   };
 }
 

@@ -33,6 +33,8 @@ const AUTOSAVE_MS = 600;
 
 export const evState = 'workspace:state';
 export const evFiles = 'workspace:files';
+/** The open file was renamed (`state.file` already has the new name). */
+export const evRenamed = 'workspace:renamed';
 
 export function createSession(editor: Editor) {
   const state: SessionState = { workspace: null, project: null, projectName: '', file: null, branch: 'main', changes: [], saving: false };

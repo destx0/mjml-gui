@@ -16,6 +16,7 @@ import { Session, createSession, evState } from './session';
 import { bindProjectAssets } from './ui/assets';
 import { createComponentBlocks } from './ui/blocks';
 import { createHistory } from './ui/history';
+import { createRouter } from './router';
 import { createHome } from './ui/home';
 import { confirm, toast } from './ui/kit';
 import { createPages } from './ui/pages';
@@ -25,6 +26,8 @@ import { createTopbar } from './ui/topbar';
 export interface WorkspacePluginOptions {
   /** Start on the projects screen (default true). */
   autoStart?: boolean;
+  /** Keep the address bar in sync with the open project, file and guide (default true). */
+  routing?: boolean;
 }
 
 export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOptions = {}) {
@@ -68,7 +71,9 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     editor.on(evState, () => setExportName(session.state.file?.name, editor));
     watchExternalEdits(editor, session);
     followComponentEdits(editor, session);
-    if (opts.autoStart !== false) home.start();
+    if (opts.autoStart === false) return;
+    if (opts.routing === false) home.start();
+    else createRouter(editor, session, home).start();
   });
 }
 

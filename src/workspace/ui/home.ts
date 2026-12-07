@@ -5,8 +5,8 @@
 import type { Editor } from 'grapesjs';
 import { LibraryContext } from '../../library/context';
 import { kvDel, kvGet, kvSet } from '../idb';
-import { Session } from '../session';
-import { ProjectInfo } from '../workspace';
+import { OpenFile, Session } from '../session';
+import { LIBRARY_ID, ProjectInfo } from '../workspace';
 import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode, rememberFolderPath, vscodeSettingsField } from './vscode';
 import { BRAND_MARK } from './topbar';
@@ -14,6 +14,9 @@ import { BRAND_MARK } from './topbar';
 const ROOT_KEY = 'root';
 
 type RootRecord = { kind: 'folder' | 'opfs'; handle?: FileSystemDirectoryHandle };
+
+/** Where to land once the workspace folder is open (from the address). */
+export type StartTarget = { kind: 'resume' } | { kind: 'home' } | { kind: 'project'; id: string; file?: OpenFile };
 
 const hasPicker = () => typeof (window as any).showDirectoryPicker === 'function';
 
@@ -46,6 +49,15 @@ export function createHome(editor: Editor, session: Session) {
   const root = el('div', { class: `${W}-home`, role: 'dialog', 'aria-label': 'Projects' });
   // Outside the editor: the editor is hidden while Projects shows.
   document.body.append(root);
+
+  /** Asked for before the folder was open (welcome screen): go there once it is. */
+  let pending: StartTarget = { kind: 'home' };
+  const afterWorkspace = async () => {
+    const target = pending;
+    pending = { kind: 'home' };
+    if (target.kind === 'project') await openRoute(target.id, target.file);
+    else await renderProjects();
+  };
 
   const show = (on: boolean) => {
     root.hidden = !on;
@@ -87,7 +99,7 @@ export function createHome(editor: Editor, session: Session) {
     session.useWorkspace(handle);
     // A real folder: take its path now so Open in VS Code never has to ask.
     if (kind === 'folder') await rememberFolderPath(session);
-    await renderProjects();
+    await afterWorkspace();
   }
 
   async function pickFolder() {
@@ -125,7 +137,7 @@ export function createHome(editor: Editor, session: Session) {
         if (await permission(reopen, true)) {
           session.useWorkspace(reopen);
           await rememberFolderPath(session);
-          await renderProjects();
+          await afterWorkspace();
         } else toast('Access was not granted.', { kind: 'error' });
       });
       actions.append(again);
@@ -268,10 +280,10 @@ export function createHome(editor: Editor, session: Session) {
     await renderProjects();
   }
 
-  async function openProject(id: string) {
+  async function openProject(id: string, file?: OpenFile) {
     show(false);
     try {
-      await session.openProject(id);
+      await session.openProject(id, file);
     } catch (err: any) {
       show(true);
       toast(`Couldn't open the project: ${err?.message || err}`, { kind: 'error' });
@@ -297,8 +309,45 @@ export function createHome(editor: Editor, session: Session) {
     await vscode?.save();
   }
 
-  /** Start: reuse the last workspace when we still have access. */
-  async function start() {
+  /** Open a project (and file) by address; unknown ones fall back to Projects / the project's first file. */
+  async function openRoute(id: string, file?: OpenFile) {
+    const ws = session.state.workspace;
+    if (!ws) {
+      pending = { kind: 'project', id, file };
+      return;
+    }
+    if (id === LIBRARY_ID) await session.library();
+    else if (!(await ws.hasProject(id))) {
+      toast(`There's no project “${id}” in this folder.`, { kind: 'error' });
+      return goHome();
+    }
+    let target = file;
+    if (file) {
+      const project = session.state.project?.id === id ? session.state.project : ws.project(id);
+      const names = await (file.kind === 'email' ? project.emails() : project.components());
+      if (!names.includes(file.name)) {
+        toast(`There's no ${file.kind} “${file.name}” in this project.`, { kind: 'error' });
+        target = undefined;
+      }
+    }
+    if (session.state.project?.id === id) {
+      show(false);
+      const open = session.state.file;
+      if (target && (open?.kind !== target.kind || open?.name !== target.name)) await session.openFile(target);
+      else session.emit();
+      return;
+    }
+    await openProject(id, target);
+  }
+
+  async function goHome() {
+    await session.closeProject();
+    await renderProjects();
+  }
+
+  /** Start: reuse the last workspace when we still have access, then go where the address says. */
+  async function start(target: StartTarget = { kind: 'resume' }) {
+    pending = target.kind === 'project' ? target : { kind: 'home' };
     const rec = await kvGet<RootRecord>(ROOT_KEY);
     if (rec?.handle) {
       let granted = false;
@@ -309,8 +358,10 @@ export function createHome(editor: Editor, session: Session) {
       }
       if (granted) {
         session.useWorkspace(rec.handle);
-        const last = await kvGet<string>(`last-project:${rec.handle.name}`);
-        if (last) {
+        if (target.kind === 'project') return afterWorkspace();
+        pending = { kind: 'home' };
+        const last = target.kind === 'resume' ? await kvGet<string>(`last-project:${rec.handle.name}`) : null;
+        if (last && (await session.state.workspace!.hasProject(last))) {
           try {
             show(false);
             await session.openProject(last);
@@ -329,10 +380,10 @@ export function createHome(editor: Editor, session: Session) {
   return {
     el: root,
     start,
-    show: async () => {
-      await session.closeProject();
-      await renderProjects();
-    },
+    show: goHome,
+    open: openRoute,
+    /** Projects (or the welcome screen) is showing. */
+    isShown: () => !root.hidden,
     settings,
   };
 }

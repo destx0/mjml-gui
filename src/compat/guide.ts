@@ -203,7 +203,20 @@ const memory: { query: string; category: Category; tier: Tier | ''; breaks: stri
   tab: 'features',
 };
 
-let closeOpen: (() => void) | null = null;
+let closeOpen: ((silent?: boolean) => void) | null = null;
+
+/** Fired with the guide's place (for the address bar) while it's open, `null` when the user closes it. */
+export const evCompatGuide = 'compat:guide';
+
+export interface GuidePlace {
+  /** Feature the user picked or opened ('' while showing the first result). */
+  slug: string;
+  tab: 'features' | 'email';
+  query: string;
+}
+
+/** Close the guide without announcing it (the app's router already moved on). */
+export const closeCompatGuide = () => closeOpen?.(true);
 
 /** Features of the current email that may break, for "This email" and export checks. */
 export function emailIssues(editor: Editor): CompatIssue[] {
@@ -218,9 +231,19 @@ export function emailIssues(editor: Editor): CompatIssue[] {
 }
 
 export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {
-  closeOpen?.();
+  closeOpen?.(true);
   ensureGuideStyles();
   const state = { ...memory, query: opts.query ?? memory.query, tab: opts.tab ?? (opts.slug ? 'features' : memory.tab), slug: opts.slug || '' };
+  /** A feature the user chose (not the first result shown by default). */
+  let picked = !!opts.slug;
+  let announced = '';
+  const announce = () => {
+    const place: GuidePlace = { slug: picked ? state.slug : '', tab: state.tab, query: state.query.trim() };
+    const key = JSON.stringify(place);
+    if (key === announced || !root.isConnected) return;
+    announced = key;
+    editor.trigger(evCompatGuide, place);
+  };
   const targets = () => targetsFor(compatSettings().families);
 
   const root = h('div', 'mjc-guide');
@@ -327,6 +350,7 @@ export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {
         (tab) => {
           state.tab = tab;
           state.slug = '';
+          picked = false;
           renderList();
         },
         'Show',
@@ -364,7 +388,9 @@ export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {
       !shown.length && rows.appendChild(h('div', 'mjc-g-empty', 'Nothing matches. Try another word or fewer filters.'));
     }
     const keep = shown.find((f) => f.slug === state.slug);
+    picked = picked && !!keep;
     renderDetail(keep || (window.innerWidth > 760 ? shown[0] : undefined));
+    announce();
   }
 
   function row(f: CompatFeature, g?: IssueGroup) {
@@ -382,8 +408,10 @@ export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {
       rows.querySelectorAll('.is-active').forEach((el) => (el.classList.remove('is-active'), el.setAttribute('aria-selected', 'false')));
       b.classList.add('is-active');
       b.setAttribute('aria-selected', 'true');
+      picked = true;
       renderDetail(f);
       root.classList.add('has-detail');
+      announce();
     });
     return b;
   }
@@ -514,6 +542,7 @@ export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {
     inputTimer = setTimeout(() => {
       state.query = input.value;
       state.slug = '';
+      picked = false;
       rows.scrollTop = 0;
       renderList();
     }, 120);
@@ -549,15 +578,18 @@ export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {
     renderList();
   });
 
-  function close() {
+  function close(silent = false) {
+    if (!root.isConnected) return;
     closeClients();
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('mousedown', onDown, true);
     offSettings();
     root.remove();
     closeOpen = null;
+    silent || editor.trigger(evCompatGuide, null);
   }
   closeOpen = close;
+  announce();
 
   rows.appendChild(h('div', 'mjc-g-empty', 'Loading…'));
   loadCompat()

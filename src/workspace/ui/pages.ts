@@ -4,7 +4,7 @@
  * Pages. Dots mark files changed since the last version.
  */
 import type { Editor } from 'grapesjs';
-import { Session, evFiles, evState, OpenFile } from '../session';
+import { Session, evFiles, evRenamed, evState, OpenFile } from '../session';
 import { confirm, dialog, el, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 
@@ -285,7 +285,10 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     if (!next || next === name) return;
     await session.flush();
     const finalName = kind === 'email' ? await project.renameEmail(name, next) : await project.renameComponent(name, next);
-    if (session.state.file?.kind === kind && session.state.file.name === name) session.state.file = { kind, name: finalName };
+    if (session.state.file?.kind === kind && session.state.file.name === name) {
+      session.state.file = { kind, name: finalName };
+      editor.trigger(evRenamed, session.state.file);
+    }
     kind === 'component' ? await session.reload() : await loadFiles();
     session.refreshStatus();
   }

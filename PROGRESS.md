@@ -462,3 +462,28 @@ merge the two Code header rows into one; add a fullscreen button for code.
 ## Decisions (review these)
 - Color only on small dots; no tinted boxes or pills.
 - Fullscreen is not remembered across reloads.
+
+# Run 10 (2026-12-07): URL routing
+
+## Done
+- [x] **Addresses** (`src/workspace/router.ts`, History API): `/` Projects,
+      `/projects/<id>/emails/<name>`, `/projects/<id>/components/<name>`,
+      `/library[/components/<name>]`, `/can-i-email[/<feature>]`,
+      `/can-i-email/this-email[/<feature>]`, guide search in `?q=`.
+- [x] Opening a project or another file adds a history entry; Back/Forward
+      follow it; reload stays put. Renaming the open file replaces the entry.
+- [x] Can I email sits over the editor: opening it pushes, picking a feature or
+      searching replaces, Esc/✕ or browser Back returns to the email.
+- [x] Unknown project → Projects with a toast (an address never creates a
+      folder); unknown email → the project's first file with a toast.
+- [x] Tab title follows the place (`Welcome · Acme news · mahMail`).
+- [x] Serving: `<base href="/">` in index.html (assets + fonts from root on
+      nested paths); dev server `historyApiFallback`; `mahmail-serve` (outside
+      the repo, ~/.local/bin) returns index.html for app routes.
+
+## Decisions (review these)
+- A fresh visit to a bare `/` still reopens the last project (old behaviour);
+  a reload or Back to `/` stays on Projects.
+- Auto-selected first feature in the guide isn't put in the address; only one
+  you pick.
+- No separate templates page yet: "home" is Projects.

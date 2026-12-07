@@ -323,6 +323,13 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
 
     project: open,
 
+    /** A project folder (project.json or emails/) — so an address never creates one. */
+    async hasProject(id: string) {
+      if (!id || id.startsWith('.') || /[\\/]/.test(id)) return false;
+      if (id === LIBRARY_ID) return true;
+      return !!((await exists(root, `${id}/${META_FILE}`)) || (await exists(root, `${id}/${EMAILS}`)));
+    },
+
     async createProject(name: string) {
       const taken = (await list(root)).map((e) => e.name);
       const id = uniqueName(slug(name), taken, '-');

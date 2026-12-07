@@ -1,0 +1,198 @@
+/**
+ * Addresses for the app's places, kept in sync with what's open (History API):
+ *
+ *   /                                   Projects
+ *   /projects/<id>                      a project (its first file)
+ *   /projects/<id>/emails/<name>        an email
+ *   /projects/<id>/components/<name>    a component
+ *   /library[/components/<name>]        the shared library
+ *   /can-i-email[/<feature>]            Can I email (?q= search)
+ *   /can-i-email/this-email[/<feature>] …what the open email uses
+ *
+ * Opening a project or another file adds a history entry; Back/Forward and
+ * reloads land on the same place. The guide sits over the editor: closing it
+ * goes back to the email it was opened from.
+ */
+import type { Editor } from 'grapesjs';
+import { GuidePlace, closeCompatGuide, evCompatGuide } from '../compat/guide';
+import { cmdCompatGuide } from '../compat/monaco';
+import { Session, evRenamed, evState, OpenFile } from './session';
+import type { Home } from './ui/home';
+import { LIBRARY_ID } from './workspace';
+
+export type Route =
+  | { view: 'home' }
+  | { view: 'project'; project: string; file?: OpenFile }
+  | ({ view: 'guide' } & GuidePlace);
+
+const GUIDE = 'can-i-email';
+const THIS_EMAIL = 'this-email';
+const FOLDER: Record<OpenFile['kind'], string> = { email: 'emails', component: 'components' };
+const APP = 'mahMail';
+
+const decode = (part: string) => {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+};
+const enc = encodeURIComponent;
+
+export function parseRoute(pathname: string, search = ''): Route {
+  const [a, b, c, d] = pathname.split('/').filter(Boolean).map(decode);
+  if (a === GUIDE) {
+    const email = b === THIS_EMAIL;
+    return { view: 'guide', tab: email ? 'email' : 'features', slug: (email ? c : b) || '', query: new URLSearchParams(search).get('q') || '' };
+  }
+  const project = (id: string, folder?: string, name?: string): Route => {
+    const kind = (Object.keys(FOLDER) as OpenFile['kind'][]).find((k) => FOLDER[k] === folder);
+    return { view: 'project', project: id, file: kind && name ? { kind, name } : undefined };
+  };
+  if (a === 'library') return project(LIBRARY_ID, b, c);
+  if (a === 'projects' && b) return project(b, c, d);
+  return { view: 'home' };
+}
+
+export function routePath(route: Route): string {
+  if (route.view === 'guide') {
+    const parts = [GUIDE, route.tab === 'email' ? THIS_EMAIL : '', route.slug].filter(Boolean).map(enc);
+    return `/${parts.join('/')}${route.query ? `?q=${enc(route.query)}` : ''}`;
+  }
+  if (route.view === 'project') {
+    const base = route.project === LIBRARY_ID ? '/library' : `/projects/${enc(route.project)}`;
+    return route.file ? `${base}/${FOLDER[route.file.kind]}/${enc(route.file.name)}` : base;
+  }
+  return '/';
+}
+
+const here = () => routePath(parseRoute(location.pathname, location.search));
+
+/** First load of this tab (not a reload or Back): a bare `/` reopens the last project. */
+const freshVisit = () => {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return !nav || nav.type === 'navigate';
+  } catch {
+    return true;
+  }
+};
+
+export function createRouter(editor: Editor, session: Session, home: Home) {
+  /** >0 while following the address: changes then replace the entry instead of adding one. */
+  let applying = 0;
+  /** The editor/projects place last put in the address. */
+  let base: Route | null = null;
+  /** The guide's place while it's open. */
+  let guide: GuidePlace | null = null;
+  /** Our own `history.back()` (closing the guide): nothing to follow. */
+  let ownBack = false;
+
+  const go = (path: string, replace: boolean, state: Record<string, unknown> = {}) => {
+    if (path === here()) return replace && history.replaceState({ ...history.state, ...state }, '');
+    replace ? history.replaceState({ ...history.state, ...state }, '', path) : history.pushState(state, '', path);
+  };
+
+  const title = () => {
+    const { project, projectName, file } = session.state;
+    if (guide) document.title = `Can I email · ${APP}`;
+    else if (!session.state.workspace || !project) document.title = APP;
+    else document.title = [file?.name, project.id === LIBRARY_ID ? 'Library' : projectName, APP].filter(Boolean).join(' · ');
+  };
+
+  /** What's open in the editor / projects screen (null on the welcome screen: keep the address asked for). */
+  const current = (): Route | null => {
+    const { workspace, project, file } = session.state;
+    if (!workspace) return null;
+    if (!project || home.isShown()) return { view: 'home' };
+    return { view: 'project', project: project.id, file: file || undefined };
+  };
+
+  const sync = () => {
+    title();
+    const next = current();
+    if (!next) return;
+    const prev = base;
+    base = next;
+    if (guide) return; // the guide owns the address until it closes
+    // Opening a project shows `/projects/x` for a moment, then its first file: one entry.
+    const fillIn = prev?.view === 'project' && next.view === 'project' && prev.project === next.project && !prev.file;
+    go(routePath(next), applying > 0 || !prev || fillIn);
+  };
+
+  editor.on(evState, sync);
+  // A renamed file keeps its history entry (the old name would lead nowhere).
+  editor.on(evRenamed, () => {
+    applying++;
+    sync();
+    applying--;
+  });
+
+  editor.on(evCompatGuide, (place: GuidePlace | null) => {
+    if (place) {
+      const opening = !guide;
+      guide = place;
+      title();
+      go(routePath({ view: 'guide', ...place }), applying > 0 || !opening, opening && !applying ? { guide: true } : {});
+      return;
+    }
+    // Closed by the user: back to where it was opened from.
+    guide = null;
+    title();
+    if (history.state?.guide) {
+      ownBack = true;
+      history.back();
+    } else go(routePath(base || { view: 'home' }), true);
+  });
+
+  async function follow(route: Route) {
+    applying++;
+    try {
+      if (route.view === 'guide') {
+        editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });
+        return;
+      }
+      if (guide) {
+        guide = null;
+        closeCompatGuide();
+      }
+      if (route.view === 'home') {
+        if (session.state.workspace && (session.state.project || !home.isShown())) await home.show();
+      } else await home.open(route.project, route.file);
+    } finally {
+      applying--;
+      sync();
+    }
+  }
+
+  addEventListener('popstate', () => {
+    if (ownBack) {
+      ownBack = false;
+      // Settle on what's open (it may have changed while the guide showed).
+      applying++;
+      sync();
+      applying--;
+      return;
+    }
+    follow(parseRoute(location.pathname, location.search));
+  });
+
+  /** First load: open what the address names (or resume the last project on a bare visit). */
+  async function start() {
+    const route = parseRoute(location.pathname, location.search);
+    applying++;
+    try {
+      if (route.view === 'project') await home.start({ kind: 'project', id: route.project, file: route.file });
+      else if (route.view === 'home') await home.start(freshVisit() && location.pathname === '/' ? { kind: 'resume' } : { kind: 'home' });
+      else {
+        await home.start({ kind: 'resume' });
+        editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });
+      }
+    } finally {
+      applying--;
+      sync();
+    }
+  }
+
+  return { start, go: follow };
+}

@@ -367,3 +367,55 @@ Desktop values; install Hurme and Mulish (as used on nestpensions.org.uk).
 - Gmail (web) drops `@font-face` and clips messages over 102 KB; Outlook
   desktop never uses web fonts. Both fall back to the stack (Mulish/Arial).
 - Embedded fonts count toward message size (~30 KB per weight in base64).
+
+# Run 7 (2026-12-07): email client compatibility (caniemail)
+Asked: show in code (hover + diagnostics) what HTML / CSS doesn't work in
+which inbox; a searchable caniemail-like page; filters such as "breaks in
+Outlook / Yahoo / Gmail" and a way to hide everything.
+
+## Done
+- [x] **Data**: caniemail.com's 308 features (MIT), bundled as a separate
+      chunk (`src/compat/caniemail-data.json`, 59 KB gzipped, loaded on
+      first use). Rebuild: `node tools/build-compat-data.js [data dir]`
+      (defaults to `../caniemail/caniemail/data`).
+- [x] **Verdicts** for the chosen inboxes (default Apple Mail, Gmail,
+      Outlook, Yahoo, Samsung on their main platforms): Safe, Check notes,
+      Needs Outlook fallback, Progressive, Avoid.
+- [x] **Analyzer** (`src/compat/analyze.ts`): CSS in `<mj-style>`, `<style>`
+      and `style=""` (properties, values, units, functions, at-rules, media
+      features, selectors), HTML tags and attributes in text and raw blocks,
+      image formats, MJML attributes (border-radius, local anchors, web
+      fonts). Skips comments, `<!--[if mso]>` blocks and the editor's own
+      responsive and text-style CSS.
+- [x] **Code view**: squiggles (Avoid = error; Progressive and Outlook
+      fallback = warning; on an MJML attribute one step quieter) and a
+      hover on every detected feature, including safe ones: verdict, failing
+      and partial clients, notes, what to use instead, links to the guide
+      and caniemail. The status bar shows the counts; click it for
+      **"Warn when it breaks in"** client chips (pick only Outlook to see what
+      breaks in Outlook), **Show All / Errors / Off** (Off hides every marker)
+      and the file's issues (click to jump).
+- [x] **Email support guide** (More menu, hover link, Design panel, export):
+      search by property, tag or unit; filters for your clients, **Breaks in**
+      Outlook / Gmail / Yahoo / Apple Mail / Samsung, verdict and type.
+      Detail shows the verdict, use-instead, est. support, the support grid
+      per client and platform (with notes and history in tooltips), notes and
+      links. The **This email** tab lists what the current email uses.
+- [x] Design panel: **Email support** section (selected element, or the whole
+      email with nothing selected) when something breaks. Export: a check
+      when the email uses features that fail.
+
+## Decisions (review these)
+- Media queries and web fonts are never errors: classic Outlook ignores
+  media queries (desktop needs none), and web fonts fall back to their stack.
+  On MJML attributes they show on hover only.
+- "Breaks in" filters in the code view change which clients count (one
+  setting, shared with the guide's "Your clients"); the guide's own
+  "Breaks in" chips only narrow the list.
+- Settings are per browser (localStorage), not per project.
+
+## Known
+- Pattern matching, not a full CSS/HTML parser: rare false positives or misses.
+- Pre-existing: an inline `style=""` on HTML inside `mj-text` (e.g. an
+  imported `<span style>`) is moved into an `#id` CSS rule by GrapesJS and
+  **dropped from the exported MJML/HTML**. Not fixed here.

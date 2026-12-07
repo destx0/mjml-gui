@@ -8,6 +8,11 @@ import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
 import { getTemplateLanguage } from '../templating';
 import { isMarker, markerBlocks } from '../templating/component';
+import { compatData, familyName } from '../compat/data';
+import { groupIssues } from '../compat/diagnose';
+import { emailIssues } from '../compat/guide';
+import { cmdCompatGuide } from '../compat/monaco';
+import { compatSettings } from '../compat/settings';
 
 export const cmdExportMenu = 'mjml-export-menu';
 export const cmdDownloadMjml = 'mjml-download-mjml';
@@ -24,6 +29,8 @@ export interface ExportCheck {
   detail?: string;
   /** Component to select from the check. */
   target?: Component;
+  /** Button instead of "Show". */
+  action?: { label: string; run: () => void };
 }
 
 /** Things worth fixing before an email goes out. */
@@ -75,6 +82,22 @@ export function exportChecks(editor: Editor): ExportCheck[] {
   emptyLinks && checks.push({ level: 'warn', text: `${emptyLinks} link${emptyLinks === 1 ? '' : 's'} to nowhere`, detail: 'Buttons or linked images with an empty or “#” link.', target: firstEmptyLink });
   noAlt && checks.push({ level: 'info', text: `${noAlt} image${noAlt === 1 ? '' : 's'} without alt text`, detail: 'Many inboxes show alt text while images are blocked.', target: firstNoAlt });
   !headText(editor, 'mj-preview') && checks.push({ level: 'info', text: 'No preview text', detail: 'Inboxes show the first words of the email instead. Set it in Design with nothing selected.' });
+
+  if (compatData() && compatSettings().level !== 'off') {
+    const groups = groupIssues(emailIssues(editor).filter((i) => i.severity !== 'hint'));
+    const errors = groups.filter((g) => g.severity === 'error');
+    if (groups.length) {
+      const clients = compatSettings().families.map(familyName).join(', ');
+      checks.push({
+        level: errors.length ? 'warn' : 'info',
+        text: errors.length
+          ? `${errors.length} feature${errors.length === 1 ? ' that fails' : 's that fail'} in many inboxes`
+          : `${groups.length} feature${groups.length === 1 ? ' that needs' : 's that need'} a fallback in some inboxes`,
+        detail: `${groups.map((g) => g.feature.title).slice(0, 8).join(', ')}${groups.length > 8 ? '…' : ''}\nChecked for ${clients}.`,
+        action: { label: 'Details', run: () => editor.runCommand(cmdCompatGuide, { tab: 'email' }) },
+      });
+    }
+  }
 
   const { images } = toCidImages(html);
   images.length &&
@@ -200,7 +223,16 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           item.innerHTML = `${uiIcon(check.level === 'warn' ? 'alert' : 'info')}<span></span>`;
           const text = item.lastChild as HTMLElement;
           text.textContent = check.text;
-          if (check.target) {
+          if (check.action) {
+            const act = document.createElement('button');
+            act.type = 'button';
+            act.textContent = check.action.label;
+            act.addEventListener('click', () => {
+              editor.Modal.close();
+              check.action!.run();
+            });
+            item.appendChild(act);
+          } else if (check.target) {
             const show = document.createElement('button');
             show.type = 'button';
             show.textContent = 'Show';

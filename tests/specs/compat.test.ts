@@ -1,0 +1,157 @@
+import grapesjs, { Editor } from 'grapesjs';
+import grapesJSMJML from '../../src';
+import data from '../../src/compat/caniemail-data.json';
+import { analyzeSource, resolveName } from '../../src/compat/analyze';
+import { breaksIn, featureBySlug, searchFeatures, setCompatData, targetsFor, verdict } from '../../src/compat/data';
+import { countIssues, diagnose, groupIssues, visibleIssues } from '../../src/compat/diagnose';
+import { hoverMarkdown } from '../../src/compat/monaco';
+import { compatSettings, resetCompatSettings, setCompatSettings, toggleCompatFamily } from '../../src/compat/settings';
+import { exportChecks } from '../../src/commands/exportMenu';
+import { cmdCompatGuide } from '../../src/compat';
+
+beforeAll(() => setCompatData(data as any));
+beforeEach(() => resetCompatSettings());
+
+const f = (slug: string) => featureBySlug(slug)!;
+const found = (src: string) => analyzeSource(src).map((h) => `${h.slug}=${src.slice(h.start, h.end)}`);
+
+describe('compat data: verdicts for the key inboxes', () => {
+  test('tiers', () => {
+    expect(verdict(f('css-unit-px')).tier).toBe('safe');
+    expect(verdict(f('css-padding')).tier).toBe('partial');
+    expect(verdict(f('css-border-radius')).tier).toBe('outlook');
+    expect(verdict(f('css-gap')).tier).toBe('avoid');
+  });
+
+  test('breaks in a client family', () => {
+    expect(breaksIn(f('css-gap'), 'outlook')).toBe(true);
+    expect(breaksIn(f('css-gap'), 'yahoo')).toBe(true);
+    expect(breaksIn(f('css-gap'), 'apple-mail')).toBe(false);
+  });
+
+  test('checking only Apple Mail: gap is safe there', () => {
+    expect(verdict(f('css-gap'), targetsFor(['apple-mail'])).tier).toBe('safe');
+  });
+
+  test('search by property, tag, unit and pseudo-class', () => {
+    expect(searchFeatures('gap')[0].slug).toBe('css-gap');
+    expect(searchFeatures('<video>')[0].slug).toBe('html-video');
+    expect(searchFeatures('rem')[0].slug).toBe('css-unit-rem');
+    expect(resolveName(':hover')).toBe('css-pseudo-class-hover');
+    expect(resolveName('display: flex')).toBe('css-display-flex');
+  });
+});
+
+describe('compat analyzer', () => {
+  test('CSS in mj-style: selectors, properties, values, units, at-rules', () => {
+    const src = '<mjml><mj-head><mj-style>.a:hover > b { display: flex; gap: 1rem; } @media (prefers-color-scheme: dark) { .x { color: var(--c) } }</mj-style></mj-head></mjml>';
+    expect(found(src)).toEqual(
+      expect.arrayContaining([
+        'css-pseudo-class-hover=:hover',
+        'css-selector-child=>',
+        'css-display-flex=display: flex',
+        'css-gap=gap',
+        'css-unit-rem=1rem',
+        'css-at-media=@media',
+        'css-at-media-prefers-color-scheme=prefers-color-scheme',
+        'css-variables=var',
+      ]),
+    );
+  });
+
+  test('HTML in text, inline styles and MJML attributes', () => {
+    const src = '<mj-text><ul><li>a</li></ul><video src="v.mp4"></video><p style="position: absolute">x</p></mj-text><mj-button border-radius="4px" href="#top">Go</mj-button><mj-image src="a.webp" />';
+    expect(found(src)).toEqual(
+      expect.arrayContaining(['html-lists=ul', 'html-video=video', 'css-position=position', 'css-border-radius=border-radius="4px', 'html-anchor-links=#top', 'image-webp=a.webp']),
+    );
+    expect(found(src)).not.toContain('image-mp4=v.mp4');
+    expect(analyzeSource(src).find((h) => h.slug === 'css-border-radius')!.mjml).toBe(true);
+  });
+
+  test('skips comments, Outlook-only blocks and the generated responsive CSS', () => {
+    const src = [
+      '<mj-head><mj-style>/* grapesjs-mjml:responsive */ .x { display: grid }</mj-style></mj-head>',
+      '<mj-raw><!--[if mso]><table align="center" style="display:flex"><![endif]--></mj-raw>',
+      '<mj-text><!-- <video></video> --></mj-text>',
+      '<mj-button border-radius="0px">Go</mj-button>',
+    ].join('');
+    expect(analyzeSource(src)).toEqual([]);
+  });
+});
+
+describe('compat diagnostics', () => {
+  const src = '<mj-style>.a { gap: 8px; border-radius: 4px }</mj-style><mj-button border-radius="4px">Go</mj-button><mj-text font-family="Mulish, Arial">Hi</mj-text>';
+
+  test('severity by verdict; MJML attributes one step quieter; web fonts on hover only', () => {
+    const issues = diagnose(src, { webFonts: ['Mulish'] });
+    const sev = (slug: string, mjml = false) => issues.find((i) => i.feature.slug === slug && !!i.hit.mjml === mjml)?.severity;
+    expect(sev('css-gap')).toBe('error');
+    expect(sev('css-border-radius')).toBe('warning');
+    expect(sev('css-border-radius', true)).toBe('hint');
+    expect(sev('css-at-font-face', true)).toBe('hint');
+    expect(issues.find((i) => i.feature.slug === 'css-gap')!.message).toMatch(/not supported in .*Outlook Windows \(classic\).*Instead:/);
+  });
+
+  test('levels and the "breaks in" filter', () => {
+    const issues = diagnose(src);
+    expect(visibleIssues(issues, 'off')).toEqual([]);
+    expect(visibleIssues(issues, 'errors').every((i) => i.severity === 'error')).toBe(true);
+    expect(countIssues(visibleIssues(issues, 'all'))).toMatchObject({ errors: 1, warnings: 1, hints: 0 });
+    // Only Apple Mail: nothing breaks.
+    expect(visibleIssues(diagnose(src, { families: ['apple-mail'] }), 'all')).toEqual([]);
+    // Only Outlook: gap and border-radius both fail in classic Outlook.
+    const outlook = groupIssues(visibleIssues(diagnose(src, { families: ['outlook'] }), 'all'));
+    expect(outlook.map((g) => g.feature.slug).sort()).toEqual(['css-border-radius', 'css-gap']);
+  });
+
+  test('hover names the failing clients and links the guide', () => {
+    const md = hoverMarkdown({ slug: 'css-gap', start: 0, end: 3, evidence: 'gap' })!;
+    expect(md).toMatch(/Avoid/);
+    expect(md).toMatch(/Not supported:\*\* .*Yahoo/);
+    expect(md).toContain('command:mahmail.compatGuide?');
+    expect(hoverMarkdown({ slug: 'css-unit-px', start: 0, end: 3, evidence: 'px' })).toMatch(/Works in every client/);
+  });
+
+  test('settings: at least one client stays on, persisted', () => {
+    setCompatSettings({ families: ['outlook'] });
+    toggleCompatFamily('outlook');
+    expect(compatSettings().families).toEqual(['outlook']);
+    toggleCompatFamily('gmail');
+    expect(compatSettings().families).toEqual(['outlook', 'gmail']);
+    expect(JSON.parse(localStorage.getItem('mahmail-compat-settings')!).families).toEqual(['outlook', 'gmail']);
+  });
+});
+
+describe('compat in the editor', () => {
+  let editor: Editor;
+  beforeEach((done) => {
+    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor.getModel().loadOnStart();
+    editor.on('change:readyLoad', () => done());
+  });
+  afterEach(async () => {
+    document.querySelector('.mjc-guide')?.remove();
+    await new Promise((resolve) => setTimeout(resolve));
+    editor.destroy();
+  });
+
+  test('export checks list features that fail in many inboxes', () => {
+    editor.setComponents('<mjml><mj-head><mj-style>.a { gap: 8px }</mj-style></mj-head><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>');
+    const check = exportChecks(editor).find((c) => /inboxes/.test(c.text));
+    expect(check).toMatchObject({ level: 'warn', text: '1 feature that fails in many inboxes' });
+    expect(check!.action!.label).toBe('Details');
+    setCompatSettings({ level: 'off' });
+    expect(exportChecks(editor).find((c) => /inboxes/.test(c.text))).toBeUndefined();
+  });
+
+  test('the guide opens on a feature and lists this email', async () => {
+    editor.setComponents('<mjml><mj-head><mj-style>.a { gap: 8px }</mj-style></mj-head><mj-body></mj-body></mjml>');
+    editor.runCommand(cmdCompatGuide, { slug: 'css-gap' });
+    await new Promise((resolve) => setTimeout(resolve));
+    const guide = document.querySelector('.mjc-guide')!;
+    expect(guide).toBeTruthy();
+    expect(guide.querySelector('.mjc-g-row.is-active')!.getAttribute('data-slug')).toBe('css-gap');
+    expect(guide.querySelector('.mjc-g-detail')!.textContent).toMatch(/In this email \(1\)/);
+    expect(guide.querySelector('.mjc-seg')!.textContent).toMatch(/This email \(1\)/);
+  });
+});

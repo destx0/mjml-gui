@@ -35,6 +35,8 @@ import { isMarker } from '../templating/component';
 import { emailSettingsSection } from './emailSettings';
 import { WEIGHTS, fontOptions } from './fontOptions';
 import { textStylePicker, textStylesSection } from './textStyles';
+import { compatSection } from '../compat/panel';
+import { onCompatSettings } from '../compat/settings';
 
 export { fontOptions, WEIGHTS };
 
@@ -519,6 +521,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       box.append(inbox.el, sec);
       built = { update: () => (widthField.update(), bg.update(), inbox.update()) };
     }
+    const compat = compatSection(editor, undefined, schedule);
+    compat && box.appendChild(compat);
     const textStyles = textStylesSection(editor);
     textStyles && box.appendChild(textStyles);
     const presets = managePresetsSection(editor);
@@ -565,6 +569,9 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
         scroller.insertBefore(preset, tail || null);
       }
     }
+    // Features here that break in some inboxes: first, only when there are any.
+    const compat = compatSection(editor, cmp, schedule);
+    compat && scroller.prepend(compat);
     if (openAdvanced) scroller.querySelector(`.${CLS}-sec-collapsible`)?.setAttribute('data-open', '');
     // Same component re-rendered (tier switch…): keep the scroll position.
     if (lastCmp === cmp) scroller.scrollTop = scroll;
@@ -606,6 +613,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   };
 
   editor.on('component:toggled', schedule);
+  const offCompat = onCompatSettings(schedule);
   editor.on(`device:select ${evResponsiveUpdate}`, schedule);
   editor.on('component:update', onUpdate);
   editor.on('component:styleUpdate undo redo', update);
@@ -631,6 +639,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     destroy() {
       offLibrary();
       editor.off('component:toggled', schedule);
+      offCompat();
       el.remove();
     },
   };

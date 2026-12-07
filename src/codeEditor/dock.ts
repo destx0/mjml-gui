@@ -4,6 +4,10 @@ import { ensureUiStyles } from '../ui/styles';
 import { formatMjml, registerMjmlLanguage, defineMjmlTheme } from './mjmlLanguage';
 import { enableTagColorizer } from './tagColorizer';
 import { blockingErrors } from './validate';
+import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/monaco';
+import { CompatIssue } from '../compat/diagnose';
+import { onCompatSettings } from '../compat/settings';
+import { ensureCompatStyles, issueCounts, openCompatPopover } from '../compat/ui';
 
 export interface CodeDockLayoutState {
   open: boolean;
@@ -220,7 +224,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const statusText = document.createElement('span');
   statusText.style.flex = '1';
   const statusHint = document.createElement('span');
-  status.append(statusText, statusHint);
+  // Email support: issue counts; click for client filters and the list.
+  const compatBtn = document.createElement('button');
+  compatBtn.type = 'button';
+  compatBtn.className = 'mjml-dock-compat';
+  compatBtn.title = 'Email support: what breaks in which inbox. Click for filters.';
+  compatBtn.hidden = true;
+  status.append(statusText, statusHint, compatBtn);
   el.appendChild(status);
 
   let monaco: any = null;
@@ -239,6 +249,14 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let disposeColorizer: (() => void) | null = null;
   let selDecorations: string[] = [];
   let themeObserver: MutationObserver | null = null;
+  let compat: CompatEditorHandle | null = null;
+  let compatIssues: CompatIssue[] = [];
+  const paintCompat = () => {
+    compatBtn.textContent = '';
+    compatBtn.appendChild(issueCounts(compatIssues));
+    compatBtn.hidden = !compat;
+  };
+  const offCompatSettings = onCompatSettings(paintCompat);
   const monacoTheme = () =>
     typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'mjml-light' : 'mjml-dark';
 
@@ -545,6 +563,9 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         // colorizer already torn down
       }
       disposeColorizer = null;
+      offCompatSettings();
+      compat?.dispose();
+      compat = null;
       try {
         themeObserver?.disconnect();
         mjmlEditor?.dispose?.();
@@ -613,6 +634,17 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       }
     }
   };
+  compatBtn.onclick = () =>
+    openCompatPopover(compatBtn, {
+      issues: () => compat?.issues() ?? [],
+      reveal: (issue) => {
+        activeTab = 'mjml';
+        paintTabs();
+        paintStatus();
+        compat?.reveal(issue);
+      },
+      openGuide: (slug) => editor.runCommand(cmdCompatGuide, { slug }),
+    });
   closeBtn.onclick = () => (deps.onCloseRequest ? deps.onCloseRequest() : handle.close());
   colorsBtn.onclick = () => {
     colorizerEnabled = !colorizerEnabled;
@@ -709,6 +741,16 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
           themeObserver = new MutationObserver(() => monaco.editor.setTheme?.(monacoTheme()));
           themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+        }
+        try {
+          ensureCompatStyles();
+          compat = attachCompat(editor, monaco, mjmlEditor, (issues) => {
+            compatIssues = issues;
+            paintCompat();
+          });
+          paintCompat();
+        } catch {
+          compat = null; // checks are optional
         }
         monacoReady = true;
         useFallback = false;

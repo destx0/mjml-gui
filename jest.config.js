@@ -1,6 +1,7 @@
 module.exports = {
-  moduleFileExtensions: ["js", "ts"],
+  moduleFileExtensions: ["js", "ts", "json"],
   verbose: true,
+  modulePathIgnorePatterns: ["<rootDir>/.claude/"],
   modulePaths: ["<rootDir>/src"],
   moduleNameMapper: {
     "^grapesjs$": "<rootDir>/libs/grapesjs-core/src/index.ts",

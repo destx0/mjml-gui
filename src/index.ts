@@ -2,6 +2,7 @@ import type { Plugin } from 'grapesjs';
 import loadBlocks, { addDeferredBlocks } from './blocks';
 import loadCodeDock from './codeEditor/toggleCodeDock';
 import loadCommands from './commands';
+import loadCompat from './compat';
 import loadComponents from './components';
 import mjml2html from './components/parser';
 import en from './locale/en';
@@ -152,6 +153,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     loadBlocks,
     loadComponents,
     loadCommands,
+    loadCompat,
     loadCodeDock,
     loadPanels,
     loadPanelsResize,

@@ -4,17 +4,19 @@
  *   ┌──────────────────────────── top bar ────────────────────────────┐
  *   │ </>  │           [Mobile|Tablet|Desktop] [↔ 600 ▾] [⊟]      ↶ ↷ … Export │
  *   ├──────────┬───────────────────────────────────────┬──────────────┤
- *   │ Layers   │                                       │ Design       │
- *   │ Insert   │               canvas                  │ (inspector)  │
+ *   │ Layers | │                                       │ Design |     │
+ *   │ Code     │               canvas                  │ Elements |…  │
  *   └──────────┴───────────────────────────────────────┴──────────────┘
  *
- * The left panel hosts the core Layer Manager and Block Manager (tabs), the
- * right one the Design panel (`inspector/`). Core panels still provide the
- * top bar buttons; the old right-hand views panel is hidden.
+ * Left: Layers or the code view (tabs; Code widens the panel). Right: the
+ * Design panel (`inspector/`), Elements (blocks) and, with the workspace,
+ * History. Core panels still provide the top bar buttons; the old
+ * right-hand views panel is hidden.
  */
 import type { Component, Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
 import { uiIcon, UiIconName } from '../icons';
+import { cmdCodeDock } from '../codeEditor/toggleCodeDock';
 import { createDesignPanel, typeMeta } from '../inspector';
 import { CLS, h } from '../inspector/fields';
 import { getLayout } from './layout';
@@ -96,10 +98,65 @@ const shells = new WeakMap<Editor, Shell>();
 export const getShell = (editor: Editor) => shells.get(editor);
 export const evShellReady = 'mjml:shell:ready';
 
+export const LEFT_CODE_WIDTH_KEY = 'mjml-left-code-width';
+export const RIGHT_TAB_KEY = 'mjml-right-tab';
+/** Left panel width while the Code tab is open, when nothing was resized. */
+const CODE_DEFAULT_WIDTH = 520;
+const CODE_MIN = 320;
+
+export type LeftTab = 'layers' | 'code';
+
 export interface Shell {
   left: HTMLElement;
   right: HTMLElement;
-  setLeftTab(tab: 'layers' | 'insert'): void;
+  /** The Code tab's panel: the code view mounts here. */
+  codeHost: HTMLElement;
+  /** Show Layers or Code (Code runs the code view command). `insert` opens Elements. */
+  setLeftTab(tab: LeftTab | 'insert'): void;
+  /** Called by the code view as it opens and closes. */
+  showCode(open: boolean): void;
+  getLeftTab(): LeftTab;
+  setRightTab(id: string): void;
+  getRightTab(): string;
+  /** Add a tab to the right panel (Design | Elements | …). */
+  addRightTab(id: string, label: string, panel: HTMLElement, onShow?: () => void): void;
+}
+
+/** Tab strip helper: buttons + panels, one visible. */
+function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
+  const bar = h('div', { class: 'mjf-tabs', role: 'tablist' });
+  host.appendChild(bar);
+  const tabs: { id: string; btn: HTMLElement; panel: HTMLElement; onShow?: () => void }[] = [];
+  let active = '';
+  const select = (id: string) => {
+    const tab = tabs.find((t) => t.id === id);
+    if (!tab) return;
+    active = id;
+    tabs.forEach((t) => {
+      t.btn.setAttribute('aria-selected', String(t.id === id));
+      t.btn.tabIndex = t.id === id ? 0 : -1;
+      t.panel.hidden = t.id !== id;
+    });
+    tab.onShow?.();
+  };
+  const add = (id: string, label: string, panel: HTMLElement, onShow?: () => void) => {
+    const btn = h('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'false', 'data-tab': id }, label);
+    btn.addEventListener('click', () => onChange(id));
+    btn.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const i = tabs.findIndex((t) => t.id === active);
+      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+      onChange(next.id);
+      next.btn.focus();
+    });
+    panel.setAttribute('role', 'tabpanel');
+    panel.hidden = true;
+    bar.appendChild(btn);
+    host.appendChild(panel);
+    tabs.push({ id, btn, panel, onShow });
+    if (!active) select(id);
+  };
+  return { bar, add, select, active: () => active, has: (id: string) => tabs.some((t) => t.id === id) };
 }
 
 export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell {
@@ -107,15 +164,15 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const layout = getLayout(editor);
   const { editorEl } = layout;
 
-  // --- Left panel: Layers / Insert -----------------------------------------
-  const left = h('div', { class: 'mjf-panel-host mjf-left', 'aria-label': 'Layers and blocks' });
-  const tabs = h('div', { class: 'mjf-tabs', role: 'tablist' });
-  const tabLayers = h('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'true' }, 'Layers');
-  const tabInsert = h('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'false' }, 'Insert');
-  tabs.append(tabLayers, tabInsert);
-  const layersPanel = h('div', { class: 'mjf-tabpanel mjf-layers', role: 'tabpanel' });
-  const insertPanel = h('div', { class: 'mjf-tabpanel mjf-insert', role: 'tabpanel', hidden: '' });
-  left.append(tabs, layersPanel, insertPanel);
+  // --- Left panel: Layers | Code ---------------------------------------------
+  const left = h('div', { class: 'mjf-panel-host mjf-left', 'aria-label': 'Layers and code' });
+  const layersPanel = h('div', { class: 'mjf-tabpanel mjf-layers' });
+  const codeHost = h('div', { class: 'mjf-tabpanel mjf-codepanel' });
+  let leftTab: LeftTab = 'layers';
+  const leftTabs = tabStrip(left, (id) => setLeftTab(id as LeftTab));
+  leftTabs.add('layers', 'Layers', layersPanel);
+  leftTabs.add('code', 'Code', codeHost);
+  leftTabs.bar.title = `Code view: ${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl'}+\``;
 
   try {
     const lm = editor.LayerManager as any;
@@ -155,16 +212,22 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     // headless
   }
 
-  // Insert: search + block grid.
+  // --- Right panel: Design | Elements (| History, added by the workspace) ----
+  const right = h('div', { class: 'mjf-panel-host mjf-right', 'aria-label': 'Design and elements' });
+  const designHost = h('div', { class: 'mjf-design-host' });
+  const elementsPanel = h('div', { class: 'mjf-tabpanel mjf-insert' });
+  const rightTabs = tabStrip(right, (id) => setRightTab(id));
+
+  // Elements: search + block grid.
   const search = h('div', { class: 'mjf-search' });
   const searchBox = h('label', { class: `${CLS}-input` });
-  const searchInput = h('input', { type: 'search', placeholder: 'Search blocks', 'aria-label': 'Search blocks' });
+  const searchInput = h('input', { type: 'search', placeholder: 'Search elements', 'aria-label': 'Search elements' });
   searchBox.append(h('span', { class: `${CLS}-lab ${CLS}-lab-static` }, uiIcon('search')), searchInput);
   search.appendChild(searchBox);
-  insertPanel.appendChild(search);
+  elementsPanel.appendChild(search);
   const blocksHost = h('div', { class: 'mjf-blocks' });
-  const noMatch = h('div', { class: 'mjf-empty-search', hidden: '' }, 'No blocks match.');
-  insertPanel.append(blocksHost, noMatch);
+  const noMatch = h('div', { class: 'mjf-empty-search', hidden: '' }, 'No elements match.');
+  elementsPanel.append(blocksHost, noMatch);
   const Blocks = editor.Blocks as any;
   try {
     const blocksEl = Blocks.render?.();
@@ -180,29 +243,31 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     noMatch.hidden = matches.length > 0;
   });
 
-  const setLeftTab = (tab: 'layers' | 'insert') => {
-    const layers = tab === 'layers';
-    tabLayers.setAttribute('aria-selected', String(layers));
-    tabInsert.setAttribute('aria-selected', String(!layers));
-    layersPanel.hidden = !layers;
-    insertPanel.hidden = layers;
-    write(LEFT_TAB_KEY, tab);
-    if (!layers) setTimeout(() => searchInput.focus());
-  };
-  tabLayers.addEventListener('click', () => setLeftTab('layers'));
-  tabInsert.addEventListener('click', () => setLeftTab('insert'));
-  if (read(LEFT_TAB_KEY) === 'insert') setLeftTab('insert');
-  // Dropping a block: go back to Layers so the new item is visible in context.
-  editor.on('block:drag:stop', (cmp: Component) => cmp && setLeftTab('layers'));
+  rightTabs.add('design', 'Design', designHost);
+  rightTabs.add('elements', 'Elements', elementsPanel, () => setTimeout(() => searchInput.focus()));
 
-  // --- Right panel: Design ---------------------------------------------------
-  const right = h('div', { class: 'mjf-panel-host mjf-right', 'aria-label': 'Design' });
+  function setRightTab(id: string) {
+    if (!rightTabs.has(id)) return;
+    rightTabs.select(id);
+    write(RIGHT_TAB_KEY, id);
+  }
+
   editorEl.append(left, right);
-  createDesignPanel(editor, right);
+  createDesignPanel(editor, designHost);
+  // Selecting something on the canvas (or dropping an element) means designing.
+  editor.on('component:toggled', () => editor.getSelected() && rightTabs.active() !== 'design' && setRightTab('design'));
 
-  // --- Left panel resize ------------------------------------------------------
-  const stored = parseInt(read(LEFT_WIDTH_KEY) || '', 10);
-  if (stored >= LEFT_MIN) layout.setLeftWidth(stored);
+  // --- Left width: one for Layers, a wider one for Code ------------------------
+  const widthKey = () => (leftTab === 'code' ? LEFT_CODE_WIDTH_KEY : LEFT_WIDTH_KEY);
+  const storedWidth = (tab: LeftTab) => {
+    const px = parseInt(read(tab === 'code' ? LEFT_CODE_WIDTH_KEY : LEFT_WIDTH_KEY) || '', 10);
+    return px >= (tab === 'code' ? CODE_MIN : LEFT_MIN) ? px : null;
+  };
+  const applyWidth = () => {
+    const px = storedWidth(leftTab);
+    layout.setLeftWidth(leftTab === 'code' ? px ?? CODE_DEFAULT_WIDTH : px);
+  };
+  applyWidth();
   const grip = h('div', { class: 'mjml-left-resize' });
   editorEl.appendChild(grip);
   let startW = 0;
@@ -210,19 +275,55 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     grip,
     {
       onStart: () => (startW = layout.getLeftWidth()),
-      onMove: (dx) => layout.setLeftWidth(Math.max(LEFT_MIN, Math.min(startW + dx, layout.maxLeftWidth()))),
-      onEnd: () => write(LEFT_WIDTH_KEY, String(layout.getLeftWidth())),
+      onMove: (dx) => layout.setLeftWidth(Math.max(leftTab === 'code' ? CODE_MIN : LEFT_MIN, Math.min(startW + dx, layout.maxLeftWidth()))),
+      onEnd: () => write(widthKey(), String(layout.getLeftWidth())),
       onReset: () => {
-        layout.setLeftWidth(null);
-        write(LEFT_WIDTH_KEY, null);
+        write(widthKey(), null);
+        applyWidth();
       },
     },
-    { label: 'Resize layers panel' },
+    { label: 'Resize left panel' },
   );
+
+  /** The code view opened or closed: switch tabs and widths (no command). */
+  function showCode(open: boolean) {
+    const tab: LeftTab = open ? 'code' : 'layers';
+    if (tab === leftTab && leftTabs.active() === tab) return;
+    leftTab = tab;
+    leftTabs.select(tab);
+    left.classList.toggle('mjf-left-code', open);
+    write(LEFT_TAB_KEY, tab);
+    applyWidth();
+  }
+
+  function setLeftTab(tab: LeftTab | 'insert') {
+    if (tab === 'insert') return setRightTab('elements');
+    // The code view command drives the Code tab (toolbar button + shortcut stay in sync).
+    if (tab === 'code') !editor.Commands.isActive(cmdCodeDock) ? editor.runCommand(cmdCodeDock) : showCode(true);
+    else editor.Commands.isActive(cmdCodeDock) ? editor.stopCommand(cmdCodeDock) : showCode(false);
+  }
+
+  const storedRight = read(RIGHT_TAB_KEY);
+  storedRight && storedRight !== 'design' && setTimeout(() => setRightTab(storedRight));
+  if (read(LEFT_TAB_KEY) === 'code') setTimeout(() => setLeftTab('code'));
 
   addShortcuts(editor);
   mountImageHandles(editor);
-  const shell = { left, right, setLeftTab };
+  const shell: Shell = {
+    left,
+    right,
+    codeHost,
+    setLeftTab,
+    showCode,
+    getLeftTab: () => leftTab,
+    setRightTab,
+    getRightTab: () => rightTabs.active(),
+    addRightTab: (id, label, panel, onShow) => {
+      rightTabs.add(id, label, panel, onShow);
+      // A tab added later may be the one remembered.
+      read(RIGHT_TAB_KEY) === id && setRightTab(id);
+    },
+  };
   shells.set(editor, shell);
   editor.trigger(evShellReady, shell);
   return shell;

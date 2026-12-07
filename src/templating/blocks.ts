@@ -1,4 +1,4 @@
-/** Insert panel: "Logic" blocks from the active template language's snippets. */
+/** Elements panel: "Logic" blocks from the active template language's snippets. */
 import type { Editor } from 'grapesjs';
 import { getTemplateLanguage } from '.';
 import { markerDef } from './component';

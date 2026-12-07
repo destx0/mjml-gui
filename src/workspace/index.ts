@@ -10,7 +10,7 @@ import { setExportName } from '../exportFiles';
 import type { Editor } from 'grapesjs';
 import './buffer';
 import { evEditComponent } from '../components/LinkedComponent';
-import { evShellReady, getShell } from '../ui/shell';
+import { Shell, evShellReady, getShell } from '../ui/shell';
 import { setTemplateDataStore } from '../templating';
 import { Session, createSession, evState } from './session';
 import { bindProjectAssets } from './ui/assets';
@@ -53,12 +53,12 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
 
   editor.onReady(() => {
     const home = createHome(editor, session);
-    const mount = (shell: { left: HTMLElement; right: HTMLElement }) => {
-      const pages = createPages(editor, session, shell.left, () => home.show());
+    const mount = (shell: Shell) => {
+      const pages = createPages(editor, session, () => (pages.close(), home.show()));
       // Import never replaces the open email here: it adds a new one.
       editor.Commands.add(cmdImportMjml, { run: () => pages.importEmail() });
-      createHistory(editor, session, shell.right);
-      createTopbar(editor, session, () => home.show());
+      createHistory(editor, session, shell);
+      createTopbar(editor, session, () => home.show(), (anchor) => pages.toggle(anchor));
       createComponentBlocks(editor, session);
       bindProjectAssets(editor, session);
     };

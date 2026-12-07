@@ -1,7 +1,7 @@
 /**
  * All editor-chrome CSS added by the plugin, in one stylesheet.
  *
- * Layout model (Figma-like): a 48px top bar, the Layers / Insert panel on
+ * Layout model (Figma-like): a 48px top bar, the Layers / Code panel on
  * the left, the Design panel on the right and the canvas in between. Every
  * coordinate is driven by CSS variables on the editor container:
  *

@@ -162,8 +162,14 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
   .${W}-card, .${W}-thumb { width: 100%; }
 }
 
-/* ---------- left panel: project pages ---------- */
-.${W}-pages { flex: none; max-height: 42%; display: flex; flex-direction: column; border-bottom: 1px solid var(--mj-line); }
+/* ---------- file switcher (dropdown from the top bar) ---------- */
+.${W}-files-pop {
+  position: fixed; z-index: 990; width: 300px; max-height: min(560px, calc(100vh - 72px)); display: flex; flex-direction: column;
+  border-radius: 10px; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font);
+  box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), var(--mj-shadow); animation: ${W}-rise .12s ease-out; overflow: hidden;
+}
+.${W}-files-pop[hidden] { display: none; }
+.${W}-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .${W}-pages-head { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px; border-bottom: 1px solid var(--mj-line); flex: none; }
 .${W}-pages-title {
   display: flex; align-items: center; gap: 2px; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px;
@@ -213,9 +219,14 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
 }
 .${W}-crumb { display: flex; align-items: center; gap: 4px; height: 100%; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--mj-line); font: 500 11px var(--mj-font); color: var(--mj-fg); min-width: 0; }
 .${W}-crumb[hidden] { display: none; }
-.${W}-crumb-file { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 0 4px; }
-.${W}-crumb-file span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.${W}-crumb-file .${W}-ico { color: var(--mj-fg-3); }
+.${W}-crumb-file {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 28px; padding: 0 6px 0 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--mj-fg); font: inherit; cursor: pointer;
+}
+.${W}-crumb-file:hover, .${W}-crumb-file[aria-expanded="true"] { background: var(--mj-hover); }
+.${W}-crumb-file:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.${W}-crumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${W}-crumb-file .${W}-ico { color: var(--mj-fg-3); display: inline-flex; }
 .${W}-crumb-file .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-branch {
   display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 7px; border: 0; border-radius: 6px;
@@ -247,10 +258,7 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
 }
 
 
-/* ---------- right panel: Design | History ---------- */
-.mjf-right:has(> .${W}-right-tabs:not([hidden])) { display: flex; flex-direction: column; }
-.${W}-design-host { position: relative; flex: 1; min-height: 0; }
-.mjf-right > .${W}-design-host:only-child, .mjf-right:has(> .${W}-right-tabs[hidden]) > .${W}-design-host { position: absolute; inset: 0; }
+/* ---------- right panel: History tab ---------- */
 .${W}-history { flex: 1; min-height: 0; overflow: auto; font: 11px/16px var(--mj-font); padding-bottom: 32px; }
 .${W}-hist-now { padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--mj-line); }
 .${W}-hist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }

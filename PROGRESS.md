@@ -419,3 +419,22 @@ Outlook / Yahoo / Gmail" and a way to hide everything.
 - Pre-existing: an inline `style=""` on HTML inside `mj-text` (e.g. an
   imported `<span style>`) is moved into an `#id` CSS rule by GrapesJS and
   **dropped from the exported MJML/HTML**. Not fixed here.
+
+# Run 8 (2026-12-07): layout — file dropdown, panel tabs
+Asked: emails/components in a dropdown next to the header; Code and Layers
+as tabs; Insert renamed Elements and moved to the right panel.
+
+## Done
+- [x] **File switcher**: the file name in the top bar ("✉ Welcome ▾") opens a
+      dropdown with the project menu, Emails and Components (add, import,
+      rename, duplicate, delete, drop files). It closes when another file opens.
+- [x] **Left panel: Layers | Code.** The code view is the Code tab: the panel
+      widens to its own remembered width (default 520 px) and goes back to the
+      Layers width on Layers or ✕. `</>` and Ctrl/⌘+` switch to it. The last
+      tab is remembered.
+- [x] **Right panel: Design | Elements | History.** Insert is now Elements.
+      Selecting on the canvas (or dropping an element) returns to Design.
+
+## Decisions (review these)
+- Without the app shell (embedded plugin, tests) the code view is still the
+  old side dock.

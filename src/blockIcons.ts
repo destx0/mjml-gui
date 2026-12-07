@@ -81,7 +81,7 @@ export const blockIcons: Record<string, string> = {
 
 /** Category keys in panel order. */
 /**
- * Insert panel order. "Advanced" (collapsed) holds what rarely belongs in a
+ * Elements panel order. "Advanced" (collapsed) holds what rarely belongs in a
  * campaign email: sub-elements you add inside their parent, Group, and the
  * interactive blocks that most inboxes (Gmail, Outlook) only show as a
  * fallback. It's added after the Logic blocks so it stays last.

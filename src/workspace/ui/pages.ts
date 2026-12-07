@@ -1,16 +1,70 @@
 /**
- * Left panel, above Layers: the project (back to Projects) and its emails and
- * components, like Figma's Pages. Dots mark files changed since the last
- * version.
+ * File switcher: a dropdown from the file name in the top bar with the
+ * project (back to Projects) and its emails and components, like Figma's
+ * Pages. Dots mark files changed since the last version.
  */
 import type { Editor } from 'grapesjs';
 import { Session, evFiles, evState, OpenFile } from '../session';
 import { confirm, dialog, el, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 
-export function createPages(editor: Editor, session: Session, host: HTMLElement, onHome: () => void) {
+export function createPages(editor: Editor, session: Session, onHome: () => void) {
+  const pop = el('div', { class: `${W}-files-pop`, role: 'dialog', 'aria-label': 'Emails and components', hidden: '' });
   const root = el('section', { class: `${W}-pages`, 'aria-label': 'Project files' });
-  host.prepend(root);
+  pop.append(root);
+  document.body.append(pop);
+
+  /* ---------------- dropdown ---------------- */
+  let anchorEl: HTMLElement | null = null;
+  let openedOn = '';
+  const fileKey = () => (session.state.file ? `${session.state.file.kind}/${session.state.file.name}` : '');
+  /** Clicks in menus, dialogs and toasts the dropdown opened keep it open. */
+  const inKit = (t: EventTarget | null) => t instanceof Element && !!t.closest(`.${W}-menu, .${W}-backdrop, .${W}-toasts`);
+  const onDown = (e: MouseEvent) => !pop.contains(e.target as Node) && !anchorEl?.contains(e.target as Node) && !inKit(e.target) && close();
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || document.querySelector(`.${W}-menu, .${W}-backdrop`)) return;
+    e.stopPropagation();
+    close();
+    anchorEl?.focus();
+  };
+  function place() {
+    if (!anchorEl) return;
+    const r = anchorEl.getBoundingClientRect();
+    pop.style.top = `${r.bottom + 6}px`;
+    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))}px`;
+  }
+  function open(anchor: HTMLElement) {
+    anchorEl = anchor;
+    openedOn = fileKey();
+    pop.hidden = false;
+    anchor.setAttribute('aria-expanded', 'true');
+    place();
+    loadFiles();
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    addEventListener('resize', place);
+    setTimeout(() => (root.querySelector<HTMLElement>(`.${W}-page-active .${W}-page-open`) || root.querySelector<HTMLElement>('button'))?.focus());
+  }
+  function close() {
+    if (pop.hidden) return;
+    pop.hidden = true;
+    anchorEl?.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('mousedown', onDown, true);
+    document.removeEventListener('keydown', onKey, true);
+    removeEventListener('resize', place);
+  }
+  const toggle = (anchor: HTMLElement) => (pop.hidden ? open(anchor) : close());
+  // Another file opened (picked, created, imported…): done here.
+  editor.on(evState, () => !pop.hidden && fileKey() !== openedOn && close());
+  // Up/down between rows.
+  pop.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const rows = Array.from(pop.querySelectorAll<HTMLElement>(`.${W}-page-open`));
+    if (!rows.length) return;
+    e.preventDefault();
+    const i = rows.indexOf(document.activeElement as HTMLElement);
+    rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length].focus();
+  });
 
   const head = el('div', { class: `${W}-pages-head` });
   const back = el('button', { type: 'button', class: `${W}-icon-btn`, title: 'All projects', 'aria-label': 'All projects' }, icon('grid'));
@@ -283,5 +337,5 @@ export function createPages(editor: Editor, session: Session, host: HTMLElement,
 
   editor.on(evFiles, loadFiles);
   editor.on(evState, paint);
-  return { el: root, refresh: loadFiles, importEmail: pasteEmail, importFiles: pickFiles };
+  return { el: root, refresh: loadFiles, importEmail: pasteEmail, importFiles: pickFiles, toggle, close };
 }

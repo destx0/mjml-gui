@@ -15,7 +15,7 @@ export const BRAND_MARK =
     `<span class="${W}-wm-mail" aria-hidden="true">Ma<span class="${W}-wm-i">ı</span>l</span>` +
   `</span>`;
 
-export function createTopbar(editor: Editor, session: Session, onHome?: () => void) {
+export function createTopbar(editor: Editor, session: Session, onHome?: () => void, onFiles?: (anchor: HTMLElement) => void) {
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
@@ -25,7 +25,9 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   brand.addEventListener('click', () => onHome?.());
   commandsEl?.prepend(brand);
   const crumb = el('div', { class: `${W}-crumb` });
-  const fileLabel = el('span', { class: `${W}-crumb-file` });
+  // The open file; click for every email and component in the project.
+  const fileLabel = el('button', { type: 'button', class: `${W}-crumb-file`, title: 'Emails and components', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+  fileLabel.addEventListener('click', () => onFiles?.(fileLabel));
   const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
   crumb.append(fileLabel, branchBtn);
   commandsEl?.append(crumb);
@@ -52,7 +54,7 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
     right.hidden = !project;
     if (!project) return;
     fileLabel.innerHTML = '';
-    if (file) fileLabel.append(icon(file.kind === 'email' ? 'mail' : 'component'), el('span', {}, file.name));
+    fileLabel.append(icon(file ? (file.kind === 'email' ? 'mail' : 'component') : 'folder'), el('span', { class: `${W}-crumb-name` }, file ? file.name : session.state.projectName || 'Files'), icon('chevron'));
     branchBtn.innerHTML = '';
     branchBtn.append(icon('branch'), el('span', {}, branch), icon('chevron'));
     const n = changes.length;

@@ -64,7 +64,7 @@ export const STARTER_EMAIL = `<mjml>
     <mj-section padding="32px 24px 8px">
       <mj-column>
         <mj-text font-size="28px" font-weight="700" line-height="36px" color="#1f2d3d">Hello there</mj-text>
-        <mj-text font-size="16px" line-height="24px" color="#5b6b7b">Start writing your email. Drag blocks in from Insert, or select anything to edit it in Design.</mj-text>
+        <mj-text font-size="16px" line-height="24px" color="#5b6b7b">Start writing your email. Drag elements in from Elements, or select anything to edit it in Design.</mj-text>
         <mj-button background-color="#1f2d3d" border-radius="6px" href="#" align="left">Call to action</mj-button>
       </mj-column>
     </mj-section>

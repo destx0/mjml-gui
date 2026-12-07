@@ -1,5 +1,5 @@
 /**
- * Insert panel: the project's components (category "Components") and the
+ * Elements panel: the project's components (category "Components") and the
  * shared library's (category "Library"). A library component is copied into
  * the project the first time it's dropped, so the project stays self-contained.
  */

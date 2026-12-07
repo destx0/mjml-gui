@@ -1,5 +1,5 @@
 /**
- * Right panel: Design | History. History lists saved versions of the project
+ * Right panel: Design | Elements | History. History lists saved versions of the project
  * (newest first) with the changes since the last one, and lets you preview,
  * compare and restore a version.
  */
@@ -11,8 +11,8 @@ import { Version } from '../git';
 import { OpenFile, Session, evState } from '../session';
 import { COMPONENTS, PRESETS_FILE } from '../workspace';
 import { ago, confirm, el, icon, toast, W } from './kit';
+import type { Shell } from '../../ui/shell';
 
-const HISTORY_TAB_KEY = 'mjws-right-tab';
 
 /** Compile a file as it was in a version, with that version's components and presets. */
 async function compileAt(editor: Editor, session: Session, oid: string | null, path: string) {
@@ -51,33 +51,12 @@ const frame = (html: string, label: string) => {
   return f;
 };
 
-export function createHistory(editor: Editor, session: Session, right: HTMLElement) {
-  /* ---------------- tabs: Design | History ---------------- */
-  const tabs = el('div', { class: `mjf-tabs ${W}-right-tabs`, role: 'tablist' });
-  const tabDesign = el('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'true' }, 'Design');
-  const tabHistory = el('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'false' }, 'History');
-  tabs.append(tabDesign, tabHistory);
-  const design = el('div', { class: `${W}-design-host`, role: 'tabpanel' });
-  while (right.firstChild) design.append(right.firstChild);
-  const panel = el('div', { class: `${W}-history`, role: 'tabpanel', hidden: '' });
-  right.append(tabs, design, panel);
-
-  let active: 'design' | 'history' = 'design';
-  const setTab = (tab: 'design' | 'history') => {
-    active = tab;
-    tabDesign.setAttribute('aria-selected', String(tab === 'design'));
-    tabHistory.setAttribute('aria-selected', String(tab === 'history'));
-    design.hidden = tab !== 'design';
-    panel.hidden = tab !== 'history';
-    try {
-      localStorage.setItem(HISTORY_TAB_KEY, tab);
-    } catch {}
-    tab === 'history' && load();
-  };
-  tabDesign.addEventListener('click', () => setTab('design'));
-  tabHistory.addEventListener('click', () => setTab('history'));
-  // Selecting something on the canvas means designing.
-  editor.on('component:toggled', () => editor.getSelected() && active === 'history' && setTab('design'));
+export function createHistory(editor: Editor, session: Session, shell: Shell) {
+  /* ---------------- tab: Design | Elements | History ---------------- */
+  const panel = el('div', { class: `mjf-tabpanel ${W}-history` });
+  shell.addRightTab('history', 'History', panel, () => load());
+  const tabBtn = () => shell.right.querySelector<HTMLElement>('.mjf-tab[data-tab="history"]');
+  const isActive = () => shell.getRightTab() === 'history';
 
   /* ---------------- list ---------------- */
   let versions: Version[] = [];
@@ -102,9 +81,10 @@ export function createHistory(editor: Editor, session: Session, right: HTMLEleme
   function paint() {
     panel.innerHTML = '';
     const project = session.state.project;
-    tabs.hidden = !project;
+    const btn = tabBtn();
+    btn && (btn.hidden = !project);
     if (!project) {
-      if (active === 'history') setTab('design');
+      if (isActive()) shell.setRightTab('design');
       return;
     }
     const { changes, branch } = session.state;
@@ -334,15 +314,12 @@ export function createHistory(editor: Editor, session: Session, right: HTMLEleme
   editor.on(evState, () => {
     const { project, branch } = session.state;
     const key = project ? `${project.id}@${branch}` : '';
-    if (active === 'history' && key !== logKey) {
+    if (isActive() && key !== logKey) {
       logKey = key;
       load();
     } else paint();
   });
-  editor.on('workspace:committed', () => active === 'history' && load());
-  try {
-    if (localStorage.getItem(HISTORY_TAB_KEY) === 'history') setTab('history');
-  } catch {}
+  editor.on('workspace:committed', () => isActive() && load());
   paint();
-  return { setTab, refresh: load };
+  return { refresh: load };
 }

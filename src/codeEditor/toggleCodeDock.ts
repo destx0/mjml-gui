@@ -3,6 +3,7 @@ import { RequiredPluginOptions } from '..';
 import { cmdExportMjml, cmdGetMjml } from '../commands';
 import { mjmlConvert } from '../components/utils';
 import { getLayout } from '../ui/layout';
+import { getShell } from '../ui/shell';
 import { createCodeDock, CodeDockHandle } from './dock';
 import { loadMonaco } from './monacoLoader';
 import { syncSelection } from './selectionSync';
@@ -24,6 +25,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   const getDock = () => {
     if (!dock) {
       const layout = getLayout(editor);
+      // With the app shell, the code view is the left panel's Code tab.
+      const shell = getShell(editor);
       dock = createCodeDock(
         editor,
         {
@@ -42,9 +45,9 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
             editor.Components.getWrapper()?.set('content', '');
             editor.setComponents(mjml.trim());
           },
-          mountTo: () => layout.editorEl,
-          maxWidth: () => layout.maxDockWidth(),
-          onLayout: ({ open, width, side }) => layout.setDockWidth(side, open ? width : 0),
+          mountTo: () => shell?.codeHost ?? layout.editorEl,
+          maxWidth: () => (shell ? Number.MAX_SAFE_INTEGER : layout.maxDockWidth()),
+          onLayout: ({ open, width, side }) => (shell ? shell.showCode(open) : layout.setDockWidth(side, open ? width : 0)),
           // ✕ (and Ctrl/⌘+` inside Monaco) go through the command so the
           // toolbar toggle stays in sync.
           onCloseRequest: () => editor.stopCommand(cmdCodeDock),
@@ -102,6 +105,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   editor.Keymaps?.add?.('mjml:toggle-code-dock', CODE_DOCK_KEYS, toggle, { prevent: true } as any);
 
   if (opts.codeDock?.startOpen) {
-    editor.onReady(() => editor.runCommand(cmdCodeDock));
+    // After the shell mounted (also on ready), so it opens as the Code tab.
+    editor.onReady(() => setTimeout(() => editor.runCommand(cmdCodeDock)));
   }
 };

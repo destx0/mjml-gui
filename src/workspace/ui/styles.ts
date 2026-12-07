@@ -117,7 +117,7 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   height: 48px; padding: 0 16px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line);
 }
-.${W}-home-brand { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; letter-spacing: -.01em; }
+.${W}-home-brand { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 17px; letter-spacing: -.01em; }
 .${W}-home-brand .${W}-ico { color: var(--mj-accent); }
 .${W}-home-folder {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px;
@@ -195,10 +195,22 @@ html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
 /* ---------- top bar ---------- */
 .${W}-brand {
   display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; margin-right: 4px; border: 0; border-radius: 7px;
-  background: none; color: var(--mj-fg); font: 500 13px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;
+  background: none; color: var(--mj-fg); font: 500 16px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;
 }
 .${W}-brand:hover { background: var(--mj-hover); }
-.${W}-wordmark { font-weight: 650; letter-spacing: -.02em; }
+.${W}-wordmark { display: inline-flex; align-items: baseline; line-height: 1; white-space: nowrap; user-select: none; }
+.${W}-wm-mah {
+  font-family: 'Bodoni Moda', Georgia, serif; font-style: italic; font-weight: 600; font-size: 1.15em;
+  color: var(--mj-fg-2); margin-right: .06em;
+}
+.${W}-wm-mail {
+  font-family: 'Space Grotesk', var(--mj-font); font-weight: 700; letter-spacing: -.035em; color: var(--mj-fg);
+}
+.${W}-wm-i { position: relative; display: inline-block; letter-spacing: 0; margin-right: -.035em; }
+.${W}-wm-i::after {
+  content: ''; position: absolute; left: 50%; bottom: .745em; width: .136em; height: .136em;
+  border-radius: .015em; background: var(--mj-danger); transform: translateX(-50%);
+}
 .${W}-crumb { display: flex; align-items: center; gap: 4px; height: 100%; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--mj-line); font: 500 11px var(--mj-font); color: var(--mj-fg); min-width: 0; }
 .${W}-crumb[hidden] { display: none; }
 .${W}-crumb-file { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 0 4px; }

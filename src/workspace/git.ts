@@ -10,7 +10,11 @@
 import './buffer';
 import git from 'isomorphic-git';
 import diff3Merge from 'diff3';
-import { createGitFs, DirHandle } from './fsa';
+import { createGitFs, DirHandle, exists, joinPath, remove } from './fsa';
+
+const GIT_DIR = '.git';
+/** Fallback git metadata folder when the browser's FSA blocklist rejects `.git`. */
+export const FALLBACK_GIT_DIR = '.mahmail-history';
 
 export interface Author {
   name: string;
@@ -88,8 +92,22 @@ export function mergeText(base: string, ours: string, theirs: string): { clean: 
 }
 
 export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author = () => DEFAULT_AUTHOR) {
-  const fs = createGitFs(root);
-  const base = { fs, dir };
+  const normDir = joinPath(dir);
+  const fs = createGitFs(root, {
+    ignoreEntry: (p, name) => p === normDir && name === FALLBACK_GIT_DIR,
+  });
+  let resolvedGitDir: string | null = null;
+  const gitDirPath = async (): Promise<string> => {
+    if (resolvedGitDir) return resolvedGitDir;
+    if ((await exists(root, joinPath(normDir, FALLBACK_GIT_DIR))) === 'directory') {
+      return (resolvedGitDir = joinPath(normDir, FALLBACK_GIT_DIR));
+    }
+    if ((await exists(root, joinPath(normDir, GIT_DIR))) === 'directory') {
+      return (resolvedGitDir = joinPath(normDir, GIT_DIR));
+    }
+    return joinPath(normDir, GIT_DIR);
+  };
+  const base = async () => ({ fs, dir, gitdir: await gitDirPath() });
   const author = () => {
     const a = getAuthor();
     return { name: a.name || DEFAULT_AUTHOR.name, email: a.email || DEFAULT_AUTHOR.email };
@@ -97,7 +115,7 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
 
   const blobAt = async (oid: string, filepath: string): Promise<Uint8Array | null> => {
     try {
-      return (await git.readBlob({ ...base, oid, filepath })).blob;
+      return (await git.readBlob({ ...(await base()), oid, filepath })).blob;
     } catch {
       return null;
     }
@@ -108,9 +126,10 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
    * written). `null`: already merged.
    */
   const mergePlan = async (theirs: string) => {
-    const oursOid = await git.resolveRef({ ...base, ref: await repo.currentBranch() });
-    const theirsOid = await git.resolveRef({ ...base, ref: theirs });
-    const [baseOid] = await git.findMergeBase({ ...base, oids: [oursOid, theirsOid] });
+    const ctx = await base();
+    const oursOid = await git.resolveRef({ ...ctx, ref: await repo.currentBranch() });
+    const theirsOid = await git.resolveRef({ ...ctx, ref: theirs });
+    const [baseOid] = await git.findMergeBase({ ...ctx, oids: [oursOid, theirsOid] });
     if (baseOid === theirsOid) return null;
     const plan = { oursOid, theirsOid, fastForward: baseOid === oursOid, files: [] as MergeFile[], conflicts: [] as MergeConflict[] };
     if (plan.fastForward) return plan;
@@ -141,12 +160,13 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
     dir,
 
     async isRepo() {
+      const ctx = await base();
       try {
-        await git.resolveRef({ ...base, ref: 'HEAD' });
+        await git.resolveRef({ ...ctx, ref: 'HEAD' });
         return true;
       } catch {
         try {
-          await fs.promises.stat(`${dir}/.git`);
+          await fs.promises.stat(ctx.gitdir);
           return true;
         } catch {
           return false;
@@ -155,12 +175,25 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
     },
 
     async init(message = 'Create project') {
-      await git.init({ ...base, defaultBranch: DEFAULT_BRANCH });
+      // Try real `.git` first (works on OPFS and non-blocking browsers).
+      // Chromium's File System Access API blocks `.git` on local disk folders,
+      // so fall back to `.mahmail-history` inside the project.
+      const primary = joinPath(normDir, GIT_DIR);
+      try {
+        await git.init({ fs, dir, gitdir: primary, defaultBranch: DEFAULT_BRANCH });
+        await fs.promises.stat(`${primary}/HEAD`);
+        resolvedGitDir = primary;
+      } catch {
+        await remove(root, primary, true).catch(() => {});
+        const fallback = joinPath(normDir, FALLBACK_GIT_DIR);
+        await git.init({ fs, dir, gitdir: fallback, defaultBranch: DEFAULT_BRANCH });
+        resolvedGitDir = fallback;
+      }
       return repo.commitAll(message);
     },
 
     async status(): Promise<FileStatus[]> {
-      const rows = await git.statusMatrix({ ...base });
+      const rows = await git.statusMatrix({ ...(await base()) });
       return rows
         .map(([path, head, workdir, stage]) => {
           let state: FileState = 'unmodified';
@@ -178,32 +211,33 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
 
     /** Stage everything and commit. Returns the new commit id (null: nothing to commit). */
     async commitAll(message: string, opts: { parents?: string[]; allowEmpty?: boolean } = {}) {
-      const rows = await git.statusMatrix({ ...base });
+      const ctx = await base();
+      const rows = await git.statusMatrix({ ...ctx });
       let changed = false;
       for (const [path, head, workdir, stage] of rows) {
         if (workdir === 0) {
           if (head || stage) {
-            await git.remove({ ...base, filepath: String(path) });
+            await git.remove({ ...ctx, filepath: String(path) });
             changed = true;
           }
         } else if (workdir !== head || stage !== workdir || !head) {
-          await git.add({ ...base, filepath: String(path) });
+          await git.add({ ...ctx, filepath: String(path) });
           changed = true;
         }
       }
       let hasHead = true;
       try {
-        await git.resolveRef({ ...base, ref: 'HEAD' });
+        await git.resolveRef({ ...ctx, ref: 'HEAD' });
       } catch {
         hasHead = false;
       }
       if (!changed && hasHead && !opts.allowEmpty && !opts.parents) return null;
-      return git.commit({ ...base, message: message.trim() || 'Update', author: author(), ...(opts.parents ? { parent: opts.parents } : {}) });
+      return git.commit({ ...ctx, message: message.trim() || 'Update', author: author(), ...(opts.parents ? { parent: opts.parents } : {}) });
     },
 
     async log(ref = 'HEAD', depth = 200): Promise<Version[]> {
       try {
-        const entries = await git.log({ ...base, ref, depth });
+        const entries = await git.log({ ...(await base()), ref, depth });
         return entries.map((e) => ({
           oid: e.oid,
           message: e.commit.message.trim(),
@@ -218,7 +252,7 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
 
     async head() {
       try {
-        return await git.resolveRef({ ...base, ref: 'HEAD' });
+        return await git.resolveRef({ ...(await base()), ref: 'HEAD' });
       } catch {
         return null;
       }
@@ -227,7 +261,7 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
     /** File content at a commit (`null` when the file isn't in it). */
     async readAt(oid: string, filepath: string): Promise<string | null> {
       try {
-        const { blob } = await git.readBlob({ ...base, oid, filepath });
+        const { blob } = await git.readBlob({ ...(await base()), oid, filepath });
         return decoder.decode(blob);
       } catch {
         return null;
@@ -235,7 +269,7 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
     },
 
     async filesAt(oid: string) {
-      return git.listFiles({ ...base, ref: oid });
+      return git.listFiles({ ...(await base()), ref: oid });
     },
 
     /**
@@ -243,58 +277,60 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
      * version keeps it). Files added since that version are removed.
      */
     async restore(oid: string) {
+      const ctx = await base();
       const target = new Set(await repo.filesAt(oid));
-      const current = await git.listFiles({ ...base, ref: 'HEAD' }).catch(() => [] as string[]);
+      const current = await git.listFiles({ ...ctx, ref: 'HEAD' }).catch(() => [] as string[]);
       for (const path of current) {
         if (!target.has(path)) await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
       }
       for (const path of Array.from(target)) {
-        const { blob } = await git.readBlob({ ...base, oid, filepath: path });
+        const { blob } = await git.readBlob({ ...ctx, oid, filepath: path });
         await fs.promises.writeFile(`${dir}/${path}`, blob);
       }
     },
 
     /** Throw away uncommitted changes (all, or some paths). */
     async discard(paths?: string[]) {
+      const ctx = await base();
       const status = await repo.status();
       const targets = paths ? status.filter((s) => paths.includes(s.path)) : status;
       const added = targets.filter((s) => s.state === 'added').map((s) => s.path);
       for (const path of added) {
         await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
-        await git.remove({ ...base, filepath: path }).catch(() => {});
+        await git.remove({ ...ctx, filepath: path }).catch(() => {});
       }
       const rest = targets.filter((s) => s.state !== 'added').map((s) => s.path);
-      if (rest.length) await git.checkout({ ...base, ref: await repo.currentBranch(), filepaths: rest, force: true });
+      if (rest.length) await git.checkout({ ...ctx, ref: await repo.currentBranch(), filepaths: rest, force: true });
     },
 
     /* ---------------- branches ---------------- */
 
     async currentBranch() {
-      return (await git.currentBranch({ ...base, fullname: false })) || DEFAULT_BRANCH;
+      return (await git.currentBranch({ ...(await base()), fullname: false })) || DEFAULT_BRANCH;
     },
 
     async branches() {
-      return git.listBranches({ ...base });
+      return git.listBranches({ ...(await base()) });
     },
 
     /** New branch from the current commit, switched to. */
     async createBranch(name: string) {
-      await git.branch({ ...base, ref: name, checkout: true });
+      await git.branch({ ...(await base()), ref: name, checkout: true });
     },
 
     /** Switch branch. Refuses with uncommitted changes (they'd be lost). */
     async switchBranch(name: string) {
       if (await repo.isDirty()) throw Object.assign(new Error('Save or discard your changes before switching branches.'), { code: 'EDIRTY' });
-      await git.checkout({ ...base, ref: name });
+      await git.checkout({ ...(await base()), ref: name });
     },
 
     async deleteBranch(name: string) {
       if (name === (await repo.currentBranch())) throw new Error("Can't delete the branch you're on.");
-      await git.deleteBranch({ ...base, ref: name });
+      await git.deleteBranch({ ...(await base()), ref: name });
     },
 
     async renameBranch(from: string, to: string) {
-      await git.renameBranch({ ...base, oldref: from, ref: to, checkout: from === (await repo.currentBranch()) });
+      await git.renameBranch({ ...(await base()), oldref: from, ref: to, checkout: from === (await repo.currentBranch()) });
     },
 
     /** Files both branches changed in incompatible ways (nothing is written). */
@@ -311,12 +347,13 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
      */
     async merge(theirs: string, choices: Record<string, 'ours' | 'theirs'> = {}) {
       if (await repo.isDirty()) throw Object.assign(new Error('Save or discard your changes before merging.'), { code: 'EDIRTY' });
+      const ctx = await base();
       const ours = await repo.currentBranch();
       const plan = await mergePlan(theirs);
       if (!plan) return { alreadyMerged: true };
       if (plan.fastForward) {
-        await git.writeRef({ ...base, ref: `refs/heads/${ours}`, value: plan.theirsOid, force: true });
-        await git.checkout({ ...base, ref: ours, force: true });
+        await git.writeRef({ ...ctx, ref: `refs/heads/${ours}`, value: plan.theirsOid, force: true });
+        await git.checkout({ ...ctx, ref: ours, force: true });
         return { fastForward: true, oid: plan.theirsOid };
       }
       for (const f of plan.files) {

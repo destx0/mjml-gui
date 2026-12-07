@@ -152,8 +152,12 @@ export function createHome(editor: Editor, session: Session) {
     create.addEventListener('click', async () => {
       const name = await prompt('New project', { label: 'Name', placeholder: 'Acme newsletters', ok: 'Create' });
       if (!name) return;
-      const project = await ws.createProject(name);
-      await openProject(project.id);
+      try {
+        const project = await ws.createProject(name);
+        await openProject(project.id);
+      } catch (err: any) {
+        toast(`Couldn't create project: ${err?.message || err}`, { kind: 'error', ms: 6000 });
+      }
     });
     top.append(create);
     page.append(top);

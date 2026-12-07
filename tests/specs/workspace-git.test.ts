@@ -5,7 +5,7 @@ import { TextDecoder, TextEncoder } from 'util';
 Object.assign(globalThis, { TextEncoder, TextDecoder });
 
 import { createGitFs, exists, list, readText, rename, writeFile } from '../../src/workspace/fsa';
-import { createRepo, mergeText } from '../../src/workspace/git';
+import { createRepo, FALLBACK_GIT_DIR, mergeText } from '../../src/workspace/git';
 import { memRoot } from '../helpers/memoryFsa';
 
 describe('File System Access helpers', () => {
@@ -157,6 +157,33 @@ describe('project repo', () => {
     await repo.merge('b');
     expect(await repo.head()).toBe(tip);
     expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('ff\n');
+  });
+
+  test('falls back to .mahmail-history when Chromium FSA blocks .git', async () => {
+    const root = memRoot({ blockDotGit: true });
+    await writeFile(root, '/proj/emails/welcome.mjml', 'hello\n');
+    const repo = createRepo(root, '/proj', () => ({ name: 'Tester', email: 't@localhost' }));
+    await repo.init('Create project');
+
+    expect(await exists(root, `/proj/${FALLBACK_GIT_DIR}`)).toBe('directory');
+    expect(await repo.isRepo()).toBe(true);
+    expect(await repo.status()).toEqual([]);
+    expect((await repo.log()).map((v) => v.message)).toEqual(['Create project']);
+
+    // Reopening from scratch detects the fallback gitdir and works identically.
+    const reopened = createRepo(root, '/proj', () => ({ name: 'Tester', email: 't@localhost' }));
+    expect(await reopened.isRepo()).toBe(true);
+    expect(await reopened.status()).toEqual([]);
+
+    await writeFile(root, '/proj/emails/welcome.mjml', 'updated\n');
+    expect(await reopened.status()).toEqual([{ path: 'emails/welcome.mjml', state: 'modified' }]);
+    await reopened.commitAll('Edit');
+    expect(await reopened.status()).toEqual([]);
+
+    await reopened.createBranch('alt');
+    expect((await reopened.branches()).sort()).toEqual(['alt', 'main']);
+    await reopened.switchBranch('main');
+    expect(await reopened.currentBranch()).toBe('main');
   });
 });
 

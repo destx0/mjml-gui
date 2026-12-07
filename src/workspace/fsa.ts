@@ -179,7 +179,7 @@ class Stats {
   }
 }
 
-export function createGitFs(root: DirHandle) {
+export function createGitFs(root: DirHandle, opts?: { ignoreEntry?: (dirPath: string, name: string) => boolean }) {
   const stat = async (path: string) => {
     const kind = await exists(root, path);
     if (!kind) throw fsError('ENOENT', path);
@@ -204,7 +204,10 @@ export function createGitFs(root: DirHandle) {
     },
     async readdir(path: string) {
       if ((await exists(root, path)) === 'file') throw fsError('ENOTDIR', path);
-      return (await list(root, path)).map((e) => e.name);
+      const norm = joinPath(path);
+      return (await list(root, path))
+        .map((e) => e.name)
+        .filter((name) => !opts?.ignoreEntry?.(norm, name));
     },
     async mkdir(path: string) {
       const kind = await exists(root, path);

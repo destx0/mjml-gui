@@ -160,6 +160,8 @@ export function createSession(editor: Editor) {
       state.project = project;
       state.projectName = (await project.meta()).name;
       state.file = null;
+      // Heal projects whose initial repo init failed (e.g. before the `.git` fallback).
+      if (!(await project.repo.isRepo())) await project.repo.init('Create project').catch(() => {});
       state.branch = await project.repo.currentBranch().catch(() => 'main');
       await refreshLibrary();
       await kvSet(`last-project:${state.workspace.name}`, id);

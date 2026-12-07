@@ -15,7 +15,7 @@
 import { componentFile, LibraryContext, parseComponentFile, parsePresetMeta, parsePresetsFile, Preset, presetsFile, presetsMeta, presetsToClasses, listPresets } from '../library/context';
 import { STARTER_TEXT_STYLES } from './starterStyles';
 import { DEMO_DATA, DEMO_EMAIL, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from './demoEmail';
-import { Author, createRepo, Repo } from './git';
+import { Author, createRepo, FALLBACK_GIT_DIR, Repo } from './git';
 import { copy, DirHandle, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
 
 export const LIBRARY_ID = '_library';
@@ -330,8 +330,8 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       await project.setMeta({ name: safeName(name), createdAt: Date.now() });
       await writeFile(root, `/${id}/${PRESETS_FILE}`, presetsFile(''));
       await project.createDemoEmail('Welcome');
-      // OS clutter never becomes a "change" to save.
-      await writeFile(root, `/${id}/.gitignore`, '.DS_Store\nThumbs.db\ndesktop.ini\n');
+      // OS clutter (and fallback history dir when `.git` is blocked) never becomes a "change" to save.
+      await writeFile(root, `/${id}/.gitignore`, `.DS_Store\nThumbs.db\ndesktop.ini\n${FALLBACK_GIT_DIR}/\n`);
       await project.repo.init('Create project');
       return project;
     },
@@ -359,11 +359,15 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
         await lib.setMeta({ name: 'Library', createdAt: Date.now() });
         await lib.writePresets(STARTER_TEXT_STYLES);
         await lib.repo.init('Create library');
-      } else if (await lib.presetsNeedMeta()) {
-        // A library from before text styles: add the starter set once (the
-        // meta block written now marks it done).
-        const own = await lib.presets();
-        await lib.writePresets([...own, ...STARTER_TEXT_STYLES.filter((s) => !own.some((p) => p.name === s.name))]);
+      } else {
+        if (await lib.presetsNeedMeta()) {
+          // A library from before text styles: add the starter set once (the
+          // meta block written now marks it done).
+          const own = await lib.presets();
+          await lib.writePresets([...own, ...STARTER_TEXT_STYLES.filter((s) => !own.some((p) => p.name === s.name))]);
+        }
+        // Heal a library whose initial git init failed before the `.git` fallback.
+        if (!(await lib.repo.isRepo())) await lib.repo.init('Create library');
       }
       return lib;
     },

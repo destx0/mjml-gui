@@ -87,6 +87,19 @@ describe('workspace', () => {
     expect((await lib.repo.log())).toHaveLength(1);
     expect(await ws.listProjects()).toEqual([]);
   });
+
+  test('createProject and library succeed when browser FSA blocks .git', async () => {
+    const ws = createWorkspace(memRoot({ blockDotGit: true }));
+    const project = await ws.createProject('aaa');
+    expect(await project.repo.isRepo()).toBe(true);
+    expect(await project.repo.status()).toEqual([]);
+    expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
+
+    const lib = await ws.library();
+    expect(await lib.repo.isRepo()).toBe(true);
+    expect(await lib.repo.status()).toEqual([]);
+    expect((await lib.repo.log()).map((v) => v.message)).toEqual(['Create library']);
+  });
 });
 
 describe('library text styles', () => {

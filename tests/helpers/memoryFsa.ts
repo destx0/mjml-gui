@@ -43,16 +43,19 @@ class MemFile {
 export class MemDir {
   kind = 'directory' as const;
   children = new Map<string, MemDir | MemFile>();
-  constructor(public name = '') {}
+  constructor(public name = '', public blockDotGit = false) {}
 
   async getDirectoryHandle(name: string, opts: { create?: boolean } = {}) {
+    if (this.blockDotGit && name === '.git') {
+      throw new TypeError("Failed to execute 'getDirectoryHandle' on 'FileSystemDirectoryHandle': Name is not allowed.");
+    }
     const found = this.children.get(name);
     if (found) {
       if (found.kind !== 'directory') throw domError('TypeMismatchError');
       return found;
     }
     if (!opts.create) throw domError('NotFoundError');
-    const dir = new MemDir(name);
+    const dir = new MemDir(name, this.blockDotGit);
     this.children.set(name, dir);
     return dir;
   }
@@ -93,4 +96,5 @@ export class MemDir {
   }
 }
 
-export const memRoot = () => new MemDir('root') as unknown as FileSystemDirectoryHandle;
+export const memRoot = (opts?: { blockDotGit?: boolean }) =>
+  new MemDir('root', Boolean(opts?.blockDotGit)) as unknown as FileSystemDirectoryHandle;

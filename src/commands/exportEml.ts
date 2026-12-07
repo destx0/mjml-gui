@@ -21,7 +21,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
    * Returns the EML (a string), or a Promise of it when project images have
    * to be read and embedded first.
    */
-  Commands.add(cmdExportEml, (_ed: Editor, _sender: unknown, runOpts: { draft?: boolean } = {}) => {
+  Commands.add(cmdExportEml, () => {
     const result = Commands.run(cmdGetMjmlToHtml) ?? {};
     (result.errors ?? []).forEach((error: any) => {
       editor.log(error.formattedMessage ?? String(error), {
@@ -33,15 +33,12 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     });
     const emlOpts = opts.eml ?? {};
     const { html, images } = toCidImages(result.html ?? '');
-    const draft = Boolean(runOpts?.draft);
     const headers = {
-      // Outlook drafts send from the signed-in account, to whoever is added there.
-      from: emlOpts.from ?? (draft ? undefined : EML_DEFAULTS.from),
-      to: emlOpts.to ?? (draft ? undefined : EML_DEFAULTS.to),
+      from: emlOpts.from ?? EML_DEFAULTS.from,
+      to: emlOpts.to ?? EML_DEFAULTS.to,
       subject: emlOpts.subject ?? (headText(editor, 'mj-title') || EML_DEFAULTS.subject),
-      draft,
     };
-    const filename = draft ? `${getExportName(editor)} (Outlook draft).eml` : emlOpts.filename ?? `${getExportName(editor)}.eml`;
+    const filename = emlOpts.filename ?? `${getExportName(editor)}.eml`;
     const finish = (eml: string) => {
       try {
         downloadEml(eml, filename);

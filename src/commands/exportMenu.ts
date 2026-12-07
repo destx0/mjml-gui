@@ -134,6 +134,7 @@ const MENU_CSS = `
 .mjml-export-btn.is-primary:hover { background: var(--mj-accent-2, var(--mj-accent)); }
 .mjml-export-btn svg { width: 14px; height: 14px; }
 .mjml-export-btn:disabled { opacity: .6; cursor: default; }
+.mjml-export-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .mjml-export-send { padding: 12px 2px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); }
 .mjml-export-send > .mjml-export-row { padding: 0 0 8px; border-top: 0; }
 .mjml-export-to {
@@ -230,10 +231,33 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     return el;
   };
 
-  const download = (cmd: string, options?: Record<string, unknown>) => (btn: HTMLButtonElement) => {
-    const out = Commands.run(cmd, options);
+  const download = (cmd: string) => (btn: HTMLButtonElement) => {
+    const out = Commands.run(cmd);
     btn.disabled = true;
     Promise.resolve(out).finally(() => editor.Modal.close());
+  };
+
+  /**
+   * "Open in Outlook": a browser can't launch an app, so this downloads the
+   * .eml (placeholder From/To) for Windows to open, then says which app to use.
+   * Windows only; elsewhere the button explains that instead.
+   */
+  const tApp = (key: string, app: string) => editor.I18n.t(`grapesjs-mjml.panels.exportMenu.${key}`, { params: { app } }) as string;
+  const onWindows = () => {
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    return /^win/i.test(nav.userAgentData?.platform || nav.platform || '') || /Windows NT/i.test(nav.userAgent);
+  };
+  const outlookButton = (label: string, app: string, desc: () => HTMLElement) => {
+    const windows = onWindows();
+    const btn = button(label, 'mail', false, () => {
+      const el = desc();
+      el.dataset.state = windows ? 'ok' : 'error';
+      el.textContent = windows ? tApp('outlookDone', app) : t('windowsOnly');
+      windows && Commands.run(cmdExportEml);
+    });
+    btn.title = windows ? tApp('outlookTip', app) : t('windowsOnly');
+    windows || btn.setAttribute('aria-disabled', 'true');
+    return btn;
   };
 
   /** "Send test": recipients as chips, last ones prefilled, earlier ones one click away. */
@@ -404,6 +428,14 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         wrap.appendChild(ok);
       }
 
+      const emlDesc = () => emlRow.querySelector('.mjml-export-desc') as HTMLElement;
+      const emlRow = row(
+        t('emlTitle'),
+        t('emlDesc'),
+        outlookButton(t('outlookNew'), 'Outlook (new)', emlDesc),
+        outlookButton(t('outlookClassic'), 'Outlook (classic)', emlDesc),
+        button(t('download'), 'export', false, download(cmdExportEml)),
+      );
       wrap.append(
         row(
           t('htmlTitle'),
@@ -421,12 +453,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           }),
           button(t('download'), 'export', false, download(cmdDownloadHtml)),
         ),
-        row(
-          t('emlTitle'),
-          t('emlDesc'),
-          Object.assign(button(t('outlook'), 'mail', false, download(cmdExportEml, { draft: true })), { title: t('outlookTip') }),
-          button(t('download'), 'export', false, download(cmdExportEml)),
-        ),
+        emlRow,
         row(t('mjmlTitle'), t('mjmlDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml))),
       );
       sendStatus().then(({ enabled, from }) => {

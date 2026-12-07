@@ -88,7 +88,38 @@ describe('export menu', () => {
     expect(text).toContain('HTML');
     expect(text).toContain('.eml');
     // HTML: Copy + Download; the others: Download.
-    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([2, 2, 1]);
+    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([2, 3, 1]);
+  });
+
+  test('Outlook buttons: Windows only; there they download the .eml and say which app to open it with', () => {
+    editor.setComponents(MJML);
+    editor.Commands.run(cmdExportMenu);
+    let row = (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-row')[1] as HTMLElement;
+    const [outlook, classic] = Array.from(row.querySelectorAll('button')) as HTMLButtonElement[];
+    expect([outlook.textContent, classic.textContent]).toEqual(['Outlook', 'Outlook Classic']);
+    expect(classic.getAttribute('aria-disabled')).toBe('true');
+    const run = jest.spyOn(editor.Commands, 'run');
+    classic.click();
+    expect(run).not.toHaveBeenCalledWith('mjml-export-eml');
+    expect(row.querySelector('.mjml-export-desc')!.textContent).toMatch(/needs Windows/);
+    editor.Modal.close();
+
+    const platform = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigator), 'platform')!;
+    Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true });
+    try {
+      editor.Commands.run(cmdExportMenu);
+      row = (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-row')[1] as HTMLElement;
+      const btn = row.querySelectorAll('button')[1] as HTMLButtonElement;
+      expect(btn.hasAttribute('aria-disabled')).toBe(false);
+      expect(btn.title).toContain('Open with → Outlook (classic)');
+      btn.click();
+      expect(run).toHaveBeenCalledWith('mjml-export-eml');
+      expect(row.querySelector('.mjml-export-desc')!.textContent).toBe('Downloaded — open it with Outlook (classic).');
+      expect(editor.Modal.isOpen()).toBe(true);
+    } finally {
+      delete (navigator as any).platform;
+      Object.getOwnPropertyDescriptor(navigator, 'platform') || Object.defineProperty(Object.getPrototypeOf(navigator), 'platform', platform);
+    }
   });
 
   test('lists checks before export (no preview text, links to nowhere)', () => {

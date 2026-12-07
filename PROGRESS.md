@@ -515,3 +515,25 @@ merge the two Code header rows into one; add a fullscreen button for code.
 - Backwards compatibility wasn't required, but old forms still load (free).
 - Directives inside `mj-text` stay inline VTL, not VM comments.
 - A provider now drives folding: tags fold by tag pairs (not indentation).
+
+# Run 12 (2026-12-07): Data tab as an editable tree
+
+## Done
+- [x] **Tree editor** (`templating/dataTree.ts`, user's pick C of four):
+      the sample data's real shape, devtools-style. Values edit inline (text,
+      number, on/off switch), Enter jumps to the next value; keys rename on
+      double-click / F2; type badges (abc · 123 · on · null · img · url ·
+      {n} · [n]) change the type; ⋮ or right-click: add key / item, rename,
+      duplicate, move up/down, type, delete. `+ key` / `+ item` (a new item
+      copies the last one's shape). Image URLs show a thumbnail.
+- [x] Keys the email doesn't use are dimmed; a footer lists variables the
+      email reads that the data lacks ("2 not set: … Add"). Method calls
+      (`$orders.size()`) don't count as missing.
+- [x] `{ }` switches to the JSON text and back (remembered per browser);
+      invalid JSON keeps you in JSON mode with the error.
+- [x] Values line up at every depth; group keys use their full width.
+
+## Decisions (review these)
+- A new list item is a copy of the last one (edit its values) rather than blank.
+- Folding: top-level groups and lists start open; list items folded with a
+  summary (their first text value).

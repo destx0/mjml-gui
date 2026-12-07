@@ -1,6 +1,6 @@
 /**
- * Right-panel "Data" tab (next to History): sample data scenarios (JSON) and
- * live rendered email preview over the canvas. Updates as you edit the email
+ * Right-panel "Data" tab (next to History): sample data scenarios, edited as
+ * a tree (or as JSON), and a live rendered email preview over the canvas. Updates as you edit the email
  * or the data.
  */
 import type { Editor } from 'grapesjs';
@@ -10,6 +10,7 @@ import { resolveAssets } from '../library/context';
 import { Shell, evShellReady, getShell } from '../ui/shell';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import { scaffoldData } from './velocity';
+import { createDataTree, missingPaths, usedPathSet } from './dataTree';
 import {
   activeData,
   addScenario,
@@ -58,6 +59,13 @@ const CSS = `
 .${P}-scn-add { padding: 0 6px; background: none; color: var(--mj-fg-3); }
 .${P}-scn-in { width: 120px; height: 24px; padding: 0 7px; border: 0; border-radius: 5px; outline: none; background: var(--mj-bg-2); color: var(--mj-fg);
   box-shadow: inset 0 0 0 1px var(--mj-accent); font: 500 11px var(--mj-font); }
+.${P}-json[hidden], .${P}-panel .mjdt[hidden] { display: none; }
+.${P}-missing { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px 4px 12px; border-top: 1px solid var(--mj-line); color: var(--mj-fg-2); }
+.${P}-missing[hidden] { display: none; }
+.${P}-missing-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${P}-missing-text::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--mj-warn, #dbbc7f); }
+.${P}-missing code { font: 10.5px var(--mj-mono, ui-monospace, monospace); color: var(--mj-fg); }
+.${P}-mode { min-width: 26px; justify-content: center; font-family: var(--mj-mono, ui-monospace, monospace); }
 .${P}-err { flex: none; padding: 6px 12px; border-top: 1px solid var(--mj-line); color: var(--mj-danger); font-size: 11px; }
 .${P}-err[hidden] { display: none; }
 `;
@@ -82,12 +90,16 @@ export default function mountDataPreview(editor: Editor) {
     <div class="${P}-data-head">
       <span title="Starts from the variables this email uses. Add a scenario (+) per case to check each branch. Saved with the email.">Sample data</span>
       <span class="${P}-data-actions">
-        <button type="button" class="${P}-link" title="Add every variable the email uses that the data doesn't have yet">Add missing</button>
-        <button type="button" class="${P}-toggle" aria-pressed="true" title="Preview the email rendered with this data">${uiIcon('eye')}<span>Preview</span></button>
+        <button type="button" class="${P}-toggle ${P}-mode" aria-pressed="false" title="Edit as JSON">{ }</button>
+        <button type="button" class="${P}-toggle ${P}-eye" aria-pressed="true" title="Preview the email rendered with this data">${uiIcon('eye')}<span>Preview</span></button>
       </span>
     </div>
     <div class="${P}-scns" role="tablist" aria-label="Scenarios"></div>
-    <textarea class="${P}-json" spellcheck="false" aria-label="Sample data (JSON)"></textarea>
+    <textarea class="${P}-json" spellcheck="false" aria-label="Sample data (JSON)" hidden></textarea>
+    <div class="${P}-missing" hidden>
+      <span class="${P}-missing-text"></span>
+      <button type="button" class="${P}-link" title="Add every variable the email uses that the data doesn't have yet">Add</button>
+    </div>
     <div class="${P}-err" role="alert" hidden></div>`;
 
   // Rendered preview overlay over the canvas (shown while Data tab + Preview toggle are on).
@@ -106,8 +118,11 @@ export default function mountDataPreview(editor: Editor) {
   const closePreviewBtn = overlay.querySelector(`.${P}-status .${P}-link`) as HTMLButtonElement;
   const frame = overlay.querySelector('iframe') as HTMLIFrameElement;
   const area = panel.querySelector('textarea') as HTMLTextAreaElement;
-  const fill = panel.querySelector(`.${P}-link`) as HTMLButtonElement;
-  const previewToggle = panel.querySelector(`.${P}-toggle`) as HTMLButtonElement;
+  const missingBar = panel.querySelector(`.${P}-missing`) as HTMLElement;
+  const missingText = panel.querySelector(`.${P}-missing-text`) as HTMLElement;
+  const fill = missingBar.querySelector(`.${P}-link`) as HTMLButtonElement;
+  const previewToggle = panel.querySelector(`.${P}-eye`) as HTMLButtonElement;
+  const modeToggle = panel.querySelector(`.${P}-mode`) as HTMLButtonElement;
   const tabs = panel.querySelector(`.${P}-scns`) as HTMLElement;
   const panelErr = panel.querySelector(`.${P}-err`) as HTMLElement;
   area.addEventListener('keydown', (e) => e.stopPropagation());
@@ -119,6 +134,30 @@ export default function mountDataPreview(editor: Editor) {
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let mountedShell: Shell | null = null;
+  /** Tree (default) or JSON text; remembered in this browser. */
+  const MODE_KEY = 'mjml-data-mode';
+  let mode: 'tree' | 'json' = (() => {
+    try {
+      return localStorage.getItem(MODE_KEY) === 'json' ? 'json' : 'tree';
+    } catch {
+      return 'tree';
+    }
+  })();
+  /** Variables the email reads (cached until the email changes). */
+  let varsCache: string[] | null = null;
+  const vars = () => (varsCache ??= lang!.variables(mjml()));
+
+  const tree = createDataTree({
+    onChange: (data) => {
+      scenarios = setScenarioData(scenarios, data);
+      schedule(200);
+      saveTimer && clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, 500);
+      paintMissing();
+    },
+    used: () => usedPathSet(vars()),
+  });
+  area.before(tree.el);
 
   const isPreviewVisible = () => tabOpen && previewOn;
   const syncOverlay = () => {
@@ -140,6 +179,23 @@ export default function mountDataPreview(editor: Editor) {
     }
   };
   const mjml = () => String(editor.runCommand(cmdGetMjml) || '');
+  /** The data shown now (JSON mode: what the text says). */
+  const current = (): Record<string, any> | Error => (mode === 'json' ? parse() : activeData(scenarios));
+  function paintMissing() {
+    const data = current();
+    const miss = data instanceof Error ? [] : missingPaths(vars(), data);
+    missingBar.hidden = !miss.length;
+    if (!miss.length) return;
+    const shown = miss.slice(0, 3);
+    missingText.innerHTML = `${miss.length} not set: ${shown.map((m) => `<code>${esc(m)}</code>`).join(', ')}${miss.length > shown.length ? ` +${miss.length - shown.length}` : ''}`;
+    missingText.title = `Used in this email, missing from the data:\n${miss.join('\n')}`;
+  }
+  const paintMode = () => {
+    tree.el.hidden = mode !== 'tree';
+    area.hidden = mode !== 'json';
+    modeToggle.setAttribute('aria-pressed', String(mode === 'json'));
+    modeToggle.title = mode === 'json' ? 'Back to the tree' : 'Edit as JSON';
+  };
   const parse = (): Record<string, any> | Error => {
     if (!area.value.trim()) return {};
     try {
@@ -157,8 +213,8 @@ export default function mountDataPreview(editor: Editor) {
     loadedKey = key;
     const saved = await store.load().catch(() => null);
     const parsed = parseScenarios(saved);
-    scenarios = parsed || { list: [{ name: DEFAULT_SCENARIO, data: scaffoldData(lang!.variables(mjml())) }], active: DEFAULT_SCENARIO };
-    showActive();
+    scenarios = parsed || { list: [{ name: DEFAULT_SCENARIO, data: scaffoldData(vars()) }], active: DEFAULT_SCENARIO };
+    showActive(true);
   }
 
   const save = () => {
@@ -169,13 +225,17 @@ export default function mountDataPreview(editor: Editor) {
     if (store.key() !== loadedKey) return;
     store.save(serializeScenarios(scenarios)).catch(() => setStatus("Couldn't save the test data", 'error'));
   };
-  /** Shows the active scenario's data and the tabs. */
-  function showActive() {
-    area.value = JSON.stringify(activeData(scenarios), null, 2);
+  /** Shows the active scenario's data and the tabs (`fresh`: another email, fold the tree again). */
+  function showActive(fresh = false) {
+    paintMode();
+    if (mode === 'json') area.value = JSON.stringify(activeData(scenarios), null, 2);
+    else tree.set(activeData(scenarios), fresh);
     paintTabs();
+    paintMissing();
   }
-  /** Keeps unsaved, valid JSON before switching; refuses on invalid JSON. */
+  /** JSON mode: keeps unsaved, valid JSON before switching; refuses on invalid JSON. */
   const commit = () => {
+    if (mode === 'tree') return true;
     const data = parse();
     if (data instanceof Error) {
       setStatus(`Fix the data first: ${esc(data.message)}`, 'error');
@@ -185,8 +245,9 @@ export default function mountDataPreview(editor: Editor) {
     return true;
   };
   const change = (next: Scenarios, rename = false) => {
+    const switched = next.active !== scenarios.active;
     scenarios = next;
-    showActive();
+    showActive(switched);
     save();
     schedule(0);
     rename && startRename(scenarios.active);
@@ -259,7 +320,7 @@ export default function mountDataPreview(editor: Editor) {
 
   function render() {
     renderTimer = null;
-    const data = parse();
+    const data = current();
     if (data instanceof Error) return setStatus(esc(data.message), 'error');
     if (!isPreviewVisible()) {
       panelErr.hidden = true;
@@ -297,13 +358,28 @@ export default function mountDataPreview(editor: Editor) {
   area.addEventListener('input', () => {
     schedule(250);
     saveTimer && clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => commit() && save(), 600);
+    saveTimer = setTimeout(() => commit() && (save(), paintMissing()), 600);
   });
   fill.addEventListener('click', () => {
-    const data = parse();
+    const data = current();
     if (data instanceof Error) return setStatus(esc(data.message), 'error');
-    area.value = JSON.stringify(scaffoldData(lang!.variables(mjml()), data), null, 2);
-    area.dispatchEvent(new Event('input'));
+    scenarios = setScenarioData(scenarios, scaffoldData(vars(), data));
+    showActive();
+    save();
+    schedule(0);
+  });
+  modeToggle.addEventListener('click', () => {
+    // JSON → tree only with valid JSON (the tree can't show a typo).
+    if (mode === 'json' && !commit()) return;
+    mode = mode === 'json' ? 'tree' : 'json';
+    try {
+      localStorage.setItem(MODE_KEY, mode);
+    } catch {
+      // per-browser convenience only
+    }
+    panelErr.hidden = true;
+    showActive();
+    (mode === 'json' ? area : tree.el.querySelector<HTMLElement>('input, button') || tree.el)?.focus();
   });
   previewToggle.addEventListener('click', () => {
     previewOn = !previewOn;
@@ -329,9 +405,21 @@ export default function mountDataPreview(editor: Editor) {
     syncOverlay();
   }
 
-  editor.on('update', () => isPreviewVisible() && schedule());
+  let usageTimer: ReturnType<typeof setTimeout> | null = null;
+  editor.on('update', () => {
+    varsCache = null;
+    isPreviewVisible() && schedule();
+    if (!tabOpen) return;
+    // The email changed: re-dim unused keys, recount what's missing.
+    usageTimer && clearTimeout(usageTimer);
+    usageTimer = setTimeout(() => {
+      mode === 'tree' && tree.refresh();
+      paintMissing();
+    }, 700);
+  });
   // Another email opened (workspace): its own data.
   editor.on('workspace:state', async () => {
+    varsCache = null;
     if (!tabOpen || getTemplateDataStore(editor).key() === loadedKey) return;
     await loadData();
     schedule(0);

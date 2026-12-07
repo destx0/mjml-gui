@@ -8,7 +8,7 @@ import { kvDel, kvGet, kvSet } from '../idb';
 import { Session } from '../session';
 import { ProjectInfo } from '../workspace';
 import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
-import { openInVsCode, vscodeSettingsField } from './vscode';
+import { openInVsCode, rememberFolderPath, vscodeSettingsField } from './vscode';
 import { BRAND_MARK } from './topbar';
 
 const ROOT_KEY = 'root';
@@ -85,6 +85,8 @@ export function createHome(editor: Editor, session: Session) {
   async function useRoot(handle: FileSystemDirectoryHandle, kind: RootRecord['kind']) {
     await kvSet(ROOT_KEY, { kind, handle } as RootRecord);
     session.useWorkspace(handle);
+    // A real folder: take its path now so Open in VS Code never has to ask.
+    if (kind === 'folder') await rememberFolderPath(session);
     await renderProjects();
   }
 
@@ -122,6 +124,7 @@ export function createHome(editor: Editor, session: Session) {
       again.addEventListener('click', async () => {
         if (await permission(reopen, true)) {
           session.useWorkspace(reopen);
+          await rememberFolderPath(session);
           await renderProjects();
         } else toast('Access was not granted.', { kind: 'error' });
       });

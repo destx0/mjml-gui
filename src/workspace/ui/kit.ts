@@ -102,13 +102,13 @@ export function dialog(opts: { title: string; body?: Node | string; buttons: Dia
   });
 }
 
-export async function prompt(title: string, opts: { value?: string; label?: string; placeholder?: string; ok?: string; hint?: string } = {}) {
+export async function prompt(title: string, opts: { value?: string; label?: string; placeholder?: string; ok?: string; cancel?: string; hint?: string } = {}) {
   const input = el('input', { class: `${W}-input`, type: 'text', value: opts.value || '', placeholder: opts.placeholder || '', 'aria-label': opts.label || title });
   const body = el('div', { class: `${W}-field` });
   opts.label && body.append(el('label', { class: `${W}-label` }, opts.label));
   body.append(input);
   opts.hint && body.append(el('p', { class: `${W}-hint` }, opts.hint));
-  const result = await dialog({ title, body, buttons: [{ label: 'Cancel', value: '' }, { label: opts.ok || 'OK', value: 'ok', primary: true }] });
+  const result = await dialog({ title, body, buttons: [{ label: opts.cancel || 'Cancel', value: '' }, { label: opts.ok || 'OK', value: 'ok', primary: true }] });
   const value = input.value.trim();
   return result === 'ok' && value ? value : null;
 }

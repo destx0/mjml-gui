@@ -22,20 +22,33 @@ const isBrowserStorage = async (session: Session) => {
 export const vscodeUrl = (absPath: string, line?: number) =>
   `vscode://file${absPath.startsWith('/') ? '' : '/'}${absPath.replace(/\\/g, '/').split('/').map((seg) => encodeURIComponent(seg).replace(/%3A/gi, ':')).join('/')}${line ? `:${line}` : ''}`;
 
+const clean = (path: string) => path.trim().replace(/[\\/]+$/, '');
+
+/** Ask for the folder's full path and remember it. `setup` words it for first-time folder setup. */
+async function askFolderPath(session: Session, setup = false) {
+  const name = session.state.workspace?.name || 'your workspace folder';
+  const path = await prompt(setup ? 'Folder path' : 'Where is this folder?', {
+    label: `Full path of “${name}” on this computer`,
+    placeholder: `/home/you/${name}`,
+    ok: setup ? 'Save' : 'Open',
+    cancel: setup ? 'Skip' : 'Cancel',
+    hint: 'Browsers can’t see folder paths; used for Open in VS Code. Change it in Settings.',
+  });
+  if (!path) return undefined;
+  await kvSet(key(session), clean(path));
+  return clean(path);
+}
+
+/** During setup: ask for the picked folder's path once, unless it's already known. */
+export async function rememberFolderPath(session: Session) {
+  if (!session.state.workspace || (await kvGet<string>(key(session)))) return;
+  await askFolderPath(session, true).catch(() => undefined);
+}
+
 async function folderPath(session: Session, ask: boolean) {
-  let path = await kvGet<string>(key(session));
-  if (!path && ask) {
-    const name = session.state.workspace?.name || 'your workspace folder';
-    path =
-      (await prompt('Where is this folder?', {
-        label: `Full path of “${name}” on this computer`,
-        placeholder: `/home/you/${name}`,
-        ok: 'Open',
-        hint: 'Browsers can’t see folder paths. Asked once.',
-      })) || undefined;
-    if (path) await kvSet(key(session), path.replace(/[\\/]+$/, ''));
-  }
-  return path?.replace(/[\\/]+$/, '');
+  const path = await kvGet<string>(key(session));
+  if (path) return clean(path);
+  return ask ? askFolderPath(session) : undefined;
 }
 
 export async function openInVsCode(session: Session, opts: { scope: 'file' | 'project' | 'workspace'; projectId?: string } = { scope: 'file' }) {
@@ -62,6 +75,6 @@ export async function vscodeSettingsField(session: Session) {
   const wrap = el('div', { class: `${W}-form` }, el('label', { class: `${W}-label` }, 'Folder path (for Open in VS Code)'), input);
   return {
     el: wrap,
-    save: () => kvSet(key(session), input.value.trim().replace(/[\\/]+$/, '')),
+    save: () => kvSet(key(session), clean(input.value)),
   };
 }

@@ -45,7 +45,8 @@ export function createSession(editor: Editor) {
   let loadedText = '';
   let timer: ReturnType<typeof setTimeout> | null = null;
   let loading = false;
-  let library: Project | null = null;
+  /** The shared library, opened (and created on first use) once: callers share the same promise. */
+  let library: Promise<Project> | null = null;
 
   const emit = () => editor.trigger(evState, state);
   const filesChanged = () => editor.trigger(evFiles, state);
@@ -142,7 +143,12 @@ export function createSession(editor: Editor) {
 
     async library() {
       if (!state.workspace) throw new Error('No workspace');
-      if (!library) library = await state.workspace.library();
+      if (!library) {
+        const opening = state.workspace.library();
+        library = opening;
+        // A failed open can be retried.
+        opening.catch(() => library === opening && (library = null));
+      }
       return library;
     },
 

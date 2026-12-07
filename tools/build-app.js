@@ -5,6 +5,7 @@
  * `grapesjs-mjml-workspace`, and `index.html` into static files ready to
  * host anywhere — no CDN copy of GrapesJS JS or CSS.
  */
+const fs = require('fs');
 const path = require('path');
 const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
@@ -73,4 +74,5 @@ webpack(config, (err, stats) => {
   }
   console.log(stats.toString({ colors: true, chunks: false, modules: false, entrypoints: false }));
   if (stats.hasErrors()) process.exit(1);
+  fs.copyFileSync(path.resolve(ROOT, 'favicon.svg'), path.resolve(OUT, 'favicon.svg'));
 });

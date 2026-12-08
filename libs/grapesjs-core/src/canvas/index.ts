@@ -428,23 +428,33 @@ export default class CanvasModule extends Module<CanvasConfig> {
     const canvasRect = canvasView.getPosition();
     const frameOffset = canvasView.getFrameOffset(el);
     const { event } = opts;
+    // Breathing room between the element and the target (toolbar, badge).
+    const gap: number = opts.gap || 0;
+    // Keep the target this far from the visible canvas edges.
+    const edge = gap ? 6 : 0;
 
-    let top = -targetHeight;
+    let top = -targetHeight - gap;
     let left = !isUndefined(opts.left) ? opts.left : elRect.width - targetWidth;
     left = elRect.left < -left ? -elRect.left : left;
     left = elRight > canvasRect.width ? left - (elRight - canvasRect.width) : left;
+    if (edge && canvasRect.width) {
+      // Clamp inside the visible canvas: never under a side panel.
+      const maxLeft = canvasRect.width - canvasOffset.left - targetWidth - edge;
+      left = Math.min(left, maxLeft);
+      left = Math.max(-canvasOffset.left + edge, left);
+    }
 
     // Check when the target top edge reaches the top of the viewable canvas
-    if (canvasOffset.top < targetHeight) {
-      const fullHeight = elRect.height + targetHeight;
+    if (canvasOffset.top < targetHeight + gap) {
+      const fullHeight = elRect.height + targetHeight + gap * 2;
       const elIsShort = fullHeight < frameOffset.height;
 
       // Scroll with the window if the top edge is reached and the
       // element is bigger than the canvas
       if (elIsShort) {
-        top = top + fullHeight;
+        top = elRect.height + gap;
       } else {
-        top = -canvasOffset.top < elRect.height ? -canvasOffset.top : elRect.height;
+        top = -canvasOffset.top < elRect.height ? -canvasOffset.top + gap : elRect.height;
       }
     }
 

@@ -75,7 +75,7 @@ const STYLES = `
 .${CLS}-tier:not([aria-checked="true"]):hover { background: var(--mjd-hover); }
 .${CLS}-tier[aria-checked="true"] { opacity: 1; }
 .${CLS}-tier:focus-visible, .${CLS}-chip:focus-within, .${CLS}-icon-btn:focus-visible {
-  outline: 2px solid rgba(59, 151, 227, 0.8); outline-offset: 1px;
+  outline: 2px solid var(--mj-accent, #2f7fae); outline-offset: 1px;
 }
 .${CLS}-tier-name { font-weight: 600; letter-spacing: 0.01em; }
 .${CLS}-dot {
@@ -145,6 +145,9 @@ const STYLES = `
   .${CLS} { gap: 5px; }
   .${CLS}-chip > svg, .${CLS}-unit { display: none; }
   .${CLS}-chip { padding-left: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .${CLS}-thumb, .${CLS}-tier, .${CLS}-pop, .${CLS} * { transition: none !important; }
 }
 `;
 
@@ -378,7 +381,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     if (!bpPop.hidden) bpEditor.render();
   }
 
-  const events = `device:select device:update ${evResponsiveUpdate} ${evVmVisibility} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load mjml:layout`;
+  const events = `device:select device:update ${evResponsiveUpdate} ${evVmVisibility} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
   editor.on(events, render);
   const onResize = () => render();
   window.addEventListener('resize', onResize);

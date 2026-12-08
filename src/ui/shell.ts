@@ -21,6 +21,9 @@ import { createDesignPanel, typeMeta } from '../inspector';
 import { CLS, h } from '../inspector/fields';
 import { getLayout } from './layout';
 import { mountImageHandles } from './imageHandles';
+import { mountCanvasInspector } from './canvasInspector';
+import mountCanvasToolbar from './canvasToolbar';
+import { mountSpacerHandle } from './spacerHandle';
 import mountLayerSummaries from './layerSummaries';
 import { attachSplitter } from './splitter';
 import { ensureUiStyles } from './styles';
@@ -330,7 +333,10 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   if (read(LEFT_TAB_KEY) === 'code') setTimeout(() => setLeftTab('code'));
 
   addShortcuts(editor);
+  // Canvas instruments: image + spacer handles, box model and Alt distances.
   mountImageHandles(editor);
+  mountSpacerHandle(editor);
+  mountCanvasInspector(editor);
   const shell: Shell = {
     left,
     right,
@@ -361,6 +367,8 @@ export default function loadShell(editor: Editor, opts: RequiredPluginOptions) {
   const config = editor.getConfig() as any;
   config.canvasCss = `${config.canvasCss || ''}${CANVAS_THEME_CSS}`;
   setLayerIcons(editor);
+  // Toolbar icons must be in place before components build their toolbars.
+  mountCanvasToolbar(editor);
   // Canvas outlines follow the editor accent (frames can't read our tokens).
   const syncAccent = () => syncFrameAccent(editor.Canvas.getDocument?.());
   editor.on('canvas:frame:load', ({ window: win }: { window?: Window } = {}) => syncFrameAccent(win?.document));

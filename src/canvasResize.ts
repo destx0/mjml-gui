@@ -1,6 +1,8 @@
 import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
 import { cmdDeviceCustom, cmdDeviceDesktop } from './commands';
+import { DEFAULT_BREAKPOINTS, getResponsive, tierForWidth } from './responsive';
+import type { Breakpoints, Tier } from './responsive';
 import { attachSplitter } from './ui/splitter';
 import { ensureUiStyles } from './ui/styles';
 
@@ -11,6 +13,12 @@ export const CANVAS_WIDTH_MIN = 280;
 export const CANVAS_WIDTH_MAX = 1200;
 export const CUSTOM_DEVICE_ID = 'custom';
 export const CUSTOM_DEVICE_NAME = 'Custom';
+/** Horizontal breathing room on each side of the artboard (see theme.ts). */
+export const CANVAS_GUTTER = 24;
+/** Magnetic pull (px) of breakpoint/preset widths while dragging. */
+export const CANVAS_SNAP_THRESHOLD = 5;
+/** Shift-drag step (px). */
+export const CANVAS_SNAP_STEP = 10;
 
 export interface ResizableCanvasOptions {
   min?: number;
@@ -60,12 +68,15 @@ export function clampCanvasWidth(width: number, max: number): number {
   return Math.min(Math.max(Math.round(width), lo), hi);
 }
 
-/** Max px the frame may grow to: canvas container width, else fallback. */
+/**
+ * Max px the frame may grow to: canvas container width minus the artboard
+ * gutters (so both grips stay reachable), else fallback.
+ */
 export function resolveMaxWidth(editor: any, fallback = CANVAS_WIDTH_MAX): number {
   try {
     const el = editor?.Canvas?.getElement?.() as HTMLElement | undefined;
     const w = el?.clientWidth || el?.parentElement?.clientWidth || 0;
-    if (w > CANVAS_WIDTH_MIN) return w;
+    if (w > CANVAS_WIDTH_MIN) return Math.max(CANVAS_WIDTH_MIN, w - CANVAS_GUTTER * 2);
   } catch {
     // headless — use fallback
   }
@@ -77,6 +88,55 @@ export function resolveMaxWidth(editor: any, fallback = CANVAS_WIDTH_MAX): numbe
   }
   return fallback;
 }
+
+export interface SnapTarget {
+  px: number;
+  /** Short badge text shown in the drag HUD. */
+  label: string;
+}
+
+/** Widths the frame is pulled to while dragging: phones, breakpoints, the 600px email. */
+export function canvasSnapTargets(bp: Breakpoints = DEFAULT_BREAKPOINTS): SnapTarget[] {
+  const byPx = new Map<number, string>([
+    [320, 'Mobile 320'],
+    [375, 'Mobile 375'],
+    [600, 'Email 600'],
+  ]);
+  // A breakpoint sitting on a preset width keeps the breakpoint name.
+  byPx.set(bp.tablet, 'Breakpoint');
+  byPx.set(bp.desktop, 'Breakpoint');
+  return Array.from(byPx.entries()).map(([px, label]) => ({ px, label })).sort((a, b) => a.px - b.px);
+}
+
+export interface SnapOptions {
+  /** Alt: exact 1px control, no magnet. */
+  alt?: boolean;
+  /** Shift: 10px steps. */
+  shift?: boolean;
+  threshold?: number;
+}
+
+/** Magnetic width snapping: `{ width, snap }` where `snap` names the target hit. */
+export function snapCanvasWidth(width: number, targets: SnapTarget[], opts: SnapOptions = {}): { width: number; snap: string | null } {
+  const raw = Math.round(width);
+  if (opts.alt) return { width: raw, snap: null };
+  if (opts.shift) return { width: Math.round(width / CANVAS_SNAP_STEP) * CANVAS_SNAP_STEP, snap: null };
+  const threshold = opts.threshold ?? CANVAS_SNAP_THRESHOLD;
+  const best = targets
+    .filter((t) => Math.abs(t.px - width) <= threshold)
+    .sort((a, b) => Math.abs(a.px - width) - Math.abs(b.px - width))[0];
+  return best ? { width: best.px, snap: best.label } : { width: raw, snap: null };
+}
+
+function readBreakpoints(editor: any): Breakpoints {
+  try {
+    return getResponsive(editor).getBreakpoints();
+  } catch {
+    return DEFAULT_BREAKPOINTS;
+  }
+}
+
+const TIER_NAMES: Record<Tier, string> = { mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop' };
 
 function currentZoom(editor: any): number {
   try {
@@ -140,16 +200,66 @@ export function getCurrentCanvasWidth(editor: any): number | null {
 
 // --- DOM: canvas grips (the width field lives in the device bar) ---
 
+/** The live drag HUD on the artboard: `[• Tablet] 700 px [Breakpoint]`. */
+function ensureHud(wrapper: HTMLElement | null) {
+  if (!wrapper) return null;
+  let hud = wrapper.querySelector(':scope > .mjml-frame-hud') as HTMLElement | null;
+  if (!hud) {
+    hud = document.createElement('div');
+    hud.className = 'mjml-frame-hud';
+    hud.setAttribute('aria-hidden', 'true');
+    hud.innerHTML = '<span class="mjml-frame-tier"></span><span class="mjml-frame-size"></span><span class="mjml-frame-snap" hidden></span>';
+    wrapper.appendChild(hud);
+  }
+  return {
+    hud,
+    size: hud.querySelector('.mjml-frame-size') as HTMLElement,
+    tier: hud.querySelector('.mjml-frame-tier') as HTMLElement,
+    snap: hud.querySelector('.mjml-frame-snap') as HTMLElement,
+  };
+}
+
 function attachGripBehavior(grip: HTMLElement, editor: any, opts: ResizableCanvasOptions, side: 'left' | 'right') {
   if (grip.dataset.mjmlBound) return;
   grip.dataset.mjmlBound = '1';
   const wrapper = grip.parentElement;
-  let label = wrapper?.querySelector(':scope > .mjml-frame-size') as HTMLElement | null;
-  if (wrapper && !label) {
-    label = document.createElement('div');
-    label.className = 'mjml-frame-size';
-    wrapper.appendChild(label);
+  const hud = ensureHud(wrapper);
+
+  const setAria = (now?: number | null) => {
+    const max = opts.max ?? resolveMaxWidth(editor);
+    grip.setAttribute('aria-valuemin', String(opts.min ?? CANVAS_WIDTH_MIN));
+    grip.setAttribute('aria-valuemax', String(Math.round(max)));
+    const value = now ?? getCurrentCanvasWidth(editor);
+    if (value) {
+      grip.setAttribute('aria-valuenow', String(Math.round(value)));
+      grip.setAttribute('aria-valuetext', `${Math.round(value)} pixels`);
+    } else {
+      grip.removeAttribute('aria-valuenow');
+      grip.setAttribute('aria-valuetext', 'Fluid width');
+    }
+  };
+  setAria();
+  try {
+    editor.on?.('device:select', () => setAria());
+  } catch {
+    // headless
   }
+
+  const showHud = (width: number, snap: string | null) => {
+    if (!hud) return;
+    const tier = tierForWidth(width, readBreakpoints(editor));
+    hud.size.textContent = `${width} px`;
+    hud.tier.textContent = TIER_NAMES[tier];
+    hud.tier.dataset.tier = tier;
+    hud.snap.hidden = !snap;
+    hud.snap.textContent = snap || '';
+    hud.hud.classList.toggle('is-snapped', !!snap);
+  };
+  const toggleHud = (on: boolean) => {
+    hud?.hud.classList.toggle('is-on', on);
+    hud?.size.classList.toggle('is-on', on);
+    wrapper?.classList.toggle('mjml-frame-resizing', on);
+  };
 
   // The frame is centered: one edge moves half the width change, so the
   // width changes by 2×dx to keep the edge under the cursor.
@@ -157,6 +267,7 @@ function attachGripBehavior(grip: HTMLElement, editor: any, opts: ResizableCanva
   let startW = 0;
   let zoom = 1;
   let current = 0;
+  let targets: SnapTarget[] = [];
   attachSplitter(
     grip,
     {
@@ -164,16 +275,27 @@ function attachGripBehavior(grip: HTMLElement, editor: any, opts: ResizableCanva
         zoom = currentZoom(editor);
         startW = getCurrentCanvasWidth(editor) ?? readStoredCanvasWidth(opts.storageKey) ?? 600;
         current = startW;
-        label?.classList.add('is-on');
+        targets = canvasSnapTargets(readBreakpoints(editor));
+        toggleHud(true);
       },
-      onMove: (dx) => {
+      onMove: (dx, ev) => {
         const max = opts.max ?? resolveMaxWidth(editor);
-        current = setCustomWidth(editor, clampCanvasWidth(startW + (2 * dx * dir) / zoom, max), { ...opts, persist: false });
-        if (label) label.textContent = `${current} px`;
+        let next = clampCanvasWidth(startW + (2 * dx * dir) / zoom, max);
+        let snap: string | null = null;
+        // Magnet and Shift steps apply to the pointer only; arrow keys stay exact.
+        if (ev && ev.type !== 'keydown') {
+          const snapped = snapCanvasWidth(next, targets, { alt: ev.altKey, shift: ev.shiftKey });
+          next = clampCanvasWidth(snapped.width, max);
+          snap = next === snapped.width ? snapped.snap : null;
+        }
+        current = setCustomWidth(editor, next, { ...opts, persist: false });
+        showHud(current, snap);
+        setAria(current);
       },
       onEnd: () => {
-        label?.classList.remove('is-on');
+        toggleHud(false);
         if (current) storeCanvasWidth(current, opts.storageKey);
+        setAria(current || null);
       },
       onReset: () => editor.runCommand?.(cmdDeviceDesktop),
     },

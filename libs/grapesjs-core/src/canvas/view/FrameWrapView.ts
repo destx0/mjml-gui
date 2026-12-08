@@ -113,7 +113,10 @@ export default class FrameWrapView extends ModuleView<Frame> {
     const { em, el, $el, model, classAnim, frame } = this;
     if (!frame) return;
     frame.rect = undefined;
-    $el.addClass(classAnim);
+    // Live resize from a drag handle: no animation, no 350ms settle delay —
+    // size the frame now and let the overlays follow on the next paint.
+    const live = typeof document !== 'undefined' && document.documentElement.classList.contains('mjml-dragging');
+    !live && $el.addClass(classAnim);
     const { noChanges, width, height } = this.__handleSize();
 
     // Set width and height from DOM (should be done only once)
@@ -127,10 +130,35 @@ export default class FrameWrapView extends ModuleView<Frame> {
       );
     }
 
+    if (live) {
+      $el.removeClass(classAnim);
+      this.__emitLive();
+      return;
+    }
+
     // Prevent fixed highlighting box which appears when on
     // component hover during the animation
     em.stopDefault({ preserveSelected: 1 });
     noChanges ? this.updateOffset() : setTimeout(this.updateOffset, 350);
+  }
+
+  private __liveRaf = 0;
+
+  /** One `frame:updated` per animation frame while a resize drag is live. */
+  __emitLive() {
+    if (this.__liveRaf) return;
+    const run = () => {
+      this.__liveRaf = 0;
+      const { em, frame } = this;
+      if (!em || em.destroyed || !frame) return;
+      frame.rect = undefined;
+      frame.model?._emitUpdated();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      this.__liveRaf = requestAnimationFrame(run);
+    } else {
+      run();
+    }
   }
 
   onScroll() {

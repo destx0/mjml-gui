@@ -3,8 +3,11 @@ import { ensureUiStyles } from './styles';
 export interface SplitterHandlers {
   /** Drag started. Capture the start size here. */
   onStart?: () => void;
-  /** Pointer moved `dx` screen px from where the drag started. */
-  onMove: (dx: number) => void;
+  /**
+   * Pointer moved `dx` screen px from where the drag started. `ev` carries
+   * the modifier keys (pointer move or arrow-key nudge).
+   */
+  onMove: (dx: number, ev?: MouseEvent | KeyboardEvent) => void;
   /** Drag finished (pointerup / cancel / window blur). Persist here. */
   onEnd?: () => void;
   /** Double-click on the handle: back to the default size. */
@@ -53,7 +56,7 @@ export function attachSplitter(handle: HTMLElement, handlers: SplitterHandlers, 
 
   const onMove = (ev: MouseEvent) => {
     if (!dragging) return;
-    handlers.onMove(ev.clientX - startX);
+    handlers.onMove(ev.clientX - startX, ev);
   };
 
   const finish = () => {
@@ -105,7 +108,7 @@ export function attachSplitter(handle: HTMLElement, handlers: SplitterHandlers, 
     if (!dir) return;
     ev.preventDefault();
     handlers.onStart?.();
-    handlers.onMove(dir * keyStep * (ev.shiftKey ? 4 : 1));
+    handlers.onMove(dir * keyStep * (ev.shiftKey ? 4 : 1), ev);
     handlers.onEnd?.();
   };
 

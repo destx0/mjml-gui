@@ -26,7 +26,7 @@ const escapeHtml = (str: string) =>
 const STYLES = `
 .${CLS} {
   padding: 8px 10px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+  border-bottom: 1px solid var(--mj-line-2, rgba(0, 0, 0, 0.2));
   font-size: 11px;
   text-align: left;
   user-select: none;
@@ -56,39 +56,40 @@ const STYLES = `
   position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
   overflow: hidden; font-size: 9.5px; white-space: nowrap; transition: background 0.15s;
 }
-.${CLS}-zone[data-tier="mobile"] { background: rgba(255, 255, 255, 0.05); border-radius: 3px 0 0 3px; }
-.${CLS}-zone[data-tier="tablet"] { background: rgba(255, 255, 255, 0.1); }
-.${CLS}-zone[data-tier="desktop"] { background: rgba(255, 255, 255, 0.16); border-radius: 0 3px 3px 0; }
+.${CLS}-zone[data-tier="mobile"] { background: var(--mj-bg-2, rgba(255, 255, 255, 0.05)); border-radius: 3px 0 0 3px; }
+.${CLS}-zone[data-tier="tablet"] { background: var(--mj-bg-3, rgba(255, 255, 255, 0.1)); }
+.${CLS}-zone[data-tier="desktop"] { background: color-mix(in srgb, var(--mj-fg, #fff) 16%, var(--mj-bg-3, transparent)); border-radius: 0 3px 3px 0; }
 .${CLS}-zone span { opacity: 0.75; }
-.${CLS}-zone[data-active] { box-shadow: inset 0 -2px 0 currentColor; }
+.${CLS}-zone[data-active] { box-shadow: inset 0 -2px 0 var(--mj-accent, currentColor); }
 .${CLS}-handle {
   position: absolute; top: -4px; bottom: -4px; width: 14px; margin-left: -7px;
   display: flex; justify-content: center; cursor: ew-resize; outline: none;
 }
 .${CLS}-handle::before {
-  content: ''; width: 3px; border-radius: 2px; background: currentColor;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); transition: width 0.1s;
+  content: ''; width: 3px; border-radius: 2px; background: var(--mj-fg, currentColor);
+  box-shadow: 0 0 0 1px var(--mj-bg, rgba(0, 0, 0, 0.35)); transition: width 0.1s, background-color 0.1s;
 }
-.${CLS}-handle:hover::before, .${CLS}-handle:focus-visible::before, .${CLS}-handle[data-dragging]::before { width: 5px; }
+.${CLS}-handle:hover::before, .${CLS}-handle:focus-visible::before, .${CLS}-handle[data-dragging]::before { width: 5px; background: var(--mj-accent, currentColor); }
 .${CLS}-handle-label {
   position: absolute; bottom: calc(100% + 3px); padding: 1px 5px; border-radius: 3px;
-  background: rgba(0, 0, 0, 0.45); font-size: 9.5px; font-variant-numeric: tabular-nums; white-space: nowrap;
+  background: var(--mj-bg-3, rgba(0, 0, 0, 0.45)); color: var(--mj-fg, inherit); font-size: 9.5px; font-variant-numeric: tabular-nums; white-space: nowrap;
   pointer-events: none;
 }
 .${CLS}-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .${CLS}-field label { display: block; margin-bottom: 4px; opacity: 0.7; }
 .${CLS}-input {
-  display: flex; align-items: center; border-radius: 3px; background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  display: flex; align-items: center; border-radius: 5px; background: var(--mj-input, rgba(0, 0, 0, 0.2));
+  border: 1px solid var(--mj-line-2, rgba(0, 0, 0, 0.15));
 }
-.${CLS}-input:focus-within { border-color: rgba(255, 255, 255, 0.25); }
+.${CLS}-input:focus-within { border-color: var(--mj-accent, rgba(255, 255, 255, 0.25)); }
 .${CLS}-input input {
   flex: 1; min-width: 0; padding: 5px 0 5px 7px; border: 0; outline: 0; background: none;
   color: inherit; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; -moz-appearance: textfield;
 }
 .${CLS}-input input::-webkit-inner-spin-button, .${CLS}-input input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .${CLS}-input span { padding: 0 7px; opacity: 0.5; font-size: 10px; }
-.${CLS}-bp-note { margin-top: 10px; line-height: 1.45; opacity: 0.6; }
+.${CLS}-bp-note { margin-top: 10px; line-height: 1.45; opacity: 0.6; white-space: normal; }
+@media (prefers-reduced-motion: reduce) { .${CLS}-zone, .${CLS}-handle::before { transition: none; } }
 `;
 
 const ensureStyles = () => {

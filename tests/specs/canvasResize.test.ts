@@ -7,7 +7,10 @@ import {
   CANVAS_DEVICE_KEY,
   CANVAS_WIDTH_KEY,
   CANVAS_WIDTH_MIN,
+  canvasSnapTargets,
   clampCanvasWidth,
+  resolveMaxWidth,
+  snapCanvasWidth,
   decorateFrameWrapper,
   getCurrentCanvasWidth,
   parseWidthPx,
@@ -38,6 +41,40 @@ describe('canvasResize helpers', () => {
     expect(parseWidthPx(480)).toBe(480);
     expect(parseWidthPx('')).toBeNull();
     expect(parseWidthPx(null)).toBeNull();
+  });
+
+  test('snap targets: phones, breakpoints and the 600px email', () => {
+    expect(canvasSnapTargets({ tablet: 480, desktop: 768 })).toEqual([
+      { px: 320, label: 'Mobile 320' },
+      { px: 375, label: 'Mobile 375' },
+      { px: 480, label: 'Breakpoint' },
+      { px: 600, label: 'Email 600' },
+      { px: 768, label: 'Breakpoint' },
+    ]);
+    // A breakpoint on a preset width is listed once, as the breakpoint.
+    expect(canvasSnapTargets({ tablet: 600, desktop: 900 }).filter((t) => t.px === 600)).toEqual([{ px: 600, label: 'Breakpoint' }]);
+  });
+
+  test('magnetic snapping within ±5px; Alt bypasses; Shift steps by 10px', () => {
+    const targets = canvasSnapTargets({ tablet: 480, desktop: 768 });
+    expect(snapCanvasWidth(597, targets)).toEqual({ width: 600, snap: 'Email 600' });
+    expect(snapCanvasWidth(485, targets)).toEqual({ width: 480, snap: 'Breakpoint' });
+    expect(snapCanvasWidth(486, targets)).toEqual({ width: 486, snap: null });
+    expect(snapCanvasWidth(700, targets)).toEqual({ width: 700, snap: null });
+    expect(snapCanvasWidth(597.4, targets, { alt: true })).toEqual({ width: 597, snap: null });
+    expect(snapCanvasWidth(593, targets, { shift: true })).toEqual({ width: 590, snap: null });
+    expect(snapCanvasWidth(596, targets, { shift: true })).toEqual({ width: 600, snap: null });
+  });
+
+  test('resolveMaxWidth keeps the 24px gutters on both sides', () => {
+    const stub = (clientWidth: number) => {
+      const el = document.createElement('div');
+      Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => clientWidth });
+      return { Canvas: { getElement: () => el } };
+    };
+    expect(resolveMaxWidth(stub(1000))).toBe(952);
+    // Narrow canvas: never below the minimum width.
+    expect(resolveMaxWidth(stub(300))).toBe(CANVAS_WIDTH_MIN);
   });
 
   test('readStoredCanvasWidth ignores missing and invalid values', () => {
@@ -132,6 +169,46 @@ describe('canvasResize editor wiring', () => {
     pointer('pointermove', 50);
     pointer('pointerup', 50);
     expect(getCurrentCanvasWidth(editor)).toBe(800);
+    wrap.remove();
+  });
+
+  test('dragging snaps to breakpoints with a live HUD; Alt keeps 1px control', () => {
+    setCustomWidth(editor, 600, { max: 1200 });
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div data-frame-left></div><div data-frame-right></div>`;
+    document.body.appendChild(wrap);
+    const elRight = wrap.querySelector('[data-frame-right]') as HTMLElement;
+    decorateFrameWrapper(editor, { elRight }, { max: 1200 });
+    const move = (clientX: number, init: MouseEventInit = {}) =>
+      document.dispatchEvent(new MouseEvent('pointermove', { clientX, bubbles: true, button: 0, ...init }));
+
+    pointer('pointerdown', 1000, elRight);
+    move(939); // 600 - 2×61 = 478 → pulled to the 480 breakpoint
+    expect(wrap.querySelector('.mjml-frame-size.is-on')?.textContent).toBe('480 px');
+    expect(wrap.querySelector('.mjml-frame-hud.is-on')).toBeTruthy();
+    expect(wrap.querySelector('.mjml-frame-tier')?.textContent).toBe('Tablet');
+    const snap = wrap.querySelector('.mjml-frame-snap') as HTMLElement;
+    expect(snap.hidden).toBe(false);
+    expect(snap.textContent).toBe('Breakpoint');
+    expect(wrap.classList.contains('mjml-frame-resizing')).toBe(true);
+    expect(elRight.getAttribute('aria-valuenow')).toBe('480');
+    expect(elRight.getAttribute('aria-valuemin')).toBe(String(CANVAS_WIDTH_MIN));
+    expect(elRight.getAttribute('aria-valuemax')).toBe('1200');
+
+    move(939, { altKey: true });
+    expect(wrap.querySelector('.mjml-frame-size')?.textContent).toBe('478 px');
+    expect(snap.hidden).toBe(true);
+    move(941, { shiftKey: true }); // 482 → 480 by 10px steps
+    expect(wrap.querySelector('.mjml-frame-size')?.textContent).toBe('480 px');
+    expect(snap.hidden).toBe(true);
+    pointer('pointerup', 941);
+    expect(getCurrentCanvasWidth(editor)).toBe(480);
+    expect(wrap.classList.contains('mjml-frame-resizing')).toBe(false);
+    expect(wrap.querySelector('.mjml-frame-hud.is-on')).toBeFalsy();
+
+    // Arrow keys stay exact: no magnet.
+    elRight.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(getCurrentCanvasWidth(editor)).toBe(512);
     wrap.remove();
   });
 

@@ -341,6 +341,7 @@ export default {
 
     const targetToElem = canvas.getTargetToElementFixed(el, badge, {
       pos: pos,
+      gap: 4,
     });
 
     const top = targetToElem.top; //opts.topOff - badgeH < 0 ? -opts.topOff : posTop;
@@ -647,7 +648,8 @@ export default {
     const unit = 'px';
     const toolsEl = this.toggleToolsEl(1);
     const { style } = toolsEl;
-    const targetToElem = canvas.getTargetToElementFixed(el, canvas.getToolbarEl()!, { pos });
+    const toolbarEl = canvas.getToolbarEl()!;
+    const targetToElem = canvas.getTargetToElementFixed(el, toolbarEl, { pos, gap: 6 });
     const topOff = targetToElem.canvasOffsetTop;
     const leftOff = targetToElem.canvasOffsetLeft;
     style.top = topOff + unit;
@@ -656,6 +658,7 @@ export default {
     style.height = pos.height + unit;
 
     this.updateToolbarPos({ top: targetToElem.top, left: targetToElem.left });
+    this._toggleToolbarVisibility(el, component, toolbarEl);
     this._trgToolUp('global', {
       component,
       el: toolsEl,
@@ -664,6 +667,33 @@ export default {
       width: pos.width,
       height: pos.height,
     });
+  },
+
+  /**
+   * Hide the toolbar while it would only get in the way: the element is
+   * scrolled out of the frame, a resize/measure gesture is live, or text is
+   * being edited. Shown again on the next tools update.
+   */
+  _toggleToolbarVisibility(el: HTMLElement, component: Component, toolbarEl: HTMLElement) {
+    const { em } = this;
+    const doc = typeof document !== 'undefined' ? document : null;
+    const root = doc?.documentElement;
+    const win = el.ownerDocument?.defaultView;
+    let offscreen = false;
+    if (win && el.getBoundingClientRect) {
+      const r = el.getBoundingClientRect();
+      const frameBottom = win.innerHeight || 0;
+      offscreen = !!frameBottom && (r.bottom < 0 || r.top > frameBottom);
+    }
+    const busy =
+      !!root &&
+      (root.classList.contains('mjml-dragging') ||
+        root.classList.contains('mjml-alt-measure') ||
+        !!doc?.body?.classList.contains('mjih-dragging'));
+    const hide = offscreen || busy || !!em.isEditing();
+    const toolbar = component?.get('toolbar');
+    const canShow = em.config.showToolbar && toolbar && toolbar.length;
+    toolbarEl.style.display = hide || !canShow ? 'none' : '';
   },
 
   /**

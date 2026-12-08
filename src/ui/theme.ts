@@ -44,6 +44,19 @@ const LIGHT = `
   --mj-thumb: #fffbef;
   --mj-dot: rgba(92, 106, 114, 0.08);
   --mj-glow: rgba(255, 251, 239, 0.6);
+  /* Canvas instruments: frame grips, box model, distance guides. */
+  --mj-grip: #fffbef;
+  --mj-grip-border: rgba(92, 106, 114, 0.5);
+  --mj-pad: #237a5a;
+  --mj-pad-fg: #ffffff;
+  --mj-pad-fill: rgba(53, 167, 124, 0.16);
+  --mj-pad-hatch: rgba(35, 122, 90, 0.16);
+  --mj-margin: #8f5b00;
+  --mj-margin-fg: #ffffff;
+  --mj-margin-fill: rgba(223, 160, 0, 0.16);
+  --mj-margin-hatch: rgba(143, 91, 0, 0.14);
+  --mj-measure: #c93a62;
+  --mj-measure-fg: #ffffff;
   color-scheme: light;
 `;
 
@@ -82,6 +95,18 @@ const DARK = `
   --mj-dot: rgba(211, 198, 170, 0.06);
   --mj-glow: rgba(167, 192, 128, 0.05);
   --mj-scroll: rgba(211, 198, 170, 0.16);
+  --mj-grip: #5d6a66;
+  --mj-grip-border: rgba(211, 198, 170, 0.22);
+  --mj-pad: #83c092;
+  --mj-pad-fg: #1e2326;
+  --mj-pad-fill: rgba(131, 192, 146, 0.2);
+  --mj-pad-hatch: rgba(131, 192, 146, 0.2);
+  --mj-margin: #dbbc7f;
+  --mj-margin-fg: #1e2326;
+  --mj-margin-fill: rgba(219, 188, 127, 0.2);
+  --mj-margin-hatch: rgba(219, 188, 127, 0.2);
+  --mj-measure: #c93a62;
+  --mj-measure-fg: #ffffff;
   color-scheme: dark;
 `;
 
@@ -123,26 +148,72 @@ ${E} .gjs-cv-canvas {
   background-size: 100% 100%, 16px 16px;
   background-position: 0 0, 8px 8px;
 }
-${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: 2px; }
-/* The email sits on the canvas like an artboard: room above and below. */
-${E} .gjs-cv-canvas .gjs-frame-wrapper { top: 20px !important; bottom: 20px; height: auto !important; margin: 0 auto; }
-${E} .gjs-frame { border-radius: 2px; }
-${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }
-${E} .gjs-badge {
-  background: var(--mj-accent); color: var(--mj-accent-fg); font: 500 11px/1 var(--mj-font); padding: 4px 6px; border-radius: 3px;
-  white-space: nowrap; box-shadow: none;
+${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: 6px; }
+/* The email sits on the canvas like an artboard: room on every side, so
+   the resize grips in the gutter are never clipped behind the panels. */
+${E} .gjs-cv-canvas .gjs-frame-wrapper {
+  top: 24px !important; bottom: 24px; height: auto !important; margin: 0 auto; max-width: calc(100% - 48px); border-radius: 6px;
 }
-${E} .gjs-badge__icon { display: none; }
-${E} .gjs-badge__name { padding: 0; }
-${E} .gjs-toolbar { background: var(--mj-bg); color: var(--mj-fg); border-radius: 6px; box-shadow: var(--mj-shadow); padding: 2px; }
-${E} .gjs-toolbar-item { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; padding: 0; }
-${E} .gjs-toolbar-item:hover { background: var(--mj-hover); }
-${E} .gjs-toolbar-item svg { width: 15px; height: 15px; }
-${E} .gjs-placeholder, ${E} .gjs-placeholder-int { border-color: transparent var(--mj-accent) !important; }
-${E} .gjs-placeholder-int { background-color: var(--mj-accent) !important; box-shadow: 0 0 0 1px #fff; }
+${E} .gjs-frame { border-radius: 6px; }
+${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }
+
+/* Hover badge: icon + name pill, 4px above the element. */
+${E} .gjs-badge {
+  background: var(--mj-accent); color: var(--mj-accent-fg); font: 600 10.5px/12px var(--mj-font); padding: 3px 6px; border-radius: 4px;
+  white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+${E} .gjs-badge__icon { display: inline-flex; vertical-align: top; width: 12px; height: 12px; margin-right: 4px; }
+${E} .gjs-badge__icon svg { width: 12px; height: 12px; fill: none; stroke: currentColor; }
+${E} .gjs-badge__name { display: inline-block; vertical-align: top; padding: 0; }
+
+/* Component toolbar: elevated pill of 26px icon buttons. */
+${E} .gjs-toolbar {
+  background: var(--mj-bg); color: var(--mj-fg); border-radius: 8px; box-shadow: var(--mj-shadow); padding: 3px;
+  display: inline-flex; align-items: center; gap: 2px;
+}
+${E} .gjs-toolbar > div { display: inline-flex; align-items: center; gap: 2px; }
+${E} .gjs-toolbar-item {
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; padding: 0;
+  color: var(--mj-fg-2); cursor: pointer; transition: background-color .12s, color .12s;
+}
+${E} .gjs-toolbar-item:hover { background: var(--mj-hover); color: var(--mj-fg); }
+${E} .gjs-toolbar-item svg { width: 15px; height: 15px; fill: none; stroke: currentColor; }
+${E} .gjs-toolbar-item.mjml-tlb-move { cursor: grab; }
+${E} .gjs-toolbar-item.mjml-tlb-move:active { cursor: grabbing; }
+${E} .gjs-toolbar-item.mjml-tlb-delete:hover { color: var(--mj-danger); background: color-mix(in srgb, var(--mj-danger) 14%, transparent); }
+html.mjml-alt-measure ${E} .gjs-toolbar, body.mjih-dragging ${E} .gjs-toolbar, html.mjml-dragging ${E} .gjs-toolbar { visibility: hidden; }
+/* Alt-measure: an unobstructed inspect view (the guides name the target). */
+html.mjml-alt-measure ${E} .gjs-badge { display: none !important; }
+
+/* Drop insertion: a 2px beam with round end caps. */
+${E} .gjs-placeholder.horizontal, ${E} .gjs-placeholder.vertical { border-width: 0 !important; border-color: transparent !important; }
+${E} .gjs-placeholder.horizontal { margin: -1px 0 0; }
+${E} .gjs-placeholder.vertical { margin: 0 0 0 -1px; }
+${E} .gjs-placeholder-int {
+  position: relative; padding: 0; border-radius: 1px; background-color: var(--mj-accent) !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+}
+${E} .gjs-placeholder.horizontal .gjs-placeholder-int { height: 2px; width: 100%; }
+${E} .gjs-placeholder.vertical .gjs-placeholder-int { width: 2px; height: 100%; }
+${E} .gjs-placeholder-int::before, ${E} .gjs-placeholder-int::after {
+  content: ''; position: absolute; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--mj-accent); box-shadow: 0 0 0 1.5px #fff;
+}
+${E} .gjs-placeholder.horizontal .gjs-placeholder-int::before { left: -3px; top: -2px; }
+${E} .gjs-placeholder.horizontal .gjs-placeholder-int::after { right: -3px; top: -2px; }
+${E} .gjs-placeholder.vertical .gjs-placeholder-int::before { top: -3px; left: -2px; }
+${E} .gjs-placeholder.vertical .gjs-placeholder-int::after { bottom: -3px; left: -2px; }
+
 ${E} .gjs-resizer-h { border: 1px solid var(--mj-accent); background: #fff; border-radius: 1px; width: 8px; height: 8px; }
-${E} .gjs-offset-v-top, ${E} .gjs-offset-v-bottom, ${E} .gjs-offset-v-left, ${E} .gjs-offset-v-right,
-${E} .gjs-padding-v-top, ${E} .gjs-padding-v-bottom, ${E} .gjs-padding-v-left, ${E} .gjs-padding-v-right { background-color: var(--mj-accent-soft); }
+/* The box-model overlay (canvasInspector.ts) draws spacing accurately:
+   the core's margin/padding fills would only clash with it. */
+${E} .gjs-margin-v-el, ${E} .gjs-padding-v-el, ${E} .gjs-offset-v-top, ${E} .gjs-offset-v-bottom, ${E} .gjs-offset-v-left, ${E} .gjs-offset-v-right,
+${E} .gjs-fixedmargin-v-el, ${E} .gjs-fixedpadding-v-el { background-color: transparent !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  ${E} .gjs-toolbar-item, ${E} .gjs-block { transition: none; }
+  ${E} .gjs-placeholder { transition: none !important; }
+}
 
 /* ---------- inputs / buttons (core) ---------- */
 ${E} .gjs-field, ${E} .gjs-input-holder input, ${E} .gjs-field input, ${E} .gjs-field select, ${E} .gjs-field textarea {

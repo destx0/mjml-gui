@@ -9,6 +9,7 @@
  * - Mobile writes the `width` attribute; Tablet/Desktop write overrides.
  * - While dragging, changes skip the undo stack; releasing commits one step.
  * - A live label shows the width; Shift snaps to 4px steps.
+ * - Double-clicking a handle resets the width (back to auto / inherited).
  * - Centered images grow on both sides, so the drag distance counts twice.
  */
 import type { Component, Editor } from 'grapesjs';
@@ -28,23 +29,38 @@ export const IMAGE_HANDLES_CSS = `
 .${CLS}-box[data-mode="size"] { box-shadow: none; }
 .${CLS}-box[data-mode="size"] .${CLS}-h { display: none; }
 .${CLS}-h {
-  position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; box-sizing: border-box;
-  background: #fff; border: 1px solid var(--mj-accent, #0d99ff); border-radius: 1px; pointer-events: auto; touch-action: none;
+  position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; box-sizing: border-box;
+  background: #fff; border: 1.5px solid var(--mj-accent, #0d99ff); border-radius: 2.5px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  pointer-events: auto; touch-action: none; transition: transform .12s, background-color .12s;
 }
+/* Invisible 18px hit target. */
+.${CLS}-h::before { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); }
+.${CLS}-h:hover { transform: scale(1.15); }
+.${CLS}-h.is-active { background: var(--mj-accent, #0d99ff); transform: scale(1.15); }
 .${CLS}-h[data-h="nw"] { left: 0; top: 0; cursor: nwse-resize; }
 .${CLS}-h[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
 .${CLS}-h[data-h="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
 .${CLS}-h[data-h="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
-.${CLS}-h[data-h="w"], .${CLS}-h[data-h="e"] { top: 50%; width: 6px; height: 16px; margin: -8px 0 0 -3px; border-radius: 3px; cursor: ew-resize; }
+.${CLS}-h[data-h="w"], .${CLS}-h[data-h="e"] { top: 50%; width: 6px; height: 20px; margin: -10px 0 0 -3px; border-radius: 999px; cursor: ew-resize; }
+.${CLS}-h[data-h="w"]::before, .${CLS}-h[data-h="e"]::before { height: 28px; }
 .${CLS}-h[data-h="w"] { left: 0; }
 .${CLS}-h[data-h="e"] { left: 100%; }
+/* Size pill: bottom-centre, 6px below; inside bottom-right near the frame's bottom. */
 .${CLS}-label {
   position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); white-space: nowrap;
-  background: var(--mj-accent, #0d99ff); color: var(--mj-accent-fg, #fff); font: 500 11px/16px var(--mj-font, Inter, Helvetica, Arial, sans-serif);
-  padding: 0 5px; border-radius: 3px; pointer-events: none; font-variant-numeric: tabular-nums;
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 4px;
+  background: var(--mj-accent, #0d99ff); color: var(--mj-accent-fg, #fff);
+  font: 500 10.5px/15px var(--mj-font, Inter, Helvetica, Arial, sans-serif); font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24); pointer-events: none;
 }
-.${CLS}-label i { font-style: normal; opacity: 0.75; margin-left: 4px; }
+.${CLS}-label[data-place="inside"] { left: auto; right: 4px; top: auto; bottom: 4px; transform: none; }
+.${CLS}-tier {
+  padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 600; line-height: 14px; text-transform: capitalize;
+  background: rgba(255, 255, 255, 0.22); color: inherit;
+}
+.${CLS}-label[data-override] { background: var(--mj-override, #b8478f); color: #fff; }
 body.${CLS}-dragging, body.${CLS}-dragging * { user-select: none !important; }
+@media (prefers-reduced-motion: reduce) { .${CLS}-h { transition: none; } .${CLS}-h:hover, .${CLS}-h.is-active { transform: none; } }
 `;
 
 let styleEl: HTMLStyleElement | null = null;
@@ -57,6 +73,13 @@ const ensureCss = () => {
 };
 
 const isImage = (cmp?: Component | null) => cmp?.get('type') === 'mj-image';
+
+/** Drop the image's own width on the current tier (one undo step). */
+export function resetImageWidth(editor: Editor, image: Component) {
+  const tier = getResponsive(editor).getTier();
+  if (isOverrideTier(tier)) setImageWidth(editor, image, tier, null);
+  else if (image.getAttributes().width !== undefined) image.removeAttributes(['width']);
+}
 
 /** The rendered `<img>` of an image component. */
 const imgOf = (cmp: Component) => {
@@ -94,7 +117,7 @@ export function mountImageHandles(editor: Editor) {
     const el = document.createElement('div');
     el.className = `${CLS}-h`;
     el.dataset.h = h;
-    el.title = 'Drag to resize · Shift snaps to 4px';
+    el.title = 'Drag to resize · Shift snaps to 4px · double-click resets';
     box.appendChild(el);
   });
   box.appendChild(label);
@@ -109,9 +132,25 @@ export function mountImageHandles(editor: Editor) {
     box.hidden = true;
   };
 
-  const tierLabel = () => {
+  /** `580 × 12` + a separate tier chip on Tablet/Desktop. */
+  const setLabel = (text: string) => {
     const tier = getResponsive(editor).getTier();
-    return tier === 'mobile' ? '' : `<i>${tier}</i>`;
+    label.textContent = text;
+    if (tier === 'mobile') {
+      label.removeAttribute('data-override');
+      return;
+    }
+    label.setAttribute('data-override', '');
+    const chip = document.createElement('span');
+    chip.className = `${CLS}-tier`;
+    chip.textContent = tier;
+    label.appendChild(chip);
+  };
+  /** Flip the pill inside when there's no room under the element. */
+  const placeLabel = (boxBottom: number, clipHeight: number) => {
+    const room = clipHeight - boxBottom;
+    if (room < 6 + 19 + 4) label.setAttribute('data-place', 'inside');
+    else label.removeAttribute('data-place');
   };
 
   const position = () => {
@@ -133,13 +172,18 @@ export function mountImageHandles(editor: Editor) {
     const fr = frameEl.getBoundingClientRect();
     const r = img.getBoundingClientRect();
     if (!r.width || !r.height) return hide();
+    // Scrolled completely out of the frame's viewport.
+    if (r.bottom * zoom <= 0 || r.top * zoom >= fr.height) return hide();
+    const top = fr.top - cv.top + r.top * zoom;
+    const height = r.height * zoom;
     Object.assign(box.style, {
       left: `${fr.left - cv.left + r.left * zoom}px`,
-      top: `${fr.top - cv.top + r.top * zoom}px`,
+      top: `${top}px`,
       width: `${r.width * zoom}px`,
-      height: `${r.height * zoom}px`,
+      height: `${height}px`,
     });
-    if (!dragging) label.innerHTML = `${Math.round(r.width)} × ${Math.round(r.height)}${tierLabel()}`;
+    if (!dragging) setLabel(`${Math.round(r.width)} × ${Math.round(r.height)}`);
+    placeLabel(Math.min(top + height, fr.bottom - cv.top), Math.min(cv.height, fr.bottom - cv.top));
     box.hidden = false;
   };
   const schedule = () => {
@@ -169,7 +213,10 @@ export function mountImageHandles(editor: Editor) {
     let pending = 0;
 
     dragging = true;
+    handleEl.classList.add('is-active');
     document.body.classList.add(`${CLS}-dragging`);
+    // The floating toolbar hides while a handle drags.
+    editor.trigger('canvas:updateTools');
     document.body.style.cursor = getComputedStyle(handleEl).cursor;
     (Canvas as any).toggleFramesEvents?.(false);
     try {
@@ -191,7 +238,7 @@ export function mountImageHandles(editor: Editor) {
       next = Math.round(Math.min(Math.max(next, MIN_WIDTH), maxW));
       if (next === width) return;
       width = next;
-      label.innerHTML = `${width} px${tierLabel()}`;
+      setLabel(`${width} px`);
       if (!pending) pending = requestAnimationFrame(apply);
     };
     const onUp = () => {
@@ -200,16 +247,29 @@ export function mountImageHandles(editor: Editor) {
       handleEl.removeEventListener('pointercancel', onUp);
       if (pending) cancelAnimationFrame(pending), (pending = 0);
       dragging = false;
+      handleEl.classList.remove('is-active');
       document.body.classList.remove(`${CLS}-dragging`);
       document.body.style.cursor = '';
       (Canvas as any).toggleFramesEvents?.(true);
       if (width !== Math.round(startW)) commitImageWidth(editor, image, tier, width, before);
       editor.trigger('component:resize');
+      editor.trigger('canvas:updateTools');
       schedule();
     };
     handleEl.addEventListener('pointermove', onMove);
     handleEl.addEventListener('pointerup', onUp);
     handleEl.addEventListener('pointercancel', onUp);
+  });
+
+  // Double-click a handle: back to the image's natural / inherited width.
+  box.addEventListener('dblclick', (ev) => {
+    const isHandle = (ev.target as HTMLElement).closest(`.${CLS}-h`);
+    const image = target;
+    if (!isHandle || !image) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    resetImageWidth(editor, image);
+    schedule();
   });
 
   // --- Keep the frame on the image -------------------------------------------
@@ -242,16 +302,28 @@ export function mountImageHandles(editor: Editor) {
     // no frame yet
   }
   window.addEventListener('resize', schedule);
-  // Panels resizing / the code dock opening move the canvas.
+  // Panels resizing / the code dock opening move the canvas; dragging the
+  // frame's own grips resizes the wrapper.
   const canvasEl = Canvas.getElement?.() as HTMLElement | undefined;
-  if (canvasEl && typeof ResizeObserver !== 'undefined') new ResizeObserver(schedule).observe(canvasEl);
+  let ro: ResizeObserver | null = null;
+  if (canvasEl && typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(schedule);
+    ro.observe(canvasEl);
+    const wrapper = canvasEl.querySelector('.gjs-frame-wrapper');
+    wrapper && ro.observe(wrapper);
+  }
   schedule();
 
+  const destroy = () => {
+    if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+    window.removeEventListener('resize', schedule);
+    ro?.disconnect();
+    clip.remove();
+  };
+  editor.on('destroy', destroy);
   return {
     el: clip,
     update: schedule,
-    destroy() {
-      clip.remove();
-    },
+    destroy,
   };
 }

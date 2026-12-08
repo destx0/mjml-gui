@@ -9,6 +9,7 @@ import { addCardIcon, getCardIcon, getCardSettings, setCardAttrs, type as typeCa
 import { DEFAULT_ICON_WIDTH } from '../components/iconCardMjml';
 import { getResponsive } from '../responsive';
 import { uiIcon } from '../icons';
+import { displayImageUrl } from '../templating/templateImages';
 import { createBinding } from './binding';
 import { CLS, Field, escapeHtml, h, numberField, segmentedField, toggleField } from './fields';
 
@@ -92,7 +93,7 @@ export function cardSection(editor: Editor, card: Component): SectionView | null
     wrap.append(thumb, replace, select);
     const paintThumb = () => {
       const src = String(icon.get('src') || icon.getAttributes().src || '');
-      thumb.style.backgroundImage = src ? `url("${src.replace(/"/g, '%22')}")` : '';
+      thumb.style.backgroundImage = src ? `url("${displayImageUrl(src, editor).replace(/"/g, '%22')}")` : '';
       thumb.style.borderRadius = String(icon.getAttributes()['border-radius'] || '4px');
     };
     row('Icon', { el: wrap, update: paintThumb });

@@ -10,6 +10,7 @@ import { LibraryComponent, parseComponentFile, parsePresetsFile, resolveAssets }
 import { Version } from '../git';
 import { OpenFile, Session, evState } from '../session';
 import { COMPONENTS, PRESETS_FILE } from '../workspace';
+import { placeholderTemplateImages } from '../../templating/templateImages';
 import { ago, confirm, el, icon, toast, W } from './kit';
 import type { Shell } from '../../ui/shell';
 
@@ -39,7 +40,7 @@ async function compileAt(editor: Editor, session: Session, oid: string | null, p
   if (src == null) return null;
   try {
     const { html } = editor.Commands.run('mjml-code-to-html', { mjml: src, library: { components, presets } }) as any;
-    return { mjml: src, html: resolveAssets(String(html || ''), editor) };
+    return { mjml: src, html: placeholderTemplateImages(resolveAssets(String(html || ''), editor), editor) };
   } catch (err: any) {
     return { mjml: src, html: `<p style="font:14px sans-serif;padding:24px">Couldn't render: ${String(err?.message || err)}</p>` };
   }
@@ -302,7 +303,7 @@ export function createHistory(editor: Editor, session: Session, shell: Shell) {
     const ctx = await project.libraryContext();
     try {
       const { html } = editor.Commands.run('mjml-code-to-html', { mjml: text, library: ctx }) as any;
-      return { mjml: text, html: resolveAssets(String(html || ''), editor) };
+      return { mjml: text, html: placeholderTemplateImages(resolveAssets(String(html || ''), editor), editor) };
     } catch {
       return { mjml: text, html: '' };
     }

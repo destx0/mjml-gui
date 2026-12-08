@@ -32,6 +32,7 @@ import { addLibraryKeymaps, instanceSection, libraryHeaderActions, managePresets
 import { onLibraryContext } from '../library/context';
 import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSection } from './template';
 import { isMarker } from '../templating/component';
+import { displayImageUrl } from '../templating/templateImages';
 import { emailSettingsSection } from './emailSettings';
 import { WEIGHTS, fontOptions } from './fontOptions';
 import { textStylePicker, textStylesSection } from './textStyles';
@@ -148,7 +149,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     replace.addEventListener('click', pick);
     const paintThumb = () => {
       const src = String(cmp.get('src') || cmp.getAttributes().src || '');
-      thumb.style.backgroundImage = src ? `url("${src.replace(/"/g, '%22')}")` : '';
+      thumb.style.backgroundImage = src ? `url("${displayImageUrl(src, editor).replace(/"/g, '%22')}")` : '';
     };
     paintThumb();
     fields.push({ el: wrap, update: paintThumb });

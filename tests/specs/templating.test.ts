@@ -4,6 +4,8 @@ import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
 import { TPL_TYPE } from '../../src/templating/component';
 import { hasTemplateSyntax, protectTemplates, restoreTemplates, splitMarkers, vmComment, vmCommentsToMjml } from '../../src/templating/transform';
 import { lexVelocity, scaffoldData, velocity } from '../../src/templating/velocity';
+import { setTemplateLanguage } from '../../src/templating';
+import { displayImageUrl, isTemplateUrl, placeholderTemplateImages, templateImagePlaceholder } from '../../src/templating/templateImages';
 
 const kinds = (src: string) => lexVelocity(src).filter((t) => t.kind !== 'text').map((t) => [t.kind, t.text]);
 
@@ -216,5 +218,40 @@ describe('templates in the editor', () => {
     const out = scaffoldData(['items[].name', 'items[].url'], mine);
     expect(out.items.map((i: any) => i.name)).toEqual(['Shoes', 'Hat']);
     expect(out.items[1]).toHaveProperty('url');
+  });
+});
+
+describe('template image URLs', () => {
+  beforeAll(() => setTemplateLanguage('velocity'));
+  afterAll(() => setTemplateLanguage(null));
+
+  test('show a placeholder instead of being requested as relative URLs', () => {
+    const html =
+      '<img src="$item.image" alt=""><img src="https://cdn.example.com/a.png">' +
+      '<td background="{{my.Hero}}" style="background:url(\'${hero.bg}\') center;"><div style="background:url(https://x.test/b.png)"></div>';
+    const out = placeholderTemplateImages(html);
+    expect(out).not.toMatch(/\$item\.image"|\{\{my\.Hero\}\}"|\$\{hero\.bg\}/);
+    expect(out.match(/data:image\/svg\+xml,/g)).toHaveLength(3);
+    expect(out).toContain('src="https://cdn.example.com/a.png"');
+    expect(out).toContain('url(https://x.test/b.png)');
+    // Already-placeholdered HTML is left alone.
+    expect(placeholderTemplateImages(out)).toBe(out);
+  });
+
+  test('the placeholder names the code and is safe in attributes and url()', () => {
+    const url = templateImagePlaceholder('$item.image');
+    expect(url).not.toMatch(/["'()<> ]/);
+    expect(decodeURIComponent(url)).toContain('>$item.image</text>');
+    expect(isTemplateUrl('$item.image')).toBe(true);
+    expect(isTemplateUrl('assets/logo.png')).toBe(false);
+    expect(displayImageUrl('assets/logo.png')).toBe('assets/logo.png');
+    expect(displayImageUrl('$item.image')).toBe(url);
+  });
+
+  test('nothing changes without a template language', () => {
+    setTemplateLanguage(null);
+    const html = '<img src="$item.image">';
+    expect(placeholderTemplateImages(html)).toBe(html);
+    setTemplateLanguage('velocity');
   });
 });

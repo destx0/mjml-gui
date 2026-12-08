@@ -2,6 +2,7 @@ import type { Editor, ToHTMLOptions } from 'grapesjs';
 import { mjmlConvert, debounce, componentsToQuery } from './utils';
 import loadTemplateMarker from '../templating/component';
 import { resolveAssets } from '../library/context';
+import { placeholderTemplateImages } from '../templating/templateImages';
 import loadMjml from './mjml';
 import loadHead from './Head';
 import loadStyle from './Style';
@@ -285,8 +286,9 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       const innerMjml = this.getInnerMjmlTemplate();
       const mjml = `${mjmlTmpl.start}${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`;
       const htmlOutput = mjmlConvert(opt.mjmlParser, mjml, opt.fonts, {}, editor);
-      // Project-relative images (assets/…) load from the workspace on the canvas.
-      let html = resolveAssets(htmlOutput.html, editor);
+      // Project-relative images (assets/…) load from the workspace on the canvas;
+      // template-code image URLs ($item.image) show a placeholder.
+      let html = placeholderTemplateImages(resolveAssets(htmlOutput.html, editor), editor);
       html = html.replace(/<body(.*)>/, '<body>');
       const start = html.indexOf('<body>') + 6;
       const end = html.indexOf('</body>');

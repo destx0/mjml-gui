@@ -147,3 +147,67 @@ export function cleanOverrides(input: unknown): TierOverrides | undefined {
 
   return Object.keys(result).length ? result : undefined;
 }
+
+interface CssRule {
+  /** Enclosing at-rule prelude (`@media …`), normalized; '' at top level. */
+  media: string;
+  selector: string;
+  decls: string[];
+}
+
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+const declKey = (d: string) => d.replace(/\s+/g, '').toLowerCase();
+
+/** Rules of a stylesheet, one at-rule level deep (enough for the generated block). */
+function parseRules(css: string): CssRule[] {
+  const clean = css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ').replace(/<\\\//g, '</');
+  const out: CssRule[] = [];
+  const stack: string[] = [];
+  const re = /([^{}]*)([{}])/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(clean))) {
+    const head = squash(m[1]);
+    if (m[2] === '}') {
+      stack.pop();
+      continue;
+    }
+    if (head.startsWith('@')) {
+      stack.push(head);
+      continue;
+    }
+    const close = clean.indexOf('}', re.lastIndex);
+    const body = clean.slice(re.lastIndex, close < 0 ? undefined : close);
+    re.lastIndex = close < 0 ? clean.length : close + 1;
+    const decls = body
+      .split(';')
+      .map(squash)
+      .filter((d) => /^[-\w]+\s*:/.test(d));
+    out.push({ media: stack[stack.length - 1] || '', selector: head, decls });
+  }
+  return out;
+}
+
+/**
+ * CSS typed by hand into the generated block: every declaration of `edited`
+ * that the generator doesn't produce (`generated`), kept with its selector
+ * and media query. '' when there's none. The generated block is rebuilt from
+ * its meta on import, so without this such edits would be lost.
+ */
+export function handWrittenCss(edited: string, generated: string): string {
+  const known = new Set(parseRules(generated).flatMap((r) => r.decls.map((d) => `${squash(r.media)}|${squash(r.selector)}|${declKey(d)}`)));
+  const groups = new Map<string, Map<string, string[]>>();
+  parseRules(edited).forEach((r) => {
+    const extra = r.decls.filter((d) => !known.has(`${r.media}|${r.selector}|${declKey(d)}`));
+    if (!extra.length) return;
+    const bySel = groups.get(r.media) || new Map<string, string[]>();
+    bySel.set(r.selector, [...(bySel.get(r.selector) || []), ...extra]);
+    groups.set(r.media, bySel);
+  });
+  const lines: string[] = [];
+  groups.forEach((bySel, media) => {
+    const rules = Array.from(bySel, ([sel, decls]) => `${sel} { ${decls.join('; ')}; }`);
+    if (media) lines.push(`${media} {`, ...indent(rules), '}');
+    else lines.push(...rules);
+  });
+  return lines.join('\n');
+}

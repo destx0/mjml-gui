@@ -394,6 +394,24 @@ function scanStylesheet(raw: string, at: number, out: Collector, idx: Map<string
   while ((m = blockRe.exec(css))) scanDeclarations(m[1], at + m.index + 1, out, idx);
 }
 
+/**
+ * The editor's generated block: its own rules are skipped (every generated
+ * declaration ends in `!important`), but declarations typed into it by hand
+ * are checked like any other CSS.
+ */
+function scanHandWritten(raw: string, at: number, out: Collector, idx: Map<string, string>) {
+  const css = raw.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank);
+  const blockRe = /\{([^{}]*)\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = blockRe.exec(css))) {
+    let pos = at + m.index + 1;
+    for (const part of m[1].split(';')) {
+      if (part.trim() && !/!important\s*$/i.test(part)) scanDeclarations(part, pos, out, idx);
+      pos += part.length + 1;
+    }
+  }
+}
+
 const attrRe = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
 
 interface Attr {
@@ -495,6 +513,8 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
       if (!GENERATED_STYLE.test(css)) {
         tag === 'style' && scanHtmlTag(tag, nameAt, attrs, out, idx);
         scanStylesheet(css, tagRe.lastIndex, out, idx);
+      } else {
+        scanHandWritten(css, tagRe.lastIndex, out, idx);
       }
       tagRe.lastIndex = end;
       continue;

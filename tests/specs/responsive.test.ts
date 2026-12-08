@@ -206,6 +206,50 @@ describe("responsive editor", () => {
     expect(getMjml().match(/grapesjs-mjml:responsive/g)).toHaveLength(1);
   });
 
+  test("CSS typed into the generated block survives the round-trip", () => {
+    text().set("responsive", { desktop: { "font-size": "22px" } });
+    const edited = getMjml().replace("font-size: 22px !important;", "font-size: 22px !important; display:inline-flex;");
+    expect(edited).toContain("display:inline-flex");
+
+    editor.setComponents(edited);
+    expect(text().get("responsive")).toEqual({ desktop: { "font-size": "22px" } });
+    const out = getMjml();
+    // Generated block regenerated once; the hand edit kept in its own block.
+    expect(out.match(/grapesjs-mjml:responsive/g)).toHaveLength(1);
+    expect(out).toMatch(new RegExp(`<mj-style>@media only screen and \\(min-width: 768px\\) \\{\\s*\\.mjr-\\w+ > div \\{ display:inline-flex; \\}\\s*\\}</mj-style>`));
+
+    // Stable: a second round-trip neither duplicates nor drops it.
+    const ids = (m: string) => m.replace(/mjr-c\d+/g, "mjr-X");
+    editor.setComponents(out);
+    expect(ids(getMjml())).toBe(ids(out));
+  });
+
+  test("the user's own CSS follows element classes across round-trips", () => {
+    text().set("responsive", { desktop: { "font-size": "22px" } });
+    const token = `mjr-${text().cid}`;
+    const src = getMjml().replace("<mj-head>", `<mj-head><mj-style>.${token} { color: red; }</mj-style>`);
+    editor.setComponents(src);
+    const now = `mjr-${text().cid}`;
+    expect(now).not.toBe(token);
+    expect(getMjml()).toContain(`<mj-style>.${now} { color: red; }</mj-style>`);
+    expect(getMjml()).toContain(`css-class="${now}"`);
+  });
+
+  test("<mj-style> CSS is exported raw (no &gt; in selectors)", () => {
+    const src = getMjml().replace("<mjml>", "<mjml><mj-head><mj-style>.a > b { color: red; }</mj-style></mj-head>");
+    editor.setComponents(src);
+    editor.setComponents(getMjml());
+    expect(getMjml()).toContain("<mj-style>.a > b { color: red; }</mj-style>");
+  });
+
+  test("an unedited generated block leaves no extra <mj-style>", () => {
+    text().set("responsive", { tablet: { color: "red" }, desktop: { "font-size": "22px" } });
+    const exported = getMjml();
+    editor.setComponents(exported);
+    expect(editor.getWrapper()!.findType("mj-style")).toHaveLength(0);
+    expect(getMjml().replace(/mjr-c\d+/g, "mjr-X")).toBe(exported.replace(/mjr-c\d+/g, "mjr-X"));
+  });
+
   test("breakpoints move the preview devices and default to undefined", () => {
     const ctrl = getResponsive(editor);
     const root = ctrl.getRoot()!;

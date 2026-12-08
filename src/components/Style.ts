@@ -15,6 +15,18 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
       defaults: {
         draggable: componentsToQuery(typeHead),
       },
+
+      // CSS is raw text: `.a > b` must not export as `.a &gt; b` (a broken selector).
+      toHTML(opts: any) {
+        const attrs = this.getAttrToHTML();
+        const strAttr = Object.keys(attrs)
+          .map((k) => (attrs[k] !== undefined && attrs[k] !== '' ? ` ${k}="${attrs[k]}"` : ''))
+          .join('');
+        const inner = this.components()
+          .map((cmp: any) => (cmp.is('textnode') ? cmp.get('content') || '' : cmp.toHTML(opts)))
+          .join('');
+        return `<${this.get('tagName')}${strAttr}>${this.get('content') || ''}${inner}</${this.get('tagName')}>`;
+      },
     },
     view: {
       ...coreMjmlView,

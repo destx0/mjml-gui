@@ -20,6 +20,7 @@ import {
   buildPreviewCss,
   cleanOverrides,
   parseMeta,
+  handWrittenCss,
   tierRules,
 } from './css';
 import { listPresets, onLibraryContext, presetNamesOf, presetValuesAt, styleClassName } from '../library/context';
@@ -137,6 +138,12 @@ function presetCss(editor: Editor, root: Component | undefined): TierCss {
 }
 
 /** Text content of a component (e.g. `<mj-style>`), without HTML escaping. */
+/** `.mjr-c12` → `.mjr-c40`: element classes are per session (cid based). */
+const renameClasses = (css: string, rename: Map<string, string>) =>
+  rename.size
+    ? css.replace(new RegExp(`\\.(${RESPONSIVE_CLASS_PREFIX}[\\w-]+)`, 'g'), (m, token: string) => (rename.has(token) ? `.${rename.get(token)}` : m))
+    : css;
+
 const rawText = (cmp: Component): string =>
   (cmp.get('content') || '') + cmp.components().map((child: Component) => rawText(child)).join('');
 
@@ -307,28 +314,50 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
      */
     absorbMarkup(root: Component) {
       const head = root.components().filter((cmp: Component) => cmp.get('type') === 'mj-head')[0];
-      head
-        ?.components()
-        .filter((cmp: Component) => cmp.get('type') === 'mj-style')
-        .forEach((styleCmp: Component) => {
-          const meta = parseMeta(rawText(styleCmp));
-          if (!meta) return;
+      if (!head) return;
+      const styles = head.components().filter((cmp: Component) => cmp.get('type') === 'mj-style');
+      /** Old class token (from the source) → this session's class name. */
+      const rename = new Map<string, string>();
+      styles.forEach((styleCmp: Component) => {
+        const meta = parseMeta(rawText(styleCmp));
+        if (!meta) return;
 
-          if (!sameBreakpoints(meta.breakpoints, defaults)) root.set(BREAKPOINTS_PROP, meta.breakpoints);
+        if (!sameBreakpoints(meta.breakpoints, defaults)) root.set(BREAKPOINTS_PROP, meta.breakpoints);
 
-          root.forEachChild((cmp: Component) => {
-            const cssClass: string = cmp.getAttributes()['css-class'] || '';
-            const tokens = cssClass.split(/\s+/).filter(Boolean);
-            const own = tokens.filter((token) => token.startsWith(RESPONSIVE_CLASS_PREFIX));
-            if (!own.length) return;
-            const overrides = own.map((token) => meta.overrides[token]).filter(Boolean)[0];
-            overrides && cmp.set(RESPONSIVE_PROP, overrides);
-            const rest = tokens.filter((token) => !own.includes(token)).join(' ');
-            rest ? cmp.addAttributes({ 'css-class': rest }) : cmp.removeAttributes(['css-class']);
-          });
-
-          styleCmp.remove();
+        root.forEachChild((cmp: Component) => {
+          const cssClass: string = cmp.getAttributes()['css-class'] || '';
+          const tokens = cssClass.split(/\s+/).filter(Boolean);
+          const own = tokens.filter((token) => token.startsWith(RESPONSIVE_CLASS_PREFIX));
+          if (!own.length) return;
+          own.forEach((token) => rename.set(token, responsiveClassName(cmp)));
+          const overrides = own.map((token) => meta.overrides[token]).filter(Boolean)[0];
+          overrides && cmp.set(RESPONSIVE_PROP, overrides);
+          const rest = tokens.filter((token) => !own.includes(token)).join(' ');
+          rest ? cmp.addAttributes({ 'css-class': rest }) : cmp.removeAttributes(['css-class']);
         });
+
+        // CSS typed into the block by hand (code view) isn't in the meta:
+        // keep it as the user's own <mj-style> instead of losing it.
+        const bp = getBreakpoints(root);
+        const generated = buildExportCss(this.collectEntries(root), bp, extraCss(root, bp));
+        const own = handWrittenCss(renameClasses(rawText(styleCmp), rename), generated);
+        const at = styleCmp.index();
+        styleCmp.remove();
+        own && head.components().add({ type: 'mj-style', tagName: 'mj-style', content: own }, { at });
+      });
+      // The user's own CSS may target element classes: follow the new names.
+      if (rename.size) {
+        head
+          .components()
+          .filter((cmp: Component) => cmp.get('type') === 'mj-style')
+          .forEach((styleCmp: Component) => {
+            const text = rawText(styleCmp);
+            const next = renameClasses(text, rename);
+            if (next === text) return;
+            styleCmp.components().reset();
+            styleCmp.set('content', next);
+          });
+      }
     },
   };
 }

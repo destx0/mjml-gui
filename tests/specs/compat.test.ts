@@ -70,13 +70,20 @@ describe('compat analyzer', () => {
 
   test('skips comments, Outlook-only blocks and the generated responsive CSS', () => {
     const src = [
-      '<mj-head><mj-style>/* grapesjs-mjml:responsive */ .x { display: grid }</mj-style></mj-head>',
+      '<mj-head><mj-style>/* grapesjs-mjml:responsive */ @media (min-width: 480px) { .x > div { display: grid !important; } }</mj-style></mj-head>',
       '<mj-raw><!--[if mso]><table align="center" style="display:flex"><![endif]--></mj-raw>',
       '<mj-text><!-- <video></video> --></mj-text>',
       '<mj-button border-radius="0px">Go</mj-button>',
     ].join('');
     expect(analyzeSource(src)).toEqual([]);
   });
+});
+
+test('CSS typed by hand into the generated block is checked', () => {
+  const src = '<mj-style>/* grapesjs-mjml:responsive {} */ @media (min-width: 480px) { .x > div { font-size: 32px !important; display:inline-flex; } }</mj-style>';
+  const hits = analyzeSource(src);
+  expect(hits.map((h) => h.slug)).toEqual(['css-display-flex']);
+  expect(src.slice(hits[0].start, hits[0].end)).toBe('display:inline-flex');
 });
 
 describe('compat diagnostics', () => {

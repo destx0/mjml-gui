@@ -17,6 +17,8 @@
  * pass for all cards), then wrapped in a two-cell table — the icon cell
  * shrinks to the icon, the content cell takes the rest. That's a fixed-size
  * icon with fluid text in every client, Outlook included, with no CSS calc.
+ * The editor canvas renders the same table (`cardCellHtml` +
+ * `cardLayoutHtml`) with the live child elements in its two cells.
  *
  * The expansion keeps the line count, so MJML error line numbers stay right.
  */
@@ -30,7 +32,6 @@ export const MJIC = {
   layout: 'mjic-layout',
   icon: 'mjic-icon',
   body: 'mjic-body',
-  grid: 'mjic-grid',
   stack: 'mjic-stack',
 };
 
@@ -149,20 +150,28 @@ function mobileBreakpoint(src: string, roots: MjmlNode[]): number {
   return width > 0 ? width : DEFAULT_MOBILE_BREAKPOINT;
 }
 
-/** Card wrapper HTML around already-compiled icon / content rows. */
-export function cardHtml(attrs: Record<string, string>, iconRows: string | null, bodyRows: string, iconWidth = 0): string {
-  const s = cardSettings(attrs);
-  const { position, gap, valign } = s;
-  const table = (extra = '', inner = '') =>
-    `<table role="presentation" border="0" cellpadding="0" cellspacing="0"${extra}><tbody>${inner}</tbody></table>`;
+const table = (extra = '', inner = '') =>
+  `<table role="presentation" border="0" cellpadding="0" cellspacing="0"${extra}><tbody>${inner}</tbody></table>`;
 
+/**
+ * The icon cell + content cell table (`iconRows: null` = no icon cell).
+ * Each cell holds a table whose `<tbody>` gets the compiled rows; on the
+ * canvas, the icon's and the content's own elements.
+ */
+export function cardLayoutHtml(s: CardSettings, iconRows: string | null, bodyRows: string, iconWidth = 0): string {
+  const { position, gap, valign } = s;
   const iconTable = iconRows !== null ? table(position === 'top' ? ' width="100%"' : '', iconRows) : '';
   const bodyTable = table(' width="100%"', bodyRows);
 
-  let layout: string;
+  let rows: string;
+  // Icon on the right: the icon cell still comes first, in a right-to-left
+  // table (cells back to left-to-right), so stacked on mobile the icon is
+  // on top like the other layouts.
+  const rtl = position === 'right' && iconRows !== null;
+  const dir = rtl ? ' dir="ltr"' : '';
   if (position === 'top') {
     const iconRow = iconRows !== null ? `<tr><td class="${MJIC.icon}" style="padding-bottom:${gap}px;">${iconTable}</td></tr>` : '';
-    layout = `${iconRow}<tr><td class="${MJIC.body}">${bodyTable}</td></tr>`;
+    rows = `${iconRow}<tr><td class="${MJIC.body}">${bodyTable}</td></tr>`;
   } else {
     const side = position === 'left' ? 'right' : 'left';
     const iconTd =
@@ -170,12 +179,23 @@ export function cardHtml(attrs: Record<string, string>, iconRows: string | null,
         ? // `width` is for Outlook (no media queries); everywhere else the cell is
           // `auto` (see CARD_CSS) and shrinks to the icon, so per-breakpoint icon
           // sizes (media queries on the image) resize it too.
-          `<td class="${MJIC.icon}" valign="${valign}"${iconWidth ? ` width="${iconWidth}"` : ''} style="vertical-align:${valign};padding-${side}:${gap}px;">${iconTable}</td>`
+          `<td class="${MJIC.icon}"${dir} valign="${valign}"${iconWidth ? ` width="${iconWidth}"` : ''} style="vertical-align:${valign};padding-${side}:${gap}px;">${iconTable}</td>`
         : '';
-    const bodyTd = `<td class="${MJIC.body}" valign="${valign}" width="100%" style="vertical-align:${valign};width:100%;">${bodyTable}</td>`;
-    layout = `<tr>${position === 'left' ? iconTd + bodyTd : bodyTd + iconTd}</tr>`;
+    const bodyTd = `<td class="${MJIC.body}"${dir} valign="${valign}" width="100%" style="vertical-align:${valign};width:100%;">${bodyTable}</td>`;
+    rows = `<tr>${iconTd}${bodyTd}</tr>`;
   }
+  return `<table class="${MJIC.layout}"${rtl ? ' dir="rtl"' : ''} role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"><tbody>${rows}</tbody></table>`;
+}
 
+/** Card wrapper HTML around already-compiled icon / content rows. */
+export function cardHtml(attrs: Record<string, string>, iconRows: string | null, bodyRows: string, iconWidth = 0): string {
+  return `<tr>${cardCellHtml(attrs, cardLayoutHtml(cardSettings(attrs), iconRows, bodyRows, iconWidth))}</tr>`;
+}
+
+/** The card's cell in its column (padding, box, inner padding) around `layout`. */
+export function cardCellHtml(attrs: Record<string, string>, layout: string): string {
+  const s = cardSettings(attrs);
+  const { position, gap } = s;
   const boxStyle = [
     'border-collapse:separate',
     attrs['background-color'] && `background-color:${esc(attrs['background-color'])}`,
@@ -198,25 +218,44 @@ export function cardHtml(attrs: Record<string, string>, iconRows: string | null,
   const cssClass = attrs['css-class'] ? ` class="${esc(attrs['css-class'])}"` : '';
 
   return (
-    `<tr><td align="left"${cssClass} style="${wrapperStyle};">` +
+    `<td align="left"${cssClass} style="${wrapperStyle};">` +
     `<table class="${rootClass}" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="${boxStyle};"><tbody><tr>` +
-    `<td style="padding:${boxCss(s.innerPadding)};">` +
-    `<table class="${MJIC.layout}" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"><tbody>${layout}</tbody></table>` +
-    `</td></tr></tbody></table></td></tr>`
+    `<td style="padding:${boxCss(s.innerPadding)};">${layout}</td></tr></tbody></table></td>`
   );
 }
 
 /** Clients with media query support size the icon cell from the icon itself. */
 const CARD_CSS = `@media screen { .${MJIC.root} .${MJIC.icon} { width: auto !important; } }`;
 
+/**
+ * MJML sizes an image as `width:100%` inside a `width:Npx` cell. Such an
+ * image has no minimum width, so next to the `width:100%` content cell the
+ * icon cell collapsed to nothing (no icon in Chrome / Apple Mail). As a
+ * block, the image's cell keeps its width, including per-breakpoint widths.
+ * Inline in the export (works without `<style>`), a rule on the canvas.
+ */
+const fitIconRows = (rows: string) => rows.replace(/(<td\b[^>]*\bstyle=")(width:[\d.]+px;)/, '$1$2display:block;');
+const FIT_ICON_CSS = `.${MJIC.icon} td td { display: block; }`;
+
+const STACK_CELLS = `.${MJIC.stack} .${MJIC.layout} > tbody > tr > td { display: block !important; width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; }`;
+const stackQuery = (breakpoint: number, rules: string[]) => `@media only screen and (max-width:${breakpoint - 1}px) { ${rules.join(' ')} }`;
+
 /** Media query stacking side-by-side cards below the tablet breakpoint. */
 function stackCss(gaps: number[], breakpoint: number): string {
   if (!gaps.length) return '';
-  const lines = [
-    `.${MJIC.stack} .${MJIC.layout} > tbody > tr > td { display: block !important; width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; }`,
+  return stackQuery(breakpoint, [
+    STACK_CELLS,
     ...Array.from(new Set(gaps)).map((gap) => `.${MJIC.stack}.${MJIC.root}-g${gap} .${MJIC.icon} { padding-bottom: ${gap}px !important; }`),
-  ];
-  return `@media only screen and (max-width:${breakpoint - 1}px) { ${lines.join(' ')} }`;
+  ]);
+}
+
+/**
+ * The export's card CSS for the editor canvas. The canvas frame is as wide
+ * as the previewed device, so the media query stacks cards live while the
+ * canvas width is dragged. Gaps come from `--mjic-gap` on each card.
+ */
+export function cardCanvasCss(breakpoint: number): string {
+  return `${CARD_CSS} ${FIT_ICON_CSS} ${stackQuery(breakpoint, [STACK_CELLS, `.${MJIC.stack} .${MJIC.icon} { padding-bottom: var(--mjic-gap, 0px) !important; }`])}`;
 }
 
 type Compile = (mjml: string) => { html: string };
@@ -306,7 +345,7 @@ export function expandIconCards(src: string, compile: Compile): string {
     .forEach(({ card, i, hasIcon, iconWidth }) => {
       const s = cardSettings(card.attrs);
       if (s.stack && s.position !== 'top') stackGaps.push(s.gap);
-      const iconRows = hasIcon ? between(compiled, i, 'is', 'ie') : null;
+      const iconRows = hasIcon ? fitIconRows(between(compiled, i, 'is', 'ie')) : null;
       const bodyRows = between(compiled, i, 'bs', 'be');
       const html = cardHtml(card.attrs, iconRows, bodyRows, hasIcon ? iconWidth : 0);
       const original = src.slice(card.start, card.end);

@@ -1,5 +1,5 @@
 import { isString, isFunction, isArray, result, each, bindAll } from 'underscore';
-import { on, off, matches, getElement, getPointerEvent, isTextNode, getModel } from './mixins';
+import { on, off, matches, getElement, getPointerEvent, isTextNode, getModel, getViewEl } from './mixins';
 import { View, Model, Collection, $ } from '../common';
 import EditorModel from '../editor/model/Editor';
 import { BlockProperties } from '../block_manager/model/Block';
@@ -546,7 +546,9 @@ export default class Sorter extends View {
 
       // If there is a significant changes with the pointer
       if (!this.lastPos || this.lastPos.index != pos.index || this.lastPos.method != pos.method) {
-        this.movePlaceholder(this.plh!, dims, pos, this.prevTargetDim);
+        // mahMail: an empty drop area (e.g. a card's content cell) holds the placeholder.
+        const area = !dims.length && this.dropAreaEl(target);
+        this.movePlaceholder(this.plh!, dims, pos, area ? this.getDim(area) : this.prevTargetDim);
         if (!this.$plh) this.$plh = $(this.plh!);
 
         // With canvasRelative the offset is calculated automatically for
@@ -755,7 +757,7 @@ export default class Sorter extends View {
 
     // New target found
     if (!this.prevTarget) {
-      this.targetP = this.closest(target, this.containerSel);
+      this.targetP = this.canvasRelative ? this.parentComponentEl(target) : this.closest(target, this.containerSel);
 
       // Check if the source is valid with the target
       let validResult = this.validTarget(target);
@@ -779,7 +781,11 @@ export default class Sorter extends View {
 
     // Generally, on any new target the poiner enters inside its area and
     // triggers nearBorders(), so have to take care of this
-    if (this.nearBorders(this.prevTargetDim!, rX, rY) || (!this.nested && !this.cacheDims!.length)) {
+    if (
+      this.nearBorders(this.prevTargetDim!, rX, rY) ||
+      (!this.nested && !this.cacheDims!.length) ||
+      this.outsideDropArea(this.prevTarget, rX, rY)
+    ) {
       const targetParent = this.targetP;
 
       if (targetParent && this.validTarget(targetParent).valid) {
@@ -790,6 +796,38 @@ export default class Sorter extends View {
 
     delete this.lastPos;
     return dims;
+  }
+
+  /**
+   * mahMail: the closest ancestor element that is a component. MJML wraps
+   * a container's children in tables, so the DOM parent of a column child
+   * is a `<tbody>`, not its column: without this, drops near a container's
+   * edges never reach the container's parent.
+   */
+  parentComponentEl(el: HTMLElement): HTMLElement | undefined {
+    let node = el.parentNode as HTMLElement | null;
+    while (node && node.nodeType === 1) {
+      if (this.getTargetModel(node)) return node;
+      node = node.parentNode as HTMLElement | null;
+    }
+    return undefined;
+  }
+
+  /**
+   * mahMail: where drops go *into* a component, when its view says so with
+   * `getDropArea()` (e.g. an icon card's content cell). Elsewhere over it,
+   * the drop goes to its parent, as near its borders. Canvas sorters only.
+   */
+  dropAreaEl(target?: HTMLElement): HTMLElement | null {
+    if (!this.canvasRelative || !target) return null;
+    return getViewEl(target)?.getDropArea?.() || null;
+  }
+
+  outsideDropArea(target: HTMLElement | undefined, rX: number, rY: number) {
+    const area = this.dropAreaEl(target);
+    if (!area) return false;
+    const { top, left, width, height } = this.getDim(area);
+    return rX < left || rX > left + width || rY < top || rY > top + height;
   }
 
   /**

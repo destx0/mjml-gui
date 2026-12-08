@@ -386,7 +386,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     push(sec);
   }
 
-  // Icon card section first: it's the main thing to tune on any card part.
+  // A card's own settings come first (its parts show just their own).
   const card = cardSection(editor, cmp);
   if (card) {
     views.push(card);
@@ -449,11 +449,20 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     libraryHeaderActions(editor, cmp, act);
     templateHeaderActions(editor, cmp, act);
     head.append(title, actions);
-    // Subtitle: the type when the layer was renamed, otherwise where it lives.
+    // Subtitle: the type when the layer was renamed, otherwise where it lives
+    // ("Inside Icon card", the parent's name selects it).
     const named = cmp.getName() !== meta.label;
-    const where = parent && !['wrapper', 'mjml'].includes(String(parent.get('type'))) ? `Inside ${parent.getName()}` : '';
-    const sub = named ? meta.label : where;
-    sub && head.appendChild(h('div', { class: `${CLS}-head-type` }, escapeHtml(sub)));
+    if (named) {
+      head.appendChild(h('div', { class: `${CLS}-head-type` }, escapeHtml(meta.label)));
+    } else if (parent && !['wrapper', 'mjml'].includes(String(parent.get('type')))) {
+      const sub = h('div', { class: `${CLS}-head-type` }, 'Inside ');
+      if (parentSelectable) {
+        const link = h('button', { type: 'button', class: `${CLS}-link ${CLS}-head-parent`, title: 'Select parent (Esc)' }, escapeHtml(parent.getName()));
+        link.addEventListener('click', () => editor.select(parent));
+        sub.appendChild(link);
+      } else sub.append(parent.getName());
+      head.appendChild(sub);
+    }
     return head;
   };
 

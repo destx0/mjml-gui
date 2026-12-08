@@ -5,9 +5,14 @@
 // gap, vertical alignment, stack on mobile, box styles).
 //
 // Export: see `iconCardMjml.ts` — the tag is expanded to an email-safe
-// table right before compiling. Canvas: the card compiles its own box and
-// lays its children out with a CSS grid (icon column + content column),
-// so children stay real, droppable components.
+// table right before compiling.
+//
+// Canvas = email: the card renders that same table and puts the icon's
+// element in the icon cell, the content's elements in the content cell.
+// So drops only see the content (nothing can land before the icon), the
+// card takes drops only over its content cell (over the icon or the card's
+// padding they go before/after the card), and "stack on mobile" is the
+// export's media query, live while the canvas width is dragged.
 //
 // Icon size per breakpoint = the icon image's width (base attribute +
 // Tablet/Desktop overrides), so the card controls, the canvas resize
@@ -24,16 +29,22 @@ import {
   ICON_CARD_DEFAULTS,
   ICON_CARD_TAG,
   MJIC,
+  cardCanvasCss,
+  cardCellHtml,
+  cardLayoutHtml,
   cardSettings,
   toPx,
 } from './iconCardMjml';
-import { OVERRIDE_TIERS, OverrideTier, Tier, getOverrides, getResponsive, isOverrideTier } from '../responsive';
+import { OVERRIDE_TIERS, OverrideTier, Tier, evResponsiveUpdate, getOverrides, getResponsive, isOverrideTier } from '../responsive';
 
 export const type = ICON_CARD_TAG;
 export { MJIC } from './iconCardMjml';
 
 /** Components that may sit inside a card. */
 export const CARD_CHILD_TYPES = ['mj-image', 'mj-text', 'mj-button', 'mj-divider', 'mj-spacer', 'mj-table', 'mj-social'];
+
+/** Image used by "Add icon" until one is picked. */
+export const PLACEHOLDER_ICON = 'https://placehold.co/120x120/3b82f6/ffffff/png?text=Icon';
 
 const typeOf = (cmp?: Component | null) => cmp?.get?.('type');
 
@@ -73,13 +84,6 @@ export function readIconSizes(icon?: Component): IconSizes {
   return sizes;
 }
 
-/** Effective size on a tier (inheritance resolved). */
-export function effectiveIconSize(sizes: IconSizes, tier: Tier): number {
-  if (tier === 'mobile') return sizes.mobile;
-  const tablet = sizes.tablet || sizes.mobile;
-  return tier === 'tablet' ? tablet : sizes.desktop || tablet;
-}
-
 /**
  * Set an image's width on one tier. Mobile = the base attribute; Tablet /
  * Desktop = responsive overrides (`null` clears the override → inherit).
@@ -104,12 +108,6 @@ export function commitImageWidth(editor: Editor, image: Component, tier: Tier, w
   setImageWidth(editor, image, tier, width);
 }
 
-/** The tier's own icon width (`null` = inherits on Tablet/Desktop). */
-export function ownImageWidth(image: Component, tier: Tier): number | null {
-  const sizes = readIconSizes(image);
-  return (tier === 'mobile' ? sizes.mobile : sizes[tier]) ?? null;
-}
-
 /** Update card attributes; `''`/`undefined` removes one (back to its default). */
 export function setCardAttrs(card: Component, attrs: Record<string, string | number | boolean | undefined>) {
   const add: Record<string, string> = {};
@@ -123,30 +121,46 @@ export function setCardAttrs(card: Component, attrs: Record<string, string | num
   remove.length && card.removeAttributes(remove);
 }
 
-/** Canvas preview rules (grid layout of the card's children). */
-export const CARD_CANVAS_CSS = `
-.${MJIC.grid} { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr); }
-.${MJIC.grid}::before, .${MJIC.grid}::after { content: ''; display: none; }
-.${MJIC.grid}[data-pos="left"][data-icon] { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--mjic-gap); }
-.${MJIC.grid}[data-pos="right"][data-icon] { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--mjic-gap); }
-.${MJIC.grid}[data-pos="left"][data-icon]::before, .${MJIC.grid}[data-pos="left"][data-icon]::after,
-.${MJIC.grid}[data-pos="right"][data-icon]::before, .${MJIC.grid}[data-pos="right"][data-icon]::after { display: block; }
-.${MJIC.grid}[data-pos="left"][data-icon] > * { grid-column: 2; }
-.${MJIC.grid}[data-pos="left"][data-icon]::before { grid-column: 2; grid-row: 1; }
-.${MJIC.grid}[data-pos="left"][data-icon]::after { grid-column: 2; grid-row: -2 / -1; }
-.${MJIC.grid}[data-pos="left"][data-icon] > :first-child { grid-column: 1; grid-row: 1 / -1; }
-.${MJIC.grid}[data-pos="right"][data-icon] > * { grid-column: 1; }
-.${MJIC.grid}[data-pos="right"][data-icon]::before { grid-column: 1; grid-row: 1; }
-.${MJIC.grid}[data-pos="right"][data-icon]::after { grid-column: 1; grid-row: -2 / -1; }
-.${MJIC.grid}[data-pos="right"][data-icon] > :first-child { grid-column: 2; grid-row: 1 / -1; }
-.${MJIC.grid}[data-pos="top"][data-icon] > :first-child { margin-bottom: var(--mjic-gap); }
-.${MJIC.grid}:empty { min-height: 40px; outline: 1px dashed color-mix(in srgb, var(--mj-sel, #0d99ff) 50%, transparent); outline-offset: -1px; }
-/* Stack on mobile: same as the exported max-width media query. */
-.mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon] { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none !important; column-gap: 0; }
-.mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon]::before, .mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon]::after { display: none; }
-.mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon] > * { grid-column: 1 !important; grid-row: auto !important; }
-.mjml-tier-mobile .${MJIC.grid}[data-stack][data-icon] > :first-child { margin-bottom: var(--mjic-gap); }
-`;
+/** Give an icon-less card an icon (a placeholder image, first child). */
+export function addCardIcon(card: Component): Component | undefined {
+  const current = getCardIcon(card);
+  if (current) return current;
+  const align = getCardSettings(card).position === 'top' ? ' align="center"' : '';
+  const added = card
+    .components()
+    .add(`<mj-image src="${PLACEHOLDER_ICON}" width="${DEFAULT_ICON_WIDTH}px" padding="0" border-radius="50%" alt=""${align}></mj-image>`, { at: 0 });
+  return (Array.isArray(added) ? added[0] : added) as Component | undefined;
+}
+
+/**
+ * Nothing is inserted before a card's icon: a drop into an empty content
+ * cell, a layer dragged above the icon or a paste at the top lands right
+ * after it. Undo/redo put components back exactly where they were.
+ */
+function keepIconFirst(card: Component) {
+  const comps = card.components() as any;
+  const add = comps.add;
+  comps.add = function (models: unknown, opts: Record<string, any> = {}) {
+    if (opts?.at === 0 && !opts.fromUndo && getCardIcon(card)) opts = { ...opts, at: 1 };
+    return add.call(this, models, opts);
+  };
+}
+
+/** A cell (`mjic-icon` / `mjic-body`) of a rendered card's layout table. */
+function layoutCell(el: HTMLElement, cls: string): HTMLTableCellElement | null {
+  const layout = el.querySelector(`.${MJIC.layout}`) as HTMLTableElement | null;
+  for (const row of Array.from(layout?.rows || [])) {
+    for (const cell of Array.from(row.cells)) if (cell.classList.contains(cls)) return cell;
+  }
+  return null;
+}
+
+/** The `<tbody>` holding a cell's child elements. */
+const cellBody = (el: HTMLElement, cls: string): HTMLTableSectionElement | null =>
+  (layoutCell(el, cls)?.firstElementChild as HTMLTableElement | null)?.tBodies?.[0] || null;
+
+/** Canvas-only extras: an empty content cell still shows where content goes. */
+const CANVAS_EXTRA_CSS = `.${MJIC.body} > table:has(> tbody:empty) { height: 40px; outline: 1px dashed color-mix(in srgb, var(--mj-sel, #0d99ff) 50%, transparent); outline-offset: -1px; }`;
 
 export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPluginOptions) => {
   const { Components } = editor;
@@ -183,6 +197,11 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         },
         traits: [],
       },
+
+      init() {
+        coreMjmlModel.init.call(this);
+        keepIconFirst(this);
+      },
     },
 
     view: {
@@ -194,49 +213,67 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
 
       init() {
         coreMjmlView.init.call(this);
-        // The grid rows depend on how many children there are.
-        this.listenTo(this.model.components(), 'add remove reset', () => this.updateGrid());
+        // Children added, moved or removed: once the children view has put
+        // the new elements in, sort them into their cells, or rebuild when
+        // the icon cell appears / goes.
+        this.listenTo(this.model.components(), 'add remove reset', () => {
+          if (this.placing) return;
+          this.placing = true;
+          queueMicrotask(() => {
+            this.placing = false;
+            if (!this.el?.isConnected) return;
+            !!getCardIcon(this.model) !== this.hasIconCell ? this.rerender() : this.placeChildren();
+          });
+        });
       },
 
-      getMjmlTemplate() {
-        return { start: '<mjml><mj-body><mj-column>', end: '</mj-column></mj-body></mjml>' };
+      /** The card's cell from the export's own markup (no MJML pass), cells empty. */
+      getTemplateFromMjml() {
+        const attrs = (this.model as any).getMjmlAttributes();
+        this.hasIconCell = !!getCardIcon(this.model);
+        return cardCellHtml(attrs, cardLayoutHtml(cardSettings(attrs), this.hasIconCell ? '' : null, ''));
       },
 
-      /** Compiled card box, with the layout table swapped for the grid container. */
-      getTemplateFromEl(sandboxEl: HTMLElement) {
-        const row = sandboxEl.querySelector('tr');
-        if (!row) return `<td><div class="${MJIC.grid}"></div></td>`;
-        const layout = row.querySelector(`.${MJIC.layout}`);
-        if (layout?.parentNode) {
-          const grid = sandboxEl.ownerDocument.createElement('div');
-          grid.className = MJIC.grid;
-          layout.parentNode.replaceChild(grid, layout);
-        }
-        return row.innerHTML;
+      getChildrenContainer() {
+        return cellBody(this.el, MJIC.body) || this.el;
       },
 
-      getChildrenSelector() {
-        return `.${MJIC.grid}`;
+      /** Drops go into the card only over its content cell (see the Sorter). */
+      getDropArea() {
+        return layoutCell(this.el, MJIC.body);
       },
 
       render(...args: any[]) {
         coreMjmlView.render.apply(this, args);
-        this.updateGrid();
+        // Gap of the canvas "stack on mobile" rule (see `cardCanvasCss`).
+        const root = this.el.querySelector(`.${MJIC.root}`) as HTMLElement | null;
+        root?.style.setProperty('--mjic-gap', `${getCardSettings(this.model).gap}px`);
+        this.placeChildren();
         return this;
       },
 
-      updateGrid() {
-        const grid: HTMLElement | null = this.el?.querySelector?.(`.${MJIC.grid}`);
-        if (!grid) return;
-        const s = getCardSettings(this.model);
-        const hasIcon = !!getCardIcon(this.model);
-        const rows = Math.max(this.model.components().length - (hasIcon ? 1 : 0), 1);
-        const [top, bottom] = { top: ['0px', '1fr'], middle: ['1fr', '1fr'], bottom: ['1fr', '0px'] }[s.valign];
-        grid.setAttribute('data-pos', s.position);
-        hasIcon ? grid.setAttribute('data-icon', '') : grid.removeAttribute('data-icon');
-        s.stack ? grid.setAttribute('data-stack', '') : grid.removeAttribute('data-stack');
-        grid.style.setProperty('--mjic-gap', `${s.gap}px`);
-        grid.style.gridTemplateRows = s.position === 'top' || !hasIcon ? '' : `${top} repeat(${rows}, auto) ${bottom}`;
+      /** The icon's element into the icon cell, the rest into the content cell, in order. */
+      placeChildren() {
+        const body = cellBody(this.el, MJIC.body);
+        if (!body) return;
+        const iconBody = cellBody(this.el, MJIC.icon);
+        const icon = iconBody ? getCardIcon(this.model) : undefined;
+        const frame = this._getFrame?.();
+        const elOf = (child: Component): HTMLElement | undefined => {
+          const views: any[] = (child as any).views || [];
+          return (views.find((view) => view._getFrame?.() === frame) || child.view)?.el;
+        };
+        // The icon first, so it can't be the insertion reference below.
+        const iconEl = icon && elOf(icon);
+        iconEl && iconEl.parentNode !== iconBody && iconBody!.appendChild(iconEl);
+        let ref: ChildNode | null = body.firstChild;
+        this.model.components().forEach((child: Component) => {
+          if (child === icon) return;
+          const el = elOf(child);
+          if (!el) return;
+          if (el === ref) ref = ref.nextSibling;
+          else body.insertBefore(el, ref);
+        });
       },
     },
   });
@@ -249,19 +286,19 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
     Components.addType(childType, { model: { defaults: { draggable: `${current}, ${componentsToQuery(type)}` } } } as any);
   });
 
-  // Canvas: grid rules + which tier is previewed (for "stack on mobile").
+  // Canvas: the export's card CSS, with the current mobile breakpoint.
   const STYLE_ID = 'mjic-canvas-css';
   const syncCanvas = () => {
     const doc = editor.Canvas?.getDocument?.();
     if (!doc?.head) return;
-    if (!doc.getElementById(STYLE_ID)) {
-      const style = doc.createElement('style');
+    let style = doc.getElementById(STYLE_ID);
+    if (!style) {
+      style = doc.createElement('style');
       style.id = STYLE_ID;
-      style.textContent = CARD_CANVAS_CSS;
       doc.head.appendChild(style);
     }
-    doc.body?.classList.toggle('mjml-tier-mobile', getResponsive(editor).getTier() === 'mobile');
+    const css = `${cardCanvasCss(getResponsive(editor).getBreakpoints().tablet)}\n${CANVAS_EXTRA_CSS}`;
+    if (style.textContent !== css) style.textContent = css;
   };
-  editor.on('canvas:frame:load device:select load', () => setTimeout(syncCanvas));
-
+  editor.on(`canvas:frame:load load ${evResponsiveUpdate}`, () => setTimeout(syncCanvas));
 };

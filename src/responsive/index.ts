@@ -445,7 +445,19 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
   editor.on('component:update:attributes', (cmp: Component) => {
     if (isOverrideTier(ctrl.getTier()) && editor.getSelectedAll().includes(cmp)) refreshStyleManager();
   });
-  editor.on('device:select', () => ctrl.trigger());
+  // The tier is the canvas width's: a device switch, or dragging the canvas
+  // edges across a breakpoint (same Custom device, new width).
+  let lastTier = ctrl.getTier();
+  editor.on('device:select', () => {
+    lastTier = ctrl.getTier();
+    ctrl.trigger();
+  });
+  editor.on('device:update', () => {
+    const tier = ctrl.getTier();
+    if (tier === lastTier) return;
+    lastTier = tier;
+    ctrl.trigger();
+  });
 
   editor.onReady(() => {
     // Start on the base tier unless a custom canvas width was restored.

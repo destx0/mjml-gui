@@ -2,6 +2,8 @@ import grapesjs, { Editor } from "grapesjs";
 import mjml2html from "mjml-browser";
 import grapesJSMJML from "../../src";
 import {
+  PLACEHOLDER_ICON,
+  addCardIcon,
   closestCard,
   getCardIcon,
   getCardSettings,
@@ -11,6 +13,7 @@ import {
   setImageWidth,
 } from "../../src/components/IconCard";
 import { cardHtml, expandIconCards } from "../../src/components/iconCardMjml";
+import { cardSection } from "../../src/inspector/cardSection";
 
 describe("icon card", () => {
   let editor: Editor;
@@ -55,7 +58,9 @@ describe("icon card", () => {
     });
     load("mj-icon-card-right");
     const html = compile().html;
-    expect(html.indexOf("mjic-body")).toBeLessThan(html.indexOf("mjic-icon\""));
+    // Icon cell first (on top when stacked), shown on the right by `dir`.
+    expect(html).toContain('class="mjic-layout" dir="rtl"');
+    expect(html.indexOf('class="mjic-icon"')).toBeLessThan(html.indexOf('class="mjic-body"'));
   });
 
   test("settings are plain attributes and export as clean MJML", () => {
@@ -108,6 +113,41 @@ describe("icon card", () => {
     expect(html).toMatch(/mjic-body[\s\S]*Go[\s\S]*<\/p>/);
   });
 
+  test("nothing lands before the icon, except undo putting things back", () => {
+    const card = load("mj-icon-card");
+    const icon = getCardIcon(card)!;
+    const [added] = [card.components().add({ type: "mj-text", tagName: "mj-text", content: "Top" }, { at: 0 })].flat();
+    expect(card.components().indexOf(added)).toBe(1);
+    expect(getCardIcon(card)).toBe(icon);
+
+    const um = editor.UndoManager;
+    um.clear();
+    icon.remove();
+    expect(getCardIcon(card)).toBeUndefined();
+    um.undo();
+    expect(getCardIcon(card)).toBe(icon);
+    expect(card.components().at(0)).toBe(icon);
+  });
+
+  test("addCardIcon gives an icon-less card a first image", () => {
+    const card = load("mj-icon-card-top");
+    const icon = getCardIcon(card)!;
+    expect(addCardIcon(card)).toBe(icon);
+    icon.remove();
+    const added = addCardIcon(card)!;
+    expect(added.get("type")).toBe("mj-image");
+    expect(getCardIcon(card)).toBe(added);
+    expect(added.getAttributes()).toMatchObject({ src: PLACEHOLDER_ICON, align: "center" });
+  });
+
+  test("the card section shows only for cards", () => {
+    const card = load("mj-icon-card");
+    expect(cardSection(editor, getCardIcon(card)!)).toBeNull();
+    expect(cardSection(editor, card)!.el.textContent).toContain("Replace");
+    getCardIcon(card)!.remove();
+    expect(cardSection(editor, card)!.el.textContent).toContain("Add icon");
+  });
+
   test("round-trips through exported MJML", () => {
     const card = load("mj-icon-card-right");
     setImageWidth(editor, getCardIcon(card)!, "desktop", 70);
@@ -149,12 +189,26 @@ describe("mj-icon-card expansion", () => {
     expect(out).toContain("mjic-stack mjic-g12");
   });
 
+  test("the icon image keeps its width beside the fluid content cell", () => {
+    const src = `<mjml><mj-body><mj-section><mj-column><mj-icon-card>
+  <mj-image src="x.png" width="48px" padding="0"/><mj-text>Hi</mj-text>
+</mj-icon-card></mj-column></mj-section></mj-body></mjml>`;
+    const html = compile(expandIconCards(src, compile)).html;
+    // A `width:100%` image in an auto cell has no minimum width: as a block,
+    // its cell keeps the icon's width (no collapsed icon in Chrome / Apple Mail).
+    expect(html).toMatch(/class="mjic-icon"[\s\S]*?<td[^>]*style="width:48px;display:block;"[\s\S]*?x\.png/);
+  });
+
   test("cardHtml orders cells by position", () => {
     const left = cardHtml({ "icon-position": "left" }, "<tr><td>I</td></tr>", "<tr><td>B</td></tr>", 48);
     expect(left.indexOf("mjic-icon")).toBeLessThan(left.indexOf("mjic-body"));
     expect(left).toContain('width="48"');
     const right = cardHtml({ "icon-position": "right" }, "<tr><td>I</td></tr>", "<tr><td>B</td></tr>");
-    expect(right.indexOf("mjic-body")).toBeLessThan(right.indexOf("mjic-icon"));
+    expect(right).toContain('dir="rtl"');
+    expect(right.indexOf("mjic-icon")).toBeLessThan(right.indexOf("mjic-body"));
+    expect(right).toContain('class="mjic-body" dir="ltr"');
+    const noIcon = cardHtml({ "icon-position": "right" }, null, "<tr><td>B</td></tr>");
+    expect(noIcon).not.toContain("dir=");
     const top = cardHtml({ "icon-position": "top", gap: "10px" }, "<tr><td>I</td></tr>", "");
     expect(top).toContain("padding-bottom:10px");
   });

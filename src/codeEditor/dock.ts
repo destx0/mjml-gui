@@ -5,6 +5,8 @@ import { formatMjml, registerMjmlLanguage, defineMjmlTheme } from './mjmlLanguag
 import { enableTagColorizer } from './tagColorizer';
 import { enableVmHighlight } from './vmHighlight';
 import { blockingErrors } from './validate';
+import { attachErrorLens, ErrorLensHandle, LensCounts } from './errorLens';
+import type { Diagnostic, MjmlValidationError } from './diagnostics';
 import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/monaco';
 import { CompatIssue } from '../compat/diagnose';
 import { onCompatSettings } from '../compat/settings';
@@ -41,6 +43,13 @@ export interface CodeDockDeps {
   onCursorOffset?: (offset: number) => void;
   /** The MJML text was (re)loaded or the editor became ready: re-apply highlights. */
   onContentReset?: () => void;
+  /**
+   * Live validation while typing (Error Lens). Line numbers must match the
+   * given source. Without it, `compileMjml`'s errors are used.
+   */
+  validateMjml?: (mjml: string) => MjmlValidationError[];
+  /** App tags on top of MJML (custom components): never reported as unknown. */
+  isCustomTag?: (tag: string) => boolean;
 }
 
 export interface CodeDockOptions {
@@ -240,7 +249,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   compatBtn.className = 'mjml-dock-compat';
   compatBtn.title = 'Can I email: what breaks in which inbox. Click for filters.';
   compatBtn.hidden = true;
-  status.append(statusText, statusHint, compatBtn);
+  // Error Lens totals (MJML + CSS); click jumps to the next problem (F8).
+  const problemsBtn = document.createElement('button');
+  problemsBtn.type = 'button';
+  problemsBtn.className = 'mjml-dock-problems';
+  problemsBtn.title = 'Problems in this MJML. Click (or F8 in the editor) for the next one.';
+  problemsBtn.hidden = true;
+  status.append(statusText, statusHint, problemsBtn, compatBtn);
   el.appendChild(status);
 
   let monaco: any = null;
@@ -261,6 +276,20 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let selDecorations: string[] = [];
   let themeObserver: MutationObserver | null = null;
   let compat: CompatEditorHandle | null = null;
+  let lens: ErrorLensHandle | null = null;
+  const paintProblems = (c: LensCounts) => {
+    problemsBtn.hidden = !lens;
+    problemsBtn.textContent = '';
+    const part = (n: number, kind: 'error' | 'warning') => {
+      const span = document.createElement('span');
+      span.className = `mjml-dock-problems-${kind}${n ? '' : ' is-zero'}`;
+      span.textContent = String(n);
+      span.title = `${n} ${kind}${n === 1 ? '' : 's'}`;
+      return span;
+    };
+    problemsBtn.append(part(c.errors, 'error'), part(c.warnings, 'warning'));
+    problemsBtn.setAttribute('aria-label', `${c.errors} errors, ${c.warnings} warnings`);
+  };
   let compatIssues: CompatIssue[] = [];
   const paintCompat = () => {
     compatBtn.textContent = '';
@@ -328,13 +357,17 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const paintStatus = (errors: any[] = []) => {
     const dirty = handle.isDirty();
-    statusText.textContent = `${dirty ? '● Modified' : 'In sync with canvas'}${errors.length ? ` · ${errors.length} error(s)` : ''}`;
+    // With the lens, the problem counts sit in their own button.
+    const n = lens ? 0 : errors.length;
+    statusText.textContent = `${dirty ? '● Modified' : 'In sync with canvas'}${n ? ` · ${n} error(s)` : ''}`;
     statusText.className = dirty ? 'is-dirty' : '';
     statusHint.textContent = dirty && activeTab === 'mjml' ? `${isMac() ? '⌘' : 'Ctrl'}+S to apply` : '';
   };
 
   const showBanner = (errors: any[]) => {
-    const lines = errors.slice(0, 5).map((e: any) => e?.formattedMessage ?? String(e));
+    const lines = errors.slice(0, 5).map((e: any) =>
+      e?.lineNumber ? `Line ${e.lineNumber}: ${e.message}` : e?.formattedMessage ?? e?.message ?? String(e),
+    );
     banner.textContent = `MJML has errors — Apply blocked:\n${lines.join('\n')}${errors.length > 5 ? `\n… +${errors.length - 5} more` : ''}`;
     toggleOn(banner, true);
   };
@@ -367,6 +400,26 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       monaco.editor.setModelMarkers(model, 'mjml', markers);
     } catch {
       // Markers are best-effort; the banner is the source of truth.
+    }
+  };
+
+  /** Current blocking diagnostics, with line numbers for the banner. */
+  const lensErrors = () => {
+    const model = mjmlEditor?.getModel?.();
+    if (!lens || !model) return [];
+    return lens
+      .run()
+      .filter((d: Diagnostic) => d.severity === 'error')
+      .map((d: Diagnostic) => ({ ...d, lineNumber: model.getPositionAt(d.start).lineNumber }));
+  };
+  const revealFirst = (errors: any[]) => {
+    try {
+      const model = mjmlEditor.getModel();
+      const pos = model.getPositionAt(errors[0].start);
+      mjmlEditor.setPosition(pos);
+      mjmlEditor.revealPositionInCenterIfOutsideViewport(pos);
+    } catch {
+      // best-effort
     }
   };
 
@@ -563,10 +616,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         paintStatus([err]);
         return { applied: false, errors: [err] };
       }
-      const blocking = blockingErrors(compiled.errors);
+      // Error Lens: only real errors block (warnings show inline, never block).
+      const blocking = lens ? lensErrors() : blockingErrors(compiled.errors);
       if (blocking.length) {
         showBanner(blocking);
-        setMarkers(blocking);
+        if (lens) revealFirst(blocking);
+        else setMarkers(blocking);
         paintStatus(blocking);
         paintTabs();
         return { applied: false, errors: blocking };
@@ -604,6 +659,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       }
       disposeVm = null;
       offCompatSettings();
+      lens?.dispose();
+      lens = null;
       compat?.dispose();
       compat = null;
       try {
@@ -685,6 +742,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       },
       openGuide: (slug) => editor.runCommand(cmdCompatGuide, { slug }),
     });
+  problemsBtn.onclick = () => {
+    activeTab = 'mjml';
+    paintTabs();
+    lens?.next();
+  };
   fullBtn.onclick = () => setFullscreen(!fullscreen);
   closeBtn.onclick = () => (deps.onCloseRequest ? deps.onCloseRequest() : handle.close());
   colorsBtn.onclick = () => {
@@ -750,6 +812,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           minimap: { enabled: false },
           wordWrap: 'on',
           scrollBeyondLastLine: false,
+          // Error Lens icons; hovers/suggestions may overflow the narrow panel.
+          glyphMargin: true,
+          fixedOverflowWidgets: true,
+          // Sticky headers overlap wrapped lines in a narrow panel.
+          stickyScroll: { enabled: false },
+          renderValidationDecorations: 'on',
         });
         htmlEditor = monaco.editor.create(monacoHtmlEl, {
           value: fallbackHtml.value,
@@ -757,6 +825,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           theme: monacoTheme(),
           readOnly: true,
           automaticLayout: true,
+          stickyScroll: { enabled: false },
           minimap: { enabled: false },
           wordWrap: 'on',
           scrollBeyondLastLine: false,
@@ -792,6 +861,17 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           paintCompat();
         } catch {
           compat = null; // checks are optional
+        }
+        try {
+          lens = attachErrorLens(monaco, mjmlEditor, {
+            validate: (src) => (deps.validateMjml ? deps.validateMjml(src) : deps.compileMjml(src).errors) || [],
+            isCustomTag: deps.isCustomTag,
+            onChange: paintProblems,
+          });
+          paintProblems(lens.counts());
+          paintStatus();
+        } catch {
+          lens = null; // diagnostics are optional
         }
         monacoReady = true;
         useFallback = false;

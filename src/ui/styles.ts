@@ -201,6 +201,32 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
   color: var(--mj-fg-2); border-top: 1px solid ${LINE}; background: var(--mj-bg);
 }
 .mjml-dock-status .is-dirty { color: ${ACCENT}; }
+
+/* Problems (Error Lens totals) */
+.mjml-dock-problems {
+  display: inline-flex; align-items: center; gap: 10px; padding: 2px 6px; border: 0; border-radius: 4px;
+  background: none; color: var(--mj-fg-2); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.mjml-dock-problems[hidden] { display: none; }
+.mjml-dock-problems:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mjml-dock-problems span { display: inline-flex; align-items: center; gap: 4px; }
+.mjml-dock-problems span::before { content: ''; width: 7px; height: 7px; border-radius: 50%; }
+.mjml-dock-problems-error::before { background: var(--mj-danger, #e67e80); }
+.mjml-dock-problems-warning::before { background: var(--mj-warn, #dbbc7f); border-radius: 1px !important; transform: rotate(45deg) scale(.85); }
+.mjml-dock-problems .is-zero { opacity: .45; }
+
+/* Error Lens: tinted line, gutter icon, message after the code */
+.mjml-code-dock .mjml-lens-line--error { background: color-mix(in srgb, var(--mj-danger, #e67e80) 11%, transparent); }
+.mjml-code-dock .mjml-lens-line--warning { background: color-mix(in srgb, var(--mj-warn, #dbbc7f) 9%, transparent); }
+.mjml-code-dock .mjml-lens-glyph { display: flex; align-items: center; justify-content: center; }
+.mjml-code-dock .mjml-lens-glyph::before { content: ''; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; }
+.mjml-code-dock .mjml-lens-glyph--error::before { background: var(--mj-danger, #e67e80); }
+.mjml-code-dock .mjml-lens-glyph--warning::before { background: var(--mj-warn, #dbbc7f); border-radius: 1px; transform: rotate(45deg) scale(.85); }
+.mjml-code-dock .mjml-lens-msg::after {
+  margin-left: 2.5ch; font-style: italic; white-space: pre; pointer-events: none;
+}
+.mjml-code-dock .mjml-lens-msg--error::after { color: var(--mj-danger, #e67e80); }
+.mjml-code-dock .mjml-lens-msg--warning::after { color: var(--mj-warn, #dbbc7f); }
 `;
 
 /** Inject the plugin chrome stylesheet once per document. */

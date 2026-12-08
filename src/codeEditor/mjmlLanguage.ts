@@ -334,16 +334,32 @@ export function registerMjmlLanguage(monaco: any) {
 
   L.registerCompletionItemProvider('mjml', {
     triggerCharacters: ['<'],
-    provideCompletionItems: () => ({
-      suggestions: MJML_TAGS.map((t) => ({
-        label: t.name,
-        kind: L.CompletionItemKind.Snippet,
-        documentation: t.doc,
-        insertText: `${t.name}>$0</${t.name}>`,
-        insertTextRules: L.CompletionItemInsertTextRule.InsertAsSnippet,
-        range: undefined,
-      })),
-    }),
+    provideCompletionItems: (model?: any, position?: any) => {
+      // Replace the typed name after `<`, plus the auto-closed `>` after the cursor.
+      let range: any;
+      try {
+        const line: string = model.getLineContent(position.lineNumber);
+        const before = line.slice(0, position.column - 1);
+        const typed = /<([\w-]*)$/.exec(before);
+        if (!typed) return { suggestions: [] };
+        const startColumn = position.column - typed[1].length;
+        const endColumn = position.column + (line[position.column - 1] === '>' ? 1 : 0);
+        range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn, endColumn };
+      } catch {
+        range = undefined;
+      }
+      return {
+        suggestions: MJML_TAGS.map((t) => ({
+          label: t.name,
+          kind: L.CompletionItemKind.Snippet,
+          documentation: t.doc,
+          // Void elements close themselves; the rest get a closing tag.
+          insertText: MJML_VOID_TAGS.has(t.name) ? `${t.name} $0/>` : `${t.name}>$0</${t.name}>`,
+          insertTextRules: L.CompletionItemInsertTextRule.InsertAsSnippet,
+          range,
+        })),
+      };
+    },
   });
 
   registerVmLanguageFeatures(monaco);
@@ -391,8 +407,14 @@ export function defineMjmlTheme(monaco: any) {
       'editorLineNumber.activeForeground': '#9da9a0',
       'editor.lineHighlightBackground': '#2d353b80',
       'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': '#475258',
-      'editor.inactiveSelectionBackground': '#3d484d',
+      'editor.selectionBackground': '#4b6a6e',
+      'editor.inactiveSelectionBackground': '#3a4f53',
+      'editor.selectionHighlightBackground': '#4b6a6e66',
+      'editor.wordHighlightBackground': '#475258aa',
+      'editorError.foreground': '#e67e80',
+      'editorWarning.foreground': '#dbbc7f',
+      'editorOverviewRuler.errorForeground': '#e67e80',
+      'editorOverviewRuler.warningForeground': '#dbbc7f',
       'editorCursor.foreground': '#d3c6aa',
       'editorIndentGuide.background1': '#2d353b',
       'editorIndentGuide.activeBackground1': '#475258',
@@ -437,8 +459,11 @@ export function defineMjmlTheme(monaco: any) {
       'editorLineNumber.activeForeground': '#66736b',
       'editor.lineHighlightBackground': '#f4f0d980',
       'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': '#e0dcc7',
-      'editor.inactiveSelectionBackground': '#e9e5cf',
+      'editor.selectionBackground': '#c6dccd',
+      'editor.inactiveSelectionBackground': '#dbe6d8',
+      'editor.selectionHighlightBackground': '#c6dccd88',
+      'editorError.foreground': '#d6494b',
+      'editorWarning.foreground': '#b58900',
       'editorCursor.foreground': '#4f5b62',
       'editorIndentGuide.background1': '#efebd4',
       'editorIndentGuide.activeBackground1': '#e0dcc7',

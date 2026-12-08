@@ -249,9 +249,14 @@ function getPressedKeyCodes() {
 }
 
 function filter(event) {
-  var tagName = (event.target || event.srcElement).tagName;
+  var target = event.target || event.srcElement;
+  var tagName = target.tagName;
   // ignore keypressed in any elements that support keyboard data input
-  return !(tagName == 'INPUT' || tagName == 'SELECT' || tagName == 'TEXTAREA');
+  if (tagName == 'INPUT' || tagName == 'SELECT' || tagName == 'TEXTAREA') return false;
+  // contenteditable and code editors (Monaco types through an EditContext <div>)
+  if (target.isContentEditable) return false;
+  if (target.closest && target.closest('.monaco-editor, [role="textbox"]')) return false;
+  return true;
 }
 
 // initialize key.<modifier> to false

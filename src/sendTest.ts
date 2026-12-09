@@ -44,18 +44,52 @@ export async function sendPayload(editor: Editor, to: string[]) {
   return { to, subject: rendered.subject, html, inline: parts };
 }
 
-export async function sendTestEmail(editor: Editor, to: string[]): Promise<{ ok: true; to: string[] } | { ok: false; error: string }> {
+export interface SendPart {
+  cid?: string;
+  filename: string;
+  contentType: string;
+  /** Base64 body. */
+  data: string;
+}
+
+/** What `/api/send` accepts. The server always sends from its verified address. */
+export interface SendRequest {
+  to: string[];
+  subject: string;
+  html: string;
+  text?: string;
+  /** Parts referenced as `cid:` from the HTML. */
+  inline?: SendPart[];
+  attachments?: SendPart[];
+  replyTo?: string[];
+  /** Display name for the verified From address. */
+  fromName?: string;
+  /** The file's own recipients, kept as `X-Original-To`. */
+  originalTo?: string[];
+}
+
+export type SendResult = { ok: true; to: string[] } | { ok: false; error: string };
+
+export async function postSend(payload: SendRequest): Promise<SendResult> {
   try {
     const res = await fetch(SEND_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(await sendPayload(editor, to)),
+      body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: String(data?.error || `Sending failed (${res.status}).`) };
-    return { ok: true, to: Array.isArray(data?.to) ? data.to.map(String) : to };
+    return { ok: true, to: Array.isArray(data?.to) ? data.to.map(String) : payload.to };
   } catch {
     return { ok: false, error: 'Couldn’t reach the server.' };
+  }
+}
+
+export async function sendTestEmail(editor: Editor, to: string[]): Promise<SendResult> {
+  try {
+    return await postSend(await sendPayload(editor, to));
+  } catch {
+    return { ok: false, error: 'The email couldn’t be compiled.' };
   }
 }
 

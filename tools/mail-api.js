@@ -4,7 +4,8 @@
  * Test-send endpoint for the hosted app, mounted by `mahmail-serve`.
  *
  *   GET  /api/send   → { enabled, from }
- *   POST /api/send   ← { to: string | string[], subject, html, inline: [{ cid, filename, contentType, data }] }
+ *   POST /api/send   ← { to: string | string[], subject, html?, text?, inline?: [{ cid, filename, contentType, data }],
+ *                       attachments?: [{ filename, contentType, data }], replyTo?, fromName?, originalTo? }
  *
  * Sends through the Resend HTTP API. The key only ever lives on the server,
  * in the repo's git-ignored `.env` (see `.env.example`), re-read on each
@@ -116,22 +117,45 @@ function buildMessage(body, cfg) {
   const blocked = to.find((addr) => !recipientAllowed(addr, cfg.allowed));
   if (blocked) return { error: `Test emails can't go to ${blocked}.` };
   const html = String(body.html || '');
-  if (!html.trim()) return { error: 'The email is empty.' };
+  const text = String(body.text || '');
+  if (!html.trim() && !text.trim()) return { error: 'The email is empty.' };
   const subject = String(body.subject || 'Test email').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) || 'Test email';
-  const inline = Array.isArray(body.inline) ? body.inline.slice(0, 50) : [];
   const attachments = [];
-  for (const part of inline) {
-    const cid = String(part && part.cid || '').slice(0, 127);
-    const data = String(part && part.data || '');
-    if (!cid || !/^[A-Za-z0-9+/=\s]+$/.test(data)) return { error: 'An embedded image could not be read.' };
+  const addPart = (part, inline) => {
+    const cid = inline ? String((part && part.cid) || '').slice(0, 127) : '';
+    const data = String((part && part.data) || '');
+    if ((inline && !cid) || !/^[A-Za-z0-9+/=\s]+$/.test(data)) return false;
     attachments.push({
-      filename: String(part.filename || cid).replace(/[\r\n"]+/g, '').slice(0, 200),
+      filename: String((part && part.filename) || cid || 'attachment').replace(/[\r\n"]+/g, '').slice(0, 200),
       content: data.replace(/\s+/g, ''),
-      content_type: String(part.contentType || 'application/octet-stream').replace(/[\r\n]+/g, ''),
-      content_id: cid,
+      content_type: String((part && part.contentType) || 'application/octet-stream').replace(/[\r\n]+/g, ''),
+      ...(cid ? { content_id: cid } : {}),
     });
+    return true;
+  };
+  for (const part of Array.isArray(body.inline) ? body.inline.slice(0, 50) : []) {
+    if (!addPart(part, true)) return { error: 'An embedded image could not be read.' };
   }
-  return { message: { from: cfg.from, to, subject, html, ...(attachments.length ? { attachments } : {}) } };
+  for (const part of Array.isArray(body.attachments) ? body.attachments.slice(0, 20) : []) {
+    if (!addPart(part, false)) return { error: 'An attachment could not be read.' };
+  }
+  const message = { from: fromWithName(cfg.from, body.fromName), to, subject };
+  if (html.trim()) message.html = html;
+  if (text.trim()) message.text = text;
+  const replyTo = parseRecipients(body.replyTo || []).filter((a) => EMAIL_RE.test(a)).slice(0, 5);
+  if (replyTo.length) message.reply_to = replyTo;
+  const original = parseRecipients(body.originalTo || []).filter((a) => EMAIL_RE.test(a)).slice(0, 20).join(', ');
+  if (original) message.headers = { 'X-Original-To': original.slice(0, 900) };
+  if (attachments.length) message.attachments = attachments;
+  return { message };
+}
+
+/** The verified sender with the file's display name: `"Shop" <test@verified.dev>`. */
+function fromWithName(from, name) {
+  const clean = String(name || '').replace(/[\r\n"<>\\]+/g, '').trim().slice(0, 80);
+  if (!clean) return from;
+  const m = String(from).match(/<([^>]+)>/);
+  return `"${clean}" <${m ? m[1] : from}>`;
 }
 
 /** A string ("a@x, b@y; c@z") or an array of them → unique, trimmed addresses. */

@@ -2,6 +2,8 @@ import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
 import { cmdImportMjml } from './commands';
 import { cmdExportMenu } from './commands/exportMenu';
+import { cmdSendPanel } from './sendPanel';
+import { sendStatus } from './sendTest';
 import { cmdCodeDock } from './codeEditor/toggleCodeDock';
 import { cmdCompatGuide } from './compat/monaco';
 import { mountDeviceBar } from './deviceBar';
@@ -229,6 +231,24 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     }
   } catch {
     // keep default order
+  }
+  // Send test sits before Export, once the server says it can send (the
+  // hosted app; static hosts and tests have no /api/send).
+  if (typeof navigator !== 'undefined' && !/jsdom/i.test(navigator.userAgent)) {
+    sendStatus().then(({ enabled }) => {
+      if (!enabled || Panels.getButton('options', cmdSendPanel)) return;
+      const sendBtn: any = Panels.addButton('options', {
+        id: cmdSendPanel,
+        command: cmdSendPanel,
+        togglable: false,
+        attributes: { title: 'Send test' },
+        label: uiIcon('mail'),
+      } as any);
+      // The bar is already drawn: move the new button's element, not its model.
+      const exportEl = (Panels.getButton('options', cmdExportMenu) as any)?.view?.el as HTMLElement | undefined;
+      const sendEl = sendBtn?.view?.el as HTMLElement | undefined;
+      sendEl && exportEl?.parentNode?.insertBefore(sendEl, exportEl);
+    });
   }
   // Element outlines start on, as with the old toggle button.
   editor.onReady(() => !editor.Commands.isActive('sw-visibility') && editor.runCommand('sw-visibility'));

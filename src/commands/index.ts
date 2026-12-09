@@ -7,6 +7,7 @@ import { getTemplateLanguage } from '../templating';
 import { hoistFileStart, restoreTemplates } from '../templating/transform';
 import exportEml from './exportEml';
 import exportMenu from './exportMenu';
+import sendPanel from '../sendPanel';
 import openImportMjml from './openImportMjml';
 
 export const cmdDeviceDesktop = 'set-device-desktop';
@@ -39,6 +40,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   openImportMjml(editor, opts, cmdImportMjml);
   exportEml(editor, opts);
   exportMenu(editor, opts);
+  sendPanel(editor);
 
   // Device commands
   Commands.add(cmdDeviceDesktop, {

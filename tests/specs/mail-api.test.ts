@@ -33,6 +33,31 @@ describe('mail-api rules', () => {
     expect(buildMessage({ to: 'bad', html: '<p>x</p>' }, cfg).error).toBeTruthy();
   });
 
+  test('buildMessage passes an .eml file through: text, reply-to, sender name, attachments, original To', () => {
+    const { message } = buildMessage(
+      {
+        to: ['a@b.com'],
+        subject: 'S',
+        text: 'plain',
+        replyTo: ['support@shop.com', 'nope'],
+        fromName: 'Shop "Inc"\r\nBcc: x',
+        originalTo: ['customers@list.com', 'bad'],
+        attachments: [{ filename: 'r.pdf', contentType: 'application/pdf', data: 'JVBE' }],
+      },
+      cfg,
+    );
+    expect(message).toEqual({
+      from: '"Shop IncBcc: x" <t@mail.example.com>',
+      to: ['a@b.com'],
+      subject: 'S',
+      text: 'plain',
+      reply_to: ['support@shop.com'],
+      headers: { 'X-Original-To': 'customers@list.com' },
+      attachments: [{ filename: 'r.pdf', content: 'JVBE', content_type: 'application/pdf' }],
+    });
+    expect(buildMessage({ to: 'a@b.com', html: 'x', attachments: [{ filename: 'x', data: '***' }] }, cfg).error).toMatch(/attachment/);
+  });
+
   test('multiple recipients', () => {
     expect(parseRecipients('a@b.com, c@d.com;A@B.com  e@f.com')).toEqual(['a@b.com', 'c@d.com', 'e@f.com']);
     expect(parseRecipients(['a@b.com', 'c@d.com'])).toEqual(['a@b.com', 'c@d.com']);

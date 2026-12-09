@@ -243,11 +243,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const statusText = document.createElement('span');
   statusText.style.flex = '1';
   const statusHint = document.createElement('span');
-  // Can I email: issue counts; click for inbox filters and the list.
+  // Compatibility: issue counts; click for inbox filters and the list.
   const compatBtn = document.createElement('button');
   compatBtn.type = 'button';
   compatBtn.className = 'mjml-dock-compat';
-  compatBtn.title = 'Can I email: what breaks in which inbox. Click for filters.';
+  compatBtn.title = 'Compatibility: what breaks in which inbox. Click for filters.';
   compatBtn.hidden = true;
   // Error Lens totals (MJML + CSS); click jumps to the next problem (F8).
   const problemsBtn = document.createElement('button');

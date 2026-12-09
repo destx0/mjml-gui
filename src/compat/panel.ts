@@ -58,7 +58,7 @@ export function compatSection(editor: Editor, cmp: Component | undefined, onLoad
   title.title = 'What here fails in some of your inboxes. Click one for details and what to use instead.';
   const all = h('button', 'mjc-link mjc-panel-open', 'Open');
   all.type = 'button';
-  all.title = 'Open the Can I email guide on this email';
+  all.title = 'Open Compatibility for this email';
   all.addEventListener('click', () => editor.runCommand(cmdCompatGuide, { tab: 'email' }));
   head.append(title, all);
   sec.append(head, issueList(groups, { onPick: (g) => editor.runCommand(cmdCompatGuide, { slug: g.feature.slug, tab: 'email' }), limit: 6 }));

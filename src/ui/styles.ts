@@ -227,6 +227,18 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 }
 .mjml-code-dock .mjml-lens-msg--error::after { color: var(--mj-danger, #e67e80); }
 .mjml-code-dock .mjml-lens-msg--warning::after { color: var(--mj-warn, #dbbc7f); }
+
+/* Hover: no "View Problem / No quick fixes" bar; the Compatibility hover
+   replaces Monaco's row for its own markers (they link to the guide command). */
+.mjml-code-dock .monaco-hover .hover-row.status-bar { display: none; }
+.mjml-code-dock .monaco-hover .hover-row:has(a.code-link[href^="command:mahmail.compatGuide"]) { display: none; }
+.mjml-code-dock .monaco-hover .hover-row:has(a.code-link[href^="command:mahmail.compatGuide"]) + .hover-row { border-top: 0; }
+.mjml-code-dock .monaco-hover table { border-collapse: collapse; margin: 6px 0 0; }
+.mjml-code-dock .monaco-hover td { padding: 2px 8px 2px 0; vertical-align: top; border: 0; }
+.mjml-code-dock .monaco-hover td:first-child { padding-right: 6px; }
+.mjml-code-dock .monaco-hover img[src^="data:image/svg"] { vertical-align: -2px; }
+.mjml-code-dock .monaco-hover .markdown-hover a { color: var(--mj-accent); text-decoration: none; }
+.mjml-code-dock .monaco-hover .markdown-hover a:hover { text-decoration: underline; text-underline-offset: 3px; }
 `;
 
 /** Inject the plugin chrome stylesheet once per document. */

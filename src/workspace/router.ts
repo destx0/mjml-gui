@@ -6,8 +6,9 @@
  *   /projects/<id>/emails/<name>        an email
  *   /projects/<id>/components/<name>    a component
  *   /library[/components/<name>]        the shared library
- *   /can-i-email[/<feature>]            Can I email (?q= search)
- *   /can-i-email/this-email[/<feature>] …what the open email uses
+ *   /compatibility[/<feature>]            Compatibility (?q= search)
+ *   /compatibility/this-email[/<feature>] …what the open email uses
+ *   /can-i-email/…                        old name, still opens it
  *
  * Opening a project or another file adds a history entry; Back/Forward and
  * reloads land on the same place. The guide sits over the editor: closing it
@@ -25,7 +26,9 @@ export type Route =
   | { view: 'project'; project: string; file?: OpenFile }
   | ({ view: 'guide' } & GuidePlace);
 
-const GUIDE = 'can-i-email';
+const GUIDE = 'compatibility';
+/** The page's old address: links to it still open it. */
+const OLD_GUIDE = 'can-i-email';
 const THIS_EMAIL = 'this-email';
 const FOLDER: Record<OpenFile['kind'], string> = { email: 'emails', component: 'components' };
 const APP = 'mahMail';
@@ -41,7 +44,7 @@ const enc = encodeURIComponent;
 
 export function parseRoute(pathname: string, search = ''): Route {
   const [a, b, c, d] = pathname.split('/').filter(Boolean).map(decode);
-  if (a === GUIDE) {
+  if (a === GUIDE || a === OLD_GUIDE) {
     const email = b === THIS_EMAIL;
     return { view: 'guide', tab: email ? 'email' : 'features', slug: (email ? c : b) || '', query: new URLSearchParams(search).get('q') || '' };
   }
@@ -95,7 +98,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
 
   const title = () => {
     const { project, projectName, file } = session.state;
-    if (guide) document.title = `Can I email · ${APP}`;
+    if (guide) document.title = `Compatibility · ${APP}`;
     else if (!session.state.workspace || !project) document.title = APP;
     else document.title = [file?.name, project.id === LIBRARY_ID ? 'Library' : projectName, APP].filter(Boolean).join(' · ');
   };

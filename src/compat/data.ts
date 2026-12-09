@@ -3,7 +3,7 @@
  * it: which HTML / CSS works in which inbox, which needs a fallback, which
  * to avoid. The dataset is a separate chunk, loaded on first use.
  *
- * Data: Can I email (https://www.caniemail.com) by Rémi Parmentier and
+ * Data: caniemail.com (https://www.caniemail.com) by Rémi Parmentier and
  * contributors, MIT. Rebuild with `node tools/build-compat-data.js`.
  */
 
@@ -124,6 +124,28 @@ export function targetLabel(fam: string, plat: string) {
   if (fam === 'outlook' && plat === 'windows') return 'Outlook Windows (classic)';
   return `${familyName(fam)} ${platformName(plat)}`;
 }
+
+/**
+ * Short client list for messages: a whole client by name, otherwise its
+ * platforms — "Outlook Windows", "Gmail iOS, Android", "Yahoo".
+ */
+export function shortClients(entries: { family: string; platform: string }[], targets: Target[] = KEY_TARGETS): string {
+  const byFam = new Map<string, string[]>();
+  entries.forEach((e) => byFam.set(e.family, [...(byFam.get(e.family) || []), e.platform]));
+  const parts: string[] = [];
+  byFam.forEach((plats, fam) => {
+    const targeted = targets.filter(([f]) => f === fam).map(([, p]) => p);
+    if (targeted.length && targeted.every((p) => plats.includes(p))) return parts.push(familyName(fam));
+    const rest = plats.filter((p) => !(fam === 'outlook' && p === 'outlook-com'));
+    rest.length && parts.push(`${familyName(fam)} ${rest.map(platformName).join(', ')}`);
+    rest.length < plats.length && parts.push('Outlook.com');
+  });
+  return parts.join(', ');
+}
+
+/** A support note without the "Partial." lead-in the mark already says. */
+export const noteText = (note: string) =>
+  note.replace(/^(Partial(ly)?( support(ed)?)?|Not supported|Buggy)\.\s*/i, '').replace(/^./, (c) => c.toUpperCase());
 
 /**
  * Targets for a set of families: the key platforms for key families, every

@@ -1,29 +1,24 @@
 /**
- * Can I email in the MJML code view: squiggles for features that break
- * in the chosen inboxes, and a hover on every detected feature (safe ones
- * too) with the verdict, the clients that fail, notes and what to use.
+ * Compatibility in the MJML code view: squiggles for features that break
+ * in the chosen inboxes (the line says where: "Fails in Outlook Windows"),
+ * and a hover on every detected feature (safe ones too): the verdict, one
+ * line per outcome (fails / partly / works, with the catch), what to use
+ * instead and a link to the Compatibility page.
+ *
+ * Monaco's own marker row repeats the line message, so the code view's
+ * stylesheet hides it for these markers (they link to GUIDE_COMMAND).
  */
 import type { Editor } from 'grapesjs';
 import { getWebFonts } from '../webFonts';
 import { CompatHit, analyzeSource } from './analyze';
-import {
-  caniemailUrl,
-  compressClients,
-  estimatedSupport,
-  featureBySlug,
-  loadCompat,
-  targetsFor,
-  tierInfo,
-  verdict,
-  alternativeFor,
-  compatData,
-} from './data';
+import { SupportEntry, alternativeFor, compatData, featureBySlug, loadCompat, noteText, shortClients, targetsFor, tierInfo, verdict } from './data';
 import { CompatIssue, diagnose, visibleIssues } from './diagnose';
 import { compatSettings, onCompatSettings } from './settings';
+import { COMPAT_NAME, MARK_SVG, MarkKind, TIER_MARK } from './ui';
 
 export const cmdCompatGuide = 'mjml-compat-guide';
 const OWNER = 'email-compat';
-const GUIDE_COMMAND = 'mahmail.compatGuide';
+export const GUIDE_COMMAND = 'mahmail.compatGuide';
 
 interface ModelState {
   hits: CompatHit[];
@@ -34,32 +29,73 @@ const models = new WeakMap<object, ModelState>();
 const registered = new WeakSet<object>();
 let lastEditor: Editor | null = null;
 
-const md = (s: string) => s.replace(/([\\`*_{}[\]()#+\-.!<>|])/g, '\\$1');
+/** Hover colors, baked in: Monaco's markdown keeps only hex colors and data-URI images. */
+export interface HoverPalette {
+  y: string;
+  a: string;
+  n: string;
+  muted: string;
+}
+const FALLBACK: HoverPalette = { y: '#a7c080', a: '#dbbc7f', n: '#e67e80', muted: '#7a8478' };
 
-/** Hover markdown for one hit. */
-export function hoverMarkdown(hit: CompatHit, families = compatSettings().families): string | null {
+function themePalette(): HoverPalette {
+  if (typeof document === 'undefined') return FALLBACK;
+  const css = getComputedStyle(document.documentElement);
+  const hex = (name: string, fallback: string) => {
+    const v = css.getPropertyValue(name).trim();
+    return /^#[0-9a-f]{3,8}$/i.test(v) ? v : fallback;
+  };
+  return { y: hex('--mj-success', FALLBACK.y), a: hex('--mj-warn', FALLBACK.a), n: hex('--mj-danger', FALLBACK.n), muted: hex('--mj-fg-3', FALLBACK.muted) };
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** caniemail note markdown (`code`, [links](…)) → hover HTML. */
+const noteHtml = (s: string) =>
+  esc(noteText(s))
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+
+function markImg(kind: MarkKind, color: string) {
+  const svg = MARK_SVG[kind].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/currentColor/g, color);
+  return `<img src="data:image/svg+xml,${encodeURIComponent(svg)}" width="13" height="13" alt="">`;
+}
+const colored = (color: string, html: string) => `<span style="color:${color};">${html}</span>`;
+
+/**
+ * Hover for one hit, as sections (Monaco draws a rule between them):
+ * verdict and outcomes, what to use instead, the link. Safe: one line.
+ */
+export function hoverMarkdown(hit: CompatHit, families = compatSettings().families, palette: HoverPalette = FALLBACK): string[] | null {
   const f = featureBySlug(hit.slug);
   if (!f) return null;
   const targets = targetsFor(families);
   const v = verdict(f, targets);
   const info = tierInfo(v.tier);
-  const est = estimatedSupport(f);
-  const lines: string[] = [];
-  lines.push(`**${md(f.title)}** — ${info.label} · ${est.y}% supported, ${est.a}% partly (all tested clients)`);
-  if (v.tier === 'safe') lines.push('Works in every client you check for.');
-  if (v.no.length) lines.push(`**Not supported:** ${md(compressClients(v.no, targets))}`);
-  if (v.partial.length) lines.push(`**Partly:** ${md(compressClients(v.partial, targets))}`);
-  if (v.tier === 'unknown') lines.push(md(info.description));
-  const nums = Array.from(new Set([...v.no, ...v.partial].flatMap((s) => s.notes))).sort((a, b) => +a - +b);
-  const notes = nums.map((n) => f.notesByNum?.[n] && `${n}. ${md(f.notesByNum[n])}`).filter(Boolean);
-  notes.length && lines.push(notes.join('  \n'));
-  f.notes && v.tier !== 'safe' && lines.push(`_${md(f.notes)}_`);
-  if (hit.mjml && v.tier !== 'safe') lines.push('_On an MJML attribute: MJML keeps the layout working; the look differs in those clients._');
-  const alt = v.tier !== 'safe' && v.tier !== 'partial' ? alternativeFor(f.slug) : undefined;
-  alt && lines.push(`**Instead:** ${md(alt)}`);
-  const args = encodeURIComponent(JSON.stringify([f.slug]));
-  lines.push(`[Open in Can I email](command:${GUIDE_COMMAND}?${args}) · [caniemail.com](${caniemailUrl(f.slug)})`);
-  return lines.join('\n\n');
+  const tierColor = { y: palette.y, a: palette.a, warn: palette.a, n: palette.n, u: palette.muted }[TIER_MARK[v.tier]];
+  const name = `<strong>${esc(f.title)}</strong>`;
+  if (v.tier === 'safe') return [`<p>${name}&nbsp;&nbsp;${markImg('y', palette.y)}&nbsp;${colored(palette.y, 'Works in all your inboxes')}</p>`];
+  if (v.tier === 'unknown') return [`<p>${name}&nbsp;&nbsp;${colored(palette.muted, 'No test data for your inboxes')}</p>`];
+
+  const head = `<p>${name}&nbsp;&nbsp;${markImg(TIER_MARK[v.tier], tierColor)}&nbsp;${colored(tierColor, `<strong>${esc(info.label)}</strong>`)}</p>`;
+  const notesOf = (list: SupportEntry[]) =>
+    Array.from(new Set(list.flatMap((e) => e.notes)))
+      .map((n) => f.notesByNum?.[n])
+      .filter(Boolean)
+      .map((t) => noteHtml(t!))
+      .join(' ');
+  const row = (kind: MarkKind, color: string, list: SupportEntry[], dim = false) => {
+    if (!list.length) return '';
+    const who = esc(shortClients(list, targets));
+    const notes = dim ? '' : notesOf(list);
+    return `<tr><td>${markImg(kind, color)}</td><td>${dim ? colored(palette.muted, who) : who}${notes ? ` ${colored(palette.muted, `· ${notes}`)}` : ''}</td></tr>`;
+  };
+  const table = `<table><tbody>${row('n', palette.n, v.no)}${row('a', palette.a, v.partial)}${row('y', palette.y, v.yes, true)}</tbody></table>`;
+  const mjml = hit.mjml ? `<p>${colored(palette.muted, 'On an MJML attribute: the layout holds; only the look differs there.')}</p>` : '';
+  const sections = [head + table + mjml];
+  const alt = v.tier !== 'partial' ? alternativeFor(f.slug) : undefined;
+  alt && sections.push(`<p>${colored(palette.muted, 'Instead')}&nbsp;&nbsp;${esc(alt)}</p>`);
+  sections.push(`[Open in ${COMPAT_NAME}](command:${GUIDE_COMMAND}?${encodeURIComponent(JSON.stringify([f.slug]))})`);
+  return sections;
 }
 
 const SEVERITY: Record<string, string> = { error: 'Error', warning: 'Warning', hint: 'Hint' };
@@ -70,7 +106,7 @@ function registerOnce(monaco: any) {
   try {
     monaco.editor.registerCommand?.(GUIDE_COMMAND, (_acc: unknown, slug?: string) => lastEditor?.runCommand(cmdCompatGuide, { slug }));
   } catch {
-    // older Monaco: the caniemail link still works
+    // older Monaco: no command links; the hover still explains
   }
   monaco.languages.registerHoverProvider('mjml', {
     provideHover(model: any, position: any) {
@@ -82,12 +118,12 @@ function registerOnce(monaco: any) {
       // Narrowest first (a unit inside a declaration), at most three.
       hits.sort((a, b) => a.end - a.start - (b.end - b.start));
       const seen = new Set<string>();
+      const palette = themePalette();
       const contents = hits
         .filter((h) => !seen.has(h.slug) && seen.add(h.slug))
         .slice(0, 3)
-        .map((h) => hoverMarkdown(h))
-        .filter(Boolean)
-        .map((value) => ({ value, isTrusted: true, supportHtml: false }));
+        .flatMap((h) => hoverMarkdown(h, compatSettings().families, palette) || [])
+        .map((value) => ({ value, isTrusted: true, supportHtml: true }));
       if (!contents.length) return null;
       const h0 = hits[0];
       const a = model.getPositionAt(h0.start);
@@ -134,9 +170,10 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, onUpd
           return {
             severity: monaco.MarkerSeverity[SEVERITY[i.severity]],
             // What to use instead is in the hover right below.
-            message: i.message.split(' Instead: ')[0],
-            source: 'Can I email',
-            code: { value: i.feature.slug, target: monaco.Uri.parse(caniemailUrl(i.feature.slug)) },
+            message: i.message,
+            source: COMPAT_NAME,
+            // Opens the feature on the Compatibility page; also how the hover CSS finds these rows.
+            code: { value: i.feature.slug, target: monaco.Uri.parse(`command:${GUIDE_COMMAND}?${encodeURIComponent(JSON.stringify([i.feature.slug]))}`) },
             startLineNumber: a.lineNumber,
             startColumn: a.column,
             endLineNumber: b.lineNumber,

@@ -8,10 +8,10 @@ describe('app routes', () => {
     ['/projects/acme-news/components/Footer', { view: 'project', project: 'acme-news', file: { kind: 'component', name: 'Footer' } }],
     ['/library', { view: 'project', project: '_library', file: undefined }],
     ['/library/components/Pricing%20card', { view: 'project', project: '_library', file: { kind: 'component', name: 'Pricing card' } }],
-    ['/can-i-email', { view: 'guide', tab: 'features', slug: '', query: '' }],
-    ['/can-i-email/css-gap', { view: 'guide', tab: 'features', slug: 'css-gap', query: '' }],
-    ['/can-i-email/this-email', { view: 'guide', tab: 'email', slug: '', query: '' }],
-    ['/can-i-email/this-email/html-video', { view: 'guide', tab: 'email', slug: 'html-video', query: '' }],
+    ['/compatibility', { view: 'guide', tab: 'features', slug: '', query: '' }],
+    ['/compatibility/css-gap', { view: 'guide', tab: 'features', slug: 'css-gap', query: '' }],
+    ['/compatibility/this-email', { view: 'guide', tab: 'email', slug: '', query: '' }],
+    ['/compatibility/this-email/html-video', { view: 'guide', tab: 'email', slug: 'html-video', query: '' }],
   ];
 
   test.each(cases)('%s round-trips', (path, route) => {
@@ -20,9 +20,15 @@ describe('app routes', () => {
   });
 
   test('guide search lives in ?q=', () => {
-    const route = parseRoute('/can-i-email', '?q=%3Cvideo%3E%20rem');
+    const route = parseRoute('/compatibility', '?q=%3Cvideo%3E%20rem');
     expect(route).toEqual({ view: 'guide', tab: 'features', slug: '', query: '<video> rem' });
-    expect(routePath(route)).toBe('/can-i-email?q=%3Cvideo%3E%20rem');
+    expect(routePath(route)).toBe('/compatibility?q=%3Cvideo%3E%20rem');
+  });
+
+  test('the old /can-i-email address still opens the page, under its new name', () => {
+    const route = parseRoute('/can-i-email/this-email/css-gap');
+    expect(route).toEqual({ view: 'guide', tab: 'email', slug: 'css-gap', query: '' });
+    expect(routePath(route)).toBe('/compatibility/this-email/css-gap');
   });
 
   test('unknown addresses and half paths fall back', () => {

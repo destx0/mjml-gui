@@ -1,6 +1,6 @@
 /**
  * Email client compatibility (caniemail data): code-view diagnostics and
- * hovers, the Can I email guide, Design-panel and export checks.
+ * hovers, the Compatibility page, Design-panel and export checks.
  */
 import type { Editor } from 'grapesjs';
 import { loadCompat } from './data';

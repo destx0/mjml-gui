@@ -5,7 +5,7 @@
  *
  * Sources: tag balance + mjml-browser validation (owner `mjml`) and
  * Monaco's CSS linter over `<mj-style>` / inline `style=""` (owner
- * `mjml-css`). Other owners' markers (Can I email) share the inline lens.
+ * `mjml-css`). Other owners' markers (Compatibility) share the inline lens.
  */
 import { checkTagBalance, cssShadow, Diagnostic, keepCssMessage, mapMjmlErrors, MjmlValidationError, summarizeLine } from './diagnostics';
 
@@ -128,9 +128,8 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       if (line > model.getLineCount()) return;
       const top = summarizeLine(markers)!;
       const kind = top.severity >= Sev.Error ? 'error' : 'warning';
-      const src = markers.find((m: any) => m.message === top.message)?.source;
-      // Our own checks need no label; other sources (Can I email) say who's talking.
-      let text = `${src && src !== 'MJML' && src !== 'CSS' ? `${src}: ` : ''}${top.message}`;
+      // No source label: the tint, the squiggle and the hover say which check it is.
+      let text = top.message;
       if (text.length > MAX_MSG) text = `${text.slice(0, MAX_MSG - 1)}…`;
       if (top.count > 1) text += `  (+${top.count - 1})`;
       const cls = `mjml-lens-m${id}-${n++}`;

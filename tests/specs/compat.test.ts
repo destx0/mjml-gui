@@ -96,7 +96,9 @@ describe('compat diagnostics', () => {
     expect(sev('css-border-radius')).toBe('warning');
     expect(sev('css-border-radius', true)).toBe('hint');
     expect(sev('css-at-font-face', true)).toBe('hint');
-    expect(issues.find((i) => i.feature.slug === 'css-gap')!.message).toMatch(/not supported in .*Outlook Windows \(classic\).*Instead:/);
+    // The line says only where it fails; the rest is in the hover.
+    expect(issues.find((i) => i.feature.slug === 'css-gap')!.message).toBe('Fails in Outlook Windows, Yahoo');
+    expect(issues.find((i) => i.feature.slug === 'css-border-radius' && !i.hit.mjml)!.message).toBe('Fails in Outlook Windows');
   });
 
   test('levels and the "breaks in" filter', () => {
@@ -111,12 +113,20 @@ describe('compat diagnostics', () => {
     expect(outlook.map((g) => g.feature.slug).sort()).toEqual(['css-border-radius', 'css-gap']);
   });
 
-  test('hover names the failing clients and links the guide', () => {
-    const md = hoverMarkdown({ slug: 'css-gap', start: 0, end: 3, evidence: 'gap' })!;
-    expect(md).toMatch(/Avoid/);
-    expect(md).toMatch(/Not supported:\*\* .*Yahoo/);
-    expect(md).toContain('command:mahmail.compatGuide?');
-    expect(hoverMarkdown({ slug: 'css-unit-px', start: 0, end: 3, evidence: 'px' })).toMatch(/Works in every client/);
+  test('hover: verdict, one line per outcome with the catch, what to use, the page link', () => {
+    const [main, instead, open] = hoverMarkdown({ slug: 'css-gap', start: 0, end: 3, evidence: 'gap' })!;
+    expect(main).toMatch(/<strong>Avoid<\/strong>/);
+    expect(main).toMatch(/<td>Outlook Windows, Yahoo<\/td>/);
+    // Partly: the note text, without its "Partial." lead-in or a #1 reference.
+    expect(main).toMatch(/Gmail, Outlook iOS, Android, Outlook\.com <span style="color:#[0-9a-f]+;">· Supports column-gap for flexbox\.<\/span>/);
+    expect(main).not.toMatch(/#1|Partial\./);
+    expect(instead).toMatch(/Instead.*Nested tables/);
+    expect(open).toMatch(/^\[Open in Compatibility\]\(command:mahmail\.compatGuide\?/);
+    expect([main, instead, open].join('')).not.toMatch(/caniemail/i);
+    // Safe: one line.
+    const safe = hoverMarkdown({ slug: 'css-unit-px', start: 0, end: 3, evidence: 'px' })!;
+    expect(safe).toHaveLength(1);
+    expect(safe[0]).toMatch(/Works in all your inboxes/);
   });
 
   test('settings: at least one client stays on, persisted', () => {
@@ -160,6 +170,6 @@ describe('compat in the editor', () => {
     expect(guide.querySelector('.mjc-g-row.is-active')!.getAttribute('data-slug')).toBe('css-gap');
     expect(guide.querySelector('.mjc-g-detail')!.textContent).toMatch(/In this email \(1\)/);
     expect(guide.querySelector('.mjc-seg')!.textContent).toMatch(/This email \(1\)/);
-    expect(guide.getAttribute('aria-label')).toBe('Can I email');
+    expect(guide.getAttribute('aria-label')).toBe('Compatibility');
   });
 });

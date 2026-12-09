@@ -11,7 +11,7 @@
  * the usual table fallbacks; what's left is a cosmetic difference).
  */
 import { analyzeSource, CompatHit } from './analyze';
-import { CompatFeature, Target, Tier, TIER_RANK, Verdict, alternativeFor, compressClients, featureBySlug, targetsFor, tierInfo, verdict } from './data';
+import { CompatFeature, Target, Tier, TIER_RANK, Verdict, featureBySlug, shortClients, targetsFor, verdict } from './data';
 import { CompatLevel } from './settings';
 
 export type Severity = 'error' | 'warning' | 'hint';
@@ -21,7 +21,7 @@ export interface CompatIssue {
   feature: CompatFeature;
   verdict: Verdict;
   severity: Severity;
-  /** One line: what fails where, and what to use. */
+  /** One line: where it fails. */
   message: string;
 }
 
@@ -51,18 +51,12 @@ export function severityOf(tier: Tier, mjml = false): Severity | null {
   return base && mjml ? QUIETER[base] : base;
 }
 
-/** "gap: fails in Gmail (all), Outlook Windows (classic). Use instead: …" */
-export function issueMessage(f: CompatFeature, v: Verdict, targets: Target[], mjml = false) {
-  const name = f.title.replace(/ (property|element|attribute)$/, '');
-  const parts: string[] = [];
-  if (v.no.length) parts.push(`${name}: not supported in ${compressClients(v.no, targets, false)}`);
-  else parts.push(`${name}: partly supported in ${compressClients(v.partial, targets, false)}`);
-  if (v.no.length && v.partial.length) parts.push(`partly in ${compressClients(v.partial, targets, false)}`);
-  let msg = `${parts.join('; ')}. ${tierInfo(v.tier).label}.`;
-  if (mjml) msg += ' MJML keeps the layout working; the look differs there.';
-  const alt = v.tier === 'avoid' || v.tier === 'progressive' || v.tier === 'outlook' ? alternativeFor(f.slug) : undefined;
-  if (alt) msg += ` Instead: ${alt}`;
-  return msg;
+/**
+ * The line message: only where it fails ("Fails in Outlook Windows, Yahoo").
+ * Partial support, notes and what to use instead are in the hover.
+ */
+export function issueMessage(v: Verdict, targets: Target[]) {
+  return v.no.length ? `Fails in ${shortClients(v.no, targets)}` : `Partly works in ${shortClients(v.partial, targets)}`;
 }
 
 export interface DiagnoseOptions {
@@ -84,7 +78,7 @@ export function diagnose(src: string, opts: DiagnoseOptions = {}): CompatIssue[]
     cache.set(hit.slug, v);
     const severity = capSeverity(hit, severityOf(v.tier, hit.mjml));
     if (!severity) return;
-    out.push({ hit, feature, verdict: v, severity, message: issueMessage(feature, v, targets, hit.mjml) });
+    out.push({ hit, feature, verdict: v, severity, message: issueMessage(v, targets) });
   });
   return out;
 }

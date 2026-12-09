@@ -41,7 +41,7 @@ System Access API.
 - Picks up edits made elsewhere (VS Code, the git CLI) when the window
   regains focus. **Open in VS Code** opens the file or folder.
 - **Addresses** for everything: `/projects/<id>/emails/<name>`, `/library`,
-  `/can-i-email/<feature>`. Back and Forward work as expected.
+  `/compatibility/<feature>`. Back and Forward work as expected.
 
 **Templating** (Velocity + Marketo `{{lead.Field:default=x}}` tokens)
 - A directive between elements is written as a VM comment, styled after
@@ -72,9 +72,12 @@ System Access API.
   are listed.
 
 **Shipping**
-- **Can I email:** checks the email against caniemail.com data for the
-  inboxes you pick. Results show as code-view squiggles and in the Design
-  panel. A searchable guide with per-client support grids is included.
+- **Compatibility:** checks the email against caniemail.com data for the
+  inboxes you pick. The code view marks each problem line with where it
+  fails ("Fails in Outlook Windows"); hovering shows what works, what only
+  partly works and why, and what to use instead. The Design panel lists the
+  same problems. The searchable Compatibility page shows every feature's
+  support per client.
 - **Export checks** catch common problems:
   - unmatched directives
   - tokens without a default
@@ -105,7 +108,7 @@ workspace folder (or use browser storage).
 ## Hosting
 
 `dist-app/` is static files. Any server works, as long as it serves
-`index.html` for app routes (`/projects/…`, `/library…`, `/can-i-email…`).
+`index.html` for app routes (`/projects/…`, `/library…`, `/compatibility…`).
 
 **Test sends** go through `tools/mail-api.js` (`GET`/`POST /api/send`), which
 the hosting server mounts. It uses the [Resend](https://resend.com) API:
@@ -138,7 +141,7 @@ To share a project, push it with the git CLI to any remote.
 | `src/` | `grapesjs-mjml` plugin: MJML components, blocks, Design panel, device bar, code view, export |
 | `src/responsive/` | Per-breakpoint overrides and their export to `<mj-style>` |
 | `src/templating/` | Template language interface, Velocity + Marketo, markers, data preview |
-| `src/compat/` | Can I email: analyzer, data, guide |
+| `src/compat/` | Compatibility: analyzer, data, page |
 | `src/codeEditor/` | Monaco code view, MJML language, VM highlighting |
 | `src/library/` | Presets, text styles, linked components |
 | `src/workspace/` | `grapesjs-mjml-workspace` plugin: projects, git, files, router, UI |

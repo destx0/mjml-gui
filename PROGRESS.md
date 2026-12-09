@@ -557,3 +557,38 @@ merge the two Code header rows into one; add a fullscreen button for code.
   and `@babel/cli` (from the fork, low value to remove, some risk).
 - Exports only used inside their own module keep their `export` keyword.
 - The README is still upstream grapesjs-mjml's; rewriting it is a follow-up.
+
+# Run 14 (2026-12-09): "Can I email" → Compatibility, redesigned page and editor warnings
+Asked: rename Can I email to Compatibility everywhere; redesign the page so it's
+clear what works where (chosen from HTML mocks: A2·4 "type only"); clean up the
+code-view warnings (chosen: L1 line message, H1 hover, without caniemail in the hover).
+
+## Done
+- [x] **Renamed** to Compatibility: More menu, status bar, popover, Design panel,
+      hover, page title, browser tab, README. Route is `/compatibility[/…]`;
+      old `/can-i-email/…` links still open the page (rewritten to the new path).
+- [x] **One mark set everywhere** (`MARK_SVG` in `src/compat/ui.ts`): check works,
+      half partly, cross fails, triangle "needs care" verdicts.
+- [x] **Page (A2·4)**: verdict + bar + counts on one line; "Instead" under it;
+      each client a row of platform words (fails red and struck through, partly
+      amber with the note right under it, works dim); other clients with a
+      problem shown, the rest folded; Notes lists only notes not shown inline.
+      List rows carry one lettered mark per chosen inbox (A G O Y S); filters
+      are "Fails in …" chips plus verdict / type selects.
+- [x] **Line message (L1)**: "Fails in Outlook Windows, Yahoo" — no tool prefix,
+      no partial list, never cut off.
+- [x] **Hover (H1)**: feature + verdict, one line per outcome (fails / partly with
+      the note / works dim), "Instead", "Open in Compatibility". Safe features:
+      one line. Monaco's duplicate marker row and its "View Problem / No quick
+      fixes" bar are hidden in the code view (CSS `:has()` on the marker's
+      command link).
+- [x] **Status bar (S1)**: "Compatibility ✕ 1 ⚠ 2" with marks; "Compatibility ✓" when clean.
+
+## Decisions (review these)
+- Hover colors and icons are baked in at hover time (Monaco's markdown keeps
+  only hex colors and data-URI images), read from the current theme tokens.
+- Counts on the page cover every platform of your inboxes (16 by default), not
+  only the key targets the verdict uses (14), so they match the rows shown.
+- Hiding the "View Problem" bar applies to MJML/CSS markers too.
+- The page keeps the caniemail.com link and credit (MIT attribution); only the
+  hover dropped it.

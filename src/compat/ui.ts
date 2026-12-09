@@ -1,17 +1,18 @@
 /**
- * Shared bits of the "Can I email" UI: styles, verdict marks, and the code
+ * Shared bits of the Compatibility UI: styles, support marks, and the code
  * view's popover (which inboxes to check, how loud, this file's issues).
  *
- * Visual language: quiet. Color only on a small dot (verdict or severity),
- * text carries the rest; no pills, no tinted boxes.
+ * Visual language: type first. One mark per outcome, the same everywhere
+ * (page, list, hover, status bar): check = works, half = partly, cross =
+ * fails, triangle = a verdict that needs care. Color sits on the mark and
+ * on problem words; what works stays quiet.
  */
-import { uiIcon } from '../icons';
-import { KEY_FAMILIES, Tier, familyName, tierInfo } from './data';
+import { KEY_FAMILIES, CompatFeature, SupportCode, Target, Tier, familyName, supportIn, targetsFor, tierInfo } from './data';
 import { CompatIssue, IssueGroup, Severity, countIssues, groupIssues } from './diagnose';
 import { CompatLevel, compatSettings, onCompatSettings, setCompatSettings, toggleCompatFamily } from './settings';
 
-/** Product name of the feature (after caniemail.com, whose data it uses). */
-export const COMPAT_NAME = 'Can I email';
+/** Product name of the feature (its data comes from caniemail.com). */
+export const COMPAT_NAME = 'Compatibility';
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -23,7 +24,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, className = '',
 /** Three signal colors plus neutrals: fine, careful, breaks. */
 export const TIER_COLOR: Record<Tier, string> = {
   safe: 'var(--mj-success, #a7c080)',
-  partial: 'var(--mj-fg-3, #888)',
+  partial: 'var(--mj-warn, #dbbc7f)',
   outlook: 'var(--mj-warn, #dbbc7f)',
   progressive: 'var(--mj-warn, #dbbc7f)',
   avoid: 'var(--mj-danger, #e67e80)',
@@ -35,7 +36,34 @@ export const SEVERITY_COLOR: Record<Severity, string> = {
   hint: 'var(--mj-fg-3, #888)',
 };
 
+/** Support codes as marks; `warn` is the verdict mark for "needs care". */
+export type MarkKind = SupportCode | 'warn';
+export const MARK_SVG: Record<MarkKind, string> = {
+  y: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+  a: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2.75a5.25 5.25 0 0 1 0 10.5z" fill="currentColor"/></svg>',
+  n: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg>',
+  u: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.25" stroke-dasharray="2 2.4"/></svg>',
+  warn: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 13H2z"/><path d="M8 6.5v3M8 11.3v.01"/></svg>',
+};
+export const CODE_LABEL: Record<SupportCode, string> = { y: 'Works', a: 'Partly', n: 'Fails', u: 'Untested' };
+export const CODE_COLOR: Record<SupportCode, string> = {
+  y: 'var(--mj-success, #a7c080)',
+  a: 'var(--mj-warn, #dbbc7f)',
+  n: 'var(--mj-danger, #e67e80)',
+  u: 'var(--mj-fg-3, #888)',
+};
+export const TIER_MARK: Record<Tier, MarkKind> = { safe: 'y', partial: 'a', outlook: 'warn', progressive: 'warn', avoid: 'n', unknown: 'u' };
+
 const CSS = `
+.mjc-mark { display: inline-flex; flex: none; width: 13px; height: 13px; }
+.mjc-mark svg { width: 100%; height: 100%; }
+.mjc-marks { display: inline-flex; gap: 3px; }
+.mjc-marks i { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 3px; font: 600 9px/1 var(--mj-font, sans-serif); font-style: normal; }
+.mjc-marks .is-y { background: color-mix(in srgb, var(--mj-success, #a7c080) 22%, transparent); color: var(--mj-success, #a7c080); }
+.mjc-marks .is-a { background: color-mix(in srgb, var(--mj-warn, #dbbc7f) 26%, transparent); color: var(--mj-warn, #dbbc7f); }
+.mjc-marks .is-n { background: var(--mj-danger, #e67e80); color: var(--mj-bg, #21272c); }
+.mjc-marks .is-u { background: var(--mj-bg-2); color: var(--mj-fg-3); }
+.mjc-marks-head i { background: none; color: var(--mj-fg-3); }
 .mjc-dot { display: inline-block; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--mjc-c); }
 .mjc-tier { display: inline-flex; align-items: center; gap: 6px; color: var(--mj-fg-2); white-space: nowrap; }
 .mjc-check { display: flex; flex-wrap: wrap; gap: 2px 14px; }
@@ -55,7 +83,7 @@ const CSS = `
 .mjc-pop-label { margin: 0 0 4px; color: var(--mj-fg-3); font-size: 11px; }
 .mjc-pop-row { margin: 0 0 12px; }
 .mjc-list { display: grid; margin: 0 -6px; }
-.mjc-issue { display: grid; grid-template-columns: 7px 1fr auto; align-items: center; gap: 9px; min-height: 26px; padding: 0 6px; border: 0; border-radius: 5px;
+.mjc-issue { display: grid; grid-template-columns: 13px 1fr auto; align-items: center; gap: 9px; min-height: 26px; padding: 0 6px; border: 0; border-radius: 5px;
   background: none; color: var(--mj-fg-2); font: inherit; text-align: left; cursor: pointer; }
 .mjc-issue:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mjc-issue-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -63,8 +91,12 @@ const CSS = `
 .mjc-muted { color: var(--mj-fg-3); }
 .mjc-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--mj-accent); font: 500 12px var(--mj-font, sans-serif); cursor: pointer; }
 .mjc-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.mjc-count { display: inline-flex; align-items: center; gap: 5px; line-height: 1; }
-.mjc-count svg { width: 12px; height: 12px; flex: none; color: var(--mj-success, #a7c080); }
+.mjc-count { display: inline-flex; align-items: center; gap: 8px; line-height: 1; font-variant-numeric: tabular-nums; }
+.mjc-count span { display: inline-flex; align-items: center; gap: 3px; }
+.mjc-count .mjc-mark { width: 12px; height: 12px; }
+.mjc-count .is-n { color: var(--mj-danger, #e67e80); }
+.mjc-count .is-warn { color: var(--mj-warn, #dbbc7f); }
+.mjc-count .is-y { color: var(--mj-success, #a7c080); }
 .mjml-dock-compat { display: inline-flex; align-items: center; flex: none; height: 18px; margin-left: 4px; padding: 0 6px; border: 0; border-radius: 4px; background: none;
   color: var(--mj-fg-3); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; }
 .mjml-dock-compat:hover { background: var(--mj-hover); color: var(--mj-fg); }
@@ -86,13 +118,45 @@ export function dot(color: string) {
   return d;
 }
 
-/** "● Avoid": the verdict as a dot and a word. */
+/** One support mark (inline SVG, `currentColor`). */
+export function mark(kind: MarkKind) {
+  const m = h('span', 'mjc-mark');
+  m.innerHTML = MARK_SVG[kind];
+  m.setAttribute('aria-hidden', 'true');
+  return m;
+}
+
+/** The verdict as its mark and a word, in the verdict's color. */
 export function tierMark(tier: Tier, long = false) {
   const info = tierInfo(tier);
   const m = h('span', 'mjc-tier');
-  m.append(dot(TIER_COLOR[tier]), document.createTextNode(long ? info.label : info.short));
+  m.style.color = TIER_COLOR[tier];
+  m.append(mark(TIER_MARK[tier]), document.createTextNode(long ? info.label : info.short));
   m.title = info.description;
   return m;
+}
+
+/** Worst support of a feature over one client's targeted platforms. */
+export function familyCode(f: CompatFeature, fam: string, targets: Target[] = targetsFor([fam])): SupportCode {
+  const codes = targets.filter(([t]) => t === fam).map(([, p]) => supportIn(f, fam, p)?.code || 'u');
+  if (codes.includes('n')) return 'n';
+  if (codes.includes('a')) return 'a';
+  return codes.includes('y') ? 'y' : 'u';
+}
+
+/** One lettered square per inbox (A G O Y S): green works, amber partly, red fails. */
+export function familyMarks(f: CompatFeature | null, families: string[]) {
+  const wrap = h('span', `mjc-marks${f ? '' : ' mjc-marks-head'}`);
+  const said: string[] = [];
+  families.forEach((fam) => {
+    const code = f ? familyCode(f, fam) : null;
+    const i = h('i', code ? `is-${code}` : '', familyName(fam).charAt(0));
+    wrap.appendChild(i);
+    said.push(code ? `${familyName(fam)}: ${CODE_LABEL[code].toLowerCase()}` : familyName(fam));
+  });
+  wrap.title = said.join(' · ');
+  !f && wrap.setAttribute('aria-hidden', 'true');
+  return wrap;
 }
 
 /** Checkbox per key client: which inboxes the checks count. At least one stays on. */
@@ -145,21 +209,27 @@ export const LEVELS: [CompatLevel, string, string][] = [
   ['off', 'Off', 'Hide every marker'],
 ];
 
-/** Compact status-bar summary: "Compat ✓", "Compat: off", or "● 2 err, 3 warn". */
+/** Status-bar summary: "Compatibility ✓", "Compatibility: off", or "Compatibility ✕ 1 ⚠ 2". */
 export function issueCounts(issues: CompatIssue[], level = compatSettings().level) {
   const wrap = h('span', 'mjc-count');
   const { errors, warnings } = countIssues(issues);
   const shownWarnings = level === 'all' ? warnings : 0;
-  if (level === 'off' || (!errors && !shownWarnings)) {
-    wrap.append(document.createTextNode(level === 'off' ? 'Compat: off' : 'Compat'));
-    level !== 'off' && wrap.insertAdjacentHTML('beforeend', uiIcon('check'));
+  if (level === 'off') {
+    wrap.textContent = `${COMPAT_NAME}: off`;
     return wrap;
   }
-  const parts =
-    errors && shownWarnings
-      ? [`${errors} err`, `${shownWarnings} warn`]
-      : [errors ? `${errors} error${errors === 1 ? '' : 's'}` : '', shownWarnings ? `${shownWarnings} warning${shownWarnings === 1 ? '' : 's'}` : ''].filter(Boolean);
-  wrap.append(dot(errors ? SEVERITY_COLOR.error : SEVERITY_COLOR.warning), document.createTextNode(parts.join(', ')));
+  wrap.appendChild(document.createTextNode(COMPAT_NAME));
+  const part = (kind: MarkKind, n: number, label: string) => {
+    const s = h('span', `is-${kind}`);
+    s.append(mark(kind));
+    n && s.append(document.createTextNode(String(n)));
+    s.title = label;
+    wrap.appendChild(s);
+  };
+  if (!errors && !shownWarnings) part('y', 0, 'Nothing breaks in your inboxes');
+  errors && part('n', errors, `${errors} fail${errors === 1 ? 's' : ''} in many of your inboxes`);
+  shownWarnings && part('warn', shownWarnings, `${shownWarnings} need${shownWarnings === 1 ? 's' : ''} a fallback`);
+  wrap.setAttribute('aria-label', `${COMPAT_NAME}: ${errors} errors, ${shownWarnings} warnings`);
   return wrap;
 }
 
@@ -176,11 +246,13 @@ export function issueList(groups: IssueGroup[], { onPick, limit = 40 }: IssueLis
     const row = h('button', 'mjc-issue');
     row.type = 'button';
     row.title = g.hits[0].message;
-    row.append(dot(SEVERITY_COLOR[g.severity]), h('span', 'mjc-issue-name', g.feature.title), h('span', 'mjc-issue-count', g.hits.length > 1 ? `${g.hits.length}×` : ''));
+    const sev = mark(g.severity === 'error' ? 'n' : g.severity === 'warning' ? 'warn' : 'a');
+    sev.style.color = SEVERITY_COLOR[g.severity];
+    row.append(sev, h('span', 'mjc-issue-name', g.feature.title), h('span', 'mjc-issue-count', g.hits.length > 1 ? `${g.hits.length}×` : ''));
     row.addEventListener('click', () => onPick(g));
     list.appendChild(row);
   });
-  groups.length > limit && list.appendChild(h('div', 'mjc-issue mjc-muted', `${groups.length - limit} more in the guide`));
+  groups.length > limit && list.appendChild(h('div', 'mjc-issue mjc-muted', `${groups.length - limit} more on the ${COMPAT_NAME} page`));
   return list;
 }
 
@@ -220,7 +292,7 @@ export function openCompatPopover(anchor: HTMLElement, opts: CompatPopoverOption
     listRow.append(h('div', 'mjc-pop-label', 'In this file'), issueList(groups, { onPick: (g) => (close(), opts.reveal(g.hits[0])), limit: 12 }));
   };
   paintList();
-  const guide = h('button', 'mjc-link', 'Open the guide');
+  const guide = h('button', 'mjc-link', `Open ${COMPAT_NAME}`);
   guide.type = 'button';
   guide.addEventListener('click', () => (close(), opts.openGuide()));
   pop.append(top, clientsRow, listRow, guide);

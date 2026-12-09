@@ -8,15 +8,17 @@
  *   /library[/components/<name>]        the shared library
  *   /compatibility[/<feature>]            Compatibility (?q= search)
  *   /compatibility/this-email[/<feature>] …what the open email uses
+ *   /send                               Send test, over the last project
  *   /can-i-email/…                        old name, still opens it
  *
  * Opening a project or another file adds a history entry; Back/Forward and
- * reloads land on the same place. The guide sits over the editor: closing it
- * goes back to the email it was opened from.
+ * reloads land on the same place. The guide and Send test sit over the editor:
+ * closing them goes back to the email they were opened from.
  */
 import type { Editor } from 'grapesjs';
 import { GuidePlace, closeCompatGuide, evCompatGuide } from '../compat/guide';
 import { cmdCompatGuide } from '../compat/monaco';
+import { cmdSendPanel, evSendPanel } from '../sendPanel';
 import { Session, evRenamed, evState, OpenFile } from './session';
 import type { Home } from './ui/home';
 import { LIBRARY_ID } from './workspace';
@@ -24,12 +26,14 @@ import { LIBRARY_ID } from './workspace';
 export type Route =
   | { view: 'home' }
   | { view: 'project'; project: string; file?: OpenFile }
-  | ({ view: 'guide' } & GuidePlace);
+  | ({ view: 'guide' } & GuidePlace)
+  | { view: 'send' };
 
 const GUIDE = 'compatibility';
 /** The page's old address: links to it still open it. */
 const OLD_GUIDE = 'can-i-email';
 const THIS_EMAIL = 'this-email';
+const SEND = 'send';
 const FOLDER: Record<OpenFile['kind'], string> = { email: 'emails', component: 'components' };
 const APP = 'mahMail';
 
@@ -52,12 +56,14 @@ export function parseRoute(pathname: string, search = ''): Route {
     const kind = (Object.keys(FOLDER) as OpenFile['kind'][]).find((k) => FOLDER[k] === folder);
     return { view: 'project', project: id, file: kind && name ? { kind, name } : undefined };
   };
+  if (a === SEND && !b) return { view: 'send' };
   if (a === 'library') return project(LIBRARY_ID, b, c);
   if (a === 'projects' && b) return project(b, c, d);
   return { view: 'home' };
 }
 
 export function routePath(route: Route): string {
+  if (route.view === 'send') return `/${SEND}`;
   if (route.view === 'guide') {
     const parts = [GUIDE, route.tab === 'email' ? THIS_EMAIL : '', route.slug].filter(Boolean).map(enc);
     return `/${parts.join('/')}${route.query ? `?q=${enc(route.query)}` : ''}`;
@@ -88,7 +94,9 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   let base: Route | null = null;
   /** The guide's place while it's open. */
   let guide: GuidePlace | null = null;
-  /** Our own `history.back()` (closing the guide): nothing to follow. */
+  /** Whether Send test is open (it owns the address meanwhile). */
+  let sending = false;
+  /** Our own `history.back()` (closing the guide or Send test): nothing to follow. */
   let ownBack = false;
 
   const go = (path: string, replace: boolean, state: Record<string, unknown> = {}) => {
@@ -99,6 +107,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   const title = () => {
     const { project, projectName, file } = session.state;
     if (guide) document.title = `Compatibility · ${APP}`;
+    else if (sending) document.title = `Send test · ${APP}`;
     else if (!session.state.workspace || !project) document.title = APP;
     else document.title = [file?.name, project.id === LIBRARY_ID ? 'Library' : projectName, APP].filter(Boolean).join(' · ');
   };
@@ -117,7 +126,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     if (!next) return;
     const prev = base;
     base = next;
-    if (guide) return; // the guide owns the address until it closes
+    if (guide || sending) return; // an overlay owns the address until it closes
     // Opening a project shows `/projects/x` for a moment, then its first file: one entry.
     const fillIn = prev?.view === 'project' && next.view === 'project' && prev.project === next.project && !prev.file;
     go(routePath(next), applying > 0 || !prev || fillIn);
@@ -148,9 +157,34 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     } else go(routePath(base || { view: 'home' }), true);
   });
 
+  editor.on(evSendPanel, (open: boolean) => {
+    if (open) {
+      if (sending) return;
+      sending = true;
+      title();
+      go(routePath({ view: 'send' }), applying > 0, applying ? {} : { send: true });
+      return;
+    }
+    if (!sending) return;
+    sending = false;
+    title();
+    if (applying) return; // closed because the address moved on: it's already right
+    // Closed by the user: back to where it was opened from.
+    if (history.state?.send) {
+      ownBack = true;
+      history.back();
+    } else go(routePath(base || { view: 'home' }), true);
+  });
+
   async function follow(route: Route) {
     applying++;
     try {
+      if (route.view === 'send') {
+        guide && (closeCompatGuide(), (guide = null));
+        editor.runCommand(cmdSendPanel);
+        return;
+      }
+      sending && editor.stopCommand(cmdSendPanel);
       if (route.view === 'guide') {
         editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });
         return;
@@ -186,7 +220,11 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     applying++;
     try {
       if (route.view === 'project') await home.start({ kind: 'project', id: route.project, file: route.file });
-      else if (route.view === 'home') await home.start(freshVisit() && location.pathname === '/' ? { kind: 'resume' } : { kind: 'home' });
+      else if (route.view === 'send') {
+        await home.start({ kind: 'resume' });
+        // Needs an open email to sit over; on the projects screen, stay there.
+        home.isShown() || editor.runCommand(cmdSendPanel);
+      } else if (route.view === 'home') await home.start(freshVisit() && location.pathname === '/' ? { kind: 'resume' } : { kind: 'home' });
       else {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });

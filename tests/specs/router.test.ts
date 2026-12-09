@@ -12,6 +12,7 @@ describe('app routes', () => {
     ['/compatibility/css-gap', { view: 'guide', tab: 'features', slug: 'css-gap', query: '' }],
     ['/compatibility/this-email', { view: 'guide', tab: 'email', slug: '', query: '' }],
     ['/compatibility/this-email/html-video', { view: 'guide', tab: 'email', slug: 'html-video', query: '' }],
+    ['/send', { view: 'send' }],
   ];
 
   test.each(cases)('%s round-trips', (path, route) => {
@@ -34,6 +35,7 @@ describe('app routes', () => {
   test('unknown addresses and half paths fall back', () => {
     expect(parseRoute('/nope/here')).toEqual({ view: 'home' });
     expect(parseRoute('/projects')).toEqual({ view: 'home' });
+    expect(parseRoute('/send/extra')).toEqual({ view: 'home' });
     expect(parseRoute('/projects/acme/emails')).toEqual({ view: 'project', project: 'acme', file: undefined });
     expect(parseRoute('/projects/acme/weird/x')).toEqual({ view: 'project', project: 'acme', file: undefined });
     expect(parseRoute('/projects/%E0%A4%A')).toEqual({ view: 'project', project: '%E0%A4%A', file: undefined });

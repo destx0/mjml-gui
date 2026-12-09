@@ -15,6 +15,8 @@ import { SendPart, SendRequest, isEmail, lastRecipients, postSend, recentRecipie
  * they are one-click suggestions and are kept as `X-Original-To`.
  */
 export const cmdSendPanel = 'mjml-send-panel';
+/** Fired with `true` when the panel opens and `false` when it closes (the app's router puts it at /send). */
+export const evSendPanel = 'mjml:send-panel';
 
 const MAX_FILE = 10 * 1024 * 1024;
 const DESIGN_ID = 'design';
@@ -830,7 +832,11 @@ export default (editor: Editor) => {
         addFiles(Array.from(e.dataTransfer?.files || []));
       });
 
-      editor.Modal.open({ title: 'Send test', content: root, attributes: { class: `${CLS}-modal` } }).onceClose(() => editor.stopCommand(cmdSendPanel));
+      editor.Modal.open({ title: 'Send test', content: root, attributes: { class: `${CLS}-modal` } }).onceClose(() => {
+        editor.stopCommand(cmdSendPanel);
+        editor.trigger(evSendPanel, false);
+      });
+      editor.trigger(evSendPanel, true);
 
       (await loadLibrary()).forEach((rec) => items.push(toItem(rec)));
       const again = items.find((it) => it.id === lastSelected) || design;

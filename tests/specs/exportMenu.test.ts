@@ -50,13 +50,13 @@ describe('export menu', () => {
         : { ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) },
     );
     editor.setComponents(MJML);
-    editor.Commands.run(cmdExportMenu);
+    await editor.Commands.run(cmdExportMenu);
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
     await new Promise((r) => setTimeout(r, 0));
     localStorage.setItem('mahmail.sendLast', JSON.stringify(['last@example.com']));
     localStorage.setItem('mahmail.sendRecent', JSON.stringify(['last@example.com', 'old@example.com']));
     editor.Modal.close();
-    editor.Commands.run(cmdExportMenu);
+    await editor.Commands.run(cmdExportMenu);
     await new Promise((r) => setTimeout(r, 0));
     const sendRow = contentEl.querySelector('.mjml-export-send') as HTMLElement;
     expect(sendRow.textContent).toContain('Send test');
@@ -89,9 +89,9 @@ describe('export menu', () => {
     expect(editor.Commands.get(cmdDownloadHtml)).toBeTruthy();
   });
 
-  test('opens a modal with HTML / email file / MJML rows', () => {
+  test('opens a modal with HTML / email file / MJML rows', async () => {
     editor.setComponents(MJML);
-    editor.Commands.run(cmdExportMenu);
+    await editor.Commands.run(cmdExportMenu);
     // Modal renders inside the editor element (detached in jsdom), not document.
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
     const rows = Array.from(contentEl.querySelectorAll('.mjml-export-row'));
@@ -104,9 +104,9 @@ describe('export menu', () => {
     expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([2, 3, 1]);
   });
 
-  test('Outlook buttons: Windows only; there they download the .eml and say which app to open it with', () => {
+  test('Outlook buttons: Windows only; there they download the .eml and say which app to open it with', async () => {
     editor.setComponents(MJML);
-    editor.Commands.run(cmdExportMenu);
+    await editor.Commands.run(cmdExportMenu);
     let row = (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-row')[1] as HTMLElement;
     const [outlook, classic] = Array.from(row.querySelectorAll('button')) as HTMLButtonElement[];
     expect([outlook.textContent, classic.textContent]).toEqual(['Outlook', 'Outlook Classic']);
@@ -120,7 +120,7 @@ describe('export menu', () => {
     const platform = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigator), 'platform')!;
     Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true });
     try {
-      editor.Commands.run(cmdExportMenu);
+      await editor.Commands.run(cmdExportMenu);
       row = (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-row')[1] as HTMLElement;
       const btn = row.querySelectorAll('button')[1] as HTMLButtonElement;
       expect(btn.hasAttribute('aria-disabled')).toBe(false);
@@ -135,9 +135,9 @@ describe('export menu', () => {
     }
   });
 
-  test('lists checks before export (no preview text, links to nowhere)', () => {
+  test('lists checks before export (no preview text, links to nowhere)', async () => {
     editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-button href="#">Go</mj-button></mj-column></mj-section></mj-body></mjml>');
-    editor.Commands.run(cmdExportMenu);
+    await editor.Commands.run(cmdExportMenu);
     const text = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-checks')!.textContent!;
     expect(text).toContain('to nowhere');
     expect(text).toContain('No preview text');
@@ -145,7 +145,7 @@ describe('export menu', () => {
 
   test('row Download closes the modal', async () => {
     editor.setComponents(MJML);
-    editor.Commands.run(cmdExportMenu);
+    await editor.Commands.run(cmdExportMenu);
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
     const download = contentEl.querySelectorAll('.mjml-export-row')[2].querySelector('button') as HTMLButtonElement;
     expect(editor.Modal.isOpen()).toBe(true);
@@ -160,9 +160,9 @@ describe('export menu', () => {
     expect(mjml).toContain('<mj-text>Hello</mj-text>');
   });
 
-  test('mjml-download-html returns the compiled HTML', () => {
+  test('mjml-download-html returns the compiled HTML', async () => {
     editor.setComponents(MJML);
-    const html = editor.Commands.run(cmdDownloadHtml) as string;
+    const html = (await editor.Commands.run(cmdDownloadHtml)) as string;
     expect(html).toContain('Hello');
     expect(html).toContain('<html');
   });
@@ -191,7 +191,7 @@ describe('export menu', () => {
         ? { ok: true, status: 200, json: async () => ({ ok: true, to: JSON.parse(init.body).to }) }
         : { ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) },
     );
-    editor.Commands.run(cmdExportMenu);
+    await editor.Commands.run(cmdExportMenu);
     await new Promise((r) => setTimeout(r, 0));
     const sendRow = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-send') as HTMLElement;
     (sendRow.querySelector('input') as HTMLInputElement).value = 'me@example.com';
@@ -209,7 +209,7 @@ describe('export menu', () => {
     setTemplateDataStore({ load: async () => null, save: async () => {}, key: () => 'test-html-vm' }, editor);
     editor.setComponents(VM_MJML);
 
-    const withScript = editor.Commands.run(cmdDownloadHtml, { withScript: true }) as string;
+    const withScript = (await editor.Commands.run(cmdDownloadHtml, { withScript: true })) as string;
     expect(withScript).toContain('#if($lead.Tier == "Gold")');
     expect(withScript).toContain('{{lead.First Name:default=friend}}');
 
@@ -219,7 +219,7 @@ describe('export menu', () => {
     expect(withoutScript).not.toContain('{{lead.');
 
     // Export modal exposes the With / Without VM script segmented switch.
-    editor.Commands.run(cmdExportMenu);
+    await editor.Commands.run(cmdExportMenu);
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
     const withBtn = contentEl.querySelector('[data-vm-mode="with"]') as HTMLButtonElement;
     const withoutBtn = contentEl.querySelector('[data-vm-mode="without"]') as HTMLButtonElement;

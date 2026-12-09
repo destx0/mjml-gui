@@ -186,9 +186,9 @@ describe('templates in the editor', () => {
     expect(vmComment('#if($a --> 1)')).toBeNull();
   });
 
-  test('compiled HTML keeps directives in place and renders with data', () => {
+  test('compiled HTML keeps directives in place and renders with data', async () => {
     editor.setComponents(SRC);
-    const { html } = editor.runCommand(cmdGetMjmlToHtml) as { html: string };
+    const { html } = (await editor.runCommand(cmdGetMjmlToHtml)) as { html: string };
     expect(html.indexOf('#set($greeting')).toBeLessThan(html.indexOf('<html'));
     expect(html).toContain('#foreach($item in $items)');
     const us = velocity.render(html, { lead: { Country: 'US', 'First Name': 'Ana' }, show: true, n: 1, items: [{ name: 'Shoes', url: 'https://x/s' }, { name: 'Hats', url: 'https://x/h' }] });

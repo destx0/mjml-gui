@@ -1,15 +1,25 @@
-// @ts-ignore
 import mjml2html from 'mjml-browser';
-import mjml from "mjml-core";
+import type {
+  MJMLJsonObject,
+  MJMLMinifyOptions,
+  MJMLParseError,
+  MJMLParseResults,
+  MJMLParsingOptions,
+  MJMLTemplateSyntax,
+  MjmlParser,
+} from '../../libs/mjml';
+
+export type {
+  MJMLJsonObject,
+  MJMLMinifyOptions,
+  MJMLParseError,
+  MJMLParseResults,
+  MJMLParsingOptions,
+  MJMLTemplateSyntax,
+  MjmlParser,
+};
 
 /**
- * MJML Parser.
- * 
- * @see {@link https://github.com/mjmlio/mjml/tree/master/packages/mjml-core}
- */
-export type MjmlParser = typeof mjml;
-
-/**
- * MJML Parser instance.
+ * MJML 5.4.1 browser parser instance (hard fork with native `mj-icon-card`).
  */
 export default mjml2html as MjmlParser;

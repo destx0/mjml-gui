@@ -1,8 +1,7 @@
 import type { WebFont } from './webFonts';
 import type { Editor } from 'grapesjs';
-import type { MJMLParsingOptions } from 'mjml-core';
 import { ComponentPluginOptions } from './components';
-import { MjmlParser } from './components/parser';
+import type { MJMLParsingOptions, MjmlParser } from './components/parser';
 import type { LibraryContext } from './library/context';
 import type { Breakpoints, Tier } from './responsive/breakpoints';
 

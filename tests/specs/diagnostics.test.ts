@@ -44,14 +44,18 @@ describe('mapMjmlErrors', () => {
     '      <mj-column>',
     '        <mj-text padding="abc" color="${brand}">Hi</mj-text>',
     '        <mj-nope></mj-nope>',
-    '        <mj-icon-card><mj-image src="x"/></mj-icon-card>',
+    '        <mj-component ref="Card"><mj-image src="x"/></mj-component>',
     '      </mj-column>',
     '    </mj-section>',
     '  </mj-body>',
     '</mjml>',
   ].join('\n');
-  const errors = parser(src, { validationLevel: 'soft' } as any).errors;
-  const diags = mapMjmlErrors(src, errors, { isCustomTag: (t) => t === 'mj-icon-card' });
+  let diags: ReturnType<typeof mapMjmlErrors> = [];
+
+  beforeAll(async () => {
+    const { errors } = await parser(src, { validationLevel: 'soft' } as any);
+    diags = mapMjmlErrors(src, errors, { isCustomTag: (t) => t === 'mj-component' });
+  });
 
   test('illegal attribute → warning on the attribute name', () => {
     const d = diags.find((x) => /foo is illegal/.test(x.message))!;
@@ -69,7 +73,7 @@ describe('mapMjmlErrors', () => {
     const d = diags.find((x) => /mj-nope/.test(x.message))!;
     expect(d.severity).toBe('error');
     expect(at(src, d)).toBe('mj-nope');
-    expect(diags.some((x) => /icon-card/.test(x.message))).toBe(false);
+    expect(diags.some((x) => /mj-component/.test(x.message))).toBe(false);
   });
 });
 

@@ -65,6 +65,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
 
   const responsive = getResponsive(editor);
   const BaseModel = Components.getType('default')!.model.prototype as any;
+  const BaseView = Components.getType('default')!.view.prototype as any;
 
   // MJML Core model.
   // Styles and MJML attributes are the same thing here: `style` mirrors
@@ -281,11 +282,11 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
     /**
      * Get HTML from MJML template.
      */
-    getTemplateFromMjml() {
+    async getTemplateFromMjml() {
       const mjmlTmpl = this.getMjmlTemplate();
       const innerMjml = this.getInnerMjmlTemplate();
       const mjml = `${mjmlTmpl.start}${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`;
-      const htmlOutput = mjmlConvert(opt.mjmlParser, mjml, opt.fonts, {}, editor);
+      const htmlOutput = await mjmlConvert(opt.mjmlParser, mjml, opt.fonts, {}, editor);
       // Project-relative images (assets/…) load from the workspace on the canvas;
       // template-code image URLs ($item.image) show a placeholder.
       let html = placeholderTemplateImages(resolveAssets(htmlOutput.html, editor), editor);
@@ -306,7 +307,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       const container = this.getChildrenContainer();
 
       // This trick will help perfs by caching children
-      if (!appendChildren) {
+      if (!appendChildren || !this.childrenView) {
         this.childrenView =
           this.childrenView ||
           // @ts-ignore
@@ -341,13 +342,29 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
 
     render(p: any, c: any, opts: any, appendChildren: boolean) {
       this.renderAttributes();
-      this.el.innerHTML = this.getTemplateFromMjml();
-      this.renderChildren(appendChildren);
-      this.childNodes = this.getChildrenContainer().childNodes;
-      this.renderStyle();
-      this.postRender();
+      const seq = (this._renderSeq = (this._renderSeq || 0) + 1);
+      const finish = (html: string) => {
+        if (seq !== this._renderSeq || this._removed) return;
+        this.el.innerHTML = html;
+        this.renderChildren(appendChildren);
+        this.childNodes = this.getChildrenContainer().childNodes;
+        this.renderStyle();
+        this.postRender();
+      };
+      const result = this.getTemplateFromMjml();
+      if (result && typeof result.then === 'function') {
+        result.then(finish, () => {});
+      } else {
+        finish(result);
+      }
 
       return this;
+    },
+
+    remove(...args: any[]) {
+      this._removed = true;
+      this._renderSeq = (this._renderSeq || 0) + 1;
+      return BaseView.remove.apply(this, args);
     },
   } as any;
 

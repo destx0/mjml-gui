@@ -81,9 +81,9 @@ describe('eml plugin wiring', () => {
     expect(editor.Panels.getButton('options', cmdExportEml)).toBeFalsy();
   });
 
-  test('mjml-export-eml returns EML with the compiled HTML', () => {
+  test('mjml-export-eml returns EML with the compiled HTML', async () => {
     editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>');
-    const eml = editor.Commands.run(cmdExportEml) as string;
+    const eml = (await editor.Commands.run(cmdExportEml)) as string;
     expect(eml).toContain('Content-Type: text/html; charset=UTF-8\r\n');
     expect(decodeBody(eml)).toContain('Hello');
   });

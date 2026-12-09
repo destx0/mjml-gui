@@ -8,10 +8,9 @@ import { createCodeDock, CodeDockHandle } from './dock';
 import { loadMonaco } from './monacoLoader';
 import { syncSelection } from './selectionSync';
 import { COMPONENT_TAG } from '../library/context';
-import { ICON_CARD_TAG } from '../components/iconCardMjml';
 
 /** App tags on top of MJML: expanded before compiling, never "unknown". */
-const CUSTOM_TAGS = new Set([COMPONENT_TAG, ICON_CARD_TAG]);
+const CUSTOM_TAGS = new Set([COMPONENT_TAG]);
 
 export const cmdCodeDock = 'mjml-code-dock';
 
@@ -42,13 +41,13 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         {
           loadMonaco: () => loadMonaco(opts.codeDock?.cdnUrl),
           readMjml: () => Commands.run(cmdGetMjml),
-          compileMjml: (mjml: string) => {
-            const result = mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, {}, editor);
+          compileMjml: async (mjml: string) => {
+            const result = await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, {}, editor);
             return { html: result?.html ?? '', errors: result?.errors ?? [] };
           },
           // Live checks: no library expansion, so validator lines match the code.
-          validateMjml: (mjml: string) =>
-            mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, { library: false, validationLevel: 'soft' }, editor)?.errors ?? [],
+          validateMjml: async (mjml: string) =>
+            (await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, { library: false, validationLevel: 'soft' }, editor))?.errors ?? [],
           isCustomTag: (tag: string) => CUSTOM_TAGS.has(tag),
           writeMjml: (mjml: string) => {
             editor.Components.getWrapper()?.set('content', '');

@@ -8,7 +8,12 @@ const ROOT = __dirname;
  * both plugins), used by `npm start` (dev server) and `npm run build:app`
  * (standalone production build in `dist-app/`).
  */
+const mjmlAliases = {
+  'mjml-browser$': path.resolve(ROOT, 'libs/mjml/index.js'),
+};
+
 const appAliases = {
+  ...mjmlAliases,
   grapesjs$: path.resolve(ROOT, 'libs/grapesjs-core/src/index.ts'),
   'grapesjs-styles': path.resolve(ROOT, 'libs/grapesjs-core/src/styles/scss'),
   // Same as upstream's build: Backbone probes for jQuery, core ships cash-dom.
@@ -33,6 +38,7 @@ function grapesjsCliHook({ config }) {
   // isomorphic-git (workspace versioning) needs Node's Buffer in the browser.
   config.resolve = config.resolve || {};
   config.resolve.fallback = { ...(config.resolve.fallback || {}), buffer: require.resolve('buffer/') };
+  config.resolve.alias = { ...(config.resolve.alias || {}), ...mjmlAliases };
   if (config.mode === 'production') return config;
 
   const tsRule = config.module.rules.find((r) => String(r.test) === String(/\.tsx?$/));

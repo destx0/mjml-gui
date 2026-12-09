@@ -7,7 +7,8 @@
     "allowJs": true,
     "baseUrl": ".",
     "paths": {
-      "grapesjs": ["./libs/grapesjs-core/src/index.ts"]
+      "grapesjs": ["./libs/grapesjs-core/src/index.ts"],
+      "mjml-browser": ["./libs/mjml/index.d.ts"]
     }
   }
 }

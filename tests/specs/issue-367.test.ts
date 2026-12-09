@@ -47,7 +47,7 @@ describe('Line Height', () => {
     expect(editor).toBeTruthy();
   });
 
-  test('should expect default line height as 22px and export correctly in html', () => {
+  test('should expect default line height as 22px and export correctly in html', async () => {
     editor.addComponents(rawMjml);
 
     const mjmlComponent = editor.getComponents().at(0);
@@ -59,7 +59,7 @@ describe('Line Height', () => {
     const lineHeight = mjmlText.getAttributes()['line-height'];
     expect(lineHeight).toBe(undefined);
 
-    const { errors, html } = editor.Commands.run('mjml-code-to-html');
+    const { errors, html } = await editor.Commands.run('mjml-code-to-html');
 
     expect(errors).toHaveLength(0);
     expect(html).toMatchSnapshot();

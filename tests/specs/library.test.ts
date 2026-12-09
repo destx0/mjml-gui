@@ -123,15 +123,15 @@ describe('linked components in the editor', () => {
     expect(mjml).not.toContain('Big promo');
   });
 
-  test('compiled HTML contains the expansion and applies presets', () => {
+  test('compiled HTML contains the expansion and applies presets', async () => {
     load();
-    const { html } = editor.Commands.run('mjml-code-to-html') as any;
+    const { html } = (await editor.Commands.run('mjml-code-to-html')) as any;
     expect(html).toContain('Acme header');
     expect(html).toContain('Big promo');
     expect(html).toMatch(/color:#888888[\s\S]*Small print/);
   });
 
-  test('editing the library changes every use', () => {
+  test('editing the library changes every use', async () => {
     load();
     setLibraryContext({
       presets: parsePresetsFile(PRESETS),
@@ -140,7 +140,7 @@ describe('linked components in the editor', () => {
         Header: parseComponentFile('Header', HEADER),
       },
     });
-    const { html } = editor.Commands.run('mjml-code-to-html') as any;
+    const { html } = (await editor.Commands.run('mjml-code-to-html')) as any;
     expect(html).toContain('New promo');
     expect(html).not.toContain('Big promo');
   });
@@ -154,26 +154,26 @@ describe('linked components in the editor', () => {
     expect(all('mj-button')).toHaveLength(1);
   });
 
-  test('a missing reference compiles to a comment instead of failing', () => {
+  test('a missing reference compiles to a comment instead of failing', async () => {
     editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-component ref="Ghost"/></mj-column></mj-section></mj-body></mjml>');
-    const { html } = editor.Commands.run('mjml-code-to-html') as any;
+    const { html } = (await editor.Commands.run('mjml-code-to-html')) as any;
     expect(html).toContain('missing component: Ghost');
   });
 
-  test('explicit library option compiles without leaking open project presets or document attributes', () => {
+  test('explicit library option compiles without leaking open project presets or document attributes', async () => {
     setLibraryContext({ presets: '<mj-class name="brand" color="#ff0000" />' }, editor);
     setDocumentAttributes('<mj-all font-family="Courier New" />', editor);
     const otherMjml = '<mjml><mj-body><mj-section><mj-column><mj-text mj-class="brand">Other</mj-text></mj-column></mj-section></mj-body></mjml>';
     // Compiling with another project's presets uses only that project's presets.
-    const other = editor.Commands.run('mjml-code-to-html', {
+    const other = (await editor.Commands.run('mjml-code-to-html', {
       mjml: otherMjml,
       library: { presets: '<mj-class name="brand" color="#00aa00" />' },
-    }) as any;
+    })) as any;
     expect(other.html).toContain('#00aa00');
     expect(other.html).not.toContain('#ff0000');
     expect(other.html).not.toContain('Courier New');
     // Compiling with library: {} (no presets) picks up neither open project presets nor doc attrs.
-    const empty = editor.Commands.run('mjml-code-to-html', { mjml: otherMjml, library: {} }) as any;
+    const empty = (await editor.Commands.run('mjml-code-to-html', { mjml: otherMjml, library: {} })) as any;
     expect(empty.html).not.toContain('#ff0000');
     expect(empty.html).not.toContain('Courier New');
   });
@@ -205,8 +205,8 @@ describe('per-editor state isolation', () => {
       expect(getExportName(edB)).toBe('receipt');
       // Compiling in edA uses edA's presets, and in edB uses edB's presets.
       const sample = '<mjml><mj-body><mj-section><mj-column><mj-text mj-class="a b">Hi</mj-text></mj-column></mj-section></mj-body></mjml>';
-      const htmlA = (edA.Commands.run('mjml-code-to-html', { mjml: sample }) as any).html;
-      const htmlB = (edB.Commands.run('mjml-code-to-html', { mjml: sample }) as any).html;
+      const htmlA = ((await edA.Commands.run('mjml-code-to-html', { mjml: sample })) as any).html;
+      const htmlB = ((await edB.Commands.run('mjml-code-to-html', { mjml: sample })) as any).html;
       expect(htmlA).toContain('#111111');
       expect(htmlA).not.toContain('#222222');
       expect(htmlB).toContain('#222222');

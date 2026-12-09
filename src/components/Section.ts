@@ -28,6 +28,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         },
         stylable: [
           'text-align',
+          'gutter',
           'padding', 'padding-top', 'padding-left', 'padding-right', 'padding-bottom',
           'background-color', 'background-url', 'background-repeat', 'background-size',
           'border-radius', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius',
@@ -36,6 +37,12 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         traits:[
           'id',
           'title',
+          {
+            type: 'text',
+            label: 'Gutter',
+            name: 'gutter',
+            placeholder: 'eg. 16px',
+          },
           {
             type: 'checkbox',
             label: 'Full width',
@@ -82,6 +89,18 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         }
         else
           return 'table > tbody > tr > td';
+      },
+
+      rerender() {
+        coreMjmlView.rerender.call(this);
+        const rerenderCols = (parent: any) => {
+          parent.components().models.forEach((item: any) => {
+            const t = item.attributes.type;
+            if (t === typeColumn) item.view?.rerender?.();
+            else if (t === typeGroup) rerenderCols(item);
+          });
+        };
+        rerenderCols(this.model);
       },
 
       init() {

@@ -19,7 +19,7 @@ export interface LensCounts {
 
 export interface ErrorLensOptions {
   /** Validate MJML (line numbers must match the given source). */
-  validate: (mjml: string) => MjmlValidationError[];
+  validate: (mjml: string) => MjmlValidationError[] | Promise<MjmlValidationError[]>;
   /** App-specific tags (custom components). */
   isCustomTag?: (tag: string) => boolean;
   /** Diagnostics changed. */
@@ -30,7 +30,7 @@ export interface ErrorLensOptions {
 
 export interface ErrorLensHandle {
   /** Validate now; returns the MJML diagnostics (CSS arrives async). */
-  run: () => Diagnostic[];
+  run: () => Promise<Diagnostic[]>;
   counts: () => LensCounts;
   /** Jump to the next problem after the cursor. */
   next: () => void;
@@ -179,16 +179,21 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     monaco.editor.setModelMarkers(model, OWNER_CSS, markers);
   };
 
-  const run = (): Diagnostic[] => {
+  let runSeq = 0;
+  const run = async (): Promise<Diagnostic[]> => {
     timer && clearTimeout(timer);
     timer = null;
     if (disposed) return [];
+    const thisRun = ++runSeq;
     const src = model.getValue();
     const balance = checkTagBalance(src);
     let mapped: Diagnostic[] = [];
     try {
-      mapped = mapMjmlErrors(src, opts.validate(src) || [], { isCustomTag: opts.isCustomTag });
+      const rawErrors = (await opts.validate(src)) || [];
+      if (disposed || thisRun !== runSeq) return [];
+      mapped = mapMjmlErrors(src, rawErrors, { isCustomTag: opts.isCustomTag });
     } catch (err: any) {
+      if (disposed || thisRun !== runSeq) return [];
       mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: 'MJML' }];
     }
     // A broken tag usually cascades into validator noise on the same line.

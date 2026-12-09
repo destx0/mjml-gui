@@ -83,17 +83,17 @@ describe("mjml tests", () => {
     expect(blockExists).toBeTruthy();
   });
 
-  test("should create basic structure and snapshot result", () => {
+  test("should create basic structure and snapshot result", async () => {
     editor.addComponents(rawMjml);
 
-    const { errors, html } = editor.Commands.run("mjml-code-to-html");
+    const { errors, html } = await editor.Commands.run("mjml-code-to-html");
 
     expect(errors).toHaveLength(0);
 
     expect(html).toMatchSnapshot();
   });
 
-  test("should compile new components (table, accordion, carousel) without errors", () => {
+  test("should compile new components (table, accordion, carousel) without errors", async () => {
     editor.addComponents(`<mjml><mj-body>
       <mj-section><mj-column>
         <mj-table cellpadding="0" cellspacing="0" width="100%"><tr><td>Cell</td></tr></mj-table>
@@ -109,7 +109,7 @@ describe("mjml tests", () => {
       </mj-column></mj-section>
     </mj-body></mjml>`);
 
-    const { errors } = editor.Commands.run("mjml-code-to-html");
+    const { errors } = await editor.Commands.run("mjml-code-to-html");
 
     expect(errors).toHaveLength(0);
   });

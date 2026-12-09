@@ -121,15 +121,15 @@ describe("mj-table round trip", () => {
     expect(mjml).toContain('padding="0"');
   });
 
-  test("exported MJML recompiles without errors", () => {
+  test("exported MJML recompiles without errors", async () => {
     editor.addComponents(fundMjml);
-    const { errors, html } = editor.Commands.run("mjml-code-to-html");
+    const { errors, html } = await editor.Commands.run("mjml-code-to-html");
     expect(errors).toHaveLength(0);
     expect(html).toContain('<td width="60"');
     expect(html).toContain("cid:FundInvested");
   });
 
-  test("GUI text edit flows through to export", () => {
+  test("GUI text edit flows through to export", async () => {
     editor.addComponents(fundMjml);
     const table = getTable();
     const firstText = table.findType("text")[0] as any;
@@ -138,7 +138,7 @@ describe("mj-table round trip", () => {
     firstText.components().reset([{ type: "textnode", content: "Edited in GUI" }]);
     const mjml = editor.Commands.run("mjml-code") as string;
     expect(mjml).toContain("Edited in GUI");
-    const { errors } = editor.Commands.run("mjml-code-to-html");
+    const { errors } = await editor.Commands.run("mjml-code-to-html");
     expect(errors).toHaveLength(0);
   });
 });

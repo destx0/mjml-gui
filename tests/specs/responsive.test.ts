@@ -170,7 +170,7 @@ describe("responsive editor", () => {
     expect(sm().getProperty("dimension", "height").isVisible()).toBe(false);
   });
 
-  test("export adds the class token and a generated mj-style", () => {
+  test("export adds the class token and a generated mj-style", async () => {
     text().set("responsive", { tablet: { "font-size": "18px" } });
     const mjml = getMjml();
     const token = `mjr-${text().cid}`;
@@ -178,7 +178,7 @@ describe("responsive editor", () => {
     expect(mjml).toMatch(/<mjml><mj-head><mj-style>[\s\S]*grapesjs-mjml:responsive[\s\S]*<\/mj-style><\/mj-head>/);
     expect(mjml).toContain(`.${token} > div { font-size: 18px !important; }`);
 
-    const { html, errors } = editor.Commands.run(cmdGetMjmlToHtml);
+    const { html, errors } = await editor.Commands.run(cmdGetMjmlToHtml);
     expect(errors).toEqual([]);
     expect(html).toContain("min-width: 480px");
     expect(html).toContain(`class="${token}"`);

@@ -49,10 +49,10 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
         this.listenTo(this.model.get('components'), 'add remove update', this.render);
       },
 
-      getTemplateFromMjml() {
+      async getTemplateFromMjml() {
         const mjmlTmpl = this.getMjmlTemplate();
         const innerMjml = this.getInnerMjmlTemplate();
-        const htmlOutput = mjmlConvert(
+        const htmlOutput = await mjmlConvert(
           opt.mjmlParser,
           `${mjmlTmpl.start}
           ${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`,
@@ -94,14 +94,20 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
 
       render() {
         this.renderAttributes();
-        const mjmlResult = this.getTemplateFromMjml();
-        this.el.innerHTML = mjmlResult.content;
-        this.$el.attr(mjmlResult.attributes);
-        addFrameCss(editor, mjmlResult.style);
-        this.getChildrenContainer().innerHTML = this.model.get('content')!;
-        this.renderChildren();
-        this.renderStyle();
-        this.postRender();
+        const seq = (this._renderSeq = (this._renderSeq || 0) + 1);
+        Promise.resolve(this.getTemplateFromMjml()).then(
+          (mjmlResult: { attributes: Record<string, any>; content: string; style: string }) => {
+            if (seq !== this._renderSeq || this._removed) return;
+            this.el.innerHTML = mjmlResult.content;
+            this.$el.attr(mjmlResult.attributes);
+            addFrameCss(editor, mjmlResult.style);
+            this.getChildrenContainer().innerHTML = this.model.get('content')!;
+            this.renderChildren();
+            this.renderStyle();
+            this.postRender();
+          },
+          () => {},
+        );
 
         return this;
       },

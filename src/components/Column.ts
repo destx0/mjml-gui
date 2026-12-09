@@ -48,10 +48,10 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
         style: clmPadd ? `padding: ${clmPadd};` : '',
       },
 
-      getTemplateFromMjml() {
+      async getTemplateFromMjml() {
         const mjmlTmpl = this.getMjmlTemplate();
         const innerMjml = this.getInnerMjmlTemplate();
-        const htmlOutput = mjmlConvert(
+        const htmlOutput = await mjmlConvert(
           opt.mjmlParser,
           `${mjmlTmpl.start}
           ${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`,
@@ -93,17 +93,23 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
 
       render() {
         this.renderAttributes();
-        const mjmlResult = this.getTemplateFromMjml();
-        this.el.innerHTML = mjmlResult.content;
-        this.$el.attr(mjmlResult.attributes);
-        addFrameCss(editor, mjmlResult.style);
-        this.getChildrenContainer().innerHTML = this.model.get('content')!;
-        this.renderChildren();
-        this.renderStyle();
+        const seq = (this._renderSeq = (this._renderSeq || 0) + 1);
+        Promise.resolve(this.getTemplateFromMjml()).then(
+          (mjmlResult: { attributes: Record<string, any>; content: string; style: string }) => {
+            if (seq !== this._renderSeq || this._removed) return;
+            this.el.innerHTML = mjmlResult.content;
+            this.$el.attr(mjmlResult.attributes);
+            addFrameCss(editor, mjmlResult.style);
+            this.getChildrenContainer().innerHTML = this.model.get('content')!;
+            this.renderChildren();
+            this.renderStyle();
 
-        // In case mjmlResult.attributes removes necessary stuff
-        this.updateStatus();
-        this.postRender();
+            // In case mjmlResult.attributes removes necessary stuff
+            this.updateStatus();
+            this.postRender();
+          },
+          () => {},
+        );
 
         return this;
       },
@@ -123,22 +129,23 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
       },
 
       getMjmlTemplate() {
-        // Need it for responsive columns
-        let cols = this.model.collection.length - 1;
-        cols = cols ? cols : 0;
-        const addColmn = Array(cols).fill('<mj-column></mj-column>').join('');
+        // Need it for responsive columns and MJML 5 section gutters
+        const total = Math.max(this.model.collection.length || 1, 1);
+        const rawIdx = typeof this.model.collection.indexOf === 'function' ? this.model.collection.indexOf(this.model) : 0;
+        const idx = rawIdx >= 0 ? rawIdx : 0;
+        const before = Array(idx).fill('<mj-column></mj-column>').join('');
+        const after = Array(Math.max(total - 1 - idx, 0)).fill('<mj-column></mj-column>').join('');
         // Columns inside an mj-group must be previewed inside one as well.
-        // Otherwise the official renderer misses the group context
-        // (mjml-group passes `mobileWidth` to its columns, see
-        // mjml-upstream/packages/mjml-group/src/index.js) and falls back to
-        // the mobile-first `width:100%`, which stacks group columns in the
-        // canvas below the breakpoint even though the exported HTML stays
-        // side-by-side.
         const inGroup = this.isInGroupPreview();
+        const section = inGroup ? this.model.parent?.()?.parent?.() : this.model.parent?.();
+        const sectionAttrs = section?.get?.('type') === 'mj-section' ? section.getAttributes?.() || {} : {};
+        const secAttrStr = ['gutter', 'direction']
+          .map((k) => (sectionAttrs[k] ? ` ${k}="${String(sectionAttrs[k]).replace(/"/g, '&quot;')}"` : ''))
+          .join('');
 
         return {
-          start: `<mjml><mj-body><mj-section>${inGroup ? '<mj-group>' : ''}`,
-          end: `${addColmn}${inGroup ? '</mj-group>' : ''}</mj-section></mj-body></mjml>`,
+          start: `<mjml><mj-body><mj-section${secAttrStr}>${inGroup ? '<mj-group>' : ''}${before}`,
+          end: `${after}${inGroup ? '</mj-group>' : ''}</mj-section></mj-body></mjml>`,
         };
       },
 
@@ -149,13 +156,15 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
       },
 
       getTemplateFromEl(sandboxEl: any) {
-        const columnEl = sandboxEl.firstChild.querySelector('div > table > tbody > tr > td > div');
-        // When previewed inside an mj-group wrapper, the match above is the
-        // group div itself, so pick our column (rendered first) inside it.
-        if (this.isInGroupPreview() && columnEl) {
-          return columnEl.querySelector('div[class*="mj-column-"]') || columnEl;
+        const rawIdx = typeof this.model?.collection?.indexOf === 'function' ? this.model.collection.indexOf(this.model) : 0;
+        const idx = rawIdx >= 0 ? rawIdx : 0;
+        if (this.isInGroupPreview()) {
+          const groupEl = sandboxEl.firstChild.querySelector('div > table > tbody > tr > td > div');
+          const cols = groupEl?.querySelectorAll('div[class*="mj-column-"]');
+          return cols?.[idx] || cols?.[0] || groupEl;
         }
-        return columnEl;
+        const cols = sandboxEl.firstChild.querySelectorAll('div > table > tbody > tr > td > div[class*="mj-column-"]');
+        return cols[idx] || cols[0] || sandboxEl.firstChild.querySelector('div > table > tbody > tr > td > div');
       },
 
       getChildrenSelector() {

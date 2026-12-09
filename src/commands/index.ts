@@ -27,10 +27,10 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     return lang ? hoistFileStart(mjml) : mjml;
   });
 
-  Commands.add(cmdGetMjmlToHtml, (ed, _, opt) => {
+  Commands.add(cmdGetMjmlToHtml, async (ed, _, opt) => {
     const { mjml, ...rest } = (opt || {}) as CommandOptionsMjmlToHtml;
     const mjmlToParse = mjml || Commands.run(cmdGetMjml);
-    const res = mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest, ed);
+    const res = await mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest, ed);
     // Self-hosted fonts travel inside the email.
     if (res && typeof res.html === 'string') res.html = embedEditorFonts(ed, res.html);
     return res;

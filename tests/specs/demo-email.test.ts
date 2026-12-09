@@ -30,10 +30,10 @@ describe('demo email', () => {
     editor.destroy();
   });
 
-  test('loads into the editor, round-trips cleanly, compiles with no MJML errors, and renders both scenarios', () => {
+  test('loads into the editor, round-trips cleanly, compiles with no MJML errors, and renders both scenarios', async () => {
     editor.setComponents(DEMO_EMAIL);
     const exported = editor.runCommand(cmdGetMjml) as string;
-    const { html, errors } = editor.runCommand(cmdGetMjmlToHtml) as { html: string; errors: any[] };
+    const { html, errors } = (await editor.runCommand(cmdGetMjmlToHtml)) as { html: string; errors: any[] };
     expect(errors || []).toEqual([]);
 
     const parsedData = JSON.parse(DEMO_DATA);
@@ -64,14 +64,14 @@ describe('demo email', () => {
     expect(editor.runCommand(cmdGetMjml)).toBe(exported);
   });
 
-  test('direct compile (thumbnail / code dock validation) succeeds with no errors', () => {
-    const { html, errors } = editor.runCommand(cmdGetMjmlToHtml, { mjml: DEMO_EMAIL, library }) as { html: string; errors: any[] };
+  test('direct compile (thumbnail / code dock validation) succeeds with no errors', async () => {
+    const { html, errors } = (await editor.runCommand(cmdGetMjmlToHtml, { mjml: DEMO_EMAIL, library })) as { html: string; errors: any[] };
     expect(errors || []).toEqual([]);
     expect(html).toContain('Northbeam');
     expect(html).toContain('Northbeam Ltd');
 
     const expanded = injectPresets(expandComponents(DEMO_EMAIL, library.components), library.presets);
-    const validated = validateMjml(mjml2html, expanded);
+    const validated = await validateMjml(mjml2html, expanded);
     expect(validated.errors).toEqual([]);
   });
 });

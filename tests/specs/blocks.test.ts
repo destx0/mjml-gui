@@ -46,14 +46,14 @@ describe("blocks", () => {
     logic.forEach((b: any) => expect(b.get("media")).toContain('class="mj-block-icon"'));
   });
 
-  test("card presets compile to valid MJML", () => {
-    ["mj-icon-card", "mj-icon-card-right", "mj-icon-card-top"].forEach((id) => {
+  test("card presets compile to valid MJML", async () => {
+    for (const id of ["mj-icon-card", "mj-icon-card-right", "mj-icon-card-top"]) {
       const block = editor.Blocks.get(id) as any;
       expect(block).toBeTruthy();
-      editor.setComponents(`<mjml><mj-body>${block.get("content")}</mj-body></mjml>`);
+      editor.setComponents(`<mjml><mj-body><mj-section><mj-column>${block.get("content")}</mj-column></mj-section></mj-body></mjml>`);
       expect(editor.getWrapper()!.findType("mj-icon-card")).toHaveLength(1);
-      const { errors } = editor.Commands.run("mjml-code-to-html");
+      const { errors } = await editor.Commands.run("mjml-code-to-html");
       expect(errors).toHaveLength(0);
-    });
+    }
   });
 });

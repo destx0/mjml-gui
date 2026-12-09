@@ -73,9 +73,9 @@ describe('text styles in an email', () => {
   const load = (attrs = '') =>
     editor.setComponents(`<mjml><mj-body><mj-section><mj-column><mj-text ${attrs}>Hello</mj-text></mj-column></mj-section></mj-body></mjml>`);
 
-  test('export: mobile values inline, Tablet/Desktop as media queries on the mah- class', () => {
+  test('export: mobile values inline, Tablet/Desktop as media queries on the mah- class', async () => {
     load('mj-class="heading-1"');
-    const { html, errors } = editor.Commands.run(cmdGetMjmlToHtml);
+    const { html, errors } = await editor.Commands.run(cmdGetMjmlToHtml);
     expect(errors).toEqual([]);
     expect(html).toContain('mah-heading-1');
     expect(html).toMatch(/font-size:28px/);

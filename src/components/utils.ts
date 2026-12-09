@@ -1,7 +1,5 @@
 import type { Editor } from 'grapesjs';
-import { MJMLParsingOptions } from "mjml-core";
-import { MjmlParser } from "./parser";
-import { expandIconCards } from "./iconCardMjml";
+import type { MJMLParseResults, MJMLParsingOptions, MjmlParser } from "./parser";
 import { expandComponents, expandLibrary, injectPresets, LibraryContext } from "../library/context";
 import { vmCommentsToMjml } from "../templating/transform";
 
@@ -12,13 +10,13 @@ export type MjmlConvertOptions = Partial<MJMLParsingOptions> & {
   library?: LibraryContext | false;
 };
 
-export function mjmlConvert(
+export async function mjmlConvert(
   parser: MjmlParser,
   mjml: string,
   fonts: Record<string, string>,
   opts: MjmlConvertOptions = {},
   editor?: Editor,
-) {
+): Promise<MJMLParseResults> {
   const { library, ...rest } = opts;
   const options: MJMLParsingOptions = {
     useMjmlConfigOptions: false,
@@ -29,12 +27,11 @@ export function mjmlConvert(
 
   // Check that fonts parameter is not empty for add to options
   if (fonts && (Object.keys(fonts).length > 0 && fonts.constructor === Object)) {
-    // @ts-ignore
     options.fonts = fonts;
   }
 
-  // Library (linked components, presets), then custom components
-  // (e.g. <mj-icon-card>) become standard MJML first.
+  // Library (linked components, presets) becomes standard MJML first;
+  // custom components like <mj-icon-card> compile natively in MJML 5.4.1.
   let expanded = mjml;
   if (typeof mjml === 'string') {
     if (library === undefined) expanded = expandLibrary(mjml, editor);
@@ -42,11 +39,8 @@ export function mjmlConvert(
   }
   // VM comments (`<!--[vm #if(…)]-->`) back to plain directives.
   if (typeof expanded === 'string') expanded = vmCommentsToMjml(expanded);
-  const source = typeof expanded === 'string'
-    ? expandIconCards(expanded, (src) => parser(src, { ...options, keepComments: true } as MJMLParsingOptions))
-    : expanded;
 
-  return parser(source, options);
+  return await parser(expanded, options);
 }
 
 export const componentsToQuery = (cmps: string | string[]): string => {

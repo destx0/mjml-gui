@@ -24,8 +24,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
    * Returns the EML (a string), or a Promise of it when template data or
    * project images have to be read first.
    */
-  Commands.add(cmdExportEml, () => {
-    const result = Commands.run(cmdGetMjmlToHtml) ?? {};
+  Commands.add(cmdExportEml, async () => {
+    const result = (await Commands.run(cmdGetMjmlToHtml)) ?? {};
     (result.errors ?? []).forEach((error: any) => {
       editor.log(error.formattedMessage ?? String(error), {
         ns: cmdExportEml,
@@ -46,7 +46,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       }
       return eml;
     };
-    const build = (renderedHtml: string, subject: string) => {
+    const build = async (renderedHtml: string, subject: string) => {
       const { html, images } = toCidImages(renderedHtml);
       const headers = {
         from: emlOpts.from ?? EML_DEFAULTS.from,
@@ -54,9 +54,11 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         subject,
       };
       if (!images.length) return finish(buildEml(html, headers));
-      return inlineParts(images, editor).then(({ parts }) => finish(buildEml(html, headers, new Date(), parts)));
+      const { parts } = await inlineParts(images, editor);
+      return finish(buildEml(html, headers, new Date(), parts));
     };
     if (!hasTemplates(editor, rawHtml, rawSubject)) return build(rawHtml, rawSubject);
-    return renderTemplateOutput(editor, rawHtml, rawSubject).then(({ html, subject }) => build(html, subject));
+    const { html, subject } = await renderTemplateOutput(editor, rawHtml, rawSubject);
+    return build(html, subject);
   });
 };

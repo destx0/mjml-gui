@@ -36,7 +36,7 @@ export async function sendStatus(): Promise<SendStatus> {
 
 /** The compiled email as the server expects it: template rendered, `cid:` images plus their parts. */
 export async function sendPayload(editor: Editor, to: string[]) {
-  const rawHtml = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+  const rawHtml = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
   const rawSubject = headText(editor, 'mj-title') || getExportName(editor);
   const rendered = await renderTemplateOutput(editor, rawHtml, rawSubject);
   const { html, images } = toCidImages(rendered.html);

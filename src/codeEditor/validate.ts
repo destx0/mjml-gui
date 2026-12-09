@@ -10,13 +10,13 @@ export interface DockValidation {
  * Validate MJML through the configured parser (default: mjml-browser).
  * Returns raw `errors` plus compiled `html`.
  */
-export function validateMjml(
+export async function validateMjml(
   parser: MjmlParser,
   mjml: string,
   fonts: Record<string, any> = {},
   opts: Record<string, any> = {},
-): DockValidation {
-  const result = mjmlConvert(parser, mjml, fonts, opts);
+): Promise<DockValidation> {
+  const result = await mjmlConvert(parser, mjml, fonts, opts);
   return {
     errors: result?.errors ?? [],
     html: result?.html ?? '',

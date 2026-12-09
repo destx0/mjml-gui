@@ -99,25 +99,25 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     dock.destroy();
   });
 
-  test('editing marks dirty, valid apply writes to canvas', () => {
+  test('editing marks dirty, valid apply writes to canvas', async () => {
     const deps = stubDeps();
     const dock = createCodeDock(stubEditor(mount), {}, { ...deps, mountTo: () => mount });
     dock.open();
     dock.setMjml(`${VALID_MJML} `);
     expect(dock.isDirty()).toBe(true);
-    const result = dock.apply();
+    const result = await dock.apply();
     expect(result).toEqual({ applied: true, errors: [] });
     expect(deps.writeMjml).toHaveBeenCalledTimes(1);
     expect(dock.isDirty()).toBe(false);
     dock.destroy();
   });
 
-  test('invalid MJML blocks apply and shows banner', () => {
+  test('invalid MJML blocks apply and shows banner', async () => {
     const errors = [{ formattedMessage: 'Validation error: <mj-foo> is not allowed' }];
     const deps = stubDeps({ compileMjml: () => ({ html: '', errors }) });
     const dock = createCodeDock(stubEditor(mount), {}, { ...deps, mountTo: () => mount });
     dock.open();
-    const result = dock.apply();
+    const result = await dock.apply();
     expect(result.applied).toBe(false);
     expect(result.errors).toBe(errors);
     expect(deps.writeMjml).not.toHaveBeenCalled();
@@ -237,7 +237,7 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     dock.destroy();
   });
 
-  test('canvas change under unsaved code edits → conflict; apply refused until forced', () => {
+  test('canvas change under unsaved code edits → conflict; apply refused until forced', async () => {
     let canvas = VALID_MJML;
     const deps = stubDeps({ readMjml: () => canvas });
     const dock = createCodeDock(stubEditor(mount), {}, { ...deps, mountTo: () => mount });
@@ -249,22 +249,22 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     expect(dock.getMjml()).toContain('From code'); // edits are kept
     expect(dock.el.querySelector('.mjml-dock-banner--warn.is-on')).toBeTruthy();
 
-    expect(dock.apply()).toEqual({ applied: false, errors: [], conflict: true });
+    expect(await dock.apply()).toEqual({ applied: false, errors: [], conflict: true });
     expect(deps.writeMjml).not.toHaveBeenCalled();
 
-    expect(dock.apply({ force: true }).applied).toBe(true);
+    expect((await dock.apply({ force: true })).applied).toBe(true);
     expect(deps.writeMjml).toHaveBeenCalledTimes(1);
     expect(dock.hasConflict()).toBe(false);
     dock.destroy();
   });
 
-  test('own apply does not count as a canvas change', () => {
+  test('own apply does not count as a canvas change', async () => {
     let canvas = VALID_MJML;
     const writeMjml = jest.fn((m: string) => (canvas = m));
     const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps({ readMjml: () => canvas, writeMjml }), mountTo: () => mount });
     dock.open();
     dock.setMjml(VALID_MJML.replace('Hello', 'Applied'));
-    dock.apply();
+    await dock.apply();
     dock.setMjml(`${dock.getMjml()}\n<!-- still typing -->`);
     dock.notifyCanvasChanged();
     expect(dock.hasConflict()).toBe(false);
@@ -272,16 +272,18 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     dock.destroy();
   });
 
-  test('Ctrl+S in the editor applies only when dirty', () => {
+  test('Ctrl+S in the editor applies only when dirty', async () => {
     const deps = stubDeps();
     const dock = createCodeDock(stubEditor(mount), {}, { ...deps, mountTo: () => mount });
     dock.open();
     const ta = dock.el.querySelector('textarea') as HTMLTextAreaElement;
     const ctrlS = () => ta.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
     ctrlS();
+    await Promise.resolve();
     expect(deps.writeMjml).not.toHaveBeenCalled();
     dock.setMjml(`${VALID_MJML} `);
     ctrlS();
+    await Promise.resolve();
     expect(deps.writeMjml).toHaveBeenCalledTimes(1);
     dock.destroy();
   });
@@ -417,15 +419,15 @@ describe('registerMjmlLanguage', () => {
 });
 
 describe('validateMjml (real mjml-browser parser)', () => {
-  test('valid MJML compiles without errors', () => {
-    const { errors, html } = validateMjml(defaultParser, VALID_MJML);
+  test('valid MJML compiles without errors', async () => {
+    const { errors, html } = await validateMjml(defaultParser, VALID_MJML);
     expect(errors).toHaveLength(0);
     expect(html).toContain('Hello');
   });
 
-  test('unknown component reports errors', () => {
+  test('unknown component reports errors', async () => {
     const bad = `<mjml><mj-body><mj-foo>bar</mj-foo></mj-body></mjml>`;
-    const { errors } = validateMjml(defaultParser, bad);
+    const { errors } = await validateMjml(defaultParser, bad);
     expect(errors.length).toBeGreaterThan(0);
   });
 

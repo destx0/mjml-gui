@@ -36,9 +36,9 @@ async function permission(handle: FileSystemDirectoryHandle, request: boolean) {
 }
 
 /** Compile a project's email for a thumbnail, with that project's library only. */
-function thumbnailHtml(editor: Editor, src: string, ctx: LibraryContext) {
+async function thumbnailHtml(editor: Editor, src: string, ctx: LibraryContext) {
   try {
-    const { html } = editor.Commands.run('mjml-code-to-html', { mjml: src, library: ctx }) as any;
+    const { html } = (await editor.Commands.run('mjml-code-to-html', { mjml: src, library: ctx })) as any;
     return String(html || '');
   } catch {
     return '';
@@ -244,7 +244,7 @@ export function createHome(editor: Editor, session: Session) {
       thumbProjects.push(project);
       try {
         const [src, ctx] = await Promise.all([project.readEmail(info.emails[0]), project.libraryContext()]);
-        const html = thumbnailHtml(editor, src, ctx);
+        const html = await thumbnailHtml(editor, src, ctx);
         if (!html) return;
         const frame = el('iframe', { class: `${W}-thumb-frame`, tabindex: '-1', 'aria-hidden': 'true', sandbox: 'allow-same-origin', loading: 'lazy' });
         (frame as HTMLIFrameElement).srcdoc = html.replace(/(src|background)="(assets\/[^"]+)"/g, (m, a, p) => {

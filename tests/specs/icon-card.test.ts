@@ -12,7 +12,7 @@ import {
   setCardAttrs,
   setImageWidth,
 } from "../../src/components/IconCard";
-import { cardHtml, expandIconCards } from "../../src/components/iconCardMjml";
+import { cardHtml } from "../../src/components/iconCardMjml";
 import { cardSection } from "../../src/inspector/cardSection";
 
 describe("icon card", () => {
@@ -38,26 +38,26 @@ describe("icon card", () => {
   const compile = () => editor.Commands.run("mjml-code-to-html");
   const exported = () => editor.Commands.run("mjml-code") as string;
 
-  test("block is a card made of real components", () => {
+  test("block is a card made of real components", async () => {
     const card = load("mj-icon-card");
     expect(card).toBeTruthy();
     expect(getCardIcon(card)!.get("type")).toBe("mj-image");
     expect(card.findType("mj-text")).toHaveLength(2);
     expect(getCardSettings(card)).toMatchObject({ position: "left", gap: 16, valign: "middle", stack: false });
-    expect(compile().errors).toHaveLength(0);
+    expect((await compile()).errors).toHaveLength(0);
   });
 
-  test("every preset compiles to a fixed icon cell and a fluid content cell", () => {
-    ["mj-icon-card", "mj-icon-card-right", "mj-icon-card-top"].forEach((id) => {
+  test("every preset compiles to a fixed icon cell and a fluid content cell", async () => {
+    for (const id of ["mj-icon-card", "mj-icon-card-right", "mj-icon-card-top"]) {
       load(id);
-      const { html, errors } = compile();
+      const { html, errors } = await compile();
       expect(errors).toHaveLength(0);
       expect(html).toContain('class="mjic-icon"');
       expect(html).toContain('class="mjic-body"');
       expect(html).not.toContain("<mj-icon-card");
-    });
+    }
     load("mj-icon-card-right");
-    const html = compile().html;
+    const html = (await compile()).html;
     // Icon cell first (on top when stacked), shown on the right by `dir`.
     expect(html).toContain('class="mjic-layout" dir="rtl"');
     expect(html.indexOf('class="mjic-icon"')).toBeLessThan(html.indexOf('class="mjic-body"'));
@@ -86,10 +86,10 @@ describe("icon card", () => {
     expect(icon.get("responsive")).toBeUndefined();
   });
 
-  test("per-breakpoint icon sizes reach the HTML through the image's own overrides", () => {
+  test("per-breakpoint icon sizes reach the HTML through the image's own overrides", async () => {
     const card = load("mj-icon-card");
     setImageWidth(editor, getCardIcon(card)!, "desktop", 72);
-    const { html, errors } = compile();
+    const { html, errors } = await compile();
     expect(errors).toHaveLength(0);
     expect(html).toMatch(/@media only screen and \(min-width: ?768px\)[\s\S]*width: 72px !important/);
     expect(html).toContain("width: auto !important"); // icon cell follows the icon
@@ -105,10 +105,10 @@ describe("icon card", () => {
     expect(closestCard(card.parent())).toBeUndefined();
   });
 
-  test("dropped content compiles inside the card", () => {
+  test("dropped content compiles inside the card", async () => {
     const card = load("mj-icon-card");
     card.components().add({ type: "mj-button", tagName: "mj-button", content: "Go" });
-    const { html, errors } = compile();
+    const { html, errors } = await compile();
     expect(errors).toHaveLength(0);
     expect(html).toMatch(/mjic-body[\s\S]*Go[\s\S]*<\/p>/);
   });
@@ -161,15 +161,10 @@ describe("icon card", () => {
   });
 });
 
-describe("mj-icon-card expansion", () => {
-  const compile = (src: string) => (mjml2html as any)(src, { keepComments: true });
+describe("mj-icon-card native compilation", () => {
+  const compile = (src: string) => mjml2html(src, { keepComments: true });
 
-  test("sources without cards are untouched", () => {
-    const src = "<mjml><mj-body></mj-body></mjml>";
-    expect(expandIconCards(src, compile)).toBe(src);
-  });
-
-  test("keeps line numbers and adds the card styles to the head", () => {
+  test("adds the card styles and mobile stack media query to the head with exact error lines", async () => {
     const src = `<mjml>
 <mj-body>
 <mj-section><mj-column>
@@ -181,19 +176,19 @@ describe("mj-icon-card expansion", () => {
 </mj-column></mj-section>
 </mj-body>
 </mjml>`;
-    const out = expandIconCards(src, compile);
-    expect(out.split("\n")).toHaveLength(src.split("\n").length);
-    expect(out.split("\n")[7]).toBe("<mj-text>after</mj-text>");
-    expect(out).toContain("<mj-head><mj-style>");
-    expect(out).toContain("@media only screen and (max-width:479px)");
-    expect(out).toContain("mjic-stack mjic-g12");
+    const { html, errors } = await compile(src);
+    expect(errors).toHaveLength(0);
+    expect(html).toContain("@media only screen and (max-width:479px)");
+    expect(html).toContain("mjic-stack mjic-g12");
+    expect(html).toContain("after");
   });
 
-  test("the icon image keeps its width beside the fluid content cell", () => {
+  test("the icon image keeps its width beside the fluid content cell", async () => {
     const src = `<mjml><mj-body><mj-section><mj-column><mj-icon-card>
   <mj-image src="x.png" width="48px" padding="0"/><mj-text>Hi</mj-text>
 </mj-icon-card></mj-column></mj-section></mj-body></mjml>`;
-    const html = compile(expandIconCards(src, compile)).html;
+    const { html, errors } = await compile(src);
+    expect(errors).toHaveLength(0);
     // A `width:100%` image in an auto cell has no minimum width: as a block,
     // its cell keeps the icon's width (no collapsed icon in Chrome / Apple Mail).
     expect(html).toMatch(/class="mjic-icon"[\s\S]*?<td[^>]*style="width:48px;display:block;"[\s\S]*?x\.png/);

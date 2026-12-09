@@ -318,8 +318,10 @@ export default function mountDataPreview(editor: Editor) {
     input.select();
   }
 
-  function render() {
+  let renderSeq = 0;
+  async function render() {
     renderTimer = null;
+    const seq = ++renderSeq;
     const data = current();
     if (data instanceof Error) return setStatus(esc(data.message), 'error');
     if (!isPreviewVisible()) {
@@ -328,10 +330,12 @@ export default function mountDataPreview(editor: Editor) {
     }
     let html = '';
     try {
-      html = (editor.runCommand(cmdGetMjmlToHtml) as any)?.html || '';
+      html = ((await editor.runCommand(cmdGetMjmlToHtml)) as any)?.html || '';
     } catch (err: any) {
+      if (seq !== renderSeq) return;
       return setStatus(`The email doesn't compile: ${esc(firstLine(err?.message))}`, 'error');
     }
+    if (seq !== renderSeq) return;
     try {
       const out = lang!.render(resolveAssets(html, editor), data);
       const y = frame.contentWindow?.scrollY || 0;

@@ -152,13 +152,13 @@ describe('compat in the editor', () => {
     editor.destroy();
   });
 
-  test('export checks list features that fail in many inboxes', () => {
+  test('export checks list features that fail in many inboxes', async () => {
     editor.setComponents('<mjml><mj-head><mj-style>.a { gap: 8px }</mj-style></mj-head><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>');
-    const check = exportChecks(editor).find((c) => /inboxes/.test(c.text));
+    const check = (await exportChecks(editor)).find((c) => /inboxes/.test(c.text));
     expect(check).toMatchObject({ level: 'warn', text: '1 feature that fails in many inboxes' });
     expect(check!.action!.label).toBe('Details');
     setCompatSettings({ level: 'off' });
-    expect(exportChecks(editor).find((c) => /inboxes/.test(c.text))).toBeUndefined();
+    expect((await exportChecks(editor)).find((c) => /inboxes/.test(c.text))).toBeUndefined();
   });
 
   test('the guide opens on a feature and lists this email', async () => {

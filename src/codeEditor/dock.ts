@@ -23,7 +23,7 @@ export interface CodeDockDeps {
   /** MJML source of truth from the canvas (cmdGetMjml). */
   readMjml: () => string;
   /** Compile MJML (mjmlConvert). Used for the HTML tab + Apply validation. */
-  compileMjml: (mjml: string) => { html: string; errors: any[] };
+  compileMjml: (mjml: string) => { html: string; errors: any[] } | Promise<{ html: string; errors: any[] }>;
   /** Write MJML back to the canvas (setComponents path). */
   writeMjml: (mjml: string) => void;
   /** Where to append the dock. Defaults to the `.gjs-editor` element. */
@@ -47,7 +47,7 @@ export interface CodeDockDeps {
    * Live validation while typing (Error Lens). Line numbers must match the
    * given source. Without it, `compileMjml`'s errors are used.
    */
-  validateMjml?: (mjml: string) => MjmlValidationError[];
+  validateMjml?: (mjml: string) => MjmlValidationError[] | Promise<MjmlValidationError[]>;
   /** App tags on top of MJML (custom components): never reported as unknown. */
   isCustomTag?: (tag: string) => boolean;
 }
@@ -82,7 +82,7 @@ export interface CodeDockHandle {
   toggle: () => boolean;
   refresh: () => void;
   /** Validate and write to the canvas. `force` overwrites a canvas that changed meanwhile. */
-  apply: (opts?: { force?: boolean }) => ApplyResult;
+  apply: (opts?: { force?: boolean }) => Promise<ApplyResult>;
   isDirty: () => boolean;
   /** Canvas changed while the dock held unsaved edits. */
   hasConflict: () => boolean;
@@ -175,6 +175,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
 export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps: CodeDockDeps): CodeDockHandle {
   ensureUiStyles();
   const side = opts.side ?? 'left';
+  let refreshSeq = 0;
   let currentWidth = opts.width ?? readStoredWidth() ?? DOCK_WIDTH_DEFAULT;
   const mountParent =
     deps.mountTo?.() ??
@@ -404,11 +405,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
 
   /** Current blocking diagnostics, with line numbers for the banner. */
-  const lensErrors = () => {
+  const lensErrors = async () => {
     const model = mjmlEditor?.getModel?.();
     if (!lens || !model) return [];
-    return lens
-      .run()
+    const diags = await lens.run();
+    return diags
       .filter((d: Diagnostic) => d.severity === 'error')
       .map((d: Diagnostic) => ({ ...d, lineNumber: model.getPositionAt(d.start).lineNumber }));
   };
@@ -575,15 +576,22 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       lastApplied = formatted;
       canvasSnapshot = formatted;
       handle.setMjml(formatted);
-      try {
-        const { html, errors } = deps.compileMjml(mjml);
-        fallbackHtml.value = html;
-        setEditorValue(htmlEditor, html);
-        setMarkers([]);
-        paintStatus(errors);
-      } catch {
-        paintStatus();
-      }
+      const seq = ++refreshSeq;
+      Promise.resolve()
+        .then(() => deps.compileMjml(mjml))
+        .then(
+          ({ html, errors }) => {
+            if (destroyed || seq !== refreshSeq) return;
+            fallbackHtml.value = html;
+            setEditorValue(htmlEditor, html);
+            setMarkers([]);
+            paintStatus(errors);
+          },
+          () => {
+            if (destroyed || seq !== refreshSeq) return;
+            paintStatus();
+          },
+        );
       paintTabs();
       deps.onContentReset?.();
     },
@@ -602,7 +610,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       else handle.refresh();
     },
 
-    apply: ({ force = false } = {}) => {
+    apply: async ({ force = false } = {}) => {
       if (conflict && !force) {
         setConflict(true);
         return { applied: false, errors: [], conflict: true };
@@ -610,14 +618,14 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       const mjml = handle.getMjml();
       let compiled: { html: string; errors: any[] };
       try {
-        compiled = deps.compileMjml(mjml);
+        compiled = await deps.compileMjml(mjml);
       } catch (err) {
         showBanner([err]);
         paintStatus([err]);
         return { applied: false, errors: [err] };
       }
       // Error Lens: only real errors block (warnings show inline, never block).
-      const blocking = lens ? lensErrors() : blockingErrors(compiled.errors);
+      const blocking = lens ? await lensErrors() : blockingErrors(compiled.errors);
       if (blocking.length) {
         showBanner(blocking);
         if (lens) revealFirst(blocking);
@@ -864,7 +872,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         }
         try {
           lens = attachErrorLens(monaco, mjmlEditor, {
-            validate: (src) => (deps.validateMjml ? deps.validateMjml(src) : deps.compileMjml(src).errors) || [],
+            validate: async (src) => (deps.validateMjml ? await deps.validateMjml(src) : (await deps.compileMjml(src)).errors) || [],
             isCustomTag: deps.isCustomTag,
             onChange: paintProblems,
           });

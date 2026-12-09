@@ -9,24 +9,24 @@ import loadColumn from "../../src/components/Column";
 // mobile-first `width:100%`. That stacked group columns in the canvas below
 // the breakpoint while the exported HTML stayed side-by-side.
 
-function columnDivs(mjml: string): string[] {
-  const { html, errors }: any = mjmlConvert(mjml, {} as any);
+async function columnDivs(mjml: string): Promise<string[]> {
+  const { html, errors }: any = await mjmlConvert(mjml, {} as any);
   expect(errors).toHaveLength(0);
   const divs = html.match(/<div[^>]*mj-column[^>]*>/g) || [];
   return divs.map((d: string) => d.replace(/\s+/g, " "));
 }
 
 describe("column preview widths", () => {
-  test("section column preview keeps mobile-first 100% inline width", () => {
-    const divs = columnDivs(
+  test("section column preview keeps mobile-first 100% inline width", async () => {
+    const divs = await columnDivs(
       `<mjml><mj-body><mj-section><mj-column width="80px"></mj-column><mj-column></mj-column></mj-section></mj-body></mjml>`
     );
     expect(divs[0]).toContain("mj-column-px-80");
     expect(divs[0]).toContain("width:100%");
   });
 
-  test("group column preview keeps fluid % inline width (no stacking)", () => {
-    const divs = columnDivs(
+  test("group column preview keeps fluid % inline width (no stacking)", async () => {
+    const divs = await columnDivs(
       `<mjml><mj-body><mj-section><mj-group><mj-column width="80px"></mj-column><mj-column width="520px"></mj-column></mj-group></mj-section></mj-body></mjml>`
     );
     // First match is the group div itself (mj-column-per-100), the actual
@@ -76,8 +76,8 @@ describe("column view group preview", () => {
     expect(sectionTmpl.end).not.toContain("</mj-group>");
   });
 
-  test("extracts the column div (not the group div) from group preview", () => {
-    const { html }: any = mjmlConvert(
+  test("extracts the column div (not the group div) from group preview", async () => {
+    const { html }: any = await mjmlConvert(
       `<mjml><mj-body><mj-section><mj-group><mj-column width="80px"></mj-column><mj-column></mj-column></mj-group></mj-section></mj-body></mjml>`,
       {} as any
     );

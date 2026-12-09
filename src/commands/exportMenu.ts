@@ -22,11 +22,12 @@ export const cmdDownloadHtml = 'mjml-download-html';
 export const cmdCopyHtml = 'mjml-copy-html';
 
 /** The compiled HTML as exported: project images become `cid:` references. */
-export const exportHtml = (editor: Editor): string => toCidImages((editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '').html;
+export const exportHtml = async (editor: Editor): Promise<string> =>
+  toCidImages(((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '').html;
 
 /** Compiled HTML with VM/template syntax rendered using active sample data or placeholder values. */
 export async function exportHtmlRendered(editor: Editor, preloadedData?: Record<string, any>): Promise<string> {
-  const rawHtml = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+  const rawHtml = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
   const { html } = await renderTemplateOutput(editor, rawHtml, undefined, preloadedData);
   return toCidImages(html).html;
 }
@@ -43,7 +44,7 @@ export interface ExportCheck {
 }
 
 /** Things worth fixing before an email goes out. */
-export function exportChecks(editor: Editor): ExportCheck[] {
+export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
   const checks: ExportCheck[] = [];
   const wrapper = editor.getWrapper();
   if (!wrapper) return checks;
@@ -60,7 +61,7 @@ export function exportChecks(editor: Editor): ExportCheck[] {
   let html = '';
   try {
     mjml = String(editor.Commands.run(cmdGetMjml) || '');
-    html = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+    html = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
   } catch {
     // Nothing to compile yet (empty editor).
   }
@@ -202,29 +203,18 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     return mjml;
   });
 
-  Commands.add(cmdDownloadHtml, (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
-    const finish = (html: string) => {
-      try {
-        downloadFile(html, `${getExportName(editor)}.html`, 'text/html');
-      } catch {
-        // No download API — caller still gets the content.
-      }
-      return html;
-    };
-    if (opts?.withScript === false) {
-      return exportHtmlRendered(editor, opts.data).then(finish);
+  Commands.add(cmdDownloadHtml, async (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
+    const html = opts?.withScript === false ? await exportHtmlRendered(editor, opts.data) : await exportHtml(editor);
+    try {
+      downloadFile(html, `${getExportName(editor)}.html`, 'text/html');
+    } catch {
+      // No download API — caller still gets the content.
     }
-    return finish(exportHtml(editor));
+    return html;
   });
 
-  Commands.add(cmdCopyHtml, (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
-    if (opts?.withScript === false) {
-      return exportHtmlRendered(editor, opts.data).then((html) => {
-        navigator.clipboard?.writeText?.(html);
-        return html;
-      });
-    }
-    const html = exportHtml(editor);
+  Commands.add(cmdCopyHtml, async (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
+    const html = opts?.withScript === false ? await exportHtmlRendered(editor, opts.data) : await exportHtml(editor);
     navigator.clipboard?.writeText?.(html);
     return html;
   });
@@ -409,12 +399,12 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   };
 
   Commands.add(cmdExportMenu, {
-    run(_ed: unknown, sender: any = {}) {
+    async run(_ed: unknown, sender: any = {}) {
       ensureCss();
       const wrap = document.createElement('div');
       wrap.className = 'mjml-export';
 
-      const checks = exportChecks(editor);
+      const checks = await exportChecks(editor);
       if (checks.length) {
         const list = document.createElement('div');
         list.className = 'mjml-export-checks';
@@ -458,7 +448,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
 
       let rawHtml = '';
       try {
-        rawHtml = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+        rawHtml = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
       } catch {
         // empty editor
       }
@@ -467,10 +457,10 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
       if (hasVm) loadRenderData(editor, rawHtml).then((d) => (cachedData = d));
 
       let withScript = true;
-      const getHtml = (): string | Promise<string> => {
+      const getHtml = async (): Promise<string> => {
         if (withScript || !hasVm) return exportHtml(editor);
         if (cachedData) {
-          const cur = (editor.Commands.run(cmdGetMjmlToHtml) ?? {}).html ?? '';
+          const cur = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
           return toCidImages(renderWithData(editor, cur, cachedData)).html;
         }
         return exportHtmlRendered(editor);

@@ -78,6 +78,14 @@ describe('demo email', () => {
     expect(html).toMatch(/\.mjr-c\d+ > table \{ width: 248px !important; margin-left: auto !important; margin-right: 0 !important; \}/);
     expect(html).toMatch(/class="mah-fs-32 mjr-c\d+"/);
     expect(html).toMatch(/<table class="mahr-layout" role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="width:auto;margin:0 auto;/);
+    // Outlook: VML buttons (rounded, real size); "Set up" fills the width on Mobile.
+    expect(html.match(/<v:roundrect /g)?.length).toBe(3);
+    expect(html).toContain('href="https://www.nestpensions.org.uk/register" style="height:48px;v-text-anchor:middle;width:270px;" arcsize="17%"');
+    expect(html).toMatch(/max-width: ?767px[\s\S]*\.mjr-c\d+ td > a, \.mjr-c\d+ td > p \{ width: 100% !important; box-sizing: border-box !important; \}/);
+    // Tax pie legend: dot keys (VML ovals in Outlook) with the amounts under their labels.
+    expect(html).toContain('fillcolor="#295a76" stroke="f"></v:oval>');
+    expect(html).toContain('fillcolor="#e66e00" stroke="f"></v:oval>');
+    expect(html).toContain('width:150px;min-width:150px');
     // Reloading exported MJML produces the exact same export
     // (element classes are per session: `mjr-c12` → `mjr-c40`)
     const normalize = (code: string) => code.replace(/mjr-c\d+/g, 'mjr-c#');

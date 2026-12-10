@@ -113,6 +113,8 @@ export default {
         socialGroup: 'Social links',
         socialElement: 'Social icon',
         spacer: 'Spacer',
+        dot: 'Legend item',
+        badge: 'Badge',
         text: 'Text',
         wrapper: 'Wrapper',
         table: 'Table',

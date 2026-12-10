@@ -100,6 +100,22 @@ const option = (icon: string, title: string, body: string) => `
 const optionText = (text: string) => `
         <mj-text mj-class="fs-18" padding="0 16px 16px">${text}</mj-text>`;
 
+/**
+ * A key of the tax pie: a colored dot, then the (conditional) label and
+ * amount; the amount lines up under the label.
+ */
+const legend = (color: string, padding: string, ...branches: [string, string][]) => `
+            <mj-icon-card icon-position="left" gap="8px" vertical-align="top" padding="${padding}">
+              <mah-dot width="18px" padding="3px 0 0" background-color="${color}"></mah-dot>${branches
+                .map(
+                  ([directive, text]) => `
+              ${vm(directive)}
+              <mj-text mj-class="fs-18" padding="0">${text}</mj-text>`,
+                )
+                .join('')}
+              ${vm('#end')}
+            </mj-icon-card>`;
+
 /** A heading section. */
 const heading = (text: string) => `
     <mj-section padding="0">
@@ -126,6 +142,8 @@ const TIER_OVERRIDES: Record<string, { tablet?: Record<string, string>; mobile?:
     tablet: { width: '248px', height: 'auto', align: 'right', padding: '0 18px 0 0' },
     mobile: { width: '100%', 'max-width': '212px', padding: '0' },
   },
+  // Full width on Mobile (the whole bar is the link).
+  'mjr-cta-setup': { mobile: { width: '100%' } },
   'mjr-pie': { tablet: { width: '71px', height: '71px' } },
   'mjr-pw-logo': { tablet: { width: '170px', height: '54px' } },
 };
@@ -251,13 +269,13 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
           'Bring all your pension pots together in one place',
         )}${benefit('Calculator', 'Work out how much you might get when you retire')}${benefit('WhySetUpYourOnlineAccountImage7', 'Tell us who should get your pot when you die')}
         <mj-text mj-class="fs-18" padding="0 0 24px">Make sure you have your National Insurance number handy when you start.</mj-text>
-        <mj-button mj-class="cta" width="270px" padding="0" href="https://www.nestpensions.org.uk/register">Set up your online account</mj-button>
+        <mj-button mj-class="cta" width="270px" padding="0" vml="true"${tiers('mjr-cta-setup')} href="https://www.nestpensions.org.uk/register">Set up your online account</mj-button>
       </mj-column>
     </mj-section>
     ${vm('#else')}
     <mj-section padding="0">
       <mj-column>
-        <mj-button mj-class="cta" width="120px" inner-padding="12px 0" border="none" href="https://www.nestpensions.org.uk/login">Log in now</mj-button>
+        <mj-button mj-class="cta" width="120px" inner-padding="12px 0" border="none" vml="true" href="https://www.nestpensions.org.uk/login">Log in now</mj-button>
       </mj-column>
     </mj-section>
     ${vm('#end')}${heading('A quick look at your options')}
@@ -335,7 +353,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
     <mj-section padding="0">
       <mj-column>
         <mj-text mj-class="fs-18" padding="0">You can see the full details for every option on our website.</mj-text>
-        <mj-button mj-class="cta" width="220px" background-color="#ffffff" color="${NEST.navy}" inner-padding="12px 10px" padding="24px 0" href="https://www.nestpensions.org.uk/retirement-options">Explore your options</mj-button>
+        <mj-button mj-class="cta" width="220px" background-color="#ffffff" color="${NEST.navy}" inner-padding="12px 10px" padding="24px 0" vml="true" href="https://www.nestpensions.org.uk/retirement-options">Explore your options</mj-button>
         <mj-text mj-class="fs-18">If you’d rather save or print information to read later, download our ${BOOKLET} booklet.</mj-text>
       </mj-column>
     </mj-section>
@@ -370,13 +388,8 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
             </mj-icon-card>
           </mj-column>
           <mj-column>
-            ${vm(`#if(${is('ifMemberInFad')})`)}
-            <mj-text mj-class="fs-18" padding="0 0 24px">Usually up to 25% of your savings pot is tax-free lump sum<br /><b>£\${savingsPot25per}</b></mj-text>
-            <mj-text mj-class="fs-18" padding="0">75% of your savings pot is subject to income tax<br /><b>£\${savingsPot75per}</b></mj-text>
-            ${vm('#else')}
-            <mj-text mj-class="fs-18" padding="0 0 24px">Usually up to 25% is tax-free lump sum<br /><b>£\${fundVal25per}</b></mj-text>
-            <mj-text mj-class="fs-18" padding="0">75% is subject to income tax<br /><b>£\${fundVal75per}</b></mj-text>
-            ${vm('#end')}
+            ${legend(NEST.primary, '0 0 24px', [`#if(${is('ifMemberInFad')})`, 'Usually up to 25% of your savings pot is tax-free lump sum<br /><b>£${savingsPot25per}</b>'], ['#else', 'Usually up to 25% is tax-free lump sum<br /><b>£${fundVal25per}</b>'])}
+            ${legend(NEST.orange, '0', [`#if(${is('ifMemberInFad')})`, '75% of your savings pot is subject to income tax<br /><b>£${savingsPot75per}</b>'], ['#else', '75% is subject to income tax<br /><b>£${fundVal75per}</b>'])}
           </mj-column>
         </mah-row>
       </mj-column>

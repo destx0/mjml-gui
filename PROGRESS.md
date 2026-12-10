@@ -766,3 +766,32 @@ your money?"), rebuilt with mahMail components only. One commit per milestone.
   (`map`), used for image `align` → margins.
 - Body gutter: Desktop `0 32px` = production's 8px outer cell + 24px banner
   padding, folded into one value.
+
+## M6 — Outlook-safe primitives: VML buttons, social, dots, tax legend
+
+- [x] **VML buttons** (`mj-button vml="true"`, inspector Border → "Outlook
+      shape"): Outlook desktop gets a `v:roundrect` (rounded, exact size, all
+      of it clickable; height from line height + padding + stroke, arcsize
+      from the radius, width from `width` or estimated from the text); every
+      other client gets the normal button inside `<!--[if !mso]>`.
+- [x] **100% buttons**: a percentage width makes the link fill the button
+      (`width:100%; box-sizing:border-box`), base or per tier.
+- [x] **Social**: the icon opens the Asset Manager (Icon section, like
+      images), `icon-padding` on the group and each icon, "No fill" on an
+      icon's background sets `transparent` (empty = the network's color).
+- [x] **Dot / badge** (`<mah-dot>`): a filled circle (VML oval in Outlook)
+      or, with text, a round badge. Blocks "Legend item" (icon card with a
+      dot key) and "Badge". A dot can be an icon card's icon; the card panel
+      then shows its color and size.
+- [x] **Tax pie legend** in the demo: two dot keys (primary / orange) with
+      the amount under each label, conditions kept inside the cards.
+- [x] **Fix**: in a row, a fixed-width column next to a filling one kept
+      collapsing to its content (and the gap to 0) — fixed cells and gaps
+      now carry `min-width`, reset when the row stacks.
+
+### Decisions
+- VML is opt-in per button (existing emails compile unchanged); the demo
+  turns it on for its three CTAs.
+- Values equal to a component's defaults aren't written out, so a dot with
+  the default size/color exports as `<mah-dot …>` without them; the
+  compiler has the same defaults.

@@ -268,15 +268,17 @@ export default class MjIconCard extends BodyComponent {
 
     const { children = [] } = this.props
     const [first, ...rest] = children
-    const icon = first && first.tagName === 'mj-image' ? first : null
+    // The icon: an image, or a dot (legend key, step badge).
+    const icon = first && (first.tagName === 'mj-image' || first.tagName === 'mah-dot') ? first : null
     const content = icon ? rest : children
 
     let iconBox = 0
     if (icon) {
       const iconAttrs = icon.attributes || {}
-      const iconPad = paddingBox(iconAttrs, IMAGE_DEFAULT_PADDING)
+      const isDot = icon.tagName === 'mah-dot'
+      const iconPad = paddingBox(iconAttrs, isDot ? '0px' : IMAGE_DEFAULT_PADDING)
       iconBox = Math.round(
-        toPx(iconAttrs.width, DEFAULT_ICON_WIDTH) + iconPad.left + iconPad.right,
+        toPx(iconAttrs.width, isDot ? 18 : DEFAULT_ICON_WIDTH) + iconPad.left + iconPad.right,
       )
     }
     const iconWidth = Math.max(iconBox, 1)

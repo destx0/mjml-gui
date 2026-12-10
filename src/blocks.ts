@@ -122,6 +122,20 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     content: '<mj-spacer/>',
   });
 
+  // Dot (legend key) and badge (a dot with text): <mah-dot>, see components/Dot.ts.
+  addBlock('mah-dot', {
+    label: getI18nLabel('dot') || 'Legend item',
+    content: `<mj-icon-card icon-position="left" gap="8px" vertical-align="top">
+      <mah-dot width="18px" padding="3px 0 0" background-color="#295a76"></mah-dot>
+      <mj-text padding="0" font-size="16px" line-height="24px">Label<br /><b>Value</b></mj-text>
+    </mj-icon-card>`,
+  });
+
+  addBlock('mah-badge', {
+    label: getI18nLabel('badge') || 'Badge',
+    content: '<mah-dot width="28px" font-size="14px">1</mah-dot>',
+  });
+
   addBlock('mj-navbar', {
     label: getI18nLabel('navBar'),
     content: `<mj-navbar>

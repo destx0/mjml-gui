@@ -11,7 +11,7 @@ import { getResponsive } from '../responsive';
 import { uiIcon } from '../icons';
 import { displayImageUrl } from '../templating/templateImages';
 import { createBinding } from './binding';
-import { CLS, Field, escapeHtml, h, numberField, segmentedField, toggleField } from './fields';
+import { CLS, Field, colorField, escapeHtml, h, numberField, segmentedField, toggleField } from './fields';
 
 export function openImagePicker(editor: Editor, image: Component) {
   editor.runCommand('core:open-assets', {
@@ -79,7 +79,12 @@ export function cardSection(editor: Editor, card: Component): SectionView | null
   // The icon: its image, size (on the previewed device, like every size
   // field) and shape. Without one: a button that adds it.
   const icon = getCardIcon(card);
-  if (icon) {
+  if (icon && icon.get('type') === 'mah-dot') {
+    // A dot as the icon (legend key): its color and size.
+    const iconBinding = createBinding(editor, icon);
+    row('Dot', colorField(iconBinding, { attr: 'background-color', title: 'Dot color' }));
+    row('Size', numberField(iconBinding, { attr: 'width', icon: 'width', title: 'Dot size', min: 4, placeholder: '18' }));
+  } else if (icon) {
     const iconBinding = createBinding(editor, icon);
     const wrap = h('div', { class: `${CLS}-img` });
     const thumb = h('button', { type: 'button', class: `${CLS}-thumb`, title: 'Replace image' });

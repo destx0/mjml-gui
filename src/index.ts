@@ -51,6 +51,8 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
       'mj-social-group',
       'mj-social-element',
       'mj-spacer',
+      'mah-dot',
+      'mah-badge',
       'mj-navbar',
       'mj-navbar-link',
       'mj-accordion',

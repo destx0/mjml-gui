@@ -22,6 +22,7 @@ import Divider from '../mjml-divider'
 import Group from '../mjml-group'
 import IconCard from '../mjml-icon-card'
 import MahRow from '../mah-row'
+import MahDot from '../mah-dot'
 import Image from '../mjml-image'
 import Raw from '../mjml-raw'
 import Section from '../mjml-section'
@@ -47,6 +48,7 @@ const components = [
   Group,
   IconCard,
   MahRow,
+  MahDot,
   Image,
   Raw,
   Section,

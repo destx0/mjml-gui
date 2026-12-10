@@ -28,6 +28,7 @@ import {
   segmentedField,
   selectField,
   textField,
+  toggleField,
 } from './fields';
 import { INSPECTOR_CSS } from './styles';
 import { addLibraryKeymaps, instanceSection, libraryHeaderActions, managePresetsSection, presetSection } from './library';
@@ -45,9 +46,11 @@ export { fontOptions, WEIGHTS };
 
 /** Extra MJML attributes (not in `stylable`) worth a control. */
 const EXTRA_ATTRS: Record<string, string[]> = {
-  'mj-button': ['inner-padding', 'line-height', 'letter-spacing'],
+  'mj-button': ['inner-padding', 'line-height', 'letter-spacing', 'vml'],
   'mj-icon-card': ['inner-padding'],
   'mah-row': ['inner-padding'],
+  'mj-social': ['icon-padding'],
+  'mj-social-element': ['icon-padding'],
   'mj-column': ['inner-background-color', 'inner-border', 'inner-border-radius'],
   'mj-body': [],
 };
@@ -75,6 +78,7 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mj-button': { label: 'Button', icon: 'tButton' },
   'mj-divider': { label: 'Divider', icon: 'tDivider' },
   'mj-spacer': { label: 'Spacer', icon: 'tSpacer' },
+  'mah-dot': { label: 'Dot', icon: 'dot' },
   'mj-social': { label: 'Social', icon: 'tSocial' },
   'mj-social-element': { label: 'Social link', icon: 'link' },
   'mj-table': { label: 'Table', icon: 'tTable' },
@@ -145,8 +149,8 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   const push = (sec: ReturnType<typeof section>) => sec.used && sections.push(sec);
 
   // --- Image -------------------------------------------------------------
-  if (type === 'mj-image' || type === 'mj-carousel-image') {
-    const sec = section('Image', 'tImage');
+  if (type === 'mj-image' || type === 'mj-carousel-image' || type === 'mj-social-element') {
+    const sec = section(type === 'mj-social-element' ? 'Icon' : 'Image', 'tImage');
     const wrap = h('div', { class: `${CLS}-img` });
     const thumb = h('button', { type: 'button', class: `${CLS}-thumb ${CLS}-thumb-lg`, title: 'Replace image' });
     const replace = h('button', { type: 'button', class: `${CLS}-btn` }, 'Replace…');
@@ -253,6 +257,12 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
       row(sec, type === 'mj-icon-card' ? 'Inside' : 'Inner', boxField(binding, { attr: 'inner-padding' }));
       use('inner-padding');
     }
+    if (has('icon-padding')) {
+      const field = boxField(binding, { attr: 'icon-padding' });
+      field.el.title = 'Space around the icon, inside its background';
+      row(sec, 'Icon', field);
+      use('icon-padding');
+    }
     push(sec);
   }
 
@@ -307,7 +317,13 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   // --- Fill --------------------------------------------------------------
   {
     const sec = section('Fill', 'style');
-    has('background-color') && row(sec, type === 'mj-button' ? 'Button' : 'Background', colorField(binding, { attr: 'background-color', title: 'Background color' }));
+    has('background-color') &&
+      row(
+        sec,
+        type === 'mj-button' ? 'Button' : type === 'mj-social-element' ? 'Icon fill' : 'Background',
+        // A social icon without a fill shows the network's color: "none" is transparent.
+        colorField(binding, { attr: 'background-color', title: 'Background color', ...(type === 'mj-social-element' ? { clearTo: 'transparent' } : {}) }),
+      );
     has('container-background-color') && row(sec, 'Behind', colorField(binding, { attr: 'container-background-color', title: 'Container background' }));
     has('inner-background-color') && row(sec, 'Inner', colorField(binding, { attr: 'inner-background-color', title: 'Inner background: fills inside the padding' }));
     if (has('background-url')) {
@@ -362,6 +378,12 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     } else {
       if (has('border')) row(sec, 'Stroke', borderField(binding, { attr: 'border' }));
       if (has('border-radius')) row(sec, 'Radius', radiusField(binding, { attr: 'border-radius' }));
+      if (type === 'mj-button') {
+        const vml = toggleField(binding, { attr: 'vml', label: 'Outlook shape' });
+        vml.el.title = 'Draw the button as a shape in Outlook desktop: rounded corners, exact size, all of it clickable';
+        row(sec, '', vml);
+        use('vml');
+      }
       if (has('inner-border')) row(sec, 'Inner', borderField(binding, { attr: 'inner-border' }));
       if (has('inner-border-radius')) row(sec, 'Inner radius', radiusField(binding, { attr: 'inner-border-radius', title: 'Inner corner radius' }));
       use('border', 'border-radius', 'border-width', 'border-style', 'border-color', 'inner-border', 'inner-border-radius');

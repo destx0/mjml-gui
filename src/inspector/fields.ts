@@ -338,14 +338,25 @@ export function toHexColor(value: string): string | null {
   return m ? `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}` : null;
 }
 
-export function colorField(binding: Binding, o: { attr: string; label?: string; title?: string; placeholder?: string }): Field {
+export function colorField(
+  binding: Binding,
+  o: {
+    attr: string;
+    label?: string;
+    title?: string;
+    placeholder?: string;
+    /** What "remove" sets (e.g. `transparent` where an empty value means a default color). */
+    clearTo?: string;
+  },
+): Field {
   const el = h('div', { class: `${CLS}-input ${CLS}-color ${CLS}-full`, 'data-attr': o.attr });
   const swatch = h('span', { class: `${CLS}-swatch`, title: 'Pick a color' });
   const picker = h('input', { type: 'color', tabindex: '-1', 'aria-label': `${o.title || o.attr} picker` });
   swatch.appendChild(picker);
   const input = h('input', { type: 'text', spellcheck: 'false', 'aria-label': o.title || o.attr, placeholder: o.placeholder || 'None' });
   const lab = o.label ? h('span', { class: `${CLS}-color-lab` }, escapeHtml(o.label)) : null;
-  const clear = h('button', { type: 'button', class: `${CLS}-clear`, title: 'Remove', 'aria-label': 'Remove color' }, uiIcon('minus'));
+  const clearTitle = o.clearTo ? 'No fill (transparent)' : 'Remove';
+  const clear = h('button', { type: 'button', class: `${CLS}-clear`, title: clearTitle, 'aria-label': clearTitle }, uiIcon('minus'));
   el.append(swatch, input);
   lab && el.append(lab);
   el.append(clear, resetButton(binding, [o.attr]));
@@ -383,7 +394,7 @@ export function colorField(binding: Binding, o: { attr: string; label?: string; 
     update();
   });
   input.addEventListener('keydown', (ev) => ev.key === 'Enter' && input.blur());
-  clear.addEventListener('click', () => set(''));
+  clear.addEventListener('click', () => set(o.clearTo ?? ''));
   update();
   return { el, update };
 }

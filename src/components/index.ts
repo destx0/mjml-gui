@@ -37,6 +37,7 @@ import loadNavBarLink from './NavBarLink';
 import loadHero from './Hero';
 import loadIconCard from './IconCard';
 import loadMahRow from './MahRow';
+import loadDot from './Dot';
 import loadLinkedComponent from './LinkedComponent';
 import loadRaw from './Raw';
 import { RequiredPluginOptions, PluginOptions } from '..';
@@ -438,6 +439,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
     loadHero,
     loadIconCard,
     loadMahRow,
+    loadDot,
     loadLinkedComponent,
     loadRaw,
     // After mj-raw: template markers are mj-raw elements too.

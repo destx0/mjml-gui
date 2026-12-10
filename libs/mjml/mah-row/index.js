@@ -100,12 +100,12 @@ const resolveMobileBreakpoint = (globalData, fallbackBreakpoint) => {
 
 const BASE_CSS = `@media screen { .${MAHR.root} .${MAHR.hug} { width: auto !important; } }`
 const STACK_CSS = [
-  `.${MAHR.stack} > tbody > tr > td.${MAHR.col} { display: block !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; }`,
-  `.${MAHR.stack} > tbody > tr > td.${MAHR.gap} { display: block !important; width: 100% !important; padding: 0 !important; }`,
+  `.${MAHR.stack} > tbody > tr > td.${MAHR.col} { display: block !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; }`,
+  `.${MAHR.stack} > tbody > tr > td.${MAHR.gap} { display: block !important; width: 100% !important; min-width: 0 !important; padding: 0 !important; }`,
 ].join(' ')
 const GRID2_CSS = [
   `.${MAHR.grid2} > tbody > tr { display: flex !important; flex-wrap: wrap !important; }`,
-  `.${MAHR.grid2} > tbody > tr > td.${MAHR.col} { display: block !important; width: 50% !important; max-width: 50% !important; box-sizing: border-box !important; }`,
+  `.${MAHR.grid2} > tbody > tr > td.${MAHR.col} { display: block !important; width: 50% !important; min-width: 0 !important; max-width: 50% !important; box-sizing: border-box !important; }`,
   `.${MAHR.grid2} > tbody > tr > td.${MAHR.gap} { display: none !important; }`,
 ].join(' ')
 
@@ -257,8 +257,8 @@ export default class MahRow extends BodyComponent {
       // From side by side: cells become blocks.
       'row>stack': () =>
         `${T} { width: 100% !important; } ` +
-        `${L} > tr > td.${MAHR.col} { display: block !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; } ` +
-        `${L} > tr > td.${MAHR.gap} { display: block !important; width: 100% !important; height: ${gap}px !important; line-height: ${gap}px !important; padding: 0 !important; }`,
+        `${L} > tr > td.${MAHR.col} { display: block !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; } ` +
+        `${L} > tr > td.${MAHR.gap} { display: block !important; width: 100% !important; min-width: 0 !important; height: ${gap}px !important; line-height: ${gap}px !important; padding: 0 !important; }`,
       // Back to side by side after a stacked tier.
       'row>row': () =>
         `${L} > tr > td.${MAHR.col} { display: table-cell !important; max-width: none !important; } ` +
@@ -455,7 +455,8 @@ export default class MahRow extends BodyComponent {
           cellBoxStyle.push(`width:${sp.pct}%`)
         } else if (sp.mode === 'fixed') {
           tdWidthAttr = ` width="${sp.px}"`
-          cellBoxStyle.push(`width:${sp.px}px`)
+          // min-width: next to a 100% column, auto layout would shrink it to its content.
+          cellBoxStyle.push(`width:${sp.px}px`, `min-width:${sp.px}px`)
         } else if (fillCount === 1) {
           tdWidthAttr = ' width="100%"'
           cellBoxStyle.push('width:100%')
@@ -484,7 +485,7 @@ export default class MahRow extends BodyComponent {
         // a slot hidden by `#if` takes its gap with it.
         const gapTd =
           i > 0 && gap > 0
-            ? `<td class="${MAHR.gap}" width="${gap}" style="width:${gap}px;font-size:0px;line-height:0px;padding:0;">&nbsp;</td>`
+            ? `<td class="${MAHR.gap}" width="${gap}" style="width:${gap}px;min-width:${gap}px;font-size:0px;line-height:0px;padding:0;">&nbsp;</td>`
             : ''
         return (before[i] || '') + gapTd + td
       })

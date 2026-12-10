@@ -39,6 +39,7 @@ export const ROW_CHILD_TYPES = [
   'mj-table',
   'mj-social',
   'mj-icon-card',
+  'mah-dot',
   'mj-navbar',
   'mj-accordion',
   'mj-carousel',

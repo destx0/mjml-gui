@@ -45,7 +45,7 @@ export const type = ICON_CARD_TAG;
 export { MJIC } from './iconCardMjml';
 
 /** Components that may sit inside a card. */
-export const CARD_CHILD_TYPES = ['mj-image', 'mj-text', 'mj-button', 'mj-divider', 'mj-spacer', 'mj-table', 'mj-social', 'mj-tpl'];
+export const CARD_CHILD_TYPES = ['mj-image', 'mah-dot', 'mj-text', 'mj-button', 'mj-divider', 'mj-spacer', 'mj-table', 'mj-social', 'mj-tpl'];
 
 /** Image used by "Add icon" until one is picked. */
 export const PLACEHOLDER_ICON = placeholderImage(120, 120, { text: 'Icon' });
@@ -55,7 +55,8 @@ const typeOf = (cmp?: Component | null) => cmp?.get?.('type');
 /** The card's icon: its first child when that's an image. */
 export const getCardIcon = (card: Component): Component | undefined => {
   const first = card.components().at(0);
-  return typeOf(first) === 'mj-image' ? first : undefined;
+  // An image, or a dot (legend key, step badge).
+  return typeOf(first) === 'mj-image' || typeOf(first) === 'mah-dot' ? first : undefined;
 };
 
 /** `cmp` itself when it's a card, else its parent card (if any). */

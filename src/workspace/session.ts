@@ -283,6 +283,12 @@ export function createSession(editor: Editor) {
       await refreshLibrary();
       refreshStatus();
     },
+    async saveBrandColors(colors: string[]) {
+      if (!state.project) return;
+      await state.project.writeBrandColors(colors);
+      await refreshLibrary();
+      refreshStatus();
+    },
     async globalPresets() {
       try {
         return state.workspace && state.project && !state.project.isLibrary ? await (await session.library()).presets() : [];

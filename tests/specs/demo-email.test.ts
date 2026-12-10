@@ -5,7 +5,8 @@ import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
 import { validateMjml } from '../../src/codeEditor/validate';
 import { expandComponents, injectPresets, parseComponentFile, presetsMeta, presetsToClasses, setLibraryContext } from '../../src/library/context';
 import { velocity } from '../../src/templating/velocity';
-import { DEMO_DATA, DEMO_EMAIL, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from '../../src/workspace/demoEmail';
+import { DEMO_BRAND_COLORS, DEMO_DATA, DEMO_EMAIL, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from '../../src/workspace/demoEmail';
+import { NEST } from '../../src/workspace/starterStyles';
 
 describe('demo email', () => {
   let editor: Editor;
@@ -86,11 +87,18 @@ describe('demo email', () => {
     expect(html).toContain('fillcolor="#295a76" stroke="f"></v:oval>');
     expect(html).toContain('fillcolor="#e66e00" stroke="f"></v:oval>');
     expect(html).toContain('width:150px;min-width:150px');
+    // Inbox polish: the preheader is hidden in Outlook too and padded; Apple keeps the layout.
+    expect(html).toMatch(/mso-hide:all;">Understand your retirement options (&nbsp;&zwnj;){100}<\/div>/);
+    expect(html).toContain('<meta name="x-apple-disable-message-reformatting">');
     // Reloading exported MJML produces the exact same export
     // (element classes are per session: `mjr-c12` → `mjr-c40`)
     const normalize = (code: string) => code.replace(/mjr-c\d+/g, 'mjr-c#');
     editor.setComponents(exported);
     expect(normalize(editor.runCommand(cmdGetMjml))).toBe(normalize(exported));
+  });
+
+  test('the Nest palette is the demo project’s brand colors', () => {
+    expect(DEMO_BRAND_COLORS).toEqual(expect.arrayContaining([NEST.navy, NEST.primary, NEST.orange, NEST.pink]));
   });
 
   test('keeps the conditions inside icon cards and rows in place', async () => {

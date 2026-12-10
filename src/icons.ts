@@ -66,6 +66,7 @@ export const uiIconBodies = {
   iconBottom: '<rect x="8" y="14" width="8" height="7" rx="1.5"/><path d="M5 3h14M5 6.5h14M8 10h8"/>',
   rowCols: '<rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/>',
   dot: '<circle cx="12" cy="12" r="5"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/>',
   rowStack: '<rect x="4" y="3" width="16" height="8" rx="1.5"/><rect x="4" y="13" width="16" height="8" rx="1.5"/>',
   // Spacing / sizing
   padH: '<path d="M4 4v16M20 4v16"/><rect x="8" y="8" width="8" height="8" rx="1"/>',

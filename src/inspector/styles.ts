@@ -153,6 +153,23 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-color:hover .${C}-clear { display: inline-flex; }
 .${C}-color[data-empty] .${C}-clear { display: none !important; }
 .${C}-clear:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${C}-brand { display: none; width: 22px; height: 22px; border: 0; background: none; color: var(--mj-fg-3); cursor: pointer; padding: 0; border-radius: 4px; align-items: center; justify-content: center; }
+.${C}-brand svg { width: 14px; height: 14px; }
+.${C}-color:hover .${C}-brand, .${C}-color:focus-within .${C}-brand { display: inline-flex; }
+.${C}-brand:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${C}-brand-pop {
+  position: fixed; z-index: 1000; display: flex; flex-wrap: wrap; gap: 6px; width: 180px; padding: 8px; box-sizing: border-box;
+  background: var(--mj-bg-1, var(--mj-bg)); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.35), 0 0 0 1px var(--mj-line, rgba(255,255,255,.08));
+}
+.${C}-brand-chip, .${C}-brand-add { width: 22px; height: 22px; border: 0; padding: 0; border-radius: 5px; cursor: pointer; }
+.${C}-brand-chip {
+  background: linear-gradient(var(--sw), var(--sw)), repeating-conic-gradient(#d9d9d9 0 25%, #fff 0 50%) 0 0 / 8px 8px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.15);
+}
+.${C}-brand-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 1px rgba(0,0,0,.15), 0 0 0 2px var(--mj-accent); }
+.${C}-brand-add { display: inline-flex; align-items: center; justify-content: center; background: var(--mj-bg-2); color: var(--mj-fg-2); }
+.${C}-brand-add svg { width: 14px; height: 14px; }
+.${C}-brand-empty { color: var(--mj-fg-3); font-size: 11px; }
 
 /* toggle */
 .${C}-toggle { display: flex; align-items: center; gap: 8px; height: 28px; cursor: pointer; }

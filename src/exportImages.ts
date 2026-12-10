@@ -4,9 +4,44 @@
  * as `cid:` parts instead, and the .eml export embeds each image as an
  * inline MIME part with that Content-ID (multipart/related), which is how
  * mail clients show images that travel with the message.
+ *
+ * Three ways to name them (export settings, per browser):
+ * - `clean`: `cid:logo`, the file name without its extension (what most
+ *   sending pipelines expect);
+ * - `rfc`: `cid:logo.png@mahmail`, an RFC 2392 address (the default);
+ * - `keep`: no `cid:` at all, the `assets/…` paths stay (host them yourself).
  */
 import type { Editor } from 'grapesjs';
 import { getLibraryContext } from './library/context';
+
+export type CidMode = 'clean' | 'rfc' | 'keep';
+export const CID_MODES: CidMode[] = ['clean', 'rfc', 'keep'];
+const isCidMode = (value: unknown): value is CidMode => CID_MODES.includes(value as CidMode);
+
+const KEY = 'mahmail-export-images';
+let current: CidMode | null = null;
+
+/** How exports name project images (per browser). */
+export function cidMode(): CidMode {
+  if (current) return current;
+  let stored: unknown;
+  try {
+    stored = globalThis.localStorage?.getItem(KEY);
+  } catch {
+    // storage unavailable
+  }
+  current = isCidMode(stored) ? stored : 'rfc';
+  return current;
+}
+
+export function setCidMode(mode: CidMode) {
+  current = isCidMode(mode) ? mode : 'rfc';
+  try {
+    globalThis.localStorage?.setItem(KEY, current);
+  } catch {
+    // in memory only
+  }
+}
 
 // Images only: a link to `assets/guide.pdf` isn't a MIME part.
 const ASSET_RE = /(\s(?:src|background)=["'])(\.?\/?assets\/[^"']+)(["'])/g;
@@ -22,20 +57,46 @@ export const cidFor = (path: string) =>
     .replace(/^assets\//, '')
     .replace(/[^\w.-]/g, (c) => `=${c.charCodeAt(0).toString(16).toUpperCase()}`)}@mahmail`;
 
-/** Rewrite project image paths to `cid:` references; returns the paths found. */
-export function toCidImages(html: string): { html: string; images: string[] } {
-  const images = new Set<string>();
-  const out = html
-    .replace(ASSET_RE, (_m, a, path, z) => {
-      images.add(clean(path));
-      return `${a}cid:${cidFor(path)}${z}`;
-    })
-    .replace(URL_RE, (_m, q, path) => {
-      images.add(clean(path));
-      return `url(${q}cid:${cidFor(path)}${q})`;
-    });
-  return { html: out, images: Array.from(images) };
+/** `assets/img/Logo Big.png` → `Logo-Big` (clean Content-ID). */
+const cleanName = (path: string) =>
+  (clean(path).split('/').pop() || 'image')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^\w.-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'image';
+
+/**
+ * Content-IDs for project images, in order of appearance: clean names get
+ * `-2`, `-3`… when two files share a name.
+ */
+export function cidsFor(paths: string[], mode: CidMode = cidMode()): Record<string, string> {
+  const out: Record<string, string> = {};
+  const taken = new Set<string>();
+  paths.forEach((raw) => {
+    const path = clean(raw);
+    if (out[path]) return;
+    if (mode !== 'clean') return void (out[path] = cidFor(path));
+    const base = cleanName(path);
+    let name = base;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base}-${n}`;
+    taken.add(name.toLowerCase());
+    out[path] = name;
+  });
+  return out;
 }
+
+/** Rewrite project image paths to `cid:` references; returns the paths found and their Content-IDs. */
+export function toCidImages(html: string, mode: CidMode = cidMode()): { html: string; images: string[]; cids: Record<string, string> } {
+  if (mode === 'keep') return { html, images: [], cids: {} };
+  const found: string[] = [];
+  html.replace(ASSET_RE, (m, _a, path) => (found.push(path), m)).replace(URL_RE, (m, _q, path) => (found.push(path), m));
+  const cids = cidsFor(found, mode);
+  const out = html
+    .replace(ASSET_RE, (_m, a, path, z) => `${a}cid:${cids[clean(path)]}${z}`)
+    .replace(URL_RE, (_m, q, path) => `url(${q}cid:${cids[clean(path)]}${q})`);
+  return { html: out, images: Object.keys(cids), cids };
+}
+
+export { assetForCid } from './cidAssets';
 
 export interface InlinePart {
   cid: string;
@@ -55,7 +116,7 @@ async function blobToBase64(blob: Blob) {
 }
 
 /** Read project images (through the workspace's asset URLs) as inline parts. */
-export async function inlineParts(paths: string[], editor?: Editor): Promise<{ parts: InlinePart[]; missing: string[] }> {
+export async function inlineParts(paths: string[], editor?: Editor, cids: Record<string, string> = {}): Promise<{ parts: InlinePart[]; missing: string[] }> {
   const { assetUrl } = getLibraryContext(editor);
   const parts: InlinePart[] = [];
   const missing: string[] = [];
@@ -65,7 +126,7 @@ export async function inlineParts(paths: string[], editor?: Editor): Promise<{ p
       if (!url) throw new Error('no url');
       const blob = await (await fetch(url)).blob();
       const ext = (path.split('.').pop() || '').toLowerCase();
-      parts.push({ cid: cidFor(path), filename: path.split('/').pop() || path, contentType: blob.type || MIME[ext] || 'application/octet-stream', data: await blobToBase64(blob) });
+      parts.push({ cid: cids[path] || cidFor(path), filename: path.split('/').pop() || path, contentType: blob.type || MIME[ext] || 'application/octet-stream', data: await blobToBase64(blob) });
     } catch {
       missing.push(path);
     }

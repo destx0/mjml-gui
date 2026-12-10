@@ -795,3 +795,32 @@ your money?"), rebuilt with mahMail components only. One commit per milestone.
 - Values equal to a component's defaults aren't written out, so a dot with
   the default size/color exports as `<mah-dot …>` without them; the
   compiler has the same defaults.
+
+## M7 — Export polish: cid modes, preheader, brand colors, instances
+
+- [x] **Image link modes** (Export dialog → Images, per browser): `cid:logo`
+      (file name, `-2` on clashes), `cid:…@mahmail` (RFC 2392, default,
+      unchanged) or keep `assets/…` paths. HTML, .eml parts and test sends
+      use the same Content-IDs.
+- [x] **Canvas resolves `cid:`**: an imported email's `cid:logo` /
+      `cid:img=2Fa.png@mahmail` shows the project image (`assets/logo.*`).
+- [x] **Preheader**: `mso-hide:all` (Outlook) and 100 `&nbsp;&zwnj;` pairs
+      after the text, so the inbox preview doesn't run into the email body.
+- [x] **`<meta name="x-apple-disable-message-reformatting">`** in every
+      export (Apple Mail keeps the layout).
+- [x] **Brand colors**: a palette button on every color field (hover) opens
+      the project's swatches; "+" adds the field's color, Alt-click / right
+      click removes one. Stored in `presets.mjml`
+      (`/* mahmail:brand-colors [...] */`, kept when presets are rewritten).
+      The demo project gets the Nest palette.
+- [x] **Linked component instances**: the instance's own attributes
+      (Design panel: width, background, padding) override the component's
+      top-level elements on expansion (`css-class` adds; `width` is a
+      section's max width), on the canvas too. Section-level instances now
+      compile at the email's body width on the canvas (were 600px).
+
+### Decisions
+- RFC Content-IDs stay the default, so existing exports don't change; the
+  clean mode is what the Nest pipeline (`cid:Banner`) uses.
+- The preheader padding is always on (it only affects the hidden preview
+  text).

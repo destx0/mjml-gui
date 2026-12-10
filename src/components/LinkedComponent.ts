@@ -38,7 +38,9 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         droppable: false,
         editable: false,
         highlightable: true,
-        stylable: [],
+        // Per-instance overrides: they go on the component's top-level
+        // elements when it expands (`width` is a section's max width).
+        stylable: ['width', 'background-color', 'padding'],
         traits: [],
         'style-default': {},
       },
@@ -79,13 +81,28 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       },
 
       getMjmlTemplate(this: any) {
-        return this.level === 'section'
-          ? { start: '<mjml><mj-body>', end: '</mj-body></mjml>' }
-          : { start: '<mjml><mj-body><mj-column>', end: '</mj-column></mj-body></mjml>' };
+        if (this.level !== 'section') return { start: '<mjml><mj-body><mj-column>', end: '</mj-column></mj-body></mjml>' };
+        // A section-level instance compiles in its body (or wrapper), at the
+        // email's width, like a section.
+        const parent = this.model.parent();
+        const parentView = parent?.view as any;
+        const parentTag = parent?.get('tagName');
+        if (parentView?.getInnerMjmlTemplate && parentTag === typeWrapper) {
+          const outer = parentView.getMjmlTemplate();
+          const wrapper = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          return { start: `${outer.start}${wrapper.start}`, end: `${wrapper.end}${outer.end}` };
+        }
+        if (parent && parentTag === typeBody) {
+          // The body's own tag and attributes (its width) from the model.
+          const body = coreMjmlView.getInnerMjmlTemplate.call({ model: parent });
+          return { start: `<mjml>${body.start}`, end: `${body.end}</mjml>` };
+        }
+        return { start: '<mjml><mj-body>', end: '</mj-body></mjml>' };
       },
 
+      /** The instance with its own attributes: the overrides apply on the canvas too. */
       getInnerMjmlTemplate(this: any) {
-        return { start: `<${type} ref="${refOf(this.model).replace(/"/g, '&quot;')}">`, end: `</${type}>` };
+        return coreMjmlView.getInnerMjmlTemplate.call(this);
       },
 
       getTemplateFromEl(this: any, sandboxEl: HTMLElement) {
@@ -94,7 +111,14 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
           const box = `<div style="padding:16px;font:13px sans-serif;color:#b00;background:#fff4f4;border:1px dashed #e88">${msg}</div>`;
           return this.level === 'section' ? box : `<td>${box}</td>`;
         }
-        if (this.level === 'section') return (sandboxEl.firstChild as HTMLElement)?.innerHTML || '';
+        if (this.level === 'section') {
+          const parentView = this.model.parent()?.view as any;
+          if (this.model.parent()?.get('tagName') === typeWrapper && parentView?.getChildrenSelector) {
+            const cell = (sandboxEl.firstChild as HTMLElement)?.querySelector?.(parentView.getChildrenSelector());
+            if (cell) return cell.innerHTML;
+          }
+          return (sandboxEl.firstChild as HTMLElement)?.innerHTML || '';
+        }
         // Every row of the column, inside one cell of this instance's row.
         const tbody = sandboxEl.querySelector('[class*="mj-column"] tbody, td > table tbody');
         const rows = tbody?.innerHTML || '';

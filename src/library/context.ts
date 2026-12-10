@@ -24,6 +24,7 @@ import {
   resolveAt,
 } from '../responsive/breakpoints';
 import { parseMeta, RESPONSIVE_MARKER } from '../responsive/css';
+import { assetForCid } from '../cidAssets';
 
 export const COMPONENT_TAG = 'mj-component';
 /** Marks a component file whose content goes inside a column (not sections). */
@@ -47,6 +48,8 @@ export interface LibraryContext {
   components?: Record<string, LibraryComponent>;
   /** Resolve a project-relative asset path to a URL the canvas can load. */
   assetUrl?: (path: string) => string | undefined;
+  /** The project's brand colors (`presets.mjml`), offered by every color field. */
+  brandColors?: string[];
 }
 
 interface EditorLibraryState {
@@ -215,14 +218,39 @@ function cleanMeta(input: any): PresetMeta | undefined {
 }
 
 /** A presets file from `<mj-class>` definitions (and their meta). */
-export function presetsFile(classes: string, meta: Record<string, PresetMeta> = {}) {
+export const BRAND_COLORS_MARKER = 'mahmail:brand-colors';
+
+const isColor = (value: unknown): value is string => typeof value === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i.test(value.trim());
+
+/** Brand colors from `presets.mjml` (`/* mahmail:brand-colors [...] *\/`). */
+export function parseBrandColors(src: string): string[] {
+  const at = src.indexOf(BRAND_COLORS_MARKER);
+  if (at < 0) return [];
+  const end = src.indexOf('*/', at);
+  try {
+    const raw = JSON.parse(src.slice(at + BRAND_COLORS_MARKER.length, end < 0 ? undefined : end).trim() || '[]');
+    return cleanColors(Array.isArray(raw) ? raw : []);
+  } catch {
+    return [];
+  }
+}
+
+/** Valid, distinct (case-insensitive) colors, in order. */
+export function cleanColors(colors: unknown[]): string[] {
+  const seen = new Set<string>();
+  return colors.filter(isColor).map((c) => c.trim()).filter((c) => !seen.has(c.toLowerCase()) && seen.add(c.toLowerCase()));
+}
+
+export function presetsFile(classes: string, meta: Record<string, PresetMeta> = {}, brandColors: string[] = []) {
   // `*/` would end the comment early; `\/` is a valid JSON escape for `/`.
   const json = JSON.stringify(meta, null, 2).replace(/\*\//g, '*\\/').replace(/<\//g, '<\\/');
+  const colors = cleanColors(brandColors);
+  const brand = colors.length ? `/* ${BRAND_COLORS_MARKER} ${JSON.stringify(colors)} */\n` : '';
   return `<mjml>\n  <mj-head>\n    <mj-attributes>\n${classes
     .split('\n')
     .filter((l) => l.trim())
     .map((l) => `      ${l.trim()}`)
-    .join('\n')}\n    </mj-attributes>\n    <mj-style>\n/* ${PRESET_META_MARKER} Tablet/Desktop values and kinds, written by mahMail\n${json}\n*/\n    </mj-style>\n  </mj-head>\n  <mj-body></mj-body>\n</mjml>\n`;
+    .join('\n')}\n    </mj-attributes>\n    <mj-style>\n${brand}/* ${PRESET_META_MARKER} Tablet/Desktop values and kinds, written by mahMail\n${json}\n*/\n    </mj-style>\n  </mj-head>\n  <mj-body></mj-body>\n</mjml>\n`;
 }
 
 export interface Preset {
@@ -343,6 +371,50 @@ export type { OverrideTier };
 const REF_RE = new RegExp(`<${COMPONENT_TAG}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${COMPONENT_TAG}>)`, 'g');
 const refOf = (attrs: string) => /\bref\s*=\s*"([^"]*)"/.exec(attrs)?.[1] ?? /\bref\s*=\s*'([^']*)'/.exec(attrs)?.[1] ?? '';
 
+
+/** An instance's own attributes (everything but `ref`): what it overrides. */
+export function instanceOverrides(attrs: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  attrs.replace(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (m, name: string, dq?: string, sq?: string) => {
+    if (name !== 'ref') out[name] = decodeAttrValue(dq ?? sq ?? '');
+    return m;
+  });
+  return out;
+}
+
+/** Roots that take a section's `max-width` when an instance sets `width`. */
+const WIDE_ROOTS = new Set(['mj-section']);
+
+/**
+ * Per-instance overrides: the instance's attributes go on every top-level
+ * element of the component (they win; `css-class` adds). On a section,
+ * `width` is its max width. Template code between the roots is untouched.
+ */
+export function applyInstanceOverrides(body: string, overrides: Record<string, string>): string {
+  const names = Object.keys(overrides);
+  if (!names.length) return body;
+  const roots = scanMjml(body).filter((n) => !n.parent && n.tag !== 'mj-raw' && n.tag.startsWith('mj'));
+  let out = body;
+  // Back to front: offsets stay valid.
+  roots
+    .slice()
+    .reverse()
+    .forEach((node) => {
+      const attrs: Record<string, string> = {};
+      Object.keys(node.attrs).forEach((k) => (attrs[k] = decodeAttrValue(node.attrs[k])));
+      names.forEach((name) => {
+        const value = overrides[name];
+        const key = name === 'width' && WIDE_ROOTS.has(node.tag) ? 'max-width' : name;
+        attrs[key] = key === 'css-class' && attrs[key] ? `${attrs[key]} ${value}` : value;
+      });
+      const open = `<${node.tag}${Object.keys(attrs)
+        .map((k) => ` ${k}="${escAttr(attrs[k])}"`)
+        .join('')}${node.selfClosing ? ' />' : '>'}`;
+      out = out.slice(0, node.start) + open + out.slice(node.openEnd);
+    });
+  return out;
+}
+
 /** Replace component references with their MJML (nested up to 5 levels). */
 export function expandComponents(src: string, components?: Record<string, LibraryComponent>, depth = 0, editor?: Editor): string {
   const map = components ?? getLibraryContext(editor).components ?? {};
@@ -352,7 +424,7 @@ export function expandComponents(src: string, components?: Record<string, Librar
     // Own keys only: ref="toString" isn't a component.
     const cmp = Object.prototype.hasOwnProperty.call(map, ref) ? map[ref] : undefined;
     if (!cmp?.body) return `<mj-raw><!-- missing component: ${ref.replace(/--/g, '')} --></mj-raw>`;
-    return expandComponents(cmp.body, map, depth + 1);
+    return expandComponents(applyInstanceOverrides(cmp.body, instanceOverrides(attrs)), map, depth + 1);
   });
 }
 
@@ -439,6 +511,16 @@ export function expandLibrary(src: string, editor?: Editor): string {
 export function resolveAssets(html: string, editor?: Editor): string {
   const { assetUrl } = getLibraryContext(editor);
   if (!assetUrl) return html;
+  // `cid:` references (imported emails) show their project image.
+  const has = (path: string) => !!assetUrl(path);
+  const cid = (m: string, ref: string, wrap: (url: string) => string) => {
+    const path = assetForCid(ref, has);
+    const url = path && assetUrl(path);
+    return url ? wrap(url) : m;
+  };
+  html = html
+    .replace(/(\s(?:src|background)=["'])(cid:[^"']+)(["'])/gi, (m, a, ref, z) => cid(m, ref, (url) => `${a}${url}${z}`))
+    .replace(/url\((['"]?)(cid:[^'")]+)\1\)/gi, (m, q, ref) => cid(m, ref, (url) => `url(${q}${url}${q})`));
   return html.replace(/(\s(?:src|background|href)=["'])(\.?\/?assets\/[^"']+)(["'])/g, (m, a, path, z) => {
     const url = assetUrl(path.replace(/^\.?\//, ''));
     return url ? `${a}${url}${z}` : m;
@@ -461,6 +543,8 @@ export interface LibraryActions {
   usePreset(preset: Preset): Promise<void>;
   /** Make a component from MJML (the selection); resolves with its name. */
   createComponent?(name: string, level: ComponentLevel, fragment: string): Promise<string>;
+  /** Store the project's brand colors (in `presets.mjml`). */
+  saveBrandColors?(colors: string[]): Promise<void>;
 }
 
 export const getLibraryActions = (editor?: Editor): LibraryActions | null => {

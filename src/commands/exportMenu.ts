@@ -3,7 +3,7 @@ import { RequiredPluginOptions } from '..';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '.';
 import { cmdExportEml } from './exportEml';
 import { downloadFile, getExportName } from '../exportFiles';
-import { toCidImages } from '../exportImages';
+import { CidMode, cidMode, setCidMode, toCidImages } from '../exportImages';
 import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
 import { getTemplateLanguage } from '../templating';
@@ -110,8 +110,9 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
     }
   }
 
-  const { images } = toCidImages(html);
+  const { images } = toCidImages(html, 'rfc');
   images.length &&
+    cidMode() !== 'keep' &&
     checks.push({
       level: 'info',
       text: `${images.length} image${images.length === 1 ? '' : 's'} as cid: links`,
@@ -119,6 +120,15 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
     });
   return checks;
 }
+
+/** Project images in the compiled email (`assets/…`), whatever the mode. */
+const projectImages = (html: string) => toCidImages(html, 'rfc').images;
+
+const CID_SEGMENTS: { mode: CidMode; label: string; title: string }[] = [
+  { mode: 'clean', label: 'cid:logo', title: 'Content-ID from the file name: cid:logo (what most sending tools expect)' },
+  { mode: 'rfc', label: 'cid:…@mahmail', title: 'Content-ID as an address (RFC 2392): cid:logo.png@mahmail' },
+  { mode: 'keep', label: 'Keep paths', title: 'No cid: links, images stay assets/… (upload them and host the files yourself)' },
+];
 
 const MENU_CSS = `
 .mjml-export-modal .gjs-mdl-dialog { max-width: 560px; }
@@ -383,6 +393,36 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         htmlBlock = group;
       }
 
+      // How project images are named in HTML, .eml and test sends.
+      let imagesBlock: HTMLElement | null = null;
+      const images = projectImages(rawHtml);
+      if (images.length) {
+        const group = document.createElement('div');
+        group.className = 'mjml-export-group mjml-export-images';
+        const seg = document.createElement('div');
+        seg.className = 'mjml-export-seg';
+        seg.setAttribute('role', 'group');
+        seg.setAttribute('aria-label', 'Image links');
+        const sync = () =>
+          Array.from(seg.children).forEach((b) => {
+            const on = (b as HTMLElement).dataset.cid === cidMode();
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-pressed', String(on));
+          });
+        CID_SEGMENTS.forEach(({ mode, label, title }) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          b.title = title;
+          b.dataset.cid = mode;
+          b.addEventListener('click', () => (setCidMode(mode), sync()));
+          seg.appendChild(b);
+        });
+        sync();
+        group.append(row('Images', `${images.length} project image${images.length === 1 ? '' : 's'}`), seg);
+        imagesBlock = group;
+      }
+
       const emlDesc = () => emlRow.querySelector('.mjml-export-desc') as HTMLElement;
       const emlRow = row(
         t('emlTitle'),
@@ -391,6 +431,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         outlookButton(t('outlookClassic'), 'Outlook (classic)', emlDesc),
         button(t('download'), 'export', false, download(cmdExportEml)),
       );
+      imagesBlock && wrap.append(imagesBlock);
       wrap.append(
         htmlBlock,
         emlRow,

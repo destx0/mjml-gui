@@ -150,6 +150,9 @@ const TIER_OVERRIDES: Record<string, { tablet?: Record<string, string>; mobile?:
 const tiers = (token: keyof typeof TIER_OVERRIDES) => ` css-class="${token}"`;
 const RESPONSIVE_META = JSON.stringify({ mode: 'desktop-first', breakpoints: { tablet: 768, desktop: 992 }, overrides: TIER_OVERRIDES });
 
+/** Brand colors of the demo project (color fields offer them). */
+export const DEMO_BRAND_COLORS = [NEST.navy, NEST.primary, NEST.body, NEST.link, NEST.pink, NEST.lightBlue, NEST.tint, NEST.footer, NEST.orange];
+
 /** The email's default link style (Inbox → Links): inlined into every link. */
 const LINK_STYLE = linkStyleCss({ color: NEST.link, bold: true, underline: true });
 /** An email-safe list: the browser's bullets, predictable spacing. */

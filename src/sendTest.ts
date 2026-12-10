@@ -41,8 +41,8 @@ export async function sendPayload(editor: Editor, to: string[]) {
   const rawHtml = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
   const rawSubject = headText(editor, 'mj-title') || getExportName(editor);
   const rendered = await renderTemplateOutput(editor, rawHtml, rawSubject);
-  const { html, images } = toCidImages(rendered.html);
-  const { parts } = images.length ? await inlineParts(images, editor) : { parts: [] };
+  const { html, images, cids } = toCidImages(rendered.html);
+  const { parts } = images.length ? await inlineParts(images, editor, cids) : { parts: [] };
   return { to, subject: rendered.subject, html, inline: parts };
 }
 

@@ -47,14 +47,14 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       return eml;
     };
     const build = async (renderedHtml: string, subject: string) => {
-      const { html, images } = toCidImages(renderedHtml);
+      const { html, images, cids } = toCidImages(renderedHtml);
       const headers = {
         from: emlOpts.from ?? EML_DEFAULTS.from,
         to: emlOpts.to ?? EML_DEFAULTS.to,
         subject,
       };
       if (!images.length) return finish(buildEml(html, headers));
-      const { parts } = await inlineParts(images, editor);
+      const { parts } = await inlineParts(images, editor, cids);
       return finish(buildEml(html, headers, new Date(), parts));
     };
     if (!hasTemplates(editor, rawHtml, rawSubject)) return build(rawHtml, rawSubject);

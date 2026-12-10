@@ -5,6 +5,7 @@
  */
 import { UiIconName, uiIcon } from '../icons';
 import { Binding, FieldValue } from './binding';
+import { cleanColors, getLibraryActions, getLibraryContext } from '../library/context';
 
 export interface Field {
   el: HTMLElement;
@@ -359,7 +360,12 @@ export function colorField(
   const clear = h('button', { type: 'button', class: `${CLS}-clear`, title: clearTitle, 'aria-label': clearTitle }, uiIcon('minus'));
   el.append(swatch, input);
   lab && el.append(lab);
-  el.append(clear, resetButton(binding, [o.attr]));
+  const brand = h('button', { type: 'button', class: `${CLS}-brand`, title: 'Brand colors', 'aria-label': 'Brand colors', 'aria-haspopup': 'true' }, uiIcon('palette'));
+  el.append(brand, clear, resetButton(binding, [o.attr]));
+  brand.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    openBrandColors(binding.editor, brand, binding.get(o.attr).value, (color) => set(color));
+  });
 
   const update = () => {
     const v = binding.get(o.attr);
@@ -397,6 +403,70 @@ export function colorField(
   clear.addEventListener('click', () => set(o.clearTo ?? ''));
   update();
   return { el, update };
+}
+
+/**
+ * The project's brand colors under a color field: click one to use it, "+"
+ * adds the field's color, Alt-click (or the context menu) removes one.
+ * Stored in `presets.mjml`; without a project there is nothing to keep.
+ */
+export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, current: string, use: (color: string) => void) {
+  document.querySelector(`.${CLS}-brand-pop`)?.remove();
+  const doc = anchor.ownerDocument || document;
+  const pop = h('div', { class: `${CLS}-brand-pop`, role: 'dialog', 'aria-label': 'Brand colors' });
+  const actions = getLibraryActions(editor);
+  const save = actions?.saveBrandColors;
+  const colors = () => getLibraryContext(editor).brandColors || [];
+  const close = () => {
+    pop.remove();
+    doc.removeEventListener('mousedown', outside, true);
+    doc.removeEventListener('keydown', esc, true);
+  };
+  const outside = (ev: Event) => !pop.contains(ev.target as Node) && ev.target !== anchor && close();
+  const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && close();
+  const store = async (next: string[]) => {
+    await save?.(cleanColors(next));
+    paint();
+  };
+  const paint = () => {
+    pop.innerHTML = '';
+    const list = colors();
+    list.forEach((color) => {
+      const chip = h('button', {
+        type: 'button',
+        class: `${CLS}-brand-chip`,
+        title: `${color}${save ? ' · Alt-click to remove' : ''}`,
+        'aria-label': color,
+        'aria-pressed': String(color.toLowerCase() === String(current).toLowerCase()),
+      });
+      chip.style.setProperty('--sw', color);
+      chip.addEventListener('click', (ev) => {
+        if (ev.altKey && save) return void store(list.filter((c) => c !== color));
+        use(color);
+        close();
+      });
+      chip.addEventListener('contextmenu', (ev) => {
+        if (!save) return;
+        ev.preventDefault();
+        store(list.filter((c) => c !== color));
+      });
+      pop.appendChild(chip);
+    });
+    if (save && current && !list.some((c) => c.toLowerCase() === current.toLowerCase())) {
+      const add = h('button', { type: 'button', class: `${CLS}-brand-add`, title: `Add ${current} to brand colors`, 'aria-label': 'Add to brand colors' }, uiIcon('plus'));
+      add.addEventListener('click', () => store([...list, current]));
+      pop.appendChild(add);
+    }
+    if (!pop.childElementCount) pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, save ? 'Pick a color, then +' : 'Open a project to keep brand colors'));
+  };
+  paint();
+  const r = anchor.getBoundingClientRect();
+  pop.style.top = `${Math.round(r.bottom + 4)}px`;
+  pop.style.left = `${Math.max(8, Math.round(r.right - 180))}px`;
+  doc.body.appendChild(pop);
+  doc.addEventListener('mousedown', outside, true);
+  doc.addEventListener('keydown', esc, true);
+  return pop;
 }
 
 // ---------------------------------------------------------------------------

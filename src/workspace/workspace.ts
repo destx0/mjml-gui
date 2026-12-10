@@ -12,9 +12,9 @@
  *       assets/logo.png
  *     _library/             same layout, no emails
  */
-import { componentFile, LibraryContext, parseComponentFile, parsePresetMeta, parsePresetsFile, Preset, presetsFile, presetsMeta, presetsToClasses, listPresets } from '../library/context';
+import { componentFile, LibraryContext, parseComponentFile, parseBrandColors, parsePresetMeta, parsePresetsFile, Preset, presetsFile, presetsMeta, presetsToClasses, listPresets } from '../library/context';
 import { STARTER_TEXT_STYLES } from './starterStyles';
-import { DEMO_DATA, DEMO_EMAIL, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from './demoEmail';
+import { DEMO_BRAND_COLORS, DEMO_DATA, DEMO_EMAIL, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from './demoEmail';
 import { Author, createRepo, FALLBACK_GIT_DIR, Repo } from './git';
 import { copy, DirHandle, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
 
@@ -131,7 +131,10 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     async createDemoEmail(name = 'Demo') {
       const own = await project.presets();
       const missing = DEMO_PRESETS.filter((d) => !own.some((o) => o.name === d.name));
-      missing.length && (await project.writePresets([...own, ...missing]));
+      // The Nest palette joins the project's brand colors.
+      const colors = await project.brandColors();
+      const brand = [...colors, ...DEMO_BRAND_COLORS.filter((c) => !colors.some((x) => x.toLowerCase() === c.toLowerCase()))];
+      (missing.length || brand.length !== colors.length) && (await project.writePresets([...own, ...missing], brand));
       if (!(await project.components()).includes(DEMO_FOOTER_NAME)) await project.createComponent(DEMO_FOOTER_NAME, 'section', DEMO_FOOTER);
       const finalName = await project.createEmail(name, DEMO_EMAIL);
       await project.writeData('email', finalName, DEMO_DATA);
@@ -200,8 +203,16 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       const src = (await readTextOr(root, p(PRESETS_FILE))) || '';
       return listPresets(parsePresetsFile(src), undefined, parsePresetMeta(src) || {});
     },
-    async writePresets(presets: Preset[]) {
-      await writeFile(root, p(PRESETS_FILE), presetsFile(presetsToClasses(presets), presetsMeta(presets)));
+    async writePresets(presets: Preset[], brandColors?: string[]) {
+      // Brand colors live in the same file: keep them unless given.
+      const colors = brandColors ?? (await project.brandColors());
+      await writeFile(root, p(PRESETS_FILE), presetsFile(presetsToClasses(presets), presetsMeta(presets), colors));
+    },
+    async brandColors(): Promise<string[]> {
+      return parseBrandColors((await readTextOr(root, p(PRESETS_FILE))) || '');
+    },
+    async writeBrandColors(colors: string[]) {
+      await project.writePresets(await project.presets(), colors);
     },
     async savePreset(preset: Preset) {
       const all = await project.presets();
@@ -266,6 +277,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
         presetMeta: presetsMeta(presets),
         components,
         assetUrl: (path) => assetUrls.get(path),
+        brandColors: await project.brandColors(),
       };
     },
 

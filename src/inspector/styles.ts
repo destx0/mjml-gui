@@ -167,6 +167,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; }
 .${C}-box-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .${C}-box-mode { width: 28px; height: 28px; }
+.${C}-radius:not([data-four]) .${C}-box-grid { grid-template-columns: 1fr; }
 
 /* border */
 .${C}-border { display: grid; gap: 6px; position: relative; }

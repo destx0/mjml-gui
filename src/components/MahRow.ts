@@ -103,6 +103,7 @@ export function syncRowSlotStyles(row: Component) {
     else if (child.get('type') === typeColumn) el.style.border = '';
     if (attrs['border-radius']) el.style.borderRadius = attrs['border-radius'];
     else if (child.get('type') === typeColumn) el.style.borderRadius = '';
+    if (child.get('type') === typeColumn) el.style.overflow = attrs['border-radius'] ? 'hidden' : '';
     if (attrs.padding) el.style.padding = attrs.padding;
     else if (child.get('type') === typeColumn) el.style.padding = '';
   });
@@ -181,6 +182,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
           attrs['background-color'] && `background-color:${esc(attrs['background-color'])}`,
           attrs.border && `border:${esc(attrs.border)}`,
           attrs['border-radius'] && `border-radius:${esc(attrs['border-radius'])}`,
+          attrs['border-radius'] && 'overflow:hidden',
           `--mahr-gap:${s.gap}px`,
         ]
           .filter(Boolean)

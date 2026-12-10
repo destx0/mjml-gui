@@ -346,6 +346,7 @@ export default class MahRow extends BodyComponent {
           colAttrs['background-color'] && `background-color:${esc(colAttrs['background-color'])}`,
           colAttrs.border && `border:${esc(colAttrs.border)}`,
           colAttrs['border-radius'] && `border-radius:${esc(colAttrs['border-radius'])}`,
+          colAttrs['border-radius'] && 'overflow:hidden',
           (colPad.top || colPad.right || colPad.bottom || colPad.left) && `padding:${boxCss(colPad)}`,
           'word-break:break-word',
         ]
@@ -401,6 +402,7 @@ export default class MahRow extends BodyComponent {
       this.getAttribute('background-color') && `background-color:${esc(this.getAttribute('background-color'))}`,
       this.getAttribute('border') && `border:${esc(this.getAttribute('border'))}`,
       this.getAttribute('border-radius') && `border-radius:${esc(this.getAttribute('border-radius'))}`,
+      this.getAttribute('border-radius') && 'overflow:hidden',
     ]
       .filter(Boolean)
       .join(';')

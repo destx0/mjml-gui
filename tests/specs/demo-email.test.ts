@@ -54,6 +54,12 @@ describe('demo email', () => {
     expect(html).toContain('<a href="https://www.gov.uk/estimate-income-tax" style="color: #035ea5; font-weight: bold; text-decoration: underline;">');
     expect(html).toContain('style="color: #ffffff; font-weight: bold; text-decoration: underline;">See how your pension helps your future</a>');
     expect(html).not.toMatch(/<a [^>]*\bid="i[a-z0-9]+"/);
+    // Nested rounded containers: option cards are a column's inner fill,
+    // the Pension Wise card a rounded wrapper around three rows.
+    expect(html.match(/style="background-color:#f4f6f7;border-radius:8px;border-collapse:separate;"/g)?.length).toBe(6);
+    expect(html).toContain('background-color:#f4f6f7;margin:0px auto;max-width:808px;border-radius:8px;overflow:hidden;');
+    expect(html).toContain('Get help from independent experts');
+    expect(html).toMatch(/border-radius:0px 0px 12px 12px/);
     // Reloading exported MJML produces the exact same export
     editor.setComponents(exported);
     expect(editor.runCommand(cmdGetMjml)).toBe(exported);

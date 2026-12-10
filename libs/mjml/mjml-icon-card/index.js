@@ -250,6 +250,8 @@ export default class MjIconCard extends BodyComponent {
       this.getAttribute('border') && `border:${esc(this.getAttribute('border'))}`,
       this.getAttribute('border-radius') &&
         `border-radius:${esc(this.getAttribute('border-radius'))}`,
+      // Rounded corners clip the content (an edge-to-edge image) too.
+      this.getAttribute('border-radius') && 'overflow:hidden',
     ]
       .filter(Boolean)
       .join(';')

@@ -541,6 +541,94 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
 // ---------------------------------------------------------------------------
 // Border: [width] [style] [color] → `border` shorthand
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Corner radius: one value, or four corners (TL TR BR BL, CSS order)
+// ---------------------------------------------------------------------------
+type Corner = 'tl' | 'tr' | 'br' | 'bl';
+const CORNERS: Corner[] = ['tl', 'tr', 'br', 'bl'];
+
+export const parseRadius = (value: string): Record<Corner, string> => {
+  const { top, right, bottom, left } = parseBoxValue(value);
+  return { tl: top, tr: right, br: bottom, bl: left };
+};
+
+/** CSS `border-radius` shorthand from four corners (shortest form). */
+export const radiusShorthand = (r: Record<Corner, string>): string => boxShorthand({ top: r.tl, right: r.tr, bottom: r.br, left: r.bl });
+
+export function radiusField(binding: Binding, o: { attr: string; title?: string }): Field {
+  const el = h('div', { class: `${CLS}-box ${CLS}-radius ${CLS}-full`, 'data-attr': o.attr });
+  const grid = h('div', { class: `${CLS}-box-grid` });
+  const modeBtn = h(
+    'button',
+    { type: 'button', class: `${CLS}-icon-btn ${CLS}-box-mode`, title: 'Individual corners', 'aria-pressed': 'false' },
+    uiIcon('corners'),
+  );
+  el.append(grid, modeBtn);
+  let four = false;
+
+  const read = () => {
+    const v = binding.get(o.attr);
+    return { v, r: parseRadius(v.value) };
+  };
+  const ICONS: Record<Corner, [UiIconName, string]> = {
+    tl: ['radiusTL', 'Top left'],
+    tr: ['radiusTR', 'Top right'],
+    br: ['radiusBR', 'Bottom right'],
+    bl: ['radiusBL', 'Bottom left'],
+  };
+
+  let fields: Field[] = [];
+  const build = () => {
+    grid.innerHTML = '';
+    const make = (corners: Corner[], icon: UiIconName, title: string) =>
+      numberField(binding, {
+        attr: `${o.attr}:${corners.join('-')}`,
+        icon,
+        title,
+        min: 0,
+        read: () => {
+          const { v, r } = read();
+          return { ...v, value: v.value === '' ? '' : r[corners[0]] };
+        },
+        write: (value, opts) => {
+          const { r } = read();
+          corners.forEach((c) => (r[c] = value || '0px'));
+          binding.set({ [o.attr]: radiusShorthand(r) }, opts);
+        },
+        commit: (value, before) => {
+          const { v, r } = read();
+          const prev = { ...r };
+          corners.forEach((c) => ((r[c] = value || '0px'), (prev[c] = before || r[c])));
+          binding.commit({ [o.attr]: radiusShorthand(r) }, { [o.attr]: v.value === '' && !before ? '' : radiusShorthand(prev) });
+        },
+      });
+    // Grid order: TL TR / BL BR, like the corners they edit.
+    fields = four
+      ? (['tl', 'tr', 'bl', 'br'] as Corner[]).map((c) => make([c], ICONS[c][0], ICONS[c][1]))
+      : [make(CORNERS, 'radius', o.title || 'Corner radius')];
+    fields.forEach((f) => grid.appendChild(f.el));
+    el.toggleAttribute?.('data-four', four);
+    modeBtn.setAttribute('aria-pressed', String(four));
+  };
+
+  modeBtn.addEventListener('click', () => {
+    four = !four;
+    build();
+  });
+
+  const uniform = (r: Record<Corner, string>) => CORNERS.every((c) => r[c] === r.tl);
+  const update = () => {
+    if (!four && !uniform(read().r)) {
+      four = true;
+      build();
+    }
+    fields.forEach((f) => f.update());
+  };
+  four = !uniform(read().r);
+  build();
+  return { el, update };
+}
+
 const BORDER_STYLES = ['solid', 'dashed', 'dotted', 'double', 'none'];
 
 export function parseBorder(value: string): { width: string; style: string; color: string } {

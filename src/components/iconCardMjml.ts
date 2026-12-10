@@ -137,6 +137,7 @@ export function cardCellHtml(attrs: Record<string, string>, layout: string): str
     attrs['background-color'] && `background-color:${esc(attrs['background-color'])}`,
     attrs.border && `border:${esc(attrs.border)}`,
     attrs['border-radius'] && `border-radius:${esc(attrs['border-radius'])}`,
+    attrs['border-radius'] && 'overflow:hidden',
   ]
     .filter(Boolean)
     .join(';');

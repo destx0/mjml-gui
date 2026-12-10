@@ -24,6 +24,7 @@ import {
   escapeHtml,
   h,
   numberField,
+  radiusField,
   segmentedField,
   selectField,
   textField,
@@ -47,6 +48,7 @@ const EXTRA_ATTRS: Record<string, string[]> = {
   'mj-button': ['inner-padding', 'line-height', 'letter-spacing'],
   'mj-icon-card': ['inner-padding'],
   'mah-row': ['inner-padding'],
+  'mj-column': ['inner-background-color', 'inner-border', 'inner-border-radius'],
   'mj-body': [],
 };
 
@@ -110,7 +112,9 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   const type = binding.type;
   const stylable = cmp.get('stylable');
   const list: string[] = Array.isArray(stylable) ? (stylable as unknown as string[]) : [];
-  const attrs = new Set([...list, ...(EXTRA_ATTRS[type] || [])]);
+  // A row's columns are cells: MJML's column-only extras don't apply there.
+  const inRow = type === 'mj-column' && cmp.parent()?.get('type') === 'mah-row';
+  const attrs = new Set([...list, ...(inRow ? [] : EXTRA_ATTRS[type] || [])]);
   const has = (attr: string) => attrs.has(attr);
   const handled = new Set<string>();
   const use = (...names: string[]) => names.forEach((n) => handled.add(n));
@@ -297,6 +301,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     const sec = section('Fill', 'style');
     has('background-color') && row(sec, type === 'mj-button' ? 'Button' : 'Background', colorField(binding, { attr: 'background-color', title: 'Background color' }));
     has('container-background-color') && row(sec, 'Behind', colorField(binding, { attr: 'container-background-color', title: 'Container background' }));
+    has('inner-background-color') && row(sec, 'Inner', colorField(binding, { attr: 'inner-background-color', title: 'Inner background: fills inside the padding' }));
     if (has('background-url')) {
       row(sec, 'Image', textField(binding, { attr: 'background-url', placeholder: 'https://…', title: 'Background image URL' }));
       has('background-size') &&
@@ -327,7 +332,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
           }),
         );
     }
-    use('background-color', 'container-background-color', 'background-url', 'background-size', 'background-repeat');
+    use('background-color', 'container-background-color', 'inner-background-color', 'background-url', 'background-size', 'background-repeat');
     push(sec);
   }
 
@@ -348,8 +353,10 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
       use('border-width', 'border-style', 'border-color');
     } else {
       if (has('border')) row(sec, 'Stroke', borderField(binding, { attr: 'border' }));
-      if (has('border-radius')) row(sec, 'Radius', numberField(binding, { attr: 'border-radius', icon: 'radius', title: 'Corner radius', min: 0, full: true }));
-      use('border', 'border-radius', 'border-width', 'border-style', 'border-color');
+      if (has('border-radius')) row(sec, 'Radius', radiusField(binding, { attr: 'border-radius' }));
+      if (has('inner-border')) row(sec, 'Inner', borderField(binding, { attr: 'inner-border' }));
+      if (has('inner-border-radius')) row(sec, 'Inner radius', radiusField(binding, { attr: 'inner-border-radius', title: 'Inner corner radius' }));
+      use('border', 'border-radius', 'border-width', 'border-style', 'border-color', 'inner-border', 'inner-border-radius');
     }
     push(sec);
   }
@@ -554,6 +561,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
 
   const render = () => {
     raf = 0;
+    if (destroyed) return;
     const cmp = editor.getSelected() as Component | undefined;
     const scroll = el.querySelector(`.${CLS}-scroll`)?.scrollTop || 0;
     const openAdvanced = !!el.querySelector(`.${CLS}-sec-collapsible[data-open]`);
@@ -601,16 +609,18 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   };
   let lastCmp: Component | undefined;
 
+  let destroyed = false;
   const schedule = () => {
-    if (raf) return;
+    if (raf || destroyed) return;
     raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(render) : (setTimeout(render) as unknown as number);
   };
 
   let upRaf = 0;
   const update = () => {
-    if (upRaf) return;
+    if (upRaf || destroyed) return;
     const run = () => {
       upRaf = 0;
+      if (destroyed) return;
       built?.update();
       // Header name and override dots can change too.
       const cmp = editor.getSelected();
@@ -659,6 +669,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     render: schedule,
     update,
     destroy() {
+      destroyed = true;
       offLibrary();
       editor.off('component:toggled', schedule);
       offCompat();

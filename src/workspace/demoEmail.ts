@@ -30,7 +30,7 @@ const vm = (code: string) => `<!--[vm ${code}]-->`;
 /** Presets: the Nest text styles plus the plain card presets the demo uses. */
 export const DEMO_PRESETS: Preset[] = [
   ...STARTER_TEXT_STYLES,
-  { name: 'option-card', attrs: { 'background-color': NEST.tint, 'border-radius': '8px', padding: '0 0 16px' } },
+  { name: 'option-card', attrs: { padding: '0 0 24px', 'inner-background-color': NEST.tint, 'inner-border-radius': '8px' } },
   { name: 'benefit-card', attrs: { 'background-color': '#ffffff', 'border-radius': '8px', padding: '0 0 16px', 'inner-padding': '16px', gap: '16px' } },
 ];
 
@@ -83,9 +83,12 @@ const benefit = (icon: string, text: string) => `
           <mj-text mj-class="fs-18" padding="0">${text}</mj-text>
         </mj-icon-card>`;
 
-/** A grey option card: icon + title, then its (maybe conditional) description. */
+/**
+ * A grey option card: icon + title, then its (maybe conditional) description.
+ * The column's padding is the space below; its inner background is the card.
+ */
 const option = (icon: string, title: string, body: string) => `
-    <mj-section padding="0 0 24px">
+    <mj-section padding="0">
       <mj-column mj-class="option-card">
         <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
           <mj-image src="${img(icon, 60)}" width="60px" height="60px" padding="0" alt="" />
@@ -95,7 +98,7 @@ const option = (icon: string, title: string, body: string) => `
     </mj-section>`;
 
 const optionText = (text: string) => `
-        <mj-text mj-class="fs-18" padding="0 16px">${text}</mj-text>`;
+        <mj-text mj-class="fs-18" padding="0 16px 16px">${text}</mj-text>`;
 
 /** A heading section. */
 const heading = (text: string) => `
@@ -357,10 +360,33 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
     <mj-section padding="0">
       <mj-column>
         <mj-text mj-class="fs-18"><ul style="${UL}"><li style="margin-bottom:16px;">Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li><li style="margin-bottom:16px;">If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li><li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li></ul></mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-wrapper background-color="${NEST.tint}" border-radius="8px" padding="0">
+      <mj-section padding="24px 16px 0">
+        <mj-column>
+          <mj-text mj-class="fs-24" padding="0 0 16px">Get help from independent experts</mj-text>
+          <mj-text mj-class="fs-18">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</mj-text>
+          <mj-text mj-class="fs-18" padding="0">You can book a 60 minute phone appointment on the <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers">Pension Wise website</a> or by calling <b>0800 138 3944</b>. If you have a question, you can also ask their pension specialists by webchat on their website.</mj-text>
+        </mj-column>
+      </mj-section>
+      <mj-section padding="16px 16px 24px">
+        <mj-column>
+          <mj-image src="${img('PensionWiseLogo', 170, 54)}" width="170px" height="54px" align="left" alt="Pension Wise" />
+        </mj-column>
+      </mj-section>
+      <mj-section padding="0 16px">
+        <mj-column>
+          <mj-text mj-class="fs-18">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</mj-text>
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
+    <mj-section padding="24px 0 0">
+      <mj-column>
         ${vm(`#if(${is('ifMemRegistered', 'TRUE')} && ${is('ifSavingsPotGreaterThanZero', 'TRUE')})`)}
         <mj-text mj-class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</mj-text>
         ${vm('#end')}
-        <mj-text mj-class="fs-18">** How we calculated your forecasts<br />All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a>.</mj-text>
+        <mj-text mj-class="fs-18">** How we calculated your forecasts<br />All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a>.<br /><br />The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here.</mj-text>
       </mj-column>
     </mj-section>
     <mj-component ref="${DEMO_FOOTER_NAME}" />

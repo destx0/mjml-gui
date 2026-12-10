@@ -17,6 +17,20 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         name: getName(editor, 'wrapper'),
         draggable: componentsToQuery(typeBody),
         droppable: componentsToQuery(typeSection),
+        'style-default': {
+          'padding-left': '0px',
+          'padding-right': '0px',
+          'padding-top': '20px',
+          'padding-bottom': '20px',
+          'text-align': 'center',
+        },
+        stylable: [
+          'text-align',
+          'padding', 'padding-top', 'padding-left', 'padding-right', 'padding-bottom',
+          'background-color', 'background-url', 'background-repeat', 'background-size',
+          'border-radius',
+          'border', 'border-width', 'border-style', 'border-color',
+        ],
         traits:[
           'id',
           'title',
@@ -39,11 +53,23 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         style: 'pointer-events: all; display: table; width: 100%',
       },
 
+      /** Inside the email's own <mj-body>, so the wrapper is as wide as the body. */
       getMjmlTemplate() {
+        const parentView = this.model.parent()?.view as any;
+        if (parentView?.getInnerMjmlTemplate && this.model.parent()?.get('tagName') === typeBody) {
+          const body = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          return { start: `<mjml>${body.start}`, end: `${body.end}</mjml>` };
+        }
         return {
           start: `<mjml><mj-body>`,
           end: `</mj-body></mjml>`,
         };
+      },
+
+      /** Padding, border or width changes resize the sections inside. */
+      rerender() {
+        coreMjmlView.rerender.call(this);
+        this.model.components().forEach((item: any) => item.get('type') === typeSection && item.view?.rerender?.());
       },
 
       getChildrenSelector() {

@@ -55,7 +55,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       rerender() {
         coreMjmlView.rerender.call(this);
         this.model.components().models.forEach((item: any) => {
-          if ([typeSection, typeRaw].indexOf(item.attributes.type) < 0) {
+          if ([typeSection, typeWrapper, typeRaw].indexOf(item.attributes.type) < 0) {
             return;
           }
           item.view.rerender();

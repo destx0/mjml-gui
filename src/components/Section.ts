@@ -63,11 +63,21 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
 
       getMjmlTemplate() {
         const parent = this.model.parent();
-        const parentView = parent?.view;
+        const parentView = parent?.view as any;
         const parentTag = parent?.attributes.tagName;
         // @ts-ignore
         const getInnerMjmlTemplate = parentView?.getInnerMjmlTemplate;
 
+        if (getInnerMjmlTemplate && parentTag === typeWrapper) {
+          // Rendered inside its wrapper (and the wrapper inside the body):
+          // MJML sizes the section to the wrapper's inner width.
+          const wrapperTmpl = parentView.getMjmlTemplate();
+          const wrapper = coreMjmlView.getInnerMjmlTemplate.call(parentView);
+          return {
+            start: `${wrapperTmpl.start}${wrapper.start}`,
+            end: `${wrapper.end}${wrapperTmpl.end}`,
+          };
+        }
         if (getInnerMjmlTemplate && parentTag === typeBody) {
           const mjmlBody = coreMjmlView.getInnerMjmlTemplate.call(parentView);
           return {
@@ -81,6 +91,16 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
             end: `</mj-body></mjml>`,
           };
         }
+      },
+
+      getTemplateFromEl(sandboxEl: any) {
+        const parentView = this.model.parent()?.view as any;
+        if (this.model.parent()?.get('tagName') === typeWrapper && parentView?.getChildrenSelector) {
+          // The section is the wrapper's content: take it from the wrapper's cell.
+          const cell = sandboxEl.firstChild?.querySelector?.(parentView.getChildrenSelector());
+          if (cell) return cell.innerHTML;
+        }
+        return coreMjmlView.getTemplateFromEl.call(this, sandboxEl);
       },
 
       getChildrenSelector() {

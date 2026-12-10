@@ -657,3 +657,32 @@ your money?"), rebuilt with mahMail components only. One commit per milestone.
 - **Lists use `margin:0;padding:0 0 0 24px`** inline on `ul`/`ol`; Outlook's
   default list indent is unpredictable otherwise.
 - The default `link` and `wrap` RTE actions are replaced (link needed styles).
+
+## M3 — Nested rounded containers
+- [x] **mj-wrapper is stylable** (padding, background, border, radius) and
+      renders in the canvas at the body's width (it used MJML's 600px default);
+      its sections render inside it, at the wrapper's inner width, and
+      re-render when the wrapper's padding/border change. Body width changes
+      re-render wrappers too.
+- [x] **Corner radius field**: one value, or four corners (TL TR / BL BR) for
+      sections, wrappers, columns, buttons, images, icon cards and rows.
+      Mixed corners open in four-corner mode.
+- [x] **Column inner fill / stroke / radius** (`inner-background-color`,
+      `inner-border`, `inner-border-radius`) in Fill and Border. Hidden on a
+      row's columns, which are cells.
+- [x] Rounded icon cards, rows and row cells clip their content
+      (`overflow:hidden`), in export and canvas.
+- [x] **Demo**: option cards are a column's inner fill (padding outside = the
+      gap, fill inside = the card, like the production markup); the "Get help
+      from independent experts" Pension Wise card is a rounded wrapper around
+      three rows (text, logo, advice); the forecasts footnote's second paragraph.
+- [x] Design panel stops pending renders once destroyed.
+
+### Decisions
+- **Light-blue box stays a rounded column** (section padding 0 0 24px → column
+  with fill, radius 12, padding 24px 16px): that is exactly the production
+  structure. The wrapper is for boxes that span several rows (Pension Wise).
+- A wrapper can't have space outside its fill, so the row after the Pension
+  Wise card carries the 24px (`padding-top`).
+- Four-corner values are written as one `border-radius` shorthand; the
+  `border-*-radius` longhands are not MJML attributes.

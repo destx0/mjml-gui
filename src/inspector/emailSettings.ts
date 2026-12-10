@@ -135,7 +135,7 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
   const paintCount = () => {
     const n = preview.value.trim().length;
     count.textContent = n ? `${n} / 130` : '';
-    count.toggleAttribute('data-over', n > 130);
+    count.toggleAttribute?.('data-over', n > 130);
   };
   const update = () => {
     if (document.activeElement !== subject) subject.value = headText(editor, 'mj-title');

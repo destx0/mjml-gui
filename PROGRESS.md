@@ -824,3 +824,45 @@ your money?"), rebuilt with mahMail components only. One commit per milestone.
   clean mode is what the Nest pipeline (`cid:Banner`) uses.
 - The preheader padding is always on (it only affects the hidden preview
   text).
+
+## M8 — Benchmark and final report
+
+- [x] **`tests/specs/benchmark-bps.test.ts`**: the demo is built from
+      components only (no `mj-raw`, text holds inline formatting only);
+      Outlook gets 808px tables, 3 VML buttons and the legend's VML dots,
+      sized `<img>`s; desktop-first tiers (32/40 → 28/36 → 24/36, hero
+      stacked → text | image, 32px → 8px gutter); preheader + Apple meta;
+      every scenario renders with no directive left; clean `cid:` naming;
+      export round-trips. With `MAHMAIL_BENCHMARK_HTML=<production html>`
+      it also checks each scenario's visible text against production
+      (≥ 99% of words in order; the file stays out of the repository).
+- [x] **Demo copy aligned with production** (sentences that were missing or
+      shortened: Post Retirement Date Fund risk, `condn7` → 105th birthday
+      date, Guided Retirement Fund details, 105th birthday consequences,
+      fund switch, "pick an option", forecast footnote, full disclaimer).
+      Text parity per scenario: 99.5–99.7% (the rest is the `<title>`).
+
+### Commits (M1–M8)
+- 0cb0c95 feat(templating) — M1 Velocity parity
+- 808cc2a feat(rich-text) — M2
+- 527966a feat(containers) — M3 nested rounded containers
+- 79e22a7 feat(responsive) — M4 desktop-first
+- 4fdd3c0 feat(layout) — M5
+- aedefe7 feat(primitives) — M6
+- c8ebe84 feat(export) — M7
+- (this commit) feat(benchmark) — M8
+
+### Caveats
+- Not verified in real Outlook / Gmail / Apple Mail: Outlook output is
+  checked structurally (VML, mso tables, widths) and modern rendering in
+  headless Chromium at 1400/1000/820/375.
+- Per-tier layout, icon position and image align/max-width rely on media
+  queries (clients that ignore `<style>` show the Desktop layout, which is
+  the Outlook-safe one by design).
+- A badge (`mah-dot` with text) has square corners in Outlook; a dot is a
+  VML oval.
+- The VML button width without a `width` is estimated from the text.
+- The canvas row (`mah-row`) still doesn't preview per-tier background /
+  radius / padding (export only); other locales keep their tier tooltips.
+- Pre-existing lint error in `src/emlParse.ts` (irregular whitespace) and
+  `prefer-const` in `tests/specs/mahRow.test.ts` left untouched.

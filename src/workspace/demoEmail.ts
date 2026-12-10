@@ -64,7 +64,7 @@ export const DEMO_FOOTER = `<mj-section background-color="${NEST.footer}" paddin
 </mj-section>
 <mj-section background-color="${NEST.tint}" padding="40px 16px">
   <mj-column>
-    <mj-text mj-class="fs-12" padding="0">This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication.<br /><br />Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.</mj-text>
+    <mj-text mj-class="fs-12" padding="0">This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication. Data may be obtained from third party providers or from weblinks that are considered reliable sources, but these may not be error free and cannot be verified.<br /><br />Although Nest has taken reasonable precautions to ensure no viruses are present in this email, Nest cannot accept responsibility for any loss or damage sustained as a result of computer viruses and the recipient must ensure that any email (and attachments) are virus free. Nest does not warrant nor accept any responsibility for any loss caused as a result of any error, inaccuracy or incompleteness herein. You should consult with appropriate professional advisers in relation to your decisions on pensions, investment, tax and legal matters.<br /><br />Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.</mj-text>
   </mj-column>
 </mj-section>`;
 
@@ -157,7 +157,7 @@ export const DEMO_BRAND_COLORS = [NEST.navy, NEST.primary, NEST.body, NEST.link,
 const LINK_STYLE = linkStyleCss({ color: NEST.link, bold: true, underline: true });
 /** An email-safe list: the browser's bullets, predictable spacing. */
 const UL = 'margin:0;padding:0 0 0 24px;';
-const BOOKLET = `<a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of Nest</a>`;
+const BOOKLET = `<a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a>`;
 
 export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member's retirement date.
 <mjml>
@@ -228,7 +228,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
     ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('isFundVlZero', 'TRUE')})`)}${heading('Letting us know when you’ll retire')}
     <mj-section padding="0">
       <mj-column>
-        <mj-text mj-class="fs-18">You can change your Nest retirement date if you need more time to save. To do this, set up your online account and choose any date you like as long as it’s before you’re 105.</mj-text>
+        <mj-text mj-class="fs-18">You can change your Nest retirement date if you need more time to save. To do this, setup your online account and choose any date you like as long as it’s before you’re 105.</mj-text>
       </mj-column>
     </mj-section>
     ${vm('#end')}
@@ -237,20 +237,22 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       <mj-column>
         <mj-text mj-class="fs-18">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</mj-text>
         ${vm(`#if(${is('condn1')})`)}
-        <mj-text mj-class="fs-18">If you haven’t started taking your money by \${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This is a good option for people who plan to take all their money out soon.</mj-text>
+        <mj-text mj-class="fs-18">If you haven’t started taking your money by \${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This a good option for people who plan to take all their money out soon. It takes less risk, meaning your money is better protected from falls, but it’s also less likely to grow.</mj-text>
         ${vm('#end')}
         ${vm(`#if(${is('memAgeLs104n6')})`)}
         ${vm(`#if(${is('condn2')} || ${is('condn3')})`)}
-        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to \${dateofMemBdaySPA}.</mj-text>
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to \${dateofMemBdaySPA}.</mj-text>
         ${vm(`#elseif(${is('condn4')} || ${is('condn5')} || ${is('condn6')})`)}
-        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to \${mem75BirthDate}.</mj-text>
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to \${mem75BirthDate}.</mj-text>
+        ${vm(`#elseif(${is('condn7')})`)}
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to \${mem105BirthDate}.</mj-text>
         ${vm(`#elseif(${is('condn8')})`)}
-        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before \${memIRD}, we’ll automatically switch you to the Nest Guided Retirement Fund. Find out more at <a href="https://www.nestpensions.org.uk/retirement-options">nestpensions.org.uk/retirement-options</a>.</mj-text>
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then automatically switch you to the Nest Guided Retirement Fund. This fund aims to give you a regular income throughout your retirement. You’ll be able to take out some money each month, but we’ll manage your savings to reduce the risk that your money runs out before you’re 85. Find out more about the fund at <a href="https://www.nestpensions.org.uk/retirement-options">nestpensions.org.uk/retirement-options</a>.</mj-text>
         ${vm('#end')}
         ${vm('#else')}
-        <mj-text mj-class="fs-18">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose the right to any payment from Nest.</mj-text>
+        <mj-text mj-class="fs-18">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.</mj-text>
         ${vm('#end')}
-        <mj-text mj-class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a> so it matches your plans.</mj-text>
+        <mj-text mj-class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</mj-text>
       </mj-column>
     </mj-section>
     ${vm('#end')}
@@ -289,16 +291,17 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       <mj-column>
         <mj-text mj-class="fs-18">We don’t pay your pension automatically, so you’ll need to pick one of the options to receive your money. You can choose your payments to start now or up to 6 months in the future.</mj-text>
         ${vm(`#if(${is('ifMemberInFad')} && ${is('ifSavingsPotGreaterThanZero')})`)}
-        <mj-text mj-class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}.</mj-text>
+        <mj-text mj-class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}</mj-text>
         ${vm(`#elseif(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero')})`)}
         ${vm(`#if(${is('potValLs5k')})`)}
         <mj-text mj-class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot. You can unlock some of them by topping up your pot or transferring other pension pots into Nest.</mj-text>
         ${vm('#else')}
         <mj-text mj-class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot.</mj-text>
         ${vm('#end')}
-        <mj-text mj-class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}.</mj-text>
+        <mj-text mj-class="fs-18">We don’t pay your pension automatically, so you’ll need to pick an option to receive your money. You can choose your payments to start now or up to 6 months in the future.</mj-text>
+        <mj-text mj-class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}</mj-text>
         ${vm(`#elseif(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero', 'false')})`)}
-        <mj-text mj-class="fs-18">Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}.</mj-text>
+        <mj-text mj-class="fs-18">Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}</mj-text>
         ${vm('#end')}
       </mj-column>
     </mj-section>
@@ -400,12 +403,12 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
     ${vm('#end')}
     <mj-section padding="0">
       <mj-column>
-        <mj-text mj-class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a>.</mj-text>
+        <mj-text mj-class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a></mj-text>
       </mj-column>
     </mj-section>${heading('What are the risks?')}
     <mj-section padding="0">
       <mj-column>
-        <mj-text mj-class="fs-18"><ul style="${UL}"><li style="margin-bottom:16px;">Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li><li style="margin-bottom:16px;">If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li><li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li></ul></mj-text>
+        <mj-text mj-class="fs-18"><ul style="${UL}"><li style="margin-bottom:16px;">Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li><li style="margin-bottom:16px;">If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li><li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li></ul></mj-text>
       </mj-column>
     </mj-section>
     <mj-wrapper background-color="${NEST.tint}" border-radius="8px" padding="0">
@@ -432,7 +435,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         ${vm(`#if(${is('ifMemRegistered', 'TRUE')} && ${is('ifSavingsPotGreaterThanZero', 'TRUE')})`)}
         <mj-text mj-class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</mj-text>
         ${vm('#end')}
-        <mj-text mj-class="fs-18">** How we calculated your forecasts<br />All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a>.<br /><br />The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here.</mj-text>
+        <mj-text mj-class="fs-18">** How we calculated your forecasts<br />All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a><br /><br />The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</mj-text>
       </mj-column>
     </mj-section>
     <mj-component ref="${DEMO_FOOTER_NAME}" />

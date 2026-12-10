@@ -15,6 +15,7 @@
  */
 import type { Preset } from '../library/context';
 import { placeholderImage } from '../placeholder';
+import { linkStyleCss } from '../richText';
 import { ARIAL, NEST, STARTER_TEXT_STYLES } from './starterStyles';
 
 export const DEMO_FOOTER_NAME = 'Nest footer';
@@ -42,7 +43,7 @@ export const DEMO_FOOTER = `<mj-section background-color="${NEST.footer}" paddin
     </mj-icon-card>
     <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="0 16px">
       <mj-image src="${img('search', 40)}" width="40px" height="40px" padding="0" alt="" />
-      <mj-text mj-class="fs-20" padding="0"><a href="https://www.nestpensions.org.uk/" style="color:#ffffff;"><u><b>See how your pension helps your future</b></u></a></mj-text>
+      <mj-text mj-class="fs-20" padding="0"><a href="https://www.nestpensions.org.uk/" style="color:#ffffff;font-weight:bold;text-decoration:underline;">See how your pension helps your future</a></mj-text>
     </mj-icon-card>
     <mj-text mj-class="fs-20-25" padding="32px 16px 8px">Follow us for pension tips</mj-text>
     <mj-social mode="horizontal" align="left" icon-size="32px" padding="0 16px 32px" icon-padding="0" inner-padding="0 24px 0 0">
@@ -104,8 +105,11 @@ const heading = (text: string) => `
       </mj-column>
     </mj-section>`;
 
-const LINK = `color:${NEST.link};`;
-const BOOKLET = `<a href="https://www.nestpensions.org.uk/taking-money-out" style="${LINK}"><b><u>Taking your money out of Nest</u></b></a>`;
+/** The email's default link style (Inbox → Links): inlined into every link. */
+const LINK_STYLE = linkStyleCss({ color: NEST.link, bold: true, underline: true });
+/** An email-safe list: the browser's bullets, predictable spacing. */
+const UL = 'margin:0;padding:0 0 0 24px;';
+const BOOKLET = `<a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of Nest</a>`;
 
 export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member's retirement date.
 <mjml>
@@ -120,6 +124,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       <mj-image padding="0" />
       <mj-button background-color="${NEST.primary}" color="#ffffff" border="2px solid ${NEST.primary}" border-radius="8px" font-size="16px" font-weight="bold" line-height="24px" inner-padding="10px 0" padding="0 0 24px" />
     </mj-attributes>
+    <mj-style inline="inline">${LINK_STYLE}</mj-style>
     <mj-style>/* grapesjs-mjml:responsive {"breakpoints":{"tablet":768,"desktop":992},"overrides":{}} */</mj-style>
   </mj-head>
   <mj-body background-color="#ffffff" width="808px">
@@ -157,7 +162,8 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       <mj-column>
         <mj-text mj-class="fs-24">Hello \${addresseeFirstName},</mj-text>
         ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('ifSavingsPotGreaterThanZero')})`)}
-        <mj-text mj-class="fs-18">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money. You need to decide how you want to take your money and tell us where your money should go.</mj-text>
+        <mj-text mj-class="fs-18">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money.</mj-text>
+        <mj-text mj-class="fs-18">You need to:<ul style="${UL}"><li>decide how you want to take your money</li><li>tell us where your money should go</li></ul></mj-text>
         ${vm(`#elseif(${is('ifMemberInFad', 'FALSE')} && ${is('isFundVlZero', 'TRUE')})`)}
         <mj-text mj-class="fs-18">You have 6 weeks until your Nest retirement date. Although you don’t currently have any money in your pot, we still have to tell you about your retirement options.</mj-text>
         ${vm(`#elseif(${is('ifMemberInFad', 'TRUE')})`)}
@@ -185,12 +191,12 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         ${vm(`#elseif(${is('condn4')} || ${is('condn5')} || ${is('condn6')})`)}
         <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to \${mem75BirthDate}.</mj-text>
         ${vm(`#elseif(${is('condn8')})`)}
-        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before \${memIRD}, we’ll automatically switch you to the Nest Guided Retirement Fund. Find out more at <a href="https://www.nestpensions.org.uk/retirement-options" style="${LINK}"><b><u>nestpensions.org.uk/retirement-options</u></b></a>.</mj-text>
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before \${memIRD}, we’ll automatically switch you to the Nest Guided Retirement Fund. Find out more at <a href="https://www.nestpensions.org.uk/retirement-options">nestpensions.org.uk/retirement-options</a>.</mj-text>
         ${vm('#end')}
         ${vm('#else')}
-        <mj-text mj-class="fs-18">You’ll need to let us know about your retirement decision by your 105th birthday. If you don’t, you’ll lose the right to any payment from Nest.</mj-text>
+        <mj-text mj-class="fs-18">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose the right to any payment from Nest.</mj-text>
         ${vm('#end')}
-        <mj-text mj-class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login" style="${LINK}"><b><u>logging in and changing your Nest retirement date</u></b></a> so it matches your plans.</mj-text>
+        <mj-text mj-class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a> so it matches your plans.</mj-text>
       </mj-column>
     </mj-section>
     ${vm('#end')}
@@ -345,11 +351,16 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
     ${vm('#end')}
     <mj-section padding="0">
       <mj-column>
-        <mj-text mj-class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax" style="${LINK}"><b><u>gov.uk/estimate-income-tax</u></b></a>.</mj-text>
+        <mj-text mj-class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a>.</mj-text>
+      </mj-column>
+    </mj-section>${heading('What are the risks?')}
+    <mj-section padding="0">
+      <mj-column>
+        <mj-text mj-class="fs-18"><ul style="${UL}"><li style="margin-bottom:16px;">Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li><li style="margin-bottom:16px;">If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li><li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li></ul></mj-text>
         ${vm(`#if(${is('ifMemRegistered', 'TRUE')} && ${is('ifSavingsPotGreaterThanZero', 'TRUE')})`)}
         <mj-text mj-class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</mj-text>
         ${vm('#end')}
-        <mj-text mj-class="fs-18">** How we calculated your forecasts<br />All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions" style="${LINK}"><b><u>nestpensions.org.uk/smpi-assumptions</u></b></a>.</mj-text>
+        <mj-text mj-class="fs-18">** How we calculated your forecasts<br />All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a>.</mj-text>
       </mj-column>
     </mj-section>
     <mj-component ref="${DEMO_FOOTER_NAME}" />

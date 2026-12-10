@@ -73,6 +73,25 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
   // `attributes`, which hold the base (mobile) tier. While the Style Manager
   // edits a Tablet/Desktop tier, `getStyle`/`setStyle` read and write that
   // tier's overrides instead (see `responsive/`).
+  /**
+   * HTML inside MJML elements (links, spans, bold… in `mj-text`, `mj-button`,
+   * `mj-table`): GrapesJS keeps their `style` as `#id` CSS rules, which MJML
+   * never sees. Print it inline instead (email clients need inline styles),
+   * without the generated id. Applies to nested elements too (`opts` flows down).
+   */
+  const isMjmlTag = (tag?: string) => /^(mj-|mah-|mjml$)/.test(String(tag || ''));
+  const inlineHtmlAttributes = (model: any, attrs: Record<string, any>) => {
+    const out = { ...attrs };
+    const own = model.get('attributes') || {};
+    const style = model.getAttributes?.().style;
+    // GrapesJS gives styled elements an id (`i` + 3–8 random chars) to hang
+    // their CSS rule on; with the style inline it has no purpose.
+    const generated = !own.id || (!!style && /^i[a-z0-9]{3,8}$/.test(String(own.id)));
+    if (generated && !model.__getSymbol?.() && !model.__getSymbols?.()) delete out.id;
+    if (style) out.style = style;
+    return out;
+  };
+
   const coreMjmlModel = {
     init() {
       const own = { ...this.get('style'), ...this.get('attributes') };
@@ -186,7 +205,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
 
       let code = `<${tag}${strAttr}${voidTag ? '/' : ''}>` + this.get('content');
       this.components().forEach((model: any) => {
-        code += model.toHTML(opts);
+        code += isMjmlTag(model.get('tagName')) ? model.toHTML(opts) : model.toHTML({ ...opts, attributes: inlineHtmlAttributes });
       });
 
       return voidTag ? code : `${code}</${tag}>`;

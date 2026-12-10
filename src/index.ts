@@ -23,6 +23,7 @@ import loadTemplateBlocks from './templating/blocks';
 import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/highlight';
 import mountDataPreview from './templating/preview';
 import loadTokenPicker from './templating/tokens';
+import loadRichText from './richText';
 import { protectTemplates } from './templating/transform';
 import { PluginOptions } from './types';
 
@@ -176,6 +177,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   }
   mountDataPreview(editor);
   typeof document !== 'undefined' && mountTooltips();
+  loadRichText(editor);
   loadTokenPicker(editor);
 };
 

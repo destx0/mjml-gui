@@ -6,7 +6,46 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
-import { CLS, h, Option } from './fields';
+import { CLS, colorField, h, Option, segmentedField } from './fields';
+import type { Binding } from './binding';
+import { getLinkStyle, LinkStyle, setLinkStyle } from '../richText';
+
+/**
+ * The email's default link style as a Design-panel binding (`link-color`,
+ * `link-bold`, `link-underline`), so the regular fields edit it.
+ */
+function linkBinding(editor: Editor): Binding {
+  const read = (attr: string): string => {
+    const s = getLinkStyle(editor);
+    if (attr === 'link-color') return s.color || '';
+    if (attr === 'link-bold') return s.bold ? 'bold' : '';
+    return s.underline ? 'underline' : '';
+  };
+  const write = (attrs: Record<string, string>) => {
+    const next: LinkStyle = { ...getLinkStyle(editor) };
+    Object.keys(attrs).forEach((attr) => {
+      const v = attrs[attr];
+      if (attr === 'link-color') next.color = v || undefined;
+      else if (attr === 'link-bold') next.bold = !!v || undefined;
+      else if (attr === 'link-underline') next.underline = v ? true : undefined;
+    });
+    setLinkStyle(editor, next);
+  };
+  const value = (attr: string) => ({ value: read(attr), inherited: false, overridden: false, baseOnly: false });
+  return {
+    editor,
+    cmp: undefined as unknown as Component,
+    tier: 'mobile',
+    type: 'mj-style',
+    get: value,
+    base: read,
+    set: (attrs) => write(attrs),
+    reset: (attrs) => write(Object.fromEntries(attrs.map((a) => [a, '']))),
+    isOverrideTier: () => false,
+    canOverride: () => false,
+    commit: (attrs) => write(attrs),
+  };
+}
 
 const root = (editor: Editor) => editor.getWrapper()?.findType('mjml')[0] as Component | undefined;
 
@@ -14,7 +53,7 @@ export function findHead(editor: Editor, create = false): Component | undefined 
   const mjml = root(editor);
   if (!mjml) return undefined;
   let head = mjml.components().find((c: Component) => c.get('type') === 'mj-head');
-  if (!head && create) head = mjml.components().add({ type: 'mj-head' }, { at: 0 }) as unknown as Component;
+  if (!head && create) head = mjml.components().add({ type: 'mj-head', tagName: 'mj-head' }, { at: 0 }) as unknown as Component;
   return head;
 }
 
@@ -110,6 +149,7 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
       font.value = current;
     }
     paintCount();
+    [linkColor, linkBold, linkUnderline].forEach((f) => f.update());
   };
 
   subject.addEventListener('change', () => setHeadText(editor, 'mj-title', subject.value));
@@ -118,10 +158,19 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
   preview.addEventListener('change', () => setHeadText(editor, 'mj-preview', preview.value.replace(/\s*\n\s*/g, ' ')));
   font.addEventListener('change', () => setDefaultFont(editor, font.value));
 
+  // Default link style: inlined into every link (a link's own style wins).
+  const links = linkBinding(editor);
+  const linkColor = colorField(links, { attr: 'link-color', title: 'Default link color', placeholder: 'Inherit' });
+  const linkBold = segmentedField(links, { attr: 'link-bold', title: 'Bold links', toggle: true, segments: [{ value: 'bold', label: 'B', title: 'Bold links' }] });
+  const linkUnderline = segmentedField(links, { attr: 'link-underline', title: 'Underlined links', toggle: true, segments: [{ value: 'underline', label: 'U', title: 'Underlined links' }] });
+  const linkBox = h('div', { class: `${CLS}-link-style`, title: 'Default style of every link in this email; a link’s own style wins' });
+  linkBox.append(linkColor.el, linkBold.el, linkUnderline.el);
+
   body.append(
     row('Title', subjectBox),
     row('Preview text', previewBox),
     row('Font', fontBox),
+    row('Links', linkBox),
   );
   sec.appendChild(body);
   update();

@@ -119,6 +119,11 @@ export const uiIconBodies = {
   compare: '<rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/>',
   preset: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  'list-bullet': '<circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M9.5 7H20M9.5 12H20M9.5 17H20"/>',
+  'list-number': '<path d="M4 5.5 5.5 4.5V10M4.2 14.2a1.4 1.4 0 0 1 2.6.6c0 1.3-2.8 2-2.8 3.7h2.9M9.5 7H20M9.5 12H20M9.5 17H20"/>',
+  superscript: '<path d="m4 8 8 10M12 8l-8 10M16 9.5c0-1.2 1-2 2-2s2 .7 2 1.8c0 1.6-4 2.4-4 4.2h4"/>',
+  subscript: '<path d="m4 6 8 10M12 6l-8 10M16 15.5c0-1.2 1-2 2-2s2 .7 2 1.8c0 1.6-4 2.4-4 4.2h4"/>',
+  'text-color': '<path d="M6.5 16 12 4l5.5 12M8.4 12h7.2"/><path d="M4 20h16" stroke-width="3"/>',
 };
 
 export type UiIconName = keyof typeof uiIconBodies;

@@ -632,4 +632,28 @@ your money?"), rebuilt with mahMail components only. One commit per milestone.
   legal text as large as body copy).
 - **Row gaps travel with the cell after them**, so `#if` around a middle or
   last slot hides its gap too (a hidden first slot still leaves one gap).
-- Known gap (M2): links edited in the canvas lose their inline `style`.
+- ~~Known gap (M2): links edited in the canvas lose their inline `style`.~~ Fixed in M2.
+
+## M2 — Rich text fidelity
+- [x] **Inline styles inside `mj-text` survive**: `<a style>`, `<span style>`
+      etc. are exported with their style (GrapesJS strips `style` into CSS
+      rules); generated ids (`i3k9`) no longer leak, real ids stay.
+- [x] **RTE toolbar**: bulleted / numbered list, superscript, subscript, text
+      color (swatches + picker), and a link popover (URL, color, bold,
+      underline, new tab, remove). Links get email-safe inline styles.
+- [x] **Email default link style** (Email settings → Links: color, B, U):
+      stored as `<mj-style inline="inline">` with a `mahmail:links` meta, so
+      every client gets it inlined; a link's own style still wins. The canvas
+      shows the same rule.
+- [x] New `mj-head` created by settings/link style gets its `mj-head` tag
+      (it printed as `<div>` before).
+- [x] **Demo**: "You need to:" bullet list, risks list with 16px item spacing,
+      `105<sup>th</sup>`, gov.uk / Pension Wise / citizensadvice links via the
+      default link style (Nest blue, bold, underline), white footer link.
+
+### Decisions
+- **Default link style is inlined CSS, not per-link attributes**: one place to
+  change it, works in Gmail/Outlook (juice inlines at compile), own styles win.
+- **Lists use `margin:0;padding:0 0 0 24px`** inline on `ul`/`ol`; Outlook's
+  default list indent is unpredictable otherwise.
+- The default `link` and `wrap` RTE actions are replaced (link needed styles).

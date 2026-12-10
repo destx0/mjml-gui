@@ -47,6 +47,13 @@ describe('demo email', () => {
     // Every directive reaches the HTML as plain Velocity (none left in comments).
     expect(html).not.toContain('<!--[vm');
     expect(html).toContain('#if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))');
+    // Rich text: lists, superscript, links styled inline (email default + own style)
+    expect(html).toContain('<ul style="margin:0;padding:0 0 0 24px;"><li>decide how you want to take your money</li>');
+    expect(html).toContain('<li style="margin-bottom:16px;">');
+    expect(html).toContain('105<sup>th</sup> birthday');
+    expect(html).toContain('<a href="https://www.gov.uk/estimate-income-tax" style="color: #035ea5; font-weight: bold; text-decoration: underline;">');
+    expect(html).toContain('style="color: #ffffff; font-weight: bold; text-decoration: underline;">See how your pension helps your future</a>');
+    expect(html).not.toMatch(/<a [^>]*\bid="i[a-z0-9]+"/);
     // Reloading exported MJML produces the exact same export
     editor.setComponents(exported);
     expect(editor.runCommand(cmdGetMjml)).toBe(exported);
@@ -86,7 +93,7 @@ describe('demo email', () => {
     expect(std).toContain('Hello Tom,');
     expect(std).toContain('Usually up to 25% of this is your tax-free allowance: £12,062.50**');
     expect(std).not.toContain('Flexible income pot');
-    expect(std).toContain('You need to decide how you want to take your money');
+    expect(std).toContain('You need to: decide how you want to take your money tell us where your money should go');
     expect(std).toContain('Want to leave your money where it is?');
     expect(std).toContain('Nest Post Retirement Date Fund');
     expect(std).toContain('move your retirement date to 14 March 2028');

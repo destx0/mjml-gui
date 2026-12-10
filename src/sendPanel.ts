@@ -2,10 +2,22 @@ import type { Editor } from 'grapesjs';
 import { buildEml } from './eml';
 import { EmlAddress, ParsedEml, decodeCharset, formatAddress, parseEml, previewHtml, readEmlFile } from './emlParse';
 import { uiIcon } from './icons';
-import { SendPart, SendRequest, isEmail, lastRecipients, postSend, recentRecipients, rememberRecipients, sendPayload, sendStatus } from './sendTest';
+import {
+  SendPart,
+  SendRequest,
+  forgetRecipient,
+  isEmail,
+  lastRecipients,
+  postSend,
+  recentRecipients,
+  recipientNames,
+  rememberRecipients,
+  sendPayload,
+  sendStatus,
+} from './sendTest';
 
 /**
- * Send test: a small mail client. Left, the emails you can send — the open
+ * Send test: a small mail client, full screen over the editor. Left, the emails you can send — the open
  * design plus .eml files dropped in (kept in IndexedDB, on this device only).
  * Right, the selected email: subject (editable), recipients, and its raw
  * source with the headers this send changes — or a rendered preview.
@@ -113,6 +125,17 @@ const fmtSent = (t: number) => {
   return d.toDateString() === now.toDateString() ? `Sent ${time}` : `Sent ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 };
 
+/** What's typed in the To field: addresses, or `Name <address>`, split on commas and spaces. */
+export function parseTyped(text: string): EmlAddress[] {
+  const out: EmlAddress[] = [];
+  text.split(/[,;]+/).forEach((seg) => {
+    const m = seg.match(/^\s*"?([^"<]*?)"?\s*<([^>]*)>\s*$/);
+    if (m) m[2].trim() && out.push({ name: m[1].trim(), address: m[2].trim() });
+    else seg.split(/\s+/).filter(Boolean).forEach((address) => out.push({ name: '', address }));
+  });
+  return out;
+}
+
 const addressOf = (from: string) => (from.match(/<([^>]+)>/)?.[1] || from).trim();
 const sameAddr = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -157,12 +180,17 @@ const fromParsed = (p: ParsedEml): Compiled => ({
 /* ---------- styles ---------- */
 
 const CSS = `
-.${CLS}-modal .gjs-mdl-dialog { width: calc(100vw - 48px); max-width: 1120px; margin-top: 24px; }
-.${CLS}-modal .gjs-mdl-content { padding: 0; }
 .${CLS} {
-  display: grid; grid-template-columns: 248px minmax(0, 1fr); height: min(720px, calc(100vh - 112px));
-  font: 12px/1.5 var(--mj-font, sans-serif); color: var(--mj-fg);
+  position: fixed; inset: 0; z-index: 900; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  background: var(--mj-bg, #232429); font: 12px/1.5 var(--mj-font, sans-serif); color: var(--mj-fg);
 }
+.${CLS} *, .${CLS} *::before, .${CLS} *::after { box-sizing: border-box; }
+.${CLS}-top { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--mj-line); }
+.${CLS}-title { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.${CLS}-close { margin-left: auto; width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--mj-fg-2); }
+.${CLS}-close:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${CLS} .${CLS}-close svg { width: 16px; height: 16px; }
+.${CLS}-main { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 0; }
 :where(.${CLS}) :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .${CLS} svg { width: 14px; height: 14px; flex: none; display: block; }
 
@@ -219,7 +247,7 @@ const CSS = `
 .${CLS}-go svg { width: 13px; height: 13px; }
 .${CLS}-go .is-spin { animation: ${CLS}-spin .8s linear infinite; }
 @keyframes ${CLS}-spin { to { transform: rotate(360deg); } }
-.${CLS}-to-row { display: flex; align-items: flex-start; gap: 10px; }
+.${CLS}-to-row { position: relative; display: flex; align-items: flex-start; gap: 10px; }
 .${CLS}-to-row > label { flex: none; width: 22px; padding-top: 7px; color: var(--mj-fg-3); }
 .${CLS}-to {
   flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 4px; cursor: text;
@@ -240,6 +268,29 @@ const CSS = `
 .${CLS}-chip button { width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; color: var(--mj-fg-3); }
 .${CLS}-chip button:hover { background: var(--mj-active); color: var(--mj-fg); }
 .${CLS}-chip button svg { width: 10px; height: 10px; }
+/* Remembered recipients, as you type */
+.${CLS}-suggest {
+  position: absolute; z-index: 3; top: calc(100% + 4px); left: 32px; width: min(420px, calc(100% - 32px)); max-height: 296px; overflow: auto;
+  padding: 4px; border-radius: 9px; background: var(--mj-bg);
+  box-shadow: 0 0 0 1px var(--mj-line-2, var(--mj-line)), 0 12px 32px rgba(0, 0, 0, .35);
+}
+.${CLS}-suggest[hidden] { display: none; }
+.${CLS}-opt { position: relative; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 32px 4px 10px; border-radius: 6px; cursor: pointer; }
+.${CLS}-opt.is-active { background: var(--mj-active); }
+.${CLS}-opt .n { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.${CLS}-opt .a { display: block; color: var(--mj-fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.${CLS}-opt .n + .a { font-size: 11px; line-height: 1.3; }
+.${CLS}-opt .a:only-child { color: var(--mj-fg-2); }
+.${CLS}-opt > span { flex: 1; min-width: 0; }
+.${CLS}-opt mark { background: none; color: var(--mj-accent); }
+.${CLS}-opt .w { flex: none; color: var(--mj-fg-3); font-size: 11px; }
+.${CLS}-forget {
+  position: absolute; top: 50%; right: 5px; width: 22px; height: 22px; margin-top: -11px; border-radius: 5px;
+  display: grid; place-items: center; color: var(--mj-fg-3); opacity: 0;
+}
+.${CLS}-opt:hover .${CLS}-forget, .${CLS}-opt.is-active .${CLS}-forget { opacity: 1; }
+.${CLS}-forget:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${CLS} .${CLS}-forget svg { width: 11px; height: 11px; }
 .${CLS}-hints { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 0 32px; }
 .${CLS}-hints:empty { display: none; }
 .${CLS}-hint {
@@ -281,8 +332,9 @@ const CSS = `
   .${CLS}-go .is-spin { animation: none; }
 }
 @media (max-width: 720px) {
-  .${CLS}-modal .gjs-mdl-dialog { width: 100vw; margin: 0; border-radius: 0; }
-  .${CLS} { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: calc(100vh - 48px); }
+  .${CLS}-top { height: 48px; padding-left: 16px; }
+  .${CLS}-main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .${CLS}-suggest { left: 0; width: 100%; }
   .${CLS}-lib { border-right: 0; border-bottom: 1px solid var(--mj-line); max-height: 180px; }
   .${CLS}-del { opacity: 1; }
   .${CLS}-head, .${CLS}-bar { padding-left: 16px; padding-right: 12px; }
@@ -396,15 +448,23 @@ export function renderSource(target: HTMLElement, text: string, changes: HeaderC
 /* ---------- panel ---------- */
 
 export default (editor: Editor) => {
+  let closeOpen: (() => void) | null = null;
   let lastSelected = DESIGN_ID;
   let designSentAt: number | undefined;
 
   editor.Commands.add(cmdSendPanel, {
     async run() {
+      if (closeOpen) return;
       ensureCss();
       const status = await sendStatus();
       const fromAddr = addressOf(status.from);
       const root = el('div', CLS);
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-label', 'Send test');
+      const top = el('header', `${CLS}-top`);
+      const closeBtn = iconButton('close', 'Close (Esc)', `${CLS}-close`);
+      top.append(el('div', `${CLS}-title`, 'Send test'), closeBtn);
+      const main = el('div', `${CLS}-main`);
 
       // State
       const design: Item = { id: DESIGN_ID, name: 'This design', size: 0 };
@@ -413,6 +473,10 @@ export default (editor: Editor) => {
       let to = lastRecipients();
       let view: 'source' | 'preview' = 'source';
       let busy = false;
+      /** Names seen this session (typed as `Name <address>`, or in a file's headers), by lowercased address. */
+      const names = new Map(Object.entries(recipientNames()));
+      const nameOf = (addr: string) => names.get(addr.toLowerCase()) || '';
+      const learn = (list: EmlAddress[]) => list.forEach((a) => a.name && isEmail(a.address) && names.set(a.address.toLowerCase(), a.name));
       design.sentAt = designSentAt;
       const openedAt = new Date();
 
@@ -456,9 +520,18 @@ export default (editor: Editor) => {
       input.inputMode = 'email';
       input.autocomplete = 'email';
       input.id = `${CLS}-to-input`;
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.setAttribute('aria-expanded', 'false');
       toLabel.htmlFor = input.id;
       field.appendChild(input);
-      toRow.append(toLabel, field);
+      const suggest = el('div', `${CLS}-suggest`);
+      suggest.id = `${CLS}-suggest`;
+      suggest.setAttribute('role', 'listbox');
+      suggest.setAttribute('aria-label', 'Remembered recipients');
+      suggest.hidden = true;
+      input.setAttribute('aria-controls', suggest.id);
+      toRow.append(toLabel, field, suggest);
       const hintsEl = el('div', `${CLS}-hints`);
       const statusLine = el('div', `${CLS}-status`);
       statusLine.setAttribute('aria-live', 'polite');
@@ -481,7 +554,8 @@ export default (editor: Editor) => {
       bar.append(seg, meta);
       const viewEl = el('div', `${CLS}-view`);
       pane.append(head, bar, viewEl);
-      root.append(lib, pane);
+      main.append(lib, pane);
+      root.append(top, main);
 
       const setStatus = (text = '', state: 'ok' | 'error' | '' = '') => {
         statusLine.textContent = text;
@@ -504,6 +578,7 @@ export default (editor: Editor) => {
         try {
           const parsed = parseEml(item.stored.raw);
           item.compiled = fromParsed(parsed);
+          learn([...parsed.to, ...parsed.cc]);
           if (!parsed.html && !parsed.text) item.error = 'No HTML or text body in this file.';
         } catch {
           item.error = 'This file couldn’t be read as an email.';
@@ -599,7 +674,7 @@ export default (editor: Editor) => {
         hintsEl.textContent = '';
         to.forEach((addr) => {
           const chip = el('span', `${CLS}-chip${isEmail(addr) ? '' : ' is-bad'}`);
-          !isEmail(addr) && (chip.title = 'Not a valid email address');
+          chip.title = isEmail(addr) ? (nameOf(addr) ? `${nameOf(addr)} <${addr}>` : addr) : 'Not a valid email address';
           chip.appendChild(el('span', '', addr));
           const x = iconButton('close', `Remove ${addr}`, '');
           x.addEventListener('click', (e) => {
@@ -621,7 +696,7 @@ export default (editor: Editor) => {
         hints.slice(0, 4).forEach(([addr, why]) => {
           const hint = el('button', `${CLS}-hint`);
           hint.type = 'button';
-          hint.title = `${why}. Click to add.`;
+          hint.title = `${nameOf(addr) ? `${nameOf(addr)}. ` : ''}${why}. Click to add.`;
           hint.innerHTML = uiIcon('plus');
           hint.appendChild(el('span', '', addr));
           hint.addEventListener('click', (e) => {
@@ -635,7 +710,103 @@ export default (editor: Editor) => {
       }
 
       /** Chips plus whatever is typed but not yet a chip. */
-      const recipients = () => [...to, ...input.value.split(/[\s,;]+/).filter(Boolean)];
+      const recipients = () => [...to, ...parseTyped(input.value).map((a) => a.address)];
+
+      /* --- remembered recipients, as you type --- */
+      interface Suggestion {
+        address: string;
+        name: string;
+        /** Only remembered ones can be forgotten; the file's own are just shown. */
+        recent: boolean;
+      }
+      let matches: Suggestion[] = [];
+      let active = -1;
+      const mark = (text: string, q: string) => {
+        const span = el('span', 'x');
+        const i = q ? text.toLowerCase().indexOf(q) : -1;
+        if (i < 0) return (span.textContent = text), span;
+        span.append(text.slice(0, i), el('mark', '', text.slice(i, i + q.length)), text.slice(i + q.length));
+        return span;
+      };
+      function closeSuggest() {
+        suggest.hidden = true;
+        matches = [];
+        active = -1;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+      }
+      /** Matches for what's being typed: the file's own recipients, then everyone sent to before. */
+      function renderSuggest(force = false) {
+        const q = input.value.trim().toLowerCase();
+        if (document.activeElement !== input || (!q && !force)) return closeSuggest();
+        const pool: Suggestion[] = [];
+        const seen = new Set(to.map((a) => a.toLowerCase()));
+        const add = (address: string, recent: boolean) => {
+          const key = address.toLowerCase();
+          if (seen.has(key) || !isEmail(address)) return;
+          seen.add(key);
+          pool.push({ address, name: nameOf(address), recent });
+        };
+        const c = selected.compiled;
+        [...(c?.to || []), ...(c?.cc || [])].forEach((a) => add(a.address, false));
+        recentRecipients().forEach((a) => add(a, true));
+        const hit = (s: Suggestion) => (!q ? 0 : s.address.toLowerCase().startsWith(q) || s.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) ? 1 : s.address.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) ? 2 : 0);
+        matches = pool
+          .map((s, n) => ({ s, n, rank: hit(s) }))
+          .filter((m) => !q || m.rank)
+          .sort((a, b) => a.rank - b.rank || a.n - b.n)
+          .slice(0, 8)
+          .map((m) => m.s);
+        // Typed a whole address that's the only match: nothing to suggest.
+        if (!matches.length || (matches.length === 1 && sameAddr(matches[0].address, q))) return closeSuggest();
+        active = Math.min(Math.max(active, isEmail(q) ? -1 : 0), matches.length - 1);
+        suggest.textContent = '';
+        matches.forEach((m, n) => {
+          const opt = el('div', `${CLS}-opt${n === active ? ' is-active' : ''}`);
+          opt.id = `${CLS}-opt-${n}`;
+          opt.setAttribute('role', 'option');
+          opt.setAttribute('aria-selected', String(n === active));
+          const text = el('span');
+          m.name && text.appendChild(Object.assign(mark(m.name, q), { className: 'n' }));
+          text.appendChild(Object.assign(mark(m.address, q), { className: 'a' }));
+          opt.appendChild(text);
+          if (!m.recent) opt.appendChild(el('span', 'w', 'In the file'));
+          else {
+            const forget = iconButton('close', `Forget ${m.address}`, `${CLS}-forget`);
+            forget.tabIndex = -1;
+            forget.addEventListener('click', (e) => {
+              e.stopPropagation();
+              forgetRecipient(m.address);
+              names.delete(m.address.toLowerCase());
+              renderSuggest(true);
+              renderTo();
+            });
+            opt.appendChild(forget);
+          }
+          opt.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in the field
+          opt.addEventListener('mousemove', () => active !== n && ((active = n), paintActive()));
+          opt.addEventListener('click', () => pick(m));
+          suggest.appendChild(opt);
+        });
+        suggest.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        paintActive();
+      }
+      function paintActive() {
+        Array.from(suggest.children).forEach((opt, n) => {
+          opt.classList.toggle('is-active', n === active);
+          opt.setAttribute('aria-selected', String(n === active));
+          n === active && (opt as HTMLElement).scrollIntoView?.({ block: 'nearest' });
+        });
+        active >= 0 ? input.setAttribute('aria-activedescendant', `${CLS}-opt-${active}`) : input.removeAttribute('aria-activedescendant');
+      }
+      function pick(m: Suggestion) {
+        input.value = '';
+        to.some((x) => sameAddr(x, m.address)) || to.push(m.address);
+        closeSuggest();
+        sync();
+        input.focus();
+      }
 
       function renderGo() {
         if (busy) return;
@@ -712,15 +883,40 @@ export default (editor: Editor) => {
 
       /* --- events --- */
       const commit = () => {
-        const typed = input.value.split(/[\s,;]+/).map((v) => v.trim()).filter(Boolean);
+        const typed = parseTyped(input.value);
         input.value = '';
+        closeSuggest();
         if (!typed.length) return false;
-        typed.forEach((v) => !to.some((x) => sameAddr(x, v)) && to.push(v));
+        learn(typed);
+        typed.forEach(({ address }) => !to.some((x) => sameAddr(x, address)) && to.push(address));
         sync();
         return true;
       };
       input.addEventListener('keydown', (e) => {
-        if (['Enter', ',', ';', ' ', 'Tab'].includes(e.key) && input.value.trim() && !(e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+        const open = !suggest.hidden && matches.length > 0;
+        if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          e.preventDefault();
+          const n = matches.length;
+          active = e.key === 'ArrowDown' ? (active + 1) % n : active <= 0 ? n - 1 : active - 1;
+          return paintActive();
+        }
+        if (!open && e.key === 'ArrowDown') {
+          e.preventDefault();
+          return renderSuggest(true);
+        }
+        if (open && e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          return closeSuggest();
+        }
+        const mod = e.ctrlKey || e.metaKey;
+        if (open && active >= 0 && (e.key === 'Enter' || e.key === 'Tab') && !mod) {
+          e.preventDefault();
+          return pick(matches[active]);
+        }
+        // A space ends an address, but not a name being typed (“Jane Doe <…>”, or searching “jane d”).
+        const ends = ['Enter', ',', ';', 'Tab'].includes(e.key) || (e.key === ' ' && isEmail(input.value));
+        if (ends && input.value.trim() && !(e.key === 'Enter' && mod)) {
           if (e.key !== 'Tab') e.preventDefault();
           commit();
           return;
@@ -731,7 +927,11 @@ export default (editor: Editor) => {
         }
       });
       input.addEventListener('paste', () => setTimeout(commit));
-      input.addEventListener('input', () => renderGo());
+      input.addEventListener('input', () => {
+        active = -1;
+        renderSuggest();
+        renderGo();
+      });
       input.addEventListener('blur', () => commit());
       field.addEventListener('mousedown', (e) => e.target === field && (e.preventDefault(), input.focus()));
 
@@ -800,7 +1000,7 @@ export default (editor: Editor) => {
           item.stored.sentAt = item.sentAt;
           saveEml(item.stored);
         } else designSentAt = item.sentAt;
-        rememberRecipients(res.to);
+        rememberRecipients(res.to, Object.fromEntries(res.to.map((a) => [a, nameOf(a)]).filter(([, n]) => n)));
         const who = res.to.length > 2 ? `${res.to.length} people` : res.to.join(' and ');
         setStatus(`Sent to ${who}`, 'ok');
         sync();
@@ -832,10 +1032,24 @@ export default (editor: Editor) => {
         addFiles(Array.from(e.dataTransfer?.files || []));
       });
 
-      editor.Modal.open({ title: 'Send test', content: root, attributes: { class: `${CLS}-modal` } }).onceClose(() => {
+      // Esc closes the page, unless something inside used it (the subject, the suggestions).
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        e.preventDefault();
+        close();
+      };
+      const close = () => {
+        if (!root.isConnected) return;
+        closeOpen = null;
+        document.removeEventListener('keydown', onKey);
+        root.remove();
         editor.stopCommand(cmdSendPanel);
         editor.trigger(evSendPanel, false);
-      });
+      };
+      closeBtn.addEventListener('click', close);
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(root);
+      closeOpen = close;
       editor.trigger(evSendPanel, true);
 
       (await loadLibrary()).forEach((rec) => items.push(toItem(rec)));
@@ -846,7 +1060,8 @@ export default (editor: Editor) => {
       if (!to.length) input.focus();
     },
     stop() {
-      editor.Modal.close();
+      closeOpen?.();
     },
   });
+  editor.on('destroy', () => closeOpen?.());
 };

@@ -58,7 +58,8 @@ describe('export menu', () => {
     expect(sendRow.textContent).toContain('Send test');
     (sendRow.querySelector('button') as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 20));
-    expect((editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-send')).toBeTruthy();
+    expect(document.querySelector('.mjml-send')).toBeTruthy();
+    expect(editor.Modal.isOpen()).toBe(false);
   });
 
   test('registers menu and download commands', () => {
@@ -171,7 +172,7 @@ describe('export menu', () => {
     );
     await editor.Commands.run(cmdSendPanel);
     await new Promise((r) => setTimeout(r, 150));
-    const panel = editor.Modal.getContentEl() as HTMLElement;
+    const panel = document.querySelector('.mjml-send') as HTMLElement;
     const typed = panel.querySelector('.mjml-send-to input') as HTMLInputElement;
     typed.value = 'me@example.com';
     typed.dispatchEvent(new Event('input'));

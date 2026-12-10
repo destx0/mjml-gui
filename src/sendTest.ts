@@ -12,7 +12,9 @@ import { renderTemplateOutput } from './templating/renderExport';
 export const SEND_ENDPOINT = '/api/send';
 export const SEND_LAST_KEY = 'mahmail.sendLast';
 export const SEND_RECENT_KEY = 'mahmail.sendRecent';
-const RECENT_MAX = 12;
+/** Display names for remembered addresses (lowercased address → name). */
+export const SEND_NAMES_KEY = 'mahmail.sendNames';
+const RECENT_MAX = 60;
 
 export const EMAIL_RE = /^[^\s@<>(),;:"[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 export const isEmail = (value: string) => EMAIL_RE.test(value.trim());
@@ -121,12 +123,42 @@ export const lastRecipients = () => readList(SEND_LAST_KEY);
 /** Everyone sent to before, most recent first. */
 export const recentRecipients = () => readList(SEND_RECENT_KEY);
 
-export function rememberRecipients(to: string[]) {
+/** Names known for remembered addresses, keyed by lowercased address. */
+export function recipientNames(): Record<string, string> {
+  try {
+    const map = JSON.parse(localStorage.getItem(SEND_NAMES_KEY) || '{}');
+    return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+  } catch {
+    return {};
+  }
+}
+
+const writeNames = (map: Record<string, string>) => {
+  try {
+    localStorage.setItem(SEND_NAMES_KEY, JSON.stringify(map));
+  } catch {
+    // Private mode — nothing to remember.
+  }
+};
+
+/** After a send: these go first in the recent list, with any names learned for them. */
+export function rememberRecipients(to: string[], names: Record<string, string> = {}) {
   writeList(SEND_LAST_KEY, uniq(to));
-  writeList(SEND_RECENT_KEY, uniq([...to, ...recentRecipients()]).slice(0, RECENT_MAX));
+  const recent = uniq([...to, ...recentRecipients()]).slice(0, RECENT_MAX);
+  writeList(SEND_RECENT_KEY, recent);
+  const keep = new Set(recent.map((a) => a.toLowerCase()));
+  const map = recipientNames();
+  Object.entries(names).forEach(([addr, name]) => name.trim() && (map[addr.toLowerCase()] = name.trim()));
+  Object.keys(map).forEach((k) => keep.has(k) || delete map[k]);
+  writeNames(map);
 }
 
 export function forgetRecipient(addr: string) {
   const key = addr.toLowerCase();
   writeList(SEND_RECENT_KEY, recentRecipients().filter((v) => v.toLowerCase() !== key));
+  const map = recipientNames();
+  if (key in map) {
+    delete map[key];
+    writeNames(map);
+  }
 }

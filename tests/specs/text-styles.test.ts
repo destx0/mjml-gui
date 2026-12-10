@@ -1,5 +1,5 @@
 import grapesjs, { Component, Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
+import { mobileFirstMjml } from '../helpers/mobileFirst';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
 import { getResponsive } from '../../src/responsive';
 import {
@@ -54,7 +54,7 @@ describe('text styles in an email', () => {
   let editor: Editor;
 
   beforeEach((done) => {
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mobileFirstMjml] });
     setLibraryContext(contextFor([HEADING, MUTED]), editor);
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());

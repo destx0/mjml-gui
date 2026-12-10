@@ -1,5 +1,5 @@
 import grapesjs, { Component, Editor } from "grapesjs";
-import grapesJSMJML from "../../src";
+import { mobileFirstMjml } from '../helpers/mobileFirst';
 import { cmdGetMjml, cmdGetMjmlToHtml } from "../../src/commands";
 import {
   BREAKPOINTS_PROP,
@@ -51,7 +51,7 @@ describe("responsive css", () => {
   ];
 
   test("export css has min-width media queries per tier with !important", () => {
-    const css = buildExportCss(entries, { tablet: 500, desktop: 900 });
+    const css = buildExportCss(entries, { tablet: 500, desktop: 900 }, {}, "mobile-first");
     expect(css).toContain("@media only screen and (min-width: 500px)");
     expect(css).toContain("@media only screen and (min-width: 900px)");
     expect(css).toContain(".mjr-c1 > div { font-size: 16px !important; }");
@@ -74,17 +74,18 @@ describe("responsive css", () => {
   });
 
   test("preview css cascades tiers without media queries", () => {
-    expect(buildPreviewCss(entries, "mobile")).toBe("");
-    const tablet = buildPreviewCss(entries, "tablet");
+    expect(buildPreviewCss(entries, "mobile", {}, "mobile-first")).toBe("");
+    const tablet = buildPreviewCss(entries, "tablet", {}, "mobile-first");
     expect(tablet).toContain("16px");
     expect(tablet).not.toContain("20px");
     expect(tablet).not.toContain("@media");
-    const desktop = buildPreviewCss(entries, "desktop");
+    const desktop = buildPreviewCss(entries, "desktop", {}, "mobile-first");
     expect(desktop.indexOf("16px")).toBeLessThan(desktop.indexOf("20px"));
   });
 
   test("meta round-trips, even with comment terminators in values", () => {
     const meta = {
+      mode: "mobile-first" as const,
       breakpoints: { tablet: 500, desktop: 900 },
       overrides: { "mjr-a": { tablet: { "font-family": "Evil */ Font" } } },
     };
@@ -109,7 +110,7 @@ describe("responsive editor", () => {
   beforeEach((done) => {
     editor = grapesjs.init({
       container: "#gjs",
-      plugins: [grapesJSMJML],
+      plugins: [mobileFirstMjml],
       components: TEMPLATE,
     });
     editor.getModel().loadOnStart();

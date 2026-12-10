@@ -64,8 +64,8 @@ export default {
       widthLabel: 'Canvas width in pixels',
       presets: 'Width presets',
       breakpoints: 'Breakpoints',
-      tierBase: '{tier} — base styles, up to {px}px',
-      tierOverride: '{tier} — overrides from {px}px up',
+      tierBase: '{tier} — base styles, inlined (Outlook desktop shows these)',
+      tierOverride: '{tier} — overrides {range}',
       preset: {
         smallPhone: 'Small phone',
         phone: 'Phone',
@@ -81,18 +81,18 @@ export default {
       tiers: { mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop' },
       range: { base: 'Base' },
       tooltip: {
-        base: 'Mobile — base styles, inlined for every email client',
-        override: '{tier} — overrides from {px}px up',
+        base: '{tier} — base styles, inlined for every email client',
+        override: '{tier} — overrides {range}',
       },
       hint: {
         base: '<b>Base styles</b> · inlined, shown by every client',
-        override: '<b>{tier} overrides</b> · from {px}px up',
-        unsupported: '<b>{name}</b> has no responsive styles — edit it on Mobile',
+        override: '<b>{tier} overrides</b> · {range}',
+        unsupported: '<b>{name}</b> has no responsive styles — edit it on {base}',
       },
       breakpoints: 'Breakpoints',
       reset: 'Reset',
       from: { tablet: 'Tablet from', desktop: 'Desktop from' },
-      note: 'Mobile styles are the inline fallback for clients without media queries (e.g. Outlook desktop).',
+      note: '{base} styles are the inline fallback for clients without media queries (e.g. Outlook desktop).',
     },
     components: {
       names: {

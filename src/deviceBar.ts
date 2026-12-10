@@ -11,7 +11,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
 import { uiIcon } from './icons';
-import { Tier, TIERS, isOverrideTier, tierForWidth } from './responsive/breakpoints';
+import { Tier, TIERS, tierForWidth, tierRange } from './responsive/breakpoints';
 import { RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './responsive/props';
 import { createBreakpointEditor } from './responsive/ui';
 import { getResponsive } from './responsive';
@@ -355,10 +355,11 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       btn.setAttribute('aria-checked', String(active));
       btn.tabIndex = active ? 0 : -1;
       btn.classList.toggle(`${pfx}four-color`, active);
-      btn.title = isOverrideTier(btnTier)
-        ? t('tierOverride', { tier: tierName(btnTier), px: bp[btnTier] })
+      const override = ctrl.isOverrideTier(btnTier);
+      btn.title = override
+        ? t('tierOverride', { tier: tierName(btnTier), px: btnTier === 'mobile' ? bp.tablet : bp[btnTier], range: tierRange(btnTier, bp, ctrl.getMode()) })
         : t('tierBase', { tier: tierName(btnTier), px: bp.tablet - 1 });
-      toggleAttr(btn, 'data-overridden', isOverrideTier(btnTier) && !!overrides[btnTier]);
+      toggleAttr(btn, 'data-overridden', override && !!overrides[btnTier]);
     });
     moveThumb(tierBtns[tier]);
     // Animate only after the first placement.

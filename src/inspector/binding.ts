@@ -6,7 +6,7 @@
  * (they apply to every device).
  */
 import type { Component, Editor } from 'grapesjs';
-import { Tier, getOverrides, getResponsive, isOverrideTier, supportsResponsiveProperty } from '../responsive';
+import { Tier, getOverrides, getResponsive, supportsResponsiveProperty } from '../responsive';
 import { listPresets, presetNamesOf, presetValuesAt } from '../library/context';
 
 export interface FieldValue {
@@ -49,7 +49,7 @@ export function createBinding(editor: Editor, cmp: Component): Binding {
   const ctrl = getResponsive(editor);
   const tier = ctrl.getTier();
   const type = String(cmp.get('type') || '');
-  const override = isOverrideTier(tier) ? tier : null;
+  const override = ctrl.isOverrideTier(tier) ? tier : null;
   const canOverride = (attr: string) => !!override && supportsResponsiveProperty(type, attr);
 
   const attrs = () => {
@@ -80,7 +80,7 @@ export function createBinding(editor: Editor, cmp: Component): Binding {
     get(attr) {
       if (!override || !canOverride(attr)) {
         const value = binding.base(attr);
-        const preset = !override || !canOverride(attr) ? fromPreset(attr, 'mobile') : null;
+        const preset = !override || !canOverride(attr) ? fromPreset(attr, ctrl.baseTier()) : null;
         // Empty, or just the MJML default: the preset's value is what shows.
         if (preset && (value === '' || value === defaults()[attr])) {
           return { value: preset.value, inherited: true, overridden: false, baseOnly: !!override, from: preset.name };

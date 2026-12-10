@@ -108,6 +108,8 @@ describe('library text styles', () => {
     const lib = await ws.library();
     const styles = (await lib.presets()).filter((p) => p.kind === 'text');
     expect(styles.map((p) => p.name)).toEqual(['fs-32', 'fs-24', 'fs-20', 'fs-20-25', 'fs-18', 'fs-12', 'cta']);
-    expect(styles[0].tiers?.desktop?.['font-size']).toBe('32px');
+    expect(styles[0].mode).toBe('desktop-first');
+    expect(styles[0].attrs['font-size']).toBe('32px');
+    expect(styles[0].tiers?.mobile?.['font-size']).toBe('24px');
   });
 });

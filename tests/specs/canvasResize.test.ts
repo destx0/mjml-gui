@@ -1,5 +1,5 @@
 import grapesjs, { Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
+import { mobileFirstMjml } from '../helpers/mobileFirst';
 import { cmdDeviceCustom } from '../../src/commands';
 import { cmdImportMjml } from '../../src/commands';
 import { cmdExportMenu } from '../../src/commands/exportMenu';
@@ -91,7 +91,7 @@ describe('canvasResize editor wiring', () => {
 
   beforeEach((done) => {
     global.localStorage.removeItem(CANVAS_WIDTH_KEY);
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mobileFirstMjml] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
@@ -236,7 +236,7 @@ describe('canvasResize editor wiring', () => {
 
 describe('device restore on load', () => {
   const boot = (cb: (editor: Editor) => void) => (done: jest.DoneCallback) => {
-    const editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    const editor = grapesjs.init({ container: '#gjs', plugins: [mobileFirstMjml] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => {
       restoreDevice(editor);
@@ -272,7 +272,7 @@ describe('top bar', () => {
   let editor: Editor;
 
   beforeEach((done) => {
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mobileFirstMjml] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });

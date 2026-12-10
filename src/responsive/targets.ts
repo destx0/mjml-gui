@@ -13,13 +13,16 @@ export interface CssTarget {
   selectors: string[];
   /** CSS property to set. Defaults to the MJML attribute name. */
   property?: string;
+  /** Fixed value to set instead of the attribute's (e.g. `width: 100%` on a button's link). */
+  value?: string;
 }
 
 export type AttributeTargets = Record<string, CssTarget[]>;
 
-const on = (selectors: string | string[], property?: string): CssTarget => ({
+const on = (selectors: string | string[], property?: string, value?: string): CssTarget => ({
   selectors: Array.isArray(selectors) ? selectors : [selectors],
   property,
+  ...(value ? { value } : {}),
 });
 
 const each = (attrs: string[], target: (attr: string) => CssTarget[]): AttributeTargets =>
@@ -38,6 +41,12 @@ const columnChild: AttributeTargets = {
 const BUTTON_LINK = ['& td > a', '& td > p'];
 const BUTTON_CELL = '& td[bgcolor]';
 const SECTION_CELL = '& > table > tbody > tr > td';
+/** Icon card and row: the box table inside the column cell, and its padded cell. */
+const BOX = '& > table';
+const BOX_CELL = '& > table > tbody > tr > td';
+/** A social element's icon box: the table and cell sized to the icon. */
+const SOCIAL_BOX = '& > table > tbody > tr > td > table';
+const SOCIAL_CELL = '& > table > tbody > tr > td > table > tbody > tr > td';
 
 export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
   'mj-text': {
@@ -51,7 +60,8 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
     'background-color': [on([BUTTON_CELL, ...BUTTON_LINK])],
     'border-radius': [on([BUTTON_CELL, ...BUTTON_LINK])],
     'inner-padding': [on(BUTTON_LINK, 'padding')],
-    width: [on('& > table')],
+    // MJML also fixes the link's width (width minus padding): let it fill the button.
+    width: [on('& > table'), on(BUTTON_LINK, 'width', '100%'), on(BUTTON_LINK, 'box-sizing', 'border-box')],
     height: [on(BUTTON_CELL)],
   },
   'mj-image': {
@@ -83,11 +93,32 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
     'background-color': [on(['&', '& > table'])],
     'border-radius': [on(['&', '& > table'])],
   },
+  'mj-wrapper': {
+    ...each(PADDINGS, () => [on(SECTION_CELL)]),
+    'text-align': [on(SECTION_CELL)],
+    'background-color': [on(['&', '& > table'])],
+    'border-radius': [on(['&', SECTION_CELL])],
+  },
   'mj-column': {
     'vertical-align': [on('&')],
+    // A column's width per tier (e.g. full width on Mobile): beats MJML's `mj-column-per-*` rule.
+    width: [on('&', 'width'), on('&', 'max-width')],
+  },
+  'mj-icon-card': {
+    ...columnChild,
+    'background-color': [on(BOX)],
+    'border-radius': [on(BOX)],
+    'inner-padding': [on(BOX_CELL, 'padding')],
   },
   'mah-row': {
     ...columnChild,
+    'background-color': [on(BOX)],
+    'border-radius': [on(BOX)],
+    'inner-padding': [on(BOX_CELL, 'padding')],
+  },
+  'mj-social': {
+    ...columnChild,
+    'icon-size': [on('& img', 'width'), on('& img', 'height'), on(SOCIAL_BOX, 'width'), on(SOCIAL_CELL, 'width'), on(SOCIAL_CELL, 'height')],
   },
 };
 

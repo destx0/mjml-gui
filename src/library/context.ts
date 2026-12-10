@@ -12,7 +12,18 @@
  */
 import type { Editor } from 'grapesjs';
 import { MjmlNode, scanMjml } from '../mjmlScan';
-import { OVERRIDE_TIERS, OverrideTier, Tier, TierOverrides, cascadeFor } from '../responsive/breakpoints';
+import {
+  DEFAULT_MODE,
+  OverrideTier,
+  ResponsiveMode,
+  TIERS,
+  Tier,
+  TierOverrides,
+  convertTiers,
+  isResponsiveMode,
+  resolveAt,
+} from '../responsive/breakpoints';
+import { parseMeta, RESPONSIVE_MARKER } from '../responsive/css';
 
 export const COMPONENT_TAG = 'mj-component';
 /** Marks a component file whose content goes inside a column (not sections). */
@@ -148,10 +159,16 @@ export function parsePresetsFile(src: string): string {
 export const STYLE_CLASS_PREFIX = 'mah-';
 export const styleClassName = (name: string) => `${STYLE_CLASS_PREFIX}${name}`;
 
-/** What a preset stores besides its base (Mobile) attributes. */
+/** What a preset stores besides its base attributes. */
 export interface PresetMeta {
   /** `text`: a text style (typography), shown in the Text style picker. */
   kind?: 'text';
+  /**
+   * Which tier the base attributes are (absent: mobile-first, as written
+   * before modes existed). An email of the other mode converts it.
+   */
+  mode?: ResponsiveMode;
+  mobile?: Record<string, string>;
   tablet?: Record<string, string>;
   desktop?: Record<string, string>;
 }
@@ -183,7 +200,8 @@ function cleanMeta(input: any): PresetMeta | undefined {
   if (!input || typeof input !== 'object') return undefined;
   const out: PresetMeta = {};
   if (input.kind === 'text') out.kind = 'text';
-  OVERRIDE_TIERS.forEach((tier) => {
+  if (isResponsiveMode(input.mode) && input.mode !== 'mobile-first') out.mode = input.mode;
+  TIERS.forEach((tier) => {
     const style = input[tier];
     if (!style || typeof style !== 'object') return;
     const clean: Record<string, string> = {};
@@ -209,16 +227,31 @@ export function presetsFile(classes: string, meta: Record<string, PresetMeta> = 
 
 export interface Preset {
   name: string;
-  /** Base (Mobile) attributes. */
+  /** Base attributes (the base tier of `mode`). */
   attrs: Record<string, string>;
   kind?: 'text';
-  /** Tablet/Desktop values (media queries on the `mah-` class). */
+  /** Base tier of `attrs`; absent = mobile-first. */
+  mode?: ResponsiveMode;
+  /** Per-tier values (media queries on the `mah-` class). */
   tiers?: TierOverrides;
+}
+
+export const presetMode = (p: { mode?: ResponsiveMode }): ResponsiveMode => p.mode ?? 'mobile-first';
+
+/** The preset written for an email of `mode` (same values on every tier). */
+export function presetIn(p: Preset, mode: ResponsiveMode): Preset {
+  if (presetMode(p) === mode || !hasTiers(p)) return mode === 'mobile-first' ? p : { ...p, mode };
+  const { base, tiers } = convertTiers(p.attrs, p.tiers, presetMode(p), mode);
+  const out: Preset = { ...p, attrs: base, mode };
+  if (Object.keys(tiers).length) out.tiers = tiers;
+  else delete out.tiers;
+  if (mode === 'mobile-first') delete out.mode;
+  return out;
 }
 
 export const isTextStyle = (p: Preset) => p.kind === 'text';
 
-const hasTiers = (p: { tiers?: TierOverrides }) => !!p.tiers && OVERRIDE_TIERS.some((t) => Object.keys(p.tiers![t] || {}).length);
+const hasTiers = (p: { tiers?: TierOverrides }) => !!p.tiers && TIERS.some((t) => Object.keys(p.tiers![t] || {}).length);
 /** Presets that need their `mah-` class (text styles, per-device values). */
 const needsClass = (p: Preset) => isTextStyle(p) || hasTiers(p);
 
@@ -251,8 +284,9 @@ function parsePresetList(src: string, metas: Record<string, PresetMeta>): Preset
       const m = Object.prototype.hasOwnProperty.call(metas, name) ? metas[name] : undefined;
       const preset: Preset = { name, attrs };
       if (m?.kind) preset.kind = m.kind;
+      if (m?.mode) preset.mode = m.mode;
       const tiers: TierOverrides = {};
-      OVERRIDE_TIERS.forEach((t) => m?.[t] && (tiers[t] = { ...m[t] }));
+      TIERS.forEach((t) => m?.[t] && (tiers[t] = { ...m[t] }));
       if (Object.keys(tiers).length) preset.tiers = tiers;
       return preset;
     });
@@ -276,7 +310,7 @@ export function presetsToClasses(presets: Preset[]) {
 export function presetsMeta(presets: Preset[]): Record<string, PresetMeta> {
   const out: Record<string, PresetMeta> = {};
   presets.forEach((p) => {
-    const m = cleanMeta({ kind: p.kind, ...(p.tiers || {}) });
+    const m = cleanMeta({ kind: p.kind, mode: p.mode, ...(p.tiers || {}) });
     if (m) out[p.name] = m;
   });
   return out;
@@ -288,7 +322,8 @@ export const presetNamesOf = (cmp: { getAttributes(): Record<string, any> }) =>
 
 /**
  * Values the element's presets give it at `tier` (MJML: later classes in
- * `mj-class` win; Tablet/Desktop values cascade up from Mobile).
+ * `mj-class` win; each preset's tiers cascade out from its base). The same
+ * in either mode.
  */
 export function presetValuesAt(names: string[], tier: Tier, editor?: Editor, presets?: Preset[]): Record<string, string> {
   if (!names.length) return {};
@@ -297,8 +332,7 @@ export function presetValuesAt(names: string[], tier: Tier, editor?: Editor, pre
   names.forEach((name) => {
     const p = all.find((x) => x.name === name);
     if (!p) return;
-    Object.assign(out, p.attrs);
-    cascadeFor(tier).forEach((t) => Object.assign(out, p.tiers?.[t] || {}));
+    Object.assign(out, resolveAt(p.attrs, p.tiers, tier, presetMode(p)));
   });
   delete out['css-class'];
   return out;
@@ -322,10 +356,48 @@ export function expandComponents(src: string, components?: Record<string, Librar
   });
 }
 
-/** Put the presets in the document's `<mj-attributes>` (first, so the email's own win). */
-export function injectPresets(src: string, presets?: string, editor?: Editor): string {
-  const classes = presets ?? getLibraryContext(editor).presets ?? '';
-  if (!classes.trim() || !/<mjml\b/.test(src)) return src;
+/** How an editor's email is responsive (set by the responsive module). */
+const modeResolvers = new WeakMap<Editor, () => ResponsiveMode>();
+export const setModeResolver = (editor: Editor, fn: () => ResponsiveMode) => modeResolvers.set(editor, fn);
+
+/** The email's mode: the editor's, else the source's meta, else the default. */
+export function documentMode(src: string, editor?: Editor): ResponsiveMode {
+  const fromEditor = editor && modeResolvers.get(editor);
+  if (fromEditor) return fromEditor();
+  if (src.includes(RESPONSIVE_MARKER)) return parseMeta(src)?.mode ?? DEFAULT_MODE;
+  return DEFAULT_MODE;
+}
+
+/** `<mj-class>` definitions written for `mode` (cached per context). */
+const classesByMode = new WeakMap<object, Map<string, string>>();
+function classesFor(classes: string, metas: Record<string, PresetMeta> | undefined, mode: ResponsiveMode, cacheKey?: object): string {
+  if (!metas || !classes.trim()) return classes;
+  const cache = cacheKey ? classesByMode.get(cacheKey) || new Map<string, string>() : null;
+  const key = `${mode}\n${classes}`;
+  const hit = cache?.get(key);
+  if (hit !== undefined) return hit;
+  const list = parsePresetList(classes, metas);
+  const out = list.some((p) => hasTiers(p) && presetMode(p) !== mode) ? presetsToClasses(list.map((p) => presetIn(p, mode))) : classes;
+  if (cache && cacheKey) {
+    cache.set(key, out);
+    classesByMode.set(cacheKey, cache);
+  }
+  return out;
+}
+
+/**
+ * Put the presets in the document's `<mj-attributes>` (first, so the email's
+ * own win), written for the email's mode: a desktop-first email inlines its
+ * text styles' Desktop values.
+ */
+export function injectPresets(src: string, presets?: string, editor?: Editor, presetMeta?: Record<string, PresetMeta>): string {
+  const ctx = getLibraryContext(editor);
+  const raw = presets ?? ctx.presets ?? '';
+  if (!raw.trim() || !/<mjml\b/.test(src)) return src;
+  const metas = presetMeta ?? (presets === undefined ? ctx.presetMeta : undefined);
+  // Another email's library (thumbnails, history): its own meta says its mode.
+  const mode = documentMode(src, presets === undefined ? editor : undefined);
+  const classes = classesFor(raw, metas, mode, presets === undefined ? ctx : undefined);
   const block = `<mj-attributes>${classes}</mj-attributes>`;
   const head = /<mj-head\b[^>]*>/.exec(src);
   if (head) return src.slice(0, head.index + head[0].length) + block + src.slice(head.index + head[0].length);
@@ -360,7 +432,7 @@ export function expandLibrary(src: string, editor?: Editor): string {
   // Presets go first in <mj-attributes>, so the email's own attributes win.
   const ctx = getLibraryContext(editor);
   const docAttrs = getDocumentAttributes(editor);
-  return injectPresets(injectDocumentAttributes(expandComponents(src, ctx.components || {}), docAttrs), ctx.presets || '');
+  return injectPresets(injectDocumentAttributes(expandComponents(src, ctx.components || {}), docAttrs), undefined, editor);
 }
 
 /** Project-relative image paths → canvas URLs (exports keep the paths). */

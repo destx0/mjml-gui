@@ -35,7 +35,7 @@ import {
   cardSettings,
   toPx,
 } from './iconCardMjml';
-import { OVERRIDE_TIERS, OverrideTier, Tier, evResponsiveUpdate, getOverrides, getResponsive, isOverrideTier } from '../responsive';
+import { TIERS, Tier, evResponsiveUpdate, getOverrides, getResponsive } from '../responsive';
 import { placeholderImage } from '../placeholder';
 
 export const type = ICON_CARD_TAG;
@@ -71,14 +71,14 @@ export const isCardIcon = (cmp?: Component | null) => {
 
 export const getCardSettings = (card: Component): CardSettings => cardSettings(card.getAttributes());
 
-/** Icon width per breakpoint (Tablet/Desktop `undefined` = inherit). */
-export type IconSizes = { mobile: number } & Partial<Record<OverrideTier, number>>;
+/** Icon width: the base attribute, plus per-tier overrides (`undefined` = inherit). */
+export type IconSizes = { base: number } & Partial<Record<Tier, number>>;
 
 export function readIconSizes(icon?: Component): IconSizes {
-  if (!icon) return { mobile: DEFAULT_ICON_WIDTH };
+  if (!icon) return { base: DEFAULT_ICON_WIDTH };
   const overrides = getOverrides(icon);
-  const sizes: IconSizes = { mobile: Math.round(toPx(icon.getAttributes().width, DEFAULT_ICON_WIDTH)) || DEFAULT_ICON_WIDTH };
-  OVERRIDE_TIERS.forEach((tier) => {
+  const sizes: IconSizes = { base: Math.round(toPx(icon.getAttributes().width, DEFAULT_ICON_WIDTH)) || DEFAULT_ICON_WIDTH };
+  TIERS.forEach((tier) => {
     const value = Math.round(toPx(overrides[tier]?.width));
     if (value > 0) sizes[tier] = value;
   });
@@ -86,13 +86,13 @@ export function readIconSizes(icon?: Component): IconSizes {
 }
 
 /**
- * Set an image's width on one tier. Mobile = the base attribute; Tablet /
- * Desktop = responsive overrides (`null` clears the override → inherit).
+ * Set an image's width on one tier. The base tier = the attribute; the
+ * others = responsive overrides (`null` clears the override → inherit).
  */
 export function setImageWidth(editor: Editor, image: Component, tier: Tier, width: number | null, opts: { transient?: boolean } = {}) {
   const ctrl = getResponsive(editor);
   const setOpts = opts.transient ? { avoidStore: true } : {};
-  if (!isOverrideTier(tier)) {
+  if (!ctrl.isOverrideTier(tier)) {
     if (width && width > 0) image.addAttributes({ width: `${Math.round(width)}px` }, setOpts);
     return;
   }

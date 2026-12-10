@@ -60,9 +60,17 @@ describe('demo email', () => {
     expect(html).toContain('background-color:#f4f6f7;margin:0px auto;max-width:808px;border-radius:8px;overflow:hidden;');
     expect(html).toContain('Get help from independent experts');
     expect(html).toMatch(/border-radius:0px 0px 12px 12px/);
+    // Desktop-first: Desktop values inline (Outlook), Tablet/Mobile in max-width queries.
+    expect(html).toMatch(/<img[^>]*height="120"[^>]*>/);
+    expect(html).toContain('font-size:32px;font-weight:bold;line-height:40px');
+    expect(html).toMatch(/@media only screen and \(max-width: ?991px\)\s*\{[^}]*\.mah-fs-32 > div \{ font-size: 28px !important; line-height: 36px !important; \}/);
+    expect(html).toMatch(/@media only screen and \(max-width: ?767px\)\s*\{[\s\S]*?\.mah-fs-32 > div \{ font-size: 24px !important; line-height: 36px !important; \}/);
+    expect(html).toMatch(/max-width: ?767px[\s\S]*\.mjr-c\d+ > table > tbody > tr > td \{ width: 72px !important; \}/);
     // Reloading exported MJML produces the exact same export
+    // (element classes are per session: `mjr-c12` → `mjr-c40`)
+    const normalize = (code: string) => code.replace(/mjr-c\d+/g, 'mjr-c#');
     editor.setComponents(exported);
-    expect(editor.runCommand(cmdGetMjml)).toBe(exported);
+    expect(normalize(editor.runCommand(cmdGetMjml))).toBe(normalize(exported));
   });
 
   test('keeps the conditions inside icon cards and rows in place', async () => {

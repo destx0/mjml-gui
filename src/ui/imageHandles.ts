@@ -19,7 +19,7 @@ import { setSlotSizing } from '../layout/rowOps';
 import { createBinding } from '../inspector/binding';
 import { ownValues } from './canvasInspector';
 import { openCanvasInlineEdit } from './canvasInlineEdit';
-import { getOverrides, getResponsive, isOverrideTier } from '../responsive';
+import { Tier, getOverrides, getResponsive } from '../responsive';
 
 const CLS = 'mjih';
 const MIN_WIDTH = 8;
@@ -85,8 +85,9 @@ const isImage = (cmp?: Component | null) => cmp?.get('type') === 'mj-image';
 
 /** Drop the image's own width on the current tier (one undo step). */
 export function resetImageWidth(editor: Editor, image: Component) {
-  const tier = getResponsive(editor).getTier();
-  if (isOverrideTier(tier)) setImageWidth(editor, image, tier, null);
+  const ctrl = getResponsive(editor);
+  const tier = ctrl.getTier();
+  if (ctrl.isOverrideTier(tier)) setImageWidth(editor, image, tier, null);
   else if (image.getAttributes().width !== undefined) image.removeAttributes(['width']);
 }
 
@@ -98,8 +99,8 @@ const imgOf = (cmp: Component) => {
 };
 
 /** The image's own width on `tier` (null = inherits / auto). */
-function ownWidth(image: Component, tier: string): number | null {
-  const raw = isOverrideTier(tier as any) ? getOverrides(image)[tier as 'tablet' | 'desktop']?.width : image.getAttributes().width;
+function ownWidth(editor: Editor, image: Component, tier: Tier): number | null {
+  const raw = getResponsive(editor).isOverrideTier(tier) ? getOverrides(image)[tier]?.width : image.getAttributes().width;
   const n = parseFloat(String(raw ?? ''));
   return n > 0 ? Math.round(n) : null;
 }
@@ -253,7 +254,7 @@ export function mountImageHandles(editor: Editor) {
     ev.stopPropagation();
     const handleEl = ev.target as HTMLElement;
     const tier = getResponsive(editor).getTier();
-    const before = ownWidth(image, tier);
+    const before = ownWidth(editor, image, tier);
     const startW = img.getBoundingClientRect().width;
     const zoom = (Canvas.getZoom?.() || 100) / 100;
     const dir = handle.includes('w') ? -1 : 1;
@@ -339,7 +340,7 @@ export function mountImageHandles(editor: Editor) {
         onCommit: (parsed) => {
           if (dim === 'width' && isImage(cmp)) {
             const tier = getResponsive(editor).getTier();
-            const before = ownWidth(cmp, tier);
+            const before = ownWidth(editor, cmp, tier);
             if (parsed.keyword === 'auto' || !parsed.formatted) {
               resetImageWidth(editor, cmp);
             } else if (parsed.number !== null) {

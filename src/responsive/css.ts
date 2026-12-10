@@ -1,4 +1,19 @@
-import { Breakpoints, OVERRIDE_TIERS, OverrideTier, TierOverrides, cascadeFor, normalizeBreakpoints, Tier } from './breakpoints';
+import {
+  Breakpoints,
+  OverrideTier,
+  ResponsiveMode,
+  TIERS,
+  Tier,
+  TierOverrides,
+  baseTierOf,
+  cascadeFor,
+  defaultBreakpointsFor,
+  DEFAULT_MODE,
+  isResponsiveMode,
+  mediaQueryFor,
+  normalizeBreakpoints,
+  overrideTiersOf,
+} from './breakpoints';
 import { RESPONSIVE_TARGETS } from './targets';
 
 /** Class added to a component's `css-class` when it has overrides. */
@@ -25,11 +40,13 @@ export interface ResponsiveEntry {
 
 /**
  * Extra rules contributed by components (e.g. the icon card's fixed column
- * widths), per tier. `mobile` rules are emitted without a media query.
+ * widths), per tier. The base tier's rules are emitted without a media query.
  */
 export type TierCss = Partial<Record<Tier, string[]>>;
 
 export interface ResponsiveMeta {
+  /** Absent in files written before modes existed: those are mobile-first. */
+  mode: ResponsiveMode;
   breakpoints: Breakpoints;
   /** className → overrides */
   overrides: Record<string, TierOverrides>;
@@ -53,10 +70,10 @@ export function tierRules({ type, className, overrides }: ResponsiveEntry, tier:
   Object.keys(style).forEach((attr) => {
     const value = cssValue(style[attr]);
     if (!value) return;
-    (targets[attr] || []).forEach(({ selectors, property }) => {
+    (targets[attr] || []).forEach(({ selectors, property, value: fixed }) => {
       const selector = selectors.map((sel) => sel.replace(/&/g, `.${className}`)).join(', ');
       const decls = bySelector.get(selector) || [];
-      decls.push(`${property || attr}: ${value} !important;`);
+      decls.push(`${property || attr}: ${fixed ?? value} !important;`);
       bySelector.set(selector, decls);
     });
   });
@@ -67,32 +84,36 @@ export function tierRules({ type, className, overrides }: ResponsiveEntry, tier:
 const indent = (lines: string[], pad = '  ') => lines.map((line) => pad + line);
 
 /**
- * Export CSS: one `min-width` media query per override tier, plus the
- * JSON meta comment used to restore the overrides on import.
+ * Export CSS: one media query per override tier (`max-width` desktop-first,
+ * `min-width` mobile-first), plus the JSON meta comment used to restore the
+ * overrides on import.
  */
-export function buildExportCss(entries: ResponsiveEntry[], breakpoints: Breakpoints, extra: TierCss = {}): string {
-  const base = extra.mobile || [];
-  const blocks = OVERRIDE_TIERS.map((tier) => {
-    // Extra (shared) rules first: an element's own overrides, same specificity, win.
-    const rules = [...(extra[tier] || []), ...entries.flatMap((entry) => tierRules(entry, tier))];
-    if (!rules.length) return '';
-    return [`@media only screen and (min-width: ${breakpoints[tier]}px) {`, ...indent(rules), '}'].join('\n');
-  }).filter(Boolean);
+export function buildExportCss(entries: ResponsiveEntry[], breakpoints: Breakpoints, extra: TierCss = {}, mode: ResponsiveMode = DEFAULT_MODE): string {
+  const base = extra[baseTierOf(mode)] || [];
+  const blocks = overrideTiersOf(mode)
+    .map((tier) => {
+      // Extra (shared) rules first: an element's own overrides, same specificity, win.
+      const rules = [...(extra[tier] || []), ...entries.flatMap((entry) => tierRules(entry, tier))];
+      if (!rules.length) return '';
+      return [`@media ${mediaQueryFor(tier, breakpoints, mode)} {`, ...indent(rules), '}'].join('\n');
+    })
+    .filter(Boolean);
 
-  if (!blocks.length && !base.length) return '';
+  // Nothing to style: only a non-default mode needs the meta, to survive a reload.
+  if (!blocks.length && !base.length && mode === DEFAULT_MODE) return '';
 
   // `</` could close the <style> the CSS ends up in.
-  return [serializeMeta({ breakpoints, overrides: toOverrideMap(entries) }), ...base, ...blocks].join('\n').replace(/<\//g, '<\\/');
+  return [serializeMeta({ mode, breakpoints, overrides: toOverrideMap(entries) }), ...base, ...blocks].join('\n').replace(/<\//g, '<\\/');
 }
 
 /**
  * Canvas preview CSS: the cascade up to `tier`, without media queries, so
  * the canvas always shows exactly the tier being edited.
  */
-export function buildPreviewCss(entries: ResponsiveEntry[], tier: Tier, extra: TierCss = {}): string {
+export function buildPreviewCss(entries: ResponsiveEntry[], tier: Tier, extra: TierCss = {}, mode: ResponsiveMode = DEFAULT_MODE): string {
   return [
-    ...(extra.mobile || []),
-    ...cascadeFor(tier).flatMap((t) => [...(extra[t] || []), ...entries.flatMap((entry) => tierRules(entry, t))]),
+    ...(extra[baseTierOf(mode)] || []),
+    ...cascadeFor(tier, mode).flatMap((t) => [...(extra[t] || []), ...entries.flatMap((entry) => tierRules(entry, t))]),
   ].join('\n');
 }
 
@@ -123,7 +144,8 @@ export function parseMeta(css: string): ResponsiveMeta | null {
       const clean = cleanOverrides(meta.overrides[className]);
       if (clean) overrides[className] = clean;
     });
-    return { breakpoints: normalizeBreakpoints(meta?.breakpoints), overrides };
+    const mode: ResponsiveMode = isResponsiveMode(meta?.mode) ? meta.mode : 'mobile-first';
+    return { mode, breakpoints: normalizeBreakpoints(meta?.breakpoints, defaultBreakpointsFor(mode)), overrides };
   } catch {
     return null;
   }
@@ -134,7 +156,7 @@ export function cleanOverrides(input: unknown): TierOverrides | undefined {
   if (!input || typeof input !== 'object') return undefined;
   const result: TierOverrides = {};
 
-  OVERRIDE_TIERS.forEach((tier) => {
+  TIERS.forEach((tier) => {
     const style = (input as any)[tier];
     if (!style || typeof style !== 'object') return;
     const clean: Record<string, string> = {};

@@ -78,7 +78,7 @@ describe('nested rounded containers', () => {
   test('the radius field edits single corners', () => {
     editor.setComponents('<mjml><mj-body><mj-section border-radius="0px 0px 12px 12px"><mj-column></mj-column></mj-section></mj-body></mjml>');
     const section = first('mj-section');
-    getResponsive(editor).setTier('mobile');
+    getResponsive(editor).setTier(getResponsive(editor).baseTier());
     const field = radiusField(createBinding(editor, section), { attr: 'border-radius' });
     // Opens in four-corner mode for mixed corners.
     expect(field.el.querySelector('.mjf-box-mode')!.getAttribute('aria-pressed')).toBe('true');

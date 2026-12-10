@@ -3,7 +3,7 @@ import type { Editor } from 'grapesjs';
 import { ComponentPluginOptions } from './components';
 import type { MJMLParsingOptions, MjmlParser } from './components/parser';
 import type { LibraryContext } from './library/context';
-import type { Breakpoints, Tier } from './responsive/breakpoints';
+import type { Breakpoints, ResponsiveMode, Tier } from './responsive/breakpoints';
 
 export interface CommandOptionsMjmlToHtml extends MJMLParsingOptions {
   mjml?: string;
@@ -78,19 +78,28 @@ export type EmlOptions = {
 
 export type ResponsiveOptions = {
   /**
-   * Min-width (px) where the Tablet and Desktop overrides start.
-   * Mobile is the base tier (inlined attributes). Editable from the
-   * breakpoint settings in the Style Manager; saved per template.
-   * @default { tablet: 480, desktop: 768 }
+   * Mode of emails that don't say: `desktop-first` (Desktop is the inlined
+   * base, Tablet/Mobile are `max-width` overrides) or `mobile-first`
+   * (Mobile is the base, Tablet/Desktop are `min-width` overrides). Saved
+   * per email; emails written before modes existed stay mobile-first.
+   * @default 'desktop-first'
+   */
+  mode?: ResponsiveMode;
+
+  /**
+   * Lower edge (px) of the Tablet and Desktop tiers. Editable from the
+   * breakpoint settings; saved per template.
+   * @default desktop-first { tablet: 768, desktop: 992 }, mobile-first { tablet: 480, desktop: 768 }
    */
   breakpoints?: Partial<Breakpoints>;
 
   /**
    * Tier (canvas device) selected on load, unless a custom canvas width
-   * was restored. `false` keeps the editor's default device.
-   * @default 'mobile'
+   * was restored. `base` is the email's base tier; `false` keeps the
+   * editor's default device.
+   * @default 'base'
    */
-  startTier?: Tier | false;
+  startTier?: Tier | 'base' | false;
 };
 
 export type PluginOptions = {
@@ -252,9 +261,9 @@ export type PluginOptions = {
   };
 
   /**
-   * Per-breakpoint styles: Mobile (base, inlined) + Tablet/Desktop
-   * overrides exported as `min-width` media queries.
-   * @default { breakpoints: { tablet: 480, desktop: 768 }, startTier: 'mobile' }
+   * Per-breakpoint styles: a base tier (inlined) plus overrides exported
+   * as media queries, desktop-first by default.
+   * @default { mode: 'desktop-first', startTier: 'base' }
    */
   responsive?: ResponsiveOptions;
 

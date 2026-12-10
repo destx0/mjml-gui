@@ -1,5 +1,5 @@
 import grapesjs, { Editor } from "grapesjs";
-import grapesJSMJML from "../../src";
+import { mobileFirstMjml } from '../helpers/mobileFirst';
 import { CANVAS_WIDTH_KEY } from "../../src/canvasResize";
 import { DeviceBar, WIDTH_PRESETS, createDeviceBar } from "../../src/deviceBar";
 import { getResponsive } from "../../src/responsive";
@@ -10,7 +10,7 @@ describe("device bar", () => {
   let bar: DeviceBar;
 
   beforeEach((done) => {
-    editor = grapesjs.init({ container: "#gjs", plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: "#gjs", plugins: [mobileFirstMjml] });
     editor.getModel().loadOnStart();
     editor.on("change:readyLoad", () => {
       editor.setComponents(`<mjml><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>`);

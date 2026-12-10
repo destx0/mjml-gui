@@ -3,13 +3,15 @@ import {
   BREAKPOINT_MAX,
   BREAKPOINT_MIN,
   Breakpoints,
-  OVERRIDE_TIERS,
-  OverrideTier,
   TIERS,
   Tier,
-  isOverrideTier,
   sameBreakpoints,
+  tierRange,
 } from './breakpoints';
+
+/** The two breakpoints: lower edges of the Tablet and Desktop tiers. */
+type Edge = keyof Breakpoints;
+const EDGES: Edge[] = ['tablet', 'desktop'];
 import { supportsResponsive } from './targets';
 import type { ResponsiveController } from '.';
 import { evResponsiveUpdate } from './props';
@@ -145,8 +147,8 @@ export function createBreakpointEditor(editor: Editor, ctrl: ResponsiveControlle
     zones[tier].addEventListener('click', () => ctrl.setTier(tier));
     ruler.appendChild(zones[tier]);
   });
-  const handles = {} as Record<OverrideTier, HTMLElement>;
-  OVERRIDE_TIERS.forEach((tier) => {
+  const handles = {} as Record<Edge, HTMLElement>;
+  EDGES.forEach((tier) => {
     handles[tier] = el(
       'div',
       { class: `${CLS}-handle ${pfx}four-color`, role: 'slider', tabindex: '0', 'aria-label': t(`from.${tier}`) },
@@ -156,8 +158,8 @@ export function createBreakpointEditor(editor: Editor, ctrl: ResponsiveControlle
   });
 
   const fields = el('div', { class: `${CLS}-fields` });
-  const inputs = {} as Record<OverrideTier, HTMLInputElement>;
-  OVERRIDE_TIERS.forEach((tier) => {
+  const inputs = {} as Record<Edge, HTMLInputElement>;
+  EDGES.forEach((tier) => {
     const field = el(
       'div',
       { class: `${CLS}-field` },
@@ -169,7 +171,7 @@ export function createBreakpointEditor(editor: Editor, ctrl: ResponsiveControlle
     fields.appendChild(field);
   });
 
-  const note = el('div', { class: `${CLS}-bp-note` }, t('note'));
+  const note = el('div', { class: `${CLS}-bp-note` }, t('note', { base: tierName(ctrl.baseTier()) }));
   bpPanel.append(bpTitle, ruler, fields, note);
 
   /** Breakpoints being dragged (not committed yet). */
@@ -193,7 +195,7 @@ export function createBreakpointEditor(editor: Editor, ctrl: ResponsiveControlle
       toggleAttr(zone, 'data-active', zoneTier === tier);
       zone.classList.toggle(`${pfx}four-color`, zoneTier === tier);
     });
-    OVERRIDE_TIERS.forEach((bpTier) => {
+    EDGES.forEach((bpTier) => {
       const value = String(bp[bpTier]);
       handles[bpTier].style.left = pct(bp[bpTier]);
       handles[bpTier].setAttribute('aria-valuenow', value);
@@ -201,6 +203,7 @@ export function createBreakpointEditor(editor: Editor, ctrl: ResponsiveControlle
       if (document.activeElement !== inputs[bpTier]) inputs[bpTier].value = value;
     });
     resetBtn.hidden = sameBreakpoints(bp, ctrl.defaultBreakpoints());
+    note.textContent = t('note', { base: tierName(ctrl.baseTier()) });
   };
 
   const commit = (next: Partial<Breakpoints>) => {
@@ -215,7 +218,7 @@ export function createBreakpointEditor(editor: Editor, ctrl: ResponsiveControlle
     render();
   });
 
-  OVERRIDE_TIERS.forEach((tier) => {
+  EDGES.forEach((tier) => {
     const input = inputs[tier];
     input.addEventListener('change', () => commit({ [tier]: Number(input.value) }));
     input.addEventListener('keydown', (ev) => ev.key === 'Enter' && input.blur());
@@ -282,16 +285,18 @@ export default function mountResponsiveUi(editor: Editor, ctrl: ResponsiveContro
     root.setAttribute('data-tier', tier);
     hint.removeAttribute('data-warn');
     hint.classList.remove(`${pfx}color-warn`);
-    if (!isOverrideTier(tier)) {
+    const override = ctrl.isOverrideTier(tier);
+    if (!override) {
       hint.innerHTML = `<span>${t('hint.base')}</span>`;
     } else if (cmp && !supportsResponsive(cmp.get('type')!)) {
-      hint.innerHTML = `<span>${tHtml('hint.unsupported', { name: cmp.getName() })}</span>`;
+      hint.innerHTML = `<span>${tHtml('hint.unsupported', { name: cmp.getName(), base: tierName(ctrl.baseTier()) })}</span>`;
       hint.setAttribute('data-warn', '');
       hint.classList.add(`${pfx}color-warn`);
     } else {
-      hint.innerHTML = `<span>${tHtml('hint.override', { tier: tierName(tier), px: bp[tier] })}</span>`;
+      const px = tier === 'mobile' ? bp.tablet : bp[tier];
+      hint.innerHTML = `<span>${tHtml('hint.override', { tier: tierName(tier), px, range: tierRange(tier, bp, ctrl.getMode()) })}</span>`;
     }
-    hint.classList.toggle(`${pfx}four-color`, isOverrideTier(tier) && !hint.hasAttribute('data-warn'));
+    hint.classList.toggle(`${pfx}four-color`, override && !hint.hasAttribute('data-warn'));
   };
 
   const mount = () => {

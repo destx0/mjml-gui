@@ -2,12 +2,20 @@ import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '..';
 import {
   Breakpoints,
+  DEFAULT_MODE,
   OverrideTier,
+  ResponsiveMode,
   TIERS,
   Tier,
+  TierOverrides,
+  baseTierOf,
   cascadeFor,
+  convertTiers,
+  defaultBreakpointsFor,
   isOverrideTier,
+  isResponsiveMode,
   normalizeBreakpoints,
+  overrideTiersOf,
   previewWidthFor,
   sameBreakpoints,
   tierForWidth,
@@ -23,9 +31,9 @@ import {
   handWrittenCss,
   tierRules,
 } from './css';
-import { listPresets, onLibraryContext, presetNamesOf, presetValuesAt, styleClassName } from '../library/context';
+import { listPresets, onLibraryContext, presetIn, presetNamesOf, presetValuesAt, setModeResolver, styleClassName } from '../library/context';
 import { supportsResponsive, supportsResponsiveProperty } from './targets';
-import { BREAKPOINTS_PROP, RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './props';
+import { BREAKPOINTS_PROP, MODE_PROP, RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './props';
 import mountResponsiveUi from './ui';
 
 export * from './breakpoints';
@@ -79,41 +87,45 @@ const ownBase = (cmp: Component): Record<string, string> => {
 
 /**
  * The element's overrides, plus what keeps its own values on top of its
- * presets' Tablet/Desktop values: those are media-query rules on the
- * preset's class, which would otherwise beat the element's own (inline)
- * value. "Own beats preset" holds on every device, like MJML's mj-class.
+ * presets' per-tier values: those are media-query rules on the preset's
+ * class, which would otherwise beat the element's own (inline) value.
+ * "Own beats preset" holds on every device, like MJML's mj-class.
  */
-export function effectiveOverrides(cmp: Component, editor?: Editor) {
+export function effectiveOverrides(cmp: Component, editor: Editor | undefined, mode: ResponsiveMode) {
   const own = getOverrides(cmp);
   const names = presetNamesOf(cmp);
   if (!names.length) return own;
-  const presets = listPresets(undefined, editor).filter((p) => names.includes(p.name) && p.tiers);
+  const presets = listPresets(undefined, editor)
+    .filter((p) => names.includes(p.name) && p.tiers)
+    .map((p) => presetIn(p, mode))
+    .filter((p) => p.tiers);
   if (!presets.length) return own;
   const base = ownBase(cmp);
-  const out: Record<OverrideTier, Record<string, string>> = { tablet: { ...own.tablet }, desktop: { ...own.desktop } };
+  const tiers = overrideTiersOf(mode);
+  const out: TierOverrides = Object.fromEntries(tiers.map((t) => [t, { ...own[t] }]));
   const attrs = new Set(presets.flatMap((p) => Object.values(p.tiers || {}).flatMap((style) => Object.keys(style || {}))));
   attrs.forEach((attr) => {
     let current = base[attr];
-    (['tablet', 'desktop'] as OverrideTier[]).forEach((tier) => {
+    tiers.forEach((tier) => {
       const mine = own[tier]?.[attr];
       if (mine !== undefined && mine !== '') {
         current = mine;
         return;
       }
-      if (current && presets.some((p) => p.tiers?.[tier]?.[attr])) out[tier][attr] = current;
+      if (current && presets.some((p) => p.tiers?.[tier]?.[attr])) out[tier]![attr] = current;
     });
   });
   return cleanOverrides(out) || {};
 }
 
-const hasOverridesIn = (cmp: Component, editor?: Editor) =>
-  supportsResponsive(cmp.get('type')!) && Object.keys(effectiveOverrides(cmp, editor)).length > 0;
+const hasOverridesIn = (cmp: Component, editor: Editor | undefined, mode: ResponsiveMode) =>
+  supportsResponsive(cmp.get('type')!) && Object.keys(effectiveOverrides(cmp, editor, mode)).length > 0;
 
 /**
- * Tablet/Desktop rules of the presets (text styles) this email uses, on
- * their `mah-` class, for the element types that use them.
+ * Per-tier rules of the presets (text styles) this email uses, on their
+ * `mah-` class, for the element types that use them, written for `mode`.
  */
-function presetCss(editor: Editor, root: Component | undefined): TierCss {
+function presetCss(editor: Editor, root: Component | undefined, mode: ResponsiveMode): TierCss {
   const presets = listPresets(undefined, editor).filter((p) => p.tiers);
   if (!presets.length || !root) return {};
   const typesOf = new Map<string, Set<string>>();
@@ -126,9 +138,11 @@ function presetCss(editor: Editor, root: Component | undefined): TierCss {
     });
   });
   const css: TierCss = {};
-  presets.forEach((p) => {
+  presets.forEach((preset) => {
+    const p = presetIn(preset, mode);
+    if (!p.tiers) return;
     typesOf.get(p.name)?.forEach((type) => {
-      (['tablet', 'desktop'] as OverrideTier[]).forEach((tier) => {
+      overrideTiersOf(mode).forEach((tier) => {
         const rules = tierRules({ type, className: styleClassName(p.name), overrides: p.tiers! }, tier);
         if (rules.length) css[tier] = [...(css[tier] || []), ...rules];
       });
@@ -148,15 +162,22 @@ const rawText = (cmp: Component): string =>
   (cmp.get('content') || '') + cmp.components().map((child: Component) => rawText(child)).join('');
 
 function createController(editor: Editor, opts: RequiredPluginOptions['responsive']) {
-  const defaults = normalizeBreakpoints(opts.breakpoints);
+  /** Mode of emails that don't say (new ones, and those without tier styles). */
+  const defaultMode: ResponsiveMode = isResponsiveMode(opts.mode) ? opts.mode : DEFAULT_MODE;
+  /** Default breakpoints of a mode (the plugin option wins). */
+  const defaultsFor = (mode: ResponsiveMode) => normalizeBreakpoints(opts.breakpoints, defaultBreakpointsFor(mode));
   /** True while the Style Manager reads/writes styles (see `patchStyleManager`). */
   let smScope = false;
 
   // `Components?.`: debounced Style Manager updates may land after destroy.
   const getRoot = (): Component | undefined => editor.Components?.getWrapper()?.findType('mjml')[0];
 
-  const getBreakpoints = (root = getRoot()): Breakpoints =>
-    normalizeBreakpoints(root?.get(BREAKPOINTS_PROP), defaults);
+  const getMode = (root = getRoot()): ResponsiveMode => {
+    const mode = root?.get(MODE_PROP);
+    return isResponsiveMode(mode) ? mode : defaultMode;
+  };
+
+  const getBreakpoints = (root = getRoot()): Breakpoints => normalizeBreakpoints(root?.get(BREAKPOINTS_PROP), defaultsFor(getMode(root)));
 
   const getTier = (): Tier => {
     // Optional chaining: debounced Style Manager updates may land after destroy.
@@ -184,8 +205,51 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
   return {
     getTier,
     getBreakpoints,
+    getMode,
     getRoot,
     trigger,
+
+    /** The tier holding the inlined attributes (what Outlook desktop shows). */
+    baseTier: () => baseTierOf(getMode()),
+    /** The tiers that hold overrides, nearest the base first. */
+    overrideTiers: () => overrideTiersOf(getMode()),
+    isOverrideTier: (tier: Tier) => isOverrideTier(tier, getMode()),
+    cascadeFor: (tier: Tier) => cascadeFor(tier, getMode()),
+
+    /**
+     * Switch the email's mode, keeping what every tier shows: base
+     * attributes and overrides are rewritten for the new base tier.
+     */
+    setMode(mode: ResponsiveMode) {
+      const root = getRoot();
+      const from = getMode(root);
+      if (!root || mode === from) return;
+      const run = () => {
+        root.forEachChild((cmp: Component) => {
+          const overrides = getOverrides(cmp);
+          if (!Object.keys(overrides).length) return;
+          const { style, id, ...attrs } = (cmp.get('attributes') || {}) as Record<string, string>;
+          const defaults = (cmp.get('style-default') || {}) as Record<string, string>;
+          // An attribute the old base didn't set is MJML's default there.
+          const touched = Object.keys(Object.assign({}, ...Object.values(overrides)));
+          const base = { ...attrs };
+          touched.forEach((attr) => base[attr] === undefined && defaults[attr] !== undefined && (base[attr] = defaults[attr]));
+          const next = convertTiers(base, overrides, from, mode, (attr) => defaults[attr]);
+          const nextAttrs: Record<string, string> = { ...next.base };
+          if (id) nextAttrs.id = id;
+          cmp.setAttributes(nextAttrs);
+          const clean = cleanOverrides(next.tiers);
+          clean ? cmp.set(RESPONSIVE_PROP, clean) : cmp.unset(RESPONSIVE_PROP);
+        });
+        const bp = getBreakpoints(root);
+        root.set(MODE_PROP, mode === defaultMode ? undefined : mode);
+        // Default breakpoints follow the mode; custom ones stay.
+        if (sameBreakpoints(bp, defaultsFor(from))) root.unset(BREAKPOINTS_PROP);
+        else root.set(BREAKPOINTS_PROP, bp);
+      };
+      run();
+      editor.trigger(evResponsiveUpdate);
+    },
 
     /** Switch the canvas to the device that previews `tier`. */
     setTier(tier: Tier) {
@@ -196,6 +260,7 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
 
     setBreakpoints(input: Partial<Breakpoints>) {
       const root = getRoot();
+      const defaults = defaultsFor(getMode(root));
       const next = normalizeBreakpoints({ ...getBreakpoints(root), ...input }, defaults);
       if (!root || sameBreakpoints(next, getBreakpoints(root))) return;
       root.set(BREAKPOINTS_PROP, sameBreakpoints(next, defaults) ? undefined : next);
@@ -205,7 +270,7 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
       getRoot()?.unset(BREAKPOINTS_PROP);
     },
 
-    defaultBreakpoints: () => defaults,
+    defaultBreakpoints: () => defaultsFor(getMode()),
 
     /** Fit the tier preview devices inside the current breakpoints. */
     syncDevices() {
@@ -219,12 +284,12 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
 
     /**
      * Override tier the Style Manager is editing right now for `cmp`,
-     * `null` when it edits the base (mobile) attributes.
+     * `null` when it edits the base attributes.
      */
     editingTier(cmp: Component): OverrideTier | null {
       if (!smScope || !supportsResponsive(cmp.get('type')!)) return null;
       const tier = getTier();
-      return isOverrideTier(tier) ? tier : null;
+      return isOverrideTier(tier, getMode()) ? tier : null;
     },
 
     withStyleManagerScope<T>(fn: () => T): T {
@@ -244,14 +309,15 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     inheritedStyle(cmp: Component, tier: OverrideTier): Record<string, string> {
       const { style, id, ...base } = cmp.get('attributes') || {};
       const overrides = getOverrides(cmp);
-      const own = cascadeFor(tier)
+      const mode = getMode();
+      const own = cascadeFor(tier, mode)
         .filter((t) => t !== tier)
         .reduce((acc, t) => ({ ...acc, ...overrides[t] }), base as Record<string, string>);
       const names = presetNamesOf(cmp);
       if (!names.length) return own;
       const fromPresets = presetValuesAt(names, tier, editor);
       const mine = ownBase(cmp);
-      cascadeFor(tier)
+      cascadeFor(tier, mode)
         .filter((t) => t !== tier)
         .forEach((t) => Object.assign(mine, overrides[t] || {}));
       return { ...own, ...fromPresets, ...mine };
@@ -276,13 +342,14 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     },
 
     /** Class token for `css-class`, empty when the component has no overrides. */
-    classNameFor: (cmp: Component) => (hasOverridesIn(cmp, editor) ? responsiveClassName(cmp) : ''),
+    classNameFor: (cmp: Component) => (hasOverridesIn(cmp, editor, getMode()) ? responsiveClassName(cmp) : ''),
 
     collectEntries(root = getRoot()): ResponsiveEntry[] {
       const entries: ResponsiveEntry[] = [];
+      const mode = getMode(root);
       root?.forEachChild((cmp: Component) => {
-        if (hasOverridesIn(cmp, editor)) {
-          entries.push({ type: cmp.get('type')!, className: responsiveClassName(cmp), overrides: effectiveOverrides(cmp, editor), own: getOverrides(cmp) });
+        if (hasOverridesIn(cmp, editor, mode)) {
+          entries.push({ type: cmp.get('type')!, className: responsiveClassName(cmp), overrides: effectiveOverrides(cmp, editor, mode), own: getOverrides(cmp) });
         }
       });
       return entries;
@@ -295,13 +362,13 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
 
     previewCss(): string {
       const root = getRoot();
-      return buildPreviewCss(this.collectEntries(), getTier(), extraCss(root, getBreakpoints(root)));
+      return buildPreviewCss(this.collectEntries(), getTier(), extraCss(root, getBreakpoints(root)), getMode(root));
     },
 
     /** Add the generated `<mj-style>` to exported MJML of `root`. */
     injectExportStyle(mjml: string, root: Component): string {
       const bp = getBreakpoints(root);
-      const css = buildExportCss(this.collectEntries(root), bp, extraCss(root, bp));
+      const css = buildExportCss(this.collectEntries(root), bp, extraCss(root, bp), getMode(root));
       if (!css) return mjml;
       const style = `<mj-style>\n${css}\n</mj-style>`;
       if (mjml.includes('</mj-head>')) return mjml.replace('</mj-head>', () => `${style}</mj-head>`);
@@ -322,7 +389,9 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
         const meta = parseMeta(rawText(styleCmp));
         if (!meta) return;
 
-        if (!sameBreakpoints(meta.breakpoints, defaults)) root.set(BREAKPOINTS_PROP, meta.breakpoints);
+        // Set the mode first: the default breakpoints depend on it.
+        root.set(MODE_PROP, meta.mode === defaultMode ? undefined : meta.mode);
+        if (!sameBreakpoints(meta.breakpoints, defaultsFor(meta.mode))) root.set(BREAKPOINTS_PROP, meta.breakpoints);
 
         root.forEachChild((cmp: Component) => {
           const cssClass: string = cmp.getAttributes()['css-class'] || '';
@@ -339,7 +408,7 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
         // CSS typed into the block by hand (code view) isn't in the meta:
         // keep it as the user's own <mj-style> instead of losing it.
         const bp = getBreakpoints(root);
-        const generated = buildExportCss(this.collectEntries(root), bp, extraCss(root, bp));
+        const generated = buildExportCss(this.collectEntries(root), bp, extraCss(root, bp), getMode(root));
         const own = handWrittenCss(renameClasses(rawText(styleCmp), rename), generated);
         const at = styleCmp.index();
         styleCmp.remove();
@@ -387,7 +456,7 @@ function patchStyleManager(editor: Editor, ctrl: ResponsiveController) {
     upProps(...args);
     const cmp = sm.model.get('component');
     const tier = ctrl.getTier();
-    if (!cmp || !isOverrideTier(tier)) return;
+    if (!cmp || !ctrl.isOverrideTier(tier)) return;
     const type = cmp.get('type');
 
     sm.getSectors().forEach((sector: any) => {
@@ -440,8 +509,9 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
 
   patchStyleManager(editor, ctrl);
 
-  // Presets' (text styles') Tablet/Desktop values, on their `mah-` class.
-  ctrl.addCssProvider((root) => presetCss(editor, root));
+  setModeResolver(editor, () => ctrl.getMode());
+  // Presets' (text styles') per-tier values, on their `mah-` class.
+  ctrl.addCssProvider((root) => presetCss(editor, root, ctrl.getMode(root)));
   // A preset changed: elements using one re-render, the tier CSS follows.
   onLibraryContext(() => {
     try {
@@ -472,7 +542,7 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
   editor.on('component:add', (cmp: Component) => cmp.get('type') === 'mjml' && onBreakpoints());
   // Base attributes changed while editing a tier → refresh inherited values.
   editor.on('component:update:attributes', (cmp: Component) => {
-    if (isOverrideTier(ctrl.getTier()) && editor.getSelectedAll().includes(cmp)) refreshStyleManager();
+    if (ctrl.isOverrideTier(ctrl.getTier()) && editor.getSelectedAll().includes(cmp)) refreshStyleManager();
   });
   // The tier is the canvas width's: a device switch, or dragging the canvas
   // edges across a breakpoint (same Custom device, new width).
@@ -492,7 +562,8 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
     // Start on the base tier unless a custom canvas width was restored.
     const { startTier } = opts.responsive;
     const device = editor.Devices.getSelected();
-    if (startTier && device?.id === TIER_DEVICES.desktop.id) ctrl.setTier(startTier);
+    const start = startTier === 'base' || startTier === undefined ? ctrl.baseTier() : startTier;
+    if (start && device?.id === TIER_DEVICES.desktop.id && start !== 'desktop') ctrl.setTier(start);
     syncCanvasPreview(editor, ctrl);
     mountResponsiveUi(editor, ctrl);
   });

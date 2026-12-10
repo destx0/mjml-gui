@@ -2,16 +2,18 @@
  * Text styles: shared typography (font, weight, size, line height, letter
  * spacing, color…) with Mobile / Tablet / Desktop values, applied to text
  * and buttons by name. Stored as presets (`mj-class` + a `mah-<name>`
- * class for the Tablet/Desktop media queries), so they live in the
- * project's `presets.mjml` or the shared Library like any preset.
+ * class for the media queries), so they live in the project's
+ * `presets.mjml` or the shared Library like any preset. A style is edited
+ * and saved in the open email's mode (its base tier = the `mj-class`
+ * attributes); emails of the other mode convert it when they compile.
  *
  * Applying one clears the element's own typography for the values the
  * style sets; editing the element afterwards overrides the style there.
  */
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
-import { OVERRIDE_TIERS, OverrideTier, TIERS, Tier, cascadeFor, getOverrides, getResponsive, isOverrideTier } from '../responsive';
-import { Preset, getLibraryActions, isTextStyle, listPresets, presetNamesOf, presetValuesAt } from '../library/context';
+import { ResponsiveMode, TIERS, Tier, cascadeFor, getOverrides, getResponsive, isOverrideTier, overrideTiersOf, resolveAt, tiersOf } from '../responsive';
+import { Preset, getLibraryActions, isTextStyle, listPresets, presetIn, presetNamesOf, presetValuesAt } from '../library/context';
 import { confirm, dialog, menu, toast } from '../workspace/ui/kit';
 import { Binding, FieldValue } from './binding';
 import { CLS, Field, Option, colorField, escapeHtml, h, numberField, segmentedField, selectField } from './fields';
@@ -103,11 +105,11 @@ export async function applyTextStyle(editor: Editor, cmp: Component, style: Pres
   const names = style ? [style.name, ...rest] : rest;
   names.length ? (attrs[MJ_CLASS] = names.join(' ')) : delete attrs[MJ_CLASS];
   if (style) {
-    const sets = new Set([...Object.keys(style.attrs), ...OVERRIDE_TIERS.flatMap((t) => Object.keys(style.tiers?.[t] || {}))]);
+    const sets = new Set([...Object.keys(style.attrs), ...TIERS.flatMap((t) => Object.keys(style.tiers?.[t] || {}))]);
     sets.forEach((k) => TEXT_STYLE_ATTRS.includes(k) && delete attrs[k]);
     const ctrl = getResponsive(editor);
     const own = getOverrides(cmp);
-    OVERRIDE_TIERS.forEach((tier) => {
+    ctrl.overrideTiers().forEach((tier) => {
       const cur = own[tier];
       if (!cur || !Object.keys(cur).some((k) => sets.has(k))) return;
       const next = { ...cur };
@@ -118,20 +120,20 @@ export async function applyTextStyle(editor: Editor, cmp: Component, style: Pres
   cmp.setAttributes(attrs);
 }
 
-/** The element's current typography (own values over its presets), per tier: seeds a new style. */
-function typographyOf(editor: Editor, cmp: Component): { attrs: Record<string, string>; tiers: Partial<Record<OverrideTier, Record<string, string>>> } {
+/** The element's current typography (own values over its presets), per tier, in the email's mode: seeds a new style. */
+function typographyOf(editor: Editor, cmp: Component): Draft {
   const ctrl = getResponsive(editor);
   const defaults = (cmp.get('style-default') || {}) as Record<string, string>;
   const own = cmp.getAttributes() as Record<string, string>;
-  const fromPresets = presetValuesAt(presetNamesOf(cmp), 'mobile', editor);
+  const fromPresets = presetValuesAt(presetNamesOf(cmp), ctrl.baseTier(), editor);
   const attrs: Record<string, string> = {};
   TEXT_STYLE_ATTRS.forEach((k) => {
     const mine = own[k] && own[k] !== defaults[k] ? own[k] : '';
     const v = mine || fromPresets[k] || own[k] || '';
     if (v) attrs[k] = v;
   });
-  const tiers: Partial<Record<OverrideTier, Record<string, string>>> = {};
-  OVERRIDE_TIERS.forEach((tier) => {
+  const tiers: Draft['tiers'] = {};
+  ctrl.overrideTiers().forEach((tier) => {
     const at = ctrl.inheritedStyle(cmp, tier);
     const o = getOverrides(cmp)[tier] || {};
     const below = tier === 'tablet' ? attrs : { ...attrs, ...(tiers.tablet || {}) };
@@ -156,7 +158,7 @@ export function textStylePicker(editor: Editor, cmp: Component): Field | null {
     const name = textStyleOf(editor, cmp);
     const style = projectTextStyles(editor).find((p) => p.name === name);
     btn.toggleAttribute('data-empty', !style);
-    btn.innerHTML = `<span class="${CLS}-ts-name"${style ? ` style="${escapeHtml(previewCss(style, 'mobile', 13))}"` : ''}>${escapeHtml(style ? style.name : 'None')}</span><span class="${CLS}-chev">${uiIcon('chevron')}</span>`;
+    btn.innerHTML = `<span class="${CLS}-ts-name"${style ? ` style="${escapeHtml(previewCss(style, getResponsive(editor).baseTier(), 13))}"` : ''}>${escapeHtml(style ? style.name : 'None')}</span><span class="${CLS}-chev">${uiIcon('chevron')}</span>`;
     btn.title = style ? describeTextStyle(style) : 'Apply a shared text style';
   };
   btn.addEventListener('click', async () => {
@@ -209,7 +211,7 @@ export function textStylesSection(editor: Editor): HTMLElement | null {
     const r = h('button', { type: 'button', class: `${CLS}-ts-row`, title: `${describeTextStyle(p)}${fromLibrary ? ' — from the Library; click to add to this project' : ''}` });
     const count = fromLibrary ? 0 : used(p.name);
     r.innerHTML =
-      `<span class="${CLS}-ts-sample" style="${escapeHtml(previewCss(p, 'mobile', 18))}">${escapeHtml(p.name)}</span>` +
+      `<span class="${CLS}-ts-sample" style="${escapeHtml(previewCss(p, getResponsive(editor).baseTier(), 18))}">${escapeHtml(p.name)}</span>` +
       `<span class="${CLS}-ts-meta">${escapeHtml(fromLibrary ? 'Library' : count ? `${count} here` : '')}</span>`;
     r.addEventListener('click', async () => {
       if (fromLibrary) {
@@ -235,17 +237,18 @@ export function textStylesSection(editor: Editor): HTMLElement | null {
 /* Editor dialog                                                             */
 /* ------------------------------------------------------------------------ */
 
+/** A text style being edited, in the email's mode (`attrs` = its base tier). */
 interface Draft {
   attrs: Record<string, string>;
-  tiers: Partial<Record<OverrideTier, Record<string, string>>>;
+  tiers: Partial<Record<Tier, Record<string, string>>>;
 }
 
 /** A Binding over a draft text style, so the Design panel's fields edit it. */
-function draftBinding(editor: Editor, draft: Draft, tier: Tier, changed: () => void): Binding {
-  const override = isOverrideTier(tier) ? tier : null;
+function draftBinding(editor: Editor, draft: Draft, tier: Tier, mode: ResponsiveMode, changed: () => void): Binding {
+  const override = isOverrideTier(tier, mode) ? tier : null;
   const inheritedAt = (attr: string) => {
     let v = draft.attrs[attr] || '';
-    cascadeFor(tier)
+    cascadeFor(tier, mode)
       .filter((t) => t !== tier)
       .forEach((t) => draft.tiers[t]?.[attr] && (v = draft.tiers[t]![attr]));
     return v;
@@ -295,12 +298,16 @@ export async function openTextStyleEditor(editor: Editor, opts: { preset?: Prese
   const actions = getLibraryActions(editor);
   if (!actions) return;
   const existing = opts.preset;
-  const draft: Draft = existing
-    ? { attrs: { ...existing.attrs }, tiers: JSON.parse(JSON.stringify(existing.tiers || {})) }
+  const ctrl = getResponsive(editor);
+  const mode = ctrl.getMode();
+  const inMode = existing && presetIn(existing, mode);
+  const draft: Draft = inMode
+    ? { attrs: { ...inMode.attrs }, tiers: JSON.parse(JSON.stringify(inMode.tiers || {})) }
     : opts.seed
       ? { attrs: { ...opts.seed.attrs }, tiers: JSON.parse(JSON.stringify(opts.seed.tiers || {})) }
       : { attrs: { 'font-size': '16px', 'line-height': '24px' }, tiers: {} };
-  let tier: Tier = 'mobile';
+  const baseTier = ctrl.baseTier();
+  let tier: Tier = baseTier;
 
   const body = h('div', { class: `${CLS}-ts-editor` });
   const nameInput = h('input', { class: `${CLS}-ts-name-input`, type: 'text', placeholder: 'heading-1', value: existing?.name || '', 'aria-label': 'Name' });
@@ -319,7 +326,17 @@ export async function openTextStyleEditor(editor: Editor, opts: { preset?: Prese
 
   const tabs = h('div', { class: `${CLS}-seg ${CLS}-full ${CLS}-ts-tabs`, role: 'tablist', 'aria-label': 'Device' });
   const tabBtns = TIERS.map((t) => {
-    const b = h('button', { type: 'button', role: 'tab', class: `${CLS}-seg-btn`, 'data-value': t, title: t === 'mobile' ? 'Base values: every device and Outlook' : `${TIER_LABEL[t]} values (media query; not in Outlook desktop)` }, `${uiIcon(t)}<span>${TIER_LABEL[t]}</span>`);
+    const b = h(
+      'button',
+      {
+        type: 'button',
+        role: 'tab',
+        class: `${CLS}-seg-btn`,
+        'data-value': t,
+        title: t === baseTier ? 'Base values: every device and Outlook' : `${TIER_LABEL[t]} values (media query; not in Outlook desktop)`,
+      },
+      `${uiIcon(t)}<span>${TIER_LABEL[t]}</span>`,
+    );
     b.addEventListener('click', () => {
       tier = t;
       build();
@@ -333,7 +350,7 @@ export async function openTextStyleEditor(editor: Editor, opts: { preset?: Prese
   body.append(nameRow, tabs, fieldsBox, preview);
 
   let fields: Field[] = [];
-  const asPreset = (): Preset => ({ name: nameInput.value || 'preview', kind: 'text', attrs: { ...draft.attrs }, tiers: draft.tiers });
+  const asPreset = (): Preset => ({ name: nameInput.value || 'preview', kind: 'text', attrs: { ...draft.attrs }, tiers: draft.tiers, ...(mode === 'mobile-first' ? {} : { mode }) });
   const paintPreview = () => {
     const p = asPreset();
     const v = presetValuesAt([p.name], tier, undefined, [p]);
@@ -361,7 +378,7 @@ export async function openTextStyleEditor(editor: Editor, opts: { preset?: Prese
     tabBtns.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.value === tier)));
     fieldsBox.innerHTML = '';
     fields = [];
-    const binding = draftBinding(editor, draft, tier, changed);
+    const binding = draftBinding(editor, draft, tier, mode, changed);
     const fonts: Option[] = fontOptions(editor);
     row('Font', selectField(binding, { attr: 'font-family', options: fonts, full: true, allowEmpty: 'Default' }));
     row('Style', selectField(binding, { attr: 'font-weight', options: WEIGHTS, allowEmpty: 'Weight' }), numberField(binding, { attr: 'font-size', icon: 'fontSize', title: 'Font size', min: 1 }));
@@ -423,14 +440,21 @@ export async function openTextStyleEditor(editor: Editor, opts: { preset?: Prese
   const name = existing?.name || normalizeName(nameInput.value);
   if (!name) return toast('Give the text style a name.', { kind: 'error' });
   if (!existing && listPresets(undefined, editor).some((p) => p.name === name)) return toast(`A style or preset named “${name}” already exists.`, { kind: 'error' });
-  // Tablet/Desktop values equal to what they'd inherit add nothing.
+  // Override values equal to what they'd inherit add nothing.
   const tiers: Draft['tiers'] = {};
-  OVERRIDE_TIERS.forEach((t) => {
-    const below = presetValuesAt(['x'], t === 'tablet' ? 'mobile' : 'tablet', undefined, [{ name: 'x', attrs: draft.attrs, tiers }]);
+  overrideTiersOf(mode).forEach((t) => {
+    const order = tiersOf(mode);
+    const below = resolveAt(draft.attrs, tiers, order[order.indexOf(t) - 1], mode);
     const own = Object.fromEntries(Object.entries(draft.tiers[t] || {}).filter(([k, v]) => v && v !== below[k]));
     if (Object.keys(own).length) tiers[t] = own;
   });
-  const preset: Preset = { name, kind: 'text', attrs: { ...draft.attrs }, ...(Object.keys(tiers).length ? { tiers } : {}) };
+  const preset: Preset = {
+    name,
+    kind: 'text',
+    attrs: { ...draft.attrs },
+    ...(mode === 'mobile-first' ? {} : { mode }),
+    ...(Object.keys(tiers).length ? { tiers } : {}),
+  };
   await actions.savePreset(preset);
   if (opts.applyTo) await applyTextStyle(editor, opts.applyTo, preset);
   toast(existing ? `Saved “${name}”` : `Created text style “${name}”`);

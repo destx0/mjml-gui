@@ -10,7 +10,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { UiIconName, uiIcon } from '../icons';
-import { OverrideTier, TIERS, Tier, getOverrides, getResponsive, isOverrideTier, supportsResponsive, evResponsiveUpdate } from '../responsive';
+import { Tier, getOverrides, getResponsive, supportsResponsive, evResponsiveUpdate, tierRange } from '../responsive';
 import { closestCard } from '../components/IconCard';
 import { Binding, createBinding } from './binding';
 import { SectionView, cardSection, openImagePicker } from './cardSection';
@@ -488,15 +488,15 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
 
   /**
    * Which tier the edits go to. The top bar's device switch is the one
-   * control; this only says what it means, and warns that Tablet/Desktop
-   * overrides are media queries that Outlook desktop (and other clients
-   * without <style> support) never apply.
+   * control; this only says what it means, and warns that overrides are
+   * media queries that Outlook desktop (and other clients without <style>
+   * support) never apply.
    */
   const tierStrip = (cmp?: Component) => {
     const tier = ctrl.getTier();
     const bp = ctrl.getBreakpoints();
     const strip = h('div', { class: `${CLS}-tierbar`, 'data-tier': tier });
-    const override = isOverrideTier(tier);
+    const override = ctrl.isOverrideTier(tier);
     const responsive = !cmp || supportsResponsive(String(cmp.get('type')));
     const head = (label: string, meta: string, tip: string) =>
       h('div', { class: `${CLS}-tierbar-head`, title: tip }, `${uiIcon(tier as UiIconName)}<span>${label}</span>${meta ? `<span class="${CLS}-tierbar-meta">${meta}</span>` : ''}`);
@@ -508,7 +508,14 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       strip.appendChild(head('Same on every device', '', `${cmp.getName()} has no ${tierLabel(tier)} overrides; edits change the base styles.`));
       return strip;
     }
-    strip.appendChild(head(`${tierLabel(tier)} overrides`, `${bp[tier]}px and up`, `Apply from ${bp[tier]}px wide. Narrower screens use the base styles.`));
+    const range = tierRange(tier, bp, ctrl.getMode());
+    strip.appendChild(
+      head(
+        `${tierLabel(tier)} overrides`,
+        range,
+        `Apply ${range} wide. ${tierLabel(ctrl.baseTier())} and email clients without media queries use the base styles.`,
+      ),
+    );
     const row = h('div', { class: `${CLS}-tierbar-row` });
     row.appendChild(
       h(
@@ -518,7 +525,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       ),
     );
     const base = h('button', { type: 'button', class: `${CLS}-link`, title: 'Switch to base styles' }, 'Edit base');
-    base.addEventListener('click', () => ctrl.setTier(TIERS[0]));
+    base.addEventListener('click', () => ctrl.setTier(ctrl.baseTier()));
     row.appendChild(base);
     const overrides = cmp ? getOverrides(cmp) : {};
     if (cmp && overrides[tier]) {
@@ -627,8 +634,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       const name = el.querySelector(`.${CLS}-head-name`);
       if (cmp && name && name.textContent !== cmp.getName()) name.textContent = cmp.getName();
       // "Clear overrides" appears/disappears with this tier's overrides.
-      if (cmp && isOverrideTier(ctrl.getTier())) {
-        const has = !!getOverrides(cmp)[ctrl.getTier() as OverrideTier];
+      if (cmp && ctrl.isOverrideTier(ctrl.getTier())) {
+        const has = !!getOverrides(cmp)[ctrl.getTier()];
         const shown = Array.from(el.querySelectorAll(`.${CLS}-tierbar .${CLS}-link`)).some((b) => /^Clear/.test(b.textContent || ''));
         has !== shown && schedule();
       }

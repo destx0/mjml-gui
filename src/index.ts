@@ -90,7 +90,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   // NB: no default `width` — createCodeDock falls back to the persisted
   // (resized) width, then 480. An explicit opt.codeDock.width always wins.
   opts.codeDock = { startOpen: false, side: 'left', ...(opt.codeDock || {}) };
-  opts.responsive = { startTier: 'mobile', ...(opt.responsive || {}) };
+  opts.responsive = { startTier: 'base', ...(opt.responsive || {}) };
 
   const config = editor.getConfig();
 

@@ -108,6 +108,22 @@ const heading = (text: string) => `
       </mj-column>
     </mj-section>`;
 
+/**
+ * Per-tier overrides, desktop-first: `attrs` on the element are Desktop
+ * (inlined, what Outlook shows); these change Tablet and Mobile. Written the
+ * way the editor saves them: a `mjr-` class on the element, values in the
+ * responsive meta.
+ */
+const TIER_OVERRIDES: Record<string, { tablet?: Record<string, string>; mobile?: Record<string, string> }> = {
+  'mjr-logo': { tablet: { width: '90px', height: '90px' }, mobile: { width: '72px', height: '72px' } },
+  'mjr-logo-row': { tablet: { padding: '24px 16px 24px' }, mobile: { padding: '16px 8px 16px' } },
+  'mjr-hero': { tablet: { padding: '24px 16px 0' }, mobile: { padding: '16px 8px 0 16px' } },
+  'mjr-pie': { tablet: { width: '71px', height: '71px' } },
+  'mjr-pw-logo': { tablet: { width: '170px', height: '54px' } },
+};
+const tiers = (token: keyof typeof TIER_OVERRIDES) => ` css-class="${token}"`;
+const RESPONSIVE_META = JSON.stringify({ mode: 'desktop-first', breakpoints: { tablet: 768, desktop: 992 }, overrides: TIER_OVERRIDES });
+
 /** The email's default link style (Inbox → Links): inlined into every link. */
 const LINK_STYLE = linkStyleCss({ color: NEST.link, bold: true, underline: true });
 /** An email-safe list: the browser's bullets, predictable spacing. */
@@ -128,15 +144,15 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       <mj-button background-color="${NEST.primary}" color="#ffffff" border="2px solid ${NEST.primary}" border-radius="8px" font-size="16px" font-weight="bold" line-height="24px" inner-padding="10px 0" padding="0 0 24px" />
     </mj-attributes>
     <mj-style inline="inline">${LINK_STYLE}</mj-style>
-    <mj-style>/* grapesjs-mjml:responsive {"breakpoints":{"tablet":768,"desktop":992},"overrides":{}} */</mj-style>
+    <mj-style>/* grapesjs-mjml:responsive ${RESPONSIVE_META} */</mj-style>
   </mj-head>
   <mj-body background-color="#ffffff" width="808px">
-    <mj-section padding="40px 24px 24px">
+    <mj-section padding="40px 24px 24px"${tiers('mjr-logo-row')}>
       <mj-column>
-        <mj-image src="${img('logo', 120)}" width="120px" height="120px" alt="Nest" />
+        <mj-image src="${img('logo', 120)}" width="120px" height="120px" alt="Nest"${tiers('mjr-logo')} />
       </mj-column>
     </mj-section>
-    <mj-section background-color="${NEST.pink}" border-radius="0px 0px 12px 12px" padding="32px 24px 0">
+    <mj-section background-color="${NEST.pink}" border-radius="0px 0px 12px 12px" padding="32px 24px 0"${tiers('mjr-hero')}>
       <mj-column>
         <mj-text mj-class="fs-32" align="center" padding="0 0 22px">Are you ready to start taking your money?</mj-text>
         <mj-image src="${img('Banner', 212, 200)}" width="212px" height="200px" alt="" />
@@ -331,7 +347,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         <mah-row gap="16px" vertical-align="top">
           <mj-column width="150px">
             <mj-icon-card icon-position="top" gap="10px" padding="0">
-              <mj-image src="${img('pieChart', 71)}" width="71px" height="71px" align="center" alt="" />
+              <mj-image src="${img('pieChart', 104)}" width="104px" height="104px" align="center" alt=""${tiers('mjr-pie')} />
               ${vm(`#if(${is('ifMemberInFad')})`)}
               <mj-text mj-class="fs-18" align="center" padding="0"><b>£\${savingsPot}</b><br />Savings pot total</mj-text>
               ${vm('#else')}
@@ -372,7 +388,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       </mj-section>
       <mj-section padding="16px 16px 24px">
         <mj-column>
-          <mj-image src="${img('PensionWiseLogo', 170, 54)}" width="170px" height="54px" align="left" alt="Pension Wise" />
+          <mj-image src="${img('PensionWiseLogo', 200, 91)}" width="200px" height="91px" align="left" alt="Pension Wise"${tiers('mjr-pw-logo')} />
         </mj-column>
       </mj-section>
       <mj-section padding="0 16px">

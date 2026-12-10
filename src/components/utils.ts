@@ -35,7 +35,7 @@ export async function mjmlConvert(
   let expanded = mjml;
   if (typeof mjml === 'string') {
     if (library === undefined) expanded = expandLibrary(mjml, editor);
-    else if (library !== false) expanded = injectPresets(expandComponents(mjml, library.components || {}), library.presets || '');
+    else if (library !== false) expanded = injectPresets(expandComponents(mjml, library.components || {}), library.presets || '', editor, library.presetMeta);
   }
   // VM comments (`<!--[vm #if(…)]-->`) back to plain directives.
   if (typeof expanded === 'string') expanded = vmCommentsToMjml(expanded);

@@ -1,6 +1,6 @@
 import grapesjs, { Editor } from "grapesjs";
 import mjml2html from "mjml-browser";
-import grapesJSMJML from "../../src";
+import { mobileFirstMjml } from '../helpers/mobileFirst';
 import {
   PLACEHOLDER_ICON,
   addCardIcon,
@@ -19,7 +19,7 @@ describe("icon card", () => {
   let editor: Editor;
 
   beforeEach((done) => {
-    editor = grapesjs.init({ container: "#gjs", plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: "#gjs", plugins: [mobileFirstMjml] });
     editor.getModel().loadOnStart();
     editor.on("change:readyLoad", () => done());
   });
@@ -80,9 +80,9 @@ describe("icon card", () => {
     setImageWidth(editor, icon, "mobile", 40);
     setImageWidth(editor, icon, "desktop", 64);
     expect(icon.getAttributes().width).toBe("40px");
-    expect(readIconSizes(icon)).toEqual({ mobile: 40, desktop: 64 });
+    expect(readIconSizes(icon)).toEqual({ base: 40, desktop: 64 });
     setImageWidth(editor, icon, "desktop", null);
-    expect(readIconSizes(icon)).toEqual({ mobile: 40 });
+    expect(readIconSizes(icon)).toEqual({ base: 40 });
     expect(icon.get("responsive")).toBeUndefined();
   });
 
@@ -155,7 +155,7 @@ describe("icon card", () => {
     editor.setComponents(mjml);
     const again = editor.getWrapper()!.findType("mj-icon-card")[0] as any;
     expect(getCardSettings(again).position).toBe("right");
-    expect(readIconSizes(getCardIcon(again))).toEqual({ mobile: 56, desktop: 70 });
+    expect(readIconSizes(getCardIcon(again))).toEqual({ base: 56, desktop: 70 });
     const normalize = (code: string) => code.replace(/mjr-c\d+/g, "mjr-c#");
     expect(normalize(exported())).toBe(normalize(mjml));
   });

@@ -686,3 +686,43 @@ your money?"), rebuilt with mahMail components only. One commit per milestone.
   Wise card carries the 24px (`padding-top`).
 - Four-corner values are written as one `border-radius` shorthand; the
   `border-*-radius` longhands are not MJML attributes.
+
+## M4 — Desktop-first responsive mode
+- [x] **Two modes** (`mode` in the responsive meta, Email settings → Base):
+      **desktop-first** (default) inlines Desktop values — what Outlook
+      desktop shows — and writes Tablet/Mobile as `max-width` overrides
+      (Mobile inherits Tablet); **mobile-first** is the previous behaviour
+      (`min-width`). Breakpoints default to 768/992 desktop-first, 480/768
+      mobile-first; MJML's own 480px column breakpoint is unchanged.
+- [x] Every tier helper is mode-aware (base tier, override tiers, cascade,
+      media query, range labels); device bar, tier strip, breakpoint ruler,
+      Style Manager, image handles, text style editor follow the mode.
+- [x] **Switching mode converts** every element: the new base is what the
+      old one showed on that tier, overrides keep only the differences.
+- [x] **Text styles carry their mode**; an email of the other mode converts
+      them when it compiles (inlined `mj-class` values and the `mah-` media
+      rules), so existing mobile-first libraries keep working. The style
+      editor edits and saves in the open email's mode.
+- [x] **More per-tier targets**: `mj-wrapper` (padding, background, radius),
+      `mj-column` width (beats `mj-column-per-*`), `mj-icon-card` and
+      `mah-row` (background, radius, inner padding), `mj-social` icon size.
+      Button width overrides also make the link fill the button
+      (`td > a { width:100%; box-sizing:border-box }`).
+- [x] **Demo / starter styles desktop-first**: `fs-*` sizes are Desktop with
+      Tablet/Mobile overrides; logo 120 → 90 → 72, logo row and hero
+      paddings per tier, pie 104 → 71, Pension Wise logo 200×91 → 170×54.
+
+### Decisions
+- **Emails that don't say are desktop-first; a meta without `mode` is
+  mobile-first.** A meta is only written when something is per-tier, so old
+  emails with tier styles keep their mode, and old emails without any look
+  the same in every modern client (only Outlook now gets Desktop sizes).
+- A value only some tiers have becomes `initial` (presets) or the element's
+  MJML default (mode switch) on the tiers without it.
+- `readIconSizes()` now returns `{ base, … }` instead of `{ mobile, … }`.
+- Other locales keep their tier tooltip wording (`{px}` is the edge); only
+  English says "below 992px" for desktop-first.
+- Legacy suites run pinned to mobile-first (`tests/helpers/mobileFirst.ts`),
+  which keeps that path covered; desktop-first has its own suite.
+- Known gap: the canvas row (`mah-row`) isn't a table, so its per-tier
+  background/radius/padding preview only in the export (M5 reworks rows).

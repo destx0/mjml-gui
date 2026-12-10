@@ -9,6 +9,7 @@ import { uiIcon } from '../icons';
 import { CLS, colorField, h, Option, segmentedField } from './fields';
 import type { Binding } from './binding';
 import { getLinkStyle, LinkStyle, setLinkStyle } from '../richText';
+import { getResponsive, ResponsiveMode } from '../responsive';
 
 /**
  * The email's default link style as a Design-panel binding (`link-color`,
@@ -149,7 +150,7 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
       font.value = current;
     }
     paintCount();
-    [linkColor, linkBold, linkUnderline].forEach((f) => f.update());
+    [linkColor, linkBold, linkUnderline, mode].forEach((f) => f.update());
   };
 
   subject.addEventListener('change', () => setHeadText(editor, 'mj-title', subject.value));
@@ -166,11 +167,26 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
   const linkBox = h('div', { class: `${CLS}-link-style`, title: 'Default style of every link in this email; a link’s own style wins' });
   linkBox.append(linkColor.el, linkBold.el, linkUnderline.el);
 
+  // Which tier is the inlined base: what Outlook desktop shows.
+  const ctrl = getResponsive(editor);
+  const mode = segmentedField(links, {
+    attr: 'responsive-mode',
+    full: true,
+    title: 'Responsive mode',
+    read: () => ({ value: ctrl.getMode(), inherited: false, overridden: false, baseOnly: false }),
+    write: (value) => value && ctrl.setMode(value as ResponsiveMode),
+    segments: [
+      { value: 'desktop-first', icon: 'desktop', title: 'Desktop first: Desktop styles are inlined (Outlook desktop shows them); Tablet and Mobile override them' },
+      { value: 'mobile-first', icon: 'mobile', title: 'Mobile first: Mobile styles are inlined (Outlook desktop shows them); Tablet and Desktop override them' },
+    ],
+  });
+
   body.append(
     row('Title', subjectBox),
     row('Preview text', previewBox),
     row('Font', fontBox),
     row('Links', linkBox),
+    row('Base', mode.el),
   );
   sec.appendChild(body);
   update();

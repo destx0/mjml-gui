@@ -181,13 +181,11 @@ const fromParsed = (p: ParsedEml): Compiled => ({
 
 const CSS = `
 .${CLS} {
-  position: fixed; inset: 0; z-index: 900; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  position: fixed; inset: 0; z-index: 900; display: grid; grid-template-rows: minmax(0, 1fr);
   background: var(--mj-bg, #232429); font: 12px/1.5 var(--mj-font, sans-serif); color: var(--mj-fg);
 }
 .${CLS} *, .${CLS} *::before, .${CLS} *::after { box-sizing: border-box; }
-.${CLS}-top { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--mj-line); }
-.${CLS}-title { font-size: 13px; font-weight: 600; white-space: nowrap; }
-.${CLS}-close { margin-left: auto; width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--mj-fg-2); }
+.${CLS}-close { flex: none; width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--mj-fg-2); }
 .${CLS}-close:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${CLS} .${CLS}-close svg { width: 16px; height: 16px; }
 .${CLS}-main { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 0; }
@@ -223,7 +221,8 @@ const CSS = `
 
 /* Message */
 .${CLS}-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.${CLS}-head { padding: 14px 16px 12px 20px; border-bottom: 1px solid var(--mj-line); display: grid; gap: 8px; }
+.${CLS}-head { padding: 12px 12px 10px 20px; border-bottom: 1px solid var(--mj-line); }
+.${CLS}-foot { padding: 12px 16px 12px 20px; border-top: 1px solid var(--mj-line); display: grid; gap: 8px; }
 .${CLS}-subj-row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .${CLS}-subj {
   flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em;
@@ -248,6 +247,7 @@ const CSS = `
 .${CLS}-go .is-spin { animation: ${CLS}-spin .8s linear infinite; }
 @keyframes ${CLS}-spin { to { transform: rotate(360deg); } }
 .${CLS}-to-row { position: relative; display: flex; align-items: flex-start; gap: 10px; }
+.${CLS}-to-row > .${CLS}-go { flex: none; }
 .${CLS}-to-row > label { flex: none; width: 22px; padding-top: 7px; color: var(--mj-fg-3); }
 .${CLS}-to {
   flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 4px; cursor: text;
@@ -270,7 +270,7 @@ const CSS = `
 .${CLS}-chip button svg { width: 10px; height: 10px; }
 /* Remembered recipients, as you type */
 .${CLS}-suggest {
-  position: absolute; z-index: 3; top: calc(100% + 4px); left: 32px; width: min(420px, calc(100% - 32px)); max-height: 296px; overflow: auto;
+  position: absolute; z-index: 3; bottom: calc(100% + 6px); left: 32px; width: min(420px, calc(100% - 32px)); max-height: 296px; overflow: auto;
   padding: 4px; border-radius: 9px; background: var(--mj-bg);
   box-shadow: 0 0 0 1px var(--mj-line-2, var(--mj-line)), 0 12px 32px rgba(0, 0, 0, .35);
 }
@@ -332,12 +332,11 @@ const CSS = `
   .${CLS}-go .is-spin { animation: none; }
 }
 @media (max-width: 720px) {
-  .${CLS}-top { height: 48px; padding-left: 16px; }
   .${CLS}-main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .${CLS}-suggest { left: 0; width: 100%; }
   .${CLS}-lib { border-right: 0; border-bottom: 1px solid var(--mj-line); max-height: 180px; }
   .${CLS}-del { opacity: 1; }
-  .${CLS}-head, .${CLS}-bar { padding-left: 16px; padding-right: 12px; }
+  .${CLS}-head, .${CLS}-bar, .${CLS}-foot { padding-left: 16px; padding-right: 12px; }
 }
 `;
 
@@ -461,9 +460,7 @@ export default (editor: Editor) => {
       const root = el('div', CLS);
       root.setAttribute('role', 'dialog');
       root.setAttribute('aria-label', 'Send test');
-      const top = el('header', `${CLS}-top`);
-      const closeBtn = iconButton('close', 'Close (Esc)', `${CLS}-close`);
-      top.append(el('div', `${CLS}-title`, 'Send test'), closeBtn);
+      const closeBtn = iconButton('close', 'Close Send test (Esc)', `${CLS}-close`);
       const main = el('div', `${CLS}-main`);
 
       // State
@@ -510,7 +507,8 @@ export default (editor: Editor) => {
       const reset = iconButton('reset', 'Back to the original subject', `${CLS}-reset`);
       const go = el('button', `${CLS}-go`);
       go.type = 'button';
-      subjRow.append(subj, reset, go);
+      subjRow.append(subj, reset, closeBtn);
+      head.appendChild(subjRow);
 
       const toRow = el('div', `${CLS}-to-row`);
       const toLabel = el('label', '', 'To');
@@ -531,11 +529,13 @@ export default (editor: Editor) => {
       suggest.setAttribute('aria-label', 'Remembered recipients');
       suggest.hidden = true;
       input.setAttribute('aria-controls', suggest.id);
-      toRow.append(toLabel, field, suggest);
+      toRow.append(toLabel, field, go, suggest);
       const hintsEl = el('div', `${CLS}-hints`);
       const statusLine = el('div', `${CLS}-status`);
       statusLine.setAttribute('aria-live', 'polite');
-      head.append(subjRow, toRow, hintsEl, statusLine);
+      // Recipients and Send sit under the email, like a reply box.
+      const foot = el('div', `${CLS}-foot`);
+      foot.append(toRow, hintsEl, statusLine);
 
       const bar = el('div', `${CLS}-bar`);
       const seg = el('div', `${CLS}-seg`);
@@ -553,9 +553,9 @@ export default (editor: Editor) => {
       const meta = el('span', `${CLS}-meta`);
       bar.append(seg, meta);
       const viewEl = el('div', `${CLS}-view`);
-      pane.append(head, bar, viewEl);
+      pane.append(head, bar, viewEl, foot);
       main.append(lib, pane);
-      root.append(top, main);
+      root.append(main);
 
       const setStatus = (text = '', state: 'ok' | 'error' | '' = '') => {
         statusLine.textContent = text;

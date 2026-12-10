@@ -72,6 +72,23 @@ export function templateSection(editor: Editor, cmp: Component): HTMLElement | n
       nav.appendChild(btn);
     });
     body.appendChild(nav);
+    // #if / #elseif: add a branch after this one, or a final #else.
+    const opener = describeMarker(codeOf(block[0]), editor);
+    const branches = lang.branches;
+    if (branches && opener.family === 'if' && info.role !== 'close' && sameParent(block)) {
+      const hasElse = block.some((part) => describeMarker(codeOf(part), editor).keyword === '#else');
+      const isElse = info.keyword === '#else';
+      const add = h('div', { class: `${CLS}-tpl-block`, role: 'group', 'aria-label': 'Add branch' });
+      const btn = (label: string, title: string, run: () => void, disabled = false) => {
+        const b = h('button', { type: 'button', class: `${CLS}-tpl-step ${CLS}-tpl-add`, title }, esc(label)) as HTMLButtonElement;
+        b.disabled = disabled;
+        b.addEventListener('click', run);
+        add.appendChild(b);
+      };
+      btn('+ #elseif', 'Add a condition checked when the ones before it are false', () => addBranch(editor, cmp, 'elseif'), isElse);
+      btn('+ #else', hasElse ? 'This block already has an #else' : 'Add a branch used when every condition is false', () => addBranch(editor, cmp, 'else'), hasElse);
+      body.appendChild(add);
+    }
   } else if (info.role === 'open' || info.role === 'branch' || info.role === 'close') {
     body.appendChild(h('div', { class: `${CLS}-tpl-warn` }, info.role === 'close' ? 'Nothing opens before this #end.' : 'This block has no matching #end yet.'));
   }
@@ -103,15 +120,47 @@ export function templateSection(editor: Editor, cmp: Component): HTMLElement | n
   return sec;
 }
 
-/** Put `open` before and `close` after an element. */
-export function wrapIn(editor: Editor, cmp: Component, [open, close]: [string, string]) {
-  const parent = cmp.parent();
-  if (!parent) return;
-  const coll = parent.components();
-  const at = cmp.index();
+/** Every marker of a block shares one parent (so branches can be added beside them). */
+const sameParent = (block: Component[]) => block.every((part) => part.parent() === block[0].parent());
+
+/**
+ * Add a branch to the condition `cmp` belongs to: `#elseif` right after
+ * `cmp`'s own branch (before the next marker of the block), `#else` before
+ * the `#end`. The new branch starts empty; its marker is selected with the
+ * condition ready to type over.
+ */
+export function addBranch(editor: Editor, cmp: Component, kind: 'elseif' | 'else') {
+  const lang = getTemplateLanguage(editor);
+  const block = markerBlocks(editor).blocks.get(cmp);
+  if (!lang?.branches || !block || !sameParent(block)) return;
+  const close = block[block.length - 1];
+  if (describeMarker(codeOf(close), editor).role !== 'close') return;
+  if (kind === 'else' && block.some((part) => describeMarker(codeOf(part), editor).keyword === '#else')) return;
+  const ref = kind === 'else' ? close : block[block.indexOf(cmp) + 1];
+  if (!ref) return;
+  const coll = cmp.parent()!.components();
   editor.UndoManager.add?.(coll as any);
-  coll.add(markerDef(close) as any, { at: at + 1 });
-  const added = coll.add(markerDef(open) as any, { at }) as unknown as Component | Component[];
+  const added = coll.add(markerDef(lang.branches[kind]) as any, { at: ref.index() }) as unknown as Component | Component[];
+  const marker = Array.isArray(added) ? added[0] : added;
+  focusNext.set(editor, marker);
+  editor.select(marker);
+}
+
+/**
+ * Put `open` before and `close` after an element, or around a run of
+ * siblings (`cmp` as a list: from the first to the last of them).
+ */
+export function wrapIn(editor: Editor, cmp: Component | Component[], [open, close]: [string, string]) {
+  const list = (Array.isArray(cmp) ? cmp : [cmp]).filter(Boolean);
+  const parent = list[0]?.parent();
+  if (!parent || list.some((c) => c.parent() !== parent)) return;
+  const coll = parent.components();
+  const indexes = list.map((c) => c.index());
+  const first = Math.min(...indexes);
+  const last = Math.max(...indexes);
+  editor.UndoManager.add?.(coll as any);
+  coll.add(markerDef(close) as any, { at: last + 1 });
+  const added = coll.add(markerDef(open) as any, { at: first }) as unknown as Component | Component[];
   const marker = Array.isArray(added) ? added[0] : added;
   focusNext.set(editor, marker);
   editor.select(marker);
@@ -119,15 +168,24 @@ export function wrapIn(editor: Editor, cmp: Component, [open, close]: [string, s
 
 const canWrap = (cmp: Component) => !isMarker(cmp) && MARKER_PARENTS.includes(String(cmp.parent()?.get('type') || ''));
 
+/** What "Show only if…" wraps: the whole selection when it's siblings of one parent, else `cmp`. */
+export function wrapTargets(editor: Editor, cmp: Component): Component[] {
+  const all = (editor.getSelectedAll?.() || []) as Component[];
+  if (all.length > 1 && all.includes(cmp) && all.every((c) => canWrap(c) && c.parent() === cmp.parent())) return all;
+  return [cmp];
+}
+
 /** Header button: wrap the selection in a condition or a loop. */
 export function templateHeaderActions(editor: Editor, cmp: Component, act: (icon: any, label: string, fn: () => void, disabled?: boolean) => void) {
   const lang = getTemplateLanguage(editor);
   if (!lang || !canWrap(cmp)) return;
   act('logic', 'Show only if… / Repeat for each…', () => {
     const anchor = document.querySelector(`.${CLS}-head-actions [title^="Show only if"], .${CLS}-head-actions [data-mj-tip^="Show only if"]`) as HTMLElement;
+    const targets = wrapTargets(editor, cmp);
+    const many = targets.length > 1 ? ` (${targets.length} elements)` : '';
     menu(anchor, [
-      { label: 'Show only if…', icon: 'logic', hint: lang.wrap.condition[0], run: () => wrapIn(editor, cmp, lang.wrap.condition) },
-      { label: 'Repeat for each…', icon: 'loop', hint: lang.wrap.loop[0], run: () => wrapIn(editor, cmp, lang.wrap.loop) },
+      { label: `Show only if…${many}`, icon: 'logic', hint: lang.wrap.condition[0], run: () => wrapIn(editor, targets, lang.wrap.condition) },
+      { label: `Repeat for each…${many}`, icon: 'loop', hint: lang.wrap.loop[0], run: () => wrapIn(editor, targets, lang.wrap.loop) },
     ], { align: 'right' });
   });
 }
@@ -153,6 +211,8 @@ export const TEMPLATE_PANEL_CSS = `
   font: 500 11px var(--mj-mono, ui-monospace, monospace); cursor: pointer;
 }
 .${CLS}-tpl-step:hover { color: var(--mj-fg); }
+.${CLS}-tpl-add { color: var(--mj-accent); }
+.${CLS}-tpl-add:disabled { opacity: .45; cursor: default; }
 .${CLS}-tpl-step.is-current { background: var(--mj-accent-soft); color: var(--mj-fg); cursor: default; }
 .${CLS}-tpl-warn { color: var(--mj-warn); }
 .${CLS}-tpl-check { display: flex; align-items: center; gap: 6px; color: var(--mj-fg-2); cursor: pointer; }

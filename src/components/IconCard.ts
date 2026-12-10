@@ -36,15 +36,16 @@ import {
   toPx,
 } from './iconCardMjml';
 import { OVERRIDE_TIERS, OverrideTier, Tier, evResponsiveUpdate, getOverrides, getResponsive, isOverrideTier } from '../responsive';
+import { placeholderImage } from '../placeholder';
 
 export const type = ICON_CARD_TAG;
 export { MJIC } from './iconCardMjml';
 
 /** Components that may sit inside a card. */
-export const CARD_CHILD_TYPES = ['mj-image', 'mj-text', 'mj-button', 'mj-divider', 'mj-spacer', 'mj-table', 'mj-social'];
+export const CARD_CHILD_TYPES = ['mj-image', 'mj-text', 'mj-button', 'mj-divider', 'mj-spacer', 'mj-table', 'mj-social', 'mj-tpl'];
 
 /** Image used by "Add icon" until one is picked. */
-export const PLACEHOLDER_ICON = 'https://placehold.co/120x120/3b82f6/ffffff/png?text=Icon';
+export const PLACEHOLDER_ICON = placeholderImage(120, 120, { text: 'Icon' });
 
 const typeOf = (cmp?: Component | null) => cmp?.get?.('type');
 

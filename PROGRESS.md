@@ -592,3 +592,44 @@ code-view warnings (chosen: L1 line message, H1 hover, without caniemail in the 
 - Hiding the "View Problem" bar applies to MJML/CSS markers too.
 - The page keeps the caniemail.com link and credit (MIT attribution); only the
   hover dropped it.
+
+# Run 15 (2026-12-10): bad-bps parity — Nest retirement email built visually
+
+Target: `/home/omu/Downloads/bad-bps.html` (Nest "Are you ready to start taking
+your money?"), rebuilt with mahMail components only. One commit per milestone.
+
+## M1 — Velocity parity & marker nesting
+- [x] **Java string methods** in previews/exports (velocityjs
+      `customMethodHandlers`): `equalsIgnoreCase`, `equals`, `isEmpty`,
+      `isBlank`, `trim`, `contains`, `startsWith`, `endsWith`, `toLowerCase`,
+      `toUpperCase`, `length`, `substring`, `replace`, `indexOf`, … on strings,
+      numbers and booleans; `isEmpty` / `contains` / `containsKey` on lists/maps.
+- [x] `variables()` stops at method calls (`$ifX.equalsIgnoreCase(…)` → `ifX`);
+      sample data gives `if*` / `is*` / `has*` / `can*` flags `true`.
+- [x] **Markers inside `mj-icon-card` and `mah-row`** (editor parents, compile
+      `RAW_PARENTS`, card/row droppable). The row compiler now keeps raw
+      children in place between cells instead of dropping them; on the canvas
+      a row marker is a slim upright chip that takes no column.
+- [x] **Condition UX**: `+ #elseif` / `+ #else` on `#if`/`#elseif` markers;
+      "Show only if…" wraps the whole multi-selection (siblings) in one block.
+- [x] **Built-in placeholder images** (`src/placeholder.ts`): local SVG data
+      URIs, labelled `W×H`, seeded pastel colors. Replaces placehold.co in
+      blocks, quick insert and the icon card's "Add icon".
+- [x] **Demo email**: the Nest retirement email at 808px, Nest palette, Arial,
+      four scenarios (Registered + FAD, Registered + Standard, Unregistered +
+      Standard, Unregistered + Zero Pot), conditions inside an icon card and a
+      row (tax total). Footer is a linked component, `Nest footer`.
+
+## Decisions (review these)
+- **Placeholder colors are seeded, not random per render**: the seed is the
+  image's `cid:` name, so re-exports never change the source.
+- **Four scenarios, not three**: "Unregistered + Standard" is the only path
+  that shows the light-blue "Why set up your online account?" box.
+- **Text styles renamed** to the production class names (`fs-32`, `fs-24`,
+  `fs-20`, `fs-20-25`, `fs-18`, `fs-12`, `cta`) in Arial, so the demo never
+  picks up an older library's `heading-1`. Existing libraries keep theirs.
+- **`fs-12` desktop = 14/20**, not the production file's 18/28 (which makes the
+  legal text as large as body copy).
+- **Row gaps travel with the cell after them**, so `#if` around a middle or
+  last slot hides its gap too (a hidden first slot still leaves one gap).
+- Known gap (M2): links edited in the canvas lose their inline `style`.

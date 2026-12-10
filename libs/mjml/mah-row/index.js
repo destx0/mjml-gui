@@ -269,9 +269,26 @@ export default class MahRow extends BodyComponent {
 
     const { children = [] } = this.props
     const slots = []
+    // Raw children (template directives like `#if(…)` / `#end`) stay in
+    // place between the cells: `before[i]` prints before slot i, `after`
+    // after the last one.
+    const before = []
+    let pendingRaw = []
+    const rawHtml = (child) => {
+      const component = initComponent({
+        name: child.tagName,
+        initialDatas: { ...child, context: this.context, props: {} },
+      })
+      return component ? component.render() : ''
+    }
     for (const child of children) {
       const Cmp = this.context.components[child.tagName]
-      if (Cmp && Cmp.isRawElement()) continue
+      if (Cmp && Cmp.isRawElement()) {
+        pendingRaw.push(rawHtml(child))
+        continue
+      }
+      before.push(pendingRaw.join(''))
+      pendingRaw = []
       if (child.tagName === 'mj-column') {
         slots.push({
           attrs: child.attributes || {},
@@ -358,13 +375,15 @@ export default class MahRow extends BodyComponent {
 
         const innerTable = table(sp.mode === 'hug' ? '' : ' width="100%"', rows)
         const td = `<td class="${clsList.join(' ')}" valign="${esc(cellValign)}"${tdWidthAttr} style="${cellBoxStyle.join(';')};">${innerTable}</td>`
+        // The gap goes with the cell after it, inside that cell's directives:
+        // a slot hidden by `#if` takes its gap with it.
         const gapTd =
-          i < specs.length - 1 && gap > 0
+          i > 0 && gap > 0
             ? `<td class="${MAHR.gap}" width="${gap}" style="width:${gap}px;font-size:0px;line-height:0px;padding:0;">&nbsp;</td>`
             : ''
-        return td + gapTd
+        return (before[i] || '') + gapTd + td
       })
-      .join('')
+      .join('') + pendingRaw.join('')
 
     const layoutClass = [
       MAHR.layout,

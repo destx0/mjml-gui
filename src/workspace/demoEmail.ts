@@ -1,153 +1,355 @@
 /**
- * The demo email: a realistic account update that uses what mahMail can do,
- * so a new project shows it off instead of starting blank.
+ * The demo email: a Nest "Are you ready to start taking your money?"
+ * retirement-options email, rebuilt with mahMail's own components (no raw
+ * HTML), so a new project shows off what the editor can do.
  *
- * - Velocity: `#set` before `<mjml>`, `#if`/`#else` and `#foreach` around
- *   sections and table rows, `$refs` in text and attributes
- * - Marketo tokens with defaults (`{{lead.First Name:default=there}}`)
- * - Sample data with two scenarios (Preview with data)
- * - Text styles (heading-1…small, button) and a plain preset (`card`)
- * - Icon cards, navbar header, two-column cards, table, social, divider
+ * - Velocity the way Marketo / Xpression templates write it: Java string
+ *   checks (`$ifMemberInFad.equalsIgnoreCase("true")`), nested
+ *   `#if` / `#elseif` / `#else`, conditions inside icon cards and columns
+ * - Sample data with four member scenarios (Preview with data)
+ * - The Nest type scale as text styles (`fs-32` … `fs-12`)
+ * - Icon cards, rounded cards, a two-column row, buttons
  * - A linked component for the footer
+ *
+ * Images are built-in placeholders at the production template's sizes.
  */
 import type { Preset } from '../library/context';
-import { STARTER_TEXT_STYLES } from './starterStyles';
+import { placeholderImage } from '../placeholder';
+import { ARIAL, NEST, STARTER_TEXT_STYLES } from './starterStyles';
 
-export const DEMO_FOOTER_NAME = 'Demo footer';
+export const DEMO_FOOTER_NAME = 'Nest footer';
 
-const NAVY = '#28465f';
-const MUTED = '#5b6b7b';
+/** A placeholder at the production image's size, colored by its `cid:` name. */
+const img = (name: string, width: number, height = width) => placeholderImage(width, height, { seed: name });
 
-/** A plain (non-text) preset: the white rounded card the demo's columns use. */
+/** `$flag.equalsIgnoreCase("true")` — how the production templates test their flags. */
+const is = (flag: string, value = 'true') => `$${flag}.equalsIgnoreCase("${value}")`;
+const vm = (code: string) => `<!--[vm ${code}]-->`;
+
+/** Presets: the Nest text styles plus the plain card presets the demo uses. */
 export const DEMO_PRESETS: Preset[] = [
   ...STARTER_TEXT_STYLES,
-  { name: 'card', attrs: { 'background-color': '#ffffff', 'border-radius': '12px', padding: '16px 8px' } },
+  { name: 'option-card', attrs: { 'background-color': NEST.tint, 'border-radius': '8px', padding: '0 0 16px' } },
+  { name: 'benefit-card', attrs: { 'background-color': '#ffffff', 'border-radius': '8px', padding: '0 0 16px', 'inner-padding': '16px', gap: '16px' } },
 ];
 
 /** Section-level linked component: edit it once, every email using it updates. */
-export const DEMO_FOOTER = `<mj-section padding="24px 24px 8px">
+export const DEMO_FOOTER = `<mj-section background-color="${NEST.footer}" padding="40px 0">
   <mj-column>
-    <mj-social mode="horizontal" icon-size="24px" padding="0 0 12px">
-      <mj-social-element name="linkedin" href="https://www.linkedin.com/"></mj-social-element>
-      <mj-social-element name="x" href="https://x.com/"></mj-social-element>
-      <mj-social-element name="instagram" href="https://www.instagram.com/"></mj-social-element>
+    <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="0 16px 16px">
+      <mj-image src="${img('logo', 40)}" width="40px" height="40px" padding="0" alt="Nest" />
+      <mj-text mj-class="fs-20" padding="0">You’re saving with over <b>13 million members</b></mj-text>
+    </mj-icon-card>
+    <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="0 16px">
+      <mj-image src="${img('search', 40)}" width="40px" height="40px" padding="0" alt="" />
+      <mj-text mj-class="fs-20" padding="0"><a href="https://www.nestpensions.org.uk/" style="color:#ffffff;"><u><b>See how your pension helps your future</b></u></a></mj-text>
+    </mj-icon-card>
+    <mj-text mj-class="fs-20-25" padding="32px 16px 8px">Follow us for pension tips</mj-text>
+    <mj-social mode="horizontal" align="left" icon-size="32px" padding="0 16px 32px" icon-padding="0" inner-padding="0 24px 0 0">
+      <mj-social-element name="facebook-noshare" src="${img('facebook', 32)}" background-color="transparent" href="https://www.facebook.com/"></mj-social-element>
+      <mj-social-element name="youtube-noshare" src="${img('youtube', 32)}" background-color="transparent" href="https://www.youtube.com/"></mj-social-element>
+      <mj-social-element name="linkedin-noshare" src="${img('linkedin', 32)}" background-color="transparent" href="https://www.linkedin.com/"></mj-social-element>
+      <mj-social-element name="instagram-noshare" src="${img('instagram', 32)}" background-color="transparent" href="https://www.instagram.com/"></mj-social-element>
     </mj-social>
-    <mj-text mj-class="small" align="center" color="${MUTED}">Northbeam Ltd · 1 Harbour Street · London</mj-text>
-    <mj-text mj-class="small" align="center" color="${MUTED}"><a href="{{system.viewAsWebpageLink}}" style="color:${MUTED};">View in browser</a> · <a href="{{system.unsubscribeLink}}" style="color:${MUTED};">Unsubscribe</a></mj-text>
+    <mah-row gap="20px" vertical-align="middle" padding="0 16px" inner-padding="24px 16px" background-color="#ffffff" border-radius="8px">
+      <mj-column sizing="hug">
+        <mj-image src="${img('defacto', 80, 50)}" width="80px" height="50px" padding="0" alt="Defaqto 5 star" />
+      </mj-column>
+      <mj-column sizing="hug">
+        <mj-image src="${img('trustPilot', 110, 50)}" width="110px" height="50px" padding="0" alt="Trustpilot" />
+      </mj-column>
+    </mah-row>
+  </mj-column>
+</mj-section>
+<mj-section background-color="${NEST.tint}" padding="40px 16px">
+  <mj-column>
+    <mj-text mj-class="fs-12" padding="0">This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication.<br /><br />Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.</mj-text>
   </mj-column>
 </mj-section>`;
 
-export const DEMO_EMAIL = `## Who's reading: "there" when the first name is empty.
+/** An icon card row of the "Your pension details" list: icon, label, value. */
+const detail = (icon: string, label: string, value: string) => `
+        <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
+          <mj-image src="${img(icon, 60)}" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" color="${NEST.navy}" padding="0">${label}</mj-text>
+          <mj-text mj-class="fs-24" padding="0">${value}</mj-text>
+        </mj-icon-card>`;
+
+/** A white benefit card inside the light-blue "Why set up your online account?" box. */
+const benefit = (icon: string, text: string) => `
+        <mj-icon-card mj-class="benefit-card" icon-position="left" vertical-align="middle">
+          <mj-image src="${img(icon, 60)}" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" padding="0">${text}</mj-text>
+        </mj-icon-card>`;
+
+/** A grey option card: icon + title, then its (maybe conditional) description. */
+const option = (icon: string, title: string, body: string) => `
+    <mj-section padding="0 0 24px">
+      <mj-column mj-class="option-card">
+        <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
+          <mj-image src="${img(icon, 60)}" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" font-weight="bold" padding="0">${title}</mj-text>
+        </mj-icon-card>${body}
+      </mj-column>
+    </mj-section>`;
+
+const optionText = (text: string) => `
+        <mj-text mj-class="fs-18" padding="0 16px">${text}</mj-text>`;
+
+/** A heading section. */
+const heading = (text: string) => `
+    <mj-section padding="0">
+      <mj-column>
+        <mj-text mj-class="fs-24">${text}</mj-text>
+      </mj-column>
+    </mj-section>`;
+
+const LINK = `color:${NEST.link};`;
+const BOOKLET = `<a href="https://www.nestpensions.org.uk/taking-money-out" style="${LINK}"><b><u>Taking your money out of Nest</u></b></a>`;
+
+export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member's retirement date.
 <mjml>
-  <!--[vm #if("$!lead.FirstName" == "")]-->
-  <!--[vm #set($name = "there")]-->
-  <!--[vm #else]-->
-  <!--[vm #set($name = $lead.FirstName)]-->
-  <!--[vm #end]-->
+  <!--[vm #set($preheader = "Understand your retirement options")]-->
   <mj-head>
-    <mj-title>Your October update</mj-title>
-    <mj-preview>Hi \${name}, your picks, orders and what's new this month.</mj-preview>
+    <mj-title>Are you ready to start taking your money?</mj-title>
+    <mj-preview>Understand your retirement options</mj-preview>
     <mj-attributes>
-      <mj-all font-family="Mulish, Arial, Helvetica, sans-serif" />
-      <mj-text padding="6px 16px" />
-      <mj-button background-color="${NAVY}" color="#ffffff" border-radius="8px" inner-padding="12px 22px" padding="12px 16px" />
+      <mj-all font-family="${ARIAL}" />
+      <mj-section padding="0" />
+      <mj-text padding="0 0 24px" color="${NEST.body}" />
+      <mj-image padding="0" />
+      <mj-button background-color="${NEST.primary}" color="#ffffff" border="2px solid ${NEST.primary}" border-radius="8px" font-size="16px" font-weight="bold" line-height="24px" inner-padding="10px 0" padding="0 0 24px" />
     </mj-attributes>
+    <mj-style>/* grapesjs-mjml:responsive {"breakpoints":{"tablet":768,"desktop":992},"overrides":{}} */</mj-style>
   </mj-head>
-  <mj-body background-color="#eef1f4" width="600px">
-    <mj-section background-color="#ffffff" padding="12px 8px">
-      <mj-column width="40%" vertical-align="middle">
-        <mj-text mj-class="heading-3" padding="8px 16px">Northbeam</mj-text>
-      </mj-column>
-      <mj-column width="60%" vertical-align="middle">
-        <mj-navbar align="right">
-          <mj-navbar-link href="https://example.com/account" color="${NAVY}" font-size="13px" padding="8px 10px">Account</mj-navbar-link>
-          <mj-navbar-link href="https://example.com/orders" color="${NAVY}" font-size="13px" padding="8px 10px">Orders</mj-navbar-link>
-          <mj-navbar-link href="https://example.com/help" color="${NAVY}" font-size="13px" padding="8px 10px">Help</mj-navbar-link>
-        </mj-navbar>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="${NAVY}" padding="40px 16px">
+  <mj-body background-color="#ffffff" width="808px">
+    <mj-section padding="40px 24px 24px">
       <mj-column>
-        <mj-text mj-class="heading-1" color="#ffffff" align="center">Hi \${name}, your October update is here</mj-text>
-        <mj-text mj-class="body" color="#dbe6ef" align="center">New picks chosen for you, your latest orders, and three things we've made better this month.</mj-text>
-        <mj-button mj-class="button" background-color="#ffffff" color="${NAVY}" href="https://example.com/account?id=$!lead.Id">Open my account</mj-button>
+        <mj-image src="${img('logo', 120)}" width="120px" height="120px" alt="Nest" />
       </mj-column>
     </mj-section>
-    <!--[vm #if($lead.Tier == "Gold")]-->
-    <mj-section background-color="#fff4d6" padding="10px 16px">
+    <mj-section background-color="${NEST.pink}" border-radius="0px 0px 12px 12px" padding="32px 24px 0">
       <mj-column>
-        <mj-text mj-class="small" align="center" color="#7a5a00">★ Gold member: free express delivery on every order this month.</mj-text>
+        <mj-text mj-class="fs-32" align="center" padding="0 0 22px">Are you ready to start taking your money?</mj-text>
+        <mj-image src="${img('Banner', 212, 200)}" width="212px" height="200px" alt="" />
       </mj-column>
     </mj-section>
-    <!--[vm #else]-->
-    <mj-section background-color="#e6f0f7" padding="10px 16px">
+    <mj-section padding="0">
       <mj-column>
-        <mj-text mj-class="small" align="center" color="${NAVY}">Go Gold for free express delivery. <a href="https://example.com/gold" style="color:${NAVY};font-weight:bold;">See how</a></mj-text>
+        <mj-spacer height="40px" />
       </mj-column>
     </mj-section>
-    <!--[vm #end]-->
-    <mj-section background-color="#ffffff" padding="24px 8px 8px">
+    ${vm(`#if(${is('ifMemRegistered')} && ${is('ifSavingsPotGreaterThanZero')})`)}
+    <mj-section padding="0 0 24px">
       <mj-column>
-        <mj-text mj-class="heading-2">What's new</mj-text>
-        <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="10px 16px">
-          <mj-image src="https://placehold.co/120x120/3b82f6/ffffff/png?text=Fast" width="48px" padding="0" alt="" />
-          <mj-text mj-class="heading-3" padding="0">Faster checkout</mj-text>
-          <mj-text mj-class="body" padding="2px 0 0">Saved cards and one-tap pay on every device.</mj-text>
-        </mj-icon-card>
-        <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="10px 16px">
-          <mj-image src="https://placehold.co/120x120/10b981/ffffff/png?text=Safe" width="48px" padding="0" alt="" />
-          <mj-text mj-class="heading-3" padding="0">Safer sign-in</mj-text>
-          <mj-text mj-class="body" padding="2px 0 0">Passkeys instead of passwords, if you want them.</mj-text>
-        </mj-icon-card>
-        <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="10px 16px 20px">
-          <mj-image src="https://placehold.co/120x120/f59e0b/ffffff/png?text=24%2F7" width="48px" padding="0" alt="" />
-          <mj-text mj-class="heading-3" padding="0">Help, day and night</mj-text>
-          <mj-text mj-class="body" padding="2px 0 0">Chat with a real person, any time.</mj-text>
-        </mj-icon-card>
+        <mj-text mj-class="fs-24">Your pension details</mj-text>${detail('potValue', 'How much is in your pot:', '£${fundVal}* as of ${valuationDate}')}
+        ${vm(`#if(${is('ifMemberInFad')})`)}${detail('Trackyouremployerpayin', 'Savings pot', '£${savingsPot}')}${detail('flexibleIncome', 'Flexible income pot', '£${flexibleIncomePot}')}${detail(
+          'pieChart',
+          'Usually up to 25% of your savings pot is tax-free:',
+          '£${savingsPot25per}',
+        )}
+        ${vm(`#elseif(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero')})`)}${detail('flexibleIncome', 'Usually up to 25% of this is your tax-free allowance:', '£${fundVal25per}**')}
+        ${vm('#end')}${detail('calendar', 'Your Nest retirement date is:', '${memIRD}')}${detail('FundInvested', 'Your money is invested in:', '${currentFundName}')}
       </mj-column>
     </mj-section>
-    <mj-section padding="24px 8px 0">
+    ${vm('#end')}
+    <mj-section padding="0">
       <mj-column>
-        <mj-text mj-class="heading-2">Picked for you</mj-text>
+        <mj-text mj-class="fs-24">Hello \${addresseeFirstName},</mj-text>
+        ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('ifSavingsPotGreaterThanZero')})`)}
+        <mj-text mj-class="fs-18">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money. You need to decide how you want to take your money and tell us where your money should go.</mj-text>
+        ${vm(`#elseif(${is('ifMemberInFad', 'FALSE')} && ${is('isFundVlZero', 'TRUE')})`)}
+        <mj-text mj-class="fs-18">You have 6 weeks until your Nest retirement date. Although you don’t currently have any money in your pot, we still have to tell you about your retirement options.</mj-text>
+        ${vm(`#elseif(${is('ifMemberInFad', 'TRUE')})`)}
+        <mj-text mj-class="fs-18">You have 6 weeks left until your Nest retirement date. You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</mj-text>
+        ${vm('#end')}
       </mj-column>
     </mj-section>
-    <!--[vm #foreach($item in $recommendations)]-->
-    <mj-section padding="8px 16px">
-      <mj-column mj-class="card" width="38%" vertical-align="middle">
-        <mj-image src="$item.image" alt="$item.name" border-radius="8px" padding="0 8px" />
-      </mj-column>
-      <mj-column mj-class="card" width="62%" vertical-align="middle">
-        <mj-text mj-class="heading-3">$item.name</mj-text>
-        <mj-text mj-class="body">$item.description</mj-text>
-        <mj-button mj-class="button" href="$item.url" align="left">$item.price · Shop now</mj-button>
-      </mj-column>
-    </mj-section>
-    <!--[vm #end]-->
-    <!--[vm #if($orders.size() > 0)]-->
-    <mj-section background-color="#ffffff" padding="24px 8px 16px">
+    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('isFundVlZero', 'TRUE')})`)}${heading('Letting us know when you’ll retire')}
+    <mj-section padding="0">
       <mj-column>
-        <mj-text mj-class="heading-2">Your recent orders</mj-text>
-        <mj-table mj-class="body" padding="8px 16px" cellpadding="8">
-          <tr style="border-bottom:1px solid #d8dee4;text-align:left;color:${MUTED};font-size:13px;">
-            <th>Order</th>
-            <th>Date</th>
-            <th style="text-align:right;">Total</th>
-          </tr>
-          <!--[vm #foreach($order in $orders)]-->
-          <tr style="border-bottom:1px solid #eef1f4;">
-            <td>$order.number</td>
-            <td>$order.date</td>
-            <td style="text-align:right;">$order.total</td>
-          </tr>
-          <!--[vm #end]-->
-        </mj-table>
+        <mj-text mj-class="fs-18">You can change your Nest retirement date if you need more time to save. To do this, set up your online account and choose any date you like as long as it’s before you’re 105.</mj-text>
       </mj-column>
     </mj-section>
-    <!--[vm #end]-->
-    <mj-section background-color="#ffffff" padding="0 8px 24px">
+    ${vm('#end')}
+    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('ifSavingsPotGreaterThanZero')})`)}${heading('Want to leave your money where it is?')}
+    <mj-section padding="0">
       <mj-column>
-        <mj-divider border-color="#d8dee4" border-width="1px" padding="8px 16px 16px" />
-        <mj-text mj-class="body">P.S. {{lead.First Name:default=there}}, just reply to this email: a real person reads every one.</mj-text>
+        <mj-text mj-class="fs-18">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</mj-text>
+        ${vm(`#if(${is('condn1')})`)}
+        <mj-text mj-class="fs-18">If you haven’t started taking your money by \${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This is a good option for people who plan to take all their money out soon.</mj-text>
+        ${vm('#end')}
+        ${vm(`#if(${is('memAgeLs104n6')})`)}
+        ${vm(`#if(${is('condn2')} || ${is('condn3')})`)}
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to \${dateofMemBdaySPA}.</mj-text>
+        ${vm(`#elseif(${is('condn4')} || ${is('condn5')} || ${is('condn6')})`)}
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before your planned retirement date of \${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to \${mem75BirthDate}.</mj-text>
+        ${vm(`#elseif(${is('condn8')})`)}
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do before \${memIRD}, we’ll automatically switch you to the Nest Guided Retirement Fund. Find out more at <a href="https://www.nestpensions.org.uk/retirement-options" style="${LINK}"><b><u>nestpensions.org.uk/retirement-options</u></b></a>.</mj-text>
+        ${vm('#end')}
+        ${vm('#else')}
+        <mj-text mj-class="fs-18">You’ll need to let us know about your retirement decision by your 105th birthday. If you don’t, you’ll lose the right to any payment from Nest.</mj-text>
+        ${vm('#end')}
+        <mj-text mj-class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login" style="${LINK}"><b><u>logging in and changing your Nest retirement date</u></b></a> so it matches your plans.</mj-text>
+      </mj-column>
+    </mj-section>
+    ${vm('#end')}
+    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('Want to start taking your money?')}
+    <mj-section padding="0">
+      <mj-column>
+        ${vm(`#if(${is('ifMemRegistered', 'TRUE')})`)}
+        <mj-text mj-class="fs-18">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</mj-text>
+        ${vm('#else')}
+        <mj-text mj-class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</mj-text>
+        ${vm('#end')}
+      </mj-column>
+    </mj-section>
+    ${vm(`#if(${is('ifMemRegistered', 'FALSE')})`)}
+    <mj-section padding="0 0 24px">
+      <mj-column background-color="${NEST.lightBlue}" border-radius="12px" padding="24px 16px">
+        <mj-text mj-class="fs-24" padding="0 0 16px">Why set up your online account?</mj-text>${benefit('Trackyouremployerpayin', 'Choose how you’d like to take your money and set up your payments')}${benefit(
+          'WhySetUpYourOnlineAccountImage5',
+          'Bring all your pension pots together in one place',
+        )}${benefit('Calculator', 'Work out how much you might get when you retire')}${benefit('WhySetUpYourOnlineAccountImage7', 'Tell us who should get your pot when you die')}
+        <mj-text mj-class="fs-18" padding="0 0 24px">Make sure you have your National Insurance number handy when you start.</mj-text>
+        <mj-button mj-class="cta" width="270px" padding="0" href="https://www.nestpensions.org.uk/register">Set up your online account</mj-button>
+      </mj-column>
+    </mj-section>
+    ${vm('#else')}
+    <mj-section padding="0">
+      <mj-column>
+        <mj-button mj-class="cta" width="120px" inner-padding="12px 0" border="none" href="https://www.nestpensions.org.uk/login">Log in now</mj-button>
+      </mj-column>
+    </mj-section>
+    ${vm('#end')}${heading('A quick look at your options')}
+    ${vm('#end')}
+    ${vm(`#if(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero', 'false')})`)}${heading('A quick overview')}
+    ${vm('#end')}
+    <mj-section padding="0">
+      <mj-column>
+        <mj-text mj-class="fs-18">We don’t pay your pension automatically, so you’ll need to pick one of the options to receive your money. You can choose your payments to start now or up to 6 months in the future.</mj-text>
+        ${vm(`#if(${is('ifMemberInFad')} && ${is('ifSavingsPotGreaterThanZero')})`)}
+        <mj-text mj-class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}.</mj-text>
+        ${vm(`#elseif(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero')})`)}
+        ${vm(`#if(${is('potValLs5k')})`)}
+        <mj-text mj-class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot. You can unlock some of them by topping up your pot or transferring other pension pots into Nest.</mj-text>
+        ${vm('#else')}
+        <mj-text mj-class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot.</mj-text>
+        ${vm('#end')}
+        <mj-text mj-class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}.</mj-text>
+        ${vm(`#elseif(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero', 'false')})`)}
+        <mj-text mj-class="fs-18">Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}.</mj-text>
+        ${vm('#end')}
+      </mj-column>
+    </mj-section>
+    ${vm(`#if((${is('ifMemberInFad')} && ${is('ifSavingsPotGreaterThanZero')}) || (${is('ifMemberInFad', 'false')} && (${is('potValLs5k')} || ${is('ifSavingsPotGreaterThanZero', 'false')})))`)}${option(
+      'TakeSomeMoney',
+      'Take some of your money',
+      `
+        ${vm(`#if(${is('ifMemberInFad')})`)}${optionText(
+          'You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.',
+        )}
+        ${vm('#else')}${optionText(
+          'If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).',
+        )}
+        ${vm('#end')}`,
+    )}
+    ${vm('#end')}
+    ${vm(`#if(${is('ifMemberInFad', 'false')})`)}${option(
+      'flexiblePension',
+      'Flexibly access your pension',
+      `
+        ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${optionText(
+          'If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.',
+        )}
+        ${vm('#else')}${optionText(
+          'If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.',
+        )}
+        ${vm('#end')}`,
+    )}
+    ${vm('#end')}${option(
+      'TakeAllMoney',
+      'Take all of your money',
+      optionText('You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.'),
+    )}${option(
+      'guranteedIncome',
+      'Get a guaranteed income',
+      optionText('An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.'),
+    )}
+    ${vm(`#if(${is('ifMemberInFad', 'false')})`)}${option(
+      'NGRF',
+      'Nest Guided Retirement Fund',
+      `
+        ${vm(`#if(${is('ifSavingsPotGreaterThanZero')} && ${is('ifNGRF')})`)}${optionText(
+          'As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.',
+        )}
+        ${vm('#else')}${optionText(
+          'We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.',
+        )}
+        ${vm('#end')}`,
+    )}
+    ${vm('#end')}${option(
+      'transferMoney',
+      'Transfer money out of Nest',
+      optionText('Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.'),
+    )}
+    <mj-section padding="0">
+      <mj-column>
+        <mj-text mj-class="fs-18" padding="0">You can see the full details for every option on our website.</mj-text>
+        <mj-button mj-class="cta" width="220px" background-color="#ffffff" color="${NEST.navy}" inner-padding="12px 10px" padding="24px 0" href="https://www.nestpensions.org.uk/retirement-options">Explore your options</mj-button>
+        <mj-text mj-class="fs-18">If you’d rather save or print information to read later, download our ${BOOKLET} booklet.</mj-text>
+      </mj-column>
+    </mj-section>
+    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('Once you’ve decided')}
+    <mj-section padding="0">
+      <mj-column>
+        <mj-text mj-class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</mj-text>
+      </mj-column>
+    </mj-section>
+    ${vm('#end')}${heading('What about tax?')}
+    <mj-section padding="0">
+      <mj-column>
+        ${vm(`#if(${is('ifMemberInFad')})`)}
+        <mj-text mj-class="fs-18">Whichever option you choose, you can usually take up to 25% of your savings pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</mj-text>
+        ${vm('#else')}
+        <mj-text mj-class="fs-18">Whichever option you choose, you can usually take up to 25% of your Nest pension pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</mj-text>
+        ${vm('#end')}
+      </mj-column>
+    </mj-section>
+    ${vm(`#if(${is('ifMemRegistered', 'TRUE')} && ${is('ifSavingsPotGreaterThanZero')})`)}
+    <mj-section padding="0 0 24px">
+      <mj-column>
+        <mah-row gap="16px" vertical-align="top">
+          <mj-column width="150px">
+            <mj-icon-card icon-position="top" gap="10px" padding="0">
+              <mj-image src="${img('pieChart', 71)}" width="71px" height="71px" align="center" alt="" />
+              ${vm(`#if(${is('ifMemberInFad')})`)}
+              <mj-text mj-class="fs-18" align="center" padding="0"><b>£\${savingsPot}</b><br />Savings pot total</mj-text>
+              ${vm('#else')}
+              <mj-text mj-class="fs-18" align="center" padding="0"><b>£\${fundVal}</b><br />Total</mj-text>
+              ${vm('#end')}
+            </mj-icon-card>
+          </mj-column>
+          <mj-column>
+            ${vm(`#if(${is('ifMemberInFad')})`)}
+            <mj-text mj-class="fs-18" padding="0 0 24px">Usually up to 25% of your savings pot is tax-free lump sum<br /><b>£\${savingsPot25per}</b></mj-text>
+            <mj-text mj-class="fs-18" padding="0">75% of your savings pot is subject to income tax<br /><b>£\${savingsPot75per}</b></mj-text>
+            ${vm('#else')}
+            <mj-text mj-class="fs-18" padding="0 0 24px">Usually up to 25% is tax-free lump sum<br /><b>£\${fundVal25per}</b></mj-text>
+            <mj-text mj-class="fs-18" padding="0">75% is subject to income tax<br /><b>£\${fundVal75per}</b></mj-text>
+            ${vm('#end')}
+          </mj-column>
+        </mah-row>
+      </mj-column>
+    </mj-section>
+    ${vm('#end')}
+    <mj-section padding="0">
+      <mj-column>
+        <mj-text mj-class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax" style="${LINK}"><b><u>gov.uk/estimate-income-tax</u></b></a>.</mj-text>
+        ${vm(`#if(${is('ifMemRegistered', 'TRUE')} && ${is('ifSavingsPotGreaterThanZero', 'TRUE')})`)}
+        <mj-text mj-class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</mj-text>
+        ${vm('#end')}
+        <mj-text mj-class="fs-18">** How we calculated your forecasts<br />All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions" style="${LINK}"><b><u>nestpensions.org.uk/smpi-assumptions</u></b></a>.</mj-text>
       </mj-column>
     </mj-section>
     <mj-component ref="${DEMO_FOOTER_NAME}" />
@@ -155,35 +357,54 @@ export const DEMO_EMAIL = `## Who's reading: "there" when the first name is empt
 </mjml>
 `;
 
-const goldMember = {
-  lead: { Id: '1001', FirstName: 'Asha', LastName: 'Patel', Email: 'asha@example.com', Tier: 'Gold' },
-  recommendations: [
-    {
-      name: 'Trail runner',
-      description: 'Light, grippy and waterproof.',
-      price: '£89',
-      image: 'https://placehold.co/400x300/28465f/ffffff/png?text=Trail+runner',
-      url: 'https://example.com/p/trail-runner',
-    },
-    {
-      name: 'Everyday backpack',
-      description: '20 litres, laptop sleeve, lifetime repairs.',
-      price: '£65',
-      image: 'https://placehold.co/400x300/3d6a8c/ffffff/png?text=Backpack',
-      url: 'https://example.com/p/backpack',
-    },
-  ],
-  orders: [
-    { number: 'NB-20417', date: '12 Oct', total: '£154.00' },
-    { number: 'NB-19980', date: '28 Sep', total: '£39.50' },
-  ],
+/** Values every scenario shares (Marketo hands flags over as strings). */
+const member = {
+  addresseeFirstName: 'Asha',
+  fundVal: '48,250.00',
+  valuationDate: '1 December 2026',
+  fundVal25per: '12,062.50',
+  fundVal75per: '36,187.50',
+  savingsPot: '32,400.00',
+  savingsPot25per: '8,100.00',
+  savingsPot75per: '24,300.00',
+  flexibleIncomePot: '15,850.00',
+  memIRD: '21 January 2027',
+  currentFundName: 'Nest 2027 Retirement Date Fund',
+  dateofMemBdaySPA: '14 March 2028',
+  mem75BirthDate: '14 March 2036',
+  mem105BirthDate: '14 March 2066',
+  ifMemRegistered: 'true',
+  ifSavingsPotGreaterThanZero: 'true',
+  ifMemberInFad: 'false',
+  isFundVlZero: 'false',
+  potValLs5k: 'false',
+  ifNGRF: 'false',
+  memAgeLs104n6: 'true',
+  condn1: 'false',
+  condn2: 'false',
+  condn3: 'false',
+  condn4: 'false',
+  condn5: 'false',
+  condn6: 'false',
+  condn7: 'false',
+  condn8: 'false',
 };
 
-const newSubscriber = {
-  lead: { Id: '1002', FirstName: '', LastName: '', Email: 'new@example.com', Tier: 'Standard' },
-  recommendations: [goldMember.recommendations[1]],
-  orders: [],
+const scenarios = {
+  'Registered + FAD': { ...member, ifMemberInFad: 'true' },
+  'Registered + Standard': { ...member, addresseeFirstName: 'Tom', condn1: 'true', condn2: 'true' },
+  'Unregistered + Standard': { ...member, addresseeFirstName: 'Priya', ifMemRegistered: 'false', potValLs5k: 'true', condn4: 'true' },
+  'Unregistered + Zero Pot': {
+    ...member,
+    addresseeFirstName: 'Sam',
+    ifMemRegistered: 'false',
+    ifSavingsPotGreaterThanZero: 'false',
+    isFundVlZero: 'true',
+    fundVal: '0.00',
+    fundVal25per: '0.00',
+    fundVal75per: '0.00',
+  },
 };
 
 /** Sample data scenarios for Preview with data (`Welcome.data.json`). */
-export const DEMO_DATA = `${JSON.stringify({ $active: 'Gold member', $scenarios: { 'Gold member': goldMember, 'New subscriber': newSubscriber } }, null, 2)}\n`;
+export const DEMO_DATA = `${JSON.stringify({ $active: 'Registered + FAD', $scenarios: scenarios }, null, 2)}\n`;

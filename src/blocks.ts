@@ -1,10 +1,12 @@
 import type { Editor, BlockProperties } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
 import { blockCategories, blockIconCss, blockIcons, categoryOrder } from './blockIcons';
+import { placeholderImage } from './placeholder';
+import { PLACEHOLDER_ICON } from './components/IconCard';
 
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Blocks } = editor;
-  const imagePlaceholderSrc = opts.imagePlaceholderSrc || 'https://placehold.co/350x250/78c5d6/fff/png';
+  const imagePlaceholderSrc = opts.imagePlaceholderSrc || placeholderImage(350, 250);
 
   opts.resetBlocks && Blocks.getAll().reset();
 
@@ -180,7 +182,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     content: `<mj-table cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td style="padding-right: 12px; vertical-align: middle;" width="52">
-          <img src="https://placehold.co/80x80/png" width="40" height="40" style="display: block; width: 40px; height: 40px; border-radius: 50%;" />
+          <img src="${placeholderImage(80, 80)}" width="40" height="40" style="display: block; width: 40px; height: 40px; border-radius: 50%;" />
         </td>
         <td style="vertical-align: middle;">
           <div style="font-size: 14px; font-weight: bold;">Title</div>
@@ -192,7 +194,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
 
   // Icon cards: <mj-icon-card> (custom component, see components/IconCard.ts).
   // The first child image is the icon; every other child is ordinary content.
-  const cardIcon = 'https://placehold.co/120x120/3b82f6/ffffff/png?text=Icon';
+  const cardIcon = PLACEHOLDER_ICON;
   const cardTitle = (text: string, extra = '') =>
     `<mj-text padding="0" font-size="17px" font-weight="bold" line-height="24px" color="#1f2d3d"${extra}>${text}</mj-text>`;
   const cardText = (text: string, extra = '') =>

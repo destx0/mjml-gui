@@ -20,14 +20,14 @@ describe('workspace', () => {
     const project = await ws.createProject('Acme Newsletters');
     expect(project.id).toBe('acme-newsletters');
     expect(await project.emails()).toEqual(['Welcome']);
-    expect(await project.components()).toEqual(['Demo footer']);
-    expect((await project.presets()).map((p) => p.name)).toContain('card');
-    expect((await project.presets()).map((p) => p.name)).toContain('heading-1');
-    expect(await project.readEmail('Welcome')).toContain('#foreach($item in $recommendations)');
-    expect(await project.readEmail('Welcome')).toContain('<mj-component ref="Demo footer" />');
+    expect(await project.components()).toEqual(['Nest footer']);
+    expect((await project.presets()).map((p) => p.name)).toContain('option-card');
+    expect((await project.presets()).map((p) => p.name)).toContain('fs-18');
+    expect(await project.readEmail('Welcome')).toContain('ifMemberInFad.equalsIgnoreCase("true")');
+    expect(await project.readEmail('Welcome')).toContain('<mj-component ref="Nest footer" />');
     const data = JSON.parse((await project.readData('email', 'Welcome')) || '{}');
-    expect(data.$active).toBe('Gold member');
-    expect(Object.keys(data.$scenarios || {})).toEqual(['Gold member', 'New subscriber']);
+    expect(data.$active).toBe('Registered + FAD');
+    expect(Object.keys(data.$scenarios || {})).toEqual(['Registered + FAD', 'Registered + Standard', 'Unregistered + Standard', 'Unregistered + Zero Pot']);
     expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
     const [info] = await ws.listProjects();
     expect(info).toMatchObject({ id: 'acme-newsletters', name: 'Acme Newsletters', emails: ['Welcome'] });
@@ -43,10 +43,10 @@ describe('workspace', () => {
     const presetsBefore = await project.presets();
     const demo = await project.createDemoEmail('Showcase');
     expect(await project.readEmail(demo)).toContain('<mj-icon-card');
-    expect(await project.readData('email', demo)).toContain('Gold member');
-    // Existing presets and Demo footer aren't duplicated.
+    expect(await project.readData('email', demo)).toContain('Registered + FAD');
+    // Existing presets and the footer aren't duplicated.
     expect(await project.presets()).toEqual(presetsBefore);
-    expect(await project.components()).toEqual(['Demo footer']);
+    expect(await project.components()).toEqual(['Nest footer']);
   });
 
   test('emails: create, rename, duplicate, delete', async () => {
@@ -107,7 +107,7 @@ describe('library text styles', () => {
     const ws = createWorkspace(memRoot());
     const lib = await ws.library();
     const styles = (await lib.presets()).filter((p) => p.kind === 'text');
-    expect(styles.map((p) => p.name)).toEqual(['heading-1', 'heading-2', 'heading-3', 'body', 'small', 'button']);
-    expect(styles[0].tiers?.desktop?.['font-size']).toBe('36px');
+    expect(styles.map((p) => p.name)).toEqual(['fs-32', 'fs-24', 'fs-20', 'fs-20-25', 'fs-18', 'fs-12', 'cta']);
+    expect(styles[0].tiers?.desktop?.['font-size']).toBe('32px');
   });
 });

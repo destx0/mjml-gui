@@ -43,7 +43,11 @@ export const ROW_CHILD_TYPES = [
   'mj-accordion',
   'mj-carousel',
   'mj-raw',
+  'mj-tpl',
 ];
+
+/** Template markers (`#if` / `#end`) sit between a row's slots without taking a column. */
+const isSlot = (cmp: Component) => cmp.get('type') !== 'mj-tpl';
 
 const esc = (v: string) => String(v).replace(/"/g, '&quot;').replace(/[<>]/g, '');
 
@@ -79,7 +83,7 @@ export function setRowAttrs(row: Component, attrs: Record<string, string | numbe
 /** Sync flex/width styles on every child element inside a `<mah-row>`'s track. */
 export function syncRowSlotStyles(row: Component) {
   const s = getRowSettings(row);
-  const children = row.components().models as Component[];
+  const children = (row.components().models as Component[]).filter(isSlot);
   const count = Math.max(1, children.length);
   children.forEach((child) => {
     const el = child.getEl?.() as HTMLElement | undefined;

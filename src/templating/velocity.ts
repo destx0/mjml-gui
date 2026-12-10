@@ -201,6 +201,71 @@ function renderTokens(html: string, data: Record<string, any>) {
   });
 }
 
+/**
+ * Java `String` methods Velocity templates call on values that are strings
+ * in Marketo / Java (`$flag.equalsIgnoreCase("true")`, `$name.trim()`):
+ * JavaScript strings don't have most of them. Sample data often holds
+ * booleans or numbers where Java has strings, so those count as strings too.
+ */
+const JAVA_STRING: Record<string, (s: string, ...args: any[]) => unknown> = {
+  equalsIgnoreCase: (s, o) => o != null && s.toLowerCase() === String(o).toLowerCase(),
+  equals: (s, o) => o != null && s === String(o),
+  isEmpty: (s) => s.length === 0,
+  isBlank: (s) => !s.trim(),
+  trim: (s) => s.trim(),
+  contains: (s, o) => o != null && s.includes(String(o)),
+  startsWith: (s, o) => o != null && s.startsWith(String(o)),
+  endsWith: (s, o) => o != null && s.endsWith(String(o)),
+  toLowerCase: (s) => s.toLowerCase(),
+  toUpperCase: (s) => s.toUpperCase(),
+  length: (s) => s.length,
+  toString: (s: string) => s,
+  compareTo: (s, o) => (s === String(o) ? 0 : s < String(o) ? -1 : 1),
+  compareToIgnoreCase: (s, o) => JAVA_STRING.compareTo(s.toLowerCase(), String(o ?? '').toLowerCase()),
+  indexOf: (s, o) => s.indexOf(String(o)),
+  substring: (s, a, b) => s.substring(Number(a), b == null ? undefined : Number(b)),
+  replace: (s, a, b) => s.split(String(a)).join(String(b ?? '')),
+  charAt: (s, i) => s.charAt(Number(i)),
+  concat: (s, o) => s + String(o ?? ''),
+};
+
+/** Collections: Java `List` / `Map` checks the sample data's arrays and objects answer too. */
+const JAVA_COLLECTION: Record<string, (c: any, ...args: any[]) => unknown> = {
+  isEmpty: (c) => (Array.isArray(c) ? c.length === 0 : Object.keys(c).length === 0),
+  contains: (c, o) => (Array.isArray(c) ? c.some((v) => v === o || String(v) === String(o)) : false),
+  containsKey: (c, k) => !Array.isArray(c) && Object.prototype.hasOwnProperty.call(c, String(k)),
+};
+
+const isScalar = (v: unknown) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+
+/** velocityjs `customMethodHandlers`: Java methods on sample data values. */
+export const JAVA_METHOD_HANDLERS = [
+  {
+    uid: 'mahmail: java string',
+    match: ({ property, context }: { property: string; context: unknown }) => isScalar(context) && Object.prototype.hasOwnProperty.call(JAVA_STRING, property),
+    resolve: ({ property, context, params }: { property: string; context: unknown; params: unknown[] }) => JAVA_STRING[property](String(context), ...params),
+  },
+  {
+    uid: 'mahmail: java collection',
+    match: ({ property, context }: { property: string; context: unknown }) =>
+      !!context && typeof context === 'object' && Object.prototype.hasOwnProperty.call(JAVA_COLLECTION, property) && typeof (context as any)[property] !== 'function',
+    resolve: ({ property, context, params }: { property: string; context: unknown; params: unknown[] }) => JAVA_COLLECTION[property](context, ...params),
+  },
+];
+
+/** Every `$reference` (with its `.method(…)` calls) in a piece of code. */
+function referencesIn(code: string): string[] {
+  const out: string[] = [];
+  for (let i = code.indexOf('$'); i >= 0; i = code.indexOf('$', i + 1)) {
+    const end = matchReference(code, i);
+    if (end > i) {
+      out.push(code.slice(i, end));
+      i = end - 1;
+    }
+  }
+  return out;
+}
+
 /** Data paths a template reads (for scaffolding sample data). */
 function variables(src: string): string[] {
   const tokens = lexVelocity(src);
@@ -239,8 +304,8 @@ function variables(src: string): string[] {
       } else if (t.name === 'macro') {
         Array.from(args.matchAll(/\$([a-zA-Z_]\w*)/g)).forEach((m) => locals.add(m[1]));
       }
-      Array.from(args.matchAll(/\$!?\{?[a-zA-Z_][\w.]*/g)).forEach((m) => {
-        const parts = pathOf(m[0]);
+      referencesIn(args).forEach((ref) => {
+        const parts = pathOf(ref);
         parts.length && paths.add(parts.join('.'));
       });
     } else if (t.kind === 'reference') {
@@ -273,7 +338,7 @@ export const velocity: TemplateLanguage = {
   lex: lexVelocity,
   describe,
   render(html, data) {
-    const out = (Velocity as any).render(html, { ...data }, {}, { escape: false });
+    const out = (Velocity as any).render(html, { ...data }, {}, { escape: false, customMethodHandlers: JAVA_METHOD_HANDLERS });
     return renderTokens(out, data);
   },
   variables,
@@ -289,6 +354,7 @@ export const velocity: TemplateLanguage = {
     condition: ['#if($condition)', '#end'],
     loop: ['#foreach($item in $items)', '#end'],
   },
+  branches: { elseif: '#elseif($condition)', else: '#else' },
 };
 
 /** Build sample data from variable paths (`lead.FirstName`, `items[].name`). */
@@ -307,7 +373,9 @@ export function scaffoldData(paths: string[], existing: Record<string, any> = {}
     if (has('city')) return 'Lisbon';
     if (has('company')) return 'Acme';
     if (has('count', 'total', 'qty', 'quantity', 'amount', 'price', 'number', 'points')) return 3;
-    if (['is', 'has', 'show', 'enabled'].includes(words[0])) return true;
+    // Flags (`isVip`, `ifMemRegistered`, `hasOrders`): `true`. Templates that
+    // compare them as Java strings (`.equalsIgnoreCase("true")`) still match.
+    if (['is', 'if', 'has', 'show', 'enabled', 'can', 'should', 'was', 'did'].includes(words[0])) return true;
     return words.map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
   };
   paths.forEach((path) => {

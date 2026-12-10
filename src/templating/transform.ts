@@ -232,7 +232,7 @@ export function restoreTemplates(src: string, lang: TemplateLanguage | null): st
 }
 
 /** Where `<mj-raw>` (and so a directive marker) may stand. */
-const RAW_PARENTS = new Set(['mjml', 'mj-body', 'mj-wrapper', 'mj-section', 'mj-group', 'mj-column', 'mj-hero']);
+const RAW_PARENTS = new Set(['mjml', 'mj-body', 'mj-wrapper', 'mj-section', 'mj-group', 'mj-column', 'mj-hero', 'mj-icon-card', 'mah-row']);
 
 /**
  * Before compiling: VM comments back to plain directives — `<mj-raw>#if(…)</mj-raw>`

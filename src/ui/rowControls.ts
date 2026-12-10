@@ -32,6 +32,8 @@ import {
 } from '../layout/rowOps';
 import { cancelRaf, canvasBusy, getCanvasGeometry, raf, toRect } from './canvasInspector';
 import { openCanvasInlineEdit } from './canvasInlineEdit';
+import { placeholderImage } from '../placeholder';
+import { PLACEHOLDER_ICON } from '../components/IconCard';
 
 const CLS = 'mjrc';
 
@@ -201,14 +203,14 @@ const QUICK_INSERT_ITEMS: { id: string; label: string; html: string }[] = [
   {
     id: 'image',
     label: 'Image',
-    html: '<mj-image src="https://placehold.co/350x250/78c5d6/fff/png" />',
+    html: `<mj-image src="${placeholderImage(350, 250)}" />`,
   },
   { id: 'button', label: 'Button', html: '<mj-button>Button</mj-button>' },
   {
     id: 'card',
     label: 'Icon card',
     html: `<mj-icon-card icon-position="left" gap="12px" vertical-align="middle">
-      <mj-image src="https://placehold.co/120x120/3b82f6/ffffff/png?text=Icon" width="48px" padding="0" border-radius="50%" alt=""></mj-image>
+      <mj-image src="${PLACEHOLDER_ICON}" width="48px" padding="0" border-radius="50%" alt=""></mj-image>
       <mj-text padding="0" font-size="16px" font-weight="bold">Card title</mj-text>
       <mj-text padding="4px 0 0 0" font-size="13px">Short description.</mj-text>
     </mj-icon-card>`,

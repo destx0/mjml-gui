@@ -72,4 +72,6 @@ export interface TemplateLanguage {
   snippets: TemplateSnippet[];
   /** Wrap a block in a condition / loop (Design panel actions). */
   wrap: { condition: [string, string]; loop: [string, string] };
+  /** Extra branches of a condition (Design panel "+ elseif" / "+ else"). */
+  branches?: { elseif: string; else: string };
 }

@@ -62,8 +62,15 @@ export function setVmHidden(editor: Editor, hidden: boolean) {
   editor.trigger(evVmVisibility, !hidden);
 }
 
+/** Icon card / row tags (strings: their modules import this one's helpers). */
+const typeIconCard = 'mj-icon-card';
+const typeMahRow = 'mah-row';
+
 /** Parents that accept `<mj-raw>` (and so markers). */
-export const MARKER_PARENTS = [typeBody, typeWrapper, typeSection, typeGroup, typeColumn, typeHero];
+export const MARKER_PARENTS = [typeBody, typeWrapper, typeSection, typeGroup, typeColumn, typeHero, typeIconCard, typeMahRow];
+
+/** Parents whose children are table rows on the canvas (a marker is a `<tr>` there). */
+const ROW_PARENTS = [typeColumn, typeIconCard];
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const safeDecode = (s: string) => {
@@ -157,6 +164,13 @@ html.mjml-previewing .mjtpl { display: none; }
 html.mjml-hide-vm .mjtpl { display: none; }
 html.mjml-hide-vm tr:has(> td.mjtpl-cell) { display: none; }
 td.mjtpl-cell { padding: 0 !important; }
+.mjtpl-slot { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; display: flex; align-items: stretch; }
+.mjtpl-slot > .mjtpl { flex-direction: column; justify-content: center; gap: 4px; margin: 0; min-height: 100%; }
+.mjtpl-slot .mjtpl-chip { max-width: none; height: auto; writing-mode: vertical-rl; transform: rotate(180deg); }
+.mjtpl-slot .mjtpl-kw { padding: 6px 0; }
+.mjtpl-slot .mjtpl-detail { display: none; }
+.mjtpl-slot .mjtpl-line { flex: 1; min-width: 0; min-height: 8px; border-top: 0; border-left: 1px dashed color-mix(in srgb, var(--c) 50%, transparent); }
+html.mjml-hide-vm .mjtpl-slot { display: none !important; }
 td.mjtpl-cell > .mjtpl { margin: 4px 0; }
 `;
 
@@ -209,7 +223,7 @@ export default function loadTemplateMarker(editor: Editor) {
     },
     view: defaultView.extend({
       tagName(this: any) {
-        return this.model.parent()?.get('type') === typeColumn ? 'tr' : 'div';
+        return ROW_PARENTS.includes(this.model.parent()?.get('type')) ? 'tr' : 'div';
       },
       events: { dblclick: 'onFocusCode' },
       init(this: any) {
@@ -231,8 +245,11 @@ export default function loadTemplateMarker(editor: Editor) {
           detail ? `<span class="mjtpl-detail"><span>${esc(detail)}</span></span>` : ''
         }</span><span class="mjtpl-line"></span></div>`;
         this.el.innerHTML = this.el.tagName === 'TR' ? `<td class="mjtpl-cell">${bar}</td>` : bar;
+        // Between a row's columns: a slim upright chip that takes no column space.
+        const inRow = this.model.parent()?.get('type') === typeMahRow;
+        this.el.classList.toggle('mjtpl-slot', inRow);
         // Between sections: as wide as the email's content, like the sections.
-        if (this.el.tagName !== 'TR') {
+        if (this.el.tagName !== 'TR' && !inRow) {
           const body = this.model.closestType?.('mj-body');
           const width = String(body?.getAttributes?.().width || '600px');
           this.el.style.maxWidth = /^\d+(px)?$/.test(width) ? (width.endsWith('px') ? width : `${width}px`) : '600px';

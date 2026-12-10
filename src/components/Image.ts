@@ -22,6 +22,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         stylable: [
           'width',
           'height',
+          'max-width',
           'padding',
           'padding-top',
           'padding-left',

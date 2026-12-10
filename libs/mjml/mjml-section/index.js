@@ -23,6 +23,9 @@ export default class MjSection extends BodyComponent {
     direction: 'enum(ltr,rtl)',
     'full-width': 'enum(full-width,false,)',
     gutter: 'unit(px,%)',
+    // mahMail: wider (or narrower) than the body in clients that read CSS;
+    // Outlook's table keeps the body width.
+    'max-width': 'unit(px)',
     padding: 'unit(px,%){1,4}',
     'padding-top': 'unit(px,%)',
     'padding-bottom': 'unit(px,%)',
@@ -105,7 +108,7 @@ export default class MjSection extends BodyComponent {
       div: {
         ...(fullWidth ? {} : background),
         margin: '0px auto',
-        'max-width': containerWidth,
+        'max-width': this.getAttribute('max-width') || containerWidth,
         'border-radius': this.getAttribute('border-radius'),
         ...(hasBorderRadius && { overflow: 'hidden' }),
         'margin-top': !isFirstSection ? this.context.gap : undefined,

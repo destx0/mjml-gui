@@ -66,6 +66,18 @@ describe('demo email', () => {
     expect(html).toMatch(/@media only screen and \(max-width: ?991px\)\s*\{[^}]*\.mah-fs-32 > div \{ font-size: 28px !important; line-height: 36px !important; \}/);
     expect(html).toMatch(/@media only screen and \(max-width: ?767px\)\s*\{[\s\S]*?\.mah-fs-32 > div \{ font-size: 24px !important; line-height: 36px !important; \}/);
     expect(html).toMatch(/max-width: ?767px[\s\S]*\.mjr-c\d+ > table > tbody > tr > td \{ width: 72px !important; \}/);
+    // Layout: a 1280px hero card in an 808px email, the body's side gutter
+    // (32px Desktop, 8px below), the hero stacked on Desktop (Outlook too) and
+    // text | image from Tablet down, the badges centered.
+    expect(html).toMatch(/<div[^>]*role="article"[^>]*class="mjr-c\d+"[^>]*padding:0 32px;/);
+    expect(html).toMatch(/div\.mjr-c\d+ \{ padding: 0 8px !important; \}/);
+    expect(html).toContain('max-width:1280px');
+    expect(html).toMatch(/<tr class="mahr-r mahr-r0"><td class="mahr-col mahr-col0"/);
+    expect(html).toMatch(/@media only screen and \(max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-c\d+ > tbody \{ display: table !important;/);
+    expect(html).toMatch(/tr\.mahr-r1 \{ display: table-cell !important; width: 50% !important; vertical-align: bottom !important; \}/);
+    expect(html).toMatch(/\.mjr-c\d+ > table \{ width: 248px !important; margin-left: auto !important; margin-right: 0 !important; \}/);
+    expect(html).toMatch(/class="mah-fs-32 mjr-c\d+"/);
+    expect(html).toMatch(/<table class="mahr-layout" role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="width:auto;margin:0 auto;/);
     // Reloading exported MJML produces the exact same export
     // (element classes are per session: `mjr-c12` → `mjr-c40`)
     const normalize = (code: string) => code.replace(/mjr-c\d+/g, 'mjr-c#');

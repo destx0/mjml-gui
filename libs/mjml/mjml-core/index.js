@@ -599,6 +599,13 @@ export default async function mjml2html(mjml, options = {}) {
         {},
       )
       const nextParentMjClass = get(attributes, 'mj-class', parentMjClass)
+      // An element's own `css-class` adds to its mj-class ones (text styles
+      // ride on a class; the element can still carry its responsive class).
+      const ownCssClass = get(attributes, 'css-class')
+      const cssClass =
+        attributesClasses['css-class'] && ownCssClass && !String(attributesClasses['css-class']).split(' ').includes(ownCssClass)
+          ? { 'css-class': `${attributesClasses['css-class']} ${ownCssClass}` }
+          : {}
 
       return {
         ...mjml,
@@ -607,6 +614,7 @@ export default async function mjml2html(mjml, options = {}) {
           ...attributesClasses,
           ...defaultAttributesForClasses,
           ...omit(attributes, ['mj-class']),
+          ...cssClass,
         },
         rawAttrs: { ...omit(attributes, ['mj-class']) },
         globalAttributes: {

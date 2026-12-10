@@ -22,7 +22,7 @@ import {
   slotFlexStyle,
   slotSizingOf,
 } from './mahRowMjml';
-import { evResponsiveUpdate, getResponsive } from '../responsive';
+import { RESPONSIVE_PROP, evResponsiveUpdate, getResponsive } from '../responsive';
 
 export const type = MAH_ROW_TAG;
 export { MAHR, rowSettings, slotSizingOf } from './mahRowMjml';
@@ -50,6 +50,8 @@ export const ROW_CHILD_TYPES = [
 const isSlot = (cmp: Component) => cmp.get('type') !== 'mj-tpl';
 
 const esc = (v: string) => String(v).replace(/"/g, '&quot;').replace(/[<>]/g, '');
+
+const justifyOf = (align?: string) => (align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start');
 
 const alignItemsOf = (valign: string) =>
   valign === 'middle' ? 'center' : valign === 'bottom' ? 'flex-end' : 'flex-start';
@@ -127,6 +129,8 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
           'gap',
           'vertical-align',
           'mobile-layout',
+          'layout',
+          'align',
           'padding',
           'padding-top',
           'padding-right',
@@ -142,6 +146,8 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
           gap: MAH_ROW_DEFAULTS.gap,
           'vertical-align': MAH_ROW_DEFAULTS['vertical-align'],
           'mobile-layout': MAH_ROW_DEFAULTS['mobile-layout'],
+          layout: MAH_ROW_DEFAULTS.layout,
+          align: MAH_ROW_DEFAULTS.align,
           padding: MAH_ROW_DEFAULTS.padding,
         },
         traits: [],
@@ -163,6 +169,21 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
             syncRowSlotStyles(this.model);
           });
         });
+        const paint = () => this.paintLayout();
+        this.listenTo(this.model, `change:${RESPONSIVE_PROP}`, paint);
+        this.listenTo(editor, evResponsiveUpdate, paint);
+      },
+
+      /** Layout (row/stack) and justification on the tier being edited. */
+      paintLayout() {
+        const root = this.el?.querySelector?.(`.${MAHR.root}`) as HTMLElement | null;
+        if (!root) return;
+        const ctrl = getResponsive(editor);
+        const style = ctrl.styleAt(this.model, ctrl.getTier());
+        const stacked = style.layout === 'stack' && (this.model.components().models as Component[]).filter(isSlot).length > 1;
+        root.classList.toggle(MAHR.tierStack, stacked);
+        const track = root.querySelector(`.${MAHR.track}`) as HTMLElement | null;
+        if (track) track.style.justifyContent = justifyOf(style.align);
       },
 
       /** Synchronous canvas template — mirrors the compiled HTML geometry without async MJML lag. */
@@ -205,6 +226,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       render(...args: any[]) {
         coreMjmlView.render.apply(this, args);
         syncRowSlotStyles(this.model);
+        this.paintLayout();
         return this;
       },
     },

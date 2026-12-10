@@ -51,6 +51,32 @@ export function rowSection(editor: Editor, cmp: Component): SectionView | null {
       return r;
     };
 
+    // Layout on the tier being edited (base or a tier override).
+    addRow(
+      'Layout',
+      segmentedField(binding, {
+        attr: 'layout',
+        title: 'Side by side or stacked, on this screen size',
+        full: true,
+        fallback: 'row',
+        segments: [
+          { value: 'row', icon: 'rowCols', title: 'Side by side' },
+          { value: 'stack', icon: 'rowStack', title: 'Stacked (Outlook too, on the base size)' },
+        ],
+      }),
+      segmentedField(binding, {
+        attr: 'align',
+        title: 'Row position when no column fills it',
+        full: true,
+        fallback: 'left',
+        segments: [
+          { value: 'left', icon: 'alignLeft', title: 'Left' },
+          { value: 'center', icon: 'alignCenter', title: 'Center' },
+          { value: 'right', icon: 'alignRight', title: 'Right' },
+        ],
+      }),
+    );
+
     // Mobile layout mode: Columns (default!) | Stack | 2×2
     addRow(
       'Mobile',

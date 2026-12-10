@@ -6,6 +6,89 @@ const MJIC = {
   icon: 'mjic-icon',
   body: 'mjic-body',
   stack: 'mjic-stack',
+  iconRow: 'mjic-ri',
+  bodyRow: 'mjic-rb',
+}
+
+const POSITIONS = ['left', 'right', 'top', 'bottom']
+const isSide = (position) => position === 'left' || position === 'right'
+
+/** The editor's responsive meta (mode, breakpoints, overrides) from `<mj-style>`. */
+const readMeta = (globalData) => {
+  const styles = Array.isArray(globalData?.style) ? globalData.style : []
+  for (const entry of styles) {
+    const css = typeof entry === 'function' ? '' : String(entry ?? '')
+    const meta = /grapesjs-mjml:responsive\s+(\{[\s\S]*?\})\s*\*\//.exec(css)
+    if (!meta) continue
+    try {
+      const raw = JSON.parse(meta[1]) || {}
+      const mode = raw.mode === 'desktop-first' ? 'desktop-first' : 'mobile-first'
+      const fallback = mode === 'desktop-first' ? { tablet: 768, desktop: 992 } : { tablet: 480, desktop: 768 }
+      const tablet = toPx(raw.breakpoints?.tablet, fallback.tablet) || fallback.tablet
+      const desktop = toPx(raw.breakpoints?.desktop, fallback.desktop) || fallback.desktop
+      return { mode, breakpoints: { tablet, desktop }, overrides: raw.overrides || {} }
+    } catch {
+      // malformed meta
+    }
+  }
+  return null
+}
+
+const tierMedia = (tier, meta) => {
+  const { tablet, desktop } = meta.breakpoints
+  if (meta.mode === 'desktop-first') return `only screen and (max-width:${(tier === 'mobile' ? tablet : desktop) - 1}px)`
+  return `only screen and (min-width:${tier === 'desktop' ? desktop : tablet}px)`
+}
+const overrideTiers = (meta) => (meta.mode === 'desktop-first' ? ['tablet', 'mobile'] : ['tablet', 'desktop'])
+
+/**
+ * CSS placing the icon at `to` in a card laid out for `base`. Every rule
+ * sets the full property set, so a later tier can switch it again.
+ */
+const positionRules = (T, base, to, { gap, iconWidth, valign }) => {
+  const L = `${T} > tbody`
+  const I = `${L} td.${MJIC.icon}`
+  const B = `${L} td.${MJIC.body}`
+  const r = (sel, decls) => `${sel} { ${decls.map((d) => `${d} !important;`).join(' ')} }`
+  if (isSide(base)) {
+    const R = `${L} > tr`
+    if (isSide(to)) {
+      return [
+        r(T, [`direction:${to === 'right' ? 'rtl' : 'ltr'}`]),
+        r(R, ['display:table-row', 'width:auto']),
+        r(I, ['display:table-cell', 'width:auto', 'direction:ltr', `padding:${to === 'left' ? `0 ${gap}px 0 0` : `0 0 0 ${gap}px`}`]),
+        r(`${I} > table`, ['margin:0']),
+        r(B, ['display:table-cell', 'width:100%', 'direction:ltr']),
+      ].join(' ')
+    }
+    // Side by side → icon above / below: the cells become header / footer groups.
+    return [
+      r(T, ['direction:ltr']),
+      r(R, ['display:table', 'width:100%']),
+      r(I, [`display:${to === 'top' ? 'table-header-group' : 'table-footer-group'}`, 'width:100%', 'direction:ltr', 'padding:0']),
+      r(`${I} > table`, [to === 'top' ? `margin:0 0 ${gap}px 0` : `margin:${gap}px 0 0 0`]),
+      r(B, [`display:${to === 'top' ? 'table-footer-group' : 'table-header-group'}`, 'width:100%', 'direction:ltr']),
+    ].join(' ')
+  }
+  const Ri = `${L} > tr.${MJIC.iconRow}`
+  const Rb = `${L} > tr.${MJIC.bodyRow}`
+  if (isSide(to)) {
+    // Stacked rows → cells. DOM order is icon first for `top`, content first for `bottom`.
+    const iconFirst = base === 'top'
+    const reverse = (to === 'left') !== iconFirst
+    return [
+      r(L, ['display:table', 'width:100%', `direction:${reverse ? 'rtl' : 'ltr'}`]),
+      r(Ri, ['display:table-cell', `width:${iconWidth}px`, `vertical-align:${valign}`, 'direction:ltr']),
+      r(Rb, ['display:table-cell', 'width:100%', `vertical-align:${valign}`, 'direction:ltr']),
+      r(I, [`padding:${to === 'left' ? `0 ${gap}px 0 0` : `0 0 0 ${gap}px`}`]),
+    ].join(' ')
+  }
+  return [
+    r(L, ['display:table', 'width:100%', 'direction:ltr']),
+    r(Ri, [`display:${to === 'top' ? 'table-header-group' : 'table-footer-group'}`, 'width:auto']),
+    r(Rb, [`display:${to === 'top' ? 'table-footer-group' : 'table-header-group'}`, 'width:auto']),
+    r(I, [to === 'top' ? `padding:0 0 ${gap}px 0` : `padding:${gap}px 0 0 0`]),
+  ].join(' ')
 }
 
 const DEFAULT_ICON_WIDTH = 48
@@ -82,7 +165,7 @@ export default class MjIconCard extends BodyComponent {
     'container-background-color': 'color',
     'css-class': 'string',
     gap: 'unit(px)',
-    'icon-position': 'enum(left,right,top)',
+    'icon-position': 'enum(left,right,top,bottom)',
     'inner-padding': 'unit(px,%){1,4}',
     'inner-padding-top': 'unit(px,%)',
     'inner-padding-right': 'unit(px,%)',
@@ -108,6 +191,13 @@ export default class MjIconCard extends BodyComponent {
   }
 
   headStyle = () => CARD_CSS
+
+  /** The card's responsive class (`mjr-…`), when it has one. */
+  tierToken() {
+    return String(this.getAttribute('css-class') || '')
+      .split(/\s+/)
+      .find((c) => /^mjr-[\w-]+$/.test(c))
+  }
 
   renderChildList(children, containerWidth) {
     if (!children.length) return ''
@@ -161,7 +251,9 @@ export default class MjIconCard extends BodyComponent {
   }
 
   render() {
-    const position = this.getAttribute('icon-position') || 'left'
+    const rawPosition = this.getAttribute('icon-position')
+    const position = POSITIONS.includes(rawPosition) ? rawPosition : 'left'
+    const stacked = !isSide(position)
     const gap = Math.max(0, Math.round(toPx(this.getAttribute('gap'), 16)))
     const valign = this.getAttribute('vertical-align') || 'middle'
     const stackAttr = this.getAttribute('stack-on-mobile')
@@ -190,7 +282,15 @@ export default class MjIconCard extends BodyComponent {
     const iconWidth = Math.max(iconBox, 1)
 
     const outer = toPx(this.context.containerWidth, 600)
-    const side = position === 'top' ? 0 : iconBox + (icon ? gap : 0)
+    // Content width: the narrowest of the positions this card takes (base + tiers).
+    const token = this.tierToken()
+    const meta = token && icon ? readMeta(this.context.globalData) : null
+    const own = (meta && meta.overrides[token]) || {}
+    const tierPositions = Object.keys(own)
+      .map((tier) => own[tier] && own[tier]['icon-position'])
+      .filter((p) => POSITIONS.includes(p))
+    const anySide = !stacked || tierPositions.some(isSide)
+    const side = anySide ? iconBox + (icon ? gap : 0) : 0
     const contentWidth = Math.max(
       Math.round(
         outer -
@@ -206,7 +306,7 @@ export default class MjIconCard extends BodyComponent {
     const iconRows = icon ? fitIconRows(this.renderChildList([icon], iconWidth)) : null
     const bodyRows = this.renderChildList(content, contentWidth)
 
-    if (stack && position !== 'top') {
+    if (stack && !stacked) {
       const globalData = this.context.globalData
       this.context.addHeadStyle(`mj-icon-card-stack-base`, (breakpoint) => {
         const bp = resolveMobileBreakpoint(globalData, breakpoint)
@@ -219,18 +319,20 @@ export default class MjIconCard extends BodyComponent {
     }
 
     const iconTable =
-      iconRows !== null ? table(position === 'top' ? ' width="100%"' : '', iconRows) : ''
+      iconRows !== null ? table(stacked ? ' width="100%"' : '', iconRows) : ''
     const bodyTable = table(' width="100%"', bodyRows)
 
     const rtl = position === 'right' && iconRows !== null
     const dir = rtl ? ' dir="ltr"' : ''
     let rows
-    if (position === 'top') {
+    if (stacked) {
+      const top = position === 'top'
       const iconRow =
         iconRows !== null
-          ? `<tr><td class="${MJIC.icon}" style="padding-bottom:${gap}px;">${iconTable}</td></tr>`
+          ? `<tr class="${MJIC.iconRow}"><td class="${MJIC.icon}" style="padding-${top ? 'bottom' : 'top'}:${gap}px;">${iconTable}</td></tr>`
           : ''
-      rows = `${iconRow}<tr><td class="${MJIC.body}">${bodyTable}</td></tr>`
+      const bodyRow = `<tr class="${MJIC.bodyRow}"><td class="${MJIC.body}">${bodyTable}</td></tr>`
+      rows = top ? `${iconRow}${bodyRow}` : `${bodyRow}${iconRow}`
     } else {
       const sidePad = position === 'left' ? 'right' : 'left'
       const iconTd =
@@ -241,7 +343,8 @@ export default class MjIconCard extends BodyComponent {
       rows = `<tr>${iconTd}${bodyTd}</tr>`
     }
 
-    const layout = `<table class="${MJIC.layout}"${rtl ? ' dir="rtl"' : ''} role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"><tbody>${rows}</tbody></table>`
+    const layoutClass = [MJIC.layout, token && iconRows !== null ? `${MJIC.root}-l-${token}` : ''].filter(Boolean).join(' ')
+    const layout = `<table class="${layoutClass}"${rtl ? ' dir="rtl"' : ''} role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"><tbody>${rows}</tbody></table>`
 
     const boxStyle = [
       'border-collapse:separate',
@@ -259,10 +362,21 @@ export default class MjIconCard extends BodyComponent {
     const rootClass = [
       MJIC.root,
       `${MJIC.root}--${position}`,
-      stack && position !== 'top' ? `${MJIC.stack} ${MJIC.root}-g${gap}` : '',
+      stack && !stacked ? `${MJIC.stack} ${MJIC.root}-g${gap}` : '',
     ]
       .filter(Boolean)
       .join(' ')
+
+    if (meta && iconRows !== null && tierPositions.length) {
+      let current = position
+      overrideTiers(meta).forEach((tier) => {
+        const next = own[tier] && own[tier]['icon-position']
+        if (!POSITIONS.includes(next) || next === current) return
+        const rules = positionRules(`table.${MJIC.root}-l-${token}`, position, next, { gap, iconWidth, valign })
+        this.context.addHeadStyle(`mj-icon-card-pos-${token}-${tier}`, () => `@media ${tierMedia(tier, meta)} { ${rules} }`)
+        current = next
+      })
+    }
 
     return `<table class="${rootClass}" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="${boxStyle};"><tbody><tr><td style="padding:${boxCss(innerPad)};">${layout}</td></tr></tbody></table>`
   }

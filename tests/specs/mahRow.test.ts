@@ -39,7 +39,7 @@ describe('<mah-row> compiler, auto-columns & inline canvas edit', () => {
     const { html, errors } = await editor.Commands.run('mjml-code-to-html');
     expect(errors).toHaveLength(0);
     expect(html).toContain('class="mahr-layout"');
-    expect(html).toContain('class="mahr-col"');
+    expect(html).toMatch(/class="mahr-col mahr-col0"/);
     expect(html).toContain('class="mahr-gap"');
     expect(html).toContain('width="50%"');
     // Default mobile-layout="columns" must NOT emit stacking CSS.

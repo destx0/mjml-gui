@@ -726,3 +726,43 @@ your money?"), rebuilt with mahMail components only. One commit per milestone.
   which keeps that path covered; desktop-first has its own suite.
 - Known gap: the canvas row (`mah-row`) isn't a table, so its per-tier
   background/radius/padding preview only in the export (M5 reworks rows).
+
+## M5 — Layout: wide sections, gutters, per-tier rows and icon positions
+
+- [x] **Section max width** (`mj-section max-width="1280px"`): the section
+      can be wider than the email in clients that read CSS; Outlook's fixed
+      table keeps the body width. Inspector Layout → Max width, per tier.
+- [x] **Body gutter**: `mj-body padding` (per tier) on the article `<div>`,
+      which also carries the body's `css-class` (Gmail drops `<body>`). The
+      canvas paints the tier's gutter.
+- [x] **Row layout per tier** (`mah-row layout="row|stack"`): a stacked base
+      is one `<tr>` per column (Outlook stacks too); tier overrides make the
+      row write its own media CSS from the meta with its real column widths
+      and gap (stack → 50/50 cells, row → blocks, and back again on a later
+      tier). Inspector Row layout → Layout (side by side / stacked) per tier;
+      the canvas follows the tier being edited.
+- [x] **Row justification** (`align`): when no column fills the row, the
+      layout table hugs its columns and sits left / center / right.
+- [x] **Icon card `icon-position="bottom"`** and **per-tier icon position**:
+      any of left/right/top/bottom on any tier, done with CSS table display
+      (header/footer groups, cells, direction) so the base markup stays
+      bulletproof. Canvas and inspector are tier-aware.
+- [x] **Image per tier**: `align` (table margins) and `max-width` (caps a
+      fluid `100%` width), both per tier.
+- [x] **Element class + text style**: an element's own `css-class` now adds
+      to its `mj-class` one (it replaced it, so a styled text lost its
+      text-style class once it had a tier override).
+- [x] **Demo**: 1280px hero card, stacked and centered on Desktop (Outlook)
+      and text | image from Tablet down (248px image right with 18px inset on
+      Tablet, fluid up to 212px on Mobile), 32px → 8px outer gutter, badges
+      centered. Verified at 1400/1000/820/375 in Chromium.
+
+### Decisions
+- Layout and icon position have no generic CSS target (`[]`): the component
+  knows its cells and writes the CSS itself from the meta in `<mj-style>`.
+  The responsive meta is now written whenever an element has overrides,
+  even ones that produce no editor CSS.
+- Responsive CSS targets can map an attribute value to a CSS value
+  (`map`), used for image `align` → margins.
+- Body gutter: Desktop `0 32px` = production's 8px outer cell + 24px banner
+  padding, folded into one value.

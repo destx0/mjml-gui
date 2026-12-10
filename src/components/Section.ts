@@ -29,6 +29,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         stylable: [
           'text-align',
           'gutter',
+          'max-width',
           'padding', 'padding-top', 'padding-left', 'padding-right', 'padding-bottom',
           'background-color', 'background-url', 'background-repeat', 'background-size',
           'border-radius', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius',

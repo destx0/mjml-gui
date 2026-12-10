@@ -15,9 +15,11 @@ export const MJIC = {
   icon: 'mjic-icon',
   body: 'mjic-body',
   stack: 'mjic-stack',
+  iconRow: 'mjic-ri',
+  bodyRow: 'mjic-rb',
 };
 
-export type IconPosition = 'left' | 'right' | 'top';
+export type IconPosition = 'left' | 'right' | 'top' | 'bottom';
 export type CardVAlign = 'top' | 'middle' | 'bottom';
 
 export const ICON_CARD_DEFAULTS = {
@@ -61,7 +63,9 @@ export function paddingBox(attrs: Record<string, string>, fallback: string, pref
 const boxCss = (box: Box) => `${box.top}px ${box.right}px ${box.bottom}px ${box.left}px`;
 const esc = (value: string) => String(value).replace(/"/g, '&quot;').replace(/[<>]/g, '');
 
-export const isIconPosition = (value: unknown): value is IconPosition => ['left', 'right', 'top'].includes(value as string);
+export const isIconPosition = (value: unknown): value is IconPosition => ['left', 'right', 'top', 'bottom'].includes(value as string);
+/** Icon above or below the content (rows, not cells). */
+export const isStackedPosition = (position: IconPosition) => position === 'top' || position === 'bottom';
 export const isCardVAlign = (value: unknown): value is CardVAlign => ['top', 'middle', 'bottom'].includes(value as string);
 
 export interface CardSettings {
@@ -102,15 +106,19 @@ const table = (extra = '', inner = '') =>
  */
 export function cardLayoutHtml(s: CardSettings, iconRows: string | null, bodyRows: string, iconWidth = 0): string {
   const { position, gap, valign } = s;
-  const iconTable = iconRows !== null ? table(position === 'top' ? ' width="100%"' : '', iconRows) : '';
+  const stacked = isStackedPosition(position);
+  const iconTable = iconRows !== null ? table(stacked ? ' width="100%"' : '', iconRows) : '';
   const bodyTable = table(' width="100%"', bodyRows);
 
   let rows: string;
   const rtl = position === 'right' && iconRows !== null;
   const dir = rtl ? ' dir="ltr"' : '';
-  if (position === 'top') {
-    const iconRow = iconRows !== null ? `<tr><td class="${MJIC.icon}" style="padding-bottom:${gap}px;">${iconTable}</td></tr>` : '';
-    rows = `${iconRow}<tr><td class="${MJIC.body}">${bodyTable}</td></tr>`;
+  if (stacked) {
+    const top = position === 'top';
+    const iconRow =
+      iconRows !== null ? `<tr class="${MJIC.iconRow}"><td class="${MJIC.icon}" style="padding-${top ? 'bottom' : 'top'}:${gap}px;">${iconTable}</td></tr>` : '';
+    const bodyRow = `<tr class="${MJIC.bodyRow}"><td class="${MJIC.body}">${bodyTable}</td></tr>`;
+    rows = top ? iconRow + bodyRow : bodyRow + iconRow;
   } else {
     const side = position === 'left' ? 'right' : 'left';
     const iconTd =
@@ -141,7 +149,7 @@ export function cardCellHtml(attrs: Record<string, string>, layout: string): str
   ]
     .filter(Boolean)
     .join(';');
-  const rootClass = [MJIC.root, `${MJIC.root}--${position}`, s.stack && position !== 'top' ? `${MJIC.stack} ${MJIC.root}-g${gap}` : '']
+  const rootClass = [MJIC.root, `${MJIC.root}--${position}`, s.stack && !isStackedPosition(position) ? `${MJIC.stack} ${MJIC.root}-g${gap}` : '']
     .filter(Boolean)
     .join(' ');
   const wrapperStyle = [

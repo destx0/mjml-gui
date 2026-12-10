@@ -15,6 +15,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { closestCard, commitImageWidth, getCardSettings, setImageWidth } from '../components/IconCard';
 import { isInMahRow } from '../components/MahRow';
+import { isStackedPosition } from '../components/iconCardMjml';
 import { setSlotSizing } from '../layout/rowOps';
 import { createBinding } from '../inspector/binding';
 import { ownValues } from './canvasInspector';
@@ -108,7 +109,7 @@ function ownWidth(editor: Editor, image: Component, tier: Tier): number | null {
 /** Does the image grow on both sides when its width changes? */
 function growsBothSides(image: Component) {
   const card = closestCard(image);
-  if (card) return getCardSettings(card).position === 'top';
+  if (card) return isStackedPosition(getCardSettings(card).position);
   const align = image.getAttributes().align || 'center';
   return align === 'center';
 }

@@ -323,6 +323,13 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
       return { ...own, ...fromPresets, ...mine };
     },
 
+    /** What the element shows at `tier`: base attributes, then the cascade's overrides. */
+    styleAt(cmp: Component, tier: Tier): Record<string, string> {
+      const { style, id, ...base } = (cmp.get('attributes') || {}) as Record<string, string>;
+      const overrides = getOverrides(cmp);
+      return cascadeFor(tier, getMode()).reduce((acc, t) => ({ ...acc, ...overrides[t] }), base);
+    },
+
     setTierStyle(cmp: Component, tier: OverrideTier, style: Record<string, any>, setOpts: any = {}) {
       const prev = getOverrides(cmp);
       const next = cleanOverrides({ ...prev, [tier]: style });

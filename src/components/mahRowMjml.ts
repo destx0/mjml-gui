@@ -15,9 +15,13 @@ export const MAHR = {
   hug: 'mahr-col--hug',
   stack: 'mahr-stack',
   grid2: 'mahr-grid2',
+  /** Canvas: the row is stacked on the tier being edited. */
+  tierStack: 'mahr-tier-stack',
 };
 
 export type MobileLayout = 'columns' | 'stack' | 'grid-2';
+export type RowLayout = 'row' | 'stack';
+export type RowAlign = 'left' | 'center' | 'right';
 export type RowVAlign = 'top' | 'middle' | 'bottom';
 export type SlotSizing = 'fill' | 'hug' | 'fixed';
 
@@ -25,6 +29,8 @@ export const MAH_ROW_DEFAULTS = {
   gap: '12px',
   'vertical-align': 'top' as RowVAlign,
   'mobile-layout': 'columns' as MobileLayout,
+  layout: 'row' as RowLayout,
+  align: 'left' as RowAlign,
   padding: '0px',
   'inner-padding': '0px',
 };
@@ -133,6 +139,14 @@ export function rowCanvasCss(mobileBreakpoint = 480): string {
   min-height: 44px;
   outline: 1px dashed color-mix(in srgb, var(--mj-sel, #0d99ff) 45%, transparent);
   outline-offset: -1px;
+}
+.${MAHR.tierStack} > .${MAHR.track} {
+  flex-direction: column !important;
+}
+.${MAHR.tierStack} > .${MAHR.track} > * {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
 }
 .${MAHR.track}.mahr-ghost-transition > * {
   transition: flex-basis 140ms ease, width 140ms ease, transform 140ms ease;

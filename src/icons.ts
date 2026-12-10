@@ -63,6 +63,9 @@ export const uiIconBodies = {
   iconLeft: '<rect x="3" y="7" width="7" height="10" rx="1.5"/><path d="M13 9h8M13 12h8M13 15h5"/>',
   iconRight: '<rect x="14" y="7" width="7" height="10" rx="1.5"/><path d="M3 9h8M3 12h8M3 15h5"/>',
   iconTop: '<rect x="8" y="3" width="8" height="7" rx="1.5"/><path d="M5 14h14M5 17.5h14M8 21h8"/>',
+  iconBottom: '<rect x="8" y="14" width="8" height="7" rx="1.5"/><path d="M5 3h14M5 6.5h14M8 10h8"/>',
+  rowCols: '<rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/>',
+  rowStack: '<rect x="4" y="3" width="16" height="8" rx="1.5"/><rect x="4" y="13" width="16" height="8" rx="1.5"/>',
   // Spacing / sizing
   padH: '<path d="M4 4v16M20 4v16"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
   padV: '<path d="M4 4h16M4 20h16"/><rect x="8" y="8" width="8" height="8" rx="1"/>',

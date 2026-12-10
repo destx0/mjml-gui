@@ -5,8 +5,8 @@
  * show their own settings when selected.
  */
 import type { Component, Editor } from 'grapesjs';
-import { addCardIcon, getCardIcon, getCardSettings, setCardAttrs, type as typeCard } from '../components/IconCard';
-import { DEFAULT_ICON_WIDTH } from '../components/iconCardMjml';
+import { addCardIcon, cardPositionAt, getCardIcon, getCardSettings, setCardAttrs, type as typeCard } from '../components/IconCard';
+import { DEFAULT_ICON_WIDTH, isStackedPosition } from '../components/iconCardMjml';
 import { getResponsive } from '../responsive';
 import { uiIcon } from '../icons';
 import { displayImageUrl } from '../templating/templateImages';
@@ -70,10 +70,9 @@ export function cardSection(editor: Editor, card: Component): SectionView | null
       segments: [
         { value: 'left', icon: 'iconLeft', title: 'Icon left' },
         { value: 'top', icon: 'iconTop', title: 'Icon on top' },
+        { value: 'bottom', icon: 'iconBottom', title: 'Icon below' },
         { value: 'right', icon: 'iconRight', title: 'Icon right' },
       ],
-      read: () => plain(getCardSettings(card).position),
-      write: (value) => setCardAttrs(card, { 'icon-position': value }),
     }),
   );
 
@@ -161,12 +160,12 @@ export function cardSection(editor: Editor, card: Component): SectionView | null
   const stackRow = row('', stack);
 
   function update() {
-    const { position } = getCardSettings(card);
+    const stacked = isStackedPosition(cardPositionAt(editor, card));
     fields.forEach((f) => f.update());
-    // Icon on top: no side-by-side alignment or stacking.
-    valign.el.hidden = position === 'top';
-    spacingRow.querySelector(`.${CLS}-row2`)?.toggleAttribute?.('data-top', position === 'top');
-    stackRow.hidden = position === 'top' || !getCardIcon(card);
+    // Icon above / below: no side-by-side alignment or stacking.
+    valign.el.hidden = stacked;
+    spacingRow.querySelector(`.${CLS}-row2`)?.toggleAttribute?.('data-top', stacked);
+    stackRow.hidden = stacked || !getCardIcon(card);
   }
 
   update();

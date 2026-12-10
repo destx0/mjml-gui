@@ -8,6 +8,8 @@ const MAHR = {
   gap: 'mahr-gap',
   stack: 'mahr-stack',
   grid2: 'mahr-grid2',
+  row: 'mahr-r',
+  gapRow: 'mahr-gr',
 }
 
 const IMAGE_DEFAULT_PADDING = '10px 25px'
@@ -48,6 +50,35 @@ const table = (extra = '', inner = '') =>
  */
 const fitHugRows = (rows) =>
   rows.replace(/(<td\b[^>]*\bstyle=")(width:[\d.]+px;)/g, '$1$2display:block;')
+
+/** The editor's responsive meta (mode, breakpoints, per-element overrides), from the email's `<mj-style>`. */
+const readMeta = (globalData) => {
+  const styles = Array.isArray(globalData?.style) ? globalData.style : []
+  for (const entry of styles) {
+    const css = typeof entry === 'function' ? '' : String(entry ?? '')
+    const meta = /grapesjs-mjml:responsive\s+(\{[\s\S]*?\})\s*\*\//.exec(css)
+    if (!meta) continue
+    try {
+      const raw = JSON.parse(meta[1]) || {}
+      const mode = raw.mode === 'desktop-first' ? 'desktop-first' : 'mobile-first'
+      const fallback = mode === 'desktop-first' ? { tablet: 768, desktop: 992 } : { tablet: 480, desktop: 768 }
+      const tablet = toPx(raw.breakpoints?.tablet, fallback.tablet) || fallback.tablet
+      const desktop = toPx(raw.breakpoints?.desktop, fallback.desktop) || fallback.desktop
+      return { mode, breakpoints: { tablet, desktop }, overrides: raw.overrides || {} }
+    } catch {
+      // malformed meta
+    }
+  }
+  return null
+}
+
+/** Media query of an override tier (same as the editor's `mediaQueryFor`). */
+const tierMedia = (tier, meta) => {
+  const { tablet, desktop } = meta.breakpoints
+  if (meta.mode === 'desktop-first') return `only screen and (max-width:${(tier === 'mobile' ? tablet : desktop) - 1}px)`
+  return `only screen and (min-width:${tier === 'desktop' ? desktop : tablet}px)`
+}
+const overrideTiers = (meta) => (meta.mode === 'desktop-first' ? ['tablet', 'mobile'] : ['tablet', 'desktop'])
 
 const resolveMobileBreakpoint = (globalData, fallbackBreakpoint) => {
   const styles = Array.isArray(globalData?.style) ? globalData.style : []
@@ -181,6 +212,9 @@ export default class MahRow extends BodyComponent {
     gap: 'unit(px)',
     'inner-padding': 'unit(px,%){1,4}',
     'mobile-layout': 'enum(columns,stack,grid-2)',
+    // Base layout: side by side, or stacked (Outlook too). Other tiers can
+    // switch it (responsive overrides on the row's `mjr-` class).
+    layout: 'enum(row,stack)',
     padding: 'unit(px,%){1,4}',
     'padding-top': 'unit(px,%)',
     'padding-right': 'unit(px,%)',
@@ -198,6 +232,60 @@ export default class MahRow extends BodyComponent {
   }
 
   headStyle = () => BASE_CSS
+
+  /** The row's responsive class (`mjr-…`), when it has one. */
+  tierToken() {
+    return String(this.getAttribute('css-class') || '')
+      .split(/\s+/)
+      .find((c) => /^mjr-[\w-]+$/.test(c))
+  }
+
+  /**
+   * Per-tier layout (`layout` overrides on the row's `mjr-` class): CSS that
+   * stacks a side-by-side row, or lays a stacked one out side by side, with
+   * this row's own column widths and gap.
+   */
+  addTierLayoutCss(baseLayout, cellWidths, gap, hasHugOrPx) {
+    const token = this.tierToken()
+    const meta = token && readMeta(this.context.globalData)
+    const own = meta && meta.overrides[token]
+    if (!own || cellWidths.length < 2) return
+    const T = `table.${MAHR.layout}.${MAHR.root}-l-${token}`
+    const L = `${T} > tbody`
+    const cells = (fn) => cellWidths.map(fn).join(' ')
+    const css = {
+      // From side by side: cells become blocks.
+      'row>stack': () =>
+        `${T} { width: 100% !important; } ` +
+        `${L} > tr > td.${MAHR.col} { display: block !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; } ` +
+        `${L} > tr > td.${MAHR.gap} { display: block !important; width: 100% !important; height: ${gap}px !important; line-height: ${gap}px !important; padding: 0 !important; }`,
+      // Back to side by side after a stacked tier.
+      'row>row': () =>
+        `${L} > tr > td.${MAHR.col} { display: table-cell !important; max-width: none !important; } ` +
+        cells((c, i) => `${L} > tr > td.${MAHR.col}${i} { width: ${c.width} !important; }`) +
+        ` ${L} > tr > td.${MAHR.gap} { display: table-cell !important; width: ${gap}px !important; height: auto !important; }`,
+      // From stacked rows: each row becomes a cell.
+      'stack>row': () =>
+        `${L} { display: table !important; width: 100% !important; table-layout: ${hasHugOrPx ? 'auto' : 'fixed'} !important; } ` +
+        cells((c, i) => `${L} > tr.${MAHR.row}${i} { display: table-cell !important; width: ${c.width} !important; vertical-align: ${c.valign} !important; }`) +
+        // The cell inside a row-turned-cell fills it (an anonymous table would shrink-wrap).
+        ` ${L} > tr.${MAHR.row} > td.${MAHR.col} { display: block !important; width: 100% !important; box-sizing: border-box !important; }` +
+        ` ${L} > tr.${MAHR.gapRow} { display: table-cell !important; width: ${gap}px !important; } ${L} > tr.${MAHR.gapRow} > td { height: auto !important; }`,
+      // Stacked again after a side-by-side tier.
+      'stack>stack': () =>
+        `${L} { display: table-row-group !important; } ${L} > tr.${MAHR.row}, ${L} > tr.${MAHR.gapRow} { display: table-row !important; width: auto !important; } ` +
+        `${L} > tr.${MAHR.row} > td.${MAHR.col} { display: table-cell !important; }`,
+    }
+    let current = baseLayout
+    overrideTiers(meta).forEach((tier) => {
+      const next = own[tier] && own[tier].layout
+      if (next !== 'row' && next !== 'stack') return
+      if (next === current) return
+      const rules = css[`${baseLayout}>${next}`]()
+      this.context.addHeadStyle(`mah-row-layout-${token}-${tier}`, () => `@media ${tierMedia(tier, meta)} { ${rules} }`)
+      current = next
+    })
+  }
 
   getStyles() {
     return {
@@ -332,6 +420,8 @@ export default class MahRow extends BodyComponent {
     }
 
     const fillCount = specs.filter((sp) => sp.mode === 'fill').length
+    const baseLayout = this.getAttribute('layout') === 'stack' && slots.length > 1 ? 'stack' : 'row'
+    const cellWidths = []
     const cellsHtml = specs
       .map((sp, i) => {
         const colAttrs = sp.slot.attrs || {}
@@ -353,7 +443,7 @@ export default class MahRow extends BodyComponent {
           .filter(Boolean)
 
         let tdWidthAttr = ''
-        const clsList = [MAHR.col]
+        const clsList = [MAHR.col, `${MAHR.col}${i}`]
         if (colAttrs['css-class']) clsList.push(esc(colAttrs['css-class']))
 
         if (sp.mode === 'hug') {
@@ -374,7 +464,21 @@ export default class MahRow extends BodyComponent {
           cellBoxStyle.push(`width:${sp.px}px`)
         }
 
+        cellWidths.push({
+          width: sp.mode === 'hug' ? 'auto' : sp.pct !== null ? `${sp.pct}%` : fillCount === 1 && sp.mode === 'fill' ? '100%' : `${sp.px}px`,
+          valign: cellValign,
+        })
         const innerTable = table(sp.mode === 'hug' ? '' : ' width="100%"', rows)
+        if (baseLayout === 'stack') {
+          // One row per cell: stacked everywhere, Outlook included.
+          const stackStyle = cellBoxStyle.filter((d) => !/^width:/.test(d)).concat('width:100%')
+          const cell = `<tr class="${MAHR.row} ${MAHR.row}${i}"><td class="${clsList.join(' ')}" valign="${esc(cellValign)}" width="100%" style="${stackStyle.join(';')};">${innerTable}</td></tr>`
+          const gapRow =
+            i > 0 && gap > 0
+              ? `<tr class="${MAHR.gapRow}"><td class="${MAHR.gap}" style="height:${gap}px;line-height:${gap}px;font-size:0px;padding:0;">&nbsp;</td></tr>`
+              : ''
+          return (before[i] || '') + gapRow + cell
+        }
         const td = `<td class="${clsList.join(' ')}" valign="${esc(cellValign)}"${tdWidthAttr} style="${cellBoxStyle.join(';')};">${innerTable}</td>`
         // The gap goes with the cell after it, inside that cell's directives:
         // a slot hidden by `#if` takes its gap with it.
@@ -390,12 +494,25 @@ export default class MahRow extends BodyComponent {
       MAHR.layout,
       mobileLayout === 'stack' ? `${MAHR.stack} ${MAHR.root}-g${gap}` : '',
       mobileLayout === 'grid-2' ? MAHR.grid2 : '',
+      this.tierToken() ? `${MAHR.root}-l-${this.tierToken()}` : '',
     ]
       .filter(Boolean)
       .join(' ')
 
-    const layoutStyle = hasHugOrPx ? 'width:100%;border-collapse:separate;' : 'width:100%;table-layout:fixed;border-collapse:separate;'
-    const layoutTable = `<table class="${layoutClass}" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="${layoutStyle}"><tbody><tr>${cellsHtml}</tr></tbody></table>`
+    // No column fills the row: it hugs its columns, placed by `align`.
+    const justify = this.getAttribute('align') || 'left'
+    const hugs = baseLayout === 'row' && fillCount === 0 && specs.every((sp) => sp.pct === null)
+    const margin = justify === 'center' ? 'margin:0 auto;' : justify === 'right' ? 'margin:0 0 0 auto;' : ''
+    const layoutStyle = hugs
+      ? `width:auto;${margin}border-collapse:separate;`
+      : hasHugOrPx || baseLayout === 'stack'
+        ? 'width:100%;border-collapse:separate;'
+        : 'width:100%;table-layout:fixed;border-collapse:separate;'
+    const layoutAttrs = hugs ? (justify !== 'left' ? ` align="${esc(justify)}"` : '') : ' width="100%"'
+    const layoutRows = baseLayout === 'stack' ? cellsHtml : `<tr>${cellsHtml}</tr>`
+    const layoutTable = `<table class="${layoutClass}" role="presentation" border="0" cellpadding="0" cellspacing="0"${layoutAttrs} style="${layoutStyle}"><tbody>${layoutRows}</tbody></table>`
+
+    this.addTierLayoutCss(baseLayout, cellWidths, gap, hasHugOrPx)
 
     const boxStyle = [
       'border-collapse:separate',

@@ -34,6 +34,8 @@ export default class MjImage extends BodyComponent {
     width: 'unit(px)',
     height: 'unit(px,auto)',
     'max-height': 'unit(px,%)',
+    // Caps a fluid width (set per tier); the email keeps `width` everywhere else.
+    'max-width': 'unit(px)',
     'font-size': 'unit(px)',
     usemap: 'string',
   }
@@ -74,10 +76,11 @@ export default class MjImage extends BodyComponent {
       },
       td: {
         width: fullWidth ? null : `${parsedWidth}${unit}`,
+        'max-width': fullWidth ? null : this.getAttribute('max-width'),
       },
       table: {
         'min-width': fullWidth ? '100%' : null,
-        'max-width': fullWidth ? '100%' : null,
+        'max-width': fullWidth ? '100%' : this.getAttribute('max-width'),
         width: fullWidth ? `${parsedWidth}${unit}` : null,
         'border-collapse': 'collapse',
         'border-spacing': '0px',

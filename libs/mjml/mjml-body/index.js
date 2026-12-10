@@ -8,6 +8,8 @@ export default class MjBody extends BodyComponent {
     width: 'unit(px)',
     'background-color': 'color',
     id: 'string',
+    // mahMail: space around the email (e.g. a side gutter on phones).
+    padding: 'unit(px,%){1,4}',
   }
 
   static defaultAttributes = {
@@ -30,6 +32,7 @@ export default class MjBody extends BodyComponent {
       div: {
         'word-spacing': 'normal',
         'background-color': this.getAttribute('background-color'),
+        padding: this.getAttribute('padding'),
       },
     }
   }
@@ -53,6 +56,8 @@ export default class MjBody extends BodyComponent {
             role: 'article',
             lang,
             dir,
+            // Also here: Gmail drops <body> and its class.
+            class: this.getAttribute('css-class'),
             style: 'div',
           })}
         >

@@ -176,6 +176,14 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
       row(sec, 'Size', ...items);
       use(...['width', 'height'].filter(sized));
     }
+    if (has('max-width')) {
+      const title =
+        type === 'mj-image'
+          ? 'Max width: caps a fluid (100%) width on a screen size'
+          : 'Max width: wider than the email in clients that read CSS (Outlook keeps the email width)';
+      row(sec, 'Max width', numberField(binding, { attr: 'max-width', label: 'W', title, min: 0, placeholder: type === 'mj-image' ? 'None' : 'Email', full: true }));
+      use('max-width');
+    }
     if (has('align')) {
       const isText = ['mj-text', 'mj-table'].includes(type);
       const segs = isText
@@ -398,7 +406,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   }
 
   // Mark row-managed attrs as handled so they don't duplicate in Advanced.
-  if (type === 'mah-row') use('gap', 'mobile-layout', 'vertical-align');
+  if (type === 'mah-row') use('gap', 'mobile-layout', 'vertical-align', 'layout', 'align');
   if (type === 'mj-column') use('sizing');
 
   // A card's or row's own settings come first (its parts show just their own).

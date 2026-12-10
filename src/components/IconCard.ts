@@ -28,14 +28,17 @@ import {
   DEFAULT_ICON_WIDTH,
   ICON_CARD_DEFAULTS,
   ICON_CARD_TAG,
+  IconPosition,
   MJIC,
   cardCanvasCss,
   cardCellHtml,
   cardLayoutHtml,
   cardSettings,
+  isIconPosition,
+  isStackedPosition,
   toPx,
 } from './iconCardMjml';
-import { TIERS, Tier, evResponsiveUpdate, getOverrides, getResponsive } from '../responsive';
+import { RESPONSIVE_PROP, TIERS, Tier, evResponsiveUpdate, getOverrides, getResponsive } from '../responsive';
 import { placeholderImage } from '../placeholder';
 
 export const type = ICON_CARD_TAG;
@@ -70,6 +73,13 @@ export const isCardIcon = (cmp?: Component | null) => {
 };
 
 export const getCardSettings = (card: Component): CardSettings => cardSettings(card.getAttributes());
+
+/** The card's icon position on the tier being edited. */
+export function cardPositionAt(editor: Editor, card: Component, tier?: Tier): IconPosition {
+  const ctrl = getResponsive(editor);
+  const value = ctrl.styleAt(card, tier || ctrl.getTier())['icon-position'];
+  return isIconPosition(value) ? value : getCardSettings(card).position;
+}
 
 /** Icon width: the base attribute, plus per-tier overrides (`undefined` = inherit). */
 export type IconSizes = { base: number } & Partial<Record<Tier, number>>;
@@ -126,7 +136,7 @@ export function setCardAttrs(card: Component, attrs: Record<string, string | num
 export function addCardIcon(card: Component): Component | undefined {
   const current = getCardIcon(card);
   if (current) return current;
-  const align = getCardSettings(card).position === 'top' ? ' align="center"' : '';
+  const align = isStackedPosition(getCardSettings(card).position) ? ' align="center"' : '';
   const added = card
     .components()
     .add(`<mj-image src="${PLACEHOLDER_ICON}" width="${DEFAULT_ICON_WIDTH}px" padding="0" border-radius="50%" alt=""${align}></mj-image>`, { at: 0 });
@@ -217,6 +227,10 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         // Children added, moved or removed: once the children view has put
         // the new elements in, sort them into their cells, or rebuild when
         // the icon cell appears / goes.
+        // The icon's position on the tier being edited.
+        const repaint = () => this.el?.isConnected && cardPositionAt(editor, this.model) !== this.position && this.rerender();
+        this.listenTo(this.model, `change:${RESPONSIVE_PROP}`, repaint);
+        this.listenTo(editor, evResponsiveUpdate, repaint);
         this.listenTo(this.model.components(), 'add remove reset', () => {
           if (this.placing) return;
           this.placing = true;
@@ -230,7 +244,8 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
 
       /** The card's cell from the export's own markup (no MJML pass), cells empty. */
       getTemplateFromMjml() {
-        const attrs = (this.model as any).getMjmlAttributes();
+        this.position = cardPositionAt(editor, this.model);
+        const attrs = { ...(this.model as any).getMjmlAttributes(), 'icon-position': this.position };
         this.hasIconCell = !!getCardIcon(this.model);
         return cardCellHtml(attrs, cardLayoutHtml(cardSettings(attrs), this.hasIconCell ? '' : null, ''));
       },

@@ -15,14 +15,16 @@ export interface CssTarget {
   property?: string;
   /** Fixed value to set instead of the attribute's (e.g. `width: 100%` on a button's link). */
   value?: string;
+  /** Value per attribute value (e.g. an image's `align` → its margins); others are skipped. */
+  map?: Record<string, string>;
 }
 
 export type AttributeTargets = Record<string, CssTarget[]>;
 
-const on = (selectors: string | string[], property?: string, value?: string): CssTarget => ({
+const on = (selectors: string | string[], property?: string, value?: string | Record<string, string>): CssTarget => ({
   selectors: Array.isArray(selectors) ? selectors : [selectors],
   property,
-  ...(value ? { value } : {}),
+  ...(typeof value === 'string' ? { value } : value ? { map: value } : {}),
 });
 
 const each = (attrs: string[], target: (attr: string) => CssTarget[]): AttributeTargets =>
@@ -66,7 +68,13 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
   },
   'mj-image': {
     ...columnChild,
-    width: [on('& > table > tbody > tr > td')],
+    width: [on('& > table'), on('& > table > tbody > tr > td')],
+    // Caps a fluid (`100%`) width on a tier.
+    'max-width': [on('& > table'), on('& > table > tbody > tr > td')],
+    align: [
+      on('& > table', 'margin-left', { left: '0', center: 'auto', right: 'auto' }),
+      on('& > table', 'margin-right', { left: 'auto', center: 'auto', right: '0' }),
+    ],
     height: [on('& img')],
     'border-radius': [on('& img')],
   },
@@ -87,7 +95,12 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
       on('& > table'),
     ]),
   },
+  'mj-body': {
+    // The article div (Gmail drops <body> and its class).
+    padding: [on('div&')],
+  },
   'mj-section': {
+    'max-width': [on('&')],
     ...each(PADDINGS, () => [on(SECTION_CELL)]),
     'text-align': [on(SECTION_CELL)],
     'background-color': [on(['&', '& > table'])],
@@ -109,12 +122,16 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
     'background-color': [on(BOX)],
     'border-radius': [on(BOX)],
     'inner-padding': [on(BOX_CELL, 'padding')],
+    // The card writes its own position CSS (it knows its cells).
+    'icon-position': [],
   },
   'mah-row': {
     ...columnChild,
     'background-color': [on(BOX)],
     'border-radius': [on(BOX)],
     'inner-padding': [on(BOX_CELL, 'padding')],
+    // The row writes its own layout CSS (it knows its column widths).
+    layout: [],
   },
   'mj-social': {
     ...columnChild,

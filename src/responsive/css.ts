@@ -70,10 +70,12 @@ export function tierRules({ type, className, overrides }: ResponsiveEntry, tier:
   Object.keys(style).forEach((attr) => {
     const value = cssValue(style[attr]);
     if (!value) return;
-    (targets[attr] || []).forEach(({ selectors, property, value: fixed }) => {
+    (targets[attr] || []).forEach(({ selectors, property, value: fixed, map }) => {
+      const out = fixed ?? (map ? map[value] : value);
+      if (out === undefined) return;
       const selector = selectors.map((sel) => sel.replace(/&/g, `.${className}`)).join(', ');
       const decls = bySelector.get(selector) || [];
-      decls.push(`${property || attr}: ${fixed ?? value} !important;`);
+      decls.push(`${property || attr}: ${out} !important;`);
       bySelector.set(selector, decls);
     });
   });
@@ -99,11 +101,13 @@ export function buildExportCss(entries: ResponsiveEntry[], breakpoints: Breakpoi
     })
     .filter(Boolean);
 
-  // Nothing to style: only a non-default mode needs the meta, to survive a reload.
-  if (!blocks.length && !base.length && mode === DEFAULT_MODE) return '';
+  // Nothing to style: only a non-default mode, or overrides the components
+  // write CSS for themselves (a row's layout), need the meta to survive a reload.
+  const overrides = toOverrideMap(entries);
+  if (!blocks.length && !base.length && mode === DEFAULT_MODE && !Object.keys(overrides).length) return '';
 
   // `</` could close the <style> the CSS ends up in.
-  return [serializeMeta({ mode, breakpoints, overrides: toOverrideMap(entries) }), ...base, ...blocks].join('\n').replace(/<\//g, '<\\/');
+  return [serializeMeta({ mode, breakpoints, overrides }), ...base, ...blocks].join('\n').replace(/<\//g, '<\\/');
 }
 
 /**

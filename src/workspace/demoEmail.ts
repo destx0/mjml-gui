@@ -52,7 +52,7 @@ export const DEMO_FOOTER = `<mj-section background-color="${NEST.footer}" paddin
       <mj-social-element name="linkedin-noshare" src="${img('linkedin', 32)}" background-color="transparent" href="https://www.linkedin.com/"></mj-social-element>
       <mj-social-element name="instagram-noshare" src="${img('instagram', 32)}" background-color="transparent" href="https://www.instagram.com/"></mj-social-element>
     </mj-social>
-    <mah-row gap="20px" vertical-align="middle" padding="0 16px" inner-padding="24px 16px" background-color="#ffffff" border-radius="8px">
+    <mah-row gap="20px" vertical-align="middle" align="center" padding="0 16px" inner-padding="24px 16px" background-color="#ffffff" border-radius="8px">
       <mj-column sizing="hug">
         <mj-image src="${img('defacto', 80, 50)}" width="80px" height="50px" padding="0" alt="Defaqto 5 star" />
       </mj-column>
@@ -117,7 +117,15 @@ const heading = (text: string) => `
 const TIER_OVERRIDES: Record<string, { tablet?: Record<string, string>; mobile?: Record<string, string> }> = {
   'mjr-logo': { tablet: { width: '90px', height: '90px' }, mobile: { width: '72px', height: '72px' } },
   'mjr-logo-row': { tablet: { padding: '24px 16px 24px' }, mobile: { padding: '16px 8px 16px' } },
-  'mjr-hero': { tablet: { padding: '24px 16px 0' }, mobile: { padding: '16px 8px 0 16px' } },
+  // Outer gutter: 32px beside the email on Desktop, 8px below.
+  'mjr-body': { tablet: { padding: '0 8px' } },
+  // Hero: stacked and centered on Desktop (Outlook too), text | image below.
+  'mjr-hero-row': { tablet: { layout: 'row' } },
+  'mjr-hero-text': { tablet: { padding: '24px 16px', align: 'left' }, mobile: { padding: '16px 8px 16px 16px' } },
+  'mjr-hero-img': {
+    tablet: { width: '248px', height: 'auto', align: 'right', padding: '0 18px 0 0' },
+    mobile: { width: '100%', 'max-width': '212px', padding: '0' },
+  },
   'mjr-pie': { tablet: { width: '71px', height: '71px' } },
   'mjr-pw-logo': { tablet: { width: '170px', height: '54px' } },
 };
@@ -146,16 +154,22 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
     <mj-style inline="inline">${LINK_STYLE}</mj-style>
     <mj-style>/* grapesjs-mjml:responsive ${RESPONSIVE_META} */</mj-style>
   </mj-head>
-  <mj-body background-color="#ffffff" width="808px">
+  <mj-body background-color="#ffffff" width="808px" padding="0 32px"${tiers('mjr-body')}>
     <mj-section padding="40px 24px 24px"${tiers('mjr-logo-row')}>
       <mj-column>
         <mj-image src="${img('logo', 120)}" width="120px" height="120px" alt="Nest"${tiers('mjr-logo')} />
       </mj-column>
     </mj-section>
-    <mj-section background-color="${NEST.pink}" border-radius="0px 0px 12px 12px" padding="32px 24px 0"${tiers('mjr-hero')}>
+    <mj-section max-width="1280px" background-color="${NEST.pink}" border-radius="0px 0px 12px 12px" padding="0">
       <mj-column>
-        <mj-text mj-class="fs-32" align="center" padding="0 0 22px">Are you ready to start taking your money?</mj-text>
-        <mj-image src="${img('Banner', 212, 200)}" width="212px" height="200px" alt="" />
+        <mah-row layout="stack" gap="0px"${tiers('mjr-hero-row')}>
+          <mj-column vertical-align="middle">
+            <mj-text mj-class="fs-32" align="center" padding="32px 24px 22px"${tiers('mjr-hero-text')}>Are you ready to start taking your money?</mj-text>
+          </mj-column>
+          <mj-column vertical-align="bottom">
+            <mj-image src="${img('Banner', 212, 200)}" width="212px" height="200px" align="center" alt=""${tiers('mjr-hero-img')} />
+          </mj-column>
+        </mah-row>
       </mj-column>
     </mj-section>
     <mj-section padding="0">

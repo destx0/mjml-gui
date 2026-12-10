@@ -17,6 +17,7 @@ import { boxShorthand, parseBoxValue } from '../inspector/fields';
 import { createBinding } from '../inspector/binding';
 import type { Binding } from '../inspector/binding';
 import { getOverrides } from '../responsive';
+import { openCanvasInlineEdit } from './canvasInlineEdit';
 
 const CLS = 'mjci';
 export const SPACING_KEY = 'mjml-show-spacing';
@@ -321,7 +322,8 @@ export function canvasBusy(editor: Editor, { altOk = false } = {}) {
     root.classList.contains('mjml-dragging') ||
     (!altOk && root.classList.contains(ALT_MEASURE_CLASS)) ||
     document.body.classList.contains('mjih-dragging') ||
-    document.body.classList.contains('mjsh-dragging')
+    document.body.classList.contains('mjsh-dragging') ||
+    document.body.classList.contains('mjrc-dragging')
   );
 }
 
@@ -390,6 +392,8 @@ export const CANVAS_INSPECTOR_CSS = `
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
 }
 .${CLS}-label[data-kind="pad"] { background: var(--mj-pad, #237a5a); color: var(--mj-pad-fg, #fff); }
+.${CLS}-label[data-kind="pad"][data-editable] { pointer-events: auto; cursor: text; }
+.${CLS}-label[data-kind="pad"][data-editable]:hover { filter: brightness(1.12); }
 .${CLS}-label[data-kind="margin"] { background: var(--mj-margin, #8f5b00); color: var(--mj-margin-fg, #fff); }
 .${CLS}-handle {
   position: absolute; width: 16px; height: 5px; margin: -2.5px 0 0 -8px; box-sizing: border-box; border-radius: 999px;
@@ -567,6 +571,13 @@ export function mountCanvasInspector(editor: Editor): CanvasInspector {
       const vertical = side === 'top' || side === 'bottom';
       const handleVisible = showHandles && (vertical ? tallEnough : wideEnough);
       label.hidden = !on || thick < LABEL_MIN || (vertical ? w * z : h * z) < 24;
+      if (showHandles) {
+        label.setAttribute('data-editable', '');
+        label.title = `Padding ${SIDE_NAMES[side]} — double-click to edit`;
+      } else {
+        label.removeAttribute('data-editable');
+        label.title = '';
+      }
       if (!label.hidden) {
         label.textContent = String(Math.round(live ? live[side] : padding[side]));
         let lx = X(x + w / 2);
@@ -834,9 +845,38 @@ export function mountCanvasInspector(editor: Editor): CanvasInspector {
     schedule();
   };
 
+  const onLabelDblClick = (ev: MouseEvent) => {
+    const label = ev.currentTarget as HTMLElement;
+    const side = label.dataset.side as Side;
+    const cmp = current;
+    if (!cmp || !hasPadding(cmp) || !model) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const binding = createBinding(editor, cmp);
+    const before = ownValues(binding, attrsFor(cmp));
+    const start = startPadding(binding, cmp);
+    openCanvasInlineEdit({
+      anchor: label,
+      value: String(start[side]),
+      defaultUnit: 'px',
+      allowedUnits: ['px'],
+      min: 0,
+      ariaLabel: `Padding ${SIDE_NAMES[side]}`,
+      onCommit: (parsed) => {
+        const val = parsed.number !== null ? Math.max(0, Math.round(parsed.number)) : 0;
+        if (val === start[side]) return;
+        const next = { ...start, [side]: val } as Spacing;
+        binding.commit(valuesFor(cmp, next), before);
+        editor.trigger('component:resize');
+        schedule();
+      },
+    });
+  };
+
   SIDES.forEach((side) => {
     handles[side].addEventListener('pointerdown', onHandleDown);
     handles[side].addEventListener('keydown', onHandleKey);
+    labels.pad[side].addEventListener('dblclick', onLabelDblClick);
   });
 
   // --- Alt key ---------------------------------------------------------------

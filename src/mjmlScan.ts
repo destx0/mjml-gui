@@ -40,7 +40,7 @@ export const ENDING_TAGS = new Set([
   'mj-social-element',
 ]);
 
-const TAG_RE = /<!--[\s\S]*?-->|<(\/?)(mjml|mj-[a-z0-9-]+)\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gi;
+const TAG_RE = /<!--[\s\S]*?-->|<(\/?)(mjml|(?:mj|mah)-[a-z0-9-]+)\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gi;
 const ATTR_RE = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+)))?/g;
 
 export function parseAttrs(src: string): Record<string, string> {
@@ -150,5 +150,5 @@ export function nodeAtOffset(nodes: MjmlNode[], offset: number): MjmlNode | null
 /** `<mj-image src="a"/>` → `<mj-image src="a"></mj-image>` (HTML parsers don't self-close custom tags). */
 export function expandSelfClosing(src: string): string {
   if (src.indexOf('/>') < 0) return src;
-  return src.replace(/<(mj-[\w-]+|mjml)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/>/g, '<$1$2></$1>');
+  return src.replace(/<((?:mj|mah)-[\w-]+|mjml)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/>/g, '<$1$2></$1>');
 }

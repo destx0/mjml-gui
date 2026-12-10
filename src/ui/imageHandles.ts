@@ -14,6 +14,11 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { closestCard, commitImageWidth, getCardSettings, setImageWidth } from '../components/IconCard';
+import { isInMahRow } from '../components/MahRow';
+import { setSlotSizing } from '../layout/rowOps';
+import { createBinding } from '../inspector/binding';
+import { ownValues } from './canvasInspector';
+import { openCanvasInlineEdit } from './canvasInlineEdit';
 import { getOverrides, getResponsive, isOverrideTier } from '../responsive';
 
 const CLS = 'mjih';
@@ -48,11 +53,15 @@ export const IMAGE_HANDLES_CSS = `
 /* Size pill: bottom-centre, 6px below; inside bottom-right near the frame's bottom. */
 .${CLS}-label {
   position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 4px;
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 4px;
   background: var(--mj-accent, #0d99ff); color: var(--mj-accent-fg, #fff);
   font: 500 10.5px/15px var(--mj-font, Inter, Helvetica, Arial, sans-serif); font-variant-numeric: tabular-nums;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24); pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24); pointer-events: auto;
 }
+.${CLS}-dim { padding: 0 2px; border-radius: 2px; }
+.${CLS}-dim[data-editable] { cursor: text; }
+.${CLS}-dim[data-editable]:hover { background: rgba(255, 255, 255, 0.22); }
+.${CLS}-sep { opacity: 0.75; pointer-events: none; }
 .${CLS}-label[data-place="inside"] { left: auto; right: 4px; top: auto; bottom: 4px; transform: none; }
 .${CLS}-tier {
   padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 600; line-height: 14px; text-transform: capitalize;
@@ -132,10 +141,49 @@ export function mountImageHandles(editor: Editor) {
     box.hidden = true;
   };
 
-  /** `580 × 12` + a separate tier chip on Tablet/Desktop. */
-  const setLabel = (text: string) => {
+  let currentSel: Component | undefined;
+  let lastW = 0;
+  let lastH = 0;
+
+  const stylableOf = (cmp?: Component | null): string[] => {
+    const s = cmp?.get?.('stylable');
+    return Array.isArray(s) ? (s as unknown as string[]) : [];
+  };
+  const canEditDim = (cmp: Component | undefined, dim: 'width' | 'height'): boolean => {
+    if (!cmp) return false;
+    const t = String(cmp.get('type') || '');
+    if (dim === 'width' && t === 'mj-image') return true;
+    return stylableOf(cmp).includes(dim);
+  };
+
+  /** `580 × 12` (with double-click editable W/H spans) + a separate tier chip on Tablet/Desktop. */
+  const setLabel = (text: string, dims?: { w: number; h: number; cmp?: Component }) => {
     const tier = getResponsive(editor).getTier();
-    label.textContent = text;
+    label.innerHTML = '';
+    if (dims) {
+      const wSpan = document.createElement('span');
+      wSpan.className = `${CLS}-dim`;
+      wSpan.dataset.dim = 'width';
+      wSpan.textContent = String(dims.w);
+      if (canEditDim(dims.cmp, 'width')) {
+        wSpan.setAttribute('data-editable', '');
+        wSpan.title = 'Width — double-click to edit';
+      }
+      const sep = document.createElement('span');
+      sep.className = `${CLS}-sep`;
+      sep.textContent = '×';
+      const hSpan = document.createElement('span');
+      hSpan.className = `${CLS}-dim`;
+      hSpan.dataset.dim = 'height';
+      hSpan.textContent = String(dims.h);
+      if (canEditDim(dims.cmp, 'height')) {
+        hSpan.setAttribute('data-editable', '');
+        hSpan.title = 'Height — double-click to edit';
+      }
+      label.append(wSpan, sep, hSpan);
+    } else {
+      label.textContent = text;
+    }
     if (tier === 'mobile') {
       label.removeAttribute('data-override');
       return;
@@ -156,6 +204,7 @@ export function mountImageHandles(editor: Editor) {
   const position = () => {
     raf = 0;
     const sel = editor.getSelected() as Component | undefined;
+    currentSel = sel;
     target = isImage(sel) ? sel : undefined;
     // Images get handles; anything else just the Figma-style size label.
     const img = target ? imgOf(target) : (sel?.getEl() as HTMLElement | undefined);
@@ -182,7 +231,11 @@ export function mountImageHandles(editor: Editor) {
       width: `${r.width * zoom}px`,
       height: `${height}px`,
     });
-    if (!dragging) setLabel(`${Math.round(r.width)} × ${Math.round(r.height)}`);
+    if (!dragging) {
+      lastW = Math.round(r.width);
+      lastH = Math.round(r.height);
+      setLabel(`${lastW} × ${lastH}`, { w: lastW, h: lastH, cmp: sel });
+    }
     placeLabel(Math.min(top + height, fr.bottom - cv.top), Math.min(cv.height, fr.bottom - cv.top));
     box.hidden = false;
   };
@@ -262,8 +315,59 @@ export function mountImageHandles(editor: Editor) {
   });
 
   // Double-click a handle: back to the image's natural / inherited width.
+  // Double-click W or H in the size pill: inline-edit that dimension on any element!
   box.addEventListener('dblclick', (ev) => {
-    const isHandle = (ev.target as HTMLElement).closest(`.${CLS}-h`);
+    const targetEl = ev.target as HTMLElement;
+    const dimEl = targetEl.closest<HTMLElement>(`.${CLS}-dim[data-editable]`);
+    if (dimEl && currentSel) {
+      const dim = dimEl.dataset.dim as 'width' | 'height';
+      const cmp = currentSel;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const binding = createBinding(editor, cmp);
+      const inRowCol = dim === 'width' && cmp.get('type') === 'mj-column' && isInMahRow(cmp);
+      const curAttr = binding.get(dim).value.trim();
+      const initial = curAttr || `${dim === 'width' ? lastW : lastH}px`;
+      openCanvasInlineEdit({
+        anchor: dimEl,
+        value: initial,
+        defaultUnit: inRowCol ? '%' : 'px',
+        allowedUnits: ['px', '%'],
+        keywords: inRowCol ? ['auto', 'hug', 'fill'] : ['auto'],
+        min: 1,
+        ariaLabel: dim === 'width' ? 'Element width' : 'Element height',
+        onCommit: (parsed) => {
+          if (dim === 'width' && isImage(cmp)) {
+            const tier = getResponsive(editor).getTier();
+            const before = ownWidth(cmp, tier);
+            if (parsed.keyword === 'auto' || !parsed.formatted) {
+              resetImageWidth(editor, cmp);
+            } else if (parsed.number !== null) {
+              commitImageWidth(editor, cmp, tier, Math.max(MIN_WIDTH, parsed.number), before);
+            }
+            editor.trigger('component:resize');
+            schedule();
+            return;
+          }
+          if (inRowCol) {
+            if (parsed.keyword === 'hug' || parsed.keyword === 'auto') setSlotSizing(cmp, 'hug');
+            else if (parsed.keyword === 'fill' || !parsed.formatted) setSlotSizing(cmp, 'fill');
+            else setSlotSizing(cmp, 'fixed', parsed.formatted);
+            editor.trigger('component:resize');
+            schedule();
+            return;
+          }
+          const before = ownValues(binding, [dim]);
+          const val = parsed.keyword === 'auto' ? '' : parsed.formatted;
+          binding.commit({ [dim]: val }, before);
+          editor.trigger('component:resize');
+          schedule();
+        },
+      });
+      return;
+    }
+
+    const isHandle = targetEl.closest(`.${CLS}-h`);
     const image = target;
     if (!isHandle || !image) return;
     ev.preventDefault();

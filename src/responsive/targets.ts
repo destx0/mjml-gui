@@ -86,6 +86,9 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
   'mj-column': {
     'vertical-align': [on('&')],
   },
+  'mah-row': {
+    ...columnChild,
+  },
 };
 
 export const supportsResponsive = (type: string) => type in RESPONSIVE_TARGETS;

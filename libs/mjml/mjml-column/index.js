@@ -26,6 +26,7 @@ export default class MjColumn extends BodyComponent {
     'inner-border-right': 'string',
     'inner-border-top': 'string',
     padding: 'unit(px,%){1,4}',
+    sizing: 'enum(fill,hug,fixed)',
     'vertical-align': 'enum(top,bottom,middle)',
     width: 'unit(px,%)',
   }
@@ -64,6 +65,7 @@ export default class MjColumn extends BodyComponent {
     return {
       ...this.context,
       containerWidth,
+      inColumn: true,
     }
   }
 

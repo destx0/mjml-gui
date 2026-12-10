@@ -32,7 +32,10 @@ export function layerSummary(cmp: Component): string {
   const type = String(cmp.get('type') || '');
   const attrs = cmp.getAttributes?.() || {};
   let out = '';
-  if (type === 'mj-text' || type === 'mj-button' || type === 'mj-navbar-link' || type === 'mj-social-element') out = textOf(cmp);
+  if (type === 'mah-row' && !cmp.get('custom-name')) {
+    const n = cmp.components().length;
+    out = `${n} ${n === 1 ? 'col' : 'cols'}`;
+  } else if (type === 'mj-text' || type === 'mj-button' || type === 'mj-navbar-link' || type === 'mj-social-element') out = textOf(cmp);
   else if (type === 'mj-image' || type === 'mj-carousel-image') out = String(attrs.alt || '') || String(attrs.src || cmp.get('src') || '').split(/[/?#]/).filter(Boolean).pop() || '';
   else if (['mj-section', 'mj-wrapper', 'mj-hero', 'mj-group', 'mj-column'].includes(type) && !cmp.get('custom-name')) {
     // The first text inside, or the first image's alt/file.

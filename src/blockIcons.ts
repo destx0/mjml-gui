@@ -22,6 +22,9 @@ export const blockIcons: Record<string, string> = {
   'mj-3-columns': svg(
     `${frame}<rect x="10.5" y="13.5" width="7.5" height="21" rx="1.5" ${A}/><rect x="20.25" y="13.5" width="7.5" height="21" rx="1.5" ${A}/><rect x="30" y="13.5" width="7.5" height="21" rx="1.5" ${A}/>`,
   ),
+  'mah-row': svg(
+    `<rect x="5" y="12" width="16" height="24" rx="2.5" ${A}/><rect x="5" y="12" width="16" height="24" rx="2.5"/><rect x="27" y="12" width="16" height="24" rx="2.5" ${A}/><rect x="27" y="12" width="16" height="24" rx="2.5"/><path d="M24 14v20" stroke-dasharray="2 3"/>`,
+  ),
   'mj-group': svg(
     `<rect x="6" y="9" width="36" height="30" rx="3" stroke-dasharray="3 3.5"/><rect x="10.5" y="13.5" width="12" height="21" rx="1.5" ${A}/><rect x="25.5" y="13.5" width="12" height="21" rx="1.5" ${A}/><path d="M22.5 24h3"/>`,
   ),
@@ -93,6 +96,7 @@ export const blockCategories: Record<string, string> = {
   'mj-1-column': 'layout',
   'mj-2-columns': 'layout',
   'mj-3-columns': 'layout',
+  'mah-row': 'layout',
   'mj-group': 'advanced',
   'mj-wrapper': 'layout',
   'mj-hero': 'layout',

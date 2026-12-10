@@ -185,7 +185,7 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     if (/<mjml[\s>]/i.test(src)) return src;
     // A body fragment (sections, or a whole <mj-body>): wrap it.
     if (/<mj-body[\s>]/i.test(src)) return `<mjml>\n${src.trim()}\n</mjml>\n`;
-    if (/<mj-[a-z]/i.test(src)) return `<mjml>\n  <mj-body>\n${src.trim()}\n  </mj-body>\n</mjml>\n`;
+    if (/<(?:mj|mah)-[a-z]/i.test(src)) return `<mjml>\n  <mj-body>\n${src.trim()}\n  </mj-body>\n</mjml>\n`;
     return null;
   };
 

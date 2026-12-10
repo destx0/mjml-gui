@@ -26,7 +26,7 @@ export const isInstance = (cmp?: Component | null) => cmp?.get('type') === type;
 
 export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPluginOptions) => {
   const dropTargets = (cmp: Component) =>
-    levelOf(cmp, editor) === 'section' ? componentsToQuery([typeBody, typeWrapper]) : componentsToQuery([typeColumn, typeHero, 'mj-icon-card']);
+    levelOf(cmp, editor) === 'section' ? componentsToQuery([typeBody, typeWrapper]) : componentsToQuery([typeColumn, typeHero, 'mj-icon-card', 'mah-row']);
 
   editor.Components.addType(type, {
     isComponent: isComponentType(type),

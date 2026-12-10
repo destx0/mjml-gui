@@ -3,6 +3,7 @@ import type { Editor } from 'grapesjs';
 import { ComponentPluginOptions } from '.';
 import { addFrameCss, componentsToQuery, getName, isComponentType, mjmlConvert } from './utils';
 import { type as typeSection } from './Section';
+import { syncRowSlotStyles } from './MahRow';
 
 export const type = 'mj-column';
 
@@ -15,10 +16,11 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
       ...coreMjmlModel,
       defaults: {
         name: getName(editor, 'column'),
-        draggable: componentsToQuery(typeSection),
+        draggable: componentsToQuery([typeSection, 'mj-group', 'mah-row']),
         stylable: [
           'background-color',
           'vertical-align',
+          'sizing',
           'width',
           'border-radius',
           'border-top-left-radius',
@@ -91,8 +93,25 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
         };
       },
 
+      isInMahRow() {
+        return this.model.parent?.()?.get?.('type') === 'mah-row';
+      },
+
       render() {
         this.renderAttributes();
+        if (this.isInMahRow()) {
+          // Synchronous canvas rendering inside <mah-row> (flex slot, zero flicker).
+          this.el.innerHTML =
+            '<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:separate;"><tbody></tbody></table>';
+          this.getChildrenContainer().innerHTML = this.model.get('content')!;
+          this.renderChildren();
+          const parent = this.model.parent?.();
+          if (parent) syncRowSlotStyles(parent);
+          this.checkVisibility();
+          this.updateStatus();
+          this.postRender();
+          return this;
+        }
         const seq = (this._renderSeq = (this._renderSeq || 0) + 1);
         Promise.resolve(this.getTemplateFromMjml()).then(
           (mjmlResult: { attributes: Record<string, any>; content: string; style: string }) => {
@@ -115,6 +134,12 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
       },
 
       renderStyle() {
+        if (this.isInMahRow()) {
+          const parent = this.model.parent?.();
+          if (parent) syncRowSlotStyles(parent);
+          this.checkVisibility();
+          return;
+        }
         const { model, attributes, el } = this;
         const modelStyle = model.get('style') || {};
         const stylable = model.get('stylable') as string[];

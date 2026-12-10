@@ -18,7 +18,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       defaults: {
         name: getName(editor, 'section'),
         draggable: componentsToQuery([typeBody, typeWrapper]),
-        droppable: componentsToQuery([typeColumn, typeGroup]),
+        droppable: componentsToQuery([typeColumn, typeGroup, 'mah-row']),
         'style-default': {
           'padding-left': '0px',
           'padding-right': '0px',

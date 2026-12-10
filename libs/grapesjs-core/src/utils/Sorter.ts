@@ -103,6 +103,7 @@ export default class Sorter extends View {
   cacheDims?: Dim[];
   targetP?: HTMLElement;
   targetPrev?: HTMLElement;
+  _mahSideDrop?: any;
   lastPos?: Pos;
   lastDims?: Dim[];
   $plh?: any;
@@ -529,6 +530,29 @@ export default class Sorter extends View {
     const dims = this.dimsFromTarget(targetEl as HTMLElement, rX, rY);
     const target = this.target;
     const targetModel = target && this.getTargetModel(target);
+    const mahSideDropApi = (em as any)?.__mahSideDrop;
+    if (mahSideDropApi && !this.isTextableActive(sourceModel, targetModel)) {
+      const sideDrop = mahSideDropApi.resolve({
+        sorter: this,
+        target,
+        targetModel,
+        sourceModel,
+        event: e,
+        rX,
+        rY,
+      });
+      if (sideDrop) {
+        this._mahSideDrop = sideDrop;
+        this.target = target || (sideDrop.hostEl as HTMLElement);
+        plh!.style.display = 'none';
+        return;
+      }
+      if (this._mahSideDrop) {
+        this._mahSideDrop = null;
+        mahSideDropApi.clear();
+        this.lastPos = undefined;
+      }
+    }
     this.selectTargetModel(targetModel, sourceModel);
     if (!targetModel) plh!.style.display = 'none';
     if (!target) return;
@@ -1191,7 +1215,28 @@ export default class Sorter extends View {
       }
     }
 
-    if (this.moved && target) {
+    const activeSideDrop = this._mahSideDrop;
+    this._mahSideDrop = null;
+    (this.em as any)?.__mahSideDrop?.clear?.();
+
+    if (this.moved && activeSideDrop) {
+      const payload = this.dropContent
+        ? isFunction(this.dropContent)
+          ? // @ts-ignore
+            this.dropContent()
+          : this.dropContent
+        : this.toMove && !isArray(this.toMove)
+        ? this.toMove
+        : src
+        ? this.getSourceModel()
+        : null;
+      delete this.dropContent;
+      delete this.prevTarget;
+      if (payload) {
+        const created = (this.em as any)?.__mahSideDrop?.commit?.(activeSideDrop, payload);
+        if (created) moved.push(created);
+      }
+    } else if (this.moved && target) {
       const toMove = this.toMove;
       const toMoveArr = isArray(toMove) ? toMove : toMove ? [toMove] : [src];
       let domPositionOffset = 0;

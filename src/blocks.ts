@@ -53,18 +53,30 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   addBlock('mj-2-columns', {
     label: getI18nLabel('twoColumn'),
     content: `<mj-section>
-      <mj-column><mj-text>Content 1</mj-text></mj-column>
-      <mj-column><mj-text>Content 2</mj-text></mj-column>
+      <mah-row gap="12px">
+        <mj-column><mj-text>Content 1</mj-text></mj-column>
+        <mj-column><mj-text>Content 2</mj-text></mj-column>
+      </mah-row>
     </mj-section>`,
   });
 
   addBlock('mj-3-columns', {
     label: getI18nLabel('threeColumn'),
     content: `<mj-section>
+      <mah-row gap="12px">
         <mj-column><mj-text>Content 1</mj-text></mj-column>
         <mj-column><mj-text>Content 2</mj-text></mj-column>
         <mj-column><mj-text>Content 3</mj-text></mj-column>
-      </mj-section>`,
+      </mah-row>
+    </mj-section>`,
+  });
+
+  addBlock('mah-row', {
+    label: getI18nLabel('row'),
+    content: `<mah-row gap="12px">
+      <mj-column><mj-text>Column 1</mj-text></mj-column>
+      <mj-column><mj-text>Column 2</mj-text></mj-column>
+    </mah-row>`,
   });
 
   addBlock('mj-text', {

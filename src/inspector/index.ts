@@ -14,6 +14,7 @@ import { OverrideTier, TIERS, Tier, getOverrides, getResponsive, isOverrideTier,
 import { closestCard } from '../components/IconCard';
 import { Binding, createBinding } from './binding';
 import { SectionView, cardSection, openImagePicker } from './cardSection';
+import { rowSection } from './rowSection';
 import {
   CLS,
   Field,
@@ -45,6 +46,7 @@ export { fontOptions, WEIGHTS };
 const EXTRA_ATTRS: Record<string, string[]> = {
   'mj-button': ['inner-padding', 'line-height', 'letter-spacing'],
   'mj-icon-card': ['inner-padding'],
+  'mah-row': ['inner-padding'],
   'mj-body': [],
 };
 
@@ -83,9 +85,10 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mj-accordion': { label: 'Accordion', icon: 'tAccordion' },
   'mj-carousel': { label: 'Carousel', icon: 'tCarousel' },
   'mj-icon-card': { label: 'Icon card', icon: 'card' },
+  'mah-row': { label: 'Row', icon: 'tGroup' },
 };
 
-export const typeMeta = (type: string) => TYPE_META[type] || { label: type.replace(/^mj-/, ''), icon: 'blocks' as UiIconName };
+export const typeMeta = (type: string) => TYPE_META[type] || { label: type.replace(/^(?:mj|mah)-/, ''), icon: 'blocks' as UiIconName };
 
 const tierLabel = (tier: Tier) => tier[0].toUpperCase() + tier.slice(1);
 
@@ -387,11 +390,20 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     push(sec);
   }
 
-  // A card's own settings come first (its parts show just their own).
+  // Mark row-managed attrs as handled so they don't duplicate in Advanced.
+  if (type === 'mah-row') use('gap', 'mobile-layout', 'vertical-align');
+  if (type === 'mj-column') use('sizing');
+
+  // A card's or row's own settings come first (its parts show just their own).
   const card = cardSection(editor, cmp);
   if (card) {
     views.push(card);
     body.appendChild(card.el);
+  }
+  const rowSec = rowSection(editor, cmp);
+  if (rowSec) {
+    views.push(rowSec);
+    body.appendChild(rowSec.el);
   }
   sections.forEach((sec) => body.appendChild(sec.el));
 

@@ -37,6 +37,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
       'mj-1-column',
       'mj-2-columns',
       'mj-3-columns',
+      'mah-row',
       'mj-group',
       'mj-text',
       'mj-button',

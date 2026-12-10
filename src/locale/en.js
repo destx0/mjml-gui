@@ -104,6 +104,7 @@ export default {
         threeColumn: '3 Columns',
         divider: 'Divider',
         group: 'Group',
+        row: 'Row',
         hero: 'Hero',
         image: 'Image',
         navBar: 'Navbar',

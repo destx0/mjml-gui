@@ -26,8 +26,8 @@ export interface MjmlValidationError {
   formattedMessage?: string;
 }
 
-const TAG_AT = /<(\/?)(mjml|mj-[a-z0-9-]+)\b((?:[^<>"']|"[^"]*"|'[^']*')*?)(\/?)>/iy;
-const TAG_START = /<!--|<\/?(?:mjml|mj-[a-z0-9-]+)\b/gi;
+const TAG_AT = /<(\/?)(mjml|(?:mj|mah)-[a-z0-9-]+)\b((?:[^<>"']|"[^"]*"|'[^']*')*?)(\/?)>/iy;
+const TAG_START = /<!--|<\/?(?:mjml|(?:mj|mah)-[a-z0-9-]+)\b/gi;
 
 /** Template code (Velocity, Marketo tokens) — values holding it are never validated. */
 export const hasTemplateCode = (s: string) => /\$!?\{|\$!?[a-zA-Z_]|\{\{|#\{?(?:if|elseif|else|end|foreach|set)\b/.test(s);

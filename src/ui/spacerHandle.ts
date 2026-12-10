@@ -7,6 +7,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { createBinding } from '../inspector/binding';
 import { cancelRaf, canvasBusy, getCanvasGeometry, ownValues, raf, toRect } from './canvasInspector';
+import { openCanvasInlineEdit } from './canvasInlineEdit';
 
 const CLS = 'mjsh';
 export const SPACER_MIN = 4;
@@ -32,10 +33,11 @@ export const SPACER_HANDLE_CSS = `
 .${CLS}-handle.is-active { background: var(--mj-accent, #2f7fae); }
 .${CLS}-handle:focus-visible { box-shadow: 0 0 0 2px var(--mj-accent, #2f7fae); }
 .${CLS}-readout {
-  position: absolute; transform: translate(0, -50%); padding: 2px 6px; border-radius: 4px; white-space: nowrap; pointer-events: none;
+  position: absolute; transform: translate(0, -50%); padding: 2px 6px; border-radius: 4px; white-space: nowrap; pointer-events: auto; cursor: text;
   background: var(--mj-accent, #2f7fae); color: var(--mj-accent-fg, #fff);
   font: 500 10.5px/15px var(--mj-font, system-ui, sans-serif); font-variant-numeric: tabular-nums; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
 }
+.${CLS}-readout:hover { filter: brightness(1.1); }
 body.${CLS}-dragging, body.${CLS}-dragging * { cursor: ns-resize !important; user-select: none !important; }
 @media (prefers-reduced-motion: reduce) { .${CLS}-handle { transition: none; } .${CLS}-handle:hover { transform: none; } }
 `;
@@ -75,6 +77,7 @@ export function mountSpacerHandle(editor: Editor) {
   handle.title = 'Spacer height — drag to change · Shift snaps to 4px · double-click resets';
   const readout = document.createElement('div');
   readout.className = `${CLS}-readout`;
+  readout.title = 'Spacer height — double-click to edit';
   readout.hidden = true;
   clip.append(fill, handle, readout);
   document.body.appendChild(clip);
@@ -120,7 +123,7 @@ export function mountSpacerHandle(editor: Editor) {
     handle.setAttribute('aria-valuenow', String(height));
     handle.setAttribute('aria-valuetext', `${height} px`);
     handle.classList.toggle('is-active', dragging);
-    readout.hidden = !dragging;
+    readout.hidden = false;
     readout.textContent = `${height} px`;
     Object.assign(readout.style, { left: `${cx + 26}px`, top: `${by}px` });
     clip.hidden = false;
@@ -132,6 +135,27 @@ export function mountSpacerHandle(editor: Editor) {
     editor.trigger('component:resize');
     schedule();
   };
+
+  readout.addEventListener('dblclick', (ev) => {
+    const cmp = target;
+    if (!cmp) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const binding = createBinding(editor, cmp);
+    const before = ownValues(binding, ['height']);
+    openCanvasInlineEdit({
+      anchor: readout,
+      value: String(height),
+      defaultUnit: 'px',
+      allowedUnits: ['px'],
+      min: SPACER_MIN,
+      ariaLabel: 'Spacer height',
+      onCommit: (parsed) => {
+        if (parsed.number === null) return;
+        commit(cmp, Math.max(SPACER_MIN, Math.round(parsed.number)), before);
+      },
+    });
+  });
 
   handle.addEventListener('pointerdown', (ev) => {
     const cmp = target;

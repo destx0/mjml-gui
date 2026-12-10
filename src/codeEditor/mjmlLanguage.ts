@@ -30,6 +30,7 @@ export const MJML_TAGS: MjmlTag[] = [
   { name: 'mj-section', doc: 'Layout section (row)' },
   { name: 'mj-column', doc: 'Layout column' },
   { name: 'mj-group', doc: 'Group of columns' },
+  { name: 'mah-row', doc: 'Non-stacking multi-column row (supports gap, hug/fill, nesting)' },
   { name: 'mj-text', doc: 'Text block' },
   { name: 'mj-image', doc: 'Image (void element)' },
   { name: 'mj-button', doc: 'Button' },

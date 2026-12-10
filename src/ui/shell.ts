@@ -24,6 +24,8 @@ import { mountImageHandles } from './imageHandles';
 import { mountCanvasInspector } from './canvasInspector';
 import mountCanvasToolbar from './canvasToolbar';
 import { mountSpacerHandle } from './spacerHandle';
+import { mountRowControls } from './rowControls';
+import { mountAutoColumns } from '../layout/autoColumns';
 import mountLayerSummaries from './layerSummaries';
 import { attachSplitter } from './splitter';
 import { ensureUiStyles } from './styles';
@@ -54,7 +56,7 @@ function setLayerIcons(editor: Editor) {
   const types = (Components as any).getTypes?.() || [];
   types.forEach((def: any) => {
     const id = def.id as string;
-    if (!/^mj-|^mjml$/.test(id)) return;
+    if (!/^(?:mj|mah)-|^mjml$/.test(id)) return;
     const icon = uiIcon(typeMeta(id).icon as UiIconName);
     try {
       const proto = def.model.prototype;
@@ -333,10 +335,12 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   if (read(LEFT_TAB_KEY) === 'code') setTimeout(() => setLeftTab('code'));
 
   addShortcuts(editor);
-  // Canvas instruments: image + spacer handles, box model and Alt distances.
+  // Canvas instruments: image + spacer handles, box model, Alt distances, and fluid row controls.
   mountImageHandles(editor);
   mountSpacerHandle(editor);
   mountCanvasInspector(editor);
+  mountAutoColumns(editor);
+  mountRowControls(editor);
   const shell: Shell = {
     left,
     right,

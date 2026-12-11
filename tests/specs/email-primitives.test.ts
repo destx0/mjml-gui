@@ -55,7 +55,15 @@ describe('email primitives (M6)', () => {
   test('a 100% button: the link fills it (all of it clickable), VML too', async () => {
     const html = await compile(wrap(`<mj-button vml="true" width="100%" href="#">Wide</mj-button>`));
     expect(html).toMatch(/<a [^>]*style="display:inline-block;width:100%;[^"]*box-sizing:border-box;/);
-    expect(html).toContain('v-text-anchor:middle;width:100%;');
+    // Word's VML gets pixels: the column's content box (600 − 2×25px padding).
+    expect(html).toContain('v-text-anchor:middle;width:550px;');
+    expect(html).not.toMatch(/<v:roundrect[^>]*width:\d+%/);
+  });
+
+  test('VML buttons: a percent width is a share of the column in px; no link still draws the shape', async () => {
+    const html = await compile(wrap(`<mj-button vml="true" width="50%" padding="0 20px">Half</mj-button>`));
+    expect(html).toContain('v-text-anchor:middle;width:280px;');
+    expect(html).toMatch(/<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" style=/);
   });
 
   test('dot: a VML oval for Outlook, a round div elsewhere; with text it is a badge', async () => {

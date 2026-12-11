@@ -1,8 +1,15 @@
 # Fonts
 
-Web fonts the app serves (`/fonts/…`) and embeds into exported emails as
-`data:` URLs (only the families and weights an email uses). Registered in
-`index.html` → `pluginsOpts['grapesjs-mjml'].webFonts`.
+Web fonts the app serves (`/fonts/…`). Exported emails link them by URL in
+an `@font-face` block hidden from Outlook (only the families and weights an
+email uses); embedding them as base64 is an opt-in export setting (Export →
+Web fonts → Embed), since it quickly passes Gmail's 16 KB `<style>` and
+102 KB clipping limits.
+
+- App fonts (any project): `index.html` → `pluginsOpts['grapesjs-mjml'].webFonts` (Mulish).
+- Brand fonts: the project's `fonts.json` (`{ "fonts": [{ family, fallback, faces: [{ url, weight, href? }] }] }`).
+  `href` is the public HTTPS URL emails link to (default: the app's own URL).
+  The demo project's `fonts.json` lists Hurme.
 
 | Family | Files | Source | License |
 | --- | --- | --- | --- |

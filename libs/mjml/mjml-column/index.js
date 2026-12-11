@@ -1,6 +1,7 @@
 import { BodyComponent } from "../mjml-core"
 
 import widthParser from "../mjml-core/helpers/widthParser"
+import bgcolorAttr from '../mjml-core/helpers/bgcolor'
 
 export default class MjColumn extends BodyComponent {
   static componentName = 'mj-column'
@@ -478,8 +479,21 @@ export default class MjColumn extends BodyComponent {
     ].some((attr) => this.getAttribute(attr) != null)
   }
 
+  /** `bgcolor` for Outlook (Word), from a plain color only. */
+  static bgcolor(color) {
+    const attr = bgcolorAttr(color)
+    return attr ? attr.slice(' bgcolor="'.length, -1) : undefined
+  }
+
   renderGutter() {
     const hasBorderRadius = this.hasBorderRadius()
+    const innerRadius = this.getAttribute('inner-border-radius')
+    const column = this.renderColumn()
+    // A rounded inner fill: the div clips the children's backgrounds where
+    // CSS works; Outlook still fills the table (bgcolor).
+    const inner = innerRadius
+      ? `<div style="border-radius:${innerRadius};overflow:hidden;">${column}</div>`
+      : column
 
     return `
       <table
@@ -496,8 +510,11 @@ export default class MjColumn extends BodyComponent {
       >
         <tbody>
           <tr>
-            <td ${this.htmlAttributes({ style: 'gutter' })}>
-              ${this.renderColumn()}
+            <td ${this.htmlAttributes({
+              bgcolor: MjColumn.bgcolor(this.getAttribute('background-color')),
+              style: 'gutter',
+            })}>
+              ${inner}
             </td>
           </tr>
         </tbody>
@@ -515,6 +532,9 @@ export default class MjColumn extends BodyComponent {
           cellpadding: '0',
           cellspacing: '0',
           role: 'presentation',
+          bgcolor: MjColumn.bgcolor(
+            this.getAttribute(this.hasGutter() ? 'inner-background-color' : 'background-color'),
+          ),
           style: 'table',
           width: '100%',
         })}

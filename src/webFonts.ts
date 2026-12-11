@@ -1,11 +1,20 @@
 /**
- * Self-hosted web fonts (e.g. Hurme, Mulish) that travel inside the email.
+ * Self-hosted web fonts (e.g. Mulish) for the editor and exported emails.
  *
- * The app serves the font files itself (`webFonts` plugin option). The
- * editor UI and canvas load them by URL; exported HTML gets them as
- * `data:` URLs in an `@font-face` block, so the email depends on no font
- * host. Only the families (and weights) the email uses are embedded, and
- * the block is hidden from Outlook desktop (`<!--[if !mso]>`), which would
+ * Fonts come from the plugin's `webFonts` option (the app's own) plus the
+ * open project's `fonts.json` (library context `webFonts`). The editor UI
+ * and canvas load them by URL.
+ *
+ * Exports (per browser, `fontMode()`):
+ * - `link` (default): an `@font-face` block pointing at the font files'
+ *   public HTTPS URLs (`href`, else the app's own URL). A few hundred bytes.
+ * - `inline`: the files as base64 `data:` URLs. Opt-in: every face adds
+ *   tens of KB, quickly past Gmail's 16 KB `<style>` and 102 KB clipping
+ *   limits (Gmail and Outlook ignore `@font-face` anyway).
+ * - `off`: no web fonts; the fallback stacks show.
+ *
+ * Only the families (and weights) the email uses are included, and the
+ * block is hidden from Outlook desktop (`<!--[if !mso]>`), which would
  * otherwise drop to Times New Roman instead of the fallback stack.
  */
 import type { Editor } from 'grapesjs';
@@ -13,6 +22,8 @@ import type { Editor } from 'grapesjs';
 export interface WebFontFace {
   /** Font file URL (woff2, woff or ttf), relative to the app page or absolute. */
   url: string;
+  /** Public HTTPS URL for emails (default: `url` resolved against the app). */
+  href?: string;
   /** Numeric weight, 400 by default. */
   weight?: number;
   style?: 'normal' | 'italic';
@@ -29,9 +40,40 @@ export interface WebFont {
 }
 
 interface State {
-  fonts: WebFont[];
-  /** Absolute URL → `data:` URL, filled in as files load. */
+  /** The app's fonts (plugin option). */
+  app: WebFont[];
+  /** The open project's fonts (`fonts.json`). */
+  project: WebFont[];
+  /** Absolute URL → `data:` URL, filled in when an inline export needs it. */
   data: Map<string, string>;
+}
+
+export type FontMode = 'link' | 'inline' | 'off';
+export const FONT_MODES: FontMode[] = ['link', 'inline', 'off'];
+const FONT_MODE_KEY = 'mahmail-export-fonts';
+let fontModeCache: FontMode | null = null;
+const isFontMode = (v: unknown): v is FontMode => FONT_MODES.includes(v as FontMode);
+
+/** How exports carry web fonts (per browser): linked by URL unless embedding was chosen. */
+export function fontMode(): FontMode {
+  if (fontModeCache) return fontModeCache;
+  let stored: unknown;
+  try {
+    stored = globalThis.localStorage?.getItem(FONT_MODE_KEY);
+  } catch {
+    // storage unavailable
+  }
+  fontModeCache = isFontMode(stored) ? stored : 'link';
+  return fontModeCache;
+}
+
+export function setFontMode(mode: FontMode) {
+  fontModeCache = isFontMode(mode) ? mode : 'link';
+  try {
+    globalThis.localStorage?.setItem(FONT_MODE_KEY, fontModeCache);
+  } catch {
+    // in memory only
+  }
 }
 
 const states = new WeakMap<Editor, State>();
@@ -135,10 +177,17 @@ export function usedFaces(html: string, fonts: WebFont[]) {
   return out;
 }
 
-/** Put the used fonts into exported HTML as `data:` URLs (no-op when none are used or loaded). */
-export function embedWebFonts(html: string, fonts: WebFont[], data: Map<string, string>): string {
+/** The URL an email links a face by: its public `href`, else the app's URL. */
+export const publicFontUrl = (face: WebFontFace) => face.href || absUrl(face.url);
+
+/**
+ * Put the used fonts into exported HTML: as `data:` URLs from `data`
+ * (inline), or linked by their public URLs when `data` is `'link'`. No-op
+ * when none are used (or, inline, loaded).
+ */
+export function embedWebFonts(html: string, fonts: WebFont[], data: Map<string, string> | 'link'): string {
   if (!fonts.length || typeof html !== 'string' || html.indexOf('</head>') < 0) return html;
-  const css = fontFaceCss(usedFaces(html, fonts), (face) => data.get(absUrl(face.url)));
+  const css = fontFaceCss(usedFaces(html, fonts), (face) => (data === 'link' ? publicFontUrl(face) : data.get(absUrl(face.url))));
   if (!css) return html;
   const block = `<!--[if !mso]><!--><style type="text/css" ${STYLE_ATTR}>\n${css}\n</style><!--<![endif]-->\n`;
   return html.replace('</head>', () => `${block}</head>`);
@@ -166,37 +215,93 @@ function injectInto(doc: Document | undefined | null, fonts: WebFont[]) {
   if (style.textContent !== css) style.textContent = css;
 }
 
-export const getWebFonts = (editor: Editor): WebFont[] => states.get(editor)?.fonts || [];
-
-/** Exported HTML with the email's web fonts embedded. */
-export const embedEditorFonts = (editor: Editor, html: string) => {
+/** App fonts plus the project's (a project font replaces an app font of the same family). */
+export const getWebFonts = (editor: Editor): WebFont[] => {
   const st = states.get(editor);
-  return st ? embedWebFonts(html, st.fonts, st.data) : html;
+  if (!st) return [];
+  const own = new Set(st.project.map((f) => f.family.toLowerCase()));
+  return [...st.project, ...st.app.filter((f) => !own.has(f.family.toLowerCase()))];
 };
 
-/** Register the fonts: editor UI + canvas load them, exports embed them. */
-export default function loadWebFonts(editor: Editor, fonts: WebFont[] = []) {
-  const list = fonts.filter((f) => f?.family && Array.isArray(f.faces) && f.faces.length);
-  const data = new Map<string, string>();
-  // Fetch every face now so exports can embed them as data: URLs.
-  if (typeof fetch === 'function')
-    allFaces(list).forEach(({ face }) => {
+const validFonts = (fonts: unknown): WebFont[] =>
+  (Array.isArray(fonts) ? fonts : []).filter((f: any) => f?.family && Array.isArray(f.faces) && f.faces.length && f.faces.every((x: any) => typeof x?.url === 'string'));
+
+/** Parse a project's `fonts.json` (`{ "fonts": [WebFont…] }` or a bare list). */
+export function parseFontsFile(text: string | null | undefined): WebFont[] {
+  if (!text) return [];
+  try {
+    const raw = JSON.parse(text);
+    return validFonts(Array.isArray(raw) ? raw : raw?.fonts);
+  } catch {
+    return [];
+  }
+}
+
+export const fontsFile = (fonts: WebFont[]) => `${JSON.stringify({ fonts }, null, 2)}\n`;
+
+/**
+ * Size the inline (base64) fonts would add to this HTML, in bytes; loads
+ * the files it needs. 0 when no web font is used.
+ */
+export async function inlineFontBytes(editor: Editor, html: string): Promise<number> {
+  const st = states.get(editor);
+  if (!st) return 0;
+  const faces = usedFaces(html, getWebFonts(editor));
+  await loadFaces(st, faces.map((f) => f.face));
+  return faces.reduce((sum, { face }) => sum + (st.data.get(absUrl(face.url))?.length || 0), 0);
+}
+
+async function loadFaces(st: State, faces: WebFontFace[]) {
+  if (typeof fetch !== 'function') return;
+  await Promise.all(
+    faces.map(async (face) => {
       const url = absUrl(face.url);
-      toDataUrl(url)
-        .then((d) => void data.set(url, d))
-        .catch((err) => console.warn(`[mahMail] font not available: ${url}`, err));
-    });
-  states.set(editor, { fonts: list, data });
-  if (!list.length || typeof document === 'undefined') return;
-  // The app document (style pickers, previews) and the canvas frame.
-  injectInto(document, list);
-  const toCanvas = () => {
-    try {
-      injectInto(editor.Canvas.getDocument?.() as Document | undefined, list);
-    } catch {
-      // canvas not ready
-    }
-  };
-  editor.on('canvas:frame:load', () => setTimeout(toCanvas));
-  editor.onReady(toCanvas);
+      if (st.data.has(url)) return;
+      try {
+        st.data.set(url, await toDataUrl(url));
+      } catch (err) {
+        console.warn(`[mahMail] font not available: ${url}`, err);
+      }
+    }),
+  );
+}
+
+/** Exported HTML with the email's web fonts, the way `fontMode()` says. */
+export async function embedEditorFonts(editor: Editor, html: string, mode: FontMode = fontMode()): Promise<string> {
+  const st = states.get(editor);
+  const fonts = getWebFonts(editor);
+  if (!st || !fonts.length || mode === 'off') return html;
+  if (mode === 'link') return embedWebFonts(html, fonts, 'link');
+  await loadFaces(st, usedFaces(html, fonts).map((f) => f.face));
+  return embedWebFonts(html, fonts, st.data);
+}
+
+function injectEditorFonts(editor: Editor) {
+  const fonts = getWebFonts(editor);
+  if (!fonts.length || typeof document === 'undefined') return;
+  injectInto(document, fonts);
+  try {
+    injectInto(editor.Canvas.getDocument?.() as Document | undefined, fonts);
+  } catch {
+    // canvas not ready
+  }
+}
+
+/** The open project's fonts (`fonts.json`): font pickers, canvas and exports follow. */
+export function setProjectFonts(editor: Editor, fonts: WebFont[] = []) {
+  const st = states.get(editor);
+  if (!st) return;
+  const next = validFonts(fonts);
+  if (JSON.stringify(next) === JSON.stringify(st.project)) return;
+  st.project = next;
+  injectEditorFonts(editor);
+}
+
+/** Register the fonts: editor UI + canvas load them, exports link (or embed) them. */
+export default function loadWebFonts(editor: Editor, fonts: WebFont[] = []) {
+  states.set(editor, { app: validFonts(fonts), project: [], data: new Map() });
+  if (typeof document === 'undefined') return;
+  editor.on('canvas:frame:load', () => setTimeout(() => injectEditorFonts(editor)));
+  editor.onReady(() => injectEditorFonts(editor));
+  injectEditorFonts(editor);
 }

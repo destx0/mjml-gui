@@ -14,7 +14,8 @@
  */
 import { componentFile, LibraryContext, parseComponentFile, parseBrandColors, parsePresetMeta, parsePresetsFile, Preset, presetsFile, presetsMeta, presetsToClasses, listPresets } from '../library/context';
 import { STARTER_TEXT_STYLES } from './starterStyles';
-import { DEMO_BRAND_COLORS, DEMO_DATA, DEMO_EMAIL, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from './demoEmail';
+import { DEMO_BRAND_COLORS, DEMO_DATA, DEMO_EMAIL, DEMO_FONTS, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from './demoEmail';
+import { WebFont, fontsFile, parseFontsFile } from '../webFonts';
 import { Author, createRepo, FALLBACK_GIT_DIR, Repo } from './git';
 import { copy, DirHandle, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
 
@@ -24,6 +25,8 @@ export const COMPONENTS = 'components';
 export const ASSETS = 'assets';
 export const PRESETS_FILE = 'presets.mjml';
 export const META_FILE = 'project.json';
+/** The project's self-hosted web fonts (`{ "fonts": [WebFont…] }`). */
+export const FONTS_FILE = 'fonts.json';
 const EXT = '.mjml';
 /** Sample data for "Preview with data", next to its email: `Welcome.data.json`. */
 export const DATA_EXT = '.data.json';
@@ -136,6 +139,10 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       const brand = [...colors, ...DEMO_BRAND_COLORS.filter((c) => !colors.some((x) => x.toLowerCase() === c.toLowerCase()))];
       (missing.length || brand.length !== colors.length) && (await project.writePresets([...own, ...missing], brand));
       if (!(await project.components()).includes(DEMO_FOOTER_NAME)) await project.createComponent(DEMO_FOOTER_NAME, 'section', DEMO_FOOTER);
+      // The demo's brand fonts join the project's fonts.json.
+      const fonts = await project.webFonts();
+      const addFonts = DEMO_FONTS.filter((d) => !fonts.some((f) => f.family === d.family));
+      addFonts.length && (await project.writeWebFonts([...fonts, ...addFonts]));
       const finalName = await project.createEmail(name, DEMO_EMAIL);
       await project.writeData('email', finalName, DEMO_DATA);
       return finalName;
@@ -224,6 +231,23 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       await project.writePresets((await project.presets()).filter((x) => x.name !== name));
     },
 
+    /* ---------------- web fonts ---------------- */
+    /**
+     * The project's web fonts (`fonts.json`). Projects from before the file
+     * existed get the demo's fonts they use (those were app-wide then).
+     */
+    async webFonts(): Promise<WebFont[]> {
+      const text = await readTextOr(root, p(FONTS_FILE));
+      if (text != null) return parseFontsFile(text);
+      const sources = [(await readTextOr(root, p(PRESETS_FILE))) || ''];
+      for (const n of await project.emails()) sources.push(await readTextOr(root, p(EMAILS, `${n}${EXT}`)) || '');
+      const all = sources.join('\n').toLowerCase();
+      return DEMO_FONTS.filter((f) => all.includes(f.family.toLowerCase()));
+    },
+    async writeWebFonts(fonts: WebFont[]) {
+      await writeFile(root, p(FONTS_FILE), fontsFile(fonts));
+    },
+
     /* ---------------- assets ---------------- */
     async assets() {
       try {
@@ -278,6 +302,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
         components,
         assetUrl: (path) => assetUrls.get(path),
         brandColors: await project.brandColors(),
+        webFonts: await project.webFonts(),
       };
     },
 

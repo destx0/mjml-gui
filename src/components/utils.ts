@@ -2,6 +2,7 @@ import type { Editor } from 'grapesjs';
 import type { MJMLParseResults, MJMLParsingOptions, MjmlParser } from "./parser";
 import { expandComponents, expandLibrary, injectPresets, LibraryContext } from "../library/context";
 import { vmCommentsToMjml } from "../templating/transform";
+import { syncMjBreakpoint, tabletBreakpoint } from '../responsive/mjBreakpoint';
 
 export const isComponentType = (type: string) => (el: Element) => (el.tagName || '').toLowerCase() === type;
 
@@ -39,6 +40,8 @@ export async function mjmlConvert(
   }
   // VM comments (`<!--[vm #if(…)]-->`) back to plain directives.
   if (typeof expanded === 'string') expanded = vmCommentsToMjml(expanded);
+  // Standard columns switch at the Tablet breakpoint, like rows and cards.
+  if (typeof expanded === 'string') expanded = syncMjBreakpoint(expanded, tabletBreakpoint(editor));
 
   return await parser(expanded, options);
 }

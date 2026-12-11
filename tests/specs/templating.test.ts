@@ -169,7 +169,8 @@ describe('templates in the editor', () => {
     editor.getWrapper()!.onAll((c) => c.get('type') === TPL_TYPE && markers.push(`${c.get('code')}|${c.getAttributes().position || ''}`));
     expect(markers).toEqual(['#set($a = 1)|file-start', '#set($b = [1, 2])|file-start', '#if($a == 1 && $b.size() > 1)|', '#foreach($i in $b)|', '#end|', '#end|']);
     const mjml = editor.runCommand(cmdGetMjml) as string;
-    expect(mjml).toMatch(/^<mjml>\s*<!--\[vm #set\(\$a = 1\)\]-->\s*<!--\[vm #set\(\$b = \[1, 2\]\)\]-->\s*<mj-body/);
+    // (The head only carries the generated <mj-breakpoint> of the Tablet breakpoint.)
+    expect(mjml).toMatch(/^<mjml>\s*<!--\[vm #set\(\$a = 1\)\]-->\s*<!--\[vm #set\(\$b = \[1, 2\]\)\]-->\s*(<mj-head><mj-breakpoint width="768px" \/><\/mj-head>)?<mj-body/);
     expect(mjml).toContain('<!-- a normal comment stays -->');
     editor.setComponents(mjml);
     expect(editor.runCommand(cmdGetMjml)).toBe(mjml);

@@ -77,3 +77,32 @@ export async function renderTemplateOutput(
   }
   return { html: outHtml, subject: outSubject };
 }
+
+/**
+ * The email as each sample-data scenario receives it (or once with
+ * placeholder data when none is saved). What inbox limits apply to: a
+ * template holds every branch, a recipient gets one.
+ */
+export async function renderedScenarios(editor: Editor, html: string): Promise<{ name: string; html: string }[]> {
+  const lang = getTemplateLanguage(editor);
+  if (!lang || !hasTemplates(editor, html)) return [];
+  const saved = await getTemplateDataStore(editor).load().catch(() => null);
+  const parsed = parseScenarios(saved);
+  let src = html;
+  try {
+    src = String(editor.Commands.run(cmdGetMjml) || '') || html;
+  } catch {
+    // compiled HTML is enough
+  }
+  const paths = lang.variables(src);
+  const list = parsed?.list.length ? parsed.list : [{ name: 'Sample data', data: {} }];
+  const out: { name: string; html: string }[] = [];
+  list.forEach(({ name, data }) => {
+    try {
+      out.push({ name, html: renderWithData(editor, html, scaffoldData(paths, data)) });
+    } catch {
+      // a scenario that doesn't render is the template checks' business
+    }
+  });
+  return out;
+}

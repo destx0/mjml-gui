@@ -6,11 +6,13 @@ import { downloadFile, getExportName } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
 import { cidName } from '../placeholder';
+import { auditCompiledHtml } from '../compat/htmlAudit';
+import { FontMode, fontMode, getWebFonts, inlineFontBytes, setFontMode, usedFaces } from '../webFonts';
 import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
 import { getTemplateLanguage } from '../templating';
 import { isMarker, markerBlocks } from '../templating/component';
-import { hasTemplates, loadRenderData, renderTemplateOutput, renderWithData } from '../templating/renderExport';
+import { hasTemplates, loadRenderData, renderTemplateOutput, renderWithData, renderedScenarios } from '../templating/renderExport';
 import { compatData, familyName } from '../compat/data';
 import { groupIssues } from '../compat/diagnose';
 import { emailIssues } from '../compat/guide';
@@ -113,7 +115,19 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
   }
 
   checks.push(...imageChecks(editor, html));
+  checks.push(...deliveryChecks(html, await renderedScenarios(editor, html).catch(() => [])));
   return checks;
+}
+
+/**
+ * The compiled email against Gmail's and Outlook's limits (size, <style>
+ * size, bgcolor, VML widths). Images are covered by `imageChecks`.
+ */
+export function deliveryChecks(html: string, rendered?: { name: string; html: string }[]): ExportCheck[] {
+  const out = (h: string) => toCidImages(h).html;
+  return auditCompiledHtml(out(html), { rendered: rendered?.map((r) => ({ name: r.name, html: out(r.html) })) })
+    .filter((issue) => issue.id !== 'svg' && issue.id !== 'cid')
+    .map((issue) => ({ level: issue.level === 'info' ? 'info' : 'warn', text: issue.text, detail: issue.detail }));
 }
 
 /** The first component whose image source matches. */
@@ -165,6 +179,12 @@ export function imageChecks(editor: Editor, html: string): ExportCheck[] {
 
 /** Project images in the compiled email (`assets/…`), whatever the mode. */
 const projectImages = (html: string) => toCidImages(html, 'rfc').images;
+
+const FONT_SEGMENTS: { mode: FontMode; label: string; title: string }[] = [
+  { mode: 'link', label: 'Link', title: 'An @font-face block linking the font files by their HTTPS URLs (a few hundred bytes)' },
+  { mode: 'inline', label: 'Embed', title: 'The font files inside the email as base64. Large: Gmail clips emails over 102 KB and drops <style> over 16 KB' },
+  { mode: 'off', label: 'Off', title: 'No web fonts: every inbox shows the fallback stack' },
+];
 
 const CID_SEGMENTS: { mode: CidMode; label: string; title: string }[] = [
   { mode: 'clean', label: 'cid:logo', title: 'Content-ID from the file name: cid:logo (what most sending tools expect)' },
@@ -465,6 +485,48 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         imagesBlock = group;
       }
 
+      // How web fonts travel (only when the email uses one).
+      let fontsBlock: HTMLElement | null = null;
+      const fontFaces = usedFaces(rawHtml, getWebFonts(editor));
+      if (fontFaces.length) {
+        const families = Array.from(new Set(fontFaces.map((f) => f.font.family)));
+        const group = document.createElement('div');
+        group.className = 'mjml-export-group mjml-export-fonts';
+        const fontRow = row('Web fonts', families.join(', '));
+        const desc = fontRow.querySelector('.mjml-export-desc') as HTMLElement;
+        const seg = document.createElement('div');
+        seg.className = 'mjml-export-seg';
+        seg.setAttribute('role', 'group');
+        seg.setAttribute('aria-label', 'Web fonts');
+        const paint = () => {
+          Array.from(seg.children).forEach((b) => {
+            const on = (b as HTMLElement).dataset.font === fontMode();
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-pressed', String(on));
+          });
+          desc.textContent = families.join(', ');
+          desc.removeAttribute('data-state');
+          if (fontMode() !== 'inline') return;
+          inlineFontBytes(editor, rawHtml).then((bytes) => {
+            if (fontMode() !== 'inline') return;
+            desc.dataset.state = 'error';
+            desc.textContent = `Embedded: +${Math.round(bytes / 1024)} KB. Gmail clips emails over 102 KB and ignores web fonts anyway.`;
+          });
+        };
+        FONT_SEGMENTS.forEach(({ mode, label, title }) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          b.title = title;
+          b.dataset.font = mode;
+          b.addEventListener('click', () => (setFontMode(mode), paint()));
+          seg.appendChild(b);
+        });
+        paint();
+        group.append(fontRow, seg);
+        fontsBlock = group;
+      }
+
       const emlDesc = () => emlRow.querySelector('.mjml-export-desc') as HTMLElement;
       const emlRow = row(
         t('emlTitle'),
@@ -474,6 +536,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         button(t('download'), 'export', false, download(cmdExportEml)),
       );
       imagesBlock && wrap.append(imagesBlock);
+      fontsBlock && wrap.append(fontsBlock);
       wrap.append(
         htmlBlock,
         emlRow,

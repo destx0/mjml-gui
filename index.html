@@ -78,27 +78,9 @@
         plugins: ['grapesjs-mjml', 'grapesjs-mjml-workspace'],
         pluginsOpts: {
           'grapesjs-mjml': {
-            // Served from fonts/ (see fonts/README.md); embedded into exported emails.
+            // The app's own fonts, served from fonts/ (see fonts/README.md).
+            // Brand fonts belong to projects (their fonts.json), not here.
             webFonts: [
-              {
-                family: 'Hurme Geometric Sans 4',
-                label: 'Hurme Geometric Sans 4',
-                fallback: 'Mulish, Arial, sans-serif',
-                faces: [
-                  { url: 'fonts/hurme/HurmeGeometricSans4-Regular.woff2', weight: 400 },
-                  { url: 'fonts/hurme/HurmeGeometricSans4-Bold.woff2', weight: 700 },
-                ],
-              },
-              {
-                family: 'Hurme Geometric Sans 3',
-                label: 'Hurme Geometric Sans 3',
-                fallback: 'Mulish, Arial, sans-serif',
-                faces: [
-                  { url: 'fonts/hurme/HurmeGeometricSans3-Regular.woff2', weight: 400 },
-                  // Nest's "HurmeGeometricSans3 bold" uses the Sans 4 bold file too.
-                  { url: 'fonts/hurme/HurmeGeometricSans4-Bold.woff2', weight: 700 },
-                ],
-              },
               {
                 family: 'Mulish',
                 fallback: 'Arial, Helvetica, sans-serif',

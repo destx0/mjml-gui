@@ -1,5 +1,6 @@
 import { BodyComponent, suffixCssClasses } from "../mjml-core"
 import { flow, identity, join, filter } from 'lodash/fp'
+import bgcolorAttr from '../mjml-core/helpers/bgcolor'
 
 const makeBackgroundString = flow(filter(identity), join(' '))
 
@@ -455,6 +456,10 @@ export default class MjSection extends BodyComponent {
             background: this.isFullWidth()
               ? null
               : this.getAttribute('background-url'),
+            // Outlook (Word) keeps the fill even where it drops the CSS.
+            bgcolor: this.isFullWidth()
+              ? null
+              : bgcolorAttr(this.getAttribute('background-color')).slice(10, -1) || null,
             border: '0',
             cellpadding: '0',
             cellspacing: '0',

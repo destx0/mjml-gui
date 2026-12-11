@@ -16,10 +16,35 @@
  * placeholder until a matching file (`assets/logo.png`) is added.
  */
 import type { Preset } from '../library/context';
+import type { WebFont } from '../webFonts';
 import { linkStyleCss } from '../richText';
 import { ARIAL, NEST, STARTER_TEXT_STYLES } from './starterStyles';
 
 export const DEMO_FOOTER_NAME = 'Nest footer';
+
+/**
+ * The demo project's web fonts (its `fonts.json`): the brand's Hurme,
+ * served by the app from `fonts/hurme/` when those (licensed, untracked)
+ * files are there. Projects list their own fonts; nothing is global.
+ */
+export const DEMO_FONTS: WebFont[] = [
+  {
+    family: 'Hurme Geometric Sans 4',
+    fallback: 'Mulish, Arial, sans-serif',
+    faces: [
+      { url: 'fonts/hurme/HurmeGeometricSans4-Regular.woff2', weight: 400 },
+      { url: 'fonts/hurme/HurmeGeometricSans4-Bold.woff2', weight: 700 },
+    ],
+  },
+  {
+    family: 'Hurme Geometric Sans 3',
+    fallback: 'Mulish, Arial, sans-serif',
+    faces: [
+      { url: 'fonts/hurme/HurmeGeometricSans3-Regular.woff2', weight: 400 },
+      { url: 'fonts/hurme/HurmeGeometricSans4-Bold.woff2', weight: 700 },
+    ],
+  },
+];
 
 /** An image by its Content-ID (`cid:logo`); the element's width/height give its size. */
 const img = (name: string) => `cid:${name}`;
@@ -117,13 +142,9 @@ const legend = (color: string, padding: string, ...branches: [string, string][])
               ${vm('#end')}
             </mj-icon-card>`;
 
-/** A heading section. */
+/** A heading: the first text of the section it introduces (a section of its own costs ~1 KB). */
 const heading = (text: string) => `
-    <mj-section padding="0">
-      <mj-column>
-        <mj-text mj-class="fs-24">${text}</mj-text>
-      </mj-column>
-    </mj-section>`;
+        <mj-text mj-class="fs-24">${text}</mj-text>`;
 
 /**
  * Per-tier overrides, desktop-first: `attrs` on the element are Desktop
@@ -226,16 +247,16 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         ${vm('#end')}
       </mj-column>
     </mj-section>
-    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('isFundVlZero', 'TRUE')})`)}${heading('Letting us know when you’ll retire')}
+    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('isFundVlZero', 'TRUE')})`)}
     <mj-section padding="0">
-      <mj-column>
+      <mj-column>${heading('Letting us know when you’ll retire')}
         <mj-text mj-class="fs-18">You can change your Nest retirement date if you need more time to save. To do this, setup your online account and choose any date you like as long as it’s before you’re 105.</mj-text>
       </mj-column>
     </mj-section>
     ${vm('#end')}
-    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('ifSavingsPotGreaterThanZero')})`)}${heading('Want to leave your money where it is?')}
+    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('ifSavingsPotGreaterThanZero')})`)}
     <mj-section padding="0">
-      <mj-column>
+      <mj-column>${heading('Want to leave your money where it is?')}
         <mj-text mj-class="fs-18">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</mj-text>
         ${vm(`#if(${is('condn1')})`)}
         <mj-text mj-class="fs-18">If you haven’t started taking your money by \${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This a good option for people who plan to take all their money out soon. It takes less risk, meaning your money is better protected from falls, but it’s also less likely to grow.</mj-text>
@@ -257,9 +278,9 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       </mj-column>
     </mj-section>
     ${vm('#end')}
-    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('Want to start taking your money?')}
+    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}
     <mj-section padding="0">
-      <mj-column>
+      <mj-column>${heading('Want to start taking your money?')}
         ${vm(`#if(${is('ifMemRegistered', 'TRUE')})`)}
         <mj-text mj-class="fs-18">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</mj-text>
         ${vm('#else')}
@@ -284,12 +305,13 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         <mj-button mj-class="cta" width="120px" inner-padding="12px 0" border="none" vml="true" href="https://www.nestpensions.org.uk/login">Log in now</mj-button>
       </mj-column>
     </mj-section>
-    ${vm('#end')}${heading('A quick look at your options')}
     ${vm('#end')}
-    ${vm(`#if(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero', 'false')})`)}${heading('A quick overview')}
     ${vm('#end')}
     <mj-section padding="0">
       <mj-column>
+        ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('A quick look at your options')}
+        ${vm(`#elseif(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero', 'false')})`)}${heading('A quick overview')}
+        ${vm('#end')}
         <mj-text mj-class="fs-18">We don’t pay your pension automatically, so you’ll need to pick one of the options to receive your money. You can choose your payments to start now or up to 6 months in the future.</mj-text>
         ${vm(`#if(${is('ifMemberInFad')} && ${is('ifSavingsPotGreaterThanZero')})`)}
         <mj-text mj-class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}</mj-text>
@@ -364,15 +386,15 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         <mj-text mj-class="fs-18">If you’d rather save or print information to read later, download our ${BOOKLET} booklet.</mj-text>
       </mj-column>
     </mj-section>
-    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('Once you’ve decided')}
+    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}
     <mj-section padding="0">
-      <mj-column>
+      <mj-column>${heading('Once you’ve decided')}
         <mj-text mj-class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</mj-text>
       </mj-column>
     </mj-section>
-    ${vm('#end')}${heading('What about tax?')}
+    ${vm('#end')}
     <mj-section padding="0">
-      <mj-column>
+      <mj-column>${heading('What about tax?')}
         ${vm(`#if(${is('ifMemberInFad')})`)}
         <mj-text mj-class="fs-18">Whichever option you choose, you can usually take up to 25% of your savings pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</mj-text>
         ${vm('#else')}
@@ -406,9 +428,9 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       <mj-column>
         <mj-text mj-class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a></mj-text>
       </mj-column>
-    </mj-section>${heading('What are the risks?')}
+    </mj-section>
     <mj-section padding="0">
-      <mj-column>
+      <mj-column>${heading('What are the risks?')}
         <mj-text mj-class="fs-18"><ul style="${UL}"><li style="margin-bottom:16px;">Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li><li style="margin-bottom:16px;">If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li><li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li></ul></mj-text>
       </mj-column>
     </mj-section>

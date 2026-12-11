@@ -37,6 +37,7 @@ import { BREAKPOINTS_PROP, MODE_PROP, RESPONSIVE_PROP, evResponsiveUpdate, getOv
 import mountResponsiveUi from './ui';
 
 export * from './breakpoints';
+import { setTabletResolver, syncMjBreakpoint } from './mjBreakpoint';
 export * from './props';
 export type { TierCss } from './css';
 
@@ -376,6 +377,8 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     injectExportStyle(mjml: string, root: Component): string {
       const bp = getBreakpoints(root);
       const css = buildExportCss(this.collectEntries(root), bp, extraCss(root, bp), getMode(root));
+      // <mj-breakpoint> follows the Tablet breakpoint (one tag, or none for MJML's 480px).
+      mjml = syncMjBreakpoint(mjml, bp.tablet);
       if (!css) return mjml;
       const style = `<mj-style>\n${css}\n</mj-style>`;
       if (mjml.includes('</mj-head>')) return mjml.replace('</mj-head>', () => `${style}</mj-head>`);
@@ -389,6 +392,20 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     absorbMarkup(root: Component) {
       const head = root.components().filter((cmp: Component) => cmp.get('type') === 'mj-head')[0];
       if (!head) return;
+      // <mj-breakpoint> is generated from the Tablet breakpoint on export. A
+      // hand-written one (plain MJML, no editor meta) sets that breakpoint.
+      const hasMeta = head.components().some((cmp: Component) => cmp.get('type') === 'mj-style' && !!parseMeta(rawText(cmp)));
+      head
+        .components()
+        .filter((cmp: Component) => cmp.get('type') === 'mj-breakpoint')
+        .forEach((cmp: Component) => {
+          const width = parseFloat(String(cmp.getAttributes().width || ''));
+          if (!hasMeta && width > 0 && width !== getBreakpoints(root).tablet) {
+            const next = normalizeBreakpoints({ ...getBreakpoints(root), tablet: width }, defaultsFor(getMode(root)));
+            root.set(BREAKPOINTS_PROP, sameBreakpoints(next, defaultsFor(getMode(root))) ? undefined : next);
+          }
+          cmp.remove();
+        });
       const styles = head.components().filter((cmp: Component) => cmp.get('type') === 'mj-style');
       /** Old class token (from the source) → this session's class name. */
       const rename = new Map<string, string>();
@@ -517,6 +534,7 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
   patchStyleManager(editor, ctrl);
 
   setModeResolver(editor, () => ctrl.getMode());
+  setTabletResolver(editor, () => ctrl.getBreakpoints().tablet);
   // Presets' (text styles') per-tier values, on their `mah-` class.
   ctrl.addCssProvider((root) => presetCss(editor, root, ctrl.getMode(root)));
   // A preset changed: elements using one re-render, the tier CSS follows.

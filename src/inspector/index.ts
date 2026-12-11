@@ -41,6 +41,7 @@ import { emailSettingsSection } from './emailSettings';
 import { WEIGHTS, fontOptions } from './fontOptions';
 import { textStylePicker, textStylesSection } from './textStyles';
 import { compatSection } from '../compat/panel';
+import { deliverySection } from '../compat/deliveryPanel';
 import { onCompatSettings } from '../compat/settings';
 
 export { fontOptions, WEIGHTS };
@@ -387,6 +388,16 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
         const vml = toggleField(binding, { attr: 'vml', label: 'Outlook shape' });
         vml.el.title = 'Draw the button as a shape in Outlook desktop: rounded corners, exact size, all of it clickable';
         row(sec, '', vml);
+        // A VML button without a link is a shape nobody can click in Outlook.
+        const vmlNote = h('div', { class: `${CLS}-src-note`, title: 'Outlook desktop shows the shape, but only a link makes it clickable. Set the link in Settings.' });
+        vmlNote.innerHTML = `${uiIcon('alert')}<span>Add a link URL so the Outlook button is clickable</span>`;
+        const paintVmlNote = () => {
+          const a = cmp.getAttributes();
+          const on = a.vml === true || a.vml === 'true';
+          on && !String(a.href || '').trim() ? vmlNote.setAttribute('data-level', 'warn') : vmlNote.removeAttribute('data-level');
+        };
+        paintVmlNote();
+        row(sec, '', { el: vmlNote, update: paintVmlNote });
         use('vml');
       }
       if (has('inner-border')) row(sec, 'Inner', borderField(binding, { attr: 'inner-border' }));
@@ -594,6 +605,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     }
     const compat = compatSection(editor, undefined, schedule);
     compat && box.appendChild(compat);
+    box.appendChild(deliverySection(editor));
     const textStyles = textStylesSection(editor);
     textStyles && box.appendChild(textStyles);
     const presets = managePresetsSection(editor);

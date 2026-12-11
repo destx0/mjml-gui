@@ -25,6 +25,7 @@ import {
 } from '../responsive/breakpoints';
 import { parseMeta, RESPONSIVE_MARKER } from '../responsive/css';
 import { assetForCid } from '../cidAssets';
+import type { WebFont } from '../webFonts';
 import { cidPlaceholder } from '../placeholder';
 
 export const COMPONENT_TAG = 'mj-component';
@@ -51,6 +52,8 @@ export interface LibraryContext {
   assetUrl?: (path: string) => string | undefined;
   /** The project's brand colors (`presets.mjml`), offered by every color field. */
   brandColors?: string[];
+  /** The project's self-hosted web fonts (`fonts.json`): font pickers, canvas and exports. */
+  webFonts?: WebFont[];
 }
 
 interface EditorLibraryState {

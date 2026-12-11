@@ -1,4 +1,5 @@
 import { BodyComponent, initComponent } from '../mjml-core'
+import bgcolorAttr from '../mjml-core/helpers/bgcolor'
 
 const MAHR = {
   root: 'mahr',
@@ -473,14 +474,14 @@ export default class MahRow extends BodyComponent {
         if (baseLayout === 'stack') {
           // One row per cell: stacked everywhere, Outlook included.
           const stackStyle = cellBoxStyle.filter((d) => !/^width:/.test(d)).concat('width:100%')
-          const cell = `<tr class="${MAHR.row} ${MAHR.row}${i}"><td class="${clsList.join(' ')}" valign="${esc(cellValign)}" width="100%" style="${stackStyle.join(';')};">${innerTable}</td></tr>`
+          const cell = `<tr class="${MAHR.row} ${MAHR.row}${i}"><td class="${clsList.join(' ')}" valign="${esc(cellValign)}" width="100%"${bgcolorAttr(colAttrs['background-color'])} style="${stackStyle.join(';')};">${innerTable}</td></tr>`
           const gapRow =
             i > 0 && gap > 0
               ? `<tr class="${MAHR.gapRow}"><td class="${MAHR.gap}" style="height:${gap}px;line-height:${gap}px;font-size:0px;padding:0;">&nbsp;</td></tr>`
               : ''
           return (before[i] || '') + gapRow + cell
         }
-        const td = `<td class="${clsList.join(' ')}" valign="${esc(cellValign)}"${tdWidthAttr} style="${cellBoxStyle.join(';')};">${innerTable}</td>`
+        const td = `<td class="${clsList.join(' ')}" valign="${esc(cellValign)}"${tdWidthAttr}${bgcolorAttr(colAttrs['background-color'])} style="${cellBoxStyle.join(';')};">${innerTable}</td>`
         // The gap goes with the cell after it, inside that cell's directives:
         // a slot hidden by `#if` takes its gap with it.
         const gapTd =
@@ -532,7 +533,8 @@ export default class MahRow extends BodyComponent {
     const innerPadCss =
       innerPad.top || innerPad.right || innerPad.bottom || innerPad.left ? `padding:${boxCss(innerPad)};` : 'padding:0px;'
 
-    const card = `<table class="${rootClass}" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="${boxStyle};"><tbody><tr><td style="${innerPadCss}">${layoutTable}</td></tr></tbody></table>`
+    const bg = bgcolorAttr(this.getAttribute('background-color'))
+    const card = `<table class="${rootClass}" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"${bg} style="${boxStyle};"><tbody><tr><td${bg} style="${innerPadCss}">${layoutTable}</td></tr></tbody></table>`
 
     if (this.context.inColumn) return card
 

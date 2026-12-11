@@ -1,4 +1,5 @@
 import { BodyComponent, initComponent } from '../mjml-core'
+import bgcolorAttr from '../mjml-core/helpers/bgcolor'
 
 const MJIC = {
   root: 'mjic',
@@ -380,6 +381,8 @@ export default class MjIconCard extends BodyComponent {
       })
     }
 
-    return `<table class="${rootClass}" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="${boxStyle};"><tbody><tr><td style="padding:${boxCss(innerPad)};">${layout}</td></tr></tbody></table>`
+    // bgcolor: Outlook (Word) fills the card even where it drops CSS backgrounds.
+    const bg = bgcolorAttr(this.getAttribute('background-color'))
+    return `<table class="${rootClass}" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"${bg} style="${boxStyle};"><tbody><tr><td${bg} style="padding:${boxCss(innerPad)};">${layout}</td></tr></tbody></table>`
   }
 }

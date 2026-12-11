@@ -108,6 +108,8 @@ describe('export menu', () => {
       expect(run).toHaveBeenCalledWith('mjml-export-eml');
       expect(row.querySelector('.mjml-export-desc')!.textContent).toBe('Downloaded — open it with Outlook (classic).');
       expect(editor.Modal.isOpen()).toBe(true);
+      // Let the .eml export finish before the editor goes away.
+      await run.mock.results[run.mock.calls.findIndex((c) => c[0] === 'mjml-export-eml')]?.value;
     } finally {
       delete (navigator as any).platform;
       Object.getOwnPropertyDescriptor(navigator, 'platform') || Object.defineProperty(Object.getPrototypeOf(navigator), 'platform', platform);

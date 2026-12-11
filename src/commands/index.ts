@@ -2,7 +2,8 @@ import type { Editor } from 'grapesjs';
 import { CommandOptionsMjmlToHtml, RequiredPluginOptions } from '..';
 import { setCustomWidth, readStoredCanvasWidth } from '../canvasResize';
 import { mjmlConvert } from '../components/utils';
-import { embedEditorFonts } from '../webFonts';
+import { FontMode, embedEditorFonts } from '../webFonts';
+import { compactHtml } from '../compactHtml';
 import { getTemplateLanguage } from '../templating';
 import { hoistFileStart, restoreTemplates } from '../templating/transform';
 import exportEml from './exportEml';
@@ -29,11 +30,15 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   });
 
   Commands.add(cmdGetMjmlToHtml, async (ed, _, opt) => {
-    const { mjml, ...rest } = (opt || {}) as CommandOptionsMjmlToHtml;
+    const { mjml, fontMode: fonts, compact = true, ...rest } = (opt || {}) as CommandOptionsMjmlToHtml & { fontMode?: FontMode; compact?: boolean };
     const mjmlToParse = mjml || Commands.run(cmdGetMjml);
     const res = await mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest, ed);
-    // Self-hosted fonts travel inside the email.
-    if (res && typeof res.html === 'string') res.html = embedEditorFonts(ed, res.html);
+    if (res && typeof res.html === 'string') {
+      // Self-hosted fonts: linked by URL (or embedded, when chosen).
+      res.html = await embedEditorFonts(ed, res.html, fonts);
+      // No indentation or structural whitespace (Gmail clips at 102 KB).
+      if (compact) res.html = compactHtml(res.html);
+    }
     return res;
   });
 

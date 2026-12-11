@@ -8,7 +8,8 @@ import mjml2html from './components/parser';
 import en from './locale/en';
 import loadCanvasResize from './canvasResize';
 import mountCanvasHead from './canvasHead';
-import loadWebFonts from './webFonts';
+import loadWebFonts, { setProjectFonts } from './webFonts';
+import { onLibraryContext } from './library/context';
 import loadPanels from './panels';
 import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
@@ -146,8 +147,9 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     ...opts.i18n,
   });
 
-  // Fonts before the panels: font pickers list them.
+  // Fonts before the panels: font pickers list them. The open project adds its own.
   loadWebFonts(editor, opts.webFonts);
+  onLibraryContext((ctx) => setProjectFonts(editor, ctx.webFonts || []), editor);
 
   // Responsive first: components read its controller.
   [

@@ -132,10 +132,12 @@ export default class MjButton extends BodyComponent {
     return { weight, color: color === 'solid' ? null : color }
   }
 
-  /** The button as a VML round rectangle, for Outlook (Word) only. */
+  /**
+   * The button as a VML round rectangle, for Outlook (Word) only. Without a
+   * link it's still drawn (not clickable) so Outlook keeps the shape.
+   */
   renderVml() {
     const href = this.getAttribute('href')
-    if (!href) return ''
     const fontSize = parseFloat(this.getAttribute('font-size')) || 13
     const lineHeight = this.toPx(this.getAttribute('line-height'), fontSize) || fontSize * 1.2
     const pad = (side) => this.getShorthandAttrValue('inner-padding', side)
@@ -148,7 +150,13 @@ export default class MjButton extends BodyComponent {
     let width
     if (widthAttr) {
       const { parsedWidth, unit } = widthParser(widthAttr)
-      width = unit === '%' ? `${parsedWidth}%` : `${parsedWidth}px`
+      if (unit === '%') {
+        // Word's VML doesn't size a shape by percent reliably: the share of
+        // the column's content box, in pixels.
+        const { totalWidth, paddings } = this.getBoxWidths()
+        const box = totalWidth - paddings
+        width = Number.isFinite(box) && box > 0 ? `${Math.round((box * parsedWidth) / 100)}px` : `${parsedWidth}%`
+      } else width = `${parsedWidth}px`
     } else {
       // No width: about what the text takes, like the HTML button.
       const text = String(this.getContent()).replace(/<[^>]*>/g, '').replace(/&[a-z#0-9]+;/gi, ' ').trim()
@@ -174,7 +182,7 @@ export default class MjButton extends BodyComponent {
       .join(';')
     const esc = (v) => String(v).replace(/"/g, '&quot;')
     return (
-      `<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${esc(href)}" ` +
+      `<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" ${href ? `href="${esc(href)}" ` : ''}` +
       `style="height:${height}px;v-text-anchor:middle;width:${width};" arcsize="${arcsize}%" ${strokeAttrs} ${fill}>` +
       `<w:anchorlock/><center style="${esc(centerStyle)};">${this.getContent()}</center></v:roundrect><![endif]-->`
     )

@@ -8,6 +8,7 @@
 import type { Editor } from 'grapesjs';
 import { getTemplateLanguage } from '.';
 import { hasTemplateSyntax } from './transform';
+import { displayAssetUrl } from '../library/context';
 
 /** Whether an image URL is (or contains) template code. */
 export function isTemplateUrl(url: unknown, editor?: Editor): boolean {
@@ -35,8 +36,13 @@ export function templateImagePlaceholder(code: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
 }
 
-/** The URL to show for an image source: the placeholder when it's template code. */
-export const displayImageUrl = (src: string, editor?: Editor) => (isTemplateUrl(src, editor) ? templateImagePlaceholder(src) : src);
+/**
+ * The URL to show for an image source (thumbnails): the placeholder when
+ * it's template code; for `cid:logo` the project image of that name, or a
+ * labelled placeholder until there is one; project paths as their file.
+ */
+export const displayImageUrl = (src: string, editor?: Editor, width?: number, height?: number) =>
+  isTemplateUrl(src, editor) ? templateImagePlaceholder(src) : displayAssetUrl(src, editor, width, height);
 
 /**
  * Compiled HTML for showing without data: `src` / `srcset` / `background`

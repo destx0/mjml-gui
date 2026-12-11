@@ -5,6 +5,7 @@ describe('project images in exports', () => {
   test('assets/ paths become cid: references, once per image', () => {
     const { html, images } = toCidImages(
       '<img src="assets/logo.png"><td background="./assets/bg one.jpg" style="background:url(assets/bg one.jpg)"><img src="assets/logo.png"><img src="https://x.com/a.png">',
+      'rfc',
     );
     expect(html).toContain('src="cid:logo.png@mahmail"');
     expect(html).toContain('background="cid:bg=20one.jpg@mahmail"');

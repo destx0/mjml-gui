@@ -1,8 +1,13 @@
 /**
  * Built-in placeholder images, like placehold.co but generated locally: a
  * flat pastel box of the given size labelled with its dimensions (or a
- * short text). They're self-contained `data:` SVG URIs, so the canvas,
- * previews, exports and tests render them offline, with no image host.
+ * short text). They're self-contained `data:` SVG URIs, so the canvas and
+ * previews render them offline, with no image host.
+ *
+ * Canvas and UI only: SVG fails in Gmail and Outlook, so a placeholder is
+ * never written into an image's `src`. Sources name their image with a
+ * `cid:` reference (`cid:logo`); the canvas shows the project image of that
+ * name, or `cidPlaceholder()` until there is one.
  *
  * Colors are "random" pastels picked from a seed (by default the size and
  * label), so one image always gets the same color: re-rendering or
@@ -80,3 +85,43 @@ export function placeholderImage(width: number, height = width, opts: Placeholde
 
 /** True for an image made by `placeholderImage`. */
 export const isPlaceholderImage = (src: string) => /^data:image\/svg\+xml;charset=utf-8,%3Csvg/.test(String(src || ''));
+
+/** The name of a `cid:` reference (`cid:logo@x` → `logo@x`), or '' for other sources. */
+export const cidName = (src: unknown) => {
+  const m = /^\s*cid:(.*)$/i.exec(String(src ?? ''));
+  return m ? m[1].trim() : '';
+};
+
+/** Default box for a `cid:` image with no known size (a fluid image, a background). */
+const CID_BOX = { width: 600, height: 300 };
+
+/**
+ * What the canvas shows for a `cid:` image that has no project file yet: a
+ * pastel box labelled with the reference and its size, colored by the name
+ * (so `cid:logo` keeps its color). Never stored in the source or exports.
+ */
+export function cidPlaceholder(ref: string, width?: number, height?: number): string {
+  const name = cidName(ref) || ref.replace(/^cid:/i, '');
+  const w = Math.max(16, Math.round(width || CID_BOX.width));
+  // Unknown height (`auto`): a 3:2 box (a 16px icon stays square).
+  const h = Math.max(16, Math.round(height || (width ? (w <= 96 ? w : w * (2 / 3)) : CID_BOX.height)));
+  const colors = pastelFor(name);
+  const label = `cid:${name}`;
+  const dims = `${width ? w : 'auto'}×${height ? h : 'auto'}`;
+  // Two lines (name, size) when the box is tall enough; just the name otherwise.
+  const size = Math.max(7, Math.min(28, Math.round(Math.min(h * 0.22, (w * 1.5) / Math.max(label.length, 1)))));
+  const small = Math.max(6, Math.round(size * 0.75));
+  const twoLines = h >= size * 2.6 + 8;
+  const font = `font-family='Arial, Helvetica, sans-serif' text-anchor='middle' fill='${colors.fg}'`;
+  const text = twoLines
+    ? `<text x='50%' y='${h / 2 - size * 0.15}' ${font} font-size='${size}' font-weight='700'>${xmlText(label)}</text>` +
+      `<text x='50%' y='${h / 2 + small * 1.2}' ${font} font-size='${small}'>${xmlText(dims)}</text>`
+    : `<text x='50%' y='50%' dominant-baseline='central' ${font} font-size='${size}' font-weight='700'>${xmlText(label)}</text>`;
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>` +
+    `<rect width='100%' height='100%' fill='${colors.bg}'/>` +
+    `<rect x='0.5' y='0.5' width='${w - 1}' height='${h - 1}' fill='none' stroke='${colors.fg}' stroke-opacity='0.35' stroke-dasharray='4 3'/>` +
+    `${text}</svg>`;
+  // Safe in quoted attributes and unquoted CSS url(): quotes and parentheses escaped.
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
+}

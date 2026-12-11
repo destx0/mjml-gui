@@ -197,6 +197,12 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
   background: var(--mj-bg-2) center / contain no-repeat; box-shadow: inset 0 0 0 1px var(--mj-line);
 }
 .${C}-thumb-lg { width: 56px; height: 40px; border-radius: 5px; }
+.${C}-src { display: grid; gap: 4px; min-width: 0; }
+.${C}-src-note { display: none; align-items: center; gap: 6px; color: var(--mj-fg-3); font-size: 11px; line-height: 16px; cursor: default; }
+.${C}-src-note[data-level] { display: flex; }
+.${C}-src-note svg { flex: none; width: 13px; height: 13px; }
+.${C}-src-note[data-level="warn"] { color: var(--mj-fg-2); }
+.${C}-src-note[data-level="warn"] svg { color: var(--mj-override); }
 .${C}-thumb:hover { box-shadow: inset 0 0 0 2px var(--mj-accent); }
 .${C}-btn {
   height: 28px; padding: 0 10px; border: 0; border-radius: 5px; background: var(--mj-bg-2); color: var(--mj-fg);

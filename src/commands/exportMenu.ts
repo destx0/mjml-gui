@@ -3,7 +3,9 @@ import { RequiredPluginOptions } from '..';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '.';
 import { cmdExportEml } from './exportEml';
 import { downloadFile, getExportName } from '../exportFiles';
-import { CidMode, cidMode, setCidMode, toCidImages } from '../exportImages';
+import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
+import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
+import { cidName } from '../placeholder';
 import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
 import { getTemplateLanguage } from '../templating';
@@ -110,13 +112,53 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
     }
   }
 
-  const { images } = toCidImages(html, 'rfc');
-  images.length &&
+  checks.push(...imageChecks(editor, html));
+  return checks;
+}
+
+/** The first component whose image source matches. */
+function imageComponent(editor: Editor, test: (src: string) => boolean): Component | undefined {
+  let found: Component | undefined;
+  editor.getWrapper()?.onAll((cmp) => {
+    if (found) return;
+    const attrs = cmp.getAttributes();
+    if ([attrs.src, attrs['background-url']].some((v) => typeof v === 'string' && test(v))) found = cmp;
+  });
+  return found;
+}
+
+/**
+ * Images in the compiled email: SVG (Gmail and Outlook desktop don't show
+ * it), `cid:` references with no file in `assets/` (they'd go out broken
+ * in .eml files and test sends), and how many travel as cid: parts.
+ */
+export function imageChecks(editor: Editor, html: string): ExportCheck[] {
+  const checks: ExportCheck[] = [];
+  const svgData = (html.match(/data:image\/svg\+xml/gi) || []).length;
+  const svgFiles = (html.match(/(?:\s(?:src|background)=["']|url\(['"]?)[^"')]*\.svg(?:[?#][^"')]*)?["')]/gi) || []).length;
+  const svg = svgData + svgFiles;
+  svg &&
+    checks.push({
+      level: 'warn',
+      text: `${svg} SVG image${svg === 1 ? '' : 's'}`,
+      detail: `${SVG_WARNING}${svgData ? '\nInline data:image/svg+xml images are also blocked by many inboxes.' : ''}`,
+      target: imageComponent(editor, isSvgSource),
+    });
+  const { found, missing } = resolveCidRefs(html, editor);
+  missing.length &&
+    checks.push({
+      level: 'warn',
+      text: `${missing.length} cid: image${missing.length === 1 ? '' : 's'} with no file in assets/`,
+      detail: `${missing.map((c) => `cid:${c}`).slice(0, 12).join(', ')}${missing.length > 12 ? '…' : ''}\nAdd assets/<name>.png to the project so .eml files and test sends carry ${missing.length === 1 ? 'it' : 'them'}, or upload ${missing.length === 1 ? 'it' : 'them'} to your sending tool under the same Content-ID.`,
+      target: imageComponent(editor, (src) => missing.includes(cidName(src))),
+    });
+  const count = toCidImages(html, 'rfc').images.length + found.length;
+  count &&
     cidMode() !== 'keep' &&
     checks.push({
       level: 'info',
-      text: `${images.length} image${images.length === 1 ? '' : 's'} as cid: links`,
-      detail: `Embedded in the email file. For pasted HTML, upload ${images.length === 1 ? 'it' : 'them'} and replace the cid: links.`,
+      text: `${count} image${count === 1 ? '' : 's'} as cid: links`,
+      detail: `Embedded in the email file. For pasted HTML, upload ${count === 1 ? 'it' : 'them'} and replace the cid: links.`,
     });
   return checks;
 }

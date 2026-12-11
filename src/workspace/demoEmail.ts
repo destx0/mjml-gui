@@ -11,17 +11,18 @@
  * - Icon cards, rounded cards, a two-column row, buttons
  * - A linked component for the footer
  *
- * Images are built-in placeholders at the production template's sizes.
+ * Images are clean `cid:` references named like the production template's
+ * (`cid:logo`, `cid:Banner`…) at its sizes: the canvas shows a labelled
+ * placeholder until a matching file (`assets/logo.png`) is added.
  */
 import type { Preset } from '../library/context';
-import { placeholderImage } from '../placeholder';
 import { linkStyleCss } from '../richText';
 import { ARIAL, NEST, STARTER_TEXT_STYLES } from './starterStyles';
 
 export const DEMO_FOOTER_NAME = 'Nest footer';
 
-/** A placeholder at the production image's size, colored by its `cid:` name. */
-const img = (name: string, width: number, height = width) => placeholderImage(width, height, { seed: name });
+/** An image by its Content-ID (`cid:logo`); the element's width/height give its size. */
+const img = (name: string) => `cid:${name}`;
 
 /** `$flag.equalsIgnoreCase("true")` — how the production templates test their flags. */
 const is = (flag: string, value = 'true') => `$${flag}.equalsIgnoreCase("${value}")`;
@@ -38,26 +39,26 @@ export const DEMO_PRESETS: Preset[] = [
 export const DEMO_FOOTER = `<mj-section background-color="${NEST.footer}" padding="40px 0">
   <mj-column>
     <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="0 16px 16px">
-      <mj-image src="${img('logo', 40)}" width="40px" height="40px" padding="0" alt="Nest" />
+      <mj-image src="${img('logo')}" width="40px" height="40px" padding="0" alt="Nest" />
       <mj-text mj-class="fs-20" padding="0">You’re saving with over <b>13 million members</b></mj-text>
     </mj-icon-card>
     <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="0 16px">
-      <mj-image src="${img('search', 40)}" width="40px" height="40px" padding="0" alt="" />
+      <mj-image src="${img('search')}" width="40px" height="40px" padding="0" alt="" />
       <mj-text mj-class="fs-20" padding="0"><a href="https://www.nestpensions.org.uk/" style="color:#ffffff;font-weight:bold;text-decoration:underline;">See how your pension helps your future</a></mj-text>
     </mj-icon-card>
     <mj-text mj-class="fs-20-25" padding="32px 16px 8px">Follow us for pension tips</mj-text>
     <mj-social mode="horizontal" align="left" icon-size="32px" padding="0 16px 32px" icon-padding="0" inner-padding="0 24px 0 0">
-      <mj-social-element name="facebook-noshare" src="${img('facebook', 32)}" background-color="transparent" href="https://www.facebook.com/"></mj-social-element>
-      <mj-social-element name="youtube-noshare" src="${img('youtube', 32)}" background-color="transparent" href="https://www.youtube.com/"></mj-social-element>
-      <mj-social-element name="linkedin-noshare" src="${img('linkedin', 32)}" background-color="transparent" href="https://www.linkedin.com/"></mj-social-element>
-      <mj-social-element name="instagram-noshare" src="${img('instagram', 32)}" background-color="transparent" href="https://www.instagram.com/"></mj-social-element>
+      <mj-social-element name="facebook-noshare" src="${img('facebook')}" background-color="transparent" href="https://www.facebook.com/"></mj-social-element>
+      <mj-social-element name="youtube-noshare" src="${img('youtube')}" background-color="transparent" href="https://www.youtube.com/"></mj-social-element>
+      <mj-social-element name="linkedin-noshare" src="${img('linkedin')}" background-color="transparent" href="https://www.linkedin.com/"></mj-social-element>
+      <mj-social-element name="instagram-noshare" src="${img('instagram')}" background-color="transparent" href="https://www.instagram.com/"></mj-social-element>
     </mj-social>
     <mah-row gap="20px" vertical-align="middle" align="center" padding="0 16px" inner-padding="24px 16px" background-color="#ffffff" border-radius="8px">
       <mj-column sizing="hug">
-        <mj-image src="${img('defacto', 80, 50)}" width="80px" height="50px" padding="0" alt="Defaqto 5 star" />
+        <mj-image src="${img('defacto')}" width="80px" height="50px" padding="0" alt="Defaqto 5 star" />
       </mj-column>
       <mj-column sizing="hug">
-        <mj-image src="${img('trustPilot', 110, 50)}" width="110px" height="50px" padding="0" alt="Trustpilot" />
+        <mj-image src="${img('trustPilot')}" width="110px" height="50px" padding="0" alt="Trustpilot" />
       </mj-column>
     </mah-row>
   </mj-column>
@@ -71,7 +72,7 @@ export const DEMO_FOOTER = `<mj-section background-color="${NEST.footer}" paddin
 /** An icon card row of the "Your pension details" list: icon, label, value. */
 const detail = (icon: string, label: string, value: string) => `
         <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
-          <mj-image src="${img(icon, 60)}" width="60px" height="60px" padding="0" alt="" />
+          <mj-image src="${img(icon)}" width="60px" height="60px" padding="0" alt="" />
           <mj-text mj-class="fs-18" color="${NEST.navy}" padding="0">${label}</mj-text>
           <mj-text mj-class="fs-24" padding="0">${value}</mj-text>
         </mj-icon-card>`;
@@ -79,7 +80,7 @@ const detail = (icon: string, label: string, value: string) => `
 /** A white benefit card inside the light-blue "Why set up your online account?" box. */
 const benefit = (icon: string, text: string) => `
         <mj-icon-card mj-class="benefit-card" icon-position="left" vertical-align="middle">
-          <mj-image src="${img(icon, 60)}" width="60px" height="60px" padding="0" alt="" />
+          <mj-image src="${img(icon)}" width="60px" height="60px" padding="0" alt="" />
           <mj-text mj-class="fs-18" padding="0">${text}</mj-text>
         </mj-icon-card>`;
 
@@ -91,7 +92,7 @@ const option = (icon: string, title: string, body: string) => `
     <mj-section padding="0">
       <mj-column mj-class="option-card">
         <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
-          <mj-image src="${img(icon, 60)}" width="60px" height="60px" padding="0" alt="" />
+          <mj-image src="${img(icon)}" width="60px" height="60px" padding="0" alt="" />
           <mj-text mj-class="fs-18" font-weight="bold" padding="0">${title}</mj-text>
         </mj-icon-card>${body}
       </mj-column>
@@ -178,7 +179,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
   <mj-body background-color="#ffffff" width="808px" padding="0 32px"${tiers('mjr-body')}>
     <mj-section padding="40px 24px 24px"${tiers('mjr-logo-row')}>
       <mj-column>
-        <mj-image src="${img('logo', 120)}" width="120px" height="120px" alt="Nest"${tiers('mjr-logo')} />
+        <mj-image src="${img('logo')}" width="120px" height="120px" alt="Nest"${tiers('mjr-logo')} />
       </mj-column>
     </mj-section>
     <mj-section max-width="1280px" background-color="${NEST.pink}" border-radius="0px 0px 12px 12px" padding="0">
@@ -188,7 +189,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
             <mj-text mj-class="fs-32" align="center" padding="32px 24px 22px"${tiers('mjr-hero-text')}>Are you ready to start taking your money?</mj-text>
           </mj-column>
           <mj-column vertical-align="bottom">
-            <mj-image src="${img('Banner', 212, 200)}" width="212px" height="200px" align="center" alt=""${tiers('mjr-hero-img')} />
+            <mj-image src="${img('Banner')}" width="212px" height="200px" align="center" alt=""${tiers('mjr-hero-img')} />
           </mj-column>
         </mah-row>
       </mj-column>
@@ -385,7 +386,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         <mah-row gap="16px" vertical-align="top">
           <mj-column width="150px">
             <mj-icon-card icon-position="top" gap="10px" padding="0">
-              <mj-image src="${img('pieChart', 104)}" width="104px" height="104px" align="center" alt=""${tiers('mjr-pie')} />
+              <mj-image src="${img('pieChart')}" width="104px" height="104px" align="center" alt=""${tiers('mjr-pie')} />
               ${vm(`#if(${is('ifMemberInFad')})`)}
               <mj-text mj-class="fs-18" align="center" padding="0"><b>£\${savingsPot}</b><br />Savings pot total</mj-text>
               ${vm('#else')}
@@ -421,7 +422,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       </mj-section>
       <mj-section padding="16px 16px 24px">
         <mj-column>
-          <mj-image src="${img('PensionWiseLogo', 200, 91)}" width="200px" height="91px" align="left" alt="Pension Wise"${tiers('mjr-pw-logo')} />
+          <mj-image src="${img('PensionWiseLogo')}" width="200px" height="91px" align="left" alt="Pension Wise"${tiers('mjr-pw-logo')} />
         </mj-column>
       </mj-section>
       <mj-section padding="0 16px">

@@ -6,9 +6,9 @@
  * mail clients show images that travel with the message.
  *
  * Three ways to name them (export settings, per browser):
- * - `clean`: `cid:logo`, the file name without its extension (what most
- *   sending pipelines expect);
- * - `rfc`: `cid:logo.png@mahmail`, an RFC 2392 address (the default);
+ * - `clean`: `cid:logo`, the file name without its extension (the default,
+ *   what most sending pipelines expect, and what sources write by hand);
+ * - `rfc`: `cid:logo.png@mahmail`, an RFC 2392 address;
  * - `keep`: no `cid:` at all, the `assets/…` paths stay (host them yourself).
  */
 import type { Editor } from 'grapesjs';
@@ -30,12 +30,12 @@ export function cidMode(): CidMode {
   } catch {
     // storage unavailable
   }
-  current = isCidMode(stored) ? stored : 'rfc';
+  current = isCidMode(stored) ? stored : 'clean';
   return current;
 }
 
 export function setCidMode(mode: CidMode) {
-  current = isCidMode(mode) ? mode : 'rfc';
+  current = isCidMode(mode) ? mode : 'clean';
   try {
     globalThis.localStorage?.setItem(KEY, current);
   } catch {
@@ -96,7 +96,47 @@ export function toCidImages(html: string, mode: CidMode = cidMode()): { html: st
   return { html: out, images: Object.keys(cids), cids };
 }
 
-export { assetForCid } from './cidAssets';
+import { assetForCid } from './cidAssets';
+export { assetForCid };
+
+const CID_REF_RE = /(?:\s(?:src|background)=["']|url\(['"]?)cid:([^"')\s]+)/gi;
+
+/** `cid:` references written in the email (`cid:logo`), unique, in order. */
+export function cidRefs(html: string): string[] {
+  const out: string[] = [];
+  String(html || '').replace(CID_REF_RE, (m, name) => (out.includes(name) || out.push(name), m));
+  return out;
+}
+
+/**
+ * The project image behind each `cid:` reference (`cid:logo` →
+ * `assets/logo.png`), and the references with no file in `assets/` yet.
+ */
+export function resolveCidRefs(html: string, editor?: Editor): { found: { cid: string; path: string }[]; missing: string[] } {
+  const { assetUrl } = getLibraryContext(editor);
+  const has = (path: string) => !!assetUrl?.(path);
+  const found: { cid: string; path: string }[] = [];
+  const missing: string[] = [];
+  cidRefs(html).forEach((cid) => {
+    const path = assetUrl ? assetForCid(cid, has) : undefined;
+    path ? found.push({ cid, path }) : missing.push(cid);
+  });
+  return { found, missing };
+}
+
+/**
+ * The email as it's sent: project paths become `cid:` links, and every
+ * image travels as an inline part, both those and the `cid:` references
+ * the source names directly (`cid:logo` → `assets/logo.png`).
+ */
+export async function emailWithImages(rendered: string, editor?: Editor): Promise<{ html: string; parts: InlinePart[]; missing: string[] }> {
+  const { html, images, cids } = toCidImages(rendered);
+  const own = images.length ? await inlineParts(images, editor, cids) : { parts: [], missing: [] };
+  const named = cidMode() === 'keep' ? { found: [], missing: [] } : resolveCidRefs(html, editor);
+  const extra = named.found.filter(({ cid }) => !own.parts.some((p) => p.cid === cid));
+  const refs = await Promise.all(extra.map(({ cid, path }) => inlineParts([path], editor, { [path]: cid })));
+  return { html, parts: [...own.parts, ...refs.flatMap((r) => r.parts)], missing: [...own.missing, ...named.missing] };
+}
 
 export interface InlinePart {
   cid: string;

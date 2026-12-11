@@ -2,7 +2,7 @@ import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
 import { cmdGetMjmlToHtml } from '.';
 import { buildEml, downloadEml, EML_DEFAULTS } from '../eml';
-import { toCidImages, inlineParts } from '../exportImages';
+import { emailWithImages } from '../exportImages';
 import { getExportName } from '../exportFiles';
 import { headText } from '../inspector/emailSettings';
 import { hasTemplates, renderTemplateOutput } from '../templating/renderExport';
@@ -47,14 +47,13 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       return eml;
     };
     const build = async (renderedHtml: string, subject: string) => {
-      const { html, images, cids } = toCidImages(renderedHtml);
+      const { html, parts } = await emailWithImages(renderedHtml, editor);
       const headers = {
         from: emlOpts.from ?? EML_DEFAULTS.from,
         to: emlOpts.to ?? EML_DEFAULTS.to,
         subject,
       };
-      if (!images.length) return finish(buildEml(html, headers));
-      const { parts } = await inlineParts(images, editor, cids);
+      if (!parts.length) return finish(buildEml(html, headers));
       return finish(buildEml(html, headers, new Date(), parts));
     };
     if (!hasTemplates(editor, rawHtml, rawSubject)) return build(rawHtml, rawSubject);

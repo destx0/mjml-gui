@@ -25,6 +25,7 @@ import {
 } from '../responsive/breakpoints';
 import { parseMeta, RESPONSIVE_MARKER } from '../responsive/css';
 import { assetForCid } from '../cidAssets';
+import { cidPlaceholder } from '../placeholder';
 
 export const COMPONENT_TAG = 'mj-component';
 /** Marks a component file whose content goes inside a column (not sections). */
@@ -507,20 +508,36 @@ export function expandLibrary(src: string, editor?: Editor): string {
   return injectPresets(injectDocumentAttributes(expandComponents(src, ctx.components || {}), docAttrs), undefined, editor);
 }
 
-/** Project-relative image paths → canvas URLs (exports keep the paths). */
+/** A number from an HTML attribute (`width="120"`), or undefined. */
+const attrNumber = (tag: string, name: string) => {
+  const m = new RegExp(`\\s${name}=["']?(\\d+(?:\\.\\d+)?)(?:px)?["'\\s>]`, 'i').exec(tag);
+  return m ? Number(m[1]) : undefined;
+};
+
+/**
+ * Project-relative image paths → canvas URLs (exports keep the paths).
+ *
+ * `cid:` references (`cid:logo`, imported emails) show their project image
+ * (`assets/logo.png`); until that file exists, a labelled placeholder of
+ * the image's size. Canvas and previews only: the source keeps `cid:logo`.
+ */
 export function resolveAssets(html: string, editor?: Editor): string {
   const { assetUrl } = getLibraryContext(editor);
-  if (!assetUrl) return html;
-  // `cid:` references (imported emails) show their project image.
-  const has = (path: string) => !!assetUrl(path);
-  const cid = (m: string, ref: string, wrap: (url: string) => string) => {
-    const path = assetForCid(ref, has);
-    const url = path && assetUrl(path);
-    return url ? wrap(url) : m;
+  const has = (path: string) => !!assetUrl?.(path);
+  const cidUrl = (ref: string) => {
+    const path = assetUrl && assetForCid(ref, has);
+    return (path && assetUrl!(path)) || undefined;
   };
-  html = html
-    .replace(/(\s(?:src|background)=["'])(cid:[^"']+)(["'])/gi, (m, a, ref, z) => cid(m, ref, (url) => `${a}${url}${z}`))
-    .replace(/url\((['"]?)(cid:[^'")]+)\1\)/gi, (m, q, ref) => cid(m, ref, (url) => `url(${q}${url}${q})`));
+  if (/cid:/i.test(html)) {
+    html = html
+      // Images: the placeholder takes the <img>'s own size.
+      .replace(/<img\b[^>]*>/gi, (tag) =>
+        tag.replace(/(\ssrc=)(["'])(cid:[^"']+)\2/i, (_m, a, q, ref) => `${a}${q}${cidUrl(ref) || cidPlaceholder(ref, attrNumber(tag, 'width'), attrNumber(tag, 'height'))}${q}`),
+      )
+      .replace(/(\s(?:src|background)=["'])(cid:[^"']+)(["'])/gi, (_m, a, ref, z) => `${a}${cidUrl(ref) || cidPlaceholder(ref)}${z}`)
+      .replace(/url\((['"]?)(cid:[^'")]+)\1\)/gi, (_m, q, ref) => `url(${q}${cidUrl(ref) || cidPlaceholder(ref)}${q})`);
+  }
+  if (!assetUrl) return html;
   return html.replace(/(\s(?:src|background|href)=["'])(\.?\/?assets\/[^"']+)(["'])/g, (m, a, path, z) => {
     const url = assetUrl(path.replace(/^\.?\//, ''));
     return url ? `${a}${url}${z}` : m;
@@ -528,6 +545,17 @@ export function resolveAssets(html: string, editor?: Editor): string {
     const url = assetUrl(path.replace(/^\.?\//, ''));
     return url ? `url(${q}${url}${q})` : m;
   });
+}
+
+/** The URL a thumbnail shows for an image source (`cid:` → project image or placeholder). */
+export function displayAssetUrl(src: string, editor?: Editor, width?: number, height?: number): string {
+  if (!/^\s*cid:/i.test(src)) {
+    const { assetUrl } = getLibraryContext(editor);
+    return (/^\.?\/?assets\//.test(src) && assetUrl?.(src.replace(/^\.?\//, ''))) || src;
+  }
+  const { assetUrl } = getLibraryContext(editor);
+  const path = assetUrl && assetForCid(src, (p) => !!assetUrl(p));
+  return (path && assetUrl!(path)) || cidPlaceholder(src, width, height);
 }
 
 /**

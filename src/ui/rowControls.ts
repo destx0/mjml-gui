@@ -32,8 +32,7 @@ import {
 } from '../layout/rowOps';
 import { cancelRaf, canvasBusy, getCanvasGeometry, raf, toRect } from './canvasInspector';
 import { openCanvasInlineEdit } from './canvasInlineEdit';
-import { placeholderImage } from '../placeholder';
-import { PLACEHOLDER_ICON } from '../components/IconCard';
+import { PLACEHOLDER_ICON, PLACEHOLDER_IMAGE } from '../components/IconCard';
 
 const CLS = 'mjrc';
 
@@ -203,7 +202,7 @@ const QUICK_INSERT_ITEMS: { id: string; label: string; html: string }[] = [
   {
     id: 'image',
     label: 'Image',
-    html: `<mj-image src="${placeholderImage(350, 250)}" />`,
+    html: `<mj-image src="${PLACEHOLDER_IMAGE}" />`,
   },
   { id: 'button', label: 'Button', html: '<mj-button>Button</mj-button>' },
   {

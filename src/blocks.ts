@@ -1,12 +1,11 @@
 import type { Editor, BlockProperties } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
 import { blockCategories, blockIconCss, blockIcons, categoryOrder } from './blockIcons';
-import { placeholderImage } from './placeholder';
-import { PLACEHOLDER_ICON } from './components/IconCard';
+import { PLACEHOLDER_ICON, PLACEHOLDER_IMAGE } from './components/IconCard';
 
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Blocks } = editor;
-  const imagePlaceholderSrc = opts.imagePlaceholderSrc || placeholderImage(350, 250);
+  const imagePlaceholderSrc = opts.imagePlaceholderSrc || PLACEHOLDER_IMAGE;
 
   opts.resetBlocks && Blocks.getAll().reset();
 
@@ -196,7 +195,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     content: `<mj-table cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td style="padding-right: 12px; vertical-align: middle;" width="52">
-          <img src="${placeholderImage(80, 80)}" width="40" height="40" style="display: block; width: 40px; height: 40px; border-radius: 50%;" />
+          <img src="cid:avatar" width="40" height="40" style="display: block; width: 40px; height: 40px; border-radius: 50%;" />
         </td>
         <td style="vertical-align: middle;">
           <div style="font-size: 14px; font-weight: bold;">Title</div>

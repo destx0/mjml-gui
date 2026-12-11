@@ -36,6 +36,7 @@ import { onLibraryContext } from '../library/context';
 import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSection } from './template';
 import { isMarker } from '../templating/component';
 import { displayImageUrl } from '../templating/templateImages';
+import { imageSourceField } from './imageSource';
 import { emailSettingsSection } from './emailSettings';
 import { WEIGHTS, fontOptions } from './fontOptions';
 import { textStylePicker, textStylesSection } from './textStyles';
@@ -159,12 +160,16 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     thumb.addEventListener('click', pick);
     replace.addEventListener('click', pick);
     const paintThumb = () => {
-      const src = String(cmp.get('src') || cmp.getAttributes().src || '');
-      thumb.style.backgroundImage = src ? `url("${displayImageUrl(src, editor).replace(/"/g, '%22')}")` : '';
+      const src = String(cmp.getAttributes().src || cmp.get('src') || '');
+      const size = (attr: string) => parseFloat(String(cmp.getAttributes()[attr] || '')) || undefined;
+      thumb.style.backgroundImage = src ? `url("${displayImageUrl(src, editor, size('width'), size('height')).replace(/"/g, '%22')}")` : '';
     };
     paintThumb();
     fields.push({ el: wrap, update: paintThumb });
-    row(sec, 'Source', wrap);
+    row(sec, 'Image', wrap);
+    // The source as text: `cid:logo` (a project image by name) or a URL.
+    row(sec, 'CID / URL', imageSourceField(editor, cmp, paintThumb));
+    use('src');
     push(sec);
   }
 

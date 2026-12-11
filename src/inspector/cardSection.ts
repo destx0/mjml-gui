@@ -96,8 +96,9 @@ export function cardSection(editor: Editor, card: Component): SectionView | null
     select.addEventListener('click', () => editor.select(icon));
     wrap.append(thumb, replace, select);
     const paintThumb = () => {
-      const src = String(icon.get('src') || icon.getAttributes().src || '');
-      thumb.style.backgroundImage = src ? `url("${displayImageUrl(src, editor).replace(/"/g, '%22')}")` : '';
+      const src = String(icon.getAttributes().src || icon.get('src') || '');
+      const size = parseFloat(String(icon.getAttributes().width || '')) || undefined;
+      thumb.style.backgroundImage = src ? `url("${displayImageUrl(src, editor, size, size).replace(/"/g, '%22')}")` : '';
       thumb.style.borderRadius = String(icon.getAttributes()['border-radius'] || '4px');
     };
     row('Icon', { el: wrap, update: paintThumb });

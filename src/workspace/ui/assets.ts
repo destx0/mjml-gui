@@ -6,8 +6,21 @@
 import type { Component, Editor } from 'grapesjs';
 import { Session, evState } from '../session';
 import { toast } from './kit';
+import { SVG_WARNING, isSvgSource, svgFileToPng } from '../../inspector/imageSource';
 
 const SRC_ATTRS = ['src', 'background-url', 'icon-src'];
+
+/**
+ * Redraw the elements showing a `cid:` image: a new `assets/logo.png`
+ * replaces the canvas placeholder of `cid:logo` right away.
+ */
+export function refreshCidImages(editor: Editor) {
+  editor.getWrapper()?.onAll((cmp) => {
+    const attrs = cmp.getAttributes();
+    const refs = [attrs.src, attrs['background-url']].filter((v) => typeof v === 'string' && /^\s*cid:/i.test(v));
+    refs.length && (cmp.view as any)?.rerender?.();
+  });
+}
 
 export function bindProjectAssets(editor: Editor, session: Session) {
   const am = editor.AssetManager as any;
@@ -40,16 +53,34 @@ export function bindProjectAssets(editor: Editor, session: Session) {
     const project = session.state.project;
     if (!project) return previousUpload?.(e);
     const files: File[] = Array.from(e?.dataTransfer?.files || e?.target?.files || []);
+    const add = async (file: File) => {
+      const path = await project.addAsset(file);
+      const url = project.assetUrl(path)!;
+      paths.set(url, path);
+      am.add({ type: 'image', src: url, name: path.split('/').pop(), mjwsPath: path });
+      return path;
+    };
     for (const file of files.filter((f) => f.type.startsWith('image/'))) {
       try {
-        const path = await project.addAsset(file);
-        const url = project.assetUrl(path)!;
-        paths.set(url, path);
-        am.add({ type: 'image', src: url, name: path.split('/').pop(), mjwsPath: path });
+        await add(file);
+        // Gmail and Outlook desktop don't show SVG: offer a PNG copy.
+        if (isSvgSource(file.name) || file.type === 'image/svg+xml') {
+          toast(`${file.name}: ${SVG_WARNING}`, {
+            kind: 'error',
+            ms: 12000,
+            action: 'Add PNG copy',
+            onAction: () =>
+              svgFileToPng(file)
+                .then(add)
+                .then((path) => (toast(`Added ${path}`), refreshCidImages(editor), session.refreshStatus()))
+                .catch((err) => toast(`Couldn't convert ${file.name}: ${err?.message || err}`, { kind: 'error' })),
+          });
+        }
       } catch (err: any) {
         toast(`Couldn't add ${file.name}: ${err?.message || err}`, { kind: 'error' });
       }
     }
+    refreshCidImages(editor);
     session.refreshStatus();
   };
 

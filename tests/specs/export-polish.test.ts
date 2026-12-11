@@ -29,7 +29,7 @@ describe('export polish (M7)', () => {
 
   afterEach(async () => {
     await tick();
-    setCidMode('rfc');
+    setCidMode('clean');
     editor.destroy();
   });
 
@@ -42,9 +42,10 @@ describe('export polish (M7)', () => {
       expect(out.cids).toEqual({ 'assets/logo.png': 'logo', 'assets/img/logo.jpg': 'logo-2', 'assets/Banner.png': 'Banner' });
     });
 
-    test('rfc: an address (the default); keep: no cid at all', () => {
-      expect(cidMode()).toBe('rfc');
-      expect(toCidImages(html).html).toContain('src="cid:img=2Flogo.jpg@mahmail"');
+    test('clean is the default; rfc: an address; keep: no cid at all', () => {
+      expect(cidMode()).toBe('clean');
+      expect(toCidImages(html).html).toContain('src="cid:logo-2"');
+      expect(toCidImages(html, 'rfc').html).toContain('src="cid:img=2Flogo.jpg@mahmail"');
       const kept = toCidImages(html, 'keep');
       expect(kept.html).toBe(html);
       expect(kept.images).toEqual([]);
@@ -63,9 +64,13 @@ describe('export polish (M7)', () => {
       expect(assetForCid('cid:nope', has)).toBeUndefined();
 
       setLibraryContext({ assetUrl: (p) => (files.has(p) ? `blob:${p}` : undefined) }, editor);
-      expect(resolveAssets('<img src="cid:logo"><td background="cid:Banner"><img src="cid:x">', editor)).toBe(
-        '<img src="blob:assets/logo.png"><td background="blob:assets/Banner.jpg"><img src="cid:x">',
-      );
+      const out = resolveAssets('<img src="cid:logo"><td background="cid:Banner"><img src="cid:x" width="120" height="80">', editor);
+      expect(out).toMatch(/^<img src="blob:assets\/logo.png"><td background="blob:assets\/Banner.jpg"><img src="data:image\/svg\+xml;charset=utf-8,[^"]+" width="120" height="80">$/);
+      // The canvas placeholder names the reference and its size.
+      const svg = decodeURIComponent(/src="data:image\/svg\+xml;charset=utf-8,([^"]+)"/.exec(out)![1]);
+      expect(svg).toContain("width='120' height='80'");
+      expect(svg).toContain('cid:x');
+      expect(svg).toContain('120×80');
     });
   });
 

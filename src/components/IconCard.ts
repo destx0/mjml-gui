@@ -39,7 +39,6 @@ import {
   toPx,
 } from './iconCardMjml';
 import { RESPONSIVE_PROP, TIERS, Tier, evResponsiveUpdate, getOverrides, getResponsive } from '../responsive';
-import { placeholderImage } from '../placeholder';
 
 export const type = ICON_CARD_TAG;
 export { MJIC } from './iconCardMjml';
@@ -47,8 +46,13 @@ export { MJIC } from './iconCardMjml';
 /** Components that may sit inside a card. */
 export const CARD_CHILD_TYPES = ['mj-image', 'mah-dot', 'mj-text', 'mj-button', 'mj-divider', 'mj-spacer', 'mj-table', 'mj-social', 'mj-tpl'];
 
-/** Image used by "Add icon" until one is picked. */
-export const PLACEHOLDER_ICON = placeholderImage(120, 120, { text: 'Icon' });
+/**
+ * Image used by "Add icon" until one is picked: a `cid:` reference (the
+ * canvas draws a labelled placeholder until `assets/icon.png` exists).
+ */
+export const PLACEHOLDER_ICON = 'cid:icon';
+/** Source of a newly dropped image (same idea: `assets/image.png`). */
+export const PLACEHOLDER_IMAGE = 'cid:image';
 
 const typeOf = (cmp?: Component | null) => cmp?.get?.('type');
 

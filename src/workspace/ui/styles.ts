@@ -116,7 +116,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 }
 .${W}-home-head {
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  height: 48px; padding: 0 16px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line);
+  height: 44px; padding: 0 16px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line);
 }
 .${W}-home-brand { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 17px; letter-spacing: -.01em; }
 .${W}-home-brand .${W}-ico { color: var(--mj-accent); }
@@ -201,8 +201,8 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 
 /* ---------- top bar ---------- */
 .${W}-brand {
-  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; margin-right: 4px; border: 0; border-radius: 7px;
-  background: none; color: var(--mj-fg); font: 500 16px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 7px; border: 0; border-radius: 6px;
+  background: none; color: var(--mj-fg); font: 500 15.5px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;
 }
 .${W}-brand:hover { background: var(--mj-hover); }
 .${W}-wordmark { display: inline-flex; align-items: baseline; line-height: 1; white-space: nowrap; user-select: none; }
@@ -218,8 +218,9 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
   content: ''; position: absolute; left: 50%; bottom: .745em; width: .136em; height: .136em;
   border-radius: .015em; background: var(--mj-danger); transform: translateX(-50%);
 }
-.${W}-crumb { display: flex; align-items: center; gap: 4px; height: 100%; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--mj-line); font: 500 11px var(--mj-font); color: var(--mj-fg); min-width: 0; }
+.${W}-crumb { display: flex; align-items: center; gap: 4px; height: 100%; margin-left: 2px; font: 500 11.5px var(--mj-font); color: var(--mj-fg); min-width: 0; }
 .${W}-crumb[hidden] { display: none; }
+.${W}-slash { color: var(--mj-fg-3); font-size: 13px; opacity: .5; margin: 0 2px; user-select: none; }
 .${W}-crumb-file {
   display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 28px; padding: 0 6px 0 8px; border: 0; border-radius: 6px;
   background: none; color: var(--mj-fg); font: inherit; cursor: pointer;
@@ -230,31 +231,24 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-crumb-file .${W}-ico { color: var(--mj-fg-3); display: inline-flex; }
 .${W}-crumb-file .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-branch {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 7px; border: 0; border-radius: 6px;
-  background: var(--mj-bg-2); color: var(--mj-fg-2); cursor: pointer; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 5px 0 7px; border: 0; border-radius: 6px;
+  background: var(--mj-bg-2); color: var(--mj-fg-2); cursor: pointer; font: 500 11px var(--mj-font);
 }
 .${W}-branch:hover { background: var(--mj-bg-3); color: var(--mj-fg); }
 .${W}-branch .${W}-ico svg { width: 13px; height: 13px; }
-.${W}-bar-actions { display: inline-flex; align-items: center; gap: 6px; height: 100%; margin-right: 10px; vertical-align: top; }
-.${W}-bar-btn {
-  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 6px;
-  background: none; color: var(--mj-fg-2); cursor: pointer;
-}
-.${W}-bar-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${W}-save {
-  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px;
-  background: var(--mj-bg-2); color: var(--mj-fg-3); font: 500 11px var(--mj-font); cursor: pointer;
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--mj-fg-3); font: 500 11px/1 var(--mj-font); cursor: pointer; white-space: nowrap;
+  transition: background .12s, color .12s;
 }
-.${W}-save .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-save:disabled { cursor: default; }
-/* Unsaved: tinted, not filled — Export is the one primary action on the bar. */
+.${W}-save-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--mj-success); opacity: .75; }
+/* Unsaved: softly tinted pill with accent dot — Export stays the one solid primary CTA. */
 .${W}-save-dirty { background: var(--mj-accent-soft); color: var(--mj-fg); }
-.${W}-save-dirty .${W}-save-ico { color: var(--mj-accent); }
+.${W}-save-dirty .${W}-save-dot { background: var(--mj-accent); opacity: 1; }
 .${W}-save-dirty:hover { background: var(--mj-accent-soft-2); }
-.${W}-save-ico { display: inline-flex; }
-/* Narrow windows: the device bar needs the room; the icon and its color still say it. */
-@media (max-width: 1439px) {
-  .${W}-save { width: 30px; padding: 0; justify-content: center; }
+@media (max-width: 720px) {
+  .${W}-save { width: 28px; padding: 0; justify-content: center; }
   .${W}-save-label { display: none; }
 }
 
@@ -293,7 +287,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 
 /* ---------- overlays: preview + compare ---------- */
 .${W}-overlay { position: fixed; inset: 0; z-index: 950; display: flex; flex-direction: column; background: var(--mj-canvas); color: var(--mj-fg); font: 12px/1.5 var(--mj-font); }
-.${W}-overlay-bar { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 8px 0 16px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line); flex: none; }
+.${W}-overlay-bar { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 8px 0 16px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line); flex: none; }
 .${W}-overlay-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; white-space: nowrap; }
 .${W}-overlay-title b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .${W}-overlay-title span { color: var(--mj-fg-3); }

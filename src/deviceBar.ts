@@ -1,9 +1,8 @@
-// Top bar device control — the single place to switch what the canvas
-// previews (and so which responsive tier the Style Manager edits):
+// Floating canvas viewport dock — anchored at the bottom of the canvas desk so
+// the top bar stays focused on document navigation and output actions:
 //
-//   [ ▯ Mobile | ▭ Tablet | ▭ Desktop ]  [ ↔ 482 px ▾ ]  [ ⊟ ]
-//     segmented tier switch               width chip     breakpoints
-//     (sliding highlight, override dots)  + presets menu  popover
+//   [ ▯ | ▭ | ▭ ]  [ 600 px ▾ ]  [ ⊟ ]  │  [ ✉ Outlook ]  [ ☾ ]  [ • VM ]
+//    tier switch    width chip   ruler       client preview lenses
 //
 // The highlighted tier always follows the canvas width, so a custom width
 // (typed, picked from presets or dragged with the canvas grips) lights up
@@ -39,8 +38,15 @@ export const WIDTH_PRESETS: { width: number; key: string }[] = [
 ];
 
 const STYLES = `
+.${CLS}-dock {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8;
+  max-width: calc(100% - 20px); padding: 4px; border-radius: 12px;
+  background: color-mix(in srgb, var(--mj-bg, #21272c) 93%, transparent);
+  box-shadow: var(--mj-shadow, 0 8px 24px rgba(0, 0, 0, 0.4));
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
 .${CLS}, .${CLS}-pop {
-  /* Popovers live in <body> (outside the bar): they need the tokens too. */
+  /* Popovers live in <body> (outside the dock): they need the tokens too. */
   --mjd-track: var(--mj-bg-2, rgba(0, 0, 0, 0.28));
   --mjd-line: transparent;
   --mjd-hover: var(--mj-hover, rgba(255, 255, 255, 0.07));
@@ -50,73 +56,74 @@ const STYLES = `
   font-family: var(--mj-font, Helvetica, Arial, sans-serif);
 }
 .${CLS} {
-  display: flex; align-items: center; gap: 8px; height: 100%;
-  font-size: 12px; line-height: 1; user-select: none; white-space: nowrap;
+  display: flex; align-items: center; gap: 4px;
+  font-size: 11.5px; line-height: 1; user-select: none; white-space: nowrap;
 }
 .${CLS} button { font: inherit; color: inherit; }
-.${CLS} svg { width: 16px; height: 16px; flex: none; }
+.${CLS} svg { width: 15px; height: 15px; flex: none; }
 
 /* Segmented tier switch */
 .${CLS}-seg {
-  position: relative; display: flex; padding: 3px; gap: 2px;
-  background: var(--mjd-track); border-radius: 9px; box-shadow: inset 0 0 0 1px var(--mjd-line);
+  position: relative; display: flex; padding: 2px; gap: 2px;
+  background: var(--mjd-track); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--mjd-line);
 }
 .${CLS}-thumb {
-  position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 6px;
-  background: var(--mjd-thumb); box-shadow: 0 0 0 1px var(--mj-line, transparent), 0 1px 2px rgba(0, 0, 0, 0.08);
+  position: absolute; top: 2px; bottom: 2px; left: 0; width: 0; border-radius: 6px;
+  background: var(--mjd-thumb); box-shadow: 0 0 0 1px var(--mj-line, transparent), 0 1px 2px rgba(0, 0, 0, 0.12);
   transition: transform 0.22s cubic-bezier(.3,.7,.3,1), width 0.22s cubic-bezier(.3,.7,.3,1);
   pointer-events: none;
 }
 .${CLS}-thumb[data-instant] { transition: none; }
 .${CLS}-tier {
-  position: relative; z-index: 1; display: flex; align-items: center; gap: 6px;
-  height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none;
-  cursor: pointer; opacity: 0.62; transition: opacity 0.15s, background 0.15s;
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 5px;
+  width: 30px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none;
+  cursor: pointer; color: var(--mj-fg-2); opacity: 0.78; transition: opacity 0.15s, background 0.15s, color 0.15s;
 }
-.${CLS}-tier:hover { opacity: 0.95; }
+.${CLS}-tier:hover { opacity: 1; color: var(--mj-fg); }
 .${CLS}-tier:not([aria-checked="true"]):hover { background: var(--mjd-hover); }
-.${CLS}-tier[aria-checked="true"] { opacity: 1; }
+.${CLS}-tier[aria-checked="true"] { opacity: 1; color: var(--mj-fg); }
 .${CLS}-tier:focus-visible, .${CLS}-chip:focus-within, .${CLS}-icon-btn:focus-visible {
   outline: 2px solid var(--mj-accent, #2f7fae); outline-offset: 1px;
 }
-.${CLS}-tier-name { font-weight: 600; letter-spacing: 0.01em; }
+.${CLS}-tier-name {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .${CLS}-dot {
-  position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; border-radius: 50%;
-  background: currentColor; display: none;
+  position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--mj-override, currentColor); display: none;
 }
 .${CLS}-tier[data-overridden] .${CLS}-dot { display: block; }
 
 /* Width chip */
 .${CLS}-chip {
-  display: flex; align-items: center; height: 32px; padding: 0 2px 0 9px; gap: 6px;
-  background: var(--mjd-track); border-radius: 9px; box-shadow: inset 0 0 0 1px var(--mjd-line);
+  display: flex; align-items: center; height: 30px; padding: 0 2px 0 8px; gap: 4px;
+  background: var(--mjd-track); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--mjd-line);
 }
-.${CLS}-chip > svg { opacity: 0.55; }
 .${CLS}-width {
-  width: 42px; padding: 0; border: 0; outline: 0; background: none; color: inherit;
+  width: 38px; padding: 0; border: 0; outline: 0; background: none; color: inherit;
   font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right;
 }
-.${CLS}-unit { opacity: 0.45; font-size: 11px; margin-left: -3px; }
+.${CLS}-unit { color: var(--mj-fg-3); font-size: 11px; margin-left: -2px; }
+.${CLS}-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--mj-line-2, rgba(255, 255, 255, 0.14)); flex: none; }
 .${CLS}-icon-btn {
-  display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
-  border: 0; border-radius: 7px; background: none; cursor: pointer; opacity: 0.7;
-  transition: opacity 0.15s, background 0.15s;
+  display: flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+  border: 0; border-radius: 6px; background: none; color: var(--mj-fg-2); cursor: pointer;
+  transition: color 0.15s, background 0.15s, opacity 0.15s;
 }
-.${CLS}-icon-btn:hover, .${CLS}-icon-btn[aria-expanded="true"] { opacity: 1; background: var(--mjd-hover); }
-.${CLS}-bp-btn { width: 32px; height: 32px; background: var(--mjd-track); box-shadow: inset 0 0 0 1px var(--mjd-line); border-radius: 9px; }
+.${CLS}-icon-btn:hover, .${CLS}-icon-btn[aria-expanded="true"] { color: var(--mj-fg); background: var(--mjd-hover); }
+.${CLS}-bp-btn { width: 28px; height: 28px; border-radius: 7px; }
 .${CLS}-vm-btn {
-  width: auto; height: 32px; padding: 0 9px; gap: 5px;
-  background: var(--mjd-track); box-shadow: inset 0 0 0 1px var(--mjd-line); border-radius: 9px;
-  font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+  width: auto; height: 28px; padding: 0 8px; gap: 5px; border-radius: 7px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.01em;
 }
-.${CLS}-vm-btn[aria-pressed="true"] { opacity: 1; }
+.${CLS}-vm-btn[aria-pressed="true"] { color: var(--mj-fg); }
 .${CLS}-toggle {
-  width: auto; min-width: 32px; height: 32px; padding: 0 8px; gap: 5px;
-  background: var(--mjd-track); box-shadow: inset 0 0 0 1px var(--mjd-line); border-radius: 9px;
+  width: auto; min-width: 28px; height: 28px; padding: 0 8px; gap: 5px; border-radius: 7px;
 }
-.${CLS}-toggle > span { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
-.${CLS}-toggle[aria-pressed="true"] { opacity: 1; background: var(--mjd-thumb); color: var(--mj-accent, #7fbbb3); }
-.${CLS}-vm-btn[aria-pressed="false"] { opacity: 0.5; }
+.${CLS}-toggle > span { font-size: 11px; font-weight: 500; }
+.${CLS}-toggle[aria-pressed="true"] { background: var(--mj-accent-soft, var(--mjd-thumb)); color: var(--mj-accent, #7fbbb3); }
+.${CLS}-vm-btn[aria-pressed="false"] { opacity: 0.55; }
 .${CLS}-vm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mj-accent, #7fbbb3); flex: none; }
 .${CLS}-vm-btn[aria-pressed="false"] .${CLS}-vm-dot { background: currentColor; opacity: 0.45; }
 
@@ -129,6 +136,7 @@ const STYLES = `
   box-shadow: var(--mj-shadow, 0 12px 32px rgba(0, 0, 0, 0.45));
   opacity: 0; transform: translateY(-4px); transition: opacity 0.14s, transform 0.14s;
 }
+.${CLS}-pop[data-above] { transform: translateY(4px); }
 .${CLS}-pop[data-open] { opacity: 1; transform: none; }
 .${CLS}-pop[hidden] { display: none; }
 .${CLS}-pop-bp { width: 300px; padding: 0; }
@@ -144,15 +152,14 @@ const STYLES = `
 .${CLS}-preset-px { font-variant-numeric: tabular-nums; opacity: 0.55; }
 .${CLS}-preset svg { opacity: 0.7; }
 
-/* Narrow windows: drop labels first, then the chip's icon. */
-@media (max-width: 1180px) {
-  .${CLS}-tier-name { display: none; }
-  .${CLS}-tier { padding: 0 9px; }
+/* Narrow windows: collapse Outlook text label first, then width unit. */
+@media (max-width: 980px) {
+  .${CLS}-outlook-btn > span { display: none; }
+  .${CLS}-outlook-btn { padding: 0; width: 28px; }
 }
-@media (max-width: 820px) {
-  .${CLS} { gap: 5px; }
-  .${CLS}-chip > svg, .${CLS}-unit { display: none; }
-  .${CLS}-chip { padding-left: 7px; }
+@media (max-width: 780px) {
+  .${CLS}-unit { display: none; }
+  .${CLS}-chip { padding-left: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .${CLS}-thumb, .${CLS}-tier, .${CLS}-pop, .${CLS} * { transition: none !important; }
@@ -231,7 +238,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     { type: 'button', class: `${CLS}-icon-btn`, title: t('presets'), 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
     uiIcon('chevron'),
   ) as HTMLButtonElement;
-  chip.append(h('span', {}, uiIcon('width')).firstChild!, input, h('span', { class: `${CLS}-unit` }, 'px'), presetsBtn);
+  chip.append(input, h('span', { class: `${CLS}-unit` }, 'px'), presetsBtn);
 
   const commitWidth = () => {
     const parsed = parseInt(input.value, 10);
@@ -283,7 +290,8 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   const darkBtn = h('button', { type: 'button', class: `${CLS}-icon-btn ${CLS}-toggle ${CLS}-dark-btn`, 'aria-pressed': 'false' }, uiIcon('moon')) as HTMLButtonElement;
   darkBtn.addEventListener('click', () => setDarkPreview(editor, !isDarkPreview(editor)));
 
-  root.append(seg, chip, bpBtn, outlookBtn, darkBtn);
+  const sep = h('span', { class: `${CLS}-sep`, 'aria-hidden': 'true' });
+  root.append(seg, chip, bpBtn, sep, outlookBtn, darkBtn);
   vmBtn && root.append(vmBtn);
 
   // --- Popovers ---
@@ -326,12 +334,19 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     if (!pop.isConnected) document.body.appendChild(pop);
     const rect = anchor.getBoundingClientRect();
     pop.hidden = false;
+    if (pop === bpPop) bpEditor.render();
     const width = pop.offsetWidth;
+    const height = pop.offsetHeight;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const openAbove = spaceBelow < height && rect.top > spaceBelow;
+    const top = openAbove
+      ? Math.max(8, rect.top - height - 8)
+      : Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - height - 8));
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    Object.assign(pop.style, { top: `${rect.bottom + 6}px`, left: `${left}px` });
+    toggleAttr(pop, 'data-above', openAbove);
+    Object.assign(pop.style, { top: `${top}px`, left: `${left}px` });
     btn.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => pop.setAttribute('data-open', ''));
-    if (pop === bpPop) bpEditor.render();
     (pop.querySelector('[aria-current="true"]') as HTMLElement | null)?.focus();
   };
 
@@ -435,16 +450,28 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   };
 }
 
-/** Mount the bar into the `devices-c` top bar panel. Idempotent. */
+/** Mount the viewport dock at the bottom of the canvas desk. Idempotent. */
 export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions): DeviceBar | null {
-  const panel = editor.Panels.getPanel('devices-c') as any;
-  const panelEl: HTMLElement | undefined = panel?.view?.el;
-  if (!panelEl) return null;
-  const existing = (panelEl as any).__mjDeviceBar as DeviceBar | undefined;
+  const canvasEl = editor.Canvas?.getElement?.() as HTMLElement | undefined;
+  if (!canvasEl) return null;
+  const existing = (canvasEl as any).__mjDeviceBar as DeviceBar | undefined;
   if (existing) return existing;
   const bar = createDeviceBar(editor, opts);
-  panelEl.appendChild(bar.el);
-  (panelEl as any).__mjDeviceBar = bar;
+  const dock = h('div', { class: `${CLS}-dock`, role: 'toolbar', 'aria-label': 'Canvas viewport controls' });
+  dock.appendChild(bar.el);
+  canvasEl.appendChild(dock);
+  let destroyed = false;
+  const raf = requestAnimationFrame(() => !destroyed && bar.render());
+  const origDestroy = bar.destroy;
+  bar.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    cancelAnimationFrame(raf);
+    origDestroy();
+    dock.remove();
+    delete (canvasEl as any).__mjDeviceBar;
+  };
+  (canvasEl as any).__mjDeviceBar = bar;
   editor.on('destroy', () => bar.destroy());
   return bar;
 }

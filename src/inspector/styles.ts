@@ -257,7 +257,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-ts-preview-meta { margin-top: 10px; color: #8a8a8a; font: 10.5px/14px var(--mj-font); }
 
 /* ---------- shell panels ---------- */
-.mjf-panel-host { position: absolute; top: 48px; bottom: 0; z-index: 3; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font); }
+.mjf-panel-host { position: absolute; top: 44px; bottom: 0; z-index: 3; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font); }
 .mjf-left { left: 0; width: var(--mjml-left-w, 240px); border-right: 1px solid var(--mj-line); display: flex; flex-direction: column; }
 .mjf-right { right: 0; width: var(--mjml-views-w, 264px); border-left: 1px solid var(--mj-line); display: flex; flex-direction: column; }
 .mjf-design-host { position: relative; flex: 1; min-height: 0; }

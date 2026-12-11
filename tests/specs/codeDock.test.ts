@@ -1,6 +1,7 @@
 import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
 import { cmdCodeDock } from '../../src/codeEditor/toggleCodeDock';
+import { mountDeviceBar } from '../../src/deviceBar';
 import { getLayout } from '../../src/ui/layout';
 import { createCodeDock, CodeDockDeps, readStoredWidth } from '../../src/codeEditor/dock';
 import { formatMjml, registerMjmlLanguage, MJML_TAGS } from '../../src/codeEditor/mjmlLanguage';
@@ -42,29 +43,29 @@ describe('codeDock command wiring', () => {
     expect(editor.Commands.get(cmdCodeDock)).toBeTruthy();
   });
 
-  test('adds toggle button to the left commands panel', () => {
-    const btn = editor.Panels.getButton('commands', cmdCodeDock);
-    expect(btn).toBeTruthy();
+  test('keeps the top commands panel clean (code view lives in the left Code tab)', () => {
+    const cmdBtns = editor.Panels.getPanel('commands')?.get('buttons');
+    expect(cmdBtns?.length).toBe(0);
+    expect(editor.Panels.getButton('commands', cmdCodeDock)).toBeFalsy();
     expect(editor.Panels.getButton('options', cmdCodeDock)).toBeFalsy();
   });
 
-  test('commands panel holds only the code button (no covering placeholder)', () => {
-    const cmdBtns = editor.Panels.getPanel('commands')?.get('buttons');
-    expect(cmdBtns?.length).toBe(1);
-    expect(cmdBtns?.at(0)?.get('id')).toBe(cmdCodeDock);
+  test('mounts viewport controls as a floating dock inside the canvas (not in the top bar)', () => {
+    expect(editor.Panels.getPanel('devices-c')).toBeFalsy();
+    const bar = mountDeviceBar(editor, {} as any);
+    expect(bar).toBeTruthy();
+    const dock = editor.Canvas.getElement().querySelector('.mjd-dock');
+    expect(dock).toBeTruthy();
+    expect(dock?.querySelector('.mjd')).toBeTruthy();
+    bar?.destroy();
+    expect(editor.Canvas.getElement().querySelector('.mjd-dock')).toBeFalsy();
   });
 
-  test('devices panel is centered in the top bar', () => {
-    const style = document.head.querySelector('style[data-mjml-ui]');
-    expect(style?.textContent).toMatch(/\.gjs-pn-panel\.gjs-pn-devices-c \{[^}]*left: 50%;[^}]*transform: translateX\(-50%\)/);
-  });
-
-  test('toolbar button follows the command (✕ / API stop deactivates it)', () => {
-    const btn = editor.Panels.getButton('commands', cmdCodeDock)!;
+  test('dock command activates and deactivates cleanly', () => {
     editor.runCommand(cmdCodeDock);
-    expect(btn.get('active')).toBe(true);
+    expect(editor.Commands.isActive(cmdCodeDock)).toBe(true);
     editor.stopCommand(cmdCodeDock);
-    expect(btn.get('active')).toBe(false);
+    expect(editor.Commands.isActive(cmdCodeDock)).toBe(false);
   });
 
   test('dock reports its width to the shared layout, never restyles the host page', () => {

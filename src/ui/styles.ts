@@ -19,7 +19,7 @@ const VIEWS = 'var(--mjml-views-w, 264px)';
 const LEFT = 'var(--mjml-left-w, 240px)';
 const DOCK_L = 'var(--mjml-dock-l, 0px)';
 const DOCK_R = 'var(--mjml-dock-r, 0px)';
-const TOP = '48px';
+const TOP = '44px';
 const ACCENT = 'var(--mj-accent, #0d99ff)';
 const LINE = 'var(--mj-line, rgba(0,0,0,0.15))';
 const SOFT = 'var(--mj-line, rgba(255,255,255,0.12))';
@@ -64,19 +64,16 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
 
 /* ---------- top bar ---------- */
 .gjs-editor-cont .gjs-pn-panel.gjs-pn-commands {
-  background: var(--mj-bg); border-bottom: 1px solid ${LINE}; box-sizing: border-box; padding: 0 8px;
+  background: var(--mj-bg); border-bottom: 1px solid ${LINE}; box-sizing: border-box; padding: 0 10px;
 }
 /* The right-hand button group sits on the bar: let its hairline show through. */
 .gjs-editor-cont .gjs-pn-panel.gjs-pn-options { background: none; }
-.gjs-pn-panel .gjs-pn-btn.mjml-sep { margin-left: 13px; }
-.gjs-pn-panel .gjs-pn-btn.mjml-sep::before {
-  content: ''; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 1px;
+.gjs-pn-panel .mjml-sep { position: relative; margin-left: 11px; }
+.gjs-pn-panel .mjml-sep::before {
+  content: ''; position: absolute; left: -6px; top: 6px; bottom: 6px; width: 1px;
   background: ${SOFT}; pointer-events: none;
 }
 .gjs-pn-panel .gjs-pn-btn.gjs-disabled { opacity: .3; cursor: default; pointer-events: none; }
-.gjs-editor-cont .gjs-pn-panel.gjs-pn-devices-c {
-  left: 50%; transform: translateX(-50%); top: 0; height: ${TOP}; padding: 0; background: none; z-index: 4;
-}
 
 /* ---------- canvas frame grips ---------- */
 /* Hit areas sit in the artboard gutter, full height, outside the frame.

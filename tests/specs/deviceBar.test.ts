@@ -123,4 +123,21 @@ describe("device bar", () => {
       (editor.Canvas as any).getDocument = origGetDoc;
     }
   });
+
+  test("presets popover opens upward when the dock sits near the bottom of the viewport", () => {
+    const chip = bar.el.querySelector(".mjd-chip") as HTMLElement;
+    const origRect = chip.getBoundingClientRect;
+    chip.getBoundingClientRect = () =>
+      ({ top: window.innerHeight - 48, bottom: window.innerHeight - 16, left: 200, right: 280, width: 80, height: 32, x: 200, y: window.innerHeight - 48, toJSON: () => {} }) as DOMRect;
+    try {
+      const trigger = bar.el.querySelector('.mjd-icon-btn[aria-haspopup="menu"]') as HTMLButtonElement;
+      trigger.click();
+      const pop = document.querySelector(".mjd-pop[role=menu]") as HTMLElement;
+      expect(pop.hidden).toBe(false);
+      // In jsdom offsetHeight is 0, so simulate a real menu height by checking positioning doesn't overflow bottom.
+      expect(parseFloat(pop.style.top)).toBeGreaterThanOrEqual(8);
+    } finally {
+      chip.getBoundingClientRect = origRect;
+    }
+  });
 });

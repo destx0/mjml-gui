@@ -279,9 +279,9 @@ describe('top bar', () => {
 
   afterEach(() => editor.destroy());
 
-  test('options: history | preview, more menu, export — outlines/fullscreen/theme/import live in More', () => {
+  test('options: history | preview, export, more menu — outlines/fullscreen/theme/import live in More', () => {
     const ids = editor.Panels.getPanel('options')!.get('buttons').map((b: any) => b.get('id'));
-    expect(ids).toEqual(['undo', 'redo', 'preview', 'mjml-more', cmdExportMenu]);
+    expect(ids).toEqual(['undo', 'redo', 'preview', cmdExportMenu, 'mjml-more']);
     const sep = (id: string) => String(editor.Panels.getButton('options', id)?.get('className')).includes('mjml-sep');
     expect(sep('preview')).toBe(true);
     expect(sep('undo')).toBe(false);

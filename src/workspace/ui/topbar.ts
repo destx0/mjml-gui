@@ -1,8 +1,9 @@
 /**
- * Top bar additions: where you are (file + branch menu), Save version (⌘S)
- * and Open in VS Code.
+ * Top bar additions: where you are (brand / file / branch), Save version (⌘S),
+ * and Open in VS Code (tucked inside the More menu to keep the bar quiet).
  */
 import type { Editor } from 'grapesjs';
+import { registerMoreMenuItems } from '../../panels';
 import { MergeConflict } from '../git';
 import { Session, evState } from '../session';
 import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
@@ -19,39 +20,54 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
-  /* ---------------- left: file + branch ---------------- */
+  /* ---------------- left: brand / file + branch ---------------- */
   const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
   brand.innerHTML = BRAND_MARK;
   brand.addEventListener('click', () => onHome?.());
   commandsEl?.prepend(brand);
   const crumb = el('div', { class: `${W}-crumb` });
+  const slash = el('span', { class: `${W}-slash`, 'aria-hidden': 'true' }, '/');
   // The open file; click for every email and component in the project.
   const fileLabel = el('button', { type: 'button', class: `${W}-crumb-file`, title: 'Emails and components', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
   fileLabel.addEventListener('click', () => onFiles?.(fileLabel));
   const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
-  crumb.append(fileLabel, branchBtn);
+  crumb.append(slash, fileLabel, branchBtn);
   commandsEl?.append(crumb);
 
-  /* ---------------- right: VS Code + Save version ---------------- */
-  const right = el('div', { class: `${W}-bar-actions` });
-  const vscodeBtn = el('button', { type: 'button', class: `${W}-bar-btn`, title: 'Open in VS Code', 'aria-label': 'Open in VS Code' }, icon('vscode'));
-  vscodeBtn.addEventListener('click', () =>
-    menu(vscodeBtn, [
-      { label: 'Open this file', icon: 'mail', run: () => openInVsCode(session, { scope: 'file' }) },
-      { label: 'Open project folder', icon: 'folder', run: () => openInVsCode(session, { scope: 'project' }) },
-    ], { align: 'right' }),
-  );
-  const saveIcon = el('span', { class: `${W}-save-ico` });
-  const saveBtn = el('button', { type: 'button', class: `${W}-save` }, saveIcon, el('span', { class: `${W}-save-label` }, 'Save version'));
+  /* ---------------- right: Save version (between undo/redo and preview) ---------------- */
+  const saveDot = el('span', { class: `${W}-save-dot`, 'aria-hidden': 'true' });
+  const saveBtn = el('button', { type: 'button', class: `${W}-save` }, saveDot, el('span', { class: `${W}-save-label` }, 'Save'));
   saveBtn.title = 'Save a version of the project (⌘S)';
   saveBtn.addEventListener('click', () => saveVersion());
-  right.append(vscodeBtn, saveBtn);
-  optionsEl?.prepend(right);
+
+  const previewEl = optionsEl?.querySelector('.mjml-preview-btn') as HTMLElement | null;
+  const optionsBtns = optionsEl?.querySelector('.gjs-pn-buttons') as HTMLElement | null;
+  if (previewEl && previewEl.parentNode) {
+    previewEl.parentNode.insertBefore(saveBtn, previewEl);
+  } else if (optionsBtns) {
+    optionsBtns.prepend(saveBtn);
+  } else {
+    optionsEl?.prepend(saveBtn);
+  }
+
+  /* ---------------- VS Code inside the More (⋯) menu ---------------- */
+  registerMoreMenuItems(editor, () => {
+    if (!session.state.project) return [];
+    return [
+      'sep',
+      { label: 'Open file in VS Code', icon: 'vscode', run: () => openInVsCode(session, { scope: 'file' }) },
+      { label: 'Open folder in VS Code', icon: 'folder', run: () => openInVsCode(session, { scope: 'project' }) },
+    ];
+  });
 
   const paint = () => {
     const { project, file, branch, changes, saving } = session.state;
     crumb.hidden = !project;
-    right.hidden = !project;
+    saveBtn.hidden = !project;
+    if (previewEl) {
+      previewEl.classList.toggle('mjml-sep', !project);
+      saveBtn.classList.toggle('mjml-sep', !!project);
+    }
     if (!project) return;
     fileLabel.innerHTML = '';
     fileLabel.append(icon(file ? (file.kind === 'email' ? 'mail' : 'component') : 'folder'), el('span', { class: `${W}-crumb-name` }, file ? file.name : session.state.projectName || 'Files'), icon('chevron'));
@@ -59,10 +75,8 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
     branchBtn.append(icon('branch'), el('span', {}, branch), icon('chevron'));
     const n = changes.length;
     saveBtn.classList.toggle(`${W}-save-dirty`, n > 0);
-    saveIcon.innerHTML = '';
-    saveIcon.append(icon(n ? 'commit' : 'check'));
     saveBtn.disabled = !n;
-    (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? `Save version` : 'Saved';
+    (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? 'Save' : 'Saved';
     saveBtn.title = n
       ? `Edits are saved to disk. ${n} file${n === 1 ? '' : 's'} changed since the last version: save a version to keep this point in History (⌘S).`
       : 'Everything is in the last version.';

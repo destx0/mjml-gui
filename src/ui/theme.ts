@@ -149,10 +149,10 @@ ${E} .gjs-cv-canvas {
   background-position: 0 0, 8px 8px;
 }
 ${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: 6px; }
-/* The email sits on the canvas like an artboard: room on every side, so
-   the resize grips in the gutter are never clipped behind the panels. */
+/* The email sits on the canvas like an artboard: room on every side, and extra
+   bottom clearance for the floating canvas viewport dock. */
 ${E} .gjs-cv-canvas .gjs-frame-wrapper {
-  top: 24px !important; bottom: 24px; height: auto !important; margin: 0 auto; max-width: calc(100% - 48px); border-radius: 6px;
+  top: 24px !important; bottom: 72px; height: auto !important; margin: 0 auto; max-width: calc(100% - 48px); border-radius: 6px;
 }
 ${E} .gjs-frame { border-radius: 6px; }
 ${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }
@@ -332,7 +332,7 @@ ${E} .gjs-rte-active { background: var(--mj-accent-soft); color: var(--mj-accent
 /* ---------- preview mode ---------- */
 /* The top bar stays (devices, exit with the eye button or Esc); the canvas
    fills the rest. The core's corner exit icon isn't used. */
-${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: 48px !important; height: calc(100% - 48px) !important; }
+${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: 44px !important; height: calc(100% - 44px) !important; }
 ${E} .gjs-off-prv { display: none !important; }
 `;
 

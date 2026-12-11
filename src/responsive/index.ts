@@ -1,3 +1,4 @@
+import { VISIBILITY_MARKER, absorbVisibilityMarkup, mountVisibilityCanvas, usedHiddenTiers, visibilityCss, wrapOutlookHidden } from './visibility';
 import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '..';
 import {
@@ -39,6 +40,7 @@ import mountResponsiveUi from './ui';
 export * from './breakpoints';
 import { setTabletResolver, syncMjBreakpoint } from './mjBreakpoint';
 export * from './props';
+export { hiddenTiers, setHidden, supportsVisibility } from './visibility';
 export type { TierCss } from './css';
 
 /** Extra per-tier CSS for the whole document (root `mjml` component). */
@@ -377,10 +379,11 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     injectExportStyle(mjml: string, root: Component): string {
       const bp = getBreakpoints(root);
       const css = buildExportCss(this.collectEntries(root), bp, extraCss(root, bp), getMode(root));
+      const visibility = visibilityCss(usedHiddenTiers(root), bp);
       // <mj-breakpoint> follows the Tablet breakpoint (one tag, or none for MJML's 480px).
-      mjml = syncMjBreakpoint(mjml, bp.tablet);
-      if (!css) return mjml;
-      const style = `<mj-style>\n${css}\n</mj-style>`;
+      mjml = wrapOutlookHidden(syncMjBreakpoint(mjml, bp.tablet));
+      if (!css && !visibility) return mjml;
+      const style = [css && `<mj-style>\n${css}\n</mj-style>`, visibility && `<mj-style>\n${VISIBILITY_MARKER}\n${visibility}\n</mj-style>`].filter(Boolean).join('');
       if (mjml.includes('</mj-head>')) return mjml.replace('</mj-head>', () => `${style}</mj-head>`);
       return mjml.replace(/^<mjml[^>]*>/, (open) => `${open}<mj-head>${style}</mj-head>`);
     },
@@ -390,6 +393,8 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
      * then drop that block and the class tokens — they're regenerated on export.
      */
     absorbMarkup(root: Component) {
+      // Show/hide: the Outlook wrappers and CSS are regenerated on export.
+      absorbVisibilityMarkup(root, rawText);
       const head = root.components().filter((cmp: Component) => cmp.get('type') === 'mj-head')[0];
       if (!head) return;
       // <mj-breakpoint> is generated from the Tablet breakpoint on export. A
@@ -535,6 +540,8 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
 
   setModeResolver(editor, () => ctrl.getMode());
   setTabletResolver(editor, () => ctrl.getBreakpoints().tablet);
+  // Elements hidden on the device being edited dim in the canvas.
+  mountVisibilityCanvas(editor, () => ctrl.getTier());
   // Presets' (text styles') per-tier values, on their `mah-` class.
   ctrl.addCssProvider((root) => presetCss(editor, root, ctrl.getMode(root)));
   // A preset changed: elements using one re-render, the tier CSS follows.

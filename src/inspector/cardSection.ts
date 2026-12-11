@@ -156,12 +156,17 @@ export function cardSection(editor: Editor, card: Component): SectionView | null
     icon: 'gap',
     title: 'Gap between icon and content',
     min: 0,
-    read: () => plain(`${getCardSettings(card).gap}px`),
-    write: (value, opts) => card.addAttributes({ gap: value || '0px' }, opts?.transient ? { avoidStore: true } : {}),
-    commit: (value, before) => {
-      card.addAttributes({ gap: before || '0px' }, { avoidStore: true });
-      card.addAttributes({ gap: value || '0px' });
-    },
+    // On a device override the binding keeps the gap per device.
+    ...(binding.isOverrideTier()
+      ? {}
+      : {
+          read: () => plain(`${getCardSettings(card).gap}px`),
+          write: (value: string, opts?: { transient?: boolean }) => card.addAttributes({ gap: value || '0px' }, opts?.transient ? { avoidStore: true } : {}),
+          commit: (value: string, before?: string) => {
+            card.addAttributes({ gap: before || '0px' }, { avoidStore: true });
+            card.addAttributes({ gap: value || '0px' });
+          },
+        }),
   });
   const valign = segmentedField(binding, {
     attr: 'vertical-align',

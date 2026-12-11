@@ -47,6 +47,7 @@ export const blockIcons: Record<string, string> = {
   'mj-divider': svg(`<path d="M10 14h22M10 34h26" ${F}/><path d="M5 24h38" stroke-width="2.5"/>`),
   'mj-spacer': svg(`<path d="M8 7h32M8 41h32"/><path d="M24 14v20M19 19l5-5 5 5M19 29l5 5 5-5" ${F}/>`),
   'mah-dot': svg(`<circle cx="14" cy="17" r="5" ${S}/><path d="M24 17h16" ${F}/><circle cx="14" cy="31" r="5" ${A}/><circle cx="14" cy="31" r="5"/><path d="M24 31h12" ${F}/>`),
+  'mah-box': svg(`<rect x="8" y="10" width="32" height="28" rx="5" ${A}/><rect x="8" y="10" width="32" height="28" rx="5"/><path d="M14 19h20M14 25h14M14 31h10" ${F}/>`),
   'mah-badge': svg(`<rect x="10" y="14" width="28" height="20" rx="10" ${A}/><rect x="10" y="14" width="28" height="20" rx="10"/><path d="M22 20l3-2v12" stroke-width="2.5"/>`),
   'mj-table': svg(
     `<path d="M6 12a3 3 0 0 1 3-3h30a3 3 0 0 1 3 3v7H6z" ${A}/>${frame}<path d="M6 19h36M6 29h36M20 9v30"/>`,
@@ -109,6 +110,7 @@ export const blockCategories: Record<string, string> = {
   'mj-spacer': 'content',
   'mah-dot': 'content',
   'mah-badge': 'content',
+  'mah-box': 'layout',
   'mj-table': 'content',
   'mj-icon-card': 'cards',
   'mj-icon-card-right': 'cards',

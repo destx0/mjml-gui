@@ -104,8 +104,13 @@ export function rowSection(editor: Editor, cmp: Component): SectionView | null {
         title: 'Space between columns',
         min: 0,
         full: true,
-        read: () => plain(`${getRowSettings(cmp).gap}px`),
-        write: (value) => setRowAttrs(cmp, { gap: value || '0px' }),
+        // On a device override the binding keeps the gap per device.
+        ...(binding.isOverrideTier()
+          ? {}
+          : {
+              read: () => plain(`${getRowSettings(cmp).gap}px`),
+              write: (value: string) => setRowAttrs(cmp, { gap: value || '0px' }),
+            }),
       }),
     );
 
@@ -214,15 +219,20 @@ export function rowSection(editor: Editor, cmp: Component): SectionView | null {
         unit: '%',
         min: 1,
         full: true,
-        read: () => plain(cmp.getAttributes().width || ''),
-        write: (value) => {
-          if (!value) setSlotSizing(cmp, 'fill');
-          else setSlotSizing(cmp, 'fixed', value);
-        },
+        // A device override is just that device's width (the base keeps its sizing mode).
+        ...(binding.isOverrideTier()
+          ? {}
+          : {
+              read: () => plain(cmp.getAttributes().width || ''),
+              write: (value: string) => {
+                if (!value) setSlotSizing(cmp, 'fill');
+                else setSlotSizing(cmp, 'fixed', value);
+              },
+            }),
       });
       const widthRow = addRow('Width', widthField);
       const syncWidthRow = () => {
-        widthRow.hidden = slotSizingOf(cmp.getAttributes()) !== 'fixed';
+        widthRow.hidden = !binding.isOverrideTier() && slotSizingOf(cmp.getAttributes()) !== 'fixed';
       };
       syncWidthRow();
       fields.push({ el: widthRow, update: syncWidthRow });

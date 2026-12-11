@@ -67,7 +67,7 @@ const typeIconCard = 'mj-icon-card';
 const typeMahRow = 'mah-row';
 
 /** Parents that accept `<mj-raw>` (and so markers). */
-export const MARKER_PARENTS = [typeBody, typeWrapper, typeSection, typeGroup, typeColumn, typeHero, typeIconCard, typeMahRow];
+export const MARKER_PARENTS = [typeBody, typeWrapper, typeSection, typeGroup, typeColumn, typeHero, typeIconCard, typeMahRow, 'mah-box'];
 
 /** Parents whose children are table rows on the canvas (a marker is a `<tr>` there). */
 const ROW_PARENTS = [typeColumn, typeIconCard];

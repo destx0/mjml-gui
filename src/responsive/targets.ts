@@ -149,16 +149,27 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
     'background-color': [on(BOX)],
     'border-radius': [on(BOX)],
     'inner-padding': [on(BOX_CELL, 'padding')],
-    // The card writes its own position CSS (it knows its cells).
+    // The card writes its own position and gap CSS (it knows its cells).
     'icon-position': [],
+    gap: [],
+  },
+  'mah-box': {
+    ...columnChild,
+    'background-color': [on(BOX)],
+    border: [on(BOX)],
+    'border-radius': [on([BOX, BOX_CELL])],
+    width: [on(BOX)],
+    'inner-padding': [on(BOX_CELL, 'padding')],
+    ...each(['top', 'right', 'bottom', 'left'].map((s) => `inner-padding-${s}`), (attr) => [on(BOX_CELL, attr.replace('inner-', ''))]),
   },
   'mah-row': {
     ...columnChild,
     'background-color': [on(BOX)],
     'border-radius': [on(BOX)],
     'inner-padding': [on(BOX_CELL, 'padding')],
-    // The row writes its own layout CSS (it knows its column widths).
+    // The row writes its own layout and gap CSS (it knows its column widths).
     layout: [],
+    gap: [],
   },
   'mj-social': {
     ...columnChild,

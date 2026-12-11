@@ -24,7 +24,7 @@ export default (editor:  Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugi
           'vertical-align', 'text-transform',
           'padding', 'padding-top', 'padding-left', 'padding-right', 'padding-bottom',
           'border-radius', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius',
-          'border', 'border-width', 'border-style', 'border-color',],
+          'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-width', 'border-style', 'border-color',],
         'style-default': {
           'background-color': '#414141',
           'border-radius': '3px',

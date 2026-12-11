@@ -31,9 +31,9 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
           'gutter',
           'max-width',
           'padding', 'padding-top', 'padding-left', 'padding-right', 'padding-bottom',
-          'background-color', 'background-url', 'background-repeat', 'background-size',
+          'background-color', 'background-url', 'background-repeat', 'background-size', 'background-position',
           'border-radius', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius',
-          'border', 'border-width', 'border-style', 'border-color'
+          'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-width', 'border-style', 'border-color'
         ],
         traits:[
           'id',

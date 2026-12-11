@@ -54,6 +54,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
       'mj-spacer',
       'mah-dot',
       'mah-badge',
+      'mah-box',
       'mj-navbar',
       'mj-navbar-link',
       'mj-accordion',

@@ -41,9 +41,31 @@ const cidForPath = (path: string) => `cid:${(path.split('/').pop() || path).repl
 
 let listSeq = 0;
 
-export function imageSourceField(editor: Editor, cmp: Component, onChange?: () => void): Field {
+/** The cid (or URL) of an asset picked in the asset manager. */
+export function assetSource(asset: any): string {
+  const path = asset?.get?.('mjwsPath');
+  if (path) return cidForPath(String(path));
+  return String(asset?.getSrc?.() ?? asset?.get?.('src') ?? asset ?? '');
+}
+
+/** Pick an image from the asset manager into `attr` of `cmp` (project images as `cid:`). */
+export function pickImageInto(editor: Editor, cmp: Component, attr: string, done?: () => void) {
+  editor.runCommand('core:open-assets', {
+    target: cmp,
+    types: ['image'],
+    accept: 'image/*',
+    select(asset: any, complete: boolean) {
+      const src = assetSource(asset);
+      if (src) cmp.addAttributes({ [attr]: src });
+      done?.();
+      complete && editor.Modal.close();
+    },
+  });
+}
+
+export function imageSourceField(editor: Editor, cmp: Component, onChange?: () => void, attr = 'src'): Field {
   const el = h('div', { class: `${CLS}-src` });
-  const label = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full`, 'data-attr': 'src' });
+  const label = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full`, 'data-attr': attr });
   const listId = `${CLS}-src-list-${++listSeq}`;
   const input = h('input', {
     type: 'text',
@@ -59,7 +81,7 @@ export function imageSourceField(editor: Editor, cmp: Component, onChange?: () =
   const note = h('div', { class: `${CLS}-src-note` });
   el.append(label, list, note);
 
-  const read = () => String(cmp.getAttributes().src || cmp.get('src') || '');
+  const read = () => String(cmp.getAttributes()[attr] || (attr === 'src' ? cmp.get('src') : '') || '');
   const fillList = () => {
     list.innerHTML = '';
     projectImages(editor).forEach((path) => {
@@ -95,8 +117,8 @@ export function imageSourceField(editor: Editor, cmp: Component, onChange?: () =
   input.addEventListener('change', () => {
     const next = normalizeImageSource(input.value);
     if (next === read()) return update();
-    cmp.set('src', next);
-    cmp.addAttributes({ src: next });
+    if (attr === 'src') cmp.set('src', next);
+    next ? cmp.addAttributes({ [attr]: next }) : cmp.removeAttributes([attr]);
     update();
     onChange?.();
   });

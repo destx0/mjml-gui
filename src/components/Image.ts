@@ -33,7 +33,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
           'border-top-right-radius',
           'border-bottom-left-radius',
           'border-bottom-right-radius',
-          'border',
+          'border', 'border-top', 'border-right', 'border-bottom', 'border-left',
           'border-width',
           'border-style',
           'border-color',

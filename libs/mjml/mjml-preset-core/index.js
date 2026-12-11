@@ -23,6 +23,7 @@ import Group from '../mjml-group'
 import IconCard from '../mjml-icon-card'
 import MahRow from '../mah-row'
 import MahDot from '../mah-dot'
+import MahBox from '../mah-box'
 import Image from '../mjml-image'
 import Raw from '../mjml-raw'
 import Section from '../mjml-section'
@@ -49,6 +50,7 @@ const components = [
   IconCard,
   MahRow,
   MahDot,
+  MahBox,
   Image,
   Raw,
   Section,

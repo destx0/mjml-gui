@@ -726,6 +726,70 @@ export function parseBorder(value: string): { width: string; style: string; colo
   return out;
 }
 
+export const BORDER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
+const SIDE_LABEL: Record<(typeof BORDER_SIDES)[number], string> = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
+
+/**
+ * A border with an All / Individual switch: one `border` for every side, or
+ * `border-top` … `border-left` (MJML's per-side attributes). Switching keeps
+ * what's drawn: All → Individual copies the border to each side; back takes
+ * the first side that has one.
+ */
+export function sidedBorderField(binding: Binding, o: { attr: string }): Field {
+  const sideAttrs = BORDER_SIDES.map((s) => `${o.attr}-${s}`);
+  const el = h('div', { class: `${CLS}-sided ${CLS}-full`, 'data-attr': `${o.attr}:sides` });
+  const isIndividual = () => sideAttrs.some((a) => (binding.get(a).value || '') !== '');
+  let individual = isIndividual();
+  const mode = segmentedField(binding, {
+    attr: `${o.attr}:mode`,
+    full: true,
+    title: 'One border for every side, or each side on its own',
+    segments: [
+      { value: 'all', label: 'All', title: 'Same border on every side' },
+      { value: 'sides', label: 'Individual', title: 'Top, right, bottom and left on their own' },
+    ],
+    read: () => ({ value: individual ? 'sides' : 'all', inherited: false, overridden: false, baseOnly: true }),
+    write: (value) => {
+      const next = value === 'sides';
+      if (next === individual) return;
+      if (next) {
+        const all = binding.get(o.attr).value;
+        const v = all && all !== 'none' ? all : '';
+        binding.set({ [o.attr]: '', ...Object.fromEntries(sideAttrs.map((a) => [a, v])) });
+      } else {
+        const first = sideAttrs.map((a) => binding.get(a).value).find((v) => v && v !== 'none') || '';
+        binding.set({ [o.attr]: first, ...Object.fromEntries(sideAttrs.map((a) => [a, ''])) });
+      }
+      individual = next;
+      paint();
+    },
+  });
+  const all = borderField(binding, { attr: o.attr });
+  const sides = BORDER_SIDES.map((side, i) => {
+    const wrap = h('div', { class: `${CLS}-side`, 'data-side': side });
+    wrap.append(h('div', { class: `${CLS}-side-lab` }, SIDE_LABEL[side]));
+    const f = borderField(binding, { attr: sideAttrs[i] });
+    wrap.appendChild(f.el);
+    return { wrap, f };
+  });
+  el.append(mode.el, all.el, ...sides.map((s) => s.wrap));
+  const paint = () => {
+    all.el.hidden = individual;
+    sides.forEach((s) => (s.wrap.hidden = !individual));
+  };
+  const update = () => {
+    // Undo / another element: follow what's set.
+    if (isIndividual()) individual = true;
+    else if ((binding.get(o.attr).value || '') !== '') individual = false;
+    mode.update();
+    all.update();
+    sides.forEach((s) => s.f.update());
+    paint();
+  };
+  paint();
+  return { el, update };
+}
+
 export function borderField(binding: Binding, o: { attr: string }): Field {
   const el = h('div', { class: `${CLS}-border ${CLS}-full`, 'data-attr': o.attr });
   const read = () => {

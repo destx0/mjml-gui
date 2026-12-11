@@ -56,7 +56,7 @@ const vm = (code: string) => `<!--[vm ${code}]-->`;
 /** Presets: the Nest text styles plus the plain card presets the demo uses. */
 export const DEMO_PRESETS: Preset[] = [
   ...STARTER_TEXT_STYLES,
-  { name: 'option-card', attrs: { padding: '0 0 24px', 'inner-background-color': NEST.tint, 'inner-border-radius': '8px' } },
+  { name: 'option-card', attrs: { padding: '0 0 24px', 'background-color': NEST.tint, 'border-radius': '8px', 'inner-padding': '0' } },
   { name: 'benefit-card', attrs: { 'background-color': '#ffffff', 'border-radius': '8px', padding: '0 0 16px', 'inner-padding': '16px', gap: '16px' } },
 ];
 
@@ -110,18 +110,16 @@ const benefit = (icon: string, text: string) => `
         </mj-icon-card>`;
 
 /**
- * A grey option card: icon + title, then its (maybe conditional) description.
- * The column's padding is the space below; its inner background is the card.
+ * A grey option card (a box): icon + title, then its (maybe conditional)
+ * description. The box's padding is the space below it.
  */
 const option = (icon: string, title: string, body: string) => `
-    <mj-section padding="0">
-      <mj-column mj-class="option-card">
-        <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
-          <mj-image src="${img(icon)}" width="60px" height="60px" padding="0" alt="" />
-          <mj-text mj-class="fs-18" font-weight="bold" padding="0">${title}</mj-text>
-        </mj-icon-card>${body}
-      </mj-column>
-    </mj-section>`;
+        <mah-box mj-class="option-card">
+          <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
+            <mj-image src="${img(icon)}" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" font-weight="bold" padding="0">${title}</mj-text>
+          </mj-icon-card>${body}
+        </mah-box>`;
 
 const optionText = (text: string) => `
         <mj-text mj-class="fs-18" padding="0 16px 16px">${text}</mj-text>`;
@@ -168,6 +166,10 @@ const TIER_OVERRIDES: Record<string, { tablet?: Record<string, string>; mobile?:
   'mjr-cta-setup': { mobile: { width: '100%' } },
   'mjr-pie': { tablet: { width: '71px', height: '71px' } },
   'mjr-pw-logo': { tablet: { width: '170px', height: '54px' } },
+  // Boxes: a tighter inside on phones.
+  'mjr-why-box': { mobile: { 'inner-padding': '16px 12px' } },
+  // Tax pie: a smaller gap on phones.
+  'mjr-tax-row': { mobile: { gap: '8px' } },
 };
 const tiers = (token: keyof typeof TIER_OVERRIDES) => ` css-class="${token}"`;
 const RESPONSIVE_META = JSON.stringify({ mode: 'desktop-first', breakpoints: { tablet: 768, desktop: 992 }, overrides: TIER_OVERRIDES });
@@ -245,18 +247,10 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         ${vm(`#elseif(${is('ifMemberInFad', 'TRUE')})`)}
         <mj-text mj-class="fs-18">You have 6 weeks left until your Nest retirement date. You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</mj-text>
         ${vm('#end')}
-      </mj-column>
-    </mj-section>
-    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('isFundVlZero', 'TRUE')})`)}
-    <mj-section padding="0">
-      <mj-column>${heading('Letting us know when you’ll retire')}
+    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('isFundVlZero', 'TRUE')})`)}${heading('Letting us know when you’ll retire')}
         <mj-text mj-class="fs-18">You can change your Nest retirement date if you need more time to save. To do this, setup your online account and choose any date you like as long as it’s before you’re 105.</mj-text>
-      </mj-column>
-    </mj-section>
     ${vm('#end')}
-    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('ifSavingsPotGreaterThanZero')})`)}
-    <mj-section padding="0">
-      <mj-column>${heading('Want to leave your money where it is?')}
+    ${vm(`#if(${is('ifMemberInFad', 'FALSE')} && ${is('ifSavingsPotGreaterThanZero')})`)}${heading('Want to leave your money where it is?')}
         <mj-text mj-class="fs-18">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</mj-text>
         ${vm(`#if(${is('condn1')})`)}
         <mj-text mj-class="fs-18">If you haven’t started taking your money by \${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This a good option for people who plan to take all their money out soon. It takes less risk, meaning your money is better protected from falls, but it’s also less likely to grow.</mj-text>
@@ -275,40 +269,26 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         <mj-text mj-class="fs-18">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.</mj-text>
         ${vm('#end')}
         <mj-text mj-class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</mj-text>
-      </mj-column>
-    </mj-section>
     ${vm('#end')}
-    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}
-    <mj-section padding="0">
-      <mj-column>${heading('Want to start taking your money?')}
+    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('Want to start taking your money?')}
         ${vm(`#if(${is('ifMemRegistered', 'TRUE')})`)}
         <mj-text mj-class="fs-18">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</mj-text>
         ${vm('#else')}
         <mj-text mj-class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</mj-text>
         ${vm('#end')}
-      </mj-column>
-    </mj-section>
     ${vm(`#if(${is('ifMemRegistered', 'FALSE')})`)}
-    <mj-section padding="0 0 24px">
-      <mj-column background-color="${NEST.lightBlue}" border-radius="12px" padding="24px 16px">
+        <mah-box background-color="${NEST.lightBlue}" border-radius="12px" inner-padding="24px 16px" padding="0 0 24px"${tiers('mjr-why-box')}>
         <mj-text mj-class="fs-24" padding="0 0 16px">Why set up your online account?</mj-text>${benefit('Trackyouremployerpayin', 'Choose how you’d like to take your money and set up your payments')}${benefit(
           'WhySetUpYourOnlineAccountImage5',
           'Bring all your pension pots together in one place',
         )}${benefit('Calculator', 'Work out how much you might get when you retire')}${benefit('WhySetUpYourOnlineAccountImage7', 'Tell us who should get your pot when you die')}
         <mj-text mj-class="fs-18" padding="0 0 24px">Make sure you have your National Insurance number handy when you start.</mj-text>
         <mj-button mj-class="cta" width="270px" padding="0" vml="true"${tiers('mjr-cta-setup')} href="https://www.nestpensions.org.uk/register">Set up your online account</mj-button>
-      </mj-column>
-    </mj-section>
+        </mah-box>
     ${vm('#else')}
-    <mj-section padding="0">
-      <mj-column>
         <mj-button mj-class="cta" width="120px" inner-padding="12px 0" border="none" vml="true" href="https://www.nestpensions.org.uk/login">Log in now</mj-button>
-      </mj-column>
-    </mj-section>
     ${vm('#end')}
     ${vm('#end')}
-    <mj-section padding="0">
-      <mj-column>
         ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('A quick look at your options')}
         ${vm(`#elseif(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero', 'false')})`)}${heading('A quick overview')}
         ${vm('#end')}
@@ -326,8 +306,6 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         ${vm(`#elseif(${is('ifMemberInFad', 'false')} && ${is('ifSavingsPotGreaterThanZero', 'false')})`)}
         <mj-text mj-class="fs-18">Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at ${BOOKLET}</mj-text>
         ${vm('#end')}
-      </mj-column>
-    </mj-section>
     ${vm(`#if((${is('ifMemberInFad')} && ${is('ifSavingsPotGreaterThanZero')}) || (${is('ifMemberInFad', 'false')} && (${is('potValLs5k')} || ${is('ifSavingsPotGreaterThanZero', 'false')})))`)}${option(
       'TakeSomeMoney',
       'Take some of your money',
@@ -379,33 +357,19 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       'Transfer money out of Nest',
       optionText('Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.'),
     )}
-    <mj-section padding="0">
-      <mj-column>
         <mj-text mj-class="fs-18" padding="0">You can see the full details for every option on our website.</mj-text>
         <mj-button mj-class="cta" width="220px" background-color="#ffffff" color="${NEST.navy}" inner-padding="12px 10px" padding="24px 0" vml="true" href="https://www.nestpensions.org.uk/retirement-options">Explore your options</mj-button>
         <mj-text mj-class="fs-18">If you’d rather save or print information to read later, download our ${BOOKLET} booklet.</mj-text>
-      </mj-column>
-    </mj-section>
-    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}
-    <mj-section padding="0">
-      <mj-column>${heading('Once you’ve decided')}
+    ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('Once you’ve decided')}
         <mj-text mj-class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</mj-text>
-      </mj-column>
-    </mj-section>
-    ${vm('#end')}
-    <mj-section padding="0">
-      <mj-column>${heading('What about tax?')}
+    ${vm('#end')}${heading('What about tax?')}
         ${vm(`#if(${is('ifMemberInFad')})`)}
         <mj-text mj-class="fs-18">Whichever option you choose, you can usually take up to 25% of your savings pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</mj-text>
         ${vm('#else')}
         <mj-text mj-class="fs-18">Whichever option you choose, you can usually take up to 25% of your Nest pension pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</mj-text>
         ${vm('#end')}
-      </mj-column>
-    </mj-section>
     ${vm(`#if(${is('ifMemRegistered', 'TRUE')} && ${is('ifSavingsPotGreaterThanZero')})`)}
-    <mj-section padding="0 0 24px">
-      <mj-column>
-        <mah-row gap="16px" vertical-align="top">
+        <mah-row gap="16px" vertical-align="top" padding="0 0 24px"${tiers('mjr-tax-row')}>
           <mj-column width="150px">
             <mj-icon-card icon-position="top" gap="10px" padding="0">
               <mj-image src="${img('pieChart')}" width="104px" height="104px" align="center" alt=""${tiers('mjr-pie')} />
@@ -421,38 +385,18 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
             ${legend(NEST.orange, '0', [`#if(${is('ifMemberInFad')})`, '75% of your savings pot is subject to income tax<br /><b>£${savingsPot75per}</b>'], ['#else', '75% is subject to income tax<br /><b>£${fundVal75per}</b>'])}
           </mj-column>
         </mah-row>
-      </mj-column>
-    </mj-section>
     ${vm('#end')}
-    <mj-section padding="0">
-      <mj-column>
-        <mj-text mj-class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a></mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section padding="0">
-      <mj-column>${heading('What are the risks?')}
+        <mj-text mj-class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a></mj-text>${heading('What are the risks?')}
         <mj-text mj-class="fs-18"><ul style="${UL}"><li style="margin-bottom:16px;">Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li><li style="margin-bottom:16px;">If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li><li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li></ul></mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-wrapper background-color="${NEST.tint}" border-radius="8px" padding="0">
-      <mj-section padding="24px 16px 0">
-        <mj-column>
+        <mah-box background-color="${NEST.tint}" border-radius="8px" inner-padding="24px 16px 0">
           <mj-text mj-class="fs-24" padding="0 0 16px">Get help from independent experts</mj-text>
           <mj-text mj-class="fs-18">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</mj-text>
           <mj-text mj-class="fs-18" padding="0">You can book a 60 minute phone appointment on the <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers">Pension Wise website</a> or by calling <b>0800 138 3944</b>. If you have a question, you can also ask their pension specialists by webchat on their website.</mj-text>
-        </mj-column>
-      </mj-section>
-      <mj-section padding="16px 16px 24px">
-        <mj-column>
-          <mj-image src="${img('PensionWiseLogo')}" width="200px" height="91px" align="left" alt="Pension Wise"${tiers('mjr-pw-logo')} />
-        </mj-column>
-      </mj-section>
-      <mj-section padding="0 16px">
-        <mj-column>
+          <mj-image src="${img('PensionWiseLogo')}" width="200px" height="91px" align="left" padding="16px 0 24px" alt="Pension Wise"${tiers('mjr-pw-logo')} />
           <mj-text mj-class="fs-18">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</mj-text>
-        </mj-column>
-      </mj-section>
-    </mj-wrapper>
+        </mah-box>
+      </mj-column>
+    </mj-section>
     <mj-section padding="24px 0 0">
       <mj-column>
         ${vm(`#if(${is('ifMemRegistered', 'TRUE')} && ${is('ifSavingsPotGreaterThanZero', 'TRUE')})`)}

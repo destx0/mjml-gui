@@ -188,6 +188,12 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 
 /* border */
 .${C}-border { display: grid; gap: 6px; position: relative; }
+.${C}-sided { display: grid; gap: 8px; }
+.${C}-side { display: grid; gap: 4px; }
+.${C}-side[hidden], .${C}-sided > [hidden] { display: none; }
+.${C}-side-lab { font-size: 10px; line-height: 12px; color: var(--mj-fg-2); }
+.${C}-vis .${C}-seg-btn span { display: none; }
+.${C}-vis .${C}-seg-btn[aria-checked="false"] { color: var(--mj-fg-3, var(--mj-fg-2)); opacity: .55; }
 .${C}-border > .${C}-reset { position: absolute; right: -2px; top: -22px; }
 
 /* image */

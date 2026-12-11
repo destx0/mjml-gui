@@ -246,45 +246,78 @@ export default class MahRow extends BodyComponent {
    * stacks a side-by-side row, or lays a stacked one out side by side, with
    * this row's own column widths and gap.
    */
-  addTierLayoutCss(baseLayout, cellWidths, gap, hasHugOrPx) {
+  addTierLayoutCss(baseLayout, cellWidths, gap, hasHugOrPx, cellTokens = []) {
     const token = this.tierToken()
     const meta = token && readMeta(this.context.globalData)
-    const own = meta && meta.overrides[token]
-    if (!own || cellWidths.length < 2) return
+    if (!meta) return
+    const own = meta.overrides[token] || {}
     const T = `table.${MAHR.layout}.${MAHR.root}-l-${token}`
     const L = `${T} > tbody`
     const cells = (fn) => cellWidths.map(fn).join(' ')
     const css = {
       // From side by side: cells become blocks.
-      'row>stack': () =>
+      'row>stack': (g) =>
         `${T} { width: 100% !important; } ` +
         `${L} > tr > td.${MAHR.col} { display: block !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; } ` +
-        `${L} > tr > td.${MAHR.gap} { display: block !important; width: 100% !important; min-width: 0 !important; height: ${gap}px !important; line-height: ${gap}px !important; padding: 0 !important; }`,
+        `${L} > tr > td.${MAHR.gap} { display: block !important; width: 100% !important; min-width: 0 !important; height: ${g}px !important; line-height: ${g}px !important; padding: 0 !important; }`,
       // Back to side by side after a stacked tier.
-      'row>row': () =>
+      'row>row': (g) =>
         `${L} > tr > td.${MAHR.col} { display: table-cell !important; max-width: none !important; } ` +
         cells((c, i) => `${L} > tr > td.${MAHR.col}${i} { width: ${c.width} !important; }`) +
-        ` ${L} > tr > td.${MAHR.gap} { display: table-cell !important; width: ${gap}px !important; height: auto !important; }`,
+        ` ${L} > tr > td.${MAHR.gap} { display: table-cell !important; width: ${g}px !important; min-width: ${g}px !important; height: auto !important; }`,
       // From stacked rows: each row becomes a cell.
-      'stack>row': () =>
+      'stack>row': (g) =>
         `${L} { display: table !important; width: 100% !important; table-layout: ${hasHugOrPx ? 'auto' : 'fixed'} !important; } ` +
         cells((c, i) => `${L} > tr.${MAHR.row}${i} { display: table-cell !important; width: ${c.width} !important; vertical-align: ${c.valign} !important; }`) +
         // The cell inside a row-turned-cell fills it (an anonymous table would shrink-wrap).
         ` ${L} > tr.${MAHR.row} > td.${MAHR.col} { display: block !important; width: 100% !important; box-sizing: border-box !important; }` +
-        ` ${L} > tr.${MAHR.gapRow} { display: table-cell !important; width: ${gap}px !important; } ${L} > tr.${MAHR.gapRow} > td { height: auto !important; }`,
+        ` ${L} > tr.${MAHR.gapRow} { display: table-cell !important; width: ${g}px !important; } ${L} > tr.${MAHR.gapRow} > td { height: auto !important; }`,
       // Stacked again after a side-by-side tier.
-      'stack>stack': () =>
+      'stack>stack': (g) =>
         `${L} { display: table-row-group !important; } ${L} > tr.${MAHR.row}, ${L} > tr.${MAHR.gapRow} { display: table-row !important; width: auto !important; } ` +
-        `${L} > tr.${MAHR.row} > td.${MAHR.col} { display: table-cell !important; }`,
+        `${L} > tr.${MAHR.row} > td.${MAHR.col} { display: table-cell !important; } ` +
+        `${L} > tr.${MAHR.gapRow} > td { height: ${g}px !important; line-height: ${g}px !important; }`,
+    }
+    /** Only the gap changes (same layout as the tier before). */
+    const gapRules = (layout, g) => {
+      if (layout === 'row')
+        return baseLayout === 'row'
+          ? `${L} > tr > td.${MAHR.gap} { width: ${g}px !important; min-width: ${g}px !important; }`
+          : `${L} > tr.${MAHR.gapRow} { width: ${g}px !important; }`
+      return baseLayout === 'row'
+        ? `${L} > tr > td.${MAHR.gap} { height: ${g}px !important; line-height: ${g}px !important; }`
+        : `${L} > tr.${MAHR.gapRow} > td { height: ${g}px !important; line-height: ${g}px !important; }`
+    }
+    /** A column's own width on a tier (side by side only). */
+    const widthRules = (tier) =>
+      cellTokens
+        .map((cellToken, i) => {
+          const w = cellToken && meta.overrides[cellToken] && meta.overrides[cellToken][tier] && meta.overrides[cellToken][tier].width
+          if (!w) return ''
+          return baseLayout === 'row'
+            ? `${L} > tr > td.${MAHR.col}${i} { width: ${w} !important; }`
+            : `${L} > tr.${MAHR.row}${i} { width: ${w} !important; }`
+        })
+        .filter(Boolean)
+        .join(' ')
+    const px = (v) => {
+      const n = Math.round(parseFloat(v))
+      return Number.isFinite(n) && n >= 0 ? n : null
     }
     let current = baseLayout
+    let currentGap = gap
     overrideTiers(meta).forEach((tier) => {
-      const next = own[tier] && own[tier].layout
-      if (next !== 'row' && next !== 'stack') return
-      if (next === current) return
-      const rules = css[`${baseLayout}>${next}`]()
-      this.context.addHeadStyle(`mah-row-layout-${token}-${tier}`, () => `@media ${tierMedia(tier, meta)} { ${rules} }`)
+      const o = own[tier] || {}
+      const next = (o.layout === 'row' || o.layout === 'stack') && cellWidths.length >= 2 ? o.layout : current
+      const g = o.gap !== undefined && px(o.gap) !== null ? px(o.gap) : currentGap
+      const rules = []
+      if (next !== current) rules.push(css[`${baseLayout}>${next}`](g))
+      else if (g !== currentGap && cellWidths.length >= 2) rules.push(gapRules(next, g))
+      if (next === 'row') rules.push(widthRules(tier))
       current = next
+      currentGap = g
+      const text = rules.map((r) => r.trim()).filter(Boolean).join(' ')
+      if (text) this.context.addHeadStyle(`mah-row-layout-${token}-${tier}`, () => `@media ${tierMedia(tier, meta)} { ${text} }`)
     })
   }
 
@@ -514,7 +547,12 @@ export default class MahRow extends BodyComponent {
     const layoutRows = baseLayout === 'stack' ? cellsHtml : `<tr>${cellsHtml}</tr>`
     const layoutTable = `<table class="${layoutClass}" role="presentation" border="0" cellpadding="0" cellspacing="0"${layoutAttrs} style="${layoutStyle}"><tbody>${layoutRows}</tbody></table>`
 
-    this.addTierLayoutCss(baseLayout, cellWidths, gap, hasHugOrPx)
+    const cellTokens = specs.map((sp) =>
+      String((sp.slot.attrs || {})['css-class'] || '')
+        .split(/\s+/)
+        .find((c) => /^mjr-[\w-]+$/.test(c)),
+    )
+    this.addTierLayoutCss(baseLayout, cellWidths, gap, hasHugOrPx, cellTokens)
 
     const boxStyle = [
       'border-collapse:separate',

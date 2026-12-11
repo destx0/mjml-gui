@@ -10,7 +10,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { UiIconName, uiIcon } from '../icons';
-import { Tier, getOverrides, getResponsive, supportsResponsive, evResponsiveUpdate, tierRange } from '../responsive';
+import { TIERS, Tier, getOverrides, getResponsive, hiddenTiers, setHidden, supportsResponsive, supportsVisibility, evResponsiveUpdate, tierRange } from '../responsive';
 import { closestCard } from '../components/IconCard';
 import { Binding, createBinding } from './binding';
 import { SectionView, cardSection, dotLabelField, openImagePicker } from './cardSection';
@@ -19,6 +19,7 @@ import {
   CLS,
   Field,
   borderField,
+  sidedBorderField,
   boxField,
   colorField,
   escapeHtml,
@@ -36,7 +37,7 @@ import { onLibraryContext } from '../library/context';
 import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSection } from './template';
 import { isMarker } from '../templating/component';
 import { displayImageUrl } from '../templating/templateImages';
-import { imageSourceField } from './imageSource';
+import { imageSourceField, pickImageInto } from './imageSource';
 import { SOCIAL_NETWORKS, socialBinding } from './socialSection';
 import { documentSettingsSection, emailSettingsSection } from './emailSettings';
 import { WEIGHTS, fontOptions } from './fontOptions';
@@ -83,6 +84,7 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mj-divider': { label: 'Divider', icon: 'tDivider' },
   'mj-spacer': { label: 'Spacer', icon: 'tSpacer' },
   'mah-dot': { label: 'Dot', icon: 'dot' },
+  'mah-box': { label: 'Box', icon: 'card' },
   'mj-social': { label: 'Social', icon: 'tSocial' },
   'mj-social-element': { label: 'Social link', icon: 'link' },
   'mj-table': { label: 'Table', icon: 'tTable' },
@@ -123,6 +125,39 @@ function ensureCss() {
 
 interface Built {
   update(): void;
+}
+
+const TIER_NAME: Record<Tier, string> = { mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop' };
+
+/** Which devices show the element (pressed = shown). Hidden on Desktop also hides it in Outlook desktop. */
+function visibilityField(cmp: Component): Field {
+  const el = h('div', { class: `${CLS}-seg ${CLS}-full ${CLS}-vis`, role: 'group', 'aria-label': 'Show on', 'data-attr': 'visibility' });
+  const btns = TIERS.map((tier) => {
+    const b = h('button', { type: 'button', class: `${CLS}-seg-btn`, 'data-value': tier }, `${uiIcon(tier)}<span>${TIER_NAME[tier]}</span>`);
+    b.addEventListener('click', () => {
+      const hidden = hiddenTiers(cmp);
+      // Hiding it everywhere would lose it: keep at least one device.
+      if (!hidden.includes(tier) && hidden.length === TIERS.length - 1) return;
+      setHidden(cmp, tier, !hidden.includes(tier));
+      update();
+    });
+    el.appendChild(b);
+    return b;
+  });
+  const update = () => {
+    const hidden = hiddenTiers(cmp);
+    btns.forEach((b) => {
+      const tier = b.dataset.value as Tier;
+      const shown = !hidden.includes(tier);
+      b.setAttribute('aria-pressed', String(shown));
+      b.setAttribute('aria-checked', String(shown));
+      b.title = shown
+        ? `Shown on ${TIER_NAME[tier]} — click to hide${tier === 'desktop' ? ' (also hides it in Outlook desktop)' : ''}`
+        : `Hidden on ${TIER_NAME[tier]} — click to show`;
+    });
+  };
+  update();
+  return { el, update };
 }
 
 /** Generic sections for one component. */
@@ -221,6 +256,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   // --- Layout ------------------------------------------------------------
   {
     const sec = section('Layout', 'layout');
+    if (supportsVisibility(cmp)) row(sec, 'Show on', visibilityField(cmp));
     // Text grows with its content: its rarely used height stays in Advanced.
     const sized = (attr: string) => has(attr) && !(attr === 'height' && type === 'mj-text');
     if (sized('width') || sized('height')) {
@@ -310,7 +346,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
       use('padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left');
     }
     if (has('inner-padding')) {
-      row(sec, type === 'mj-icon-card' ? 'Inside' : type === 'mj-social' ? 'Between' : 'Inner', boxField(binding, { attr: 'inner-padding' }));
+      row(sec, type === 'mj-icon-card' || type === 'mah-box' ? 'Inside' : type === 'mj-social' ? 'Between' : 'Inner', boxField(binding, { attr: 'inner-padding' }));
       use('inner-padding');
     }
     if (has('icon-padding')) {
@@ -383,7 +419,25 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     has('container-background-color') && row(sec, 'Behind', colorField(binding, { attr: 'container-background-color', title: 'Container background' }));
     has('inner-background-color') && row(sec, 'Inner', colorField(binding, { attr: 'inner-background-color', title: 'Inner background: fills inside the padding' }));
     if (has('background-url')) {
-      row(sec, 'Image', textField(binding, { attr: 'background-url', placeholder: 'https://…', title: 'Background image URL' }));
+      const bgSrc = imageSourceField(editor, cmp, undefined, 'background-url');
+      const pick = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: 'Choose a background image from the project', 'aria-label': 'Choose background image' }, uiIcon('upload'));
+      pick.addEventListener('click', () => pickImageInto(editor, cmp, 'background-url', () => bgSrc.update()));
+      const bgRow = h('div', { class: `${CLS}-img` });
+      bgRow.append(bgSrc.el, pick);
+      row(sec, 'Image', { el: bgRow, update: bgSrc.update });
+      has('background-position') &&
+        row(
+          sec,
+          'Position',
+          selectField(binding, {
+            attr: 'background-position',
+            full: true,
+            allowEmpty: 'Top center',
+            options: ['top', 'center', 'bottom'].flatMap((y) =>
+              ['left', 'center', 'right'].map((x) => ({ value: `${y} ${x}`, label: `${y[0].toUpperCase()}${y.slice(1)} ${x}` })),
+            ),
+          }),
+        );
       has('background-size') &&
         row(
           sec,
@@ -412,7 +466,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
           }),
         );
     }
-    use('background-color', 'container-background-color', 'inner-background-color', 'background-url', 'background-size', 'background-repeat');
+    use('background-color', 'container-background-color', 'inner-background-color', 'background-url', 'background-size', 'background-repeat', 'background-position');
     push(sec);
   }
 
@@ -432,7 +486,8 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
       row(sec, 'Color', colorField(binding, { attr: 'border-color', title: 'Line color' }));
       use('border-width', 'border-style', 'border-color');
     } else {
-      if (has('border')) row(sec, 'Stroke', borderField(binding, { attr: 'border' }));
+      if (has('border') && has('border-top')) row(sec, 'Stroke', sidedBorderField(binding, { attr: 'border' }));
+      else if (has('border')) row(sec, 'Stroke', borderField(binding, { attr: 'border' }));
       if (has('border-radius')) row(sec, 'Radius', radiusField(binding, { attr: 'border-radius' }));
       if (type === 'mj-button') {
         const vml = toggleField(binding, { attr: 'vml', label: 'Outlook shape' });
@@ -452,7 +507,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
       }
       if (has('inner-border')) row(sec, 'Inner', borderField(binding, { attr: 'inner-border' }));
       if (has('inner-border-radius')) row(sec, 'Inner radius', radiusField(binding, { attr: 'inner-border-radius', title: 'Inner corner radius' }));
-      use('border', 'border-radius', 'border-width', 'border-style', 'border-color', 'inner-border', 'inner-border-radius');
+      use('border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'border-width', 'border-style', 'border-color', 'inner-border', 'inner-border-radius');
     }
     push(sec);
   }

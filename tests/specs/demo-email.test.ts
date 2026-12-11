@@ -55,10 +55,9 @@ describe('demo email', () => {
     expect(html).toContain('<a href="https://www.gov.uk/estimate-income-tax" style="color: #035ea5; font-weight: bold; text-decoration: underline;">');
     expect(html).toContain('style="color: #ffffff; font-weight: bold; text-decoration: underline;">See how your pension helps your future</a>');
     expect(html).not.toMatch(/<a [^>]*\bid="i[a-z0-9]+"/);
-    // Nested rounded containers: option cards are a column's inner fill,
-    // the Pension Wise card a rounded wrapper around three rows.
-    expect(html.match(/style="background-color:#f4f6f7;border-radius:8px;border-collapse:separate;"/g)?.length).toBe(6);
-    expect(html).toContain('background-color:#f4f6f7;margin:0px auto;max-width:808px;border-radius:8px;overflow:hidden;');
+    // Cards are boxes (one table each): six option cards and the Pension Wise card.
+    expect(html.match(/style="width:100%;background-color:#f4f6f7;border-radius:8px;border-collapse:separate;" bgcolor="#f4f6f7"/g)?.length).toBe(7);
+    expect(html).toContain('style="width:100%;background-color:#e8f1f9;border-radius:12px;border-collapse:separate;" bgcolor="#e8f1f9"');
     expect(html).toContain('Get help from independent experts');
     expect(html).toMatch(/border-radius:0px 0px 12px 12px/);
     // Desktop-first: Desktop values inline (Outlook), Tablet/Mobile in max-width queries.

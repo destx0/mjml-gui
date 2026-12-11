@@ -188,7 +188,9 @@ describe('deliverability', () => {
       expect(html).toContain('@media only screen and (min-width:768px)');
       const scenarios: Record<string, Record<string, unknown>> = JSON.parse(DEMO_DATA).$scenarios;
       const rendered = Object.keys(scenarios).map((name) => ({ name, html: velocity.render(html, scenarios[name]) }));
-      rendered.forEach(({ html: out }) => expect(Buffer.byteLength(out)).toBeLessThan(92 * 1024));
+      // Boxes and merged sections keep every scenario under the 85 KB warning (Gmail clips at 102 KB).
+      const sizes = Object.fromEntries(rendered.map(({ name, html: out }) => [name, Math.round(Buffer.byteLength(out) / 102.4) / 10]));
+      expect(Object.values(sizes).every((kib) => kib < 85) ? 'ok' : sizes).toBe('ok');
       expect(auditCompiledHtml(html, { rendered }).filter((i) => i.level === 'error')).toEqual([]);
     });
   });

@@ -370,14 +370,20 @@ export default class MjIconCard extends BodyComponent {
       .filter(Boolean)
       .join(' ')
 
-    if (meta && iconRows !== null && tierPositions.length) {
+    const tierGaps = Object.keys(own).some((tier) => own[tier] && own[tier].gap !== undefined)
+    if (meta && iconRows !== null && (tierPositions.length || tierGaps)) {
       let current = position
+      let currentGap = gap
       overrideTiers(meta).forEach((tier) => {
-        const next = own[tier] && own[tier]['icon-position']
-        if (!POSITIONS.includes(next) || next === current) return
-        const rules = positionRules(`table.${MJIC.root}-l-${token}`, position, next, { gap, iconWidth, valign })
+        const o = own[tier] || {}
+        const next = POSITIONS.includes(o['icon-position']) ? o['icon-position'] : current
+        const g = o.gap !== undefined && Number.isFinite(parseFloat(o.gap)) ? Math.max(0, Math.round(parseFloat(o.gap))) : currentGap
+        if (next === current && g === currentGap) return
+        // The full rule set for the position at that tier, with its gap.
+        const rules = positionRules(`table.${MJIC.root}-l-${token}`, position, next, { gap: g, iconWidth, valign })
         this.context.addHeadStyle(`mj-icon-card-pos-${token}-${tier}`, () => `@media ${tierMedia(tier, meta)} { ${rules} }`)
         current = next
+        currentGap = g
       })
     }
 

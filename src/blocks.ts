@@ -137,6 +137,14 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     content: '<mah-dot width="28px" font-size="14px">1</mah-dot>',
   });
 
+  // Card / panel: <mah-box>, see components/Box.ts.
+  addBlock('mah-box', {
+    label: getI18nLabel('box') || 'Box',
+    content: `<mah-box background-color="#f4f6f7" border-radius="8px" inner-padding="16px">
+      <mj-text padding="0" font-size="16px" line-height="24px">Card content</mj-text>
+    </mah-box>`,
+  });
+
   addBlock('mj-navbar', {
     label: getI18nLabel('navBar'),
     content: `<mj-navbar>

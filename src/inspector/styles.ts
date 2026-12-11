@@ -198,6 +198,11 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 }
 .${C}-thumb-lg { width: 56px; height: 40px; border-radius: 5px; }
 .${C}-src { display: grid; gap: 4px; min-width: 0; }
+.${C}-defaults { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--mj-line); }
+.${C}-defaults-title { font-size: 11px; font-weight: 600; color: var(--mj-fg-2); cursor: default; }
+.${C}-mjfont-list { display: grid; gap: 2px; }
+.${C}-mjfont { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--mj-fg); }
+.${C}-mjfont:empty { display: none; }
 .${C}-src-note { display: none; align-items: center; gap: 6px; color: var(--mj-fg-3); font-size: 11px; line-height: 16px; cursor: default; }
 .${C}-src-note[data-level] { display: flex; }
 .${C}-src-note svg { flex: none; width: 13px; height: 13px; }

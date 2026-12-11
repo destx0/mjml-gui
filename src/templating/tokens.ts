@@ -4,7 +4,8 @@
  * silently prints as text).
  */
 import type { Editor } from 'grapesjs';
-import { getTemplateLanguage } from '.';
+import { getTemplateDataStore, getTemplateLanguage } from '.';
+import { parseScenarios } from './scenarios';
 import { uiIcon } from '../icons';
 import { popoverMenu, PopoverItem } from '../panels';
 
@@ -30,6 +31,31 @@ export function usedTokens(src: string, editor?: Editor): string[] {
     .slice(0, 12);
 }
 
+/** Leaf paths of sample data (`lead.FirstName`, `items`…): lists stop at the list itself. */
+export function dataPaths(data: unknown, prefix = '', out: string[] = []): string[] {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
+  Object.keys(data as object).forEach((key) => {
+    if (!/^[a-zA-Z_][\w-]*$/.test(key)) return;
+    const path = prefix ? `${prefix}.${key}` : key;
+    const v = (data as Record<string, unknown>)[key];
+    if (v && typeof v === 'object' && !Array.isArray(v)) dataPaths(v, path, out);
+    else out.push(path);
+  });
+  return out;
+}
+
+/** Variable paths in every Data tab scenario of the open email (first seen order). */
+export async function scenarioPaths(editor?: Editor): Promise<string[]> {
+  const saved = await getTemplateDataStore(editor)
+    .load()
+    .catch(() => null);
+  const scenarios = parseScenarios(saved);
+  if (!scenarios) return [];
+  const seen = new Set<string>();
+  scenarios.list.forEach(({ data }) => dataPaths(data).forEach((p) => seen.add(p)));
+  return Array.from(seen);
+}
+
 export default function loadTokenPicker(editor: Editor) {
   const rteModule = editor.RichTextEditor as any;
   if (!getTemplateLanguage(editor) || !rteModule?.add) return;
@@ -38,7 +64,7 @@ export default function loadTokenPicker(editor: Editor) {
     name: 'mjml-insert-token',
     icon: uiIcon('logic'),
     attributes: { title: 'Insert token' },
-    result: (rte: any) => {
+    result: async (rte: any) => {
       const doc: Document = rte.doc;
       const sel = doc.getSelection();
       const range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
@@ -62,6 +88,12 @@ export default function loadTokenPicker(editor: Editor) {
       if (used.length) {
         items.push({ heading: 'In this email' });
         used.forEach((token) => items.push({ label: token, mono: true, run: () => insert(token) }));
+      }
+      const known = new Set(used);
+      const fromData = (await scenarioPaths(editor)).map((p) => `$${p}`).filter((t) => !known.has(t));
+      if (fromData.length) {
+        items.push({ heading: 'Test data' });
+        fromData.slice(0, 30).forEach((token) => items.push({ label: token, mono: true, run: () => insert(token) }));
       }
       items.push({ heading: 'Marketo lead' });
       LEAD_FIELDS.forEach(([field, fallback]) =>

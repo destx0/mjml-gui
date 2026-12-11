@@ -12,6 +12,7 @@ import { uiIcon } from '../icons';
 import { displayImageUrl } from '../templating/templateImages';
 import { createBinding } from './binding';
 import { CLS, Field, colorField, escapeHtml, h, numberField, segmentedField, toggleField } from './fields';
+import { dotLabel, setDotLabel } from '../components/Dot';
 
 export function openImagePicker(editor: Editor, image: Component) {
   editor.runCommand('core:open-assets', {
@@ -36,6 +37,20 @@ export interface SectionView {
 
 /** A card attribute shown as is (card settings are the same on every device). */
 const plain = (value: string) => ({ value, inherited: false, overridden: false, baseOnly: false });
+
+/** A dot's badge text as a field (empty: a plain dot). */
+export function dotLabelField(dot: Component): Field {
+  const el = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full`, 'data-attr': 'dot-label' });
+  const input = h('input', { type: 'text', placeholder: 'None (plain dot)', 'aria-label': 'Badge text', title: 'Text in the dot: a number or a short label turns it into a badge' });
+  el.append(input);
+  const update = () => {
+    if (typeof document === 'undefined' || document.activeElement !== input) input.value = dotLabel(dot);
+  };
+  input.addEventListener('change', () => setDotLabel(dot, input.value));
+  input.addEventListener('keydown', (ev) => ev.key === 'Enter' && input.blur());
+  update();
+  return { el, update };
+}
 
 export function cardSection(editor: Editor, card: Component): SectionView | null {
   if (card.get('type') !== typeCard) return null;
@@ -82,8 +97,14 @@ export function cardSection(editor: Editor, card: Component): SectionView | null
   if (icon && icon.get('type') === 'mah-dot') {
     // A dot as the icon (legend key): its color and size.
     const iconBinding = createBinding(editor, icon);
-    row('Dot', colorField(iconBinding, { attr: 'background-color', title: 'Dot color' }));
+    const dotRow = h('div', { class: `${CLS}-img` });
+    const color = colorField(iconBinding, { attr: 'background-color', title: 'Dot color' });
+    const selectDot = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: 'Select the dot (label, text style)', 'aria-label': 'Select the dot' }, uiIcon('target'));
+    selectDot.addEventListener('click', () => editor.select(icon));
+    dotRow.append(color.el, selectDot);
+    row('Dot', { el: dotRow, update: color.update });
     row('Size', numberField(iconBinding, { attr: 'width', icon: 'width', title: 'Dot size', min: 4, placeholder: '18' }));
+    row('Label', dotLabelField(icon));
   } else if (icon) {
     const iconBinding = createBinding(editor, icon);
     const wrap = h('div', { class: `${CLS}-img` });

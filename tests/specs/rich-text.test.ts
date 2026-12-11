@@ -83,6 +83,6 @@ describe('rich text inside mj-text', () => {
   });
 
   test('toolbar actions: lists, sup/sub, color and the link popover', () => {
-    expect(richTextActions(editor).map((a) => a.attributes.title)).toEqual(['Bulleted list', 'Numbered list', 'Superscript', 'Subscript', 'Text color', 'Link']);
+    expect(richTextActions(editor).map((a) => a.attributes.title)).toEqual(['Bulleted list', 'Numbered list', 'Superscript', 'Subscript', 'List item spacing', 'Text color', 'Clear formatting', 'Link']);
   });
 });

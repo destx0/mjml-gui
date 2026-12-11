@@ -1,6 +1,6 @@
 // `<mah-dot>`: a filled circle (legend key, status) or, with text, a round
 // badge. Compiled by `libs/mjml/mah-dot`; Outlook gets a VML oval.
-import type { Editor } from 'grapesjs';
+import type { Component, Editor } from 'grapesjs';
 import { ComponentPluginOptions } from '.';
 import { componentsToQuery, getName, isComponentType } from './utils';
 import { type as typeColumn } from './Column';
@@ -70,3 +70,23 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
     },
   });
 };
+
+/** A dot's badge text ('' for a plain dot). */
+export function dotLabel(dot: Component): string {
+  return dot
+    .components()
+    .map((c: Component) => (c.get('type') === 'textnode' ? String(c.get('content') || '') : c.toHTML()))
+    .join('')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .trim();
+}
+
+/** Set a dot's badge text (a number, a short label); '' makes it a plain dot. */
+export function setDotLabel(dot: Component, text: string) {
+  const value = text.trim();
+  if (value === dotLabel(dot)) return;
+  dot.components().reset(value ? ([{ type: 'textnode', content: value }] as any) : []);
+  (dot.view as any)?.rerender?.();
+}

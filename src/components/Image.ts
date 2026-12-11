@@ -47,7 +47,21 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
           'padding-left': '25px',
           align: 'center',
         },
-        traits: ['href', 'rel', 'alt', 'title'],
+        traits: [
+          'href',
+          {
+            type: 'select',
+            name: 'target',
+            label: 'Open in',
+            options: [
+              { id: '_blank', name: 'New tab' },
+              { id: '_self', name: 'Same tab' },
+            ],
+          } as any,
+          'rel',
+          'alt',
+          'title',
+        ],
         void: false,
       },
 

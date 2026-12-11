@@ -41,6 +41,15 @@ const columnChild: AttributeTargets = {
 };
 
 const BUTTON_LINK = ['& td > a', '& td > p'];
+/**
+ * A section column (`div&`): its own table (the gutter table when it has
+ * padding) and the padded gutter cell. A column inside a row is that row's
+ * cell (`td&`), which holds padding and fill itself.
+ */
+const COLUMN_TABLE = ['div& > table', 'td&'];
+const COLUMN_GUTTER = ['div& > table > tbody > tr > td', 'td&'];
+/** The inner table inside the gutter (directly, or in the rounded clipping div). */
+const COLUMN_INNER = ['div& > table > tbody > tr > td > table', 'div& > table > tbody > tr > td > div > table'];
 const BUTTON_CELL = '& td[bgcolor]';
 const SECTION_CELL = '& > table > tbody > tr > td';
 /** Icon card and row: the box table inside the column cell, and its padded cell. */
@@ -55,12 +64,20 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
     ...columnChild,
     ...each([...FONT, ...TEXT_DECOR], () => [on('& > div')]),
     align: [on('& > div', 'text-align')],
+    // e.g. a taller hero text on Tablet.
+    height: [on('& > div')],
   },
   'mj-button': {
     ...columnChild,
     ...each([...FONT, ...TEXT_DECOR], () => [on(BUTTON_LINK)]),
     'background-color': [on([BUTTON_CELL, ...BUTTON_LINK])],
     'border-radius': [on([BUTTON_CELL, ...BUTTON_LINK])],
+    border: [on(BUTTON_CELL)],
+    // The button table sits in the cell's `align`: margins move it.
+    align: [
+      on('& > table', 'margin-left', { left: '0', center: 'auto', right: 'auto' }),
+      on('& > table', 'margin-right', { left: 'auto', center: 'auto', right: '0' }),
+    ],
     'inner-padding': [on(BUTTON_LINK, 'padding')],
     // MJML also fixes the link's width (width minus padding): let it fill the button.
     width: [on('& > table'), on(BUTTON_LINK, 'width', '100%'), on(BUTTON_LINK, 'box-sizing', 'border-box')],
@@ -116,6 +133,16 @@ export const RESPONSIVE_TARGETS: Record<string, AttributeTargets> = {
     'vertical-align': [on('&')],
     // A column's width per tier (e.g. full width on Mobile): beats MJML's `mj-column-per-*` rule.
     width: [on('&', 'width'), on('&', 'max-width')],
+    // Padding lives on the gutter cell (rendered whenever the column has padding on some tier).
+    ...each(PADDINGS, () => [on(COLUMN_GUTTER)]),
+    'background-color': [on(COLUMN_TABLE)],
+    'border-radius': [on(COLUMN_TABLE)],
+    'inner-background-color': [on(COLUMN_INNER, 'background-color')],
+    'inner-border-radius': [on([...COLUMN_INNER, 'div& > table > tbody > tr > td > div'], 'border-radius')],
+  },
+  'mah-dot': {
+    ...columnChild,
+    width: [on('& .mah-dot', 'width'), on('& .mah-dot', 'height'), on('& td:not(.mah-badge)', 'width'), on('& td:not(.mah-badge)', 'height'), on('& td.mah-badge', 'min-width'), on('& td.mah-badge', 'height')],
   },
   'mj-icon-card': {
     ...columnChild,

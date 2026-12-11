@@ -115,6 +115,50 @@ export function setImageWidth(editor: Editor, image: Component, tier: Tier, widt
   ctrl.setTierStyle(image, tier, width && width > 0 ? { ...rest, width: `${Math.round(width)}px` } : rest, setOpts);
 }
 
+type ImageSize = { width?: number | null; height?: number | null };
+const px = (n: number) => `${Math.round(n)}px`;
+
+/** Set width and/or height on `tier` in one change (`null` drops that tier's own value). */
+export function setImageSize(editor: Editor, image: Component, tier: Tier, size: ImageSize, opts: { transient?: boolean } = {}) {
+  const ctrl = getResponsive(editor);
+  const setOpts = opts.transient ? { avoidStore: true } : {};
+  const dims = (['width', 'height'] as const).filter((d) => size[d] !== undefined);
+  if (!ctrl.isOverrideTier(tier)) {
+    const add: Record<string, string> = {};
+    const remove: string[] = [];
+    dims.forEach((d) => {
+      const v = size[d];
+      if (v && v > 0) add[d] = px(v);
+      else if (d === 'height') remove.push(d);
+    });
+    if (Object.keys(add).length) image.addAttributes(add, setOpts);
+    if (remove.length) image.removeAttributes(remove, setOpts);
+    return;
+  }
+  const next: Record<string, string> = { ...(getOverrides(image)[tier] || {}) };
+  dims.forEach((d) => {
+    const v = size[d];
+    if (v && v > 0) next[d] = px(v);
+    else delete next[d];
+  });
+  ctrl.setTierStyle(image, tier, next, setOpts);
+}
+
+/** The image's own numeric px height on `tier` (null: auto / inherited / not px). */
+export function ownImageHeight(editor: Editor, image: Component, tier: Tier): number | null {
+  const raw = getResponsive(editor).isOverrideTier(tier) ? getOverrides(image)[tier]?.height : image.getAttributes().height;
+  const s = String(raw ?? '').trim();
+  if (!/^\d+(\.\d+)?(px)?$/.test(s)) return null;
+  const n = parseFloat(s);
+  return n > 0 ? n : null;
+}
+
+/** One undoable size change from `before` (each dim's own value when the gesture started). */
+export function commitImageSize(editor: Editor, image: Component, tier: Tier, size: ImageSize, before: ImageSize) {
+  setImageSize(editor, image, tier, before, { transient: true });
+  setImageSize(editor, image, tier, size);
+}
+
 /**
  * Live width changes (drag, slider) end here: one undoable change from
  * `before` (the tier's own value when the gesture started, `null` = inherit).

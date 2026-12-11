@@ -13,7 +13,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from './icons';
-import { NEST } from './workspace/starterStyles';
+import { getLibraryContext } from './library/context';
 
 // ---------------------------------------------------------------------------
 // Email default link style
@@ -177,8 +177,55 @@ function wrapSelection(rte: any, range: Range | null, tag: string): HTMLElement 
   return el;
 }
 
-/** Palette offered in the color and link popovers. */
-export const TEXT_SWATCHES = [NEST.body, NEST.navy, NEST.primary, NEST.link, NEST.orange, NEST.muted, '#ffffff', '#000000'];
+/** Neutral palette for projects without brand colors. */
+export const TEXT_SWATCHES = ['#1f2328', '#57606a', '#8c959f', '#0969da', '#cf222e', '#1a7f37', '#ffffff', '#000000'];
+
+/** Palette offered in the color and link popovers: the project's brand colors, else neutrals. */
+export function textSwatches(editor?: Editor): string[] {
+  const brand = (getLibraryContext(editor).brandColors || []).filter((c) => /^#[0-9a-f]{3,8}$/i.test(c));
+  if (!brand.length) return TEXT_SWATCHES;
+  const seen = new Set<string>();
+  return [...brand, '#ffffff', '#000000'].filter((c) => !seen.has(c.toLowerCase()) && seen.add(c.toLowerCase()));
+}
+
+/** List item spacing choices (px between items). */
+export const LIST_GAPS = [0, 8, 16];
+
+/** Space between a list's items: `margin-bottom` on each `<li>`, none on the last. */
+export function setListGap(list: HTMLElement, gap: number) {
+  const items = Array.from(list.children).filter((c) => c.tagName === 'LI') as HTMLElement[];
+  items.forEach((li, i) => {
+    if (gap) li.style.marginBottom = i < items.length - 1 ? `${gap}px` : '0';
+    else li.style.removeProperty('margin-bottom');
+    if (!li.getAttribute('style')) li.removeAttribute('style');
+  });
+}
+
+/** Current item spacing of a list (px). */
+export const listGapOf = (list: HTMLElement) => {
+  const first = Array.from(list.children).find((c) => c.tagName === 'LI') as HTMLElement | undefined;
+  return parseFloat(first?.style.marginBottom || '0') || 0;
+};
+
+/** Inline formatting tags "Clear formatting" removes (links and lists stay). */
+const FORMAT_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'SUP', 'SUB', 'FONT', 'SPAN', 'SMALL', 'BIG', 'MARK']);
+
+/** Strip inline formatting inside `root` (or the selection's part of it). */
+export function clearFormatting(root: HTMLElement, range?: Range | null) {
+  const touches = (el: Element) => !range || range.collapsed || range.intersectsNode(el);
+  const all = Array.from(root.querySelectorAll('*')).reverse() as HTMLElement[];
+  all.forEach((el) => {
+    if (!touches(el)) return;
+    if (FORMAT_TAGS.has(el.tagName)) return el.replaceWith(...Array.from(el.childNodes));
+    if (el.tagName === 'A') {
+      // Links keep where they go, not their look.
+      el.removeAttribute('style');
+      return;
+    }
+    if (el.tagName !== 'LI' && el.tagName !== 'UL' && el.tagName !== 'OL') el.removeAttribute('style');
+  });
+  root.normalize();
+}
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -207,10 +254,10 @@ function popover(anchor: HTMLElement | undefined, build: (panel: HTMLElement, cl
   return close;
 }
 
-const swatchRow = (current: string, pick: (color: string) => void) => {
+const swatchRow = (editor: Editor | undefined, current: string, pick: (color: string) => void) => {
   const row = document.createElement('div');
   row.className = 'mahrt-swatches';
-  TEXT_SWATCHES.forEach((color) => {
+  textSwatches(editor).forEach((color) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'mahrt-swatch';
@@ -287,7 +334,7 @@ function openLinkPopover(editor: Editor, rte: any) {
     const url = panel.querySelector('input[type="url"]') as HTMLInputElement;
     let color = st.color;
     const flags = { bold: st.bold, underline: st.underline };
-    const colors = swatchRow(color || defaults.color || '', (c) => {
+    const colors = swatchRow(editor, color || defaults.color || '', (c) => {
       color = c;
       colors.querySelectorAll('.mahrt-swatch').forEach((b) => b.toggleAttribute('aria-pressed', (b as HTMLElement).title.toLowerCase() === c.toLowerCase()));
     });
@@ -329,7 +376,7 @@ function openLinkPopover(editor: Editor, rte: any) {
   });
 }
 
-function openColorPopover(rte: any) {
+function openColorPopover(editor: Editor, rte: any) {
   const range = saveRange(rte);
   const span = closestInSelection(rte, 'SPAN');
   popover(anchorOf(rte, 'Text color'), (panel, close) => {
@@ -343,7 +390,7 @@ function openColorPopover(rte: any) {
       }
       close();
     };
-    panel.appendChild(swatchRow(toHex(span?.style.color || ''), pick));
+    panel.appendChild(swatchRow(editor, toHex(span?.style.color || ''), pick));
     const clear = document.createElement('button');
     clear.type = 'button';
     clear.className = 'mahrt-clear';
@@ -359,6 +406,47 @@ function openColorPopover(rte: any) {
     });
     panel.appendChild(clear);
   });
+}
+
+function openListGapPopover(rte: any) {
+  const list = closestInSelection(rte, 'UL') || closestInSelection(rte, 'OL');
+  popover(anchorOf(rte, 'List item spacing'), (panel, close) => {
+    if (!list) {
+      panel.textContent = 'Put the cursor in a list first.';
+      return;
+    }
+    const row = document.createElement('div');
+    row.className = 'mahrt-row';
+    const cur = listGapOf(list);
+    LIST_GAPS.forEach((gap) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mahrt-tog mahrt-gap';
+      b.dataset.gap = String(gap);
+      b.textContent = `${gap}`;
+      b.title = gap ? `${gap}px between items` : 'No space between items';
+      b.toggleAttribute('aria-pressed', gap === cur);
+      b.addEventListener('click', () => {
+        setListGap(list, gap);
+        changed(rte);
+        close();
+      });
+      row.appendChild(b);
+    });
+    panel.appendChild(row);
+  });
+}
+
+function clearSelectionFormatting(rte: any) {
+  const sel: Selection | null = rte.doc?.getSelection?.();
+  const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+  try {
+    range && !range.collapsed && rte.exec('removeFormat');
+  } catch {
+    // not supported
+  }
+  if (rte.el) clearFormatting(rte.el, range && !range.collapsed ? range : null);
+  changed(rte);
 }
 
 export const RICH_TEXT_CSS = `
@@ -377,6 +465,7 @@ export const RICH_TEXT_CSS = `
 .mahrt-row { display: flex; align-items: center; gap: 4px; }
 .mahrt-tog { width: 28px; height: 26px; border: 0; border-radius: 5px; background: var(--mj-bg-3, #eee); color: inherit; cursor: pointer; }
 .mahrt-tog[aria-pressed] { background: var(--mj-accent-soft, #dbeeff); color: var(--mj-accent, #0d99ff); }
+.mahrt-gap { width: auto; min-width: 36px; padding: 0 8px; font-variant-numeric: tabular-nums; }
 .mahrt-check { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--mj-fg-2, #555); cursor: pointer; }
 .mahrt-foot { display: flex; justify-content: space-between; }
 .mahrt-foot button, .mahrt-clear { height: 26px; padding: 0 10px; border: 0; border-radius: 5px; background: var(--mj-bg-3, #eee); color: inherit; font: inherit; cursor: pointer; }
@@ -395,7 +484,9 @@ export function richTextActions(editor: Editor) {
     { name: 'mah-ol', icon: icon('list-number'), attributes: { title: 'Numbered list' }, result: (rte: any) => toggleList(rte, 'insertOrderedList', 'OL'), state: (rte: any) => state(rte, 'insertOrderedList') },
     { name: 'mah-sup', icon: icon('superscript'), attributes: { title: 'Superscript' }, result: (rte: any) => (rte.exec('superscript'), changed(rte)), state: (rte: any) => state(rte, 'superscript') },
     { name: 'mah-sub', icon: icon('subscript'), attributes: { title: 'Subscript' }, result: (rte: any) => (rte.exec('subscript'), changed(rte)), state: (rte: any) => state(rte, 'subscript') },
-    { name: 'mah-color', icon: icon('text-color'), attributes: { title: 'Text color' }, result: (rte: any) => openColorPopover(rte) },
+    { name: 'mah-list-gap', icon: icon('list-gap'), attributes: { title: 'List item spacing' }, result: (rte: any) => openListGapPopover(rte) },
+    { name: 'mah-color', icon: icon('text-color'), attributes: { title: 'Text color' }, result: (rte: any) => openColorPopover(editor, rte) },
+    { name: 'mah-clear', icon: icon('clear-format'), attributes: { title: 'Clear formatting' }, result: (rte: any) => clearSelectionFormatting(rte) },
     {
       name: 'link',
       icon: icon('link'),

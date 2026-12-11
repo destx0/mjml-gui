@@ -13,7 +13,7 @@
  * - Centered images grow on both sides, so the drag distance counts twice.
  */
 import type { Component, Editor } from 'grapesjs';
-import { closestCard, commitImageWidth, getCardSettings, setImageWidth } from '../components/IconCard';
+import { closestCard, commitImageSize, commitImageWidth, getCardSettings, ownImageHeight, setImageSize, setImageWidth } from '../components/IconCard';
 import { isInMahRow } from '../components/MahRow';
 import { isStackedPosition } from '../components/iconCardMjml';
 import { setSlotSizing } from '../layout/rowOps';
@@ -128,7 +128,7 @@ export function mountImageHandles(editor: Editor) {
     const el = document.createElement('div');
     el.className = `${CLS}-h`;
     el.dataset.h = h;
-    el.title = 'Drag to resize · Shift snaps to 4px · double-click resets';
+    el.title = 'Drag to resize (a set height scales with it) · Shift: free aspect ratio · Alt snaps to 4px · double-click resets';
     box.appendChild(el);
   });
   box.appendChild(label);
@@ -186,7 +186,7 @@ export function mountImageHandles(editor: Editor) {
     } else {
       label.textContent = text;
     }
-    if (tier === 'mobile') {
+    if (!getResponsive(editor).isOverrideTier(tier)) {
       label.removeAttribute('data-override');
       return;
     }
@@ -265,6 +265,10 @@ export function mountImageHandles(editor: Editor) {
     const maxW = Math.max(MIN_WIDTH, Math.round(parentEl?.getBoundingClientRect().width || 2000));
     const startX = ev.clientX;
     let width = Math.round(startW);
+    // A fixed px height keeps the aspect ratio unless Shift is held.
+    const beforeH = ownImageHeight(editor, image, tier);
+    const baseW = startW;
+    let height: number | undefined;
     let pending = 0;
 
     dragging = true;
@@ -282,17 +286,19 @@ export function mountImageHandles(editor: Editor) {
 
     const apply = () => {
       pending = 0;
-      setImageWidth(editor, image, tier, width, { transient: true });
+      setImageSize(editor, image, tier, height === undefined ? { width } : { width, height }, { transient: true });
       schedule();
     };
 
     const onMove = (e: PointerEvent) => {
       const dx = ((e.clientX - startX) / zoom) * dir * factor;
       let next = startW + dx;
-      if (e.shiftKey) next = Math.round(next / SNAP) * SNAP;
+      if (e.altKey) next = Math.round(next / SNAP) * SNAP;
       next = Math.round(Math.min(Math.max(next, MIN_WIDTH), maxW));
-      if (next === width) return;
+      const nextH = beforeH && !e.shiftKey ? Math.max(1, Math.round((beforeH * next) / baseW)) : beforeH ?? undefined;
+      if (next === width && nextH === height) return;
       width = next;
+      height = nextH;
       setLabel(`${width} px`);
       if (!pending) pending = requestAnimationFrame(apply);
     };
@@ -306,7 +312,10 @@ export function mountImageHandles(editor: Editor) {
       document.body.classList.remove(`${CLS}-dragging`);
       document.body.style.cursor = '';
       (Canvas as any).toggleFramesEvents?.(true);
-      if (width !== Math.round(startW)) commitImageWidth(editor, image, tier, width, before);
+      if (width !== Math.round(startW)) {
+        const size = height === undefined ? { width } : { width, height };
+        commitImageSize(editor, image, tier, size, height === undefined ? { width: before } : { width: before, height: beforeH });
+      }
       editor.trigger('component:resize');
       editor.trigger('canvas:updateTools');
       schedule();

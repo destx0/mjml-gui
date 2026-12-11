@@ -13,7 +13,7 @@ import { UiIconName, uiIcon } from '../icons';
 import { Tier, getOverrides, getResponsive, supportsResponsive, evResponsiveUpdate, tierRange } from '../responsive';
 import { closestCard } from '../components/IconCard';
 import { Binding, createBinding } from './binding';
-import { SectionView, cardSection, openImagePicker } from './cardSection';
+import { SectionView, cardSection, dotLabelField, openImagePicker } from './cardSection';
 import { rowSection } from './rowSection';
 import {
   CLS,
@@ -37,7 +37,8 @@ import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSectio
 import { isMarker } from '../templating/component';
 import { displayImageUrl } from '../templating/templateImages';
 import { imageSourceField } from './imageSource';
-import { emailSettingsSection } from './emailSettings';
+import { SOCIAL_NETWORKS, socialBinding } from './socialSection';
+import { documentSettingsSection, emailSettingsSection } from './emailSettings';
 import { WEIGHTS, fontOptions } from './fontOptions';
 import { textStylePicker, textStylesSection } from './textStyles';
 import { compatSection } from '../compat/panel';
@@ -51,9 +52,10 @@ const EXTRA_ATTRS: Record<string, string[]> = {
   'mj-button': ['inner-padding', 'line-height', 'letter-spacing', 'vml'],
   'mj-icon-card': ['inner-padding'],
   'mah-row': ['inner-padding'],
-  'mj-social': ['icon-padding'],
   'mj-social-element': ['icon-padding'],
   'mj-column': ['inner-background-color', 'inner-border', 'inner-border-radius'],
+  'mj-image': ['fluid-on-mobile'],
+  'mj-social': ['icon-padding', 'inner-padding'],
   'mj-body': [],
 };
 
@@ -96,6 +98,17 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mah-row': { label: 'Row', icon: 'tGroup' },
 };
 
+/** A field for an element-defaults attribute (Document → Text defaults…). */
+function defaultsField(binding: Binding, attr: string): Field | null {
+  if (/padding$/.test(attr)) return boxField(binding, { attr });
+  if (/color$/.test(attr)) return colorField(binding, { attr, title: attr });
+  if (attr === 'border') return borderField(binding, { attr });
+  if (attr === 'border-radius') return radiusField(binding, { attr });
+  if (attr === 'font-weight') return selectField(binding, { attr, options: WEIGHTS, full: true, allowEmpty: 'Default' });
+  if (attr === 'font-size' || attr === 'line-height') return numberField(binding, { attr, label: attr === 'font-size' ? 'Size' : 'LH', title: attr, min: 0, placeholder: 'Default', full: true });
+  return textField(binding, { attr, placeholder: 'Default', mono: true });
+}
+
 export const typeMeta = (type: string) => TYPE_META[type] || { label: type.replace(/^(?:mj|mah)-/, ''), icon: 'blocks' as UiIconName };
 
 const tierLabel = (tier: Tier) => tier[0].toUpperCase() + tier.slice(1);
@@ -121,8 +134,9 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   // A row's columns are cells: MJML's column-only extras don't apply there.
   const inRow = type === 'mj-column' && cmp.parent()?.get('type') === 'mah-row';
   const attrs = new Set([...list, ...(inRow ? [] : EXTRA_ATTRS[type] || [])]);
-  const has = (attr: string) => attrs.has(attr);
   const handled = new Set<string>();
+  // Attributes another section owns (row settings) are skipped everywhere.
+  const has = (attr: string) => attrs.has(attr) && !handled.has(attr);
   const use = (...names: string[]) => names.forEach((n) => handled.add(n));
   const fields: Field[] = [];
   const views: SectionView[] = [];
@@ -150,6 +164,20 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
   const sections: ReturnType<typeof section>[] = [];
   const push = (sec: ReturnType<typeof section>) => sec.used && sections.push(sec);
 
+  // Row-managed attributes (the Row section edits them): not again in
+  // Layout or Advanced. Must run before those sections are built.
+  if (type === 'mah-row') use('gap', 'mobile-layout', 'vertical-align', 'layout', 'align');
+  if (type === 'mj-column') use('sizing');
+  // A row's column: Fill / Hug / Fixed + its width live in the Row column section.
+  if (inRow) use('width');
+
+  // --- Dot / badge -------------------------------------------------------
+  if (type === 'mah-dot') {
+    const sec = section('Dot', 'dot');
+    row(sec, 'Label', dotLabelField(cmp));
+    push(sec);
+  }
+
   // --- Image -------------------------------------------------------------
   if (type === 'mj-image' || type === 'mj-carousel-image' || type === 'mj-social-element') {
     const sec = section(type === 'mj-social-element' ? 'Icon' : 'Image', 'tImage');
@@ -167,6 +195,22 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     };
     paintThumb();
     fields.push({ el: wrap, update: paintThumb });
+    if (type === 'mj-social-element') {
+      // Network, and a direct link to the profile (default) or a share button.
+      const social = socialBinding(editor, cmp, binding);
+      row(sec, 'Network', selectField(social, { attr: 'network', options: [...SOCIAL_NETWORKS, { value: 'custom', label: 'Custom' }], full: true }));
+      const link = segmentedField(social, {
+        attr: 'share',
+        full: true,
+        title: 'Link type',
+        segments: [
+          { value: 'direct', label: 'Direct link', title: 'The icon links to the address you give (your profile page)' },
+          { value: 'share', label: 'Share button', title: 'The icon shares the address on the network (MJML wraps it in the share URL)' },
+        ],
+      });
+      row(sec, 'Link', link);
+      use('name');
+    }
     row(sec, 'Image', wrap);
     // The source as text: `cid:logo` (a project image by name) or a URL.
     row(sec, 'CID / URL', imageSourceField(editor, cmp, paintThumb));
@@ -249,6 +293,12 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
       row(sec, 'Icon size', numberField(binding, { attr: 'icon-size', icon: 'width', title: 'Icon size', min: 0 }));
       use('icon-size');
     }
+    if (has('fluid-on-mobile')) {
+      const fluid = toggleField(binding, { attr: 'fluid-on-mobile', label: 'Full width on Mobile' });
+      fluid.el.title = 'Below the Tablet breakpoint the image fills its column (MJML fluid-on-mobile)';
+      row(sec, '', fluid);
+      use('fluid-on-mobile');
+    }
     push(sec);
   }
 
@@ -260,7 +310,7 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
       use('padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left');
     }
     if (has('inner-padding')) {
-      row(sec, type === 'mj-icon-card' ? 'Inside' : 'Inner', boxField(binding, { attr: 'inner-padding' }));
+      row(sec, type === 'mj-icon-card' ? 'Inside' : type === 'mj-social' ? 'Between' : 'Inner', boxField(binding, { attr: 'inner-padding' }));
       use('inner-padding');
     }
     if (has('icon-padding')) {
@@ -443,9 +493,6 @@ function buildSections(editor: Editor, cmp: Component, body: HTMLElement, traits
     push(sec);
   }
 
-  // Mark row-managed attrs as handled so they don't duplicate in Advanced.
-  if (type === 'mah-row') use('gap', 'mobile-layout', 'vertical-align', 'layout', 'align');
-  if (type === 'mj-column') use('sizing');
 
   // A card's or row's own settings come first (its parts show just their own).
   const card = cardSection(editor, cmp);
@@ -597,11 +644,17 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       r1.append(h('div', { class: `${CLS}-row-lab` }, 'Width'), widthField.el);
       const r2 = h('div', { class: `${CLS}-row` });
       r2.append(h('div', { class: `${CLS}-row-lab` }, 'Background'), bg.el);
-      content.append(r1, r2);
+      // The side gutter around the email (per tier: 32px Desktop → 8px Mobile).
+      const pad = boxField(binding, { attr: 'padding' });
+      pad.el.title = 'Space around the email inside the inbox; set it per device';
+      const r3 = h('div', { class: `${CLS}-row` });
+      r3.append(h('div', { class: `${CLS}-row-lab` }, 'Padding'), pad.el);
+      content.append(r1, r2, r3);
       sec.appendChild(content);
       const inbox = emailSettingsSection(editor, fontOptions(editor));
-      box.append(inbox.el, sec);
-      built = { update: () => (widthField.update(), bg.update(), inbox.update()) };
+      const doc = documentSettingsSection(editor, defaultsField);
+      box.append(inbox.el, sec, doc.el);
+      built = { update: () => (widthField.update(), bg.update(), pad.update(), inbox.update(), doc.update()) };
     }
     const compat = compatSection(editor, undefined, schedule);
     compat && box.appendChild(compat);

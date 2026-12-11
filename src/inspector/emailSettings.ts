@@ -192,3 +192,199 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
   update();
   return { el: sec, update };
 }
+
+/* ------------------------------------------------------------------------ */
+/* Element defaults (<mj-attributes>), language / direction, <mj-font>      */
+/* ------------------------------------------------------------------------ */
+
+/** Tags whose defaults the panel edits, with their attributes. */
+export const ELEMENT_DEFAULTS: { tag: string; label: string; attrs: string[] }[] = [
+  { tag: 'mj-section', label: 'Section', attrs: ['padding', 'background-color'] },
+  { tag: 'mj-text', label: 'Text', attrs: ['padding', 'color', 'font-size', 'line-height'] },
+  { tag: 'mj-image', label: 'Image', attrs: ['padding'] },
+  { tag: 'mj-button', label: 'Button', attrs: ['background-color', 'color', 'border', 'border-radius', 'inner-padding', 'padding', 'font-size', 'font-weight'] },
+];
+
+/** The `<mj-attributes>` child for a tag (`<mj-text padding=…/>`). */
+export function elementDefaultsOf(editor: Editor, tag: string, create = false): Component | undefined {
+  const head = findHead(editor, create);
+  let attrs = child(head, 'mj-attributes');
+  if (!attrs) {
+    if (!create) return undefined;
+    attrs = head!.components().add({ type: 'mj-attributes', tagName: 'mj-attributes' }) as unknown as Component;
+  }
+  let el = attrs.components().find((c: Component) => c.get('tagName') === tag || c.get('type') === tag);
+  if (!el && create) el = attrs.components().add({ type: tag, tagName: tag, components: [] } as any) as unknown as Component;
+  return el;
+}
+
+const plainAttrs = (cmp?: Component) => {
+  const { style, id, ...rest } = (cmp?.getAttributes() || {}) as Record<string, string>;
+  return rest;
+};
+
+/** Read / write one tag's defaults: a binding the regular fields can edit. */
+export function elementDefaultsBinding(editor: Editor, tag: string): Binding {
+  const read = (attr: string) => String(plainAttrs(elementDefaultsOf(editor, tag))[attr] ?? '');
+  const write = (attrs: Record<string, string>) => {
+    const has = Object.values(attrs).some((v) => v !== '' && v != null);
+    const el = elementDefaultsOf(editor, tag, has);
+    if (!el) return;
+    const next = { ...plainAttrs(el) };
+    Object.keys(attrs).forEach((k) => (attrs[k] === '' || attrs[k] == null ? delete next[k] : (next[k] = attrs[k])));
+    if (!Object.keys(next).length) return void el.remove();
+    el.setAttributes(next);
+  };
+  const value = (attr: string) => ({ value: read(attr), inherited: false, overridden: false, baseOnly: true });
+  return {
+    editor,
+    cmp: undefined as unknown as Component,
+    tier: 'mobile',
+    type: tag,
+    get: value,
+    base: read,
+    set: (attrs) => write(attrs),
+    reset: (attrs) => write(Object.fromEntries(attrs.map((a) => [a, '']))),
+    isOverrideTier: () => false,
+    canOverride: () => false,
+    commit: (attrs) => write(attrs),
+  };
+}
+
+/** `<mjml lang>` / `<mjml dir>`. */
+export const documentAttr = (editor: Editor, name: 'lang' | 'dir') => String(root(editor)?.getAttributes()[name] || '');
+export function setDocumentAttr(editor: Editor, name: 'lang' | 'dir', value: string) {
+  const mjml = root(editor);
+  if (!mjml) return;
+  const next = { ...plainAttrs(mjml) };
+  value.trim() ? (next[name] = value.trim()) : delete next[name];
+  mjml.setAttributes(next);
+}
+
+/** The email's `<mj-font name href>` list. */
+export function listMjFonts(editor: Editor): { name: string; href: string }[] {
+  return (findHead(editor)?.components().filter((c: Component) => c.get('type') === 'mj-font') || []).map((c: Component) => ({
+    name: String(c.getAttributes().name || ''),
+    href: String(c.getAttributes().href || ''),
+  }));
+}
+
+/** A Google Fonts stylesheet for a family name (`Open Sans` → css2 URL, 400 and 700). */
+export const googleFontHref = (family: string) => `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family.trim()).replace(/%20/g, '+')}:wght@400;700&display=swap`;
+
+export function addMjFont(editor: Editor, name: string, href?: string) {
+  const family = name.trim();
+  if (!family) return;
+  const url = (href || '').trim() || googleFontHref(family);
+  const head = findHead(editor, true)!;
+  const existing = head.components().find((c: Component) => c.get('type') === 'mj-font' && c.getAttributes().name === family);
+  if (existing) return void existing.addAttributes({ href: url });
+  // After <mj-title>/<mj-preview>, before attributes and styles.
+  const at = head.components().filter((c: Component) => ['mj-title', 'mj-preview', 'mj-breakpoint', 'mj-font'].includes(String(c.get('type')))).length;
+  head.components().add({ type: 'mj-font', tagName: 'mj-font', attributes: { name: family, href: url } } as any, { at });
+}
+
+export function removeMjFont(editor: Editor, name: string) {
+  findHead(editor)
+    ?.components()
+    .filter((c: Component) => c.get('type') === 'mj-font' && c.getAttributes().name === name)
+    .forEach((c: Component) => c.remove());
+}
+
+/**
+ * "Document" settings: language and direction, element defaults
+ * (`<mj-attributes>`), and web fonts (`<mj-font>`). Collapsed by default.
+ */
+export function documentSettingsSection(editor: Editor, fieldsFor: (binding: Binding, attr: string) => { el: HTMLElement; update(): void } | null) {
+  const sec = h('section', { class: `${CLS}-sec ${CLS}-sec-collapsible ${CLS}-sec-document` });
+  const head = h('div', { class: `${CLS}-sec-head`, role: 'button', tabindex: '0' });
+  head.innerHTML = `<span class="${CLS}-sec-title" title="Language, direction, defaults every element starts from (mj-attributes) and web fonts (mj-font)">${uiIcon('settings')}Document</span><span class="${CLS}-chev ${CLS}-sec-chev">${uiIcon('chevron')}</span>`;
+  const toggle = () => sec.toggleAttribute('data-open', !sec.hasAttribute('data-open'));
+  head.addEventListener('click', toggle);
+  head.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), toggle()));
+  const body = h('div', { class: `${CLS}-sec-body` });
+  sec.append(head, body);
+  const updates: (() => void)[] = [];
+
+  // Language and direction.
+  const langBox = h('label', { class: `${CLS}-input ${CLS}-text`, title: 'Language of the email (lang), e.g. en, en-GB, de' });
+  const lang = h('input', { type: 'text', spellcheck: 'false', placeholder: 'en', 'aria-label': 'Language (lang)' });
+  langBox.append(lang);
+  lang.addEventListener('change', () => setDocumentAttr(editor, 'lang', lang.value));
+  lang.addEventListener('keydown', (ev) => ev.key === 'Enter' && lang.blur());
+  const dirBinding: Binding = {
+    ...elementDefaultsBinding(editor, 'mjml'),
+    get: () => ({ value: documentAttr(editor, 'dir') || 'ltr', inherited: false, overridden: false, baseOnly: true }),
+    set: (attrs) => setDocumentAttr(editor, 'dir', attrs.dir === 'ltr' ? '' : attrs.dir || ''),
+  };
+  const dir = segmentedField(dirBinding, {
+    attr: 'dir',
+    title: 'Text direction',
+    segments: [
+      { value: 'ltr', label: 'LTR', title: 'Left to right' },
+      { value: 'rtl', label: 'RTL', title: 'Right to left (Arabic, Hebrew…)' },
+    ],
+  });
+  const langRow = h('div', { class: `${CLS}-row2` });
+  langRow.append(langBox, dir.el);
+  body.appendChild(row('Language', langRow));
+  updates.push(() => {
+    if (document.activeElement !== lang) lang.value = documentAttr(editor, 'lang');
+    dir.update();
+  });
+
+  // Element defaults, per tag.
+  ELEMENT_DEFAULTS.forEach(({ tag, label, attrs }) => {
+    const binding = elementDefaultsBinding(editor, tag);
+    const group = h('div', { class: `${CLS}-defaults`, 'data-tag': tag });
+    group.appendChild(h('div', { class: `${CLS}-defaults-title`, title: `Every ${label.toLowerCase()} starts from these (mj-attributes > ${tag}); an element’s own value wins` }, `${label} defaults`));
+    attrs.forEach((attr) => {
+      const field = fieldsFor(binding, attr);
+      if (!field) return;
+      const r = h('div', { class: `${CLS}-row` });
+      r.append(h('div', { class: `${CLS}-row-lab` }, attr.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())), field.el);
+      group.appendChild(r);
+      updates.push(field.update);
+    });
+    body.appendChild(group);
+  });
+
+  // Web fonts (<mj-font>).
+  const fontsGroup = h('div', { class: `${CLS}-defaults ${CLS}-mjfonts` });
+  fontsGroup.appendChild(h('div', { class: `${CLS}-defaults-title`, title: 'Web fonts linked in the email (mj-font). Gmail and Outlook show the fallback stack.' }, 'Web fonts'));
+  const list = h('div', { class: `${CLS}-mjfont-list` });
+  const addRow = h('div', { class: `${CLS}-row2` });
+  const nameBox = h('label', { class: `${CLS}-input ${CLS}-text` });
+  const name = h('input', { type: 'text', placeholder: 'Family, e.g. Open Sans', 'aria-label': 'Font family' });
+  nameBox.append(name);
+  const hrefBox = h('label', { class: `${CLS}-input ${CLS}-text`, title: 'Stylesheet URL (empty: Google Fonts)' });
+  const href = h('input', { type: 'text', spellcheck: 'false', placeholder: 'CSS URL (optional)', 'aria-label': 'Font stylesheet URL' });
+  hrefBox.append(href);
+  const add = h('button', { type: 'button', class: `${CLS}-btn`, title: 'Add the font (Google Fonts when no URL is given)' }, 'Add');
+  add.addEventListener('click', () => {
+    addMjFont(editor, name.value, href.value);
+    name.value = '';
+    href.value = '';
+    paintFonts();
+  });
+  addRow.append(nameBox, hrefBox, add);
+  const paintFonts = () => {
+    list.innerHTML = '';
+    listMjFonts(editor).forEach((f) => {
+      const item = h('div', { class: `${CLS}-mjfont`, title: f.href });
+      item.appendChild(h('span', {}, ''));
+      (item.firstChild as HTMLElement).textContent = f.name;
+      const rm = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: `Remove ${f.name}`, 'aria-label': `Remove ${f.name}` }, uiIcon('trash'));
+      rm.addEventListener('click', () => (removeMjFont(editor, f.name), paintFonts()));
+      item.appendChild(rm);
+      list.appendChild(item);
+    });
+  };
+  fontsGroup.append(list, addRow);
+  body.appendChild(fontsGroup);
+  updates.push(paintFonts);
+
+  const update = () => updates.forEach((u) => u());
+  update();
+  return { el: sec, update };
+}

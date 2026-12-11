@@ -168,7 +168,14 @@ describe("responsive editor", () => {
     getResponsive(editor).setTier("tablet");
     select(text());
     expect(sm().getProperty("typography", "font-size").isVisible()).toBe(true);
-    expect(sm().getProperty("dimension", "height").isVisible()).toBe(false);
+    // Text height is per-device too (fixed-height text boxes in designs).
+    expect(sm().getProperty("dimension", "height").isVisible()).toBe(true);
+    const hidden = sm()
+      .getSectors()
+      .map((s: any) => s.getProperties().filter((p: any) => !p.isVisible()).map((p: any) => p.getName()))
+      .flat();
+    expect(hidden.length).toBeGreaterThan(0);
+    expect(hidden).not.toContain("font-size");
   });
 
   test("export adds the class token and a generated mj-style", async () => {

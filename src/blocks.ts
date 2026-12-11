@@ -104,16 +104,18 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
 
   addBlock('mj-social-group', {
     label: getI18nLabel('socialGroup'),
-    content: `<mj-social font-size="12px" icon-size="24px" border-radius="12px" mode="horizontal">
-        <mj-social-element name="facebook"></mj-social-element>
-        <mj-social-element name="google"></mj-social-element>
-        <mj-social-element name="twitter"></mj-social-element>
+    // Direct links to the profiles (-noshare), not share buttons.
+    content: `<mj-social font-size="12px" icon-size="24px" border-radius="12px" mode="horizontal" inner-padding="4px 8px">
+        <mj-social-element name="facebook-noshare" href="https://www.facebook.com/"></mj-social-element>
+        <mj-social-element name="x-noshare" href="https://x.com/"></mj-social-element>
+        <mj-social-element name="linkedin-noshare" href="https://www.linkedin.com/"></mj-social-element>
+        <mj-social-element name="instagram-noshare" href="https://www.instagram.com/"></mj-social-element>
       </mj-social>`,
   });
 
   addBlock('mj-social-element', {
     label: getI18nLabel('socialElement'),
-    content: '<mj-social-element name="facebook" />',
+    content: '<mj-social-element name="facebook-noshare" href="https://www.facebook.com/" />',
   });
 
   addBlock('mj-spacer', {

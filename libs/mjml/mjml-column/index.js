@@ -2,6 +2,7 @@ import { BodyComponent } from "../mjml-core"
 
 import widthParser from "../mjml-core/helpers/widthParser"
 import bgcolorAttr from '../mjml-core/helpers/bgcolor'
+import { overridesOf } from '../mjml-core/helpers/responsiveMeta'
 
 export default class MjColumn extends BodyComponent {
   static componentName = 'mj-column'
@@ -470,13 +471,11 @@ export default class MjColumn extends BodyComponent {
   }
 
   hasGutter() {
-    return [
-      'padding',
-      'padding-bottom',
-      'padding-left',
-      'padding-right',
-      'padding-top',
-    ].some((attr) => this.getAttribute(attr) != null)
+    const PADDINGS = ['padding', 'padding-bottom', 'padding-left', 'padding-right', 'padding-top']
+    if (PADDINGS.some((attr) => this.getAttribute(attr) != null)) return true
+    // Padding set only on another tier (editor overrides): the gutter cell must exist for it.
+    const tiers = overridesOf(this.context.globalData, this.getAttribute('css-class'))
+    return Object.values(tiers).some((o) => o && PADDINGS.some((attr) => o[attr] != null && o[attr] !== ''))
   }
 
   /** `bgcolor` for Outlook (Word), from a plain color only. */

@@ -21,6 +21,8 @@ import { evOutlookPreview, isOutlookPreview, setOutlookPreview } from './outlook
 import { evDarkChange, getDarkSettings, isDarkPreview, setDarkPreview } from './darkMode';
 
 const CLS = 'mjd';
+const DOCK_PIN_KEY = 'mjml-dock-pinned';
+const AUTO_HIDE_MS = 420;
 
 /** `Element.toggleAttribute` (missing in older DOMs, e.g. the test jsdom). */
 const toggleAttr = (node: Element, name: string, on: boolean) =>
@@ -39,12 +41,52 @@ export const WIDTH_PRESETS: { width: number; key: string }[] = [
 
 const STYLES = `
 .${CLS}-dock {
-  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8;
-  max-width: calc(100% - 20px); padding: 4px; border-radius: 12px;
-  background: color-mix(in srgb, var(--mj-bg, #21272c) 93%, transparent);
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 8;
+  max-width: calc(100% - 20px); padding: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--mj-bg, #21272c) 88%, transparent);
   box-shadow: var(--mj-shadow, 0 8px 24px rgba(0, 0, 0, 0.4));
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  opacity: 0.78;
+  transition: bottom 0.18s cubic-bezier(.2,.8,.2,1), opacity 0.16s ease, border-radius 0.18s ease, padding 0.18s ease;
 }
+/* Invisible bottom hover cushion so drifting near the bottom edge wakes the dock. */
+.${CLS}-dock::before {
+  content: ''; position: absolute; inset: -10px -22px -12px -22px; z-index: -1;
+}
+.${CLS}-dock:hover, .${CLS}-dock.is-open { opacity: 1; }
+.${CLS}-dock.is-open {
+  bottom: 14px; padding: 4px; border-radius: 12px;
+  background: color-mix(in srgb, var(--mj-bg, #21272c) 94%, transparent);
+}
+.${CLS}-dock:not(.is-open) > .${CLS} { display: none; }
+.${CLS}-dock.is-open > .${CLS} { animation: ${CLS}-in 0.16s cubic-bezier(.2,.8,.2,1); }
+.${CLS}-dock.is-open > .${CLS}-pill { display: none; }
+@keyframes ${CLS}-in {
+  from { opacity: 0; transform: translateY(3px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.${CLS}-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  border: 0; border-radius: 999px; background: none; color: var(--mj-fg, #ddd);
+  font: 600 11px/1 var(--mj-font, Helvetica, Arial, sans-serif); font-variant-numeric: tabular-nums;
+  cursor: pointer; white-space: nowrap; user-select: none;
+}
+.${CLS}-pill:focus-visible { outline: 2px solid var(--mj-accent, #2f7fae); outline-offset: 2px; }
+.${CLS}-pill-ico { display: inline-flex; color: var(--mj-fg-2, #9da9a0); }
+.${CLS}-pill-ico svg { width: 13px; height: 13px; display: block; }
+.${CLS}-pill-px { letter-spacing: 0.01em; }
+.${CLS}-pill-unit { font-weight: 400; color: var(--mj-fg-3, #7a8478); margin-left: 1px; }
+.${CLS}-pill-lenses { display: inline-flex; align-items: center; gap: 4px; }
+.${CLS}-pill-lenses:empty { display: none; }
+.${CLS}-pill-badge {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: 999px;
+  background: var(--mj-accent-soft, rgba(127, 187, 179, 0.18)); color: var(--mj-accent, #7fbbb3);
+  font-size: 9.5px; font-weight: 600;
+}
+.${CLS}-pill-badge svg { width: 10px; height: 10px; display: block; }
+.${CLS}-pin-btn { width: 26px; height: 28px; border-radius: 7px; opacity: 0.65; }
+.${CLS}-pin-btn:hover { opacity: 1; }
+.${CLS}-pin-btn[aria-pressed="true"] { opacity: 1; background: var(--mj-accent-soft, var(--mjd-thumb)); color: var(--mj-accent, #7fbbb3); }
 .${CLS}, .${CLS}-pop {
   /* Popovers live in <body> (outside the dock): they need the tokens too. */
   --mjd-track: var(--mj-bg-2, rgba(0, 0, 0, 0.28));
@@ -162,7 +204,7 @@ const STYLES = `
   .${CLS}-chip { padding-left: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .${CLS}-thumb, .${CLS}-tier, .${CLS}-pop, .${CLS} * { transition: none !important; }
+  .${CLS}-dock, .${CLS}-dock.is-open > .${CLS}, .${CLS}-thumb, .${CLS}-tier, .${CLS}-pop, .${CLS} * { transition: none !important; animation: none !important; }
 }
 `;
 
@@ -185,6 +227,12 @@ export interface DeviceBar {
   el: HTMLElement;
   render(): void;
   destroy(): void;
+  /** Internal: true while presets or breakpoints popover is open. */
+  hasOpenPopover?: () => boolean;
+  /** Internal: snap sliding thumb without transition on expand. */
+  snapThumb?: () => void;
+  /** Internal: register callback notified after popovers close or render runs. */
+  onChange?: (cb: { onRender?: (state: { tier: Tier; width: number | null; outlook: boolean; dark: boolean }) => void; onPopoverClose?: () => void }) => void;
 }
 
 /** Build the device bar (not mounted). */
@@ -319,12 +367,18 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     [bpPop, bpBtn],
   ];
 
+  const hooks: { onRender?: (state: { tier: Tier; width: number | null; outlook: boolean; dark: boolean }) => void; onPopoverClose?: () => void } = {};
+
+  const hasOpenPopover = () => popovers.some(([pop]) => !pop.hidden);
+
   const closePopovers = () => {
+    const wasOpen = hasOpenPopover();
     popovers.forEach(([pop, btn]) => {
       pop.hidden = true;
       pop.removeAttribute('data-open');
       btn.setAttribute('aria-expanded', 'false');
     });
+    if (wasOpen) hooks.onPopoverClose?.();
   };
 
   const togglePopover = (pop: HTMLElement, btn: HTMLButtonElement, anchor: HTMLElement) => {
@@ -426,6 +480,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
         ? 'Preview dark mode (the email’s dark colors)'
         : 'Preview dark mode. Set dark colors in Email settings (nothing selected) → Dark mode.';
     if (!bpPop.hidden) bpEditor.render();
+    hooks.onRender?.({ tier, width, outlook, dark });
   }
 
   const events = `device:select device:update ${evResponsiveUpdate} ${evVmVisibility} ${evOutlookPreview} ${evDarkChange} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
@@ -438,6 +493,9 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   return {
     el: root,
     render,
+    hasOpenPopover,
+    snapThumb: () => thumb.setAttribute('data-instant', ''),
+    onChange: (cb) => Object.assign(hooks, cb),
     destroy() {
       editor.off(events, render);
       window.removeEventListener('resize', onResize);
@@ -450,23 +508,164 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   };
 }
 
-/** Mount the viewport dock at the bottom of the canvas desk. Idempotent. */
+function readPinned(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(DOCK_PIN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writePinned(pinned: boolean) {
+  try {
+    if (pinned) globalThis.localStorage?.setItem(DOCK_PIN_KEY, '1');
+    else globalThis.localStorage?.removeItem(DOCK_PIN_KEY);
+  } catch {
+    // storage unavailable
+  }
+}
+
+/** Mount the collapsible, auto-hiding viewport dock over the bottom of the canvas. Idempotent. */
 export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions): DeviceBar | null {
   const canvasEl = editor.Canvas?.getElement?.() as HTMLElement | undefined;
   if (!canvasEl) return null;
   const existing = (canvasEl as any).__mjDeviceBar as DeviceBar | undefined;
   if (existing) return existing;
   const bar = createDeviceBar(editor, opts);
+
   const dock = h('div', { class: `${CLS}-dock`, role: 'toolbar', 'aria-label': 'Canvas viewport controls' });
-  dock.appendChild(bar.el);
+  const pill = h(
+    'button',
+    { type: 'button', class: `${CLS}-pill`, title: 'Viewport controls (hover or click to expand)', 'aria-expanded': 'false' },
+    `<span class="${CLS}-pill-ico"></span><span class="${CLS}-pill-px"></span><span class="${CLS}-pill-lenses"></span>`,
+  ) as HTMLButtonElement;
+  const pillIco = pill.querySelector(`.${CLS}-pill-ico`) as HTMLElement;
+  const pillPx = pill.querySelector(`.${CLS}-pill-px`) as HTMLElement;
+  const pillLenses = pill.querySelector(`.${CLS}-pill-lenses`) as HTMLElement;
+
+  const pinSep = h('span', { class: `${CLS}-sep`, 'aria-hidden': 'true' });
+  const pinBtn = h(
+    'button',
+    { type: 'button', class: `${CLS}-icon-btn ${CLS}-pin-btn`, 'aria-pressed': 'false', title: 'Pin viewport dock open' },
+    uiIcon('pin'),
+  ) as HTMLButtonElement;
+  bar.el.append(pinSep, pinBtn);
+
+  dock.append(pill, bar.el);
   canvasEl.appendChild(dock);
+
+  let pinned = readPinned();
+  let hovered = false;
+  let open = false;
   let destroyed = false;
-  const raf = requestAnimationFrame(() => !destroyed && bar.render());
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  let openRaf = 0;
+
+  const clearCloseTimer = () => {
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+  };
+
+  const setOpen = (next: boolean) => {
+    if (destroyed || open === next) return;
+    open = next;
+    dock.classList.toggle('is-open', open);
+    pill.setAttribute('aria-expanded', String(open));
+    if (open) {
+      bar.snapThumb?.();
+      bar.render();
+      cancelAnimationFrame(openRaf);
+      openRaf = requestAnimationFrame(() => !destroyed && bar.render());
+    }
+  };
+
+  const canAutoClose = () => !pinned && !hovered && !bar.hasOpenPopover?.() && !dock.contains(document.activeElement);
+
+  const scheduleClose = () => {
+    clearCloseTimer();
+    if (!open || !canAutoClose()) return;
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
+      if (canAutoClose()) setOpen(false);
+    }, AUTO_HIDE_MS);
+  };
+
+  const syncPin = () => {
+    pinBtn.setAttribute('aria-pressed', String(pinned));
+    pinBtn.title = pinned ? 'Pinned open — click to auto-hide' : 'Pin viewport dock open';
+  };
+
+  const paintPill = ({ tier, width, outlook, dark }: { tier: Tier; width: number | null; outlook: boolean; dark: boolean }) => {
+    pillIco.innerHTML = uiIcon(tier);
+    pillPx.innerHTML = width ? `${Math.round(width)}<span class="${CLS}-pill-unit">px</span>` : tier;
+    const badges: string[] = [];
+    if (outlook) badges.push(`<span class="${CLS}-pill-badge">Outlook</span>`);
+    if (dark) badges.push(`<span class="${CLS}-pill-badge" aria-label="Dark preview">${uiIcon('moon')}</span>`);
+    pillLenses.innerHTML = badges.join('');
+  };
+
+  bar.onChange?.({
+    onRender: paintPill,
+    onPopoverClose: scheduleClose,
+  });
+
+  const onEnter = () => {
+    hovered = true;
+    clearCloseTimer();
+    setOpen(true);
+  };
+  const onLeave = () => {
+    hovered = false;
+    scheduleClose();
+  };
+  const onFocusIn = () => {
+    clearCloseTimer();
+    setOpen(true);
+  };
+  const onFocusOut = () => {
+    setTimeout(() => !destroyed && scheduleClose(), 0);
+  };
+
+  dock.addEventListener('mouseenter', onEnter);
+  dock.addEventListener('mouseleave', onLeave);
+  dock.addEventListener('focusin', onFocusIn);
+  dock.addEventListener('focusout', onFocusOut);
+  pill.addEventListener('click', () => {
+    clearCloseTimer();
+    setOpen(true);
+  });
+  pinBtn.addEventListener('click', () => {
+    pinned = !pinned;
+    writePinned(pinned);
+    syncPin();
+    if (pinned) {
+      clearCloseTimer();
+      setOpen(true);
+    } else {
+      // Immediate tactile feedback when unpinning: collapse right away.
+      hovered = false;
+      clearCloseTimer();
+      pinBtn.blur();
+      setOpen(false);
+    }
+  });
+
+  syncPin();
+  bar.render();
+  if (pinned) setOpen(true);
+
   const origDestroy = bar.destroy;
   bar.destroy = () => {
     if (destroyed) return;
     destroyed = true;
-    cancelAnimationFrame(raf);
+    clearCloseTimer();
+    cancelAnimationFrame(openRaf);
+    dock.removeEventListener('mouseenter', onEnter);
+    dock.removeEventListener('mouseleave', onLeave);
+    dock.removeEventListener('focusin', onFocusIn);
+    dock.removeEventListener('focusout', onFocusOut);
     origDestroy();
     dock.remove();
     delete (canvasEl as any).__mjDeviceBar;

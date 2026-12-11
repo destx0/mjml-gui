@@ -1,7 +1,7 @@
 import grapesjs, { Editor } from "grapesjs";
 import { mobileFirstMjml } from '../helpers/mobileFirst';
 import { CANVAS_WIDTH_KEY } from "../../src/canvasResize";
-import { DeviceBar, WIDTH_PRESETS, createDeviceBar } from "../../src/deviceBar";
+import { DeviceBar, WIDTH_PRESETS, createDeviceBar, mountDeviceBar } from "../../src/deviceBar";
 import { getResponsive } from "../../src/responsive";
 import { VM_HIDE_KEY, isVmHidden } from "../../src/templating/component";
 
@@ -138,6 +138,58 @@ describe("device bar", () => {
       expect(parseFloat(pop.style.top)).toBeGreaterThanOrEqual(8);
     } finally {
       chip.getBoundingClientRect = origRect;
+    }
+  });
+
+  test("mounted canvas dock starts collapsed, expands on hover, auto-hides, and supports pinning", () => {
+    jest.useFakeTimers();
+    global.localStorage.removeItem("mjml-dock-pinned");
+    const mounted = mountDeviceBar(editor, { canvasResize: { max: 1600 } } as any)!;
+    const dock = editor.Canvas.getElement().querySelector(".mjd-dock") as HTMLElement;
+    const pill = dock.querySelector(".mjd-pill") as HTMLButtonElement;
+    const pin = dock.querySelector(".mjd-pin-btn") as HTMLButtonElement;
+    try {
+      expect(dock.classList.contains("is-open")).toBe(false);
+      expect(pill.textContent).toMatch(/px|desktop|mobile|tablet/i);
+
+      // Hover opens the dock.
+      dock.dispatchEvent(new MouseEvent("mouseenter"));
+      expect(dock.classList.contains("is-open")).toBe(true);
+
+      // Mouse leave auto-hides after grace delay.
+      dock.dispatchEvent(new MouseEvent("mouseleave"));
+      expect(dock.classList.contains("is-open")).toBe(true);
+      jest.advanceTimersByTime(500);
+      expect(dock.classList.contains("is-open")).toBe(false);
+
+      // Stays open while a popover is active, even after mouseleave.
+      pill.click();
+      expect(dock.classList.contains("is-open")).toBe(true);
+      (dock.querySelector('.mjd-icon-btn[aria-haspopup="menu"]') as HTMLButtonElement).click();
+      dock.dispatchEvent(new MouseEvent("mouseleave"));
+      jest.advanceTimersByTime(600);
+      expect(dock.classList.contains("is-open")).toBe(true);
+
+      // Closing the popover lets auto-hide complete.
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      jest.advanceTimersByTime(500);
+      expect(dock.classList.contains("is-open")).toBe(false);
+
+      // Pinning keeps it open past mouseleave; unpinning collapses right away.
+      pill.click();
+      pin.click();
+      expect(pin.getAttribute("aria-pressed")).toBe("true");
+      dock.dispatchEvent(new MouseEvent("mouseleave"));
+      jest.advanceTimersByTime(600);
+      expect(dock.classList.contains("is-open")).toBe(true);
+
+      pin.click();
+      expect(pin.getAttribute("aria-pressed")).toBe("false");
+      expect(dock.classList.contains("is-open")).toBe(false);
+    } finally {
+      mounted.destroy();
+      global.localStorage.removeItem("mjml-dock-pinned");
+      jest.useRealTimers();
     }
   });
 });

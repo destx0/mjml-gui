@@ -42,7 +42,11 @@ describe("blocks", () => {
   test("logic blocks insert template markers", () => {
     const logic = editor.Blocks.getAll().filter((b: any) => catId(b) === "logic");
     expect(logic.map((b: any) => b.getId())).toEqual(["tpl-if", "tpl-if-else", "tpl-foreach", "tpl-set", "tpl-comment", "tpl-output"]);
-    expect(logic[0].get("content")).toEqual([{ type: "mj-tpl", code: "#if($condition)" }, { type: "mj-tpl", code: "#end" }]);
+    // Blocks are containers (no #end to lose); single directives stay markers.
+    expect(logic[0].get("content")).toEqual([{ type: "mah-if", code: "#if($condition)", components: [] }]);
+    expect(logic[1].get("content")).toEqual([{ type: "mah-if", code: "#if($condition)", components: [{ type: "mah-else", code: "#else", components: [] }] }]);
+    expect(logic[2].get("content")).toEqual([{ type: "mah-each", code: "#foreach($item in $items)", components: [] }]);
+    expect(logic[3].get("content")).toEqual([{ type: "mj-tpl", code: '#set($name = "value")' }]);
     logic.forEach((b: any) => expect(b.get("media")).toContain('class="mj-block-icon"'));
   });
 

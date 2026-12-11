@@ -8,6 +8,7 @@ import { createCodeDock, CodeDockHandle } from './dock';
 import { loadMonaco } from './monacoLoader';
 import { syncSelection } from './selectionSync';
 import { COMPONENT_TAG } from '../library/context';
+import { stripEditorComments } from '../compactHtml';
 
 /** App tags on top of MJML: expanded before compiling, never "unknown". */
 const CUSTOM_TAGS = new Set([COMPONENT_TAG]);
@@ -43,7 +44,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           readMjml: () => Commands.run(cmdGetMjml),
           compileMjml: async (mjml: string) => {
             const result = await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, {}, editor);
-            return { html: result?.html ?? '', errors: result?.errors ?? [] };
+            return { html: stripEditorComments(result?.html ?? ''), errors: result?.errors ?? [] };
           },
           // Live checks: no library expansion, so validator lines match the code.
           validateMjml: async (mjml: string) =>

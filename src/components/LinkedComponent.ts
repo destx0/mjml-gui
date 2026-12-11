@@ -14,6 +14,7 @@ import { type as typeBody } from './Body';
 import { type as typeWrapper } from './Wrapper';
 import { type as typeColumn } from './Column';
 import { type as typeHero } from './Hero';
+import { layoutParent } from '../templating/logic';
 
 export const type = COMPONENT_TAG;
 export const cmdDetach = 'mjml-component-detach';
@@ -84,7 +85,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         if (this.level !== 'section') return { start: '<mjml><mj-body><mj-column>', end: '</mj-column></mj-body></mjml>' };
         // A section-level instance compiles in its body (or wrapper), at the
         // email's width, like a section.
-        const parent = this.model.parent();
+        const parent = layoutParent(this.model);
         const parentView = parent?.view as any;
         const parentTag = parent?.get('tagName');
         if (parentView?.getInnerMjmlTemplate && parentTag === typeWrapper) {
@@ -112,8 +113,8 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
           return this.level === 'section' ? box : `<td>${box}</td>`;
         }
         if (this.level === 'section') {
-          const parentView = this.model.parent()?.view as any;
-          if (this.model.parent()?.get('tagName') === typeWrapper && parentView?.getChildrenSelector) {
+          const parentView = layoutParent(this.model)?.view as any;
+          if (layoutParent(this.model)?.get('tagName') === typeWrapper && parentView?.getChildrenSelector) {
             const cell = (sandboxEl.firstChild as HTMLElement)?.querySelector?.(parentView.getChildrenSelector());
             if (cell) return cell.innerHTML;
           }

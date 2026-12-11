@@ -34,7 +34,9 @@ import {
 import { INSPECTOR_CSS } from './styles';
 import { addLibraryKeymaps, instanceSection, libraryHeaderActions, managePresetsSection, presetSection } from './library';
 import { onLibraryContext } from '../library/context';
-import { TEMPLATE_PANEL_CSS, onMarkerEdit, templateHeaderActions, templateSection } from './template';
+import { TEMPLATE_PANEL_CSS, addBranch, onMarkerEdit, takeFocus, templateHeaderActions, templateSection, unwrapBlock } from './template';
+import { LOGIC_PANEL_CSS, logicSection } from './logicSection';
+import { isLogic } from '../templating/logic';
 import { isMarker } from '../templating/component';
 import { displayImageUrl } from '../templating/templateImages';
 import { imageSourceField, pickImageInto } from './imageSource';
@@ -92,6 +94,10 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mj-hero': { label: 'Hero', icon: 'tHero' },
   'mj-component': { label: 'Component instance', icon: 'instance' },
   'mj-tpl': { label: 'Template code', icon: 'logic' },
+  'mah-if': { label: 'If', icon: 'logic' },
+  'mah-elseif': { label: 'Else if', icon: 'logic' },
+  'mah-else': { label: 'Else', icon: 'logic' },
+  'mah-each': { label: 'For each', icon: 'loop' },
   'mj-navbar': { label: 'Navbar', icon: 'tNav' },
   'mj-navbar-link': { label: 'Nav link', icon: 'link' },
   'mj-accordion': { label: 'Accordion', icon: 'tAccordion' },
@@ -119,7 +125,7 @@ function ensureCss() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjf]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjf', '');
-  style.textContent = INSPECTOR_CSS + TEMPLATE_PANEL_CSS;
+  style.textContent = INSPECTOR_CSS + TEMPLATE_PANEL_CSS + LOGIC_PANEL_CSS;
   document.head.appendChild(style);
 }
 
@@ -739,6 +745,23 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       return;
     }
     el.appendChild(header(cmp));
+    if (isLogic(cmp)) {
+      // A template block: its condition or loop, and its branches.
+      const scroller = h('div', { class: `${CLS}-scroll` });
+      const sec = logicSection(editor, cmp, { addBranch: (c, kind) => addBranch(editor, c, kind), unwrap: (c) => unwrapBlock(editor, c) });
+      sec && scroller.appendChild(sec.el);
+      el.appendChild(scroller);
+      if (sec && takeFocus(editor, cmp)) {
+        setTimeout(() => {
+          const field = sec.el.querySelector('input:not([hidden]), textarea') as HTMLInputElement | HTMLTextAreaElement | null;
+          field?.focus();
+          field?.select?.();
+        });
+      }
+      built = sec ? ({ update: () => sec.update() } as any) : built;
+      lastCmp = cmp;
+      return;
+    }
     if (isMarker(cmp)) {
       // Template code: just its code and block, no styles.
       const scroller = h('div', { class: `${CLS}-scroll` });

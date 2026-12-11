@@ -102,14 +102,16 @@ describe('benchmark: the Nest retirement email', () => {
   });
 
   test('desktop-first: Desktop inline, Tablet ≤991 and Mobile ≤767 in media queries', () => {
-    expect(html).toContain('"mode":"desktop-first","breakpoints":{"tablet":768,"desktop":992}');
+    // The editor's meta lives in the MJML; recipients never get it.
+    expect(exported).toContain('"mode":"desktop-first","breakpoints":{"tablet":768,"desktop":992}');
+    expect(html).not.toMatch(/grapesjs-mjml:|mahmail:/);
     expect(html).toContain('font-size:32px;font-weight:bold;line-height:40px');
     expect(html).toMatch(/max-width: ?991px\)\s*\{[^}]*\.mah-fs-32 > div \{ font-size: 28px !important; line-height: 36px !important; \}/);
     expect(html).toMatch(/max-width: ?767px\)\s*\{[\s\S]*?\.mah-fs-32 > div \{ font-size: 24px !important; line-height: 36px !important; \}/);
     // Hero: stacked on Desktop, text | image below 992px.
-    expect(html).toMatch(/@media only screen and \(max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-c\d+ > tbody \{ display: table !important;/);
+    expect(html).toMatch(/@media only screen and \(max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-[\w-]+ > tbody \{ display: table !important;/);
     // Gutter 32px → 8px.
-    expect(html).toMatch(/div\.mjr-c\d+ \{ padding: 0 8px !important; \}/);
+    expect(html).toMatch(/div\.mjr-[\w-]+ \{ padding: 0 8px !important; \}/);
   });
 
   test('inbox details: preheader, Apple meta, link style, rounded cards', () => {
@@ -135,9 +137,9 @@ describe('benchmark: the Nest retirement email', () => {
   });
 
   test('round-trips: reloading the export gives the same export', () => {
-    const normalize = (code: string) => code.replace(/mjr-c\d+/g, 'mjr-c#');
+    // Deterministic element ids: byte-identical, no per-session class names.
     editor.setComponents(exported);
-    expect(normalize(editor.runCommand(cmdGetMjml) as string)).toBe(normalize(exported));
+    expect(editor.runCommand(cmdGetMjml) as string).toBe(exported);
   });
 
   (PRODUCTION && existsSync(PRODUCTION) ? test : test.skip)('text matches the production email in every scenario', () => {

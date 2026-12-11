@@ -25,7 +25,10 @@ import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/high
 import mountDataPreview from './templating/preview';
 import loadTokenPicker from './templating/tokens';
 import loadRichText from './richText';
-import { protectTemplates } from './templating/transform';
+import { nestMarkers, protectTemplates } from './templating/transform';
+import { LOGIC_CANVAS_CSS } from './templating/logicBlocks';
+import loadOutlookPreview from './outlookPreview';
+import { syncDarkPreview } from './darkMode';
 import { PluginOptions } from './types';
 
 export * from './types';
@@ -131,10 +134,13 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   // the parser keeps it exactly (see templating/transform.ts).
   setTemplateLanguage(opts.templateLanguage, editor);
   parser.parseHtml = (input: any, options?: any) =>
-    parseHtml(typeof input === 'string' ? protectTemplates(expandSelfClosing(input), getTemplateLanguage(editor)) : input, options);
+    parseHtml(
+      typeof input === 'string' ? nestMarkers(protectTemplates(expandSelfClosing(input), getTemplateLanguage(editor)), getTemplateLanguage(editor)) : input,
+      options,
+    );
   if (opts.templateLanguage) {
     // @ts-ignore
-    config.canvasCss = `${config.canvasCss || ''}${MARKER_CANVAS_CSS}${HIGHLIGHT_CANVAS_CSS}`;
+    config.canvasCss = `${config.canvasCss || ''}${MARKER_CANVAS_CSS}${LOGIC_CANVAS_CSS}${HIGHLIGHT_CANVAS_CSS}`;
   }
 
   // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
@@ -167,6 +173,9 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     loadShell,
   ].forEach((module) => module(editor, opts));
   loadTemplateBlocks(editor);
+  // Canvas client previews (device bar toggles).
+  loadOutlookPreview(editor);
+  editor.on('canvas:frame:load frame:load', () => syncDarkPreview(editor));
   addDeferredBlocks(editor);
   mountTemplateHighlights(editor);
   mountCanvasHead(editor, { fonts: opts.fonts });

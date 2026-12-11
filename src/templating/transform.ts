@@ -275,3 +275,83 @@ export function vmCommentsToMjml(src: string): string {
   const at = open.index + open[0].length;
   return `${out.slice(0, at)}${lead.map((c) => `<mj-raw position="file-start">${c}</mj-raw>`).join('')}${out.slice(at)}`;
 }
+
+/** Editor containers for template blocks (see templating/logic.ts). */
+export const LOGIC_TAGS = { if: 'mah-if', elseif: 'mah-elseif', else: 'mah-else', each: 'mah-each' } as const;
+/** The closing directive of a container, when it isn't the language's usual one. */
+export const END_ATTR = 'data-tpl-end';
+/** Where a container may stand: parents that stack their children (and containers). */
+export const LOGIC_HOST_TAGS = ['mj-body', 'mj-wrapper', 'mj-column', 'mj-hero', 'mah-box'];
+const NEST_PARENTS = new Set<string>([...LOGIC_HOST_TAGS, ...Object.values(LOGIC_TAGS)]);
+
+const decodeCode = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+/**
+ * Markers to containers: among the children of one parent, an `#if` …
+ * `#elseif` … `#else` … `#end` run becomes
+ * `<mah-if><mah-elseif>…</mah-elseif><mah-else>…</mah-else></mah-if>`, and
+ * `#foreach` … `#end` a `<mah-each>`, so the editor can only move, copy or
+ * delete a block whole. Containers print the same directives back (see
+ * templating/logic.ts): flat files load as trees, trees save as flat files.
+ *
+ * Only balanced runs between siblings nest; anything else (a block across
+ * parents, a stray `#end`, `#macro`, columns side by side) stays markers.
+ */
+export function nestMarkers(src: string, lang: TemplateLanguage | null): string {
+  if (!lang || typeof src !== 'string' || !src.includes(MARKER_ATTR)) return src;
+  const closeCode = lang.wrap.condition[1];
+  const edits: { start: number; end: number; text: string }[] = [];
+  const enc = (code: string) => encodeURIComponent(code);
+  type Frame = { kind: 'if' | 'each' | 'opaque'; open: MjmlNode; code: string; branches: { node: MjmlNode; code: string; isElse: boolean }[] };
+
+  const group = (children: MjmlNode[]) => {
+    const stack: Frame[] = [];
+    children.forEach((child) => {
+      if (child.tag !== 'mj-raw' || child.attrs.position || child.attrs[MARKER_ATTR] === undefined) return;
+      const code = decodeCode(child.attrs[MARKER_ATTR]);
+      const info = lang.describe(code);
+      const top = stack[stack.length - 1];
+      if (info.role === 'open') {
+        stack.push({ kind: info.family === 'if' ? 'if' : info.family === 'loop' ? 'each' : 'opaque', open: child, code, branches: [] });
+      } else if (info.role === 'branch') {
+        if (!top) return;
+        // Branches only in conditions, nothing after an #else.
+        if (top.kind !== 'if' || top.branches.some((b) => b.isElse)) top.kind = 'opaque';
+        else top.branches.push({ node: child, code, isElse: info.keyword === '#else' });
+      } else if (info.role === 'close') {
+        const frame = stack.pop();
+        if (!frame || frame.kind === 'opaque') return;
+        const tag = frame.kind === 'if' ? LOGIC_TAGS.if : LOGIC_TAGS.each;
+        const end = code.trim() !== closeCode ? ` ${END_ATTR}="${enc(code)}"` : '';
+        edits.push({ start: frame.open.start, end: frame.open.end, text: `<${tag} ${MARKER_ATTR}="${enc(frame.code)}"${end}>` });
+        let prev = '';
+        frame.branches.forEach((b) => {
+          const btag = b.isElse ? LOGIC_TAGS.else : LOGIC_TAGS.elseif;
+          edits.push({ start: b.node.start, end: b.node.end, text: `${prev ? `</${prev}>` : ''}<${btag} ${MARKER_ATTR}="${enc(b.code)}">` });
+          prev = btag;
+        });
+        edits.push({ start: child.start, end: child.end, text: `${prev ? `</${prev}>` : ''}</${tag}>` });
+      }
+    });
+  };
+
+  const visit = (node: MjmlNode) => {
+    if (node.selfClosing || ENDING_TAGS.has(node.tag)) return;
+    if (NEST_PARENTS.has(node.tag)) group(node.children);
+    node.children.forEach(visit);
+  };
+  scanMjml(src).forEach(visit);
+  if (!edits.length) return src;
+  edits.sort((a, b) => b.start - a.start);
+  let out = src;
+  edits.forEach((e) => {
+    out = out.slice(0, e.start) + e.text + out.slice(e.end);
+  });
+  return out;
+}

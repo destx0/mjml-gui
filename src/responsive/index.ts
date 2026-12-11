@@ -1,3 +1,4 @@
+import { absorbDarkMarkup, darkExportStyle } from '../darkMode';
 import { VISIBILITY_MARKER, absorbVisibilityMarkup, mountVisibilityCanvas, usedHiddenTiers, visibilityCss, wrapOutlookHidden } from './visibility';
 import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '..';
@@ -33,7 +34,7 @@ import {
   tierRules,
 } from './css';
 import { listPresets, onLibraryContext, presetIn, presetNamesOf, presetValuesAt, setModeResolver, styleClassName } from '../library/context';
-import { supportsResponsive, supportsResponsiveProperty } from './targets';
+import { supportsResponsive } from './targets';
 import { BREAKPOINTS_PROP, MODE_PROP, RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './props';
 import mountResponsiveUi from './ui';
 
@@ -74,7 +75,59 @@ const parsePx = (value: unknown): number | null => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
-export const responsiveClassName = (cmp: Component) => `${RESPONSIVE_CLASS_PREFIX}${cmp.cid}`;
+/**
+ * Element ids for per-device styles (`mjr-c7`): stable, not per session. An
+ * element keeps the id it was loaded with (its class token in the MJML); a
+ * new element takes the next free number. Same document, same export.
+ */
+const ID_PROP = 'mjr-id';
+const ID_RE = new RegExp(`^${RESPONSIVE_CLASS_PREFIX}c(\\d+)$`);
+interface IdRegistry {
+  byId: Map<string, Component>;
+  next: number;
+}
+const registries = new WeakMap<object, IdRegistry>();
+const registryOf = (cmp: Component): IdRegistry => {
+  const key = ((cmp as any).em as object) || registries;
+  let reg = registries.get(key);
+  if (!reg) registries.set(key, (reg = { byId: new Map(), next: 1 }));
+  return reg;
+};
+/** Still in the open document (not removed, not a detached copy). */
+const isLive = (cmp: Component) => {
+  let top = cmp;
+  for (let p = cmp.parent(); p; p = p.parent()) top = p;
+  const em = (cmp as any).em;
+  const wrapper = em?.Components?.getWrapper?.() ?? em?.getWrapper?.();
+  return !!wrapper && top === wrapper;
+};
+const claim = (reg: IdRegistry, cmp: Component, id: string) => {
+  reg.byId.set(id, cmp);
+  const n = ID_RE.exec(id);
+  if (n) reg.next = Math.max(reg.next, Number(n[1]) + 1);
+  cmp.set(ID_PROP, id, { silent: true });
+  return id;
+};
+const isFree = (reg: IdRegistry, cmp: Component, id: string) => {
+  const holder = reg.byId.get(id);
+  return !holder || holder === cmp || !isLive(holder);
+};
+
+export const responsiveClassName = (cmp: Component) => {
+  const reg = registryOf(cmp);
+  const own = cmp.get(ID_PROP) as string | undefined;
+  // A clone carries its original's id: it gets its own.
+  if (own && isFree(reg, cmp, own)) return reg.byId.get(own) === cmp ? own : claim(reg, cmp, own);
+  let id = `${RESPONSIVE_CLASS_PREFIX}c${reg.next}`;
+  while (!isFree(reg, cmp, id)) id = `${RESPONSIVE_CLASS_PREFIX}c${++reg.next}`;
+  return claim(reg, cmp, id);
+};
+
+/** Keep the id an element was loaded with (when no other element has it). */
+export const adoptResponsiveId = (cmp: Component, token: string) => {
+  const reg = registryOf(cmp);
+  return isFree(reg, cmp, token) ? claim(reg, cmp, token) : responsiveClassName(cmp);
+};
 
 /** Attributes the element sets itself (a value equal to the MJML default doesn't count). */
 const ownBase = (cmp: Component): Record<string, string> => {
@@ -169,8 +222,6 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
   const defaultMode: ResponsiveMode = isResponsiveMode(opts.mode) ? opts.mode : DEFAULT_MODE;
   /** Default breakpoints of a mode (the plugin option wins). */
   const defaultsFor = (mode: ResponsiveMode) => normalizeBreakpoints(opts.breakpoints, defaultBreakpointsFor(mode));
-  /** True while the Style Manager reads/writes styles (see `patchStyleManager`). */
-  let smScope = false;
 
   // `Components?.`: debounced Style Manager updates may land after destroy.
   const getRoot = (): Component | undefined => editor.Components?.getWrapper()?.findType('mjml')[0];
@@ -286,26 +337,6 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     },
 
     /**
-     * Override tier the Style Manager is editing right now for `cmp`,
-     * `null` when it edits the base attributes.
-     */
-    editingTier(cmp: Component): OverrideTier | null {
-      if (!smScope || !supportsResponsive(cmp.get('type')!)) return null;
-      const tier = getTier();
-      return isOverrideTier(tier, getMode()) ? tier : null;
-    },
-
-    withStyleManagerScope<T>(fn: () => T): T {
-      const prev = smScope;
-      smScope = true;
-      try {
-        return fn();
-      } finally {
-        smScope = prev;
-      }
-    },
-
-    /**
      * Values a tier inherits: base attributes + lower override tiers, then
      * the presets' values up to this tier for what the element doesn't set.
      */
@@ -382,8 +413,9 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
       const visibility = visibilityCss(usedHiddenTiers(root), bp);
       // <mj-breakpoint> follows the Tablet breakpoint (one tag, or none for MJML's 480px).
       mjml = wrapOutlookHidden(syncMjBreakpoint(mjml, bp.tablet));
-      if (!css && !visibility) return mjml;
-      const style = [css && `<mj-style>\n${css}\n</mj-style>`, visibility && `<mj-style>\n${VISIBILITY_MARKER}\n${visibility}\n</mj-style>`].filter(Boolean).join('');
+      const dark = darkExportStyle(root);
+      if (!css && !visibility && !dark) return mjml;
+      const style = [css && `<mj-style>\n${css}\n</mj-style>`, visibility && `<mj-style>\n${VISIBILITY_MARKER}\n${visibility}\n</mj-style>`, dark].filter(Boolean).join('');
       if (mjml.includes('</mj-head>')) return mjml.replace('</mj-head>', () => `${style}</mj-head>`);
       return mjml.replace(/^<mjml[^>]*>/, (open) => `${open}<mj-head>${style}</mj-head>`);
     },
@@ -395,6 +427,8 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     absorbMarkup(root: Component) {
       // Show/hide: the Outlook wrappers and CSS are regenerated on export.
       absorbVisibilityMarkup(root, rawText);
+      // Dark mode: settings from the generated block's meta (regenerated on export).
+      absorbDarkMarkup(root, rawText);
       const head = root.components().filter((cmp: Component) => cmp.get('type') === 'mj-head')[0];
       if (!head) return;
       // <mj-breakpoint> is generated from the Tablet breakpoint on export. A
@@ -427,7 +461,8 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
           const tokens = cssClass.split(/\s+/).filter(Boolean);
           const own = tokens.filter((token) => token.startsWith(RESPONSIVE_CLASS_PREFIX));
           if (!own.length) return;
-          own.forEach((token) => rename.set(token, responsiveClassName(cmp)));
+          const id = adoptResponsiveId(cmp, own[0]);
+          own.forEach((token) => rename.set(token, id));
           const overrides = own.map((token) => meta.overrides[token]).filter(Boolean)[0];
           overrides && cmp.set(RESPONSIVE_PROP, overrides);
           const rest = tokens.filter((token) => !own.includes(token)).join(' ');
@@ -457,46 +492,6 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
           });
       }
     },
-  };
-}
-
-/** Wire the Style Manager: tier-aware reads/writes + inherited values. */
-function patchStyleManager(editor: Editor, ctrl: ResponsiveController) {
-  const sm = editor.StyleManager as any;
-
-  ['select', '__upProps', 'addStyleTargets'].forEach((method) => {
-    const orig = sm[method].bind(sm);
-    sm[method] = (...args: any[]) => ctrl.withStyleManagerScope(() => orig(...args));
-  });
-
-  // Inherited tier values are shown as "parent" values, so GrapesJS' own UI
-  // marks them as inherited and only real overrides get the clear (×) icon.
-  const getParentRules = sm.getParentRules.bind(sm);
-  sm.getParentRules = (target: any, opts: any) => {
-    const cmp = opts?.component || target;
-    const tier = cmp?.get && ctrl.editingTier(cmp);
-    if (!tier) return getParentRules(target, opts);
-    return [{ getStyle: () => ctrl.inheritedStyle(cmp, tier) }];
-  };
-
-  // Hide properties that can't be overridden at the current tier.
-  const upProps = sm.__upProps;
-  sm.__upProps = (...args: any[]) => {
-    upProps(...args);
-    const cmp = sm.model.get('component');
-    const tier = ctrl.getTier();
-    if (!cmp || !ctrl.isOverrideTier(tier)) return;
-    const type = cmp.get('type');
-
-    sm.getSectors().forEach((sector: any) => {
-      const props = sector.getProperties();
-      props.forEach((prop: any) => {
-        if (prop.isVisible() && !supportsResponsiveProperty(type, prop.getName())) {
-          prop.set('visible', false);
-        }
-      });
-      sector.set('visible', props.some((prop: any) => prop.isVisible()));
-    });
   };
 }
 
@@ -536,7 +531,6 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
   const ctrl = createController(editor, opts.responsive);
   controllers.set(editor, ctrl);
 
-  patchStyleManager(editor, ctrl);
 
   setModeResolver(editor, () => ctrl.getMode());
   setTabletResolver(editor, () => ctrl.getBreakpoints().tablet);
@@ -560,22 +554,15 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
     if (prev['mj-class'] !== cmp.getAttributes()['mj-class']) ctrl.trigger();
   });
 
-  const refreshStyleManager = () => (editor.StyleManager as any).select(editor.getSelectedAll());
-
   // Breakpoints (edited, or arriving with a new template) move the tier
   // preview devices, and so maybe the current tier.
   const onBreakpoints = () => {
     ctrl.syncDevices();
-    refreshStyleManager();
     ctrl.trigger();
   };
   ctrl.syncDevices();
   editor.on(`component:update:${BREAKPOINTS_PROP}`, onBreakpoints);
   editor.on('component:add', (cmp: Component) => cmp.get('type') === 'mjml' && onBreakpoints());
-  // Base attributes changed while editing a tier → refresh inherited values.
-  editor.on('component:update:attributes', (cmp: Component) => {
-    if (ctrl.isOverrideTier(ctrl.getTier()) && editor.getSelectedAll().includes(cmp)) refreshStyleManager();
-  });
   // The tier is the canvas width's: a device switch, or dragging the canvas
   // edges across a breakpoint (same Custom device, new width).
   let lastTier = ctrl.getTier();

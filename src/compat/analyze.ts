@@ -32,7 +32,7 @@ export interface AnalyzeOptions {
 }
 
 /** Marker of the editor's generated responsive `<mj-style>` (see responsive/css.ts). */
-const GENERATED_STYLE = /grapesjs-mjml:responsive|mahmail:presets/;
+const GENERATED_STYLE = /grapesjs-mjml:responsive|mahmail:presets|mahmail:dark/;
 
 const TAG_MAP: Record<string, string | null> = {
   ul: 'html-lists',

@@ -160,7 +160,12 @@ describe('markers inside icon cards and rows', () => {
     const targets = wrapTargets(editor, a);
     expect(targets).toHaveLength(2);
     wrapIn(editor, targets, ['#if($x)', '#end']);
-    expect(col.components().map((m: Component) => (m.get('type') === TPL_TYPE ? codeOf(m) : m.getInnerHTML()))).toEqual(['#if($x)', 'A', 'B', 'C', '#end']);
+    // In a column the run becomes one container (it moves and deletes whole).
+    expect(col.components().map((m: Component) => m.get('type'))).toEqual(['mah-if']);
+    const block = col.components().at(0);
+    expect(block.get('code')).toBe('#if($x)');
+    expect(block.components().map((m: Component) => m.getInnerHTML())).toEqual(['A', 'B', 'C']);
+    expect(block.toHTML()).toBe('<!--[vm #if($x)]--><mj-text>A</mj-text><mj-text>B</mj-text><mj-text>C</mj-text><!--[vm #end]-->');
     expect(markerBlocks(editor).unmatched.size).toBe(0);
   });
 });

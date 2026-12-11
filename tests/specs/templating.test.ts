@@ -101,6 +101,17 @@ describe('markers', () => {
   });
 });
 
+/** Markers (their code) and template containers (`type:code`), in document order. */
+const directives = (editor: Editor) => {
+  const out: string[] = [];
+  editor.getWrapper()!.onAll((c) => {
+    const type = String(c.get('type'));
+    if (type === TPL_TYPE) out.push(c.get('code'));
+    else if (['mah-if', 'mah-elseif', 'mah-else', 'mah-each'].includes(type)) out.push(`${type}:${c.get('code')}`);
+  });
+  return out;
+};
+
 describe('templates in the editor', () => {
   let editor: Editor;
 
@@ -135,9 +146,8 @@ describe('templates in the editor', () => {
 
   test('round-trips without losing or escaping anything', () => {
     editor.setComponents(SRC);
-    const markers: string[] = [];
-    editor.getWrapper()!.onAll((c) => c.get('type') === TPL_TYPE && markers.push(c.get('code')));
-    expect(markers).toEqual(['#set($greeting = "Hello")', '#if($lead.Country == "US" && $show)', '#foreach($item in $items)', '#end', '#else', '#end']);
+    // Blocks between siblings load as containers (#if … #else … #end, #foreach … #end).
+    expect(directives(editor)).toEqual(['#set($greeting = "Hello")', 'mah-if:#if($lead.Country == "US" && $show)', 'mah-each:#foreach($item in $items)', 'mah-else:#else']);
     const mjml = editor.runCommand(cmdGetMjml) as string;
     expect(mjml).toMatch(/^<mjml>\s*<!--\[vm #set\(\$greeting = "Hello"\)\]-->/);
     expect(mjml).toContain('<!--[vm #if($lead.Country == "US" && $show)]-->');
@@ -167,7 +177,8 @@ describe('templates in the editor', () => {
 </mjml>`);
     const markers: string[] = [];
     editor.getWrapper()!.onAll((c) => c.get('type') === TPL_TYPE && markers.push(`${c.get('code')}|${c.getAttributes().position || ''}`));
-    expect(markers).toEqual(['#set($a = 1)|file-start', '#set($b = [1, 2])|file-start', '#if($a == 1 && $b.size() > 1)|', '#foreach($i in $b)|', '#end|', '#end|']);
+    expect(markers).toEqual(['#set($a = 1)|file-start', '#set($b = [1, 2])|file-start']);
+    expect(directives(editor)).toEqual(['#set($a = 1)', '#set($b = [1, 2])', 'mah-if:#if($a == 1 && $b.size() > 1)', 'mah-each:#foreach($i in $b)']);
     const mjml = editor.runCommand(cmdGetMjml) as string;
     // (The head only carries the generated <mj-breakpoint> of the Tablet breakpoint.)
     expect(mjml).toMatch(/^<mjml>\s*<!--\[vm #set\(\$a = 1\)\]-->\s*<!--\[vm #set\(\$b = \[1, 2\]\)\]-->\s*(<mj-head><mj-breakpoint width="768px" \/><\/mj-head>)?<mj-body/);

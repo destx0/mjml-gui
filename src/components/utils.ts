@@ -3,6 +3,7 @@ import type { MJMLParseResults, MJMLParsingOptions, MjmlParser } from "./parser"
 import { expandComponents, expandLibrary, injectPresets, LibraryContext } from "../library/context";
 import { vmCommentsToMjml } from "../templating/transform";
 import { syncMjBreakpoint, tabletBreakpoint } from '../responsive/mjBreakpoint';
+import { DARK_MARKER, addDarkClasses } from '../darkMode';
 
 export const isComponentType = (type: string) => (el: Element) => (el.tagName || '').toLowerCase() === type;
 
@@ -18,7 +19,7 @@ export async function mjmlConvert(
   opts: MjmlConvertOptions = {},
   editor?: Editor,
 ): Promise<MJMLParseResults> {
-  const { library, ...rest } = opts;
+  const { library, canvas, ...rest } = opts as MjmlConvertOptions & { canvas?: boolean };
   const options: MJMLParsingOptions = {
     useMjmlConfigOptions: false,
     mjmlConfigPath: undefined,
@@ -42,6 +43,9 @@ export async function mjmlConvert(
   if (typeof expanded === 'string') expanded = vmCommentsToMjml(expanded);
   // Standard columns switch at the Tablet breakpoint, like rows and cards.
   if (typeof expanded === 'string') expanded = syncMjBreakpoint(expanded, tabletBreakpoint(editor));
+  // Dark mode colors reach elements through classes (canvas snippets always
+  // get them, for the Dark preview; an export when it has dark settings).
+  if (typeof expanded === 'string' && (canvas || expanded.includes(DARK_MARKER))) expanded = addDarkClasses(expanded);
 
   return await parser(expanded, options);
 }

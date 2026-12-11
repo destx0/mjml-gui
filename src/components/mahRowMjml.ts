@@ -4,20 +4,12 @@
  *
  * Email HTML compilation is handled natively by `libs/mjml/mah-row`.
  */
-import { paddingBox, toPx } from './iconCardMjml';
+import * as geometry from '../../libs/mjml/mah-row/geometry';
+
+/** Class names shared by the canvas and the export. */
+export const MAHR = geometry.MAHR;
 
 export const MAH_ROW_TAG = 'mah-row';
-
-export const MAHR = {
-  root: 'mahr',
-  track: 'mahr-track',
-  col: 'mahr-col',
-  hug: 'mahr-col--hug',
-  stack: 'mahr-stack',
-  grid2: 'mahr-grid2',
-  /** Canvas: the row is stacked on the tier being edited. */
-  tierStack: 'mahr-tier-stack',
-};
 
 export type MobileLayout = 'columns' | 'stack' | 'grid-2';
 export type RowLayout = 'row' | 'stack';
@@ -25,14 +17,14 @@ export type RowAlign = 'left' | 'center' | 'right';
 export type RowVAlign = 'top' | 'middle' | 'bottom';
 export type SlotSizing = 'fill' | 'hug' | 'fixed';
 
-export const MAH_ROW_DEFAULTS = {
-  gap: '12px',
-  'vertical-align': 'top' as RowVAlign,
-  'mobile-layout': 'columns' as MobileLayout,
-  layout: 'row' as RowLayout,
-  align: 'left' as RowAlign,
-  padding: '0px',
-  'inner-padding': '0px',
+export const MAH_ROW_DEFAULTS = geometry.ROW_DEFAULTS as {
+  gap: string;
+  'vertical-align': RowVAlign;
+  'mobile-layout': MobileLayout;
+  layout: RowLayout;
+  align: RowAlign;
+  padding: string;
+  'inner-padding': string;
 };
 
 export const isMobileLayout = (value: unknown): value is MobileLayout =>
@@ -52,51 +44,20 @@ export interface RowSettings {
   innerPadding: { top: number; right: number; bottom: number; left: number };
 }
 
-export function rowSettings(attrs: Record<string, string> = {}): RowSettings {
-  const a = { ...MAH_ROW_DEFAULTS, ...attrs } as Record<string, string>;
-  return {
-    gap: Math.max(0, Math.round(toPx(a.gap, 12))),
-    valign: isRowVAlign(a['vertical-align']) ? a['vertical-align'] : 'top',
-    mobileLayout: isMobileLayout(a['mobile-layout']) ? a['mobile-layout'] : 'columns',
-    padding: paddingBox(attrs, MAH_ROW_DEFAULTS.padding),
-    innerPadding: paddingBox(attrs, MAH_ROW_DEFAULTS['inner-padding'], 'inner-padding'),
-  };
-}
+/** A row's settings, defaults filled in (same as the export). */
+export const rowSettings = (attrs: Record<string, string> = {}): RowSettings =>
+  geometry.rowSettings(attrs) as RowSettings;
 
-/** Resolve a column's sizing mode from its MJML attributes. */
-export function slotSizingOf(attrs: Record<string, string> = {}): SlotSizing {
-  const s = String(attrs.sizing || '').toLowerCase();
-  if (isSlotSizing(s)) return s;
-  const w = String(attrs.width || '').trim().toLowerCase();
-  if (w === 'auto' || w === 'hug') return 'hug';
-  if (w) return 'fixed';
-  return 'fill';
-}
+/** A column's sizing mode from its MJML attributes (same as the export). */
+export const slotSizingOf = (attrs: Record<string, string> = {}): SlotSizing =>
+  geometry.slotSizing(attrs) as SlotSizing;
 
 /** Canvas flex style for one child slot inside `.mahr-track`. */
-export function slotFlexStyle(
+export const slotFlexStyle = (
   attrs: Record<string, string> = {},
   siblingCount = 1,
   gap = 12,
-): { flex: string; width: string; minWidth: string } {
-  const mode = slotSizingOf(attrs);
-  if (mode === 'hug') {
-    return { flex: '0 0 auto', width: 'auto', minWidth: '0' };
-  }
-  if (mode === 'fixed') {
-    const raw = String(attrs.width || '').trim();
-    if (raw.endsWith('%')) {
-      const pct = Math.max(1, Math.min(100, parseFloat(raw) || 100 / Math.max(1, siblingCount)));
-      const totalGap = Math.max(0, siblingCount - 1) * gap;
-      const basis = totalGap > 0 ? `calc((100% - ${totalGap}px) * ${(pct / 100).toFixed(6)})` : `${pct}%`;
-      return { flex: `0 0 ${basis}`, width: basis, minWidth: '0' };
-    }
-    if (raw) {
-      return { flex: `0 0 ${raw}`, width: raw, minWidth: '0' };
-    }
-  }
-  return { flex: '1 1 0%', width: 'auto', minWidth: '0' };
-}
+): { flex: string; width: string; minWidth: string } => geometry.slotFlexStyle(attrs, siblingCount, gap);
 
 /**
  * Canvas CSS for `<mah-row>`:

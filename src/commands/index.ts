@@ -3,7 +3,8 @@ import { CommandOptionsMjmlToHtml, RequiredPluginOptions } from '..';
 import { setCustomWidth, readStoredCanvasWidth } from '../canvasResize';
 import { mjmlConvert } from '../components/utils';
 import { FontMode, embedEditorFonts } from '../webFonts';
-import { compactHtml } from '../compactHtml';
+import { compactHtml, stripEditorComments } from '../compactHtml';
+import { darkMetaTags } from '../darkMode';
 import { getTemplateLanguage } from '../templating';
 import { hoistFileStart, restoreTemplates } from '../templating/transform';
 import exportEml from './exportEml';
@@ -30,7 +31,13 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   });
 
   Commands.add(cmdGetMjmlToHtml, async (ed, _, opt) => {
-    const { mjml, fontMode: fonts, compact = true, ...rest } = (opt || {}) as CommandOptionsMjmlToHtml & { fontMode?: FontMode; compact?: boolean };
+    const {
+      mjml,
+      fontMode: fonts,
+      compact = true,
+      editorMeta = false,
+      ...rest
+    } = (opt || {}) as CommandOptionsMjmlToHtml & { fontMode?: FontMode; compact?: boolean; editorMeta?: boolean };
     const mjmlToParse = mjml || Commands.run(cmdGetMjml);
     const res = await mjmlConvert(opts.mjmlParser, mjmlToParse, opts.fonts, rest, ed);
     if (res && typeof res.html === 'string') {
@@ -38,6 +45,10 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       res.html = await embedEditorFonts(ed, res.html, fonts);
       // No indentation or structural whitespace (Gmail clips at 102 KB).
       if (compact) res.html = compactHtml(res.html);
+      // Dark mode settings declare the color schemes in <head>.
+      res.html = darkMetaTags(res.html);
+      // The editor's own JSON comments (responsive meta) aren't for recipients.
+      if (!editorMeta) res.html = stripEditorComments(res.html);
     }
     return res;
   });

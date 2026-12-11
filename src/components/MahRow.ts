@@ -173,7 +173,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         });
         const paint = () => this.paintLayout();
         this.listenTo(this.model, `change:${RESPONSIVE_PROP}`, paint);
-        this.listenTo(editor, evResponsiveUpdate, paint);
+        this.listenTo(editor.getModel(), evResponsiveUpdate, paint);
       },
 
       /** Layout (row/stack) and justification on the tier being edited. */

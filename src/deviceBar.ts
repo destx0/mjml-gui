@@ -18,6 +18,8 @@ import { getResponsive } from './responsive';
 import { getCurrentCanvasWidth, setCustomWidth } from './canvasResize';
 import { getTemplateLanguage } from './templating';
 import { evVmVisibility, isVmHidden, setVmHidden } from './templating/component';
+import { evOutlookPreview, isOutlookPreview, setOutlookPreview } from './outlookPreview';
+import { evDarkChange, getDarkSettings, isDarkPreview, setDarkPreview } from './darkMode';
 
 const CLS = 'mjd';
 
@@ -108,6 +110,12 @@ const STYLES = `
   font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
 }
 .${CLS}-vm-btn[aria-pressed="true"] { opacity: 1; }
+.${CLS}-toggle {
+  width: auto; min-width: 32px; height: 32px; padding: 0 8px; gap: 5px;
+  background: var(--mjd-track); box-shadow: inset 0 0 0 1px var(--mjd-line); border-radius: 9px;
+}
+.${CLS}-toggle > span { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+.${CLS}-toggle[aria-pressed="true"] { opacity: 1; background: var(--mjd-thumb); color: var(--mj-accent, #7fbbb3); }
 .${CLS}-vm-btn[aria-pressed="false"] { opacity: 0.5; }
 .${CLS}-vm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mj-accent, #7fbbb3); flex: none; }
 .${CLS}-vm-btn[aria-pressed="false"] .${CLS}-vm-dot { background: currentColor; opacity: 0.45; }
@@ -265,7 +273,17 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     vmBtn.addEventListener('click', () => setVmHidden(editor, !isVmHidden(editor)));
   }
 
-  root.append(seg, chip, bpBtn);
+  // --- Client previews: Outlook desktop and Dark mode (canvas only) ---
+  const outlookBtn = h(
+    'button',
+    { type: 'button', class: `${CLS}-icon-btn ${CLS}-toggle ${CLS}-outlook-btn`, 'aria-pressed': 'false' },
+    `${uiIcon('mail')}<span>Outlook</span>`,
+  ) as HTMLButtonElement;
+  outlookBtn.addEventListener('click', () => setOutlookPreview(editor, !isOutlookPreview(editor)));
+  const darkBtn = h('button', { type: 'button', class: `${CLS}-icon-btn ${CLS}-toggle ${CLS}-dark-btn`, 'aria-pressed': 'false' }, uiIcon('moon')) as HTMLButtonElement;
+  darkBtn.addEventListener('click', () => setDarkPreview(editor, !isDarkPreview(editor)));
+
+  root.append(seg, chip, bpBtn, outlookBtn, darkBtn);
   vmBtn && root.append(vmBtn);
 
   // --- Popovers ---
@@ -379,10 +397,23 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       vmBtn.setAttribute('aria-pressed', String(shown));
       vmBtn.title = shown ? 'Hide VM script in viewport' : 'Show VM script in viewport';
     }
+    const outlook = isOutlookPreview(editor);
+    outlookBtn.setAttribute('aria-pressed', String(outlook));
+    outlookBtn.title = outlook
+      ? 'Outlook desktop preview is on: base styles only, no media queries, square corners (VML buttons keep theirs), mso-hide applied. Click to turn off.'
+      : 'Preview Outlook desktop (Word rendering): base styles at the email width, no media queries or CSS border-radius';
+    const dark = isDarkPreview(editor);
+    const darkSet = getDarkSettings(editor)?.scheme === 'light dark';
+    darkBtn.setAttribute('aria-pressed', String(dark));
+    darkBtn.title = dark
+      ? 'Dark mode preview is on. Click to turn off.'
+      : darkSet
+        ? 'Preview dark mode (the email’s dark colors)'
+        : 'Preview dark mode. Set dark colors in Email settings (nothing selected) → Dark mode.';
     if (!bpPop.hidden) bpEditor.render();
   }
 
-  const events = `device:select device:update ${evResponsiveUpdate} ${evVmVisibility} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
+  const events = `device:select device:update ${evResponsiveUpdate} ${evVmVisibility} ${evOutlookPreview} ${evDarkChange} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
   editor.on(events, render);
   const onResize = () => render();
   window.addEventListener('resize', onResize);

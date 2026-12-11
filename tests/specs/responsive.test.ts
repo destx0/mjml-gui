@@ -4,11 +4,14 @@ import { cmdGetMjml, cmdGetMjmlToHtml } from "../../src/commands";
 import {
   BREAKPOINTS_PROP,
   DEFAULT_BREAKPOINTS,
+  getOverrides,
   getResponsive,
   normalizeBreakpoints,
   previewWidthFor,
   tierForWidth,
+  responsiveClassName,
 } from "../../src/responsive";
+import { createBinding } from "../../src/inspector/binding";
 import { ResponsiveEntry, buildExportCss, buildPreviewCss, parseMeta, serializeMeta } from "../../src/responsive/css";
 
 const TEMPLATE = `<mjml><mj-body><mj-section><mj-column>
@@ -100,12 +103,10 @@ describe("responsive css", () => {
 describe("responsive editor", () => {
   let editor: Editor;
   const text = () => editor.getWrapper()!.findType("mj-text")[0] as Component;
-  const sm = () => editor.StyleManager as any;
   const getMjml = (): string => editor.Commands.run(cmdGetMjml);
-  const select = (cmp: Component) => {
-    editor.select(cmp);
-    sm().select(editor.getSelectedAll());
-  };
+  const select = (cmp: Component) => editor.select(cmp);
+  /** The Design panel's way in: a binding on the tier being edited. */
+  const bind = () => createBinding(editor, text());
 
   beforeEach((done) => {
     editor = grapesjs.init({
@@ -123,33 +124,30 @@ describe("responsive editor", () => {
     editor.destroy();
   });
 
-  test("style manager writes the base tier on mobile", () => {
+  test("the base tier writes attributes", () => {
     getResponsive(editor).setTier("mobile");
     select(text());
-    sm().addStyleTargets({ "font-size": "12px" }, {});
+    bind().set({ "font-size": "12px" });
     expect(text().getAttributes()["font-size"]).toBe("12px");
     expect(text().get("responsive")).toBeUndefined();
   });
 
-  test("style manager writes overrides on tablet/desktop, base stays intact", () => {
+  test("override tiers write overrides, base stays intact", () => {
     const ctrl = getResponsive(editor);
     ctrl.setTier("desktop");
     select(text());
-    sm().addStyleTargets({ "font-size": "24px" }, {});
+    bind().set({ "font-size": "24px" });
 
     expect(text().getAttributes()["font-size"]).toBe("14px");
     expect(text().get("responsive")).toEqual({ desktop: { "font-size": "24px" } });
-    // Outside the Style Manager, getStyle is the plain base style.
+    // getStyle is always the plain base style.
     expect(text().getStyle()["font-size"]).toBe("14px");
-    // The Style Manager sees the override; base values show as inherited.
-    select(text());
-    const prop = sm().getProperty("typography", "font-size");
-    expect(prop.getFullValue()).toBe("24px");
-    const color = sm().getProperty("typography", "color");
-    expect(color.hasValueParent()).toBe(true);
+    // The binding sees the override; base values show as inherited.
+    expect(bind().get("font-size")).toMatchObject({ value: "24px", overridden: true });
+    expect(bind().get("color")).toMatchObject({ value: "#111111", inherited: true });
 
-    // Clearing the property removes the override.
-    prop.clear();
+    // Resetting removes the override.
+    bind().reset(["font-size"]);
     expect(text().get("responsive")).toBeUndefined();
   });
 
@@ -157,31 +155,30 @@ describe("responsive editor", () => {
     const ctrl = getResponsive(editor);
     ctrl.setTier("tablet");
     select(text());
-    sm().addStyleTargets({ color: "#ff0000" }, {});
+    bind().set({ color: "#ff0000" });
     ctrl.setTier("desktop");
     select(text());
-    expect(ctrl.withStyleManagerScope(() => text().getStyle())).toEqual({});
+    expect(getOverrides(text()).desktop).toBeUndefined();
+    expect(bind().get("color")).toMatchObject({ value: "#ff0000", inherited: true });
     expect(ctrl.inheritedStyle(text(), "desktop").color).toBe("#ff0000");
   });
 
-  test("unsupported properties are hidden while editing a tier", () => {
+  test("only supported properties can be overridden on a tier", () => {
     getResponsive(editor).setTier("tablet");
     select(text());
-    expect(sm().getProperty("typography", "font-size").isVisible()).toBe(true);
+    expect(bind().canOverride("font-size")).toBe(true);
     // Text height is per-device too (fixed-height text boxes in designs).
-    expect(sm().getProperty("dimension", "height").isVisible()).toBe(true);
-    const hidden = sm()
-      .getSectors()
-      .map((s: any) => s.getProperties().filter((p: any) => !p.isVisible()).map((p: any) => p.getName()))
-      .flat();
-    expect(hidden.length).toBeGreaterThan(0);
-    expect(hidden).not.toContain("font-size");
+    expect(bind().canOverride("height")).toBe(true);
+    expect(bind().canOverride("css-class")).toBe(false);
+    // An attribute without a CSS target stays a base value.
+    bind().set({ "css-class": "x" });
+    expect(text().getAttributes()["css-class"]).toBe("x");
   });
 
   test("export adds the class token and a generated mj-style", async () => {
     text().set("responsive", { tablet: { "font-size": "18px" } });
     const mjml = getMjml();
-    const token = `mjr-${text().cid}`;
+    const token = responsiveClassName(text());
     expect(mjml).toContain(`css-class="${token}"`);
     expect(mjml).toMatch(/<mjml><mj-head><mj-style>[\s\S]*grapesjs-mjml:responsive[\s\S]*<\/mj-style><\/mj-head>/);
     expect(mjml).toContain(`.${token} > div { font-size: 18px !important; }`);
@@ -195,7 +192,7 @@ describe("responsive editor", () => {
   test("user css-class is kept next to the token", () => {
     text().addAttributes({ "css-class": "hero" });
     text().set("responsive", { desktop: { color: "red" } });
-    expect(getMjml()).toContain(`css-class="hero mjr-${text().cid}"`);
+    expect(getMjml()).toContain(`css-class="hero ${responsiveClassName(text())}"`);
   });
 
   test("MJML round-trip restores overrides and breakpoints", () => {
@@ -234,11 +231,12 @@ describe("responsive editor", () => {
 
   test("the user's own CSS follows element classes across round-trips", () => {
     text().set("responsive", { desktop: { "font-size": "22px" } });
-    const token = `mjr-${text().cid}`;
+    const token = responsiveClassName(text());
     const src = getMjml().replace("<mj-head>", `<mj-head><mj-style>.${token} { color: red; }</mj-style>`);
     editor.setComponents(src);
-    const now = `mjr-${text().cid}`;
-    expect(now).not.toBe(token);
+    const now = responsiveClassName(text());
+    // Ids are stable: the reloaded element keeps its class.
+    expect(now).toBe(token);
     expect(getMjml()).toContain(`<mj-style>.${now} { color: red; }</mj-style>`);
     expect(getMjml()).toContain(`css-class="${now}"`);
   });
@@ -279,7 +277,7 @@ describe("responsive editor", () => {
 
   test("overrides are undoable", async () => {
     await switchTier("desktop");
-    sm().addStyleTargets({ color: "#00ff00" }, {});
+    bind().set({ color: "#00ff00" });
     expect(text().get("responsive")).toEqual({ desktop: { color: "#00ff00" } });
     editor.UndoManager.undo();
     expect(text().get("responsive")).toBeFalsy();
@@ -288,7 +286,7 @@ describe("responsive editor", () => {
 
   test("base edits stay undoable", async () => {
     await switchTier("mobile");
-    sm().addStyleTargets({ color: "#00ff00" }, {});
+    bind().set({ color: "#00ff00" });
     expect(text().getAttributes().color).toBe("#00ff00");
     editor.UndoManager.undo();
     expect(text().getAttributes().color).toBe("#111111");

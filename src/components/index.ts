@@ -1,6 +1,7 @@
 import type { Editor, ToHTMLOptions } from 'grapesjs';
 import { mjmlConvert, debounce, componentsToQuery } from './utils';
 import loadTemplateMarker from '../templating/component';
+import loadLogicBlocks from '../templating/logicBlocks';
 import { resolveAssets } from '../library/context';
 import { placeholderTemplateImages } from '../templating/templateImages';
 import loadMjml from './mjml';
@@ -43,6 +44,7 @@ import loadLinkedComponent from './LinkedComponent';
 import loadRaw from './Raw';
 import { RequiredPluginOptions, PluginOptions } from '..';
 import { RESPONSIVE_PROP, getOverrides, getResponsive } from '../responsive';
+import { withCanvasWidth } from './canvasWidth';
 
 export type ComponentPluginOptions = {
   /**
@@ -114,21 +116,6 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
       if (!(RESPONSIVE_PROP in this.attributes)) this.attributes[RESPONSIVE_PROP] = undefined;
       this.listenTo(this, 'change:style', this.handleStyleChange);
       this.listenTo(this, 'change:attributes', this.handleAttributeChange);
-    },
-
-    getStyle(...args: any[]) {
-      const tier = responsive.editingTier(this);
-      if (!tier) return BaseModel.getStyle.apply(this, args);
-      const style = { ...getOverrides(this)[tier] };
-      return typeof args[0] === 'string' && args[0] ? style[args[0]] : style;
-    },
-
-    setStyle(prop: any = {}, opts: any = {}) {
-      const tier = responsive.editingTier(this);
-      if (!tier) return BaseModel.setStyle.call(this, prop, opts);
-      const style = typeof prop === 'string' ? this.parseStyle(prop) : { ...prop };
-      responsive.setTierStyle(this, tier, style, opts);
-      return style;
     },
 
     /**
@@ -307,8 +294,9 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
     async getTemplateFromMjml() {
       const mjmlTmpl = this.getMjmlTemplate();
       const innerMjml = this.getInnerMjmlTemplate();
-      const mjml = `${mjmlTmpl.start}${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`;
-      const htmlOutput = await mjmlConvert(opt.mjmlParser, mjml, opt.fonts, {}, editor);
+      // The snippet gets the element's real width in the email (not MJML's 600px).
+      const mjml = withCanvasWidth(`${mjmlTmpl.start}${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`, this.model);
+      const htmlOutput = await mjmlConvert(opt.mjmlParser, mjml, opt.fonts, { canvas: true } as any, editor);
       // Project-relative images (assets/…) load from the workspace on the canvas;
       // template-code image URLs ($item.image) show a placeholder.
       let html = placeholderTemplateImages(resolveAssets(htmlOutput.html, editor), editor);
@@ -447,5 +435,7 @@ export default (editor: Editor, opt: RequiredPluginOptions) => {
     // After mj-raw: template markers are mj-raw elements too.
     loadTemplateMarker,
     ...opt.customComponents,
+    // Last: lets every element that fits a block's host be dropped in it.
+    loadLogicBlocks,
   ].forEach((module) => module(editor, compOpts));
 };

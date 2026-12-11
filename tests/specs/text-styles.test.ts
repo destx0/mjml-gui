@@ -1,7 +1,7 @@
 import grapesjs, { Component, Editor } from 'grapesjs';
 import { mobileFirstMjml } from '../helpers/mobileFirst';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
-import { getResponsive } from '../../src/responsive';
+import { getResponsive, responsiveClassName } from '../../src/responsive';
 import {
   Preset,
   listPresets,
@@ -86,7 +86,7 @@ describe('text styles in an email', () => {
   test("the element's own value beats its text style on every device", () => {
     load('mj-class="heading-1" font-size="20px"');
     const mjml = editor.Commands.run(cmdGetMjml) as string;
-    const token = `mjr-${text().cid}`;
+    const token = responsiveClassName(text());
     expect(mjml).toContain(`.${token} > div { font-size: 20px !important; }`);
     // Shared rules come first, so the element's own (same specificity) win.
     expect(mjml.indexOf('.mah-heading-1 > div { font-size: 32px')).toBeLessThan(mjml.indexOf(`.${token} > div { font-size: 20px`));

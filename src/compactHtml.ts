@@ -23,5 +23,19 @@ export function compactHtml(html: string): string {
     .replace(/\n{2,}/g, '\n')
     .replace(STRUCT_END, '$1')
     .replace(STRUCT_START, '$1');
+  // eslint-disable-next-line no-control-regex
   return out.replace(/\u0000(\d+)\u0000/g, (_m, i) => kept[Number(i)]);
+}
+
+/**
+ * Production HTML carries no editor bookkeeping: the `grapesjs-mjml:` and
+ * `mahmail:` CSS comments (responsive meta, generated-style markers, link
+ * styles, presets, brand colors) that the editor writes
+ * into `<mj-style>` for itself go, and a `<style>` left empty goes with them.
+ */
+export function stripEditorComments(html: string): string {
+  if (typeof html !== 'string' || !/grapesjs-mjml:|mahmail:/.test(html)) return html;
+  return html
+    .replace(/\/\*\s*(?:grapesjs-mjml|mahmail):[\s\S]*?\*\/\s*/g, '')
+    .replace(/<style\b[^>]*>\s*<\/style>/gi, '');
 }

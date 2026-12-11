@@ -4,6 +4,7 @@
  */
 import Velocity from 'velocityjs';
 import { MarkerInfo, TemplateLanguage, TemplateToken } from './types';
+import { velocityGrammar } from './velocityGrammar';
 
 /** Directives that are always directives (others need `(…)` to count as a macro call). */
 const BUILTIN = new Set(['if', 'elseif', 'else', 'end', 'foreach', 'set', 'macro', 'parse', 'include', 'stop', 'break', 'evaluate', 'define']);
@@ -355,6 +356,7 @@ export const velocity: TemplateLanguage = {
     loop: ['#foreach($item in $items)', '#end'],
   },
   branches: { elseif: '#elseif($condition)', else: '#else' },
+  grammar: velocityGrammar,
 };
 
 /** Build sample data from variable paths (`lead.FirstName`, `items[].name`). */

@@ -6,6 +6,8 @@ import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
 import { getTemplateLanguage } from '../templating';
 import { MARKER_PARENTS, codeOf, describeMarker, isMarker, markerBlocks, markerDef } from '../templating/component';
+import { BRANCH_TYPES, LOGIC_TAGS, blockOf, isBranch, isLogic, isLogicBlock } from '../templating/logic';
+import { isLogicHost, logicDef } from '../templating/logicBlocks';
 import { menu } from '../workspace/ui/kit';
 import { CLS, h } from './fields';
 
@@ -131,6 +133,7 @@ const sameParent = (block: Component[]) => block.every((part) => part.parent() =
  */
 export function addBranch(editor: Editor, cmp: Component, kind: 'elseif' | 'else') {
   const lang = getTemplateLanguage(editor);
+  if (isLogic(cmp)) return addContainerBranch(editor, cmp, kind);
   const block = markerBlocks(editor).blocks.get(cmp);
   if (!lang?.branches || !block || !sameParent(block)) return;
   const close = block[block.length - 1];
@@ -147,8 +150,51 @@ export function addBranch(editor: Editor, cmp: Component, kind: 'elseif' | 'else
 }
 
 /**
- * Put `open` before and `close` after an element, or around a run of
- * siblings (`cmp` as a list: from the first to the last of them).
+ * A condition's new branch: `Else if` right after `cmp`'s own part (before
+ * an `Else`), `Else` at the end. Its code is selected, ready to type over.
+ */
+function addContainerBranch(editor: Editor, cmp: Component, kind: 'elseif' | 'else') {
+  const lang = getTemplateLanguage(editor);
+  const block = blockOf(cmp);
+  if (!lang?.branches || !block || block.get('type') !== LOGIC_TAGS.if) return;
+  const coll = block.components();
+  const kids = coll.models as Component[];
+  const elseAt = kids.findIndex((k) => k.get('type') === LOGIC_TAGS.else);
+  if (kind === 'else' && elseAt >= 0) return;
+  let at = coll.length;
+  if (kind === 'elseif') {
+    const firstBranch = kids.findIndex(isBranch);
+    at = isBranch(cmp) && cmp.get('type') !== LOGIC_TAGS.else ? kids.indexOf(cmp) + 1 : firstBranch >= 0 ? firstBranch : coll.length;
+    if (elseAt >= 0) at = Math.min(at, elseAt);
+  }
+  const added = coll.add(logicDef(kind === 'else' ? LOGIC_TAGS.else : LOGIC_TAGS.elseif, lang.branches[kind]) as any, { at }) as unknown as Component | Component[];
+  const branch = Array.isArray(added) ? added[0] : added;
+  focusNext.set(editor, branch);
+  editor.select(branch);
+}
+
+/** Take a block away and keep its content where it was (no branches). */
+export function unwrapBlock(editor: Editor, cmp: Component) {
+  const parent = cmp.parent();
+  if (!parent || !isLogicBlock(cmp) || (cmp.components().models as Component[]).some(isBranch)) return;
+  const coll = parent.components();
+  const at = cmp.index();
+  const kids = (cmp.components().models as Component[]).slice();
+  kids.forEach((k) => cmp.components().remove(k, { temporary: true } as any));
+  cmp.remove();
+  kids.length && coll.add(kids, { at });
+  editor.select(kids[0] || parent);
+}
+
+/** Can a container stand where `cmps` are (and hold them)? */
+const canContain = (parent: Component) => isLogicHost(parent);
+
+/**
+ * Wrap an element, or a run of siblings (`cmp` as a list: from the first to
+ * the last of them), in a condition or a loop. Where elements stack (body,
+ * wrapper, column, hero, box) that's a container, so the block moves and
+ * deletes as one; elsewhere (columns side by side) `open` and `close`
+ * markers go around them.
  */
 export function wrapIn(editor: Editor, cmp: Component | Component[], [open, close]: [string, string]) {
   const list = (Array.isArray(cmp) ? cmp : [cmp]).filter(Boolean);
@@ -158,6 +204,19 @@ export function wrapIn(editor: Editor, cmp: Component | Component[], [open, clos
   const indexes = list.map((c) => c.index());
   const first = Math.min(...indexes);
   const last = Math.max(...indexes);
+  const lang = getTemplateLanguage(editor);
+  if (canContain(parent)) {
+    const isLoop = !!lang && open === lang.wrap.loop[0];
+    const defaultEnd = lang?.wrap.condition[1] || '#end';
+    const run = (coll.models as Component[]).slice(first, last + 1);
+    run.forEach((c) => coll.remove(c, { temporary: true } as any));
+    const added = coll.add(logicDef(isLoop ? LOGIC_TAGS.each : LOGIC_TAGS.if, open, [], close !== defaultEnd ? close : '') as any, { at: first }) as unknown as Component | Component[];
+    const block = Array.isArray(added) ? added[0] : added;
+    block.components().add(run);
+    focusNext.set(editor, block);
+    editor.select(block);
+    return;
+  }
   editor.UndoManager.add?.(coll as any);
   coll.add(markerDef(close) as any, { at: last + 1 });
   const added = coll.add(markerDef(open) as any, { at: first }) as unknown as Component | Component[];
@@ -166,7 +225,8 @@ export function wrapIn(editor: Editor, cmp: Component | Component[], [open, clos
   editor.select(marker);
 }
 
-const canWrap = (cmp: Component) => !isMarker(cmp) && MARKER_PARENTS.includes(String(cmp.parent()?.get('type') || ''));
+const canWrap = (cmp: Component) =>
+  !isMarker(cmp) && !BRANCH_TYPES.includes(String(cmp.get('type'))) && (MARKER_PARENTS.includes(String(cmp.parent()?.get('type') || '')) || isLogic(cmp.parent()));
 
 /** What "Show only if…" wraps: the whole selection when it's siblings of one parent, else `cmp`. */
 export function wrapTargets(editor: Editor, cmp: Component): Component[] {
@@ -188,6 +248,13 @@ export function templateHeaderActions(editor: Editor, cmp: Component, act: (icon
       { label: `Repeat for each…${many}`, icon: 'loop', hint: lang.wrap.loop[0], run: () => wrapIn(editor, targets, lang.wrap.loop) },
     ], { align: 'right' });
   });
+}
+
+/** Was a focus on `cmp`'s code requested (a new block, a double-click)? Consumes the request. */
+export function takeFocus(editor: Editor, cmp: Component) {
+  if (focusNext.get(editor) !== cmp) return false;
+  focusNext.delete(editor);
+  return true;
 }
 
 /** Double-click on a marker: focus its code. */

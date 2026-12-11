@@ -6,6 +6,7 @@ import { type as typeBody } from './Body';
 import { type as typeWrapper } from './Wrapper';
 import { type as typeColumn } from './Column';
 import { type as typeGroup } from './Group';
+import { layoutChildren, layoutParent } from '../templating/logic';
 
 export const type = 'mj-section';
 
@@ -63,7 +64,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       },
 
       getMjmlTemplate() {
-        const parent = this.model.parent();
+        const parent = layoutParent(this.model);
         const parentView = parent?.view as any;
         const parentTag = parent?.attributes.tagName;
         // @ts-ignore
@@ -95,8 +96,8 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       },
 
       getTemplateFromEl(sandboxEl: any) {
-        const parentView = this.model.parent()?.view as any;
-        if (this.model.parent()?.get('tagName') === typeWrapper && parentView?.getChildrenSelector) {
+        const parentView = layoutParent(this.model)?.view as any;
+        if (layoutParent(this.model)?.get('tagName') === typeWrapper && parentView?.getChildrenSelector) {
           // The section is the wrapper's content: take it from the wrapper's cell.
           const cell = sandboxEl.firstChild?.querySelector?.(parentView.getChildrenSelector());
           if (cell) return cell.innerHTML;
@@ -115,7 +116,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       rerender() {
         coreMjmlView.rerender.call(this);
         const rerenderCols = (parent: any) => {
-          parent.components().models.forEach((item: any) => {
+          layoutChildren(parent).forEach((item: any) => {
             const t = item.attributes.type;
             if (t === typeColumn) item.view?.rerender?.();
             else if (t === typeGroup) rerenderCols(item);

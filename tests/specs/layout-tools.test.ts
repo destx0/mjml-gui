@@ -183,7 +183,8 @@ describe('layout tools (phase 4)', () => {
       editor.setComponents(src);
       const boxes = editor.getWrapper()!.findType('mah-box');
       expect(boxes).toHaveLength(2);
-      expect(boxes[0].components().map((c: Component) => c.get('type'))).toEqual(['mj-tpl', 'mj-text', 'mj-tpl', 'mah-box']);
+      expect(boxes[0].components().map((c: Component) => c.get('type'))).toEqual(['mah-if', 'mah-box']);
+      expect(boxes[0].components().at(0).components().map((c: Component) => c.get('type'))).toEqual(['mj-text']);
       const out = await html();
       expect(out).toContain('#if($a)');
       expect(out).not.toContain('<!--[vm');

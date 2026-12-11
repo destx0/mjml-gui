@@ -65,23 +65,23 @@ describe('demo email', () => {
     expect(html).toContain('font-size:32px;font-weight:bold;line-height:40px');
     expect(html).toMatch(/@media only screen and \(max-width: ?991px\)\s*\{[^}]*\.mah-fs-32 > div \{ font-size: 28px !important; line-height: 36px !important; \}/);
     expect(html).toMatch(/@media only screen and \(max-width: ?767px\)\s*\{[\s\S]*?\.mah-fs-32 > div \{ font-size: 24px !important; line-height: 36px !important; \}/);
-    expect(html).toMatch(/max-width: ?767px[\s\S]*\.mjr-c\d+ > table > tbody > tr > td \{ width: 72px !important; \}/);
+    expect(html).toMatch(/max-width: ?767px[\s\S]*\.mjr-[\w-]+ > table > tbody > tr > td \{ width: 72px !important; \}/);
     // Layout: a 1280px hero card in an 808px email, the body's side gutter
     // (32px Desktop, 8px below), the hero stacked on Desktop (Outlook too) and
     // text | image from Tablet down, the badges centered.
-    expect(html).toMatch(/<div[^>]*role="article"[^>]*class="mjr-c\d+"[^>]*padding:0 32px;/);
-    expect(html).toMatch(/div\.mjr-c\d+ \{ padding: 0 8px !important; \}/);
+    expect(html).toMatch(/<div[^>]*role="article"[^>]*class="mjr-[\w-]+"[^>]*padding:0 32px;/);
+    expect(html).toMatch(/div\.mjr-[\w-]+ \{ padding: 0 8px !important; \}/);
     expect(html).toContain('max-width:1280px');
     expect(html).toMatch(/<tr class="mahr-r mahr-r0"><td class="mahr-col mahr-col0"/);
-    expect(html).toMatch(/@media only screen and \(max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-c\d+ > tbody \{ display: table !important;/);
+    expect(html).toMatch(/@media only screen and \(max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-[\w-]+ > tbody \{ display: table !important;/);
     expect(html).toMatch(/tr\.mahr-r1 \{ display: table-cell !important; width: 50% !important; vertical-align: bottom !important; \}/);
-    expect(html).toMatch(/\.mjr-c\d+ > table \{ width: 248px !important; margin-left: auto !important; margin-right: 0 !important; \}/);
-    expect(html).toMatch(/class="mah-fs-32 mjr-c\d+"/);
+    expect(html).toMatch(/\.mjr-[\w-]+ > table \{ width: 248px !important; margin-left: auto !important; margin-right: 0 !important; \}/);
+    expect(html).toMatch(/class="mah-fs-32 mjr-[\w-]+"/);
     expect(html).toMatch(/<table class="mahr-layout" role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="width:auto;margin:0 auto;/);
     // Outlook: VML buttons (rounded, real size); "Set up" fills the width on Mobile.
     expect(html.match(/<v:roundrect /g)?.length).toBe(3);
     expect(html).toContain('href="https://www.nestpensions.org.uk/register" style="height:48px;v-text-anchor:middle;width:270px;" arcsize="17%"');
-    expect(html).toMatch(/max-width: ?767px[\s\S]*\.mjr-c\d+ td > a, \.mjr-c\d+ td > p \{ width: 100% !important; box-sizing: border-box !important; \}/);
+    expect(html).toMatch(/max-width: ?767px[\s\S]*\.mjr-[\w-]+ td > a, \.mjr-[\w-]+ td > p \{ width: 100% !important; box-sizing: border-box !important; \}/);
     // Tax pie legend: dot keys (VML ovals in Outlook) with the amounts under their labels.
     expect(html).toContain('fillcolor="#295a76" stroke="f"></v:oval>');
     expect(html).toContain('fillcolor="#e66e00" stroke="f"></v:oval>');
@@ -89,11 +89,9 @@ describe('demo email', () => {
     // Inbox polish: the preheader is hidden in Outlook too and padded; Apple keeps the layout.
     expect(html).toMatch(/mso-hide:all;">Understand your retirement options (&nbsp;&zwnj;){100}<\/div>/);
     expect(html).toContain('<meta name="x-apple-disable-message-reformatting">');
-    // Reloading exported MJML produces the exact same export
-    // (element classes are per session: `mjr-c12` → `mjr-c40`)
-    const normalize = (code: string) => code.replace(/mjr-c\d+/g, 'mjr-c#');
+    // Reloading exported MJML produces the exact same export, element ids included.
     editor.setComponents(exported);
-    expect(normalize(editor.runCommand(cmdGetMjml))).toBe(normalize(exported));
+    expect(editor.runCommand(cmdGetMjml)).toBe(exported);
   });
 
   test('the Nest palette is the demo project’s brand colors', () => {

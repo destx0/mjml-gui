@@ -4,6 +4,7 @@ import { ComponentPluginOptions } from '.';
 import { componentsToQuery, getName, isComponentType } from './utils';
 import { type as typeBody } from './Body';
 import { type as typeHead } from './Head';
+import { layoutParent } from '../templating/logic';
 
 export const type = 'mj-raw';
 
@@ -29,7 +30,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       },
 
       getMjmlTemplate() {
-        const parent = this.model.parent();
+        const parent = layoutParent(this.model);
         const parentView = parent?.view;
         const parentTag = parent?.attributes.tagName;
         // @ts-ignore

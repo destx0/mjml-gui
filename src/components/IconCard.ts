@@ -279,7 +279,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         // The icon's position on the tier being edited.
         const repaint = () => this.el?.isConnected && cardPositionAt(editor, this.model) !== this.position && this.rerender();
         this.listenTo(this.model, `change:${RESPONSIVE_PROP}`, repaint);
-        this.listenTo(editor, evResponsiveUpdate, repaint);
+        this.listenTo(editor.getModel(), evResponsiveUpdate, repaint);
         this.listenTo(this.model.components(), 'add remove reset', () => {
           if (this.placing) return;
           this.placing = true;

@@ -4,6 +4,7 @@ import { ComponentPluginOptions } from '.';
 import { componentsToQuery, getName, isComponentType } from './utils';
 import { type as typeBody } from './Body';
 import { type as typeSection } from './Section';
+import { layoutChildren, layoutParent } from '../templating/logic';
 
 export const type = 'mj-wrapper';
 
@@ -55,8 +56,8 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
 
       /** Inside the email's own <mj-body>, so the wrapper is as wide as the body. */
       getMjmlTemplate() {
-        const parentView = this.model.parent()?.view as any;
-        if (parentView?.getInnerMjmlTemplate && this.model.parent()?.get('tagName') === typeBody) {
+        const parentView = layoutParent(this.model)?.view as any;
+        if (parentView?.getInnerMjmlTemplate && layoutParent(this.model)?.get('tagName') === typeBody) {
           const body = coreMjmlView.getInnerMjmlTemplate.call(parentView);
           return { start: `<mjml>${body.start}`, end: `${body.end}</mjml>` };
         }
@@ -69,7 +70,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
       /** Padding, border or width changes resize the sections inside. */
       rerender() {
         coreMjmlView.rerender.call(this);
-        this.model.components().forEach((item: any) => item.get('type') === typeSection && item.view?.rerender?.());
+        layoutChildren(this.model).forEach((item: any) => item.get('type') === typeSection && item.view?.rerender?.());
       },
 
       getChildrenSelector() {

@@ -56,18 +56,18 @@ describe('per-tier layout (M5)', () => {
     const html = await compile(
       `<mjml>${meta({ 'mjr-h': { tablet: { layout: 'row' } } })}<mj-body><mj-section><mj-column><mah-row layout="stack" css-class="mjr-h">${two}</mah-row></mj-column></mj-section></mj-body></mjml>`,
     );
-    expect(html).toMatch(/@media only screen and \(max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-c\d+ > tbody \{ display: table !important;/);
+    expect(html).toMatch(/@media only screen and \(max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-[\w-]+ > tbody \{ display: table !important;/);
     expect(html).toMatch(/tr\.mahr-r0 \{ display: table-cell !important; width: 50% !important;/);
     expect(html).toMatch(/tr\.mahr-r > td\.mahr-col \{ display: block !important; width: 100% !important;/);
     // The class rides on the layout table (not where padding rules land).
-    expect(html).toMatch(/<table class="mahr-layout mahr-l-mjr-c\d+"/);
+    expect(html).toMatch(/<table class="mahr-layout mahr-l-mjr-[\w-]+"/);
   });
 
   test('side by side, stacked on Tablet, side by side again on Mobile', async () => {
     const html = await compile(
       `<mjml>${meta({ 'mjr-r': { tablet: { layout: 'stack' }, mobile: { layout: 'row' } } })}<mj-body><mj-section><mj-column><mah-row css-class="mjr-r">${two}</mah-row></mj-column></mj-section></mj-body></mjml>`,
     );
-    expect(html).toMatch(/max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-c\d+ \{ width: 100% !important; \} [^}]*td\.mahr-col \{ display: block !important;/);
+    expect(html).toMatch(/max-width:991px\) \{ table\.mahr-layout\.mahr-l-mjr-[\w-]+ \{ width: 100% !important; \} [^}]*td\.mahr-col \{ display: block !important;/);
     expect(html).toMatch(/max-width:767px\) \{ [^}]*td\.mahr-col \{ display: table-cell !important; max-width: none !important; \}/);
     expect(html).toMatch(/td\.mahr-col0 \{ width: 50% !important; \}/);
   });
@@ -112,7 +112,7 @@ describe('per-tier layout (M5)', () => {
     const html = await compile(`<mjml>${meta({ 'mjr-k': { tablet: { 'icon-position': 'top' } } })}<mj-body><mj-section><mj-column>${card}</mj-column></mj-section></mj-body></mjml>`);
     expect(html).toMatch(/max-width:991px\) \{ [^@]*td\.mjic-icon \{ display:table-header-group !important;/);
     expect(html).toMatch(/td\.mjic-icon > table \{ margin:0 0 16px 0 !important; \}/);
-    expect(html).toMatch(/<table class="mjic-layout mjic-l-mjr-c\d+"/);
+    expect(html).toMatch(/<table class="mjic-layout mjic-l-mjr-[\w-]+"/);
 
     const cmp = find('mj-icon-card');
     const ctrl = getResponsive(editor);
@@ -128,7 +128,7 @@ describe('per-tier layout (M5)', () => {
     const card = `<mj-icon-card icon-position="bottom" gap="8px" css-class="mjr-s"><mj-image src="a.png" width="40px" padding="0" /><mj-text>Body</mj-text></mj-icon-card>`;
     const html = await compile(`<mjml>${meta({ 'mjr-s': { mobile: { 'icon-position': 'left' } } })}<mj-body><mj-section><mj-column>${card}</mj-column></mj-section></mj-body></mjml>`);
     // Content is first in the markup: right-to-left puts the icon on the left.
-    expect(html).toMatch(/max-width:767px\) \{ table\.mjic-l-mjr-c\d+ > tbody \{ display:table !important; width:100% !important; direction:rtl !important; \}/);
+    expect(html).toMatch(/max-width:767px\) \{ table\.mjic-l-mjr-[\w-]+ > tbody \{ display:table !important; width:100% !important; direction:rtl !important; \}/);
     expect(html).toMatch(/tr\.mjic-ri \{ display:table-cell !important; width:40px !important;/);
   });
 

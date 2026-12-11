@@ -55,6 +55,39 @@ export interface TemplateSnippet {
   select?: number;
 }
 
+/** Operators of the visual condition builder. */
+export type ConditionOp = 'equalsIgnoreCase' | '==' | '!=' | 'truthy' | '>' | '<' | 'contains';
+
+/** One row of a visual condition: `variable op value`, joined to the row before by `join`. */
+export interface ConditionRow {
+  /** Data path without the sigil, e.g. `lead.Country`. */
+  variable: string;
+  op: ConditionOp;
+  /** Ignored for `truthy`. */
+  value: string;
+  /** How this row joins the one before it (ignored on the first row). */
+  join: 'and' | 'or';
+}
+
+/** A loop the builder can edit: `item` over the list at `list`. */
+export interface LoopSpec {
+  item: string;
+  list: string;
+}
+
+/**
+ * Directives the visual builders understand. `parse*` returns null for code
+ * a builder can't show exactly (that stays editable as code).
+ */
+export interface TemplateGrammar {
+  /** The condition of an `#if` / `#elseif` directive, as rows. */
+  parseCondition(code: string): ConditionRow[] | null;
+  /** `code` (an `#if` / `#elseif` directive) with its condition replaced. */
+  formatCondition(code: string, rows: ConditionRow[]): string;
+  parseLoop(code: string): LoopSpec | null;
+  formatLoop(code: string, loop: LoopSpec): string;
+}
+
 export interface TemplateLanguage {
   id: string;
   label: string;
@@ -74,4 +107,6 @@ export interface TemplateLanguage {
   wrap: { condition: [string, string]; loop: [string, string] };
   /** Extra branches of a condition (Design panel "+ elseif" / "+ else"). */
   branches?: { elseif: string; else: string };
+  /** Condition / loop grammar for the visual builders (code-only without it). */
+  grammar?: TemplateGrammar;
 }

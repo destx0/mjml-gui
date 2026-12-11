@@ -1,43 +1,8 @@
 import { BodyComponent, initComponent } from '../mjml-core'
 import bgcolorAttr from '../mjml-core/helpers/bgcolor'
-
-const MAHR = {
-  root: 'mahr',
-  layout: 'mahr-layout',
-  col: 'mahr-col',
-  hug: 'mahr-col--hug',
-  gap: 'mahr-gap',
-  stack: 'mahr-stack',
-  grid2: 'mahr-grid2',
-  row: 'mahr-r',
-  gapRow: 'mahr-gr',
-}
+import { MAHR, computeSlotWidths as slotWidths, paddingBox, toPx } from './geometry'
 
 const IMAGE_DEFAULT_PADDING = '10px 25px'
-
-const toPx = (value, fallback = 0) => {
-  const num = parseFloat(String(value ?? ''))
-  return Number.isFinite(num) ? num : fallback
-}
-
-const parseBox = (value) => {
-  const parts = String(value ?? '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((p) => toPx(p))
-  const [top = 0, right = top, bottom = top, left = right] = parts
-  return { top, right, bottom, left }
-}
-
-const paddingBox = (attrs = {}, fallback = '0px', prefix = 'padding') => {
-  const box = parseBox(attrs[prefix] ?? fallback)
-  for (const side of ['top', 'right', 'bottom', 'left']) {
-    const longhand = attrs[`${prefix}-${side}`]
-    if (longhand !== undefined && longhand !== '') box[side] = toPx(longhand)
-  }
-  return box
-}
 
 const boxCss = (box) => `${box.top}px ${box.right}px ${box.bottom}px ${box.left}px`
 const esc = (value) => String(value).replace(/"/g, '&quot;').replace(/[<>]/g, '')
@@ -131,74 +96,8 @@ const estimateHugWidth = (children) => {
   return maxW
 }
 
-/**
- * Compute per-slot sizing specs for a list of non-raw slots.
- * Each slot has `{ mode: 'fill' | 'hug' | 'fixed', widthAttr, px, pct }`.
- */
-function computeSlotWidths(slots, availableWidth) {
-  const specs = slots.map((slot) => {
-    const attrs = slot.attrs || {}
-    const rawSizing = String(attrs.sizing || '').toLowerCase()
-    const rawWidth = String(attrs.width || '').trim()
-    let mode = 'fill'
-    if (rawSizing === 'hug' || rawWidth === 'auto' || rawWidth === 'hug') {
-      mode = 'hug'
-    } else if (rawSizing === 'fixed' || (rawWidth && rawSizing !== 'fill')) {
-      mode = 'fixed'
-    }
-    return {
-      slot,
-      mode,
-      rawWidth,
-      pct: null,
-      px: 0,
-    }
-  })
-
-  let usedPct = 0
-  let usedPx = 0
-  const fillSpecs = []
-
-  for (const sp of specs) {
-    if (sp.mode === 'hug') {
-      sp.px = Math.min(availableWidth, estimateHugWidth(sp.slot.children))
-      usedPx += sp.px
-    } else if (sp.mode === 'fixed') {
-      if (sp.rawWidth.endsWith('%')) {
-        const pct = Math.max(1, Math.min(100, parseFloat(sp.rawWidth) || 0))
-        sp.pct = pct
-        sp.px = Math.round((availableWidth * pct) / 100)
-        usedPct += pct
-      } else {
-        const px = Math.max(1, Math.round(toPx(sp.rawWidth, availableWidth / Math.max(slots.length, 1))))
-        sp.px = px
-        usedPx += px
-      }
-    } else {
-      fillSpecs.push(sp)
-    }
-  }
-
-  const hasHugOrPx = specs.some((sp) => sp.mode === 'hug' || (sp.mode === 'fixed' && sp.pct === null))
-  if (fillSpecs.length) {
-    if (!hasHugOrPx) {
-      const remainingPct = Math.max(1, 100 - usedPct)
-      const eachPct = Math.round((remainingPct / fillSpecs.length) * 10000) / 10000
-      for (const sp of fillSpecs) {
-        sp.pct = eachPct
-        sp.px = Math.max(24, Math.round((availableWidth * eachPct) / 100))
-      }
-    } else {
-      const remPx = Math.max(40, availableWidth - usedPx - Math.round((availableWidth * usedPct) / 100))
-      const eachPx = Math.max(24, Math.round(remPx / fillSpecs.length))
-      for (const sp of fillSpecs) {
-        sp.px = eachPx
-      }
-    }
-  }
-
-  return { specs, hasHugOrPx }
-}
+/** Column widths (shared with the canvas), hug columns estimated from their content. */
+const computeSlotWidths = (slots, availableWidth) => slotWidths(slots, availableWidth, (slot) => estimateHugWidth(slot.children))
 
 export default class MahRow extends BodyComponent {
   static componentName = 'mah-row'

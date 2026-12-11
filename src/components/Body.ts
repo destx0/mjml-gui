@@ -7,6 +7,7 @@ import { type as typeSection } from './Section';
 import { type as typeWrapper } from './Wrapper';
 import { componentsToQuery, getName, isComponentType } from './utils';
 import { RESPONSIVE_PROP, evResponsiveUpdate, getResponsive } from '../responsive';
+import { layoutChildren } from '../templating/logic';
 
 export const type = 'mj-body';
 
@@ -51,7 +52,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
         coreMjmlView.init.call(this);
         const paint = () => this.paintGutter();
         this.listenTo(this.model, `change:${RESPONSIVE_PROP}`, paint);
-        this.listenTo(editor, evResponsiveUpdate, paint);
+        this.listenTo(editor.getModel(), evResponsiveUpdate, paint);
       },
 
       /** The body's padding (side gutter) on the tier being edited. */
@@ -72,7 +73,7 @@ export default (editor: Editor, { coreMjmlModel, coreMjmlView }: ComponentPlugin
 
       rerender() {
         coreMjmlView.rerender.call(this);
-        this.model.components().models.forEach((item: any) => {
+        layoutChildren(this.model).forEach((item: any) => {
           if ([typeSection, typeWrapper, typeRaw].indexOf(item.attributes.type) < 0) {
             return;
           }

@@ -58,7 +58,7 @@ export default (editor: Editor, { opt, coreMjmlModel, coreMjmlView, sandboxEl }:
           `${mjmlTmpl.start}
           ${innerMjml.start}${innerMjml.end}${mjmlTmpl.end}`,
           opt.fonts,
-          {},
+          { canvas: true } as any,
           editor,
         );
         const html = htmlOutput.html;

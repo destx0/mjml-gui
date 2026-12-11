@@ -14,7 +14,7 @@
  *   RESEND_API_KEY       Resend key, "Sending access" only
  *   MAIL_FROM            sender on the verified domain
  *   ALLOWED_RECIPIENTS   comma list of addresses / @domains, or *
- *   SEND_HOURLY_LIMIT    sends per person per hour (default 10)
+ *   SEND_HOURLY_LIMIT    sends per person per hour (default 10; a multi-email send counts once)
  *   SEND_DAILY_LIMIT     recipients per day, whole server (default 90; Resend free is 100/day)
  *   SEND_MAX_RECIPIENTS  per send (default 10)
  */
@@ -81,14 +81,27 @@ function senderId(req) {
   return String(h['cf-access-authenticated-user-email'] || h['cf-connecting-ip'] || req.socket.remoteAddress || 'unknown').toLowerCase();
 }
 
-/** Sliding-window counters, in memory (reset on restart; Resend enforces its own caps too). */
+/** How long one batch (several emails sent with one click) counts as a single send. */
+const BATCH_MS = 10 * 60e3;
+
+/**
+ * Sliding-window counters, in memory (reset on restart; Resend enforces its own caps too).
+ * A `batch` id groups the posts of one multi-email send: it counts once against the
+ * hourly limit, while every recipient of every email still counts against the daily one.
+ */
 function createLimiter(now = () => Date.now()) {
   const hits = new Map();
+  const batches = new Map();
   let all = [];
   const prune = (list, ms) => list.filter((t) => now() - t < ms);
+  const inBatch = (id, batch) => {
+    if (!batch) return false;
+    batches.forEach((t, k) => now() - t >= BATCH_MS && batches.delete(k));
+    return batches.has(`${id} ${batch}`);
+  };
   return {
     /** `n` = recipients in this send (the daily cap counts recipients, the hourly one sends). */
-    check(id, { hourly, daily }, n = 1) {
+    check(id, { hourly, daily }, n = 1, batch = '') {
       all = prune(all, 864e5);
       const mine = prune(hits.get(id) || [], 36e5);
       hits.set(id, mine);
@@ -96,15 +109,23 @@ function createLimiter(now = () => Date.now()) {
         const left = Math.max(0, daily - all.length);
         return left ? `Only ${left} more test email${left === 1 ? '' : 's'} today. Use fewer recipients.` : 'The team has used today’s test sends. Try again tomorrow.';
       }
-      if (mine.length >= hourly) return `You can send ${hourly} tests an hour. Try again in a bit.`;
+      if (mine.length >= hourly && !inBatch(id, batch)) return `You can send ${hourly} tests an hour. Try again in a bit.`;
       return null;
     },
-    record(id, n = 1) {
+    record(id, n = 1, batch = '') {
       for (let i = 0; i < n; i++) all.push(now());
+      if (inBatch(id, batch)) return;
+      batch && batches.set(`${id} ${batch}`, now());
       hits.set(id, [...(hits.get(id) || []), now()]);
     },
   };
 }
+
+/** `X-Send-Batch`: a short id the app sends with each email of a multi-email send. */
+const batchOf = (req) => {
+  const v = String(req.headers['x-send-batch'] || '');
+  return /^[A-Za-z0-9_-]{6,40}$/.test(v) ? v : '';
+};
 
 /** Validate the client payload and shape it for Resend. Returns { error } or { message }. */
 function buildMessage(body, cfg) {
@@ -232,7 +253,8 @@ function createMailApi({ env, fetchImpl = globalThis.fetch, log = console.log } 
     }
 
     const id = senderId(req);
-    const limited = limiter.check(id, cfg);
+    const batch = batchOf(req);
+    const limited = limiter.check(id, cfg, 1, batch);
     if (limited) return json(res, 429, { error: limited }), true;
 
     readJson(req)
@@ -240,9 +262,9 @@ function createMailApi({ env, fetchImpl = globalThis.fetch, log = console.log } 
         const built = buildMessage(body, cfg);
         if (built.error) return json(res, 400, { error: built.error });
         const n = built.message.to.length;
-        const over = n > 1 && limiter.check(id, cfg, n);
+        const over = n > 1 && limiter.check(id, cfg, n, batch);
         if (over) return json(res, 429, { error: over });
-        limiter.record(id, n);
+        limiter.record(id, n, batch);
         const r = await fetchImpl('https://api.resend.com/emails', {
           method: 'POST',
           headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },

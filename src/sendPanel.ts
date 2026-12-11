@@ -12,6 +12,7 @@ import {
   recentRecipients,
   recipientNames,
   rememberRecipients,
+  saveRecentRecipients,
   sendPayload,
   sendStatus,
 } from './sendTest';
@@ -21,6 +22,13 @@ import {
  * design plus .eml files dropped in (kept in IndexedDB, on this device only).
  * Right, the selected email: subject (editable), recipients, and its raw
  * source with the headers this send changes — or a rendered preview.
+ *
+ * Tick several emails (dropping two or more files ticks them) and one Send
+ * delivers each of them, in turn, to everyone in To.
+ *
+ * A folder on disk (picked, or dropped onto the page) lists every .eml in it,
+ * subfolders too, read in place and never copied. The folder is remembered
+ * and rescanned when the page opens or the window gets focus.
  *
  * Sending goes through `/api/send` (tools/mail-api.js), which always sends
  * from its verified address. The file's own To/Cc never receive the test;
@@ -50,6 +58,8 @@ interface StoredEml {
 
 const DB_NAME = 'mahmail-send';
 const STORE = 'emls';
+/** Small keyed values: the open folder's handle, and what was sent from it. */
+const KV = 'kv';
 let memory: StoredEml[] = [];
 let dbPromise: Promise<IDBDatabase | null> | undefined;
 
@@ -59,8 +69,12 @@ const openDb = () =>
     new Promise<IDBDatabase | null>((resolve) => {
       try {
         if (typeof indexedDB === 'undefined') return resolve(null);
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+        const req = indexedDB.open(DB_NAME, 2);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          db.objectStoreNames.contains(STORE) || db.createObjectStore(STORE, { keyPath: 'id' });
+          db.objectStoreNames.contains(KV) || db.createObjectStore(KV);
+        };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
       } catch {
@@ -68,13 +82,13 @@ const openDb = () =>
       }
     }));
 
-async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void, name = STORE): Promise<T | undefined> {
   const db = await openDb();
   if (!db) return undefined;
   return new Promise((resolve) => {
     try {
-      const tx = db.transaction(STORE, mode);
-      const req = run(tx.objectStore(STORE));
+      const tx = db.transaction(name, mode);
+      const req = run(tx.objectStore(name));
       tx.oncomplete = () => resolve(req ? req.result : undefined);
       tx.onerror = tx.onabort = () => resolve(undefined);
     } catch {
@@ -96,6 +110,68 @@ async function saveEml(rec: StoredEml) {
 async function removeEml(id: string) {
   memory = memory.filter((m) => m.id !== id);
   await withStore('readwrite', (s) => void s.delete(id));
+}
+
+const memoryKv = new Map<string, unknown>();
+
+async function kvGet<T>(key: string): Promise<T | undefined> {
+  if (memoryKv.has(key)) return memoryKv.get(key) as T;
+  return withStore<T>('readonly', (s) => s.get(key) as IDBRequest<T>, KV);
+}
+
+async function kvSet(key: string, value: unknown) {
+  value === undefined ? memoryKv.delete(key) : memoryKv.set(key, value);
+  await withStore('readwrite', (s) => void (value === undefined ? s.delete(key) : s.put(value, key)), KV);
+}
+
+/* ---------- a folder of .eml files ---------- */
+
+const FOLDER_KEY = 'folder';
+/** Most files listed from one folder. */
+export const MAX_FOLDER_FILES = 300;
+const MAX_DEPTH = 6;
+
+interface FolderMeta {
+  sentAt?: number;
+  subject?: string;
+}
+
+/** What's remembered about the open folder, by path inside it. */
+interface SavedFolder {
+  handle: FileSystemDirectoryHandle;
+  meta: Record<string, FolderMeta>;
+}
+
+export interface FolderFile {
+  /** Path inside the folder, `/`-separated. */
+  path: string;
+  file: File;
+}
+
+const isEmlName = (name: string) => /\.eml$/i.test(name);
+
+/** Every .eml under a folder (subfolders too; hidden ones skipped), newest first. */
+export async function scanFolder(dir: FileSystemDirectoryHandle, max = MAX_FOLDER_FILES): Promise<FolderFile[]> {
+  const out: FolderFile[] = [];
+  const walk = async (d: any, prefix: string, depth: number) => {
+    const it = d.values();
+    for (let r = await it.next(); !r.done && out.length < max; r = await it.next()) {
+      const h = r.value;
+      if (h.name.startsWith('.')) continue;
+      if (h.kind === 'directory') depth < MAX_DEPTH && (await walk(h, `${prefix}${h.name}/`, depth + 1));
+      else if (isEmlName(h.name)) out.push({ path: prefix + h.name, file: await h.getFile() });
+    }
+  };
+  await walk(dir, '', 0);
+  return out.sort((a, b) => b.file.lastModified - a.file.lastModified || a.path.localeCompare(b.path));
+}
+
+/** Read access to a remembered folder; asking needs a click (Chrome forgets it after a restart). */
+async function canRead(handle: FileSystemDirectoryHandle, ask: boolean) {
+  const h = handle as any;
+  if (typeof h.queryPermission !== 'function') return true;
+  if ((await h.queryPermission({ mode: 'read' })) === 'granted') return true;
+  return ask ? (await h.requestPermission({ mode: 'read' })) === 'granted' : false;
 }
 
 /* ---------- helpers ---------- */
@@ -163,6 +239,11 @@ interface Item {
   /** Raw source as text, for the Source view. */
   source?: string;
   error?: string;
+  /** Why the last send of this email failed. */
+  sendError?: string;
+  /** In the open folder: its path there, and the file's modified time. */
+  path?: string;
+  modified?: number;
 }
 
 const fromParsed = (p: ParsedEml): Compiled => ({
@@ -199,7 +280,25 @@ const CSS = `
 .${CLS}-item { position: relative; border-radius: 8px; }
 .${CLS}-item:hover { background: var(--mj-hover); }
 .${CLS}-item.is-on { background: var(--mj-active); }
-.${CLS}-pick { display: block; width: 100%; padding: 8px 30px 8px 10px; text-align: left; border-radius: 8px; }
+.${CLS}-pick { display: block; width: 100%; padding: 8px 30px 8px 34px; text-align: left; border-radius: 8px; }
+/* Tick to send several at once */
+.${CLS}-check {
+  position: absolute; top: 9px; left: 6px; width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center; opacity: 0;
+}
+.${CLS}-check::before {
+  content: ''; grid-area: 1 / 1; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--mj-fg-3);
+}
+.${CLS} .${CLS}-check svg { grid-area: 1 / 1; width: 10px; height: 10px; color: var(--mj-accent-fg); stroke-width: 3; visibility: hidden; }
+.${CLS}-check:hover::before { box-shadow: inset 0 0 0 1.5px var(--mj-fg); }
+.${CLS}-check[aria-checked="true"]::before { background: var(--mj-accent); box-shadow: none; }
+.${CLS} .${CLS}-check[aria-checked="true"] svg { visibility: visible; }
+.${CLS}-item:hover .${CLS}-check, .${CLS}-check:focus-visible, .${CLS}-list.has-checks .${CLS}-check { opacity: 1; }
+.${CLS}-sel { display: flex; align-items: center; gap: 2px; margin: 0 8px 6px; padding: 0 2px 0 10px; min-height: 28px; color: var(--mj-fg-2); }
+.${CLS}-sel[hidden] { display: none; }
+.${CLS}-sel > span { flex: 1; font-weight: 600; }
+.${CLS}-sel button { height: 24px; padding: 0 8px; border-radius: 5px; color: var(--mj-fg-3); }
+.${CLS}-sel button:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${CLS}-sel button[hidden] { display: none; }
 .${CLS}-pick .s { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .${CLS}-pick .m { display: flex; gap: 8px; color: var(--mj-fg-3); margin-top: 1px; }
 .${CLS}-pick .f { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -213,11 +312,28 @@ const CSS = `
 .${CLS}-item:hover .${CLS}-del, .${CLS}-del:focus-visible { opacity: 1; }
 .${CLS}-del:hover { background: var(--mj-active); color: var(--mj-fg); }
 .${CLS}-del svg { width: 12px; height: 12px; }
+.${CLS}-adds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 8px 8px; }
 .${CLS}-add {
-  margin: 0 8px 8px; height: 52px; border-radius: 8px; border: 1px dashed var(--mj-line-2, var(--mj-line));
-  display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--mj-fg-3);
+  height: 44px; border-radius: 8px; border: 1px dashed var(--mj-line-2, var(--mj-line)); white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--mj-fg-3);
 }
-.${CLS}-add:hover, .${CLS}.is-drop .${CLS}-add { border-color: var(--mj-accent); color: var(--mj-accent); }
+/* The open folder */
+.${CLS}-dir { position: relative; display: flex; align-items: center; gap: 6px; min-height: 34px; margin-top: 8px; padding: 0 4px 0 34px; color: var(--mj-fg-2); }
+.${CLS}-dir:first-child { margin-top: 0; }
+.${CLS}-dir .n { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-weight: 600; }
+.${CLS}-dir .n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${CLS}-dir .c { flex: none; color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
+.${CLS}-dir > button:not(.${CLS}-check) { flex: none; width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center; color: var(--mj-fg-3); }
+.${CLS}-dir > button:not(.${CLS}-check):hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${CLS} .${CLS}-dir > button svg { width: 13px; height: 13px; }
+.${CLS}-dir .${CLS}-check { top: 5px; opacity: 1; }
+.${CLS}-dir .is-spin { animation: ${CLS}-spin .8s linear infinite; }
+.${CLS} .${CLS}-dir > .${CLS}-reconnect { width: auto; padding: 0 8px; color: var(--mj-accent); font-weight: 600; }
+.${CLS}-check[aria-checked="mixed"]::before { background: var(--mj-accent); box-shadow: none; }
+.${CLS}-check[aria-checked="mixed"]::after { content: ''; grid-area: 1 / 1; width: 8px; height: 2px; border-radius: 1px; background: var(--mj-accent-fg); }
+.${CLS}-item.is-dir .${CLS}-check { opacity: 1; }
+.${CLS}-note { padding: 4px 10px 8px 34px; color: var(--mj-fg-3); }
+.${CLS}-add:hover, .${CLS}.is-drop .${CLS}-add, .${CLS}-add:focus-visible { border-color: var(--mj-accent); color: var(--mj-accent); }
 
 /* Message */
 .${CLS}-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -291,6 +407,34 @@ const CSS = `
 .${CLS}-opt:hover .${CLS}-forget, .${CLS}-opt.is-active .${CLS}-forget { opacity: 1; }
 .${CLS}-forget:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${CLS} .${CLS}-forget svg { width: 11px; height: 11px; }
+.${CLS}-people { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 0 32px; max-height: 92px; overflow: auto; }
+.${CLS}-people:empty { display: none; }
+.${CLS}-person {
+  display: inline-flex; align-items: center; max-width: 100%; height: 24px; border-radius: 6px;
+  border: 1px solid var(--mj-line); color: var(--mj-fg-2); transition: border-color .12s, background .12s, color .12s;
+}
+.${CLS}-person:hover { border-color: var(--mj-line-2, var(--mj-line)); background: var(--mj-hover); color: var(--mj-fg); }
+.${CLS}-person.is-on { border-color: var(--mj-accent); background: var(--mj-accent-soft); color: var(--mj-fg); }
+.${CLS}-person-toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 2px 0 7px; }
+.${CLS}-person-box {
+  width: 13px; height: 13px; border-radius: 3.5px; display: grid; place-items: center; flex: none;
+  box-shadow: inset 0 0 0 1.5px var(--mj-fg-3);
+}
+.${CLS}-person-toggle:hover .${CLS}-person-box { box-shadow: inset 0 0 0 1.5px var(--mj-fg); }
+.${CLS}-person.is-on .${CLS}-person-box { background: var(--mj-accent); box-shadow: none; }
+.${CLS} .${CLS}-person-box svg { width: 9px; height: 9px; color: var(--mj-accent-fg); stroke-width: 3; visibility: hidden; }
+.${CLS}-person.is-on .${CLS}-person-box svg { visibility: visible; }
+.${CLS}-person-toggle .a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.${CLS}-person-del {
+  width: 18px; height: 18px; margin: 0 2px 0 1px; border-radius: 4px; display: grid; place-items: center;
+  color: var(--mj-fg-3); opacity: .35; flex: none;
+}
+.${CLS}-person:hover .${CLS}-person-del, .${CLS}-person-del:focus-visible { opacity: 1; }
+.${CLS}-person-del:hover { background: var(--mj-active); color: var(--mj-fg); }
+.${CLS} .${CLS}-person-del svg { width: 10px; height: 10px; }
+.${CLS}-people-act { display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; }
+.${CLS}-people-act button { height: 22px; padding: 0 7px; border-radius: 5px; color: var(--mj-fg-3); font-size: 11px; }
+.${CLS}-people-act button:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${CLS}-hints { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 0 32px; }
 .${CLS}-hints:empty { display: none; }
 .${CLS}-hint {
@@ -335,7 +479,7 @@ const CSS = `
   .${CLS}-main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .${CLS}-suggest { left: 0; width: 100%; }
   .${CLS}-lib { border-right: 0; border-bottom: 1px solid var(--mj-line); max-height: 180px; }
-  .${CLS}-del { opacity: 1; }
+  .${CLS}-del, .${CLS}-check { opacity: 1; }
   .${CLS}-head, .${CLS}-bar, .${CLS}-foot { padding-left: 16px; padding-right: 12px; }
 }
 `;
@@ -470,6 +614,18 @@ export default (editor: Editor) => {
       let to = lastRecipients();
       let view: 'source' | 'preview' = 'source';
       let busy = false;
+      /** Emails ticked to send together; none ticked sends the one on screen. */
+      const checked = new Set<Item>();
+      let anchor: Item | undefined;
+      /** The open folder; `handle` is missing when it came from a plain file input (not remembered). */
+      let folder: {
+        name: string;
+        handle?: FileSystemDirectoryHandle;
+        meta: Record<string, FolderMeta>;
+        state: 'scanning' | 'ok' | 'locked' | 'error';
+        error?: string;
+        truncated?: boolean;
+      } | null = null;
       /** Names seen this session (typed as `Name <address>`, or in a file's headers), by lowercased address. */
       const names = new Map(Object.entries(recipientNames()));
       const nameOf = (addr: string) => names.get(addr.toLowerCase()) || '';
@@ -489,10 +645,47 @@ export default (editor: Editor) => {
       const addBtn = el('button', `${CLS}-add`);
       addBtn.type = 'button';
       addBtn.title = 'Choose .eml files, or drop them anywhere here';
-      addBtn.innerHTML = `${uiIcon('upload')}<span>Add .eml files</span>`;
+      addBtn.innerHTML = `${uiIcon('upload')}<span>Add files</span>`;
       addBtn.addEventListener('click', () => fileInput.click());
+      const dirBtn = el('button', `${CLS}-add`);
+      dirBtn.type = 'button';
+      dirBtn.title = 'List every .eml in a folder on this computer, read in place. Or drop a folder here.';
+      dirBtn.innerHTML = `${uiIcon('folder')}<span>Open folder</span>`;
+      dirBtn.addEventListener('click', () => pickFolder());
+      // Browsers without the folder picker: a folder upload, not remembered.
+      const dirInput = el('input');
+      dirInput.type = 'file';
+      dirInput.hidden = true;
+      dirInput.setAttribute('webkitdirectory', '');
+      dirInput.addEventListener('change', () => {
+        const files = Array.from(dirInput.files || []);
+        dirInput.value = '';
+        if (!files.length) return;
+        const rel = (f: File) => (f as any).webkitRelativePath || f.name;
+        const name = rel(files[0]).split('/')[0] || 'Folder';
+        const found = files
+          .filter((f) => isEmlName(f.name) && !rel(f).split('/').some((part: string) => part.startsWith('.')))
+          .map((f) => ({ path: rel(f).split('/').slice(1).join('/') || f.name, file: f }))
+          .sort((a, b) => b.file.lastModified - a.file.lastModified)
+          .slice(0, MAX_FOLDER_FILES);
+        folder = { name, meta: {}, state: 'ok', truncated: found.length >= MAX_FOLDER_FILES };
+        applyScan(found);
+      });
+      const adds = el('div', `${CLS}-adds`);
+      adds.append(addBtn, dirBtn);
       fileInput.addEventListener('change', () => fileInput.files && addFiles(Array.from(fileInput.files)).then(() => (fileInput.value = '')));
-      lib.append(list, addBtn, fileInput);
+      const selBar = el('div', `${CLS}-sel`);
+      const selCount = el('span');
+      const selAll = el('button', '', 'All');
+      selAll.type = 'button';
+      selAll.title = 'Tick every email';
+      const selClear = el('button', '', 'Clear');
+      selClear.type = 'button';
+      selClear.title = 'Untick all, and send just the open email';
+      selAll.addEventListener('click', () => (items.forEach((it) => setChecked(it, true)), sync()));
+      selClear.addEventListener('click', () => (checked.clear(), sync()));
+      selBar.append(selCount, selAll, selClear);
+      lib.append(list, selBar, adds, fileInput, dirInput);
 
       /* --- message pane --- */
       const pane = el('section', `${CLS}-pane`);
@@ -530,12 +723,15 @@ export default (editor: Editor) => {
       suggest.hidden = true;
       input.setAttribute('aria-controls', suggest.id);
       toRow.append(toLabel, field, go, suggest);
+      const peopleEl = el('div', `${CLS}-people`);
+      peopleEl.setAttribute('role', 'group');
+      peopleEl.setAttribute('aria-label', 'Saved recipients');
       const hintsEl = el('div', `${CLS}-hints`);
       const statusLine = el('div', `${CLS}-status`);
       statusLine.setAttribute('aria-live', 'polite');
       // Recipients and Send sit under the email, like a reply box.
       const foot = el('div', `${CLS}-foot`);
-      foot.append(toRow, hintsEl, statusLine);
+      foot.append(toRow, peopleEl, hintsEl, statusLine);
 
       const bar = el('div', `${CLS}-bar`);
       const seg = el('div', `${CLS}-seg`);
@@ -589,6 +785,7 @@ export default (editor: Editor) => {
 
       async function addFiles(files: File[]) {
         const skipped: string[] = [];
+        const added: Item[] = [];
         let first: Item | undefined;
         for (const file of files) {
           if (!/\.eml$/i.test(file.name) && file.type !== 'message/rfc822') {
@@ -603,13 +800,186 @@ export default (editor: Editor) => {
           await saveEml(rec);
           const item = toItem(rec);
           items.splice(1, 0, item);
+          added.push(item);
           first = first || item;
         }
+        // Several at once: ticked, ready to send together.
+        if (added.length > 1) added.forEach((it) => setChecked(it, true));
         first ? await select(first) : renderList();
         skipped.length && setStatus(skipped.join('. ') + '.', 'error');
       }
 
+      /* --- the folder --- */
+      const folderItems = () => items.filter((it) => it.path !== undefined);
+
+      /** Keep a subject change or send time: in the library, or in the folder's notes. */
+      function persist(item: Item) {
+        if (item.path === undefined) return item.stored && saveEml(item.stored);
+        if (!folder) return;
+        const m: FolderMeta = { sentAt: item.sentAt, subject: item.subject };
+        m.sentAt || m.subject !== undefined ? (folder.meta[item.path] = m) : delete folder.meta[item.path];
+        folder.handle && kvSet(FOLDER_KEY, { handle: folder.handle, meta: folder.meta } as SavedFolder);
+      }
+
+      /** Swap in a fresh listing, keeping ticks (and anything parsed) for files that didn't change. */
+      async function applyScan(found: FolderFile[]) {
+        const f = folder;
+        const old = new Map(folderItems().map((it) => [it.path!, it]));
+        const next: Item[] = [];
+        for (const { path, file } of found) {
+          const prev = old.get(path);
+          if (prev && prev.modified === file.lastModified && prev.size === file.size) {
+            next.push(prev);
+            continue;
+          }
+          const meta = f?.meta[path] || {};
+          const big = file.size > MAX_FILE;
+          const rec: StoredEml = { id: `dir:${path}`, name: path, raw: big ? '' : await readEmlFile(file), size: file.size, addedAt: file.lastModified, ...meta };
+          const item: Item = { ...toItem(rec), path, modified: file.lastModified };
+          if (big) item.error = 'Over 10 MB.';
+          if (prev && checked.has(prev)) checked.add(item);
+          next.push(item);
+        }
+        if (folder !== f) return;
+        const keep = new Set(next);
+        old.forEach((it) => keep.has(it) || checked.delete(it));
+        items.splice(0, items.length, ...items.filter((it) => it.path === undefined), ...next);
+        if (!items.includes(selected)) {
+          const updated = selected.path !== undefined ? next.find((it) => it.path === selected.path) : undefined;
+          await select(updated || design);
+        } else busy ? renderList() : sync();
+      }
+
+      let scanning: Promise<void> | null = null;
+      /** List the folder again; `ask` (from a click) may bring up the browser's permission prompt. */
+      function rescan(ask = false) {
+        return (scanning =
+          scanning ||
+          (async () => {
+            const f = folder;
+            if (!f?.handle) return;
+            try {
+              if (!(await canRead(f.handle, ask))) {
+                f.state = 'locked';
+                return;
+              }
+              f.state = 'scanning';
+              renderList();
+              const found = await scanFolder(f.handle);
+              if (folder !== f) return;
+              f.truncated = found.length >= MAX_FOLDER_FILES;
+              f.state = 'ok';
+              await applyScan(found);
+            } catch (err: any) {
+              f.state = 'error';
+              f.error = `Couldn’t read the folder: ${err?.message || err}`;
+            } finally {
+              scanning = null;
+              folder === f && renderList();
+            }
+          })());
+      }
+
+      async function openFolder(handle: FileSystemDirectoryHandle) {
+        const same = folder?.handle && (await (folder.handle as any).isSameEntry?.(handle));
+        if (!same) {
+          folderItems().forEach((it) => checked.delete(it));
+          items.splice(0, items.length, ...items.filter((it) => it.path === undefined));
+          folder = { name: handle.name, handle, meta: {}, state: 'scanning' };
+          await kvSet(FOLDER_KEY, { handle, meta: {} } as SavedFolder);
+        }
+        await rescan(true);
+      }
+
+      async function pickFolder() {
+        const picker = (window as any).showDirectoryPicker;
+        if (typeof picker !== 'function') return dirInput.click();
+        try {
+          await openFolder(await picker.call(window, { id: 'mahmail-send', mode: 'read' }));
+        } catch (err: any) {
+          if (err?.name !== 'AbortError') setStatus(`Couldn’t open that folder: ${err?.message || err}`, 'error');
+        }
+      }
+
+      function closeFolder() {
+        folderItems().forEach((it) => checked.delete(it));
+        const wasOpen = selected.path !== undefined;
+        items.splice(0, items.length, ...items.filter((it) => it.path === undefined));
+        folder = null;
+        kvSet(FOLDER_KEY, undefined);
+        wasOpen ? select(design) : sync();
+      }
+
+      /** Header over the folder's files: tick all, name, count, rescan, close. */
+      function folderHeader(files: Item[]) {
+        const f = folder!;
+        const head = el('div', `${CLS}-dir`);
+        if (files.length) {
+          const on = files.filter((it) => checked.has(it)).length;
+          const box = el('button', `${CLS}-check`);
+          box.type = 'button';
+          box.setAttribute('role', 'checkbox');
+          box.setAttribute('aria-checked', on === files.length ? 'true' : on ? 'mixed' : 'false');
+          box.setAttribute('aria-label', `Tick every email in ${f.name}`);
+          box.title = on === files.length ? 'Untick the whole folder' : 'Tick the whole folder';
+          box.innerHTML = uiIcon('check');
+          box.addEventListener('click', () => {
+            const all = on !== files.length;
+            files.forEach((it) => setChecked(it, all));
+            sync();
+          });
+          head.appendChild(box);
+        }
+        const name = el('span', 'n');
+        name.innerHTML = uiIcon('folder');
+        name.appendChild(el('span', '', f.name));
+        name.title = f.handle ? `${f.name}: read in place, rescanned when you come back to this page` : `${f.name}: a copy, read once`;
+        head.appendChild(name);
+        if (f.state === 'locked') {
+          const again = el('button', `${CLS}-reconnect`, 'Reconnect');
+          again.type = 'button';
+          again.title = 'The browser asks again for access after a restart';
+          again.addEventListener('click', () => rescan(true));
+          head.appendChild(again);
+        } else {
+          const count = el('span', 'c', f.state === 'scanning' && !files.length ? '…' : `${files.length}${f.truncated ? '+' : ''}`);
+          count.title = f.truncated ? `Showing the newest ${MAX_FOLDER_FILES} .eml files` : `${files.length} .eml file${files.length === 1 ? '' : 's'}`;
+          head.appendChild(count);
+          if (f.handle) {
+            const again = iconButton('reset', 'Look for new and changed files', '');
+            f.state === 'scanning' && again.querySelector('svg')?.classList.add('is-spin');
+            again.addEventListener('click', () => rescan(true));
+            head.appendChild(again);
+          }
+        }
+        const x = iconButton('close', `Close ${f.name} (files stay on disk)`, '');
+        x.addEventListener('click', closeFolder);
+        head.appendChild(x);
+        return head;
+      }
+
       const subjectOf = (item: Item) => item.subject ?? item.compiled?.subject ?? '';
+
+      function setChecked(item: Item, on: boolean) {
+        if (!on) return void checked.delete(item);
+        checked.add(item);
+        item === design && compileDesign().then(() => busy || sync());
+      }
+
+      /** Tick or untick; Shift ticks the run from the last one ticked. */
+      function toggleCheck(item: Item, range = false) {
+        const on = !checked.has(item);
+        if (range && anchor && items.includes(anchor)) {
+          const [a, b] = [items.indexOf(anchor), items.indexOf(item)].sort((x, y) => x - y);
+          items.slice(a, b + 1).forEach((it) => setChecked(it, on));
+        } else setChecked(item, on);
+        anchor = item;
+        sync();
+      }
+
+      /** What Send sends: the ticked emails in list order, or the open one. */
+      const batch = () => (checked.size ? items.filter((it) => checked.has(it)) : [selected]);
+      const sendable = (item: Item) => !!item.compiled && !item.error;
 
       /** Header lines this send rewrites in the file. */
       const changesFor = (item: Item): HeaderChange[] => {
@@ -630,8 +1000,19 @@ export default (editor: Editor) => {
       /* --- render --- */
       function renderList() {
         list.textContent = '';
+        list.classList.toggle('has-checks', checked.size > 0);
+        selBar.hidden = checked.size === 0;
+        selCount.textContent = `${checked.size} selected`;
+        selAll.hidden = checked.size === items.length;
+        const inFolder = folderItems();
+        const appendFolder = () => {
+          list.appendChild(folderHeader(inFolder));
+          const note = folder!.state === 'error' ? folder!.error! : folder!.state === 'ok' && !inFolder.length ? 'No .eml files in this folder.' : '';
+          note && list.appendChild(el('div', `${CLS}-note`, note));
+        };
         items.forEach((item) => {
-          const row = el('div', `${CLS}-item${item === selected ? ' is-on' : ''}${item.id === DESIGN_ID ? ' is-design' : ''}`);
+          if (folder && item === inFolder[0]) appendFolder();
+          const row = el('div', `${CLS}-item${item === selected ? ' is-on' : ''}${item.id === DESIGN_ID ? ' is-design' : ''}${item.path !== undefined ? ' is-dir' : ''}`);
           const pick = el('button', `${CLS}-pick`);
           pick.type = 'button';
           pick.setAttribute('aria-current', String(item === selected));
@@ -641,22 +1022,33 @@ export default (editor: Editor) => {
           const m = el('span', 'm');
           m.appendChild(el('span', 'f', item.id === DESIGN_ID ? 'This design' : item.name));
           if (item.error && item.id !== DESIGN_ID) m.appendChild(el('span', 't is-error', 'Can’t send'));
+          else if (item.sendError) m.appendChild(el('span', 't is-error', 'Not sent'));
           else if (item.sentAt) m.appendChild(el('span', 't', fmtSent(item.sentAt)));
           pick.appendChild(m);
-          pick.title = item.error || title;
-          pick.addEventListener('click', () => select(item));
-          row.appendChild(pick);
-          if (item.stored) {
+          pick.title = item.error || item.sendError || title;
+          pick.addEventListener('click', (e) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleCheck(item, e.shiftKey) : select(item)));
+          const box = el('button', `${CLS}-check`);
+          box.type = 'button';
+          box.setAttribute('role', 'checkbox');
+          box.setAttribute('aria-checked', String(checked.has(item)));
+          box.setAttribute('aria-label', `Send ${title}`);
+          box.title = checked.has(item) ? 'Leave out of this send' : 'Tick to send with others (Shift for a range)';
+          box.innerHTML = uiIcon('check');
+          box.addEventListener('click', (e) => toggleCheck(item, e.shiftKey));
+          row.append(pick, box);
+          if (item.stored && item.path === undefined) {
             const del = iconButton('close', `Remove ${item.name}`, `${CLS}-del`);
             del.addEventListener('click', async () => {
               await removeEml(item.id);
               items.splice(items.indexOf(item), 1);
+              checked.delete(item);
               item === selected ? select(design) : renderList();
             });
             row.appendChild(del);
           }
           list.appendChild(row);
         });
+        if (folder && !inFolder.length) appendFolder();
       }
 
       function renderSubject() {
@@ -671,6 +1063,7 @@ export default (editor: Editor) => {
 
       function renderTo() {
         field.querySelectorAll(`.${CLS}-chip`).forEach((n) => n.remove());
+        peopleEl.textContent = '';
         hintsEl.textContent = '';
         to.forEach((addr) => {
           const chip = el('span', `${CLS}-chip${isEmail(addr) ? '' : ' is-bad'}`);
@@ -686,13 +1079,67 @@ export default (editor: Editor) => {
           chip.appendChild(x);
           field.insertBefore(chip, input);
         });
-        // One click away: the file's own recipients, then people sent to before.
         const has = (a: string) => to.some((v) => sameAddr(v, a));
+        // Saved people: tick who gets this send instead of retyping each time.
+        const saved = recentRecipients();
+        const savedSet = new Set(saved.map((a) => a.toLowerCase()));
+        saved.forEach((addr) => {
+          const on = has(addr);
+          const pill = el('span', `${CLS}-person${on ? ' is-on' : ''}`);
+          const toggle = el('button', `${CLS}-person-toggle`);
+          toggle.type = 'button';
+          toggle.setAttribute('role', 'checkbox');
+          toggle.setAttribute('aria-checked', String(on));
+          toggle.setAttribute('aria-label', `Send to ${addr}`);
+          toggle.title = nameOf(addr) ? `${nameOf(addr)} <${addr}>` : addr;
+          const box = el('span', `${CLS}-person-box`);
+          box.innerHTML = uiIcon('check');
+          toggle.append(box, el('span', 'a', addr));
+          toggle.addEventListener('click', () => {
+            to = has(addr) ? to.filter((v) => !sameAddr(v, addr)) : [...to, addr];
+            sync();
+          });
+          const del = iconButton('close', `Forget ${addr}`, `${CLS}-person-del`);
+          del.addEventListener('click', (e) => {
+            e.stopPropagation();
+            forgetRecipient(addr);
+            names.delete(addr.toLowerCase());
+            to = to.filter((v) => !sameAddr(v, addr));
+            sync();
+          });
+          pill.append(toggle, del);
+          peopleEl.appendChild(pill);
+        });
+        if (saved.length > 1) {
+          const onCount = saved.filter(has).length;
+          const act = el('span', `${CLS}-people-act`);
+          if (onCount < saved.length) {
+            const allBtn = el('button', '', 'All');
+            allBtn.type = 'button';
+            allBtn.title = 'Tick everyone in your saved list';
+            allBtn.addEventListener('click', () => {
+              to = [...to, ...saved.filter((a) => !has(a))];
+              sync();
+            });
+            act.appendChild(allBtn);
+          }
+          if (onCount > 0) {
+            const clearBtn = el('button', '', 'Clear');
+            clearBtn.type = 'button';
+            clearBtn.title = 'Untick everyone in your saved list';
+            clearBtn.addEventListener('click', () => {
+              to = to.filter((v) => !savedSet.has(v.toLowerCase()));
+              sync();
+            });
+            act.appendChild(clearBtn);
+          }
+          act.children.length && peopleEl.appendChild(act);
+        }
+        // One click away: the file's own recipients not already in the saved checklist.
         const c = selected.compiled;
         const hints: [string, string][] = [];
-        c?.to.forEach((a) => !has(a.address) && hints.push([a.address, 'In the file’s To']));
-        c?.cc.forEach((a) => !has(a.address) && hints.push([a.address, 'In the file’s Cc']));
-        recentRecipients().forEach((a) => !has(a) && !hints.some(([h]) => sameAddr(h, a)) && hints.push([a, 'Sent to before']));
+        c?.to.forEach((a) => !has(a.address) && !savedSet.has(a.address.toLowerCase()) && hints.push([a.address, 'In the file’s To']));
+        c?.cc.forEach((a) => !has(a.address) && !savedSet.has(a.address.toLowerCase()) && !hints.some(([h]) => sameAddr(h, a.address)) && hints.push([a.address, 'In the file’s Cc']));
         hints.slice(0, 4).forEach(([addr, why]) => {
           const hint = el('button', `${CLS}-hint`);
           hint.type = 'button';
@@ -813,10 +1260,16 @@ export default (editor: Editor) => {
         go.classList.remove('is-done');
         const all = recipients();
         const valid = all.length > 0 && all.every(isEmail);
-        const ready = !!selected.compiled && !selected.error;
-        go.disabled = !valid || !ready;
-        go.innerHTML = `${uiIcon('mail')}<span>Send</span>`;
-        go.title = selected.error || (!all.length ? 'Add an address first' : !valid ? 'Fix the address in red' : `Send to ${all.join(', ')} from ${status.from}  (Ctrl+Enter)`);
+        const emails = batch();
+        const ready = emails.filter(sendable);
+        const many = checked.size > 0 && emails.length > 1;
+        go.disabled = !valid || !ready.length;
+        go.innerHTML = `${uiIcon('mail')}<span>${many ? `Send ${ready.length}` : 'Send'}</span>`;
+        const left = emails.length - ready.length;
+        const what = many ? `${ready.length} emails${left ? ` (${left} can’t be sent)` : ''}` : '';
+        go.title =
+          (!ready.length && (emails[0]?.error || 'Nothing to send')) ||
+          (!all.length ? 'Add an address first' : !valid ? 'Fix the address in red' : `Send ${what ? `${what} ` : ''}to ${all.join(', ')} from ${status.from}  (Ctrl+Enter)`);
       }
 
       function renderView() {
@@ -888,6 +1341,7 @@ export default (editor: Editor) => {
         closeSuggest();
         if (!typed.length) return false;
         learn(typed);
+        saveRecentRecipients(typed);
         typed.forEach(({ address }) => !to.some((x) => sameAddr(x, address)) && to.push(address));
         sync();
         return true;
@@ -941,7 +1395,7 @@ export default (editor: Editor) => {
         selected.subject = text === original ? undefined : text;
         if (selected.stored) {
           selected.stored.subject = selected.subject;
-          saveEml(selected.stored);
+          persist(selected);
         }
         sync();
       };
@@ -964,46 +1418,83 @@ export default (editor: Editor) => {
         selected.subject = undefined;
         if (selected.stored) {
           selected.stored.subject = undefined;
-          saveEml(selected.stored);
+          persist(selected);
         }
         sync();
       });
 
-      go.addEventListener('click', async () => {
-        commit();
-        const item = selected;
-        const c = item.compiled;
-        if (busy || !c || item.error || !to.length || !to.every(isEmail)) return renderGo();
-        busy = true;
-        go.disabled = true;
-        go.innerHTML = `${uiIcon('reset', 'is-spin')}<span>Sending…</span>`;
-        setStatus();
-        const payload: SendRequest = { to, subject: subjectOf(item) || '(no subject)', html: c.html };
+      const payloadFor = (item: Item, c: Compiled): SendRequest => {
+        const payload: SendRequest = { to, subject: subjectOf(item) || '(no subject)', html: c.html, inline: c.inline };
         if (item.stored) {
           Object.assign(payload, {
             text: c.text || undefined,
-            inline: c.inline,
             attachments: c.attachments,
             replyTo: c.replyTo.map((a) => a.address),
             fromName: c.from?.name || undefined,
             originalTo: [...c.to, ...c.cc].map((a) => a.address),
           });
-        } else payload.inline = c.inline;
-        const res = await postSend(payload);
-        busy = false;
-        if (!res.ok) {
-          setStatus(res.error, 'error');
-          return renderGo();
         }
+        return payload;
+      };
+
+      const markSent = (item: Item) => {
         item.sentAt = Date.now();
+        item.sendError = undefined;
         if (item.stored) {
           item.stored.sentAt = item.sentAt;
-          saveEml(item.stored);
+          persist(item);
         } else designSentAt = item.sentAt;
-        rememberRecipients(res.to, Object.fromEntries(res.to.map((a) => [a, nameOf(a)]).filter(([, n]) => n)));
-        const who = res.to.length > 2 ? `${res.to.length} people` : res.to.join(' and ');
-        setStatus(`Sent to ${who}`, 'ok');
+      };
+
+      go.addEventListener('click', async () => {
+        commit();
+        if (busy || !to.length || !to.every(isEmail)) return renderGo();
+        const emails = batch();
+        if (emails.includes(design)) await compileDesign();
+        const ready = emails.filter(sendable);
+        if (!ready.length) return renderGo();
+        busy = true;
+        go.disabled = true;
+        setStatus();
+        const id = ready.length > 1 ? `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` : '';
+        const sent: Item[] = [];
+        const failed: Item[] = [];
+        let stopped = '';
+        let delivered: string[] = to;
+        for (let n = 0; n < ready.length; n++) {
+          const item = ready[n];
+          go.innerHTML = `${uiIcon('reset', 'is-spin')}<span>${ready.length > 1 ? `Sending ${n + 1} of ${ready.length}…` : 'Sending…'}</span>`;
+          const res = await postSend(payloadFor(item, item.compiled!), id);
+          if (res.ok) {
+            delivered = res.to;
+            markSent(item);
+            sent.push(item);
+          } else {
+            item.sendError = res.error;
+            failed.push(item);
+            // Limits, setup and network problems fail the rest too; a bad email only fails itself.
+            if (res.status !== 400 && res.status !== 413) {
+              stopped = res.error;
+              break;
+            }
+          }
+          renderList();
+        }
+        busy = false;
+        if (sent.length) rememberRecipients(delivered, Object.fromEntries(delivered.map((a) => [a, nameOf(a)]).filter(([, n]) => n)));
+        // What failed stays ticked to retry; when all went, the ticks stay for the next address.
+        if (failed.length && ready.length > 1) {
+          checked.clear();
+          ready.filter((it) => !sent.includes(it)).forEach((it) => checked.add(it));
+        }
+        const who = delivered.length > 2 ? `${delivered.length} people` : delivered.join(' and ');
+        const name = (it: Item) => it.stored?.name || 'This design';
+        if (!sent.length) setStatus(ready.length > 1 ? `Nothing sent. ${failed[0].sendError}` : failed[0].sendError, 'error');
+        else if (!failed.length) setStatus(ready.length > 1 ? `Sent ${sent.length} emails to ${who}` : `Sent to ${who}`, 'ok');
+        else if (stopped) setStatus(`Sent ${sent.length} of ${ready.length}, then stopped: ${stopped}`, 'error');
+        else setStatus(`Sent ${sent.length} of ${ready.length}. ${failed.map((it) => `${name(it)}: ${it.sendError}`).join(' ')}`, 'error');
         sync();
+        if (failed.length) return;
         go.classList.add('is-done');
         go.innerHTML = `${uiIcon('check')}<span>Sent</span>`;
         setTimeout(() => go.classList.contains('is-done') && renderGo(), 1600);
@@ -1029,7 +1520,19 @@ export default (editor: Editor) => {
         e.preventDefault();
         depth = 0;
         root.classList.remove('is-drop');
-        addFiles(Array.from(e.dataTransfer?.files || []));
+        // A dropped folder opens as the folder (Chromium hands over a handle; must be asked for now, in the event).
+        const handles = Array.from(e.dataTransfer?.items || [])
+          .filter((it) => it.kind === 'file' && typeof (it as any).getAsFileSystemHandle === 'function')
+          .map((it) => (it as any).getAsFileSystemHandle() as Promise<FileSystemHandle | null>);
+        const files = Array.from(e.dataTransfer?.files || []);
+        Promise.all(handles)
+          .catch(() => [] as (FileSystemHandle | null)[])
+          .then(async (got) => {
+            const dirs = got.filter((h): h is FileSystemDirectoryHandle => h?.kind === 'directory');
+            const loose = files.filter((f) => !dirs.some((d) => d.name === f.name));
+            loose.length && (await addFiles(loose));
+            dirs[0] && (await openFolder(dirs[0]));
+          });
       });
 
       // Esc closes the page, unless something inside used it (the subject, the suggestions).
@@ -1038,10 +1541,13 @@ export default (editor: Editor) => {
         e.preventDefault();
         close();
       };
+      // Back from the file manager: pick up new and changed files.
+      const onFocus = () => folder?.handle && folder.state === 'ok' && !busy && rescan();
       const close = () => {
         if (!root.isConnected) return;
         closeOpen = null;
         document.removeEventListener('keydown', onKey);
+        window.removeEventListener('focus', onFocus);
         root.remove();
         editor.stopCommand(cmdSendPanel);
         editor.trigger(evSendPanel, false);
@@ -1053,11 +1559,22 @@ export default (editor: Editor) => {
       editor.trigger(evSendPanel, true);
 
       (await loadLibrary()).forEach((rec) => items.push(toItem(rec)));
-      const again = items.find((it) => it.id === lastSelected) || design;
+      const wanted = lastSelected;
+      const again = items.find((it) => it.id === wanted) || design;
       await select(again);
       status.enabled || setStatus('Sending isn’t set up on this server.', 'error');
       if (again !== design) compileDesign();
       if (!to.length) input.focus();
+      window.addEventListener('focus', onFocus);
+
+      // The folder from last time: listed again if the browser still allows it, else one click to reconnect.
+      const saved = await kvGet<SavedFolder>(FOLDER_KEY);
+      if (saved?.handle && root.isConnected && !folder) {
+        folder = { name: saved.handle.name, handle: saved.handle, meta: saved.meta || {}, state: 'scanning' };
+        await rescan();
+        const last = selected === design && wanted !== DESIGN_ID ? items.find((it) => it.id === wanted) : undefined;
+        last && root.isConnected && (await select(last));
+      }
     },
     stop() {
       closeOpen?.();

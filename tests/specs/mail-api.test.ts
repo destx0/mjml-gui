@@ -83,6 +83,25 @@ describe('mail-api rules', () => {
     expect(lim.check('a', cfg)).toBeNull();
   });
 
+  test('limiter: a multi-email batch counts once an hour, every recipient counts for the day', () => {
+    let t = 0;
+    const lim = createLimiter(() => t);
+    const roomy = { ...cfg, hourly: 2, daily: 100 };
+    lim.record('a', 1, 'b1');
+    lim.record('a', 1, 'b1');
+    lim.record('a', 1, 'b1');
+    expect(lim.check('a', roomy)).toBeNull(); // one hourly send used
+    expect(lim.check('a', roomy, 1, 'b1')).toBeNull();
+    lim.record('a');
+    expect(lim.check('a', roomy)).toMatch(/an hour/);
+    expect(lim.check('a', roomy, 1, 'b1')).toBeNull(); // the batch can finish
+    expect(lim.check('a', roomy, 1, 'b2')).toMatch(/an hour/); // a new one can't start
+    expect(lim.check('b', roomy, 1, 'b1')).toBeNull(); // ids are per person
+    expect(lim.check('c', { ...roomy, daily: 5 }, 2, 'b1')).toMatch(/Only 1 more/);
+    t += 11 * 60e3; // batches expire
+    expect(lim.check('a', roomy, 1, 'b1')).toMatch(/an hour/);
+  });
+
   test('parseEnv', () => {
     expect(parseEnv('# c\nA=1\nexport B="two words"\nC = \'x\'\nbad line')).toEqual({ A: '1', B: 'two words', C: 'x' });
   });

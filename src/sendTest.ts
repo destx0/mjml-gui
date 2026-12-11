@@ -69,20 +69,22 @@ export interface SendRequest {
   originalTo?: string[];
 }
 
-export type SendResult = { ok: true; to: string[] } | { ok: false; error: string };
+/** `status` is the HTTP status of a failure; 0 when the server couldn't be reached. */
+export type SendResult = { ok: true; to: string[] } | { ok: false; error: string; status: number };
 
-export async function postSend(payload: SendRequest): Promise<SendResult> {
+/** `batch` groups the posts of one multi-email send, so the server counts them as one hourly send. */
+export async function postSend(payload: SendRequest, batch = ''): Promise<SendResult> {
   try {
     const res = await fetch(SEND_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(batch ? { 'X-Send-Batch': batch } : {}) },
       body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: String(data?.error || `Sending failed (${res.status}).`) };
+    if (!res.ok) return { ok: false, error: String(data?.error || `Sending failed (${res.status}).`), status: res.status };
     return { ok: true, to: Array.isArray(data?.to) ? data.to.map(String) : payload.to };
   } catch {
-    return { ok: false, error: 'Couldn’t reach the server.' };
+    return { ok: false, error: 'Couldn’t reach the server.', status: 0 };
   }
 }
 
@@ -90,7 +92,7 @@ export async function sendTestEmail(editor: Editor, to: string[]): Promise<SendR
   try {
     return await postSend(await sendPayload(editor, to));
   } catch {
-    return { ok: false, error: 'The email couldn’t be compiled.' };
+    return { ok: false, error: 'The email couldn’t be compiled.', status: 0 };
   }
 }
 
@@ -152,9 +154,27 @@ export function rememberRecipients(to: string[], names: Record<string, string> =
   writeNames(map);
 }
 
+/** Add typed addresses to the saved people list without reordering existing ones. */
+export function saveRecentRecipients(entries: { address: string; name?: string }[]) {
+  const valid = entries.filter((e) => isEmail(e.address));
+  if (!valid.length) return;
+  const recent = uniq([...recentRecipients(), ...valid.map((e) => e.address)]).slice(0, RECENT_MAX);
+  writeList(SEND_RECENT_KEY, recent);
+  const map = recipientNames();
+  let changed = false;
+  valid.forEach(({ address, name }) => {
+    if (name?.trim()) {
+      map[address.toLowerCase()] = name.trim();
+      changed = true;
+    }
+  });
+  if (changed) writeNames(map);
+}
+
 export function forgetRecipient(addr: string) {
   const key = addr.toLowerCase();
   writeList(SEND_RECENT_KEY, recentRecipients().filter((v) => v.toLowerCase() !== key));
+  writeList(SEND_LAST_KEY, lastRecipients().filter((v) => v.toLowerCase() !== key));
   const map = recipientNames();
   if (key in map) {
     delete map[key];

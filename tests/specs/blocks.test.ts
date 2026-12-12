@@ -22,7 +22,14 @@ describe("blocks", () => {
   };
 
   // Template-language blocks ("Logic") come after the default ones.
-  const defaults = () => editor.Blocks.getAll().filter((b: any) => !String(b.getId()).startsWith("tpl-"));
+  // (.mah elements, `mahb-…`, are their own set: shown only for .mah files.)
+  const defaults = () => editor.Blocks.getAll().filter((b: any) => !/^(tpl|mahb)-/.test(String(b.getId())));
+
+  test(".mah elements: themed icons, their own categories", () => {
+    const mah = editor.Blocks.getAll().filter((b: any) => String(b.getId()).startsWith("mahb-"));
+    expect(mah.map((b: any) => b.getId())).toEqual(expect.arrayContaining(["mahb-section", "mahb-row-2", "mahb-btn", "mahb-if"]));
+    mah.forEach((b: any) => expect(b.get("media")).toContain('class="mj-block-icon"'));
+  });
 
   test("every default block has a themed SVG thumbnail", () => {
     const blocks = defaults();

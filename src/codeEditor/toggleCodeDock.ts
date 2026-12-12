@@ -74,9 +74,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           // toolbar toggle stays in sync.
           onCloseRequest: () => editor.stopCommand(cmdCodeDock),
           // Selection sync: code cursor → canvas, reloads → re-highlight.
-          // (MJML only for now: .mah selection sync comes with phase 2b.)
-          onCursorOffset: (offset) => !isMahActive(editor) && selection?.onCursor(offset),
-          onContentReset: () => !isMahActive(editor) && selection?.refresh(),
+          onCursorOffset: (offset) => selection?.onCursor(offset),
+          onContentReset: () => selection?.refresh(),
         },
       );
       selection = syncSelection(editor, dock);

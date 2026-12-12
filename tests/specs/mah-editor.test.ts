@@ -8,7 +8,10 @@ import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
 import { compileMah, registerSass } from '../../src/mah';
-import { closeMah, isMahActive, loadMahSource, readMah } from '../../src/mah/editor';
+import { closeMah, compileOpenMah, isMahActive, loadMahSource, readMah } from '../../src/mah/editor';
+import { createMahBinding } from '../../src/mah/editor/binding';
+import { mahEmailSections, mahSections } from '../../src/mah/editor/inspector';
+import { componentAtOffset, rangeOfComponent } from '../../src/mah/editor/sourceMap';
 import { cmdDownloadVm, cmdDownloadMjml } from '../../src/commands/exportMenu';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/workspace/demoEmail';
@@ -163,4 +166,66 @@ test('canvas image placeholders never reach the source', () => {
   const { restoreImageSources } = require('../../src/mah/editor/convert');
   expect(restoreImageSources('<p><img src="data:image/svg+xml,x" data-mah-src="cid:logo" width="40"> hi</p>')).toBe('<p><img src="cid:logo" width="40"> hi</p>');
   expect(restoreImageSources('<img src="a.png">')).toBe('<img src="a.png">');
+});
+
+describe('editing parity (phase 2b)', () => {
+  const SRC = '<body width="600">\n  <h1>Hi ${name}</h1>\n  #if($a)\n  <row gap="8px">\n    <col width="40%"><p>left</p></col>\n    <col><btn href="https://x">Go</btn></col>\n  </row>\n  #end\n</body>\n';
+
+  test('code ⇄ canvas: components map to their source range and back', () => {
+    open('emails/T.mah', SRC);
+    const src = readMah(editor);
+    const wrapper = editor.getWrapper()!;
+    const btn = wrapper.find('a')[0] || (wrapper as any).findType('mahl-btn')[0];
+    const range = rangeOfComponent(editor, src, btn)!;
+    expect(src.slice(range.start, range.end)).toBe('<btn href="https://x">Go</btn>');
+    expect(src.slice(range.start, range.openEnd)).toBe('<btn href="https://x">');
+    const directive = wrapper.components().at(1);
+    const dr = rangeOfComponent(editor, src, directive)!;
+    expect(src.slice(dr.start, dr.end)).toBe('#if($a)');
+    // Cursor inside "left" picks the <p>; inside the row's open tag picks the row.
+    expect(componentAtOffset(editor, src, src.indexOf('left'))?.get('mahTag')).toBe('p');
+    expect(componentAtOffset(editor, src, src.indexOf('gap='))?.get('mahTag')).toBe('row');
+    expect(componentAtOffset(editor, src, src.indexOf('Go'))).toBe(btn);
+  });
+
+  test('the Design binding edits attributes and inline style, undoably', async () => {
+    open('emails/T.mah', SRC);
+    editor.UndoManager.clear();
+    // The undo manager merges changes made in one tick into one step.
+    const tick = () => new Promise((r) => setTimeout(r, 10));
+    const row = (editor.getWrapper() as any).findType('mahl-row')[0];
+    const b = createMahBinding(editor, row);
+    b.set({ gap: '16px', 'no-stack': null as any, 'style:background-color': '#fff' });
+    expect(readMah(editor)).toContain('<row gap="16px" no-stack style="background-color:#fff">');
+    await tick();
+    b.set({ 'style:background-color': '' });
+    expect(readMah(editor)).toContain('<row gap="16px" no-stack>');
+    await tick();
+    editor.UndoManager.undo();
+    expect(readMah(editor)).toContain('<row gap="16px" no-stack style="background-color:#fff">');
+  });
+
+  test('the Design panel builds sections for each .mah kind', () => {
+    open('emails/T.mah', SRC);
+    const wrapper = editor.getWrapper() as any;
+    ['mahl-row', 'mahl-col', 'mahl-btn', 'mahl-directive', 'mahl-text'].forEach((type) => {
+      const built = mahSections(editor, wrapper.findType(type)[0]);
+      expect(built.el.querySelectorAll('section').length).toBeGreaterThan(0);
+      built.update();
+    });
+    const email = mahEmailSections(editor);
+    expect(email.el.textContent).toContain('Title');
+  });
+
+  test('every .mah element block inserts and saves as valid .mah', () => {
+    const blocks = editor.Blocks.getAll().filter((b: any) => String(b.getId()).startsWith('mahb-'));
+    expect(blocks.length).toBeGreaterThan(10);
+    blocks.forEach((block: any) => {
+      open('emails/T.mah', '<body width="600">\n  <p>x</p>\n</body>\n');
+      editor.getWrapper()!.append(block.get('content'));
+      const out = readMah(editor);
+      expect(out).not.toBe('<body width="600">\n  <p>x</p>\n</body>\n');
+      expect(compileOpenMah(editor, out).errors).toEqual([]);
+    });
+  });
 });

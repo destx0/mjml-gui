@@ -28,6 +28,7 @@ import { mountRowControls } from './rowControls';
 import { mountAutoColumns } from '../layout/autoColumns';
 import mountLayerSummaries from './layerSummaries';
 import { evMahState } from '../mah/editor/state';
+import { isBlockForFormat } from '../mah/editor/blocks';
 import { attachSplitter } from './splitter';
 import { ensureUiStyles } from './styles';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
@@ -260,13 +261,22 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   } catch {
     // headless
   }
-  searchInput.addEventListener('input', () => {
+  // Elements for the open file's format (.mah or MJML), filtered by the search.
+  const paintBlocks = () => {
     const q = searchInput.value.trim().toLowerCase();
-    const all = Blocks.getAll().models;
+    const all = Blocks.getAll().models.filter((b: any) => isBlockForFormat(editor, b.id));
     const matches = q ? all.filter((b: any) => `${b.get('label')} ${b.id}`.toLowerCase().includes(q)) : all;
-    Blocks.render(matches);
+    try {
+      Blocks.render(matches);
+    } catch {
+      // headless
+    }
     noMatch.hidden = matches.length > 0;
-  });
+  };
+  searchInput.addEventListener('input', paintBlocks);
+  editor.on(evMahState, () => setTimeout(paintBlocks));
+  Blocks.getAll().on?.('add remove reset', () => setTimeout(paintBlocks));
+  setTimeout(paintBlocks);
 
   rightTabs.add('design', 'Design', designHost, undefined, { order: 0 });
   rightTabs.add('elements', 'Elements', elementsPanel, () => setTimeout(() => searchInput.focus()), { order: 1 });

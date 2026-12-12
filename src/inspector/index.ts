@@ -8,6 +8,8 @@
  * Tier-aware through `Binding`: on Tablet/Desktop, overridable attributes
  * become overrides (purple), the rest keep editing the base value.
  */
+import { evMahState, isMahActive } from '../mah/editor/state';
+import { MAH_PANEL_CSS, mahEmailSections, mahSections } from '../mah/editor/inspector';
 import type { Component, Editor } from 'grapesjs';
 import { UiIconName, uiIcon } from '../icons';
 import { TIERS, Tier, getOverrides, getResponsive, hiddenTiers, setHidden, supportsResponsive, supportsVisibility, evResponsiveUpdate, tierRange } from '../responsive';
@@ -586,6 +588,12 @@ export interface DesignPanel {
 /** Mount the Design panel into `host`. */
 export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPanel {
   ensureCss();
+  if (typeof document !== 'undefined' && !document.head.querySelector('style[data-mah-panel]')) {
+    const style = document.createElement('style');
+    style.setAttribute('data-mah-panel', '');
+    style.textContent = MAH_PANEL_CSS;
+    document.head.appendChild(style);
+  }
   const ctrl = getResponsive(editor);
   const el = h('div', { class: `${CLS}-panel` });
   host.appendChild(el);
@@ -736,6 +744,20 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     el.innerHTML = '';
     built = null;
     traitsEl?.remove();
+    // .mah: its own sections (attributes and classes, no MJML tiers).
+    if (isMahActive(editor)) {
+      if (!cmp) el.appendChild(h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('tBody')}</span><span class="${CLS}-head-name">Email</span></div><div class="${CLS}-head-type">Nothing selected</div>`));
+      else el.appendChild(header(cmp));
+      const scroller = h('div', { class: `${CLS}-scroll` });
+      const mah = cmp ? mahSections(editor, cmp) : mahEmailSections(editor);
+      scroller.appendChild(mah.el);
+      if (!cmp) scroller.appendChild(deliverySection(editor));
+      el.appendChild(scroller);
+      built = { update: () => mah.update() } as any;
+      if (lastCmp === cmp) scroller.scrollTop = scroll;
+      lastCmp = cmp;
+      return;
+    }
     if (!cmp) {
       el.appendChild(h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('tBody')}</span><span class="${CLS}-head-name">Email</span></div><div class="${CLS}-head-type">Nothing selected</div>`));
       el.appendChild(tierStrip());
@@ -830,6 +852,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   };
 
   editor.on('component:toggled', schedule);
+  editor.on(evMahState, schedule);
+  editor.on('component:update:mahAttrs', (cmp: Component) => cmp === editor.getSelected() && update());
   const offCompat = onCompatSettings(schedule);
   editor.on(`device:select ${evResponsiveUpdate}`, schedule);
   editor.on('component:update', onUpdate);

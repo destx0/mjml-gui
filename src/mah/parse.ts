@@ -14,7 +14,19 @@ import { MahAttr, MahDiagnostic, MahDocument, MahElement, MahNode, RAW_TEXT_TAGS
 export interface ParseOptions {
   /** File name for diagnostics. */
   file?: string;
+  /** Record source ranges on nodes (`pos`): the editor maps code ⇄ canvas with them. */
+  positions?: boolean;
 }
+
+/** Source range of a node (with `positions`): `openEnd` is after an element's open tag. */
+export interface NodePos {
+  start: number;
+  end: number;
+  openEnd: number;
+}
+
+/** Ranges recorded by `parseMah(src, { positions: true })`. */
+export const nodePositions = new WeakMap<object, NodePos>();
 
 export interface ParseResult {
   doc: MahDocument;
@@ -95,6 +107,11 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
   };
 
   const add = (node: MahNode) => children().push(node);
+  const mark = (node: object, start: number, end: number, openEnd = end) => opts.positions && nodePositions.set(node, { start, end, openEnd });
+  const closeAt = (node: MahElement, end: number) => {
+    const pos = opts.positions && nodePositions.get(node);
+    if (pos) pos.end = end;
+  };
 
   let i = 0;
   let textStart = 0;
@@ -109,7 +126,9 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
       const end = matchDirective(src, i);
       if (end > i) {
         flush(i);
-        add({ type: 'directive', value: src.slice(i, end) });
+        const node: MahNode = { type: 'directive', value: src.slice(i, end) };
+        mark(node, i, end);
+        add(node);
         i = textStart = end;
         continue;
       }
@@ -129,7 +148,9 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
         add({ type: 'comment', value: src.slice(i) });
         i = textStart = src.length;
       } else {
-        add({ type: 'comment', value: src.slice(i, close + 3) });
+        const node: MahNode = { type: 'comment', value: src.slice(i, close + 3) };
+        mark(node, i, close + 3);
+        add(node);
         i = textStart = close + 3;
       }
       continue;
@@ -165,9 +186,10 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
       }
       while (stack.length - 1 > k) {
         const open = stack.pop()!;
+        closeAt(open, at);
         report('error', 'mah/unclosed', `<${open.name}> is not closed before </${name}>.`, open.start ?? at);
       }
-      stack.pop();
+      closeAt(stack.pop()!, i);
       continue;
     }
 
@@ -233,6 +255,7 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
     flush(at);
     const node: MahElement = { type: 'element', name, attrs, children: [], start: at };
     if (selfClosing) node.selfClosing = true;
+    mark(node, at, j, j);
     add(node);
     i = textStart = j;
 
@@ -246,6 +269,7 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
       if (end > i) node.children.push({ type: 'text', value: src.slice(i, end) });
       if (!mm) report('error', 'mah/unclosed', `<${name}> is never closed.`, at);
       i = textStart = mm ? end + mm[0].length : src.length;
+      closeAt(node, i);
       continue;
     }
 
@@ -253,7 +277,10 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
   }
   flush(src.length);
 
-  for (const open of stack) report('error', 'mah/unclosed', `<${open.name}> is never closed.`, open.start ?? src.length);
+  for (const open of stack) {
+    closeAt(open, src.length);
+    report('error', 'mah/unclosed', `<${open.name}> is never closed.`, open.start ?? src.length);
+  }
 
   return { doc, diagnostics };
 }

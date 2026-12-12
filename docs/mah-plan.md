@@ -4,8 +4,9 @@ The case for the change is at `/why` (`why/index.html`). This document is the
 engineering plan: what `.mah` is, every decision taken so far, how each phase
 is built, and how we know a phase is done.
 
-Status: **phase 1 done; phase 2a built** (2026-12-12): `.mah` files open,
-edit and export (including `.vm` for the Java pipeline) in the editor. Phase 1
+Status: **phase 1 done; phases 2a and 2b built** (2026-12-12): `.mah` files
+open, edit and export (including `.vm` for the Java pipeline) in the editor,
+with their own Design panel, Elements and code ⇄ canvas selection. Phase 1
 measurements are in
 `examples/nest-retirement/RESULTS.md`; how to build and read them is in
 `examples/nest-retirement/README.md`.
@@ -179,13 +180,26 @@ Built in steps; `.mjml` files keep working on the old path throughout.
 - Code dock: `.mah` source with its formatter and diagnostics (warnings never
   block Apply). Dart Sass loads on demand as its own chunk.
 
-**2b: editing parity.**
+**2b (built 2026-12-12): editing parity.**
 
-- Code ⇄ canvas selection sync for `.mah` (source positions on nodes).
-- Blocks panel inserts `.mah` elements; inspector fields for layout tags
-  (gap, stack-at, width, align, href) and author classes.
-- Rich-text toolbar and link editing on `.mah` text.
-- Velocity lines editable from the canvas (today: in the code view).
+- Code ⇄ canvas selection sync: `parseMah(src, { positions: true })` records
+  each node's range (`nodePositions`); a component's child-index path finds
+  its node and back (`src/mah/editor/sourceMap.ts`).
+- Elements shows `.mah` blocks only while a `.mah` file is open (`mahb-…`):
+  section, box, 2/3 columns, icon + text, heading, text, button, image,
+  divider, spacer, `#if` / `#if-#else` / `#foreach` / `#set`, and one
+  `<include>` block per project component.
+- Design panel for `.mah` (`src/mah/editor/inspector.ts`): per-tag layout
+  fields (section/box width and align; row gap, valign, stacking, order,
+  + Column; col width; btn href/width/align/full-at; img; links), author
+  classes with project suggestions, inline style fields, every attribute,
+  include props, and a code field for Velocity lines and comments. With
+  nothing selected: title, preview text, body width / stack-at / class.
+  Edits go through `mahAttrs` and are undoable.
+- Rich text works on `.mah` text and buttons; Velocity refs survive edits
+  (checked in Chromium).
+- Dart Sass's browser build leaks globals and enumerable `Function.prototype`
+  helpers that broke Monaco's loader; `ensureSass` cleans them up.
 
 **2c: MJML leaves the main path.**
 

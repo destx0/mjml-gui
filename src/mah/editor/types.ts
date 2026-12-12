@@ -7,7 +7,7 @@
 import type { Component, Editor } from 'grapesjs';
 import type { MahAttr } from '../ast';
 import { colCell, px, rowInfo } from '../lower';
-import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities } from './convert';
+import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude } from './convert';
 import { getMahState } from './state';
 
 /** Stack breakpoint of the open document (`<body stack-at>`, default 600). */
@@ -258,6 +258,9 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       init(this: any) {
         const src = String(attrsOf(this).find((a) => a.name === 'src')?.value || '');
         this.set('name', src.replace(/^.*\//, '').replace(/\.mah$/, '') || 'Component');
+        // Dropped from Elements: show the component's content.
+        const state = getMahState(editor);
+        if (state && !this.components().length) refreshInclude(this, state);
       },
     },
     view: { ...mahView(defaultProto) },

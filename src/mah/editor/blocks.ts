@@ -1,0 +1,182 @@
+/**
+ * Elements for .mah documents: layout tags, text, button, image, Velocity
+ * and the project's .mah components (as `<include>`). The Elements panel
+ * shows these while a .mah file is open and hides them otherwise
+ * (`isBlockForFormat`).
+ */
+import type { Editor } from 'grapesjs';
+import { uiIcon, UiIconName } from '../../icons';
+import { componentProps } from '../include';
+import { T } from './convert';
+import { evMahState, getMahState, isMahActive } from './state';
+
+export const MAH_BLOCK_PREFIX = 'mahb-';
+const INCLUDE_PREFIX = `${MAH_BLOCK_PREFIX}inc-`;
+
+const icon = (name: UiIconName) => uiIcon(name).replace('<svg ', '<svg class="mj-block-icon" ');
+
+const CAT = {
+  layout: { id: 'mahb-layout', label: 'Layout', order: 0 },
+  content: { id: 'mahb-content', label: 'Content', order: 1 },
+  logic: { id: 'mahb-logic', label: 'Velocity', order: 2 },
+  components: { id: 'mahb-components', label: 'Components', order: -2 },
+};
+
+const text = (tag: string, content: string, attrs: { name: string; value: string | null }[] = []) => ({
+  type: T.text,
+  tagName: tag,
+  mahTag: tag,
+  mahAttrs: attrs,
+  content,
+});
+const col = (content: string, width?: string) => ({
+  type: T.col,
+  tagName: 'td',
+  mahTag: 'col',
+  mahAttrs: width ? [{ name: 'width', value: width }] : [],
+  components: [text('p', content)],
+});
+const row = (cols: any[], gap = '16px') => ({
+  type: T.row,
+  tagName: 'table',
+  mahTag: 'row',
+  mahAttrs: [{ name: 'gap', value: gap }],
+  components: cols,
+});
+const directive = (code: string) => ({ type: T.directive, mahValue: code });
+
+/** Is this block for the open file's format? (.mah blocks only in .mah files, and vice versa.) */
+export const isBlockForFormat = (editor: Editor, id: string) =>
+  isMahActive(editor) === String(id).startsWith(MAH_BLOCK_PREFIX);
+
+export default function loadMahBlocks(editor: Editor) {
+  const Blocks = editor.Blocks as any;
+  const add = (id: string, label: string, name: UiIconName, category: any, content: any) =>
+    Blocks.add(`${MAH_BLOCK_PREFIX}${id}`, { label, media: icon(name), category, select: true, content });
+
+  add('section', 'Section', 'tSection', CAT.layout, {
+    type: T.box,
+    tagName: 'div',
+    mahTag: 'section',
+    mahAttrs: [],
+    components: [text('p', 'A new section')],
+  });
+  add('box', 'Box', 'card', CAT.layout, {
+    type: T.box,
+    tagName: 'div',
+    mahTag: 'box',
+    mahAttrs: [],
+    components: [text('p', 'Boxed content')],
+  });
+  add('row-2', '2 columns', 'rowCols', CAT.layout, row([col('Left'), col('Right')]));
+  add('row-3', '3 columns', 'rowCols', CAT.layout, row([col('One'), col('Two'), col('Three')]));
+  add('row-icon', 'Icon + text', 'iconLeft', CAT.layout, {
+    ...row(
+      [
+        {
+          ...col('', '60px'),
+          components: [
+            {
+              type: T.el,
+              tagName: 'img',
+              mahTag: 'img',
+              mahAttrs: [
+                { name: 'src', value: '' },
+                { name: 'width', value: '60' },
+                { name: 'height', value: '60' },
+                { name: 'alt', value: '' },
+              ],
+            },
+          ],
+        },
+        col('Text next to the icon'),
+      ],
+      '16px',
+    ),
+    mahAttrs: [
+      { name: 'gap', value: '16px' },
+      { name: 'valign', value: 'middle' },
+      { name: 'no-stack', value: null },
+    ],
+  });
+  add('h2', 'Heading', 'fontSize', CAT.content, text('h2', 'Heading'));
+  add('p', 'Text', 'tText', CAT.content, text('p', 'Write something here.'));
+  add('btn', 'Button', 'tButton', CAT.content, {
+    type: T.btn,
+    tagName: 'a',
+    mahTag: 'btn',
+    mahAttrs: [{ name: 'href', value: 'https://' }],
+    content: 'Button',
+  });
+  add('img', 'Image', 'tImage', CAT.content, {
+    type: T.el,
+    tagName: 'img',
+    mahTag: 'img',
+    mahAttrs: [
+      { name: 'src', value: '' },
+      { name: 'width', value: '600' },
+      { name: 'alt', value: '' },
+    ],
+  });
+  add('hr', 'Divider', 'tDivider', CAT.content, { type: T.el, tagName: 'hr', mahTag: 'hr', mahAttrs: [] });
+  add(
+    'spacer',
+    'Spacer',
+    'tSpacer',
+    CAT.content,
+    text('div', '&nbsp;', [{ name: 'style', value: 'height:24px;line-height:24px;font-size:1px' }]),
+  );
+  add('if', 'If', 'logic', CAT.logic, [
+    directive('#if($condition)'),
+    text('p', 'Shown when the condition holds'),
+    directive('#end'),
+  ]);
+  add('if-else', 'If / else', 'logic', CAT.logic, [
+    directive('#if($condition)'),
+    text('p', 'When true'),
+    directive('#else'),
+    text('p', 'Otherwise'),
+    directive('#end'),
+  ]);
+  add('foreach', 'For each', 'loop', CAT.logic, [
+    directive('#foreach($item in $items)'),
+    text('p', '${item}'),
+    directive('#end'),
+  ]);
+  add('set', 'Set variable', 'data', CAT.logic, directive('#set($name = "value")'));
+
+  /** One block per .mah component in the project: inserts an `<include>` with its props. */
+  let key = '';
+  const paintComponents = () => {
+    const state = getMahState(editor);
+    const comps = state
+      ? Object.keys(state.files).filter((p) => /^components\/[^/]+\.mah$/.test(p) && p !== state.path)
+      : [];
+    const next = comps.join('|');
+    if (next === key) return;
+    key = next;
+    Blocks.getAll()
+      .filter((b: any) => String(b.id).startsWith(INCLUDE_PREFIX))
+      .forEach((b: any) => Blocks.remove(b.id));
+    comps.forEach((path) => {
+      const name = path.slice('components/'.length, -'.mah'.length);
+      const from = state!.path.includes('/') ? '../' : '';
+      const props = componentProps(state!.files[path]).filter((p) => p.default === undefined);
+      Blocks.add(`${INCLUDE_PREFIX}${name}`, {
+        label: name,
+        media: icon('component'),
+        category: CAT.components,
+        select: true,
+        content: {
+          type: T.include,
+          tagName: 'div',
+          mahTag: 'include',
+          mahAttrs: [{ name: 'src', value: `${from}${path}` }, ...props.map((p) => ({ name: p.name, value: p.name }))],
+          mahSelfClosing: true,
+          mahInner: [],
+        },
+      });
+    });
+  };
+  editor.on(evMahState, paintComponents);
+}

@@ -133,17 +133,8 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
     }
     case 'btn':
       return { ...base, type: T.btn, tagName: 'a', content: inline ?? printInline(n.children) };
-    case 'include': {
-      const diagnostics: any[] = [];
-      const expanded = expandIncludes([cloneNode({ ...n, children: n.children.map(cloneNode) })], { host: hostOf(ctx.state), file: ctx.file, diagnostics });
-      return {
-        ...base,
-        type: T.include,
-        tagName: 'div',
-        mahInner: n.children.map(cloneNode),
-        components: componentDefs(expanded, ctx).map(frozen),
-      };
-    }
+    case 'include':
+      return { ...base, type: T.include, tagName: 'div', mahInner: n.children.map(cloneNode), components: includeDefs(n, ctx) };
     default:
       if (RAW_TEXT_TAGS.has(n.name)) return { ...base, type: T.el, tagName: n.name, content: printInline(n.children), mahInline: true };
       if (VOID_TAGS.has(n.name) || !hasContent(n)) return { ...base, type: T.el, tagName: n.name };
@@ -153,6 +144,19 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
       // Text with inline markup: edited as rich text.
       return { ...base, type: T.text, tagName: n.name, content: inline };
   }
+}
+
+/** An include's expanded content, locked (shown, not edited, on the canvas). */
+function includeDefs(n: MahElement, ctx: FromAstContext): any[] {
+  const diagnostics: any[] = [];
+  const expanded = expandIncludes([cloneNode({ ...n, children: n.children.map(cloneNode) })], { host: hostOf(ctx.state), file: ctx.file, diagnostics });
+  return componentDefs(expanded, ctx).map(frozen);
+}
+
+/** Re-expand an include after its props (or the component file) changed. */
+export function refreshInclude(c: Component, state: MahDocState): void {
+  const node = el('include', attrsOf(c), ((c.get('mahInner') as MahNode[]) || []).map(cloneNode));
+  c.components().reset(includeDefs(node, { state, file: state.path }) as any);
 }
 
 /** Components → AST nodes (blank-line markers as whitespace text). */

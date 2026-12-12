@@ -11,6 +11,7 @@ import type { Component, Editor } from 'grapesjs';
 import { MjmlNode, nodeAtOffset, scanMjml } from '../mjmlScan';
 import type { CodeDockHandle } from './dock';
 import { isMahActive } from '../mah/editor/state';
+import { componentAtOffset, rangeOfComponent } from '../mah/editor/sourceMap';
 
 /** The MJML tag a component stands for (`''` for non-MJML nodes). */
 export const mjTag = (cmp: Component): string => {
@@ -90,9 +91,16 @@ export function syncSelection(editor: Editor, dock: CodeDockHandle) {
 
   const paint = (reveal: boolean) => {
     if (!dock.isOpen()) return;
-    // .mah has no source map yet (phase 2b): no highlight rather than a wrong one.
-    if (isMahActive(editor)) return dock.highlightRange(null, { reveal: false });
     const sel = editor.getSelected() as Component | undefined;
+    if (isMahActive(editor)) {
+      let range = null;
+      try {
+        range = sel ? rangeOfComponent(editor, dock.getMjml(), sel) : null;
+      } catch {
+        // code mid-edit and not parseable: no highlight
+      }
+      return dock.highlightRange(range, { reveal });
+    }
     const node = sel ? nodeForComponent(scan(), sel) : null;
     dock.highlightRange(node ? { start: node.start, end: node.end, openEnd: node.openEnd } : null, { reveal });
   };
@@ -109,22 +117,35 @@ export function syncSelection(editor: Editor, dock: CodeDockHandle) {
     cursorTimer && clearTimeout(cursorTimer);
     cursorTimer = setTimeout(() => {
       cursorTimer = null;
+      if (isMahActive(editor)) {
+        let found: Component | null = null;
+        try {
+          found = componentAtOffset(editor, dock.getMjml(), offset);
+        } catch {
+          return;
+        }
+        return found && pick(found);
+      }
       const nodes = scan();
       const node = nodeAtOffset(nodes, offset);
       const root = mjmlRootCmp(editor.getWrapper()?.components().find((c) => mjTag(c) === 'mjml'));
       if (!node || !root) return;
       const cmp = componentForNode(root, nodes, node);
-      if (!cmp || cmp === editor.getSelected()) return paint(false);
-      fromCode = true;
-      editor.select(cmp);
-      // Scroll the canvas to it, like clicking a layer.
-      try {
-        (editor.Canvas as any).scrollTo?.(cmp, { behavior: 'smooth', block: 'nearest' });
-      } catch {
-        // older core
-      }
-      setTimeout(() => (fromCode = false));
+      cmp ? pick(cmp) : paint(false);
     }, 120);
+  };
+
+  const pick = (cmp: Component) => {
+    if (cmp === editor.getSelected()) return paint(false);
+    fromCode = true;
+    editor.select(cmp);
+    // Scroll the canvas to it, like clicking a layer.
+    try {
+      (editor.Canvas as any).scrollTo?.(cmp, { behavior: 'smooth', block: 'nearest' });
+    } catch {
+      // older core
+    }
+    setTimeout(() => (fromCode = false));
   };
 
   return {

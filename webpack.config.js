@@ -59,8 +59,13 @@ function grapesjsCliHook({ config }) {
       },
     },
     plugins: [...config.plugins, defineForkVersion()],
-    // App routes (/projects/…, /compatibility/…) all serve index.html.
-    devServer: { ...(config.devServer || {}), historyApiFallback: true },
+    // App routes (/projects/…, /compatibility/…) all serve index.html;
+    // /why is the standalone pitch page in why/ (copied to dist-app/why/).
+    devServer: {
+      ...(config.devServer || {}),
+      static: [{ directory: path.resolve(ROOT, 'why'), publicPath: '/why' }],
+      historyApiFallback: { rewrites: [{ from: /^\/why\/?$/, to: '/why/index.html' }] },
+    },
   };
 }
 

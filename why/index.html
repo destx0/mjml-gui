@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why .mah — mahMail</title>
+<meta name="description" content="Why mahMail should replace MJML with .mah: a small, readable email format that designers edit visually and engineers edit as code.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  /* mahMail palette (Everforest dark), used for meaning:
+     red = over the limit, yellow = at the limit, green = .mah */
+  :root {
+    --ground: #2d353b;
+    --raised: #343f44;
+    --sunk: #232a2e;
+    --line: #475258;
+    --line-soft: #3d484d;
+    --ink: #d3c6aa;
+    --ink-hi: #efe6cf;
+    --muted: #9da9a0;
+    --red: #e67e80;
+    --yellow: #dbbc7f;
+    --green: #a7c080;
+    --aqua: #83c092;
+    --blue: #7fbbb3;
+    --purple: #d699b6;
+    --email-pink: #f8e7e7;
+    --email-navy: #28465f;
+
+    --sans: "Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --wrap: 1200px;
+    --pad: clamp(20px, 4vw, 48px);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--ground); color: var(--ink); -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 18px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, p, dl, dd, ol, figure { margin: 0; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; border-radius: 2px; }
+  code { font-family: var(--mono); font-size: 0.86em; color: var(--ink-hi); }
+
+  .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--pad); }
+
+  /* ---------- top bar ---------- */
+  .top {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 22px; padding-bottom: 22px;
+    font-size: 15px;
+  }
+  .wordmark { font-weight: 800; letter-spacing: -0.02em; font-size: 19px; text-decoration: none; color: var(--ink-hi); }
+  .top a.plain { color: var(--muted); text-decoration: none; }
+  .top a.plain:hover { color: var(--ink-hi); }
+
+  /* ---------- hero ---------- */
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(32px, 5vw, 72px);
+    align-items: center;
+    padding-top: clamp(32px, 6vw, 80px);
+    padding-bottom: clamp(64px, 9vw, 128px);
+  }
+  .hero h1 {
+    font-size: clamp(44px, 6.2vw, 80px);
+    line-height: 0.98;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    color: var(--ink-hi);
+    text-wrap: balance;
+  }
+  .hero .lede { margin-top: 28px; max-width: 34ch; font-size: 20px; color: var(--ink); }
+  .hero .lede + .lede { margin-top: 16px; color: var(--muted); font-size: 17px; }
+
+  .switch {
+    display: inline-flex; margin-top: 32px;
+    border: 1px solid var(--line); border-radius: 999px; padding: 4px;
+    background: var(--sunk);
+  }
+  .switch button {
+    font: 500 15px/1 var(--sans);
+    color: var(--muted);
+    background: none; border: 0; border-radius: 999px;
+    padding: 11px 18px; cursor: pointer;
+  }
+  .switch button[aria-pressed="true"] { background: var(--raised); color: var(--ink-hi); }
+  .switch button[data-view="mah"][aria-pressed="true"] { color: var(--green); }
+
+  /* The nesting figure: every frame is one real <table> from the export. */
+  .doll { display: grid; }
+  .doll > .layer { grid-area: 1 / 1; transition: opacity 420ms ease, visibility 420ms; }
+  .doll[data-view="html"] .layer-mah,
+  .doll[data-view="mah"] .layer-html { opacity: 0; visibility: hidden; }
+
+  .frame {
+    position: relative;
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    padding: 30px 14px 14px;
+  }
+  .frame > .tag {
+    position: absolute; top: 7px; left: 12px; right: 12px;
+    font: 400 12px/1.3 var(--mono);
+    color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .frame.mso { border-style: dashed; border-color: #5b6a63; }
+  .frame.mso > .tag { color: var(--muted); }
+  .layer-html .frame:not(.mso) { border-color: #6b5a4e; }
+  .layer-html .frame:not(.mso) > .tag { color: #c9a58b; }
+  .layer-mah .frame { border-color: #6f8a55; padding: 34px 20px 20px; }
+  .layer-mah .frame > .tag { color: var(--green); font-size: 13px; }
+
+  .email-hero {
+    background: var(--email-pink);
+    border-radius: 0 0 10px 10px;
+    padding: 30px 22px 26px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: bold;
+    font-size: clamp(19px, 2vw, 26px);
+    line-height: 1.25;
+    color: var(--email-navy);
+    text-align: center;
+    position: relative;
+  }
+  .email-hero .tag {
+    position: absolute; top: 7px; left: 10px; right: 10px; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font: 400 12px/1.3 var(--mono); color: #7a5a5a;
+  }
+  .layer-mah .email-hero .tag { color: #4a6630; }
+
+  .doll-caption {
+    margin-top: 18px; font-size: 16px; color: var(--muted);
+    min-height: 1.6em;
+  }
+  .doll-caption strong { color: var(--ink-hi); font-weight: 700; }
+
+  /* single load moment: frames arrive outside-in */
+  @media (prefers-reduced-motion: no-preference) {
+    .js .layer-html .frame, .js .layer-html .email-hero { animation: arrive 520ms cubic-bezier(.2,.7,.2,1) both; }
+    .js .layer-html .frame:nth-of-type(1) { animation-delay: 0ms; }
+    .js .layer-html [data-d="1"] { animation-delay: 110ms; }
+    .js .layer-html [data-d="2"] { animation-delay: 220ms; }
+    .js .layer-html [data-d="3"] { animation-delay: 330ms; }
+    .js .layer-html [data-d="4"] { animation-delay: 440ms; }
+    .js .layer-html [data-d="5"] { animation-delay: 550ms; }
+    .js .layer-html [data-d="6"] { animation-delay: 660ms; }
+    .js .layer-html [data-d="7"] { animation-delay: 820ms; }
+    @keyframes arrive { from { opacity: 0; transform: scale(1.025); } to { opacity: 1; transform: none; } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .doll > .layer { transition: none; }
+  }
+
+  /* ---------- sections ---------- */
+  section.block { padding-top: clamp(72px, 9vw, 128px); }
+  .block h2 {
+    font-size: clamp(32px, 4vw, 48px);
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--ink-hi);
+    max-width: 22ch;
+    text-wrap: balance;
+  }
+  .block .intro { margin-top: 20px; max-width: 62ch; color: var(--ink); }
+  .block .intro + .intro { margin-top: 14px; }
+  .note { font-size: 15px; color: var(--muted); max-width: 70ch; }
+
+  /* ---------- size chart ---------- */
+  .sizes { margin-top: 44px; width: 100%; border-collapse: collapse; font-size: 16px; }
+  .sizes th, .sizes td { text-align: left; padding: 16px 16px 16px 0; vertical-align: middle; }
+  .sizes thead th { font-weight: 500; color: var(--muted); font-size: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .sizes tbody tr + tr td, .sizes tbody tr + tr th { border-top: 1px solid var(--line-soft); }
+  .sizes tbody th { font-weight: 700; color: var(--ink-hi); width: 22%; }
+  .sizes tbody th small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
+  .sizes td.num { font-variant-numeric: tabular-nums; white-space: nowrap; width: 9%; }
+  .sizes th.num { width: 9%; }
+  .sizes .barcell { width: 42%; }
+  .bar { position: relative; height: 30px; }
+  .bar .fill {
+    position: absolute; left: 0; top: 4px; bottom: 4px;
+    border-radius: 3px;
+  }
+  .bar .val {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; white-space: nowrap;
+  }
+  .bar .clip { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 2px dashed var(--ink-hi); opacity: .55; }
+  .fill.over { background: linear-gradient(90deg, var(--yellow) 0, var(--yellow) var(--clip), var(--red) var(--clip)); }
+  .fill.at { background: var(--yellow); }
+  .fill.target { border: 2px dashed var(--green); background: rgba(167,192,128,.14); }
+  .val.over { color: var(--red); }
+  .val.at { color: var(--yellow); }
+  .val.target { color: var(--green); }
+  .clip-key { display: flex; gap: 10px; align-items: center; margin-top: 18px; font-size: 15px; color: var(--muted); }
+  .clip-key i { display: inline-block; width: 0; height: 18px; border-left: 2px dashed var(--ink-hi); opacity: .55; }
+
+  /* ---------- code ---------- */
+  .compare {
+    margin-top: 44px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  .compare h3, .ext h3 { font-size: 17px; font-weight: 700; color: var(--ink-hi); margin-bottom: 4px; }
+  .compare .sub, .ext .sub { font-size: 15px; color: var(--muted); margin-bottom: 14px; }
+  .panel { background: var(--sunk); border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden; }
+  .panel pre {
+    margin: 0; padding: 20px 22px;
+    font: 400 13.5px/1.65 var(--mono);
+    color: var(--ink);
+    overflow-x: auto;
+    tab-size: 2;
+  }
+  .panel.wrapping pre { white-space: pre-wrap; word-break: break-all; }
+  .panel.today pre { max-height: 520px; overflow-y: auto; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line-soft); overflow-x: auto; }
+  .tabs button {
+    font: 400 13.5px/1 var(--mono);
+    color: var(--muted); background: none; border: 0;
+    padding: 14px 18px 13px; cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    white-space: nowrap;
+  }
+  .tabs button[aria-selected="true"] { color: var(--ink-hi); border-bottom-color: var(--green); }
+  .tabs button:hover { color: var(--ink-hi); }
+  .panel [role="tabpanel"][hidden] { display: none; }
+  .file { font: 400 13px/1 var(--mono); color: var(--muted); padding: 14px 22px 13px; border-bottom: 1px solid var(--line-soft); }
+
+  /* highlighter tokens */
+  .t-tag { color: var(--red); }
+  .t-attr { color: var(--yellow); }
+  .t-str { color: var(--aqua); }
+  .t-vtl { color: var(--purple); }
+  .t-var { color: var(--blue); }
+  .t-prop { color: var(--green); font-weight: 500; }
+  .t-com { color: #9aa69d; font-style: italic; }
+  .t-at { color: var(--purple); }
+  .t-imp { color: var(--red); background: rgba(230,126,128,.12); border-radius: 2px; }
+  .t-text { color: var(--ink-hi); background: rgba(219,188,127,.16); border-radius: 2px; }
+
+  /* ---------- matrix ---------- */
+  .matrix-wrap { margin-top: 44px; overflow-x: auto; }
+  .matrix { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 16px; line-height: 1.45; }
+  .matrix th, .matrix td { text-align: left; vertical-align: top; padding: 16px 18px 16px 0; }
+  .matrix thead th { font-size: 15px; font-weight: 700; color: var(--ink-hi); border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .matrix thead th.mahcol { color: var(--green); }
+  .matrix tbody th { font-weight: 500; color: var(--muted); width: 16%; }
+  .matrix tbody td { width: 28%; }
+  .matrix tbody tr + tr > * { border-top: 1px solid var(--line-soft); }
+  .matrix td.mahcol { color: var(--ink-hi); }
+
+  /* ---------- extend ---------- */
+  .ext { margin-top: 44px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+  .ideas { margin-top: 56px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 56px; max-width: 980px; }
+  .ideas dt { font-weight: 700; color: var(--ink-hi); font-size: 19px; letter-spacing: -0.01em; }
+  .ideas dd { margin-top: 8px; color: var(--ink); font-size: 17px; }
+
+  /* ---------- reuse ---------- */
+  .reuse { margin-top: 44px; max-width: 980px; }
+  .stack { display: flex; height: 44px; border-radius: 6px; overflow: hidden; }
+  .stack span { display: flex; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .stack .kept { background: var(--raised); color: var(--ink-hi); flex: 30856; border: 1px solid var(--line); border-right: 0; border-radius: 6px 0 0 6px; }
+  .stack .rewritten { background: rgba(219,188,127,.2); color: var(--yellow); flex: 7529; border: 1px solid #7a6a45; border-radius: 0 6px 6px 0; }
+  .stack-legend { display: flex; justify-content: space-between; gap: 16px; margin-top: 12px; font-size: 15px; color: var(--muted); }
+  .lists { margin-top: 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+  .lists h3 { font-size: 17px; font-weight: 700; color: var(--ink-hi); }
+  .lists ul { margin: 12px 0 0; padding: 0; list-style: none; }
+  .lists li { padding: 9px 0; border-top: 1px solid var(--line-soft); font-size: 16px; }
+  .lists li code { font-size: 13.5px; }
+
+  /* ---------- plan ---------- */
+  .plan { margin: 48px 0 0; padding: 0; list-style: none; counter-reset: phase; max-width: 980px; }
+  .plan > li {
+    counter-increment: phase;
+    display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0 24px;
+    padding: 28px 0;
+    border-top: 1px solid var(--line-soft);
+  }
+  .plan > li::before {
+    content: counter(phase);
+    font-size: 56px; line-height: .9; font-weight: 800; letter-spacing: -0.04em;
+    color: #7f8c84;
+    grid-row: span 3;
+  }
+  .plan > li.gate::before { color: var(--green); }
+  .plan h3 { font-size: 22px; font-weight: 700; color: var(--ink-hi); letter-spacing: -0.015em; }
+  .plan p { margin-top: 8px; max-width: 64ch; }
+  .plan .gate-note {
+    margin-top: 14px; max-width: 64ch;
+    font-size: 16px; color: var(--green);
+  }
+
+  /* ---------- risks ---------- */
+  .risks { margin-top: 44px; max-width: 980px; }
+  .risks > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 40px; padding: 22px 0; border-top: 1px solid var(--line-soft); }
+  .risks dt { font-weight: 700; color: var(--ink-hi); }
+  .risks dd { color: var(--ink); }
+
+  /* ---------- ask ---------- */
+  .ask { padding-top: clamp(96px, 12vw, 168px); padding-bottom: clamp(72px, 9vw, 120px); }
+  .ask h2 {
+    font-size: clamp(44px, 6.2vw, 80px);
+    line-height: 0.98; font-weight: 800; letter-spacing: -0.035em;
+    color: var(--ink-hi); max-width: 14ch;
+  }
+  .ask p { margin-top: 24px; max-width: 56ch; font-size: 20px; }
+  .ask .actions { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 14px; }
+  .btn {
+    display: inline-block; text-decoration: none;
+    font: 700 16px/1 var(--sans);
+    padding: 16px 22px; border-radius: 999px;
+    border: 1.5px solid var(--line);
+    color: var(--ink-hi);
+  }
+  .btn:hover { border-color: var(--ink); }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #232a2e; }
+  .btn.primary:hover { background: #b9d193; border-color: #b9d193; }
+
+  footer { padding-bottom: 40px; font-size: 14px; color: var(--muted); }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: minmax(0, 1fr); }
+    .hero .lede { max-width: 46ch; }
+    .compare, .ext { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 720px) {
+    body { font-size: 17px; }
+    .frame { padding: 26px 7px 7px; }
+    .layer-mah .frame { padding: 30px 12px 12px; }
+    .frame > .tag { font-size: 11px; left: 8px; right: 8px; top: 6px; }
+    .ideas, .lists { grid-template-columns: minmax(0, 1fr); }
+    .risks > div { grid-template-columns: 1fr; }
+    .plan > li { grid-template-columns: 52px minmax(0, 1fr); gap: 0 14px; }
+    .plan > li::before { font-size: 40px; }
+    .sizes thead { display: none; }
+    .sizes, .sizes tbody, .sizes tr { display: block; }
+    .sizes tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; padding: 18px 0; }
+    .sizes tbody tr + tr { border-top: 1px solid var(--line-soft); }
+    .sizes tbody tr + tr td, .sizes tbody tr + tr th { border-top: 0; }
+    .sizes th, .sizes td { display: block; padding: 0; width: auto !important; white-space: normal; }
+    .email-hero { padding-top: 34px; }
+    .sizes tbody th, .sizes .barcell { grid-column: 1 / -1; }
+    .sizes .barcell { margin: 8px 0 4px; }
+    .sizes td.num::before { content: attr(data-label); display: block; font-size: 13px; color: var(--muted); }
+    .stack .kept span, .stack span { font-size: 13px; padding: 0 10px; }
+  }
+</style>
+</head>
+<body>
+<script>document.documentElement.classList.add('js');</script>
+
+<header class="wrap top">
+  <a class="wordmark" href="/">mahMail</a>
+  <a class="plain" href="/">Open the editor</a>
+</header>
+
+<main>
+  <!-- ============ HERO ============ -->
+  <div class="wrap hero">
+    <div>
+      <h1>Five tables deep to change one headline.</h1>
+      <p class="lede">This is the top of our Nest retirement email, exactly as mahMail exports it today. Every outline is a table an engineer has to read past to reach the words.</p>
+      <p class="lede">We want to replace MJML with <code>.mah</code>: plain HTML, CSS and Velocity, plus four layout tags. Designers keep the visual editor. Engineers get a file they can read.</p>
+      <div class="switch" role="group" aria-label="Show the headline as">
+        <button type="button" data-view="html" aria-pressed="true">Exported HTML today</button>
+        <button type="button" data-view="mah" aria-pressed="false">The same headline in .mah</button>
+      </div>
+    </div>
+
+    <figure>
+      <div class="doll" data-view="html" id="doll">
+        <div class="layer layer-html" aria-hidden="false">
+          <div class="frame mso"><span class="tag">&lt;!--[if mso]&gt; &lt;table width="808"&gt; Outlook only</span>
+            <div class="frame" data-d="1"><span class="tag">&lt;table bgcolor="#f8e7e7"&gt; in div max-width:1280px</span>
+              <div class="frame mso" data-d="2"><span class="tag">&lt;!--[if mso]&gt; &lt;table&gt; &lt;td width="808"&gt;</span>
+                <div class="frame" data-d="3"><span class="tag">&lt;table&gt; in div.mj-column-per-100</span>
+                  <div class="frame" data-d="4"><span class="tag">&lt;table class="mahr"&gt;</span>
+                    <div class="frame" data-d="5"><span class="tag">&lt;table class="mahr-layout mahr-l-mjr-hero-row"&gt;</span>
+                      <div class="frame" data-d="6"><span class="tag">&lt;table role="presentation"&gt;</span>
+                        <div class="email-hero" data-d="7"><span class="tag">td.mah-fs-32.mjr-hero-text &gt; div</span>Are you ready to start taking your money?</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="layer layer-mah" aria-hidden="true">
+          <div class="frame"><span class="tag">&lt;section class="hero"&gt;</span>
+            <div class="frame"><span class="tag">&lt;row gap="24px" stack-at="767px"&gt;</span>
+              <div class="frame"><span class="tag">&lt;col width="60%" valign="middle"&gt;</span>
+                <div class="email-hero"><span class="tag">&lt;h1 class="fs-32"&gt;</span>Are you ready to start taking your money?</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="doll-caption" id="doll-caption" aria-live="polite"><strong>5 tables</strong> before the headline, <strong>7</strong> in Outlook. Measured from today’s export.</figcaption>
+    </figure>
+  </div>
+
+  <!-- ============ SIZE ============ -->
+  <section class="wrap block" aria-labelledby="size-h">
+    <h2 id="size-h">The whole email is too long to work in by hand.</h2>
+    <p class="intro">We measured the production version of the retirement email and our own rebuild of it in mahMail. Gmail clips any message over 102&nbsp;KB, so markup size is budget taken from content.</p>
+    <p class="intro">Today’s export only stays near the limit because mahMail squeezes the whitespace out, leaving 160 lines with the longest at 9,205 characters. That is what an engineer opens to fix a typo.</p>
+
+    <table class="sizes">
+      <thead>
+        <tr><th scope="col">Version</th><th scope="col" class="barcell">HTML size</th><th scope="col" class="num">Lines</th><th scope="col" class="num">Tables</th><th scope="col" class="num">Outlook blocks</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Production template<small>hand-maintained today</small></th>
+          <td class="barcell"><div class="bar" role="img" aria-label="350.3 KB, more than three times the 102 KB clip limit">
+            <div class="fill over" style="width:78%;--clip:29.1%"></div>
+            <span class="val over" style="left:calc(78% + 10px)">350 KB</span>
+            <span class="clip" style="left:22.7%"></span></div></td>
+          <td class="num" data-label="Lines">5,073</td>
+          <td class="num" data-label="Tables">224</td>
+          <td class="num" data-label="Outlook blocks">166</td>
+        </tr>
+        <tr>
+          <th scope="row">mahMail export<small>MJML fork, compacted</small></th>
+          <td class="barcell"><div class="bar" role="img" aria-label="102.0 KB, at the clip limit">
+            <div class="fill at" style="width:22.7%"></div>
+            <span class="val at" style="left:calc(22.7% + 12px)">102 KB</span>
+            <span class="clip" style="left:22.7%"></span></div></td>
+          <td class="num" data-label="Lines">160</td>
+          <td class="num" data-label="Tables">187</td>
+          <td class="num" data-label="Outlook blocks">38</td>
+        </tr>
+        <tr>
+          <th scope="row">.mah export<small>target, proven in phase 1</small></th>
+          <td class="barcell"><div class="bar" role="img" aria-label="Target about 55 KB, well under the clip limit">
+            <div class="fill target" style="width:12.3%"></div>
+            <span class="val target" style="left:calc(22.7% + 12px)">~55 KB</span>
+            <span class="clip" style="left:22.7%"></span></div></td>
+          <td class="num" data-label="Lines">indented</td>
+          <td class="num" data-label="Tables">~50</td>
+          <td class="num" data-label="Outlook blocks">only where needed</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="clip-key"><i aria-hidden="true"></i>Gmail clips at 102&nbsp;KB</p>
+    <p class="note" style="margin-top:10px">Sizes are the template file, before Velocity drops the branches a recipient doesn’t see. The .mah figures are estimates until phase 1 measures them.</p>
+  </section>
+
+  <!-- ============ CODE ============ -->
+  <section class="wrap block" aria-labelledby="code-h">
+    <h2 id="code-h">What an engineer would edit instead.</h2>
+    <p class="intro">Same hero, same tablet and mobile behaviour. Today the responsive rules live in generated selectors with <code>!important</code> on every line. In .mah they are ordinary CSS in a stylesheet the team owns.</p>
+
+    <div class="compare">
+      <div>
+        <h3>Today: the exported HTML</h3>
+        <p class="sub">Copied from the current build. The headline is highlighted.</p>
+        <div class="panel today wrapping">
+          <div class="file">Retirement.html</div>
+          <pre><code data-hl="today"></code></pre>
+        </div>
+      </div>
+      <div>
+        <h3>With .mah: the source files</h3>
+        <p class="sub">Markup, styles and brand tokens in separate files.</p>
+        <div class="panel">
+          <div class="tabs" role="tablist" aria-label=".mah source files">
+            <button role="tab" id="tab-mah" aria-controls="p-mah" aria-selected="true">Retirement.mah</button>
+            <button role="tab" id="tab-sys" aria-controls="p-sys" aria-selected="false" tabindex="-1">system.scss</button>
+            <button role="tab" id="tab-tok" aria-controls="p-tok" aria-selected="false" tabindex="-1">tokens.scss</button>
+          </div>
+          <div role="tabpanel" id="p-mah" aria-labelledby="tab-mah" tabindex="0"><pre><code data-hl="mah"></code></pre></div>
+          <div role="tabpanel" id="p-sys" aria-labelledby="tab-sys" tabindex="0" hidden><pre><code data-hl="system"></code></pre></div>
+          <div role="tabpanel" id="p-tok" aria-labelledby="tab-tok" tabindex="0" hidden><pre><code data-hl="tokens"></code></pre></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MATRIX ============ -->
+  <section class="wrap block" aria-labelledby="matrix-h">
+    <h2 id="matrix-h">Standard MJML, our fork, and .mah.</h2>
+    <p class="intro">MJML was built for newsletters: one width, one mobile breakpoint, no template logic, and HTML nobody is meant to open. Our emails need all three of those things to be different, so we’ve been patching around it.</p>
+    <div class="matrix-wrap">
+      <table class="matrix">
+        <thead>
+          <tr><td></td><th scope="col">Standard MJML</th><th scope="col">mahMail today</th><th scope="col" class="mahcol">.mah</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Screen sizes</th><td>One mobile breakpoint</td><td>Desktop, tablet and mobile, stored as JSON inside a CSS comment</td><td class="mahcol">Ordinary <code>@media</code> rules, as many as you need</td></tr>
+          <tr><th scope="row">Velocity</th><td>Not understood; has to be hidden from the parser</td><td>Wrapped in <code>&lt;!--[vm #if]--&gt;</code> comments and unwrapped on export</td><td class="mahcol">Written directly: <code>#if</code>, <code>#elseif</code>, <code>#else</code>, <code>#foreach</code></td></tr>
+          <tr><th scope="row">Styling</th><td>Attributes on every tag</td><td>Attributes plus <code>mah-</code> text styles</td><td class="mahcol">Classes in markup; styles in <code>system.scss</code> and <code>tokens.scss</code></td></tr>
+          <tr><th scope="row">Exported HTML</th><td>Deeply nested tables, not meant to be read</td><td>187 tables in 160 compacted lines</td><td class="mahcol">About 50 tables, indented and readable</td></tr>
+          <tr><th scope="row">Where code edits go</th><td>MJML source; HTML edits are lost on rebuild</td><td>MJML mixed with <code>mah-</code> tags and editor markers</td><td class="mahcol">The .mah file, which the visual editor reads back</td></tr>
+          <tr><th scope="row">New components</th><td>Write and register a JavaScript class</td><td>Change our MJML fork</td><td class="mahcol">Save a .mah file with props</td></tr>
+          <tr><th scope="row">Canvas vs export</th><td>No visual editor</td><td>Some blocks render differently on the canvas than in the export</td><td class="mahcol">One compiler for canvas, preview and export</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ EXTEND ============ -->
+  <section class="wrap block" aria-labelledby="ext-h">
+    <h2 id="ext-h">New components without touching the compiler.</h2>
+    <p class="intro">A component is a .mah file. Props are read with <code>{{name | default}}</code>, which never collides with Velocity’s <code>${…}</code>. Content areas are marked with <code>&lt;content /&gt;</code>. The editor builds inspector fields from the props it finds.</p>
+
+    <div class="ext">
+      <div>
+        <h3>Defining it</h3>
+        <p class="sub">components/FeatureCard.mah</p>
+        <div class="panel"><pre><code data-hl="card"></code></pre></div>
+      </div>
+      <div>
+        <h3>Using it</h3>
+        <p class="sub">Anything without <code>into</code> fills the default area.</p>
+        <div class="panel"><pre><code data-hl="use"></code></pre></div>
+      </div>
+    </div>
+
+    <dl class="ideas">
+      <div><dt>Layout tags nest freely</dt><dd><code>&lt;box&gt;</code>, <code>&lt;row&gt;</code>, <code>&lt;col&gt;</code> and <code>&lt;btn&gt;</code> go inside each other to any depth. Icon cards, timelines and pricing grids are compositions, not new tags.</dd></div>
+      <div><dt>Styles come from the team’s stylesheets</dt><dd>A new button variant is a new class in <code>system.scss</code>. A brand refresh is an edit to <code>tokens.scss</code>. Both show up in the editor’s style picker.</dd></div>
+      <div><dt>Components are files</dt><dd>Designers and engineers add them to <code>components/</code> in the project. They appear in the blocks panel and diff cleanly in Git.</dd></div>
+      <div><dt>Raw HTML still works</dt><dd>Real data <code>&lt;table&gt;</code>s, <code>&lt;!--[if mso]&gt;</code> blocks and any CSS pass straight through. The compatibility panel warns; it never strips.</dd></div>
+    </dl>
+  </section>
+
+  <!-- ============ REUSE ============ -->
+  <section class="wrap block" aria-labelledby="reuse-h">
+    <h2 id="reuse-h">Most of mahMail stays as it is.</h2>
+    <p class="intro">The change is the format and its compiler. The editor, projects, preview and sending stay. Counted from the app’s own source, excluding tests.</p>
+    <div class="reuse">
+      <div class="stack" role="img" aria-label="30,856 of 38,385 lines kept, 7,529 rewritten">
+        <span class="kept">Kept: 30,900 lines</span><span class="rewritten">7,500</span>
+      </div>
+      <div class="stack-legend"><span>Lines of TypeScript in <code>src/</code></span><span>Rewritten: 20%</span></div>
+      <p class="note" style="margin-top:16px">Separately, the 8,900-line MJML fork in <code>libs/mjml</code> is retired rather than maintained.</p>
+
+      <div class="lists">
+        <div>
+          <h3>Stays</h3>
+          <ul>
+            <li>Visual editor, drag and drop, undo, rich text</li>
+            <li>Projects on disk, Git history, assets, component library</li>
+            <li>Code dock with live selection sync</li>
+            <li>Velocity data preview and scenarios</li>
+            <li>Outlook preview, compatibility checks, dark mode</li>
+            <li>Test sending</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Rewritten</h3>
+          <ul>
+            <li>MJML component wrappers in <code>src/components</code></li>
+            <li>Responsive JSON-in-comment plumbing in <code>src/responsive</code></li>
+            <li>Velocity comment tunnelling in <code>src/templating/transform.ts</code></li>
+            <li>Code-editor language and diagnostics for the new tags</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PLAN ============ -->
+  <section class="wrap block" aria-labelledby="plan-h">
+    <h2 id="plan-h">Four phases, with a stop after the first.</h2>
+    <ol class="plan">
+      <li class="gate">
+        <h3>Prove the format</h3>
+        <p>Build the .mah parser, formatter and HTML compiler on their own. Rebuild the Nest retirement email in .mah and measure size, table count and Outlook output against today’s version. No editor changes.</p>
+        <p class="gate-note">Review the source and compiled HTML side by side. If the numbers don’t hold, we stop here and have lost nothing in the editor.</p>
+      </li>
+      <li>
+        <h3>Move the editor onto .mah</h3>
+        <p>Canvas components and the code dock read and write .mah. MJML leaves the main path.</p>
+      </li>
+      <li>
+        <h3>Connect the panels</h3>
+        <p>The inspector reads <code>tokens.scss</code> and <code>system.scss</code>. Responsive styles, Velocity branches and component props become editable visually.</p>
+      </li>
+      <li>
+        <h3>Import old templates and roll out</h3>
+        <p>A one-way MJML importer brings existing emails across. Test sends to Gmail, Outlook and Apple Mail before .mah becomes the default.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============ RISKS ============ -->
+  <section class="wrap block" aria-labelledby="risk-h">
+    <h2 id="risk-h">What could go wrong, and what we do about it.</h2>
+    <dl class="risks">
+      <div><dt>We own a compiler now</dt><dd>It only lowers four layout tags; everything else is HTML passed through. Fixture emails are compiled and checked on every change.</dd></div>
+      <div><dt>Outlook breaks</dt><dd>Phase 1 checks the output in Outlook preview and real test sends before any editor work starts.</dd></div>
+      <div><dt>Visual edits make noisy Git diffs</dt><dd>Every save goes through one formatter, so blocks nobody touched stay byte-for-byte the same.</dd></div>
+      <div><dt>Existing MJML templates</dt><dd>MJML keeps working until the importer ships in phase 4.</dd></div>
+      <div><dt>The team has to learn something new</dt><dd>HTML, CSS, SCSS and Velocity they already know, plus four tags and <code>&lt;include&gt;</code>.</dd></div>
+    </dl>
+  </section>
+
+  <!-- ============ ASK ============ -->
+  <section class="wrap ask" aria-labelledby="ask-h">
+    <h2 id="ask-h">Approve phase 1.</h2>
+    <p>It builds the format and rebuilds one real email, without changing the editor anyone uses today. The decision on the rest is made with real numbers in hand.</p>
+    <div class="actions">
+      <a class="btn primary" href="/">Open mahMail</a>
+      <a class="btn" href="#size-h">See the measurements again</a>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">mahMail. Measurements from the Nest retirement email, December 2026.</footer>
+
+<!-- Code samples, highlighted on load. -->
+<script type="text/plain" id="src-today"><td align="center" class="mah-fs-32 mjr-hero-text" style="font-size:0px;padding:32px 24px 22px;word-break:break-word;"><div style="font-family:Arial, Helvetica, sans-serif;font-size:32px;font-weight:bold;line-height:40px;text-align:center;color:#28465f;">@@Are you ready to start taking your money?@@</div></td></tr></tbody></table></td></tr><tr class="mahr-r mahr-r1"><td class="mahr-col mahr-col1" valign="bottom" width="100%" style="vertical-align:bottom;word-break:break-word;width:100%;"><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"><tbody><tr><td align="center" class="mjr-hero-img" style="font-size:0px;padding:0;word-break:break-word;">
+
+@media only screen and (max-width:991px) {
+table.mahr-layout.mahr-l-mjr-hero-row > tbody { display: table !important; width: 100% !important; table-layout: fixed !important; }
+table.mahr-layout.mahr-l-mjr-hero-row > tbody > tr.mahr-r0 { display: table-cell !important; width: 50% !important; vertical-align: middle !important; }
+table.mahr-layout.mahr-l-mjr-hero-row > tbody > tr.mahr-r1 { display: table-cell !important; width: 50% !important; vertical-align: bottom !important; }
+table.mahr-layout.mahr-l-mjr-hero-row > tbody > tr.mahr-r > td.mahr-col { display: block !important; width: 100% !important; box-sizing: border-box !important; }
+.mjr-hero-text { padding: 24px 16px !important; }
+.mjr-hero-text > div { text-align: left !important; }
+}
+@media only screen and (max-width: 767px) {
+.mah-fs-32 > div { font-size: 24px !important; line-height: 36px !important; }
+.mjr-hero-text { padding: 16px 8px 16px 16px !important; }
+}</script>
+
+<script type="text/plain" id="src-mah"><link rel="stylesheet" href="../styles/system.scss">
+
+<section class="hero">
+  <row gap="24px" stack-at="767px">
+    <col width="60%" valign="middle">
+      <h1 class="fs-32">@@Are you ready to start taking your money?@@</h1>
+    </col>
+    <col width="40%" valign="bottom">
+      <img src="cid:Banner" width="212" alt="">
+    </col>
+  </row>
+</section>
+
+#if($ifMemRegistered == "true")
+<include src="../components/DetailRow.mah"
+  icon="cid:potValue"
+  label="How much is in your pot:"
+  value="£${fundVal} as of ${valuationDate}" />
+#end</script>
+
+<script type="text/plain" id="src-system">@use 'tokens' as *;
+
+.hero {
+  background: $pink;
+  border-radius: 0 0 12px 12px;
+}
+.fs-32 {
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: bold;
+  color: $navy;
+}
+
+@media (max-width: $bp-tablet) {
+  .hero h1 { padding: 24px 16px; text-align: left; }
+  .fs-32 { font-size: 28px; line-height: 36px; }
+}
+
+@media (max-width: $bp-mobile) {
+  .fs-32 { font-size: 24px; line-height: 36px; }
+}</script>
+
+<script type="text/plain" id="src-tokens">// Brand
+$navy: #28465f;
+$pink: #f8e7e7;
+$primary: #295a76;
+$body: #303940;
+
+// Breakpoints
+$bp-tablet: 991px;
+$bp-mobile: 767px;
+
+// Type
+$font: Arial, Helvetica, sans-serif;</script>
+
+<script type="text/plain" id="src-card"><box class="card {{variant | card-tint}}">
+  <div class="card-header">
+    <content name="header" />
+  </div>
+  <content />
+  <div class="card-actions">
+    <content name="actions" />
+  </div>
+</box></script>
+
+<script type="text/plain" id="src-use"><include src="../components/FeatureCard.mah" variant="card-blue">
+  <h2 into="header">Why set up your online account?</h2>
+
+  <p>Choose how you'd like to take your money.</p>
+  <p>Have your National Insurance number ready.</p>
+
+  <btn into="actions" class="btn-primary" href="${registerUrl}">
+    Set up your online account
+  </btn>
+</include></script>
+
+<script>
+(function () {
+  var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var wrap = function (cls, s) { return '<span class="' + cls + '">' + s + '</span>'; };
+
+  // Small highlighter for HTML + Velocity + SCSS samples. @@…@@ marks the email text.
+  function inner(s) {
+    return esc(s)
+      .replace(/(\{\{[^}]*\}\})/g, function (m) { return wrap('t-prop', m); })
+      .replace(/(\$\{[^}]*\})/g, function (m) { return wrap('t-var', m); });
+  }
+  var RE = /(@@[\s\S]*?@@)|(&lt;!--[\s\S]*?--&gt;|<!--[\s\S]*?-->)|(\/\/[^\n]*)|(#(?:if|elseif|else|end|foreach|set)\b(?:\([^\n]*?\))?)|(\$\{[^}]*\}|\$[\w-]+(?:\.[\w]+)*)|(\{\{[^}]*\}\})|(<\/?[\w-]+|\/?>)|("[^"]*"|'[^']*')|(@media|@use)|(!important)|([\w-]+(?==))/g;
+  function highlight(src) {
+    var out = '', last = 0, m;
+    RE.lastIndex = 0;
+    while ((m = RE.exec(src))) {
+      out += esc(src.slice(last, m.index));
+      var t = m[0];
+      if (m[1]) out += wrap('t-text', esc(t.slice(2, -2)));
+      else if (m[2] || m[3]) out += wrap('t-com', esc(t));
+      else if (m[4]) out += wrap('t-vtl', esc(t));
+      else if (m[5]) out += wrap('t-var', esc(t));
+      else if (m[6]) out += wrap('t-prop', esc(t));
+      else if (m[7]) out += wrap('t-tag', esc(t));
+      else if (m[8]) out += wrap('t-str', inner(t));
+      else if (m[9]) out += wrap('t-at', esc(t));
+      else if (m[10]) out += wrap('t-imp', esc(t));
+      else if (m[11]) out += wrap('t-attr', esc(t));
+      last = m.index + t.length;
+    }
+    return out + esc(src.slice(last));
+  }
+  document.querySelectorAll('code[data-hl]').forEach(function (el) {
+    var src = document.getElementById('src-' + el.getAttribute('data-hl'));
+    if (src) el.innerHTML = highlight(src.textContent.replace(/^\n/, ''));
+  });
+
+  // Hero switch.
+  var doll = document.getElementById('doll');
+  var cap = document.getElementById('doll-caption');
+  var captions = {
+    html: '<strong>5 tables</strong> before the headline, <strong>7</strong> in Outlook. Measured from today’s export.',
+    mah: '<strong>One layout tag</strong> around the headline. The compiler writes the tables Outlook needs.'
+  };
+  document.querySelectorAll('.switch button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var v = b.getAttribute('data-view');
+      doll.setAttribute('data-view', v);
+      doll.querySelector('.layer-html').setAttribute('aria-hidden', v !== 'html');
+      doll.querySelector('.layer-mah').setAttribute('aria-hidden', v !== 'mah');
+      document.querySelectorAll('.switch button').forEach(function (o) { o.setAttribute('aria-pressed', o === b); });
+      cap.innerHTML = captions[v];
+    });
+  });
+
+  // Tabs.
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { select(t); });
+    t.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      var n = tabs[(i + d + tabs.length) % tabs.length];
+      select(n); n.focus(); e.preventDefault();
+    });
+  });
+})();
+</script>
+</body>
+</html>

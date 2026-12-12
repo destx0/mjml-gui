@@ -75,6 +75,9 @@ webpack(config, (err, stats) => {
   console.log(stats.toString({ colors: true, chunks: false, modules: false, entrypoints: false }));
   if (stats.hasErrors()) process.exit(1);
   fs.copyFileSync(path.resolve(ROOT, 'favicon.svg'), path.resolve(OUT, 'favicon.svg'));
+  // Standalone presentation pages (e.g. /why).
+  const why = path.resolve(ROOT, 'why');
+  if (fs.existsSync(why)) fs.cpSync(why, path.resolve(OUT, 'why'), { recursive: true });
   // Web fonts (incl. the git-ignored commercial ones present on this machine).
   const fonts = path.resolve(ROOT, 'fonts');
   if (fs.existsSync(fonts)) fs.cpSync(fonts, path.resolve(OUT, 'fonts'), { recursive: true, filter: (src) => !/\.(md|txt)$/i.test(src) || /OFL/.test(src) });

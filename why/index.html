@@ -196,6 +196,7 @@
   .bar .val {
     position: absolute; top: 50%; transform: translateY(-50%);
     font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; white-space: nowrap;
+    z-index: 1; background: var(--ground); padding: 0 4px; margin-left: -4px;
   }
   .bar .clip { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 2px dashed var(--ink-hi); opacity: .55; }
   .fill.over { background: linear-gradient(90deg, var(--yellow) 0, var(--yellow) var(--clip), var(--red) var(--clip)); }
@@ -206,6 +207,37 @@
   .val.target { color: var(--green); }
   .clip-key { display: flex; gap: 10px; align-items: center; margin-top: 18px; font-size: 15px; color: var(--muted); }
   .clip-key i { display: inline-block; width: 0; height: 18px; border-left: 2px dashed var(--ink-hi); opacity: .55; }
+
+  .fill.src { background: #56635f; }
+  .val.src { color: var(--ink); }
+  .subhead { margin-top: 64px; font-size: 24px; font-weight: 700; letter-spacing: -0.015em; color: var(--ink-hi); }
+  .fill.recv { background: linear-gradient(90deg, var(--ink-hi) 0, var(--ink-hi) var(--w), #56635f var(--w)); }
+  .val.recv { color: var(--ink); }
+  .recv-key { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 18px; font-size: 15px; color: var(--muted); }
+  .recv-key span { display: inline-flex; align-items: center; gap: 8px; }
+  .recv-key b { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+
+  /* ---------- features ---------- */
+  .features-wrap { margin-top: 44px; overflow-x: auto; }
+  .features { width: 100%; min-width: 700px; border-collapse: collapse; font-size: 16px; line-height: 1.4; }
+  .features th, .features td { text-align: left; vertical-align: top; padding: 13px 18px 13px 0; }
+  .features thead th { font-size: 15px; font-weight: 700; color: var(--ink-hi); border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .features thead th.mahcol { color: var(--green); }
+  .features thead td, .matrix thead td { border-bottom: 1px solid var(--line); }
+  .features tbody th { font-weight: 400; color: var(--ink); width: 34%; }
+  .features tbody td { width: 22%; }
+  .features tbody tr + tr > * { border-top: 1px solid var(--line-soft); }
+  .features tr.group th {
+    padding-top: 34px; padding-bottom: 8px;
+    font-size: 17px; font-weight: 700; color: var(--ink-hi);
+    border-top: 0;
+  }
+  .features tr.group + tr > * { border-top: 1px solid var(--line); }
+  .yes, .part, .no { font-weight: 700; }
+  .yes { color: var(--ink-hi); }
+  .part { color: var(--yellow); }
+  .no { color: var(--muted); font-weight: 400; }
+  .features small { display: block; font-size: 14px; color: var(--muted); font-weight: 400; margin-top: 2px; }
 
   /* ---------- code ---------- */
   .compare {
@@ -436,6 +468,16 @@
           <td class="num" data-label="Outlook blocks">166</td>
         </tr>
         <tr>
+          <th scope="row">mahMail source<small>the MJML we edit today</small></th>
+          <td class="barcell"><div class="bar" role="img" aria-label="30.7 KB of MJML source">
+            <div class="fill src" style="width:6.8%"></div>
+            <span class="val src" style="left:calc(6.8% + 10px)">30.7 KB</span>
+            <span class="clip" style="left:22.7%"></span></div></td>
+          <td class="num" data-label="Lines">303</td>
+          <td class="num" data-label="Tables">none</td>
+          <td class="num" data-label="Outlook blocks">none</td>
+        </tr>
+        <tr>
           <th scope="row">mahMail export<small>MJML fork, compacted</small></th>
           <td class="barcell"><div class="bar" role="img" aria-label="102.0 KB, at the clip limit">
             <div class="fill at" style="width:22.7%"></div>
@@ -458,7 +500,40 @@
       </tbody>
     </table>
     <p class="clip-key"><i aria-hidden="true"></i>Gmail clips at 102&nbsp;KB</p>
-    <p class="note" style="margin-top:10px">Sizes are the template file, before Velocity drops the branches a recipient doesn’t see. The .mah figures are estimates until phase 1 measures them.</p>
+    <p class="note" style="margin-top:10px">Sizes are whole template files, with every Velocity branch included. The MJML source grows 3.3 times on export. The .mah figures are estimates until phase 1 measures them.</p>
+
+    <h3 class="subhead">What each recipient receives</h3>
+    <p class="intro">Velocity removes the branches a recipient doesn’t qualify for, so today’s export arrives at 54–72&nbsp;KB. That is under the clip, with about 30&nbsp;KB to spare. But only one byte in ten is words anyone reads; the rest is table markup and inline styles.</p>
+
+    <table class="sizes recv">
+      <thead>
+        <tr><th scope="col">Scenario</th><th scope="col" class="barcell">Rendered size</th><th scope="col" class="num">Words</th><th scope="col" class="num">Tables</th><th scope="col" class="num">Headroom</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Registered, standard</th>
+          <td class="barcell"><div class="bar" role="img" aria-label="72.1 KB, 11 percent words"><div class="fill recv" style="width:65.5%;--w:11.4%"></div><span class="val recv" style="left:calc(65.5% + 10px)">72.1 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">11%</td><td class="num" data-label="Tables">142</td><td class="num" data-label="Headroom">30 KB</td>
+        </tr>
+        <tr>
+          <th scope="row">Registered, FAD</th>
+          <td class="barcell"><div class="bar" role="img" aria-label="69.8 KB, 10 percent words"><div class="fill recv" style="width:63.5%;--w:9.8%"></div><span class="val recv" style="left:calc(63.5% + 10px)">69.8 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">10%</td><td class="num" data-label="Tables">145</td><td class="num" data-label="Headroom">32 KB</td>
+        </tr>
+        <tr>
+          <th scope="row">Unregistered, standard</th>
+          <td class="barcell"><div class="bar" role="img" aria-label="67.1 KB, 12 percent words"><div class="fill recv" style="width:61%;--w:12.2%"></div><span class="val recv" style="left:calc(61% + 10px)">67.1 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">12%</td><td class="num" data-label="Tables">128</td><td class="num" data-label="Headroom">35 KB</td>
+        </tr>
+        <tr>
+          <th scope="row">Unregistered, zero pot</th>
+          <td class="barcell"><div class="bar" role="img" aria-label="54.0 KB, 12 percent words"><div class="fill recv" style="width:49.1%;--w:12%"></div><span class="val recv" style="left:calc(49.1% + 10px)">54.0 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">12%</td><td class="num" data-label="Tables">105</td><td class="num" data-label="Headroom">48 KB</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="recv-key"><span><b style="background:var(--ink-hi)"></b>Words</span><span><b style="background:#56635f"></b>Markup and styles</span><span><i style="display:inline-block;height:14px;border-left:2px dashed var(--ink-hi);opacity:.55"></i>Gmail clips at 102&nbsp;KB</span></p>
+    <p class="note" style="margin-top:10px">Rendered from mahMail’s export of the retirement email with each preview scenario’s data. Every new section or branch adds to these numbers; less markup per section leaves more room for content.</p>
   </section>
 
   <!-- ============ CODE ============ -->
@@ -509,6 +584,46 @@
           <tr><th scope="row">Where code edits go</th><td>MJML source; HTML edits are lost on rebuild</td><td>MJML mixed with <code>mah-</code> tags and editor markers</td><td class="mahcol">The .mah file, which the visual editor reads back</td></tr>
           <tr><th scope="row">New components</th><td>Write and register a JavaScript class</td><td>Change our MJML fork</td><td class="mahcol">Save a .mah file with props</td></tr>
           <tr><th scope="row">Canvas vs export</th><td>No visual editor</td><td>Some blocks render differently on the canvas than in the export</td><td class="mahcol">One compiler for canvas, preview and export</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ FEATURES ============ -->
+  <section class="wrap block" aria-labelledby="feat-h">
+    <h2 id="feat-h">Feature by feature.</h2>
+    <p class="intro">The .mah column is what the four phases deliver. Everything mahMail does today carries over; the gains are in code, styling and components.</p>
+    <div class="features-wrap">
+      <table class="features">
+        <thead>
+          <tr><td></td><th scope="col">Standard MJML</th><th scope="col">mahMail today</th><th scope="col" class="mahcol">.mah</th></tr>
+        </thead>
+        <tbody>
+          <tr class="group"><th scope="rowgroup" colspan="4">Editing</th></tr>
+          <tr><th scope="row">Visual drag-and-drop editor</th><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Code edits flow back into the visual editor</th><td class="no">No</td><td class="part">Partial<small>MJML with editor markers</small></td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Exported HTML a person can read</th><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Canvas matches the export</th><td class="no">No canvas</td><td class="part">Partial<small>some blocks differ</small></td><td class="yes">Yes</td></tr>
+          <tr class="group"><th scope="rowgroup" colspan="4">Screen sizes</th></tr>
+          <tr><th scope="row">Mobile breakpoint</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Tablet tier</th><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Any number of breakpoints</th><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
+          <tr class="group"><th scope="rowgroup" colspan="4">Velocity</th></tr>
+          <tr><th scope="row">If, else if, else and for-each in the visual editor</th><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Velocity written directly in the code</th><td class="no">No</td><td class="part">Partial<small>as &lt;!--[vm]--&gt; comments</small></td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Data preview with scenarios</th><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr class="group"><th scope="rowgroup" colspan="4">Styling</th></tr>
+          <tr><th scope="row">Shared text styles</th><td class="part">Partial<small>mj-class</small></td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Separate stylesheet (CSS or SCSS)</th><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Brand tokens in one file</th><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
+          <tr class="group"><th scope="rowgroup" colspan="4">Components</th></tr>
+          <tr><th scope="row">Reusable components</th><td class="part">Partial<small>mj-include, static</small></td><td class="part">Partial<small>linked, no props</small></td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Props and named content areas</th><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
+          <tr class="group"><th scope="rowgroup" colspan="4">Outlook and delivery</th></tr>
+          <tr><th scope="row">Outlook ghost tables</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Rounded buttons in Outlook (VML)</th><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Outlook preview, compatibility checks, dark mode</th><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Test sending</th><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
         </tbody>
       </table>
     </div>

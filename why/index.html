@@ -202,6 +202,12 @@
   .fill.over { background: linear-gradient(90deg, var(--yellow) 0, var(--yellow) var(--clip), var(--red) var(--clip)); }
   .fill.at { background: var(--yellow); }
   .fill.target { border: 2px dashed var(--green); background: rgba(167,192,128,.14); }
+  .fill.mah { background: var(--green); }
+  .bar.pair { height: 22px; }
+  .bar.pair + .bar.pair { margin-top: 8px; }
+  .bar.pair .val { font-size: 14px; }
+  .fill.recv-mah { background: linear-gradient(90deg, var(--ink-hi) 0, var(--ink-hi) var(--w), var(--green) var(--w)); }
+  .val.mah { color: var(--green); }
   .val.over { color: var(--red); }
   .val.at { color: var(--yellow); }
   .val.target { color: var(--green); }
@@ -451,6 +457,7 @@
     <h2 id="size-h">The whole email is too long to work in by hand.</h2>
     <p class="intro">We measured the production version of the retirement email and our own rebuild of it in mahMail. Gmail clips any message over 102&nbsp;KB, so markup size is budget taken from content.</p>
     <p class="intro">Today’s export only stays near the limit because mahMail squeezes the whitespace out, leaving 160 lines with the longest at 9,205 characters. That is what an engineer opens to fix a typo.</p>
+    <p class="intro">The .mah rebuild of the same email is 28% smaller while fully indented: 1,003 lines, the longest 1,430 characters.</p>
 
     <table class="sizes">
       <thead>
@@ -488,22 +495,22 @@
           <td class="num" data-label="Outlook blocks">38</td>
         </tr>
         <tr>
-          <th scope="row">.mah export<small>target, proven in phase 1</small></th>
-          <td class="barcell"><div class="bar" role="img" aria-label="Target about 55 KB, well under the clip limit">
-            <div class="fill target" style="width:12.3%"></div>
-            <span class="val target" style="left:calc(22.7% + 12px)">~55 KB</span>
+          <th scope="row">.mah export<small>measured in phase 1, indented</small></th>
+          <td class="barcell"><div class="bar" role="img" aria-label="73.2 KB, under the clip limit">
+            <div class="fill mah" style="width:16.3%"></div>
+            <span class="val mah" style="left:calc(22.7% + 12px)">73.2 KB</span>
             <span class="clip" style="left:22.7%"></span></div></td>
-          <td class="num" data-label="Lines">indented</td>
-          <td class="num" data-label="Tables">~50</td>
-          <td class="num" data-label="Outlook blocks">only where needed</td>
+          <td class="num" data-label="Lines">1,003</td>
+          <td class="num" data-label="Tables">50</td>
+          <td class="num" data-label="Outlook blocks">10</td>
         </tr>
       </tbody>
     </table>
     <p class="clip-key"><i aria-hidden="true"></i>Gmail clips at 102&nbsp;KB</p>
-    <p class="note" style="margin-top:10px">Sizes are whole template files, with every Velocity branch included. The MJML source grows 3.3 times on export. The .mah figures are estimates until phase 1 measures them.</p>
+    <p class="note" style="margin-top:10px">Sizes are whole template files, with every Velocity branch included. The MJML source grows 3.3 times on export. The .mah figures are measured from the phase 1 rebuild, which shows the same words as today’s export in every scenario.</p>
 
     <h3 class="subhead">What each recipient receives</h3>
-    <p class="intro">Velocity removes the branches a recipient doesn’t qualify for, so today’s export arrives at 54–72&nbsp;KB. That is under the clip, with about 30&nbsp;KB to spare. But only one byte in ten is words anyone reads; the rest is table markup and inline styles.</p>
+    <p class="intro">Velocity removes the branches a recipient doesn’t qualify for, so today’s export arrives at 54–72&nbsp;KB. That is under the clip, with about 30&nbsp;KB to spare. But only one byte in ten is words anyone reads; the rest is table markup and inline styles. The .mah rebuild arrives at 36–48&nbsp;KB, which leaves 54–66&nbsp;KB for content.</p>
 
     <table class="sizes recv">
       <thead>
@@ -512,28 +519,28 @@
       <tbody>
         <tr>
           <th scope="row">Registered, standard</th>
-          <td class="barcell"><div class="bar" role="img" aria-label="72.1 KB, 11 percent words"><div class="fill recv" style="width:65.5%;--w:11.4%"></div><span class="val recv" style="left:calc(65.5% + 10px)">72.1 KB</span><span class="clip" style="left:92.7%"></span></div></td>
-          <td class="num" data-label="Words">11%</td><td class="num" data-label="Tables">142</td><td class="num" data-label="Headroom">30 KB</td>
+          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 72.1 KB, 11 percent words"><div class="fill recv" style="width:65.5%;--w:11.4%"></div><span class="val recv" style="left:calc(65.5% + 10px)">72.1 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 47.3 KB, 17 percent words"><div class="fill recv-mah" style="width:43.0%;--w:17.4%"></div><span class="val mah" style="left:calc(43.0% + 10px)">47.3 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">11% → 17%</td><td class="num" data-label="Tables">142 → 35</td><td class="num" data-label="Headroom">30 → 55 KB</td>
         </tr>
         <tr>
           <th scope="row">Registered, FAD</th>
-          <td class="barcell"><div class="bar" role="img" aria-label="69.8 KB, 10 percent words"><div class="fill recv" style="width:63.5%;--w:9.8%"></div><span class="val recv" style="left:calc(63.5% + 10px)">69.8 KB</span><span class="clip" style="left:92.7%"></span></div></td>
-          <td class="num" data-label="Words">10%</td><td class="num" data-label="Tables">145</td><td class="num" data-label="Headroom">32 KB</td>
+          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 69.8 KB, 10 percent words"><div class="fill recv" style="width:63.5%;--w:9.8%"></div><span class="val recv" style="left:calc(63.5% + 10px)">69.8 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 44.3 KB, 15 percent words"><div class="fill recv-mah" style="width:40.3%;--w:15.4%"></div><span class="val mah" style="left:calc(40.3% + 10px)">44.3 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">10% → 15%</td><td class="num" data-label="Tables">145 → 35</td><td class="num" data-label="Headroom">32 → 58 KB</td>
         </tr>
         <tr>
           <th scope="row">Unregistered, standard</th>
-          <td class="barcell"><div class="bar" role="img" aria-label="67.1 KB, 12 percent words"><div class="fill recv" style="width:61%;--w:12.2%"></div><span class="val recv" style="left:calc(61% + 10px)">67.1 KB</span><span class="clip" style="left:92.7%"></span></div></td>
-          <td class="num" data-label="Words">12%</td><td class="num" data-label="Tables">128</td><td class="num" data-label="Headroom">35 KB</td>
+          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 67.1 KB, 12 percent words"><div class="fill recv" style="width:61%;--w:12.2%"></div><span class="val recv" style="left:calc(61% + 10px)">67.1 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 48.0 KB, 17 percent words"><div class="fill recv-mah" style="width:43.6%;--w:17.1%"></div><span class="val mah" style="left:calc(43.6% + 10px)">48.0 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">12% → 17%</td><td class="num" data-label="Tables">128 → 38</td><td class="num" data-label="Headroom">35 → 54 KB</td>
         </tr>
         <tr>
           <th scope="row">Unregistered, zero pot</th>
-          <td class="barcell"><div class="bar" role="img" aria-label="54.0 KB, 12 percent words"><div class="fill recv" style="width:49.1%;--w:12%"></div><span class="val recv" style="left:calc(49.1% + 10px)">54.0 KB</span><span class="clip" style="left:92.7%"></span></div></td>
-          <td class="num" data-label="Words">12%</td><td class="num" data-label="Tables">105</td><td class="num" data-label="Headroom">48 KB</td>
+          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 54.0 KB, 12 percent words"><div class="fill recv" style="width:49.1%;--w:12%"></div><span class="val recv" style="left:calc(49.1% + 10px)">54.0 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 36.0 KB, 18 percent words"><div class="fill recv-mah" style="width:32.7%;--w:18.0%"></div><span class="val mah" style="left:calc(32.7% + 10px)">36.0 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">12% → 18%</td><td class="num" data-label="Tables">105 → 28</td><td class="num" data-label="Headroom">48 → 66 KB</td>
         </tr>
       </tbody>
     </table>
-    <p class="recv-key"><span><b style="background:var(--ink-hi)"></b>Words</span><span><b style="background:#56635f"></b>Markup and styles</span><span><i style="display:inline-block;height:14px;border-left:2px dashed var(--ink-hi);opacity:.55"></i>Gmail clips at 102&nbsp;KB</span></p>
-    <p class="note" style="margin-top:10px">Rendered from mahMail’s export of the retirement email with each preview scenario’s data. Every new section or branch adds to these numbers; less markup per section leaves more room for content.</p>
+    <p class="recv-key"><span><b style="background:var(--ink-hi)"></b>Words</span><span><b style="background:#56635f"></b>Markup and styles, today</span><span><b style="background:var(--green)"></b>Markup and styles, .mah</span><span><i style="display:inline-block;height:14px;border-left:2px dashed var(--ink-hi);opacity:.55"></i>Gmail clips at 102&nbsp;KB</span></p>
+    <p class="note" style="margin-top:10px">Rendered with each preview scenario’s data: the top bar in each row is mahMail’s export today, the bottom bar the .mah rebuild. Every new section or branch adds to these numbers; less markup per section leaves more room for content.</p>
   </section>
 
   <!-- ============ CODE ============ -->
@@ -580,7 +587,7 @@
           <tr><th scope="row">Screen sizes</th><td>One mobile breakpoint</td><td>Desktop, tablet and mobile, stored as JSON inside a CSS comment</td><td class="mahcol">Ordinary <code>@media</code> rules, as many as you need</td></tr>
           <tr><th scope="row">Velocity</th><td>Not understood; has to be hidden from the parser</td><td>Wrapped in <code>&lt;!--[vm #if]--&gt;</code> comments and unwrapped on export</td><td class="mahcol">Written directly: <code>#if</code>, <code>#elseif</code>, <code>#else</code>, <code>#foreach</code></td></tr>
           <tr><th scope="row">Styling</th><td>Attributes on every tag</td><td>Attributes plus <code>mah-</code> text styles</td><td class="mahcol">Classes in markup; styles in <code>system.scss</code> and <code>tokens.scss</code></td></tr>
-          <tr><th scope="row">Exported HTML</th><td>Deeply nested tables, not meant to be read</td><td>187 tables in 160 compacted lines</td><td class="mahcol">About 50 tables, indented and readable</td></tr>
+          <tr><th scope="row">Exported HTML</th><td>Deeply nested tables, not meant to be read</td><td>187 tables in 160 compacted lines</td><td class="mahcol">50 tables in 1,003 indented lines</td></tr>
           <tr><th scope="row">Where code edits go</th><td>MJML source; HTML edits are lost on rebuild</td><td>MJML mixed with <code>mah-</code> tags and editor markers</td><td class="mahcol">The .mah file, which the visual editor reads back</td></tr>
           <tr><th scope="row">New components</th><td>Write and register a JavaScript class</td><td>Change our MJML fork</td><td class="mahcol">Save a .mah file with props</td></tr>
           <tr><th scope="row">Canvas vs export</th><td>No visual editor</td><td>Some blocks render differently on the canvas than in the export</td><td class="mahcol">One compiler for canvas, preview and export</td></tr>
@@ -693,12 +700,12 @@
 
   <!-- ============ PLAN ============ -->
   <section class="wrap block" aria-labelledby="plan-h">
-    <h2 id="plan-h">Four phases, with a stop after the first.</h2>
+    <h2 id="plan-h">Four phases. The first is done.</h2>
     <ol class="plan">
       <li class="gate">
         <h3>Prove the format</h3>
         <p>Build the .mah parser, formatter and HTML compiler on their own. Rebuild the Nest retirement email in .mah and measure size, table count and Outlook output against today’s version. No editor changes.</p>
-        <p class="gate-note">Review the source and compiled HTML side by side. If the numbers don’t hold, we stop here and have lost nothing in the editor.</p>
+        <p class="gate-note">Done, December 2026: 28% smaller, 50 tables instead of 187, 10 Outlook blocks instead of 38, and the same words in all four scenarios.</p>
       </li>
       <li>
         <h3>Move the editor onto .mah</h3>
@@ -720,7 +727,7 @@
     <h2 id="risk-h">What could go wrong, and what we do about it.</h2>
     <dl class="risks">
       <div><dt>We own a compiler now</dt><dd>It only lowers four layout tags; everything else is HTML passed through. Fixture emails are compiled and checked on every change.</dd></div>
-      <div><dt>Outlook breaks</dt><dd>Phase 1 checks the output in Outlook preview and real test sends before any editor work starts.</dd></div>
+      <div><dt>Outlook breaks</dt><dd>Phase 1 output passes the compatibility checks. Real test sends to Outlook desktop come before the editor switches over in phase 2.</dd></div>
       <div><dt>Visual edits make noisy Git diffs</dt><dd>Every save goes through one formatter, so blocks nobody touched stay byte-for-byte the same.</dd></div>
       <div><dt>Existing MJML templates</dt><dd>MJML keeps working until the importer ships in phase 4.</dd></div>
       <div><dt>The team has to learn something new</dt><dd>HTML, CSS, SCSS and Velocity they already know, plus four tags and <code>&lt;include&gt;</code>.</dd></div>
@@ -729,8 +736,8 @@
 
   <!-- ============ ASK ============ -->
   <section class="wrap ask" aria-labelledby="ask-h">
-    <h2 id="ask-h">Approve phase 1.</h2>
-    <p>It builds the format and rebuilds one real email, without changing the editor anyone uses today. The decision on the rest is made with real numbers in hand.</p>
+    <h2 id="ask-h">Phase 1 held up. Approve phase 2.</h2>
+    <p>The format works on a real email: smaller, a quarter of the tables, and identical words for every recipient. Phase 2 moves the editor onto it; MJML stays available until the importer ships.</p>
     <div class="actions">
       <a class="btn primary" href="/">Open mahMail</a>
       <a class="btn" href="#size-h">See the measurements again</a>

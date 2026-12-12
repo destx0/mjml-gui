@@ -9,6 +9,8 @@ import { loadMonaco } from './monacoLoader';
 import { syncSelection } from './selectionSync';
 import { COMPONENT_TAG } from '../library/context';
 import { stripEditorComments } from '../compactHtml';
+import { formatMjml } from './mjmlLanguage';
+import { compileOpenMah, ensureSass, formatMah, getMahState, isMahActive, loadMahSource, validateMah } from '../mah/editor';
 
 /** App tags on top of MJML: expanded before compiling, never "unknown". */
 const CUSTOM_TAGS = new Set([COMPONENT_TAG]);
@@ -43,14 +45,24 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           loadMonaco: () => loadMonaco(opts.codeDock?.cdnUrl),
           readMjml: () => Commands.run(cmdGetMjml),
           compileMjml: async (mjml: string) => {
+            if (isMahActive(editor)) {
+              await ensureSass();
+              const res = compileOpenMah(editor, mjml);
+              return { html: res.html, errors: res.errors };
+            }
             const result = await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, {}, editor);
             return { html: stripEditorComments(result?.html ?? ''), errors: result?.errors ?? [] };
           },
           // Live checks: no library expansion, so validator lines match the code.
           validateMjml: async (mjml: string) =>
-            (await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, { library: false, validationLevel: 'soft' }, editor))?.errors ?? [],
+            isMahActive(editor)
+              ? (await ensureSass(), validateMah(editor, mjml))
+              : (await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, { library: false, validationLevel: 'soft' }, editor))?.errors ?? [],
           isCustomTag: (tag: string) => CUSTOM_TAGS.has(tag),
+          format: (src: string) => (isMahActive(editor) ? formatMah(src) : formatMjml(src)),
           writeMjml: (mjml: string) => {
+            const mah = getMahState(editor);
+            if (mah) return loadMahSource(editor, { path: mah.path, src: mjml, files: mah.files });
             editor.Components.getWrapper()?.set('content', '');
             editor.setComponents(mjml.trim());
           },
@@ -62,8 +74,9 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           // toolbar toggle stays in sync.
           onCloseRequest: () => editor.stopCommand(cmdCodeDock),
           // Selection sync: code cursor → canvas, reloads → re-highlight.
-          onCursorOffset: (offset) => selection?.onCursor(offset),
-          onContentReset: () => selection?.refresh(),
+          // (MJML only for now: .mah selection sync comes with phase 2b.)
+          onCursorOffset: (offset) => !isMahActive(editor) && selection?.onCursor(offset),
+          onContentReset: () => !isMahActive(editor) && selection?.refresh(),
         },
       );
       selection = syncSelection(editor, dock);

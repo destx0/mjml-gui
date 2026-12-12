@@ -2,6 +2,7 @@ import type { Component, Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '.';
 import { cmdExportEml } from './exportEml';
+import { isMahActive } from '../mah/editor/state';
 import { downloadFile, getExportName } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
@@ -24,6 +25,8 @@ import { cmdSendPanel } from '../sendPanel';
 export const cmdExportMenu = 'mjml-export-menu';
 export const cmdDownloadMjml = 'mjml-download-mjml';
 export const cmdDownloadHtml = 'mjml-download-html';
+/** The compiled email as a Velocity template (`.vm`): what the Java pipeline merges with data. */
+export const cmdDownloadVm = 'mjml-download-vm';
 export const cmdCopyHtml = 'mjml-copy-html';
 
 /** The compiled HTML as exported: project images become `cid:` references. */
@@ -241,8 +244,9 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
 
   Commands.add(cmdDownloadMjml, () => {
     const mjml = Commands.run(cmdGetMjml);
+    const mah = isMahActive(editor);
     try {
-      downloadFile(mjml, `${getExportName(editor)}.mjml`, 'application/xml');
+      downloadFile(mjml, `${getExportName(editor)}.${mah ? 'mah' : 'mjml'}`, mah ? 'text/plain' : 'application/xml');
     } catch {
       // No download API (jsdom, blocked popup) — caller still gets the content.
     }
@@ -257,6 +261,17 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
       // No download API — caller still gets the content.
     }
     return html;
+  });
+
+  // Velocity left in place (no sample data), images as cid: — the template Java renders per recipient.
+  Commands.add(cmdDownloadVm, async () => {
+    const vm = await exportHtml(editor);
+    try {
+      downloadFile(vm, `${getExportName(editor)}.vm`, 'text/plain');
+    } catch {
+      // No download API — caller still gets the content.
+    }
+    return vm;
   });
 
   Commands.add(cmdCopyHtml, async (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
@@ -540,7 +555,10 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
       wrap.append(
         htmlBlock,
         emlRow,
-        row(t('mjmlTitle'), t('mjmlDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml))),
+        row(t('vmTitle'), t('vmDesc'), button(t('download'), 'export', false, download(cmdDownloadVm))),
+        isMahActive(editor)
+          ? row(t('mahTitle'), t('mahDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml)))
+          : row(t('mjmlTitle'), t('mjmlDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml))),
       );
       sendStatus().then(({ enabled, from }) => {
         // Only if this dialog is still the one showing.

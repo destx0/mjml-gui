@@ -3,7 +3,7 @@
  * `@use`/`@import`/`@forward` resolves through the project host, so the same
  * code works on disk (tests) and in the editor's in-memory project.
  */
-import * as sass from 'sass';
+import type * as SassApi from 'sass';
 import { MahDiagnostic } from './ast';
 import { MahHost, resolvePath } from './include';
 
@@ -23,6 +23,19 @@ function candidates(path: string): string[] {
   return [`${path}.scss`, `${dir}_${base}.scss`, `${path}.sass`, `${dir}_${base}.sass`, `${path}.css`, `${path}/_index.scss`, `${path}/index.scss`];
 }
 
+type Sass = Pick<typeof SassApi, 'compileString'>;
+let sassImpl: Sass | null = null;
+
+/**
+ * Dart Sass is large (≈5 MB): it is passed in rather than imported, so the
+ * browser can load it on demand. Node callers: `registerSass(require('sass'))`.
+ */
+export function registerSass(impl: Sass): void {
+  sassImpl = impl;
+}
+
+export const hasSass = () => !!sassImpl;
+
 /** Compile one stylesheet file to CSS. Errors become diagnostics and yield ''. */
 export function compileStylesheet(path: string, host: MahHost, diagnostics: MahDiagnostic[]): string {
   const src = host.readFile(path);
@@ -31,6 +44,11 @@ export function compileStylesheet(path: string, host: MahHost, diagnostics: MahD
     return '';
   }
   if (syntaxOf(path) === 'css') return src;
+  const sass = sassImpl;
+  if (!sass) {
+    diagnostics.push({ level: 'error', code: 'mah/sass-unavailable', message: `Sass is not loaded; cannot compile ${path}`, file: path });
+    return '';
+  }
   try {
     const out = sass.compileString(src, {
       syntax: syntaxOf(path),

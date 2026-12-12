@@ -10,7 +10,8 @@ import { ComponentLevel, setLibraryContext, setLibraryActions, LibraryContext, P
 import { expandSelfClosing } from '../mjmlScan';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
-import { createWorkspace, Project, Workspace } from './workspace';
+import { createWorkspace, isMahName, Project, Workspace } from './workspace';
+import { closeMah, ensureSass, isMahActive, loadMahSource } from '../mah/editor';
 
 export type FileKind = 'email' | 'component';
 
@@ -53,7 +54,11 @@ export function createSession(editor: Editor) {
   const emit = () => editor.trigger(evState, state);
   const filesChanged = () => editor.trigger(evFiles, state);
 
-  const readCanvas = () => formatMjml(String(editor.Commands.run(cmdGetMjml) || ''));
+  // .mah comes back canonically formatted already; MJML goes through its formatter.
+  const readCanvas = () => {
+    const src = String(editor.Commands.run(cmdGetMjml) || '');
+    return isMahActive(editor) ? src : formatMjml(src);
+  };
 
   const pathOf = (file: OpenFile) => (file.kind === 'email' ? state.project!.emailPath(file.name) : state.project!.componentPath(file.name));
   const read = (file: OpenFile) => (file.kind === 'email' ? state.project!.readEmail(file.name) : state.project!.readComponent(file.name));
@@ -111,12 +116,19 @@ export function createSession(editor: Editor) {
   };
   editor.on('update', schedule);
 
-  const loadIntoCanvas = (src: string) => {
+  const loadIntoCanvas = async (src: string, file: OpenFile | null = state.file) => {
     loading = true;
     try {
-      editor.select(undefined as any);
-      editor.Components.getWrapper()?.set('content', '');
-      editor.setComponents(expandSelfClosing(src.trim()));
+      if (file && isMahName(file.name) && state.project) {
+        await ensureSass();
+        const files = await state.project.mahFiles();
+        loadMahSource(editor, { path: pathOf(file), src, files });
+      } else {
+        closeMah(editor);
+        editor.select(undefined as any);
+        editor.Components.getWrapper()?.set('content', '');
+        editor.setComponents(expandSelfClosing(src.trim()));
+      }
       (editor.UndoManager as any).clear?.();
     } finally {
       // 'update' fires async after loading: ignore it.
@@ -173,7 +185,7 @@ export function createSession(editor: Editor) {
         file ||
         (emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null);
       if (target) await session.openFile(target);
-      else loadIntoCanvas('<mjml><mj-body></mj-body></mjml>');
+      else await loadIntoCanvas('<mjml><mj-body></mj-body></mjml>', null);
       refreshStatus(0);
       filesChanged();
       emit();
@@ -194,7 +206,7 @@ export function createSession(editor: Editor) {
       const src = await read(file);
       state.file = file;
       diskText = src;
-      loadIntoCanvas(src);
+      await loadIntoCanvas(src, file);
       emit();
     },
 
@@ -211,11 +223,11 @@ export function createSession(editor: Editor) {
       if (stillThere) {
         const src = await read(file!);
         diskText = src;
-        loadIntoCanvas(src);
+        await loadIntoCanvas(src, file);
       } else {
         state.file = null;
         const first = emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null;
-        first ? await session.openFile(first) : loadIntoCanvas('<mjml><mj-body></mj-body></mjml>');
+        first ? await session.openFile(first) : await loadIntoCanvas('<mjml><mj-body></mj-body></mjml>', null);
       }
       refreshStatus(0);
       filesChanged();

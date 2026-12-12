@@ -75,7 +75,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     const shell = getShell(editor);
     shell ? mount(shell) : editor.once(evShellReady, mount);
     // Downloads are named after the open email.
-    editor.on(evState, () => setExportName(session.state.file?.name, editor));
+    editor.on(evState, () => setExportName(session.state.file?.name?.replace(/\.mah$/, ''), editor));
     watchExternalEdits(session);
     followComponentEdits(editor, session);
     if (!booting) return;

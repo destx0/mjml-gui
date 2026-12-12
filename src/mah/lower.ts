@@ -46,6 +46,8 @@ export interface LoweredDocument {
   generatedCss: CssItem[];
 }
 
+export { px };
+
 export const MARK = {
   box: 'data-mah-box',
   btn: 'data-mah-btn',
@@ -81,6 +83,80 @@ function addClass(attrs: MahAttr[], ...names: string[]): void {
   const a = attrs.find((x) => x.name === 'class');
   if (a) a.value = [a.value, ...list].filter(Boolean).join(' ');
   else attrs.push({ name: 'class', value: list.join(' ') });
+}
+
+export interface RowInfo {
+  gap: number;
+  noStack: boolean;
+  stackAt: number;
+  rtl: boolean;
+  valign: string;
+}
+
+export interface MediaRule {
+  bp: number;
+  selector: string;
+  decls: Record<string, string>;
+}
+
+const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id']);
+
+const attrOf = (attrs: MahAttr[], name: string) => attrs.find((a) => a.name === name)?.value;
+
+/** A row's layout settings (shared by the compiler and the editor canvas). */
+export function rowInfo(attrs: MahAttr[], defaultStackAt: number): RowInfo {
+  return {
+    gap: px(attrOf(attrs, 'gap')) ?? 0,
+    noStack: attrs.some((a) => a.name === 'no-stack'),
+    stackAt: px(attrOf(attrs, 'stack-at')) ?? defaultStackAt,
+    rtl: (attrOf(attrs, 'dir') || '').toLowerCase() === 'rtl',
+    valign: attrOf(attrs, 'valign') || 'top',
+  };
+}
+
+/** The row's `<table>` attributes, and the author attributes it keeps. */
+export function rowTable(attrs: MahAttr[], info: RowInfo): { tableAttrs: MahAttr[]; own: MahAttr[] } {
+  const width = attrOf(attrs, 'width');
+  const tableAttrs = TABLE_ATTRS(width === 'auto' ? null : width ? String(px(width) ?? width) : '100%');
+  const align = attrOf(attrs, 'align');
+  if (align) tableAttrs.push({ name: 'align', value: align });
+  if (info.rtl) tableAttrs.push({ name: 'dir', value: 'rtl' });
+  const own = attrs.filter((a) => ['class', 'style', 'id'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-'));
+  return { tableAttrs, own };
+}
+
+/** The media rule that stacks a row's cells. */
+export function stackRules(info: RowInfo): MediaRule[] {
+  if (info.noStack) return [];
+  return [{ bp: info.stackAt, selector: `.mah-s${info.stackAt}`, decls: { display: 'block', width: '100%', 'max-width': '100%', 'box-sizing': 'border-box' } }];
+}
+
+/** One `<col>` as a `<td>`: attributes, generated style, and its media rules. */
+export function colCell(colAttrs: MahAttr[], index: number, row: RowInfo): { attrs: MahAttr[]; style: string; rules: MediaRule[] } {
+  const width = attrOf(colAttrs, 'width');
+  const valign = attrOf(colAttrs, 'valign') || row.valign;
+  const attrs: MahAttr[] = [];
+  const rules: MediaRule[] = [];
+  const w = width && !/fr$/.test(width) && width !== 'auto' ? (px(width) !== undefined ? String(px(width)) : width) : null;
+  if (w) attrs.push({ name: 'width', value: w });
+  attrs.push({ name: 'valign', value: valign });
+  colAttrs.forEach((a) => !['width', 'valign'].includes(a.name) && attrs.push({ ...a }));
+  if (row.rtl) attrs.push({ name: 'dir', value: 'ltr' });
+  const classes: string[] = [];
+  const decls: string[] = [`vertical-align:${valign}`];
+  if (w) decls.push(`width:${/%$/.test(w) ? w : w + 'px'}`);
+  if (index > 0 && row.gap) {
+    const side = row.rtl ? 'right' : 'left';
+    decls.push(`padding-${side}:${row.gap}px`);
+    if (!row.noStack) {
+      const cls = `mah-g${row.rtl ? 'r' : ''}${row.gap}`;
+      classes.push(cls);
+      rules.push({ bp: row.stackAt, selector: `.mah-s${row.stackAt}.${cls}`, decls: { [`padding-${side}`]: '0', 'padding-top': `${row.gap}px` } });
+    }
+  }
+  if (!row.noStack) classes.unshift(`mah-s${row.stackAt}`);
+  addClass(attrs, ...classes);
+  return { attrs, style: decls.join(';'), rules };
 }
 
 class Lowerer {
@@ -173,23 +249,10 @@ class Lowerer {
   }
 
   row(n: MahElement): MahElement {
-    const gap = px(getAttr(n, 'gap')) ?? 0;
-    const noStack = hasAttr(n, 'no-stack');
-    const stackAt = px(getAttr(n, 'stack-at')) ?? this.ctx.stackAt;
-    const rtl = (getAttr(n, 'dir') || '').toLowerCase() === 'rtl';
-    const valignRow = getAttr(n, 'valign') || 'top';
-    const width = getAttr(n, 'width');
-    const tableAttrs = TABLE_ATTRS(width === 'auto' ? null : width ? String(px(width) ?? width) : '100%');
-    const align = getAttr(n, 'align');
-    if (align) tableAttrs.push({ name: 'align', value: align });
-    if (rtl) tableAttrs.push({ name: 'dir', value: 'rtl' });
-    const own = n.attrs.filter((a) => ['class', 'style', 'id'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-'));
-    const known = new Set(['gap', 'no-stack', 'stack-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id']);
-    n.attrs.forEach((a) => !known.has(a.name) && !a.name.startsWith('data-') && !a.name.startsWith('aria-') && this.warn('mah/row-attr', `<row> has no ${a.name} attribute.`, n));
-
-    if (!noStack) {
-      this.rule(stackAt, `.mah-s${stackAt}`, { display: 'block', width: '100%', 'max-width': '100%', 'box-sizing': 'border-box' });
-    }
+    const info = rowInfo(n.attrs, this.ctx.stackAt);
+    const { tableAttrs, own } = rowTable(n.attrs, info);
+    n.attrs.forEach((a) => !ROW_ATTRS.has(a.name) && !a.name.startsWith('data-') && !a.name.startsWith('aria-') && this.warn('mah/row-attr', `<row> has no ${a.name} attribute.`, n));
+    stackRules(info).forEach((r) => this.rule(r.bp, r.selector, r.decls));
     const cells: MahNode[] = [];
     let index = 0;
     for (const c of n.children) {
@@ -202,37 +265,17 @@ class Lowerer {
         this.warn('mah/row-child', `<row> holds <col> elements; <${c.name}> was put in a column of its own.`, c);
       }
       const col = c.name === 'col' ? c : el('col', [], [c]);
-      cells.push(this.col(col, index++, { gap, noStack, stackAt, rtl, valign: valignRow }));
+      cells.push(this.col(col, index++, info));
     }
     const table = el('table', [...tableAttrs, ...own], [el('tr', [], cells)]);
     return table;
   }
 
-  col(c: MahElement, index: number, row: { gap: number; noStack: boolean; stackAt: number; rtl: boolean; valign: string }): MahElement {
-    const width = getAttr(c, 'width');
-    const valign = getAttr(c, 'valign') || row.valign;
-    const attrs: MahAttr[] = [];
-    const w = width && !/fr$/.test(width) && width !== 'auto' ? (px(width) !== undefined ? String(px(width)) : width) : null;
-    if (w) attrs.push({ name: 'width', value: w });
-    attrs.push({ name: 'valign', value: valign });
-    c.attrs.forEach((a) => !['width', 'valign'].includes(a.name) && attrs.push({ ...a }));
-    if (row.rtl) attrs.push({ name: 'dir', value: 'ltr' });
-    const classes: string[] = [];
-    const decls: string[] = [`vertical-align:${valign}`];
-    if (w) decls.push(`width:${/%$/.test(w) ? w : w + 'px'}`);
-    if (index > 0 && row.gap) {
-      const side = row.rtl ? 'right' : 'left';
-      decls.push(`padding-${side}:${row.gap}px`);
-      if (!row.noStack) {
-        const cls = `mah-g${row.rtl ? 'r' : ''}${row.gap}`;
-        classes.push(cls);
-        this.rule(row.stackAt, `.mah-s${row.stackAt}.${cls}`, { [`padding-${side}`]: '0', 'padding-top': `${row.gap}px` });
-      }
-    }
-    if (!row.noStack) classes.unshift(`mah-s${row.stackAt}`);
-    addClass(attrs, ...classes);
-    const td = el('td', attrs, this.nodes(c.children));
-    gen(td, decls.join(';'));
+  col(c: MahElement, index: number, row: RowInfo): MahElement {
+    const cell = colCell(c.attrs, index, row);
+    cell.rules.forEach((r) => this.rule(r.bp, r.selector, r.decls));
+    const td = el('td', cell.attrs, this.nodes(c.children));
+    gen(td, cell.style);
     return td;
   }
 

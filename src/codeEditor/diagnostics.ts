@@ -24,6 +24,8 @@ export interface MjmlValidationError {
   message?: string;
   tagName?: string;
   formattedMessage?: string;
+  /** Validators that grade their own findings (.mah): a warning never blocks Apply. */
+  level?: 'error' | 'warning';
 }
 
 const TAG_AT = /<(\/?)(mjml|(?:mj|mah)-[a-z0-9-]+)\b((?:[^<>"']|"[^"]*"|'[^']*')*?)(\/?)>/iy;
@@ -165,7 +167,7 @@ export function mapMjmlErrors(src: string, errors: MjmlValidationError[], opts: 
     if (!tag && line && starts[line - 1] !== undefined && inCustom(starts[line - 1])) return;
     if (/doesn't exist or is not registered/.test(message) && isCustom(tagName)) return;
 
-    let severity: DiagSeverity = 'error';
+    let severity: DiagSeverity = e?.level === 'warning' ? 'warning' : 'error';
     let range: { start: number; end: number } | null = tag ? { start: tag.nameStart, end: tag.nameEnd } : null;
 
     const illegal = /^Attribute (\S+) is illegal/.exec(message);

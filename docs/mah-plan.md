@@ -4,8 +4,9 @@ The case for the change is at `/why` (`why/index.html`). This document is the
 engineering plan: what `.mah` is, every decision taken so far, how each phase
 is built, and how we know a phase is done.
 
-Status: **phase 1 built, awaiting review** (2026-12-12). Phases 2–4 start
-only after the phase 1 review. Measured results are in
+Status: **phase 1 done; phase 2a built** (2026-12-12): `.mah` files open,
+edit and export (including `.vm` for the Java pipeline) in the editor. Phase 1
+measurements are in
 `examples/nest-retirement/RESULTS.md`; how to build and read them is in
 `examples/nest-retirement/README.md`.
 
@@ -57,6 +58,7 @@ Each line is settled unless marked *open*.
 | F13 | `<body>` carries email-level settings: `width` (content width, default 600) and `stack-at`. Its `class` and `style` go to the email's root element. | No new wrapper tag. |
 | F14 | Raw escape hatches: conditional comments (`<!--[if mso]>…<![endif]-->`) and `<raw>…</raw>` are passed through untouched. | Nothing is impossible, only less tidy. |
 | F15 | Unknown tags pass through with a warning. | Forward compatible; the author sees it. |
+| F16 | **The deliverable is a Velocity template (`.vm`).** `.mah` compiles to email HTML with every Velocity directive and reference kept; Java (the current pipeline) merges each recipient's data. The editor's Export offers "Velocity template · .vm" for every email, and the compiler runs headless for CI builds. | The sending pipeline renders `.vm` in Java today and stays that way. Directives sit on their own lines, so Java Velocity and the editor's preview read the same template. |
 
 ### Formatting (source)
 
@@ -158,19 +160,40 @@ Chromium at 1000px and 390px, side by side with today's export.
 
 ### Phase 2: move the editor onto .mah
 
-- GrapesJS component types for the layout tags, `include`, Velocity
-  directive nodes and plain HTML elements. The canvas renders the compiler's
-  output for each node, so canvas and export share one engine.
-- The project stores `.mah` + `.scss`; the code dock edits `.mah` with
-  selection sync, and every visual edit is serialized through `format.ts`.
-- Monaco language and diagnostics for `.mah` (replaces `mjmlLanguage.ts`,
-  `diagnostics.ts`).
-- Velocity preview, Outlook preview, compatibility audit and test sending run
-  on `compileMah` output.
-- `libs/mjml/` leaves the main path (kept for the importer).
+Built in steps; `.mjml` files keep working on the old path throughout.
+
+**2a (built 2026-12-12): .mah files open in the editor.**
+
+- `.mah` emails and components sit next to `.mjml` ones (`emails/Retirement.mah`);
+  stylesheets live in `styles/`. Files ▸ + ▸ ".mah demo email" adds the Nest
+  example (generated into `src/mah/editor/demoFiles.ts` by `tools/gen-mah-demo.js`).
+- GrapesJS types for `box`/`section`, `row`, `col`, `btn`, `include`, Velocity
+  lines and author comments (`src/mah/editor/`). Rows and columns render the
+  compiler's own table cells (shared `rowInfo`/`colCell`), so stacking matches
+  the export; the canvas loads the compiled SCSS.
+- Save: canvas → AST → formatter. Opening and saving without edits is byte
+  identical (tested on every example file).
+- `cmdGetMjml` / `cmdGetMjmlToHtml` defer to `.mah` while a `.mah` file is
+  open, so export, test sending, data preview and the audit use `compileMah`.
+- Export: "Velocity template · .vm" (all emails) and ".mah" source.
+- Code dock: `.mah` source with its formatter and diagnostics (warnings never
+  block Apply). Dart Sass loads on demand as its own chunk.
+
+**2b: editing parity.**
+
+- Code ⇄ canvas selection sync for `.mah` (source positions on nodes).
+- Blocks panel inserts `.mah` elements; inspector fields for layout tags
+  (gap, stack-at, width, align, href) and author classes.
+- Rich-text toolbar and link editing on `.mah` text.
+- Velocity lines editable from the canvas (today: in the code view).
+
+**2c: MJML leaves the main path.**
+
+- New emails are `.mah` by default; `libs/mjml/` kept only for the importer.
 
 Done when the demo project opens, edits and exports in `.mah` with no MJML in
-the pipeline, and existing tests for retained features pass.
+the pipeline, the `.vm` export renders in Java Velocity for every scenario,
+and existing tests for retained features pass.
 
 ### Phase 3: connect the panels
 

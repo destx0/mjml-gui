@@ -1,0 +1,170 @@
+/**
+ * The canvas stylesheet for a .mah document: the project's compiled styles
+ * (the `<link>`ed stylesheets and `<style>` blocks of the head), the
+ * compiler's base resets and the same stacking rules the compiler generates,
+ * so canvas widths behave like the email at each breakpoint.
+ */
+import type { Component, Editor } from 'grapesjs';
+import { MahNode, getAttr } from '../ast';
+import { BASE_CSS } from '../compile';
+import { CssItem, importantInMedia, parseCss, printCss } from '../css';
+import { resolvePath } from '../include';
+import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
+import { compileStylesheet } from '../styles';
+import { T } from './convert';
+import { MahDocState, getMahState, hostOf } from './state';
+import { docStackAt } from './types';
+
+const STYLE_ID = 'mah-canvas-css';
+
+const CHROME_CSS = `
+body { margin: 0; }
+[data-mah-root] { min-height: 100vh; }
+.mahl-directive {
+  font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a8478;
+  background: rgba(127, 140, 132, .12); border-radius: 4px; padding: 0 6px; margin: 2px 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+}
+.mahl-comment { display: none; }
+[data-gjs-type="${T.include}"] { cursor: default; }
+`;
+
+/** Stylesheets the document uses: `<link rel=stylesheet>` and `<style>` in its head. */
+function headStyles(state: MahDocState): { href?: string; css?: string }[] {
+  const out: { href?: string; css?: string }[] = [];
+  const walk = (nodes: MahNode[]): void =>
+    nodes.forEach((n) => {
+      if (n.type !== 'element') return;
+      if (n.name === 'head') return walk(n.children);
+      if (n.name === 'link' && /stylesheet/i.test(String(getAttr(n, 'rel') || '')) && getAttr(n, 'href')) out.push({ href: String(getAttr(n, 'href')) });
+      if (n.name === 'style') out.push({ css: n.children.map((c) => (c.type === 'text' ? c.value : '')).join('') });
+    });
+  walk(state.prefix);
+  return out;
+}
+
+/** Top-level stylesheets of the project (no partials): for files without a head (components). */
+function projectStyles(state: MahDocState): { href?: string; css?: string }[] {
+  return Object.keys(state.files)
+    .filter((p) => /^styles\/[^/_][^/]*\.(s[ac]ss|css)$/i.test(p))
+    .sort()
+    .map((p) => ({ href: `/${p}` }));
+}
+
+let cache: { key: string; css: string } | null = null;
+
+/** The document's own CSS, compiled (cached until a style file changes). */
+export function documentCss(state: MahDocState): string {
+  const refs = headStyles(state);
+  const list = refs.length ? refs : projectStyles(state);
+  const styleFiles = Object.keys(state.files)
+    .filter((p) => /\.(s[ac]ss|css)$/i.test(p))
+    .sort();
+  const key = JSON.stringify([state.path, list, styleFiles.map((p) => [p, state.files[p]])]);
+  if (cache?.key === key) return cache.css;
+  const host = hostOf(state);
+  const diagnostics: any[] = [];
+  let css = '';
+  list.forEach((s) => {
+    if (s.css !== undefined) css += s.css + '\n';
+    else if (s.href) css += compileStylesheet(s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href), host, diagnostics) + '\n';
+  });
+  const items = parseCss(css);
+  // As in the compiled email: media rules win over inline (layout) styles.
+  importantInMedia(items);
+  cache = { key, css: printCss(items) };
+  return cache.css;
+}
+
+/** Stacking and button rules for the rows and buttons on the canvas. */
+function layoutRules(editor: Editor): string {
+  const rules: MediaRule[] = [];
+  const stackAt = docStackAt(editor);
+  const walk = (c: Component) => {
+    const type = c.get('type');
+    const attrs = (c.get('mahAttrs') as any[]) || [];
+    if (type === T.row) {
+      const info = rowInfo(attrs, stackAt);
+      rules.push(...stackRules(info));
+      c.components()
+        .filter((x: Component) => x.get('type') === T.col)
+        .forEach((col: Component, i: number) => rules.push(...colCell((col.get('mahAttrs') as any[]) || [], i, info).rules));
+    }
+    if (type === T.btn) {
+      const fullAt = px(attrs.find((a: any) => a.name === 'full-at')?.value);
+      if (fullAt) rules.push({ bp: fullAt, selector: `[data-mah-full="${fullAt}"]`, decls: { display: 'block', width: '100%' } });
+    }
+    c.components().forEach(walk);
+  };
+  const wrapper = editor.getWrapper();
+  wrapper && walk(wrapper);
+  const byBp = new Map<number, Map<string, Record<string, string>>>();
+  rules.forEach((r) => {
+    const at = byBp.get(r.bp) || (byBp.set(r.bp, new Map()), byBp.get(r.bp)!);
+    if (!at.has(r.selector)) at.set(r.selector, r.decls);
+  });
+  const items: CssItem[] = Array.from(byBp.keys())
+    .sort((a, b) => b - a)
+    .map((bp) => ({
+      type: 'at' as const,
+      name: 'media',
+      prelude: `(max-width: ${bp}px)`,
+      rules: Array.from(byBp.get(bp)!).map(([selector, decls]) => ({
+        type: 'rule' as const,
+        selector,
+        decls: Object.entries(decls).map(([prop, value]) => ({ prop, value, important: true })),
+      })),
+    }));
+  return printCss(items);
+}
+
+/** Content column: the email width, centred; wide sections use their own. */
+function rootCss(state: MahDocState): string {
+  const width = px((state.body || []).find((a) => a.name === 'width')?.value) ?? 600;
+  return `[data-mah-root] > :not([data-mah-wide]) { max-width: ${width}px; margin-left: auto !important; margin-right: auto !important; }
+[data-mah-root] > [data-mah-wide] { margin-left: auto !important; margin-right: auto !important; }`;
+}
+
+export function canvasCss(editor: Editor): string {
+  const state = getMahState(editor);
+  if (!state) return '';
+  return [CHROME_CSS, BASE_CSS, documentCss(state), rootCss(state), layoutRules(editor)].join('\n');
+}
+
+/** The wrapper stands in for `<body>`: its class and style, and the column rules' anchor. */
+export function paintRoot(editor: Editor): void {
+  const state = getMahState(editor);
+  const el = editor.getWrapper()?.getEl() as HTMLElement | undefined;
+  if (!el) return;
+  ['data-mah-root', 'data-mah-class', 'data-mah-style'].forEach((a) => el.removeAttribute(a));
+  if (!state) return;
+  el.setAttribute('data-mah-root', '');
+  const body = state.body || [];
+  const prevClass = el.getAttribute('data-mah-class-applied');
+  prevClass && prevClass.split(/\s+/).forEach((c) => c && el.classList.remove(c));
+  const cls = String(body.find((a) => a.name === 'class')?.value || '');
+  cls.split(/\s+/).forEach((c) => c && el.classList.add(c));
+  el.setAttribute('data-mah-class-applied', cls);
+  const style = body.find((a) => a.name === 'style')?.value;
+  if (style) el.setAttribute('style', `${el.getAttribute('style') || ''};${style}`);
+}
+
+/** Write (or clear) the canvas stylesheet in the frame. */
+export function applyCanvasCss(editor: Editor): void {
+  const doc = editor.Canvas?.getDocument?.() as Document | undefined;
+  if (!doc?.head) return;
+  let style = doc.getElementById(STYLE_ID) as HTMLStyleElement | null;
+  const css = canvasCss(editor);
+  if (!css) {
+    style?.remove();
+    return;
+  }
+  if (!style) {
+    style = doc.createElement('style');
+    style.id = STYLE_ID;
+    doc.head.appendChild(style);
+  }
+  if (style.textContent !== css) style.textContent = css;
+  paintRoot(editor);
+}
+

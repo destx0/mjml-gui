@@ -1,0 +1,170 @@
+/**
+ * .mah in the editor, next to MJML: while a .mah file is open the canvas
+ * holds .mah components, `cmdGetMjml` returns .mah source and
+ * `cmdGetMjmlToHtml` compiles with `compileMah` — so export, test sending,
+ * data preview and the compatibility audit work unchanged.
+ */
+import type { Editor } from 'grapesjs';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, el, isBlankText, text } from '../ast';
+import { compileMahSource } from '../compile';
+import { formatMah, printMah } from '../format';
+import { parseMah } from '../parse';
+import { hasSass, registerSass } from '../styles';
+import { cmdGetMjml, cmdGetMjmlToHtml } from '../../commands';
+import { embedEditorFonts } from '../../webFonts';
+import { darkMetaTags } from '../../darkMode';
+import { resolveAssets } from '../../library/context';
+import { applyCanvasCss } from './canvas';
+import { astOf, componentDefs } from './convert';
+import { MahDocState, getMahState, hostOf, isMahActive, setMahState } from './state';
+import loadMahTypes from './types';
+
+export { isMahActive, getMahState } from './state';
+
+/** Load Dart Sass on demand (its own chunk in the app build). */
+export async function ensureSass(): Promise<void> {
+  if (hasSass()) return;
+  const mod: any = await import(/* webpackChunkName: "sass" */ 'sass');
+  registerSass(mod.compileString ? mod : mod.default);
+}
+
+/** Split a parsed file into what the canvas edits (body content) and what it keeps. */
+function splitDocument(nodes: MahNode[]): Pick<MahDocState, 'prefix' | 'body' | 'bodyBlank' | 'suffix'> & { content: MahNode[] } {
+  const bodyAt = nodes.findIndex((n) => n.type === 'element' && n.name === 'body');
+  if (bodyAt >= 0) {
+    const body = nodes[bodyAt] as MahElement;
+    const before = nodes.slice(0, bodyAt);
+    const lastWs = before[before.length - 1];
+    const bodyBlank = !!lastWs && lastWs.type === 'text' && (lastWs.value.match(/\n/g) || []).length >= 2;
+    return { prefix: before, body: body.attrs.map((a) => ({ ...a })), bodyBlank, suffix: nodes.slice(bodyAt + 1), content: body.children };
+  }
+  const headAt = nodes.findIndex((n) => n.type === 'element' && n.name === 'head');
+  return { prefix: nodes.slice(0, headAt + 1), body: null, bodyBlank: false, suffix: [], content: nodes.slice(headAt + 1) };
+}
+
+export interface OpenMahOptions {
+  /** Project-relative path of the file. */
+  path: string;
+  src: string;
+  /** Project text files by path (components, styles, emails). */
+  files: Record<string, string>;
+}
+
+/** Put a .mah file on the canvas. */
+export async function openMah(editor: Editor, opts: OpenMahOptions): Promise<void> {
+  await ensureSass();
+  loadMahSource(editor, opts);
+}
+
+/** Synchronous part of `openMah` (Sass must be registered). */
+export function loadMahSource(editor: Editor, { path, src, files }: OpenMahOptions): void {
+  const { doc } = parseMah(src, { file: path });
+  const split = splitDocument(doc.children);
+  const state: MahDocState = { path, files: { ...files, [path]: src }, prefix: split.prefix, body: split.body, bodyBlank: split.bodyBlank, suffix: split.suffix };
+  setMahState(editor, state);
+  editor.select(undefined as any);
+  editor.Components.getWrapper()?.set('content', '');
+  editor.setComponents(componentDefs(split.content, { state, file: path }) as any);
+  applyCanvasCss(editor);
+}
+
+/** Leave .mah mode (an MJML file is opening). */
+export function closeMah(editor: Editor): void {
+  if (!isMahActive(editor)) return;
+  setMahState(editor, undefined);
+  applyCanvasCss(editor);
+}
+
+/** Update the project files the open document reads (a component or stylesheet changed). */
+export function updateMahFiles(editor: Editor, files: Record<string, string>): void {
+  const state = getMahState(editor);
+  if (!state) return;
+  state.files = { ...files, [state.path]: state.files[state.path] };
+  applyCanvasCss(editor);
+}
+
+/** The canvas as .mah source, canonically formatted. */
+export function readMah(editor: Editor): string {
+  const state = getMahState(editor);
+  if (!state) return '';
+  const content = astOf(editor.getWrapper()?.components().models || [], editor);
+  const nodes: MahNode[] = [];
+  const trimEnd = (list: MahNode[]) => {
+    const out = list.slice();
+    while (out.length && isBlankText(out[out.length - 1])) out.pop();
+    return out;
+  };
+  if (state.body) {
+    nodes.push(...trimEnd(state.prefix));
+    if (state.bodyBlank && nodes.length) nodes.push(text('\n\n'));
+    nodes.push(el('body', state.body.map((a: MahAttr) => ({ ...a })), content), ...state.suffix);
+  } else {
+    const prefix = trimEnd(state.prefix);
+    nodes.push(...prefix, ...(prefix.length && content.length ? [text('\n')] : []), ...content);
+  }
+  return printMah(nodes);
+}
+
+const errorsOf = (diagnostics: MahDiagnostic[]) =>
+  diagnostics.map((d) => ({
+    line: d.line,
+    message: d.message,
+    tagName: d.code,
+    level: d.level,
+    formattedMessage: `${d.line ? `Line ${d.line}: ` : ''}${d.message}`,
+  }));
+
+/** Compile .mah source as the open file (its includes and stylesheets from the project). */
+export function compileOpenMah(editor: Editor, src?: string) {
+  const state = getMahState(editor)!;
+  const source = src ?? readMah(editor);
+  const host = hostOf({ ...state, files: { ...state.files, [state.path]: source } });
+  const res = compileMahSource(source, { path: state.path, host });
+  return { ...res, errors: errorsOf(res.diagnostics.filter((d) => d.level === 'error')), warnings: errorsOf(res.diagnostics.filter((d) => d.level === 'warning')) };
+}
+
+/** Diagnostics for the code view (parse + compile), with source line numbers. */
+export function validateMah(editor: Editor, src: string) {
+  const res = compileOpenMah(editor, src);
+  return errorsOf(res.diagnostics);
+}
+
+export default function loadMahEditor(editor: Editor) {
+  const { Commands } = editor;
+  // Project images (`assets/…`, or `cid:name` matching an asset) on the canvas.
+  loadMahTypes(editor, (path) => {
+    const html = `<img src="${path.replace(/"/g, '&quot;')}">`;
+    const out = resolveAssets(html, editor);
+    const src = out !== html ? /src="([^"]*)"/.exec(out)?.[1] : undefined;
+    return src && src !== path ? src : undefined;
+  });
+
+  // The MJML commands defer to .mah while a .mah file is open.
+  const getSource = Commands.get(cmdGetMjml) as any;
+  const toHtml = Commands.get(cmdGetMjmlToHtml) as any;
+  Commands.add(cmdGetMjml, (ed: Editor, sender: any, opts: any) => (isMahActive(ed) ? readMah(ed) : getSource.run(ed, sender, opts)));
+  Commands.add(cmdGetMjmlToHtml, async (ed: Editor, sender: any, opts: any = {}) => {
+    if (!isMahActive(ed)) return toHtml.run(ed, sender, opts);
+    await ensureSass();
+    const res = compileOpenMah(ed, opts?.mjml);
+    // Indented output (the point of .mah); fonts and dark-mode meta as for MJML.
+    let html = await embedEditorFonts(ed, res.html, opts?.fontMode);
+    html = darkMetaTags(html);
+    return { html, errors: res.errors, warnings: res.warnings, stats: res.stats };
+  });
+
+  // Keep the canvas stylesheet and layout in step with edits and frame reloads.
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const refresh = () => {
+    if (!isMahActive(editor)) return;
+    timer && clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      applyCanvasCss(editor);
+    }, 50);
+  };
+  editor.on('component:add component:remove component:update:mahAttrs', refresh);
+  editor.on('canvas:frame:load frame:load', () => applyCanvasCss(editor));
+}
+
+export { formatMah };

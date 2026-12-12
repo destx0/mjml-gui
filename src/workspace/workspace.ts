@@ -28,6 +28,14 @@ export const META_FILE = 'project.json';
 /** The project's self-hosted web fonts (`{ "fonts": [WebFont…] }`). */
 export const FONTS_FILE = 'fonts.json';
 const EXT = '.mjml';
+/** .mah files keep their extension in their name (`Retirement.mah`); MJML names have none. */
+export const MAH_EXT = '.mah';
+export const STYLES = 'styles';
+export const isMahName = (name: string) => name.endsWith(MAH_EXT);
+/** File name of an email/component name. */
+const fileOf = (name: string) => (isMahName(name) ? name : `${name}${EXT}`);
+/** Name without the .mah extension (sample data and display). */
+export const baseName = (name: string) => (isMahName(name) ? name.slice(0, -MAH_EXT.length) : name);
 /** Sample data for "Preview with data", next to its email: `Welcome.data.json`. */
 export const DATA_EXT = '.data.json';
 
@@ -92,7 +100,9 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
 
   const names = async (folder: string) => {
     try {
-      return (await list(root, p(folder))).filter((e) => e.kind === 'file' && e.name.endsWith(EXT)).map((e) => e.name.slice(0, -EXT.length));
+      return (await list(root, p(folder)))
+        .filter((e) => e.kind === 'file' && (e.name.endsWith(EXT) || e.name.endsWith(MAH_EXT)))
+        .map((e) => (e.name.endsWith(EXT) ? e.name.slice(0, -EXT.length) : e.name));
     } catch {
       return [];
     }
@@ -118,13 +128,13 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     },
 
     /** Path of an email/component file inside the project (for git + VS Code). */
-    emailPath: (name: string) => `${EMAILS}/${name}${EXT}`,
-    componentPath: (name: string) => `${COMPONENTS}/${name}${EXT}`,
+    emailPath: (name: string) => `${EMAILS}/${fileOf(name)}`,
+    componentPath: (name: string) => `${COMPONENTS}/${fileOf(name)}`,
 
     /* ---------------- emails ---------------- */
     emails: () => names(EMAILS),
-    readEmail: (name: string) => readText(root, p(EMAILS, `${name}${EXT}`)),
-    writeEmail: (name: string, src: string) => writeFile(root, p(EMAILS, `${name}${EXT}`), src),
+    readEmail: (name: string) => readText(root, p(EMAILS, fileOf(name))),
+    writeEmail: (name: string, src: string) => writeFile(root, p(EMAILS, fileOf(name)), src),
     async createEmail(name: string, src = STARTER_EMAIL) {
       const finalName = uniqueName(safeName(name), await project.emails());
       await project.writeEmail(finalName, src);
@@ -148,9 +158,11 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       return finalName;
     },
     async renameEmail(from: string, to: string) {
-      const finalName = uniqueName(safeName(to), (await project.emails()).filter((n) => n !== from));
-      await rename(root, p(EMAILS, `${from}${EXT}`), p(EMAILS, `${finalName}${EXT}`));
-      if (await exists(root, p(EMAILS, `${from}${DATA_EXT}`))) await rename(root, p(EMAILS, `${from}${DATA_EXT}`), p(EMAILS, `${finalName}${DATA_EXT}`));
+      const wanted = isMahName(from) && !isMahName(to) ? `${safeName(to)}${MAH_EXT}` : safeName(to);
+      const finalName = uniqueName(wanted, (await project.emails()).filter((n) => n !== from));
+      await rename(root, p(EMAILS, fileOf(from)), p(EMAILS, fileOf(finalName)));
+      const data = (n: string) => p(project.dataPath('email', n));
+      if (await exists(root, data(from))) await rename(root, data(from), data(finalName));
       return finalName;
     },
     async duplicateEmail(name: string) {
@@ -160,25 +172,25 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       return copy;
     },
     async deleteEmail(name: string) {
-      await remove(root, p(EMAILS, `${name}${EXT}`));
-      if (await exists(root, p(EMAILS, `${name}${DATA_EXT}`))) await remove(root, p(EMAILS, `${name}${DATA_EXT}`));
+      await remove(root, p(EMAILS, fileOf(name)));
+      if (await exists(root, p(project.dataPath('email', name)))) await remove(root, p(project.dataPath('email', name)));
     },
 
     /* ---------------- sample data (template preview) ---------------- */
-    dataPath: (kind: 'email' | 'component', name: string) => `${kind === 'email' ? EMAILS : COMPONENTS}/${name}${DATA_EXT}`,
+    dataPath: (kind: 'email' | 'component', name: string) => `${kind === 'email' ? EMAILS : COMPONENTS}/${baseName(name)}${DATA_EXT}`,
     readData: (kind: 'email' | 'component', name: string) => readTextOr(root, p(project.dataPath(kind, name))),
     writeData: (kind: 'email' | 'component', name: string, text: string) => writeFile(root, p(project.dataPath(kind, name)), text),
 
     /* ---------------- components ---------------- */
     components: () => names(COMPONENTS),
-    readComponent: (name: string) => readText(root, p(COMPONENTS, `${name}${EXT}`)),
-    writeComponent: (name: string, src: string) => writeFile(root, p(COMPONENTS, `${name}${EXT}`), src),
+    readComponent: (name: string) => readText(root, p(COMPONENTS, fileOf(name))),
+    writeComponent: (name: string, src: string) => writeFile(root, p(COMPONENTS, fileOf(name)), src),
     async createComponent(name: string, level: 'section' | 'content', fragment: string) {
       const finalName = uniqueName(safeName(name), await project.components());
       await project.writeComponent(finalName, componentFile(finalName, level, fragment));
       return finalName;
     },
-    deleteComponent: (name: string) => remove(root, p(COMPONENTS, `${name}${EXT}`)),
+    deleteComponent: (name: string) => remove(root, p(COMPONENTS, fileOf(name))),
     /** Rename and update every reference in the project's emails and components. */
     async renameComponent(from: string, to: string) {
       const finalName = uniqueName(safeName(to), (await project.components()).filter((n) => n !== from));
@@ -203,6 +215,41 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
         if ((await project.readEmail(n)).includes(`ref="${name}"`)) out.push(n);
       }
       return out;
+    },
+
+    /* ---------------- .mah ---------------- */
+    /** Text files a .mah document may read (components, stylesheets, emails), by project path. */
+    async mahFiles(): Promise<Record<string, string>> {
+      const out: Record<string, string> = {};
+      const read = async (folder: string, keep: (n: string) => boolean) => {
+        let entries: { kind: string; name: string }[] = [];
+        try {
+          entries = await list(root, p(folder));
+        } catch {
+          return;
+        }
+        for (const e of entries) {
+          if (e.kind === 'directory' && folder === STYLES) await read(`${folder}/${e.name}`, keep);
+          else if (e.kind === 'file' && keep(e.name)) out[`${folder}/${e.name}`] = await readText(root, p(folder, e.name));
+        }
+      };
+      await read(EMAILS, isMahName);
+      await read(COMPONENTS, isMahName);
+      await read(STYLES, (n) => /\.(s[ac]ss|css)$/i.test(n));
+      return out;
+    },
+    /** The Nest retirement email in .mah, with its components and styles (existing files are kept). */
+    async createMahDemo() {
+      const { MAH_DEMO_FILES } = await import('../mah/editor/demoFiles');
+      for (const [path, text] of Object.entries(MAH_DEMO_FILES)) {
+        if (path.startsWith(`${EMAILS}/`)) continue;
+        if (!(await exists(root, p(path)))) await writeFile(root, p(path), text);
+      }
+      const name = uniqueName('Retirement', (await project.emails()).map(baseName));
+      const finalName = `${name}${MAH_EXT}`;
+      await project.writeEmail(finalName, MAH_DEMO_FILES['emails/Retirement.mah']);
+      await project.writeData('email', finalName, DEMO_DATA);
+      return finalName;
     },
 
     /* ---------------- presets ---------------- */
@@ -240,7 +287,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       const text = await readTextOr(root, p(FONTS_FILE));
       if (text != null) return parseFontsFile(text);
       const sources = [(await readTextOr(root, p(PRESETS_FILE))) || ''];
-      for (const n of await project.emails()) sources.push(await readTextOr(root, p(EMAILS, `${n}${EXT}`)) || '');
+      for (const n of await project.emails()) sources.push((await readTextOr(root, p(EMAILS, fileOf(n)))) || '');
       const all = sources.join('\n').toLowerCase();
       return DEMO_FONTS.filter((f) => all.includes(f.family.toLowerCase()));
     },
@@ -288,6 +335,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     async libraryContext(): Promise<LibraryContext> {
       const components: LibraryContext['components'] = {};
       for (const name of await project.components()) {
+        if (isMahName(name)) continue; // .mah components are read by the .mah compiler
         try {
           components[name] = parseComponentFile(name, await project.readComponent(name));
         } catch {
@@ -309,7 +357,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     /** Latest modification among the project's files (for "edited 2h ago"). */
     async updatedAt() {
       let latest = 0;
-      for (const folder of [EMAILS, COMPONENTS]) {
+      for (const folder of [EMAILS, COMPONENTS, STYLES]) {
         try {
           for (const e of await list(root, p(folder))) {
             if (e.kind !== 'file') continue;

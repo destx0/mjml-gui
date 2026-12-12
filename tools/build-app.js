@@ -25,6 +25,8 @@ const config = {
     clean: true,
   },
   performance: { hints: false },
+  // Dart Sass's browser build probes for Node's require; it loads on demand for .mah files.
+  ignoreWarnings: [{ module: /node_modules[\\/]sass[\\/]/ }],
   optimization: {
     minimizer: [
       new TerserPlugin({

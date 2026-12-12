@@ -27,6 +27,7 @@ import { mountSpacerHandle } from './spacerHandle';
 import { mountRowControls } from './rowControls';
 import { mountAutoColumns } from '../layout/autoColumns';
 import mountLayerSummaries from './layerSummaries';
+import { evMahState } from '../mah/editor/state';
 import { attachSplitter } from './splitter';
 import { ensureUiStyles } from './styles';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
@@ -214,6 +215,8 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     reroot();
     // The core re-roots on 'load' (which may fire after this): redo it after.
     setTimeout(reroot);
+    // A .mah file has no <mj-body>: its canvas root is the wrapper.
+    editor.on(evMahState, () => setTimeout(reroot));
     // Imports replace the <mjml> tree: re-root when a new body appears.
     editor.on('component:add', (cmp: Component) => {
       const type = cmp?.get?.('type');

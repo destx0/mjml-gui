@@ -13,6 +13,10 @@ import { cmdGetMjmlToHtml } from '../../src/commands';
 import { auditCompiledHtml } from '../../src/compat/htmlAudit';
 import { parseComponentFile, presetsMeta, presetsToClasses, setLibraryContext } from '../../src/library/context';
 import { compileMah, statsOf } from '../../src/mah';
+import * as sass from 'sass';
+import { registerSass } from '../../src/mah';
+
+registerSass(sass);
 import type { CompileStats } from '../../src/mah';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA, DEMO_EMAIL, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from '../../src/workspace/demoEmail';

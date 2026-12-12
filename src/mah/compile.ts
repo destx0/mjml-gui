@@ -37,7 +37,7 @@ export interface CompileResult {
 }
 
 /** Resets that stay in `<style>` (never inlined). */
-const BASE_CSS = `body { margin: 0; padding: 0; word-spacing: normal; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+export const BASE_CSS = `body { margin: 0; padding: 0; word-spacing: normal; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
 table, td { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
 img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
 #outlook a { padding: 0; }

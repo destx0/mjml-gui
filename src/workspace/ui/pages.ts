@@ -114,6 +114,7 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
         ? menu(add, [
             { label: 'Blank email', icon: 'plus', run: () => newEmail() },
             { label: 'Demo email', icon: 'layout', hint: 'Every feature', run: () => newEmail(true) },
+            { label: '.mah demo email', icon: 'code', hint: 'Preview', run: newMahDemo },
             { label: 'Import file…', icon: 'import', hint: '.mjml .vm', run: pickFiles },
             { label: 'Paste MJML…', icon: 'code', run: pasteEmail },
           ], { align: 'right' })
@@ -173,6 +174,16 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     const finalName = demo ? await project.createDemoEmail(name) : await project.createEmail(name);
     // The demo may add presets and its footer component.
     demo && (await session.refreshLibrary());
+    await loadFiles();
+    await session.openFile({ kind: 'email', name: finalName });
+    session.refreshStatus();
+  }
+
+  /** The Nest email in .mah, with its components and stylesheets (the new format, in preview). */
+  async function newMahDemo() {
+    const project = session.state.project;
+    if (!project) return;
+    const finalName = await project.createMahDemo();
     await loadFiles();
     await session.openFile({ kind: 'email', name: finalName });
     session.refreshStatus();

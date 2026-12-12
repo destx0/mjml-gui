@@ -1,0 +1,306 @@
+/**
+ * GrapesJS types for .mah documents. Views render what the compiler emits
+ * where layout depends on it (`<row>` → table, `<col>` → td with the same
+ * width/gap/stacking classes), and plain HTML elsewhere: the canvas loads
+ * the project's compiled stylesheet, so author classes apply as written.
+ */
+import type { Component, Editor } from 'grapesjs';
+import type { MahAttr } from '../ast';
+import { colCell, px, rowInfo } from '../lower';
+import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities } from './convert';
+import { getMahState } from './state';
+
+/** Stack breakpoint of the open document (`<body stack-at>`, default 600). */
+export function docStackAt(editor: Editor): number {
+  const body = getMahState(editor)?.body;
+  return px(body?.find((a) => a.name === 'stack-at')?.value) ?? 600;
+}
+
+const attrsOf = (m: Component): MahAttr[] => (m.get('mahAttrs') as MahAttr[]) || [];
+const attr = (m: Component, name: string) => attrsOf(m).find((a) => a.name === name)?.value;
+
+/** Placeholder for images the canvas can't load (`cid:`, Velocity URLs). */
+function placeholderSrc(w?: string | null, h?: string | null): string {
+  const width = px(w) ?? 120;
+  const height = px(h) ?? 80;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#c9ced6"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** Canvas value of an attribute: decoded; image sources resolved or replaced by a placeholder. */
+type AssetResolver = (path: string) => string | undefined;
+
+const canvasSrc = (src: string, resolve: AssetResolver, w?: string | null, h?: string | null) => {
+  const local = /^(https?:|data:|blob:)/.test(src) ? src : resolve(src);
+  return local && !/[$#{]/.test(src) ? local : placeholderSrc(w, h);
+};
+
+/** Images inside text content (rendered from source): same treatment as image components. */
+function fixImages(root: HTMLElement, resolve: AssetResolver): void {
+  root.querySelectorAll?.('img').forEach((img) => {
+    if (img.closest('[data-gjs-type]') !== root) return;
+    const src = img.getAttribute('src') || '';
+    if (img.hasAttribute(ORIGINAL_SRC)) return;
+    // The source keeps its own reference (restored if rich-text editing re-reads this HTML).
+    img.setAttribute(ORIGINAL_SRC, src);
+    img.setAttribute('src', canvasSrc(src, resolve, img.getAttribute('width'), img.getAttribute('height')));
+  });
+}
+
+function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, string> {
+  const out: Record<string, string> = {};
+  attrsOf(m).forEach((a) => {
+    if (a.name === 'id') return;
+    out[a.name] = a.value === null ? '' : decodeEntities(a.value);
+  });
+  if (m.get('mahTag') === 'img') {
+    out.src = canvasSrc(out.src || '', resolve, out.width, out.height);
+  }
+  return out;
+}
+
+/** Extra attributes and style the layout adds on the canvas (never saved). */
+function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>; style: string; classes: string[] } {
+  const type = m.get('type');
+  const tag = m.get('mahTag');
+  if (type === T.col) {
+    const row = m.parent();
+    if (!row || row.get('type') !== T.row) return { attrs: {}, style: '', classes: [] };
+    const info = rowInfo(attrsOf(row), docStackAt(editor));
+    const index = row
+      .components()
+      .filter((c: Component) => c.get('type') === T.col)
+      .indexOf(m);
+    const cell = colCell(attrsOf(m), Math.max(index, 0), info);
+    const attrs: Record<string, string> = {};
+    let classes: string[] = [];
+    cell.attrs.forEach((a) => {
+      if (a.name === 'class') classes = String(a.value || '').split(/\s+/).filter(Boolean);
+      else if (a.name !== 'style') attrs[a.name] = a.value === null ? '' : decodeEntities(a.value);
+    });
+    return { attrs, style: cell.style, classes };
+  }
+  if (type === T.row) {
+    const info = rowInfo(attrsOf(m), docStackAt(editor));
+    const width = attr(m, 'width');
+    const attrs: Record<string, string> = { role: 'presentation', cellpadding: '0', cellspacing: '0', border: '0' };
+    if (width !== 'auto') attrs.width = width ? String(px(width) ?? width) : '100%';
+    if (info.rtl) attrs.dir = 'rtl';
+    return { attrs, style: '', classes: [] };
+  }
+  if (type === T.box) {
+    const width = px(attr(m, 'width'));
+    const wide = px(attr(m, 'max-width'));
+    const decls: string[] = [];
+    const attrs: Record<string, string> = {};
+    if (tag === 'box' && width !== undefined) {
+      decls.push(`width:${width}px`, 'max-width:100%');
+      const align = attr(m, 'align');
+      if (align === 'center') decls.push('margin-left:auto', 'margin-right:auto');
+      if (align === 'right') decls.push('margin-left:auto');
+    }
+    if (tag === 'section' && wide !== undefined && m.parent()?.get('type') === 'wrapper') {
+      decls.push(`max-width:${wide}px`);
+      attrs['data-mah-wide'] = String(wide);
+    }
+    if (tag === 'section' && !attr(m, 'align')) decls.push('text-align:inherit');
+    return { attrs, style: decls.join(';'), classes: [] };
+  }
+  if (type === T.btn) {
+    const width = px(attr(m, 'width'));
+    const align = attr(m, 'align') || 'center';
+    const decls = ['text-decoration:none', 'text-align:center'];
+    if (width !== undefined) decls.push('display:block', `width:${width}px`, 'max-width:100%', 'box-sizing:border-box');
+    else decls.push('display:table');
+    if (align === 'center') decls.push('margin-left:auto', 'margin-right:auto');
+    else if (align === 'right') decls.push('margin-left:auto', 'margin-right:0');
+    else decls.push('margin-left:0', 'margin-right:auto');
+    const fullAt = px(attr(m, 'full-at'));
+    return { attrs: fullAt ? { 'data-mah-full': String(fullAt) } : {}, style: decls.join(';'), classes: [] };
+  }
+  return { attrs: {}, style: '', classes: [] };
+}
+
+export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
+  const { Components } = editor;
+
+  /** Shared view behaviour: the element's attributes come from `mahAttrs` plus the layout. */
+  const mahView = (base: any) => ({
+    init(this: any, ...args: any[]) {
+      base.init?.apply(this, args);
+      this.listenTo(this.model, 'change:mahAttrs', this.renderAttributes);
+    },
+    updateAttributes(this: any) {
+      const { model, el } = this;
+      Array.from((el as HTMLElement).attributes).forEach((a) => el.removeAttribute(a.name));
+      const own = canvasAttrs(model, resolve);
+      const layout = layoutOf(model, editor);
+      const set: Record<string, string> = {
+        ...own,
+        ...layout.attrs,
+        id: own.id || model.getId(),
+        'data-gjs-type': model.get('type'),
+      };
+      if (this.__isDraggable?.()) set.draggable = 'true';
+      if (model.get('mahFrozen')) set.contenteditable = 'false';
+      const style = [layout.style, own.style].filter(Boolean).join(';');
+      delete set.style;
+      delete set.class;
+      Object.keys(set).forEach((k) => {
+        try {
+          el.setAttribute(k, set[k]);
+        } catch {
+          // invalid attribute name in the source: skip on the canvas
+        }
+      });
+      style && el.setAttribute('style', style);
+      this.updateClasses();
+      this.updateHighlight?.();
+    },
+    updateClasses(this: any) {
+      const own = String(canvasAttrs(this.model, resolve).class || '')
+        .split(/\s+/)
+        .filter(Boolean);
+      const cls = [...own, ...layoutOf(this.model, editor).classes];
+      cls.length ? this.el.setAttribute('class', cls.join(' ')) : this.el.removeAttribute('class');
+      this.updateStatus?.();
+    },
+    updateStyle() {
+      // Style comes from mahAttrs (see updateAttributes).
+    },
+  });
+
+  const defaultView = Components.getType('default')!.view;
+  const textView = Components.getType('text')!.view;
+  const defaultProto = defaultView.prototype as any;
+  const textProto = textView.prototype as any;
+
+  const common = { draggable: true, copyable: true, mahTag: '', mahAttrs: [] as MahAttr[] };
+  const never = () => false;
+
+  Components.addType(T.box, {
+    isComponent: never,
+    model: {
+      defaults: { ...common, name: 'Box', droppable: `:not([data-gjs-type="${T.col}"])` },
+      init(this: any) {
+        this.get('mahTag') === 'section' && this.set('name', 'Section');
+      },
+    },
+    view: { ...mahView(defaultProto) },
+  });
+
+  Components.addType(T.row, {
+    isComponent: never,
+    model: {
+      defaults: { ...common, name: 'Row', tagName: 'table', droppable: `[data-gjs-type="${T.col}"], [data-gjs-type="${T.directive}"], [data-gjs-type="${T.comment}"]` },
+      init(this: any) {
+        // Columns depend on their siblings (index → gap) and on the row's settings.
+        const relayout = () => this.components().forEach((c: Component) => (c as any).view?.renderAttributes());
+        this.listenTo(this.components(), 'add remove reset', relayout);
+        this.listenTo(this, 'change:mahAttrs', relayout);
+      },
+    },
+    view: {
+      ...mahView(defaultProto),
+      render(this: any) {
+        this.el.innerHTML = '<tbody><tr></tr></tbody>';
+        return defaultProto.render.call(this);
+      },
+      getChildrenContainer(this: any) {
+        return this.el.firstElementChild?.firstElementChild || this.el;
+      },
+    },
+  });
+
+  Components.addType(T.col, {
+    isComponent: never,
+    model: { defaults: { ...common, name: 'Column', tagName: 'td', draggable: `[data-gjs-type="${T.row}"]`, droppable: `:not([data-gjs-type="${T.col}"])` } },
+    view: { ...mahView(defaultProto) },
+  });
+
+  Components.addType(T.btn, {
+    extend: 'text',
+    isComponent: never,
+    model: { defaults: { ...common, name: 'Button', tagName: 'a', droppable: false } },
+    view: { ...mahView(textProto), events: { ...(textProto.events || {}), click: (e: Event) => e.preventDefault() } },
+  });
+
+  Components.addType(T.text, {
+    extend: 'text',
+    isComponent: never,
+    model: { defaults: { ...common, name: 'Text', droppable: false } },
+    view: {
+      ...mahView(textProto),
+      onRender(this: any, ...args: any[]) {
+        textProto.onRender?.apply(this, args);
+        fixImages(this.el, resolve);
+      },
+    },
+  });
+
+  Components.addType(T.el, {
+    isComponent: never,
+    model: {
+      defaults: { ...common, name: 'Element' },
+      init(this: any) {
+        const tag = this.get('mahTag');
+        if (tag === 'img') this.set({ name: 'Image', droppable: false, resizable: false });
+        else if (this.get('mahInline')) this.set({ droppable: false });
+      },
+    },
+    view: { ...mahView(defaultProto) },
+  });
+
+  Components.addType(T.include, {
+    isComponent: never,
+    model: {
+      defaults: { ...common, name: 'Component', droppable: false, editable: false },
+      init(this: any) {
+        const src = String(attrsOf(this).find((a) => a.name === 'src')?.value || '');
+        this.set('name', src.replace(/^.*\//, '').replace(/\.mah$/, '') || 'Component');
+      },
+    },
+    view: { ...mahView(defaultProto) },
+  });
+
+  const chipView = (cls: string): any => ({
+    updateAttributes(this: any) {
+      const { el, model } = this;
+      el.setAttribute('id', model.getId());
+      el.setAttribute('data-gjs-type', model.get('type'));
+      el.setAttribute('contenteditable', 'false');
+      if (this.__isDraggable?.()) el.setAttribute('draggable', 'true');
+      el.setAttribute('class', cls);
+      this.updateStatus?.();
+    },
+    updateClasses(this: any) {
+      this.updateAttributes();
+    },
+    updateStyle() {},
+    render(this: any) {
+      this.updateAttributes();
+      this.el.textContent = String(this.model.get('mahValue') || '');
+      return this;
+    },
+  });
+
+  Components.addType(T.directive, {
+    isComponent: never,
+    model: {
+      defaults: { name: 'Velocity', draggable: true, droppable: false, editable: false, copyable: true, mahValue: '' },
+      init(this: any) {
+        const code = String(this.get('mahValue') || '').trim();
+        code && this.set('name', code.length > 48 ? `${code.slice(0, 47)}…` : code);
+      },
+    },
+    view: { ...chipView('mahl-directive') },
+  });
+
+  Components.addType(T.comment, {
+    isComponent: never,
+    model: { defaults: { name: 'Note', draggable: true, droppable: false, editable: false, selectable: true, mahValue: '' } },
+    view: { ...chipView('mahl-comment') },
+  });
+
+  return { isMahType: (type: string) => MAH_TYPES.has(type) };
+}

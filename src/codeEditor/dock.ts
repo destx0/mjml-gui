@@ -50,6 +50,8 @@ export interface CodeDockDeps {
   validateMjml?: (mjml: string) => MjmlValidationError[] | Promise<MjmlValidationError[]>;
   /** App tags on top of MJML (custom components): never reported as unknown. */
   isCustomTag?: (tag: string) => boolean;
+  /** Canonical formatting of the source (default: the MJML formatter; .mah has its own). */
+  format?: (src: string) => string;
 }
 
 export interface CodeDockOptions {
@@ -173,6 +175,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
  * so Apply/Refresh keep working offline and in jsdom tests.
  */
 export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps: CodeDockDeps): CodeDockHandle {
+  const fmt = (src: string) => (deps.format ? deps.format(src) : formatMjml(src));
   ensureUiStyles();
   const side = opts.side ?? 'left';
   let refreshSeq = 0;
@@ -572,7 +575,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       const mjml = deps.readMjml();
       // Display pretty-printed MJML — the formatter is idempotent, so
       // dirty-tracking (getMjml() !== lastApplied) stays stable.
-      const formatted = formatMjml(mjml);
+      const formatted = fmt(mjml);
       lastApplied = formatted;
       canvasSnapshot = formatted;
       handle.setMjml(formatted);
@@ -601,7 +604,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       if (!open || destroyed) return;
       let current: string;
       try {
-        current = formatMjml(deps.readMjml());
+        current = fmt(deps.readMjml());
       } catch {
         return;
       }
@@ -637,9 +640,9 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       deps.writeMjml(mjml);
       lastApplied = mjml;
       try {
-        canvasSnapshot = formatMjml(deps.readMjml());
+        canvasSnapshot = fmt(deps.readMjml());
       } catch {
-        canvasSnapshot = formatMjml(mjml);
+        canvasSnapshot = fmt(mjml);
       }
       setConflict(false);
       hideBanner();
@@ -707,7 +710,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   formatBtn.onclick = () => {
     if (activeTab === 'mjml' && !mjmlEditor) {
       // Fallback path (or Monaco still loading): format the textarea directly.
-      handle.setMjml(formatMjml(handle.getMjml()));
+      handle.setMjml(fmt(handle.getMjml()));
       return;
     }
     try {

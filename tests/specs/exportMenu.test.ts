@@ -1,7 +1,7 @@
 import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
 import { cmdExportEml } from '../../src/commands/exportEml';
-import { cmdDownloadHtml, cmdDownloadMjml, cmdExportMenu } from '../../src/commands/exportMenu';
+import { cmdDownloadHtml, cmdDownloadMjml, cmdDownloadVm, cmdExportMenu } from '../../src/commands/exportMenu';
 import { setTemplateDataStore } from '../../src/templating';
 import { cmdSendPanel } from '../../src/sendPanel';
 
@@ -68,19 +68,20 @@ describe('export menu', () => {
     expect(editor.Commands.get(cmdDownloadHtml)).toBeTruthy();
   });
 
-  test('opens a modal with HTML / email file / MJML rows', async () => {
+  test('opens a modal with HTML / email file / Velocity template / MJML rows', async () => {
     editor.setComponents(MJML);
     await editor.Commands.run(cmdExportMenu);
     // Modal renders inside the editor element (detached in jsdom), not document.
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
     const rows = Array.from(contentEl.querySelectorAll('.mjml-export-row'));
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     const text = rows.map((r) => r.textContent).join('\n');
     expect(text).toContain('MJML');
     expect(text).toContain('HTML');
     expect(text).toContain('.eml');
-    // HTML: Copy + Download; the others: Download.
-    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([2, 3, 1]);
+    expect(text).toContain('.vm');
+    // HTML: Copy + Download; email file: Outlook ×2 + Download; the others: Download.
+    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([2, 3, 1, 1]);
   });
 
   test('Outlook buttons: Windows only; there they download the .eml and say which app to open it with', async () => {
@@ -128,7 +129,7 @@ describe('export menu', () => {
     editor.setComponents(MJML);
     await editor.Commands.run(cmdExportMenu);
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
-    const download = contentEl.querySelectorAll('.mjml-export-row')[2].querySelector('button') as HTMLButtonElement;
+    const download = contentEl.querySelectorAll('.mjml-export-row')[3].querySelector('button') as HTMLButtonElement;
     expect(editor.Modal.isOpen()).toBe(true);
     download.click();
     await Promise.resolve();
@@ -146,6 +147,13 @@ describe('export menu', () => {
     const html = (await editor.Commands.run(cmdDownloadHtml)) as string;
     expect(html).toContain('Hello');
     expect(html).toContain('<html');
+  });
+
+  test('mjml-download-vm returns the compiled template with Velocity kept (for Java)', async () => {
+    editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-text>Hi ${lead.FirstName}</mj-text></mj-column></mj-section></mj-body></mjml>');
+    const vm = (await editor.Commands.run(cmdDownloadVm)) as string;
+    expect(vm).toContain('<html');
+    expect(vm).toContain('${lead.FirstName}');
   });
 
   test('EML and Send test strip VM syntax using saved scenario or placeholder values', async () => {

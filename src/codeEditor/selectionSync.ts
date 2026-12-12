@@ -10,6 +10,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { MjmlNode, nodeAtOffset, scanMjml } from '../mjmlScan';
 import type { CodeDockHandle } from './dock';
+import { isMahActive } from '../mah/editor/state';
 
 /** The MJML tag a component stands for (`''` for non-MJML nodes). */
 export const mjTag = (cmp: Component): string => {
@@ -89,6 +90,8 @@ export function syncSelection(editor: Editor, dock: CodeDockHandle) {
 
   const paint = (reveal: boolean) => {
     if (!dock.isOpen()) return;
+    // .mah has no source map yet (phase 2b): no highlight rather than a wrong one.
+    if (isMahActive(editor)) return dock.highlightRange(null, { reveal: false });
     const sel = editor.getSelected() as Component | undefined;
     const node = sel ? nodeForComponent(scan(), sel) : null;
     dock.highlightRange(node ? { start: node.start, end: node.end, openEnd: node.openEnd } : null, { reveal });

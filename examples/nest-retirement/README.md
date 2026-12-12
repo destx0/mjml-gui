@@ -28,7 +28,10 @@ From code:
 
 ```ts
 import { readFileSync } from 'fs';
-import { compileMah } from '../../src/mah';
+import * as sass from 'sass';
+import { compileMah, registerSass } from '../../src/mah';
+
+registerSass(sass); // the browser loads it on demand instead
 
 const { html, diagnostics, stats } = compileMah('examples/nest-retirement/emails/Retirement.mah', {
   readFile: (p) => readFileSync(p, 'utf8'),

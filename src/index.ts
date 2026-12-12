@@ -30,6 +30,7 @@ import { LOGIC_CANVAS_CSS } from './templating/logicBlocks';
 import loadOutlookPreview from './outlookPreview';
 import { syncDarkPreview } from './darkMode';
 import { PluginOptions } from './types';
+import loadMahEditor from './mah/editor';
 
 export * from './types';
 export type { WebFont, WebFontFace } from './webFonts';
@@ -172,6 +173,8 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     loadStyle,
     loadShell,
   ].forEach((module) => module(editor, opts));
+  // .mah files next to MJML (after the commands it wraps).
+  loadMahEditor(editor);
   loadTemplateBlocks(editor);
   // Canvas client previews (device bar toggles).
   loadOutlookPreview(editor);

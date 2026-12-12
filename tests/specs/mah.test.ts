@@ -14,6 +14,10 @@ import {
   specificity,
 } from '../../src/mah';
 import type { MahDiagnostic } from '../../src/mah';
+import * as sass from 'sass';
+import { registerSass } from '../../src/mah';
+
+registerSass(sass);
 
 const memHost = (files: Record<string, string>) => ({ readFile: (p: string) => files[p] });
 

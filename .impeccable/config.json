@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-12T06:09:08.215Z",
+        "reason": "Claude: Arial only in .email-hero, reproducing the real Nest email's font (demoEmail ARIAL token); page fonts are Schibsted Grotesk + IBM Plex Mono"
+      },
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          "why/index.html"
+        ],
+        "createdAt": "2026-12-12T06:09:08.224Z",
+        "reason": "Claude: line 394 is the replica of the Nest email headline, which uses 32px/40px (1.25) in the real export"
+      }
+    ]
+  }
+}

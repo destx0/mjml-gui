@@ -1,0 +1,8 @@
+<!-- One line of "Your pension details": icon, label, value. -->
+<row class="detail-row" gap="8px" valign="middle" no-stack>
+  <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
+  <col>
+    <p class="fs-18 navy m-0">{{label}}</p>
+    <p class="fs-24 m-0">{{value}}</p>
+  </col>
+</row>

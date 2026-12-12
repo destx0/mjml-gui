@@ -1,0 +1,31 @@
+<!-- Nest footer: members line, links, social icons, ratings, legal text. -->
+<section class="footer">
+  <row class="mb-16" gap="16px" valign="middle" no-stack>
+    <col width="40px"><img src="cid:logo" width="40" height="40" alt="Nest"></col>
+    <col>
+      <p class="fs-20">You’re saving with over <b>13 million members</b></p>
+    </col>
+  </row>
+  <row gap="16px" valign="middle" no-stack>
+    <col width="40px"><img src="cid:search" width="40" height="40" alt=""></col>
+    <col>
+      <p class="fs-20"><a class="link-white" href="https://www.nestpensions.org.uk/">See how your pension helps your future</a></p>
+    </col>
+  </row>
+  <p class="fs-20-25 footer-follow">Follow us for pension tips</p>
+  <row class="social" width="auto" gap="24px" no-stack>
+    <col><a href="https://www.facebook.com/"><img src="cid:facebook" width="32" height="32" alt="Facebook"></a></col>
+    <col><a href="https://www.youtube.com/"><img src="cid:youtube" width="32" height="32" alt="YouTube"></a></col>
+    <col><a href="https://www.linkedin.com/"><img src="cid:linkedin" width="32" height="32" alt="LinkedIn"></a></col>
+    <col><a href="https://www.instagram.com/"><img src="cid:instagram" width="32" height="32" alt="Instagram"></a></col>
+  </row>
+  <box class="badges">
+    <row width="auto" align="center" gap="20px" valign="middle" no-stack>
+      <col><img src="cid:defacto" width="80" height="50" alt="Defaqto 5 star"></col>
+      <col><img src="cid:trustPilot" width="110" height="50" alt="Trustpilot"></col>
+    </row>
+  </box>
+</section>
+<section class="legal">
+  <p class="fs-12">This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication. Data may be obtained from third party providers or from weblinks that are considered reliable sources, but these may not be error free and cannot be verified.<br><br>Although Nest has taken reasonable precautions to ensure no viruses are present in this email, Nest cannot accept responsibility for any loss or damage sustained as a result of computer viruses and the recipient must ensure that any email (and attachments) are virus free. Nest does not warrant nor accept any responsibility for any loss caused as a result of any error, inaccuracy or incompleteness herein. You should consult with appropriate professional advisers in relation to your decisions on pensions, investment, tax and legal matters.<br><br>Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.</p>
+</section>

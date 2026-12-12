@@ -1,0 +1,9 @@
+<!-- A key of the tax pie: a colored dot, then the caller's label and amount. -->
+<row class="{{class | }}" gap="8px" no-stack>
+  <col width="18px">
+    <div class="dot" style="background-color:{{color}}"></div>
+  </col>
+  <col>
+    <content />
+  </col>
+</row>

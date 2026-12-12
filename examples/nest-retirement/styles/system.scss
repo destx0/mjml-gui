@@ -1,0 +1,141 @@
+// Nest email system: type scale, links, cards, buttons and utilities.
+// Desktop values are inlined; @media rules adjust tablet and mobile.
+@use 'tokens' as *;
+
+// ---------------------------------------------------------------- frame
+
+.email {
+  background-color: $white;
+  padding: 0 32px;
+}
+
+// ---------------------------------------------------------------- type scale
+// Class names follow the production Nest templates (fs-32 … fs-12).
+
+.fs-32 { font-family: $font; font-size: 32px; line-height: 40px; font-weight: bold; color: $navy; margin: 0; }
+.fs-24 { font-family: $font; font-size: 24px; line-height: 32px; font-weight: bold; color: $navy; margin: 0 0 24px; }
+.fs-20 { font-family: $font; font-size: 20px; line-height: 30px; font-weight: normal; color: $white; margin: 0; }
+.fs-20-25 { font-family: $font; font-size: 20px; line-height: 25px; font-weight: bold; color: $white; margin: 0; }
+.fs-18 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $body; margin: 0 0 24px; }
+.fs-12 { font-family: $font; font-size: 14px; line-height: 20px; font-weight: normal; color: $muted; margin: 0; }
+
+a { color: $link; font-weight: bold; text-decoration: underline; }
+.link-white { color: $white; }
+
+.list { margin: 0; padding: 0 0 0 24px; }
+.list-spaced li { margin-bottom: 16px; }
+.list-spaced li:last-child { margin-bottom: 0; }
+
+// ---------------------------------------------------------------- header and hero
+
+.logo-row { padding: 40px 24px 24px; }
+
+// Stacked and centered on desktop (Outlook too); text | image side by side below.
+.hero { background-color: $pink; border-radius: 0 0 12px 12px; }
+.hero-text { text-align: center; }
+.hero-text h1 { margin: 32px 24px 22px; }
+.hero-img { text-align: center; }
+.hero-img img { margin: 0 auto; }
+
+// ---------------------------------------------------------------- cards
+
+.detail-row td { padding-top: 6px; padding-bottom: 6px; }
+
+.why-box { background-color: $light-blue; border-radius: 12px; padding: 24px 16px; margin: 0 0 24px; }
+.benefit-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 16px; }
+
+.option-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
+.option-head td { padding-top: 16px; padding-bottom: 16px; }
+.option-head td:first-child { padding-left: 16px; }
+.option-head td:last-child { padding-right: 24px; }
+.option-text { margin: 0 16px 16px; }
+
+.help-box { background-color: $tint; border-radius: 8px; padding: 24px 16px 0; }
+.pw-logo { margin: 16px 0 24px; }
+
+.tax-row { margin: 0 0 24px; }
+.pie { margin: 0 auto 10px; }
+.dot { width: 18px; height: 18px; line-height: 18px; font-size: 1px; border-radius: 9px; margin-top: 3px; }
+
+.notes { padding-top: 24px; }
+
+// ---------------------------------------------------------------- buttons
+
+.btn {
+  background-color: $primary;
+  color: $white;
+  border: 2px solid $primary;
+  border-radius: 8px;
+  font-family: $font;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: bold;
+  text-decoration: none;
+  padding: 10px 0;
+  margin: 0 0 24px;
+}
+.btn-login { padding: 12px 0; border: none; }
+.btn-outline { background-color: $white; color: $navy; padding: 12px 10px; margin: 24px 0; }
+
+// ---------------------------------------------------------------- footer
+
+.footer { background-color: $footer; padding: 40px 16px; }
+.footer-follow { margin: 32px 0 8px; }
+.social { margin: 0 0 32px; }
+.badges { background-color: $white; border-radius: 8px; padding: 24px 16px; }
+.legal { background-color: $tint; padding: 40px 16px; }
+
+// ---------------------------------------------------------------- utilities
+// Last, so they win over components at equal specificity.
+
+.m-0 { margin: 0; }
+.mb-16 { margin-bottom: 16px; }
+.mb-24 { margin-bottom: 24px; }
+.pb-24 { padding-bottom: 24px; }
+.navy { color: $navy; }
+.bold { font-weight: bold; }
+.center { text-align: center; }
+
+.spacer-40 { height: 40px; line-height: 40px; font-size: 1px; mso-line-height-rule: exactly; }
+
+// ---------------------------------------------------------------- tablet
+
+@media (max-width: $bp-tablet) {
+  .email { padding: 0 8px; }
+
+  .fs-32 { font-size: 28px; line-height: 36px; }
+  .fs-24 { font-size: 20px; line-height: 30px; }
+  .fs-20 { font-size: 18px; line-height: 30px; }
+  .fs-20-25 { font-size: 18px; line-height: 30px; }
+  .fs-18 { font-size: 16px; line-height: 24px; }
+  .fs-12 { font-size: 12px; line-height: 16px; }
+
+  .logo-row { padding: 24px 16px; }
+  .logo { width: 90px; height: 90px; }
+
+  .hero-split { display: table; width: 100%; table-layout: fixed; }
+  .hero-text, .hero-img { display: table-cell; width: 50%; }
+  .hero-text { vertical-align: middle; text-align: left; }
+  .hero-text h1 { margin: 24px 16px; }
+  .hero-img { vertical-align: bottom; text-align: right; padding: 0 18px 0 0; }
+  .hero-img img { width: 248px; height: auto; margin: 0 0 0 auto; }
+
+  .pie { width: 71px; height: 71px; }
+  .pw-logo { width: 170px; height: 54px; }
+}
+
+// ---------------------------------------------------------------- mobile
+
+@media (max-width: $bp-mobile) {
+  .fs-32 { font-size: 24px; line-height: 36px; }
+
+  .logo-row { padding: 16px 8px; }
+  .logo { width: 72px; height: 72px; }
+
+  .hero-text h1 { margin: 16px 8px 16px 16px; }
+  .hero-img { padding: 0; }
+  .hero-img img { width: 100%; max-width: 212px; }
+
+  .why-box { padding: 16px 12px; }
+  .tax-keys { padding-left: 8px; }
+}

@@ -1,0 +1,182 @@
+/**
+ * .mah → email HTML.
+ *
+ *   parse → expand includes → lower layout tags → load stylesheets
+ *   → inline CSS → post passes → print (indented, never minified)
+ *
+ * The host's `readFile` is the only I/O.
+ */
+import { MahAttr, MahDiagnostic, MahElement, MahNode, el, text } from './ast';
+import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, parseCss, printCss } from './css';
+import { printMah } from './format';
+import { MahHost, expandIncludes, resolvePath } from './include';
+import { MARK, lowerDocument } from './lower';
+import { parseMah } from './parse';
+import { plainColor, postProcess } from './post';
+import { compileStylesheet } from './styles';
+
+export interface CompileOptions {
+  /** Output tags wider than this break one attribute per line. Default 120. */
+  lineWidth?: number;
+}
+
+export interface CompileStats {
+  bytes: number;
+  lines: number;
+  longestLine: number;
+  tables: number;
+  /** `<!--[if mso` blocks. */
+  outlookBlocks: number;
+  styleBytes: number;
+}
+
+export interface CompileResult {
+  html: string;
+  diagnostics: MahDiagnostic[];
+  stats: CompileStats;
+}
+
+/** Resets that stay in `<style>` (never inlined). */
+const BASE_CSS = `body { margin: 0; padding: 0; word-spacing: normal; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+table, td { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
+#outlook a { padding: 0; }
+a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }`;
+
+const PREHEADER_FILL = '&#847;&zwnj;&nbsp;'.repeat(12);
+
+const byteLength = (s: string) => {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff) {
+      n += 4;
+      i++;
+    } else n += 3;
+  }
+  return n;
+};
+
+export function statsOf(html: string): CompileStats {
+  const lines = html.split('\n');
+  const style = (html.match(/<style[^>]*>[\s\S]*?<\/style>/gi) || []).join('');
+  return {
+    bytes: byteLength(html),
+    lines: lines.length - (html.endsWith('\n') ? 1 : 0),
+    longestLine: Math.max(...lines.map((l) => l.length)),
+    tables: (html.match(/<table\b/gi) || []).length,
+    outlookBlocks: (html.match(/<!--\[if\s+mso/gi) || []).length,
+    styleBytes: byteLength(style),
+  };
+}
+
+/** Compile a .mah file read through `host`. */
+export function compileMah(path: string, host: MahHost, opts: CompileOptions = {}): CompileResult {
+  const src = host.readFile(path);
+  if (src === undefined) {
+    const diagnostics: MahDiagnostic[] = [{ level: 'error', code: 'mah/missing', message: `File not found: ${path}`, file: path }];
+    return { html: '', diagnostics, stats: statsOf('') };
+  }
+  return compileMahSource(src, { path, host, ...opts });
+}
+
+/** Compile .mah source; `path` resolves relative includes and stylesheets. */
+export function compileMahSource(src: string, opts: CompileOptions & { path: string; host: MahHost }): CompileResult {
+  const { path, host } = opts;
+  const diagnostics: MahDiagnostic[] = [];
+  const parsed = parseMah(src, { file: path });
+  diagnostics.push(...parsed.diagnostics);
+
+  const expanded = expandIncludes(parsed.doc.children, { host, file: path, diagnostics }, src);
+  const doc = lowerDocument(expanded, { file: path, src, diagnostics });
+
+  // Stylesheets in document order.
+  let css = '';
+  for (const s of doc.styles) {
+    if (s.href) css += compileStylesheet(resolvePath(path, s.href), host, diagnostics) + '\n';
+    else if (s.css) css += s.css + '\n';
+  }
+  const items = parseCss(css);
+
+  // The email tree: root div (body class/style) > Outlook ghost table > container.
+  // Content column(s): consecutive nodes share one; a <section max-width> gets its own, wider one.
+  const segments: { width: number; wide: boolean; nodes: MahNode[] }[] = [];
+  for (const n of doc.body) {
+    const wide = n.type === 'element' ? n.attrs.find((a) => a.name === MARK.wide)?.value : undefined;
+    const last = segments[segments.length - 1];
+    if (wide) segments.push({ width: Number(wide), wide: true, nodes: [n] });
+    else if (last && !last.wide) last.nodes.push(n);
+    else segments.push({ width: doc.width, wide: false, nodes: [n] });
+  }
+  const ghosts: MahNode[] = [];
+  const columns: MahNode[] = segments.flatMap((seg) => {
+    const ghost: MahNode = { type: 'comment', value: '' };
+    ghosts.push(ghost);
+    return [
+      ghost,
+      el('div', [{ name: GENERATED_STYLE_ATTR, value: `max-width:${seg.width}px;margin:0 auto` }], seg.nodes),
+      { type: 'comment', value: '<!--[if mso]></td></tr></table><![endif]-->' } as MahNode,
+    ];
+  });
+  const rootAttrs: MahAttr[] = [
+    { name: 'role', value: 'article' },
+    { name: 'aria-roledescription', value: 'email' },
+    ...(doc.title ? [{ name: 'aria-label', value: doc.title }] : []),
+    { name: 'lang', value: doc.lang },
+    ...(doc.dir ? [{ name: 'dir', value: doc.dir }] : []),
+    ...doc.rootAttrs.map((a) => ({ ...a })),
+  ];
+  const root = el('div', rootAttrs, columns);
+  const bodyChildren: MahNode[] = [];
+  if (doc.preheader) {
+    bodyChildren.push(
+      el(
+        'div',
+        [{ name: 'style', value: 'display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all' }],
+        [text(doc.preheader + ' ' + PREHEADER_FILL)],
+      ),
+    );
+  }
+  bodyChildren.push(root);
+  const body = el('body', [], bodyChildren);
+
+  const kept: CssItem[] = inlineCss([body], items);
+  importantInMedia(kept);
+  body.children = postProcess(body.children, body);
+
+  // Email background: on <body> and the Outlook table too.
+  const rootStyle = root.attrs.find((a) => a.name === 'style')?.value || '';
+  const bg = plainColor(/(?:^|;)background(?:-color)?:([^;]+)/.exec(rootStyle)?.[1]);
+  body.attrs = [{ name: 'style', value: `margin:0;padding:0;word-spacing:normal${bg ? `;background-color:${bg}` : ''}` }];
+  for (const g of ghosts) (g as { value: string }).value = `<!--[if mso]><table role="presentation" align="center" width="${doc.width}" cellpadding="0" cellspacing="0" border="0"${bg ? ` bgcolor="${bg}"` : ''}><tr><td><![endif]-->`;
+
+  const styleText = [BASE_CSS, printCss([...doc.generatedCss, ...kept])].filter(Boolean).join('\n');
+  const head = el('head', [], [
+    el('meta', [{ name: 'charset', value: 'utf-8' }]),
+    el('meta', [{ name: 'name', value: 'viewport' }, { name: 'content', value: 'width=device-width, initial-scale=1' }]),
+    el('meta', [{ name: 'name', value: 'x-apple-disable-message-reformatting' }]),
+    el('meta', [{ name: 'name', value: 'format-detection' }, { name: 'content', value: 'telephone=no, date=no, address=no, email=no' }]),
+    ...doc.head,
+    el('title', [], [text(doc.title)]),
+    {
+      type: 'comment',
+      value: '<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->',
+    },
+    el('style', [], [text('\n' + styleText.split('\n').map((l) => '      ' + l).join('\n') + '\n    ')]),
+  ]);
+  const html: MahElement = el(
+    'html',
+    [
+      { name: 'lang', value: doc.lang },
+      ...(doc.dir ? [{ name: 'dir', value: doc.dir }] : []),
+      { name: 'xmlns:v', value: 'urn:schemas-microsoft-com:vml' },
+      { name: 'xmlns:o', value: 'urn:schemas-microsoft-com:office:office' },
+    ],
+    [head, body],
+  );
+
+  const out = printMah([...doc.leading, { type: 'declaration', value: '<!doctype html>' }, html], { lineWidth: opts.lineWidth ?? 120 });
+  return { html: out, diagnostics, stats: statsOf(out) };
+}

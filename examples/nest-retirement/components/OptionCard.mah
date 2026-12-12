@@ -1,0 +1,10 @@
+<!-- A grey retirement option: icon and title, then the caller's description. -->
+<box class="option-card">
+  <row class="option-head" gap="16px" valign="middle" no-stack>
+    <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
+    <col>
+      <p class="fs-18 bold m-0">{{title}}</p>
+    </col>
+  </row>
+  <content />
+</box>

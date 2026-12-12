@@ -1,0 +1,285 @@
+## Nest retirement options: 6 weeks before the member's retirement date.
+#set($preheader = "Understand your retirement options")
+<head>
+  <title>Are you ready to start taking your money?</title>
+  <meta name="preheader" content="Understand your retirement options">
+  <link rel="stylesheet" href="../styles/system.scss">
+</head>
+<body class="email" width="808" stack-at="767px">
+  <section class="logo-row" align="center">
+    <img class="logo" src="cid:logo" width="120" height="120" alt="Nest">
+  </section>
+
+  <section class="hero" max-width="1280px">
+    <div class="hero-split">
+      <div class="hero-text">
+        <h1 class="fs-32">Are you ready to start taking your money?</h1>
+      </div>
+      <div class="hero-img"><img src="cid:Banner" width="212" height="200" alt=""></div>
+    </div>
+  </section>
+  <div class="spacer-40">&nbsp;</div>
+
+  #if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+  <section class="pb-24">
+    <h2 class="fs-24">Your pension details</h2>
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:potValue"
+      label="How much is in your pot:"
+      value="£${fundVal}* as of ${valuationDate}" />
+    #if($ifMemberInFad.equalsIgnoreCase("true"))
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:Trackyouremployerpayin"
+      label="Savings pot"
+      value="£${savingsPot}" />
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:flexibleIncome"
+      label="Flexible income pot"
+      value="£${flexibleIncomePot}" />
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:pieChart"
+      label="Usually up to 25% of your savings pot is tax-free:"
+      value="£${savingsPot25per}" />
+    #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:flexibleIncome"
+      label="Usually up to 25% of this is your tax-free allowance:"
+      value="£${fundVal25per}**" />
+    #end
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:calendar"
+      label="Your Nest retirement date is:"
+      value="${memIRD}" />
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:FundInvested"
+      label="Your money is invested in:"
+      value="${currentFundName}" />
+  </section>
+  #end
+
+  <section>
+    <h2 class="fs-24">Hello ${addresseeFirstName},</h2>
+    #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <p class="fs-18">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money.</p>
+    <div class="fs-18">You need to:<ul class="list"><li>decide how you want to take your money</li><li>tell us where your money should go</li></ul></div>
+    #elseif($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))
+    <p class="fs-18">You have 6 weeks until your Nest retirement date. Although you don’t currently have any money in your pot, we still have to tell you about your retirement options.</p>
+    #elseif($ifMemberInFad.equalsIgnoreCase("TRUE"))
+    <p class="fs-18">You have 6 weeks left until your Nest retirement date. You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</p>
+    #end
+    #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))
+    <h2 class="fs-24">Letting us know when you’ll retire</h2>
+    <p class="fs-18">You can change your Nest retirement date if you need more time to save. To do this, setup your online account and choose any date you like as long as it’s before you’re 105.</p>
+    #end
+    #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <h2 class="fs-24">Want to leave your money where it is?</h2>
+    <p class="fs-18">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</p>
+    #if($condn1.equalsIgnoreCase("true"))
+    <p class="fs-18">If you haven’t started taking your money by ${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This a good option for people who plan to take all their money out soon. It takes less risk, meaning your money is better protected from falls, but it’s also less likely to grow.</p>
+    #end
+    #if($memAgeLs104n6.equalsIgnoreCase("true"))
+    #if($condn2.equalsIgnoreCase("true") || $condn3.equalsIgnoreCase("true"))
+    <p class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${dateofMemBdaySPA}.</p>
+    #elseif($condn4.equalsIgnoreCase("true") || $condn5.equalsIgnoreCase("true") || $condn6.equalsIgnoreCase("true"))
+    <p class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem75BirthDate}.</p>
+    #elseif($condn7.equalsIgnoreCase("true"))
+    <p class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem105BirthDate}.</p>
+    #elseif($condn8.equalsIgnoreCase("true"))
+    <p class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then automatically switch you to the Nest Guided Retirement Fund. This fund aims to give you a regular income throughout your retirement. You’ll be able to take out some money each month, but we’ll manage your savings to reduce the risk that your money runs out before you’re 85. Find out more about the fund at <a href="https://www.nestpensions.org.uk/retirement-options">nestpensions.org.uk/retirement-options</a>.</p>
+    #end
+    #else
+    <p class="fs-18">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.</p>
+    #end
+    <p class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</p>
+    #end
+    #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <h2 class="fs-24">Want to start taking your money?</h2>
+    #if($ifMemRegistered.equalsIgnoreCase("TRUE"))
+    <p class="fs-18">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</p>
+    #else
+    <p class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</p>
+    #end
+    #if($ifMemRegistered.equalsIgnoreCase("FALSE"))
+    <box class="why-box">
+      <h2 class="fs-24 mb-16">Why set up your online account?</h2>
+      <include
+        src="../components/Benefit.mah"
+        icon="cid:Trackyouremployerpayin"
+        text="Choose how you’d like to take your money and set up your payments" />
+      <include
+        src="../components/Benefit.mah"
+        icon="cid:WhySetUpYourOnlineAccountImage5"
+        text="Bring all your pension pots together in one place" />
+      <include
+        src="../components/Benefit.mah"
+        icon="cid:Calculator"
+        text="Work out how much you might get when you retire" />
+      <include
+        src="../components/Benefit.mah"
+        icon="cid:WhySetUpYourOnlineAccountImage7"
+        text="Tell us who should get your pot when you die" />
+      <p class="fs-18">Make sure you have your National Insurance number handy when you start.</p>
+      <btn
+        class="btn m-0"
+        href="https://www.nestpensions.org.uk/register"
+        width="270"
+        align="center"
+        full-at="767px">Set up your online account</btn>
+    </box>
+    #else
+    <btn
+      class="btn btn-login"
+      href="https://www.nestpensions.org.uk/login"
+      width="120"
+      align="center">Log in now</btn>
+    #end
+    #end
+    #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <h2 class="fs-24">A quick look at your options</h2>
+    #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))
+    <h2 class="fs-24">A quick overview</h2>
+    #end
+    <p class="fs-18">We don’t pay your pension automatically, so you’ll need to pick one of the options to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
+    #if($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <p class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
+    #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    #if($potValLs5k.equalsIgnoreCase("true"))
+    <p class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot. You can unlock some of them by topping up your pot or transferring other pension pots into Nest.</p>
+    #else
+    <p class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot.</p>
+    #end
+    <p class="fs-18">We don’t pay your pension automatically, so you’ll need to pick an option to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
+    <p class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
+    #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))
+    <p class="fs-18">Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
+    #end
+    #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:TakeSomeMoney"
+      title="Take some of your money">
+      #if($ifMemberInFad.equalsIgnoreCase("true"))
+      <p class="fs-18 option-text">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
+      #else
+      <p class="fs-18 option-text">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
+      #end
+    </include>
+    #end
+    #if($ifMemberInFad.equalsIgnoreCase("false"))
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:flexiblePension"
+      title="Flexibly access your pension">
+      #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+      <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+      #else
+      <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+      #end
+    </include>
+    #end
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:TakeAllMoney"
+      title="Take all of your money">
+      <p class="fs-18 option-text">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
+    </include>
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:guranteedIncome"
+      title="Get a guaranteed income">
+      <p class="fs-18 option-text">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
+    </include>
+    #if($ifMemberInFad.equalsIgnoreCase("false"))
+    <include src="../components/OptionCard.mah" icon="cid:NGRF" title="Nest Guided Retirement Fund">
+      #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))
+      <p class="fs-18 option-text">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
+      #else
+      <p class="fs-18 option-text">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
+      #end
+    </include>
+    #end
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:transferMoney"
+      title="Transfer money out of Nest">
+      <p class="fs-18 option-text">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
+    </include>
+    <p class="fs-18 m-0">You can see the full details for every option on our website.</p>
+    <btn
+      class="btn btn-outline"
+      href="https://www.nestpensions.org.uk/retirement-options"
+      width="220"
+      align="center">Explore your options</btn>
+    <p class="fs-18">If you’d rather save or print information to read later, download our <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a> booklet.</p>
+    #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <h2 class="fs-24">Once you’ve decided</h2>
+    <p class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</p>
+    #end
+    <h2 class="fs-24">What about tax?</h2>
+    #if($ifMemberInFad.equalsIgnoreCase("true"))
+    <p class="fs-18">Whichever option you choose, you can usually take up to 25% of your savings pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</p>
+    #else
+    <p class="fs-18">Whichever option you choose, you can usually take up to 25% of your Nest pension pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</p>
+    #end
+    #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <row class="tax-row" gap="16px" no-stack>
+      <col width="150px" align="center">
+        <img class="pie" src="cid:pieChart" width="104" height="104" alt="">
+        #if($ifMemberInFad.equalsIgnoreCase("true"))
+        <p class="fs-18 m-0 center"><b>£${savingsPot}</b><br>Savings pot total</p>
+        #else
+        <p class="fs-18 m-0 center"><b>£${fundVal}</b><br>Total</p>
+        #end
+      </col>
+      <col class="tax-keys">
+        <include src="../components/TaxKey.mah" color="#295a76" class="mb-24">
+          #if($ifMemberInFad.equalsIgnoreCase("true"))
+          <p class="fs-18 m-0">Usually up to 25% of your savings pot is tax-free lump sum<br><b>£${savingsPot25per}</b></p>
+          #else
+          <p class="fs-18 m-0">Usually up to 25% is tax-free lump sum<br><b>£${fundVal25per}</b></p>
+          #end
+        </include>
+        <include src="../components/TaxKey.mah" color="#e66e00">
+          #if($ifMemberInFad.equalsIgnoreCase("true"))
+          <p class="fs-18 m-0">75% of your savings pot is subject to income tax<br><b>£${savingsPot75per}</b></p>
+          #else
+          <p class="fs-18 m-0">75% is subject to income tax<br><b>£${fundVal75per}</b></p>
+          #end
+        </include>
+      </col>
+    </row>
+    #end
+    <p class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a></p>
+    <h2 class="fs-24">What are the risks?</h2>
+    <div class="fs-18">
+      <ul class="list list-spaced">
+        <li>Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li>
+        <li>If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li>
+        <li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li>
+      </ul>
+    </div>
+    <box class="help-box">
+      <h2 class="fs-24 mb-16">Get help from independent experts</h2>
+      <p class="fs-18">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</p>
+      <p class="fs-18 m-0">You can book a 60 minute phone appointment on the <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers">Pension Wise website</a> or by calling <b>0800 138 3944</b>. If you have a question, you can also ask their pension specialists by webchat on their website.</p>
+      <img class="pw-logo" src="cid:PensionWiseLogo" width="200" height="91" alt="Pension Wise">
+      <p class="fs-18">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</p>
+    </box>
+  </section>
+
+  <section class="notes">
+    #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("TRUE"))
+    <p class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</p>
+    #end
+    <p class="fs-18">** How we calculated your forecasts<br>All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a><br><br>The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</p>
+  </section>
+
+  <include src="../components/Footer.mah" />
+</body>

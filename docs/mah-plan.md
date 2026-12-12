@@ -1,0 +1,200 @@
+# .mah: plan and decisions
+
+The case for the change is at `/why` (`why/index.html`). This document is the
+engineering plan: what `.mah` is, every decision taken so far, how each phase
+is built, and how we know a phase is done.
+
+Status: **phase 1 built, awaiting review** (2026-12-12). Phases 2–4 start
+only after the phase 1 review. Measured results are in
+`examples/nest-retirement/RESULTS.md`; how to build and read them is in
+`examples/nest-retirement/README.md`.
+
+---
+
+## 1. Goals and non-goals
+
+Goals
+
+- One source format that designers edit visually and engineers edit as code,
+  with edits in either place flowing back to the other.
+- Exported HTML that a person can read and fix: indented, far fewer tables, no
+  generated hash classes, no JSON in comments.
+- Plain HTML, CSS/SCSS and Velocity wherever possible. New syntax is limited to
+  a handful of layout tags and component props.
+- The team can add components and layouts for years without touching the
+  compiler.
+
+Non-goals (for now)
+
+- MJML compatibility at the source level. MJML templates come in once, through
+  a one-way importer (phase 4).
+- A general HTML-to-email converter. `.mah` lowers its own layout tags; other
+  HTML passes through and is the author's responsibility (the compatibility
+  panel warns).
+
+---
+
+## 2. Decisions
+
+Each line is settled unless marked *open*.
+
+### Format
+
+| # | Decision | Why |
+|---|---|---|
+| F1 | File extension `.mah`. | Chosen by the product owner. |
+| F2 | Source is HTML: standard tags, attributes and entities. | Engineers and designers already know it. |
+| F3 | Four layout tags: `<box>`, `<row>`, `<col>`, `<btn>`. The standard `<section>` tag is lowered like a full-width `<box>`. | The only places email needs tables or VML. Everything else is ordinary HTML. |
+| F4 | Composition tags: `<include>` and `<content>`. | Reusable components without code. |
+| F5 | Velocity is written directly: `#if`, `#elseif`, `#else`, `#end`, `#foreach`, `#set`, `##`, `$var`, `${var}`. | No comment tunnelling, no wrapper tags. |
+| F6 | A Velocity directive that starts a line is its own node. Directives mid-line stay part of the text. | Gives the editor and formatter a structure to work with, without restricting where Velocity can be written. |
+| F7 | Component props use `{{name}}` and `{{name \| default}}`. | Never collides with Velocity's `${}`; a prop value may itself contain Velocity. |
+| F8 | Content areas: `<content />` (default) and `<content name="x" />`; callers target named areas with `into="x"` on a child element. `<content>` may hold fallback children. | Replaces the rejected name `slot`. |
+| F9 | Styles live in separate files: `<link rel="stylesheet" href="…scss">` in `<head>`, plus optional `<style>` blocks. `.scss` and `.css` are both accepted. | The owner prefers separate stylesheets; SCSS gives tokens and nesting. |
+| F10 | Brand tokens in `styles/tokens.scss`, shared components and utilities in `styles/system.scss`. | A brand refresh is one file. |
+| F11 | Responsive behaviour is ordinary `@media` CSS. The compiler adds `!important` to every declaration inside `@media`, because desktop styles are inlined. | Authors write normal CSS and it works in email. |
+| F12 | `<row stack-at="767px">` stacks columns below a width; `no-stack` keeps them side by side. Default stack width comes from `<body stack-at>`, else 600px. | Stacking is the one responsive behaviour every email needs. |
+| F13 | `<body>` carries email-level settings: `width` (content width, default 600) and `stack-at`. Its `class` and `style` go to the email's root element. | No new wrapper tag. |
+| F14 | Raw escape hatches: conditional comments (`<!--[if mso]>…<![endif]-->`) and `<raw>…</raw>` are passed through untouched. | Nothing is impossible, only less tidy. |
+| F15 | Unknown tags pass through with a warning. | Forward compatible; the author sees it. |
+
+### Formatting (source)
+
+| # | Decision |
+|---|---|
+| S1 | One canonical formatter. Every save goes through it, so untouched blocks stay byte-identical and Git diffs stay small. |
+| S2 | Two-space indentation. Block elements one per line. An element containing text or inline elements (`a`, `b`, `img`, `span`…) keeps its content exactly as written. |
+| S3 | Attributes stay in author order. A tag longer than 100 characters puts one attribute per line. |
+| S4 | One blank line is kept where the author left one or more; no other blank lines. |
+| S5 | `<style>`, `<script>`, `<raw>`, `<title>` and comments are kept verbatim. |
+| S6 | Guarantee: `format(format(x)) === format(x)` and `parse(format(x))` is structurally equal to `parse(x)`. Tested on every example. |
+
+### Compiler output
+
+| # | Decision | Why |
+|---|---|---|
+| C1 | `<section>` and `<box>` become one table each: `table > tr > td`. The author's `class` and `style` go on the `td`; `margin` moves to the table. Backgrounds also become `bgcolor`. | Outlook-safe padding, borders and fills with one table. |
+| C2 | `<row>` becomes one table with one `td` per `<col>`. Gap is padding on all but the first cell. Stacking uses generated classes (`mah-s767`, `mah-g24`) and one shared media rule per breakpoint and gap. No `tbody`. | About 50 tables per email instead of 187; Outlook keeps desktop columns. |
+| C3 | `dir="rtl"` on `<row>` swaps the visual column order (classic `dir` technique); stacking follows source order. | Image-left on desktop, text-first on mobile. |
+| C4 | `<btn>` becomes a one-cell table with the link inside. Background and radius sit on the cell (`bgcolor`, `mso-padding-alt`), typography and padding on the link. With a px `width` and a radius it also gets a VML `v:roundrect` for Outlook. | Bulletproof buttons; rounded in Outlook when sized. |
+| C5 | CSS rules without pseudo-classes are inlined onto matching elements and removed from `<style>`. `@media`, `@font-face`, `:hover` and the like stay in `<style>`. Class names stay on elements. | Gmail-safe, readable, media queries still apply. |
+| C6 | Cascade when inlining: matched rules by specificity then source order, then compiler-generated declarations, then the element's own `style`, then `!important` declarations. | Same result as a browser. |
+| C7 | Output is pretty-printed with the same formatter rules, Velocity directives on their own lines. Never minified by default. | Engineers can read and hotfix it. |
+| C8 | Images get `border="0"` and `display:block;border:0` unless the author set display. A `width="212px"` attribute becomes `width="212"`. | Standard email hygiene. |
+| C9 | Outlook wrapper: one ghost table at the email width around the content. No per-section ghost tables. | 2 MSO blocks instead of 38 for layout. |
+| C10 | Preheader from `<meta name="preheader" content="…">`, emitted as a hidden div. | Plain HTML in the source. |
+| C11 | SCSS is compiled with Dart Sass (`sass`). Imports resolve through the project host, so the same code runs in Node and, in phase 2, the browser (lazy-loaded). | One stylesheet pipeline everywhere. |
+| C12 | Ordinary HTML comments are author notes: kept in the source, dropped from the output. Conditional comments are kept. | Component docs don't bloat every email. |
+| C13 | `<section max-width="1280px">` breaks out of the email width (full-bleed heroes). Content is split into column segments: each run of normal blocks shares one `max-width` div, each wide section gets its own, and each segment has one Outlook ghost table. | Added during phase 1: the Nest hero is wider than the 600px body in today's export. Costs one MSO pair per segment (10 blocks in the Nest email, down from 38). |
+
+### Open questions (decide at the phase 1 review)
+
+- O1: Is `display:table-cell` stacking (C2) enough, or do we also need the
+  fluid-hybrid pattern for Gmail apps that ignore `<style>`? Decide after
+  real test sends.
+- O2: `margin` on tables for vertical spacing (C1): confirm in Outlook desktop.
+- O3: Should the inspector write classes or inline `style` by default?
+  (Recommendation: classes from `system.scss` for anything reusable,
+  inline `style` for one-offs.)
+
+---
+
+## 3. Architecture
+
+```
+src/mah/
+  ast.ts        node types shared by every stage
+  parse.ts      .mah source → AST (+ diagnostics with line/column)
+  format.ts     AST → canonical source text; also pretty-prints output HTML
+  include.ts    <include>/<content>/{{props}} expansion
+  css.ts        CSS parser, specificity, inliner (css-select over the AST)
+  styles.ts     stylesheet loading: <link>, <style>, SCSS via Dart Sass
+  lower.ts      layout tags → email HTML tree
+  post.ts       after-inline passes: bgcolor, buttons and VML, images
+  compile.ts    the pipeline; returns html, diagnostics and stats
+  index.ts      public API
+```
+
+Pipeline: `parse → expand includes → lower → load styles → inline → post-passes → print`.
+
+The host interface (`readFile(path)`) is the only I/O. Node tests use the file
+system; the editor will use the open project's in-memory files.
+
+Kept from today and reused later: Velocity preview (`src/templating/velocity.ts`),
+compatibility audit (`src/compat/htmlAudit.ts`), Outlook preview, send panel.
+
+---
+
+## 4. Phases
+
+### Phase 1: prove the format (no editor changes)
+
+Build
+
+1. `src/mah/` as above, with unit tests for each stage.
+2. `examples/nest-retirement/`: the Nest retirement email rebuilt in `.mah`
+   (`emails/Retirement.mah`), its components (`components/*.mah`), styles
+   (`styles/tokens.scss`, `styles/system.scss`) and sample data.
+3. A benchmark test that compiles it, renders every data scenario with
+   Velocity, compiles today's MJML demo the same way, and writes
+   `examples/nest-retirement/out/` plus `RESULTS.md`.
+
+Done when
+
+- Every example file is canonical (`format(src) === src`).
+- Each scenario's visible text matches today's export (word-level, ≥ 99%).
+- The compiled file is under 102 KB pretty-printed and has fewer than half
+  of today's 187 tables.
+- No `error`-level findings from the compatibility audit.
+
+Review: source and compiled HTML side by side, plus `RESULTS.md`. If the
+numbers don't hold, stop here.
+
+Result (2026-12-12): all four criteria met. Template 99.6 → 71.5 KB,
+tables 187 → 50, longest line 9,205 → 1,430 chars, Outlook blocks 38 → 10,
+100% identical visible text in all four scenarios, no audit findings.
+Recipients get 35–47 KB instead of 53–70 KB. Visual check: headless
+Chromium at 1000px and 390px, side by side with today's export.
+
+### Phase 2: move the editor onto .mah
+
+- GrapesJS component types for the layout tags, `include`, Velocity
+  directive nodes and plain HTML elements. The canvas renders the compiler's
+  output for each node, so canvas and export share one engine.
+- The project stores `.mah` + `.scss`; the code dock edits `.mah` with
+  selection sync, and every visual edit is serialized through `format.ts`.
+- Monaco language and diagnostics for `.mah` (replaces `mjmlLanguage.ts`,
+  `diagnostics.ts`).
+- Velocity preview, Outlook preview, compatibility audit and test sending run
+  on `compileMah` output.
+- `libs/mjml/` leaves the main path (kept for the importer).
+
+Done when the demo project opens, edits and exports in `.mah` with no MJML in
+the pipeline, and existing tests for retained features pass.
+
+### Phase 3: connect the panels
+
+- Style picker reads classes from `system.scss`; colour and spacing fields
+  offer `tokens.scss` values.
+- Responsive editing writes `@media` rules to the email's own stylesheet.
+- Logic panel edits directive nodes (`#if/#elseif/#else/#foreach`).
+- Components: blocks panel lists `components/*.mah`; inspector builds fields
+  from `{{props}}`, content areas are drop targets.
+
+### Phase 4: import and roll out
+
+- One-way MJML → `.mah` importer (uses the MJML parser in `libs/mjml/`).
+- Test sends to Gmail (web, iOS, Android), Outlook (desktop, web), Apple Mail.
+- `.mah` becomes the default for new emails; MJML projects import on open.
+
+---
+
+## 5. Risks
+
+| Risk | Mitigation |
+|---|---|
+| We own a compiler. | It lowers four tags plus `<section>`; everything else passes through. Fixture emails compile on every change. |
+| Outlook regressions. | Phase 1 output checked with the Outlook preview and real sends before phase 2. |
+| Noisy diffs from visual edits. | Every save goes through the canonical formatter. |
+| Dart Sass weight in the browser. | Lazy-load only when a project has `.scss`; plain `.css` needs no Sass. |
+| Existing MJML templates. | MJML keeps working until the importer ships. |

@@ -4,6 +4,7 @@
  * or the loop as "each item in list", with a one-click switch to the code.
  * Variables come from the Data tab scenarios and the template itself.
  */
+import { templateSource } from '../mah/editor';
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
 import { getTemplateLanguage } from '../templating';
@@ -34,7 +35,7 @@ async function variablePaths(editor: Editor): Promise<string[]> {
   const seen = new Set<string>(await scenarioPaths(editor).catch(() => [] as string[]));
   const lang = getTemplateLanguage(editor);
   try {
-    const src = String(editor.Commands.run('mjml-code') || '');
+    const src = templateSource(editor);
     lang?.variables(src).forEach((p) => seen.add(p.replace(/\[\]/g, '')));
   } catch {
     // Nothing to read yet.

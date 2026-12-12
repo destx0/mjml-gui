@@ -8,8 +8,8 @@
  * struck through, partly is amber with the catch right under it, works is
  * dim. The list shows one lettered mark per inbox (A G O Y S).
  */
+import { templateSource } from '../mah/editor';
 import type { Editor } from 'grapesjs';
-import { cmdGetMjml } from '../commands';
 import { uiIcon } from '../icons';
 import { getWebFonts } from '../webFonts';
 import {
@@ -247,7 +247,7 @@ export function emailIssues(editor: Editor): CompatIssue[] {
   if (!compatData()) return [];
   let mjml = '';
   try {
-    mjml = String(editor.Commands.run(cmdGetMjml) || '');
+    mjml = templateSource(editor);
   } catch {
     return [];
   }

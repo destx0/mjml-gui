@@ -136,7 +136,8 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     readEmail: (name: string) => readText(root, p(EMAILS, fileOf(name))),
     writeEmail: (name: string, src: string) => writeFile(root, p(EMAILS, fileOf(name)), src),
     async createEmail(name: string, src = STARTER_EMAIL) {
-      const finalName = uniqueName(safeName(name), await project.emails());
+      // Base names are unique across formats (sample data is keyed by them).
+      const finalName = uniqueName(safeName(name), (await project.emails()).map(baseName));
       await project.writeEmail(finalName, src);
       return finalName;
     },
@@ -159,7 +160,8 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     },
     async renameEmail(from: string, to: string) {
       const wanted = isMahName(from) && !isMahName(to) ? `${safeName(to)}${MAH_EXT}` : safeName(to);
-      const finalName = uniqueName(wanted, (await project.emails()).filter((n) => n !== from));
+      const others = (await project.emails()).filter((n) => n !== from).map(baseName);
+      const finalName = isMahName(wanted) ? `${uniqueName(baseName(wanted), others)}${MAH_EXT}` : uniqueName(wanted, others);
       await rename(root, p(EMAILS, fileOf(from)), p(EMAILS, fileOf(finalName)));
       const data = (n: string) => p(project.dataPath('email', n));
       if (await exists(root, data(from))) await rename(root, data(from), data(finalName));
@@ -239,13 +241,22 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       return out;
     },
     /** The Nest retirement email in .mah, with its components and styles (existing files are kept). */
-    async createMahDemo() {
+    /** A blank .mah email, linking `styles/basic.scss` (added when missing). */
+    async createMahEmail(name: string) {
+      const { STARTER_BASIC, starterEmail } = await import('../mah/editor/starter');
+      if (!(await exists(root, p('styles/basic.scss')))) await writeFile(root, p('styles/basic.scss'), STARTER_BASIC);
+      const base = uniqueName(safeName(name), (await project.emails()).map(baseName));
+      const finalName = `${base}${MAH_EXT}`;
+      await project.writeEmail(finalName, starterEmail(base));
+      return finalName;
+    },
+    async createMahDemo(wanted = 'Retirement') {
       const { MAH_DEMO_FILES } = await import('../mah/editor/demoFiles');
       for (const [path, text] of Object.entries(MAH_DEMO_FILES)) {
         if (path.startsWith(`${EMAILS}/`)) continue;
         if (!(await exists(root, p(path)))) await writeFile(root, p(path), text);
       }
-      const name = uniqueName('Retirement', (await project.emails()).map(baseName));
+      const name = uniqueName(safeName(wanted), (await project.emails()).map(baseName));
       const finalName = `${name}${MAH_EXT}`;
       await project.writeEmail(finalName, MAH_DEMO_FILES['emails/Retirement.mah']);
       await project.writeData('email', finalName, DEMO_DATA);
@@ -416,7 +427,8 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       const project = open(id);
       await project.setMeta({ name: safeName(name), createdAt: Date.now() });
       await writeFile(root, `/${id}/${PRESETS_FILE}`, presetsFile(''));
-      await project.createDemoEmail('Welcome');
+      // New projects start in .mah: the Nest email, its components and stylesheets.
+      await project.createMahDemo('Welcome');
       // OS clutter (and fallback history dir when `.git` is blocked) never becomes a "change" to save.
       await writeFile(root, `/${id}/.gitignore`, `.DS_Store\nThumbs.db\ndesktop.ini\n${FALLBACK_GIT_DIR}/\n`);
       await project.repo.init('Create project');

@@ -4,6 +4,7 @@
  * compiler's base resets and the same stacking rules the compiler generates,
  * so canvas widths behave like the email at each breakpoint.
  */
+import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
 import { BASE_CSS } from '../compile';
@@ -37,7 +38,11 @@ function headStyles(state: MahDocState): { href?: string; css?: string }[] {
       if (n.type !== 'element') return;
       if (n.name === 'head') return walk(n.children);
       if (n.name === 'link' && /stylesheet/i.test(String(getAttr(n, 'rel') || '')) && getAttr(n, 'href')) out.push({ href: String(getAttr(n, 'href')) });
-      if (n.name === 'style') out.push({ css: n.children.map((c) => (c.type === 'text' ? c.value : '')).join('') });
+      if (n.name === 'style') {
+        const css = n.children.map((c) => (c.type === 'text' ? c.value : '')).join('');
+        // The generated dark mode block previews through the Dark toggle, not the OS setting.
+        if (!css.includes(DARK_MARKER)) out.push({ css });
+      }
     });
   walk(state.prefix);
   return out;

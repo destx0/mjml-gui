@@ -3,8 +3,9 @@
  * a tree (or as JSON), and a live rendered email preview over the canvas. Updates as you edit the email
  * or the data.
  */
+import { templateSource } from '../mah/editor';
 import type { Editor } from 'grapesjs';
-import { cmdGetMjml, cmdGetMjmlToHtml } from '../commands';
+import { cmdGetMjmlToHtml } from '../commands';
 import { uiIcon } from '../icons';
 import { resolveAssets } from '../library/context';
 import { Shell, evShellReady, getShell } from '../ui/shell';
@@ -178,7 +179,7 @@ export default function mountDataPreview(editor: Editor) {
       panelErr.textContent = '';
     }
   };
-  const mjml = () => String(editor.runCommand(cmdGetMjml) || '');
+  const mjml = () => templateSource(editor);
   /** The data shown now (JSON mode: what the text says). */
   const current = (): Record<string, any> | Error => (mode === 'json' ? parse() : activeData(scenarios));
   function paintMissing() {

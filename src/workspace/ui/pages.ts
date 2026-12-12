@@ -112,9 +112,11 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     add.addEventListener('click', () =>
       kind === 'email'
         ? menu(add, [
-            { label: 'Blank email', icon: 'plus', run: () => newEmail() },
-            { label: 'Demo email', icon: 'layout', hint: 'Every feature', run: () => newEmail(true) },
-            { label: '.mah demo email', icon: 'code', hint: 'Preview', run: newMahDemo },
+            { label: 'Blank email', icon: 'plus', run: () => newEmail(false, true) },
+            { label: 'Demo email', icon: 'layout', hint: 'Nest', run: newMahDemo },
+            { separator: true, label: '' },
+            { label: 'Blank MJML email', icon: 'plus', hint: 'Classic', run: () => newEmail() },
+            { label: 'MJML demo email', icon: 'layout', hint: 'Every feature', run: () => newEmail(true) },
             { label: 'Import file…', icon: 'import', hint: '.mjml .vm', run: pickFiles },
             { label: 'Paste MJML…', icon: 'code', run: pasteEmail },
           ], { align: 'right' })
@@ -166,12 +168,12 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     list.append(group('Components', 'component', files.components));
   }
 
-  async function newEmail(demo = false) {
+  async function newEmail(demo = false, mah = false) {
     const project = session.state.project;
     if (!project) return;
     const name = await prompt(demo ? 'New demo email' : 'New email', { label: 'Name', value: demo ? 'Demo' : '', placeholder: 'Monthly update', ok: 'Create' });
     if (!name) return;
-    const finalName = demo ? await project.createDemoEmail(name) : await project.createEmail(name);
+    const finalName = demo ? await project.createDemoEmail(name) : mah ? await project.createMahEmail(name) : await project.createEmail(name);
     // The demo may add presets and its footer component.
     demo && (await session.refreshLibrary());
     await loadFiles();

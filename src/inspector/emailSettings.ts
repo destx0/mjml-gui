@@ -148,6 +148,51 @@ const row = (label: string, field: HTMLElement) => {
   return r;
 };
 
+/** Dark mode fields: declared color schemes, and colors for clients that follow them. */
+function darkFields(editor: Editor) {
+  const dark = darkBinding(editor);
+  const scheme = segmentedField(dark, {
+    attr: 'dark-scheme',
+    full: true,
+    title: 'Dark mode',
+    segments: [
+      { value: '', label: 'Auto', title: 'Nothing declared: each app decides (most darken the email themselves)' },
+      { value: 'light', label: 'Light', title: 'Light only (color-scheme: light only): asks apps not to darken the email' },
+      { value: 'light dark', label: 'Both', title: 'Light and dark: apps that support it (Apple Mail, Outlook.com) use the dark colors below' },
+    ],
+  });
+  const darkColors = (
+    [
+      ['dark-background', 'Page', 'Dark page background (the body)'],
+      ['dark-surface', 'Surfaces', 'Dark background of sections, columns and boxes that have a background'],
+      ['dark-text', 'Text', 'Dark mode text color (text and tables)'],
+      ['dark-link', 'Links', 'Dark mode link color'],
+    ] as const
+  ).map(([attr, label, title]) => {
+    const field = colorField(dark, { attr, title, placeholder: 'Unchanged' });
+    return { field, row: row(label, field.el) };
+  });
+
+  return { scheme, darkColors };
+}
+
+/** Dark mode on its own (the .mah Design panel, nothing selected). */
+export function darkModeSection(editor: Editor) {
+  const sec = h('section', { class: `${CLS}-sec` });
+  sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('moon')}Dark mode</span></div>`;
+  const body = h('div', { class: `${CLS}-sec-body` });
+  const { scheme, darkColors } = darkFields(editor);
+  body.append(row('Scheme', scheme.el), ...darkColors.map((c) => c.row));
+  sec.appendChild(body);
+  const update = () => {
+    [scheme, ...darkColors.map((c) => c.field)].forEach((f) => f.update());
+    const both = getDarkSettings(editor)?.scheme === 'light dark';
+    darkColors.forEach((c) => (c.row.hidden = !both));
+  };
+  update();
+  return { el: sec, update };
+}
+
 export function emailSettingsSection(editor: Editor, fonts: Option[]) {
   const sec = h('section', { class: `${CLS}-sec` });
   sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('mail')}Inbox</span></div>`;
@@ -216,29 +261,7 @@ export function emailSettingsSection(editor: Editor, fonts: Option[]) {
     ],
   });
 
-  // Dark mode: declared color schemes, and colors for clients that follow them.
-  const dark = darkBinding(editor);
-  const scheme = segmentedField(dark, {
-    attr: 'dark-scheme',
-    full: true,
-    title: 'Dark mode',
-    segments: [
-      { value: '', label: 'Auto', title: 'Nothing declared: each app decides (most darken the email themselves)' },
-      { value: 'light', label: 'Light', title: 'Light only (color-scheme: light only): asks apps not to darken the email' },
-      { value: 'light dark', label: 'Both', title: 'Light and dark: apps that support it (Apple Mail, Outlook.com) use the dark colors below' },
-    ],
-  });
-  const darkColors = (
-    [
-      ['dark-background', 'Page', 'Dark page background (the body)'],
-      ['dark-surface', 'Surfaces', 'Dark background of sections, columns and boxes that have a background'],
-      ['dark-text', 'Text', 'Dark mode text color (text and tables)'],
-      ['dark-link', 'Links', 'Dark mode link color'],
-    ] as const
-  ).map(([attr, label, title]) => {
-    const field = colorField(dark, { attr, title, placeholder: 'Unchanged' });
-    return { field, row: row(label, field.el) };
-  });
+  const { scheme, darkColors } = darkFields(editor);
 
   body.append(
     row('Title', subjectBox),

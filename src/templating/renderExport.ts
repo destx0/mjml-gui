@@ -3,8 +3,8 @@
  * subjects using the email's active sample data scenario (when saved) plus
  * scaffolded placeholder/default values for any missing variables.
  */
+import { templateSource } from '../mah/editor';
 import type { Editor } from 'grapesjs';
-import { cmdGetMjml } from '../commands';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import { activeData, parseScenarios } from './scenarios';
 import { hasTemplateSyntax } from './transform';
@@ -29,7 +29,7 @@ export async function loadRenderData(editor: Editor, fallbackSource = ''): Promi
   const base = parsed ? activeData(parsed) : {};
   let src = fallbackSource;
   try {
-    src = String(editor.Commands.run(cmdGetMjml) || '') || fallbackSource;
+    src = templateSource(editor) || fallbackSource;
   } catch {
     // fallbackSource is enough
   }
@@ -90,7 +90,7 @@ export async function renderedScenarios(editor: Editor, html: string): Promise<{
   const parsed = parseScenarios(saved);
   let src = html;
   try {
-    src = String(editor.Commands.run(cmdGetMjml) || '') || html;
+    src = templateSource(editor) || html;
   } catch {
     // compiled HTML is enough
   }

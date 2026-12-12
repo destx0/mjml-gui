@@ -10,7 +10,8 @@
     "build": "grapesjs-cli build --patch=false",
     "build:app": "node tools/build-app.js",
     "start": "grapesjs-cli serve",
-    "test": "jest"
+    "test": "jest",
+    "test:java": "sh tools/java-velocity/fetch.sh && jest tests/specs/mah-java.test.ts"
   },
   "files": [
     "/dist",

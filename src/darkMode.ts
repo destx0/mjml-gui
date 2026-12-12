@@ -15,6 +15,8 @@
  * `mah-dark-text` (text and tables). The canvas gets the same classes, so
  * its Dark preview uses the same rules.
  */
+import type { MahElement, MahNode } from './mah/ast';
+import { getMahState } from './mah/editor/state';
 import type { Component, Editor } from 'grapesjs';
 import { ENDING_TAGS, MjmlNode, scanMjml } from './mjmlScan';
 
@@ -54,47 +56,87 @@ const SURFACE_SEL = [`.${DARK_CLASSES.surface}[style*="background"]`, `.${DARK_C
 const TEXT_TAGS = ['div', 'p', 'span', 'li', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 const TEXT_SEL = TEXT_TAGS.map((t) => `.${DARK_CLASSES.text} ${t}`);
 
+/** What each dark color applies to. */
+export interface DarkSelectors {
+  body: string[];
+  surface: string[];
+  text: string[];
+  link: string[];
+  /** Outlook.com (`[data-ogsb]`) background targets. */
+  ogsbBody: string[];
+  ogsbSurface: string[];
+}
+
+/** MJML: classes added at compile time (see `applyDarkClasses`). */
+const MJML_DARK: DarkSelectors = {
+  body: ['body', `.${DARK_CLASSES.body}`],
+  surface: SURFACE_SEL,
+  text: TEXT_SEL,
+  link: [`.${DARK_CLASSES.text} a`],
+  ogsbBody: [`.${DARK_CLASSES.body}`],
+  ogsbSurface: [`.${DARK_CLASSES.surface}[style*="background"]`],
+};
+
+/**
+ * .mah: the compiler's own structure, no classes needed. The root is
+ * `[role="article"]`; surfaces are elements with an inline background (the
+ * compiler inlines stylesheet backgrounds); buttons (links with a
+ * background) keep their colors.
+ */
+const mahDark = (root: string): DarkSelectors => ({
+  body: ['body', root],
+  surface: [`${root} [style*="background"]`, `${root} [bgcolor]`],
+  text: TEXT_TAGS.map((t) => `${root} ${t}:not([style*="background"])`),
+  link: [`${root} a:not([style*="background"])`],
+  ogsbBody: [root],
+  ogsbSurface: [`${root} [style*="background"]`],
+});
+export const MAH_DARK = mahDark('[role="article"]');
+/** The canvas root of a .mah email (see mah/editor/canvas.ts). */
+const MAH_CANVAS_DARK = mahDark('[data-mah-root]');
+
 /** The dark rules, each selector behind `prefix` (a media query's contents have none). */
-function darkRules(s: DarkSettings, prefix = ''): string[] {
-  const p = (sels: string[]) => sels.map((sel) => `${prefix}${sel}`).join(', ');
+function darkRules(s: DarkSettings, prefix = '', sel: DarkSelectors = MJML_DARK): string[] {
+  const p = (sels: string[]) => sels.map((x) => `${prefix}${x}`).join(', ');
   const out: string[] = [];
-  if (s.background) out.push(`${p(['body', `.${DARK_CLASSES.body}`])} { background-color: ${s.background} !important; }`);
-  if (s.surface) out.push(`${p(SURFACE_SEL)} { background-color: ${s.surface} !important; }`);
-  if (s.text) out.push(`${p(TEXT_SEL)} { color: ${s.text} !important; }`);
-  if (s.link) out.push(`${p([`.${DARK_CLASSES.text} a`])} { color: ${s.link} !important; }`);
+  if (s.background) out.push(`${p(sel.body)} { background-color: ${s.background} !important; }`);
+  if (s.surface) out.push(`${p(sel.surface)} { background-color: ${s.surface} !important; }`);
+  if (s.text) out.push(`${p(sel.text)} { color: ${s.text} !important; }`);
+  if (s.link) out.push(`${p(sel.link)} { color: ${s.link} !important; }`);
   return out;
 }
 
 /** CSS for the email (meta comment first); '' when nothing is set. */
-export function darkModeCss(settings: DarkSettings | null): string {
+export function darkModeCss(settings: DarkSettings | null, sel: DarkSelectors = MJML_DARK): string {
   const s = normalizeDark(settings);
   if (!s) return '';
   const meta = `/* ${DARK_MARKER} ${JSON.stringify(s)} */`;
   const scheme = s.scheme === 'light' ? 'light only' : 'light dark';
   const lines = [meta, `:root { color-scheme: ${scheme}; supported-color-schemes: ${scheme}; }`];
-  const rules = darkRules(s);
+  const rules = darkRules(s, '', sel);
   if (rules.length) {
     lines.push(`@media (prefers-color-scheme: dark) {\n${rules.map((r) => `  ${r}`).join('\n')}\n}`);
     // Outlook.com marks the elements it darkens.
     if (s.background || s.surface) {
-      const bg = [s.background && `[data-ogsb] .${DARK_CLASSES.body} { background-color: ${s.background} !important; }`, s.surface && `[data-ogsb] .${DARK_CLASSES.surface}[style*="background"] { background-color: ${s.surface} !important; }`];
+      const og = (list: string[]) => list.map((x) => `[data-ogsb] ${x}`).join(', ');
+      const bg = [s.background && `${og(sel.ogsbBody)} { background-color: ${s.background} !important; }`, s.surface && `${og(sel.ogsbSurface)} { background-color: ${s.surface} !important; }`];
       lines.push(...(bg.filter(Boolean) as string[]));
     }
-    if (s.text) lines.push(`${TEXT_SEL.map((sel) => `[data-ogsc] ${sel}`).join(', ')} { color: ${s.text} !important; }`);
-    if (s.link) lines.push(`[data-ogsc] .${DARK_CLASSES.text} a { color: ${s.link} !important; }`);
+    if (s.text) lines.push(`${sel.text.map((x) => `[data-ogsc] ${x}`).join(', ')} { color: ${s.text} !important; }`);
+    if (s.link) lines.push(`${sel.link.map((x) => `[data-ogsc] ${x}`).join(', ')} { color: ${s.link} !important; }`);
   }
   return lines.join('\n');
 }
 
 /** Canvas preview of the dark colors: the same rules under `html.mah-dark-preview`. */
-export function darkPreviewCss(settings: DarkSettings | null): string {
+export function darkPreviewCss(settings: DarkSettings | null, sel: DarkSelectors = MJML_DARK): string {
   const s = normalizeDark(settings);
   if (!s || s.scheme !== 'light dark') return '';
-  const rules = darkRules(s, 'html.mah-dark-preview ');
+  const rules = darkRules(s, 'html.mah-dark-preview ', sel);
   // The canvas paints the body's background on the body element itself.
   if (s.background)
     rules.push(
-      `html.mah-dark-preview body, html.mah-dark-preview [data-gjs-type="wrapper"], html.mah-dark-preview [data-gjs-type="mj-body"] { background-color: ${s.background} !important; }`,
+      `html.mah-dark-preview body, html.mah-dark-preview [data-gjs-type="wrapper"], html.mah-dark-preview [data-gjs-type="mj-body"], html.mah-dark-preview [data-mah-root] { background-color: ${s.background} !important; }`,
     );
   return rules.join('\n');
 }
@@ -112,8 +154,8 @@ export function parseDarkCss(css: string): DarkSettings | null {
 }
 
 /** `<meta>` tags for the HTML `<head>` (from a compiled email that carries the meta comment). */
-export function darkMetaTags(html: string): string {
-  const s = parseDarkCss(html);
+export function darkMetaTags(html: string, settings?: DarkSettings | null): string {
+  const s = settings === undefined ? parseDarkCss(html) : normalizeDark(settings);
   if (!s) return html;
   const scheme = s.scheme === 'light' ? 'light only' : 'light dark';
   if (/<meta\s+name="color-scheme"/i.test(html)) return html;
@@ -168,13 +210,50 @@ export function addDarkClasses(mjml: string): string {
 
 const mjmlRoot = (editor: Editor) => editor.getWrapper()?.findType('mjml')[0] as Component | undefined;
 
-export const getDarkSettings = (editor: Editor): DarkSettings | null => normalizeDark(mjmlRoot(editor)?.get(DARK_PROP));
+/* .mah keeps the settings in the file: a generated `<style>` in `<head>`
+   whose first line is the `mahmail:dark` meta comment. */
+const styleText = (n: MahElement) => n.children.map((c) => (c.type === 'text' ? c.value : '')).join('');
+const mahHead = (prefix: MahNode[]) => prefix.find((n): n is MahElement => n.type === 'element' && n.name === 'head');
+const isDarkStyle = (n: MahNode): n is MahElement => n.type === 'element' && n.name === 'style' && styleText(n).includes(DARK_MARKER);
+
+export const getDarkSettings = (editor: Editor): DarkSettings | null => {
+  const mah = getMahState(editor);
+  if (mah) {
+    const style = mahHead(mah.prefix)?.children.find(isDarkStyle);
+    return style ? parseDarkCss(styleText(style)) : null;
+  }
+  return normalizeDark(mjmlRoot(editor)?.get(DARK_PROP));
+};
+
+function setMahDark(editor: Editor, next: DarkSettings | null) {
+  const mah = getMahState(editor)!;
+  let head = mahHead(mah.prefix);
+  if (!head) {
+    if (!next) return;
+    head = { type: 'element', name: 'head', attrs: [], children: [] };
+    mah.prefix.push(head, { type: 'text', value: '\n' });
+  }
+  const kids = head.children;
+  const at = kids.findIndex(isDarkStyle);
+  const css = darkModeCss(next, MAH_DARK);
+  if (!css) {
+    at >= 0 && kids.splice(at, 1);
+  } else {
+    const style: MahElement = { type: 'element', name: 'style', attrs: [], children: [{ type: 'text', value: `\n${css}\n` }] };
+    if (at >= 0) kids[at] = style;
+    else kids.push(style);
+  }
+  editor.trigger('update');
+}
 
 export function setDarkSettings(editor: Editor, settings: DarkSettings | null) {
-  const root = mjmlRoot(editor);
-  if (!root) return;
   const next = normalizeDark(settings);
-  next ? root.set(DARK_PROP, next) : root.unset(DARK_PROP);
+  if (getMahState(editor)) setMahDark(editor, next);
+  else {
+    const root = mjmlRoot(editor);
+    if (!root) return;
+    next ? root.set(DARK_PROP, next) : root.unset(DARK_PROP);
+  }
   editor.trigger(evDarkChange, next);
   syncDarkPreview(editor);
 }
@@ -219,7 +298,7 @@ export function syncDarkPreview(editor: Editor) {
     el.id = DARK_STYLE_ID;
     doc.head.appendChild(el);
   }
-  const css = on ? darkPreviewCss(getDarkSettings(editor)) : '';
+  const css = on ? darkPreviewCss(getDarkSettings(editor), getMahState(editor) ? MAH_CANVAS_DARK : MJML_DARK) : '';
   if (el.textContent !== css) el.textContent = css;
 }
 

@@ -4,9 +4,18 @@
 import { TextDecoder, TextEncoder } from 'util';
 Object.assign(globalThis, { TextEncoder, TextDecoder });
 
-import { readText } from '../../src/workspace/fsa';
+import { readText, remove } from '../../src/workspace/fsa';
 import { createWorkspace, safeName, uniqueName } from '../../src/workspace/workspace';
 import { memRoot } from '../helpers/memoryFsa';
+
+/** A project as it was before .mah: the MJML demo email and its footer. */
+async function mjmlProject() {
+  const project = await createWorkspace(memRoot()).createProject('P');
+  for (const n of await project.emails()) await project.deleteEmail(n);
+  for (const n of await project.components()) await project.deleteComponent(n);
+  await project.createDemoEmail('Welcome');
+  return project;
+}
 
 describe('workspace', () => {
   test('names', () => {
@@ -14,29 +23,28 @@ describe('workspace', () => {
     expect(uniqueName('Welcome', ['welcome', 'Welcome 2'])).toBe('Welcome 3');
   });
 
-  test('create project: folder, demo starter email, footer component, presets, data, first version', async () => {
+  test('create project: folder, .mah starter email, components, styles, data, first version', async () => {
     const root = memRoot();
     const ws = createWorkspace(root);
     const project = await ws.createProject('Acme Newsletters');
     expect(project.id).toBe('acme-newsletters');
-    expect(await project.emails()).toEqual(['Welcome']);
-    expect(await project.components()).toEqual(['Nest footer']);
-    expect((await project.presets()).map((p) => p.name)).toContain('option-card');
-    expect((await project.presets()).map((p) => p.name)).toContain('fs-18');
-    expect(await project.readEmail('Welcome')).toContain('ifMemberInFad.equalsIgnoreCase("true")');
-    expect(await project.readEmail('Welcome')).toContain('<mj-component ref="Nest footer" />');
-    const data = JSON.parse((await project.readData('email', 'Welcome')) || '{}');
+    expect(await project.emails()).toEqual(['Welcome.mah']);
+    expect(await project.components()).toEqual(['Benefit.mah', 'DetailRow.mah', 'Footer.mah', 'OptionCard.mah', 'TaxKey.mah']);
+    expect(Object.keys(await project.mahFiles())).toEqual(expect.arrayContaining(['styles/system.scss', 'styles/tokens.scss']));
+    expect(await project.readEmail('Welcome.mah')).toContain('ifMemberInFad.equalsIgnoreCase("true")');
+    expect(await project.readEmail('Welcome.mah')).toContain('<include');
+    const data = JSON.parse((await project.readData('email', 'Welcome.mah')) || '{}');
     expect(data.$active).toBe('Registered + FAD');
     expect(Object.keys(data.$scenarios || {})).toEqual(['Registered + FAD', 'Registered + Standard', 'Unregistered + Standard', 'Unregistered + Zero Pot']);
     expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
     const [info] = await ws.listProjects();
-    expect(info).toMatchObject({ id: 'acme-newsletters', name: 'Acme Newsletters', emails: ['Welcome'] });
+    expect(info).toMatchObject({ id: 'acme-newsletters', name: 'Acme Newsletters', emails: ['Welcome.mah'] });
     await ws.createProject('Acme Newsletters');
     expect((await ws.listProjects()).map((p) => p.id).sort()).toEqual(['acme-newsletters', 'acme-newsletters-2']);
   });
 
   test('blank email vs demo email creation', async () => {
-    const project = await createWorkspace(memRoot()).createProject('P');
+    const project = await mjmlProject();
     const blank = await project.createEmail('Blank');
     expect(await project.readEmail(blank)).not.toContain('#foreach');
     expect(await project.readData('email', blank)).toBeNull();
@@ -49,8 +57,34 @@ describe('workspace', () => {
     expect(await project.components()).toEqual(['Nest footer']);
   });
 
+  test('blank .mah email: basic stylesheet once, compiles clean', async () => {
+    const sass = await import('sass');
+    const { registerSass, compileMah } = await import('../../src/mah');
+    registerSass(sass);
+    const root = memRoot();
+    const project = await createWorkspace(root).createProject('P');
+    // A project without stylesheets or emails yet.
+    await remove(root, `/${project.id}/styles`, true);
+    for (const n of await project.emails()) await project.deleteEmail(n);
+    for (const n of await project.components()) await project.deleteComponent(n);
+    const name = await project.createMahEmail('Launch');
+    expect(name).toBe('Launch.mah');
+    expect(await project.createMahEmail('Launch')).toBe('Launch 2.mah');
+    const files = await project.mahFiles();
+    expect(Object.keys(files).sort()).toEqual(['emails/Launch 2.mah', 'emails/Launch.mah', 'styles/basic.scss']);
+    const res = compileMah('emails/Launch.mah', { readFile: (p) => files[p] });
+    expect(res.diagnostics).toEqual([]);
+    expect(res.html).toContain('<title>Launch</title>');
+    expect(res.html).toMatch(/<h1 style="[^"]*font-size:28px/);
+    // A project's own styles are kept.
+    const again = await createWorkspace(memRoot()).createProject('Q');
+    const before = (await again.mahFiles())['styles/system.scss'];
+    await again.createMahEmail('X');
+    expect((await again.mahFiles())['styles/system.scss']).toBe(before);
+  });
+
   test('emails: create, rename, duplicate, delete', async () => {
-    const project = await createWorkspace(memRoot()).createProject('P');
+    const project = await mjmlProject();
     expect(await project.createEmail('Welcome')).toBe('Welcome 2');
     expect(await project.renameEmail('Welcome 2', 'Promo')).toBe('Promo');
     expect(await project.duplicateEmail('Promo')).toBe('Promo copy');
@@ -59,7 +93,7 @@ describe('workspace', () => {
   });
 
   test('components: create, rename updates references, usages, context', async () => {
-    const project = await createWorkspace(memRoot()).createProject('P');
+    const project = await mjmlProject();
     const name = await project.createComponent('Card', 'content', '<mj-text>Card</mj-text>');
     await project.writeEmail('Welcome', '<mjml><mj-body><mj-section><mj-column><mj-component ref="Card"></mj-component></mj-column></mj-section></mj-body></mjml>');
     expect(await project.usages(name)).toEqual(['Welcome']);

@@ -9,12 +9,13 @@ import { MahAttr, MahDiagnostic, MahElement, MahNode, el, isBlankText, text } fr
 import { compileMahSource } from '../compile';
 import { formatMah, printMah } from '../format';
 import { parseMah } from '../parse';
+import { expandIncludes } from '../include';
 import { hasSass, registerSass } from '../styles';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../../commands';
 import { embedEditorFonts } from '../../webFonts';
-import { darkMetaTags } from '../../darkMode';
+import { darkMetaTags, parseDarkCss } from '../../darkMode';
 import { resolveAssets } from '../../library/context';
-import { applyCanvasCss } from './canvas';
+import { applyCanvasCss, documentCss } from './canvas';
 import { astOf, componentDefs } from './convert';
 import { MahDocState, getMahState, hostOf, isMahActive, setMahState } from './state';
 import loadMahTypes from './types';
@@ -176,7 +177,8 @@ export default function loadMahEditor(editor: Editor) {
     const res = compileOpenMah(ed, opts?.mjml);
     // Indented output (the point of .mah); fonts and dark-mode meta as for MJML.
     let html = await embedEditorFonts(ed, res.html, opts?.fontMode);
-    html = darkMetaTags(html);
+    // (The compiler drops CSS comments: the settings come from the source.)
+    html = darkMetaTags(html, parseDarkCss(opts?.mjml ?? readMah(ed)));
     return { html, errors: res.errors, warnings: res.warnings, stats: res.stats };
   });
 
@@ -195,3 +197,39 @@ export default function loadMahEditor(editor: Editor) {
 }
 
 export { formatMah };
+
+let auditCache: { src: string; files: Record<string, string>; out: string } | null = null;
+
+/**
+ * The open .mah email with its includes expanded and its stylesheets
+ * compiled into a `<style>` block: what the compatibility audit and the
+ * template-variable scans should read (components and SCSS included).
+ */
+export function mahAuditSource(editor: Editor): string {
+  const state = getMahState(editor);
+  if (!state) return '';
+  const src = readMah(editor);
+  if (auditCache && auditCache.src === src && auditCache.files === state.files) return auditCache.out;
+  let out = src;
+  try {
+    const files = { ...state.files, [state.path]: src };
+    const nodes = expandIncludes(parseMah(src).doc.children, { host: hostOf({ ...state, files }), file: state.path, diagnostics: [] }, src);
+    let css = '';
+    try {
+      css = hasSass() ? documentCss(state) : '';
+    } catch {
+      // stylesheet errors show in the code view
+    }
+    out = (css ? `<style>\n${css}\n</style>\n` : '') + printMah(nodes);
+  } catch {
+    // unparseable mid-edit: the raw source
+  }
+  auditCache = { src, files: state.files, out };
+  return out;
+}
+
+/** Source for template-variable scans and audits: expanded .mah, or the MJML. */
+export function templateSource(editor: Editor): string {
+  if (isMahActive(editor)) return mahAuditSource(editor);
+  return String(editor.Commands.run(cmdGetMjml) || '');
+}

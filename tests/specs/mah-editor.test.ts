@@ -8,7 +8,7 @@ import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
 import { compileMah, registerSass } from '../../src/mah';
-import { closeMah, compileOpenMah, isMahActive, loadMahSource, readMah } from '../../src/mah/editor';
+import { closeMah, compileOpenMah, isMahActive, loadMahSource, readMah, templateSource } from '../../src/mah/editor';
 import { createMahBinding } from '../../src/mah/editor/binding';
 import { mahEmailSections, mahSections } from '../../src/mah/editor/inspector';
 import { componentAtOffset, rangeOfComponent } from '../../src/mah/editor/sourceMap';
@@ -227,5 +227,35 @@ describe('editing parity (phase 2b)', () => {
       expect(out).not.toBe('<body width="600">\n  <p>x</p>\n</body>\n');
       expect(compileOpenMah(editor, out).errors).toEqual([]);
     });
+  });
+});
+
+describe('phase 2c', () => {
+  test('dark mode settings live in the .mah head and reach the export', async () => {
+    const { getDarkSettings, setDarkSettings } = await import('../../src/darkMode');
+    open('emails/T.mah', '<head>\n  <title>T</title>\n</head>\n<body width="600">\n  <box style="background-color:#ffffff"><p>Hi</p></box>\n</body>\n');
+    setDarkSettings(editor, { scheme: 'light dark', background: '#111111', text: '#eeeeee' });
+    const src = readMah(editor);
+    expect(src).toContain('mahmail:dark');
+    expect(getDarkSettings(editor)).toEqual({ scheme: 'light dark', background: '#111111', text: '#eeeeee' });
+    // Reopening reads them back from the file.
+    open('emails/T.mah', src);
+    expect(getDarkSettings(editor)?.background).toBe('#111111');
+    const { html } = await editor.Commands.run(cmdGetMjmlToHtml);
+    expect(html).toContain('prefers-color-scheme: dark');
+    expect(html).toContain('[role="article"] p:not([style*="background"])');
+    expect(html).toMatch(/<meta name="color-scheme" content="light dark">/);
+    // The canvas does not follow the OS setting.
+    const { canvasCss } = await import('../../src/mah/editor/canvas');
+    expect(canvasCss(editor)).not.toContain('prefers-color-scheme');
+    setDarkSettings(editor, null);
+    expect(readMah(editor)).not.toContain('mahmail:dark');
+  });
+
+  test('template variables and the audit see inside includes', () => {
+    open('emails/Retirement.mah');
+    const src = templateSource(editor);
+    expect(src).not.toContain('<include');
+    expect(src).toContain('<style>');
   });
 });

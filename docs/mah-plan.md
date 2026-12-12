@@ -4,9 +4,11 @@ The case for the change is at `/why` (`why/index.html`). This document is the
 engineering plan: what `.mah` is, every decision taken so far, how each phase
 is built, and how we know a phase is done.
 
-Status: **phase 1 done; phases 2a and 2b built** (2026-12-12): `.mah` files
-open, edit and export (including `.vm` for the Java pipeline) in the editor,
-with their own Design panel, Elements and code ⇄ canvas selection. Phase 1
+Status: **phases 1 and 2 done** (2026-12-12): new projects and new emails
+are `.mah`; they open, edit and export (including `.vm` for the Java
+pipeline, checked in Apache Velocity 2.4.1) in the editor, with their own
+Design panel, Elements and code ⇄ canvas selection. MJML stays available
+for existing emails. Next: phase 3. Phase 1
 measurements are in
 `examples/nest-retirement/RESULTS.md`; how to build and read them is in
 `examples/nest-retirement/README.md`.
@@ -201,13 +203,32 @@ Built in steps; `.mjml` files keep working on the old path throughout.
 - Dart Sass's browser build leaks globals and enumerable `Function.prototype`
   helpers that broke Monaco's loader; `ensureSass` cleans them up.
 
-**2c: MJML leaves the main path.**
+**2c (built 2026-12-12): MJML leaves the main path.**
 
-- New emails are `.mah` by default; `libs/mjml/` kept only for the importer.
+- New projects start with the Nest email in `.mah` (`Welcome.mah`, its
+  components and stylesheets). Files ▸ + ▸ "Blank email" creates a `.mah`
+  email linking `styles/basic.scss` (self-contained, written once per
+  project); "Demo email" is the Nest `.mah` email. "Blank MJML email" and
+  "MJML demo email" stay for now; `libs/mjml/` is still loaded for them and
+  for the importer (phase 4).
+- Base names are unique across formats (`Welcome` and `Welcome.mah` can't
+  both exist: sample data is keyed by the base name).
+- The compatibility audit, the Data tab and the logic variable picker read
+  the email with includes expanded and stylesheets compiled
+  (`templateSource`), so components and SCSS are covered.
+- Dark mode for `.mah`: the settings live in the file, as a generated
+  `<style>` in `<head>` (`mahmail:dark` meta comment) targeting the
+  compiler's structure (`[role="article"]`, inline backgrounds), so no
+  classes are needed. The canvas ignores that block (the Dark toggle
+  previews it); export adds the `color-scheme` meta tags.
+- Java check: `npm run test:java` downloads Apache Velocity 2.4.1
+  (`tools/java-velocity/fetch.sh`) and renders the `.vm` export for every
+  scenario with `Render.java`; output equals the editor's velocityjs preview
+  (whitespace aside). Skipped when no JDK or jars.
 
-Done when the demo project opens, edits and exports in `.mah` with no MJML in
-the pipeline, the `.vm` export renders in Java Velocity for every scenario,
-and existing tests for retained features pass.
+Done: the demo project opens, edits and exports in `.mah` (the export runs
+`compileMah`, no MJML), the `.vm` renders in Java Velocity for every
+scenario, and the existing tests pass.
 
 ### Phase 3: connect the panels
 

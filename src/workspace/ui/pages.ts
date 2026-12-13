@@ -5,7 +5,9 @@
  */
 import type { Editor } from 'grapesjs';
 import { Session, evFiles, evRenamed, evState, OpenFile } from '../session';
+import { isMahName } from '../workspace';
 import { confirm, dialog, el, icon, menu, prompt, toast, W } from './kit';
+import { openStylesheetEditor } from './stylesheets';
 import { openInVsCode } from './vscode';
 
 export function createPages(editor: Editor, session: Session, onHome: () => void) {
@@ -95,11 +97,13 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     session.emit();
   }
 
-  let files: { emails: string[]; components: string[] } = { emails: [], components: [] };
+  let files: { emails: string[]; components: string[]; styles: string[] } = { emails: [], components: [], styles: [] };
 
   const loadFiles = async () => {
     const project = session.state.project;
-    files = project ? { emails: await project.emails(), components: await project.components() } : { emails: [], components: [] };
+    files = project
+      ? { emails: await project.emails(), components: await project.components(), styles: project.isLibrary ? [] : await project.stylesheets() }
+      : { emails: [], components: [], styles: [] };
     paint();
   };
 
@@ -164,6 +168,63 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     list.innerHTML = '';
     if (!project.isLibrary) list.append(group('Emails', 'email', files.emails));
     list.append(group('Components', 'component', files.components));
+    if (!project.isLibrary) list.append(stylesGroup(files.styles));
+  }
+
+  /** Stylesheets (`styles/`): what .mah emails link. Opens in the stylesheet editor. */
+  function stylesGroup(paths: string[]) {
+    const project = session.state.project!;
+    const wrap = el('div', { class: `${W}-pages-group` });
+    const add = el('button', { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: 'New stylesheet in styles/', 'aria-label': 'New stylesheet' }, icon('plus'));
+    add.addEventListener('click', newStylesheet);
+    wrap.append(el('div', { class: `${W}-pages-group-head` }, el('span', {}, 'Styles'), add));
+    if (!paths.length) wrap.append(el('div', { class: `${W}-pages-empty` }, 'No stylesheets yet'));
+    paths.forEach((path) => {
+      const label = path.slice('styles/'.length);
+      const row = el('div', { class: `${W}-page`, role: 'listitem' });
+      const open = el('button', { type: 'button', class: `${W}-page-open`, title: path });
+      open.append(icon('palette'), el('span', { class: `${W}-page-name` }, label));
+      const change = changed(path);
+      change && open.append(el('span', { class: `${W}-dot ${W}-dot-${change.state}`, title: change.state === 'added' ? 'New since the last version' : 'Changed since the last version' }));
+      open.addEventListener('click', () => openStylesheetEditor(editor, session, path));
+      const more = el('button', { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm ${W}-page-more`, title: 'More', 'aria-label': `More for ${label}` }, icon('more'));
+      more.addEventListener('click', () =>
+        menu(more, [
+          { label: 'Edit…', icon: 'code', run: () => openStylesheetEditor(editor, session, path) },
+          { separator: true, label: '' },
+          {
+            label: 'Delete…',
+            icon: 'trash',
+            danger: true,
+            run: async () => {
+              const used = await project.stylesheetUsages(path);
+              const note = used.length ? `${used.join(', ')} link${used.length === 1 ? 's' : ''} it and will lose those styles. ` : '';
+              if (!(await confirm('Delete stylesheet?', `${note}“${label}” is removed from the folder; History keeps earlier versions.`, 'Delete', true))) return;
+              await project.deleteStylesheet(path);
+              await session.refreshLibrary();
+              session.refreshStatus();
+              await loadFiles();
+              toast(`Deleted “${label}”`);
+            },
+          },
+        ], { align: 'right' }),
+      );
+      row.append(open, more);
+      wrap.append(row);
+    });
+    return wrap;
+  }
+
+  async function newStylesheet() {
+    const project = session.state.project;
+    if (!project) return;
+    const name = await prompt('New stylesheet', { label: 'Name', placeholder: 'campaign', ok: 'Create', hint: 'Saved in styles/ (.scss unless you type .css). Link it from an email’s <head>, or @use it from system.scss.' });
+    if (!name) return;
+    const path = await project.createStylesheet(name);
+    await session.refreshLibrary();
+    session.refreshStatus();
+    await loadFiles();
+    openStylesheetEditor(editor, session, path);
   }
 
   async function newEmail(demo = false, mah = false) {
@@ -338,6 +399,13 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     const library = await session.library();
     const existing = new Set(await library.components());
     if (existing.has(name) && !(await confirm('Replace in library?', `Replace the library’s “${name}” with this one? Projects keep their own copies.`, 'Replace'))) return;
+    if (isMahName(name)) {
+      // The component and the .mah components it includes (the library keeps its own nested ones).
+      await library.copyMahComponentFrom(project, name, [name]);
+      toast(`Added “${name}” to the library`);
+      editor.trigger('workspace:library-changed');
+      return;
+    }
     const queue = [name];
     const done = new Set<string>();
     while (queue.length) {

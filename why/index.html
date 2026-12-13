@@ -700,24 +700,27 @@
 
   <!-- ============ PLAN ============ -->
   <section class="wrap block" aria-labelledby="plan-h">
-    <h2 id="plan-h">Four phases. The first is done.</h2>
+    <h2 id="plan-h">Four phases. All four are built.</h2>
     <ol class="plan">
       <li class="gate">
         <h3>Prove the format</h3>
         <p>Build the .mah parser, formatter and HTML compiler on their own. Rebuild the Nest retirement email in .mah and measure size, table count and Outlook output against today’s version. No editor changes.</p>
         <p class="gate-note">Done, December 2026: 28% smaller, 50 tables instead of 187, 10 Outlook blocks instead of 38, and the same words in all four scenarios.</p>
       </li>
-      <li>
+      <li class="gate">
         <h3>Move the editor onto .mah</h3>
         <p>Canvas components and the code dock read and write .mah. MJML leaves the main path.</p>
+        <p class="gate-note">Done: new projects and emails are .mah. Opening and saving without edits is byte-identical, and the .vm export renders the same in Java Velocity for every scenario.</p>
       </li>
-      <li>
+      <li class="gate">
         <h3>Connect the panels</h3>
         <p>The inspector reads <code>tokens.scss</code> and <code>system.scss</code>. Responsive styles, Velocity branches and component props become editable visually.</p>
+        <p class="gate-note">Done: a Style picker from <code>system.scss</code>, colour and spacing tokens, Tablet and Mobile edits written as <code>@media</code> rules in the email, the condition builder on <code>#if</code> lines, typed component props and content areas you drop into.</p>
       </li>
-      <li>
+      <li class="gate">
         <h3>Import old templates and roll out</h3>
         <p>A one-way MJML importer brings existing emails across. Test sends to Gmail, Outlook and Apple Mail before .mah becomes the default.</p>
+        <p class="gate-note">Built: MJML emails, components and presets convert on import or when an old project opens (the MJML stays in History). A <code>mah</code> command builds .vm files in CI. Last step: real test sends to Gmail, Outlook and Apple Mail.</p>
       </li>
     </ol>
   </section>
@@ -727,17 +730,17 @@
     <h2 id="risk-h">What could go wrong, and what we do about it.</h2>
     <dl class="risks">
       <div><dt>We own a compiler now</dt><dd>It only lowers four layout tags; everything else is HTML passed through. Fixture emails are compiled and checked on every change.</dd></div>
-      <div><dt>Outlook breaks</dt><dd>Phase 1 output passes the compatibility checks. Real test sends to Outlook desktop come before the editor switches over in phase 2.</dd></div>
+      <div><dt>Outlook breaks</dt><dd>The compiled output passes the compatibility checks, and the Outlook preview shows what desktop Outlook keeps. Real test sends to Outlook desktop and web confirm it before MJML is retired.</dd></div>
       <div><dt>Visual edits make noisy Git diffs</dt><dd>Every save goes through one formatter, so blocks nobody touched stay byte-for-byte the same.</dd></div>
-      <div><dt>Existing MJML templates</dt><dd>MJML keeps working until the importer ships in phase 4.</dd></div>
+      <div><dt>Existing MJML templates</dt><dd>They convert one way to .mah when imported or when their project opens. The original MJML stays in the project’s History.</dd></div>
       <div><dt>The team has to learn something new</dt><dd>HTML, CSS, SCSS and Velocity they already know, plus four tags and <code>&lt;include&gt;</code>.</dd></div>
     </dl>
   </section>
 
   <!-- ============ ASK ============ -->
   <section class="wrap ask" aria-labelledby="ask-h">
-    <h2 id="ask-h">Phase 1 held up. Approve phase 2.</h2>
-    <p>The format works on a real email: smaller, a quarter of the tables, and identical words for every recipient. Phase 2 moves the editor onto it; MJML stays available until the importer ships.</p>
+    <h2 id="ask-h">Built. Send the test emails, then retire MJML.</h2>
+    <p>The format works on a real email: smaller, a quarter of the tables, and identical words for every recipient. The editor, the panels and the importer are on .mah now; real inbox test sends are the last check before MJML goes.</p>
     <div class="actions">
       <a class="btn primary" href="/">Open mahMail</a>
       <a class="btn" href="#size-h">See the measurements again</a>

@@ -269,8 +269,23 @@ scenario, and the existing tests pass.
   imports (`.mah`, `.mjml`, `.vm` convert one-way to `.mah`); legacy MJML
   projects import automatically on open (`project.importMjmlProject()`,
   committing originals to git History first).
+- Follow-ups (built 2026-12-13):
+  - Headless CLI for CI (`tools/mah-cli.js`, `src/mah/cli.ts`; `npm run mah`
+    or the `mah` bin): `mah build <project|file> [--out dir] [--ext .vm|.html]
+    [--stdout]`, `mah check` (canonical format + compile, exits 1 on errors),
+    `mah format [--write]`.
+  - Stylesheets in the app: a Styles group in the Files dropdown lists
+    `styles/**/*.scss|css`; the stylesheet editor checks the draft with Sass
+    as you type, and saving refreshes the canvas, Style picker and tokens.
+    New and delete (with a warning naming the emails that link it).
+  - Create component (`⌥⌘K`) for `.mah`: a box, row, button or block becomes
+    `components/<Name>.mah` and an `<include>` takes its place.
+  - Shared library for `.mah`: "Add to library" copies a component and the
+    components it includes; library `.mah` components show under Library in
+    Elements and are copied into the project when dropped.
 - Remaining manual verification: real test sends to Gmail (web, iOS,
   Android), Outlook (desktop, web), and Apple Mail (see open questions O1, O2).
+  After they pass, `libs/mjml/` can shrink to the parser the importer needs.
 
 ---
 
@@ -282,4 +297,4 @@ scenario, and the existing tests pass.
 | Outlook regressions. | Phase 1 output checked with the Outlook preview and real sends before phase 2. |
 | Noisy diffs from visual edits. | Every save goes through the canonical formatter. |
 | Dart Sass weight in the browser. | Lazy-load only when a project has `.scss`; plain `.css` needs no Sass. |
-| Existing MJML templates. | MJML keeps working until the importer ships. |
+| Existing MJML templates. | Converted one way on import or when their project opens; the MJML stays in History. |

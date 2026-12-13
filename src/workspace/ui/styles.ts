@@ -63,6 +63,10 @@ export const WORKSPACE_CSS = `
   font: 12px/1.5 var(--mj-font); animation: ${W}-rise .14s ease-out;
 }
 .${W}-dialog-wide { width: min(560px, 100%); }
+.${W}-dialog.${W}-dialog-code { width: min(860px, 100%); }
+.${W}-style-code { min-height: 420px; tab-size: 2; }
+.${W}-style-status { font-family: var(--mj-mono); font-size: 11px; color: var(--mj-success, #2bb673); }
+.${W}-style-status[data-error] { color: var(--mj-danger); }
 .${W}-dialog-title { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .${W}-dialog-body p { margin: 0 0 8px; color: var(--mj-fg-2); }
 .${W}-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

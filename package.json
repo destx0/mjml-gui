@@ -3,12 +3,16 @@
   "version": "1.0.8",
   "description": "MJML Componenets integration in GrapesJS",
   "main": "dist/index.js",
+  "bin": {
+    "mah": "./tools/mah-cli.js"
+  },
   "scripts": {
     "lint": "eslint --ext .ts,.tsx,.js src dev",
     "lint:fix": "eslint --ext .ts,.tsx,.js src dev --fix",
     "v:patch": "npm version patch -m \"Release v%s\"",
     "build": "grapesjs-cli build --patch=false",
     "build:app": "node tools/build-app.js",
+    "mah": "node tools/mah-cli.js",
     "start": "grapesjs-cli serve",
     "test": "jest",
     "test:java": "sh tools/java-velocity/fetch.sh && jest tests/specs/mah-java.test.ts"

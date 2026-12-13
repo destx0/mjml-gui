@@ -243,3 +243,77 @@ describe('workspace project import & .mah operations', () => {
     expect(await project.usages('Banner.mah')).toEqual([email]);
   });
 });
+
+describe('pending work: CLI, stylesheets, library', () => {
+  test('mah CLI checks and builds the Nest example; reports compile errors', async () => {
+    const { runMahCli } = await import('../../src/mah/cli');
+    const { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync } = await import('fs');
+    const { join } = await import('path');
+    const { tmpdir } = await import('os');
+    const lines: string[] = [];
+    const io = { out: (s: string) => lines.push(s), err: (s: string) => lines.push(`ERR ${s}`) };
+
+    expect(runMahCli(['check', 'examples/nest-retirement'], io)).toBe(0);
+    const out = mkdtempSync(join(tmpdir(), 'mah-cli-'));
+    expect(runMahCli(['build', 'examples/nest-retirement', '--out', out], io)).toBe(0);
+    const vm = readFileSync(join(out, 'Retirement.vm'), 'utf8');
+    expect(vm).toMatch(/<!doctype html>/i);
+    expect(vm).toContain('#if');
+
+    // A broken email fails the build and writes nothing.
+    const bad = mkdtempSync(join(tmpdir(), 'mah-bad-'));
+    mkdirSync(join(bad, 'emails'));
+    writeFileSync(join(bad, 'emails/Bad.mah'), '<body>\n  <include src="../components/Missing.mah" />\n</body>\n');
+    lines.length = 0;
+    expect(runMahCli(['build', bad, '--out', join(bad, 'out')], io)).toBe(1);
+    expect(lines.some((l) => l.startsWith('ERR error'))).toBe(true);
+    expect(existsSync(join(bad, 'out/Bad.vm'))).toBe(false);
+    expect(runMahCli([], io)).toBe(0);
+    expect(runMahCli(['build'], io)).toBe(1);
+  });
+
+  test('stylesheets: list, create, write, usages, delete; paths stay inside styles/', async () => {
+    const ws = createWorkspace(memRoot());
+    const project = await ws.createProject('Styled');
+    const sheets = await project.stylesheets();
+    expect(sheets).toEqual(expect.arrayContaining(['styles/system.scss', 'styles/tokens.scss']));
+
+    const path = await project.createStylesheet('Campaign');
+    expect(path).toBe('styles/Campaign.scss');
+    expect(await project.createStylesheet('Campaign')).not.toBe(path);
+    await project.writeStylesheet(path, '.promo { color: red; }');
+    expect(await project.readStylesheet(path)).toBe('.promo { color: red; }\n');
+
+    await project.createMahEmail('Promo', '<head>\n  <link rel="stylesheet" href="../styles/Campaign.scss">\n</head>\n<body>\n  <p class="promo">Hi</p>\n</body>\n');
+    expect(await project.stylesheetUsages(path)).toEqual(['Promo.mah']);
+    await project.deleteStylesheet(path);
+    expect(await project.stylesheets()).not.toContain(path);
+
+    await expect(project.readStylesheet('styles/../emails/Promo.mah')).rejects.toThrow('Not a stylesheet');
+    await expect(project.writeStylesheet('emails/x.scss', '')).rejects.toThrow('Not a stylesheet');
+  });
+
+  test('stylesheet editor check reports Sass errors and clean compiles', async () => {
+    const { checkStylesheet } = await import('../../src/workspace/ui/stylesheets');
+    const files = { 'styles/tokens.scss': '$brand: #123456;\n' };
+    expect((await checkStylesheet(files, 'styles/system.scss', "@use 'tokens' as *;\n.a { color: $brand; }\n")).filter((d) => d.level === 'error')).toEqual([]);
+    const errs = (await checkStylesheet(files, 'styles/system.scss', '.a { color: $nope; }\n')).filter((d) => d.level === 'error');
+    expect(errs.length).toBeGreaterThan(0);
+  });
+
+  test('.mah components copy between project and library with their includes', async () => {
+    const ws = createWorkspace(memRoot());
+    const project = await ws.createProject('Source');
+    await project.createMahComponent('Inner', '<p>Inner</p>\n');
+    await project.createMahComponent('Outer', '<box>\n  <include src="Inner.mah" />\n</box>\n');
+    const library = await ws.createProject('Lib');
+    expect(await library.copyMahComponentFrom(project, 'Outer.mah')).toEqual(['Outer.mah', 'Inner.mah']);
+
+    // Existing files are kept unless named in `replace`.
+    await project.writeComponent('Inner.mah', '<p>Changed</p>\n');
+    await project.writeComponent('Outer.mah', '<box>\n  <include src="Inner.mah" />\n  <p>v2</p>\n</box>\n');
+    expect(await library.copyMahComponentFrom(project, 'Outer.mah', ['Outer.mah'])).toEqual(['Outer.mah']);
+    expect(await library.readComponent('Inner.mah')).toBe('<p>Inner</p>\n');
+    expect(await library.readComponent('Outer.mah')).toContain('v2');
+  });
+});

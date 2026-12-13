@@ -574,6 +574,8 @@ export interface LibraryActions {
   usePreset(preset: Preset): Promise<void>;
   /** Make a component from MJML (the selection); resolves with its name. */
   createComponent?(name: string, level: ComponentLevel, fragment: string): Promise<string>;
+  /** Make a `.mah` component (`components/<name>.mah`) from source; resolves with its file name. */
+  createMahComponent?(name: string, src: string): Promise<string>;
   /** Store the project's brand colors (in `presets.mjml`). */
   saveBrandColors?(colors: string[]): Promise<void>;
 }

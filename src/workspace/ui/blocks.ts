@@ -5,12 +5,18 @@
  */
 import type { Editor } from 'grapesjs';
 import { COMPONENT_TAG, getLibraryContext, onLibraryContext } from '../../library/context';
+import { T as MAH_T } from '../../mah/editor/convert';
+import { includeSrcFor } from '../../mah/editor/extract';
+import { evMahState, getMahState, isMahActive } from '../../mah/editor/state';
 import { scanMjml } from '../../mjmlScan';
 import { Session, evState } from '../session';
+import { isMahName } from '../workspace';
 import { toast } from './kit';
 
 const PREFIX = 'mjws-cmp:';
 const LIB_PREFIX = 'mjws-lib:';
+/** `.mah` library blocks (the `mahb-` prefix shows them only while a .mah file is open). */
+const MAH_LIB_PREFIX = 'mahb-lib-';
 
 const media = (level: 'section' | 'content') =>
   `<svg class="mj-block-icon" viewBox="0 0 48 48" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
@@ -101,6 +107,16 @@ export function createComponentBlocks(editor: Editor, session: Session) {
     const project = session.state.project;
     if (!project) return;
     const library = await session.library();
+    if (isMahName(name)) {
+      const copied = await project.copyMahComponentFrom(library, name);
+      if (!copied.length) return;
+      // The dropped <include> expands once the project has the file.
+      await session.refreshLibrary();
+      session.filesChanged();
+      session.refreshStatus();
+      toast(`Added “${name}” from the library to this project`);
+      return;
+    }
     const own = new Set(await project.components());
     const queue = [name];
     const copied: string[] = [];
@@ -124,7 +140,47 @@ export function createComponentBlocks(editor: Editor, session: Session) {
   editor.on('block:drag:stop', (cmp: any, block: any) => {
     const id = String(block?.id || '');
     if (cmp && id.startsWith(LIB_PREFIX)) adopt(id.slice(LIB_PREFIX.length));
+    if (cmp && id.startsWith(MAH_LIB_PREFIX)) adopt(id.slice(MAH_LIB_PREFIX.length));
   });
+
+  /** Shared library `.mah` components the project doesn't have yet (while a .mah file is open). */
+  let mahLibKey = '';
+  const paintMahLibrary = async () => {
+    const project = session.state.project;
+    const state = getMahState(editor);
+    const key = project && state && isMahActive(editor) ? `${project.id}|${state.path}|${Object.keys(state.files).join(',')}` : '';
+    if (key === mahLibKey) return;
+    mahLibKey = key;
+    removeOurs(MAH_LIB_PREFIX);
+    if (!key || !project || project.isLibrary || !session.state.workspace) return;
+    try {
+      const library = await session.library();
+      const own = new Set(await project.components());
+      (await library.components())
+        .filter((n) => isMahName(n) && !own.has(n))
+        .sort((a, b) => a.localeCompare(b))
+        .forEach((name) => {
+          Blocks.add(`${MAH_LIB_PREFIX}${name}`, {
+            label: name.replace(/\.mah$/, ''),
+            category: { id: 'mahb-library', label: 'Library', order: -1 } as any,
+            media: media('section'),
+            select: true,
+            content: {
+              type: MAH_T.include,
+              tagName: 'div',
+              mahTag: 'include',
+              mahAttrs: [{ name: 'src', value: includeSrcFor(state!.path, name) }],
+              mahSelfClosing: true,
+              mahInner: [],
+            },
+            attributes: { title: 'From the shared library — copied into this project when you drop it' },
+          } as any);
+        });
+    } catch {
+      // No library yet.
+    }
+  };
+  editor.on(evMahState, () => paintMahLibrary());
 
   const paint = () => {
     paintProject();
@@ -133,7 +189,9 @@ export function createComponentBlocks(editor: Editor, session: Session) {
   onLibraryContext(paint, editor);
   editor.on('workspace:library-changed', () => {
     libraryKey = '';
+    mahLibKey = '';
     paintLibrary();
+    paintMahLibrary();
   });
   editor.on(evState, () => {
     // Opening a component hides its own block.

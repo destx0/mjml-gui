@@ -264,6 +264,15 @@ export function createSession(editor: Editor) {
     /** Canvas edits not yet on disk (autosave pending). */
     hasPendingEdits: () => timer != null,
 
+    /** Save a stylesheet; the open .mah canvas and Design panel follow at once. */
+    async saveStylesheet(path: string, text: string) {
+      if (!state.project) return;
+      await state.project.writeStylesheet(path, text);
+      await refreshLibrary();
+      filesChanged();
+      refreshStatus();
+    },
+
     flush,
     refreshStatus,
     refreshLibrary,
@@ -288,6 +297,15 @@ export function createSession(editor: Editor) {
       const finalName = await state.project.createComponent(name, level, fragment);
       // Store it formatted, like every other file the app writes.
       await state.project.writeComponent(finalName, formatMjml(await state.project.readComponent(finalName)));
+      await refreshLibrary();
+      filesChanged();
+      refreshStatus();
+      return finalName;
+    },
+    async createMahComponent(name: string, src: string) {
+      if (!state.project) throw new Error('Open a project first');
+      const finalName = await state.project.createMahComponent(name, src);
+      // The open document reads the new file before its <include> expands.
       await refreshLibrary();
       filesChanged();
       refreshStatus();

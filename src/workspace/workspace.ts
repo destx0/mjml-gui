@@ -38,6 +38,15 @@ const fileOf = (name: string) => (isMahName(name) ? name : `${name}${EXT}`);
 export const baseName = (name: string) => (isMahName(name) ? name.slice(0, -MAH_EXT.length) : name);
 /** Sample data for "Preview with data", next to its email: `Welcome.data.json`. */
 export const DATA_EXT = '.data.json';
+const STYLE_RE = /\.(s[ac]ss|css)$/i;
+/** A stylesheet path must stay inside `styles/` (no `..`). */
+const checkStylePath = (path: string) => {
+  if (!path.startsWith(`${STYLES}/`) || path.split('/').includes('..') || !STYLE_RE.test(path)) throw new Error(`Not a stylesheet: ${path}`);
+  return path;
+};
+/** Component names (`Footer.mah`) a `.mah` source includes. */
+export const mahIncludesIn = (src: string) =>
+  Array.from(src.matchAll(/<include\b[^>]*\bsrc="([^"]+\.mah)"/g), (m) => m[1].slice(m[1].lastIndexOf('/') + 1));
 
 export interface ProjectMeta {
   name: string;
@@ -278,6 +287,73 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       await project.writeData('email', finalName, DEMO_DATA);
       return finalName;
     },
+    /* ---------------- stylesheets (styles/) ---------------- */
+    /** Every stylesheet of the project by project path (`styles/system.scss`, `styles/brand/_x.scss`…), sorted. */
+    async stylesheets(): Promise<string[]> {
+      const out: string[] = [];
+      const walk = async (folder: string) => {
+        let entries: { kind: string; name: string }[] = [];
+        try {
+          entries = await list(root, p(folder));
+        } catch {
+          return;
+        }
+        for (const e of entries) {
+          if (e.kind === 'directory') await walk(`${folder}/${e.name}`);
+          else if (STYLE_RE.test(e.name)) out.push(`${folder}/${e.name}`);
+        }
+      };
+      await walk(STYLES);
+      return out.sort();
+    },
+    readStylesheet: async (path: string) => readText(root, p(checkStylePath(path))),
+    writeStylesheet: async (path: string, text: string) => writeFile(root, p(checkStylePath(path)), text.endsWith('\n') ? text : `${text}\n`),
+    /** A new stylesheet in `styles/` (`.scss` unless the name says `.css`/`.sass`); resolves with its path. */
+    async createStylesheet(name: string, text = '') {
+      const clean = safeName(name).replace(/\s+/g, '-');
+      const ext = /\.(s[ac]ss|css)$/i.exec(clean)?.[0] || '.scss';
+      const stem = clean.replace(/\.(s[ac]ss|css)$/i, '') || 'styles';
+      const taken = (await project.stylesheets()).map((s) => s.slice(STYLES.length + 1).replace(/\.(s[ac]ss|css)$/i, ''));
+      const path = `${STYLES}/${uniqueName(stem, taken, '-')}${ext}`;
+      await project.writeStylesheet(path, text || `// ${stem}\n`);
+      return path;
+    },
+    deleteStylesheet: async (path: string) => remove(root, p(checkStylePath(path))),
+    /** Emails and components that link a stylesheet (directly by `<link href>`). */
+    async stylesheetUsages(path: string) {
+      const file = path.slice(path.lastIndexOf('/') + 1);
+      const out: string[] = [];
+      for (const n of (await project.emails()).filter(isMahName)) {
+        if (new RegExp(`<link\\b[^>]*href="[^"]*${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(await project.readEmail(n))) out.push(n);
+      }
+      return out;
+    },
+
+    /* ---------------- .mah components between projects (library) ---------------- */
+    /**
+     * Copy a `.mah` component and the components it includes from `from` into
+     * this project. Existing files are kept unless `replace` names them.
+     * Resolves with the names copied.
+     */
+    async copyMahComponentFrom(from: { readComponent(name: string): Promise<string> }, name: string, replace: string[] = []) {
+      const own = new Set(await project.components());
+      const queue = [name];
+      const seen = new Set<string>();
+      const copied: string[] = [];
+      while (queue.length) {
+        const next = queue.shift()!;
+        if (seen.has(next)) continue;
+        seen.add(next);
+        if (own.has(next) && !replace.includes(next)) continue;
+        const src = await from.readComponent(next).catch(() => null);
+        if (src == null) continue;
+        await project.writeComponent(next, src);
+        copied.push(next);
+        queue.push(...mahIncludesIn(src));
+      }
+      return copied;
+    },
+
     /** True when the project still has legacy `.mjml` emails or components. */
     async hasLegacyMjml() {
       if (project.isLibrary) return false;

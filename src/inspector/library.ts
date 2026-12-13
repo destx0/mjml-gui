@@ -9,6 +9,8 @@ import { TIERS, Tier, TierOverrides, getOverrides, getResponsive, overrideTiersO
 import { cmdDetach, evEditComponent, isInstance, refOf } from '../components/LinkedComponent';
 import { confirm, dialog, menu, prompt, toast } from '../workspace/ui/kit';
 import { CLS, escapeHtml, h } from './fields';
+import { isMahActive } from '../mah/editor/state';
+import { canExtractMah, createMahComponentFrom } from '../mah/editor/extract';
 
 const PRESET_ATTR = 'mj-class';
 /** Content attributes that never belong in a preset. */
@@ -402,6 +404,10 @@ export async function createComponentFrom(editor: Editor, cmp: Component) {
 export function libraryHeaderActions(editor: Editor, cmp: Component, act: (icon: any, label: string, fn: () => void, disabled?: boolean) => void) {
   const actions = getLibraryActions(editor);
   if (!actions) return;
+  if (isMahActive(editor)) {
+    if (actions.createMahComponent && canExtractMah(cmp)) act('component', 'Create component (⌥⌘K)', () => createMahComponentFrom(editor, cmp));
+    return;
+  }
   if (isInstance(cmp)) {
     act('component', 'Edit main component', () => editor.trigger(evEditComponent, { ref: refOf(cmp), component: cmp }));
     act('instance', 'Detach instance', () => editor.runCommand(cmdDetach, { component: cmp }));
@@ -414,7 +420,12 @@ export function libraryHeaderActions(editor: Editor, cmp: Component, act: (icon:
 export function addLibraryKeymaps(editor: Editor) {
   editor.Keymaps.add('mjml:create-component', '⌘+alt+k, ctrl+alt+k', () => {
     const cmp = editor.getSelected();
-    cmp && getLibraryActions(editor)?.createComponent && createComponentFrom(editor, cmp);
+    if (!cmp) return;
+    if (isMahActive(editor)) {
+      getLibraryActions(editor)?.createMahComponent && createMahComponentFrom(editor, cmp);
+      return;
+    }
+    getLibraryActions(editor)?.createComponent && createComponentFrom(editor, cmp);
   }, { prevent: true } as any);
 }
 

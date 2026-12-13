@@ -533,4 +533,39 @@ describe('phase 3 — connect the panels', () => {
     expect(freshBlock).toBeTruthy();
     expect(freshBlock.get('content').mahSelfClosing).toBe(false);
   });
+  test('create component (⌥⌘K) turns a .mah box into components/<Name>.mah and an include', async () => {
+    const { setLibraryActions } = await import('../../src/library/context');
+    const { canExtractMah, createMahComponentFrom, includeSrcFor } = await import('../../src/mah/editor/extract');
+    const { updateMahFiles } = await import('../../src/mah/editor');
+    const { getMahState } = await import('../../src/mah/editor/state');
+    expect(includeSrcFor('emails/A.mah', 'X.mah')).toBe('../components/X.mah');
+    expect(includeSrcFor('components/B.mah', 'X.mah')).toBe('X.mah');
+
+    const src = '<body>\n  <box class="note">\n    <p>Hello there</p>\n  </box>\n  <p>After</p>\n</body>\n';
+    open('emails/Extract.mah', src);
+    const box = (editor.getWrapper() as any).findType('mahl-box')[0];
+    expect(canExtractMah(box)).toBe(true);
+    let saved: [string, string] | null = null;
+    setLibraryActions(
+      {
+        usePreset: async () => {},
+        async createMahComponent(name: string, body: string) {
+          saved = [name, body];
+          const file = `${name}.mah`;
+          updateMahFiles(editor, { ...getMahState(editor)!.files, [`components/${file}`]: body });
+          return file;
+        },
+      } as any,
+      editor,
+    );
+    const include = await createMahComponentFrom(editor, box, 'Note');
+    expect(include?.get('type')).toBe('mahl-include');
+    expect(saved![1]).toContain('<box class="note">');
+    expect(saved![1]).toContain('Hello there');
+    const out = readMah(editor);
+    expect(out).toContain('<include src="../components/Note.mah" />');
+    expect(out).not.toContain('Hello there');
+    expect(compileOpenMah(editor).html).toContain('Hello there');
+    setLibraryActions(null, editor);
+  });
 });

@@ -1,0 +1,84 @@
+/**
+ * Create component (⌥⌘K) for .mah: the selection becomes
+ * `components/<Name>.mah` and an `<include>` takes its place, so editing the
+ * component file updates every email that includes it.
+ */
+import type { Component, Editor } from 'grapesjs';
+import { getLibraryActions } from '../../library/context';
+import { printMah } from '../format';
+import { resolvePath } from '../include';
+import { T, astOf } from './convert';
+import { getMahState } from './state';
+
+/** Types a component file can be made from (whole blocks; not columns, Velocity lines or includes). */
+const EXTRACTABLE = new Set<string>([T.box, T.row, T.btn, T.text, T.el]);
+
+export function canExtractMah(cmp: Component | undefined | null): cmp is Component {
+  if (!cmp || cmp.get('mahFrozen')) return false;
+  const type = String(cmp.get('type') || '');
+  if (!EXTRACTABLE.has(type)) return false;
+  // Inline pieces of text (a link inside a paragraph) stay with their paragraph.
+  return !(type === T.el && cmp.get('mahInline'));
+}
+
+/** The selection as canonical .mah source (what the component file holds). */
+export function mahSourceOf(editor: Editor, cmp: Component): string {
+  const nodes = astOf([cmp], editor);
+  return printMah(nodes);
+}
+
+/** `src` for an include of `components/<file>` written in `from` (e.g. `../components/Footer.mah`). */
+export function includeSrcFor(from: string, file: string): string {
+  const target = `components/${file}`;
+  const dir = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '';
+  const candidate = dir === 'components' ? file : dir ? `${'../'.repeat(dir.split('/').length)}${target}` : target;
+  return resolvePath(from, candidate) === target ? candidate : target;
+}
+
+/**
+ * Make `cmp` a component. `name` skips the prompt (tests, scripts).
+ * Resolves with the include that replaced it, or null.
+ */
+export async function createMahComponentFrom(editor: Editor, cmp: Component, name?: string): Promise<Component | null> {
+  const actions = getLibraryActions(editor);
+  const state = getMahState(editor);
+  if (!actions?.createMahComponent || !state || !canExtractMah(cmp)) return null;
+  let wanted = name;
+  if (!wanted) {
+    const { prompt } = await import('../../workspace/ui/kit');
+    wanted = (await prompt('Create component', {
+      label: 'Name',
+      placeholder: 'Callout',
+      ok: 'Create component',
+      hint: 'Saved as components/<Name>.mah. Edits to it update every email that includes it.',
+    })) || undefined;
+  }
+  if (!wanted?.trim()) return null;
+  const src = mahSourceOf(editor, cmp);
+  const file = await actions.createMahComponent(wanted.trim(), src);
+  // The action refreshed the project files; the include can expand now.
+  const parent = cmp.parent();
+  if (!parent) return null;
+  const at = parent.components().indexOf(cmp);
+  const added = parent.components().add(
+    {
+      type: T.include,
+      tagName: 'div',
+      mahTag: 'include',
+      mahAttrs: [{ name: 'src', value: includeSrcFor(state.path, file) }],
+      mahSelfClosing: true,
+      mahInner: [],
+      ...(cmp.get('mahBlank') ? { mahBlank: true } : {}),
+    } as any,
+    { at },
+  ) as unknown as Component | Component[];
+  const include = Array.isArray(added) ? added[0] : added;
+  editor.select(undefined as any);
+  cmp.remove();
+  include && editor.select(include);
+  if (!name) {
+    const { toast } = await import('../../workspace/ui/kit');
+    toast(`Created component “${file}”`);
+  }
+  return include || null;
+}

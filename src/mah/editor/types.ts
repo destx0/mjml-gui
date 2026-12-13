@@ -9,6 +9,7 @@ import type { MahAttr } from '../ast';
 import { colCell, px, rowInfo } from '../lower';
 import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude } from './convert';
 import { getMahState } from './state';
+import { cidPlaceholder, isPlaceholderImage, placeholderImage } from '../../placeholder';
 
 /** Stack breakpoint of the open document (`<body stack-at>`, default 600). */
 export function docStackAt(editor: Editor): number {
@@ -19,12 +20,14 @@ export function docStackAt(editor: Editor): number {
 const attrsOf = (m: Component): MahAttr[] => (m.get('mahAttrs') as MahAttr[]) || [];
 const attr = (m: Component, name: string) => attrsOf(m).find((a) => a.name === name)?.value;
 
-/** Placeholder for images the canvas can't load (`cid:`, Velocity URLs). */
-function placeholderSrc(w?: string | null, h?: string | null): string {
-  const width = px(w) ?? 120;
-  const height = px(h) ?? 80;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#c9ced6"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+/**
+ * Placeholder for images the canvas can't load, at the element's size: a
+ * `cid:` image without a project file shows its name and size, a Velocity
+ * URL its size.
+ */
+function placeholderSrc(src: string, w?: string | null, h?: string | null): string {
+  if (/^\s*cid:/i.test(src)) return cidPlaceholder(src, px(w), px(h));
+  return placeholderImage(px(w) ?? 120, px(h) ?? px(w) ?? 80, { seed: src });
 }
 
 /** Canvas value of an attribute: decoded; image sources resolved or replaced by a placeholder. */
@@ -32,7 +35,9 @@ type AssetResolver = (path: string) => string | undefined;
 
 const canvasSrc = (src: string, resolve: AssetResolver, w?: string | null, h?: string | null) => {
   const local = /^(https?:|data:|blob:)/.test(src) ? src : resolve(src);
-  return local && !/[$#{]/.test(src) ? local : placeholderSrc(w, h);
+  // A cid: image with no project file resolves to a generic placeholder: draw it at this size.
+  const generic = local && /^\s*cid:/i.test(src) && isPlaceholderImage(local);
+  return local && !generic && !/[$#{]/.test(src) ? local : placeholderSrc(src, w, h);
 };
 
 /** Images inside text content (rendered from source): same treatment as image components. */

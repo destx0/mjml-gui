@@ -87,11 +87,38 @@ export function createSession(editor: Editor) {
     }, delay);
   };
 
+  /**
+   * Project `.mah` files merged with shared library stylesheets:
+   * - Shared library styles are always available at `library/styles/…`.
+   * - They also act as a fallback at `styles/…` when the project hasn't overridden that file.
+   */
+  const allMahFiles = async (): Promise<Record<string, string>> => {
+    const project = state.project;
+    if (!project) return {};
+    const own = await project.mahFiles();
+    if (project.isLibrary || !state.workspace) return own;
+    try {
+      const lib = await session.library();
+      const libStyles = await lib.stylesheets();
+      if (!libStyles.length) return own;
+      const merged: Record<string, string> = {};
+      for (const path of libStyles) {
+        const text = await lib.readStylesheet(path).catch(() => null);
+        if (text == null) continue;
+        merged[`library/${path}`] = text;
+        if (own[path] === undefined) merged[path] = text;
+      }
+      return { ...merged, ...own };
+    } catch {
+      return own;
+    }
+  };
+
   const refreshLibrary = async () => {
     if (!state.project) return setLibraryContext({}, editor);
     const ctx: LibraryContext = await state.project.libraryContext();
     setLibraryContext(ctx, editor);
-    if (isMahActive(editor)) updateMahFiles(editor, await state.project.mahFiles());
+    if (isMahActive(editor)) updateMahFiles(editor, await allMahFiles());
   };
 
   /** Write the canvas to disk now (if it changed). */
@@ -128,7 +155,7 @@ export function createSession(editor: Editor) {
     loading = true;
     try {
       if (file && isMahName(file.name) && state.project) {
-        const files = await state.project.mahFiles();
+        const files = await allMahFiles();
         await ensureSassForSource({ path: pathOf(file), src, files });
         loadMahSource(editor, { path: pathOf(file), src, files });
       } else {
@@ -285,6 +312,20 @@ export function createSession(editor: Editor) {
       filesChanged();
       refreshStatus();
     },
+
+    /** Save a shared library global stylesheet (affects every project using the shared style system). */
+    async saveLibraryStylesheet(path: string, text: string) {
+      if (!state.workspace) return;
+      const lib = await session.library();
+      await lib.writeStylesheet(path, text);
+      await refreshLibrary();
+      filesChanged();
+      editor.trigger('workspace:library-changed');
+      if (state.project?.isLibrary) refreshStatus();
+    },
+
+    /** Merged `.mah` files for the open project (including shared library stylesheets). */
+    mahFiles: allMahFiles,
 
     flush,
     refreshStatus,

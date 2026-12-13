@@ -167,6 +167,54 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     right.destroy();
   });
 
+  test('opens project and shared library stylesheets in stylesheet mode with override banner & save', async () => {
+    const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps(), mountTo: () => mount });
+    const save = jest.fn(async () => true);
+    const onOverride = jest.fn(async () => {});
+    dock.openStylesheet({
+      path: 'styles/global.scss',
+      scope: 'library',
+      content: '$brand: #111;\n',
+      validate: async () => [],
+      save,
+      onOverrideInProject: onOverride,
+    });
+    expect(dock.isOpen()).toBe(true);
+    expect(dock.getOpenStylesheet()).toEqual({ path: 'styles/global.scss', scope: 'library' });
+    expect(dock.el.textContent).toContain('Shared library style system');
+    const overrideBtn = dock.el.querySelector('.mjml-dock-banner-btn') as HTMLButtonElement;
+    expect(overrideBtn.hidden).toBe(false);
+    overrideBtn.click();
+    expect(onOverride).toHaveBeenCalledTimes(1);
+
+    const styleArea = dock.el.querySelector('textarea[aria-label="styles/global.scss"]') as HTMLTextAreaElement;
+    styleArea.value = '$brand: #222;\n';
+    styleArea.dispatchEvent(new Event('input'));
+    const saveBtn = dock.el.querySelector('.mjml-dock-apply') as HTMLButtonElement;
+    expect(saveBtn.textContent).toBe('Save');
+    expect(saveBtn.disabled).toBe(false);
+    saveBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(save).toHaveBeenCalledWith('$brand: #222;\n', []);
+
+    dock.closeStylesheet();
+    expect(dock.getOpenStylesheet()).toBeNull();
+    dock.destroy();
+  });
+
+  test('mounts and toggles a collapsible file explorer sidebar', () => {
+    const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps(), mountTo: () => mount });
+    const sidebar = document.createElement('div');
+    sidebar.textContent = 'Tree';
+    dock.mountSidebar(sidebar);
+    dock.setSidebarOpen(true);
+    expect(dock.isSidebarOpen()).toBe(true);
+    expect(dock.el.querySelector('.mjml-dock-sidebar')?.contains(sidebar)).toBe(true);
+    dock.setSidebarOpen(false);
+    expect(dock.isSidebarOpen()).toBe(false);
+    dock.destroy();
+  });
+
   const pointer = (type: string, clientX: number, target: EventTarget = document) =>
     target.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, button: 0 }));
 

@@ -28,8 +28,8 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   commandsEl?.prepend(brand);
   const crumb = el('div', { class: `${W}-crumb` });
   const slash = el('span', { class: `${W}-slash`, 'aria-hidden': 'true' }, '/');
-  // The open file; click for every email and component in the project.
-  const fileLabel = el('button', { type: 'button', class: `${W}-crumb-file`, title: 'Emails and components', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+  // The open file; click for project files, styles and shared library.
+  const fileLabel = el('button', { type: 'button', class: `${W}-crumb-file`, title: 'Project files, styles and shared library', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
   fileLabel.addEventListener('click', () => onFiles?.(fileLabel));
   const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
   // Files the open component was opened from (email › component › …): click one to go back.

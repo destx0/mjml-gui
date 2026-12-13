@@ -273,6 +273,9 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-code-bar .mjml-dock-tab { height: 24px; padding: 0 8px; border: 0; border-radius: 5px; color: var(--mj-fg-3); font-weight: 500; opacity: 1; }
 .mjf-code-bar .mjml-dock-tab:hover { color: var(--mj-fg); background: var(--mj-hover); }
 .mjf-code-bar .mjml-dock-tab.is-active { color: var(--mj-fg); background: var(--mj-bg-2); }
+.mjf-code-bar .mjml-dock-style-tab { height: 24px; border: 0; border-radius: 5px; min-width: 0; }
+.mjf-code-bar .mjml-dock-style-tab.is-active { background: var(--mj-bg-2); }
+.mjf-code-bar .mjml-dock-style-tab .mjml-dock-tab { background: none; padding: 0 4px 0 8px; }
 .mjf-code-bar .mjml-dock-icon { width: 26px; height: 26px; }
 .mjf-code-bar .mjml-dock-close { display: none; }
 .mjf-code-bar .mjml-dock-apply { height: 24px; padding: 0 10px; margin: 0 2px 0 4px; }

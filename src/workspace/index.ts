@@ -6,6 +6,7 @@
  * presets and assets as plain files. No server involved.
  */
 import { cmdImportMjml } from '../commands';
+import { ensureCodeDock } from '../codeEditor/toggleCodeDock';
 import { setExportName } from '../exportFiles';
 import type { Editor } from 'grapesjs';
 import './buffer';
@@ -20,6 +21,8 @@ import { createRouter } from './router';
 import { createHome } from './ui/home';
 import { confirm, toast } from './ui/kit';
 import { createPages } from './ui/pages';
+import { createWorkspaceFileTree } from './ui/fileTree';
+import { LIBRARY_ID } from './workspace';
 import { openFromHere } from './trail';
 import { ensureWorkspaceStyles } from './ui/styles';
 import { createTopbar } from './ui/topbar';
@@ -66,6 +69,14 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     const home = createHome(editor, session);
     const mount = (shell: Shell) => {
       const pages = createPages(editor, session, () => (pages.close(), home.show()));
+      // Mount a collapsible `@pierre/trees` file explorer inside the Code tab.
+      const codeTree = createWorkspaceFileTree(editor, session, {
+        showHeader: true,
+        ariaLabel: 'Code file explorer',
+        onOpenLibrary: () => void session.library().then(() => session.openProject(LIBRARY_ID)),
+      });
+      ensureCodeDock(editor)?.mountSidebar(codeTree.el);
+      editor.on('destroy', () => codeTree.destroy());
       // Import never replaces the open email here: it adds a new one.
       editor.Commands.add(cmdImportMjml, { run: () => pages.importEmail() });
       createHistory(editor, session, shell);

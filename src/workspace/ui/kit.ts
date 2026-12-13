@@ -132,11 +132,14 @@ export interface MenuItem {
 
 let openMenu: (() => void) | null = null;
 
+export type MenuAnchor = HTMLElement | { left: number; right: number; top: number; bottom: number };
+
 /** A popup menu under (or beside) `anchor`. */
-export function menu(anchor: HTMLElement, items: MenuItem[], opts: { align?: 'left' | 'right' } = {}) {
+export function menu(anchor: MenuAnchor, items: MenuItem[], opts: { align?: 'left' | 'right'; onClose?: () => void } = {}) {
   ensureWorkspaceStyles();
   openMenu?.();
-  const box = el('div', { class: `${W}-menu`, role: 'menu' });
+  const box = el('div', { class: `${W}-menu`, role: 'menu', 'data-file-tree-context-menu-root': 'true' });
+  const anchorEl = anchor instanceof HTMLElement ? anchor : null;
   items.forEach((item) => {
     if (item.separator) return box.append(el('div', { class: `${W}-menu-sep`, role: 'separator' }));
     if (item.heading) return box.append(el('div', { class: `${W}-menu-head` }, item.label));
@@ -152,13 +155,13 @@ export function menu(anchor: HTMLElement, items: MenuItem[], opts: { align?: 'le
     box.append(btn);
   });
   document.body.append(box);
-  const r = anchor.getBoundingClientRect();
+  const r = anchorEl ? anchorEl.getBoundingClientRect() : (anchor as { left: number; right: number; top: number; bottom: number });
   const w = box.offsetWidth;
   const left = opts.align === 'right' ? r.right - w : r.left;
   box.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
   const below = r.bottom + 4;
   box.style.top = `${below + box.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - box.offsetHeight - 4) : below}px`;
-  const onDown = (e: MouseEvent) => !box.contains(e.target as Node) && !anchor.contains(e.target as Node) && close();
+  const onDown = (e: MouseEvent) => !box.contains(e.target as Node) && !(anchorEl && anchorEl.contains(e.target as Node)) && close();
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') close();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -168,18 +171,22 @@ export function menu(anchor: HTMLElement, items: MenuItem[], opts: { align?: 'le
       btns[(at + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length]?.focus();
     }
   };
+  let closed = false;
   function close() {
+    if (closed) return;
+    closed = true;
     document.removeEventListener('mousedown', onDown, true);
     document.removeEventListener('keydown', onKey, true);
     box.remove();
-    anchor.removeAttribute('aria-expanded');
+    anchorEl?.removeAttribute('aria-expanded');
     openMenu = null;
+    opts.onClose?.();
   }
   setTimeout(() => {
     document.addEventListener('mousedown', onDown, true);
     document.addEventListener('keydown', onKey, true);
   });
-  anchor.setAttribute('aria-expanded', 'true');
+  anchorEl?.setAttribute('aria-expanded', 'true');
   openMenu = close;
   return close;
 }

@@ -98,6 +98,16 @@ export const STARTER_EMAIL = `<mjml>
 </mjml>
 `;
 
+export const STARTER_LIBRARY_STYLE = `// Shared library global styles — available across every project in this workspace.
+// Link as ../library/styles/global.scss (or ../styles/global.scss if not overridden locally),
+// or import from a project stylesheet with: @use '../library/styles/global' as *;
+
+$brand-ink: #1f2d3d !default;
+$brand-muted: #5b6b7b !default;
+$brand-surface: #f4f5f7 !default;
+$brand-accent: #0d99ff !default;
+`;
+
 /** Pick a name that isn't taken: "Name", "Name 2", "Name 3"… */
 export function uniqueName(name: string, taken: string[], sep = ' ') {
   const lower = new Set(taken.map((t) => t.toLowerCase()));
@@ -325,12 +335,66 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     writeStylesheet: async (path: string, text: string) => writeFile(root, p(checkStylePath(path)), text.endsWith('\n') ? text : `${text}\n`),
     /** A new stylesheet in `styles/` (`.scss` unless the name says `.css`/`.sass`); resolves with its path. */
     async createStylesheet(name: string, text = '') {
-      const clean = safeName(name).replace(/\s+/g, '-');
-      const ext = /\.(s[ac]ss|css)$/i.exec(clean)?.[0] || '.scss';
-      const stem = clean.replace(/\.(s[ac]ss|css)$/i, '') || 'styles';
-      const taken = (await project.stylesheets()).map((s) => s.slice(STYLES.length + 1).replace(/\.(s[ac]ss|css)$/i, ''));
-      const path = `${STYLES}/${uniqueName(stem, taken, '-')}${ext}`;
+      const raw = name.replace(/\\/g, '/').replace(/^styles\//i, '').trim();
+      const parts = raw
+        .split('/')
+        .map((s) => s.trim())
+        .filter((s) => s && s !== '.' && s !== '..')
+        .map((s) => safeName(s).replace(/\s+/g, '-'));
+      const leaf = parts.pop() || 'styles';
+      const dir = parts.length ? `${STYLES}/${parts.join('/')}` : STYLES;
+      const ext = /\.(s[ac]ss|css)$/i.exec(leaf)?.[0] || '.scss';
+      const stem = leaf.replace(/\.(s[ac]ss|css)$/i, '') || 'styles';
+      const prefix = `${dir}/`;
+      const taken = (await project.stylesheets())
+        .filter((s) => s.startsWith(prefix) && !s.slice(prefix.length).includes('/'))
+        .map((s) => s.slice(prefix.length).replace(/\.(s[ac]ss|css)$/i, ''));
+      const path = `${dir}/${uniqueName(stem, taken, '-')}${ext}`;
       await project.writeStylesheet(path, text || `// ${stem}\n`);
+      return path;
+    },
+    /** Rename a stylesheet inside `styles/`, updating direct `<link href>` references in emails. */
+    async renameStylesheet(from: string, to: string) {
+      checkStylePath(from);
+      const fromSlash = from.lastIndexOf('/');
+      const fromDir = from.slice(0, fromSlash);
+      const fromExt = /\.(s[ac]ss|css)$/i.exec(from)?.[0] || '.scss';
+      const raw = to.replace(/\\/g, '/').trim();
+      const hasSlash = raw.includes('/');
+      const cleaned = (hasSlash ? raw.replace(/^styles\//i, '') : raw)
+        .split('/')
+        .map((s) => s.trim())
+        .filter((s) => s && s !== '.' && s !== '..')
+        .map((s) => safeName(s).replace(/\s+/g, '-'));
+      const leaf = cleaned.pop();
+      if (!leaf) return from;
+      const dir = hasSlash ? (cleaned.length ? `${STYLES}/${cleaned.join('/')}` : STYLES) : fromDir;
+      const ext = /\.(s[ac]ss|css)$/i.exec(leaf)?.[0] || fromExt;
+      const stem = leaf.replace(/\.(s[ac]ss|css)$/i, '') || 'styles';
+      const prefix = `${dir}/`;
+      const others = (await project.stylesheets())
+        .filter((s) => s !== from && s.startsWith(prefix) && !s.slice(prefix.length).includes('/'))
+        .map((s) => s.slice(prefix.length).replace(/\.(s[ac]ss|css)$/i, ''));
+      const finalPath = `${dir}/${uniqueName(stem, others, '-')}${ext}`;
+      checkStylePath(finalPath);
+      if (finalPath === from) return from;
+      await rename(root, p(from), p(finalPath));
+      const oldRel = from.slice(STYLES.length + 1);
+      const newRel = finalPath.slice(STYLES.length + 1);
+      const esc = oldRel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(<link\\b[^>]*\\bhref="[^"]*?styles/)${esc}(")`, 'g');
+      for (const n of (await project.emails()).filter(isMahName)) {
+        const src = await project.readEmail(n);
+        const next = src.replace(re, `$1${newRel.replace(/\$/g, '$$$$')}$2`);
+        if (next !== src) await project.writeEmail(n, next);
+      }
+      return finalPath;
+    },
+    /** Copy a stylesheet from another project (e.g. shared library ↔ project). */
+    async copyStylesheetFrom(from: { readStylesheet(path: string): Promise<string> }, path: string) {
+      checkStylePath(path);
+      const src = await from.readStylesheet(path);
+      await project.writeStylesheet(path, src);
       return path;
     },
     deleteStylesheet: async (path: string) => remove(root, p(checkStylePath(path))),
@@ -654,6 +718,7 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       if (!(await exists(root, `/${LIBRARY_ID}/${META_FILE}`))) {
         await lib.setMeta({ name: 'Library', createdAt: Date.now() });
         await lib.writePresets(STARTER_TEXT_STYLES);
+        await lib.writeStylesheet(`${STYLES}/global.scss`, STARTER_LIBRARY_STYLE);
         await lib.repo.init('Create library');
       } else if (!(await lib.repo.isRepo())) {
         // Heal a library whose initial git init failed.

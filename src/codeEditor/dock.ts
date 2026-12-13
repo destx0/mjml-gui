@@ -78,6 +78,35 @@ export interface ApplyResult {
   conflict?: boolean;
 }
 
+export interface StylesheetDiagnostic {
+  level: 'error' | 'warning';
+  message: string;
+  line?: number;
+  col?: number;
+}
+
+export interface OpenStylesheetInfo {
+  path: string;
+  scope: 'project' | 'library';
+}
+
+export interface StylesheetEditorTarget {
+  /** Project-relative path, e.g. `styles/system.scss`. */
+  path: string;
+  /** Project stylesheet vs. shared library global stylesheet. */
+  scope: 'project' | 'library';
+  /** True when a project stylesheet overrides a shared library stylesheet of the same path. */
+  overridesLibrary?: boolean;
+  /** Initial text content. */
+  content: string;
+  /** Live Sass/CSS validation. */
+  validate: (text: string) => Promise<StylesheetDiagnostic[]>;
+  /** Persist changes; returns true if saved, false if canceled. */
+  save: (text: string, diagnostics: StylesheetDiagnostic[]) => Promise<boolean>;
+  /** Optional: copy a shared library stylesheet into the current project's `styles/`. */
+  onOverrideInProject?: () => Promise<void>;
+}
+
 export interface CodeDockHandle {
   el: HTMLElement;
   /** MJML / HTML switch and actions (a host may move it into its own header). */
@@ -107,6 +136,16 @@ export interface CodeDockHandle {
    * `reveal` scrolls it into view when it's off-screen.
    */
   highlightRange: (range: { start: number; end: number; openEnd?: number } | null, opts?: { reveal?: boolean }) => void;
+  /** Open a stylesheet (`.scss`/`.sass`/`.css`) directly in Monaco inside the code dock. */
+  openStylesheet: (target: StylesheetEditorTarget) => void;
+  /** Close the open stylesheet tab and return to the email/component source. */
+  closeStylesheet: () => void;
+  /** Currently active stylesheet tab info (when on the stylesheet tab), or null. */
+  getOpenStylesheet: () => OpenStylesheetInfo | null;
+  /** Mount a collapsible file tree sidebar inside the code dock. */
+  mountSidebar: (sidebarEl: HTMLElement | null) => void;
+  isSidebarOpen: () => boolean;
+  setSidebarOpen: (on: boolean) => void;
   destroy: () => void;
 }
 
@@ -136,6 +175,7 @@ function storeWidth(width: number | null) {
 
 // Material Design icon paths (same family as the top-bar icons).
 const ICONS = {
+  files: 'M3,4H9L11,6H21A1,1 0 0,1 22,7V19A1,1 0 0,1 21,20H3A1,1 0 0,1 2,19V5A1,1 0 0,1 3,4M4,8V18H20V8H4Z',
   refresh:
     'M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z',
   format: 'M3,3H21V5H3V3M7,7H17V9H7V7M3,11H21V13H3V11M7,15H17V17H7V15M3,19H21V21H3V19Z',
@@ -203,8 +243,20 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   el.appendChild(grip);
 
   const toolbar = div('mjml-dock-bar gjs-one-bg');
+  const filesBtn = iconButton('files', 'Toggle file explorer');
+  filesBtn.hidden = true;
   const mjmlTab = tabButton('MJML');
   const htmlTab = tabButton('HTML');
+  const styleTabWrap = div('mjml-dock-style-tab');
+  styleTabWrap.hidden = true;
+  const styleTab = tabButton('');
+  const styleTabClose = document.createElement('button');
+  styleTabClose.type = 'button';
+  styleTabClose.className = 'mjml-dock-tab-close';
+  styleTabClose.title = 'Close stylesheet';
+  styleTabClose.setAttribute('aria-label', 'Close stylesheet');
+  styleTabClose.textContent = '×';
+  styleTabWrap.append(styleTab, styleTabClose);
   const refreshBtn = iconButton('refresh', 'Reload from canvas');
   const formatBtn = iconButton('format', 'Format document');
   const colorsBtn = iconButton('colors', 'Tag-pair colors');
@@ -217,12 +269,33 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   applyBtn.textContent = 'Apply';
   const paintApplyTitle = () => (applyBtn.title = `Validate ${srcName()} and apply to canvas (${isMac() ? '⌘' : 'Ctrl'}+S)`);
   paintApplyTitle();
-  toolbar.append(mjmlTab, htmlTab, div('mjml-dock-spacer'), refreshBtn, formatBtn, colorsBtn, copyBtn, applyBtn, div('mjml-dock-sep'), fullBtn, closeBtn);
+  toolbar.append(
+    filesBtn,
+    mjmlTab,
+    htmlTab,
+    styleTabWrap,
+    div('mjml-dock-spacer'),
+    refreshBtn,
+    formatBtn,
+    colorsBtn,
+    copyBtn,
+    applyBtn,
+    div('mjml-dock-sep'),
+    fullBtn,
+    closeBtn,
+  );
   el.appendChild(toolbar);
+
+  const main = div('mjml-dock-main');
+  const sidebarHost = div('mjml-dock-sidebar');
+  sidebarHost.hidden = true;
+  const sidebarGrip = div('mjml-dock-sidebar-resize');
+  sidebarGrip.hidden = true;
+  const editorCol = div('mjml-dock-editor');
 
   // Validation errors — $colorRed-tinted, like a native validation warning.
   const banner = div('mjml-dock-banner mjml-dock-banner--error');
-  el.appendChild(banner);
+  editorCol.appendChild(banner);
 
   // Canvas changed while the editor holds unsaved edits.
   const conflictBar = div('mjml-dock-banner mjml-dock-banner--warn');
@@ -239,19 +312,35 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   overwriteBtn.textContent = 'Overwrite canvas';
   overwriteBtn.title = 'Apply your code, replacing the canvas changes';
   conflictBar.append(conflictText, reloadBtn, overwriteBtn);
-  el.appendChild(conflictBar);
+  editorCol.appendChild(conflictBar);
+
+  // Shared library / project override notice when editing a stylesheet.
+  const styleBanner = div('mjml-dock-banner mjml-dock-banner--style');
+  const styleBannerText = document.createElement('span');
+  const styleOverrideBtn = document.createElement('button');
+  styleOverrideBtn.type = 'button';
+  styleOverrideBtn.className = 'mjml-dock-banner-btn';
+  styleOverrideBtn.textContent = 'Override in project';
+  styleOverrideBtn.title = 'Copy this stylesheet into the current project’s styles/ folder so edits only affect this project';
+  styleOverrideBtn.hidden = true;
+  styleBanner.append(styleBannerText, styleOverrideBtn);
+  editorCol.appendChild(styleBanner);
 
   const body = div('mjml-dock-body');
   const monacoMjmlEl = div('mjml-dock-monaco');
   const monacoHtmlEl = div('mjml-dock-monaco');
+  const monacoStyleEl = div('mjml-dock-monaco');
   const fallbackMjml = document.createElement('textarea');
   fallbackMjml.setAttribute('aria-label', 'MJML source');
   fallbackMjml.spellcheck = false;
   const fallbackHtml = document.createElement('textarea');
   fallbackHtml.setAttribute('aria-label', 'HTML output (read-only)');
   fallbackHtml.readOnly = true;
-  body.append(monacoMjmlEl, monacoHtmlEl, fallbackMjml, fallbackHtml);
-  el.appendChild(body);
+  const fallbackStyle = document.createElement('textarea');
+  fallbackStyle.setAttribute('aria-label', 'Stylesheet source');
+  fallbackStyle.spellcheck = false;
+  body.append(monacoMjmlEl, monacoHtmlEl, monacoStyleEl, fallbackMjml, fallbackHtml, fallbackStyle);
+  editorCol.appendChild(body);
 
   const status = div('mjml-dock-status gjs-one-bg');
   const statusText = document.createElement('span');
@@ -270,14 +359,41 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   problemsBtn.title = 'Problems in this file. Click for the list (F8 in the code: next one).';
   problemsBtn.hidden = true;
   status.append(statusText, statusHint, problemsBtn, compatBtn);
-  el.appendChild(status);
+  editorCol.appendChild(status);
+
+  main.append(sidebarHost, sidebarGrip, editorCol);
+  el.appendChild(main);
 
   let monaco: any = null;
   let mjmlEditor: any = null;
   let htmlEditor: any = null;
+  let styleEditor: any = null;
   let monacoReady = false;
   let useFallback = false;
-  let activeTab: 'mjml' | 'html' = 'mjml';
+  let activeTab: 'mjml' | 'html' | 'style' = 'mjml';
+  let styleTarget: StylesheetEditorTarget | null = null;
+  let styleLastSaved = '';
+  let styleDiags: StylesheetDiagnostic[] = [];
+  let styleCheckTimer: ReturnType<typeof setTimeout> | null = null;
+  let styleCheckSeq = 0;
+  let sidebarMounted = false;
+  let sidebarOpen = (() => {
+    try {
+      const saved = globalThis.localStorage?.getItem('mjml-code-sidebar-open');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  })();
+  let sidebarWidth = (() => {
+    try {
+      const parsed = parseInt(globalThis.localStorage?.getItem('mjml-code-sidebar-width') || '', 10);
+      return Number.isFinite(parsed) && parsed >= 150 && parsed <= 360 ? parsed : 204;
+    } catch {
+      return 204;
+    }
+  })();
+  sidebarHost.style.width = `${sidebarWidth}px`;
   let lastApplied = '';
   /** Formatted canvas MJML at the last refresh/apply — detects real canvas edits. */
   let canvasSnapshot = '';
@@ -331,9 +447,186 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     try {
       mjmlEditor?.layout?.();
       htmlEditor?.layout?.();
+      styleEditor?.layout?.();
     } catch {
       // layout before visible — harmless
     }
+  };
+
+  const emitStylesheetState = () => {
+    try {
+      (editor as any).trigger?.('mjml:code:stylesheet', activeTab === 'style' && styleTarget ? { path: styleTarget.path, scope: styleTarget.scope } : null);
+    } catch {
+      // headless stub editor in tests
+    }
+  };
+
+  const getStyleText = () => {
+    if (styleEditor) {
+      try {
+        return styleEditor.getValue() ?? '';
+      } catch {
+        // fall through to textarea
+      }
+    }
+    return fallbackStyle.value;
+  };
+
+  const isStyleDirty = () => !!styleTarget && getStyleText() !== styleLastSaved;
+
+  const styleLangFor = (path: string) => (/\.css$/i.test(path) ? 'css' : 'scss');
+
+  const setStyleMarkers = (diags: StylesheetDiagnostic[]) => {
+    try {
+      if (!monaco || !styleEditor) return;
+      const model = styleEditor.getModel?.();
+      if (!model) return;
+      const markers = diags.map((d) => ({
+        severity: d.level === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+        message: d.message,
+        startLineNumber: d.line ?? 1,
+        startColumn: d.col ?? 1,
+        endLineNumber: d.line ?? 1,
+        endColumn: 1000,
+      }));
+      monaco.editor.setModelMarkers(model, 'mah-style', markers);
+    } catch {
+      // best-effort
+    }
+  };
+
+  const runStyleCheck = async (): Promise<StylesheetDiagnostic[]> => {
+    if (!styleTarget) return [];
+    const mine = ++styleCheckSeq;
+    const text = getStyleText();
+    try {
+      const diags = await styleTarget.validate(text);
+      if (destroyed || mine !== styleCheckSeq) return diags;
+      styleDiags = diags;
+      setStyleMarkers(diags);
+      if (activeTab === 'style') paintStatus();
+      return diags;
+    } catch (err: any) {
+      if (destroyed || mine !== styleCheckSeq) return [];
+      const fallback: StylesheetDiagnostic[] = [{ level: 'error', message: String(err?.message || err) }];
+      styleDiags = fallback;
+      setStyleMarkers(fallback);
+      if (activeTab === 'style') paintStatus();
+      return fallback;
+    }
+  };
+
+  const scheduleStyleCheck = () => {
+    styleCheckTimer && clearTimeout(styleCheckTimer);
+    styleCheckTimer = setTimeout(() => {
+      styleCheckTimer = null;
+      runStyleCheck();
+    }, 250);
+  };
+
+  const ensureStyleEditor = () => {
+    if (!monaco || !monacoReady || styleEditor || !styleTarget) return;
+    try {
+      styleEditor = monaco.editor.create(monacoStyleEl, {
+        value: fallbackStyle.value,
+        language: styleLangFor(styleTarget.path),
+        theme: monacoTheme(),
+        tabSize: 2,
+        insertSpaces: true,
+        autoIndent: 'full',
+        trimAutoWhitespace: true,
+        automaticLayout: true,
+        minimap: { enabled: false },
+        wordWrap: 'on',
+        scrollBeyondLastLine: false,
+        fixedOverflowWidgets: true,
+        stickyScroll: { enabled: false },
+        renderValidationDecorations: 'on',
+      });
+      styleEditor.onDidChangeModelContent?.(() => {
+        if (!styleTarget) return;
+        fallbackStyle.value = styleEditor.getValue() ?? '';
+        paintTabs();
+        paintStatus();
+        scheduleStyleCheck();
+      });
+      styleEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+        saveActiveStylesheet();
+      });
+      styleEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
+    } catch {
+      styleEditor = null;
+    }
+  };
+
+  const syncStyleEditorContent = (path: string, value: string) => {
+    fallbackStyle.value = value;
+    fallbackStyle.setAttribute('aria-label', path);
+    ensureStyleEditor();
+    if (monaco && styleEditor) {
+      try {
+        const model = styleEditor.getModel?.();
+        model && monaco.editor.setModelLanguage?.(model, styleLangFor(path));
+        styleEditor.setValue?.(value);
+        styleEditor.setScrollTop?.(0);
+      } catch {
+        // best-effort
+      }
+    }
+  };
+
+  const paintStyleBanner = () => {
+    if (activeTab !== 'style' || !styleTarget) {
+      toggleOn(styleBanner, false);
+      styleBanner.classList.remove('mjml-dock-banner--global', 'mjml-dock-banner--override');
+      styleOverrideBtn.hidden = true;
+      return;
+    }
+    if (styleTarget.scope === 'library') {
+      styleBannerText.textContent = 'Shared library style system — saving updates all projects using this stylesheet.';
+      styleBanner.classList.add('mjml-dock-banner--global');
+      styleBanner.classList.remove('mjml-dock-banner--override');
+      styleOverrideBtn.hidden = !styleTarget.onOverrideInProject;
+      toggleOn(styleBanner, true);
+    } else if (styleTarget.overridesLibrary) {
+      styleBannerText.textContent = `Project override — overrides the shared library’s ${styleTarget.path} for this project only.`;
+      styleBanner.classList.add('mjml-dock-banner--override');
+      styleBanner.classList.remove('mjml-dock-banner--global');
+      styleOverrideBtn.hidden = true;
+      toggleOn(styleBanner, true);
+    } else {
+      toggleOn(styleBanner, false);
+      styleBanner.classList.remove('mjml-dock-banner--global', 'mjml-dock-banner--override');
+      styleOverrideBtn.hidden = true;
+    }
+  };
+
+  const paintSidebar = () => {
+    const show = sidebarMounted && sidebarOpen;
+    sidebarHost.hidden = !show;
+    sidebarGrip.hidden = !show;
+    filesBtn.hidden = !sidebarMounted;
+    toggleOn(filesBtn, show);
+    filesBtn.title = show ? 'Hide file explorer' : 'Show file explorer';
+    try {
+      mjmlEditor?.layout?.();
+      htmlEditor?.layout?.();
+      styleEditor?.layout?.();
+    } catch {
+      // best-effort
+    }
+  };
+
+  const saveActiveStylesheet = async () => {
+    if (!styleTarget) return false;
+    const text = getStyleText();
+    const diags = await runStyleCheck();
+    const saved = await styleTarget.save(text, diags);
+    if (!saved) return false;
+    styleLastSaved = text;
+    paintTabs();
+    paintStatus();
+    return true;
   };
 
   const paintColorsBtn = () => {
@@ -356,23 +649,71 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const paintTabs = () => {
     const showMjml = activeTab === 'mjml';
+    const showHtml = activeTab === 'html';
+    const showStyle = activeTab === 'style' && !!styleTarget;
     const dirty = handle.isDirty();
+    const styleDirty = isStyleDirty();
     mjmlTab.classList[showMjml ? 'add' : 'remove']('is-active');
-    htmlTab.classList[showMjml ? 'remove' : 'add']('is-active');
+    htmlTab.classList[showHtml ? 'add' : 'remove']('is-active');
+    styleTabWrap.hidden = !styleTarget;
+    styleTab.classList[showStyle ? 'add' : 'remove']('is-active');
+    styleTabWrap.classList[showStyle ? 'add' : 'remove']('is-active');
+    if (styleTarget) {
+      const leaf = styleTarget.path.slice(styleTarget.path.lastIndexOf('/') + 1);
+      const prefix = styleTarget.scope === 'library' ? 'Library · ' : '';
+      styleTab.textContent = `${prefix}${leaf}${styleDirty ? ' ●' : ''}`;
+      styleTab.title = styleTarget.scope === 'library' ? `Shared library: ${styleTarget.path} (affects all projects)` : styleTarget.path;
+    }
     mjmlTab.textContent = `${srcName()}${dirty ? ' ●' : ''}`;
     fallbackMjml.setAttribute('aria-label', `${srcName()} source`);
-    paintApplyTitle();
     toggleOn(monacoMjmlEl, monacoReady && !useFallback && showMjml);
-    toggleOn(monacoHtmlEl, monacoReady && !useFallback && !showMjml);
+    toggleOn(monacoHtmlEl, monacoReady && !useFallback && showHtml);
+    toggleOn(monacoStyleEl, monacoReady && !useFallback && showStyle && !!styleEditor);
     toggleOn(fallbackMjml, useFallback && showMjml);
-    toggleOn(fallbackHtml, useFallback && !showMjml);
-    copyBtn.hidden = showMjml;
+    toggleOn(fallbackHtml, useFallback && showHtml);
+    toggleOn(fallbackStyle, (!monacoReady || useFallback || !styleEditor) && showStyle);
+    copyBtn.hidden = !showHtml;
     colorsBtn.hidden = !showMjml;
-    applyBtn.hidden = !showMjml;
-    applyBtn.disabled = !dirty;
+    refreshBtn.hidden = showStyle;
+    formatBtn.hidden = showStyle;
+    problemsBtn.hidden = !lens || !showMjml;
+    compatBtn.hidden = !compat || showStyle;
+    if (showStyle) {
+      applyBtn.hidden = false;
+      applyBtn.textContent = 'Save';
+      applyBtn.title =
+        styleTarget?.scope === 'library'
+          ? `Save shared library stylesheet for all projects (${isMac() ? '⌘' : 'Ctrl'}+S)`
+          : `Save stylesheet and update canvas (${isMac() ? '⌘' : 'Ctrl'}+S)`;
+      applyBtn.disabled = !styleDirty;
+    } else {
+      applyBtn.hidden = !showMjml;
+      applyBtn.textContent = 'Apply';
+      paintApplyTitle();
+      applyBtn.disabled = !dirty;
+    }
+    paintStyleBanner();
   };
 
   const paintStatus = (errors: any[] = []) => {
+    if (activeTab === 'style' && styleTarget) {
+      const errs = styleDiags.filter((d) => d.level === 'error');
+      const warns = styleDiags.filter((d) => d.level === 'warning');
+      const dirty = isStyleDirty();
+      if (errs.length) {
+        const first = errs[0];
+        statusText.textContent = `${first.line ? `Line ${first.line}: ` : ''}${first.message.split('\n')[0]}`;
+        statusText.className = 'is-error';
+      } else if (warns.length) {
+        statusText.textContent = `${dirty ? '● Modified · ' : ''}${warns.length} warning${warns.length === 1 ? '' : 's'}`;
+        statusText.className = dirty ? 'is-dirty' : '';
+      } else {
+        statusText.textContent = dirty ? '● Modified · Compiles cleanly' : `${styleTarget.scope === 'library' ? 'Shared library · ' : ''}${styleTarget.path} · Compiles cleanly`;
+        statusText.className = dirty ? 'is-dirty' : '';
+      }
+      statusHint.textContent = dirty ? `${isMac() ? '⌘' : 'Ctrl'}+S to save` : '';
+      return;
+    }
     const dirty = handle.isDirty();
     // With the lens, the problem counts sit in their own button.
     const n = lens ? 0 : errors.length;
@@ -486,10 +827,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       try {
         mjmlEditor?.layout?.();
         htmlEditor?.layout?.();
-        (activeTab === 'mjml' ? mjmlEditor : htmlEditor)?.focus?.();
+        styleEditor?.layout?.();
+        (activeTab === 'style' ? styleEditor : activeTab === 'mjml' ? mjmlEditor : htmlEditor)?.focus?.();
       } catch {
         // layout before visible — harmless
       }
+      paintSidebar();
     },
 
     close: () => {
@@ -668,10 +1011,78 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       return { applied: true, errors: [] };
     },
 
+    openStylesheet: (target: StylesheetEditorTarget) => {
+      if (destroyed) return;
+      if (
+        styleTarget &&
+        (styleTarget.path !== target.path || styleTarget.scope !== target.scope) &&
+        isStyleDirty() &&
+        !globalThis.confirm?.(`Discard unsaved changes to ${styleTarget.path}?`)
+      ) {
+        return;
+      }
+      styleTarget = target;
+      styleLastSaved = target.content;
+      styleDiags = [];
+      activeTab = 'style';
+      syncStyleEditorContent(target.path, target.content);
+      if (!open) handle.open();
+      paintTabs();
+      paintStatus();
+      emitStylesheetState();
+      runStyleCheck();
+      try {
+        styleEditor?.layout?.();
+        (styleEditor ?? fallbackStyle)?.focus?.();
+      } catch {
+        // best-effort
+      }
+    },
+
+    closeStylesheet: () => {
+      if (!styleTarget) return;
+      styleCheckTimer && clearTimeout(styleCheckTimer);
+      styleCheckTimer = null;
+      styleTarget = null;
+      styleLastSaved = '';
+      styleDiags = [];
+      if (activeTab === 'style') activeTab = 'mjml';
+      paintTabs();
+      paintStatus();
+      emitStylesheetState();
+    },
+
+    getOpenStylesheet: () => (activeTab === 'style' && styleTarget ? { path: styleTarget.path, scope: styleTarget.scope } : null),
+
+    mountSidebar: (sidebarEl: HTMLElement | null) => {
+      sidebarHost.innerHTML = '';
+      if (sidebarEl) {
+        sidebarHost.appendChild(sidebarEl);
+        sidebarMounted = true;
+      } else {
+        sidebarMounted = false;
+      }
+      paintSidebar();
+    },
+
+    isSidebarOpen: () => sidebarMounted && sidebarOpen,
+
+    setSidebarOpen: (on: boolean) => {
+      sidebarOpen = !!on;
+      try {
+        globalThis.localStorage?.setItem('mjml-code-sidebar-open', sidebarOpen ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      paintSidebar();
+    },
+
     destroy: () => {
       destroyed = true;
+      styleCheckTimer && clearTimeout(styleCheckTimer);
       closeProblemsList();
       detachGrip();
+      detachSidebarGrip();
       try {
         disposeColorizer?.();
       } catch {
@@ -695,6 +1106,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         themeObserver?.disconnect();
         mjmlEditor?.dispose?.();
         htmlEditor?.dispose?.();
+        styleEditor?.dispose?.();
       } catch {
         // already disposed
       }
@@ -707,21 +1119,48 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
 
   // Events
+  filesBtn.onclick = () => handle.setSidebarOpen(!sidebarOpen);
   mjmlTab.onclick = () => {
     activeTab = 'mjml';
     paintTabs();
     paintStatus();
+    emitStylesheetState();
   };
   htmlTab.onclick = () => {
     activeTab = 'html';
     paintTabs();
     paintStatus();
+    emitStylesheetState();
+  };
+  styleTab.onclick = () => {
+    if (!styleTarget) return;
+    activeTab = 'style';
+    paintTabs();
+    paintStatus();
+    emitStylesheetState();
+    try {
+      styleEditor?.layout?.();
+      styleEditor?.focus?.();
+    } catch {
+      // best-effort
+    }
+  };
+  styleTabClose.onclick = (e) => {
+    e.stopPropagation();
+    if (isStyleDirty() && !globalThis.confirm?.(`Discard unsaved changes to ${styleTarget?.path}?`)) return;
+    handle.closeStylesheet();
+  };
+  styleOverrideBtn.onclick = () => {
+    styleTarget?.onOverrideInProject?.();
   };
   refreshBtn.onclick = () => {
     if (handle.isDirty() && !conflict && !globalThis.confirm?.('Discard your code edits and reload from the canvas?')) return;
     handle.refresh();
   };
-  applyBtn.onclick = () => handle.apply();
+  applyBtn.onclick = () => {
+    if (activeTab === 'style') void saveActiveStylesheet();
+    else void handle.apply();
+  };
   reloadBtn.onclick = () => handle.refresh();
   overwriteBtn.onclick = () => handle.apply({ force: true });
   formatBtn.onclick = () => {
@@ -797,6 +1236,17 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     paintTabs();
     paintStatus();
   };
+  fallbackStyle.oninput = () => {
+    paintTabs();
+    paintStatus();
+    scheduleStyleCheck();
+  };
+  fallbackStyle.addEventListener('keydown', (ev: KeyboardEvent) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
+      ev.preventDefault();
+      void saveActiveStylesheet();
+    }
+  });
   // Ctrl/⌘+S applies — only while focus is in the dock (Monaco binds its own, below).
   fallbackMjml.addEventListener('keydown', (ev: KeyboardEvent) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
@@ -824,6 +1274,44 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       },
     },
     { label: 'Resize code view' },
+  );
+
+  let sidebarStartW = 0;
+  const detachSidebarGrip = attachSplitter(
+    sidebarGrip,
+    {
+      onStart: () => {
+        sidebarStartW = sidebarWidth;
+      },
+      onMove: (dx) => {
+        sidebarWidth = Math.round(Math.max(150, Math.min(360, sidebarStartW + dx)));
+        sidebarHost.style.width = `${sidebarWidth}px`;
+        try {
+          mjmlEditor?.layout?.();
+          htmlEditor?.layout?.();
+          styleEditor?.layout?.();
+        } catch {
+          // best-effort
+        }
+      },
+      onEnd: () => {
+        try {
+          globalThis.localStorage?.setItem('mjml-code-sidebar-width', String(sidebarWidth));
+        } catch {
+          // ignore
+        }
+      },
+      onReset: () => {
+        sidebarWidth = 204;
+        sidebarHost.style.width = `${sidebarWidth}px`;
+        try {
+          globalThis.localStorage?.removeItem('mjml-code-sidebar-width');
+        } catch {
+          // ignore
+        }
+      },
+    },
+    { label: 'Resize file explorer' },
   );
 
   if (side === 'left') mountParent.insertBefore(el, mountParent.firstChild);
@@ -916,6 +1404,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         }
         monacoReady = true;
         useFallback = false;
+        if (styleTarget) {
+          ensureStyleEditor();
+          syncStyleEditorContent(styleTarget.path, fallbackStyle.value);
+          setStyleMarkers(styleDiags);
+        }
         applyColorizerState();
         try {
           disposeVm = enableVmHighlight(monaco, mjmlEditor);

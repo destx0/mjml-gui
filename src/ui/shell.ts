@@ -108,7 +108,7 @@ export const evShellReady = 'mjml:shell:ready';
 export const LEFT_CODE_WIDTH_KEY = 'mjml-left-code-width';
 export const RIGHT_TAB_KEY = 'mjml-right-tab';
 /** Left panel width while the Code tab is open, when nothing was resized. */
-const CODE_DEFAULT_WIDTH = 520;
+const CODE_DEFAULT_WIDTH = 640;
 const CODE_MIN = 320;
 
 export type LeftTab = 'layers' | 'code';

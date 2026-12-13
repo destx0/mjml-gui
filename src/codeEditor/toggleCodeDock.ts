@@ -20,6 +20,18 @@ const CUSTOM_TAGS = new Set([COMPONENT_TAG]);
 
 export const cmdCodeDock = 'mjml-code-dock';
 
+/** Fired whenever a stylesheet is opened or closed inside the code dock. */
+export const evCodeStylesheet = 'mjml:code:stylesheet';
+
+const docks = new WeakMap<Editor, CodeDockHandle>();
+const dockGetters = new WeakMap<Editor, () => CodeDockHandle>();
+
+/** The code dock instance for `editor` (if created). */
+export const getCodeDock = (editor: Editor): CodeDockHandle | null => docks.get(editor) ?? null;
+
+/** Ensure the code dock exists and return it (without opening if not yet open). */
+export const ensureCodeDock = (editor: Editor): CodeDockHandle | null => dockGetters.get(editor)?.() ?? null;
+
 /** Keyboard shortcut for the code view (keymaster syntax). */
 export const CODE_DOCK_KEYS = '⌘+`, ctrl+`';
 
@@ -92,6 +104,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       selection = syncSelection(editor, dock);
       // One header row: the code actions join the panel's Layers | Code tabs.
       shell?.mountCodeToolbar(dock.toolbar);
+      docks.set(editor, dock);
 
       // Keep the dock in step with canvas edits (auto-reload when clean,
       // conflict bar when the code has unsaved edits).
@@ -113,12 +126,14 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         selection?.destroy();
         selection = null;
         prevDestroy();
+        docks.delete(editor);
         dock = null;
       };
       editor.on('destroy', () => dock?.destroy());
     }
     return dock;
   };
+  dockGetters.set(editor, getDock);
 
   Commands.add(cmdCodeDock, {
     run() {

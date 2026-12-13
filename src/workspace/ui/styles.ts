@@ -169,7 +169,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 
 /* ---------- file switcher (dropdown from the top bar) ---------- */
 .${W}-files-pop {
-  position: fixed; z-index: 990; width: 300px; max-height: min(560px, calc(100vh - 72px)); display: flex; flex-direction: column;
+  position: fixed; z-index: 990; width: 320px; height: min(520px, calc(100vh - 72px)); display: flex; flex-direction: column;
   border-radius: 10px; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font);
   box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), var(--mj-shadow); animation: ${W}-rise .12s ease-out; overflow: hidden;
 }
@@ -183,23 +183,52 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-pages-title:hover { background: var(--mj-hover); }
 .${W}-pages-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-pages-title .${W}-ico { color: var(--mj-fg-3); }
-.${W}-pages-list { overflow: auto; padding: 4px 0 8px; }
-.${W}-pages-group-head { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 8px 0 16px; color: var(--mj-fg-2); font-weight: 500; }
-.${W}-pages-empty { padding: 2px 16px 6px; color: var(--mj-fg-3); line-height: 1.45; }
-.${W}-page { position: relative; display: flex; align-items: center; margin: 0 8px; border-radius: 6px; }
-.${W}-page:hover { background: var(--mj-hover); }
-.${W}-page-active, .${W}-page-active:hover { background: var(--mj-active); }
-.${W}-page-open {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 8px;
-  border: 0; background: none; text-align: left; cursor: pointer; color: var(--mj-fg-2);
-}
-.${W}-page-active .${W}-page-open { color: var(--mj-fg); font-weight: 500; }
-.${W}-page-open .${W}-ico svg { width: 14px; height: 14px; }
-.${W}-page-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.${W}-page-more { opacity: 0; margin-right: 3px; }
-.${W}-page:hover .${W}-page-more, .${W}-page-more:focus-visible { opacity: 1; }
 
-/* Import: drop files on the list; pasted MJML */
+/* ---------- @pierre/trees workspace file explorer ---------- */
+.${W}-tree-wrap {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  background: var(--mj-bg); color: var(--mj-fg);
+}
+.${W}-tree-wrap.${W}-pages-drop { outline: 2px dashed var(--mj-accent); outline-offset: -4px; }
+.${W}-tree-bar {
+  flex: none; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--mj-line);
+}
+.${W}-tree-heading {
+  flex: 1; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--mj-fg-3);
+}
+.${W}-tree-host {
+  flex: 1; min-height: 0; position: relative; overflow: hidden;
+  --trees-bg-override: var(--mj-bg);
+  --trees-bg-muted-override: var(--mj-hover);
+  --trees-fg-override: var(--mj-fg);
+  --trees-fg-muted-override: var(--mj-fg-2);
+  --trees-accent-override: var(--mj-accent);
+  --trees-border-color-override: var(--mj-line);
+  --trees-selected-bg-override: var(--mj-active);
+  --trees-selected-fg-override: var(--mj-fg);
+  --trees-selected-focused-border-color-override: var(--mj-accent);
+  --trees-focus-ring-color-override: var(--mj-accent);
+  --trees-input-bg-override: var(--mj-input);
+  --trees-search-bg-override: var(--mj-input);
+  --trees-search-fg-override: var(--mj-fg);
+  --trees-scrollbar-thumb-override: var(--mj-scroll);
+  --trees-indent-guide-bg-override: var(--mj-line);
+  --trees-font-family-override: var(--mj-font);
+  --trees-font-size-override: 11.5px;
+  --trees-git-added-color-override: var(--mj-success);
+  --trees-git-modified-color-override: var(--mj-warn);
+  --trees-git-deleted-color-override: var(--mj-danger);
+  --trees-status-added-override: var(--mj-success);
+  --trees-status-modified-override: var(--mj-warn);
+  --trees-status-deleted-override: var(--mj-danger);
+}
+.${W}-tree-host > file-tree-container {
+  display: block; width: 100%; height: 100%;
+}
+
+/* Import: drop files on the tree; pasted MJML */
 .${W}-pages-drop { box-shadow: inset 0 0 0 2px var(--mj-accent); background: var(--mj-accent-soft); }
 .${W}-code-input { height: auto; min-height: 220px; padding: 8px; font: 11px/16px var(--mj-mono); resize: vertical; white-space: pre; }
 

@@ -20,6 +20,7 @@ import { createRouter } from './router';
 import { createHome } from './ui/home';
 import { confirm, toast } from './ui/kit';
 import { createPages } from './ui/pages';
+import { openFromHere } from './trail';
 import { ensureWorkspaceStyles } from './ui/styles';
 import { createTopbar } from './ui/topbar';
 
@@ -126,19 +127,12 @@ function watchExternalEdits(session: Session) {
   document.addEventListener('visibilitychange', check);
 }
 
-/** Double-click an instance / "Edit main component": open the component, with a way back. */
+/** Double-click an instance / "Edit main component" / Ctrl-click in code: open the component; the top bar's breadcrumbs lead back. */
 function followComponentEdits(editor: Editor, session: Session) {
   editor.on(evEditComponent, async ({ ref }: { ref: string }) => {
     const project = session.state.project;
     if (!project || !ref) return;
     if (!(await project.components()).includes(ref)) return toast(`“${ref}” isn't in this project.`, { kind: 'error' });
-    const from = session.state.file;
-    await session.openFile({ kind: 'component', name: ref });
-    if (from && from.kind === 'email')
-      toast(`Editing “${ref}”: changes reach every email using it`, {
-        action: `Back to ${from.name}`,
-        onAction: () => session.openFile(from),
-        ms: 8000,
-      });
+    await openFromHere(editor, session, { kind: 'component', name: ref });
   });
 }

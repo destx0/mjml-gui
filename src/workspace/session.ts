@@ -20,11 +20,18 @@ export interface OpenFile {
   name: string;
 }
 
+/** A file you came from (Edit component): `select` is the index path of what was selected there. */
+export interface TrailStep extends OpenFile {
+  select?: number[];
+}
+
 export interface SessionState {
   workspace: Workspace | null;
   project: Project | null;
   projectName: string;
   file: OpenFile | null;
+  /** Parents of the open file, outermost first: the email, then any components opened from it. */
+  trail: TrailStep[];
   branch: string;
   changes: FileStatus[];
   saving: boolean;
@@ -38,7 +45,7 @@ export const evFiles = 'workspace:files';
 export const evRenamed = 'workspace:renamed';
 
 export function createSession(editor: Editor) {
-  const state: SessionState = { workspace: null, project: null, projectName: '', file: null, branch: 'main', changes: [], saving: false };
+  const state: SessionState = { workspace: null, project: null, projectName: '', file: null, trail: [], branch: 'main', changes: [], saving: false };
   let author: Author = { name: '', email: '' };
   kvGet<Author>('author').then((a) => a && (author = a));
 
@@ -152,6 +159,7 @@ export function createSession(editor: Editor) {
       state.workspace = root ? createWorkspace(root, () => author) : null;
       state.project = null;
       state.file = null;
+      state.trail = [];
       library = null;
       emit();
     },
@@ -175,6 +183,7 @@ export function createSession(editor: Editor) {
       state.project = project;
       state.projectName = (await project.meta()).name;
       state.file = null;
+      state.trail = [];
       // Heal projects whose initial repo init failed (e.g. before the `.git` fallback).
       if (!(await project.repo.isRepo())) await project.repo.init('Create project').catch(() => {});
       // Phase 4: legacy MJML projects import one-way to .mah on open (originals kept in History).
@@ -206,15 +215,18 @@ export function createSession(editor: Editor) {
       state.project?.releaseAssets();
       state.project = null;
       state.file = null;
+      state.trail = [];
       setLibraryContext({}, editor);
       emit();
     },
 
-    async openFile(file: OpenFile) {
+    /** Open a file; `trail` is where it was opened from (none when picked from the file list). */
+    async openFile(file: OpenFile, opts: { trail?: TrailStep[] } = {}) {
       if (!state.project) return;
       await flush();
       const src = await read(file);
       state.file = file;
+      state.trail = opts.trail ?? [];
       diskText = src;
       await loadIntoCanvas(src, file);
       emit();
@@ -236,6 +248,7 @@ export function createSession(editor: Editor) {
         await loadIntoCanvas(src, file);
       } else {
         state.file = null;
+      state.trail = [];
         const first = emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null;
         first ? await session.openFile(first) : await loadIntoCanvas('<mjml><mj-body></mj-body></mjml>', null);
       }

@@ -234,6 +234,17 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-crumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-crumb-file .${W}-ico { color: var(--mj-fg-3); display: inline-flex; }
 .${W}-crumb-file .${W}-ico svg { width: 14px; height: 14px; }
+.${W}-trail { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.${W}-trail[hidden] { display: none; }
+.${W}-trail-step {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 160px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px;
+  background: none; color: var(--mj-fg-2); font: inherit; cursor: pointer; min-width: 0;
+}
+.${W}-trail-step:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${W}-trail-step:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.${W}-trail-step .${W}-ico { color: var(--mj-fg-3); display: inline-flex; }
+.${W}-trail-step .${W}-ico svg { width: 14px; height: 14px; }
+.${W}-trail-sep { color: var(--mj-fg-3); user-select: none; padding: 0 1px; }
 .${W}-branch {
   display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 5px 0 7px; border: 0; border-radius: 6px;
   background: var(--mj-bg-2); color: var(--mj-fg-2); cursor: pointer; font: 500 11px var(--mj-font);

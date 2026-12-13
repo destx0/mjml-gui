@@ -9,6 +9,7 @@ import { isMahName } from '../workspace';
 import { confirm, dialog, el, icon, menu, prompt, toast, W } from './kit';
 import { openStylesheetEditor } from './stylesheets';
 import { openInVsCode } from './vscode';
+import { renameInTrail } from '../trail';
 
 export function createPages(editor: Editor, session: Session, onHome: () => void) {
   const pop = el('div', { class: `${W}-files-pop`, role: 'dialog', 'aria-label': 'Emails and components', hidden: '' });
@@ -373,6 +374,7 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     if (!next || next === name) return;
     await session.flush();
     const finalName = kind === 'email' ? await project.renameEmail(name, next) : await project.renameComponent(name, next);
+    renameInTrail(session, kind, name, finalName);
     if (session.state.file?.kind === kind && session.state.file.name === name) {
       session.state.file = { kind, name: finalName };
       editor.trigger(evRenamed, session.state.file);

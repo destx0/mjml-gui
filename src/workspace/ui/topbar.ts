@@ -8,6 +8,7 @@ import { MergeConflict } from '../git';
 import { Session, evState } from '../session';
 import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
+import { backTo } from '../trail';
 
 /** The app's name, as a typographic wordmark (italic serif + sans + coral i-dot). */
 export const BRAND_MARK =
@@ -31,7 +32,9 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const fileLabel = el('button', { type: 'button', class: `${W}-crumb-file`, title: 'Emails and components', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
   fileLabel.addEventListener('click', () => onFiles?.(fileLabel));
   const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
-  crumb.append(slash, fileLabel, branchBtn);
+  // Files the open component was opened from (email › component › …): click one to go back.
+  const trailEl = el('nav', { class: `${W}-trail`, 'aria-label': 'Opened from' });
+  crumb.append(slash, trailEl, fileLabel, branchBtn);
   commandsEl?.append(crumb);
 
   /* ---------------- right: Save version (between undo/redo and preview) ---------------- */
@@ -69,6 +72,24 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
       saveBtn.classList.toggle('mjml-sep', !!project);
     }
     if (!project) return;
+    trailEl.innerHTML = '';
+    trailEl.hidden = !session.state.trail.length;
+    session.state.trail.forEach((step, i) => {
+      const b = el(
+        'button',
+        { type: 'button', class: `${W}-trail-step`, title: `Back to ${step.name}` },
+        icon(step.kind === 'email' ? 'mail' : 'component'),
+        el('span', { class: `${W}-crumb-name` }, step.name),
+      );
+      b.addEventListener('click', () =>
+        backTo(editor, session, i).catch((err: any) => {
+          toast(`Couldn't open “${step.name}”: ${err?.message || err}`, { kind: 'error' });
+          session.state.trail = session.state.trail.slice(i + 1);
+          paint();
+        }),
+      );
+      trailEl.append(b, el('span', { class: `${W}-trail-sep`, 'aria-hidden': 'true' }, '›'));
+    });
     fileLabel.innerHTML = '';
     fileLabel.append(icon(file ? (file.kind === 'email' ? 'mail' : 'component') : 'folder'), el('span', { class: `${W}-crumb-name` }, file ? file.name : session.state.projectName || 'Files'), icon('chevron'));
     branchBtn.innerHTML = '';

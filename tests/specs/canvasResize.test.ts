@@ -10,6 +10,7 @@ import {
   canvasSnapTargets,
   clampCanvasWidth,
   resolveMaxWidth,
+  fitScaleFor,
   snapCanvasWidth,
   decorateFrameWrapper,
   getCurrentCanvasWidth,
@@ -75,6 +76,14 @@ describe('canvasResize helpers', () => {
     expect(resolveMaxWidth(stub(1000))).toBe(952);
     // Narrow canvas: never below the minimum width.
     expect(resolveMaxWidth(stub(300))).toBe(CANVAS_WIDTH_MIN);
+  });
+
+  test('fitScaleFor scales a viewport wider than the canvas, never a fitting or fluid one', () => {
+    expect(fitScaleFor(600, 952)).toBe(1);
+    expect(fitScaleFor(null, 952)).toBe(1);
+    expect(fitScaleFor(952, 952)).toBe(1);
+    expect(fitScaleFor(1280, 952)).toBe(0.743);
+    expect(fitScaleFor(1920, 100)).toBe(0.1);
   });
 
   test('readStoredCanvasWidth ignores missing and invalid values', () => {

@@ -153,7 +153,8 @@ ${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: 6px
    the resize grips in the gutter are never clipped behind the panels.
    The collapsible viewport dock hovers cleanly over the bottom edge. */
 ${E} .gjs-cv-canvas .gjs-frame-wrapper {
-  top: 24px !important; bottom: 24px; height: auto !important; margin: 0 auto; max-width: calc(100% - 48px); border-radius: 6px;
+  top: calc(24px / var(--mj-fit, 1)) !important; bottom: calc(24px / var(--mj-fit, 1)); height: auto !important; margin: 0 auto;
+  max-width: calc(100% - 48px / var(--mj-fit, 1)); border-radius: 6px;
 }
 ${E} .gjs-frame { border-radius: 6px; }
 ${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }

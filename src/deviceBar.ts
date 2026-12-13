@@ -14,7 +14,7 @@ import { Tier, TIERS, tierForWidth, tierRange } from './responsive/breakpoints';
 import { RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './responsive/props';
 import { createBreakpointEditor } from './responsive/ui';
 import { getResponsive } from './responsive';
-import { getCurrentCanvasWidth, setCustomWidth } from './canvasResize';
+import { evCanvasFit, getCanvasScale, getCurrentCanvasWidth, setCustomWidth } from './canvasResize';
 import { getTemplateLanguage } from './templating';
 import { evVmVisibility, isVmHidden, setVmHidden } from './templating/component';
 import { evOutlookPreview, isOutlookPreview, setOutlookPreview } from './outlookPreview';
@@ -78,6 +78,10 @@ const STYLES = `
 .${CLS}-pill-ico svg { width: 13px; height: 13px; display: block; }
 .${CLS}-pill-px { letter-spacing: 0.01em; }
 .${CLS}-pill-unit { font-weight: 400; color: var(--mj-fg-3, #7a8478); margin-left: 1px; }
+.${CLS}-pill-scale, .${CLS}-scale { font-weight: 500; color: var(--mj-fg-3, #7a8478); font-variant-numeric: tabular-nums; }
+.${CLS}-pill-scale { margin-left: 4px; }
+.${CLS}-scale { font-size: 10.5px; margin-left: 2px; }
+.${CLS}-scale[hidden] { display: none; }
 .${CLS}-pill-lenses { display: inline-flex; align-items: center; gap: 4px; }
 .${CLS}-pill-lenses:empty { display: none; }
 .${CLS}-pill-badge {
@@ -225,6 +229,17 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return node;
 };
 
+interface RenderState {
+  tier: Tier;
+  width: number | null;
+  /** Fit-to-canvas scale (1 = actual size). */
+  scale: number;
+  outlook: boolean;
+  dark: boolean;
+}
+
+const pct = (scale: number) => `${Math.round(scale * 100)}%`;
+
 export interface DeviceBar {
   el: HTMLElement;
   render(): void;
@@ -234,7 +249,7 @@ export interface DeviceBar {
   /** Internal: snap sliding thumb without transition on expand. */
   snapThumb?: () => void;
   /** Internal: register callback notified after popovers close or render runs. */
-  onChange?: (cb: { onRender?: (state: { tier: Tier; width: number | null; outlook: boolean; dark: boolean }) => void; onPopoverClose?: () => void }) => void;
+  onChange?: (cb: { onRender?: (state: RenderState) => void; onPopoverClose?: () => void }) => void;
 }
 
 /** Build the device bar (not mounted). */
@@ -288,7 +303,8 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     { type: 'button', class: `${CLS}-icon-btn`, title: t('presets'), 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
     uiIcon('chevron'),
   ) as HTMLButtonElement;
-  chip.append(input, h('span', { class: `${CLS}-unit` }, 'px'), presetsBtn);
+  const scaleEl = h('span', { class: `${CLS}-scale`, hidden: '' });
+  chip.append(input, h('span', { class: `${CLS}-unit` }, 'px'), scaleEl, presetsBtn);
 
   const commitWidth = () => {
     const parsed = parseInt(input.value, 10);
@@ -369,7 +385,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     [bpPop, bpBtn],
   ];
 
-  const hooks: { onRender?: (state: { tier: Tier; width: number | null; outlook: boolean; dark: boolean }) => void; onPopoverClose?: () => void } = {};
+  const hooks: { onRender?: (state: RenderState) => void; onPopoverClose?: () => void } = {};
 
   const hasOpenPopover = () => popovers.some(([pop]) => !pop.hidden);
 
@@ -455,6 +471,10 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     requestAnimationFrame(() => thumb.removeAttribute('data-instant'));
 
     if (document.activeElement !== input) input.value = width ? String(Math.round(width)) : '';
+    const scale = getCanvasScale(editor);
+    scaleEl.hidden = scale === 1;
+    scaleEl.textContent = scale === 1 ? '' : pct(scale);
+    chip.title = scale === 1 ? t('widthTitle') : `${t('widthTitle')} · Scaled to ${pct(scale)} to fit the canvas`;
 
     presetBtns.forEach((btn) => {
       const presetWidth = Number(btn.dataset.width);
@@ -482,10 +502,10 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
         ? 'Preview dark mode (the email’s dark colors)'
         : 'Preview dark mode. Set dark colors in Email settings (nothing selected) → Dark mode.';
     if (!bpPop.hidden) bpEditor.render();
-    hooks.onRender?.({ tier, width, outlook, dark });
+    hooks.onRender?.({ tier, width, scale, outlook, dark });
   }
 
-  const events = `device:select device:update ${evResponsiveUpdate} ${evVmVisibility} ${evOutlookPreview} ${evDarkChange} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
+  const events = `device:select device:update ${evCanvasFit} ${evResponsiveUpdate} ${evVmVisibility} ${evOutlookPreview} ${evDarkChange} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
   editor.on(events, render);
   const onResize = () => render();
   window.addEventListener('resize', onResize);
@@ -599,9 +619,10 @@ export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions): Dev
     pinBtn.title = pinned ? 'Pinned open — click to auto-hide' : 'Pin viewport dock open';
   };
 
-  const paintPill = ({ tier, width, outlook, dark }: { tier: Tier; width: number | null; outlook: boolean; dark: boolean }) => {
+  const paintPill = ({ tier, width, scale, outlook, dark }: RenderState) => {
     pillIco.innerHTML = uiIcon(tier);
-    pillPx.innerHTML = width ? `${Math.round(width)}<span class="${CLS}-pill-unit">px</span>` : tier;
+    const scaled = scale === 1 ? '' : `<span class="${CLS}-pill-scale" title="Scaled to fit the canvas">${pct(scale)}</span>`;
+    pillPx.innerHTML = width ? `${Math.round(width)}<span class="${CLS}-pill-unit">px</span>${scaled}` : tier;
     const badges: string[] = [];
     if (outlook) badges.push(`<span class="${CLS}-pill-badge">Outlook</span>`);
     if (dark) badges.push(`<span class="${CLS}-pill-badge" aria-label="Dark preview">${uiIcon('moon')}</span>`);

@@ -85,6 +85,13 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
 }
 .gjs-frame-wrapper__left.mjml-frame-grip { left: -20px; right: auto; }
 .gjs-frame-wrapper__right.mjml-frame-grip { right: -20px; left: auto; }
+/* Scaled to fit (canvas zoom < 1): grips and HUD keep their on-screen size. */
+.mjml-canvas-scaled .gjs-frame-wrapper__left.mjml-frame-grip,
+.mjml-canvas-scaled .gjs-frame-wrapper__right.mjml-frame-grip { width: calc(20px / var(--mj-fit, 1)); }
+.mjml-canvas-scaled .gjs-frame-wrapper__left.mjml-frame-grip { left: calc(-20px / var(--mj-fit, 1)); }
+.mjml-canvas-scaled .gjs-frame-wrapper__right.mjml-frame-grip { right: calc(-20px / var(--mj-fit, 1)); }
+.mjml-canvas-scaled .mjml-frame-grip::before { scale: calc(1 / var(--mj-fit, 1)); transform-origin: 0 0; }
+.mjml-canvas-scaled .mjml-frame-hud { scale: calc(1 / var(--mj-fit, 1)); transform-origin: 0 0; top: calc(10px / var(--mj-fit, 1)); }
 /* Resting pill: always visible, so the artboard reads as resizable. */
 .mjml-frame-grip::before {
   content: ''; position: absolute; top: 50%; left: 50%; width: 5px; height: 48px; box-sizing: border-box;

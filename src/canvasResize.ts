@@ -10,7 +10,12 @@ export const CANVAS_WIDTH_KEY = 'mjml-canvas-width';
 /** Last selected device id, restored on load. */
 export const CANVAS_DEVICE_KEY = 'mjml-canvas-device';
 export const CANVAS_WIDTH_MIN = 280;
-export const CANVAS_WIDTH_MAX = 1200;
+/** Widest viewport the canvas offers; wider than the canvas area scales to fit. */
+export const CANVAS_WIDTH_MAX = 1920;
+/** Fired with `{ scale, available, width }` when the canvas is re-fitted. */
+export const evCanvasFit = 'mjml:canvas-fit';
+/** Never shrink the artboard below this scale. */
+export const CANVAS_FIT_MIN_SCALE = 0.1;
 export const CUSTOM_DEVICE_ID = 'custom';
 export const CUSTOM_DEVICE_NAME = 'Custom';
 /** Horizontal breathing room on each side of the artboard (see theme.ts). */
@@ -22,7 +27,7 @@ export const CANVAS_SNAP_STEP = 10;
 
 export interface ResizableCanvasOptions {
   min?: number;
-  /** Fallback max px when the canvas element can't be measured. @default 1200 */
+  /** Widest viewport width in px; wider than the canvas scales to fit. @default 1920 */
   max?: number;
   storageKey?: string;
 }
@@ -69,8 +74,9 @@ export function clampCanvasWidth(width: number, max: number): number {
 }
 
 /**
- * Max px the frame may grow to: canvas container width minus the artboard
- * gutters (so both grips stay reachable), else fallback.
+ * Px the frame can show at 100%: canvas container width minus the artboard
+ * gutters (so both grips stay reachable), else fallback. A wider viewport
+ * is scaled down to this (see `fitCanvas`).
  */
 export function resolveMaxWidth(editor: any, fallback = CANVAS_WIDTH_MAX): number {
   try {
@@ -157,7 +163,7 @@ export function setCustomWidth(
   widthPx: number,
   opts: ResizableCanvasOptions & { persist?: boolean } = {},
 ): number {
-  const max = opts.max ?? resolveMaxWidth(editor);
+  const max = opts.max ?? CANVAS_WIDTH_MAX;
   const width = clampCanvasWidth(widthPx, max);
   const storageKey = opts.storageKey ?? CANVAS_WIDTH_KEY;
   try {
@@ -190,12 +196,109 @@ export function getCurrentCanvasWidth(editor: any): number | null {
   }
   try {
     const frameEl = editor?.Canvas?.getFrameEl?.() as HTMLElement | undefined;
-    const w = frameEl?.getBoundingClientRect?.().width ?? frameEl?.offsetWidth ?? 0;
+    // offsetWidth is the layout width: the fit-to-canvas zoom doesn't shrink it.
+    const w = frameEl?.offsetWidth || (frameEl?.getBoundingClientRect?.().width ?? 0) / currentZoom(editor);
     if (w > 0) return Math.round(w);
   } catch {
     // ignore
   }
   return null;
+}
+
+// --- Fit to canvas: a viewport wider than the canvas area is scaled down ---
+
+/** Scale that fits `width` px into `available` px (1 when it already fits or is fluid). */
+export function fitScaleFor(width: number | null, available: number): number {
+  if (!width || !(available > 0) || width <= available) return 1;
+  return Math.max(CANVAS_FIT_MIN_SCALE, Math.floor((available / width) * 1000) / 1000);
+}
+
+/** Current fit-to-canvas scale (1 = actual size). */
+export function getCanvasScale(editor: any): number {
+  return editor?.__mjCanvasFit?.scale ?? 1;
+}
+
+/** Fixed device width in px; null for a fluid device (fills the canvas). */
+function deviceWidth(editor: any): number | null {
+  try {
+    const device = editor?.getDeviceModel?.() ?? editor?.Devices?.getSelected?.();
+    return parseWidthPx(device?.get?.('width'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fit the artboard into the canvas area. When the viewport is wider than
+ * the space between the gutters, the canvas zoom scales it down instead of
+ * squeezing it: the frames layer grows by 1/scale around the canvas centre
+ * so the scaled frame still fills the height and keeps 24px gutters.
+ * Fires `evCanvasFit` when the canvas size or the scale changes.
+ */
+export function fitCanvas(editor: any) {
+  const Canvas = editor?.Canvas;
+  const canvasEl = Canvas?.getElement?.() as HTMLElement | undefined;
+  const framesEl = Canvas?.getFramesEl?.() as HTMLElement | undefined;
+  if (!canvasEl || !framesEl || !canvasEl.clientWidth) return;
+  const available = Math.max(1, canvasEl.clientWidth - CANVAS_GUTTER * 2);
+  const width = deviceWidth(editor);
+  const scale = fitScaleFor(width, available);
+  const prev = editor.__mjCanvasFit as { scale: number; available: number; width: number | null; height: number } | undefined;
+  const height = canvasEl.clientHeight;
+  if (prev && prev.scale === scale && prev.available === available && prev.width === width && prev.height === height) return;
+  editor.__mjCanvasFit = { scale, available, width, height };
+
+  const inv = 1 / scale;
+  const { style } = framesEl;
+  if (scale === 1) {
+    ['width', 'height', 'left', 'top'].forEach((prop) => style.removeProperty(prop));
+  } else {
+    // Scaled about its own centre (default transform-origin) → lands on the canvas.
+    Object.assign(style, {
+      width: `${inv * 100}%`,
+      height: `${inv * 100}%`,
+      left: `${(1 - inv) * 50}%`,
+      top: `${(1 - inv) * 50}%`,
+    });
+  }
+  canvasEl.style.setProperty('--mj-fit', String(scale));
+  canvasEl.classList.toggle('mjml-canvas-scaled', scale !== 1);
+  if (Math.round(getZoomPct(editor) * 10) !== Math.round(scale * 1000)) Canvas.setZoom?.(scale * 100);
+  editor.trigger?.(evCanvasFit, { scale, available, width });
+}
+
+function getZoomPct(editor: any): number {
+  try {
+    return editor.Canvas.getZoom?.() ?? 100;
+  } catch {
+    return 100;
+  }
+}
+
+/** Keep the artboard fitted as panels, the window or the viewport width change. */
+export function watchCanvasFit(editor: Editor): () => void {
+  const canvasEl = editor.Canvas?.getElement?.() as HTMLElement | undefined;
+  if (!canvasEl) return () => {};
+  let raf = 0;
+  const schedule = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => fitCanvas(editor));
+  };
+  const events = 'device:select device:update canvas:frame:load';
+  // Device changes fit right away so the frame never flashes at full width.
+  const now = () => fitCanvas(editor);
+  editor.on(events, now);
+  const RO = (globalThis as any).ResizeObserver;
+  const ro = RO ? new RO(schedule) : null;
+  ro?.observe(canvasEl);
+  if (!ro) globalThis.addEventListener?.('resize', schedule);
+  fitCanvas(editor);
+  return () => {
+    cancelAnimationFrame(raf);
+    editor.off(events, now);
+    ro?.disconnect();
+    if (!ro) globalThis.removeEventListener?.('resize', schedule);
+  };
 }
 
 // --- DOM: canvas grips (the width field lives in the device bar) ---
@@ -226,7 +329,7 @@ function attachGripBehavior(grip: HTMLElement, editor: any, opts: ResizableCanva
   const hud = ensureHud(wrapper);
 
   const setAria = (now?: number | null) => {
-    const max = opts.max ?? resolveMaxWidth(editor);
+    const max = opts.max ?? CANVAS_WIDTH_MAX;
     grip.setAttribute('aria-valuemin', String(opts.min ?? CANVAS_WIDTH_MIN));
     grip.setAttribute('aria-valuemax', String(Math.round(max)));
     const value = now ?? getCurrentCanvasWidth(editor);
@@ -279,7 +382,7 @@ function attachGripBehavior(grip: HTMLElement, editor: any, opts: ResizableCanva
         toggleHud(true);
       },
       onMove: (dx, ev) => {
-        const max = opts.max ?? resolveMaxWidth(editor);
+        const max = opts.max ?? CANVAS_WIDTH_MAX;
         let next = clampCanvasWidth(startW + (2 * dx * dir) / zoom, max);
         let snap: string | null = null;
         // Magnet and Shift steps apply to the pointer only; arrow keys stay exact.
@@ -387,6 +490,12 @@ export default function loadCanvasResize(editor: Editor, pluginOpts: RequiredPlu
       // Event bus unavailable — skip sync.
     }
     restoreDevice(editor, opts, { presets: !pluginOpts?.responsive?.startTier });
+    try {
+      const stop = watchCanvasFit(editor);
+      editor.on('destroy', stop);
+    } catch {
+      // Canvas unavailable — nothing to fit.
+    }
   });
 }
 

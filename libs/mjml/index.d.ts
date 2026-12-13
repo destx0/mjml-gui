@@ -65,4 +65,17 @@ declare function mjml2html(
   options?: MJMLParsingOptions,
 ): Promise<MJMLParseResults>;
 
+export declare function MJMLParser(
+  xml: string,
+  options?: {
+    addEmptyAttributes?: boolean;
+    components?: Record<string, any>;
+    convertBooleans?: boolean;
+    keepComments?: boolean;
+    actualPath?: string;
+    preprocessors?: Array<(xml: string) => string>;
+  },
+): MJMLJsonObject;
+export declare const components: Record<string, any>;
+
 export default mjml2html;

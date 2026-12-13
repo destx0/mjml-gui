@@ -168,7 +168,10 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       return finalName;
     },
     async duplicateEmail(name: string) {
-      const copy = await project.createEmail(`${name} copy`, await project.readEmail(name));
+      const src = await project.readEmail(name);
+      const base = uniqueName(`${baseName(name)} copy`, (await project.emails()).map(baseName));
+      const copy = isMahName(name) ? `${base}${MAH_EXT}` : base;
+      await project.writeEmail(copy, src);
       const data = await project.readData('email', name);
       data != null && (await project.writeData('email', copy, data));
       return copy;
@@ -188,20 +191,30 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     readComponent: (name: string) => readText(root, p(COMPONENTS, fileOf(name))),
     writeComponent: (name: string, src: string) => writeFile(root, p(COMPONENTS, fileOf(name)), src),
     async createComponent(name: string, level: 'section' | 'content', fragment: string) {
-      const finalName = uniqueName(safeName(name), await project.components());
+      const finalName = uniqueName(safeName(name), (await project.components()).map(baseName));
       await project.writeComponent(finalName, componentFile(finalName, level, fragment));
+      return finalName;
+    },
+    async createMahComponent(name: string, src = '<box>\n  <p>New component</p>\n  <content />\n</box>\n') {
+      const base = uniqueName(safeName(baseName(name)), (await project.components()).map(baseName));
+      const finalName = `${base}${MAH_EXT}`;
+      await project.writeComponent(finalName, src);
       return finalName;
     },
     deleteComponent: (name: string) => remove(root, p(COMPONENTS, fileOf(name))),
     /** Rename and update every reference in the project's emails and components. */
     async renameComponent(from: string, to: string) {
-      const finalName = uniqueName(safeName(to), (await project.components()).filter((n) => n !== from));
+      const others = (await project.components()).filter((n) => n !== from).map(baseName);
+      const finalName = isMahName(from) ? `${uniqueName(safeName(baseName(to)), others)}${MAH_EXT}` : uniqueName(safeName(to), others);
       if (finalName === from) return from;
-      await rename(root, p(COMPONENTS, `${from}${EXT}`), p(COMPONENTS, `${finalName}${EXT}`));
+      await rename(root, p(COMPONENTS, fileOf(from)), p(COMPONENTS, fileOf(finalName)));
       const esc = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp(`(<mj-component\\b[^>]*\\bref=")${esc}(")`, 'g');
+      const re = isMahName(from)
+        ? new RegExp(`(<include\\b[^>]*\\bsrc="[^"]*?/?)${esc}(")`, 'g')
+        : new RegExp(`(<mj-component\\b[^>]*\\bref=")${esc}(")`, 'g');
       const update = async (folder: string, n: string) => {
-        const path = p(folder, `${n}${EXT}`);
+        if (isMahName(from) !== isMahName(n)) return;
+        const path = p(folder, fileOf(n));
         const src = await readText(root, path);
         const next = src.replace(re, `$1${finalName.replace(/\$/g, '$$$$')}$2`);
         next !== src && (await writeFile(root, path, next));
@@ -213,8 +226,11 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     /** Which emails use a component. */
     async usages(name: string) {
       const out: string[] = [];
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const mahRe = new RegExp(`<include\\b[^>]*\\bsrc="[^"]*?/?${esc}"`);
       for (const n of await project.emails()) {
-        if ((await project.readEmail(n)).includes(`ref="${name}"`)) out.push(n);
+        const src = await project.readEmail(n);
+        if (isMahName(name) ? mahRe.test(src) : src.includes(`ref="${name}"`)) out.push(n);
       }
       return out;
     },
@@ -240,16 +256,16 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       await read(STYLES, (n) => /\.(s[ac]ss|css)$/i.test(n));
       return out;
     },
-    /** The Nest retirement email in .mah, with its components and styles (existing files are kept). */
     /** A blank .mah email, linking `styles/basic.scss` (added when missing). */
-    async createMahEmail(name: string) {
+    async createMahEmail(name: string, src?: string) {
       const { STARTER_BASIC, starterEmail } = await import('../mah/editor/starter');
-      if (!(await exists(root, p('styles/basic.scss')))) await writeFile(root, p('styles/basic.scss'), STARTER_BASIC);
-      const base = uniqueName(safeName(name), (await project.emails()).map(baseName));
+      if (src === undefined && !(await exists(root, p('styles/basic.scss')))) await writeFile(root, p('styles/basic.scss'), STARTER_BASIC);
+      const base = uniqueName(safeName(baseName(name)), (await project.emails()).map(baseName));
       const finalName = `${base}${MAH_EXT}`;
-      await project.writeEmail(finalName, starterEmail(base));
+      await project.writeEmail(finalName, src ?? starterEmail(base));
       return finalName;
     },
+    /** The Nest retirement email in .mah, with its components and styles (existing files are kept). */
     async createMahDemo(wanted = 'Retirement') {
       const { MAH_DEMO_FILES } = await import('../mah/editor/demoFiles');
       for (const [path, text] of Object.entries(MAH_DEMO_FILES)) {
@@ -261,6 +277,96 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       await project.writeEmail(finalName, MAH_DEMO_FILES['emails/Retirement.mah']);
       await project.writeData('email', finalName, DEMO_DATA);
       return finalName;
+    },
+    /** True when the project still has legacy `.mjml` emails or components. */
+    async hasLegacyMjml() {
+      if (project.isLibrary) return false;
+      const emails = await project.emails();
+      const comps = await project.components();
+      return emails.some((n) => !isMahName(n)) || comps.some((n) => !isMahName(n));
+    },
+    /** One-way import of a single MJML email into `.mah`. */
+    async importMjmlEmail(name: string, mjml: string) {
+      const { importMjmlToMah } = await import('../mah/importMjml');
+      const presets = await project.presets();
+      const hasSystem = await exists(root, p('styles/system.scss'));
+      const comps = await project.components();
+      const componentMap: Record<string, string> = {};
+      comps.forEach((c) => (componentMap[baseName(c)] = `../components/${baseName(c)}${MAH_EXT}`));
+      const res = importMjmlToMah(mjml, {
+        presets: hasSystem ? presets : [],
+        stylesheetHref: hasSystem ? '../styles/system.scss' : undefined,
+        componentMap,
+      });
+      const finalName = await project.createMahEmail(name, res.mah);
+      return { name: finalName, warnings: res.warnings };
+    },
+    /** One-way import of an entire legacy MJML project (presets, components, emails) to `.mah`. */
+    async importMjmlProject() {
+      const legacyEmails = (await project.emails()).filter((n) => !isMahName(n));
+      const legacyComps = (await project.components()).filter((n) => !isMahName(n));
+      if (!legacyEmails.length && !legacyComps.length) {
+        return { emails: 0, components: 0, warnings: [] as string[], renamed: {} as Record<string, string> };
+      }
+      // Snapshot any uncommitted MJML work in History before converting.
+      try {
+        if ((await project.repo.status()).length) await project.repo.commitAll('Before MJML import');
+      } catch {
+        // Repo not initialized or read-only: proceed with conversion.
+      }
+      const { importMjmlToMah, presetsToScss } = await import('../mah/importMjml');
+      const presets = await project.presets();
+      const brandColors = await project.brandColors();
+      const warnings: string[] = [];
+      const renamed: Record<string, string> = {};
+
+      let hasSystem = Boolean(await exists(root, p('styles/system.scss')));
+      if (!hasSystem && (presets.length || brandColors.length)) {
+        const { tokensScss, systemScss } = presetsToScss(presets, brandColors);
+        if (!(await exists(root, p('styles/tokens.scss')))) await writeFile(root, p('styles/tokens.scss'), tokensScss);
+        await writeFile(root, p('styles/system.scss'), systemScss);
+        hasSystem = true;
+      }
+
+      const compToComp: Record<string, string> = {};
+      const emailToComp: Record<string, string> = {};
+      const allComps = await project.components();
+      allComps.forEach((c) => {
+        const base = baseName(c);
+        compToComp[base] = `./${base}${MAH_EXT}`;
+        emailToComp[base] = `../components/${base}${MAH_EXT}`;
+      });
+
+      for (const name of legacyComps) {
+        const src = await project.readComponent(name);
+        const res = importMjmlToMah(src, { presets: hasSystem ? presets : [], componentMap: compToComp, isComponent: true });
+        res.warnings.forEach((w) => warnings.push(`${name}: ${w}`));
+        const mahName = `${name}${MAH_EXT}`;
+        await project.writeComponent(mahName, res.mah);
+        await remove(root, p(COMPONENTS, `${name}${EXT}`));
+        renamed[`component:${name}`] = mahName;
+      }
+
+      for (const name of legacyEmails) {
+        const src = await project.readEmail(name);
+        const res = importMjmlToMah(src, {
+          presets: hasSystem ? presets : [],
+          stylesheetHref: hasSystem ? '../styles/system.scss' : undefined,
+          componentMap: emailToComp,
+        });
+        res.warnings.forEach((w) => warnings.push(`${name}: ${w}`));
+        const mahName = `${name}${MAH_EXT}`;
+        await project.writeEmail(mahName, res.mah);
+        await remove(root, p(EMAILS, `${name}${EXT}`));
+        renamed[`email:${name}`] = mahName;
+      }
+
+      try {
+        await project.repo.commitAll('Import MJML project to .mah');
+      } catch {
+        // Non-fatal if git is unavailable.
+      }
+      return { emails: legacyEmails.length, components: legacyComps.length, warnings, renamed };
     },
 
     /* ---------------- presets ---------------- */

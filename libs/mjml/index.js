@@ -11,6 +11,7 @@ import {
   registerDependencies,
 } from './mjml-validator'
 import presetCore from './mjml-preset-core'
+import MJMLParser from './mjml-parser-xml'
 
 assignComponents(components, presetCore.components)
 assignDependencies(dependencies, presetCore.dependencies)
@@ -20,6 +21,7 @@ export default async function mjml2html(input, options = {}) {
 }
 
 export {
+  MJMLParser,
   components,
   dependencies,
   registerComponent,

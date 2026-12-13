@@ -4,13 +4,11 @@ The case for the change is at `/why` (`why/index.html`). This document is the
 engineering plan: what `.mah` is, every decision taken so far, how each phase
 is built, and how we know a phase is done.
 
-Status: **phases 1, 2 and 3 done** (2026-12-13): new projects and new emails
-are `.mah`; they open, edit and export (including `.vm` for the Java
-pipeline, checked in Apache Velocity 2.4.1) in the editor, with the Design
-panel connected to `system.scss` classes, `tokens.scss` colour/spacing tokens,
-per-email `@media` responsive editing, the visual Velocity logic builder, and
-live `<content>` drop-target slots inside `<include>` components. MJML stays
-available for existing emails. Next: phase 4. Phase 1
+Status: **phases 1–4 implemented** (2026-12-13): new projects, new emails,
+and new components are `.mah`; MJML files and legacy MJML projects import
+one-way to `.mah` on open/import (keeping original MJML commits in git
+History). Remaining before retiring `libs/mjml/` completely: real inbox test
+sends across Gmail, Outlook, and Apple Mail. Phase 1
 measurements are in
 `examples/nest-retirement/RESULTS.md`; how to build and read them is in
 `examples/nest-retirement/README.md`.
@@ -258,11 +256,21 @@ scenario, and the existing tests pass.
   as live `mahl-slot` drop targets inside frozen component chrome with
   round-trip `into="x"` serialization and code ⇄ canvas source mapping.
 
-### Phase 4: import and roll out
+### Phase 4: import and roll out (importer & rollout built 2026-12-13)
 
-- One-way MJML → `.mah` importer (uses the MJML parser in `libs/mjml/`).
-- Test sends to Gmail (web, iOS, Android), Outlook (desktop, web), Apple Mail.
-- `.mah` becomes the default for new emails; MJML projects import on open.
+- One-way MJML → `.mah` importer (`src/mah/importMjml.ts`, using `MJMLParser`
+  from `libs/mjml/`): converts standard MJML and mahMail extensions
+  (`mah-row`, `mah-box`, `mah-dot`, `mj-icon-card`, `mj-component`,
+  `mah-if`/`mah-each`, `<!--[vm …]-->`, responsive meta → `@media` rules,
+  dark mode, visibility, `<mj-class>` / `presets.mjml` → `tokens.scss` +
+  `system.scss`) into canonical `.mah`. Tested against the full Nest
+  `DEMO_EMAIL` across every Velocity scenario.
+- `.mah` is the default for new emails, new components, and pasted/dropped
+  imports (`.mah`, `.mjml`, `.vm` convert one-way to `.mah`); legacy MJML
+  projects import automatically on open (`project.importMjmlProject()`,
+  committing originals to git History first).
+- Remaining manual verification: real test sends to Gmail (web, iOS,
+  Android), Outlook (desktop, web), and Apple Mail (see open questions O1, O2).
 
 ---
 

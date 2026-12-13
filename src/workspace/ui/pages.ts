@@ -115,10 +115,8 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
             { label: 'Blank email', icon: 'plus', run: () => newEmail(false, true) },
             { label: 'Demo email', icon: 'layout', hint: 'Nest', run: newMahDemo },
             { separator: true, label: '' },
-            { label: 'Blank MJML email', icon: 'plus', hint: 'Classic', run: () => newEmail() },
-            { label: 'MJML demo email', icon: 'layout', hint: 'Every feature', run: () => newEmail(true) },
-            { label: 'Import file…', icon: 'import', hint: '.mjml .vm', run: pickFiles },
-            { label: 'Paste MJML…', icon: 'code', run: pasteEmail },
+            { label: 'Import file…', icon: 'import', hint: '.mah .mjml .vm', run: pickFiles },
+            { label: 'Paste MJML / .mah…', icon: 'code', run: pasteEmail },
           ], { align: 'right' })
         : newComponent(),
     );
@@ -191,7 +189,7 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     session.refreshStatus();
   }
 
-  /* ---------------- import: always a new email ---------------- */
+  /* ---------------- import: always a new .mah email ---------------- */
   /** MJML source from an imported file or paste; null when it isn't MJML. */
   const toMjml = (text: string): string | null => {
     const src = text.replace(/^\uFEFF/, '');
@@ -202,17 +200,31 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     return null;
   };
 
+  /** True when the file/text looks like .mah source (HTML/layout tags, not MJML). */
+  const looksLikeMah = (name: string, text: string): boolean => {
+    if (/\.mah$/i.test(name)) return true;
+    const src = text.replace(/^\uFEFF/, '');
+    return !/<(?:mjml|mj-|mah-)/i.test(src) && /<(?:body|section|box|row|col|btn|head|p|div|table|include)\b/i.test(src);
+  };
+
   async function importEmail(name: string, text: string) {
     const project = session.state.project;
     if (!project) return null;
+    const stem = name.replace(/\.(mah|mjml|vm|txt|html?)$/i, '') || 'Imported';
+    if (looksLikeMah(name, text)) {
+      await session.flush();
+      const cleaned = text.replace(/^\uFEFF/, '');
+      return project.createMahEmail(stem, cleaned.endsWith('\n') ? cleaned : `${cleaned}\n`);
+    }
     const src = toMjml(text);
     if (src == null) {
-      toast(`“${name}” isn't MJML: there's no <mjml> or <mj-…> element in it.`, { kind: 'error', ms: 6000 });
+      toast(`“${name}” isn't .mah or MJML: no recognized email markup found.`, { kind: 'error', ms: 6000 });
       return null;
     }
     await session.flush();
-    const finalName = await project.createEmail(name.replace(/\.(mjml|vm|txt|html?)$/i, '') || 'Imported', src.endsWith('\n') ? src : `${src}\n`);
-    return finalName;
+    const res = await project.importMjmlEmail(stem, src);
+    if (res.warnings.length) toast(`Imported “${res.name}” with ${res.warnings.length} note${res.warnings.length === 1 ? '' : 's'}`, { ms: 5000 });
+    return res.name;
   }
 
   async function importFiles(files: File[]) {
@@ -225,11 +237,11 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     await loadFiles();
     await session.openFile({ kind: 'email', name: last });
     session.refreshStatus();
-    toast(files.length > 1 ? `Imported ${files.length} emails` : `Imported “${last}”`);
+    toast(files.length > 1 ? `Imported ${files.length} emails to .mah` : `Imported “${last}”`);
   }
 
   function pickFiles() {
-    const input = el('input', { type: 'file', accept: '.mjml,.vm,.txt,.html,text/plain', multiple: '' }) as HTMLInputElement;
+    const input = el('input', { type: 'file', accept: '.mah,.mjml,.vm,.txt,.html,text/plain', multiple: '' }) as HTMLInputElement;
     input.addEventListener('change', () => input.files?.length && importFiles(Array.from(input.files)));
     input.click();
   }
@@ -238,20 +250,20 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     const project = session.state.project;
     if (!project) return;
     if (project.isLibrary) return toast('Open a project to import emails.');
-    const name = el('input', { class: `${W}-input`, type: 'text', placeholder: 'From its <mj-title>, or “Imported”', 'aria-label': 'Name' }) as HTMLInputElement;
-    const code = el('textarea', { class: `${W}-input ${W}-code-input`, rows: '14', spellcheck: 'false', placeholder: '<mjml>…</mjml>', 'aria-label': 'MJML' }) as HTMLTextAreaElement;
+    const name = el('input', { class: `${W}-input`, type: 'text', placeholder: 'From its title, or “Imported”', 'aria-label': 'Name' }) as HTMLInputElement;
+    const code = el('textarea', { class: `${W}-input ${W}-code-input`, rows: '14', spellcheck: 'false', placeholder: '<mjml>…</mjml> or <head>…</head><body>…</body>', 'aria-label': 'MJML or .mah' }) as HTMLTextAreaElement;
     const body = el(
       'div',
       { class: `${W}-form` },
-      el('label', { class: `${W}-label` }, 'MJML'),
+      el('label', { class: `${W}-label` }, 'MJML or .mah'),
       code,
       el('label', { class: `${W}-label` }, 'Name'),
       name,
-      el('p', { class: `${W}-hint` }, 'Adds a new email. You can also drop files on Emails.'),
+      el('p', { class: `${W}-hint` }, 'MJML is converted one-way to .mah. You can also drop files on Emails.'),
     );
     const ok = await dialog({ title: 'Import email', body, wide: true, buttons: [{ label: 'Cancel', value: '' }, { label: 'Import', value: 'ok', primary: true }] });
     if (ok !== 'ok' || !code.value.trim()) return;
-    const title = /<mj-title[^>]*>([^<]{1,60})<\/mj-title>/i.exec(code.value)?.[1]?.trim();
+    const title = /<(?:mj-)?title[^>]*>([^<]{1,60})<\/(?:mj-)?title>/i.exec(code.value)?.[1]?.trim();
     const finalName = await importEmail(name.value.trim() || title || 'Imported', code.value);
     if (!finalName) return;
     await loadFiles();
@@ -277,9 +289,11 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
   async function newComponent() {
     const project = session.state.project;
     if (!project) return;
-    const name = await prompt('New component', { label: 'Name', placeholder: 'Footer', ok: 'Create', hint: 'Starts as an empty section.' });
+    const name = await prompt('New component', { label: 'Name', placeholder: 'Footer', ok: 'Create', hint: 'Creates a reusable .mah component with a content area.' });
     if (!name) return;
-    const finalName = await project.createComponent(name, 'section', '<mj-section>\n      <mj-column>\n        <mj-text>New component</mj-text>\n      </mj-column>\n    </mj-section>');
+    const finalName = project.isLibrary
+      ? await project.createComponent(name, 'section', '<mj-section>\n      <mj-column>\n        <mj-text>New component</mj-text>\n      </mj-column>\n    </mj-section>')
+      : await project.createMahComponent(name);
     await session.refreshLibrary();
     await loadFiles();
     await session.openFile({ kind: 'component', name: finalName });

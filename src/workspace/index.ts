@@ -76,6 +76,13 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     shell ? mount(shell) : editor.once(evShellReady, mount);
     // Downloads are named after the open email.
     editor.on(evState, () => setExportName(session.state.file?.name?.replace(/\.mah$/, ''), editor));
+    editor.on('workspace:imported', (imp: { emails: number; components: number; warnings: string[] }) => {
+      const parts = [
+        imp.emails ? `${imp.emails} email${imp.emails === 1 ? '' : 's'}` : '',
+        imp.components ? `${imp.components} component${imp.components === 1 ? '' : 's'}` : '',
+      ].filter(Boolean);
+      toast(`Imported ${parts.join(' and ')} from MJML to .mah (originals kept in History)`, { ms: 6000 });
+    });
     watchExternalEdits(session);
     followComponentEdits(editor, session);
     if (!booting) return;

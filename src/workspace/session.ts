@@ -177,13 +177,22 @@ export function createSession(editor: Editor) {
       state.file = null;
       // Heal projects whose initial repo init failed (e.g. before the `.git` fallback).
       if (!(await project.repo.isRepo())) await project.repo.init('Create project').catch(() => {});
+      // Phase 4: legacy MJML projects import one-way to .mah on open (originals kept in History).
+      let targetFile = file;
+      if (await project.hasLegacyMjml()) {
+        const imp = await project.importMjmlProject();
+        if (targetFile && imp.renamed[`${targetFile.kind}:${targetFile.name}`]) {
+          targetFile = { kind: targetFile.kind, name: imp.renamed[`${targetFile.kind}:${targetFile.name}`] };
+        }
+        if (imp.emails || imp.components) editor.trigger('workspace:imported', imp);
+      }
       state.branch = await project.repo.currentBranch().catch(() => 'main');
       await refreshLibrary();
       await kvSet(`last-project:${state.workspace.name}`, id);
       const emails = await project.emails();
       const components = await project.components();
       const target =
-        file ||
+        targetFile ||
         (emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null);
       if (target) await session.openFile(target);
       else await loadIntoCanvas('<mjml><mj-body></mj-body></mjml>', null);

@@ -59,7 +59,21 @@ export function substituteProps(value: string, props: Record<string, string>, mi
   });
 }
 
-/** Every prop a component reads, with its default (the inspector will build fields from these). */
+export type PropKind = 'color' | 'image' | 'url' | 'text';
+
+export interface ComponentPropSpec {
+  name: string;
+  default?: string;
+  kind: PropKind;
+}
+
+export interface ContentAreaSpec {
+  /** Empty string for the default `<content />`, or the `name` attribute. */
+  name: string;
+  hasFallback: boolean;
+}
+
+/** Every prop a component reads, with its default (the inspector builds fields from these). */
 export function componentProps(src: string): { name: string; default?: string }[] {
   const seen = new Map<string, string | undefined>();
   src.replace(PROP_RE, (_m, name: string, def: string | undefined) => {
@@ -67,6 +81,142 @@ export function componentProps(src: string): { name: string; default?: string }[
     return '';
   });
   return Array.from(seen).map(([name, d]) => (d === undefined ? { name } : { name, default: d }));
+}
+
+/** Infer the kind of each prop from how `{{name}}` is used in the component source. */
+export function componentPropSpecs(src: string): ComponentPropSpec[] {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return componentProps(src).map((p) => {
+    const n = esc(p.name);
+    const placeholder = `\\{\\{\\s*${n}(?:\\s*\\|[^}]*)?\\s*\\}\\}`;
+    let kind: PropKind = 'text';
+    if (
+      new RegExp(`<img\\b[^>]*\\bsrc\\s*=\\s*["']?${placeholder}`, 'i').test(src) ||
+      /^(icon|img|image|photo|logo|avatar|banner|src)$/i.test(p.name)
+    ) {
+      kind = 'image';
+    } else if (
+      new RegExp(`(?:background-color|border-color|color)\\s*:\\s*${placeholder}`, 'i').test(src) ||
+      /(?:^|[-_])(color|bg|background|fill|tint)$/i.test(p.name)
+    ) {
+      kind = 'color';
+    } else if (
+      new RegExp(`\\bhref\\s*=\\s*["']?${placeholder}`, 'i').test(src) ||
+      /^(href|url|link)$/i.test(p.name)
+    ) {
+      kind = 'url';
+    }
+    return { ...p, kind };
+  });
+}
+
+/** Every `<content>` area a component declares, in document order. */
+export function componentContentAreas(src: string): ContentAreaSpec[] {
+  const parsed = parseMah(src);
+  const seen = new Map<string, ContentAreaSpec>();
+  const walk = (nodes: MahNode[]) => {
+    for (const n of nodes) {
+      if (n.type !== 'element') continue;
+      if (n.name === 'content') {
+        const name = String(getAttr(n, 'name') || '');
+        const hasFallback = n.children.some((c) => !isBlankText(c));
+        if (!seen.has(name)) seen.set(name, { name, hasFallback });
+      } else {
+        walk(n.children);
+      }
+    }
+  };
+  walk(parsed.doc.children);
+  return Array.from(seen.values());
+}
+
+/** Sentinel element marking a live `<content>` slot in canvas expansion. */
+export const SLOT_SENTINEL = 'mah-canvas-slot';
+
+/**
+ * Expand one `<include>` for the canvas, keeping its `<content>` boundaries
+ * as `<mah-canvas-slot name="…">` elements so the editor can mount live,
+ * droppable children inside frozen component chrome.
+ */
+export function expandIncludeForCanvas(
+  node: MahElement,
+  ctx: IncludeContext,
+): { nodes: MahNode[]; unused: MahNode[]; hasSlots: boolean } {
+  const chain = ctx.chain || [ctx.file];
+  const ref = getAttr(node, 'src');
+  if (!ref) return { nodes: [], unused: node.children.map(cloneNode), hasSlots: false };
+  const path = resolvePath(ctx.file, ref);
+  if (chain.includes(path) || chain.length > MAX_DEPTH) {
+    return { nodes: [], unused: node.children.map(cloneNode), hasSlots: false };
+  }
+  const text = ctx.host.readFile(path);
+  if (text === undefined) return { nodes: [], unused: node.children.map(cloneNode), hasSlots: false };
+
+  const props: Record<string, string> = {};
+  node.attrs.forEach((a) => a.name !== 'src' && (props[a.name] = a.value ?? ''));
+
+  const areas = new Map<string, MahNode[]>();
+  const area = (name: string) => areas.get(name) || (areas.set(name, []), areas.get(name)!);
+  for (const c of node.children.map(cloneNode)) {
+    const into = c.type === 'element' ? getAttr(c, 'into') : undefined;
+    if (c.type === 'element' && into) {
+      c.attrs = c.attrs.filter((a) => a.name !== 'into');
+      area(into).push(c);
+    } else {
+      area('').push(c);
+    }
+  }
+
+  const parsed = parseMah(text, { file: path });
+  const tree = parsed.doc.children.map(cloneNode);
+  applyProps(tree, props, () => {});
+
+  const used = new Set<string>();
+  let hasSlots = false;
+  const wrapSlots = (nodes: MahNode[]): MahNode[] => {
+    const out: MahNode[] = [];
+    for (const n of nodes) {
+      if (n.type === 'element' && n.name === 'content') {
+        hasSlots = true;
+        const name = String(getAttr(n, 'name') || '');
+        const given = areas.get(name);
+        const hasGiven = !!(given && given.some((c) => !isBlankText(c)));
+        if (hasGiven) used.add(name);
+        const slotEl: MahElement = {
+          type: 'element',
+          name: SLOT_SENTINEL,
+          attrs: [
+            { name: 'name', value: name },
+            ...(hasGiven ? [] : [{ name: 'data-fallback', value: '1' }]),
+          ],
+          children: hasGiven ? given! : wrapSlots(n.children),
+        };
+        out.push(slotEl);
+        continue;
+      }
+      if (n.type === 'element' && n.name === 'include') {
+        // Nested includes inside component chrome stay expanded & frozen.
+        const inner: IncludeContext = { ...ctx, file: path, chain: [...chain, path] };
+        out.push(...expandOne(n, inner, text));
+        continue;
+      }
+      if (n.type === 'element') n.children = wrapSlots(n.children);
+      out.push(n);
+    }
+    return out;
+  };
+
+  const nodes = trimEdges(wrapSlots(tree));
+  const unused: MahNode[] = [];
+  areas.forEach((list, name) => {
+    if (!used.has(name) && list.some((c) => !isBlankText(c))) {
+      list.forEach((c) => {
+        if (c.type === 'element' && name) c.attrs.push({ name: 'into', value: name });
+        unused.push(c);
+      });
+    }
+  });
+  return { nodes, unused, hasSlots };
 }
 
 function applyProps(nodes: MahNode[], props: Record<string, string>, missing: (name: string) => void): void {

@@ -16,8 +16,10 @@ import { embedEditorFonts } from '../../webFonts';
 import { darkMetaTags, parseDarkCss } from '../../darkMode';
 import { resolveAssets } from '../../library/context';
 import { applyCanvasCss, documentCss } from './canvas';
-import { astOf, componentDefs } from './convert';
-import { MahDocState, getMahState, hostOf, isMahActive, setMahState } from './state';
+import { astOf, componentDefs, refreshInclude, T } from './convert';
+import { MAH_STYLE_PROP, readEmailStyleText, writeEmailStyleToHead } from './responsive';
+import { MahDocState, evMahState, getMahState, hostOf, isMahActive, setMahState } from './state';
+import { evResponsiveUpdate } from '../../responsive/props';
 import loadMahTypes from './types';
 import loadMahBlocks from './blocks';
 
@@ -89,7 +91,9 @@ export function loadMahSource(editor: Editor, { path, src, files }: OpenMahOptio
   const state: MahDocState = { path, files: { ...files, [path]: src }, prefix: split.prefix, body: split.body, bodyBlank: split.bodyBlank, suffix: split.suffix };
   setMahState(editor, state);
   editor.select(undefined as any);
-  editor.Components.getWrapper()?.set('content', '');
+  const wrapper = editor.Components.getWrapper();
+  wrapper?.set('content', '');
+  wrapper?.set(MAH_STYLE_PROP, readEmailStyleText(state), { silent: true });
   editor.setComponents(componentDefs(split.content, { state, file: path }) as any);
   applyCanvasCss(editor);
 }
@@ -106,7 +110,16 @@ export function updateMahFiles(editor: Editor, files: Record<string, string>): v
   const state = getMahState(editor);
   if (!state) return;
   state.files = { ...files, [state.path]: state.files[state.path] };
+  // Refresh expanded includes on the canvas (keeping live slot children).
+  const walk = (list: any[]) =>
+    list.forEach((c) => {
+      if (c.get('type') === T.include) refreshInclude(c, state, editor);
+      else walk(c.components().models);
+    });
+  const wrapper = editor.getWrapper();
+  wrapper && walk(wrapper.components().models);
   applyCanvasCss(editor);
+  editor.trigger(evMahState, state);
 }
 
 /** The canvas as .mah source, canonically formatted. */
@@ -193,6 +206,16 @@ export default function loadMahEditor(editor: Editor) {
     }, 50);
   };
   editor.on('component:add component:remove component:update:mahAttrs', refresh);
+  editor.on(`component:update:${MAH_STYLE_PROP}`, (cmp: any) => {
+    const state = getMahState(editor);
+    if (!state || cmp !== editor.getWrapper()) return;
+    const css = String(cmp.get(MAH_STYLE_PROP) || '');
+    if (css !== readEmailStyleText(state)) {
+      writeEmailStyleToHead(state, css);
+      applyCanvasCss(editor);
+      editor.trigger(evResponsiveUpdate);
+    }
+  });
   editor.on('canvas:frame:load frame:load', () => applyCanvasCss(editor));
 }
 

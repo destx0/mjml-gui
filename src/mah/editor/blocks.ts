@@ -6,7 +6,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
-import { componentProps } from '../include';
+import { componentContentAreas, componentProps } from '../include';
 import { T } from './convert';
 import { evMahState, getMahState, isMahActive } from './state';
 
@@ -145,14 +145,16 @@ export default function loadMahBlocks(editor: Editor) {
   ]);
   add('set', 'Set variable', 'data', CAT.logic, directive('#set($name = "value")'));
 
-  /** One block per .mah component in the project: inserts an `<include>` with its props. */
+  /** One block per .mah component in the project: inserts an `<include>` with its props and live slots. */
   let key = '';
   const paintComponents = () => {
     const state = getMahState(editor);
     const comps = state
-      ? Object.keys(state.files).filter((p) => /^components\/[^/]+\.mah$/.test(p) && p !== state.path)
+      ? Object.keys(state.files)
+          .filter((p) => /^components\/[^/]+\.mah$/.test(p) && p !== state.path)
+          .sort()
       : [];
-    const next = comps.join('|');
+    const next = comps.map((p) => `${p}:${state!.files[p]}`).join('\0');
     if (next === key) return;
     key = next;
     Blocks.getAll()
@@ -161,18 +163,27 @@ export default function loadMahBlocks(editor: Editor) {
     comps.forEach((path) => {
       const name = path.slice('components/'.length, -'.mah'.length);
       const from = state!.path.includes('/') ? '../' : '';
-      const props = componentProps(state!.files[path]).filter((p) => p.default === undefined);
+      const src = state!.files[path];
+      const allProps = componentProps(src);
+      const required = allProps.filter((p) => p.default === undefined);
+      const areas = componentContentAreas(src);
+      const hasContent = areas.length > 0;
+      const tipBits = [
+        allProps.length ? `Props: ${allProps.map((p) => p.name).join(', ')}` : '',
+        hasContent ? `Content: ${areas.map((a) => a.name || 'default').join(', ')}` : '',
+      ].filter(Boolean);
       Blocks.add(`${INCLUDE_PREFIX}${name}`, {
         label: name,
         media: icon('component'),
         category: CAT.components,
         select: true,
+        ...(tipBits.length ? { attributes: { title: tipBits.join(' · ') } } : {}),
         content: {
           type: T.include,
           tagName: 'div',
           mahTag: 'include',
-          mahAttrs: [{ name: 'src', value: `${from}${path}` }, ...props.map((p) => ({ name: p.name, value: p.name }))],
-          mahSelfClosing: true,
+          mahAttrs: [{ name: 'src', value: `${from}${path}` }, ...required.map((p) => ({ name: p.name, value: p.name }))],
+          mahSelfClosing: !hasContent,
           mahInner: [],
         },
       });

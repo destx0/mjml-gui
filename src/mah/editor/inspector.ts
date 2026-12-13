@@ -1,11 +1,16 @@
 /**
- * Design panel for .mah documents. The same field widgets as MJML, bound to
- * the element's attributes (`createMahBinding`): layout settings per tag,
- * classes from the project stylesheet, one-off inline styles, include props,
- * Velocity code, and every attribute under Attributes. With nothing
- * selected: the email's title, preview text, width and stack breakpoint.
+ * Design panel for .mah documents:
+ * - Layout settings per tag (`section`, `box`, `row`, `col`, `btn`, `img`, `a`)
+ * - Style picker reading classes from `system.scss`, plus inline / `@media`
+ *   style fields backed by `tokens.scss` color and spacing tokens
+ * - Logic panel (`#if`, `#elseif`, `#else`, `#foreach`, `#set`, `#end`)
+ * - Component inspector with typed `{{props}}` fields, "Edit component" and
+ *   live `<content>` drop-target areas
+ * - Email settings (title, preview text, body width, stack breakpoint, class)
  */
 import type { Component, Editor } from 'grapesjs';
+import { evEditComponent } from '../../components/LinkedComponent';
+import { uiIcon, UiIconName } from '../../icons';
 import {
   CLS,
   Field,
@@ -18,14 +23,14 @@ import {
   textField,
   toggleField,
 } from '../../inspector/fields';
-import { uiIcon, UiIconName } from '../../icons';
 import { MahElement, MahNode, el as mkEl, getAttr, text } from '../ast';
-import { componentProps } from '../include';
-import { resolvePath } from '../include';
+import { componentPropSpecs, resolvePath } from '../include';
 import { createMahBinding, getAttrs, readAttr, setAttrs } from './binding';
-import { documentCss, applyCanvasCss } from './canvas';
-import { T, refreshInclude } from './convert';
+import { applyCanvasCss } from './canvas';
+import { T, includeSlotsOf, refreshInclude } from './convert';
+import { mahLogicSection } from './logic';
 import { getMahState } from './state';
+import { MahStyleClass, StyleCategory, mahTokens, projectStyleClasses } from './tokens';
 import { docStackAt } from './types';
 
 export interface Built {
@@ -53,7 +58,8 @@ const collapsible = (sec: ReturnType<typeof section>) => {
   head.setAttribute('role', 'button');
   head.tabIndex = 0;
   head.appendChild(h('span', { class: `${CLS}-chev ${CLS}-sec-chev` }, uiIcon('chevron')));
-  const toggle = () => sec.el.toggleAttribute('data-open', !sec.el.hasAttribute('data-open'));
+  const toggle = () =>
+    sec.el.hasAttribute('data-open') ? sec.el.removeAttribute('data-open') : sec.el.setAttribute('data-open', '');
   head.addEventListener('click', toggle);
   head.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), toggle()));
 };
@@ -87,24 +93,197 @@ const TEXT_ALIGN = [
   { value: 'right', icon: 'textRight' as UiIconName, title: 'Right' },
 ];
 
+const STYLE_ORDER: StyleCategory[] = ['Type', 'Buttons', 'Boxes', 'Utilities', 'Other'];
+
 /** Class names the project stylesheet defines (simple `.name` selectors). */
 export function projectClasses(editor: Editor): string[] {
-  const state = getMahState(editor);
-  if (!state) return [];
-  const names = new Set<string>();
-  const re = /\.([a-zA-Z_][\w-]*)/g;
-  documentCss(state)
-    .split('\n')
-    .forEach((line) => {
-      const sel = line.split('{')[0];
-      if (!sel || sel.trim().startsWith('@')) return;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(sel))) !m[1].startsWith('mah-') && names.add(m[1]);
-    });
-  return Array.from(names).sort();
+  return projectStyleClasses(editor).map((c) => c.name);
 }
 
-/** Classes as chips (× removes) and an input with the stylesheet's names. */
+/** Position a fixed popover near `anchor`, staying inside the viewport. */
+function placePopover(pop: HTMLElement, anchor: HTMLElement, width: number): void {
+  const r = anchor.getBoundingClientRect();
+  const top = Math.min(Math.round(r.bottom + 4), Math.max(8, window.innerHeight - 280));
+  const left = Math.max(8, Math.min(Math.round(r.right - width), window.innerWidth - width - 8));
+  pop.style.top = `${top}px`;
+  pop.style.left = `${left}px`;
+}
+
+/** Popover listing classes from `system.scss` grouped by kind, with visual previews. */
+export function openStylePicker(
+  editor: Editor,
+  anchor: HTMLElement,
+  getCurrent: () => string[],
+  toggle: (name: string) => void,
+): HTMLElement {
+  document.querySelector('.mah-style-pop')?.remove();
+  const doc = anchor.ownerDocument || document;
+  const pop = h('div', { class: 'mah-style-pop', role: 'dialog', 'aria-label': 'Stylesheet classes' });
+  const search = h('input', {
+    type: 'text',
+    class: 'mah-style-search',
+    placeholder: 'Filter classes…',
+    spellcheck: 'false',
+    'aria-label': 'Filter stylesheet classes',
+  }) as HTMLInputElement;
+  const list = h('div', { class: 'mah-style-list' });
+  pop.append(search, list);
+
+  const classes = projectStyleClasses(editor);
+
+  const close = () => {
+    pop.remove();
+    doc.removeEventListener('mousedown', outside, true);
+    doc.removeEventListener('keydown', esc, true);
+  };
+  const outside = (ev: Event) => !pop.contains(ev.target as Node) && ev.target !== anchor && close();
+  const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && close();
+
+  const paint = () => {
+    list.innerHTML = '';
+    const q = search.value.trim().toLowerCase();
+    const active = new Set(getCurrent());
+    const filtered = q
+      ? classes.filter((c) => c.name.toLowerCase().includes(q) || c.summary.toLowerCase().includes(q))
+      : classes;
+
+    if (!filtered.length) {
+      list.appendChild(h('div', { class: 'mah-style-empty' }, classes.length ? 'No matching classes' : 'No classes in stylesheet'));
+      return;
+    }
+
+    const byCat = new Map<StyleCategory, MahStyleClass[]>();
+    filtered.forEach((c) => {
+      const arr = byCat.get(c.category) || (byCat.set(c.category, []), byCat.get(c.category)!);
+      arr.push(c);
+    });
+
+    STYLE_ORDER.forEach((cat) => {
+      const items = byCat.get(cat);
+      if (!items?.length) return;
+      list.appendChild(h('div', { class: 'mah-style-group' }, escapeHtml(cat)));
+      items.forEach((cls) => {
+        const on = active.has(cls.name);
+        const swatch = cls.background || cls.color;
+        const btn = h(
+          'button',
+          {
+            type: 'button',
+            class: 'mah-style-item',
+            'aria-pressed': String(on),
+            title: Object.entries(cls.decls)
+              .map(([k, v]) => `${k}: ${v}`)
+              .join('; '),
+          },
+          `<span class="mah-style-check">${on ? '✓' : ''}</span>` +
+            (swatch ? `<span class="mah-tok-sw" style="--sw:${escapeHtml(swatch)}"></span>` : '') +
+            `<span class="mah-style-name">.${escapeHtml(cls.name)}</span>` +
+            (cls.summary ? `<span class="mah-style-meta">${escapeHtml(cls.summary)}</span>` : ''),
+        );
+        btn.addEventListener('click', () => {
+          toggle(cls.name);
+          paint();
+        });
+        list.appendChild(btn);
+      });
+    });
+  };
+
+  search.addEventListener('input', paint);
+  paint();
+  placePopover(pop, anchor, 250);
+  doc.body.appendChild(pop);
+  doc.addEventListener('mousedown', outside, true);
+  doc.addEventListener('keydown', esc, true);
+  search.focus();
+  return pop;
+}
+
+/** Popover listing spacing tokens from `tokens.scss`. */
+export function openSpacingTokens(
+  editor: Editor,
+  anchor: HTMLElement,
+  current: string,
+  pick: (value: string) => void,
+): HTMLElement {
+  document.querySelector('.mah-space-pop')?.remove();
+  const doc = anchor.ownerDocument || document;
+  const pop = h('div', { class: `${CLS}-brand-pop mah-token-pop mah-space-pop`, role: 'dialog', 'aria-label': 'Spacing tokens' });
+  const tokens = mahTokens(editor).spacing;
+  const close = () => {
+    pop.remove();
+    doc.removeEventListener('mousedown', outside, true);
+    doc.removeEventListener('keydown', esc, true);
+  };
+  const outside = (ev: Event) => !pop.contains(ev.target as Node) && ev.target !== anchor && close();
+  const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && close();
+
+  const items = [{ name: '0', value: '0px' }, ...tokens];
+  items.forEach((tok) => {
+    const btn = h(
+      'button',
+      {
+        type: 'button',
+        class: 'mah-tok-item',
+        title: `${tok.name}: ${tok.value}`,
+        'aria-pressed': String(tok.value === current.trim()),
+      },
+      `<span class="mah-tok-name">${escapeHtml(tok.name)}</span><span class="mah-tok-val">${escapeHtml(tok.value)}</span>`,
+    );
+    btn.addEventListener('click', () => {
+      pick(tok.value);
+      close();
+    });
+    pop.appendChild(btn);
+  });
+
+  placePopover(pop, anchor, 190);
+  doc.body.appendChild(pop);
+  doc.addEventListener('mousedown', outside, true);
+  doc.addEventListener('keydown', esc, true);
+  return pop;
+}
+
+/** Attach a spacing token picker button next to a spacing field when `tokens.scss` has spacing tokens. */
+function withSpacingTokens(editor: Editor, field: Field, readCurrent: () => string, apply: (value: string) => void): Field {
+  if (!mahTokens(editor).spacing.length) return field;
+  const wrap = h('div', { class: 'mah-field-wrap' });
+  const btn = h(
+    'button',
+    {
+      type: 'button',
+      class: `${CLS}-icon-btn mah-tok-btn`,
+      title: 'Spacing tokens (tokens.scss)',
+      'aria-label': 'Spacing tokens',
+      'aria-haspopup': 'dialog',
+    },
+    uiIcon('ruler'),
+  );
+  btn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    openSpacingTokens(editor, btn, readCurrent(), (val) => {
+      apply(val);
+      field.update();
+    });
+  });
+  wrap.append(field.el, btn);
+  return { el: wrap, update: () => field.update() };
+}
+
+/** Open the project asset manager to pick an image URL into a callback. */
+function pickAssetInto(editor: Editor, onPick: (src: string) => void): void {
+  editor.runCommand('core:open-assets', {
+    types: ['image'],
+    accept: 'image/*',
+    select(asset: any, complete: boolean) {
+      const src = asset?.getSrc?.() ?? asset?.get?.('src') ?? asset;
+      if (src) onPick(String(src));
+      complete && editor.Modal.close();
+    },
+  });
+}
+
+/** Classes as chips (× removes), a quick input, and a visual Style picker from `system.scss`. */
 function classField(editor: Editor, cmp: Component): Field {
   const el = h('div', { class: `${CLS}-full mah-classes` });
   const chips = h('div', { class: 'mah-chips' });
@@ -116,17 +295,36 @@ function classField(editor: Editor, cmp: Component): Field {
     placeholder: 'Add class',
     list: listId,
     'aria-label': 'Add class',
-  });
+  }) as HTMLInputElement;
   const datalist = h('datalist', { id: listId });
   projectClasses(editor).forEach((name) => datalist.appendChild(h('option', { value: name })));
   const wrap = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full` });
   wrap.append(input);
-  el.append(chips, wrap, datalist);
+  const pickerBtn = h(
+    'button',
+    {
+      type: 'button',
+      class: `${CLS}-icon-btn mah-style-trigger`,
+      title: 'Pick styles from stylesheet',
+      'aria-label': 'Pick styles from stylesheet',
+      'aria-haspopup': 'dialog',
+    },
+    uiIcon('palette'),
+  );
+  const bar = h('div', { class: 'mah-field-wrap' });
+  bar.append(wrap, pickerBtn);
+  el.append(chips, bar, datalist);
+
   const current = () =>
     String(readAttr(cmp, 'class') || '')
       .split(/\s+/)
       .filter(Boolean);
   const write = (list: string[]) => setAttrs(cmp, { class: list.join(' ') });
+  const toggle = (name: string) => {
+    const list = current();
+    write(list.includes(name) ? list.filter((c) => c !== name) : [...list, name]);
+    update();
+  };
   const update = () => {
     chips.innerHTML = '';
     current().forEach((name) => {
@@ -145,13 +343,17 @@ function classField(editor: Editor, cmp: Component): Field {
     names.forEach((n) => !list.includes(n) && list.push(n));
     write(list);
   };
+  pickerBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    openStylePicker(editor, pickerBtn, current, toggle);
+  });
   input.addEventListener('change', add);
   input.addEventListener('keydown', (ev) => ev.key === 'Enter' && (ev.preventDefault(), add()));
   update();
   return { el, update };
 }
 
-/** A code textarea bound to a model property (Velocity lines, notes). */
+/** A code textarea bound to a model property (notes). */
 function codeArea(cmp: Component, prop: string, onChange?: () => void): Field {
   const area = h('textarea', {
     class: `${CLS}-mono mah-code`,
@@ -190,7 +392,7 @@ function attributesSection(cmp: Component, fields: Field[]): HTMLElement {
         value: a.value ?? '',
         placeholder: a.value === null ? '(no value)' : '',
         'aria-label': a.name,
-      });
+      }) as HTMLInputElement;
       input.addEventListener('change', () =>
         setAttrs(cmp, { [a.name]: input.value === '' && a.value === null ? null : input.value }),
       );
@@ -211,7 +413,7 @@ function attributesSection(cmp: Component, fields: Field[]): HTMLElement {
       spellcheck: 'false',
       placeholder: 'name="value"',
       'aria-label': 'Add attribute',
-    });
+    }) as HTMLInputElement;
     input.addEventListener('change', () => {
       const m = /^\s*([^\s=]+)\s*(?:=\s*"?([^"]*)"?)?\s*$/.exec(input.value);
       if (m) setAttrs(cmp, { [m[1]]: m[2] === undefined ? null : m[2] });
@@ -258,7 +460,8 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
       segmentedField(b, { attr: 'align', segments: ALIGN, toggle: true, title: 'Box alignment (with a width)' }),
     );
   } else if (type === T.row) {
-    add('Gap', numberField(b, { attr: 'gap', label: 'G', title: 'Space between columns (px)', placeholder: '0' }));
+    const gap = numberField(b, { attr: 'gap', label: 'G', title: 'Space between columns (px)', placeholder: '0' });
+    add('Gap', withSpacingTokens(editor, gap, () => b.get('gap').value, (v) => b.set({ gap: v })));
     add(
       'Columns',
       segmentedField(b, {
@@ -348,7 +551,21 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
       numberField(b, { attr: 'full-at', label: 'px', title: 'Full width below this screen width', placeholder: '—' }),
     );
   } else if (tag === 'img') {
-    add('Source', textField(b, { attr: 'src', placeholder: 'assets/… or cid:…', mono: true }));
+    const srcField = textField(b, { attr: 'src', placeholder: 'assets/… or cid:…', mono: true });
+    const wrap = h('div', { class: 'mah-field-wrap' });
+    const pick = h(
+      'button',
+      { type: 'button', class: `${CLS}-icon-btn`, title: 'Choose image from project', 'aria-label': 'Choose image' },
+      uiIcon('upload'),
+    );
+    pick.addEventListener('click', () =>
+      pickAssetInto(editor, (src) => {
+        b.set({ src });
+        srcField.update();
+      }),
+    );
+    wrap.append(srcField.el, pick);
+    add('Source', { el: wrap, update: () => srcField.update() });
     add('Alt text', textField(b, { attr: 'alt', placeholder: 'Describe the image (empty if decorative)' }));
     add(
       'Size',
@@ -361,19 +578,20 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
   return sec.el;
 }
 
-/** One-off styles (inline `style`); reusable ones belong in the stylesheet as classes. */
+/** Styles: classes from `system.scss`, plus inline (Desktop) or `@media` (Tablet/Mobile) properties. */
 function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement {
   const b = createMahBinding(editor, cmp);
   const sec = section('Style', 'palette');
   sec.content.appendChild(rowOf('Class', fields, classField(editor, cmp)));
   const add = (label: string, ...items: Field[]) => sec.content.appendChild(rowOf(label, fields, ...items));
-  add('Fill', colorField(b, { attr: 'style:background-color', title: 'Background colour (inline)' }));
-  add('Text', colorField(b, { attr: 'style:color', title: 'Text colour (inline)' }));
-  add('Padding', boxField(b, { attr: 'style:padding', title: 'Inner spacing (inline)' }));
+  add('Fill', colorField(b, { attr: 'style:background-color', title: 'Background colour' }));
+  add('Text', colorField(b, { attr: 'style:color', title: 'Text colour' }));
+  const pad = boxField(b, { attr: 'style:padding', title: 'Inner spacing' });
+  add('Padding', withSpacingTokens(editor, pad, () => b.get('style:padding').value, (v) => b.set({ 'style:padding': v })));
   if (cmp.get('type') === T.text || cmp.get('type') === T.btn || cmp.get('type') === T.box) {
     add(
       'Size',
-      numberField(b, { attr: 'style:font-size', label: 'Aa', title: 'Font size (inline)', placeholder: 'class' }),
+      numberField(b, { attr: 'style:font-size', label: 'Aa', title: 'Font size', placeholder: 'class' }),
     );
     add(
       'Align',
@@ -381,38 +599,131 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
         attr: 'style:text-align',
         segments: TEXT_ALIGN,
         toggle: true,
-        title: 'Text alignment (inline)',
+        title: 'Text alignment',
       }),
     );
   }
   return sec.el;
 }
 
-/** The include's props, from the `{{name | default}}` its component reads. */
+/** The include's typed props (from `{{name | default}}`), Edit component action, and content areas. */
 function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement {
   const state = getMahState(editor)!;
   const src = String(readAttr(cmp, 'src') || '');
   const path = resolvePath(state.path, src);
   const sec = section('Component', 'component');
-  sec.content.appendChild(
-    rowOf('File', fields, h('div', { class: `${CLS}-mono mah-path`, title: path }, escapeHtml(path))),
-  );
+  const fileRow = h('div', { class: 'mah-field-wrap' });
+  fileRow.appendChild(h('div', { class: `${CLS}-mono mah-path`, title: path }, escapeHtml(path)));
+  if (path.startsWith('components/') && state.files[path] !== undefined) {
+    const editBtn = h(
+      'button',
+      { type: 'button', class: `${CLS}-link`, title: `Open ${path} to edit it` },
+      'Edit',
+    );
+    editBtn.addEventListener('click', () => editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }));
+    fileRow.appendChild(editBtn);
+  }
+  sec.content.appendChild(rowOf('File', fields, fileRow));
+
   const source = state.files[path];
   if (source === undefined) {
     sec.content.appendChild(h('div', { class: 'mah-warn' }, 'File not found in the project'));
     return sec.el;
   }
   const b = createMahBinding(editor, cmp);
-  const original = b.set.bind(b);
-  b.set = (values, opts) => {
-    original(values, opts);
-    !opts?.transient && refreshInclude(cmp, state);
-  };
-  componentProps(source).forEach((p) =>
-    sec.content.appendChild(
-      rowOf(p.name, fields, textField(b, { attr: p.name, placeholder: p.default ?? 'required' })),
+  componentPropSpecs(source).forEach((p) => {
+    const placeholder = p.default ?? 'required';
+    let field: Field;
+    if (p.kind === 'color') {
+      field = colorField(b, { attr: p.name, title: p.name, placeholder });
+    } else if (p.kind === 'image') {
+      const tf = textField(b, { attr: p.name, placeholder: p.default ?? 'assets/… or cid:…', mono: true });
+      const wrap = h('div', { class: 'mah-field-wrap' });
+      const pick = h(
+        'button',
+        { type: 'button', class: `${CLS}-icon-btn`, title: `Choose image for ${p.name}`, 'aria-label': `Choose image for ${p.name}` },
+        uiIcon('upload'),
+      );
+      pick.addEventListener('click', () =>
+        pickAssetInto(editor, (val) => {
+          b.set({ [p.name]: val });
+          tf.update();
+        }),
+      );
+      wrap.append(tf.el, pick);
+      field = { el: wrap, update: () => tf.update() };
+    } else if (p.kind === 'url') {
+      field = textField(b, { attr: p.name, placeholder: p.default ?? 'https://', mono: true });
+    } else {
+      field = textField(b, { attr: p.name, placeholder });
+    }
+    sec.content.appendChild(rowOf(p.name, fields, field));
+  });
+
+  const slots = includeSlotsOf(cmp);
+  if (slots.length) {
+    const slotList = h('div', { class: 'mah-slot-list' });
+    slots.forEach((slot) => {
+      const name = String(slot.get('mahSlot') || '');
+      const liveCount = slot.components().models.filter((c: Component) => !c.get('mahFrozen')).length;
+      const btn = h(
+        'button',
+        {
+          type: 'button',
+          class: `${CLS}-btn`,
+          title: 'Select this content area (drop blocks from Elements into it)',
+        },
+        `${uiIcon('layout')}<span>${escapeHtml(name || 'default')} (${liveCount})</span>`,
+      );
+      btn.addEventListener('click', () => editor.select(slot as any));
+      slotList.appendChild(btn);
+    });
+    sec.content.appendChild(rowOf('Content', fields, slotList));
+  }
+  return sec.el;
+}
+
+/** Inspector for a live `<content>` drop-target area inside an `<include>`. */
+function slotSection(editor: Editor, cmp: Component): HTMLElement {
+  const name = String(cmp.get('mahSlot') || '');
+  const sec = section(name ? `Content: ${name}` : 'Content area', 'layout');
+  sec.content.appendChild(
+    h(
+      'div',
+      { class: 'mah-slot-hint' },
+      'Drop elements from the Elements panel into this area to fill the component’s content.',
     ),
   );
+  const actions = h('div', { class: `${CLS}-row2` });
+  const addText = h(
+    'button',
+    { type: 'button', class: `${CLS}-btn`, title: 'Add a text paragraph into this content area' },
+    `${uiIcon('plus')}<span>Text</span>`,
+  );
+  addText.addEventListener('click', () => {
+    const p = cmp.components().add({
+      type: T.text,
+      tagName: 'p',
+      mahTag: 'p',
+      mahAttrs: [],
+      content: 'Write something here.',
+    } as any);
+    editor.select(p as any);
+  });
+  actions.appendChild(addText);
+  let owner: Component | undefined = cmp.parent();
+  while (owner && owner.get('type') !== T.include) owner = owner.parent();
+  if (owner) {
+    const parentInclude = owner;
+    const selParent = h(
+      'button',
+      { type: 'button', class: `${CLS}-btn`, title: 'Select the component' },
+      `<span>Component</span>`,
+    );
+    selParent.addEventListener('click', () => editor.select(parentInclude as any));
+    actions.appendChild(selParent);
+  }
+  sec.content.appendChild(actions);
   return sec.el;
 }
 
@@ -420,17 +731,24 @@ export function mahSections(editor: Editor, cmp: Component): Built {
   const el = h('div', {});
   const fields: Field[] = [];
   const type = cmp.get('type');
-  if (type === T.directive || type === T.comment) {
-    const sec = section(type === T.directive ? 'Velocity' : 'Note', type === T.directive ? 'logic' : 'info');
+  if (type === T.directive) {
+    const logic = mahLogicSection(editor, cmp);
+    el.appendChild(logic.el);
+    return { el, update: () => logic.update() };
+  }
+  if (type === T.comment) {
+    const sec = section('Note', 'info');
     const field = codeArea(cmp, 'mahValue', () => {
-      const v = String(cmp.get('mahValue') || '').trim();
-      type === T.directive && cmp.set('name', v.length > 48 ? `${v.slice(0, 47)}…` : v);
       (cmp as any).view?.render();
     });
     fields.push(field);
     sec.content.appendChild(field.el);
     el.appendChild(sec.el);
     return { el, update: () => fields.forEach((f) => f.update()) };
+  }
+  if (type === T.slot) {
+    el.appendChild(slotSection(editor, cmp));
+    return { el, update() {} };
   }
   if (type === T.include) el.appendChild(includeSection(editor, cmp, fields));
   const layout = layoutSection(editor, cmp, fields);
@@ -531,7 +849,7 @@ export function mahEmailSections(editor: Editor): Built {
     const bodyField = (name: string, label: string, placeholder: string, title: string) => {
       const wrap = h('label', { class: `${CLS}-input ${CLS}-num`, title });
       wrap.appendChild(h('span', { class: `${CLS}-lab ${CLS}-lab-static` }, label));
-      const field = h('input', { type: 'text', placeholder, 'aria-label': title });
+      const field = h('input', { type: 'text', placeholder, 'aria-label': title }) as HTMLInputElement;
       wrap.appendChild(field);
       const update = () => {
         if (document.activeElement !== field)
@@ -560,7 +878,48 @@ export const MAH_PANEL_CSS = `
 .mah-chip button { border: 0; background: none; color: inherit; opacity: .6; cursor: pointer; padding: 0 3px; font-size: 13px; line-height: 1; }
 .mah-chip button:hover { opacity: 1; }
 .mah-code { width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical; font: 12px/1.5 var(--mj-mono, ui-monospace, monospace); background: var(--mj-bg-2, transparent); color: var(--mj-fg); border: 1px solid var(--mj-border, rgba(127,127,127,.3)); border-radius: 6px; padding: 6px 8px; }
-.mah-path { font-size: 11px; color: var(--mj-fg-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mah-path { flex: 1; min-width: 0; font-size: 11px; color: var(--mj-fg-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mah-warn { font-size: 12px; color: var(--mj-override, #e69875); }
 .mah-attrs .${CLS}-row-lab { overflow: hidden; text-overflow: ellipsis; }
+.mah-field-wrap { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+.mah-field-wrap > :first-child { flex: 1; min-width: 0; }
+.mah-slot-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.mah-slot-hint { font-size: 11px; line-height: 1.45; color: var(--mj-fg-2, inherit); margin-bottom: 8px; }
+.mah-token-pop { flex-direction: column; width: 200px; max-height: 260px; overflow: auto; gap: 2px; padding: 5px; }
+.mah-tok-item {
+  display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 6px; border: 0; border-radius: 5px;
+  background: none; color: var(--mj-fg); cursor: pointer; text-align: left; font: 11px/1.3 var(--mj-font, sans-serif);
+}
+.mah-tok-item:hover { background: var(--mj-hover, rgba(255,255,255,.08)); }
+.mah-tok-item[aria-pressed="true"] { background: var(--mj-accent-soft, rgba(127,187,179,.18)); }
+.mah-tok-sw {
+  width: 14px; height: 14px; border-radius: 4px; flex: none;
+  background: linear-gradient(var(--sw), var(--sw)), repeating-conic-gradient(#d9d9d9 0 25%, #fff 0 50%) 0 0 / 6px 6px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.2);
+}
+.mah-tok-name { font-family: var(--mj-mono, ui-monospace, monospace); font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mah-tok-val { font-family: var(--mj-mono, ui-monospace, monospace); font-size: 10px; color: var(--mj-fg-3, #888); flex: none; }
+.mah-style-pop {
+  position: fixed; z-index: 1000; width: 250px; max-height: 320px; display: flex; flex-direction: column;
+  background: var(--mj-bg-1, var(--mj-bg)); color: var(--mj-fg); border-radius: 9px; padding: 6px; box-sizing: border-box;
+  box-shadow: 0 8px 28px rgba(0,0,0,.38), 0 0 0 1px var(--mj-line, rgba(255,255,255,.08));
+}
+.mah-style-search {
+  width: 100%; height: 26px; padding: 0 8px; margin-bottom: 6px; box-sizing: border-box;
+  border: 1px solid var(--mj-line-2, rgba(255,255,255,.12)); border-radius: 5px;
+  background: var(--mj-input, rgba(0,0,0,.2)); color: var(--mj-fg); font: 11.5px var(--mj-font, sans-serif); outline: none;
+}
+.mah-style-search:focus { border-color: var(--mj-accent); }
+.mah-style-list { overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.mah-style-group { padding: 6px 6px 2px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--mj-fg-3, #888); }
+.mah-style-item {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 5px;
+  background: none; color: var(--mj-fg); cursor: pointer; text-align: left; font: 11px/1.3 var(--mj-font, sans-serif);
+}
+.mah-style-item:hover { background: var(--mj-hover, rgba(255,255,255,.08)); }
+.mah-style-item[aria-pressed="true"] { background: var(--mj-accent-soft, rgba(127,187,179,.18)); }
+.mah-style-check { width: 12px; text-align: center; color: var(--mj-accent); font-weight: 700; flex: none; }
+.mah-style-name { font-family: var(--mj-mono, ui-monospace, monospace); font-weight: 500; flex: none; }
+.mah-style-meta { font-size: 10px; color: var(--mj-fg-3, #888); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: right; }
+.mah-style-empty { padding: 12px 6px; text-align: center; color: var(--mj-fg-3, #888); font-size: 11px; }
 `;

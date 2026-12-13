@@ -40,6 +40,8 @@ import mountResponsiveUi from './ui';
 
 export * from './breakpoints';
 import { setTabletResolver, syncMjBreakpoint } from './mjBreakpoint';
+import { evMahState, isMahActive } from '../mah/editor/state';
+import { mahBreakpoints } from '../mah/editor/responsive';
 export * from './props';
 export { hiddenTiers, setHidden, supportsVisibility } from './visibility';
 export type { TierCss } from './css';
@@ -227,11 +229,15 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
   const getRoot = (): Component | undefined => editor.Components?.getWrapper()?.findType('mjml')[0];
 
   const getMode = (root = getRoot()): ResponsiveMode => {
+    if (!root && isMahActive(editor)) return 'desktop-first';
     const mode = root?.get(MODE_PROP);
     return isResponsiveMode(mode) ? mode : defaultMode;
   };
 
-  const getBreakpoints = (root = getRoot()): Breakpoints => normalizeBreakpoints(root?.get(BREAKPOINTS_PROP), defaultsFor(getMode(root)));
+  const getBreakpoints = (root = getRoot()): Breakpoints => {
+    if (!root && isMahActive(editor)) return mahBreakpoints(editor);
+    return normalizeBreakpoints(root?.get(BREAKPOINTS_PROP), defaultsFor(getMode(root)));
+  };
 
   const getTier = (): Tier => {
     // Optional chaining: debounced Style Manager updates may land after destroy.
@@ -562,6 +568,7 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
   };
   ctrl.syncDevices();
   editor.on(`component:update:${BREAKPOINTS_PROP}`, onBreakpoints);
+  editor.on(evMahState, onBreakpoints);
   editor.on('component:add', (cmp: Component) => cmp.get('type') === 'mjml' && onBreakpoints());
   // The tier is the canvas width's: a device switch, or dragging the canvas
   // edges across a breakpoint (same Custom device, new width).

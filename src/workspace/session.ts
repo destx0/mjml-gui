@@ -11,7 +11,7 @@ import { expandSelfClosing } from '../mjmlScan';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
 import { createWorkspace, isMahName, Project, Workspace } from './workspace';
-import { closeMah, ensureSass, isMahActive, loadMahSource } from '../mah/editor';
+import { closeMah, ensureSass, isMahActive, loadMahSource, updateMahFiles } from '../mah/editor';
 
 export type FileKind = 'email' | 'component';
 
@@ -84,6 +84,7 @@ export function createSession(editor: Editor) {
     if (!state.project) return setLibraryContext({}, editor);
     const ctx: LibraryContext = await state.project.libraryContext();
     setLibraryContext(ctx, editor);
+    if (isMahActive(editor)) updateMahFiles(editor, await state.project.mahFiles());
   };
 
   /** Write the canvas to disk now (if it changed). */

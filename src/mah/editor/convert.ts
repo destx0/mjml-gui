@@ -11,7 +11,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { MahAttr, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, cloneNode, el, isBlankText, text } from '../ast';
 import { isBlockContent, printInline } from '../format';
-import { expandIncludes } from '../include';
+import { SLOT_SENTINEL, expandIncludeForCanvas } from '../include';
 import { parseMah } from '../parse';
 import { getTemplateLanguage } from '../../templating';
 import { restoreTemplates } from '../../templating/transform';
@@ -23,6 +23,7 @@ export const T = {
   col: 'mahl-col',
   btn: 'mahl-btn',
   include: 'mahl-include',
+  slot: 'mahl-slot',
   directive: 'mahl-directive',
   comment: 'mahl-comment',
   el: 'mahl-el',
@@ -48,8 +49,9 @@ const VIEW_TAG: Record<string, string> = { box: 'div', section: 'div', row: 'tab
 
 const hasContent = (n: MahElement) => n.children.some((c) => !isBlankText(c)) || (RAW_TEXT_TAGS.has(n.name) && n.children.length > 0);
 
-/** Locked, invisible-to-layers copies (an include's expanded content). */
+/** Locked, invisible-to-layers copies (an include's chrome), leaving live `<content>` slots editable. */
 function frozen(def: any): any {
+  if (def.type === T.slot) return def;
   return {
     ...def,
     selectable: false,
@@ -133,8 +135,31 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
     }
     case 'btn':
       return { ...base, type: T.btn, tagName: 'a', content: inline ?? printInline(n.children) };
-    case 'include':
-      return { ...base, type: T.include, tagName: 'div', mahInner: n.children.map(cloneNode), components: includeDefs(n, ctx) };
+    case 'include': {
+      const exp = includeExpansion(n, ctx);
+      return {
+        ...base,
+        type: T.include,
+        tagName: 'div',
+        mahInner: n.children.map(cloneNode),
+        mahUnused: exp.unused,
+        mahHasSlots: exp.hasSlots,
+        components: exp.components,
+      };
+    }
+    case SLOT_SENTINEL: {
+      const slotName = String(n.attrs.find((a) => a.name === 'name')?.value || '');
+      const isFallback = n.attrs.some((a) => a.name === 'data-fallback');
+      const kids = componentDefs(n.children, ctx);
+      return {
+        type: T.slot,
+        tagName: 'div',
+        mahTag: 'content',
+        mahSlot: slotName,
+        mahAttrs: [],
+        components: isFallback ? kids.map(frozen) : kids,
+      };
+    }
     default:
       if (RAW_TEXT_TAGS.has(n.name)) return { ...base, type: T.el, tagName: n.name, content: printInline(n.children), mahInline: true };
       if (VOID_TAGS.has(n.name) || !hasContent(n)) return { ...base, type: T.el, tagName: n.name };
@@ -146,17 +171,77 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
   }
 }
 
-/** An include's expanded content, locked (shown, not edited, on the canvas). */
-function includeDefs(n: MahElement, ctx: FromAstContext): any[] {
-  const diagnostics: any[] = [];
-  const expanded = expandIncludes([cloneNode({ ...n, children: n.children.map(cloneNode) })], { host: hostOf(ctx.state), file: ctx.file, diagnostics });
-  return componentDefs(expanded, ctx).map(frozen);
+/** An include's expanded chrome (frozen) with live drop-target slots for `<content>`. */
+function includeExpansion(n: MahElement, ctx: FromAstContext): { components: any[]; unused: MahNode[]; hasSlots: boolean } {
+  const res = expandIncludeForCanvas(cloneNode({ ...n, children: n.children.map(cloneNode) }), {
+    host: hostOf(ctx.state),
+    file: ctx.file,
+    diagnostics: [],
+  });
+  return {
+    components: componentDefs(res.nodes, ctx).map(frozen),
+    unused: res.unused,
+    hasSlots: res.hasSlots,
+  };
 }
 
-/** Re-expand an include after its props (or the component file) changed. */
-export function refreshInclude(c: Component, state: MahDocState): void {
-  const node = el('include', attrsOf(c), ((c.get('mahInner') as MahNode[]) || []).map(cloneNode));
-  c.components().reset(includeDefs(node, { state, file: state.path }) as any);
+/** All live `<content>` slot components owned by an `<include>` (never crossing into nested includes). */
+export function includeSlotsOf(c: Component): Component[] {
+  const out: Component[] = [];
+  const walk = (list: Component[]) => {
+    list.forEach((child) => {
+      const t = child.get('type');
+      if (t === T.slot) {
+        out.push(child);
+        return;
+      }
+      if (t === T.include) return;
+      walk(child.components().models);
+    });
+  };
+  walk(c.components().models);
+  return out;
+}
+
+/** Serialize an `<include>`'s live slot children back to AST nodes (re-attaching `into` on named slots). */
+export function includeChildrenOf(c: Component, editor: Editor): MahNode[] {
+  const slots = includeSlotsOf(c);
+  if (!slots.length) return ((c.get('mahInner') as MahNode[]) || []).map(cloneNode);
+  const out: MahNode[] = [];
+  slots.forEach((slot) => {
+    const slotName = String(slot.get('mahSlot') || '');
+    const nodes = astOf(slot.components().models, editor);
+    if (slotName) {
+      nodes.forEach((n) => {
+        if (n.type === 'element' && !n.attrs.some((a) => a.name === 'into')) {
+          n.attrs.unshift({ name: 'into', value: slotName });
+        }
+      });
+    }
+    out.push(...nodes);
+  });
+  const unused = (c.get('mahUnused') as MahNode[]) || [];
+  if (unused.length) out.push(...unused.map(cloneNode));
+  return out;
+}
+
+/** Re-expand an include after its props (or the component file) changed, keeping live slot content. */
+export function refreshInclude(c: Component, state: MahDocState, editor?: Editor): void {
+  const inner =
+    editor && includeSlotsOf(c).length
+      ? includeChildrenOf(c, editor)
+      : ((c.get('mahInner') as MahNode[]) || []).map(cloneNode);
+  const run = () => {
+    c.set('mahInner', inner.map(cloneNode), { silent: true });
+    const node = el('include', attrsOf(c), inner);
+    const exp = includeExpansion(node, { state, file: state.path });
+    c.set('mahUnused', exp.unused, { silent: true });
+    c.set('mahHasSlots', exp.hasSlots, { silent: true });
+    c.components().reset(exp.components as any, { avoidStore: true } as any);
+  };
+  const um: any = editor?.UndoManager;
+  if (um?.skip) um.skip(run);
+  else run();
 }
 
 /** Components → AST nodes (blank-line markers as whitespace text). */
@@ -194,7 +279,8 @@ function nodeOf(c: Component, editor: Editor): MahNode[] {
   if (tag && MAH_TYPES.has(type)) {
     const node = el(tag, attrsOf(c));
     if (c.get('mahSelfClosing')) node.selfClosing = true;
-    if (type === T.include) node.children = ((c.get('mahInner') as MahNode[]) || []).map(cloneNode);
+    if (type === T.include) node.children = includeChildrenOf(c, editor);
+    else if (type === T.slot) return astOf(c.components().models, editor);
     else if (type === T.text || type === T.btn || c.get('mahInline')) {
       const inner = inlineSource(c, editor);
       node.children = inner ? [text(inner)] : [];

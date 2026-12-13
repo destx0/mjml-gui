@@ -10,6 +10,8 @@
  */
 import { evMahState, isMahActive } from '../mah/editor/state';
 import { MAH_PANEL_CSS, mahEmailSections, mahSections } from '../mah/editor/inspector';
+import { clearMahTierOverrides, getMahOverrides, isMahOverrideTier, targetClassOf, tierMaxWidth } from '../mah/editor/responsive';
+import { T as MAH_T } from '../mah/editor/convert';
 import type { Component, Editor } from 'grapesjs';
 import { UiIconName, uiIcon } from '../icons';
 import { TIERS, Tier, getOverrides, getResponsive, hiddenTiers, setHidden, supportsResponsive, supportsVisibility, evResponsiveUpdate, tierRange } from '../responsive';
@@ -106,6 +108,16 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mj-carousel': { label: 'Carousel', icon: 'tCarousel' },
   'mj-icon-card': { label: 'Icon card', icon: 'card' },
   'mah-row': { label: 'Row', icon: 'tGroup' },
+  'mahl-box': { label: 'Box', icon: 'card' },
+  'mahl-row': { label: 'Row', icon: 'rowCols' },
+  'mahl-col': { label: 'Column', icon: 'tColumn' },
+  'mahl-btn': { label: 'Button', icon: 'tButton' },
+  'mahl-include': { label: 'Component', icon: 'component' },
+  'mahl-slot': { label: 'Content area', icon: 'layout' },
+  'mahl-directive': { label: 'Velocity', icon: 'logic' },
+  'mahl-comment': { label: 'Note', icon: 'info' },
+  'mahl-text': { label: 'Text', icon: 'tText' },
+  'mahl-el': { label: 'Element', icon: 'blocks' },
 };
 
 /** A field for an element-defaults attribute (Document → Text defaults…). */
@@ -744,10 +756,52 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     el.innerHTML = '';
     built = null;
     traitsEl?.remove();
-    // .mah: its own sections (attributes and classes, no MJML tiers).
+    // .mah: its own sections, plus @media tier strip for stylable elements.
     if (isMahActive(editor)) {
       if (!cmp) el.appendChild(h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('tBody')}</span><span class="${CLS}-head-name">Email</span></div><div class="${CLS}-head-type">Nothing selected</div>`));
       else el.appendChild(header(cmp));
+      const mahType = cmp ? String(cmp.get('type') || '') : '';
+      const hasStyle = cmp && ![MAH_T.directive, MAH_T.comment, MAH_T.include, 'mahl-slot'].includes(mahType);
+      if (hasStyle) {
+        const tier = ctrl.getTier();
+        const bp = ctrl.getBreakpoints();
+        const strip = h('div', { class: `${CLS}-tierbar`, 'data-tier': tier });
+        const head = (label: string, meta: string, tip: string) =>
+          h('div', { class: `${CLS}-tierbar-head`, title: tip }, `${uiIcon(tier as UiIconName)}<span>${label}</span>${meta ? `<span class="${CLS}-tierbar-meta">${meta}</span>` : ''}`);
+        if (!isMahOverrideTier(tier)) {
+          strip.appendChild(head('Base styles', '', 'Desktop styles are written inline (Outlook shows these).'));
+        } else {
+          const maxW = tierMaxWidth(tier, bp);
+          const cls = targetClassOf(editor, cmp, false);
+          const meta = cls ? `≤ ${maxW}px · .${cls}` : `≤ ${maxW}px`;
+          strip.appendChild(
+            head(
+              `${tierLabel(tier)} @media`,
+              meta,
+              `Writes @media (max-width: ${maxW}px) rules into this email’s <style> block.`,
+            ),
+          );
+          const row = h('div', { class: `${CLS}-tierbar-row` });
+          row.appendChild(
+            h(
+              'span',
+              { class: `${CLS}-tierbar-warn`, title: 'Outlook desktop ignores @media rules and keeps the Desktop base styles.' },
+              `${uiIcon('alert')}<span>Not in Outlook desktop</span>`,
+            ),
+          );
+          const base = h('button', { type: 'button', class: `${CLS}-link`, title: 'Switch to Desktop base styles' }, 'Edit base');
+          base.addEventListener('click', () => ctrl.setTier('desktop'));
+          row.appendChild(base);
+          const overrides = getMahOverrides(editor, cmp);
+          if (overrides[tier] && Object.keys(overrides[tier]!).length) {
+            const clear = h('button', { type: 'button', class: `${CLS}-link`, title: `Clear this element’s ${tierLabel(tier)} @media rules` }, 'Clear');
+            clear.addEventListener('click', () => clearMahTierOverrides(editor, cmp, tier));
+            row.appendChild(clear);
+          }
+          strip.appendChild(row);
+        }
+        el.appendChild(strip);
+      }
       const scroller = h('div', { class: `${CLS}-scroll` });
       const mah = cmp ? mahSections(editor, cmp) : mahEmailSections(editor);
       scroller.appendChild(mah.el);

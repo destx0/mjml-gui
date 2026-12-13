@@ -256,14 +256,71 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
     model: {
       defaults: { ...common, name: 'Component', droppable: false, editable: false },
       init(this: any) {
-        const src = String(attrsOf(this).find((a) => a.name === 'src')?.value || '');
-        this.set('name', src.replace(/^.*\//, '').replace(/\.mah$/, '') || 'Component');
-        // Dropped from Elements: show the component's content.
+        const updateName = () => {
+          const src = String(attrsOf(this).find((a) => a.name === 'src')?.value || '');
+          this.set('name', src.replace(/^.*\//, '').replace(/\.mah$/, '') || 'Component');
+        };
+        updateName();
+        // Dropped from Elements: show the component's content (and live slots).
         const state = getMahState(editor);
-        if (state && !this.components().length) refreshInclude(this, state);
+        if (state && !this.components().length) refreshInclude(this, state, editor);
+        // Prop edits (including Undo/Redo and Attributes panel) re-render chrome, keeping slot content.
+        this.listenTo(this, 'change:mahAttrs', () => {
+          updateName();
+          const st = getMahState(editor);
+          if (st) refreshInclude(this, st, editor);
+        });
       },
     },
     view: { ...mahView(defaultProto) },
+  });
+
+  Components.addType(T.slot, {
+    isComponent: never,
+    model: {
+      defaults: {
+        name: 'Content area',
+        tagName: 'div',
+        draggable: false,
+        droppable: `:not([data-gjs-type="${T.col}"])`,
+        editable: false,
+        copyable: false,
+        removable: false,
+        selectable: true,
+        mahTag: 'content',
+        mahSlot: '',
+        mahAttrs: [] as MahAttr[],
+      },
+      init(this: any) {
+        const slotName = String(this.get('mahSlot') || '');
+        if (slotName) this.set('name', `Content: ${slotName}`);
+        // Dropping real content into a slot clears any frozen fallback children.
+        this.listenTo(this.components(), 'add', (added: Component) => {
+          if (added?.get('mahFrozen')) return;
+          const fallbacks = this.components().models.filter((c: Component) => c !== added && c.get('mahFrozen'));
+          fallbacks.forEach((f: Component) => f.remove({ avoidStore: true }));
+          (this as any).view?.updateSlotState?.();
+        });
+        this.listenTo(this.components(), 'remove reset', () => (this as any).view?.updateSlotState?.());
+      },
+    },
+    view: {
+      ...mahView(defaultProto),
+      updateSlotState(this: any) {
+        const live = this.model.components().models.filter((c: Component) => !c.get('mahFrozen'));
+        const name = String(this.model.get('mahSlot') || '');
+        this.el.classList.add('mahl-slot');
+        this.el.setAttribute('data-mah-slot', name || 'default');
+        live.length === 0 ? this.el.setAttribute('data-mah-empty', '') : this.el.removeAttribute('data-mah-empty');
+      },
+      onRender(this: any) {
+        this.updateSlotState();
+      },
+      updateAttributes(this: any) {
+        mahView(defaultProto).updateAttributes.call(this);
+        this.updateSlotState();
+      },
+    },
   });
 
   const chipView = (cls: string): any => ({

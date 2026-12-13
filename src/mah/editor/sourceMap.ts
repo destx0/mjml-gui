@@ -6,7 +6,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, isBlankText } from '../ast';
 import { NodePos, nodePositions, parseMah } from '../parse';
-import { T } from './convert';
+import { T, includeSlotsOf } from './convert';
 
 let cache: { src: string; content: MahNode[] } | null = null;
 
@@ -26,26 +26,51 @@ function contentOf(src: string): MahNode[] {
 }
 
 const countable = (list: MahNode[]) => list.filter((n) => !isBlankText(n));
-const childComponents = (c: Component): Component[] =>
-  c
+const childComponents = (c: Component): Component[] => {
+  if (c.get('type') === T.include) {
+    const slots = includeSlotsOf(c);
+    if (!slots.length) return [];
+    return slots.flatMap((slot) =>
+      slot
+        .components()
+        .models.filter(
+          (x: Component) =>
+            !x.get('mahFrozen') && !(x.get('type') === 'textnode' && !String(x.get('content') || '').trim()),
+        ),
+    );
+  }
+  return c
     .components()
     .models.filter(
       (x: Component) =>
         !x.get('mahFrozen') && !(x.get('type') === 'textnode' && !String(x.get('content') || '').trim()),
     );
-/** Components whose children are written in the code (not inline text or an include's expansion). */
-const hasCodeChildren = (c: Component) =>
-  !([T.text, T.btn, T.include, T.directive, T.comment] as string[]).includes(String(c.get('type'))) &&
-  !c.get('mahInline');
+};
+/** Walk up to the nearest logical source parent (skipping `<content>` slots and frozen chrome). */
+const logicalParent = (c: Component): Component | undefined => {
+  let p = c.parent();
+  while (p && (p.get('type') === T.slot || p.get('mahFrozen'))) p = p.parent();
+  return p;
+};
+/** Components whose children are written in the code (not inline text or a slotless include). */
+const hasCodeChildren = (c: Component) => {
+  const type = String(c.get('type'));
+  if (type === T.include) return includeSlotsOf(c).length > 0;
+  return !([T.text, T.btn, T.directive, T.comment] as string[]).includes(type) && !c.get('mahInline');
+};
 
 /** Source range of a canvas component in the code, or null. */
 export function rangeOfComponent(editor: Editor, src: string, cmp: Component): NodePos | null {
+  if (cmp.get('type') === T.slot) {
+    const owner = logicalParent(cmp);
+    return owner ? rangeOfComponent(editor, src, owner) : null;
+  }
   const path: number[] = [];
   const wrapper = editor.getWrapper();
   let at: Component | undefined = cmp;
   while (at && at !== wrapper) {
     if (at.get('mahFrozen')) return null;
-    const parent: Component | undefined = at.parent();
+    const parent: Component | undefined = logicalParent(at);
     if (!parent) return null;
     const index = childComponents(parent).indexOf(at);
     if (index < 0) return null;

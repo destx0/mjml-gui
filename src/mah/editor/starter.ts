@@ -20,6 +20,12 @@ $white: #ffffff;
 // Type
 $font: Arial, Helvetica, sans-serif;
 
+// Spacing
+$space-xs: 8px;
+$space-sm: 16px;
+$space-md: 24px;
+$space-lg: 32px;
+
 // Breakpoints (desktop-first: desktop styles are what Outlook shows)
 $bp-mobile: 600px;
 

@@ -259,3 +259,278 @@ describe('phase 2c', () => {
     expect(src).toContain('<style>');
   });
 });
+
+describe('phase 3 — connect the panels', () => {
+  test('tokens parser reads colors, spacing and breakpoints from tokens.scss', async () => {
+    const { mahTokens, projectStyleClasses } = await import('../../src/mah/editor/tokens');
+    open('emails/Retirement.mah');
+    const tokens = mahTokens(editor);
+    expect(tokens.colors.find((c) => c.name === '$navy')?.value).toBe('#28465f');
+    expect(tokens.colors.find((c) => c.name === '$primary')?.value).toBe('#295a76');
+    expect(tokens.spacing.find((s) => s.name === '$space-md')?.value).toBe('24px');
+    expect(tokens.breakpoints).toEqual({ mobile: 767, tablet: 991 });
+
+    const classes = projectStyleClasses(editor);
+    expect(classes.find((c) => c.name === 'fs-32')?.category).toBe('Type');
+    expect(classes.find((c) => c.name === 'btn')?.category).toBe('Buttons');
+    expect(classes.find((c) => c.name === 'why-box')?.category).toBe('Boxes');
+    expect(classes.find((c) => c.name === 'mb-24')?.category).toBe('Utilities');
+  });
+
+  test('style picker and token popovers apply classes, colors and spacing', async () => {
+    const { openStylePicker, openSpacingTokens } = await import('../../src/mah/editor/inspector');
+    const { openBrandColors } = await import('../../src/inspector/fields');
+    open('emails/Retirement.mah');
+    const p = (editor.getWrapper() as any).findType('mahl-text')[0];
+    const anchor = document.createElement('button');
+    document.body.appendChild(anchor);
+
+    // Style picker toggles classes from system.scss.
+    let current = ['fs-18'];
+    const stylePop = openStylePicker(
+      editor,
+      anchor,
+      () => current,
+      (name) => {
+        current = current.includes(name) ? current.filter((c) => c !== name) : [...current, name];
+      },
+    );
+    const items = Array.from(stylePop.querySelectorAll('.mah-style-item')) as HTMLButtonElement[];
+    const centerBtn = items.find((b) => b.textContent?.includes('.center'))!;
+    expect(centerBtn).toBeTruthy();
+    centerBtn.click();
+    expect(current).toEqual(['fs-18', 'center']);
+    stylePop.remove();
+
+    // Color popover shows tokens.scss swatches when .mah is active.
+    let pickedColor = '';
+    const colorPop = openBrandColors(editor, anchor, '', (c) => (pickedColor = c));
+    const navyBtn = Array.from(colorPop.querySelectorAll('.mah-tok-item')).find((b) => b.textContent?.includes('$navy')) as HTMLButtonElement;
+    expect(navyBtn).toBeTruthy();
+    navyBtn.click();
+    expect(pickedColor).toBe('#28465f');
+
+    // Spacing popover shows tokens.scss spacing values.
+    let pickedSpace = '';
+    const spacePop = openSpacingTokens(editor, anchor, '', (v) => (pickedSpace = v));
+    const smBtn = Array.from(spacePop.querySelectorAll('.mah-tok-item')).find((b) => b.textContent?.includes('$space-sm')) as HTMLButtonElement;
+    expect(smBtn).toBeTruthy();
+    smBtn.click();
+    expect(pickedSpace).toBe('16px');
+
+    expect(p).toBeTruthy();
+    anchor.remove();
+  });
+
+  test('responsive editing writes @media rules to the email head style and undoes cleanly', async () => {
+    const { getResponsive } = await import('../../src/responsive');
+    const { clearMahTierOverrides, getMahOverrides } = await import('../../src/mah/editor/responsive');
+    const src = `<head>
+  <title>Test</title>
+  <link rel="stylesheet" href="../styles/system.scss">
+</head>
+<body class="email" width="600" stack-at="767px">
+  <section>
+    <p class="hero-copy">Unique</p>
+    <p class="fs-18">Shared 1</p>
+    <p class="fs-18">Shared 2</p>
+  </section>
+</body>
+`;
+    open('emails/T.mah', src);
+    const ctrl = getResponsive(editor);
+    expect(ctrl.getBreakpoints()).toEqual({ tablet: 768, desktop: 992 });
+
+    const texts = (editor.getWrapper() as any).findType('mahl-text');
+    const uniqueP = texts[0];
+    const sharedP1 = texts[1];
+    const sharedP2 = texts[2];
+
+    // Unique class reuses `.hero-copy` without adding a generated class.
+    ctrl.setTier('tablet');
+    const ub = createMahBinding(editor, uniqueP);
+    ub.set({ 'style:font-size': '20px' });
+    ctrl.setTier('mobile');
+    ub.set({ 'style:font-size': '16px', 'style:padding': '8px' });
+
+    expect(ub.get('style:font-size')).toMatchObject({ value: '16px', overridden: true, inherited: false });
+    expect(getMahOverrides(editor, uniqueP)).toEqual({
+      tablet: { 'font-size': '20px' },
+      mobile: { 'font-size': '16px', padding: '8px' },
+    });
+
+    const out = readMah(editor);
+    // Tablet @media comes before Mobile @media so Mobile wins the cascade.
+    expect(out.indexOf('@media (max-width: 991px)')).toBeGreaterThan(-1);
+    expect(out.indexOf('@media (max-width: 767px)')).toBeGreaterThan(out.indexOf('@media (max-width: 991px)'));
+    expect(out).toContain('.hero-copy { font-size: 20px; }');
+    expect(out).toContain('.hero-copy { font-size: 16px; padding: 8px; }');
+    // Compiles cleanly with !important inside @media.
+    const compiled = compileOpenMah(editor, out);
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.html).toContain('.hero-copy { font-size: 16px !important; padding: 8px !important; }');
+
+    // Editing a shared class allocates a clean class for just that element.
+    editor.UndoManager.clear();
+    const tick = () => new Promise((r) => setTimeout(r, 15));
+    await tick();
+    const sb = createMahBinding(editor, sharedP1);
+    sb.set({ 'style:color': '#28465f' });
+    const afterShared = readMah(editor);
+    expect(afterShared).toContain('<p class="fs-18 p-1">Shared 1</p>');
+    expect(afterShared).toContain('<p class="fs-18">Shared 2</p>');
+    expect(afterShared).toContain('.p-1 { color: #28465f; }');
+    expect(getMahOverrides(editor, sharedP2)).toEqual({});
+
+    // Undo restores both class and <style>.
+    await tick();
+    editor.UndoManager.undo();
+    const afterUndo = readMah(editor);
+    expect(afterUndo).not.toContain('p-1');
+
+    // Resetting & clearing prunes empty rules and empty <style>.
+    clearMahTierOverrides(editor, uniqueP, 'mobile');
+    clearMahTierOverrides(editor, uniqueP, 'tablet');
+    expect(readMah(editor)).not.toContain('<style>');
+
+    ctrl.setTier('desktop');
+  });
+
+  test('logic panel edits #if/#elseif/#else/#foreach directives and manages branches', async () => {
+    const { addMahBranch, directiveBlock, mahLogicSection, removeMahBranch, unwrapMahBlock } = await import('../../src/mah/editor/logic');
+    const src = `<body>
+  #if($tier == "gold")
+  #if($nested)
+  <p>Nested</p>
+  #end
+  <p>Gold</p>
+  #else
+  <p>Standard</p>
+  #end
+  #foreach($item in $orders)
+  <p>\${item}</p>
+  #end
+</body>
+`;
+    open('emails/T.mah', src);
+    const kids = editor.getWrapper()!.components().models;
+    const outerIf = kids[0];
+    const outerElse = kids[5];
+    const outerEnd = kids[7];
+    const loop = kids[8];
+
+    // Nested #if/#end does not confuse outer block matching.
+    const block = directiveBlock(outerIf)!;
+    expect(block.kind).toBe('if');
+    expect(block.branches).toEqual([outerIf, outerElse]);
+    expect(block.closer).toBe(outerEnd);
+
+    // Visual condition builder updates #if directive.
+    const sec = mahLogicSection(editor, outerIf);
+    const valInput = sec.el.querySelector('.mjf-cond-val') as HTMLInputElement;
+    expect(valInput?.value).toBe('gold');
+    valInput.value = 'platinum';
+    valInput.dispatchEvent(new Event('input'));
+    expect(readMah(editor)).toContain('#if($tier == "platinum")');
+
+    // + Else if inserts before #else.
+    const elseifCmp = addMahBranch(editor, outerIf, 'elseif')!;
+    expect(elseifCmp).toBeTruthy();
+    const afterAdd = readMah(editor);
+    expect(afterAdd.indexOf('#elseif($condition)')).toBeGreaterThan(afterAdd.indexOf('Gold'));
+    expect(afterAdd.indexOf('#elseif($condition)')).toBeLessThan(afterAdd.indexOf('#else\n'));
+
+    // Remove branch deletes #elseif and its placeholder body.
+    removeMahBranch(editor, elseifCmp);
+    expect(readMah(editor)).not.toContain('#elseif');
+
+    // Visual loop builder edits #foreach, and unwrap removes #foreach/#end while keeping content.
+    const loopSec = mahLogicSection(editor, loop);
+    const itemInput = loopSec.el.querySelector('.mjf-cond-item') as HTMLInputElement;
+    expect(itemInput?.value).toBe('item');
+    itemInput.value = 'order';
+    itemInput.dispatchEvent(new Event('input'));
+    expect(readMah(editor)).toContain('#foreach($order in $orders)');
+
+    unwrapMahBlock(editor, loop);
+    const unwrapped = readMah(editor);
+    expect(unwrapped).not.toContain('#foreach');
+    expect(unwrapped).toContain('<p>${item}</p>');
+  });
+
+  test('component props are typed and <content> areas are live drop targets', async () => {
+    const { componentContentAreas, componentPropSpecs } = await import('../../src/mah/include');
+    const { includeSlotsOf } = await import('../../src/mah/editor/convert');
+    const { updateMahFiles } = await import('../../src/mah/editor');
+
+    // Typed prop inference.
+    expect(componentPropSpecs(files['components/TaxKey.mah'])).toEqual([
+      { name: 'class', default: '', kind: 'text' },
+      { name: 'color', kind: 'color' },
+    ]);
+    expect(componentPropSpecs(files['components/OptionCard.mah'])).toEqual([
+      { name: 'icon', kind: 'image' },
+      { name: 'title', kind: 'text' },
+    ]);
+    expect(componentContentAreas(files['components/OptionCard.mah'])).toEqual([{ name: '', hasFallback: false }]);
+
+    // Live default slot inside OptionCard: drop content, edit prop (keeps slot!), sourceMap works.
+    const src = `<head>
+  <link rel="stylesheet" href="../styles/system.scss">
+</head>
+<body width="600">
+  <include src="../components/OptionCard.mah" icon="cid:TakeAllMoney" title="Initial">
+    <p class="fs-18">First</p>
+  </include>
+</body>
+`;
+    open('emails/T.mah', src);
+    const inc = (editor.getWrapper() as any).findType('mahl-include')[0];
+    const slots = includeSlotsOf(inc);
+    expect(slots).toHaveLength(1);
+    expect(slots[0].get('droppable')).toBeTruthy();
+    expect(slots[0].components().at(0).get('selectable')).not.toBe(false);
+
+    // Source map finds components inside a live slot.
+    const liveP = slots[0].components().at(0);
+    const curSrc = readMah(editor);
+    const r = rangeOfComponent(editor, curSrc, liveP)!;
+    expect(curSrc.slice(r.start, r.end)).toBe('<p class="fs-18">First</p>');
+    expect(componentAtOffset(editor, curSrc, curSrc.indexOf('First'))).toBe(liveP);
+
+    // Dropping a new paragraph into the slot serializes inside <include>.
+    slots[0].components().add({ type: 'mahl-text', tagName: 'p', mahTag: 'p', mahAttrs: [], content: 'Dropped' } as any);
+    expect(readMah(editor)).toContain('<p>Dropped</p>');
+
+    // Editing a prop re-expands chrome while preserving the dropped child.
+    createMahBinding(editor, inc).set({ title: 'Updated' });
+    const afterProp = readMah(editor);
+    expect(afterProp).toContain('title="Updated"');
+    expect(afterProp).toContain('<p>Dropped</p>');
+    expect(compileOpenMah(editor, afterProp).html).toContain('Updated');
+    expect(compileOpenMah(editor, afterProp).html).toContain('Dropped');
+
+    // Named content slots serialize back with `into="name"`.
+    const namedCard = '<box><div class="head"><content name="header" /></div><div class="body"><content /></div></box>\n';
+    const withNamed = { ...files, 'components/NamedCard.mah': namedCard };
+    loadMahSource(editor, {
+      path: 'emails/T.mah',
+      src: '<body>\n  <include src="../components/NamedCard.mah">\n    <h2 into="header">Head</h2>\n    <p>Body</p>\n  </include>\n</body>\n',
+      files: withNamed,
+    });
+    const namedInc = (editor.getWrapper() as any).findType('mahl-include')[0];
+    const namedSlots = includeSlotsOf(namedInc);
+    expect(namedSlots.map((s) => s.get('mahSlot'))).toEqual(['header', '']);
+    namedSlots[0].components().add({ type: 'mahl-text', tagName: 'p', mahTag: 'p', mahAttrs: [], content: 'Sub' } as any);
+    const savedNamed = readMah(editor);
+    expect(savedNamed).toContain('<h2 into="header">Head</h2>');
+    expect(savedNamed).toContain('<p into="header">Sub</p>');
+    expect(savedNamed).toContain('<p>Body</p>');
+
+    // updateMahFiles refreshes component blocks in Elements.
+    updateMahFiles(editor, { ...withNamed, 'components/Fresh.mah': '<box><p>{{msg}}</p><content /></box>\n' });
+    const freshBlock = editor.Blocks.get('mahb-inc-Fresh') as any;
+    expect(freshBlock).toBeTruthy();
+    expect(freshBlock.get('content').mahSelfClosing).toBe(false);
+  });
+});

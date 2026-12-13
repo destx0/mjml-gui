@@ -28,6 +28,12 @@ body { margin: 0; }
 }
 .mahl-comment { display: none; }
 [data-gjs-type="${T.include}"] { cursor: default; }
+.mahl-slot[data-mah-empty] {
+  min-height: 36px; border: 1px dashed rgba(127, 140, 132, .45); border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; margin: 4px;
+  font: 500 11px/1.4 ui-sans-serif, system-ui, sans-serif; color: #7a8478;
+}
+.mahl-slot[data-mah-empty]:empty::after { content: "Drop content here (" attr(data-mah-slot) ")"; }
 `;
 
 /** Stylesheets the document uses: `<link rel=stylesheet>` and `<style>` in its head. */

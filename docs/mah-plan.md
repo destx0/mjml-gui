@@ -4,11 +4,13 @@ The case for the change is at `/why` (`why/index.html`). This document is the
 engineering plan: what `.mah` is, every decision taken so far, how each phase
 is built, and how we know a phase is done.
 
-Status: **phases 1 and 2 done** (2026-12-12): new projects and new emails
+Status: **phases 1, 2 and 3 done** (2026-12-13): new projects and new emails
 are `.mah`; they open, edit and export (including `.vm` for the Java
-pipeline, checked in Apache Velocity 2.4.1) in the editor, with their own
-Design panel, Elements and code ⇄ canvas selection. MJML stays available
-for existing emails. Next: phase 3. Phase 1
+pipeline, checked in Apache Velocity 2.4.1) in the editor, with the Design
+panel connected to `system.scss` classes, `tokens.scss` colour/spacing tokens,
+per-email `@media` responsive editing, the visual Velocity logic builder, and
+live `<content>` drop-target slots inside `<include>` components. MJML stays
+available for existing emails. Next: phase 4. Phase 1
 measurements are in
 `examples/nest-retirement/RESULTS.md`; how to build and read them is in
 `examples/nest-retirement/README.md`.
@@ -230,14 +232,31 @@ Done: the demo project opens, edits and exports in `.mah` (the export runs
 `compileMah`, no MJML), the `.vm` renders in Java Velocity for every
 scenario, and the existing tests pass.
 
-### Phase 3: connect the panels
+### Phase 3: connect the panels (built 2026-12-13)
 
-- Style picker reads classes from `system.scss`; colour and spacing fields
-  offer `tokens.scss` values.
-- Responsive editing writes `@media` rules to the email's own stylesheet.
-- Logic panel edits directive nodes (`#if/#elseif/#else/#foreach`).
-- Components: blocks panel lists `components/*.mah`; inspector builds fields
-  from `{{props}}`, content areas are drop targets.
+- Style picker reads compiled classes from `system.scss` (`src/mah/editor/tokens.ts`),
+  grouped by category (Type, Buttons, Boxes, Utilities) with visual swatches
+  and summaries; colour fields (brand palette popover) and spacing fields
+  (Padding, Gap) offer `$variables` from `tokens.scss` (with spacing tokens
+  added to Nest's `tokens.scss` and starter `basic.scss`).
+- Responsive editing (`src/mah/editor/responsive.ts`): Desktop edits write
+  inline `style`; Tablet and Mobile edits write plain `@media (max-width: Npx)`
+  rules into the email's own `<head><style>` block (never mutating shared
+  `system.scss`), reading breakpoints from `$bp-mobile` / `$bp-tablet` in
+  `tokens.scss`. Reuses unique element classes or allocates a clean `<tag>-N`
+  class when shared, synced with the viewport dock override dots, tier strip,
+  and undo/redo.
+- Logic panel (`src/mah/editor/logic.ts`): edits `.mah` directive nodes
+  (`#if`, `#elseif`, `#else`, `#foreach`, `#set`, `#end`) with the visual
+  condition/loop builder (`Builder ⇄ Code`), Data-tab variable autocomplete,
+  nesting-aware sibling branch navigation, `+ Else if` / `+ Else`, remove
+  branch, and unwrap.
+- Components: `components/*.mah` blocks stay in sync when project files
+  change (`updateMahFiles`), inspector builds typed fields (`color`, `image`
+  with asset picker, `url`, `text`) from `{{props}}` plus an "Edit" link to
+  the component file, and `<content />` / `<content name="x" />` areas mount
+  as live `mahl-slot` drop targets inside frozen component chrome with
+  round-trip `into="x"` serialization and code ⇄ canvas source mapping.
 
 ### Phase 4: import and roll out
 

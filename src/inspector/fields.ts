@@ -6,6 +6,8 @@
 import { UiIconName, uiIcon } from '../icons';
 import { Binding, FieldValue } from './binding';
 import { cleanColors, getLibraryActions, getLibraryContext } from '../library/context';
+import { isMahActive } from '../mah/editor/state';
+import { mahTokens } from '../mah/editor/tokens';
 
 export interface Field {
   el: HTMLElement;
@@ -430,6 +432,34 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
   };
   const paint = () => {
     pop.innerHTML = '';
+    if (isMahActive(editor)) {
+      const tokens = mahTokens(editor).colors;
+      pop.classList.add('mah-token-pop');
+      pop.setAttribute('aria-label', 'Color tokens');
+      if (tokens.length) {
+        tokens.forEach((tok) => {
+          const item = h(
+            'button',
+            {
+              type: 'button',
+              class: 'mah-tok-item',
+              title: `${tok.name}: ${tok.value}`,
+              'aria-label': `${tok.name} (${tok.value})`,
+              'aria-pressed': String(tok.value.toLowerCase() === String(current).toLowerCase()),
+            },
+            `<span class="mah-tok-sw" style="--sw:${escapeAttr(tok.value)}"></span><span class="mah-tok-name">${escapeHtml(tok.name)}</span><span class="mah-tok-val">${escapeHtml(tok.value)}</span>`,
+          );
+          item.addEventListener('click', () => {
+            use(tok.value);
+            close();
+          });
+          pop.appendChild(item);
+        });
+      } else {
+        pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, 'Define color $variables in styles/tokens.scss'));
+      }
+      return;
+    }
     const list = colors();
     list.forEach((color) => {
       const chip = h('button', {

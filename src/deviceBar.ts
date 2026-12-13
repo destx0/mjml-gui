@@ -19,6 +19,8 @@ import { getTemplateLanguage } from './templating';
 import { evVmVisibility, isVmHidden, setVmHidden } from './templating/component';
 import { evOutlookPreview, isOutlookPreview, setOutlookPreview } from './outlookPreview';
 import { evDarkChange, getDarkSettings, isDarkPreview, setDarkPreview } from './darkMode';
+import { isMahActive } from './mah/editor/state';
+import { getMahOverrides } from './mah/editor/responsive';
 
 const CLS = 'mjd';
 const DOCK_PIN_KEY = 'mjml-dock-pinned';
@@ -434,7 +436,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     const tier = ctrl.getTier();
     const width = currentWidth();
     const cmp: Component | undefined = editor.getSelected();
-    const overrides = cmp ? getOverrides(cmp) : {};
+    const overrides = cmp ? (isMahActive(editor) ? getMahOverrides(editor, cmp) : getOverrides(cmp)) : {};
 
     TIERS.forEach((btnTier) => {
       const btn = tierBtns[btnTier];

@@ -34,6 +34,7 @@ import {
 } from './data';
 import { CompatIssue, IssueGroup, diagnose, groupIssues } from './diagnose';
 import { compatSettings, onCompatSettings } from './settings';
+import { isMahActive } from '../mah/editor/state';
 import { CODE_COLOR, CODE_LABEL, COMPAT_NAME, clientChecks, ensureCompatStyles, familyMarks, h, mark, segmented, tierMark } from './ui';
 
 type Category = 'all' | 'css' | 'html' | 'image' | 'others';
@@ -251,7 +252,7 @@ export function emailIssues(editor: Editor): CompatIssue[] {
   } catch {
     return [];
   }
-  return diagnose(mjml, { families: compatSettings().families, webFonts: getWebFonts(editor).map((f) => f.family) });
+  return diagnose(mjml, { families: compatSettings().families, webFonts: getWebFonts(editor).map((f) => f.family), mah: isMahActive(editor) });
 }
 
 export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {

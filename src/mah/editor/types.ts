@@ -180,15 +180,17 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
   const defaultProto = defaultView.prototype as any;
   const textProto = textView.prototype as any;
 
+  /** Layer name: the tag as written in the .mah source (`<section>` → `mah-section`). */
+  const mahName = (m: Component) => `mah-${String(m.get('mahTag') || 'div').toLowerCase()}`;
   const common = { draggable: true, copyable: true, mahTag: '', mahAttrs: [] as MahAttr[] };
   const never = () => false;
 
   Components.addType(T.box, {
     isComponent: never,
     model: {
-      defaults: { ...common, name: 'Box', droppable: `:not([data-gjs-type="${T.col}"])` },
+      defaults: { ...common, name: 'mah-box', droppable: `:not([data-gjs-type="${T.col}"])` },
       init(this: any) {
-        this.get('mahTag') === 'section' && this.set('name', 'Section');
+        this.set('name', mahName(this));
       },
     },
     view: { ...mahView(defaultProto) },
@@ -197,8 +199,9 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
   Components.addType(T.row, {
     isComponent: never,
     model: {
-      defaults: { ...common, name: 'Row', tagName: 'table', droppable: `[data-gjs-type="${T.col}"], [data-gjs-type="${T.directive}"], [data-gjs-type="${T.comment}"]` },
+      defaults: { ...common, name: 'mah-row', tagName: 'table', droppable: `[data-gjs-type="${T.col}"], [data-gjs-type="${T.directive}"], [data-gjs-type="${T.comment}"]` },
       init(this: any) {
+        this.set('name', mahName(this));
         // Columns depend on their siblings (index → gap) and on the row's settings.
         const relayout = () => this.components().forEach((c: Component) => (c as any).view?.renderAttributes());
         this.listenTo(this.components(), 'add remove reset', relayout);
@@ -219,21 +222,26 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
 
   Components.addType(T.col, {
     isComponent: never,
-    model: { defaults: { ...common, name: 'Column', tagName: 'td', draggable: `[data-gjs-type="${T.row}"]`, droppable: `:not([data-gjs-type="${T.col}"])` } },
+    model: { defaults: { ...common, name: 'mah-col', tagName: 'td', draggable: `[data-gjs-type="${T.row}"]`, droppable: `:not([data-gjs-type="${T.col}"])` } },
     view: { ...mahView(defaultProto) },
   });
 
   Components.addType(T.btn, {
     extend: 'text',
     isComponent: never,
-    model: { defaults: { ...common, name: 'Button', tagName: 'a', droppable: false } },
+    model: { defaults: { ...common, name: 'mah-btn', tagName: 'a', droppable: false } },
     view: { ...mahView(textProto), events: { ...(textProto.events || {}), click: (e: Event) => e.preventDefault() } },
   });
 
   Components.addType(T.text, {
     extend: 'text',
     isComponent: never,
-    model: { defaults: { ...common, name: 'Text', droppable: false } },
+    model: {
+      defaults: { ...common, name: 'mah-p', droppable: false },
+      init(this: any) {
+        this.set('name', mahName(this));
+      },
+    },
     view: {
       ...mahView(textProto),
       onRender(this: any, ...args: any[]) {
@@ -246,10 +254,11 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
   Components.addType(T.el, {
     isComponent: never,
     model: {
-      defaults: { ...common, name: 'Element' },
+      defaults: { ...common, name: 'mah-div' },
       init(this: any) {
         const tag = this.get('mahTag');
-        if (tag === 'img') this.set({ name: 'Image', droppable: false, resizable: false });
+        this.set('name', mahName(this));
+        if (tag === 'img') this.set({ droppable: false, resizable: false });
         else if (this.get('mahInline')) this.set({ droppable: false });
       },
     },
@@ -259,11 +268,12 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
   Components.addType(T.include, {
     isComponent: never,
     model: {
-      defaults: { ...common, name: 'Component', droppable: false, editable: false },
+      defaults: { ...common, name: 'mah-include', droppable: false, editable: false },
       init(this: any) {
         const updateName = () => {
           const src = String(attrsOf(this).find((a) => a.name === 'src')?.value || '');
-          this.set('name', src.replace(/^.*\//, '').replace(/\.mah$/, '') || 'Component');
+          const file = src.replace(/^.*\//, '').replace(/\.mah$/, '');
+          this.set('name', file ? `mah-include · ${file}` : 'mah-include');
         };
         updateName();
         // Dropped from Elements: show the component's content (and live slots).
@@ -284,7 +294,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
     isComponent: never,
     model: {
       defaults: {
-        name: 'Content area',
+        name: 'mah-content',
         tagName: 'div',
         draggable: false,
         droppable: `:not([data-gjs-type="${T.col}"])`,
@@ -298,7 +308,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       },
       init(this: any) {
         const slotName = String(this.get('mahSlot') || '');
-        if (slotName) this.set('name', `Content: ${slotName}`);
+        if (slotName) this.set('name', `mah-content · ${slotName}`);
         // Dropping real content into a slot clears any frozen fallback children.
         this.listenTo(this.components(), 'add', (added: Component) => {
           if (added?.get('mahFrozen')) return;

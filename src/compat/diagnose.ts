@@ -64,6 +64,8 @@ export interface DiagnoseOptions {
   webFonts?: string[];
   /** Hits already found in `src`. */
   hits?: CompatHit[];
+  /** `src` is .mah (see AnalyzeOptions.mah). */
+  mah?: boolean;
 }
 
 /** Every feature found with a verdict worth mentioning (hints included). */
@@ -71,7 +73,7 @@ export function diagnose(src: string, opts: DiagnoseOptions = {}): CompatIssue[]
   const targets = targetsFor(opts.families);
   const cache = new Map<string, Verdict>();
   const out: CompatIssue[] = [];
-  (opts.hits || analyzeSource(src, { webFonts: opts.webFonts })).forEach((hit) => {
+  (opts.hits || analyzeSource(src, { webFonts: opts.webFonts, mah: opts.mah })).forEach((hit) => {
     const feature = featureBySlug(hit.slug);
     if (!feature) return;
     const v = cache.get(hit.slug) || verdict(feature, targets);

@@ -16,6 +16,8 @@ export interface Diagnostic {
   start: number;
   end: number;
   source: string;
+  /** Rule id (`mah/unknown-tag`), for ignore comments. */
+  code?: string;
 }
 
 /** Raw entry from mjml-browser's `errors`. */
@@ -26,6 +28,10 @@ export interface MjmlValidationError {
   formattedMessage?: string;
   /** Validators that grade their own findings (.mah): a warning never blocks Apply. */
   level?: 'error' | 'warning';
+  /** Rule id (`mah/unknown-tag`). */
+  code?: string;
+  /** Checker name shown with the problem (default `MJML`). */
+  source?: string;
 }
 
 const TAG_AT = /<(\/?)(mjml|(?:mj|mah)-[a-z0-9-]+)\b((?:[^<>"']|"[^"]*"|'[^']*')*?)(\/?)>/iy;
@@ -193,7 +199,7 @@ export function mapMjmlErrors(src: string, errors: MjmlValidationError[], opts: 
     const key = `${range.start}:${message}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ severity, message, start: range.start, end: range.end, source: 'MJML' });
+    out.push({ severity, message, start: range.start, end: range.end, source: e?.source || 'MJML', ...(e?.code ? { code: e.code } : {}) });
   });
   return out;
 }

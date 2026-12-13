@@ -64,6 +64,9 @@ const REMOTE = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 /** A media attribute that narrows the sheet (`all`, `screen` and empty don't). */
 const narrowMedia = (m: string | null | undefined) => (m && !/^\s*(all|screen)?\s*$/i.test(m) ? m.trim() : undefined);
 
+/** A component file (`components/…`): its `<content>` areas are filled by callers. */
+export const isComponentPath = (file: string) => /(^|\/)components\//.test(file);
+
 const BLOCKISH_TO_DIV = new Set(['main', 'header', 'footer', 'article', 'aside', 'nav', 'figure', 'figcaption', 'hgroup', 'address']);
 
 const px = (v: string | null | undefined): number | undefined => {
@@ -226,7 +229,8 @@ class Lowerer {
       case 'btn':
         return [this.btn(n)];
       case 'content':
-        this.warn('mah/content-outside-component', '<content> only has a meaning inside a component file.', n);
+        // In a component file it shows its fallback (what callers see when they fill nothing).
+        if (!isComponentPath(this.ctx.file)) this.warn('mah/content-outside-component', '<content> only has a meaning inside a component file.', n);
         return this.nodes(n.children);
       case 'include':
         return [];

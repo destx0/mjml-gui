@@ -14,6 +14,8 @@ import { CompatHit, analyzeSource } from './analyze';
 import { SupportEntry, alternativeFor, compatData, featureBySlug, loadCompat, noteText, shortClients, targetsFor, tierInfo, verdict } from './data';
 import { CompatIssue, diagnose, visibleIssues } from './diagnose';
 import { compatSettings, onCompatSettings } from './settings';
+import { isMahActive } from '../mah/editor/state';
+import { ignoreRules } from '../codeEditor/ignore';
 import { COMPAT_NAME, MARK_SVG, MarkKind, TIER_MARK } from './ui';
 
 export const cmdCompatGuide = 'mjml-compat-guide';
@@ -161,8 +163,12 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, onUpd
         const src = model.getValue();
         const { families, level } = compatSettings();
         const webFonts = getWebFonts(editor).map((f) => f.family);
-        const hits = analyzeSource(src, { webFonts });
-        issues = diagnose(src, { families, webFonts, hits });
+        const hits = analyzeSource(src, { webFonts, mah: isMahActive(editor) });
+        // Ignore comments (`<!-- mah-ignore-next-line html-semantics -->`) silence a feature.
+        const ignored = ignoreRules(src);
+        issues = diagnose(src, { families, webFonts, hits }).filter(
+          (i) => !ignored(model.getPositionAt(i.hit.start).lineNumber, { rule: i.feature.slug, group: 'compat' }),
+        );
         models.set(model, { hits, issues, editor });
         const markers = visibleIssues(issues, level === 'all' ? 'all' : level).map((i) => {
           const a = model.getPositionAt(i.hit.start);

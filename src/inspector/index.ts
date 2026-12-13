@@ -645,7 +645,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     head.append(title, actions);
     // Subtitle: the type when the layer was renamed, otherwise where it lives
     // ("Inside Icon card", the parent's name selects it).
-    const named = cmp.getName() !== meta.label;
+    // .mah layers are named after their tag (`mah-row`): that already says the type.
+    const named = cmp.getName() !== meta.label && !String(type).startsWith('mahl-');
     if (named) {
       head.appendChild(h('div', { class: `${CLS}-head-type` }, escapeHtml(meta.label)));
     } else if (parent && !['wrapper', 'mjml'].includes(String(parent.get('type')))) {

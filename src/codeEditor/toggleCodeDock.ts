@@ -59,6 +59,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
               : (await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, { library: false, validationLevel: 'soft' }, editor))?.errors ?? [],
           isCustomTag: (tag: string) => CUSTOM_TAGS.has(tag),
           format: (src: string) => (isMahActive(editor) ? formatMah(src) : formatMjml(src)),
+          dialect: () => (isMahActive(editor) ? 'mah' : 'mjml'),
           writeMjml: (mjml: string) => {
             const mah = getMahState(editor);
             if (mah) return loadMahSource(editor, { path: mah.path, src: mjml, files: mah.files });

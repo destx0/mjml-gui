@@ -96,6 +96,8 @@ export interface OpenMahOptions {
   files: Record<string, string>;
 }
 
+const MAH_BODY_NAME = 'mah-body';
+
 /** Put a .mah file on the canvas. */
 export async function openMah(editor: Editor, opts: OpenMahOptions): Promise<void> {
   await ensureSassForSource(opts);
@@ -112,6 +114,8 @@ export function loadMahSource(editor: Editor, { path, src, files }: OpenMahOptio
   const wrapper = editor.Components.getWrapper();
   wrapper?.set('content', '');
   wrapper?.set(MAH_STYLE_PROP, readEmailStyleText(state), { silent: true });
+  // Layers name .mah elements after their tag: the root is the document's <body>.
+  wrapper?.set('name', MAH_BODY_NAME);
   editor.setComponents(componentDefs(split.content, { state, file: path }) as any);
   applyCanvasCss(editor);
 }
@@ -120,6 +124,8 @@ export function loadMahSource(editor: Editor, { path, src, files }: OpenMahOptio
 export function closeMah(editor: Editor): void {
   if (!isMahActive(editor)) return;
   setMahState(editor, undefined);
+  const wrapper = editor.Components.getWrapper();
+  wrapper?.get('name') === MAH_BODY_NAME && wrapper.unset('name');
   applyCanvasCss(editor);
 }
 
@@ -168,6 +174,8 @@ export const mahErrors = (diagnostics: MahDiagnostic[]) =>
     line: d.line,
     message: d.message,
     tagName: d.code,
+    code: d.code,
+    source: '.mah',
     level: d.level,
     formattedMessage: `${d.line ? `Line ${d.line}: ` : ''}${d.message}`,
   }));

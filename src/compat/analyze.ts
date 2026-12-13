@@ -29,7 +29,18 @@ export interface CompatHit {
 export interface AnalyzeOptions {
   /** Web font families the app embeds (their use is the @font-face feature). */
   webFonts?: string[];
+  /**
+   * The source is .mah: the compiler turns its layout tags into tables,
+   * inlines local stylesheets and reads `<body>` settings, so those aren't
+   * features the inbox ever sees.
+   */
+  mah?: boolean;
 }
+
+/** .mah tags the compiler replaces (tables, divs), and `<body>` / `<html>` settings. */
+const MAH_LOWERED = new Set(['section', 'box', 'row', 'col', 'btn', 'include', 'content', 'body', 'html', 'main', 'header', 'footer', 'article', 'aside', 'nav', 'figure', 'figcaption', 'hgroup', 'address']);
+/** `https://…`, `//…`: a stylesheet the inbox would fetch (the compiler keeps it). */
+const REMOTE_URL = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 
 /** Marker of the editor's generated responsive `<mj-style>` (see responsive/css.ts). */
 const GENERATED_STYLE = /grapesjs-mjml:responsive|mahmail:presets|mahmail:dark/;
@@ -519,7 +530,8 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
       tagRe.lastIndex = end;
       continue;
     }
-    if (tag.startsWith('mj-') || tag === 'mjml') scanMjmlAttrs(tag, attrs, out, opts);
+    if (opts.mah && tag === 'link' && !REMOTE_URL.test(attrs.find((a) => a.name === 'href')?.value || '')) continue;
+    if (tag.startsWith('mj-') || tag === 'mjml' || (opts.mah && MAH_LOWERED.has(tag))) scanMjmlAttrs(tag, attrs, out, opts);
     else scanHtmlTag(tag, nameAt, attrs, out, idx);
     // Inline styles anywhere.
     attrs.forEach((a) => a.name === 'style' && a.value && scanDeclarations(a.value, a.valueAt, out, idx));

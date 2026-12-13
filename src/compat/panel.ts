@@ -11,6 +11,7 @@ import { diagnose, groupIssues } from './diagnose';
 import { emailIssues } from './guide';
 import { cmdCompatGuide } from './monaco';
 import { compatSettings } from './settings';
+import { isMahActive } from '../mah/editor/state';
 import { COMPAT_NAME, ensureCompatStyles, h, issueList } from './ui';
 
 const CSS = `
@@ -41,7 +42,7 @@ export function compatSection(editor: Editor, cmp: Component | undefined, onLoad
   let issues;
   try {
     issues = cmp
-      ? diagnose(String(cmp.toHTML?.() || ''), { families: compatSettings().families, webFonts: getWebFonts(editor).map((f) => f.family) })
+      ? diagnose(String(cmp.toHTML?.() || ''), { families: compatSettings().families, webFonts: getWebFonts(editor).map((f) => f.family), mah: isMahActive(editor) })
       : emailIssues(editor);
   } catch {
     return null;

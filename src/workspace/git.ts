@@ -32,6 +32,25 @@ export interface Version {
   parents: string[];
 }
 
+export interface BranchRef {
+  name: string;
+  oid: string;
+  current: boolean;
+}
+
+export interface GraphVersion extends Version {
+  /** Local branch tips pointing at this commit. */
+  refs: BranchRef[];
+}
+
+export interface CommitFileDiff {
+  path: string;
+  state: 'added' | 'modified' | 'deleted';
+  before: string | null;
+  after: string | null;
+  binary: boolean;
+}
+
 export type FileState = 'added' | 'modified' | 'deleted' | 'unmodified';
 
 export interface FileStatus {
@@ -248,6 +267,132 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
       } catch {
         return [];
       }
+    },
+
+    /** All local branches with their tip commit OIDs. */
+    async branchRefs(): Promise<BranchRef[]> {
+      const ctx = await base();
+      const [names, cur] = await Promise.all([
+        git.listBranches({ ...ctx }).catch(() => [] as string[]),
+        git.currentBranch({ ...ctx, fullname: false }).catch(() => null),
+      ]);
+      const out: BranchRef[] = [];
+      for (const name of names) {
+        try {
+          const oid = await git.resolveRef({ ...ctx, ref: name });
+          out.push({ name, oid, current: name === cur });
+        } catch {
+          // unborn or dangling branch
+        }
+      }
+      return out.sort((a, b) => Number(b.current) - Number(a.current) || a.name.localeCompare(b.name));
+    },
+
+    /**
+     * Multi-branch commit DAG in topological + reverse-chronological order
+     * (every child appears above its parents, ties broken by newest timestamp).
+     */
+    async graphLog(depth = 200): Promise<{ commits: GraphVersion[]; branches: BranchRef[]; headOid: string | null }> {
+      const ctx = await base();
+      const [branches, headOid] = await Promise.all([repo.branchRefs(), repo.head()]);
+      const byOid = new Map<string, Version>();
+      const refsToWalk = new Set<string>(branches.map((b) => b.name));
+      if (headOid) refsToWalk.add('HEAD');
+      for (const ref of Array.from(refsToWalk)) {
+        const entries = await repo.log(ref, depth);
+        for (const v of entries) {
+          if (!byOid.has(v.oid)) byOid.set(v.oid, v);
+        }
+      }
+      // Kahn's topological sort with a priority order favoring newest timestamps
+      // (and keeping HEAD's first-parent line near the top).
+      const inDegree = new Map<string, number>();
+      byOid.forEach((_, oid) => inDegree.set(oid, 0));
+      byOid.forEach((v) => {
+        for (const p of v.parents) {
+          if (inDegree.has(p)) inDegree.set(p, (inDegree.get(p) || 0) + 1);
+        }
+      });
+      const ready: Version[] = [];
+      inDegree.forEach((deg, oid) => {
+        if (deg === 0) ready.push(byOid.get(oid)!);
+      });
+      const refsByOid = new Map<string, BranchRef[]>();
+      branches.forEach((b) => {
+        const list = refsByOid.get(b.oid) || (refsByOid.set(b.oid, []), refsByOid.get(b.oid)!);
+        list.push(b);
+      });
+      const ordered: GraphVersion[] = [];
+      const cmpReady = (a: Version, b: Version) => {
+        if (a.oid === headOid && b.oid !== headOid) return -1;
+        if (b.oid === headOid && a.oid !== headOid) return 1;
+        return b.timestamp - a.timestamp || a.oid.localeCompare(b.oid);
+      };
+      while (ready.length) {
+        ready.sort(cmpReady);
+        const next = ready.shift()!;
+        ordered.push({ ...next, refs: refsByOid.get(next.oid) || [] });
+        for (const p of next.parents) {
+          if (!inDegree.has(p)) continue;
+          const deg = (inDegree.get(p) || 1) - 1;
+          inDegree.set(p, deg);
+          if (deg === 0) ready.push(byOid.get(p)!);
+        }
+      }
+      // Guard against cycles/truncated graphs by appending any unvisited commits.
+      if (ordered.length < byOid.size) {
+        const seen = new Set(ordered.map((c) => c.oid));
+        Array.from(byOid.values())
+          .filter((v) => !seen.has(v.oid))
+          .sort((a, b) => b.timestamp - a.timestamp)
+          .forEach((v) => ordered.push({ ...v, refs: refsByOid.get(v.oid) || [] }));
+      }
+      void ctx;
+      return { commits: ordered, branches, headOid };
+    },
+
+    /** File-level diffs between two commits (`fromOid = null` diffs a root commit against empty). */
+    async diffCommits(fromOid: string | null, toOid: string): Promise<CommitFileDiff[]> {
+      const [fromFiles, toFiles] = await Promise.all([
+        fromOid ? repo.filesAt(fromOid).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+        repo.filesAt(toOid).catch(() => [] as string[]),
+      ]);
+      const paths = Array.from(new Set([...fromFiles, ...toFiles])).sort();
+      const out: CommitFileDiff[] = [];
+      for (const path of paths) {
+        const [a, b] = await Promise.all([fromOid ? blobAt(fromOid, path) : Promise.resolve(null), blobAt(toOid, path)]);
+        if (sameBytes(a, b)) continue;
+        const state: CommitFileDiff['state'] = a == null ? 'added' : b == null ? 'deleted' : 'modified';
+        const before = a ? asText(a) : null;
+        const after = b ? asText(b) : null;
+        const binary = (a != null && before == null) || (b != null && after == null);
+        out.push({ path, state, before: binary ? null : before, after: binary ? null : after, binary });
+      }
+      return out;
+    },
+
+    /** File-level diffs between `HEAD` and the current working directory. */
+    async workingDiff(): Promise<CommitFileDiff[]> {
+      const [changes, headOid] = await Promise.all([repo.status(), repo.head()]);
+      const out: CommitFileDiff[] = [];
+      for (const c of changes) {
+        if (c.state === 'unmodified') continue;
+        const a = headOid && c.state !== 'added' ? await blobAt(headOid, c.path) : null;
+        let b: Uint8Array | null = null;
+        if (c.state !== 'deleted') {
+          try {
+            const raw = await fs.promises.readFile(`${dir}/${c.path}`);
+            b = raw instanceof Uint8Array ? raw : encoder.encode(String(raw));
+          } catch {
+            b = null;
+          }
+        }
+        const before = a ? asText(a) : null;
+        const after = b ? asText(b) : null;
+        const binary = (a != null && before == null) || (b != null && after == null);
+        out.push({ path: c.path, state: c.state, before: binary ? null : before, after: binary ? null : after, binary });
+      }
+      return out;
     },
 
     async head() {

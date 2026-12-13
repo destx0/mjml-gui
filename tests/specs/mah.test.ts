@@ -277,7 +277,7 @@ describe('compileMahSource', () => {
       '<meta name="viewport" content="width=600">',
       '<!--[if mso]><xml><o:OfficeDocumentSettings><o:AllowPNG/></o:OfficeDocumentSettings></xml><![endif]-->',
       '<!-- a note -->',
-      '<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter">',
+      '<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Mulish">',
       '<link rel="stylesheet" href="../styles/p.css" media="print">',
       '<style media="screen">.s { color: blue; }</style>',
       '<script>alert(1)</script>',
@@ -296,7 +296,7 @@ describe('compileMahSource', () => {
     expect(html).toContain('<o:AllowPNG/>');
     expect(html).not.toContain('a note');
     // Remote sheets pass through as links; media sheets stay in their query.
-    expect(html).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter">');
+    expect(html).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Mulish">');
     expect(html).toMatch(/@media print \{\s*\.p \{ color: red !important; \}\s*\}/);
     expect(html).toContain('<p class="p s" style="color:blue">');
     expect(html).not.toContain('<script');

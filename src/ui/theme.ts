@@ -156,6 +156,10 @@ ${E} .gjs-cv-canvas .gjs-frame-wrapper {
   top: calc(24px / var(--mj-fit, 1)) !important; bottom: calc(24px / var(--mj-fit, 1)); height: auto !important; margin: 0 auto;
   max-width: calc(100% - 48px / var(--mj-fit, 1)); border-radius: 6px;
 }
+/* Zoomed in past the canvas: keep the real width, centred (Space+drag pans). */
+${E} .gjs-cv-canvas.mjml-canvas-overflow .gjs-frame-wrapper {
+  max-width: none; left: calc(50% - var(--mj-frame-w, 100%) / 2) !important; right: auto; margin: 0;
+}
 ${E} .gjs-frame { border-radius: 6px; }
 ${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }
 

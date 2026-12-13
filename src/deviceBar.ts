@@ -14,7 +14,16 @@ import { Tier, TIERS, tierForWidth, tierRange } from './responsive/breakpoints';
 import { RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './responsive/props';
 import { createBreakpointEditor } from './responsive/ui';
 import { getResponsive } from './responsive';
-import { evCanvasFit, getCanvasScale, getCurrentCanvasWidth, setCustomWidth } from './canvasResize';
+import {
+  CANVAS_SCALE_PRESETS,
+  evCanvasFit,
+  getCanvasScale,
+  getCanvasScaleMode,
+  getCurrentCanvasWidth,
+  getFitScale,
+  setCanvasScale,
+  setCustomWidth,
+} from './canvasResize';
 import { getTemplateLanguage } from './templating';
 import { evVmVisibility, isVmHidden, setVmHidden } from './templating/component';
 import { evOutlookPreview, isOutlookPreview, setOutlookPreview } from './outlookPreview';
@@ -78,10 +87,14 @@ const STYLES = `
 .${CLS}-pill-ico svg { width: 13px; height: 13px; display: block; }
 .${CLS}-pill-px { letter-spacing: 0.01em; }
 .${CLS}-pill-unit { font-weight: 400; color: var(--mj-fg-3, #7a8478); margin-left: 1px; }
-.${CLS}-pill-scale, .${CLS}-scale { font-weight: 500; color: var(--mj-fg-3, #7a8478); font-variant-numeric: tabular-nums; }
-.${CLS}-pill-scale { margin-left: 4px; }
-.${CLS}-scale { font-size: 10.5px; margin-left: 2px; }
-.${CLS}-scale[hidden] { display: none; }
+.${CLS}-pill-scale { font-weight: 500; color: var(--mj-fg-3, #7a8478); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.${CLS}-scale-input { width: 30px; }
+.${CLS}-scale-chip[data-fit] .${CLS}-scale-input { color: var(--mj-fg-2, #9da9a0); }
+.${CLS}-pop-scale { min-width: 170px; }
+.${CLS}-pop-scale .${CLS}-preset { grid-template-columns: 16px 1fr auto; }
+.${CLS}-pop-scale .${CLS}-preset svg { width: 14px; height: 14px; opacity: 0; }
+.${CLS}-pop-scale .${CLS}-preset[aria-checked="true"] svg { opacity: 0.9; }
+.${CLS}-pop-sep { height: 1px; margin: 4px 6px; background: var(--mj-line-2, rgba(255, 255, 255, 0.1)); }
 .${CLS}-pill-lenses { display: inline-flex; align-items: center; gap: 4px; }
 .${CLS}-pill-lenses:empty { display: none; }
 .${CLS}-pill-badge {
@@ -232,8 +245,10 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 interface RenderState {
   tier: Tier;
   width: number | null;
-  /** Fit-to-canvas scale (1 = actual size). */
+  /** Canvas scale (1 = actual size). */
   scale: number;
+  /** Scale chosen by hand (not Fit). */
+  manual: boolean;
   outlook: boolean;
   dark: boolean;
 }
@@ -303,8 +318,49 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     { type: 'button', class: `${CLS}-icon-btn`, title: t('presets'), 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
     uiIcon('chevron'),
   ) as HTMLButtonElement;
-  const scaleEl = h('span', { class: `${CLS}-scale`, hidden: '' });
-  chip.append(input, h('span', { class: `${CLS}-unit` }, 'px'), scaleEl, presetsBtn);
+  chip.append(input, h('span', { class: `${CLS}-unit` }, 'px'), presetsBtn);
+
+  // --- Scale chip: Fit (follows the canvas) or a manual zoom ---
+  const scaleChip = h('div', {
+    class: `${CLS}-chip ${CLS}-scale-chip`,
+    title: 'Canvas scale. Fit shrinks wide viewports to the canvas; type a % or pick one to set it yourself. Ctrl/⌘ + scroll zooms, Space + drag pans.',
+  });
+  const scaleInput = h('input', {
+    class: `${CLS}-width ${CLS}-scale-input`,
+    type: 'text',
+    inputmode: 'numeric',
+    spellcheck: 'false',
+    'aria-label': 'Canvas scale (percent)',
+  }) as HTMLInputElement;
+  const scaleBtn = h(
+    'button',
+    { type: 'button', class: `${CLS}-icon-btn`, title: 'Scale presets', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+    uiIcon('chevron'),
+  ) as HTMLButtonElement;
+  scaleChip.append(scaleInput, h('span', { class: `${CLS}-unit` }, '%'), scaleBtn);
+
+  const commitScale = () => {
+    const raw = scaleInput.value.trim().toLowerCase();
+    const parsed = parseFloat(raw);
+    if (raw === 'fit' || raw === '') setCanvasScale(editor, 'fit');
+    else if (Number.isFinite(parsed) && parsed > 0) setCanvasScale(editor, parsed / 100);
+    render();
+  };
+  scaleInput.addEventListener('change', commitScale);
+  scaleInput.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') scaleInput.blur();
+    if (ev.key === 'Escape') {
+      render();
+      scaleInput.blur();
+    }
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      const step = (ev.shiftKey ? 10 : 5) * (ev.key === 'ArrowUp' ? 1 : -1);
+      scaleInput.value = String(Math.max(10, Math.round(getCanvasScale(editor) * 100) + step));
+      commitScale();
+    }
+  });
+  scaleInput.addEventListener('focus', () => scaleInput.select());
 
   const commitWidth = () => {
     const parsed = parseInt(input.value, 10);
@@ -357,7 +413,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   darkBtn.addEventListener('click', () => setDarkPreview(editor, !isDarkPreview(editor)));
 
   const sep = h('span', { class: `${CLS}-sep`, 'aria-hidden': 'true' });
-  root.append(seg, chip, bpBtn, sep, outlookBtn, darkBtn);
+  root.append(seg, chip, scaleChip, bpBtn, sep, outlookBtn, darkBtn);
   vmBtn && root.append(vmBtn);
 
   // --- Popovers ---
@@ -376,12 +432,31 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     return btn;
   });
 
+  const scalePop = h('div', { class: `${CLS}-pop ${CLS}-pop-scale ${pfx}two-color`, role: 'menu', hidden: '' });
+  const scaleItem = (label: string, value: 'fit' | number) => {
+    const btn = h(
+      'button',
+      { type: 'button', role: 'menuitemradio', class: `${CLS}-preset`, 'aria-checked': 'false' },
+      `${uiIcon('check')}<span class="${CLS}-preset-name">${label}</span><span class="${CLS}-preset-px"></span>`,
+    ) as HTMLButtonElement;
+    btn.addEventListener('click', () => {
+      setCanvasScale(editor, value);
+      closePopovers();
+    });
+    scalePop.appendChild(btn);
+    return { btn, value };
+  };
+  const fitItem = scaleItem('Fit to canvas', 'fit');
+  scalePop.appendChild(h('div', { class: `${CLS}-pop-sep`, role: 'separator' }));
+  const scaleItems = [fitItem, ...CANVAS_SCALE_PRESETS.map((v) => scaleItem(pct(v), v))];
+
   const bpEditor = createBreakpointEditor(editor, ctrl);
   const bpPop = h('div', { class: `${CLS}-pop ${CLS}-pop-bp ${pfx}two-color`, role: 'dialog', 'aria-label': t('breakpoints'), hidden: '' });
   bpPop.appendChild(bpEditor.el);
 
   const popovers: [HTMLElement, HTMLButtonElement][] = [
     [presetsPop, presetsBtn],
+    [scalePop, scaleBtn],
     [bpPop, bpBtn],
   ];
 
@@ -419,12 +494,16 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     Object.assign(pop.style, { top: `${top}px`, left: `${left}px` });
     btn.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => pop.setAttribute('data-open', ''));
-    (pop.querySelector('[aria-current="true"]') as HTMLElement | null)?.focus();
+    (pop.querySelector('[aria-current="true"], [aria-checked="true"]') as HTMLElement | null)?.focus();
   };
 
   presetsBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
     togglePopover(presetsPop, presetsBtn, chip);
+  });
+  scaleBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    togglePopover(scalePop, scaleBtn, scaleChip);
   });
   bpBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
@@ -472,9 +551,11 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
 
     if (document.activeElement !== input) input.value = width ? String(Math.round(width)) : '';
     const scale = getCanvasScale(editor);
-    scaleEl.hidden = scale === 1;
-    scaleEl.textContent = scale === 1 ? '' : pct(scale);
-    chip.title = scale === 1 ? t('widthTitle') : `${t('widthTitle')} · Scaled to ${pct(scale)} to fit the canvas`;
+    const mode = getCanvasScaleMode(editor);
+    if (document.activeElement !== scaleInput) scaleInput.value = String(Math.round(scale * 100));
+    toggleAttr(scaleChip, 'data-fit', mode === 'fit');
+    scaleItems.forEach(({ btn, value }) => btn.setAttribute('aria-checked', String(value === mode)));
+    (fitItem.btn.querySelector(`.${CLS}-preset-px`) as HTMLElement).textContent = pct(getFitScale(editor));
 
     presetBtns.forEach((btn) => {
       const presetWidth = Number(btn.dataset.width);
@@ -502,7 +583,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
         ? 'Preview dark mode (the email’s dark colors)'
         : 'Preview dark mode. Set dark colors in Email settings (nothing selected) → Dark mode.';
     if (!bpPop.hidden) bpEditor.render();
-    hooks.onRender?.({ tier, width, scale, outlook, dark });
+    hooks.onRender?.({ tier, width, scale, manual: mode !== 'fit', outlook, dark });
   }
 
   const events = `device:select device:update ${evCanvasFit} ${evResponsiveUpdate} ${evVmVisibility} ${evOutlookPreview} ${evDarkChange} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
@@ -524,6 +605,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       document.removeEventListener('mousedown', onDocDown);
       document.removeEventListener('keydown', onKey);
       presetsPop.remove();
+      scalePop.remove();
       bpPop.remove();
       root.remove();
     },
@@ -619,9 +701,9 @@ export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions): Dev
     pinBtn.title = pinned ? 'Pinned open — click to auto-hide' : 'Pin viewport dock open';
   };
 
-  const paintPill = ({ tier, width, scale, outlook, dark }: RenderState) => {
+  const paintPill = ({ tier, width, scale, manual, outlook, dark }: RenderState) => {
     pillIco.innerHTML = uiIcon(tier);
-    const scaled = scale === 1 ? '' : `<span class="${CLS}-pill-scale" title="Scaled to fit the canvas">${pct(scale)}</span>`;
+    const scaled = scale === 1 && !manual ? '' : `<span class="${CLS}-pill-scale" title="Canvas scale">${pct(scale)}</span>`;
     pillPx.innerHTML = width ? `${Math.round(width)}<span class="${CLS}-pill-unit">px</span>${scaled}` : tier;
     const badges: string[] = [];
     if (outlook) badges.push(`<span class="${CLS}-pill-badge">Outlook</span>`);

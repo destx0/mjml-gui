@@ -335,7 +335,7 @@ function createController(editor: Editor, opts: RequiredPluginOptions['responsiv
     /** Fit the tier preview devices inside the current breakpoints. */
     syncDevices() {
       const bp = getBreakpoints();
-      (['mobile', 'tablet'] as Tier[]).forEach((tier) => {
+      TIERS.forEach((tier) => {
         const { id, name } = TIER_DEVICES[tier];
         const device = editor.Devices.get(id) || editor.Devices.get(name);
         device?.set({ width: `${previewWidthFor(tier, bp)}px`, widthMedia: '' });

@@ -67,18 +67,22 @@ export function tierForWidth(width: number | null, bp: Breakpoints): Tier {
   return 'mobile';
 }
 
+/** Typical desktop viewport; the canvas scales it down to fit. */
+export const DESKTOP_PREVIEW_WIDTH = 1024;
+
 /**
  * Canvas width used to preview a tier, guaranteed to fall inside it.
- * `null` means fluid (full canvas width).
+ * Desktop is a real desktop viewport (not the canvas width, which may sit
+ * below the Desktop breakpoint), scaled to fit by the canvas.
  */
-export function previewWidthFor(tier: Tier, bp: Breakpoints): number | null {
+export function previewWidthFor(tier: Tier, bp: Breakpoints): number {
   switch (tier) {
     case 'mobile':
       return Math.min(320, bp.tablet - 1);
     case 'tablet':
       return clamp(600, bp.tablet, bp.desktop - 1);
     default:
-      return null;
+      return Math.max(DESKTOP_PREVIEW_WIDTH, bp.desktop);
   }
 }
 

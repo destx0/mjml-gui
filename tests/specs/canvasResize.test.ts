@@ -11,6 +11,8 @@ import {
   clampCanvasWidth,
   resolveMaxWidth,
   fitScaleFor,
+  readStoredCanvasScale,
+  CANVAS_SCALE_KEY,
   snapCanvasWidth,
   decorateFrameWrapper,
   getCurrentCanvasWidth,
@@ -84,6 +86,18 @@ describe('canvasResize helpers', () => {
     expect(fitScaleFor(952, 952)).toBe(1);
     expect(fitScaleFor(1280, 952)).toBe(0.743);
     expect(fitScaleFor(1920, 100)).toBe(0.1);
+  });
+
+  test('stored canvas scale: fit by default, clamped when manual', () => {
+    global.localStorage.removeItem(CANVAS_SCALE_KEY);
+    expect(readStoredCanvasScale()).toBe('fit');
+    global.localStorage.setItem(CANVAS_SCALE_KEY, 'junk');
+    expect(readStoredCanvasScale()).toBe('fit');
+    global.localStorage.setItem(CANVAS_SCALE_KEY, '0.75');
+    expect(readStoredCanvasScale()).toBe(0.75);
+    global.localStorage.setItem(CANVAS_SCALE_KEY, '9');
+    expect(readStoredCanvasScale()).toBe(3);
+    global.localStorage.removeItem(CANVAS_SCALE_KEY);
   });
 
   test('readStoredCanvasWidth ignores missing and invalid values', () => {

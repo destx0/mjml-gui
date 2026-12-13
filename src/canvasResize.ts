@@ -48,6 +48,14 @@ function writeStorage(key: string, value: string) {
   }
 }
 
+function removeStorage(key: string) {
+  try {
+    globalThis.localStorage?.removeItem(key);
+  } catch {
+    // storage unavailable
+  }
+}
+
 /** Test seam: persisted custom canvas width. */
 export function readStoredCanvasWidth(storageKey = CANVAS_WIDTH_KEY): number | null {
   const raw = readStorage(storageKey);
@@ -213,9 +221,57 @@ export function fitScaleFor(width: number | null, available: number): number {
   return Math.max(CANVAS_FIT_MIN_SCALE, Math.floor((available / width) * 1000) / 1000);
 }
 
-/** Current fit-to-canvas scale (1 = actual size). */
+/** Persisted manual canvas scale (`fit` or a number, e.g. `0.75`). */
+export const CANVAS_SCALE_KEY = 'mjml-canvas-scale';
+export const CANVAS_SCALE_MIN = 0.1;
+export const CANVAS_SCALE_MAX = 3;
+/** Scale presets offered in the viewport dock. */
+export const CANVAS_SCALE_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+
+export type CanvasScaleMode = 'fit' | number;
+
+interface FitState {
+  scale: number;
+  /** What Fit would give right now. */
+  fit: number;
+  mode: CanvasScaleMode;
+  available: number;
+  width: number | null;
+  height: number;
+}
+
+export const clampCanvasScale = (value: number) =>
+  Math.min(CANVAS_SCALE_MAX, Math.max(CANVAS_SCALE_MIN, Math.round(value * 1000) / 1000));
+
+/** Test seam: stored manual scale, `fit` when unset or invalid. */
+export function readStoredCanvasScale(): CanvasScaleMode {
+  const raw = readStorage(CANVAS_SCALE_KEY);
+  const parsed = raw ? parseFloat(raw) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? clampCanvasScale(parsed) : 'fit';
+}
+
+/** Current canvas scale (1 = actual size). */
 export function getCanvasScale(editor: any): number {
   return editor?.__mjCanvasFit?.scale ?? 1;
+}
+
+/** `fit` (scale follows the canvas) or the manual scale the user chose. */
+export function getCanvasScaleMode(editor: any): CanvasScaleMode {
+  return editor?.__mjCanvasScaleMode ?? readStoredCanvasScale();
+}
+
+/** The scale Fit would use now (for the dock's menu). */
+export function getFitScale(editor: any): number {
+  return editor?.__mjCanvasFit?.fit ?? 1;
+}
+
+/** Set a manual scale (`0.1`–`3`) or go back to `fit`. Persisted. */
+export function setCanvasScale(editor: any, mode: CanvasScaleMode) {
+  const next: CanvasScaleMode = mode === 'fit' ? 'fit' : clampCanvasScale(mode);
+  editor.__mjCanvasScaleMode = next;
+  if (next === 'fit') removeStorage(CANVAS_SCALE_KEY);
+  else writeStorage(CANVAS_SCALE_KEY, String(next));
+  fitCanvas(editor, { force: true });
 }
 
 /** Fixed device width in px; null for a fluid device (fills the canvas). */
@@ -229,24 +285,28 @@ function deviceWidth(editor: any): number | null {
 }
 
 /**
- * Fit the artboard into the canvas area. When the viewport is wider than
- * the space between the gutters, the canvas zoom scales it down instead of
- * squeezing it: the frames layer grows by 1/scale around the canvas centre
- * so the scaled frame still fills the height and keeps 24px gutters.
+ * Size the artboard in the canvas area. In `fit` mode a viewport wider
+ * than the space between the gutters is scaled down (never up) with the
+ * canvas zoom instead of being squeezed; a manual scale is used as is. The
+ * frames layer grows by 1/scale around the canvas centre, so the scaled
+ * frame still fills the height and keeps 24px gutters. A frame wider than
+ * the canvas stays centred (pan with Space+drag).
  * Fires `evCanvasFit` when the canvas size or the scale changes.
  */
-export function fitCanvas(editor: any) {
+export function fitCanvas(editor: any, { force = false } = {}) {
   const Canvas = editor?.Canvas;
   const canvasEl = Canvas?.getElement?.() as HTMLElement | undefined;
   const framesEl = Canvas?.getFramesEl?.() as HTMLElement | undefined;
   if (!canvasEl || !framesEl || !canvasEl.clientWidth) return;
   const available = Math.max(1, canvasEl.clientWidth - CANVAS_GUTTER * 2);
   const width = deviceWidth(editor);
-  const scale = fitScaleFor(width, available);
-  const prev = editor.__mjCanvasFit as { scale: number; available: number; width: number | null; height: number } | undefined;
+  const mode = getCanvasScaleMode(editor);
+  const fit = fitScaleFor(width, available);
+  const scale = mode === 'fit' ? fit : mode;
   const height = canvasEl.clientHeight;
-  if (prev && prev.scale === scale && prev.available === available && prev.width === width && prev.height === height) return;
-  editor.__mjCanvasFit = { scale, available, width, height };
+  const prev = editor.__mjCanvasFit as FitState | undefined;
+  if (!force && prev && prev.scale === scale && prev.mode === mode && prev.available === available && prev.width === width && prev.height === height) return;
+  editor.__mjCanvasFit = { scale, fit, mode, available, width, height } as FitState;
 
   const inv = 1 / scale;
   const { style } = framesEl;
@@ -261,10 +321,26 @@ export function fitCanvas(editor: any) {
       top: `${(1 - inv) * 50}%`,
     });
   }
+  const overflow = !!width && width * scale > available + 0.5;
   canvasEl.style.setProperty('--mj-fit', String(scale));
+  if (width) canvasEl.style.setProperty('--mj-frame-w', `${width}px`);
+  else canvasEl.style.removeProperty('--mj-frame-w');
   canvasEl.classList.toggle('mjml-canvas-scaled', scale !== 1);
+  canvasEl.classList.toggle('mjml-canvas-overflow', overflow);
+  const scaleChanged = !prev || prev.scale !== scale;
   if (Math.round(getZoomPct(editor) * 10) !== Math.round(scale * 1000)) Canvas.setZoom?.(scale * 100);
-  editor.trigger?.(evCanvasFit, { scale, available, width });
+  // A new scale re-centres the artboard (drops any Space+drag pan).
+  if (scaleChanged || !overflow) resetPan(editor);
+  editor.trigger?.(evCanvasFit, { scale, fit, mode, available, width, overflow });
+}
+
+function resetPan(editor: any) {
+  try {
+    const { x, y } = editor.Canvas.getCoords?.() ?? { x: 0, y: 0 };
+    if (x || y) editor.Canvas.getModel?.().set({ x: 0, y: 0 });
+  } catch {
+    // headless
+  }
 }
 
 function getZoomPct(editor: any): number {
@@ -284,7 +360,7 @@ export function watchCanvasFit(editor: Editor): () => void {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => fitCanvas(editor));
   };
-  const events = 'device:select device:update canvas:frame:load';
+  const events = 'device:select device:update';
   // Device changes fit right away so the frame never flashes at full width.
   const now = () => fitCanvas(editor);
   editor.on(events, now);
@@ -292,10 +368,46 @@ export function watchCanvasFit(editor: Editor): () => void {
   const ro = RO ? new RO(schedule) : null;
   ro?.observe(canvasEl);
   if (!ro) globalThis.addEventListener?.('resize', schedule);
-  fitCanvas(editor);
+
+  // Ctrl/⌘ + wheel (and trackpad pinch) zooms, over the desk or the email.
+  const onWheel = (ev: WheelEvent) => {
+    if (!(ev.ctrlKey || ev.metaKey) || !ev.deltaY) return;
+    // Core re-dispatches the iframe's wheel events on the <iframe>: the
+    // frame window's own listener already handled those.
+    if ((ev.target as HTMLElement | null)?.tagName === 'IFRAME') return;
+    ev.preventDefault();
+    const factor = Math.exp(-Math.max(-50, Math.min(50, ev.deltaY)) * 0.01);
+    setCanvasScale(editor, getCanvasScale(editor) * factor);
+  };
+  canvasEl.addEventListener('wheel', onWheel, { passive: false });
+  let frameWin: Window | null = null;
+  const bindFrame = () => {
+    frameWin?.removeEventListener('wheel', onWheel);
+    frameWin = (editor.Canvas.getWindow?.() as Window | undefined) ?? null;
+    frameWin?.addEventListener('wheel', onWheel, { passive: false });
+    now();
+  };
+  editor.on('canvas:frame:load', bindFrame);
+  bindFrame();
+
+  // Core pans with Space+drag only when zoomed; a frame wider than the
+  // canvas at 100% needs it too.
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key !== ' ' || ev.repeat || !canvasEl.classList.contains('mjml-canvas-overflow')) return;
+    if (getCanvasScale(editor) !== 1 || (editor.Canvas as any).isInputFocused?.()) return;
+    const target = ev.target as HTMLElement | null;
+    if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    ev.preventDefault();
+    editor.runCommand('core:canvas-move');
+  };
+  document.addEventListener('keydown', onKey);
   return () => {
     cancelAnimationFrame(raf);
     editor.off(events, now);
+    editor.off('canvas:frame:load', bindFrame);
+    canvasEl.removeEventListener('wheel', onWheel);
+    frameWin?.removeEventListener('wheel', onWheel);
+    document.removeEventListener('keydown', onKey);
     ro?.disconnect();
     if (!ro) globalThis.removeEventListener?.('resize', schedule);
   };

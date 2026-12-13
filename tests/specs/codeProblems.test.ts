@@ -160,13 +160,13 @@ describe('.mah layer names', () => {
     };
     walk(editor.getWrapper());
     expect(Array.from(names)).toEqual(
-      expect.arrayContaining(['mah-section', 'mah-box', 'mah-row', 'mah-col', 'mah-btn', 'mah-img', 'mah-h2', 'mah-p', 'mah-div', 'DetailRow', 'OptionCard']),
+      expect.arrayContaining(['mah-section', 'mah-box', 'mah-row', 'mah-col', 'mah-btn', 'mah-img', 'mah-h2', 'mah-p', 'mah-div', 'IconStat', 'FeatureCard']),
     );
     // Components keep their proper name; every other element is mah-<tag>.
-    expect(Array.from(names).filter((n) => !n.startsWith('mah-')).sort()).toEqual(['Benefit', 'DetailRow', 'Footer', 'OptionCard', 'TaxKey']);
+    expect(Array.from(names).filter((n) => !n.startsWith('mah-')).sort()).toEqual(['FeatureCard', 'Footer', 'IconCard', 'IconStat', 'LegendItem']);
     expect(editor.getWrapper()!.getName()).toBe('mah-body');
     // A component file opens without warnings about its own <content>.
-    loadMahSource(editor, { path: 'components/OptionCard.mah', src: files['components/OptionCard.mah'], files });
+    loadMahSource(editor, { path: 'components/FeatureCard.mah', src: files['components/FeatureCard.mah'], files });
     expect(compileOpenMah(editor).warnings).toEqual([]);
     closeMah(editor);
     expect(editor.getWrapper()!.getName()).not.toBe('mah-body');

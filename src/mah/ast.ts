@@ -81,7 +81,7 @@ export const INLINE_TAGS = new Set([
 export const MAH_TAGS = new Set(['box', 'row', 'col', 'btn', 'include', 'content']);
 
 /**
- * A component tag: a proper name (`<Benefit>`, `<DetailRow>`), PascalCase
+ * A component tag: a proper name (`<IconCard>`, `<IconStat>`), PascalCase
  * with at least one lower-case letter (so legacy upper-case HTML like `<TD>`
  * stays HTML). It names `components/<Name>.mah`.
  */

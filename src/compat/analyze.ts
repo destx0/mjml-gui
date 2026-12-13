@@ -512,7 +512,7 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
   const tagRe = /<([a-zA-Z][\w:-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/g;
   let m: RegExpExecArray | null;
   while ((m = tagRe.exec(text))) {
-    // A .mah component use (`<Benefit>`) is checked like `<include>`: it becomes the component's own tags.
+    // A .mah component use (`<IconCard>`) is checked like `<include>`: it becomes the component's own tags.
     const tag = opts.mah && /^[A-Z](?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*$/.test(m[1]) ? 'include' : m[1].toLowerCase();
     const nameAt = m.index + 1;
     const attrsText = m[2] || '';

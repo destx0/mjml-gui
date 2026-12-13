@@ -7,6 +7,9 @@ import type { Editor } from 'grapesjs';
 import { COMPONENT_TAG, getLibraryContext, onLibraryContext } from '../../library/context';
 import { T as MAH_T } from '../../mah/editor/convert';
 import { componentUse } from '../../mah/editor/extract';
+import { COMPONENT_BLOCK_CLASS } from '../../mah/editor/blocks';
+import { componentPreviewSvg } from '../../mah/editor/preview';
+import { componentTarget } from '../../mah/include';
 import { evMahState, getMahState, isMahActive } from '../../mah/editor/state';
 import { scanMjml } from '../../mjmlScan';
 import { Session, evState } from '../session';
@@ -156,14 +159,27 @@ export function createComponentBlocks(editor: Editor, session: Session) {
     try {
       const library = await session.library();
       const own = new Set(await project.components());
-      (await library.components())
-        .filter((n) => isMahName(n) && !own.has(n))
+      const names = (await library.components()).filter(isMahName);
+      // Sources by library path, for previews (nested components included).
+      const files: Record<string, string> = {};
+      for (const n of names) files[`components/${n}`] = await library.readComponent(n).catch(() => '');
+      if (mahLibKey !== key) return; // repainted meanwhile
+      const host = { readFile: (p: string) => files[p] };
+      names
+        .filter((n) => !own.has(n))
         .sort((a, b) => a.localeCompare(b))
         .forEach((name) => {
+          const file = `components/${name}`;
+          const preview = componentPreviewSvg(files[file] || '', {
+            resolve: (node) => {
+              const target = componentTarget(node, file, host).path;
+              return target ? files[target] : undefined;
+            },
+          });
           Blocks.add(`${MAH_LIB_PREFIX}${name}`, {
             label: name.replace(/\.mah$/, ''),
             category: { id: 'mahb-library', label: 'Library', order: -1 } as any,
-            media: media('section'),
+            media: preview || media('section'),
             select: true,
             content: {
               type: MAH_T.include,
@@ -172,7 +188,10 @@ export function createComponentBlocks(editor: Editor, session: Session) {
               mahSelfClosing: true,
               mahInner: [],
             },
-            attributes: { title: 'From the shared library — copied into this project when you drop it' },
+            attributes: {
+              ...(preview ? { class: COMPONENT_BLOCK_CLASS } : {}),
+              title: 'From the shared library — copied into this project when you drop it',
+            },
           } as any);
         });
     } catch {

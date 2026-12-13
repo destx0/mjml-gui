@@ -29,10 +29,10 @@ describe('workspace', () => {
     const project = await ws.createProject('Acme Newsletters');
     expect(project.id).toBe('acme-newsletters');
     expect(await project.emails()).toEqual(['Welcome.mah']);
-    expect(await project.components()).toEqual(['Benefit.mah', 'DetailRow.mah', 'Footer.mah', 'OptionCard.mah', 'TaxKey.mah']);
+    expect(await project.components()).toEqual(['FeatureCard.mah', 'Footer.mah', 'IconCard.mah', 'IconStat.mah', 'LegendItem.mah']);
     expect(Object.keys(await project.mahFiles())).toEqual(expect.arrayContaining(['styles/system.scss', 'styles/tokens.scss']));
     expect(await project.readEmail('Welcome.mah')).toContain('ifMemberInFad.equalsIgnoreCase("true")');
-    expect(await project.readEmail('Welcome.mah')).toContain('<DetailRow');
+    expect(await project.readEmail('Welcome.mah')).toContain('<IconStat');
     expect(await project.readEmail('Welcome.mah')).not.toContain('<include');
     const data = JSON.parse((await project.readData('email', 'Welcome.mah')) || '{}');
     expect(data.$active).toBe('Registered + FAD');

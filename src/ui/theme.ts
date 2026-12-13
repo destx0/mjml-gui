@@ -303,6 +303,10 @@ ${E} .gjs-block {
 ${E} .gjs-block:hover { border-color: var(--mj-accent); background: var(--mj-accent-soft); color: var(--mj-fg); box-shadow: none; }
 ${E} .gjs-block__media { margin: 0; color: var(--mj-fg-2); }
 ${E} .gjs-block-label { font-size: 11px; }
+/* .mah components: a wireframe preview across the whole row. */
+${E} .gjs-block.mah-cmp-block { grid-column: 1 / -1; padding: 8px 8px 7px; }
+${E} .gjs-block.mah-cmp-block .gjs-block__media { width: 100%; }
+${E} .mah-cmp-preview { display: block; width: 100%; height: 56px; }
 
 /* ---------- modal / asset manager ---------- */
 .gjs-mdl-container { background-color: rgba(0, 0, 0, 0.35); }

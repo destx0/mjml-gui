@@ -14,9 +14,9 @@ current MJML export of the same email (the demo project).
 | Longest line | 9,311 chars | 1,430 chars | 85% less |
 | Tables | 187 | 50 | 73% less |
 | Outlook conditional blocks | 38 | 10 | 74% less |
-| `<style>` size | 4.1 KB | 3.7 KB | |
+| `<style>` size | 4.1 KB | 3.6 KB | |
 
-Source edited by people: 8 files, 31.8 KB, 526 lines
+Source edited by people: 8 files, 31.8 KB, 523 lines
 (today: `DEMO_EMAIL` MJML, 30.7 KB, 303 lines, plus responsive JSON in a CSS comment).
 
 ## What each recipient receives

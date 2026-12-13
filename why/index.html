@@ -652,8 +652,8 @@
     <table class="wstats">
       <thead><tr><td></td><th scope="col">MJML today</th><th scope="col" class="mahcol">.mah</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Lines, all files</th><td>524</td><td class="mah">526</td></tr>
-        <tr><th scope="row">Characters</th><td>38,503</td><td class="mah">32,377 <small>16% fewer</small></td></tr>
+        <tr><th scope="row">Lines, all files</th><td>524</td><td class="mah">523</td></tr>
+        <tr><th scope="row">Characters</th><td>38,503</td><td class="mah">32,358 <small>16% fewer</small></td></tr>
         <tr><th scope="row">Velocity lines wrapped in <code>&lt;!--[vm …]--&gt;</code> comments</th><td>75</td><td class="mah">0</td></tr>
         <tr><th scope="row"><code>padding="…"</code> attributes on elements</th><td>122</td><td class="mah">0 <small>spacing lives in the stylesheet</small></td></tr>
         <tr><th scope="row">Hex colours typed into the markup</th><td>42</td><td class="mah">2 <small>brand colours are named tokens</small></td></tr>
@@ -677,7 +677,7 @@
       </li>
       <li>
         <h3>Repeated rows</h3>
-        <p>The email spells out 20 <code>&lt;mj-icon-card&gt;</code> blocks, attributes and all; every pension detail repeats the same five lines. In .mah each row is one <code>&lt;DetailRow&gt;</code> tag, and <code>DetailRow.mah</code> is written once in 8 lines.</p>
+        <p>The email spells out 20 <code>&lt;mj-icon-card&gt;</code> blocks, attributes and all; every pension detail repeats the same five lines. In .mah each row is one <code>&lt;IconStat&gt;</code> tag, and <code>IconStat.mah</code> is written once in 8 lines.</p>
         <button type="button" class="jump" data-mjml="emails/Retirement.mjml:47-51,53-67,69-73,75-84" data-mah="emails/Retirement.mah:26-30,32-46,48-52,54-63">Show in both</button>
         <span class="jump-where">Retirement.mjml lines 47–84 · Retirement.mah lines 26–63</span>
       </li>
@@ -699,7 +699,7 @@
         <div class="wscroll" tabindex="0" role="region" aria-label="MJML source, all files"></div>
       </div>
       <div class="wpane" data-side="mah">
-        <div class="whead"><h3>.mah</h3><span>8 files · 526 lines</span></div>
+        <div class="whead"><h3>.mah</h3><span>8 files · 523 lines</span></div>
         <div class="wfiles"></div>
         <div class="wscroll" tabindex="0" role="region" aria-label=".mah source, all files"></div>
       </div>
@@ -913,7 +913,7 @@ table.mahr-layout.mahr-l-mjr-hero-row > tbody > tr.mahr-r > td.mahr-col { displa
 </section>
 
 #if($ifMemRegistered == "true")
-<DetailRow
+<IconStat
   icon="cid:potValue"
   label="How much is in your pot:"
   value="£${fundVal} as of ${valuationDate}" />
@@ -1525,28 +1525,25 @@ $font: Arial, Helvetica, sans-serif;</script>
   #if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
   <section class="content details">
     <h2 class="fs-24 first">Your pension details</h2>
-    <DetailRow
+    <IconStat
       icon="cid:potValue"
       label="How much is in your pot:"
       value="£${fundVal}* as of ${valuationDate}" />
     #if($ifMemberInFad.equalsIgnoreCase("true"))
-    <DetailRow icon="cid:Trackyouremployerpayin" label="Savings pot" value="£${savingsPot}" />
-    <DetailRow
-      icon="cid:flexibleIncome"
-      label="Flexible income pot"
-      value="£${flexibleIncomePot}" />
-    <DetailRow
+    <IconStat icon="cid:Trackyouremployerpayin" label="Savings pot" value="£${savingsPot}" />
+    <IconStat icon="cid:flexibleIncome" label="Flexible income pot" value="£${flexibleIncomePot}" />
+    <IconStat
       icon="cid:pieChart"
       label="Usually up to 25% of your savings pot is tax-free:"
       value="£${savingsPot25per}" />
     #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
-    <DetailRow
+    <IconStat
       icon="cid:flexibleIncome"
       label="Usually up to 25% of this is your tax-free allowance:"
       value="£${fundVal25per}**" />
     #end
-    <DetailRow icon="cid:calendar" label="Your Nest retirement date is:" value="${memIRD}" />
-    <DetailRow
+    <IconStat icon="cid:calendar" label="Your Nest retirement date is:" value="${memIRD}" />
+    <IconStat
       icon="cid:FundInvested"
       label="Your money is invested in:"
       value="${currentFundName}" />
@@ -1600,14 +1597,14 @@ $font: Arial, Helvetica, sans-serif;</script>
     #if($ifMemRegistered.equalsIgnoreCase("FALSE"))
     <box class="why-box">
       <h2 class="fs-24">Why set up your online account?</h2>
-      <Benefit
+      <IconCard
         icon="cid:Trackyouremployerpayin"
         text="Choose how you’d like to take your money and set up your payments" />
-      <Benefit
+      <IconCard
         icon="cid:WhySetUpYourOnlineAccountImage5"
         text="Bring all your pension pots together in one place" />
-      <Benefit icon="cid:Calculator" text="Work out how much you might get when you retire" />
-      <Benefit
+      <IconCard icon="cid:Calculator" text="Work out how much you might get when you retire" />
+      <IconCard
         icon="cid:WhySetUpYourOnlineAccountImage7"
         text="Tell us who should get your pot when you die" />
       <p class="fs-18">Make sure you have your National Insurance number handy when you start.</p>
@@ -1648,41 +1645,41 @@ $font: Arial, Helvetica, sans-serif;</script>
     #end
     <div class="cards">
       #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
-      <OptionCard icon="cid:TakeSomeMoney" title="Take some of your money">
+      <FeatureCard icon="cid:TakeSomeMoney" title="Take some of your money">
         #if($ifMemberInFad.equalsIgnoreCase("true"))
-        <p class="fs-18 option-text">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
+        <p class="fs-18 feature-text">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
         #else
-        <p class="fs-18 option-text">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
+        <p class="fs-18 feature-text">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
         #end
-      </OptionCard>
+      </FeatureCard>
       #end
       #if($ifMemberInFad.equalsIgnoreCase("false"))
-      <OptionCard icon="cid:flexiblePension" title="Flexibly access your pension">
+      <FeatureCard icon="cid:flexiblePension" title="Flexibly access your pension">
         #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
-        <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+        <p class="fs-18 feature-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
         #else
-        <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+        <p class="fs-18 feature-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
         #end
-      </OptionCard>
+      </FeatureCard>
       #end
-      <OptionCard icon="cid:TakeAllMoney" title="Take all of your money">
-        <p class="fs-18 option-text">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
-      </OptionCard>
-      <OptionCard icon="cid:guranteedIncome" title="Get a guaranteed income">
-        <p class="fs-18 option-text">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
-      </OptionCard>
+      <FeatureCard icon="cid:TakeAllMoney" title="Take all of your money">
+        <p class="fs-18 feature-text">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
+      </FeatureCard>
+      <FeatureCard icon="cid:guranteedIncome" title="Get a guaranteed income">
+        <p class="fs-18 feature-text">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
+      </FeatureCard>
       #if($ifMemberInFad.equalsIgnoreCase("false"))
-      <OptionCard icon="cid:NGRF" title="Nest Guided Retirement Fund">
+      <FeatureCard icon="cid:NGRF" title="Nest Guided Retirement Fund">
         #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))
-        <p class="fs-18 option-text">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
+        <p class="fs-18 feature-text">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
         #else
-        <p class="fs-18 option-text">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
+        <p class="fs-18 feature-text">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
         #end
-      </OptionCard>
+      </FeatureCard>
       #end
-      <OptionCard icon="cid:transferMoney" title="Transfer money out of Nest">
-        <p class="fs-18 option-text">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
-      </OptionCard>
+      <FeatureCard icon="cid:transferMoney" title="Transfer money out of Nest">
+        <p class="fs-18 feature-text">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
+      </FeatureCard>
     </div>
     <p class="fs-18 m-0">You can see the full details for every option on our website.</p>
     <btn
@@ -1712,20 +1709,20 @@ $font: Arial, Helvetica, sans-serif;</script>
         #end
       </col>
       <col class="tax-keys">
-        <TaxKey color="#295a76" class="mb-24">
+        <LegendItem color="#295a76" class="mb-24">
           #if($ifMemberInFad.equalsIgnoreCase("true"))
           <p class="fs-18 m-0">Usually up to 25% of your savings pot is tax-free lump sum<br><b>£${savingsPot25per}</b></p>
           #else
           <p class="fs-18 m-0">Usually up to 25% is tax-free lump sum<br><b>£${fundVal25per}</b></p>
           #end
-        </TaxKey>
-        <TaxKey color="#e66e00">
+        </LegendItem>
+        <LegendItem color="#e66e00">
           #if($ifMemberInFad.equalsIgnoreCase("true"))
           <p class="fs-18 m-0">75% of your savings pot is subject to income tax<br><b>£${savingsPot75per}</b></p>
           #else
           <p class="fs-18 m-0">75% is subject to income tax<br><b>£${fundVal75per}</b></p>
           #end
-        </TaxKey>
+        </LegendItem>
       </col>
     </row>
     #end
@@ -1756,24 +1753,17 @@ $font: Arial, Helvetica, sans-serif;</script>
 
   <Footer />
 </body></script>
-<script type="text/plain" data-whole="mah" data-file="components/Benefit.mah"><!-- A white card in "Why set up your online account?": icon and one line. -->
-<box class="benefit-card">
-  <row gap="16px" valign="middle" no-stack>
+<script type="text/plain" data-whole="mah" data-file="components/FeatureCard.mah"><!-- A card with an icon and a title, then the caller's content. -->
+<box class="feature-card">
+  <row class="feature-head" gap="16px" valign="middle" no-stack>
     <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
     <col>
-      <p class="fs-18 m-0">{{text}}</p>
+      <p class="fs-18 bold m-0">{{title}}</p>
     </col>
   </row>
+  <content />
 </box></script>
-<script type="text/plain" data-whole="mah" data-file="components/DetailRow.mah"><!-- One line of "Your pension details": icon, label, value. -->
-<row class="detail-row" gap="8px" valign="middle" no-stack>
-  <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
-  <col>
-    <p class="fs-18 navy m-0">{{label}}</p>
-    <p class="fs-24 m-0">{{value}}</p>
-  </col>
-</row></script>
-<script type="text/plain" data-whole="mah" data-file="components/Footer.mah"><!-- Nest footer: members line, links, social icons, ratings, legal text. -->
+<script type="text/plain" data-whole="mah" data-file="components/Footer.mah"><!-- Email footer: brand line, link, social icons, badges and legal text. -->
 <section class="footer">
   <row class="mb-16" gap="16px" valign="middle" no-stack>
     <col width="40px"><img src="cid:logo" width="40" height="40" alt="Nest"></col>
@@ -1804,17 +1794,24 @@ $font: Arial, Helvetica, sans-serif;</script>
 <section class="legal">
   <p class="fs-12">This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication. Data may be obtained from third party providers or from weblinks that are considered reliable sources, but these may not be error free and cannot be verified.<br><br>Although Nest has taken reasonable precautions to ensure no viruses are present in this email, Nest cannot accept responsibility for any loss or damage sustained as a result of computer viruses and the recipient must ensure that any email (and attachments) are virus free. Nest does not warrant nor accept any responsibility for any loss caused as a result of any error, inaccuracy or incompleteness herein. You should consult with appropriate professional advisers in relation to your decisions on pensions, investment, tax and legal matters.<br><br>Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.</p>
 </section></script>
-<script type="text/plain" data-whole="mah" data-file="components/OptionCard.mah"><!-- A grey retirement option: icon and title, then the caller's description. -->
-<box class="option-card">
-  <row class="option-head" gap="16px" valign="middle" no-stack>
+<script type="text/plain" data-whole="mah" data-file="components/IconCard.mah"><!-- A card with an icon and one line of text. -->
+<box class="icon-card">
+  <row gap="16px" valign="middle" no-stack>
     <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
     <col>
-      <p class="fs-18 bold m-0">{{title}}</p>
+      <p class="fs-18 m-0">{{text}}</p>
     </col>
   </row>
-  <content />
 </box></script>
-<script type="text/plain" data-whole="mah" data-file="components/TaxKey.mah"><!-- A key of the tax pie: a colored dot, then the caller's label and amount. -->
+<script type="text/plain" data-whole="mah" data-file="components/IconStat.mah"><!-- An icon beside a label and a large value, e.g. one line of account details. -->
+<row class="icon-stat" gap="8px" valign="middle" no-stack>
+  <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
+  <col>
+    <p class="fs-18 navy m-0">{{label}}</p>
+    <p class="fs-24 m-0">{{value}}</p>
+  </col>
+</row></script>
+<script type="text/plain" data-whole="mah" data-file="components/LegendItem.mah"><!-- A chart legend entry: a colored dot, then the caller's label. -->
 <row class="{{class | }}" gap="8px" no-stack>
   <col width="18px">
     <div class="dot" style="background-color:{{color}}"></div>
@@ -1867,18 +1864,18 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
 
 // ---------------------------------------------------------------- cards
 
-.detail-row td { padding-top: 6px; padding-bottom: 6px; }
+.icon-stat td { padding-top: 6px; padding-bottom: 6px; }
 
 .why-box { background-color: $light-blue; border-radius: 12px; padding: 32px 16px; margin: 0 0 24px; }
 h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
 .why-box h2.fs-24 { margin-bottom: 24px; }
-.benefit-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 24px; }
+.icon-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 24px; }
 
-.option-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
-.option-head td { padding-top: 16px; padding-bottom: 16px; }
-.option-head td:first-child { padding-left: 16px; }
-.option-head td:last-child { padding-right: 24px; }
-.option-text { margin: 0 16px 16px; }
+.feature-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
+.feature-head td { padding-top: 16px; padding-bottom: 16px; }
+.feature-head td:first-child { padding-left: 16px; }
+.feature-head td:last-child { padding-right: 24px; }
+.feature-text { margin: 0 16px 16px; }
 // The option cards stand 40px clear of the copy around them (24px on mobile).
 .cards { padding: 12px 0 16px; }
 
@@ -1963,7 +1960,7 @@ h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
   // Paragraph gaps follow the line height (28px → 24px), so the margin
   // exceptions are restated after it.
   .m-0 { margin: 0; }
-  .option-text { margin-bottom: 16px; }
+  .feature-text { margin-bottom: 16px; }
   .section-end { margin-bottom: 40px; }
   h2.fs-24 { padding-top: 16px; }
   h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
@@ -1993,7 +1990,7 @@ h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
   .hero-img img { width: 100%; max-width: 212px; }
 
   .why-box h2.fs-24 { margin-bottom: 16px; }
-  .benefit-card { margin-bottom: 16px; }
+  .icon-card { margin-bottom: 16px; }
   .details { padding-bottom: 24px; }
   .hero-gap { height: 24px; line-height: 24px; }
   .tax-keys { padding-left: 8px; }

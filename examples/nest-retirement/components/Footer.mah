@@ -1,4 +1,4 @@
-<!-- Nest footer: members line, links, social icons, ratings, legal text. -->
+<!-- Email footer: brand line, link, social icons, badges and legal text. -->
 <section class="footer">
   <row class="mb-16" gap="16px" valign="middle" no-stack>
     <col width="40px"><img src="cid:logo" width="40" height="40" alt="Nest"></col>

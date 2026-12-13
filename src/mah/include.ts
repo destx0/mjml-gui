@@ -1,6 +1,6 @@
 /**
- * Components: `<Benefit prop="…">children</Benefit>`, a proper-name tag that
- * resolves to `Benefit.mah` in the nearest `components/` folder (walking up
+ * Components: `<IconCard prop="…">children</IconCard>`, a proper-name tag that
+ * resolves to `IconCard.mah` in the nearest `components/` folder (walking up
  * from the file, so emails and components both find it). The older
  * `<include src="…" prop="…">` form still works.
  *
@@ -65,7 +65,7 @@ export function componentCandidates(from: string, name: string): string[] {
 }
 
 export interface ComponentTarget {
-  /** How the use names it, for messages: `<Benefit>` or the include's src. */
+  /** How the use names it, for messages: `<IconCard>` or the include's src. */
   label: string;
   /** Resolved file, or undefined when not found (or an include has no src). */
   path?: string;

@@ -464,22 +464,22 @@ describe('phase 3 — connect the panels', () => {
     const { updateMahFiles } = await import('../../src/mah/editor');
 
     // Typed prop inference.
-    expect(componentPropSpecs(files['components/TaxKey.mah'])).toEqual([
+    expect(componentPropSpecs(files['components/LegendItem.mah'])).toEqual([
       { name: 'class', default: '', kind: 'text' },
       { name: 'color', kind: 'color' },
     ]);
-    expect(componentPropSpecs(files['components/OptionCard.mah'])).toEqual([
+    expect(componentPropSpecs(files['components/FeatureCard.mah'])).toEqual([
       { name: 'icon', kind: 'image' },
       { name: 'title', kind: 'text' },
     ]);
-    expect(componentContentAreas(files['components/OptionCard.mah'])).toEqual([{ name: '', hasFallback: false }]);
+    expect(componentContentAreas(files['components/FeatureCard.mah'])).toEqual([{ name: '', hasFallback: false }]);
 
-    // Live default slot inside OptionCard: drop content, edit prop (keeps slot!), sourceMap works.
+    // Live default slot inside FeatureCard: drop content, edit prop (keeps slot!), sourceMap works.
     const src = `<head>
   <link rel="stylesheet" href="../styles/system.scss">
 </head>
 <body width="600">
-  <include src="../components/OptionCard.mah" icon="cid:TakeAllMoney" title="Initial">
+  <include src="../components/FeatureCard.mah" icon="cid:TakeAllMoney" title="Initial">
     <p class="fs-18">First</p>
   </include>
 </body>
@@ -532,6 +532,10 @@ describe('phase 3 — connect the panels', () => {
     const freshBlock = editor.Blocks.get('mahb-inc-Fresh') as any;
     expect(freshBlock).toBeTruthy();
     expect(freshBlock.get('content').mahSelfClosing).toBe(false);
+    // Its media is a wireframe of the component, and it takes a whole row.
+    expect(freshBlock.get('media')).toContain('class="mah-cmp-preview"');
+    expect(freshBlock.get('attributes').class).toBe('mah-cmp-block');
+    expect(freshBlock.get('content').mahTag).toBe('Fresh');
   });
   test('create component (⌥⌘K) turns a .mah box into components/<Name>.mah and a <Name /> tag', async () => {
     const { setLibraryActions } = await import('../../src/library/context');

@@ -42,18 +42,18 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
 
 // ---------------------------------------------------------------- cards
 
-.detail-row td { padding-top: 6px; padding-bottom: 6px; }
+.icon-stat td { padding-top: 6px; padding-bottom: 6px; }
 
 .why-box { background-color: $light-blue; border-radius: 12px; padding: 32px 16px; margin: 0 0 24px; }
 h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
 .why-box h2.fs-24 { margin-bottom: 24px; }
-.benefit-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 24px; }
+.icon-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 24px; }
 
-.option-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
-.option-head td { padding-top: 16px; padding-bottom: 16px; }
-.option-head td:first-child { padding-left: 16px; }
-.option-head td:last-child { padding-right: 24px; }
-.option-text { margin: 0 16px 16px; }
+.feature-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
+.feature-head td { padding-top: 16px; padding-bottom: 16px; }
+.feature-head td:first-child { padding-left: 16px; }
+.feature-head td:last-child { padding-right: 24px; }
+.feature-text { margin: 0 16px 16px; }
 // The option cards stand 40px clear of the copy around them (24px on mobile).
 .cards { padding: 12px 0 16px; }
 
@@ -138,7 +138,7 @@ h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
   // Paragraph gaps follow the line height (28px → 24px), so the margin
   // exceptions are restated after it.
   .m-0 { margin: 0; }
-  .option-text { margin-bottom: 16px; }
+  .feature-text { margin-bottom: 16px; }
   .section-end { margin-bottom: 40px; }
   h2.fs-24 { padding-top: 16px; }
   h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
@@ -168,7 +168,7 @@ h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
   .hero-img img { width: 100%; max-width: 212px; }
 
   .why-box h2.fs-24 { margin-bottom: 16px; }
-  .benefit-card { margin-bottom: 16px; }
+  .icon-card { margin-bottom: 16px; }
   .details { padding-bottom: 24px; }
   .hero-gap { height: 24px; line-height: 24px; }
   .tax-keys { padding-left: 8px; }

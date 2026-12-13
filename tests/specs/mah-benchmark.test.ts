@@ -202,7 +202,7 @@ describe('.mah phase 1 benchmark', () => {
     const auditMah = auditCompiledHtml(mah.html).map((i) => `${i.level}: ${i.text}`);
     const auditToday = auditCompiledHtml(mjml).map((i) => `${i.level}: ${i.text}`);
     const src = (p: string) => host.readFile(p) || '';
-    const files = ['emails/Retirement.mah', 'components/DetailRow.mah', 'components/Benefit.mah', 'components/OptionCard.mah', 'components/TaxKey.mah', 'components/Footer.mah', 'styles/system.scss', 'styles/tokens.scss'];
+    const files = ['emails/Retirement.mah', 'components/IconStat.mah', 'components/IconCard.mah', 'components/FeatureCard.mah', 'components/LegendItem.mah', 'components/Footer.mah', 'styles/system.scss', 'styles/tokens.scss'];
     const srcBytes = files.reduce((n, f) => n + Buffer.byteLength(src(f)), 0);
     const srcLines = files.reduce((n, f) => n + src(f).split('\n').length - 1, 0);
     const pct = (a: number, b: number) => `${Math.round((1 - a / b) * 100)}% less`;

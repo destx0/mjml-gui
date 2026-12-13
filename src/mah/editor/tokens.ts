@@ -289,7 +289,7 @@ export function projectStyleClasses(editor: Editor): MahStyleClass[] {
         if (!single[1].startsWith('mah-')) addDecls(single[1], it.decls);
         continue;
       }
-      // Also surface classes that only appear in descendant selectors (e.g. `.detail-row td`),
+      // Also surface classes that only appear in descendant selectors (e.g. `.icon-stat td`),
       // without attributing descendant declarations to the parent class.
       let m: RegExpExecArray | null;
       while ((m = ANY_CLASS.exec(sel))) {

@@ -72,7 +72,7 @@ describe('attachComponentLinks', () => {
     click(at('</OptionCard', 4), { metaKey: true });
     click(at('<div', 2), { ctrlKey: true });
     expect(opened).toEqual(['components/Benefit.mah', 'components/OptionCard.mah']);
-    handlers.action();
+    handlers.action(null);
     expect(opened).toHaveLength(3);
   });
 

@@ -87,7 +87,7 @@ function atLineStart(src: string, i: number): boolean {
 
 const NAME_START = /[A-Za-z]/;
 const TAG_NAME = /^[A-Za-z][A-Za-z0-9:_-]*/;
-/** HTML tags are case-insensitive; component tags (`<Benefit>`) keep their proper name. */
+/** HTML tags are case-insensitive; component tags (`<IconCard>`) keep their proper name. */
 const tagName = (raw: string) => (isComponentTag(raw) ? raw : raw.toLowerCase());
 
 export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {

@@ -8,8 +8,8 @@ The editor does not use it yet; this folder proves the format (see
 
 | Path | What it is |
 |---|---|
-| `emails/Retirement.mah` | The email. Plain HTML plus `<section>`, `<box>`, `<row>`, `<col>`, `<btn>`, Velocity, and components used by name (`<Benefit … />` is `components/Benefit.mah`). |
-| `components/*.mah` | `DetailRow`, `Benefit`, `OptionCard`, `TaxKey`, `Footer`. Props are `{{name \| default}}`; content goes in `<content />` or `<content name="…">`. |
+| `emails/Retirement.mah` | The email. Plain HTML plus `<section>`, `<box>`, `<row>`, `<col>`, `<btn>`, Velocity, and components used by name (`<IconCard … />` is `components/IconCard.mah`). |
+| `components/*.mah` | `IconStat`, `IconCard`, `FeatureCard`, `LegendItem`, `Footer`. Props are `{{name \| default}}`; content goes in `<content />` or `<content name="…">`. |
 | `styles/tokens.scss` | Palette, font stack, breakpoints. |
 | `styles/system.scss` | Type scale, cards, buttons, footer, utilities, tablet and mobile rules. |
 | `out/Retirement.html` | The compiled template (all Velocity branches). |

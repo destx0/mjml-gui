@@ -1,5 +1,5 @@
-<!-- A white card in "Why set up your online account?": icon and one line. -->
-<box class="benefit-card">
+<!-- A card with an icon and one line of text. -->
+<box class="icon-card">
   <row gap="16px" valign="middle" no-stack>
     <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
     <col>

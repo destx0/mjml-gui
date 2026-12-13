@@ -6,13 +6,16 @@
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
-import { componentContentAreas, componentProps } from '../include';
+import { componentContentAreas, componentProps, componentTarget } from '../include';
 import { T } from './convert';
 import { componentUse } from './extract';
-import { evMahState, getMahState, isMahActive } from './state';
+import { componentPreviewSvg } from './preview';
+import { evMahState, getMahState, hostOf, isMahActive } from './state';
 
 export const MAH_BLOCK_PREFIX = 'mahb-';
 const INCLUDE_PREFIX = `${MAH_BLOCK_PREFIX}inc-`;
+/** Component blocks with a preview take a whole row of the Elements grid. */
+export const COMPONENT_BLOCK_CLASS = 'mah-cmp-block';
 
 const icon = (name: UiIconName) => uiIcon(name).replace('<svg ', '<svg class="mj-block-icon" ');
 
@@ -172,12 +175,18 @@ export default function loadMahBlocks(editor: Editor) {
         allProps.length ? `Props: ${allProps.map((p) => p.name).join(', ')}` : '',
         hasContent ? `Content: ${areas.map((a) => a.name || 'default').join(', ')}` : '',
       ].filter(Boolean);
+      const preview = componentPreviewSvg(src, {
+        resolve: (node) => {
+          const target = componentTarget(node, path, hostOf(state!)).path;
+          return target ? state!.files[target] : undefined;
+        },
+      });
       Blocks.add(`${INCLUDE_PREFIX}${name}`, {
         label: name,
-        media: icon('component'),
+        media: preview || icon('component'),
         category: CAT.components,
         select: true,
-        ...(tipBits.length ? { attributes: { title: tipBits.join(' · ') } } : {}),
+        attributes: { ...(preview ? { class: COMPONENT_BLOCK_CLASS } : {}), ...(tipBits.length ? { title: tipBits.join(' · ') } : {}) },
         content: {
           type: T.include,
           tagName: 'div',

@@ -1,6 +1,6 @@
 /**
  * Ctrl/⌘-click a component in the .mah code view to open its file:
- * the tag name of `<Benefit …>` / `</Benefit>`, or the `src` value of an
+ * the tag name of `<IconCard …>` / `</IconCard>`, or the `src` value of an
  * older `<include src="…">`. Holding Ctrl/⌘ underlines what can be followed;
  * F12 does the same at the cursor.
  */
@@ -18,7 +18,7 @@ const WORD = /[A-Za-z0-9]/;
 
 /** The component use named at `offset`: a `<Name>` tag name, or an include's `src` value. */
 export function componentRefAt(src: string, offset: number): ComponentRef | null {
-  // Tag name: `<Benefit` or `</Benefit`.
+  // Tag name: `<IconCard` or `</IconCard`.
   let a = offset;
   let b = offset;
   while (a > 0 && WORD.test(src[a - 1])) a--;

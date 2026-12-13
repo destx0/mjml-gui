@@ -49,7 +49,7 @@ Each line is settled unless marked *open*.
 | F1 | File extension `.mah`. | Chosen by the product owner. |
 | F2 | Source is HTML: standard tags, attributes and entities. | Engineers and designers already know it. |
 | F3 | Four layout tags: `<box>`, `<row>`, `<col>`, `<btn>`. The standard `<section>` tag is lowered like a full-width `<box>`. | The only places email needs tables or VML. Everything else is ordinary HTML. |
-| F4 | Composition: components used by name (`<Benefit icon="…" />` finds `components/Benefit.mah`; `<include src>` still works) and `<content>`. | Reusable components without code. |
+| F4 | Composition: components used by name (`<IconCard icon="…" />` finds `components/IconCard.mah`; `<include src>` still works) and `<content>`. | Reusable components without code. |
 | F5 | Velocity is written directly: `#if`, `#elseif`, `#else`, `#end`, `#foreach`, `#set`, `##`, `$var`, `${var}`. | No comment tunnelling, no wrapper tags. |
 | F6 | A Velocity directive that starts a line is its own node. Directives mid-line stay part of the text. | Gives the editor and formatter a structure to work with, without restricting where Velocity can be written. |
 | F7 | Component props use `{{name}}` and `{{name \| default}}`. | Never collides with Velocity's `${}`; a prop value may itself contain Velocity. |

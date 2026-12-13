@@ -125,7 +125,7 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
     ...(n.selfClosing ? { mahSelfClosing: true } : {}),
   };
   const inline = hasContent(n) && !isBlockContent(n) ? printInline(n.children) : undefined;
-  // `<Benefit>` and `<include src>` are both component uses.
+  // `<IconCard>` and `<include src>` are both component uses.
   switch (isComponentTag(n.name) ? 'include' : n.name) {
     case 'box':
     case 'section':

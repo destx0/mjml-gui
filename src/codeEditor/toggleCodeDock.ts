@@ -10,7 +10,7 @@ import { syncSelection } from './selectionSync';
 import { COMPONENT_TAG } from '../library/context';
 import { stripEditorComments } from '../compactHtml';
 import { formatMjml } from './mjmlLanguage';
-import { compileOpenMah, ensureSass, formatMah, getMahState, isMahActive, loadMahSource, validateMah } from '../mah/editor';
+import { compileOpenMahAsync, formatMah, getMahState, isMahActive, loadMahSource, mahErrors } from '../mah/editor';
 
 /** App tags on top of MJML: expanded before compiling, never "unknown". */
 const CUSTOM_TAGS = new Set([COMPONENT_TAG]);
@@ -46,8 +46,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           readMjml: () => Commands.run(cmdGetMjml),
           compileMjml: async (mjml: string) => {
             if (isMahActive(editor)) {
-              await ensureSass();
-              const res = compileOpenMah(editor, mjml);
+              const res = await compileOpenMahAsync(editor, mjml);
               return { html: res.html, errors: res.errors };
             }
             const result = await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, {}, editor);
@@ -56,7 +55,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           // Live checks: no library expansion, so validator lines match the code.
           validateMjml: async (mjml: string) =>
             isMahActive(editor)
-              ? (await ensureSass(), validateMah(editor, mjml))
+              ? mahErrors((await compileOpenMahAsync(editor, mjml)).diagnostics)
               : (await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, { library: false, validationLevel: 'soft' }, editor))?.errors ?? [],
           isCustomTag: (tag: string) => CUSTOM_TAGS.has(tag),
           format: (src: string) => (isMahActive(editor) ? formatMah(src) : formatMjml(src)),

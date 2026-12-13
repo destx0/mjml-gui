@@ -69,7 +69,7 @@ export const DEMO_FOOTER = `<mj-section background-color="${NEST.footer}" paddin
     </mj-icon-card>
     <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="0 16px">
       <mj-image src="${img('search')}" width="40px" height="40px" padding="0" alt="" />
-      <mj-text mj-class="fs-20" padding="0"><a href="https://www.nestpensions.org.uk/" style="color:#ffffff;font-weight:bold;text-decoration:underline;">See how your pension helps your future</a></mj-text>
+      <mj-text mj-class="fs-20" padding="0"><a href="https://www.nestpensions.org.uk/user/registration/enrolled/personal-details/nest-id?utm_source=Xpression&amp;utm_medium=Email&amp;utm_campaign=Welcome%20Comms&amp;utm_content=cta_Get_more_infoday6&amp;utm_id=Ops_WelcomeComms0326_EM_GMI6_Seg3" style="color:#ffffff;font-weight:bold;text-decoration:underline;">See how your pension helps your future</a></mj-text>
     </mj-icon-card>
     <mj-text mj-class="fs-20-25" padding="32px 16px 8px">Follow us for pension tips</mj-text>
     <mj-social mode="horizontal" align="left" icon-size="32px" padding="0 16px 32px" icon-padding="0" inner-padding="0 24px 0 0">
@@ -268,7 +268,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
         ${vm('#else')}
         <mj-text mj-class="fs-18">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.</mj-text>
         ${vm('#end')}
-        <mj-text mj-class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</mj-text>
+        <mj-text mj-class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/schemeweb/NestWeb/faces/public/MUA/pages/loginPage.xhtml">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</mj-text>
     ${vm('#end')}
     ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('Want to start taking your money?')}
         ${vm(`#if(${is('ifMemRegistered', 'TRUE')})`)}
@@ -283,10 +283,10 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
           'Bring all your pension pots together in one place',
         )}${benefit('Calculator', 'Work out how much you might get when you retire')}${benefit('WhySetUpYourOnlineAccountImage7', 'Tell us who should get your pot when you die')}
         <mj-text mj-class="fs-18" padding="0 0 24px">Make sure you have your National Insurance number handy when you start.</mj-text>
-        <mj-button mj-class="cta" width="270px" padding="0" vml="true"${tiers('mjr-cta-setup')} href="https://www.nestpensions.org.uk/register">Set up your online account</mj-button>
+        <mj-button mj-class="cta" width="270px" padding="0" vml="true"${tiers('mjr-cta-setup')} href="https://www.nestpensions.org.uk/schemeweb/nest/retirement/taking-your-money/your-options.html">Set up your online account</mj-button>
         </mah-box>
     ${vm('#else')}
-        <mj-button mj-class="cta" width="120px" inner-padding="12px 0" border="none" vml="true" href="https://www.nestpensions.org.uk/login">Log in now</mj-button>
+        <mj-button mj-class="cta" width="120px" inner-padding="12px 0" border="none" vml="true" href="https://www.nestpensions.org.uk/schemeweb/NestWeb/faces/public/MUA/pages/loginPage.xhtml">Log in now</mj-button>
     ${vm('#end')}
     ${vm('#end')}
         ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('A quick look at your options')}
@@ -358,7 +358,7 @@ export const DEMO_EMAIL = `## Nest retirement options: 6 weeks before the member
       optionText('Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.'),
     )}
         <mj-text mj-class="fs-18" padding="0">You can see the full details for every option on our website.</mj-text>
-        <mj-button mj-class="cta" width="220px" background-color="#ffffff" color="${NEST.navy}" inner-padding="12px 10px" padding="24px 0" vml="true" href="https://www.nestpensions.org.uk/retirement-options">Explore your options</mj-button>
+        <mj-button mj-class="cta" width="220px" background-color="#ffffff" color="${NEST.navy}" inner-padding="12px 10px" padding="24px 0" vml="true" href="https://www.nestpensions.org.uk/schemeweb/nest/retirement/taking-your-money/your-options.html">Explore your options</mj-button>
         <mj-text mj-class="fs-18">If you’d rather save or print information to read later, download our ${BOOKLET} booklet.</mj-text>
     ${vm(`#if(${is('ifSavingsPotGreaterThanZero')})`)}${heading('Once you’ve decided')}
         <mj-text mj-class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</mj-text>

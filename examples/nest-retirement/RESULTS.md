@@ -9,28 +9,42 @@ current MJML export of the same email (the demo project).
 
 | | Today (MJML) | .mah | Change |
 |---|---:|---:|---|
-| Size | 99.6 KB | 71.5 KB | 28% less |
-| Lines | 160 | 1003 | indented, not compacted |
-| Longest line | 9,205 chars | 1,430 chars | 84% less |
+| Size | 100.1 KB | 74.5 KB | 26% less |
+| Lines | 160 | 1037 | indented, not compacted |
+| Longest line | 9,311 chars | 1,430 chars | 85% less |
 | Tables | 187 | 50 | 73% less |
 | Outlook conditional blocks | 38 | 10 | 74% less |
-| `<style>` size | 4.1 KB | 2.5 KB | |
+| `<style>` size | 4.1 KB | 3.7 KB | |
 
-Source edited by people: 8 files, 30.6 KB, 521 lines
+Source edited by people: 8 files, 32.7 KB, 563 lines
 (today: `DEMO_EMAIL` MJML, 30.7 KB, 303 lines, plus responsive JSON in a CSS comment).
 
 ## What each recipient receives
 
 | Scenario | Today | .mah | Tables today | Tables .mah | Same text |
 |---|---:|---:|---:|---:|---:|
-| Registered + FAD | 68.2 KB | 43.3 KB | 145 | 35 | 100.0% of 1161 words |
-| Registered + Standard | 70.4 KB | 46.2 KB | 142 | 35 | 100.0% of 1416 words |
-| Unregistered + Standard | 65.6 KB | 46.9 KB | 128 | 38 | 100.0% of 1417 words |
-| Unregistered + Zero Pot | 52.8 KB | 35.1 KB | 105 | 28 | 100.0% of 1100 words |
+| Registered + FAD | 68.6 KB | 45.4 KB | 145 | 35 | 100.0% of 1161 words |
+| Registered + Standard | 70.9 KB | 48.3 KB | 142 | 35 | 100.0% of 1417 words |
+| Unregistered + Standard | 66.0 KB | 49.3 KB | 128 | 38 | 100.0% of 1418 words |
+| Unregistered + Zero Pot | 53.1 KB | 37.2 KB | 105 | 28 | 100.0% of 1100 words |
+
+Links match today's export in every scenario, except the social icons, which only today's demo links (production doesn't): Registered + FAD: 4, Registered + Standard: 4, Unregistered + Standard: 4, Unregistered + Zero Pot: 4.
+
+## Against production
+
+The production template (Xpression export, 342.1 KB, 5,074 lines, 224 tables) is not
+in the repo. `MAHMAIL_BENCHMARK_HTML=<file> npx jest mah-benchmark` re-measures it into `production.json`.
+
+| Scenario | Production | .mah | Whitespace collapsed: production / .mah | Tables | Same text | Same links |
+|---|---:|---:|---:|---:|---:|---:|
+| Registered + FAD | 254.2 KB | 45.4 KB | 83.8 KB / 34.2 KB | 173 / 35 | 100.0% of 1161 words | all 9 |
+| Registered + Standard | 264.2 KB | 48.3 KB | 89.3 KB / 36.4 KB | 185 / 35 | 100.0% of 1417 words | all 10 |
+| Unregistered + Standard | 226.4 KB | 49.3 KB | 83.4 KB / 36.0 KB | 170 / 38 | 100.0% of 1418 words | all 10 |
+| Unregistered + Zero Pot | 181.6 KB | 37.2 KB | 68.8 KB / 28.0 KB | 137 / 28 | 100.0% of 1100 words | all 8 |
 
 ## Compatibility audit (`src/compat/htmlAudit.ts`)
 
-- Today: warn: Email is 99.6 KB
+- Today: error: Email is 100.1 KB
 - .mah: no findings
 
 ## Compiler diagnostics

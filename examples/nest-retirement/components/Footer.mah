@@ -9,15 +9,15 @@
   <row gap="16px" valign="middle" no-stack>
     <col width="40px"><img src="cid:search" width="40" height="40" alt=""></col>
     <col>
-      <p class="fs-20"><a class="link-white" href="https://www.nestpensions.org.uk/">See how your pension helps your future</a></p>
+      <p class="fs-20"><a class="link-white" href="https://www.nestpensions.org.uk/user/registration/enrolled/personal-details/nest-id?utm_source=Xpression&amp;utm_medium=Email&amp;utm_campaign=Welcome%20Comms&amp;utm_content=cta_Get_more_infoday6&amp;utm_id=Ops_WelcomeComms0326_EM_GMI6_Seg3">See how your pension helps your future</a></p>
     </col>
   </row>
   <p class="fs-20-25 footer-follow">Follow us for pension tips</p>
   <row class="social" width="auto" gap="24px" no-stack>
-    <col><a href="https://www.facebook.com/"><img src="cid:facebook" width="32" height="32" alt="Facebook"></a></col>
-    <col><a href="https://www.youtube.com/"><img src="cid:youtube" width="32" height="32" alt="YouTube"></a></col>
-    <col><a href="https://www.linkedin.com/"><img src="cid:linkedin" width="32" height="32" alt="LinkedIn"></a></col>
-    <col><a href="https://www.instagram.com/"><img src="cid:instagram" width="32" height="32" alt="Instagram"></a></col>
+    <col><img src="cid:facebook" width="32" height="32" alt="Facebook"></col>
+    <col><img src="cid:youtube" width="32" height="32" alt="YouTube"></col>
+    <col><img src="cid:linkedin" width="32" height="32" alt="LinkedIn"></col>
+    <col><img src="cid:instagram" width="32" height="32" alt="Instagram"></col>
   </row>
   <box class="badges">
     <row width="auto" align="center" gap="20px" valign="middle" no-stack>

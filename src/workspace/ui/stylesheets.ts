@@ -7,16 +7,17 @@
 import type { Editor } from 'grapesjs';
 import type { MahDiagnostic } from '../../mah/ast';
 import { ensureSass } from '../../mah/editor';
-import { compileStylesheet } from '../../mah/styles';
+import { compileStylesheet, stylesheetCached } from '../../mah/styles';
 import type { Session } from '../session';
 import { confirm, dialog, el, toast, W } from './kit';
 
 /** Compile `text` as `path` against the project files; resolves with errors and warnings. */
 export async function checkStylesheet(files: Record<string, string>, path: string, text: string): Promise<MahDiagnostic[]> {
-  await ensureSass();
   const all = { ...files, [path]: text };
+  const host = { readFile: (p: string) => all[p] };
+  if (!stylesheetCached(path, host)) await ensureSass();
   const diagnostics: MahDiagnostic[] = [];
-  compileStylesheet(path, { readFile: (p) => all[p] }, diagnostics);
+  compileStylesheet(path, host, diagnostics);
   return diagnostics;
 }
 

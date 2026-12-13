@@ -26,6 +26,8 @@ export interface StylesheetRef {
   /** `<link href>` (resolved by the compiler) or inline `<style>` text. */
   href?: string;
   css?: string;
+  /** The `<style media>` / `<link media>` query, when it narrows the sheet. */
+  media?: string;
 }
 
 export interface LoweredDocument {
@@ -54,6 +56,13 @@ export const MARK = {
   /** A `<section max-width>` that sits outside the content column (value: px). */
   wide: 'data-mah-wide',
 };
+
+/** `<!--[if …]>` and the `<!--<![endif]-->` half of a revealed conditional. */
+export const isConditional = (comment: string) => /^<!--\s*(\[|<!)/.test(comment);
+/** `https://…`, `//…`: a URL the client fetches, not a project file. */
+const REMOTE = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
+/** A media attribute that narrows the sheet (`all`, `screen` and empty don't). */
+const narrowMedia = (m: string | null | undefined) => (m && !/^\s*(all|screen)?\s*$/i.test(m) ? m.trim() : undefined);
 
 const BLOCKISH_TO_DIV = new Set(['main', 'header', 'footer', 'article', 'aside', 'nav', 'figure', 'figcaption', 'hgroup', 'address']);
 
@@ -194,7 +203,7 @@ class Lowerer {
     const out: MahNode[] = [];
     for (const n of list) {
       // Author notes stay in the source; Outlook conditionals stay in the output.
-      if (n.type === 'comment' && !/^<!--\s*(\[|<!)/.test(n.value)) continue;
+      if (n.type === 'comment' && !isConditional(n.value)) continue;
       if (n.type !== 'element') {
         out.push(n);
         continue;
@@ -223,6 +232,9 @@ class Lowerer {
         return [];
       case 'img':
         return [this.img(n)];
+      case 'script':
+        this.warn('mah/script', 'Email clients never run <script>; it was left out of the output.', n);
+        return [];
       default:
         if (BLOCKISH_TO_DIV.has(n.name)) return [{ ...n, name: 'div', children: this.nodes(n.children) }];
         if (n.name.includes('-') && !MAH_TAGS.has(n.name)) this.warn('mah/unknown-tag', `<${n.name}> is not an email tag; passed through as is.`, n);
@@ -337,12 +349,31 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
   const bodyEl = list.find((n): n is MahElement => n.type === 'element' && n.name === 'body');
 
   if (headEl) {
+    const headWarn = (code: string, message: string, node: MahElement) =>
+      ctx.diagnostics.push({ level: 'warning', code, message, file: ctx.file, ...(ctx.src !== undefined && node.start !== undefined ? lineCol(ctx.src, node.start) : {}) });
     for (const h of headEl.children) {
+      // Outlook conditionals and Velocity stay in the head; author notes don't reach the output.
+      if (h.type === 'comment') {
+        if (isConditional(h.value)) out.head.push(h);
+        continue;
+      }
+      if (h.type === 'directive') {
+        out.head.push(h);
+        continue;
+      }
       if (h.type !== 'element') continue;
+      const media = narrowMedia(getAttr(h, 'media'));
       if (h.name === 'title') out.title = h.children.map((c) => (c.type === 'text' ? c.value : '')).join('').trim();
       else if (h.name === 'meta' && getAttr(h, 'name') === 'preheader') out.preheader = getAttr(h, 'content') || '';
-      else if (h.name === 'link' && (getAttr(h, 'rel') || '').toLowerCase() === 'stylesheet') out.styles.push({ href: getAttr(h, 'href') || '' });
-      else if (h.name === 'style') out.styles.push({ css: h.children.map((c) => (c.type === 'text' ? c.value : '')).join('') });
+      else if (h.name === 'script') headWarn('mah/script', 'Email clients never run <script>; it was left out of the output.', h);
+      else if (h.name === 'link' && (getAttr(h, 'rel') || '').toLowerCase() === 'stylesheet') {
+        const href = getAttr(h, 'href') || '';
+        if (REMOTE.test(href)) {
+          // A web font or hosted sheet: passed through, never compiled.
+          out.head.push(h);
+          headWarn('mah/remote-stylesheet', `${href} is loaded by the client, not inlined; most email clients ignore it.`, h);
+        } else out.styles.push({ href, ...(media ? { media } : {}) });
+      } else if (h.name === 'style') out.styles.push({ css: h.children.map((c) => (c.type === 'text' ? c.value : '')).join(''), ...(media ? { media } : {}) });
       else out.head.push(h);
     }
   }

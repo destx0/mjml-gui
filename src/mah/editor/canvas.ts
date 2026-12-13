@@ -11,7 +11,7 @@ import { BASE_CSS } from '../compile';
 import { CssItem, importantInMedia, parseCss, printCss } from '../css';
 import { resolvePath } from '../include';
 import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
-import { compileStylesheet } from '../styles';
+import { compileStylesheet, stylesheetCached } from '../styles';
 import { T } from './convert';
 import { MahDocState, getMahState, hostOf } from './state';
 import { docStackAt } from './types';
@@ -62,6 +62,22 @@ function projectStyles(state: MahDocState): { href?: string; css?: string }[] {
     .map((p) => ({ href: `/${p}` }));
 }
 
+/** Project paths of the stylesheets `documentCss` compiles. */
+function documentStylePaths(state: MahDocState): string[] {
+  const refs = headStyles(state);
+  return (refs.length ? refs : projectStyles(state)).flatMap((s) => (s.href ? [s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href)] : []));
+}
+
+/** Whether the document's stylesheets compile without loading Sass (plain CSS, or cached). */
+export function stylesCached(state: MahDocState): boolean {
+  const host = hostOf(state);
+  return documentStylePaths(state).every((p) => stylesheetCached(p, host));
+}
+
+/** Called when a stylesheet needed Sass before it was loaded (the editor loads it and repaints). */
+let sassRequester: () => void = () => undefined;
+export const setSassRequester = (fn: () => void) => (sassRequester = fn);
+
 let cache: { key: string; css: string } | null = null;
 
 /** The document's own CSS, compiled (cached until a style file changes). */
@@ -83,8 +99,10 @@ export function documentCss(state: MahDocState): string {
   const items = parseCss(css);
   // As in the compiled email: media rules win over inline (layout) styles.
   importantInMedia(items);
-  cache = { key, css: printCss(items) };
-  return cache.css;
+  const out = printCss(items);
+  if (diagnostics.some((d) => d.code === 'mah/sass-unavailable')) sassRequester();
+  else cache = { key, css: out };
+  return out;
 }
 
 /** Stacking and button rules for the rows and buttons on the canvas. */

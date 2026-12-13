@@ -6,13 +6,13 @@
  *
  * The host's `readFile` is the only I/O.
  */
-import { MahAttr, MahDiagnostic, MahElement, MahNode, el, text } from './ast';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, text } from './ast';
 import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, parseCss, printCss } from './css';
 import { printMah } from './format';
 import { MahHost, expandIncludes, resolvePath } from './include';
 import { MARK, lowerDocument } from './lower';
 import { parseMah } from './parse';
-import { plainColor, postProcess } from './post';
+import { boxMediaMargins, plainColor, postProcess } from './post';
 import { compileStylesheet } from './styles';
 
 export interface CompileOptions {
@@ -95,8 +95,9 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   // Stylesheets in document order.
   let css = '';
   for (const s of doc.styles) {
-    if (s.href) css += compileStylesheet(resolvePath(path, s.href), host, diagnostics) + '\n';
-    else if (s.css) css += s.css + '\n';
+    const sheet = s.href ? compileStylesheet(resolvePath(path, s.href), host, diagnostics) : s.css || '';
+    // <style media="…">: its rules only apply there, so they stay in a media block (never inlined).
+    if (sheet) css += (s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) + '\n';
   }
   const items = parseCss(css);
 
@@ -144,6 +145,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
 
   const kept: CssItem[] = inlineCss([body], items);
   importantInMedia(kept);
+  boxMediaMargins([body], kept);
   body.children = postProcess(body.children, body);
 
   // Email background: on <body> and the Outlook table too.
@@ -153,17 +155,26 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   for (const g of ghosts) (g as { value: string }).value = `<!--[if mso]><table role="presentation" align="center" width="${doc.width}" cellpadding="0" cellspacing="0" border="0"${bg ? ` bgcolor="${bg}"` : ''}><tr><td><![endif]-->`;
 
   const styleText = [BASE_CSS, printCss([...doc.generatedCss, ...kept])].filter(Boolean).join('\n');
+  // The compiler's metas, unless the author wrote their own.
+  const authorMeta = (test: (m: MahElement) => boolean) => doc.head.some((h) => h.type === 'element' && h.name === 'meta' && test(h));
+  const metaName = (n: string) => (m: MahElement) => (getAttr(m, 'name') || '').toLowerCase() === n;
+  const defaults: MahElement[] = [];
+  if (!authorMeta((m) => hasAttr(m, 'charset') || (getAttr(m, 'http-equiv') || '').toLowerCase() === 'content-type')) defaults.push(el('meta', [{ name: 'charset', value: 'utf-8' }]));
+  if (!authorMeta(metaName('viewport'))) defaults.push(el('meta', [{ name: 'name', value: 'viewport' }, { name: 'content', value: 'width=device-width, initial-scale=1' }]));
+  if (!authorMeta(metaName('x-apple-disable-message-reformatting'))) defaults.push(el('meta', [{ name: 'name', value: 'x-apple-disable-message-reformatting' }]));
+  if (!authorMeta(metaName('format-detection'))) defaults.push(el('meta', [{ name: 'name', value: 'format-detection' }, { name: 'content', value: 'telephone=no, date=no, address=no, email=no' }]));
   const head = el('head', [], [
-    el('meta', [{ name: 'charset', value: 'utf-8' }]),
-    el('meta', [{ name: 'name', value: 'viewport' }, { name: 'content', value: 'width=device-width, initial-scale=1' }]),
-    el('meta', [{ name: 'name', value: 'x-apple-disable-message-reformatting' }]),
-    el('meta', [{ name: 'name', value: 'format-detection' }, { name: 'content', value: 'telephone=no, date=no, address=no, email=no' }]),
+    ...defaults,
     ...doc.head,
     el('title', [], [text(doc.title)]),
-    {
-      type: 'comment',
-      value: '<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->',
-    },
+    ...(doc.head.some((h) => h.type === 'comment' && h.value.includes('OfficeDocumentSettings'))
+      ? []
+      : [
+          {
+            type: 'comment',
+            value: '<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->',
+          } as MahNode,
+        ]),
     el('style', [], [text('\n' + styleText.split('\n').map((l) => '      ' + l).join('\n') + '\n    ')]),
   ]);
   const html: MahElement = el(

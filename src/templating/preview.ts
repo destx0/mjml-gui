@@ -11,6 +11,7 @@ import { resolveAssets } from '../library/context';
 import { Shell, evShellReady, getShell } from '../ui/shell';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import { scaffoldData } from './velocity';
+import { Coverage, branchLabel, coverage, dataFor, skeleton } from './coverage';
 import { createDataTree, missingPaths, usedPathSet } from './dataTree';
 import {
   activeData,
@@ -22,6 +23,7 @@ import {
   Scenarios,
   serializeScenarios,
   setScenarioData,
+  uniqueName,
 } from './scenarios';
 
 const P = 'mjtplp';
@@ -66,6 +68,11 @@ const CSS = `
 .${P}-missing-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${P}-missing-text::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--mj-warn, #dbbc7f); }
 .${P}-missing code { font: 10.5px var(--mj-mono, ui-monospace, monospace); color: var(--mj-fg); }
+.${P}-cov { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px 4px 12px; border-top: 1px solid var(--mj-line); color: var(--mj-fg-2); }
+.${P}-cov[hidden], .${P}-cov .${P}-link[hidden] { display: none; }
+.${P}-cov-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${P}-cov-text b { color: var(--mj-fg); font-weight: 600; }
+.${P}-cov[data-state="missed"] b { color: var(--mj-warn, #dbbc7f); }
 .${P}-mode { min-width: 26px; justify-content: center; font-family: var(--mj-mono, ui-monospace, monospace); }
 .${P}-err { flex: none; padding: 6px 12px; border-top: 1px solid var(--mj-line); color: var(--mj-danger); font-size: 11px; }
 .${P}-err[hidden] { display: none; }
@@ -101,6 +108,10 @@ export default function mountDataPreview(editor: Editor) {
       <span class="${P}-missing-text"></span>
       <button type="button" class="${P}-link" title="Add every variable the email uses that the data doesn't have yet">Add</button>
     </div>
+    <div class="${P}-cov" hidden>
+      <span class="${P}-cov-text"></span>
+      <button type="button" class="${P}-link" title="Add scenarios with data that reaches the branches no scenario does">Cover</button>
+    </div>
     <div class="${P}-err" role="alert" hidden></div>`;
 
   // Rendered preview overlay over the canvas (shown while Data tab + Preview toggle are on).
@@ -126,6 +137,9 @@ export default function mountDataPreview(editor: Editor) {
   const modeToggle = panel.querySelector(`.${P}-mode`) as HTMLButtonElement;
   const tabs = panel.querySelector(`.${P}-scns`) as HTMLElement;
   const panelErr = panel.querySelector(`.${P}-err`) as HTMLElement;
+  const covBar = panel.querySelector(`.${P}-cov`) as HTMLElement;
+  const covText = panel.querySelector(`.${P}-cov-text`) as HTMLElement;
+  const coverBtn = covBar.querySelector(`.${P}-link`) as HTMLButtonElement;
   area.addEventListener('keydown', (e) => e.stopPropagation());
 
   let tabOpen = false;
@@ -337,6 +351,7 @@ export default function mountDataPreview(editor: Editor) {
       return setStatus(`The email doesn't compile: ${esc(firstLine(err?.message))}`, 'error');
     }
     if (seq !== renderSeq) return;
+    paintCoverage(html, data);
     try {
       const out = lang!.render(resolveAssets(html, editor), data);
       const y = frame.contentWindow?.scrollY || 0;
@@ -355,6 +370,57 @@ export default function mountDataPreview(editor: Editor) {
       setStatus(`<b>${lang!.label} error</b> ${esc(firstLine(err?.message))}`, 'error');
     }
   }
+  /** Branch coverage of all scenarios (the active one as shown now). */
+  let lastHtml = '';
+  let lastCov: Coverage | null = null;
+  const scenarioList = (data: Record<string, any>) => scenarios.list.map((x) => ({ name: x.name, data: x.name === scenarios.active ? data : x.data }));
+  function paintCoverage(html: string, data: Record<string, any>) {
+    lastHtml = html;
+    const cov = (lastCov = coverage(lang!, html, scenarioList(data)));
+    const total = cov.branches.length;
+    covBar.hidden = !total;
+    if (!total) return;
+    const missed = cov.missed.length;
+    covBar.dataset.state = missed ? 'missed' : 'all';
+    covText.innerHTML = missed ? `Branches: <b>${total - missed} of ${total}</b> reached` : `All <b>${total}</b> branches reached`;
+    covText.title = missed
+      ? `No scenario reaches:\n${cov.missed.slice(0, 12).map((b) => b.text).join('\n')}${missed > 12 ? `\n+${missed - 12} more` : ''}`
+      : 'Every #if, #elseif and #else body is reached by at least one scenario.';
+    coverBtn.hidden = !missed;
+  }
+  coverBtn.addEventListener('click', () => {
+    if (!lastCov || !lastHtml || !commit()) return;
+    coverBtn.disabled = true;
+    coverBtn.textContent = 'Working…';
+    // Let the label paint before the search (a few hundred tiny renders).
+    setTimeout(() => {
+      const skel = skeleton(lang!, lastHtml);
+      const bases = scenarios.list.map((x) => x.data);
+      let next = scenarios;
+      const reachedNow = new Set(lastCov!.hits.keys());
+      const unreachable: string[] = [];
+      let added = 0;
+      for (const b of lastCov!.missed) {
+        if (reachedNow.has(b.index) || added >= 8) continue;
+        const data = dataFor(lang!, skel, b, bases);
+        if (!data) {
+          unreachable.push(b.text);
+          continue;
+        }
+        const name = uniqueName(next, branchLabel(lang!, b).slice(0, 24));
+        next = { ...next, list: [...next.list, { name, data }] };
+        added++;
+        coverage(lang!, lastHtml, [{ name, data }]).hits.forEach((_, i) => reachedNow.add(i));
+      }
+      coverBtn.disabled = false;
+      coverBtn.textContent = 'Cover';
+      if (added) change(next);
+      if (unreachable.length) {
+        covText.title = `Changing the data doesn't reach:\n${unreachable.join('\n')}`;
+        setStatus(`${added ? `Added ${added} scenario${added === 1 ? '' : 's'}. ` : ''}${unreachable.length} branch${unreachable.length === 1 ? '' : 'es'} can't be reached by changing the data`, 'error');
+      }
+    }, 30);
+  });
   const schedule = (ms = 300) => {
     renderTimer && clearTimeout(renderTimer);
     renderTimer = setTimeout(render, ms);

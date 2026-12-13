@@ -1,0 +1,53 @@
+{
+  "template": {
+    "bytes": 350326,
+    "lines": 5074,
+    "tables": 224
+  },
+  "scenarios": [
+    {
+      "name": "Registered + FAD",
+      "bytes": 260254,
+      "collapsedBytes": 85856,
+      "tables": 173,
+      "words": 1161,
+      "textMatch": 1,
+      "links": 9,
+      "linksMissing": 0,
+      "linksExtra": 0
+    },
+    {
+      "name": "Registered + Standard",
+      "bytes": 270588,
+      "collapsedBytes": 91478,
+      "tables": 185,
+      "words": 1417,
+      "textMatch": 1,
+      "links": 10,
+      "linksMissing": 0,
+      "linksExtra": 0
+    },
+    {
+      "name": "Unregistered + Standard",
+      "bytes": 231800,
+      "collapsedBytes": 85365,
+      "tables": 170,
+      "words": 1418,
+      "textMatch": 1,
+      "links": 10,
+      "linksMissing": 0,
+      "linksExtra": 0
+    },
+    {
+      "name": "Unregistered + Zero Pot",
+      "bytes": 185976,
+      "collapsedBytes": 70500,
+      "tables": 137,
+      "words": 1100,
+      "textMatch": 1,
+      "links": 8,
+      "linksMissing": 0,
+      "linksExtra": 0
+    }
+  ]
+}

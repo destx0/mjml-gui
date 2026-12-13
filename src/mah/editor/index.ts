@@ -15,7 +15,7 @@ import { cmdGetMjml, cmdGetMjmlToHtml } from '../../commands';
 import { embedEditorFonts } from '../../webFonts';
 import { darkMetaTags, parseDarkCss } from '../../darkMode';
 import { resolveAssets } from '../../library/context';
-import { applyCanvasCss, documentCss } from './canvas';
+import { applyCanvasCss, documentCss, setSassRequester, stylesCached } from './canvas';
 import { astOf, componentDefs, refreshInclude, T } from './convert';
 import { MAH_STYLE_PROP, readEmailStyleText, writeEmailStyleToHead } from './responsive';
 import { MahDocState, evMahState, getMahState, hostOf, isMahActive, setMahState } from './state';
@@ -56,6 +56,24 @@ export async function ensureSass(): Promise<void> {
   registerSass(mod.compileString ? mod : mod.default);
 }
 
+/** Load Sass only if one of the document's stylesheets isn't in the compile cache. */
+export async function ensureSassFor(state: Pick<MahDocState, 'path' | 'files' | 'prefix'> | undefined): Promise<void> {
+  if (hasSass() || (state && stylesCached(state as MahDocState))) return;
+  await ensureSass();
+}
+
+/** `ensureSassFor` a file about to open. */
+export async function ensureSassForSource({ path, src, files }: OpenMahOptions): Promise<void> {
+  if (hasSass()) return;
+  let prefix: MahNode[] = [];
+  try {
+    prefix = splitDocument(parseMah(src, { file: path }).doc.children).prefix;
+  } catch {
+    // unparseable: the project's styles decide
+  }
+  await ensureSassFor({ path, files: { ...files, [path]: src }, prefix });
+}
+
 /** Split a parsed file into what the canvas edits (body content) and what it keeps. */
 function splitDocument(nodes: MahNode[]): Pick<MahDocState, 'prefix' | 'body' | 'bodyBlank' | 'suffix'> & { content: MahNode[] } {
   const bodyAt = nodes.findIndex((n) => n.type === 'element' && n.name === 'body');
@@ -80,7 +98,7 @@ export interface OpenMahOptions {
 
 /** Put a .mah file on the canvas. */
 export async function openMah(editor: Editor, opts: OpenMahOptions): Promise<void> {
-  await ensureSass();
+  await ensureSassForSource(opts);
   loadMahSource(editor, opts);
 }
 
@@ -144,7 +162,8 @@ export function readMah(editor: Editor): string {
   return printMah(nodes);
 }
 
-const errorsOf = (diagnostics: MahDiagnostic[]) =>
+/** Diagnostics in the code view's shape. */
+export const mahErrors = (diagnostics: MahDiagnostic[]) =>
   diagnostics.map((d) => ({
     line: d.line,
     message: d.message,
@@ -159,16 +178,29 @@ export function compileOpenMah(editor: Editor, src?: string) {
   const source = src ?? readMah(editor);
   const host = hostOf({ ...state, files: { ...state.files, [state.path]: source } });
   const res = compileMahSource(source, { path: state.path, host });
-  return { ...res, errors: errorsOf(res.diagnostics.filter((d) => d.level === 'error')), warnings: errorsOf(res.diagnostics.filter((d) => d.level === 'warning')) };
+  return { ...res, errors: mahErrors(res.diagnostics.filter((d) => d.level === 'error')), warnings: mahErrors(res.diagnostics.filter((d) => d.level === 'warning')) };
+}
+
+/** `compileOpenMah`, loading Sass first only when a stylesheet isn't cached. */
+export async function compileOpenMahAsync(editor: Editor, src?: string) {
+  await ensureSassFor(getMahState(editor));
+  let res = compileOpenMah(editor, src);
+  if (!hasSass() && res.diagnostics.some((d) => d.code === 'mah/sass-unavailable')) {
+    await ensureSass();
+    res = compileOpenMah(editor, src);
+  }
+  return res;
 }
 
 /** Diagnostics for the code view (parse + compile), with source line numbers. */
 export function validateMah(editor: Editor, src: string) {
   const res = compileOpenMah(editor, src);
-  return errorsOf(res.diagnostics);
+  return mahErrors(res.diagnostics);
 }
 
 export default function loadMahEditor(editor: Editor) {
+  // A stylesheet missed the compile cache before Sass loaded: load it, repaint.
+  setSassRequester(() => void ensureSass().then(() => isMahActive(editor) && applyCanvasCss(editor)));
   const { Commands } = editor;
   // Project images (`assets/…`, or `cid:name` matching an asset) on the canvas.
   loadMahTypes(editor, (path) => {
@@ -186,8 +218,7 @@ export default function loadMahEditor(editor: Editor) {
   Commands.add(cmdGetMjml, (ed: Editor, sender: any, opts: any) => (isMahActive(ed) ? readMah(ed) : getSource.run(ed, sender, opts)));
   Commands.add(cmdGetMjmlToHtml, async (ed: Editor, sender: any, opts: any = {}) => {
     if (!isMahActive(ed)) return toHtml.run(ed, sender, opts);
-    await ensureSass();
-    const res = compileOpenMah(ed, opts?.mjml);
+    const res = await compileOpenMahAsync(ed, opts?.mjml);
     // Indented output (the point of .mah); fonts and dark-mode meta as for MJML.
     let html = await embedEditorFonts(ed, res.html, opts?.fontMode);
     // (The compiler drops CSS comments: the settings come from the source.)
@@ -239,7 +270,7 @@ export function mahAuditSource(editor: Editor): string {
     const nodes = expandIncludes(parseMah(src).doc.children, { host: hostOf({ ...state, files }), file: state.path, diagnostics: [] }, src);
     let css = '';
     try {
-      css = hasSass() ? documentCss(state) : '';
+      css = hasSass() || stylesCached(state) ? documentCss(state) : '';
     } catch {
       // stylesheet errors show in the code view
     }

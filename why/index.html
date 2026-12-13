@@ -525,8 +525,8 @@
   <section class="wrap block" aria-labelledby="size-h">
     <h2 id="size-h">The whole email is too long to work in by hand.</h2>
     <p class="intro">We measured the production version of the retirement email and our own rebuild of it in mahMail. Gmail clips any message over 102&nbsp;KB, so markup size is budget taken from content.</p>
-    <p class="intro">Today’s export only stays near the limit because mahMail squeezes the whitespace out, leaving 160 lines with the longest at 9,205 characters. That is what an engineer opens to fix a typo.</p>
-    <p class="intro">The .mah rebuild of the same email is 28% smaller while fully indented: 1,003 lines, the longest 1,430 characters.</p>
+    <p class="intro">Today’s export only stays near the limit because mahMail squeezes the whitespace out, leaving 160 lines with the longest at 9,311 characters. That is what an engineer opens to fix a typo.</p>
+    <p class="intro">The .mah rebuild of the same email is 26% smaller while fully indented: 1,037 lines, the longest 1,430 characters.</p>
 
     <table class="sizes">
       <thead>
@@ -565,11 +565,11 @@
         </tr>
         <tr>
           <th scope="row">.mah export<small>measured in phase 1, indented</small></th>
-          <td class="barcell"><div class="bar" role="img" aria-label="73.2 KB, under the clip limit">
-            <div class="fill mah" style="width:16.3%"></div>
-            <span class="val mah" style="left:calc(22.7% + 12px)">73.2 KB</span>
+          <td class="barcell"><div class="bar" role="img" aria-label="76.2 KB, under the clip limit">
+            <div class="fill mah" style="width:17.0%"></div>
+            <span class="val mah" style="left:calc(22.7% + 12px)">76.2 KB</span>
             <span class="clip" style="left:22.7%"></span></div></td>
-          <td class="num" data-label="Lines">1,003</td>
+          <td class="num" data-label="Lines">1,037</td>
           <td class="num" data-label="Tables">50</td>
           <td class="num" data-label="Outlook blocks">10</td>
         </tr>
@@ -579,7 +579,8 @@
     <p class="note" style="margin-top:10px">Sizes are whole template files, with every Velocity branch included. The MJML source grows 3.3 times on export. The .mah figures are measured from the phase 1 rebuild, which shows the same words as today’s export in every scenario.</p>
 
     <h3 class="subhead">What each recipient receives</h3>
-    <p class="intro">Velocity removes the branches a recipient doesn’t qualify for, so today’s export arrives at 54–72&nbsp;KB. That is under the clip, with about 30&nbsp;KB to spare. But only one byte in ten is words anyone reads; the rest is table markup and inline styles. The .mah rebuild arrives at 36–48&nbsp;KB, which leaves 54–66&nbsp;KB for content.</p>
+    <p class="intro">Velocity removes the branches a recipient doesn’t qualify for, so today’s export arrives at 54–73&nbsp;KB. That is under the clip, with about 30&nbsp;KB to spare. But only one byte in ten is words anyone reads; the rest is table markup and inline styles. The .mah rebuild arrives at 38–50&nbsp;KB, which leaves 52–64&nbsp;KB for content.</p>
+    <p class="intro">The production template arrives at 186–271&nbsp;KB per recipient, and still 71–92&nbsp;KB with its whitespace collapsed. The .mah rebuild shows the same words and the same links in all four scenarios.</p>
 
     <table class="sizes recv">
       <thead>
@@ -588,23 +589,23 @@
       <tbody>
         <tr>
           <th scope="row">Registered, standard</th>
-          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 72.1 KB, 11 percent words"><div class="fill recv" style="width:65.5%;--w:11.4%"></div><span class="val recv" style="left:calc(65.5% + 10px)">72.1 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 47.3 KB, 17 percent words"><div class="fill recv-mah" style="width:43.0%;--w:17.4%"></div><span class="val mah" style="left:calc(43.0% + 10px)">47.3 KB</span><span class="clip" style="left:92.7%"></span></div></td>
-          <td class="num" data-label="Words">11% → 17%</td><td class="num" data-label="Tables">142 → 35</td><td class="num" data-label="Headroom">30 → 55 KB</td>
+          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 72.6 KB, 12 percent words"><div class="fill recv" style="width:66.0%;--w:11.8%"></div><span class="val recv" style="left:calc(66.0% + 10px)">72.6 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 49.4 KB, 17 percent words"><div class="fill recv-mah" style="width:44.9%;--w:16.6%"></div><span class="val mah" style="left:calc(44.9% + 10px)">49.4 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">12% → 17%</td><td class="num" data-label="Tables">142 → 35</td><td class="num" data-label="Headroom">29 → 53 KB</td>
         </tr>
         <tr>
           <th scope="row">Registered, FAD</th>
-          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 69.8 KB, 10 percent words"><div class="fill recv" style="width:63.5%;--w:9.8%"></div><span class="val recv" style="left:calc(63.5% + 10px)">69.8 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 44.3 KB, 15 percent words"><div class="fill recv-mah" style="width:40.3%;--w:15.4%"></div><span class="val mah" style="left:calc(40.3% + 10px)">44.3 KB</span><span class="clip" style="left:92.7%"></span></div></td>
-          <td class="num" data-label="Words">10% → 15%</td><td class="num" data-label="Tables">145 → 35</td><td class="num" data-label="Headroom">32 → 58 KB</td>
+          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 70.2 KB, 10 percent words"><div class="fill recv" style="width:63.8%;--w:10.3%"></div><span class="val recv" style="left:calc(63.8% + 10px)">70.2 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 46.4 KB, 15 percent words"><div class="fill recv-mah" style="width:42.2%;--w:14.8%"></div><span class="val mah" style="left:calc(42.2% + 10px)">46.4 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">10% → 15%</td><td class="num" data-label="Tables">145 → 35</td><td class="num" data-label="Headroom">32 → 56 KB</td>
         </tr>
         <tr>
           <th scope="row">Unregistered, standard</th>
-          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 67.1 KB, 12 percent words"><div class="fill recv" style="width:61%;--w:12.2%"></div><span class="val recv" style="left:calc(61% + 10px)">67.1 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 48.0 KB, 17 percent words"><div class="fill recv-mah" style="width:43.6%;--w:17.1%"></div><span class="val mah" style="left:calc(43.6% + 10px)">48.0 KB</span><span class="clip" style="left:92.7%"></span></div></td>
-          <td class="num" data-label="Words">12% → 17%</td><td class="num" data-label="Tables">128 → 38</td><td class="num" data-label="Headroom">35 → 54 KB</td>
+          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 67.6 KB, 13 percent words"><div class="fill recv" style="width:61.5%;--w:12.6%"></div><span class="val recv" style="left:calc(61.5% + 10px)">67.6 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 50.4 KB, 16 percent words"><div class="fill recv-mah" style="width:45.8%;--w:16.3%"></div><span class="val mah" style="left:calc(45.8% + 10px)">50.4 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">13% → 16%</td><td class="num" data-label="Tables">128 → 38</td><td class="num" data-label="Headroom">34 → 52 KB</td>
         </tr>
         <tr>
           <th scope="row">Unregistered, zero pot</th>
-          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 54.0 KB, 12 percent words"><div class="fill recv" style="width:49.1%;--w:12%"></div><span class="val recv" style="left:calc(49.1% + 10px)">54.0 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 36.0 KB, 18 percent words"><div class="fill recv-mah" style="width:32.7%;--w:18.0%"></div><span class="val mah" style="left:calc(32.7% + 10px)">36.0 KB</span><span class="clip" style="left:92.7%"></span></div></td>
-          <td class="num" data-label="Words">12% → 18%</td><td class="num" data-label="Tables">105 → 28</td><td class="num" data-label="Headroom">48 → 66 KB</td>
+          <td class="barcell"><div class="bar pair" role="img" aria-label="Today 54.3 KB, 13 percent words"><div class="fill recv" style="width:49.4%;--w:12.6%"></div><span class="val recv" style="left:calc(49.4% + 10px)">54.3 KB</span><span class="clip" style="left:92.7%"></span></div><div class="bar pair" role="img" aria-label=".mah 38.1 KB, 17 percent words"><div class="fill recv-mah" style="width:34.6%;--w:17.2%"></div><span class="val mah" style="left:calc(34.6% + 10px)">38.1 KB</span><span class="clip" style="left:92.7%"></span></div></td>
+          <td class="num" data-label="Words">13% → 17%</td><td class="num" data-label="Tables">105 → 28</td><td class="num" data-label="Headroom">48 → 64 KB</td>
         </tr>
       </tbody>
     </table>
@@ -651,8 +652,8 @@
     <table class="wstats">
       <thead><tr><td></td><th scope="col">MJML today</th><th scope="col" class="mahcol">.mah</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Lines, all files</th><td>524</td><td class="mah">521</td></tr>
-        <tr><th scope="row">Characters</th><td>38,503</td><td class="mah">31,187 <small>19% fewer</small></td></tr>
+        <tr><th scope="row">Lines, all files</th><td>524</td><td class="mah">563</td></tr>
+        <tr><th scope="row">Characters</th><td>38,503</td><td class="mah">33,271 <small>14% fewer</small></td></tr>
         <tr><th scope="row">Velocity lines wrapped in <code>&lt;!--[vm …]--&gt;</code> comments</th><td>75</td><td class="mah">0</td></tr>
         <tr><th scope="row"><code>padding="…"</code> attributes on elements</th><td>122</td><td class="mah">0 <small>spacing lives in the stylesheet</small></td></tr>
         <tr><th scope="row">Hex colours typed into the markup</th><td>42</td><td class="mah">2 <small>brand colours are named tokens</small></td></tr>
@@ -665,8 +666,8 @@
       <li>
         <h3>Tablet and mobile rules</h3>
         <p>MJML keeps every tablet and mobile override as JSON inside a CSS comment: one line, 929 characters. In .mah they are two ordinary <code>@media</code> blocks.</p>
-        <button type="button" class="jump" data-mjml="emails/Retirement.mjml:18" data-mah="styles/system.scss:103-141">Show in both</button>
-        <span class="jump-where">Retirement.mjml line 18 · system.scss lines 103–141</span>
+        <button type="button" class="jump" data-mjml="emails/Retirement.mjml:18" data-mah="styles/system.scss:114-175">Show in both</button>
+        <span class="jump-where">Retirement.mjml line 18 · system.scss lines 114–175</span>
       </li>
       <li>
         <h3>Velocity logic</h3>
@@ -698,7 +699,7 @@
         <div class="wscroll" tabindex="0" role="region" aria-label="MJML source, all files"></div>
       </div>
       <div class="wpane" data-side="mah">
-        <div class="whead"><h3>.mah</h3><span>8 files · 521 lines</span></div>
+        <div class="whead"><h3>.mah</h3><span>8 files · 563 lines</span></div>
         <div class="wfiles"></div>
         <div class="wscroll" tabindex="0" role="region" aria-label=".mah source, all files"></div>
       </div>
@@ -719,7 +720,7 @@
           <tr><th scope="row">Screen sizes</th><td>One mobile breakpoint</td><td>Desktop, tablet and mobile, stored as JSON inside a CSS comment</td><td class="mahcol">Ordinary <code>@media</code> rules, as many as you need</td></tr>
           <tr><th scope="row">Velocity</th><td>Not understood; has to be hidden from the parser</td><td>Wrapped in <code>&lt;!--[vm #if]--&gt;</code> comments and unwrapped on export</td><td class="mahcol">Written directly: <code>#if</code>, <code>#elseif</code>, <code>#else</code>, <code>#foreach</code></td></tr>
           <tr><th scope="row">Styling</th><td>Attributes on every tag</td><td>Attributes plus <code>mah-</code> text styles</td><td class="mahcol">Classes in markup; styles in <code>system.scss</code> and <code>tokens.scss</code></td></tr>
-          <tr><th scope="row">Exported HTML</th><td>Deeply nested tables, not meant to be read</td><td>187 tables in 160 compacted lines</td><td class="mahcol">50 tables in 1,003 indented lines</td></tr>
+          <tr><th scope="row">Exported HTML</th><td>Deeply nested tables, not meant to be read</td><td>187 tables in 160 compacted lines</td><td class="mahcol">50 tables in 1,037 indented lines</td></tr>
           <tr><th scope="row">Where code edits go</th><td>MJML source; HTML edits are lost on rebuild</td><td>MJML mixed with <code>mah-</code> tags and editor markers</td><td class="mahcol">The .mah file, which the visual editor reads back</td></tr>
           <tr><th scope="row">New components</th><td>Write and register a JavaScript class</td><td>Change our MJML fork</td><td class="mahcol">Save a .mah file with props</td></tr>
           <tr><th scope="row">Canvas vs export</th><td>No visual editor</td><td>Some blocks render differently on the canvas than in the export</td><td class="mahcol">One compiler for canvas, preview and export</td></tr>
@@ -1519,11 +1520,11 @@ $font: Arial, Helvetica, sans-serif;</script>
       <div class="hero-img"><img src="cid:Banner" width="212" height="200" alt=""></div>
     </div>
   </section>
-  <div class="spacer-40">&nbsp;</div>
+  <div class="hero-gap">&nbsp;</div>
 
   #if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
-  <section class="pb-24">
-    <h2 class="fs-24">Your pension details</h2>
+  <section class="content details">
+    <h2 class="fs-24 first">Your pension details</h2>
     <include
       src="../components/DetailRow.mah"
       icon="cid:potValue"
@@ -1565,15 +1566,16 @@ $font: Arial, Helvetica, sans-serif;</script>
   </section>
   #end
 
-  <section>
-    <h2 class="fs-24">Hello ${addresseeFirstName},</h2>
+  <section class="content">
+    <h2 class="fs-24 first">Hello ${addresseeFirstName},</h2>
     #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
     <p class="fs-18">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money.</p>
     <div class="fs-18">You need to:<ul class="list"><li>decide how you want to take your money</li><li>tell us where your money should go</li></ul></div>
     #elseif($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))
     <p class="fs-18">You have 6 weeks until your Nest retirement date. Although you don’t currently have any money in your pot, we still have to tell you about your retirement options.</p>
     #elseif($ifMemberInFad.equalsIgnoreCase("TRUE"))
-    <p class="fs-18">You have 6 weeks left until your Nest retirement date. You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</p>
+    <p class="fs-18">You have 6 weeks left until your Nest retirement date.</p>
+    <p class="fs-18">You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</p>
     #end
     #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))
     <h2 class="fs-24">Letting us know when you’ll retire</h2>
@@ -1598,18 +1600,19 @@ $font: Arial, Helvetica, sans-serif;</script>
     #else
     <p class="fs-18">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.</p>
     #end
-    <p class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</p>
+    <p class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/schemeweb/NestWeb/faces/public/MUA/pages/loginPage.xhtml">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</p>
     #end
     #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
     <h2 class="fs-24">Want to start taking your money?</h2>
     #if($ifMemRegistered.equalsIgnoreCase("TRUE"))
     <p class="fs-18">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</p>
     #else
-    <p class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</p>
+    <p class="fs-18">The quickest and easiest way to set up your payments is through your online account.</p>
+    <p class="fs-18">You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</p>
     #end
     #if($ifMemRegistered.equalsIgnoreCase("FALSE"))
     <box class="why-box">
-      <h2 class="fs-24 mb-16">Why set up your online account?</h2>
+      <h2 class="fs-24">Why set up your online account?</h2>
       <include
         src="../components/Benefit.mah"
         icon="cid:Trackyouremployerpayin"
@@ -1629,7 +1632,7 @@ $font: Arial, Helvetica, sans-serif;</script>
       <p class="fs-18">Make sure you have your National Insurance number handy when you start.</p>
       <btn
         class="btn m-0"
-        href="https://www.nestpensions.org.uk/register"
+        href="https://www.nestpensions.org.uk/schemeweb/nest/retirement/taking-your-money/your-options.html"
         width="270"
         align="center"
         full-at="767px">Set up your online account</btn>
@@ -1637,7 +1640,7 @@ $font: Arial, Helvetica, sans-serif;</script>
     #else
     <btn
       class="btn btn-login"
-      href="https://www.nestpensions.org.uk/login"
+      href="https://www.nestpensions.org.uk/schemeweb/NestWeb/faces/public/MUA/pages/loginPage.xhtml"
       width="120"
       align="center">Log in now</btn>
     #end
@@ -1659,63 +1662,69 @@ $font: Arial, Helvetica, sans-serif;</script>
     <p class="fs-18">We don’t pay your pension automatically, so you’ll need to pick an option to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
     <p class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
     #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))
-    <p class="fs-18">Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
+    <p class="fs-18">Below are the retirement options available to you once you have funds in your pension pot.</p>
+    <p class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
     #end
-    #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
-    <include
-      src="../components/OptionCard.mah"
-      icon="cid:TakeSomeMoney"
-      title="Take some of your money">
-      #if($ifMemberInFad.equalsIgnoreCase("true"))
-      <p class="fs-18 option-text">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
-      #else
-      <p class="fs-18 option-text">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
+    <div class="cards">
+      #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
+      <include
+        src="../components/OptionCard.mah"
+        icon="cid:TakeSomeMoney"
+        title="Take some of your money">
+        #if($ifMemberInFad.equalsIgnoreCase("true"))
+        <p class="fs-18 option-text">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
+        #else
+        <p class="fs-18 option-text">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
+        #end
+      </include>
       #end
-    </include>
-    #end
-    #if($ifMemberInFad.equalsIgnoreCase("false"))
-    <include
-      src="../components/OptionCard.mah"
-      icon="cid:flexiblePension"
-      title="Flexibly access your pension">
-      #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
-      <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
-      #else
-      <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+      #if($ifMemberInFad.equalsIgnoreCase("false"))
+      <include
+        src="../components/OptionCard.mah"
+        icon="cid:flexiblePension"
+        title="Flexibly access your pension">
+        #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+        <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+        #else
+        <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+        #end
+      </include>
       #end
-    </include>
-    #end
-    <include
-      src="../components/OptionCard.mah"
-      icon="cid:TakeAllMoney"
-      title="Take all of your money">
-      <p class="fs-18 option-text">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
-    </include>
-    <include
-      src="../components/OptionCard.mah"
-      icon="cid:guranteedIncome"
-      title="Get a guaranteed income">
-      <p class="fs-18 option-text">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
-    </include>
-    #if($ifMemberInFad.equalsIgnoreCase("false"))
-    <include src="../components/OptionCard.mah" icon="cid:NGRF" title="Nest Guided Retirement Fund">
-      #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))
-      <p class="fs-18 option-text">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
-      #else
-      <p class="fs-18 option-text">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
+      <include
+        src="../components/OptionCard.mah"
+        icon="cid:TakeAllMoney"
+        title="Take all of your money">
+        <p class="fs-18 option-text">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
+      </include>
+      <include
+        src="../components/OptionCard.mah"
+        icon="cid:guranteedIncome"
+        title="Get a guaranteed income">
+        <p class="fs-18 option-text">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
+      </include>
+      #if($ifMemberInFad.equalsIgnoreCase("false"))
+      <include
+        src="../components/OptionCard.mah"
+        icon="cid:NGRF"
+        title="Nest Guided Retirement Fund">
+        #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))
+        <p class="fs-18 option-text">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
+        #else
+        <p class="fs-18 option-text">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
+        #end
+      </include>
       #end
-    </include>
-    #end
-    <include
-      src="../components/OptionCard.mah"
-      icon="cid:transferMoney"
-      title="Transfer money out of Nest">
-      <p class="fs-18 option-text">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
-    </include>
+      <include
+        src="../components/OptionCard.mah"
+        icon="cid:transferMoney"
+        title="Transfer money out of Nest">
+        <p class="fs-18 option-text">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
+      </include>
+    </div>
     <p class="fs-18 m-0">You can see the full details for every option on our website.</p>
     <btn
       class="btn btn-outline"
-      href="https://www.nestpensions.org.uk/retirement-options"
+      href="https://www.nestpensions.org.uk/schemeweb/nest/retirement/taking-your-money/your-options.html"
       width="220"
       align="center">Explore your options</btn>
     <p class="fs-18">If you’d rather save or print information to read later, download our <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a> booklet.</p>
@@ -1759,7 +1768,7 @@ $font: Arial, Helvetica, sans-serif;</script>
     #end
     <p class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a></p>
     <h2 class="fs-24">What are the risks?</h2>
-    <div class="fs-18">
+    <div class="fs-18 section-end">
       <ul class="list list-spaced">
         <li>Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li>
         <li>If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li>
@@ -1767,7 +1776,7 @@ $font: Arial, Helvetica, sans-serif;</script>
       </ul>
     </div>
     <box class="help-box">
-      <h2 class="fs-24 mb-16">Get help from independent experts</h2>
+      <h2 class="fs-24">Get help from independent experts</h2>
       <p class="fs-18">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</p>
       <p class="fs-18 m-0">You can book a 60 minute phone appointment on the <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers">Pension Wise website</a> or by calling <b>0800 138 3944</b>. If you have a question, you can also ask their pension specialists by webchat on their website.</p>
       <img class="pw-logo" src="cid:PensionWiseLogo" width="200" height="91" alt="Pension Wise">
@@ -1775,11 +1784,11 @@ $font: Arial, Helvetica, sans-serif;</script>
     </box>
   </section>
 
-  <section class="notes">
+  <section class="content notes">
     #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("TRUE"))
     <p class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</p>
     #end
-    <p class="fs-18">** How we calculated your forecasts<br>All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a><br><br>The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</p>
+    <p class="fs-18">** How we calculated your forecasts<br>All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a><br>The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</p>
   </section>
 
   <include src="../components/Footer.mah" />
@@ -1812,15 +1821,15 @@ $font: Arial, Helvetica, sans-serif;</script>
   <row gap="16px" valign="middle" no-stack>
     <col width="40px"><img src="cid:search" width="40" height="40" alt=""></col>
     <col>
-      <p class="fs-20"><a class="link-white" href="https://www.nestpensions.org.uk/">See how your pension helps your future</a></p>
+      <p class="fs-20"><a class="link-white" href="https://www.nestpensions.org.uk/user/registration/enrolled/personal-details/nest-id?utm_source=Xpression&amp;utm_medium=Email&amp;utm_campaign=Welcome%20Comms&amp;utm_content=cta_Get_more_infoday6&amp;utm_id=Ops_WelcomeComms0326_EM_GMI6_Seg3">See how your pension helps your future</a></p>
     </col>
   </row>
   <p class="fs-20-25 footer-follow">Follow us for pension tips</p>
   <row class="social" width="auto" gap="24px" no-stack>
-    <col><a href="https://www.facebook.com/"><img src="cid:facebook" width="32" height="32" alt="Facebook"></a></col>
-    <col><a href="https://www.youtube.com/"><img src="cid:youtube" width="32" height="32" alt="YouTube"></a></col>
-    <col><a href="https://www.linkedin.com/"><img src="cid:linkedin" width="32" height="32" alt="LinkedIn"></a></col>
-    <col><a href="https://www.instagram.com/"><img src="cid:instagram" width="32" height="32" alt="Instagram"></a></col>
+    <col><img src="cid:facebook" width="32" height="32" alt="Facebook"></col>
+    <col><img src="cid:youtube" width="32" height="32" alt="YouTube"></col>
+    <col><img src="cid:linkedin" width="32" height="32" alt="LinkedIn"></col>
+    <col><img src="cid:instagram" width="32" height="32" alt="Instagram"></col>
   </row>
   <box class="badges">
     <row width="auto" align="center" gap="20px" valign="middle" no-stack>
@@ -1869,19 +1878,22 @@ $font: Arial, Helvetica, sans-serif;</script>
 .fs-24 { font-family: $font; font-size: 24px; line-height: 32px; font-weight: bold; color: $navy; margin: 0 0 24px; }
 .fs-20 { font-family: $font; font-size: 20px; line-height: 30px; font-weight: normal; color: $white; margin: 0; }
 .fs-20-25 { font-family: $font; font-size: 20px; line-height: 25px; font-weight: bold; color: $white; margin: 0; }
-.fs-18 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $body; margin: 0 0 24px; }
-.fs-12 { font-family: $font; font-size: 14px; line-height: 20px; font-weight: normal; color: $muted; margin: 0; }
+.fs-18 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $body; margin: 0 0 28px; }
+.fs-12 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $muted; margin: 0; }
+
+// Section headings sit 40px below the copy before them (24px on mobile).
+h2.fs-24 { padding-top: 12px; }
 
 a { color: $link; font-weight: bold; text-decoration: underline; }
 .link-white { color: $white; }
 
-.list { margin: 0; padding: 0 0 0 24px; }
+.list { margin: 0; padding: 0 0 0 30px; }
 .list-spaced li { margin-bottom: 16px; }
 .list-spaced li:last-child { margin-bottom: 0; }
 
 // ---------------------------------------------------------------- header and hero
 
-.logo-row { padding: 40px 24px 24px; }
+.logo-row { padding: 40px 24px 32px; }
 
 // Stacked and centered on desktop (Outlook too); text | image side by side below.
 .hero { background-color: $pink; border-radius: 0 0 12px 12px; }
@@ -1894,23 +1906,32 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
 
 .detail-row td { padding-top: 6px; padding-bottom: 6px; }
 
-.why-box { background-color: $light-blue; border-radius: 12px; padding: 24px 16px; margin: 0 0 24px; }
-.benefit-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 16px; }
+.why-box { background-color: $light-blue; border-radius: 12px; padding: 32px 16px; margin: 0 0 24px; }
+h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
+.why-box h2.fs-24 { margin-bottom: 24px; }
+.benefit-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 24px; }
 
 .option-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
 .option-head td { padding-top: 16px; padding-bottom: 16px; }
 .option-head td:first-child { padding-left: 16px; }
 .option-head td:last-child { padding-right: 24px; }
 .option-text { margin: 0 16px 16px; }
+// The option cards stand 40px clear of the copy around them (24px on mobile).
+.cards { padding: 12px 0 16px; }
 
-.help-box { background-color: $tint; border-radius: 8px; padding: 24px 16px 0; }
+.help-box { background-color: $tint; border-radius: 8px; padding: 24px 32px 0 16px; }
+.help-box h2.fs-24 { margin-bottom: 32px; }
 .pw-logo { margin: 16px 0 24px; }
 
 .tax-row { margin: 0 0 24px; }
 .pie { margin: 0 auto 10px; }
 .dot { width: 18px; height: 18px; line-height: 18px; font-size: 1px; border-radius: 9px; margin-top: 3px; }
 
-.notes { padding-top: 24px; }
+.details { padding-bottom: 40px; }
+.notes { padding-top: 36px; padding-bottom: 16px; }
+.notes .fs-18 { margin-bottom: 24px; }
+// Copy right before a boxed block: production's 40px block gap (24px on mobile).
+.section-end { margin-bottom: 40px; }
 
 // ---------------------------------------------------------------- buttons
 
@@ -1920,8 +1941,8 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
   border: 2px solid $primary;
   border-radius: 8px;
   font-family: $font;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 18px;
+  line-height: 28px;
   font-weight: bold;
   text-decoration: none;
   padding: 10px 0;
@@ -1944,12 +1965,11 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
 .m-0 { margin: 0; }
 .mb-16 { margin-bottom: 16px; }
 .mb-24 { margin-bottom: 24px; }
-.pb-24 { padding-bottom: 24px; }
 .navy { color: $navy; }
 .bold { font-weight: bold; }
 .center { text-align: center; }
 
-.spacer-40 { height: 40px; line-height: 40px; font-size: 1px; mso-line-height-rule: exactly; }
+.hero-gap { height: 40px; line-height: 40px; font-size: 1px; mso-line-height-rule: exactly; }
 
 // ---------------------------------------------------------------- tablet
 
@@ -1960,18 +1980,33 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
   .fs-24 { font-size: 20px; line-height: 30px; }
   .fs-20 { font-size: 18px; line-height: 30px; }
   .fs-20-25 { font-size: 18px; line-height: 30px; }
-  .fs-18 { font-size: 16px; line-height: 24px; }
+  .fs-18 { font-size: 16px; line-height: 24px; margin-bottom: 24px; }
   .fs-12 { font-size: 12px; line-height: 16px; }
+  .btn { font-size: 16px; line-height: 24px; }
 
-  .logo-row { padding: 24px 16px; }
+  .logo-row { padding: 40px 16px 24px; }
   .logo { width: 90px; height: 90px; }
 
   .hero-split { display: table; width: 100%; table-layout: fixed; }
   .hero-text, .hero-img { display: table-cell; width: 50%; }
   .hero-text { vertical-align: middle; text-align: left; }
-  .hero-text h1 { margin: 24px 16px; }
+  .hero-text h1 { margin: 24px 16px 24px 32px; }
   .hero-img { vertical-align: bottom; text-align: right; padding: 0 18px 0 0; }
   .hero-img img { width: 248px; height: auto; margin: 0 0 0 auto; }
+
+  // Body copy sits 8px inside the page gutter (the hero and footer fill it).
+  .content { padding-left: 8px; padding-right: 8px; }
+
+  // Paragraph gaps follow the line height (28px → 24px), so the margin
+  // exceptions are restated after it.
+  .m-0 { margin: 0; }
+  .option-text { margin-bottom: 16px; }
+  .section-end { margin-bottom: 40px; }
+  h2.fs-24 { padding-top: 16px; }
+  h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
+  .cards { padding: 16px 0; }
+  .notes { padding-top: 40px; }
+  .why-box { padding-top: 24px; padding-bottom: 24px; }
 
   .pie { width: 71px; height: 71px; }
   .pw-logo { width: 170px; height: 54px; }
@@ -1981,15 +2016,23 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
 
 @media (max-width: $bp-mobile) {
   .fs-32 { font-size: 24px; line-height: 36px; }
+  h2.fs-24 { padding-top: 0; }
+  .cards { padding: 0; }
+  .help-box h2.fs-24 { margin-bottom: 16px; }
+  .notes { padding-top: 24px; padding-bottom: 0; }
+  .section-end { margin-bottom: 24px; }
 
-  .logo-row { padding: 16px 8px; }
-  .logo { width: 72px; height: 72px; }
+  .logo-row { padding: 40px 8px 32px; }
+  .logo { width: 75px; height: 75px; }
 
   .hero-text h1 { margin: 16px 8px 16px 16px; }
   .hero-img { padding: 0; }
   .hero-img img { width: 100%; max-width: 212px; }
 
-  .why-box { padding: 16px 12px; }
+  .why-box h2.fs-24 { margin-bottom: 16px; }
+  .benefit-card { margin-bottom: 16px; }
+  .details { padding-bottom: 24px; }
+  .hero-gap { height: 24px; line-height: 24px; }
   .tax-keys { padding-left: 8px; }
 }</script>
 <script type="text/plain" data-whole="mah" data-file="styles/tokens.scss">// Nest brand tokens. Change the brand here; system.scss reads these.

@@ -59,7 +59,7 @@ Each line is settled unless marked *open*.
 | F11 | Responsive behaviour is ordinary `@media` CSS. The compiler adds `!important` to every declaration inside `@media`, because desktop styles are inlined. | Authors write normal CSS and it works in email. |
 | F12 | `<row stack-at="767px">` stacks columns below a width; `no-stack` keeps them side by side. Default stack width comes from `<body stack-at>`, else 600px. | Stacking is the one responsive behaviour every email needs. |
 | F13 | `<body>` carries email-level settings: `width` (content width, default 600) and `stack-at`. Its `class` and `style` go to the email's root element. | No new wrapper tag. |
-| F14 | Raw escape hatches: conditional comments (`<!--[if mso]>…<![endif]-->`) and `<raw>…</raw>` are passed through untouched. | Nothing is impossible, only less tidy. |
+| F14 | Raw escape hatches: conditional comments (`<!--[if mso]>…<![endif]-->`) and `<raw>…</raw>` are passed through untouched, in the body and in `<head>` (head directives too). In the head, remote stylesheets (web fonts) stay as `<link>`s, `<link>`/`<style>` with a narrowing `media` stay inside that query, the author's metas replace the compiler's defaults, and `<script>` is dropped with a warning. | Nothing is impossible, only less tidy; a pasted production head compiles as written. |
 | F15 | Unknown tags pass through with a warning. | Forward compatible; the author sees it. |
 | F16 | **The deliverable is a Velocity template (`.vm`).** `.mah` compiles to email HTML with every Velocity directive and reference kept; Java (the current pipeline) merges each recipient's data. The editor's Export offers "Velocity template · .vm" for every email, and the compiler runs headless for CI builds. | The sending pipeline renders `.vm` in Java today and stays that way. Directives sit on their own lines, so Java Velocity and the editor's preview read the same template. |
 
@@ -98,6 +98,10 @@ Each line is settled unless marked *open*.
   fluid-hybrid pattern for Gmail apps that ignore `<style>`? Decide after
   real test sends.
 - O2: `margin` on tables for vertical spacing (C1): confirm in Outlook desktop.
+  Can I email lists margin as supported in Outlook for Windows, except that
+  a background on the same element paints into it; a box puts its margin
+  on the table and its background on the cell (tested). `@media` margins on
+  a box's class follow the margin to the table through a generated class.
 - O3: Should the inspector write classes or inline `style` by default?
   (Recommendation: classes from `system.scss` for anything reusable,
   inline `style` for one-offs.)
@@ -283,6 +287,21 @@ scenario, and the existing tests pass.
   - Shared library for `.mah`: "Add to library" copies a component and the
     components it includes; library `.mah` components show under Library in
     Elements and are copied into the project when dropped.
+- Gap fixes against the production template (2026-12-13; the importer for
+  legacy HTML is still open):
+  - Compiler: head pass-through (F14), selective `mso-line-height-rule:
+    exactly` (tight lines and spacers only), `@media` box margins.
+  - Nest example matches production spacing within a few px at 500, 820 and
+    1400 px wide (paragraph gaps follow the line height, 40/24 px section
+    gaps, logo and hero padding, legal text 18/28); links match production.
+  - Data panel: branch coverage ("Branches: 42 of 46 reached") and Cover,
+    which searches for data that reaches the missed `#if`/`#elseif`/`#else`
+    bodies and adds those scenarios (`src/templating/coverage.ts`).
+  - Delivery audit: `javascript:`, empty/`#`, `http://` and raw-space links.
+  - Compiled Sass is cached by the content of every file it read (memory +
+    localStorage); an unchanged project opens without loading Sass.
+  - Benchmark: link parity, and `MAHMAIL_BENCHMARK_HTML=<file>` compares
+    against the production template (numbers only in `production.json`).
 - Remaining manual verification: real test sends to Gmail (web, iOS,
   Android), Outlook (desktop, web), and Apple Mail (see open questions O1, O2).
   After they pass, `libs/mjml/` can shrink to the parser the importer needs.
@@ -296,5 +315,5 @@ scenario, and the existing tests pass.
 | We own a compiler. | It lowers four tags plus `<section>`; everything else passes through. Fixture emails compile on every change. |
 | Outlook regressions. | Phase 1 output checked with the Outlook preview and real sends before phase 2. |
 | Noisy diffs from visual edits. | Every save goes through the canonical formatter. |
-| Dart Sass weight in the browser. | Lazy-load only when a project has `.scss`; plain `.css` needs no Sass. |
+| Dart Sass weight in the browser. | Lazy-load only when a stylesheet misses the compile cache; plain `.css` needs no Sass. |
 | Existing MJML templates. | Converted one way on import or when their project opens; the MJML stays in History. |

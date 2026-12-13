@@ -11,7 +11,7 @@ import { expandSelfClosing } from '../mjmlScan';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
 import { createWorkspace, isMahName, Project, Workspace } from './workspace';
-import { closeMah, ensureSass, isMahActive, loadMahSource, updateMahFiles } from '../mah/editor';
+import { closeMah, ensureSassForSource, isMahActive, loadMahSource, updateMahFiles } from '../mah/editor';
 
 export type FileKind = 'email' | 'component';
 
@@ -121,8 +121,8 @@ export function createSession(editor: Editor) {
     loading = true;
     try {
       if (file && isMahName(file.name) && state.project) {
-        await ensureSass();
         const files = await state.project.mahFiles();
+        await ensureSassForSource({ path: pathOf(file), src, files });
         loadMahSource(editor, { path: pathOf(file), src, files });
       } else {
         closeMah(editor);

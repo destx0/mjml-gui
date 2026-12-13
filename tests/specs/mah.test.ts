@@ -2,7 +2,9 @@ import { existsSync, readdirSync, readFileSync } from 'fs';
 import {
   MahElement,
   MahNode,
+  clearStylesheetCache,
   compileMahSource,
+  compileStylesheet,
   componentProps,
   expandIncludes,
   formatMah,
@@ -12,6 +14,7 @@ import {
   printCss,
   resolvePath,
   specificity,
+  stylesheetCached,
 } from '../../src/mah';
 import type { MahDiagnostic } from '../../src/mah';
 import * as sass from 'sass';
@@ -232,8 +235,106 @@ describe('compileMahSource', () => {
     const { diagnostics } = compile('<p>x</p>', '<link rel="stylesheet" href="nope.scss">');
     expect(diagnostics.map((d) => d.code)).toEqual(['mah/style-missing']);
   });
+
+  test('Outlook: a box keeps its margin and its background on different elements', () => {
+    // Outlook paints a background into the margin of the same element.
+    const { html } = compile('<box class="card"><p>x</p></box>');
+    const table = /<table[^>]*style="margin:0 0 16px;border-collapse:separate"[^>]*>/.exec(html)?.[0] || '';
+    expect(table).not.toMatch(/background|bgcolor/);
+    expect(html).toMatch(/<td class="card" bgcolor="#f4f6f7" style="[^"]*background[^"]*"/);
+    expect(html).not.toMatch(/<td class="card"[^>]*margin/);
+  });
+
+  test('@media margins on a box class follow the margin to its table', () => {
+    const host = memHost({ 'styles/m.css': '.card { background: #eee; margin: 0 0 24px; } @media (max-width: 600px) { .card { margin-bottom: 8px; padding: 4px; } }' });
+    const { html } = compileMahSource('<head><link rel="stylesheet" href="../styles/m.css"></head><box class="card">a</box><box class="card">b</box><p class="card">c</p>', {
+      path: 'emails/e.mah',
+      host,
+    });
+    expect(html.match(/<table[^>]*class="mah-m0"/g)).toHaveLength(2);
+    expect(html).toMatch(/\.card \{ margin-bottom: 8px !important; padding: 4px !important; \}\s*\.mah-m0 \{ margin-bottom: 8px !important; \}/);
+  });
+
+  test('mso-line-height-rule only where Outlook would grow the line', () => {
+    const host = memHost({
+      'styles/l.css': '.tight { font-size: 32px; line-height: 36px; } .loose { font-size: 16px; line-height: 24px; } .ratio { line-height: 1.1; } .gap { height: 1px; line-height: 1px; font-size: 1px; }',
+    });
+    const { html } = compileMahSource('<head><link rel="stylesheet" href="../styles/l.css"></head><p class="tight">a</p><p class="loose">b</p><p class="ratio">c</p><div class="gap">&nbsp;</div>', {
+      path: 'emails/e.mah',
+      host,
+    });
+    expect(html).toContain('<p class="tight" style="font-size:32px;mso-line-height-rule:exactly;line-height:36px">');
+    expect(html).toContain('<p class="loose" style="font-size:16px;line-height:24px">');
+    expect(html).toContain('<p class="ratio" style="mso-line-height-rule:exactly;line-height:1.1">');
+    expect(html).toContain('mso-line-height-rule:exactly;line-height:1px');
+  });
+
+  test('head: conditional comments, remote fonts, media sheets, metas and scripts', () => {
+    const host = memHost({ 'styles/p.css': '.p { color: red; }' });
+    const src = [
+      '<head>',
+      '<meta charset="utf-8">',
+      '<meta name="viewport" content="width=600">',
+      '<!--[if mso]><xml><o:OfficeDocumentSettings><o:AllowPNG/></o:OfficeDocumentSettings></xml><![endif]-->',
+      '<!-- a note -->',
+      '<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter">',
+      '<link rel="stylesheet" href="../styles/p.css" media="print">',
+      '<style media="screen">.s { color: blue; }</style>',
+      '<script>alert(1)</script>',
+      '</head>',
+      '<p class="p s">x</p><script>track()</script>',
+    ].join('\n');
+    const { html, diagnostics } = compileMahSource(src, { path: 'emails/e.mah', host });
+    expect(diagnostics.map((d) => d.code).sort()).toEqual(['mah/remote-stylesheet', 'mah/script', 'mah/script']);
+    expect(diagnostics.every((d) => d.level === 'warning')).toBe(true);
+    // The author's metas replace the defaults; no duplicates.
+    expect(html.match(/<meta charset/g)).toHaveLength(1);
+    expect(html.match(/name="viewport"/g)).toHaveLength(1);
+    expect(html).toContain('content="width=600"');
+    // Their OfficeDocumentSettings replaces the compiler's; plain comments go.
+    expect(html.match(/OfficeDocumentSettings>/g)).toHaveLength(2);
+    expect(html).toContain('<o:AllowPNG/>');
+    expect(html).not.toContain('a note');
+    // Remote sheets pass through as links; media sheets stay in their query.
+    expect(html).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter">');
+    expect(html).toMatch(/@media print \{\s*\.p \{ color: red !important; \}\s*\}/);
+    expect(html).toContain('<p class="p s" style="color:blue">');
+    expect(html).not.toContain('<script');
+  });
 });
 
 test('example project exists', () => {
   expect(existsSync('examples/nest-retirement/emails/Retirement.mah')).toBe(true);
+});
+
+describe('stylesheet cache', () => {
+  test('compiles once, serves without Sass while every file it read is unchanged', () => {
+    clearStylesheetCache();
+    const files: Record<string, string> = { 'styles/a.scss': "@use 'tokens' as *;\n.x { color: $c; }", 'styles/tokens.scss': '$c: #123456;' };
+    const host = { readFile: (p: string) => files[p] };
+    expect(stylesheetCached('styles/a.scss', host)).toBe(false);
+    const d: MahDiagnostic[] = [];
+    expect(compileStylesheet('styles/a.scss', host, d)).toContain('#123456');
+    expect(stylesheetCached('styles/a.scss', host)).toBe(true);
+    registerSass(null as any);
+    try {
+      expect(compileStylesheet('styles/a.scss', host, d)).toContain('#123456');
+      // An imported file changed: Sass is needed again.
+      files['styles/tokens.scss'] = '$c: #654321;';
+      expect(stylesheetCached('styles/a.scss', host)).toBe(false);
+      // The import resolving to another file counts too.
+      delete files['styles/tokens.scss'];
+      files['styles/_tokens.scss'] = '$c: #123456;';
+      expect(stylesheetCached('styles/a.scss', host)).toBe(false);
+      delete files['styles/_tokens.scss'];
+      files['styles/tokens.scss'] = '$c: #123456;';
+      expect(stylesheetCached('styles/a.scss', host)).toBe(true);
+      const none: MahDiagnostic[] = [];
+      files['styles/a.scss'] += '\n.y { color: blue; }';
+      expect(compileStylesheet('styles/a.scss', host, none)).toBe('');
+      expect(none.map((x) => x.code)).toEqual(['mah/sass-unavailable']);
+    } finally {
+      registerSass(sass);
+    }
+  });
 });

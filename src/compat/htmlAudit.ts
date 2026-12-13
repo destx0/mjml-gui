@@ -8,7 +8,9 @@
  * - SVG data URIs and `cid:` images with no project file;
  * - colored tables / cells without `bgcolor` (Outlook desktop may drop the
  *   CSS background);
- * - percent widths in VML shapes (Word sizes them unreliably).
+ * - percent widths in VML shapes (Word sizes them unreliably);
+ * - links: `javascript:`, empty or `#` targets, plain `http://`, and raw
+ *   spaces in web addresses (template code in the href is ignored).
  *
  * Markup Outlook never sees (`<!--[if !mso]><!-->…<!--<![endif]-->`) is
  * skipped for the Outlook checks.
@@ -16,7 +18,7 @@
 export type AuditLevel = 'error' | 'warn' | 'info';
 
 export interface AuditIssue {
-  id: 'size' | 'style-size' | 'svg' | 'cid' | 'bgcolor' | 'vml-percent';
+  id: 'size' | 'style-size' | 'svg' | 'cid' | 'bgcolor' | 'vml-percent' | 'link';
   level: AuditLevel;
   text: string;
   detail?: string;
@@ -63,6 +65,43 @@ export function missingBgcolor(html: string): string[] {
 
 /** VML shapes sized in percent. */
 export const vmlPercentShapes = (html: string) => (html.match(/<v:(?:roundrect|rect|oval)\b[^>]*style="[^"]*\bwidth:\s*[\d.]+%[^>]*>/gi) || []);
+
+export interface LinkProblem {
+  kind: 'script' | 'empty' | 'http' | 'space';
+  href: string;
+}
+
+const decodeAttr = (v: string) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+/** Template code (Velocity, Handlebars, Marketo, ESP merge tags) an href may hold. */
+const TEMPLATE_CODE = /\$!?\{[^}]*\}|\$!?[a-z_][\w-]*(?:\.[a-z_][\w-]*(?:\([^)]*\))?)*|\{\{[\s\S]*?\}\}|%%[^%]*%%|\*\|[^|]*\|\*/gi;
+
+/** Problems with the links in the HTML (`<a href>` and VML button hrefs). */
+export function linkProblems(html: string): LinkProblem[] {
+  const out: LinkProblem[] = [];
+  const seen = new Set<string>();
+  html.replace(/<(?:a|v:roundrect|v:rect)\b[^>]*?\shref=(?:"([^"]*)"|'([^']*)')/gi, (m, dq, sq) => {
+    const href = decodeAttr(dq ?? sq ?? '');
+    const plain = href.replace(TEMPLATE_CODE, 'x').trim();
+    let kind: LinkProblem['kind'] | undefined;
+    if (/^javascript:/i.test(plain)) kind = 'script';
+    else if (!href.trim() || plain === '#') kind = 'empty';
+    else if (/^http:\/\//i.test(plain)) kind = 'http';
+    else if (/^https?:\/\//i.test(plain) && /\s/.test(plain)) kind = 'space';
+    if (kind && !seen.has(kind + href)) {
+      seen.add(kind + href);
+      out.push({ kind, href });
+    }
+    return m;
+  });
+  return out;
+}
+
+const LINK_TEXT: Record<LinkProblem['kind'], { level: AuditLevel; one: string; many: string; detail: string }> = {
+  script: { level: 'error', one: 'javascript: link', many: 'javascript: links', detail: 'Email clients never run scripts; these links do nothing or get the message flagged.' },
+  empty: { level: 'warn', one: 'link with no target', many: 'links with no target', detail: 'An empty or “#” href goes nowhere (Outlook opens a blank page).' },
+  http: { level: 'warn', one: 'http:// link', many: 'http:// links', detail: 'Plain http links show browser warnings and are scored down by spam filters. Use https://.' },
+  space: { level: 'warn', one: 'web address with a space', many: 'web addresses with spaces', detail: 'Some clients cut the link at the space. Encode it as %20.' },
+};
 
 export interface AuditOptions {
   /** `cid:` references with no project image (see `resolveCidRefs`). */
@@ -132,6 +171,18 @@ export function auditCompiledHtml(html: string, opts: AuditOptions = {}): AuditI
       text: `${vml.length} Outlook shape${vml.length === 1 ? '' : 's'} sized in %`,
       detail: 'Word’s VML doesn’t size shapes by percent reliably. Give the button a px width.',
     });
+  const links = linkProblems(html);
+  for (const kind of ['script', 'empty', 'http', 'space'] as const) {
+    const hrefs = links.filter((l) => l.kind === kind).map((l) => l.href);
+    if (!hrefs.length) continue;
+    const t = LINK_TEXT[kind];
+    issues.push({
+      id: 'link',
+      level: t.level,
+      text: `${hrefs.length} ${hrefs.length === 1 ? t.one : t.many}`,
+      detail: `${t.detail}\n${hrefs.slice(0, 3).map((h) => h || '(empty)').join('\n').slice(0, 300)}`,
+    });
+  }
   return issues;
 }
 

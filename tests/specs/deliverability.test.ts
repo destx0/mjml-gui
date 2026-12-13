@@ -8,7 +8,7 @@ import grapesJSMJML from '../../src';
 import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
 import { deliveryChecks } from '../../src/commands/exportMenu';
 import { compactHtml } from '../../src/compactHtml';
-import { auditCompiledHtml, missingBgcolor, sizeSummary, styleBytes, vmlPercentShapes } from '../../src/compat/htmlAudit';
+import { auditCompiledHtml, linkProblems, missingBgcolor, sizeSummary, styleBytes, vmlPercentShapes } from '../../src/compat/htmlAudit';
 import { parseComponentFile, presetsMeta, presetsToClasses, setLibraryContext } from '../../src/library/context';
 import { getResponsive } from '../../src/responsive';
 import { syncMjBreakpoint } from '../../src/responsive/mjBreakpoint';
@@ -160,6 +160,36 @@ describe('deliverability', () => {
       const ids = auditCompiledHtml(html, { unresolvedCids: ['logo'] }).map((i) => i.id);
       expect(ids).toEqual(['svg', 'cid', 'bgcolor', 'vml-percent']);
       expect(missingBgcolor(html)).toHaveLength(2);
+    });
+
+    test('links: javascript:, no target, http://, raw spaces; template code is ignored', () => {
+      const html = PAGE(
+        [
+          '<a href="javascript:void(0)">a</a>',
+          '<a href="#">b</a><a href="">c</a>',
+          '<a href="http://example.com">d</a>',
+          '<a href="https://example.com/?utm_campaign=Welcome Comms&amp;x=1">e</a>',
+          '<a href="https://example.com/?utm_campaign=Welcome%20Comms">ok</a>',
+          '<a href="https://example.com/${member.id}?n=$!{name}&amp;t={{my.Token Name}}">ok</a>',
+          '<a href="${link}">ok</a><a href="mailto:help@example.com">ok</a>',
+          '<!--[if mso]><v:roundrect href="http://example.com/btn" style="width:200px;"></v:roundrect><![endif]-->',
+        ].join(''),
+      );
+      expect(linkProblems(html).map((l) => [l.kind, l.href])).toEqual([
+        ['script', 'javascript:void(0)'],
+        ['empty', '#'],
+        ['empty', ''],
+        ['http', 'http://example.com'],
+        ['space', 'https://example.com/?utm_campaign=Welcome Comms&x=1'],
+        ['http', 'http://example.com/btn'],
+      ]);
+      const issues = auditCompiledHtml(html).filter((i) => i.id === 'link');
+      expect(issues.map((i) => [i.level, i.text])).toEqual([
+        ['error', '1 javascript: link'],
+        ['warn', '2 links with no target'],
+        ['warn', '2 http:// links'],
+        ['warn', '1 web address with a space'],
+      ]);
     });
 
     test('export checks warn about the size the recipient gets', () => {

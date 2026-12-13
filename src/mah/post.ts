@@ -3,15 +3,18 @@
  *
  * - `bgcolor` on tables/cells with a plain background color (Outlook).
  * - Boxes: `margin` moves from the cell to its table; rounded cells get
- *   `border-collapse:separate` so the radius shows.
+ *   `border-collapse:separate` so the radius shows. `@media` margins on a
+ *   box's class follow it there through a generated class on the table.
  * - Buttons: fill and radius move to the cell (`bgcolor`, `mso-padding-alt`),
  *   type and padding stay on the link; with a px width and a radius, a VML
  *   `v:roundrect` gives Outlook desktop a rounded button.
  * - Images: `border="0"`, `display:block` when they sit directly in a cell.
+ * - `mso-line-height-rule:exactly` where Outlook would otherwise grow a line.
  * - Temporary `data-mah-*` markers are removed.
  */
+import { selectAll } from 'css-select';
 import { MahElement, MahNode, getAttr, hasAttr, isElement } from './ast';
-import { Decl, parseDecls, printStyle, setStyle } from './css';
+import { CssItem, CssRule, Decl, makeAdapter, parseDecls, printStyle, setStyle } from './css';
 import { printInline } from './format';
 import { MARK } from './lower';
 
@@ -161,6 +164,84 @@ function box(table: MahElement): void {
   if (margin.length || lastValue(list, 'border-radius')) setStyle(table, tableDecls);
 }
 
+/**
+ * A box's margin sits on its table (above), so an `@media` rule that sets
+ * margin on the box's class would only reach the cell, where margins do
+ * nothing. Each such rule gets a twin that targets the tables through a
+ * generated `mah-mN` class. Runs before `postProcess` (it needs the markers).
+ */
+export function boxMediaMargins(roots: MahNode[], items: CssItem[]): void {
+  const adapter = makeAdapter(roots);
+  const cells = boxCells(roots);
+  if (!cells.size) return;
+  let n = 0;
+  const walk = (list: CssItem[], inMedia: boolean) => {
+    for (let k = 0; k < list.length; k++) {
+      const it = list[k];
+      if (it.type !== 'rule') {
+        if (it.rules) walk(it.rules, inMedia || it.name === 'media');
+        continue;
+      }
+      const margin = it.decls.filter((d) => /^margin(-|$)/.test(d.prop));
+      if (!inMedia || !margin.length) continue;
+      let found: MahElement[] = [];
+      try {
+        found = selectAll(it.selector, roots as any, { adapter: adapter as any, xmlMode: false }) as unknown as MahElement[];
+      } catch {
+        continue;
+      }
+      const tables = found.map((td) => cells.get(td)).filter((t): t is MahElement => !!t);
+      if (!tables.length) continue;
+      const cls = `mah-m${n++}`;
+      for (const t of tables) {
+        const at = t.attrs.find((a) => a.name === 'class');
+        if (at) at.value = `${at.value} ${cls}`;
+        else t.attrs.push({ name: 'class', value: cls });
+      }
+      const twin: CssRule = { type: 'rule', selector: `.${cls}`, decls: margin.map((d) => ({ ...d })) };
+      list.splice(++k, 0, twin);
+    }
+  };
+  walk(items, false);
+}
+
+/** Each box cell → its table. */
+function boxCells(roots: MahNode[]): Map<MahElement, MahElement> {
+  const map = new Map<MahElement, MahElement>();
+  const visit = (list: MahNode[]) =>
+    list.forEach((n) => {
+      if (!isElement(n)) return;
+      if (n.name === 'table' && hasAttr(n, MARK.box)) {
+        const td = n.children.find(isElement)?.children.find(isElement);
+        if (td) map.set(td, n);
+      }
+      visit(n.children);
+    });
+  visit(roots);
+  return map;
+}
+
+/**
+ * Outlook desktop treats line-height as a minimum ("at least"), so a line
+ * tighter than Word's natural one (about 1.2× the font size) or a spacer's
+ * 0–2px line comes out taller. `mso-line-height-rule:exactly` fixes those;
+ * looser lines render the same either way, so they don't carry it.
+ */
+function lineHeightRule(n: MahElement): void {
+  const list = decls(n);
+  const lh = lastValue(list, 'line-height');
+  if (!lh || list.some((d) => d.prop === 'mso-line-height-rule')) return;
+  const size = pxNum(lastValue(list, 'font-size'));
+  const unitless = /^[\d.]+$/.test(lh.trim());
+  const pct = /^([\d.]+)%$/.exec(lh.trim());
+  const ratio = unitless ? Number(lh) : pct ? Number(pct[1]) / 100 : size ? (pxNum(lh) ?? Infinity) / size : undefined;
+  const tiny = (pxNum(lh) ?? Infinity) <= 2;
+  if (!tiny && (ratio === undefined || ratio >= 1.25)) return;
+  const i = list.findIndex((d) => d.prop === 'line-height');
+  list.splice(i, 0, { prop: 'mso-line-height-rule', value: 'exactly', important: false });
+  setStyle(n, list);
+}
+
 function image(img: MahElement, parent: MahElement | null): void {
   if (!hasAttr(img, 'border')) img.attrs.push({ name: 'border', value: '0' });
   const list = decls(img);
@@ -184,6 +265,7 @@ export function postProcess(nodes: MahNode[], parent: MahElement | null = null):
     if (n.name === 'table' && hasAttr(n, MARK.btn)) replaced = button(n);
     if (n.name === 'table' || n.name === 'td') bgcolor(n);
     if (n.name === 'img') image(n, parent);
+    lineHeightRule(n);
     n.attrs = n.attrs.filter((a) => !a.name.startsWith('data-mah-'));
     out.push(...replaced);
   }

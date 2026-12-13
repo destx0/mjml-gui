@@ -25,33 +25,52 @@
         .fs-24 { font-size: 20px !important; line-height: 30px !important; }
         .fs-20 { font-size: 18px !important; line-height: 30px !important; }
         .fs-20-25 { font-size: 18px !important; line-height: 30px !important; }
-        .fs-18 { font-size: 16px !important; line-height: 24px !important; }
+        .fs-18 { font-size: 16px !important; line-height: 24px !important; margin-bottom: 24px !important; }
         .fs-12 { font-size: 12px !important; line-height: 16px !important; }
-        .logo-row { padding: 24px 16px !important; }
+        .btn { font-size: 16px !important; line-height: 24px !important; }
+        .logo-row { padding: 40px 16px 24px !important; }
         .logo { width: 90px !important; height: 90px !important; }
         .hero-split { display: table !important; width: 100% !important; table-layout: fixed !important; }
         .hero-text, .hero-img { display: table-cell !important; width: 50% !important; }
         .hero-text { vertical-align: middle !important; text-align: left !important; }
-        .hero-text h1 { margin: 24px 16px !important; }
+        .hero-text h1 { margin: 24px 16px 24px 32px !important; }
         .hero-img { vertical-align: bottom !important; text-align: right !important; padding: 0 18px 0 0 !important; }
         .hero-img img { width: 248px !important; height: auto !important; margin: 0 0 0 auto !important; }
+        .content { padding-left: 8px !important; padding-right: 8px !important; }
+        .m-0 { margin: 0 !important; }
+        .option-text { margin-bottom: 16px !important; }
+        .section-end { margin-bottom: 40px !important; }
+        h2.fs-24 { padding-top: 16px !important; }
+        h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0 !important; }
+        .cards { padding: 16px 0 !important; }
+        .notes { padding-top: 40px !important; }
+        .why-box { padding-top: 24px !important; padding-bottom: 24px !important; }
         .pie { width: 71px !important; height: 71px !important; }
         .pw-logo { width: 170px !important; height: 54px !important; }
       }
       @media (max-width: 767px) {
         .fs-32 { font-size: 24px !important; line-height: 36px !important; }
-        .logo-row { padding: 16px 8px !important; }
-        .logo { width: 72px !important; height: 72px !important; }
+        h2.fs-24 { padding-top: 0 !important; }
+        .cards { padding: 0 !important; }
+        .help-box h2.fs-24 { margin-bottom: 16px !important; }
+        .notes { padding-top: 24px !important; padding-bottom: 0 !important; }
+        .section-end { margin-bottom: 24px !important; }
+        .logo-row { padding: 40px 8px 32px !important; }
+        .logo { width: 75px !important; height: 75px !important; }
         .hero-text h1 { margin: 16px 8px 16px 16px !important; }
         .hero-img { padding: 0 !important; }
         .hero-img img { width: 100% !important; max-width: 212px !important; }
-        .why-box { padding: 16px 12px !important; }
+        .why-box h2.fs-24 { margin-bottom: 16px !important; }
+        .benefit-card { margin-bottom: 16px !important; }
+        .mah-m0 { margin-bottom: 16px !important; }
+        .details { padding-bottom: 24px !important; }
+        .hero-gap { height: 24px !important; line-height: 24px !important; }
         .tax-keys { padding-left: 8px !important; }
       }
     </style>
   </head>
   <body style="margin:0;padding:0;word-spacing:normal;background-color:#ffffff">
-    <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all">Understand your retirement options &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+    <div style="display:none;font-size:1px;mso-line-height-rule:exactly;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all">Understand your retirement options &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
     <div
       role="article"
       aria-roledescription="email"
@@ -63,7 +82,7 @@
       <div style="max-width:808px;margin:0 auto">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
-            <td class="logo-row" align="center" style="padding:40px 24px 24px">
+            <td class="logo-row" align="center" style="padding:40px 24px 32px">
     <img class="logo" src="cid:logo" width="120" height="120" alt="Nest" border="0" style="display:block;border:0">
   </td>
           </tr>
@@ -96,15 +115,15 @@
       <!--[if mso]></td></tr></table><![endif]-->
       <!--[if mso]><table role="presentation" align="center" width="808" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff"><tr><td><![endif]-->
       <div style="max-width:808px;margin:0 auto">
-        <div class="spacer-40" style="height:40px;line-height:40px;font-size:1px;mso-line-height-rule:exactly">&nbsp;</div>
+        <div class="hero-gap" style="height:40px;line-height:40px;font-size:1px;mso-line-height-rule:exactly">&nbsp;</div>
 
         #if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
-            <td class="pb-24" style="padding-bottom:24px">
+            <td class="content details" style="padding-bottom:40px">
               <h2
-                class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">Your pension details</h2>
+                class="fs-24 first"
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:0">Your pension details</h2>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="detail-row">
                 <tr>
                   <td
@@ -227,85 +246,91 @@
 
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
-            <td>
+            <td class="content">
               <h2
-                class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">Hello ${addresseeFirstName},</h2>
+                class="fs-24 first"
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:0">Hello ${addresseeFirstName},</h2>
               #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money.</p>
               <div
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">You need to:<ul class="list" style="margin:0;padding:0 0 0 24px"><li>decide how you want to take your money</li><li>tell us where your money should go</li></ul></div>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You need to:<ul class="list" style="margin:0;padding:0 0 0 30px"><li>decide how you want to take your money</li><li>tell us where your money should go</li></ul></div>
               #elseif($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">You have 6 weeks until your Nest retirement date. Although you don’t currently have any money in your pot, we still have to tell you about your retirement options.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You have 6 weeks until your Nest retirement date. Although you don’t currently have any money in your pot, we still have to tell you about your retirement options.</p>
               #elseif($ifMemberInFad.equalsIgnoreCase("TRUE"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">You have 6 weeks left until your Nest retirement date. You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You have 6 weeks left until your Nest retirement date.</p>
+              <p
+                class="fs-18"
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</p>
               #end
               #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))
               <h2
                 class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">Letting us know when you’ll retire</h2>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:12px">Letting us know when you’ll retire</h2>
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">You can change your Nest retirement date if you need more time to save. To do this, setup your online account and choose any date you like as long as it’s before you’re 105.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You can change your Nest retirement date if you need more time to save. To do this, setup your online account and choose any date you like as long as it’s before you’re 105.</p>
               #end
               #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
               <h2
                 class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">Want to leave your money where it is?</h2>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:12px">Want to leave your money where it is?</h2>
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</p>
               #if($condn1.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">If you haven’t started taking your money by ${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This a good option for people who plan to take all their money out soon. It takes less risk, meaning your money is better protected from falls, but it’s also less likely to grow.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you haven’t started taking your money by ${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This a good option for people who plan to take all their money out soon. It takes less risk, meaning your money is better protected from falls, but it’s also less likely to grow.</p>
               #end
               #if($memAgeLs104n6.equalsIgnoreCase("true"))
               #if($condn2.equalsIgnoreCase("true") || $condn3.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${dateofMemBdaySPA}.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${dateofMemBdaySPA}.</p>
               #elseif($condn4.equalsIgnoreCase("true") || $condn5.equalsIgnoreCase("true") || $condn6.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem75BirthDate}.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem75BirthDate}.</p>
               #elseif($condn7.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem105BirthDate}.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem105BirthDate}.</p>
               #elseif($condn8.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then automatically switch you to the Nest Guided Retirement Fund. This fund aims to give you a regular income throughout your retirement. You’ll be able to take out some money each month, but we’ll manage your savings to reduce the risk that your money runs out before you’re 85. Find out more about the fund at <a href="https://www.nestpensions.org.uk/retirement-options" style="color:#035ea5;font-weight:bold;text-decoration:underline">nestpensions.org.uk/retirement-options</a>.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then automatically switch you to the Nest Guided Retirement Fund. This fund aims to give you a regular income throughout your retirement. You’ll be able to take out some money each month, but we’ll manage your savings to reduce the risk that your money runs out before you’re 85. Find out more about the fund at <a href="https://www.nestpensions.org.uk/retirement-options" style="color:#035ea5;font-weight:bold;text-decoration:underline">nestpensions.org.uk/retirement-options</a>.</p>
               #end
               #else
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.</p>
               #end
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login" style="color:#035ea5;font-weight:bold;text-decoration:underline">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/schemeweb/NestWeb/faces/public/MUA/pages/loginPage.xhtml" style="color:#035ea5;font-weight:bold;text-decoration:underline">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</p>
               #end
               #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
               <h2
                 class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">Want to start taking your money?</h2>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:12px">Want to start taking your money?</h2>
               #if($ifMemRegistered.equalsIgnoreCase("TRUE"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</p>
               #else
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">The quickest and easiest way to set up your payments is through your online account. You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">The quickest and easiest way to set up your payments is through your online account.</p>
+              <p
+                class="fs-18"
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</p>
               #end
               #if($ifMemRegistered.equalsIgnoreCase("FALSE"))
               <table
@@ -319,17 +344,18 @@
                   <td
                     class="why-box"
                     bgcolor="#e8f1f9"
-                    style="background-color:#e8f1f9;border-radius:12px;padding:24px 16px">
+                    style="background-color:#e8f1f9;border-radius:12px;padding:32px 16px">
                     <h2
-                      class="fs-24 mb-16"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;margin-bottom:16px">Why set up your online account?</h2>
+                      class="fs-24"
+                      style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:0;margin-bottom:24px">Why set up your online account?</h2>
                     <table
                       role="presentation"
                       width="100%"
                       cellpadding="0"
                       cellspacing="0"
                       border="0"
-                      style="margin:0 0 16px;border-collapse:separate">
+                      class="mah-m0"
+                      style="margin:0 0 24px;border-collapse:separate">
                       <tr>
                         <td
                           class="benefit-card"
@@ -354,7 +380,8 @@
                       cellpadding="0"
                       cellspacing="0"
                       border="0"
-                      style="margin:0 0 16px;border-collapse:separate">
+                      class="mah-m0"
+                      style="margin:0 0 24px;border-collapse:separate">
                       <tr>
                         <td
                           class="benefit-card"
@@ -379,7 +406,8 @@
                       cellpadding="0"
                       cellspacing="0"
                       border="0"
-                      style="margin:0 0 16px;border-collapse:separate">
+                      class="mah-m0"
+                      style="margin:0 0 24px;border-collapse:separate">
                       <tr>
                         <td
                           class="benefit-card"
@@ -404,7 +432,8 @@
                       cellpadding="0"
                       cellspacing="0"
                       border="0"
-                      style="margin:0 0 16px;border-collapse:separate">
+                      class="mah-m0"
+                      style="margin:0 0 24px;border-collapse:separate">
                       <tr>
                         <td
                           class="benefit-card"
@@ -425,8 +454,8 @@
                     </table>
                     <p
                       class="fs-18"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">Make sure you have your National Insurance number handy when you start.</p>
-                    <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://www.nestpensions.org.uk/register" style="height:48px;v-text-anchor:middle;width:270px;" arcsize="17%" fillcolor="#295a76" strokecolor="#295a76" strokeweight="2px"><w:anchorlock/><center style="color:#ffffff;font-family:Arial, Helvetica, sans-serif;font-size:16px;font-weight:bold">Set up your online account</center></v:roundrect><![endif]-->
+                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">Make sure you have your National Insurance number handy when you start.</p>
+                    <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://www.nestpensions.org.uk/schemeweb/nest/retirement/taking-your-money/your-options.html" style="height:52px;v-text-anchor:middle;width:270px;" arcsize="15%" fillcolor="#295a76" strokecolor="#295a76" strokeweight="2px"><w:anchorlock/><center style="color:#ffffff;font-family:Arial, Helvetica, sans-serif;font-size:18px;font-weight:bold">Set up your online account</center></v:roundrect><![endif]-->
                     <!--[if !mso]><!-->
                     <table
                       role="presentation"
@@ -441,7 +470,7 @@
                         <td
                           align="center"
                           style="background-color:#295a76;border-radius:8px;mso-padding-alt:10px 0 10px 0"
-                          bgcolor="#295a76"><a class="btn m-0" href="https://www.nestpensions.org.uk/register" style="color:#ffffff;border:2px solid #295a76;border-radius:8px;font-family:Arial, Helvetica, sans-serif;font-size:16px;line-height:24px;font-weight:bold;padding:10px 0;display:block;text-decoration:none;text-align:center">Set up your online account</a></td>
+                          bgcolor="#295a76"><a class="btn m-0" href="https://www.nestpensions.org.uk/schemeweb/nest/retirement/taking-your-money/your-options.html" style="color:#ffffff;border:2px solid #295a76;border-radius:8px;font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:bold;padding:10px 0;display:block;text-decoration:none;text-align:center">Set up your online account</a></td>
                       </tr>
                     </table>
                     <!--<![endif]-->
@@ -449,7 +478,7 @@
                 </tr>
               </table>
               #else
-              <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://www.nestpensions.org.uk/login" style="height:48px;v-text-anchor:middle;width:120px;" arcsize="17%" fillcolor="#295a76" stroke="f"><w:anchorlock/><center style="color:#ffffff;font-family:Arial, Helvetica, sans-serif;font-size:16px;font-weight:bold">Log in now</center></v:roundrect><![endif]-->
+              <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://www.nestpensions.org.uk/schemeweb/NestWeb/faces/public/MUA/pages/loginPage.xhtml" style="height:52px;v-text-anchor:middle;width:120px;" arcsize="15%" fillcolor="#295a76" stroke="f"><w:anchorlock/><center style="color:#ffffff;font-family:Arial, Helvetica, sans-serif;font-size:18px;font-weight:bold">Log in now</center></v:roundrect><![endif]-->
               <!--[if !mso]><!-->
               <table
                 role="presentation"
@@ -464,7 +493,7 @@
                   <td
                     align="center"
                     style="background-color:#295a76;border-radius:8px;mso-padding-alt:12px 0 12px 0"
-                    bgcolor="#295a76"><a class="btn btn-login" href="https://www.nestpensions.org.uk/login" style="color:#ffffff;border-radius:8px;font-family:Arial, Helvetica, sans-serif;font-size:16px;line-height:24px;font-weight:bold;padding:12px 0;border:none;display:block;text-decoration:none;text-align:center">Log in now</a></td>
+                    bgcolor="#295a76"><a class="btn btn-login" href="https://www.nestpensions.org.uk/schemeweb/NestWeb/faces/public/MUA/pages/loginPage.xhtml" style="color:#ffffff;border-radius:8px;font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:bold;padding:12px 0;border:none;display:block;text-decoration:none;text-align:center">Log in now</a></td>
                 </tr>
               </table>
               <!--<![endif]-->
@@ -473,284 +502,289 @@
               #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
               <h2
                 class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">A quick look at your options</h2>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:12px">A quick look at your options</h2>
               #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))
               <h2
                 class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">A quick overview</h2>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:12px">A quick overview</h2>
               #end
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">We don’t pay your pension automatically, so you’ll need to pick one of the options to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">We don’t pay your pension automatically, so you’ll need to pick one of the options to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
               #if($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out" style="color:#035ea5;font-weight:bold;text-decoration:underline">Taking your money out of nest</a></p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out" style="color:#035ea5;font-weight:bold;text-decoration:underline">Taking your money out of nest</a></p>
               #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
               #if($potValLs5k.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot. You can unlock some of them by topping up your pot or transferring other pension pots into Nest.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot. You can unlock some of them by topping up your pot or transferring other pension pots into Nest.</p>
               #else
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot.</p>
               #end
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">We don’t pay your pension automatically, so you’ll need to pick an option to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">We don’t pay your pension automatically, so you’ll need to pick an option to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out" style="color:#035ea5;font-weight:bold;text-decoration:underline">Taking your money out of nest</a></p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out" style="color:#035ea5;font-weight:bold;text-decoration:underline">Taking your money out of nest</a></p>
               #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out" style="color:#035ea5;font-weight:bold;text-decoration:underline">Taking your money out of nest</a></p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">Below are the retirement options available to you once you have funds in your pension pot.</p>
+              <p
+                class="fs-18"
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out" style="color:#035ea5;font-weight:bold;text-decoration:underline">Taking your money out of nest</a></p>
               #end
-              #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
-              <table
-                role="presentation"
-                width="100%"
-                cellpadding="0"
-                cellspacing="0"
-                border="0"
-                style="margin:0 0 24px;border-collapse:separate">
-                <tr>
-                  <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
-                    <table
-                      role="presentation"
-                      width="100%"
-                      cellpadding="0"
-                      cellspacing="0"
-                      border="0"
-                      class="option-head">
-                      <tr>
-                        <td
-                          width="60"
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:TakeSomeMoney" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
-                        <td
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
-                          <p
-                            class="fs-18 bold m-0"
-                            style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Take some of your money</p>
-                        </td>
-                      </tr>
-                    </table>
-                    #if($ifMemberInFad.equalsIgnoreCase("true"))
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
-                    #else
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
-                    #end
-                  </td>
-                </tr>
-              </table>
-              #end
-              #if($ifMemberInFad.equalsIgnoreCase("false"))
-              <table
-                role="presentation"
-                width="100%"
-                cellpadding="0"
-                cellspacing="0"
-                border="0"
-                style="margin:0 0 24px;border-collapse:separate">
-                <tr>
-                  <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
-                    <table
-                      role="presentation"
-                      width="100%"
-                      cellpadding="0"
-                      cellspacing="0"
-                      border="0"
-                      class="option-head">
-                      <tr>
-                        <td
-                          width="60"
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:flexiblePension" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
-                        <td
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
-                          <p
-                            class="fs-18 bold m-0"
-                            style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Flexibly access your pension</p>
-                        </td>
-                      </tr>
-                    </table>
-                    #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
-                    #else
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
-                    #end
-                  </td>
-                </tr>
-              </table>
-              #end
-              <table
-                role="presentation"
-                width="100%"
-                cellpadding="0"
-                cellspacing="0"
-                border="0"
-                style="margin:0 0 24px;border-collapse:separate">
-                <tr>
-                  <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
-                    <table
-                      role="presentation"
-                      width="100%"
-                      cellpadding="0"
-                      cellspacing="0"
-                      border="0"
-                      class="option-head">
-                      <tr>
-                        <td
-                          width="60"
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:TakeAllMoney" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
-                        <td
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
-                          <p
-                            class="fs-18 bold m-0"
-                            style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Take all of your money</p>
-                        </td>
-                      </tr>
-                    </table>
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
-                  </td>
-                </tr>
-              </table>
-              <table
-                role="presentation"
-                width="100%"
-                cellpadding="0"
-                cellspacing="0"
-                border="0"
-                style="margin:0 0 24px;border-collapse:separate">
-                <tr>
-                  <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
-                    <table
-                      role="presentation"
-                      width="100%"
-                      cellpadding="0"
-                      cellspacing="0"
-                      border="0"
-                      class="option-head">
-                      <tr>
-                        <td
-                          width="60"
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:guranteedIncome" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
-                        <td
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
-                          <p
-                            class="fs-18 bold m-0"
-                            style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Get a guaranteed income</p>
-                        </td>
-                      </tr>
-                    </table>
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
-                  </td>
-                </tr>
-              </table>
-              #if($ifMemberInFad.equalsIgnoreCase("false"))
-              <table
-                role="presentation"
-                width="100%"
-                cellpadding="0"
-                cellspacing="0"
-                border="0"
-                style="margin:0 0 24px;border-collapse:separate">
-                <tr>
-                  <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
-                    <table
-                      role="presentation"
-                      width="100%"
-                      cellpadding="0"
-                      cellspacing="0"
-                      border="0"
-                      class="option-head">
-                      <tr>
-                        <td
-                          width="60"
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:NGRF" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
-                        <td
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
-                          <p
-                            class="fs-18 bold m-0"
-                            style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Nest Guided Retirement Fund</p>
-                        </td>
-                      </tr>
-                    </table>
-                    #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
-                    #else
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
-                    #end
-                  </td>
-                </tr>
-              </table>
-              #end
-              <table
-                role="presentation"
-                width="100%"
-                cellpadding="0"
-                cellspacing="0"
-                border="0"
-                style="margin:0 0 24px;border-collapse:separate">
-                <tr>
-                  <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
-                    <table
-                      role="presentation"
-                      width="100%"
-                      cellpadding="0"
-                      cellspacing="0"
-                      border="0"
-                      class="option-head">
-                      <tr>
-                        <td
-                          width="60"
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:transferMoney" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
-                        <td
-                          valign="middle"
-                          style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
-                          <p
-                            class="fs-18 bold m-0"
-                            style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Transfer money out of Nest</p>
-                        </td>
-                      </tr>
-                    </table>
-                    <p
-                      class="fs-18 option-text"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
-                  </td>
-                </tr>
-              </table>
+              <div class="cards" style="padding:12px 0 16px">
+                #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  style="margin:0 0 24px;border-collapse:separate">
+                  <tr>
+                    <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
+                      <table
+                        role="presentation"
+                        width="100%"
+                        cellpadding="0"
+                        cellspacing="0"
+                        border="0"
+                        class="option-head">
+                        <tr>
+                          <td
+                            width="60"
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:TakeSomeMoney" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
+                          <td
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
+                            <p
+                              class="fs-18 bold m-0"
+                              style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Take some of your money</p>
+                          </td>
+                        </tr>
+                      </table>
+                      #if($ifMemberInFad.equalsIgnoreCase("true"))
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
+                      #else
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
+                      #end
+                    </td>
+                  </tr>
+                </table>
+                #end
+                #if($ifMemberInFad.equalsIgnoreCase("false"))
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  style="margin:0 0 24px;border-collapse:separate">
+                  <tr>
+                    <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
+                      <table
+                        role="presentation"
+                        width="100%"
+                        cellpadding="0"
+                        cellspacing="0"
+                        border="0"
+                        class="option-head">
+                        <tr>
+                          <td
+                            width="60"
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:flexiblePension" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
+                          <td
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
+                            <p
+                              class="fs-18 bold m-0"
+                              style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Flexibly access your pension</p>
+                          </td>
+                        </tr>
+                      </table>
+                      #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+                      #else
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+                      #end
+                    </td>
+                  </tr>
+                </table>
+                #end
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  style="margin:0 0 24px;border-collapse:separate">
+                  <tr>
+                    <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
+                      <table
+                        role="presentation"
+                        width="100%"
+                        cellpadding="0"
+                        cellspacing="0"
+                        border="0"
+                        class="option-head">
+                        <tr>
+                          <td
+                            width="60"
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:TakeAllMoney" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
+                          <td
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
+                            <p
+                              class="fs-18 bold m-0"
+                              style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Take all of your money</p>
+                          </td>
+                        </tr>
+                      </table>
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
+                    </td>
+                  </tr>
+                </table>
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  style="margin:0 0 24px;border-collapse:separate">
+                  <tr>
+                    <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
+                      <table
+                        role="presentation"
+                        width="100%"
+                        cellpadding="0"
+                        cellspacing="0"
+                        border="0"
+                        class="option-head">
+                        <tr>
+                          <td
+                            width="60"
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:guranteedIncome" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
+                          <td
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
+                            <p
+                              class="fs-18 bold m-0"
+                              style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Get a guaranteed income</p>
+                          </td>
+                        </tr>
+                      </table>
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
+                    </td>
+                  </tr>
+                </table>
+                #if($ifMemberInFad.equalsIgnoreCase("false"))
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  style="margin:0 0 24px;border-collapse:separate">
+                  <tr>
+                    <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
+                      <table
+                        role="presentation"
+                        width="100%"
+                        cellpadding="0"
+                        cellspacing="0"
+                        border="0"
+                        class="option-head">
+                        <tr>
+                          <td
+                            width="60"
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:NGRF" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
+                          <td
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
+                            <p
+                              class="fs-18 bold m-0"
+                              style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Nest Guided Retirement Fund</p>
+                          </td>
+                        </tr>
+                      </table>
+                      #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
+                      #else
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
+                      #end
+                    </td>
+                  </tr>
+                </table>
+                #end
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  style="margin:0 0 24px;border-collapse:separate">
+                  <tr>
+                    <td class="option-card" bgcolor="#f4f6f7" style="background-color:#f4f6f7;border-radius:8px">
+                      <table
+                        role="presentation"
+                        width="100%"
+                        cellpadding="0"
+                        cellspacing="0"
+                        border="0"
+                        class="option-head">
+                        <tr>
+                          <td
+                            width="60"
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-left:16px;vertical-align:middle;width:60px"><img src="cid:transferMoney" width="60" height="60" alt="" border="0" style="display:block;border:0"></td>
+                          <td
+                            valign="middle"
+                            style="padding-top:16px;padding-bottom:16px;padding-right:24px;vertical-align:middle;padding-left:16px">
+                            <p
+                              class="fs-18 bold m-0"
+                              style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;color:#303940;margin:0;font-weight:bold">Transfer money out of Nest</p>
+                          </td>
+                        </tr>
+                      </table>
+                      <p
+                        class="fs-18 option-text"
+                        style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 16px 16px">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
+                    </td>
+                  </tr>
+                </table>
+              </div>
               <p
                 class="fs-18 m-0"
                 style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0">You can see the full details for every option on our website.</p>
-              <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://www.nestpensions.org.uk/retirement-options" style="height:52px;v-text-anchor:middle;width:220px;" arcsize="15%" fillcolor="#ffffff" strokecolor="#295a76" strokeweight="2px"><w:anchorlock/><center style="color:#28465f;font-family:Arial, Helvetica, sans-serif;font-size:16px;font-weight:bold">Explore your options</center></v:roundrect><![endif]-->
+              <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://www.nestpensions.org.uk/schemeweb/nest/retirement/taking-your-money/your-options.html" style="height:56px;v-text-anchor:middle;width:220px;" arcsize="14%" fillcolor="#ffffff" strokecolor="#295a76" strokeweight="2px"><w:anchorlock/><center style="color:#28465f;font-family:Arial, Helvetica, sans-serif;font-size:18px;font-weight:bold">Explore your options</center></v:roundrect><![endif]-->
               <!--[if !mso]><!-->
               <table
                 role="presentation"
@@ -765,32 +799,32 @@
                   <td
                     align="center"
                     style="background-color:#ffffff;border-radius:8px;mso-padding-alt:12px 10px 12px 10px"
-                    bgcolor="#ffffff"><a class="btn btn-outline" href="https://www.nestpensions.org.uk/retirement-options" style="border:2px solid #295a76;border-radius:8px;font-family:Arial, Helvetica, sans-serif;font-size:16px;line-height:24px;font-weight:bold;color:#28465f;padding:12px 10px;display:block;text-decoration:none;text-align:center">Explore your options</a></td>
+                    bgcolor="#ffffff"><a class="btn btn-outline" href="https://www.nestpensions.org.uk/schemeweb/nest/retirement/taking-your-money/your-options.html" style="border:2px solid #295a76;border-radius:8px;font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:bold;color:#28465f;padding:12px 10px;display:block;text-decoration:none;text-align:center">Explore your options</a></td>
                 </tr>
               </table>
               <!--<![endif]-->
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">If you’d rather save or print information to read later, download our <a href="https://www.nestpensions.org.uk/taking-money-out" style="color:#035ea5;font-weight:bold;text-decoration:underline">Taking your money out of nest</a> booklet.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you’d rather save or print information to read later, download our <a href="https://www.nestpensions.org.uk/taking-money-out" style="color:#035ea5;font-weight:bold;text-decoration:underline">Taking your money out of nest</a> booklet.</p>
               #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
               <h2
                 class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">Once you’ve decided</h2>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:12px">Once you’ve decided</h2>
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</p>
               #end
               <h2
                 class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">What about tax?</h2>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:12px">What about tax?</h2>
               #if($ifMemberInFad.equalsIgnoreCase("true"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">Whichever option you choose, you can usually take up to 25% of your savings pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">Whichever option you choose, you can usually take up to 25% of your savings pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</p>
               #else
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">Whichever option you choose, you can usually take up to 25% of your Nest pension pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">Whichever option you choose, you can usually take up to 25% of your Nest pension pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</p>
               #end
               #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
               <table
@@ -864,14 +898,14 @@
               #end
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax" style="color:#035ea5;font-weight:bold;text-decoration:underline">gov.uk/estimate-income-tax</a></p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax" style="color:#035ea5;font-weight:bold;text-decoration:underline">gov.uk/estimate-income-tax</a></p>
               <h2
                 class="fs-24"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px">What are the risks?</h2>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:12px">What are the risks?</h2>
               <div
-                class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">
-                <ul class="list list-spaced" style="margin:0;padding:0 0 0 24px">
+                class="fs-18 section-end"
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px;margin-bottom:40px">
+                <ul class="list list-spaced" style="margin:0;padding:0 0 0 30px">
                   <li style="margin-bottom:16px">Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li>
                   <li style="margin-bottom:16px">If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li>
                   <li style="margin-bottom:0">If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the <a href="https://www.citizensadvice.org.uk/" style="color:#035ea5;font-weight:bold;text-decoration:underline">citizensadvice.org.uk</a> or to Pension Wise.</li>
@@ -887,13 +921,13 @@
                 <tr>
                   <td
                     class="help-box"
-                    style="background-color:#f4f6f7;border-radius:8px;padding:24px 16px 0"
+                    style="background-color:#f4f6f7;border-radius:8px;padding:24px 32px 0 16px"
                     bgcolor="#f4f6f7">
-      <h2 class="fs-24 mb-16" style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;margin-bottom:16px">Get help from independent experts</h2>
-      <p class="fs-18" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</p>
+      <h2 class="fs-24" style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:0;margin-bottom:32px">Get help from independent experts</h2>
+      <p class="fs-18" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</p>
       <p class="fs-18 m-0" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0">You can book a 60 minute phone appointment on the <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers" style="color:#035ea5;font-weight:bold;text-decoration:underline">Pension Wise website</a> or by calling <b>0800 138 3944</b>. If you have a question, you can also ask their pension specialists by webchat on their website.</p>
       <img class="pw-logo" src="cid:PensionWiseLogo" width="200" height="91" alt="Pension Wise" border="0" style="display:block;margin:16px 0 24px;border:0">
-      <p class="fs-18" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</p>
+      <p class="fs-18" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</p>
     </td>
                 </tr>
               </table>
@@ -903,15 +937,15 @@
 
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
-            <td class="notes" style="padding-top:24px">
+            <td class="content notes" style="padding-top:36px;padding-bottom:16px">
               #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("TRUE"))
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">*This value isn’t guaranteed. It can go up and down based on fund performance</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px;margin-bottom:24px">*This value isn’t guaranteed. It can go up and down based on fund performance</p>
               #end
               <p
                 class="fs-18"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 24px">** How we calculated your forecasts<br>All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions" style="color:#035ea5;font-weight:bold;text-decoration:underline">nestpensions.org.uk/smpi-assumptions</a><br><br>The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px;margin-bottom:24px">** How we calculated your forecasts<br>All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions" style="color:#035ea5;font-weight:bold;text-decoration:underline">nestpensions.org.uk/smpi-assumptions</a><br>The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</p>
             </td>
           </tr>
         </table>
@@ -942,7 +976,7 @@
                   <td valign="middle" style="vertical-align:middle;padding-left:16px">
                     <p
                       class="fs-20"
-                      style="font-family:Arial, Helvetica, sans-serif;font-size:20px;line-height:30px;font-weight:normal;color:#ffffff;margin:0"><a class="link-white" href="https://www.nestpensions.org.uk/" style="font-weight:bold;text-decoration:underline;color:#ffffff">See how your pension helps your future</a></p>
+                      style="font-family:Arial, Helvetica, sans-serif;font-size:20px;line-height:30px;font-weight:normal;color:#ffffff;margin:0"><a class="link-white" href="https://www.nestpensions.org.uk/user/registration/enrolled/personal-details/nest-id?utm_source=Xpression&amp;utm_medium=Email&amp;utm_campaign=Welcome%20Comms&amp;utm_content=cta_Get_more_infoday6&amp;utm_id=Ops_WelcomeComms0326_EM_GMI6_Seg3" style="font-weight:bold;text-decoration:underline;color:#ffffff">See how your pension helps your future</a></p>
                   </td>
                 </tr>
               </table>
@@ -957,10 +991,10 @@
                 class="social"
                 style="margin:0 0 32px">
                 <tr>
-                  <td valign="top" style="vertical-align:top"><a href="https://www.facebook.com/" style="color:#035ea5;font-weight:bold;text-decoration:underline"><img src="cid:facebook" width="32" height="32" alt="Facebook" border="0" style="border:0"></a></td>
-                  <td valign="top" style="vertical-align:top;padding-left:24px"><a href="https://www.youtube.com/" style="color:#035ea5;font-weight:bold;text-decoration:underline"><img src="cid:youtube" width="32" height="32" alt="YouTube" border="0" style="border:0"></a></td>
-                  <td valign="top" style="vertical-align:top;padding-left:24px"><a href="https://www.linkedin.com/" style="color:#035ea5;font-weight:bold;text-decoration:underline"><img src="cid:linkedin" width="32" height="32" alt="LinkedIn" border="0" style="border:0"></a></td>
-                  <td valign="top" style="vertical-align:top;padding-left:24px"><a href="https://www.instagram.com/" style="color:#035ea5;font-weight:bold;text-decoration:underline"><img src="cid:instagram" width="32" height="32" alt="Instagram" border="0" style="border:0"></a></td>
+                  <td valign="top" style="vertical-align:top"><img src="cid:facebook" width="32" height="32" alt="Facebook" border="0" style="display:block;border:0"></td>
+                  <td valign="top" style="vertical-align:top;padding-left:24px"><img src="cid:youtube" width="32" height="32" alt="YouTube" border="0" style="display:block;border:0"></td>
+                  <td valign="top" style="vertical-align:top;padding-left:24px"><img src="cid:linkedin" width="32" height="32" alt="LinkedIn" border="0" style="display:block;border:0"></td>
+                  <td valign="top" style="vertical-align:top;padding-left:24px"><img src="cid:instagram" width="32" height="32" alt="Instagram" border="0" style="display:block;border:0"></td>
                 </tr>
               </table>
               <table
@@ -992,7 +1026,7 @@
             <td class="legal" style="background-color:#f4f6f7;padding:40px 16px" bgcolor="#f4f6f7">
               <p
                 class="fs-12"
-                style="font-family:Arial, Helvetica, sans-serif;font-size:14px;line-height:20px;font-weight:normal;color:#5a7386;margin:0">This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication. Data may be obtained from third party providers or from weblinks that are considered reliable sources, but these may not be error free and cannot be verified.<br><br>Although Nest has taken reasonable precautions to ensure no viruses are present in this email, Nest cannot accept responsibility for any loss or damage sustained as a result of computer viruses and the recipient must ensure that any email (and attachments) are virus free. Nest does not warrant nor accept any responsibility for any loss caused as a result of any error, inaccuracy or incompleteness herein. You should consult with appropriate professional advisers in relation to your decisions on pensions, investment, tax and legal matters.<br><br>Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.</p>
+                style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#5a7386;margin:0">This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication. Data may be obtained from third party providers or from weblinks that are considered reliable sources, but these may not be error free and cannot be verified.<br><br>Although Nest has taken reasonable precautions to ensure no viruses are present in this email, Nest cannot accept responsibility for any loss or damage sustained as a result of computer viruses and the recipient must ensure that any email (and attachments) are virus free. Nest does not warrant nor accept any responsibility for any loss caused as a result of any error, inaccuracy or incompleteness herein. You should consult with appropriate professional advisers in relation to your decisions on pensions, investment, tax and legal matters.<br><br>Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.</p>
             </td>
           </tr>
         </table>

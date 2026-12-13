@@ -16,19 +16,22 @@
 .fs-24 { font-family: $font; font-size: 24px; line-height: 32px; font-weight: bold; color: $navy; margin: 0 0 24px; }
 .fs-20 { font-family: $font; font-size: 20px; line-height: 30px; font-weight: normal; color: $white; margin: 0; }
 .fs-20-25 { font-family: $font; font-size: 20px; line-height: 25px; font-weight: bold; color: $white; margin: 0; }
-.fs-18 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $body; margin: 0 0 24px; }
-.fs-12 { font-family: $font; font-size: 14px; line-height: 20px; font-weight: normal; color: $muted; margin: 0; }
+.fs-18 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $body; margin: 0 0 28px; }
+.fs-12 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $muted; margin: 0; }
+
+// Section headings sit 40px below the copy before them (24px on mobile).
+h2.fs-24 { padding-top: 12px; }
 
 a { color: $link; font-weight: bold; text-decoration: underline; }
 .link-white { color: $white; }
 
-.list { margin: 0; padding: 0 0 0 24px; }
+.list { margin: 0; padding: 0 0 0 30px; }
 .list-spaced li { margin-bottom: 16px; }
 .list-spaced li:last-child { margin-bottom: 0; }
 
 // ---------------------------------------------------------------- header and hero
 
-.logo-row { padding: 40px 24px 24px; }
+.logo-row { padding: 40px 24px 32px; }
 
 // Stacked and centered on desktop (Outlook too); text | image side by side below.
 .hero { background-color: $pink; border-radius: 0 0 12px 12px; }
@@ -41,23 +44,32 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
 
 .detail-row td { padding-top: 6px; padding-bottom: 6px; }
 
-.why-box { background-color: $light-blue; border-radius: 12px; padding: 24px 16px; margin: 0 0 24px; }
-.benefit-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 16px; }
+.why-box { background-color: $light-blue; border-radius: 12px; padding: 32px 16px; margin: 0 0 24px; }
+h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
+.why-box h2.fs-24 { margin-bottom: 24px; }
+.benefit-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 24px; }
 
 .option-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
 .option-head td { padding-top: 16px; padding-bottom: 16px; }
 .option-head td:first-child { padding-left: 16px; }
 .option-head td:last-child { padding-right: 24px; }
 .option-text { margin: 0 16px 16px; }
+// The option cards stand 40px clear of the copy around them (24px on mobile).
+.cards { padding: 12px 0 16px; }
 
-.help-box { background-color: $tint; border-radius: 8px; padding: 24px 16px 0; }
+.help-box { background-color: $tint; border-radius: 8px; padding: 24px 32px 0 16px; }
+.help-box h2.fs-24 { margin-bottom: 32px; }
 .pw-logo { margin: 16px 0 24px; }
 
 .tax-row { margin: 0 0 24px; }
 .pie { margin: 0 auto 10px; }
 .dot { width: 18px; height: 18px; line-height: 18px; font-size: 1px; border-radius: 9px; margin-top: 3px; }
 
-.notes { padding-top: 24px; }
+.details { padding-bottom: 40px; }
+.notes { padding-top: 36px; padding-bottom: 16px; }
+.notes .fs-18 { margin-bottom: 24px; }
+// Copy right before a boxed block: production's 40px block gap (24px on mobile).
+.section-end { margin-bottom: 40px; }
 
 // ---------------------------------------------------------------- buttons
 
@@ -67,8 +79,8 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
   border: 2px solid $primary;
   border-radius: 8px;
   font-family: $font;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 18px;
+  line-height: 28px;
   font-weight: bold;
   text-decoration: none;
   padding: 10px 0;
@@ -91,12 +103,11 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
 .m-0 { margin: 0; }
 .mb-16 { margin-bottom: 16px; }
 .mb-24 { margin-bottom: 24px; }
-.pb-24 { padding-bottom: 24px; }
 .navy { color: $navy; }
 .bold { font-weight: bold; }
 .center { text-align: center; }
 
-.spacer-40 { height: 40px; line-height: 40px; font-size: 1px; mso-line-height-rule: exactly; }
+.hero-gap { height: 40px; line-height: 40px; font-size: 1px; mso-line-height-rule: exactly; }
 
 // ---------------------------------------------------------------- tablet
 
@@ -107,18 +118,33 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
   .fs-24 { font-size: 20px; line-height: 30px; }
   .fs-20 { font-size: 18px; line-height: 30px; }
   .fs-20-25 { font-size: 18px; line-height: 30px; }
-  .fs-18 { font-size: 16px; line-height: 24px; }
+  .fs-18 { font-size: 16px; line-height: 24px; margin-bottom: 24px; }
   .fs-12 { font-size: 12px; line-height: 16px; }
+  .btn { font-size: 16px; line-height: 24px; }
 
-  .logo-row { padding: 24px 16px; }
+  .logo-row { padding: 40px 16px 24px; }
   .logo { width: 90px; height: 90px; }
 
   .hero-split { display: table; width: 100%; table-layout: fixed; }
   .hero-text, .hero-img { display: table-cell; width: 50%; }
   .hero-text { vertical-align: middle; text-align: left; }
-  .hero-text h1 { margin: 24px 16px; }
+  .hero-text h1 { margin: 24px 16px 24px 32px; }
   .hero-img { vertical-align: bottom; text-align: right; padding: 0 18px 0 0; }
   .hero-img img { width: 248px; height: auto; margin: 0 0 0 auto; }
+
+  // Body copy sits 8px inside the page gutter (the hero and footer fill it).
+  .content { padding-left: 8px; padding-right: 8px; }
+
+  // Paragraph gaps follow the line height (28px → 24px), so the margin
+  // exceptions are restated after it.
+  .m-0 { margin: 0; }
+  .option-text { margin-bottom: 16px; }
+  .section-end { margin-bottom: 40px; }
+  h2.fs-24 { padding-top: 16px; }
+  h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
+  .cards { padding: 16px 0; }
+  .notes { padding-top: 40px; }
+  .why-box { padding-top: 24px; padding-bottom: 24px; }
 
   .pie { width: 71px; height: 71px; }
   .pw-logo { width: 170px; height: 54px; }
@@ -128,14 +154,22 @@ a { color: $link; font-weight: bold; text-decoration: underline; }
 
 @media (max-width: $bp-mobile) {
   .fs-32 { font-size: 24px; line-height: 36px; }
+  h2.fs-24 { padding-top: 0; }
+  .cards { padding: 0; }
+  .help-box h2.fs-24 { margin-bottom: 16px; }
+  .notes { padding-top: 24px; padding-bottom: 0; }
+  .section-end { margin-bottom: 24px; }
 
-  .logo-row { padding: 16px 8px; }
-  .logo { width: 72px; height: 72px; }
+  .logo-row { padding: 40px 8px 32px; }
+  .logo { width: 75px; height: 75px; }
 
   .hero-text h1 { margin: 16px 8px 16px 16px; }
   .hero-img { padding: 0; }
   .hero-img img { width: 100%; max-width: 212px; }
 
-  .why-box { padding: 16px 12px; }
+  .why-box h2.fs-24 { margin-bottom: 16px; }
+  .benefit-card { margin-bottom: 16px; }
+  .details { padding-bottom: 24px; }
+  .hero-gap { height: 24px; line-height: 24px; }
   .tax-keys { padding-left: 8px; }
 }

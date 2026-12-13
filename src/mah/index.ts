@@ -12,7 +12,7 @@ export { expandIncludes, resolvePath, substituteProps, componentProps } from './
 export type { MahHost, IncludeContext } from './include';
 export { parseCss, printCss, parseDecls, specificity, inlineCss } from './css';
 export type { CssItem, CssRule, CssAtRule, Decl } from './css';
-export { compileStylesheet, registerSass, hasSass } from './styles';
+export { clearStylesheetCache, compileStylesheet, registerSass, hasSass, stylesheetCached } from './styles';
 export { rowInfo, rowTable, colCell, stackRules } from './lower';
 export type { RowInfo, MediaRule } from './lower';
 export { compileMah, compileMahSource, statsOf } from './compile';

@@ -80,6 +80,21 @@ export const INLINE_TAGS = new Set([
 /** The .mah layout and composition tags. */
 export const MAH_TAGS = new Set(['box', 'row', 'col', 'btn', 'include', 'content']);
 
+/**
+ * A component tag: a proper name (`<Benefit>`, `<DetailRow>`), PascalCase
+ * with at least one lower-case letter (so legacy upper-case HTML like `<TD>`
+ * stays HTML). It names `components/<Name>.mah`.
+ */
+export const COMPONENT_TAG_RE = /^[A-Z](?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*$/;
+export const isComponentTag = (name: string): boolean => COMPONENT_TAG_RE.test(name);
+/** `<Name …>` or the older `<include src="…">`. */
+export const isComponentUse = (n: MahElement): boolean => n.name === 'include' || isComponentTag(n.name);
+/** The tag that uses component file `Name.mah`, or null when the name can't be a tag. */
+export function componentTagFor(file: string): string | null {
+  const name = file.replace(/^.*\//, '').replace(/\.mah$/i, '');
+  return isComponentTag(name) ? name : null;
+}
+
 export const el = (name: string, attrs: MahAttr[] = [], children: MahNode[] = []): MahElement => ({ type: 'element', name, attrs, children });
 export const text = (value: string): MahText => ({ type: 'text', value });
 

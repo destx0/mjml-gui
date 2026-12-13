@@ -533,7 +533,7 @@ describe('phase 3 — connect the panels', () => {
     expect(freshBlock).toBeTruthy();
     expect(freshBlock.get('content').mahSelfClosing).toBe(false);
   });
-  test('create component (⌥⌘K) turns a .mah box into components/<Name>.mah and an include', async () => {
+  test('create component (⌥⌘K) turns a .mah box into components/<Name>.mah and a <Name /> tag', async () => {
     const { setLibraryActions } = await import('../../src/library/context');
     const { canExtractMah, createMahComponentFrom, includeSrcFor } = await import('../../src/mah/editor/extract');
     const { updateMahFiles } = await import('../../src/mah/editor');
@@ -563,7 +563,8 @@ describe('phase 3 — connect the panels', () => {
     expect(saved![1]).toContain('<box class="note">');
     expect(saved![1]).toContain('Hello there');
     const out = readMah(editor);
-    expect(out).toContain('<include src="../components/Note.mah" />');
+    expect(out).toContain('<Note />');
+    expect(out).not.toContain('<include');
     expect(out).not.toContain('Hello there');
     expect(compileOpenMah(editor).html).toContain('Hello there');
     setLibraryActions(null, editor);

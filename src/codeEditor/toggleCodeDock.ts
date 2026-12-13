@@ -11,6 +11,9 @@ import { COMPONENT_TAG } from '../library/context';
 import { stripEditorComments } from '../compactHtml';
 import { formatMjml } from './mjmlLanguage';
 import { compileOpenMahAsync, formatMah, getMahState, isMahActive, loadMahSource, mahErrors } from '../mah/editor';
+import { hostOf } from '../mah/editor/state';
+import { componentTarget } from '../mah/include';
+import { evEditComponent } from '../components/LinkedComponent';
 
 /** App tags on top of MJML: expanded before compiling, never "unknown". */
 const CUSTOM_TAGS = new Set([COMPONENT_TAG]);
@@ -43,6 +46,14 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         },
         {
           loadMonaco: () => loadMonaco(opts.codeDock?.cdnUrl),
+          componentLinks: {
+            resolve: (ref) => {
+              const mah = isMahActive(editor) ? getMahState(editor) : null;
+              const path = mah && componentTarget(ref.node, mah.path, hostOf(mah)).path;
+              return path && path.startsWith('components/') ? path : undefined;
+            },
+            open: (path) => editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }),
+          },
           readMjml: () => Commands.run(cmdGetMjml),
           compileMjml: async (mjml: string) => {
             if (isMahActive(editor)) {

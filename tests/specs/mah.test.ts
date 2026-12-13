@@ -5,6 +5,7 @@ import {
   clearStylesheetCache,
   compileMahSource,
   compileStylesheet,
+  componentCandidates,
   componentProps,
   expandIncludes,
   formatMah,
@@ -128,6 +129,30 @@ describe('includes', () => {
       'emails/e.mah': '<include src="../c/A.mah" /><include src="../c/Nope.mah" />',
     });
     expect(r.diagnostics.map((d) => d.code).sort()).toEqual(['mah/include-cycle', 'mah/include-missing', 'mah/missing-prop']);
+  });
+
+  test('components are used by their proper name and found in the nearest components/ folder', () => {
+    const { html, diagnostics } = run({
+      'components/Card.mah': '<box class="card {{variant | tint}}">\n  <Badge label="{{variant | tint}}" />\n  <content />\n</box>',
+      'components/Badge.mah': '<p class="badge">{{label}}</p>',
+      'emails/e.mah': '<Card variant="blue">\n  <p>Body</p>\n</Card>\n<Badge label="solo" />',
+    });
+    expect(diagnostics).toEqual([]);
+    expect(html).toBe('<box class="card blue">\n  <p class="badge">blue</p>\n  <p>Body</p>\n</box>\n<p class="badge">solo</p>\n');
+  });
+
+  test('a missing named component says where it looked', () => {
+    const r = run({ 'emails/e.mah': '<Nope />' });
+    expect(r.diagnostics).toEqual([
+      expect.objectContaining({ code: 'mah/include-missing', message: 'Component not found: <Nope> (looked for emails/components/Nope.mah, components/Nope.mah).' }),
+    ]);
+  });
+
+  test('component tags keep their case; other tags (legacy <TD>) are HTML', () => {
+    const doc = parseMah('<Benefit icon="a"></Benefit><TD>x</TD><Div>y</Div>').doc.children as MahElement[];
+    expect(doc.map((n) => n.name)).toEqual(['Benefit', 'td', 'Div']);
+    expect(formatMah('<Benefit icon="a" text="b" />')).toBe('<Benefit icon="a" text="b" />\n');
+    expect(componentCandidates('/p/emails/e.mah', 'X')).toEqual(['/p/emails/components/X.mah', '/p/components/X.mah', '/components/X.mah']);
   });
 
   test('componentProps lists what a component reads', () => {

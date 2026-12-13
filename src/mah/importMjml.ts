@@ -20,7 +20,7 @@ import { ResponsiveMeta, handWrittenCss, parseMeta } from '../responsive/css';
 import { VISIBILITY_MARKER } from '../responsive/visibility';
 import { protectTemplates, vmCode } from '../templating/transform';
 import { velocity } from '../templating/velocity';
-import { MahAttr, MahElement, MahNode, el, text } from './ast';
+import { MahAttr, MahElement, MahNode, componentTagFor, el, text } from './ast';
 import { CssAtRule, CssItem, CssRule, Decl, parseCss, printCss, printStyle } from './css';
 import { formatMah, printMah } from './format';
 
@@ -512,15 +512,17 @@ export function importMjmlToMah(mjml: string, opts: ImportMjmlOptions = {}): Imp
       ];
     }
 
-    // Linked component → `<include>`.
+    // Linked component → `<Name />` (or `<include src>`).
     if (tag === 'mj-component') {
       const ref = String(own.ref || '').trim();
       if (!ref) return [];
       const mapped = opts.componentMap?.[ref] || (opts.isComponent ? `./${ref}.mah` : `../components/${ref}.mah`);
+      // `<Footer />` by name when the file sits where name lookup finds it.
+      const tag = /^(\.\.\/components\/|\.\/)?[^/]+\.mah$/.test(mapped) ? componentTagFor(mapped) : null;
       if (opts.componentMap && !opts.componentMap[ref]) {
-        warnings.push(`Component "${ref}" not found in project; wrote <include src="${mapped}" />.`);
+        warnings.push(`Component "${ref}" not found in project; wrote ${tag ? `<${tag} />` : `<include src="${mapped}" />`}.`);
       }
-      const inc = el('include', [{ name: 'src', value: mapped }]);
+      const inc = tag ? el(tag) : el('include', [{ name: 'src', value: mapped }]);
       inc.selfClosing = true;
       return [inc];
     }

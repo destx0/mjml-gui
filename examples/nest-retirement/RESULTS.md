@@ -16,7 +16,7 @@ current MJML export of the same email (the demo project).
 | Outlook conditional blocks | 38 | 10 | 74% less |
 | `<style>` size | 4.1 KB | 3.7 KB | |
 
-Source edited by people: 8 files, 32.7 KB, 563 lines
+Source edited by people: 8 files, 31.8 KB, 526 lines
 (today: `DEMO_EMAIL` MJML, 30.7 KB, 303 lines, plus responsive JSON in a CSS comment).
 
 ## What each recipient receives

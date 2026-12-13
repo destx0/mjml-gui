@@ -1,14 +1,15 @@
 /**
  * Create component (⌥⌘K) for .mah: the selection becomes
- * `components/<Name>.mah` and an `<include>` takes its place, so editing the
- * component file updates every email that includes it.
+ * `components/<Name>.mah` and a `<Name />` tag takes its place, so editing
+ * the component file updates every email that uses it.
  */
 import type { Component, Editor } from 'grapesjs';
 import { getLibraryActions } from '../../library/context';
+import { MahAttr, componentTagFor, el } from '../ast';
 import { printMah } from '../format';
-import { resolvePath } from '../include';
+import { ComponentTarget, componentTarget, resolvePath } from '../include';
 import { T, astOf } from './convert';
-import { getMahState } from './state';
+import { MahDocState, getMahState, hostOf } from './state';
 
 /** Types a component file can be made from (whole blocks; not columns, Velocity lines or includes). */
 const EXTRACTABLE = new Set<string>([T.box, T.row, T.btn, T.text, T.el]);
@@ -33,6 +34,24 @@ export function includeSrcFor(from: string, file: string): string {
   const dir = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '';
   const candidate = dir === 'components' ? file : dir ? `${'../'.repeat(dir.split('/').length)}${target}` : target;
   return resolvePath(from, candidate) === target ? candidate : target;
+}
+
+/**
+ * Tag and attributes of a use of `components/<file>` written in `from`:
+ * `<Footer />` by name, or `<include src="…">` when the file name can't be a
+ * tag (`my footer.mah`).
+ */
+export function componentUse(from: string, file: string, props: MahAttr[] = []): { mahTag: string; mahAttrs: MahAttr[] } {
+  const tag = componentTagFor(file);
+  return tag
+    ? { mahTag: tag, mahAttrs: props }
+    : { mahTag: 'include', mahAttrs: [{ name: 'src', value: includeSrcFor(from, file) }, ...props] };
+}
+
+/** The file a component use on the canvas refers to. */
+export function componentTargetOf(cmp: Component, state: MahDocState): ComponentTarget {
+  const attrs = ((cmp.get('mahAttrs') as MahAttr[]) || []).map((a) => ({ ...a }));
+  return componentTarget(el(String(cmp.get('mahTag') || 'include'), attrs), state.path, hostOf(state));
 }
 
 /**
@@ -64,8 +83,7 @@ export async function createMahComponentFrom(editor: Editor, cmp: Component, nam
     {
       type: T.include,
       tagName: 'div',
-      mahTag: 'include',
-      mahAttrs: [{ name: 'src', value: includeSrcFor(state.path, file) }],
+      ...componentUse(state.path, file),
       mahSelfClosing: true,
       mahInner: [],
       ...(cmp.get('mahBlank') ? { mahBlank: true } : {}),

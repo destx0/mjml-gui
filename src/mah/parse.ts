@@ -9,7 +9,7 @@
  * - HTML void tags (`img`, `br`, `meta`…) never take children; `col` does.
  * - Errors are reported with line and column, and parsing recovers.
  */
-import { MahAttr, MahDiagnostic, MahDocument, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, lineCol } from './ast';
+import { MahAttr, MahDiagnostic, MahDocument, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, isComponentTag, lineCol } from './ast';
 
 export interface ParseOptions {
   /** File name for diagnostics. */
@@ -87,6 +87,8 @@ function atLineStart(src: string, i: number): boolean {
 
 const NAME_START = /[A-Za-z]/;
 const TAG_NAME = /^[A-Za-z][A-Za-z0-9:_-]*/;
+/** HTML tags are case-insensitive; component tags (`<Benefit>`) keep their proper name. */
+const tagName = (raw: string) => (isComponentTag(raw) ? raw : raw.toLowerCase());
 
 export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
   const diagnostics: MahDiagnostic[] = [];
@@ -175,7 +177,7 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
       }
       const close = src.indexOf('>', i);
       flush(i);
-      const name = m[0].toLowerCase();
+      const name = tagName(m[0]);
       const at = i;
       i = textStart = close < 0 ? src.length : close + 1;
       let k = stack.length - 1;
@@ -199,7 +201,7 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
       continue;
     }
     const m = TAG_NAME.exec(src.slice(i + 1, i + 65))!;
-    const name = m[0].toLowerCase();
+    const name = tagName(m[0]);
     const at = i;
     let j = i + 1 + m[0].length;
     const attrs: MahAttr[] = [];

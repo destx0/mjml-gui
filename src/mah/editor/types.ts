@@ -270,10 +270,12 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
     model: {
       defaults: { ...common, name: 'mah-include', droppable: false, editable: false },
       init(this: any) {
+        // Layers show the component's proper name: `Footer`.
         const updateName = () => {
-          const src = String(attrsOf(this).find((a) => a.name === 'src')?.value || '');
+          const tag = String(this.get('mahTag') || 'include');
+          const src = tag === 'include' ? String(attrsOf(this).find((a) => a.name === 'src')?.value || '') : tag;
           const file = src.replace(/^.*\//, '').replace(/\.mah$/, '');
-          this.set('name', file ? `mah-include · ${file}` : 'mah-include');
+          this.set('name', file || 'mah-include');
         };
         updateName();
         // Dropped from Elements: show the component's content (and live slots).

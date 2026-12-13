@@ -6,7 +6,7 @@
 import type { Editor } from 'grapesjs';
 import { COMPONENT_TAG, getLibraryContext, onLibraryContext } from '../../library/context';
 import { T as MAH_T } from '../../mah/editor/convert';
-import { includeSrcFor } from '../../mah/editor/extract';
+import { componentUse } from '../../mah/editor/extract';
 import { evMahState, getMahState, isMahActive } from '../../mah/editor/state';
 import { scanMjml } from '../../mjmlScan';
 import { Session, evState } from '../session';
@@ -168,8 +168,7 @@ export function createComponentBlocks(editor: Editor, session: Session) {
             content: {
               type: MAH_T.include,
               tagName: 'div',
-              mahTag: 'include',
-              mahAttrs: [{ name: 'src', value: includeSrcFor(state!.path, name) }],
+              ...componentUse(state!.path, name),
               mahSelfClosing: true,
               mahInner: [],
             },

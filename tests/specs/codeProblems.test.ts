@@ -160,9 +160,10 @@ describe('.mah layer names', () => {
     };
     walk(editor.getWrapper());
     expect(Array.from(names)).toEqual(
-      expect.arrayContaining(['mah-section', 'mah-box', 'mah-row', 'mah-col', 'mah-btn', 'mah-img', 'mah-h2', 'mah-p', 'mah-div', 'mah-include · DetailRow', 'mah-include · OptionCard']),
+      expect.arrayContaining(['mah-section', 'mah-box', 'mah-row', 'mah-col', 'mah-btn', 'mah-img', 'mah-h2', 'mah-p', 'mah-div', 'DetailRow', 'OptionCard']),
     );
-    expect(Array.from(names).filter((n) => !n.startsWith('mah-'))).toEqual([]);
+    // Components keep their proper name; every other element is mah-<tag>.
+    expect(Array.from(names).filter((n) => !n.startsWith('mah-')).sort()).toEqual(['Benefit', 'DetailRow', 'Footer', 'OptionCard', 'TaxKey']);
     expect(editor.getWrapper()!.getName()).toBe('mah-body');
     // A component file opens without warnings about its own <content>.
     loadMahSource(editor, { path: 'components/OptionCard.mah', src: files['components/OptionCard.mah'], files });

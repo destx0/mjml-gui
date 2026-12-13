@@ -14,6 +14,7 @@
  */
 import { componentFile, LibraryContext, parseComponentFile, parseBrandColors, parsePresetMeta, parsePresetsFile, Preset, presetsFile, presetsMeta, presetsToClasses, listPresets } from '../library/context';
 import { STARTER_TEXT_STYLES } from './starterStyles';
+import { componentTagFor } from '../mah/ast';
 import { DEMO_BRAND_COLORS, DEMO_DATA, DEMO_EMAIL, DEMO_FONTS, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from './demoEmail';
 import { WebFont, fontsFile, parseFontsFile } from '../webFonts';
 import { Author, createRepo, FALLBACK_GIT_DIR, Repo } from './git';
@@ -44,9 +45,13 @@ const checkStylePath = (path: string) => {
   if (!path.startsWith(`${STYLES}/`) || path.split('/').includes('..') || !STYLE_RE.test(path)) throw new Error(`Not a stylesheet: ${path}`);
   return path;
 };
-/** Component names (`Footer.mah`) a `.mah` source includes. */
-export const mahIncludesIn = (src: string) =>
-  Array.from(src.matchAll(/<include\b[^>]*\bsrc="([^"]+\.mah)"/g), (m) => m[1].slice(m[1].lastIndexOf('/') + 1));
+/** Component names (`Footer.mah`) a `.mah` source uses: `<Footer>` tags and `<include src>`. */
+export const mahIncludesIn = (src: string) => {
+  const out = new Set<string>();
+  Array.from(src.matchAll(/<include\b[^>]*\bsrc="([^"]+\.mah)"/g), (m) => out.add(m[1].slice(m[1].lastIndexOf('/') + 1)));
+  Array.from(src.matchAll(/<([A-Z](?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*)(?=[\s/>])/g), (m) => out.add(`${m[1]}${MAH_EXT}`));
+  return Array.from(out);
+};
 
 export interface ProjectMeta {
   name: string;
@@ -221,11 +226,20 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       const re = isMahName(from)
         ? new RegExp(`(<include\\b[^>]*\\bsrc="[^"]*?/?)${esc}(")`, 'g')
         : new RegExp(`(<mj-component\\b[^>]*\\bref=")${esc}(")`, 'g');
+      const fromTag = isMahName(from) ? componentTagFor(from) : null;
+      const toTag = fromTag ? componentTagFor(finalName) : null;
       const update = async (folder: string, n: string) => {
         if (isMahName(from) !== isMahName(n)) return;
         const path = p(folder, fileOf(n));
         const src = await readText(root, path);
-        const next = src.replace(re, `$1${finalName.replace(/\$/g, '$$$$')}$2`);
+        let next = src.replace(re, `$1${finalName.replace(/\$/g, '$$$$')}$2`);
+        // `<Old …>` / `</Old>` → `<New …>`, or the include form when the new name can't be a tag.
+        if (fromTag) {
+          const tagRe = new RegExp(`<(/?)${fromTag}(?=[\\s/>])`, 'g');
+          next = toTag
+            ? next.replace(tagRe, `<$1${toTag}`)
+            : next.replace(tagRe, (_m, slash: string) => (slash ? '</include' : `<include src="${folder === COMPONENTS ? '' : '../components/'}${finalName}"`));
+        }
         next !== src && (await writeFile(root, path, next));
       };
       for (const n of await project.emails()) await update(EMAILS, n);
@@ -236,7 +250,8 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     async usages(name: string) {
       const out: string[] = [];
       const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const mahRe = new RegExp(`<include\\b[^>]*\\bsrc="[^"]*?/?${esc}"`);
+      const tag = isMahName(name) ? componentTagFor(name) : null;
+      const mahRe = new RegExp(`<include\\b[^>]*\\bsrc="[^"]*?/?${esc}"${tag ? `|<${tag}(?=[\\s/>])` : ''}`);
       for (const n of await project.emails()) {
         const src = await project.readEmail(n);
         if (isMahName(name) ? mahRe.test(src) : src.includes(`ref="${name}"`)) out.push(n);

@@ -1,6 +1,6 @@
 /**
  * Elements for .mah documents: layout tags, text, button, image, Velocity
- * and the project's .mah components (as `<include>`). The Elements panel
+ * and the project's .mah components (as `<Name />` tags). The Elements panel
  * shows these while a .mah file is open and hides them otherwise
  * (`isBlockForFormat`).
  */
@@ -8,6 +8,7 @@ import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
 import { componentContentAreas, componentProps } from '../include';
 import { T } from './convert';
+import { componentUse } from './extract';
 import { evMahState, getMahState, isMahActive } from './state';
 
 export const MAH_BLOCK_PREFIX = 'mahb-';
@@ -145,7 +146,7 @@ export default function loadMahBlocks(editor: Editor) {
   ]);
   add('set', 'Set variable', 'data', CAT.logic, directive('#set($name = "value")'));
 
-  /** One block per .mah component in the project: inserts an `<include>` with its props and live slots. */
+  /** One block per .mah component in the project: inserts `<Name>` with its props and live slots. */
   let key = '';
   const paintComponents = () => {
     const state = getMahState(editor);
@@ -162,7 +163,6 @@ export default function loadMahBlocks(editor: Editor) {
       .forEach((b: any) => Blocks.remove(b.id));
     comps.forEach((path) => {
       const name = path.slice('components/'.length, -'.mah'.length);
-      const from = state!.path.includes('/') ? '../' : '';
       const src = state!.files[path];
       const allProps = componentProps(src);
       const required = allProps.filter((p) => p.default === undefined);
@@ -181,8 +181,7 @@ export default function loadMahBlocks(editor: Editor) {
         content: {
           type: T.include,
           tagName: 'div',
-          mahTag: 'include',
-          mahAttrs: [{ name: 'src', value: `${from}${path}` }, ...required.map((p) => ({ name: p.name, value: p.name }))],
+          ...componentUse(state!.path, path.slice('components/'.length), required.map((p) => ({ name: p.name, value: p.name }))),
           mahSelfClosing: !hasContent,
           mahInner: [],
         },

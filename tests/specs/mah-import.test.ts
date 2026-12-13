@@ -241,6 +241,15 @@ describe('workspace project import & .mah operations', () => {
     expect(renamed).toBe('Banner.mah');
     expect(await project.readEmail(email)).toContain('src="../components/Banner.mah"');
     expect(await project.usages('Banner.mah')).toEqual([email]);
+
+    // Named tags: found by usages, renamed with the file, open and close tags alike.
+    const tagged = await project.createMahEmail('Tagged', '<body>\n  <Banner>\n    <p>Hi</p>\n  </Banner>\n  <Bannered />\n</body>\n');
+    expect(await project.usages('Banner.mah')).toEqual(expect.arrayContaining([email, tagged]));
+    expect(await project.renameComponent('Banner.mah', 'Hero')).toBe('Hero.mah');
+    expect(await project.readEmail(tagged)).toBe('<body>\n  <Hero>\n    <p>Hi</p>\n  </Hero>\n  <Bannered />\n</body>\n');
+    // A new name that can't be a tag falls back to <include src>.
+    await project.renameComponent('Hero.mah', 'hero card');
+    expect(await project.readEmail(tagged)).toBe('<body>\n  <include src="../components/hero card.mah">\n    <p>Hi</p>\n  </include>\n  <Bannered />\n</body>\n');
   });
 });
 

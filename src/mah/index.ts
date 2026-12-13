@@ -8,7 +8,7 @@ export { parseMah, matchDirective } from './parse';
 export type { ParseOptions, ParseResult } from './parse';
 export { formatMah, printMah, printInline, isBlockContent } from './format';
 export type { FormatOptions } from './format';
-export { expandIncludes, resolvePath, substituteProps, componentProps } from './include';
+export { expandIncludes, resolvePath, substituteProps, componentProps, componentCandidates, componentTarget } from './include';
 export type { MahHost, IncludeContext } from './include';
 export { parseCss, printCss, parseDecls, specificity, inlineCss } from './css';
 export type { CssItem, CssRule, CssAtRule, Decl } from './css';

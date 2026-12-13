@@ -1,5 +1,8 @@
 /**
- * Components: `<include src="…" prop="…">children</include>`.
+ * Components: `<Benefit prop="…">children</Benefit>`, a proper-name tag that
+ * resolves to `Benefit.mah` in the nearest `components/` folder (walking up
+ * from the file, so emails and components both find it). The older
+ * `<include src="…" prop="…">` form still works.
  *
  * - The component file is parsed and its `{{name}}` / `{{name | default}}`
  *   placeholders take the include's attribute values (in text, attributes
@@ -10,7 +13,7 @@
  *   own children as the fallback.
  * - Includes nest (a component may include others), up to a depth limit.
  */
-import { MahDiagnostic, MahElement, MahNode, cloneNode, getAttr, isBlankText, lineCol } from './ast';
+import { MahDiagnostic, MahElement, MahNode, cloneNode, getAttr, isBlankText, isComponentTag, isComponentUse, lineCol } from './ast';
 import { parseMah } from './parse';
 
 export interface MahHost {
@@ -47,6 +50,47 @@ function normalize(p: string): string {
     else if (!abs) out.push('..');
   }
   return (abs ? '/' : '') + out.join('/');
+}
+
+/** Where `<Name>` may live, nearest first: `<dir>/components/Name.mah` up to the root. */
+export function componentCandidates(from: string, name: string): string[] {
+  const out: string[] = [];
+  let dir = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '';
+  for (;;) {
+    out.push(normalize(dir ? `${dir}/components/${name}.mah` : `components/${name}.mah`));
+    if (!dir || dir === '/') break;
+    dir = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) || (dir.startsWith('/') ? '/' : '') : '';
+  }
+  return Array.from(new Set(out));
+}
+
+export interface ComponentTarget {
+  /** How the use names it, for messages: `<Benefit>` or the include's src. */
+  label: string;
+  /** Resolved file, or undefined when not found (or an include has no src). */
+  path?: string;
+  /** Paths looked at (for "not found" messages). */
+  tried: string[];
+}
+
+/** The file a component use (`<Name>` or `<include src>`) refers to, from `file`. */
+export function componentTarget(node: MahElement, file: string, host: MahHost): ComponentTarget {
+  if (isComponentTag(node.name)) {
+    const tried = componentCandidates(file, node.name);
+    return { label: `<${node.name}>`, path: tried.find((p) => host.readFile(p) !== undefined), tried };
+  }
+  const ref = getAttr(node, 'src');
+  if (!ref) return { label: '<include>', tried: [] };
+  const path = resolvePath(file, ref);
+  return { label: ref, path: host.readFile(path) !== undefined ? path : undefined, tried: [path] };
+}
+
+/** A component use's props: every attribute (but an include's `src`). */
+export function propsOf(node: MahElement): Record<string, string> {
+  const props: Record<string, string> = {};
+  const skipSrc = node.name === 'include';
+  node.attrs.forEach((a) => !(skipSrc && a.name === 'src') && (props[a.name] = a.value ?? ''));
+  return props;
 }
 
 /** Replace `{{prop}}` placeholders in a string. */
@@ -143,17 +187,12 @@ export function expandIncludeForCanvas(
   ctx: IncludeContext,
 ): { nodes: MahNode[]; unused: MahNode[]; hasSlots: boolean } {
   const chain = ctx.chain || [ctx.file];
-  const ref = getAttr(node, 'src');
-  if (!ref) return { nodes: [], unused: node.children.map(cloneNode), hasSlots: false };
-  const path = resolvePath(ctx.file, ref);
-  if (chain.includes(path) || chain.length > MAX_DEPTH) {
+  const { path } = componentTarget(node, ctx.file, ctx.host);
+  if (!path || chain.includes(path) || chain.length > MAX_DEPTH) {
     return { nodes: [], unused: node.children.map(cloneNode), hasSlots: false };
   }
-  const text = ctx.host.readFile(path);
-  if (text === undefined) return { nodes: [], unused: node.children.map(cloneNode), hasSlots: false };
-
-  const props: Record<string, string> = {};
-  node.attrs.forEach((a) => a.name !== 'src' && (props[a.name] = a.value ?? ''));
+  const text = ctx.host.readFile(path)!;
+  const props = propsOf(node);
 
   const areas = new Map<string, MahNode[]>();
   const area = (name: string) => areas.get(name) || (areas.set(name, []), areas.get(name)!);
@@ -194,7 +233,7 @@ export function expandIncludeForCanvas(
         out.push(slotEl);
         continue;
       }
-      if (n.type === 'element' && n.name === 'include') {
+      if (n.type === 'element' && isComponentUse(n)) {
         // Nested includes inside component chrome stay expanded & frozen.
         const inner: IncludeContext = { ...ctx, file: path, chain: [...chain, path] };
         out.push(...expandOne(n, inner, text));
@@ -255,7 +294,7 @@ function report(ctx: IncludeContext, level: MahDiagnostic['level'], code: string
   ctx.diagnostics.push({ level, code, message, file: ctx.file, ...(src !== undefined && offset !== undefined ? lineCol(src, offset) : {}) });
 }
 
-/** Expand every `<include>` in `nodes` (in place); returns the new list. */
+/** Expand every component use (`<Name>`, `<include>`) in `nodes` (in place); returns the new list. */
 export function expandIncludes(nodes: MahNode[], ctx: IncludeContext, src?: string): MahNode[] {
   const out: MahNode[] = [];
   for (const n of nodes) {
@@ -263,7 +302,7 @@ export function expandIncludes(nodes: MahNode[], ctx: IncludeContext, src?: stri
       out.push(n);
       continue;
     }
-    if (n.name !== 'include') {
+    if (!isComponentUse(n)) {
       n.children = expandIncludes(n.children, ctx, src);
       out.push(n);
       continue;
@@ -275,24 +314,23 @@ export function expandIncludes(nodes: MahNode[], ctx: IncludeContext, src?: stri
 
 function expandOne(node: MahElement, ctx: IncludeContext, src?: string): MahNode[] {
   const chain = ctx.chain || [ctx.file];
-  const ref = getAttr(node, 'src');
-  if (!ref) {
+  const target = componentTarget(node, ctx.file, ctx.host);
+  const ref = target.label;
+  if (node.name === 'include' && !getAttr(node, 'src')) {
     report(ctx, 'error', 'mah/include-src', '<include> needs a src attribute.', src, node.start);
     return [];
   }
-  const path = resolvePath(ctx.file, ref);
+  const path = target.path;
+  if (!path) {
+    report(ctx, 'error', 'mah/include-missing', `Component not found: ${ref} (looked for ${target.tried.join(', ')}).`, src, node.start);
+    return [];
+  }
   if (chain.includes(path) || chain.length > MAX_DEPTH) {
-    report(ctx, 'error', 'mah/include-cycle', `Including ${ref} would loop (${[...chain, path].join(' → ')}).`, src, node.start);
+    report(ctx, 'error', 'mah/include-cycle', `Using ${ref} here would loop (${[...chain, path].join(' → ')}).`, src, node.start);
     return [];
   }
-  const text = ctx.host.readFile(path);
-  if (text === undefined) {
-    report(ctx, 'error', 'mah/include-missing', `Component not found: ${ref} (${path}).`, src, node.start);
-    return [];
-  }
-
-  const props: Record<string, string> = {};
-  node.attrs.forEach((a) => a.name !== 'src' && (props[a.name] = a.value ?? ''));
+  const text = ctx.host.readFile(path)!;
+  const props = propsOf(node);
 
   // Areas from the include's children: into="x" goes to <content name="x">.
   const areas = new Map<string, MahNode[]>();
@@ -313,7 +351,7 @@ function expandOne(node: MahElement, ctx: IncludeContext, src?: string): MahNode
   const missing = new Set<string>();
   applyProps(tree, props, (name) => missing.add(name));
   missing.forEach((name) =>
-    report(ctx, 'warning', 'mah/missing-prop', `${ref} uses {{${name}}} but the include doesn't set ${name} and it has no default.`, src, node.start),
+    report(ctx, 'warning', 'mah/missing-prop', `${ref} uses {{${name}}} but this use doesn't set ${name} and it has no default.`, src, node.start),
   );
 
   const used = new Set<string>();

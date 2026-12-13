@@ -24,11 +24,12 @@ import {
   toggleField,
 } from '../../inspector/fields';
 import { MahElement, MahNode, el as mkEl, getAttr, text } from '../ast';
-import { componentPropSpecs, resolvePath } from '../include';
+import { componentPropSpecs } from '../include';
 import { createMahBinding, getAttrs, readAttr, setAttrs } from './binding';
 import { applyCanvasCss } from './canvas';
 import { T, includeSlotsOf, refreshInclude } from './convert';
 import { mahLogicSection } from './logic';
+import { componentTargetOf } from './extract';
 import { getMahState } from './state';
 import { MahStyleClass, StyleCategory, mahTokens, projectStyleClasses } from './tokens';
 import { docStackAt } from './types';
@@ -606,11 +607,11 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
   return sec.el;
 }
 
-/** The include's typed props (from `{{name | default}}`), Edit component action, and content areas. */
+/** A component use's typed props (from `{{name | default}}`), Edit component action, and content areas. */
 function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement {
   const state = getMahState(editor)!;
-  const src = String(readAttr(cmp, 'src') || '');
-  const path = resolvePath(state.path, src);
+  const target = componentTargetOf(cmp, state);
+  const path = target.path ?? target.tried[0] ?? '';
   const sec = section('Component', 'component');
   const fileRow = h('div', { class: 'mah-field-wrap' });
   fileRow.appendChild(h('div', { class: `${CLS}-mono mah-path`, title: path }, escapeHtml(path)));

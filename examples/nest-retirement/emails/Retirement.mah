@@ -23,41 +23,28 @@
   #if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
   <section class="content details">
     <h2 class="fs-24 first">Your pension details</h2>
-    <include
-      src="../components/DetailRow.mah"
+    <DetailRow
       icon="cid:potValue"
       label="How much is in your pot:"
       value="£${fundVal}* as of ${valuationDate}" />
     #if($ifMemberInFad.equalsIgnoreCase("true"))
-    <include
-      src="../components/DetailRow.mah"
-      icon="cid:Trackyouremployerpayin"
-      label="Savings pot"
-      value="£${savingsPot}" />
-    <include
-      src="../components/DetailRow.mah"
+    <DetailRow icon="cid:Trackyouremployerpayin" label="Savings pot" value="£${savingsPot}" />
+    <DetailRow
       icon="cid:flexibleIncome"
       label="Flexible income pot"
       value="£${flexibleIncomePot}" />
-    <include
-      src="../components/DetailRow.mah"
+    <DetailRow
       icon="cid:pieChart"
       label="Usually up to 25% of your savings pot is tax-free:"
       value="£${savingsPot25per}" />
     #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
-    <include
-      src="../components/DetailRow.mah"
+    <DetailRow
       icon="cid:flexibleIncome"
       label="Usually up to 25% of this is your tax-free allowance:"
       value="£${fundVal25per}**" />
     #end
-    <include
-      src="../components/DetailRow.mah"
-      icon="cid:calendar"
-      label="Your Nest retirement date is:"
-      value="${memIRD}" />
-    <include
-      src="../components/DetailRow.mah"
+    <DetailRow icon="cid:calendar" label="Your Nest retirement date is:" value="${memIRD}" />
+    <DetailRow
       icon="cid:FundInvested"
       label="Your money is invested in:"
       value="${currentFundName}" />
@@ -111,20 +98,14 @@
     #if($ifMemRegistered.equalsIgnoreCase("FALSE"))
     <box class="why-box">
       <h2 class="fs-24">Why set up your online account?</h2>
-      <include
-        src="../components/Benefit.mah"
+      <Benefit
         icon="cid:Trackyouremployerpayin"
         text="Choose how you’d like to take your money and set up your payments" />
-      <include
-        src="../components/Benefit.mah"
+      <Benefit
         icon="cid:WhySetUpYourOnlineAccountImage5"
         text="Bring all your pension pots together in one place" />
-      <include
-        src="../components/Benefit.mah"
-        icon="cid:Calculator"
-        text="Work out how much you might get when you retire" />
-      <include
-        src="../components/Benefit.mah"
+      <Benefit icon="cid:Calculator" text="Work out how much you might get when you retire" />
+      <Benefit
         icon="cid:WhySetUpYourOnlineAccountImage7"
         text="Tell us who should get your pot when you die" />
       <p class="fs-18">Make sure you have your National Insurance number handy when you start.</p>
@@ -165,59 +146,41 @@
     #end
     <div class="cards">
       #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
-      <include
-        src="../components/OptionCard.mah"
-        icon="cid:TakeSomeMoney"
-        title="Take some of your money">
+      <OptionCard icon="cid:TakeSomeMoney" title="Take some of your money">
         #if($ifMemberInFad.equalsIgnoreCase("true"))
         <p class="fs-18 option-text">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
         #else
         <p class="fs-18 option-text">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
         #end
-      </include>
+      </OptionCard>
       #end
       #if($ifMemberInFad.equalsIgnoreCase("false"))
-      <include
-        src="../components/OptionCard.mah"
-        icon="cid:flexiblePension"
-        title="Flexibly access your pension">
+      <OptionCard icon="cid:flexiblePension" title="Flexibly access your pension">
         #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
         <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
         #else
         <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
         #end
-      </include>
+      </OptionCard>
       #end
-      <include
-        src="../components/OptionCard.mah"
-        icon="cid:TakeAllMoney"
-        title="Take all of your money">
+      <OptionCard icon="cid:TakeAllMoney" title="Take all of your money">
         <p class="fs-18 option-text">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
-      </include>
-      <include
-        src="../components/OptionCard.mah"
-        icon="cid:guranteedIncome"
-        title="Get a guaranteed income">
+      </OptionCard>
+      <OptionCard icon="cid:guranteedIncome" title="Get a guaranteed income">
         <p class="fs-18 option-text">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
-      </include>
+      </OptionCard>
       #if($ifMemberInFad.equalsIgnoreCase("false"))
-      <include
-        src="../components/OptionCard.mah"
-        icon="cid:NGRF"
-        title="Nest Guided Retirement Fund">
+      <OptionCard icon="cid:NGRF" title="Nest Guided Retirement Fund">
         #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))
         <p class="fs-18 option-text">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
         #else
         <p class="fs-18 option-text">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
         #end
-      </include>
+      </OptionCard>
       #end
-      <include
-        src="../components/OptionCard.mah"
-        icon="cid:transferMoney"
-        title="Transfer money out of Nest">
+      <OptionCard icon="cid:transferMoney" title="Transfer money out of Nest">
         <p class="fs-18 option-text">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
-      </include>
+      </OptionCard>
     </div>
     <p class="fs-18 m-0">You can see the full details for every option on our website.</p>
     <btn
@@ -247,20 +210,20 @@
         #end
       </col>
       <col class="tax-keys">
-        <include src="../components/TaxKey.mah" color="#295a76" class="mb-24">
+        <TaxKey color="#295a76" class="mb-24">
           #if($ifMemberInFad.equalsIgnoreCase("true"))
           <p class="fs-18 m-0">Usually up to 25% of your savings pot is tax-free lump sum<br><b>£${savingsPot25per}</b></p>
           #else
           <p class="fs-18 m-0">Usually up to 25% is tax-free lump sum<br><b>£${fundVal25per}</b></p>
           #end
-        </include>
-        <include src="../components/TaxKey.mah" color="#e66e00">
+        </TaxKey>
+        <TaxKey color="#e66e00">
           #if($ifMemberInFad.equalsIgnoreCase("true"))
           <p class="fs-18 m-0">75% of your savings pot is subject to income tax<br><b>£${savingsPot75per}</b></p>
           #else
           <p class="fs-18 m-0">75% is subject to income tax<br><b>£${fundVal75per}</b></p>
           #end
-        </include>
+        </TaxKey>
       </col>
     </row>
     #end
@@ -289,5 +252,5 @@
     <p class="fs-18">** How we calculated your forecasts<br>All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a><br>The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</p>
   </section>
 
-  <include src="../components/Footer.mah" />
+  <Footer />
 </body>

@@ -11,7 +11,7 @@
  * Everything else passes through. Compiler declarations go in a temporary
  * attribute so the inliner can rank them below the author's own `style`.
  */
-import { MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, el, getAttr, hasAttr, isBlankText, lineCol } from './ast';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, el, getAttr, hasAttr, isBlankText, isComponentTag, lineCol } from './ast';
 import { CssItem, Decl, GENERATED_STYLE_ATTR } from './css';
 
 export interface LowerContext {
@@ -240,6 +240,8 @@ class Lowerer {
         this.warn('mah/script', 'Email clients never run <script>; it was left out of the output.', n);
         return [];
       default:
+        // A component use that didn't expand (reported already).
+        if (isComponentTag(n.name)) return [];
         if (BLOCKISH_TO_DIV.has(n.name)) return [{ ...n, name: 'div', children: this.nodes(n.children) }];
         if (n.name.includes('-') && !MAH_TAGS.has(n.name)) this.warn('mah/unknown-tag', `<${n.name}> is not an email tag; passed through as is.`, n);
         return [{ ...n, children: this.nodes(n.children) }];

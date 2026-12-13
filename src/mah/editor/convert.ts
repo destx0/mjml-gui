@@ -9,7 +9,7 @@
  * (rich-text edits, blocks) are serialized through their HTML.
  */
 import type { Component, Editor } from 'grapesjs';
-import { MahAttr, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, cloneNode, el, isBlankText, text } from '../ast';
+import { MahAttr, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, cloneNode, el, isBlankText, isComponentTag, text } from '../ast';
 import { isBlockContent, printInline } from '../format';
 import { SLOT_SENTINEL, expandIncludeForCanvas } from '../include';
 import { parseMah } from '../parse';
@@ -125,7 +125,8 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
     ...(n.selfClosing ? { mahSelfClosing: true } : {}),
   };
   const inline = hasContent(n) && !isBlockContent(n) ? printInline(n.children) : undefined;
-  switch (n.name) {
+  // `<Benefit>` and `<include src>` are both component uses.
+  switch (isComponentTag(n.name) ? 'include' : n.name) {
     case 'box':
     case 'section':
     case 'row':
@@ -233,7 +234,7 @@ export function refreshInclude(c: Component, state: MahDocState, editor?: Editor
       : ((c.get('mahInner') as MahNode[]) || []).map(cloneNode);
   const run = () => {
     c.set('mahInner', inner.map(cloneNode), { silent: true });
-    const node = el('include', attrsOf(c), inner);
+    const node = el(String(c.get('mahTag') || 'include'), attrsOf(c), inner);
     const exp = includeExpansion(node, { state, file: state.path });
     c.set('mahUnused', exp.unused, { silent: true });
     c.set('mahHasSlots', exp.hasSlots, { silent: true });

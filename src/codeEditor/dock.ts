@@ -4,6 +4,7 @@ import { ensureUiStyles } from '../ui/styles';
 import { formatMjml, registerMjmlLanguage, defineMjmlTheme } from './mjmlLanguage';
 import { enableTagColorizer } from './tagColorizer';
 import { enableVmHighlight } from './vmHighlight';
+import { attachComponentLinks, ComponentRef } from './componentLinks';
 import { blockingErrors } from './validate';
 import { attachErrorLens, ErrorLensHandle, LensCounts } from './errorLens';
 import { closeProblemsList, isProblemsListOpen, openProblemsList } from './problemsList';
@@ -21,6 +22,8 @@ export interface CodeDockLayoutState {
 
 export interface CodeDockDeps {
   loadMonaco: () => Promise<any>;
+  /** Ctrl/⌘-click a component use (.mah) to open its file. */
+  componentLinks?: { resolve(ref: ComponentRef): string | undefined; open(path: string): void };
   /** MJML source of truth from the canvas (cmdGetMjml). */
   readMjml: () => string;
   /** Compile MJML (mjmlConvert). Used for the HTML tab + Apply validation. */
@@ -284,6 +287,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let colorizerEnabled = opts.tagColorizer ?? true;
   let disposeColorizer: (() => void) | null = null;
   let disposeVm: (() => void) | null = null;
+  let disposeLinks: (() => void) | null = null;
   let selDecorations: string[] = [];
   let themeObserver: MutationObserver | null = null;
   let compat: CompatEditorHandle | null = null;
@@ -680,6 +684,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         // already torn down
       }
       disposeVm = null;
+      disposeLinks?.();
+      disposeLinks = null;
       offCompatSettings();
       lens?.dispose();
       lens = null;
@@ -915,6 +921,21 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           disposeVm = enableVmHighlight(monaco, mjmlEditor);
         } catch {
           disposeVm = null; // highlighting is optional
+        }
+        const links = deps.componentLinks;
+        if (links) {
+          try {
+            disposeLinks = attachComponentLinks(monaco, mjmlEditor, {
+              resolve: (ref) => (isMah() ? links.resolve(ref) : undefined),
+              // Unapplied code is applied first, so following a link never drops it.
+              open: async (path) => {
+                if (handle.isDirty() && !(await handle.apply()).applied) return;
+                links.open(path);
+              },
+            });
+          } catch {
+            disposeLinks = null; // links are optional
+          }
         }
         deps.onContentReset?.();
       } catch {

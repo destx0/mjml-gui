@@ -24,7 +24,7 @@ describe('data tree helpers', () => {
 
   test('image urls', () => {
     expect(isImageUrl('https://x.com/a.png?w=2')).toBe(true);
-    expect(isImageUrl('https://placehold.co/120x120')).toBe(true);
+    expect(isImageUrl('https://example.com/img/120x120.png')).toBe(true);
     expect(isImageUrl('https://example.com/page')).toBe(false);
   });
 });

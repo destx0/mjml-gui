@@ -153,7 +153,7 @@ describe('<mah-row> compiler, auto-columns & inline canvas edit', () => {
 
   test('smartPairSizing, equalizeRow, and flipAxis work cleanly', () => {
     editor.setComponents(`<mjml><mj-body><mj-section><mj-column>
-      <mj-image width="48px" src="https://placehold.co/48x48" />
+      <mj-image width="48px" src="https://example.com/img/48x48.png" />
       <mj-text>Hello</mj-text>
     </mj-column></mj-section></mj-body></mjml>`);
     const col = editor.getWrapper()!.findType('mj-column')[0];

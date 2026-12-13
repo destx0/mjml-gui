@@ -105,7 +105,7 @@ describe("mjml tests", () => {
         </mj-accordion-element></mj-accordion>
       </mj-column></mj-section>
       <mj-section><mj-column>
-        <mj-carousel><mj-carousel-image src="https://placehold.co/350x250/png" /></mj-carousel>
+        <mj-carousel><mj-carousel-image src="https://example.com/img/350x250.png" /></mj-carousel>
       </mj-column></mj-section>
     </mj-body></mjml>`);
 

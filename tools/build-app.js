@@ -11,6 +11,7 @@ const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const TerserPlugin = require('terser-webpack-plugin');
 const { appAliases, scssRule, defineForkVersion } = require('../webpack.config');
+const { writePlaceholders } = require('./placeholders');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.resolve(ROOT, 'dist-app');
@@ -80,6 +81,8 @@ webpack(config, (err, stats) => {
   // Standalone presentation pages (e.g. /why).
   const why = path.resolve(ROOT, 'why');
   if (fs.existsSync(why)) fs.cpSync(why, path.resolve(OUT, 'why'), { recursive: true });
+  // Placeholder images for the editor's default assets (drawn here, no image host).
+  writePlaceholders(path.resolve(OUT, 'placeholders'));
   // Web fonts (incl. the git-ignored commercial ones present on this machine).
   const fonts = path.resolve(ROOT, 'fonts');
   if (fs.existsSync(fonts)) fs.cpSync(fonts, path.resolve(OUT, 'fonts'), { recursive: true, filter: (src) => !/\.(md|txt)$/i.test(src) || /OFL/.test(src) });

@@ -65,6 +65,8 @@ function grapesjsCliHook({ config }) {
       ...(config.devServer || {}),
       static: [{ directory: path.resolve(ROOT, 'why'), publicPath: '/why' }],
       historyApiFallback: { rewrites: [{ from: /^\/why\/?$/, to: '/why/index.html' }] },
+      // Placeholder images, any size (`/placeholders/600x300-3b82f6.png`); the build ships a fixed set.
+      setupMiddlewares: (middlewares) => [{ name: 'placeholders', middleware: require('./tools/placeholders').placeholderMiddleware }, ...middlewares],
     },
   };
 }

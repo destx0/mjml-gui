@@ -289,6 +289,71 @@
   .t-imp { color: var(--red); background: rgba(230,126,128,.12); border-radius: 2px; }
   .t-text { color: var(--ink-hi); background: rgba(219,188,127,.16); border-radius: 2px; }
 
+  /* ---------- whole ---------- */
+  .wstats { margin-top: 40px; width: 100%; max-width: 900px; border-collapse: collapse; font-size: 16px; }
+  .wstats th, .wstats td { text-align: left; vertical-align: baseline; padding: 12px 18px 12px 0; }
+  .wstats thead th { font-size: 15px; font-weight: 700; color: var(--ink-hi); border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .wstats thead td { border-bottom: 1px solid var(--line); }
+  .wstats thead th.mahcol { color: var(--green); }
+  .wstats tbody th { font-weight: 400; color: var(--ink); width: 50%; }
+  .wstats td { font-weight: 700; color: var(--ink-hi); font-variant-numeric: tabular-nums; width: 25%; }
+  .wstats td.mah { color: var(--green); }
+  .wstats code { white-space: nowrap; }
+  .wstats td small { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
+  .wstats tbody tr + tr > * { border-top: 1px solid var(--line-soft); }
+  .look { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 48px; max-width: 1100px; }
+  .look li { padding: 18px 0; border-top: 1px solid var(--line-soft); }
+  .look h3 { font-size: 17px; font-weight: 700; color: var(--ink-hi); }
+  .look p { margin-top: 6px; font-size: 16px; }
+  .jump {
+    margin-top: 12px;
+    font: 500 14px/1 var(--sans); color: var(--ink-hi);
+    background: var(--raised); border: 1px solid var(--line); border-radius: 999px;
+    padding: 9px 14px; cursor: pointer;
+  }
+  .jump:hover { border-color: var(--muted); }
+  .jump-where { display: block; margin-top: 8px; font: 400 12.5px/1.4 var(--mono); color: var(--muted); }
+  .whole-bar { margin-top: 40px; display: flex; justify-content: flex-end; }
+  .wrapbtn {
+    font: 500 14px/1 var(--sans); color: var(--muted);
+    background: var(--sunk); border: 1px solid var(--line); border-radius: 999px;
+    padding: 9px 14px; cursor: pointer;
+  }
+  .wrapbtn[aria-pressed="true"] { color: var(--ink-hi); background: var(--raised); }
+  .whole { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .wpane {
+    display: flex; flex-direction: column;
+    height: min(82vh, 880px);
+    background: var(--sunk); border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden;
+  }
+  .whead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 18px 10px; }
+  .whead h3 { font-size: 16px; font-weight: 700; color: var(--ink-hi); }
+  .wpane[data-side="mah"] .whead h3 { color: var(--green); }
+  .whead span { font-size: 14px; color: var(--muted); white-space: nowrap; }
+  .wfiles { display: flex; gap: 6px; padding: 0 18px 12px; overflow-x: auto; border-bottom: 1px solid var(--line-soft); }
+  .wfiles button {
+    font: 400 12.5px/1 var(--mono); color: var(--muted);
+    background: none; border: 1px solid var(--line-soft); border-radius: 6px;
+    padding: 7px 9px; white-space: nowrap; cursor: pointer;
+  }
+  .wfiles button:hover { color: var(--ink-hi); border-color: var(--line); }
+  .wscroll { position: relative; flex: 1; overflow: auto; overscroll-behavior: contain; font: 400 12.5px/1.6 var(--mono); color: var(--ink); tab-size: 2; }
+  .wfile-h {
+    position: sticky; top: 0; z-index: 1;
+    display: flex; justify-content: space-between; gap: 12px;
+    padding: 8px 18px; background: var(--raised); color: var(--ink-hi);
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .wfile-h span { color: var(--muted); }
+  .wcode { padding: 10px 0 20px; }
+  .whole:not(.wrapped) .wcode { width: max-content; min-width: 100%; }
+  .ln { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 14px; padding-right: 18px; min-height: 1.6em; transition: background-color 300ms; }
+  .ln::before { content: attr(data-n); text-align: right; color: #7a8780; user-select: none; }
+  .ln > span { white-space: pre; }
+  .whole.wrapped .ln > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ln.hit { background: rgba(219,188,127,.18); }
+  .wscroll, .wscroll *, .wstats code, .look code, .jump-where { font-variant-ligatures: none; }
+  /* ---------- /whole ---------- */
   /* ---------- matrix ---------- */
   .matrix-wrap { margin-top: 44px; overflow-x: auto; }
   .matrix { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 16px; line-height: 1.45; }
@@ -371,11 +436,15 @@
 
   /* ---------- responsive ---------- */
   @media (max-width: 960px) {
+    .whole { grid-template-columns: minmax(0, 1fr); }
+    .wpane { height: min(72vh, 720px); }
     .hero { grid-template-columns: minmax(0, 1fr); }
     .hero .lede { max-width: 46ch; }
     .compare, .ext { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 720px) {
+    .look { grid-template-columns: minmax(0, 1fr); }
+    .wstats tbody th { width: auto; }
     body { font-size: 17px; }
     .frame { padding: 26px 7px 7px; }
     .layer-mah .frame { padding: 30px 12px 12px; }
@@ -573,6 +642,69 @@
       </div>
     </div>
   </section>
+
+  <!-- ============ WHOLE ============ -->
+  <section class="wrap block" aria-labelledby="whole-h">
+    <h2 id="whole-h">The whole email, every line.</h2>
+    <p class="intro">The Nest retirement email in full, nothing trimmed: on the left the MJML a mahMail project stores today, on the right the same email in .mah. Both come to about 520 lines. What differs is what those lines do.</p>
+
+    <table class="wstats">
+      <thead><tr><td></td><th scope="col">MJML today</th><th scope="col" class="mahcol">.mah</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Lines, all files</th><td>524</td><td class="mah">521</td></tr>
+        <tr><th scope="row">Characters</th><td>38,503</td><td class="mah">31,187 <small>19% fewer</small></td></tr>
+        <tr><th scope="row">Velocity lines wrapped in <code>&lt;!--[vm …]--&gt;</code> comments</th><td>75</td><td class="mah">0</td></tr>
+        <tr><th scope="row"><code>padding="…"</code> attributes on elements</th><td>122</td><td class="mah">0 <small>spacing lives in the stylesheet</small></td></tr>
+        <tr><th scope="row">Hex colours typed into the markup</th><td>42</td><td class="mah">2 <small>brand colours are named tokens</small></td></tr>
+        <tr><th scope="row">Editor settings stored as JSON in CSS comments</th><td>2</td><td class="mah">0</td></tr>
+      </tbody>
+    </table>
+
+    <h3 class="subhead">What to look for</h3>
+    <ol class="look">
+      <li>
+        <h3>Tablet and mobile rules</h3>
+        <p>MJML keeps every tablet and mobile override as JSON inside a CSS comment: one line, 929 characters. In .mah they are two ordinary <code>@media</code> blocks.</p>
+        <button type="button" class="jump" data-mjml="emails/Retirement.mjml:18" data-mah="styles/system.scss:103-141">Show in both</button>
+        <span class="jump-where">Retirement.mjml line 18 · system.scss lines 103–141</span>
+      </li>
+      <li>
+        <h3>Velocity logic</h3>
+        <p>MJML only tolerates Velocity inside <code>&lt;!--[vm …]--&gt;</code> comments, so the branching reads as commented-out code. In .mah each <code>#if</code> sits on its own line, the way Java Velocity reads it.</p>
+        <button type="button" class="jump" data-mjml="emails/Retirement.mjml:43,52,68,74" data-mah="emails/Retirement.mah:23,31,47,53,65">Show in both</button>
+        <span class="jump-where">Retirement.mjml lines 43–74 · Retirement.mah lines 23–65</span>
+      </li>
+      <li>
+        <h3>Repeated rows</h3>
+        <p>The email spells out 20 <code>&lt;mj-icon-card&gt;</code> blocks, attributes and all; every pension detail repeats the same five lines. In .mah each row is one <code>&lt;include&gt;</code> of <code>DetailRow.mah</code>, written once in 8 lines.</p>
+        <button type="button" class="jump" data-mjml="emails/Retirement.mjml:47-51,53-67,69-73,75-84" data-mah="emails/Retirement.mah:26-30,32-46,48-52,54-63">Show in both</button>
+        <span class="jump-where">Retirement.mjml lines 47–84 · Retirement.mah lines 26–63</span>
+      </li>
+      <li>
+        <h3>Brand fonts and colours</h3>
+        <p>The MJML type scale repeats the font stack and a raw hex colour on every style. In .mah the same scale uses <code>$font</code> and <code>$navy</code>, defined once in <code>tokens.scss</code>.</p>
+        <button type="button" class="jump" data-mjml="presets.mjml:4-9" data-mah="styles/system.scss:15-20">Show in both</button>
+        <span class="jump-where">presets.mjml lines 4–9 · system.scss lines 15–20</span>
+      </li>
+    </ol>
+
+    <div class="whole-bar">
+      <button type="button" class="wrapbtn" aria-pressed="true">Wrap long lines</button>
+    </div>
+    <div class="whole wrapped">
+      <div class="wpane" data-side="mjml">
+        <div class="whead"><h3>MJML today</h3><span>3 files · 524 lines</span></div>
+        <div class="wfiles"></div>
+        <div class="wscroll" tabindex="0" role="region" aria-label="MJML source, all files"></div>
+      </div>
+      <div class="wpane" data-side="mah">
+        <div class="whead"><h3>.mah</h3><span>8 files · 521 lines</span></div>
+        <div class="wfiles"></div>
+        <div class="wscroll" tabindex="0" role="region" aria-label=".mah source, all files"></div>
+      </div>
+    </div>
+  </section>
+  <!-- /WHOLE -->
 
   <!-- ============ MATRIX ============ -->
   <section class="wrap block" aria-labelledby="matrix-h">
@@ -842,6 +974,1054 @@ $font: Arial, Helvetica, sans-serif;</script>
   </btn>
 </include></script>
 
+<!-- whole-src: generated from examples/nest-retirement and the MJML demo project -->
+<script type="text/plain" data-whole="mjml" data-file="emails/Retirement.mjml">## Nest retirement options: 6 weeks before the member's retirement date.
+<mjml>
+  <!--[vm #set($preheader = "Understand your retirement options")]-->
+  <mj-head>
+    <mj-title>Are you ready to start taking your money?</mj-title>
+    <mj-preview>Understand your retirement options</mj-preview>
+    <mj-attributes>
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
+      <mj-section padding="0" />
+      <mj-text padding="0 0 24px" color="#303940" />
+      <mj-image padding="0" />
+      <mj-button background-color="#295a76" color="#ffffff" border="2px solid #295a76" border-radius="8px" font-size="16px" font-weight="bold" line-height="24px" inner-padding="10px 0" padding="0 0 24px" />
+    </mj-attributes>
+    <mj-style inline="inline">
+      /* mahmail:links {"color":"#035ea5","bold":true,"underline":true} */
+      a { color: #035ea5; font-weight: bold; text-decoration: underline; }
+    </mj-style>
+    <mj-style>/* grapesjs-mjml:responsive {"mode":"desktop-first","breakpoints":{"tablet":768,"desktop":992},"overrides":{"mjr-logo":{"tablet":{"width":"90px","height":"90px"},"mobile":{"width":"72px","height":"72px"}},"mjr-logo-row":{"tablet":{"padding":"24px 16px 24px"},"mobile":{"padding":"16px 8px 16px"}},"mjr-body":{"tablet":{"padding":"0 8px"}},"mjr-hero-row":{"tablet":{"layout":"row"}},"mjr-hero-text":{"tablet":{"padding":"24px 16px","align":"left"},"mobile":{"padding":"16px 8px 16px 16px"}},"mjr-hero-img":{"tablet":{"width":"248px","height":"auto","align":"right","padding":"0 18px 0 0"},"mobile":{"width":"100%","max-width":"212px","padding":"0"}},"mjr-cta-setup":{"mobile":{"width":"100%"}},"mjr-pie":{"tablet":{"width":"71px","height":"71px"}},"mjr-pw-logo":{"tablet":{"width":"170px","height":"54px"}},"mjr-why-box":{"mobile":{"inner-padding":"16px 12px"}},"mjr-tax-row":{"mobile":{"gap":"8px"}}}} */</mj-style>
+  </mj-head>
+  <mj-body background-color="#ffffff" width="808px" padding="0 32px" css-class="mjr-body">
+    <mj-section padding="40px 24px 24px" css-class="mjr-logo-row">
+      <mj-column>
+        <mj-image src="cid:logo" width="120px" height="120px" alt="Nest" css-class="mjr-logo" />
+      </mj-column>
+    </mj-section>
+    <mj-section max-width="1280px" background-color="#f8e7e7" border-radius="0px 0px 12px 12px" padding="0">
+      <mj-column>
+        <mah-row layout="stack" gap="0px" css-class="mjr-hero-row">
+          <mj-column vertical-align="middle">
+            <mj-text mj-class="fs-32" align="center" padding="32px 24px 22px" css-class="mjr-hero-text">Are you ready to start taking your money?</mj-text>
+          </mj-column>
+          <mj-column vertical-align="bottom">
+            <mj-image src="cid:Banner" width="212px" height="200px" align="center" alt="" css-class="mjr-hero-img" />
+          </mj-column>
+        </mah-row>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0">
+      <mj-column>
+        <mj-spacer height="40px" />
+      </mj-column>
+    </mj-section>
+    <!--[vm #if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+    <mj-section padding="0 0 24px">
+      <mj-column>
+        <mj-text mj-class="fs-24">Your pension details</mj-text>
+        <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
+          <mj-image src="cid:potValue" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" color="#28465f" padding="0">How much is in your pot:</mj-text>
+          <mj-text mj-class="fs-24" padding="0">£${fundVal}* as of ${valuationDate}</mj-text>
+        </mj-icon-card>
+        <!--[vm #if($ifMemberInFad.equalsIgnoreCase("true"))]-->
+        <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
+          <mj-image src="cid:Trackyouremployerpayin" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" color="#28465f" padding="0">Savings pot</mj-text>
+          <mj-text mj-class="fs-24" padding="0">£${savingsPot}</mj-text>
+        </mj-icon-card>
+        <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
+          <mj-image src="cid:flexibleIncome" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" color="#28465f" padding="0">Flexible income pot</mj-text>
+          <mj-text mj-class="fs-24" padding="0">£${flexibleIncomePot}</mj-text>
+        </mj-icon-card>
+        <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
+          <mj-image src="cid:pieChart" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" color="#28465f" padding="0">Usually up to 25% of your savings pot is tax-free:</mj-text>
+          <mj-text mj-class="fs-24" padding="0">£${savingsPot25per}</mj-text>
+        </mj-icon-card>
+        <!--[vm #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
+          <mj-image src="cid:flexibleIncome" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" color="#28465f" padding="0">Usually up to 25% of this is your tax-free allowance:</mj-text>
+          <mj-text mj-class="fs-24" padding="0">£${fundVal25per}**</mj-text>
+        </mj-icon-card>
+        <!--[vm #end]-->
+        <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
+          <mj-image src="cid:calendar" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" color="#28465f" padding="0">Your Nest retirement date is:</mj-text>
+          <mj-text mj-class="fs-24" padding="0">${memIRD}</mj-text>
+        </mj-icon-card>
+        <mj-icon-card icon-position="left" gap="8px" vertical-align="middle" padding="6px 0">
+          <mj-image src="cid:FundInvested" width="60px" height="60px" padding="0" alt="" />
+          <mj-text mj-class="fs-18" color="#28465f" padding="0">Your money is invested in:</mj-text>
+          <mj-text mj-class="fs-24" padding="0">${currentFundName}</mj-text>
+        </mj-icon-card>
+      </mj-column>
+    </mj-section>
+    <!--[vm #end]-->
+    <mj-section padding="0">
+      <mj-column>
+        <mj-text mj-class="fs-24">Hello ${addresseeFirstName},</mj-text>
+        <!--[vm #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money.</mj-text>
+        <mj-text mj-class="fs-18">
+          You need to:
+          <ul style="margin:0;padding:0 0 0 24px;">
+            <li>decide how you want to take your money</li>
+            <li>tell us where your money should go</li>
+          </ul>
+        </mj-text>
+        <!--[vm #elseif($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))]-->
+        <mj-text mj-class="fs-18">You have 6 weeks until your Nest retirement date. Although you don’t currently have any money in your pot, we still have to tell you about your retirement options.</mj-text>
+        <!--[vm #elseif($ifMemberInFad.equalsIgnoreCase("TRUE"))]-->
+        <mj-text mj-class="fs-18">You have 6 weeks left until your Nest retirement date. You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</mj-text>
+        <!--[vm #end]-->
+        <!--[vm #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))]-->
+        <mj-text mj-class="fs-24">Letting us know when you’ll retire</mj-text>
+        <mj-text mj-class="fs-18">You can change your Nest retirement date if you need more time to save. To do this, setup your online account and choose any date you like as long as it’s before you’re 105.</mj-text>
+        <!--[vm #end]-->
+        <!--[vm #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-24">Want to leave your money where it is?</mj-text>
+        <mj-text mj-class="fs-18">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</mj-text>
+        <!--[vm #if($condn1.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">If you haven’t started taking your money by ${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This a good option for people who plan to take all their money out soon. It takes less risk, meaning your money is better protected from falls, but it’s also less likely to grow.</mj-text>
+        <!--[vm #end]-->
+        <!--[vm #if($memAgeLs104n6.equalsIgnoreCase("true"))]-->
+        <!--[vm #if($condn2.equalsIgnoreCase("true") || $condn3.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${dateofMemBdaySPA}.</mj-text>
+        <!--[vm #elseif($condn4.equalsIgnoreCase("true") || $condn5.equalsIgnoreCase("true") || $condn6.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem75BirthDate}.</mj-text>
+        <!--[vm #elseif($condn7.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem105BirthDate}.</mj-text>
+        <!--[vm #elseif($condn8.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">
+          If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then automatically switch you to the Nest Guided Retirement Fund. This fund aims to give you a regular income throughout your retirement. You’ll be able to take out some money each month, but we’ll manage your savings to reduce the risk that your money runs out before you’re 85. Find out more about the fund at
+          <a href="https://www.nestpensions.org.uk/retirement-options">nestpensions.org.uk/retirement-options</a>
+          .
+        </mj-text>
+        <!--[vm #end]-->
+        <!--[vm #else]-->
+        <mj-text mj-class="fs-18">
+          You’ll need to let us know about your retirement decision by your 105
+          <sup>th</sup>
+          birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.
+        </mj-text>
+        <!--[vm #end]-->
+        <mj-text mj-class="fs-18">
+          If you won’t be taking your money within the next year, then let us know by
+          <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a>
+          so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.
+        </mj-text>
+        <!--[vm #end]-->
+        <!--[vm #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-24">Want to start taking your money?</mj-text>
+        <!--[vm #if($ifMemRegistered.equalsIgnoreCase("TRUE"))]-->
+        <mj-text mj-class="fs-18">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</mj-text>
+        <!--[vm #else]-->
+        <mj-text mj-class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</mj-text>
+        <!--[vm #end]-->
+        <!--[vm #if($ifMemRegistered.equalsIgnoreCase("FALSE"))]-->
+        <mah-box background-color="#e8f1f9" border-radius="12px" inner-padding="24px 16px" padding="0 0 24px" css-class="mjr-why-box">
+          <mj-text mj-class="fs-24" padding="0 0 16px">Why set up your online account?</mj-text>
+          <mj-icon-card mj-class="benefit-card" icon-position="left" vertical-align="middle">
+            <mj-image src="cid:Trackyouremployerpayin" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" padding="0">Choose how you’d like to take your money and set up your payments</mj-text>
+          </mj-icon-card>
+          <mj-icon-card mj-class="benefit-card" icon-position="left" vertical-align="middle">
+            <mj-image src="cid:WhySetUpYourOnlineAccountImage5" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" padding="0">Bring all your pension pots together in one place</mj-text>
+          </mj-icon-card>
+          <mj-icon-card mj-class="benefit-card" icon-position="left" vertical-align="middle">
+            <mj-image src="cid:Calculator" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" padding="0">Work out how much you might get when you retire</mj-text>
+          </mj-icon-card>
+          <mj-icon-card mj-class="benefit-card" icon-position="left" vertical-align="middle">
+            <mj-image src="cid:WhySetUpYourOnlineAccountImage7" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" padding="0">Tell us who should get your pot when you die</mj-text>
+          </mj-icon-card>
+          <mj-text mj-class="fs-18" padding="0 0 24px">Make sure you have your National Insurance number handy when you start.</mj-text>
+          <mj-button mj-class="cta" width="270px" padding="0" vml="true" css-class="mjr-cta-setup" href="https://www.nestpensions.org.uk/register">Set up your online account</mj-button>
+        </mah-box>
+        <!--[vm #else]-->
+        <mj-button mj-class="cta" width="120px" inner-padding="12px 0" border="none" vml="true" href="https://www.nestpensions.org.uk/login">Log in now</mj-button>
+        <!--[vm #end]-->
+        <!--[vm #end]-->
+        <!--[vm #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-24">A quick look at your options</mj-text>
+        <!--[vm #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))]-->
+        <mj-text mj-class="fs-24">A quick overview</mj-text>
+        <!--[vm #end]-->
+        <mj-text mj-class="fs-18">We don’t pay your pension automatically, so you’ll need to pick one of the options to receive your money. You can choose your payments to start now or up to 6 months in the future.</mj-text>
+        <!--[vm #if($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">
+          There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at
+          <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a>
+        </mj-text>
+        <!--[vm #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <!--[vm #if($potValLs5k.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot. You can unlock some of them by topping up your pot or transferring other pension pots into Nest.</mj-text>
+        <!--[vm #else]-->
+        <mj-text mj-class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot.</mj-text>
+        <!--[vm #end]-->
+        <mj-text mj-class="fs-18">We don’t pay your pension automatically, so you’ll need to pick an option to receive your money. You can choose your payments to start now or up to 6 months in the future.</mj-text>
+        <mj-text mj-class="fs-18">
+          There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at
+          <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a>
+        </mj-text>
+        <!--[vm #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))]-->
+        <mj-text mj-class="fs-18">
+          Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at
+          <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a>
+        </mj-text>
+        <!--[vm #end]-->
+        <!--[vm #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))]-->
+        <mah-box mj-class="option-card">
+          <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
+            <mj-image src="cid:TakeSomeMoney" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" font-weight="bold" padding="0">Take some of your money</mj-text>
+          </mj-icon-card>
+          <!--[vm #if($ifMemberInFad.equalsIgnoreCase("true"))]-->
+          <mj-text mj-class="fs-18" padding="0 16px 16px">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</mj-text>
+          <!--[vm #else]-->
+          <mj-text mj-class="fs-18" padding="0 16px 16px">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</mj-text>
+          <!--[vm #end]-->
+        </mah-box>
+        <!--[vm #end]-->
+        <!--[vm #if($ifMemberInFad.equalsIgnoreCase("false"))]-->
+        <mah-box mj-class="option-card">
+          <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
+            <mj-image src="cid:flexiblePension" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" font-weight="bold" padding="0">Flexibly access your pension</mj-text>
+          </mj-icon-card>
+          <!--[vm #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+          <mj-text mj-class="fs-18" padding="0 16px 16px">
+            If you have
+            <b>more than £5,000</b>
+            in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.
+          </mj-text>
+          <!--[vm #else]-->
+          <mj-text mj-class="fs-18" padding="0 16px 16px">
+            If you have
+            <b>more than £5,000</b>
+            in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.
+          </mj-text>
+          <!--[vm #end]-->
+        </mah-box>
+        <!--[vm #end]-->
+        <mah-box mj-class="option-card">
+          <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
+            <mj-image src="cid:TakeAllMoney" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" font-weight="bold" padding="0">Take all of your money</mj-text>
+          </mj-icon-card>
+          <mj-text mj-class="fs-18" padding="0 16px 16px">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</mj-text>
+        </mah-box>
+        <mah-box mj-class="option-card">
+          <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
+            <mj-image src="cid:guranteedIncome" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" font-weight="bold" padding="0">Get a guaranteed income</mj-text>
+          </mj-icon-card>
+          <mj-text mj-class="fs-18" padding="0 16px 16px">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</mj-text>
+        </mah-box>
+        <!--[vm #if($ifMemberInFad.equalsIgnoreCase("false"))]-->
+        <mah-box mj-class="option-card">
+          <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
+            <mj-image src="cid:NGRF" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" font-weight="bold" padding="0">Nest Guided Retirement Fund</mj-text>
+          </mj-icon-card>
+          <!--[vm #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))]-->
+          <mj-text mj-class="fs-18" padding="0 16px 16px">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</mj-text>
+          <!--[vm #else]-->
+          <mj-text mj-class="fs-18" padding="0 16px 16px">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</mj-text>
+          <!--[vm #end]-->
+        </mah-box>
+        <!--[vm #end]-->
+        <mah-box mj-class="option-card">
+          <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="16px 24px 16px 16px">
+            <mj-image src="cid:transferMoney" width="60px" height="60px" padding="0" alt="" />
+            <mj-text mj-class="fs-18" font-weight="bold" padding="0">Transfer money out of Nest</mj-text>
+          </mj-icon-card>
+          <mj-text mj-class="fs-18" padding="0 16px 16px">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</mj-text>
+        </mah-box>
+        <mj-text mj-class="fs-18" padding="0">You can see the full details for every option on our website.</mj-text>
+        <mj-button mj-class="cta" width="220px" background-color="#ffffff" color="#28465f" inner-padding="12px 10px" padding="24px 0" vml="true" href="https://www.nestpensions.org.uk/retirement-options">Explore your options</mj-button>
+        <mj-text mj-class="fs-18">
+          If you’d rather save or print information to read later, download our
+          <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a>
+          booklet.
+        </mj-text>
+        <!--[vm #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-24">Once you’ve decided</mj-text>
+        <mj-text mj-class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</mj-text>
+        <!--[vm #end]-->
+        <mj-text mj-class="fs-24">What about tax?</mj-text>
+        <!--[vm #if($ifMemberInFad.equalsIgnoreCase("true"))]-->
+        <mj-text mj-class="fs-18">Whichever option you choose, you can usually take up to 25% of your savings pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</mj-text>
+        <!--[vm #else]-->
+        <mj-text mj-class="fs-18">Whichever option you choose, you can usually take up to 25% of your Nest pension pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</mj-text>
+        <!--[vm #end]-->
+        <!--[vm #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))]-->
+        <mah-row gap="16px" vertical-align="top" padding="0 0 24px" css-class="mjr-tax-row">
+          <mj-column width="150px">
+            <mj-icon-card icon-position="top" gap="10px" padding="0">
+              <mj-image src="cid:pieChart" width="104px" height="104px" align="center" alt="" css-class="mjr-pie" />
+              <!--[vm #if($ifMemberInFad.equalsIgnoreCase("true"))]-->
+              <mj-text mj-class="fs-18" align="center" padding="0">
+                <b>£${savingsPot}</b>
+                <br />
+                Savings pot total
+              </mj-text>
+              <!--[vm #else]-->
+              <mj-text mj-class="fs-18" align="center" padding="0">
+                <b>£${fundVal}</b>
+                <br />
+                Total
+              </mj-text>
+              <!--[vm #end]-->
+            </mj-icon-card>
+          </mj-column>
+          <mj-column>
+            <mj-icon-card icon-position="left" gap="8px" vertical-align="top" padding="0 0 24px">
+              <mah-dot width="18px" padding="3px 0 0" background-color="#295a76"></mah-dot>
+              <!--[vm #if($ifMemberInFad.equalsIgnoreCase("true"))]-->
+              <mj-text mj-class="fs-18" padding="0">
+                Usually up to 25% of your savings pot is tax-free lump sum
+                <br />
+                <b>£${savingsPot25per}</b>
+              </mj-text>
+              <!--[vm #else]-->
+              <mj-text mj-class="fs-18" padding="0">
+                Usually up to 25% is tax-free lump sum
+                <br />
+                <b>£${fundVal25per}</b>
+              </mj-text>
+              <!--[vm #end]-->
+            </mj-icon-card>
+            <mj-icon-card icon-position="left" gap="8px" vertical-align="top" padding="0">
+              <mah-dot width="18px" padding="3px 0 0" background-color="#e66e00"></mah-dot>
+              <!--[vm #if($ifMemberInFad.equalsIgnoreCase("true"))]-->
+              <mj-text mj-class="fs-18" padding="0">
+                75% of your savings pot is subject to income tax
+                <br />
+                <b>£${savingsPot75per}</b>
+              </mj-text>
+              <!--[vm #else]-->
+              <mj-text mj-class="fs-18" padding="0">
+                75% is subject to income tax
+                <br />
+                <b>£${fundVal75per}</b>
+              </mj-text>
+              <!--[vm #end]-->
+            </mj-icon-card>
+          </mj-column>
+        </mah-row>
+        <!--[vm #end]-->
+        <mj-text mj-class="fs-18">
+          We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at
+          <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a>
+        </mj-text>
+        <mj-text mj-class="fs-24">What are the risks?</mj-text>
+        <mj-text mj-class="fs-18">
+          <ul style="margin:0;padding:0 0 0 24px;">
+            <li style="margin-bottom:16px;">Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li>
+            <li style="margin-bottom:16px;">If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li>
+            <li>
+              If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the
+              <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a>
+              or to Pension Wise.
+            </li>
+          </ul>
+        </mj-text>
+        <mah-box background-color="#f4f6f7" border-radius="8px" inner-padding="24px 16px 0">
+          <mj-text mj-class="fs-24" padding="0 0 16px">Get help from independent experts</mj-text>
+          <mj-text mj-class="fs-18">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</mj-text>
+          <mj-text mj-class="fs-18" padding="0">
+            You can book a 60 minute phone appointment on the
+            <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers">Pension Wise website</a>
+            or by calling
+            <b>0800 138 3944</b>
+            . If you have a question, you can also ask their pension specialists by webchat on their website.
+          </mj-text>
+          <mj-image src="cid:PensionWiseLogo" width="200px" height="91px" align="left" padding="16px 0 24px" alt="Pension Wise" css-class="mjr-pw-logo" />
+          <mj-text mj-class="fs-18">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</mj-text>
+        </mah-box>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="24px 0 0">
+      <mj-column>
+        <!--[vm #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("TRUE"))]-->
+        <mj-text mj-class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</mj-text>
+        <!--[vm #end]-->
+        <mj-text mj-class="fs-18">
+          ** How we calculated your forecasts
+          <br />
+          All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at
+          <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a>
+          <br />
+          <br />
+          The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-component ref="Nest footer" />
+  </mj-body>
+</mjml></script>
+<script type="text/plain" data-whole="mjml" data-file="components/Nest footer.mjml"><mjml>
+  <mj-head>
+    <mj-title>Nest footer</mj-title>
+  </mj-head>
+  <mj-body>
+    <mj-section background-color="#20384c" padding="40px 0">
+      <mj-column>
+        <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="0 16px 16px">
+          <mj-image src="cid:logo" width="40px" height="40px" padding="0" alt="Nest" />
+          <mj-text mj-class="fs-20" padding="0">
+            You’re saving with over
+            <b>13 million members</b>
+          </mj-text>
+        </mj-icon-card>
+        <mj-icon-card icon-position="left" gap="16px" vertical-align="middle" padding="0 16px">
+          <mj-image src="cid:search" width="40px" height="40px" padding="0" alt="" />
+          <mj-text mj-class="fs-20" padding="0">
+            <a href="https://www.nestpensions.org.uk/" style="color:#ffffff;font-weight:bold;text-decoration:underline;">See how your pension helps your future</a>
+          </mj-text>
+        </mj-icon-card>
+        <mj-text mj-class="fs-20-25" padding="32px 16px 8px">Follow us for pension tips</mj-text>
+        <mj-social mode="horizontal" align="left" icon-size="32px" padding="0 16px 32px" icon-padding="0" inner-padding="0 24px 0 0">
+          <mj-social-element name="facebook-noshare" src="cid:facebook" background-color="transparent" href="https://www.facebook.com/"></mj-social-element>
+          <mj-social-element name="youtube-noshare" src="cid:youtube" background-color="transparent" href="https://www.youtube.com/"></mj-social-element>
+          <mj-social-element name="linkedin-noshare" src="cid:linkedin" background-color="transparent" href="https://www.linkedin.com/"></mj-social-element>
+          <mj-social-element name="instagram-noshare" src="cid:instagram" background-color="transparent" href="https://www.instagram.com/"></mj-social-element>
+        </mj-social>
+        <mah-row gap="20px" vertical-align="middle" align="center" padding="0 16px" inner-padding="24px 16px" background-color="#ffffff" border-radius="8px">
+          <mj-column sizing="hug">
+            <mj-image src="cid:defacto" width="80px" height="50px" padding="0" alt="Defaqto 5 star" />
+          </mj-column>
+          <mj-column sizing="hug">
+            <mj-image src="cid:trustPilot" width="110px" height="50px" padding="0" alt="Trustpilot" />
+          </mj-column>
+        </mah-row>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#f4f6f7" padding="40px 16px">
+      <mj-column>
+        <mj-text mj-class="fs-12" padding="0">
+          This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication. Data may be obtained from third party providers or from weblinks that are considered reliable sources, but these may not be error free and cannot be verified.
+          <br />
+          <br />
+          Although Nest has taken reasonable precautions to ensure no viruses are present in this email, Nest cannot accept responsibility for any loss or damage sustained as a result of computer viruses and the recipient must ensure that any email (and attachments) are virus free. Nest does not warrant nor accept any responsibility for any loss caused as a result of any error, inaccuracy or incompleteness herein. You should consult with appropriate professional advisers in relation to your decisions on pensions, investment, tax and legal matters.
+          <br />
+          <br />
+          Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml></script>
+<script type="text/plain" data-whole="mjml" data-file="presets.mjml"><mjml>
+  <mj-head>
+    <mj-attributes>
+      <mj-class name="fs-32" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="32px" line-height="40px" color="#28465f" css-class="mah-fs-32" />
+      <mj-class name="fs-24" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="24px" line-height="32px" color="#28465f" css-class="mah-fs-24" />
+      <mj-class name="fs-20" font-family="Arial, Helvetica, sans-serif" font-weight="normal" font-size="20px" line-height="30px" color="#ffffff" css-class="mah-fs-20" />
+      <mj-class name="fs-20-25" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="20px" line-height="25px" color="#ffffff" css-class="mah-fs-20-25" />
+      <mj-class name="fs-18" font-family="Arial, Helvetica, sans-serif" font-weight="normal" font-size="18px" line-height="28px" color="#303940" css-class="mah-fs-18" />
+      <mj-class name="fs-12" font-family="Arial, Helvetica, sans-serif" font-weight="normal" font-size="14px" line-height="20px" color="#5a7386" css-class="mah-fs-12" />
+      <mj-class name="cta" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="16px" line-height="24px" css-class="mah-cta" />
+      <mj-class name="option-card" padding="0 0 24px" background-color="#f4f6f7" border-radius="8px" inner-padding="0" />
+      <mj-class name="benefit-card" background-color="#ffffff" border-radius="8px" padding="0 0 16px" inner-padding="16px" gap="16px" />
+    </mj-attributes>
+    <mj-style>
+/* mahmail:brand-colors ["#28465f","#295a76","#303940","#035ea5","#f8e7e7","#e8f1f9","#f4f6f7","#20384c","#e66e00"] */
+/* mahmail:presets Tablet/Desktop values and kinds, written by mahMail
+{
+  "fs-32": {
+    "kind": "text",
+    "mode": "desktop-first",
+    "mobile": {
+      "font-size": "24px",
+      "line-height": "36px"
+    },
+    "tablet": {
+      "font-size": "28px",
+      "line-height": "36px"
+    }
+  },
+  "fs-24": {
+    "kind": "text",
+    "mode": "desktop-first",
+    "tablet": {
+      "font-size": "20px",
+      "line-height": "30px"
+    }
+  },
+  "fs-20": {
+    "kind": "text",
+    "mode": "desktop-first",
+    "tablet": {
+      "font-size": "18px",
+      "line-height": "30px"
+    }
+  },
+  "fs-20-25": {
+    "kind": "text",
+    "mode": "desktop-first",
+    "tablet": {
+      "font-size": "18px",
+      "line-height": "30px"
+    }
+  },
+  "fs-18": {
+    "kind": "text",
+    "mode": "desktop-first",
+    "tablet": {
+      "font-size": "16px",
+      "line-height": "24px"
+    }
+  },
+  "fs-12": {
+    "kind": "text",
+    "mode": "desktop-first",
+    "tablet": {
+      "font-size": "12px",
+      "line-height": "16px"
+    }
+  },
+  "cta": {
+    "kind": "text",
+    "mode": "desktop-first"
+  }
+}
+*/
+    </mj-style>
+  </mj-head>
+  <mj-body></mj-body>
+</mjml></script>
+<script type="text/plain" data-whole="mah" data-file="emails/Retirement.mah">## Nest retirement options: 6 weeks before the member's retirement date.
+#set($preheader = "Understand your retirement options")
+<head>
+  <title>Are you ready to start taking your money?</title>
+  <meta name="preheader" content="Understand your retirement options">
+  <link rel="stylesheet" href="../styles/system.scss">
+</head>
+<body class="email" width="808" stack-at="767px">
+  <section class="logo-row" align="center">
+    <img class="logo" src="cid:logo" width="120" height="120" alt="Nest">
+  </section>
+
+  <section class="hero" max-width="1280px">
+    <div class="hero-split">
+      <div class="hero-text">
+        <h1 class="fs-32">Are you ready to start taking your money?</h1>
+      </div>
+      <div class="hero-img"><img src="cid:Banner" width="212" height="200" alt=""></div>
+    </div>
+  </section>
+  <div class="spacer-40">&nbsp;</div>
+
+  #if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+  <section class="pb-24">
+    <h2 class="fs-24">Your pension details</h2>
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:potValue"
+      label="How much is in your pot:"
+      value="£${fundVal}* as of ${valuationDate}" />
+    #if($ifMemberInFad.equalsIgnoreCase("true"))
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:Trackyouremployerpayin"
+      label="Savings pot"
+      value="£${savingsPot}" />
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:flexibleIncome"
+      label="Flexible income pot"
+      value="£${flexibleIncomePot}" />
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:pieChart"
+      label="Usually up to 25% of your savings pot is tax-free:"
+      value="£${savingsPot25per}" />
+    #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:flexibleIncome"
+      label="Usually up to 25% of this is your tax-free allowance:"
+      value="£${fundVal25per}**" />
+    #end
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:calendar"
+      label="Your Nest retirement date is:"
+      value="${memIRD}" />
+    <include
+      src="../components/DetailRow.mah"
+      icon="cid:FundInvested"
+      label="Your money is invested in:"
+      value="${currentFundName}" />
+  </section>
+  #end
+
+  <section>
+    <h2 class="fs-24">Hello ${addresseeFirstName},</h2>
+    #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <p class="fs-18">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money.</p>
+    <div class="fs-18">You need to:<ul class="list"><li>decide how you want to take your money</li><li>tell us where your money should go</li></ul></div>
+    #elseif($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))
+    <p class="fs-18">You have 6 weeks until your Nest retirement date. Although you don’t currently have any money in your pot, we still have to tell you about your retirement options.</p>
+    #elseif($ifMemberInFad.equalsIgnoreCase("TRUE"))
+    <p class="fs-18">You have 6 weeks left until your Nest retirement date. You’ve already flexibly accessed your pension, so you’ve probably already read about the different ways you can take your money out. Have you thought about what you’d like to do with the rest of your pot?</p>
+    #end
+    #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $isFundVlZero.equalsIgnoreCase("TRUE"))
+    <h2 class="fs-24">Letting us know when you’ll retire</h2>
+    <p class="fs-18">You can change your Nest retirement date if you need more time to save. To do this, setup your online account and choose any date you like as long as it’s before you’re 105.</p>
+    #end
+    #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <h2 class="fs-24">Want to leave your money where it is?</h2>
+    <p class="fs-18">You can leave your money in your Nest pension pot until you need it. In fact, you can keep topping up your pot through work or personal contributions.</p>
+    #if($condn1.equalsIgnoreCase("true"))
+    <p class="fs-18">If you haven’t started taking your money by ${memIRD}, we’ll automatically move it to the Nest Post Retirement Date Fund. This a good option for people who plan to take all their money out soon. It takes less risk, meaning your money is better protected from falls, but it’s also less likely to grow.</p>
+    #end
+    #if($memAgeLs104n6.equalsIgnoreCase("true"))
+    #if($condn2.equalsIgnoreCase("true") || $condn3.equalsIgnoreCase("true"))
+    <p class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${dateofMemBdaySPA}.</p>
+    #elseif($condn4.equalsIgnoreCase("true") || $condn5.equalsIgnoreCase("true") || $condn6.equalsIgnoreCase("true"))
+    <p class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem75BirthDate}.</p>
+    #elseif($condn7.equalsIgnoreCase("true"))
+    <p class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then move your retirement date to ${mem105BirthDate}.</p>
+    #elseif($condn8.equalsIgnoreCase("true"))
+    <p class="fs-18">If you don’t let us know what you’d like to do with your retirement before your planned retirement date of ${memIRD}, we’ll assume you don’t want to take your money out. We’ll then automatically switch you to the Nest Guided Retirement Fund. This fund aims to give you a regular income throughout your retirement. You’ll be able to take out some money each month, but we’ll manage your savings to reduce the risk that your money runs out before you’re 85. Find out more about the fund at <a href="https://www.nestpensions.org.uk/retirement-options">nestpensions.org.uk/retirement-options</a>.</p>
+    #end
+    #else
+    <p class="fs-18">You’ll need to let us know about your retirement decision by your 105<sup>th</sup> birthday. If you don’t, you’ll lose all of the money in your retirement pot which is mentioned in the Nest Rules. This will mean you lose the right to any payment from Nest. Any money left in your pot will go into the fund that helps Nest run and make improvements for its members.</p>
+    #end
+    <p class="fs-18">If you won’t be taking your money within the next year, then let us know by <a href="https://www.nestpensions.org.uk/login">logging in and changing your Nest retirement date</a> so it matches your plans. This will put your pension in a fund that helps your money work harder, with the aim of giving you more to retire on. You can also switch to a different Nest fund.</p>
+    #end
+    #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <h2 class="fs-24">Want to start taking your money?</h2>
+    #if($ifMemRegistered.equalsIgnoreCase("TRUE"))
+    <p class="fs-18">Log in to your online account to see the exact options that are available to you, as well as tools that help you work out how each option could affect your payments and tax, and how long your money could last for.</p>
+    #else
+    <p class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</p>
+    #end
+    #if($ifMemRegistered.equalsIgnoreCase("FALSE"))
+    <box class="why-box">
+      <h2 class="fs-24 mb-16">Why set up your online account?</h2>
+      <include
+        src="../components/Benefit.mah"
+        icon="cid:Trackyouremployerpayin"
+        text="Choose how you’d like to take your money and set up your payments" />
+      <include
+        src="../components/Benefit.mah"
+        icon="cid:WhySetUpYourOnlineAccountImage5"
+        text="Bring all your pension pots together in one place" />
+      <include
+        src="../components/Benefit.mah"
+        icon="cid:Calculator"
+        text="Work out how much you might get when you retire" />
+      <include
+        src="../components/Benefit.mah"
+        icon="cid:WhySetUpYourOnlineAccountImage7"
+        text="Tell us who should get your pot when you die" />
+      <p class="fs-18">Make sure you have your National Insurance number handy when you start.</p>
+      <btn
+        class="btn m-0"
+        href="https://www.nestpensions.org.uk/register"
+        width="270"
+        align="center"
+        full-at="767px">Set up your online account</btn>
+    </box>
+    #else
+    <btn
+      class="btn btn-login"
+      href="https://www.nestpensions.org.uk/login"
+      width="120"
+      align="center">Log in now</btn>
+    #end
+    #end
+    #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <h2 class="fs-24">A quick look at your options</h2>
+    #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))
+    <h2 class="fs-24">A quick overview</h2>
+    #end
+    <p class="fs-18">We don’t pay your pension automatically, so you’ll need to pick one of the options to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
+    #if($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <p class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
+    #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    #if($potValLs5k.equalsIgnoreCase("true"))
+    <p class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot. You can unlock some of them by topping up your pot or transferring other pension pots into Nest.</p>
+    #else
+    <p class="fs-18">Not all of these options are available to you, based on how much you’ve got in your Nest pension pot.</p>
+    #end
+    <p class="fs-18">We don’t pay your pension automatically, so you’ll need to pick an option to receive your money. You can choose your payments to start now or up to 6 months in the future.</p>
+    <p class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
+    #elseif($ifMemberInFad.equalsIgnoreCase("false") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))
+    <p class="fs-18">Below are the retirement options available to you once you have funds in your pension pot. There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
+    #end
+    #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:TakeSomeMoney"
+      title="Take some of your money">
+      #if($ifMemberInFad.equalsIgnoreCase("true"))
+      <p class="fs-18 option-text">You can keep flexibly accessing your pension, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. Remember that for every £1 of tax-free cash you want, you’ll need to move an extra £3 to your flexible income pot, which will be taxed when you take it.</p>
+      #else
+      <p class="fs-18 option-text">If you have between £3,000 and £5,000 in your pot, you can take your pot in several lump sums. You’ll receive 25% of each payment tax free, with the remaining 75% of each payment subject to income tax. This is known as uncrystallised funds pension lump sums (UFPLS).</p>
+      #end
+    </include>
+    #end
+    #if($ifMemberInFad.equalsIgnoreCase("false"))
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:flexiblePension"
+      title="Flexibly access your pension">
+      #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+      <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best. Once you’ve taken some or all of your tax-free allowance, you can take a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+      #else
+      <p class="fs-18 option-text">If you have <b>more than £5,000</b> in your pot, you can withdraw your money in the way that suits you best, whether you want your 25% tax-free lump sum, a regular income, one-off payments or a combination. This is known as flexible access drawdown.</p>
+      #end
+    </include>
+    #end
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:TakeAllMoney"
+      title="Take all of your money">
+      <p class="fs-18 option-text">You can take your pension pot in one lump sum. Usually the first 25% of your pot is paid to you tax free. The remaining 75% is subject to income tax.</p>
+    </include>
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:guranteedIncome"
+      title="Get a guaranteed income">
+      <p class="fs-18 option-text">An annuity pays you an agreed income for the rest of your life or for a fixed period. We don’t offer annuities, but we can transfer your money to an annuity provider of your choice or to a pension scheme that does.</p>
+    </include>
+    #if($ifMemberInFad.equalsIgnoreCase("false"))
+    <include src="../components/OptionCard.mah" icon="cid:NGRF" title="Nest Guided Retirement Fund">
+      #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true") && $ifNGRF.equalsIgnoreCase("true"))
+      <p class="fs-18 option-text">As you’re in the Nest Guided Retirement Fund, you can take out money by logging in to your Nest online account. If you’d prefer to talk to someone, you can call us on 0300 020 0090.</p>
+      #else
+      <p class="fs-18 option-text">We’ll manage your pension savings for you, helping your money to last through retirement. You need to be between 60 and 70, and have more than £10,000 in your pot for this option.</p>
+      #end
+    </include>
+    #end
+    <include
+      src="../components/OptionCard.mah"
+      icon="cid:transferMoney"
+      title="Transfer money out of Nest">
+      <p class="fs-18 option-text">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
+    </include>
+    <p class="fs-18 m-0">You can see the full details for every option on our website.</p>
+    <btn
+      class="btn btn-outline"
+      href="https://www.nestpensions.org.uk/retirement-options"
+      width="220"
+      align="center">Explore your options</btn>
+    <p class="fs-18">If you’d rather save or print information to read later, download our <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a> booklet.</p>
+    #if($ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <h2 class="fs-24">Once you’ve decided</h2>
+    <p class="fs-18">The quickest and easiest way to set up your payments is through your online account. You can choose your payments to start now or up to 6 months in the future.</p>
+    #end
+    <h2 class="fs-24">What about tax?</h2>
+    #if($ifMemberInFad.equalsIgnoreCase("true"))
+    <p class="fs-18">Whichever option you choose, you can usually take up to 25% of your savings pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</p>
+    #else
+    <p class="fs-18">Whichever option you choose, you can usually take up to 25% of your Nest pension pot as a tax-free lump sum – unless you’re transferring to another provider. The remaining 75% is subject to income tax.</p>
+    #end
+    #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
+    <row class="tax-row" gap="16px" no-stack>
+      <col width="150px" align="center">
+        <img class="pie" src="cid:pieChart" width="104" height="104" alt="">
+        #if($ifMemberInFad.equalsIgnoreCase("true"))
+        <p class="fs-18 m-0 center"><b>£${savingsPot}</b><br>Savings pot total</p>
+        #else
+        <p class="fs-18 m-0 center"><b>£${fundVal}</b><br>Total</p>
+        #end
+      </col>
+      <col class="tax-keys">
+        <include src="../components/TaxKey.mah" color="#295a76" class="mb-24">
+          #if($ifMemberInFad.equalsIgnoreCase("true"))
+          <p class="fs-18 m-0">Usually up to 25% of your savings pot is tax-free lump sum<br><b>£${savingsPot25per}</b></p>
+          #else
+          <p class="fs-18 m-0">Usually up to 25% is tax-free lump sum<br><b>£${fundVal25per}</b></p>
+          #end
+        </include>
+        <include src="../components/TaxKey.mah" color="#e66e00">
+          #if($ifMemberInFad.equalsIgnoreCase("true"))
+          <p class="fs-18 m-0">75% of your savings pot is subject to income tax<br><b>£${savingsPot75per}</b></p>
+          #else
+          <p class="fs-18 m-0">75% is subject to income tax<br><b>£${fundVal75per}</b></p>
+          #end
+        </include>
+      </col>
+    </row>
+    #end
+    <p class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a></p>
+    <h2 class="fs-24">What are the risks?</h2>
+    <div class="fs-18">
+      <ul class="list list-spaced">
+        <li>Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li>
+        <li>If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li>
+        <li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li>
+      </ul>
+    </div>
+    <box class="help-box">
+      <h2 class="fs-24 mb-16">Get help from independent experts</h2>
+      <p class="fs-18">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</p>
+      <p class="fs-18 m-0">You can book a 60 minute phone appointment on the <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers">Pension Wise website</a> or by calling <b>0800 138 3944</b>. If you have a question, you can also ask their pension specialists by webchat on their website.</p>
+      <img class="pw-logo" src="cid:PensionWiseLogo" width="200" height="91" alt="Pension Wise">
+      <p class="fs-18">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</p>
+    </box>
+  </section>
+
+  <section class="notes">
+    #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("TRUE"))
+    <p class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</p>
+    #end
+    <p class="fs-18">** How we calculated your forecasts<br>All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a><br><br>The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</p>
+  </section>
+
+  <include src="../components/Footer.mah" />
+</body></script>
+<script type="text/plain" data-whole="mah" data-file="components/Benefit.mah"><!-- A white card in "Why set up your online account?": icon and one line. -->
+<box class="benefit-card">
+  <row gap="16px" valign="middle" no-stack>
+    <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
+    <col>
+      <p class="fs-18 m-0">{{text}}</p>
+    </col>
+  </row>
+</box></script>
+<script type="text/plain" data-whole="mah" data-file="components/DetailRow.mah"><!-- One line of "Your pension details": icon, label, value. -->
+<row class="detail-row" gap="8px" valign="middle" no-stack>
+  <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
+  <col>
+    <p class="fs-18 navy m-0">{{label}}</p>
+    <p class="fs-24 m-0">{{value}}</p>
+  </col>
+</row></script>
+<script type="text/plain" data-whole="mah" data-file="components/Footer.mah"><!-- Nest footer: members line, links, social icons, ratings, legal text. -->
+<section class="footer">
+  <row class="mb-16" gap="16px" valign="middle" no-stack>
+    <col width="40px"><img src="cid:logo" width="40" height="40" alt="Nest"></col>
+    <col>
+      <p class="fs-20">You’re saving with over <b>13 million members</b></p>
+    </col>
+  </row>
+  <row gap="16px" valign="middle" no-stack>
+    <col width="40px"><img src="cid:search" width="40" height="40" alt=""></col>
+    <col>
+      <p class="fs-20"><a class="link-white" href="https://www.nestpensions.org.uk/">See how your pension helps your future</a></p>
+    </col>
+  </row>
+  <p class="fs-20-25 footer-follow">Follow us for pension tips</p>
+  <row class="social" width="auto" gap="24px" no-stack>
+    <col><a href="https://www.facebook.com/"><img src="cid:facebook" width="32" height="32" alt="Facebook"></a></col>
+    <col><a href="https://www.youtube.com/"><img src="cid:youtube" width="32" height="32" alt="YouTube"></a></col>
+    <col><a href="https://www.linkedin.com/"><img src="cid:linkedin" width="32" height="32" alt="LinkedIn"></a></col>
+    <col><a href="https://www.instagram.com/"><img src="cid:instagram" width="32" height="32" alt="Instagram"></a></col>
+  </row>
+  <box class="badges">
+    <row width="auto" align="center" gap="20px" valign="middle" no-stack>
+      <col><img src="cid:defacto" width="80" height="50" alt="Defaqto 5 star"></col>
+      <col><img src="cid:trustPilot" width="110" height="50" alt="Trustpilot"></col>
+    </row>
+  </box>
+</section>
+<section class="legal">
+  <p class="fs-12">This email is provided for information purposes and not to be used for any other purpose or construed as financial, investment or professional advice or recommendation by Nest. Any views expressed herein are based on information available at the time of publication. Data may be obtained from third party providers or from weblinks that are considered reliable sources, but these may not be error free and cannot be verified.<br><br>Although Nest has taken reasonable precautions to ensure no viruses are present in this email, Nest cannot accept responsibility for any loss or damage sustained as a result of computer viruses and the recipient must ensure that any email (and attachments) are virus free. Nest does not warrant nor accept any responsibility for any loss caused as a result of any error, inaccuracy or incompleteness herein. You should consult with appropriate professional advisers in relation to your decisions on pensions, investment, tax and legal matters.<br><br>Reproduction of all or any part of this document or use of the Nest trademarks and trade names is not allowed without the written permission of Nest. For information about how we process data and monitor communications please see our Privacy policy. © 2026 National Employment Savings Trust Corporation.</p>
+</section></script>
+<script type="text/plain" data-whole="mah" data-file="components/OptionCard.mah"><!-- A grey retirement option: icon and title, then the caller's description. -->
+<box class="option-card">
+  <row class="option-head" gap="16px" valign="middle" no-stack>
+    <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>
+    <col>
+      <p class="fs-18 bold m-0">{{title}}</p>
+    </col>
+  </row>
+  <content />
+</box></script>
+<script type="text/plain" data-whole="mah" data-file="components/TaxKey.mah"><!-- A key of the tax pie: a colored dot, then the caller's label and amount. -->
+<row class="{{class | }}" gap="8px" no-stack>
+  <col width="18px">
+    <div class="dot" style="background-color:{{color}}"></div>
+  </col>
+  <col>
+    <content />
+  </col>
+</row></script>
+<script type="text/plain" data-whole="mah" data-file="styles/system.scss">// Nest email system: type scale, links, cards, buttons and utilities.
+// Desktop values are inlined; @media rules adjust tablet and mobile.
+@use 'tokens' as *;
+
+// ---------------------------------------------------------------- frame
+
+.email {
+  background-color: $white;
+  padding: 0 32px;
+}
+
+// ---------------------------------------------------------------- type scale
+// Class names follow the production Nest templates (fs-32 … fs-12).
+
+.fs-32 { font-family: $font; font-size: 32px; line-height: 40px; font-weight: bold; color: $navy; margin: 0; }
+.fs-24 { font-family: $font; font-size: 24px; line-height: 32px; font-weight: bold; color: $navy; margin: 0 0 24px; }
+.fs-20 { font-family: $font; font-size: 20px; line-height: 30px; font-weight: normal; color: $white; margin: 0; }
+.fs-20-25 { font-family: $font; font-size: 20px; line-height: 25px; font-weight: bold; color: $white; margin: 0; }
+.fs-18 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $body; margin: 0 0 24px; }
+.fs-12 { font-family: $font; font-size: 14px; line-height: 20px; font-weight: normal; color: $muted; margin: 0; }
+
+a { color: $link; font-weight: bold; text-decoration: underline; }
+.link-white { color: $white; }
+
+.list { margin: 0; padding: 0 0 0 24px; }
+.list-spaced li { margin-bottom: 16px; }
+.list-spaced li:last-child { margin-bottom: 0; }
+
+// ---------------------------------------------------------------- header and hero
+
+.logo-row { padding: 40px 24px 24px; }
+
+// Stacked and centered on desktop (Outlook too); text | image side by side below.
+.hero { background-color: $pink; border-radius: 0 0 12px 12px; }
+.hero-text { text-align: center; }
+.hero-text h1 { margin: 32px 24px 22px; }
+.hero-img { text-align: center; }
+.hero-img img { margin: 0 auto; }
+
+// ---------------------------------------------------------------- cards
+
+.detail-row td { padding-top: 6px; padding-bottom: 6px; }
+
+.why-box { background-color: $light-blue; border-radius: 12px; padding: 24px 16px; margin: 0 0 24px; }
+.benefit-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 16px; }
+
+.option-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
+.option-head td { padding-top: 16px; padding-bottom: 16px; }
+.option-head td:first-child { padding-left: 16px; }
+.option-head td:last-child { padding-right: 24px; }
+.option-text { margin: 0 16px 16px; }
+
+.help-box { background-color: $tint; border-radius: 8px; padding: 24px 16px 0; }
+.pw-logo { margin: 16px 0 24px; }
+
+.tax-row { margin: 0 0 24px; }
+.pie { margin: 0 auto 10px; }
+.dot { width: 18px; height: 18px; line-height: 18px; font-size: 1px; border-radius: 9px; margin-top: 3px; }
+
+.notes { padding-top: 24px; }
+
+// ---------------------------------------------------------------- buttons
+
+.btn {
+  background-color: $primary;
+  color: $white;
+  border: 2px solid $primary;
+  border-radius: 8px;
+  font-family: $font;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: bold;
+  text-decoration: none;
+  padding: 10px 0;
+  margin: 0 0 24px;
+}
+.btn-login { padding: 12px 0; border: none; }
+.btn-outline { background-color: $white; color: $navy; padding: 12px 10px; margin: 24px 0; }
+
+// ---------------------------------------------------------------- footer
+
+.footer { background-color: $footer; padding: 40px 16px; }
+.footer-follow { margin: 32px 0 8px; }
+.social { margin: 0 0 32px; }
+.badges { background-color: $white; border-radius: 8px; padding: 24px 16px; }
+.legal { background-color: $tint; padding: 40px 16px; }
+
+// ---------------------------------------------------------------- utilities
+// Last, so they win over components at equal specificity.
+
+.m-0 { margin: 0; }
+.mb-16 { margin-bottom: 16px; }
+.mb-24 { margin-bottom: 24px; }
+.pb-24 { padding-bottom: 24px; }
+.navy { color: $navy; }
+.bold { font-weight: bold; }
+.center { text-align: center; }
+
+.spacer-40 { height: 40px; line-height: 40px; font-size: 1px; mso-line-height-rule: exactly; }
+
+// ---------------------------------------------------------------- tablet
+
+@media (max-width: $bp-tablet) {
+  .email { padding: 0 8px; }
+
+  .fs-32 { font-size: 28px; line-height: 36px; }
+  .fs-24 { font-size: 20px; line-height: 30px; }
+  .fs-20 { font-size: 18px; line-height: 30px; }
+  .fs-20-25 { font-size: 18px; line-height: 30px; }
+  .fs-18 { font-size: 16px; line-height: 24px; }
+  .fs-12 { font-size: 12px; line-height: 16px; }
+
+  .logo-row { padding: 24px 16px; }
+  .logo { width: 90px; height: 90px; }
+
+  .hero-split { display: table; width: 100%; table-layout: fixed; }
+  .hero-text, .hero-img { display: table-cell; width: 50%; }
+  .hero-text { vertical-align: middle; text-align: left; }
+  .hero-text h1 { margin: 24px 16px; }
+  .hero-img { vertical-align: bottom; text-align: right; padding: 0 18px 0 0; }
+  .hero-img img { width: 248px; height: auto; margin: 0 0 0 auto; }
+
+  .pie { width: 71px; height: 71px; }
+  .pw-logo { width: 170px; height: 54px; }
+}
+
+// ---------------------------------------------------------------- mobile
+
+@media (max-width: $bp-mobile) {
+  .fs-32 { font-size: 24px; line-height: 36px; }
+
+  .logo-row { padding: 16px 8px; }
+  .logo { width: 72px; height: 72px; }
+
+  .hero-text h1 { margin: 16px 8px 16px 16px; }
+  .hero-img { padding: 0; }
+  .hero-img img { width: 100%; max-width: 212px; }
+
+  .why-box { padding: 16px 12px; }
+  .tax-keys { padding-left: 8px; }
+}</script>
+<script type="text/plain" data-whole="mah" data-file="styles/tokens.scss">// Nest brand tokens. Change the brand here; system.scss reads these.
+
+// Palette
+$navy: #28465f;
+$primary: #295a76;
+$body: #303940;
+$link: #035ea5;
+$pink: #f8e7e7;
+$light-blue: #e8f1f9;
+$tint: #f4f6f7;
+$footer: #20384c;
+$orange: #e66e00;
+$muted: #5a7386;
+$white: #ffffff;
+
+// Type
+$font: Arial, Helvetica, sans-serif;
+
+// Spacing
+$space-xs: 8px;
+$space-sm: 16px;
+$space-md: 24px;
+$space-lg: 32px;
+$space-xl: 40px;
+
+// Breakpoints (desktop-first: desktop styles are what Outlook shows)
+$bp-tablet: 991px;
+$bp-mobile: 767px;</script>
+<!-- /whole-src -->
+
 <script>
 (function () {
   var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
@@ -853,7 +2033,7 @@ $font: Arial, Helvetica, sans-serif;</script>
       .replace(/(\{\{[^}]*\}\})/g, function (m) { return wrap('t-prop', m); })
       .replace(/(\$\{[^}]*\})/g, function (m) { return wrap('t-var', m); });
   }
-  var RE = /(@@[\s\S]*?@@)|(&lt;!--[\s\S]*?--&gt;|<!--[\s\S]*?-->)|(\/\/[^\n]*)|(#(?:if|elseif|else|end|foreach|set)\b(?:\([^\n]*?\))?)|(\$\{[^}]*\}|\$[\w-]+(?:\.[\w]+)*)|(\{\{[^}]*\}\})|(<\/?[\w-]+|\/?>)|("[^"]*"|'[^']*')|(@media|@use)|(!important)|([\w-]+(?==))/g;
+  var RE = /(@@[\s\S]*?@@)|(&lt;!--[\s\S]*?--&gt;|<!--[\s\S]*?-->)|(\/\/[^\n]*|\/\*[\s\S]*?\*\/|##[^\n]*)|(#(?:if|elseif|else|end|foreach|set)\b(?:\([^\n]*?\))?)|(\$\{[^}]*\}|\$[\w-]+(?:\.[\w]+)*)|(\{\{[^}]*\}\})|(<\/?[\w-]+|\/?>)|("[^"]*"|'[^']*')|(@media|@use)|(!important)|([\w-]+(?==))/g;
   function highlight(src) {
     var out = '', last = 0, m;
     RE.lastIndex = 0;
@@ -878,6 +2058,81 @@ $font: Arial, Helvetica, sans-serif;</script>
     var src = document.getElementById('src-' + el.getAttribute('data-hl'));
     if (src) el.innerHTML = highlight(src.textContent.replace(/^\n/, ''));
   });
+
+  // Whole email: every file of both versions, with line numbers and jump links.
+  (function () {
+    var root = document.querySelector('.whole');
+    if (!root) return;
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Split highlighted HTML into lines, closing and reopening spans at each break.
+    function toLines(h) {
+      var lines = [], cur = '', open = [], re = /<span[^>]*>|<\/span>|\n/g, last = 0, m;
+      while ((m = re.exec(h))) {
+        cur += h.slice(last, m.index); last = re.lastIndex;
+        if (m[0] === '\n') { lines.push(cur + new Array(open.length + 1).join('</span>')); cur = open.join(''); }
+        else if (m[0] === '</span>') { open.pop(); cur += m[0]; }
+        else { open.push(m[0]); cur += m[0]; }
+      }
+      lines.push(cur + h.slice(last) + new Array(open.length + 1).join('</span>'));
+      return lines;
+    }
+    var panes = {};
+    ['mjml', 'mah'].forEach(function (side) {
+      var pane = root.querySelector('.wpane[data-side="' + side + '"]');
+      var scroll = pane.querySelector('.wscroll');
+      var chips = pane.querySelector('.wfiles');
+      var files = {};
+      document.querySelectorAll('script[data-whole="' + side + '"]').forEach(function (src) {
+        var name = src.getAttribute('data-file');
+        var lines = toLines(highlight(src.textContent));
+        var file = document.createElement('div');
+        file.className = 'wfile';
+        file.innerHTML = '<div class="wfile-h">' + esc(name) + '<span>' + lines.length + ' lines</span></div><div class="wcode">' +
+          lines.map(function (l, i) { return '<div class="ln" data-n="' + (i + 1) + '"><span>' + l + '</span></div>'; }).join('') + '</div>';
+        scroll.appendChild(file);
+        files[name] = file;
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.textContent = name.split('/').pop();
+        chip.title = name;
+        chip.addEventListener('click', function () { scroll.scrollTo({ top: file.offsetTop, left: 0, behavior: reduce ? 'auto' : 'smooth' }); });
+        chips.appendChild(chip);
+      });
+      panes[side] = { pane: pane, scroll: scroll, files: files };
+    });
+    function show(side, ref) {
+      var p = panes[side], i = ref.lastIndexOf(':');
+      var file = p.files[ref.slice(0, i)];
+      if (!file) return;
+      var nums = [];
+      ref.slice(i + 1).split(',').forEach(function (r) {
+        var ab = r.split('-'), a = +ab[0], b = +(ab[1] || ab[0]);
+        for (var n = a; n <= b; n++) nums.push(n);
+      });
+      var rows = file.querySelectorAll('.ln');
+      var hits = nums.map(function (n) { return rows[n - 1]; }).filter(Boolean);
+      if (!hits.length) return;
+      // Rows measure from the scroll box (it is positioned); keep clear of the sticky file name.
+      var head = file.querySelector('.wfile-h').offsetHeight;
+      p.scroll.scrollTo({ top: Math.max(0, hits[0].offsetTop - head - 32), left: 0, behavior: reduce ? 'auto' : 'smooth' });
+      hits.forEach(function (r) { r.classList.add('hit'); });
+      setTimeout(function () { hits.forEach(function (r) { r.classList.remove('hit'); }); }, 2600);
+    }
+    document.querySelectorAll('.jump').forEach(function (b) {
+      b.addEventListener('click', function () {
+        root.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+        show('mjml', b.getAttribute('data-mjml'));
+        show('mah', b.getAttribute('data-mah'));
+      });
+    });
+    var wrapBtn = document.querySelector('.wrapbtn');
+    wrapBtn.addEventListener('click', function () {
+      var on = wrapBtn.getAttribute('aria-pressed') !== 'true';
+      wrapBtn.setAttribute('aria-pressed', on);
+      root.classList.toggle('wrapped', on);
+    });
+  })();
+  // /Whole email.
 
   // Hero switch.
   var doll = document.getElementById('doll');

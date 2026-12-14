@@ -25,6 +25,9 @@ const scssRule = {
   use: [path.resolve(ROOT, 'tools/scss-loader.js')],
 };
 
+/** The open stand-in fonts the email client previews draw with (served at /email-client-fonts/). */
+const EMAIL_CLIENT_FONTS = path.dirname(require.resolve('@hyper-elements/email-clients/package.json')) + '/fonts';
+
 const defineForkVersion = () => new webpack.DefinePlugin({ __GJS_VERSION__: JSON.stringify('0.21.2-fork') });
 
 /**
@@ -63,7 +66,10 @@ function grapesjsCliHook({ config }) {
     // /why is the standalone pitch page in why/ (copied to dist-app/why/).
     devServer: {
       ...(config.devServer || {}),
-      static: [{ directory: path.resolve(ROOT, 'why'), publicPath: '/why' }],
+      static: [
+        { directory: path.resolve(ROOT, 'why'), publicPath: '/why' },
+        { directory: EMAIL_CLIENT_FONTS, publicPath: '/email-client-fonts' },
+      ],
       historyApiFallback: { rewrites: [{ from: /^\/why\/?$/, to: '/why/index.html' }] },
       // Placeholder images, any size (`/placeholders/600x300-3b82f6.png`); the build ships a fixed set.
       setupMiddlewares: (middlewares) => [{ name: 'placeholders', middleware: require('./tools/placeholders').placeholderMiddleware }, ...middlewares],
@@ -74,5 +80,6 @@ function grapesjsCliHook({ config }) {
 grapesjsCliHook.appAliases = appAliases;
 grapesjsCliHook.scssRule = scssRule;
 grapesjsCliHook.defineForkVersion = defineForkVersion;
+grapesjsCliHook.EMAIL_CLIENT_FONTS = EMAIL_CLIENT_FONTS;
 
 module.exports = grapesjsCliHook;

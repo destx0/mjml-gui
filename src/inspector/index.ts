@@ -51,6 +51,8 @@ import { textStylePicker, textStylesSection } from './textStyles';
 import { compatSection } from '../compat/panel';
 import { deliverySection } from '../compat/deliveryPanel';
 import { onCompatSettings } from '../compat/settings';
+import { clientPreviewSection } from '../clientPreview/panel';
+import { evClientPreview } from '../clientPreview';
 
 export { fontOptions, WEIGHTS };
 
@@ -714,6 +716,9 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
 
   const emptyState = () => {
     const box = h('div', { class: `${CLS}-empty` });
+    // A client previewed on the canvas: what it changed comes first.
+    const client = clientPreviewSection(editor);
+    client && box.appendChild(client);
     const bodyCmp = editor.getWrapper()?.findType('mj-body')[0] as Component | undefined;
     if (bodyCmp) {
       const binding = createBinding(editor, bodyCmp);
@@ -804,6 +809,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
         el.appendChild(strip);
       }
       const scroller = h('div', { class: `${CLS}-scroll` });
+      const client = cmp ? null : clientPreviewSection(editor);
+      client && scroller.appendChild(client);
       const mah = cmp ? mahSections(editor, cmp) : mahEmailSections(editor);
       scroller.appendChild(mah.el);
       const dark = cmp ? null : darkModeSection(editor);
@@ -912,7 +919,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   editor.on(evMahState, schedule);
   editor.on('component:update:mahAttrs', (cmp: Component) => cmp === editor.getSelected() && update());
   const offCompat = onCompatSettings(schedule);
-  editor.on(`device:select ${evResponsiveUpdate}`, schedule);
+  editor.on(`device:select ${evResponsiveUpdate} ${evClientPreview}`, schedule);
   editor.on('component:update', onUpdate);
   editor.on('component:styleUpdate undo redo', update);
   editor.on('component:add component:remove', () => {

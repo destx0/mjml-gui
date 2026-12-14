@@ -78,6 +78,16 @@ System Access API.
   partly works and why, and what to use instead. The Design panel lists the
   same problems. The searchable Compatibility page shows every feature's
   support per client.
+- **Email client previews:** see the email as Classic Outlook, Outlook.com,
+  Outlook for Mac, Gmail (web, Android and iPhone apps), Apple Mail (Mac and
+  iPhone), Yahoo Mail and AOL Mail draw it, with dark mode where it was
+  measured. Pick a client in the viewport dock to swap the canvas for a
+  read-only render that redraws as you edit. You can also open one client
+  full screen, or compare them all side by side. The Design panel lists what
+  the client removed or changed. The renders come from the
+  [Hyper Elements](https://github.com/hyper-elements/hyper-elements) client
+  models (`@hyper-elements/email-client-models`, free to use under its own
+  licence). They run locally, and nothing is sent.
 - **Export checks** catch common problems:
   - unmatched directives
   - tokens without a default

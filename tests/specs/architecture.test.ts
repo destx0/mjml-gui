@@ -13,7 +13,9 @@ import { MAHR as CANVAS_MAHR, rowSettings, slotFlexStyle, slotSizingOf } from '.
 import { addDarkClasses, darkModeCss, darkPreviewCss, getDarkSettings, isDarkPreview, parseDarkCss, setDarkPreview, setDarkSettings } from '../../src/darkMode';
 import { logicSection } from '../../src/inspector/logicSection';
 import { addBranch, unwrapBlock, wrapIn } from '../../src/inspector/template';
-import { isOutlookPreview, setOutlookPreview } from '../../src/outlookPreview';
+import { getClientPreview, isClientPreview, setClientPreview } from '../../src/clientPreview';
+import { CLIENT_VARIANTS, isApproximate, unnamedFamilies, variantById } from '../../src/clientPreview/clients';
+import { fitScale } from '../../src/clientPreview/ui';
 import { getResponsive, responsiveClassName } from '../../src/responsive';
 import { velocity } from '../../src/templating/velocity';
 import { canDropInto } from '../../src/templating/logicBlocks';
@@ -264,30 +266,45 @@ describe('architecture (phase 5)', () => {
   });
 
   describe('canvas previews', () => {
-    test('Outlook desktop: base tier, no tier rules, square corners, mso-hide; picking a device ends it', async () => {
+    test('Email clients: the canvas preview swaps in a read-only stage, switches client, and Edit restores the canvas', async () => {
       editor.setComponents(doc('<mj-section><mj-column><mj-text>A</mj-text></mj-column></mj-section>'));
-      editor.setDevice('Mobile portrait');
-      await tick();
-      // (jsdom has no canvas frame: the page document stands in for it.)
-      const canvasDoc = document;
-      (editor.Canvas as any).getDocument = () => canvasDoc;
-      const tierStyle = canvasDoc.createElement('style');
-      tierStyle.id = 'mjml-responsive-preview';
-      canvasDoc.head.appendChild(tierStyle);
-      setOutlookPreview(editor, true);
-      expect(isOutlookPreview(editor)).toBe(true);
-      expect(getResponsive(editor).getTier()).toBe('desktop');
-      expect(canvasDoc.documentElement.classList.contains('mah-outlook')).toBe(true);
-      expect(tierStyle.getAttribute('media')).toBe('not all');
-      expect(canvasDoc.getElementById('mah-outlook-preview')!.textContent).toContain('border-radius: 0 !important');
-      setOutlookPreview(editor, false);
-      expect(editor.getDevice()).toBe('Mobile portrait');
-      expect(tierStyle.hasAttribute('media')).toBe(false);
-      // Choosing a device while previewing turns the preview off.
-      setOutlookPreview(editor, true);
-      editor.setDevice('Tablet');
-      expect(isOutlookPreview(editor)).toBe(false);
-      expect(canvasDoc.documentElement.classList.contains('mah-outlook')).toBe(false);
+      const canvasEl = editor.Canvas.getElement() as HTMLElement;
+      setClientPreview(editor, 'outlook');
+      expect(isClientPreview(editor)).toBe(true);
+      expect(getClientPreview(editor)!.name).toBe('Classic Outlook (Windows)');
+      const stage = canvasEl.querySelector('.mjcp-stage') as HTMLElement;
+      expect(stage).toBeTruthy();
+      expect(stage.querySelector('.mjcp-name')!.textContent).toBe('Classic Outlook (Windows)');
+      // Switching keeps one stage.
+      setClientPreview(editor, 'gmail-app.iphone');
+      expect(getClientPreview(editor)!.model).toBe('gmail-app-ios');
+      expect(canvasEl.querySelectorAll('.mjcp-stage')).toHaveLength(1);
+      // Unknown ids are ignored; Edit turns it off.
+      setClientPreview(editor, 'nope');
+      expect(getClientPreview(editor)!.id).toBe('gmail-app.iphone');
+      (stage.querySelector('[data-act="edit"]') as HTMLButtonElement).click();
+      expect(isClientPreview(editor)).toBe(false);
+      expect(canvasEl.querySelector('.mjcp-stage')).toBeNull();
+    });
+
+    test('Email clients: variants, widths, dark support, approximate models and named-only fonts', () => {
+      expect(CLIENT_VARIANTS.map((v) => v.id)).toEqual([
+        'outlook', 'outlook-com', 'outlook-com.mac', 'outlook-mac', 'gmail', 'gmail.mac', 'gmail-app', 'gmail-app.iphone', 'gmail-app-other',
+        'apple-mail', 'apple-mail.iphone', 'yahoo', 'yahoo.mac', 'aol', 'aol.mac',
+      ]);
+      expect(variantById('apple-mail.iphone')).toMatchObject({ model: 'apple-mail-ios', width: 393, device: 'phone', dark: true });
+      expect(variantById('gmail.mac')).toMatchObject({ computer: 'mac', width: 820 });
+      expect(isApproximate(variantById('outlook-com')!, false)).toBe(false);
+      expect(isApproximate(variantById('apple-mail')!, false)).toBe(false);
+      expect(isApproximate(variantById('apple-mail')!, true)).toBe(true);
+      expect(isApproximate(variantById('outlook')!, false)).toBe(true);
+      const unnamed = unnamedFamilies('<p style="font-family: &quot;Open Sans&quot;, Arial">x</p>');
+      expect(unnamed.families).not.toContain('Open Sans');
+      expect(unnamed.families).toContain('Lato');
+      expect(unnamed.files.has('Lato-Regular.woff2')).toBe(true);
+      expect(unnamed.files.has('OpenSans-Variable.woff2')).toBe(false);
+      expect(fitScale(820, 410)).toBe(0.5);
+      expect(fitScale(380, 1000)).toBe(1);
     });
 
     test('Dark mode: settings round-trip, export CSS + meta tags, canvas preview', async () => {

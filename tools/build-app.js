@@ -10,7 +10,7 @@ const path = require('path');
 const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const TerserPlugin = require('terser-webpack-plugin');
-const { appAliases, scssRule, defineForkVersion } = require('../webpack.config');
+const { appAliases, scssRule, defineForkVersion, EMAIL_CLIENT_FONTS } = require('../webpack.config');
 const { writePlaceholders } = require('./placeholders');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -23,6 +23,8 @@ const config = {
   output: {
     path: OUT,
     filename: 'app.[contenthash:8].js',
+    // Named chunks keep their name (the email client models' chunk is left as published).
+    chunkFilename: '[name].app.[contenthash:8].js',
     clean: true,
   },
   performance: { hints: false },
@@ -31,6 +33,8 @@ const config = {
   optimization: {
     minimizer: [
       new TerserPlugin({
+        // @hyper-elements/email-client-models ships minified; its licence allows it bundled unmodified.
+        exclude: /email-client-models/,
         extractComments: false,
         terserOptions: {
           compress: { evaluate: false },
@@ -83,6 +87,10 @@ webpack(config, (err, stats) => {
   if (fs.existsSync(why)) fs.cpSync(why, path.resolve(OUT, 'why'), { recursive: true });
   // Placeholder images for the editor's default assets (drawn here, no image host).
   writePlaceholders(path.resolve(OUT, 'placeholders'));
+  // Email client previews: the open stand-in fonts the client models draw with (SIL OFL 1.1).
+  fs.cpSync(EMAIL_CLIENT_FONTS, path.resolve(OUT, 'email-client-fonts'), { recursive: true });
+  // …and the models' own licence, which travels with the bundled package.
+  fs.copyFileSync(path.resolve(path.dirname(require.resolve('@hyper-elements/email-client-models')), '../LICENSE'), path.resolve(OUT, 'email-client-models-LICENSE.txt'));
   // Web fonts (incl. the git-ignored commercial ones present on this machine).
   const fonts = path.resolve(ROOT, 'fonts');
   if (fs.existsSync(fonts)) fs.cpSync(fonts, path.resolve(OUT, 'fonts'), { recursive: true, filter: (src) => !/\.(md|txt)$/i.test(src) || /OFL/.test(src) });

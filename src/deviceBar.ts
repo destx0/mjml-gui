@@ -1,8 +1,8 @@
 // Floating canvas viewport dock — anchored at the bottom of the canvas desk so
 // the top bar stays focused on document navigation and output actions:
 //
-//   [ ▯ | ▭ | ▭ ]  [ 600 px ▾ ]  [ ⊟ ]  │  [ ✉ Outlook ]  [ ☾ ]  [ • VM ]
-//    tier switch    width chip   ruler       client preview lenses
+//   [ ▯ | ▭ | ▭ ]  [ 600 px ▾ ]  [ ⊟ ]  │  [ ✉ Clients ▾ ]  [ ☾ ]  [ • VM ]
+//    tier switch    width chip   ruler       client previews (Outlook, Gmail…), dark
 //
 // The highlighted tier always follows the canvas width, so a custom width
 // (typed, picked from presets or dragged with the canvas grips) lights up
@@ -26,7 +26,8 @@ import {
 } from './canvasResize';
 import { getTemplateLanguage } from './templating';
 import { evVmVisibility, isVmHidden, setVmHidden } from './templating/component';
-import { evOutlookPreview, isOutlookPreview, setOutlookPreview } from './outlookPreview';
+import { cmdClientPreview, evClientPreview, evClientFindings, getClientPreview, lastClientId, setClientPreview } from './clientPreview';
+import { clientList, markCurrent } from './clientPreview/ui';
 import { evDarkChange, getDarkSettings, isDarkPreview, setDarkPreview } from './darkMode';
 import { isMahActive } from './mah/editor/state';
 import { getMahOverrides } from './mah/editor/responsive';
@@ -213,10 +214,17 @@ const STYLES = `
 .${CLS}-preset-px { font-variant-numeric: tabular-nums; opacity: 0.55; }
 .${CLS}-preset svg { opacity: 0.7; }
 
-/* Narrow windows: collapse Outlook text label first, then width unit. */
+/* Client previews menu */
+.${CLS}-client-btn .${CLS}-client-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.${CLS}-client-btn .${CLS}-client-caret { display: inline-flex; opacity: 0.6; margin-left: -2px; }
+.${CLS}-client-btn .${CLS}-client-caret svg { width: 12px; height: 12px; }
+.${CLS}-pop-clients { width: 236px; max-height: min(560px, calc(100vh - 24px)); overflow: auto; white-space: normal; }
+.${CLS}-pop-clients .mjcp-clients { padding: 2px 0; }
+
+/* Narrow windows: collapse the client label first, then width unit. */
 @media (max-width: 980px) {
-  .${CLS}-outlook-btn > span { display: none; }
-  .${CLS}-outlook-btn { padding: 0; width: 28px; }
+  .${CLS}-client-btn > .${CLS}-client-label, .${CLS}-client-btn > .${CLS}-client-caret { display: none; }
+  .${CLS}-client-btn { padding: 0; width: 28px; }
 }
 @media (max-width: 780px) {
   .${CLS}-unit { display: none; }
@@ -249,7 +257,8 @@ interface RenderState {
   scale: number;
   /** Scale chosen by hand (not Fit). */
   manual: boolean;
-  outlook: boolean;
+  /** The client previewed over the canvas (its name), or null. */
+  client: string | null;
   dark: boolean;
 }
 
@@ -402,18 +411,18 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     vmBtn.addEventListener('click', () => setVmHidden(editor, !isVmHidden(editor)));
   }
 
-  // --- Client previews: Outlook desktop and Dark mode (canvas only) ---
-  const outlookBtn = h(
+  // --- Client previews (Outlook, Gmail, Apple Mail…) and Dark mode ---
+  const clientBtn = h(
     'button',
-    { type: 'button', class: `${CLS}-icon-btn ${CLS}-toggle ${CLS}-outlook-btn`, 'aria-pressed': 'false' },
-    `${uiIcon('mail')}<span>Outlook</span>`,
+    { type: 'button', class: `${CLS}-icon-btn ${CLS}-toggle ${CLS}-client-btn`, 'aria-pressed': 'false', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+    `${uiIcon('mail')}<span class="${CLS}-client-label">Clients</span><span class="${CLS}-client-caret">${uiIcon('chevron')}</span>`,
   ) as HTMLButtonElement;
-  outlookBtn.addEventListener('click', () => setOutlookPreview(editor, !isOutlookPreview(editor)));
+  const clientLabel = clientBtn.querySelector(`.${CLS}-client-label`) as HTMLElement;
   const darkBtn = h('button', { type: 'button', class: `${CLS}-icon-btn ${CLS}-toggle ${CLS}-dark-btn`, 'aria-pressed': 'false' }, uiIcon('moon')) as HTMLButtonElement;
   darkBtn.addEventListener('click', () => setDarkPreview(editor, !isDarkPreview(editor)));
 
   const sep = h('span', { class: `${CLS}-sep`, 'aria-hidden': 'true' });
-  root.append(seg, chip, scaleChip, bpBtn, sep, outlookBtn, darkBtn);
+  root.append(seg, chip, scaleChip, bpBtn, sep, clientBtn, darkBtn);
   vmBtn && root.append(vmBtn);
 
   // --- Popovers ---
@@ -450,6 +459,29 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   scalePop.appendChild(h('div', { class: `${CLS}-pop-sep`, role: 'separator' }));
   const scaleItems = [fitItem, ...CANVAS_SCALE_PRESETS.map((v) => scaleItem(pct(v), v))];
 
+  // Client previews: the editable canvas, each client, and the full-screen views.
+  const clientsPop = h('div', { class: `${CLS}-pop ${CLS}-pop-clients ${pfx}two-color`, role: 'menu', hidden: '', 'aria-label': 'Email client previews' });
+  const menuItem = (icon: Parameters<typeof uiIcon>[0], label: string, title: string, run: () => void) => {
+    const btn = h('button', { type: 'button', role: 'menuitem', class: `${CLS}-preset`, title }, `${uiIcon(icon)}<span class="${CLS}-preset-name">${label}</span><span></span>`) as HTMLButtonElement;
+    btn.addEventListener('click', () => {
+      closePopovers();
+      run();
+    });
+    return btn;
+  };
+  const editItem = menuItem('outline', 'Editable canvas', 'Back to editing (Esc)', () => setClientPreview(editor, null));
+  editItem.setAttribute('role', 'menuitemradio');
+  const clientsList = clientList({ current: null, onPick: (v) => (closePopovers(), setClientPreview(editor, v.id)) });
+  clientsPop.append(
+    editItem,
+    clientsList,
+    h('div', { class: `${CLS}-pop-sep`, role: 'separator' }),
+    menuItem('fullscreen', 'Full screen', 'One client at a time, with what it changed', () =>
+      editor.runCommand(cmdClientPreview, { layout: 'one', id: getClientPreview(editor)?.id || lastClientId() }),
+    ),
+    menuItem('grid', 'Compare all clients', 'Every client side by side', () => editor.runCommand(cmdClientPreview, { layout: 'grid' })),
+  );
+
   const bpEditor = createBreakpointEditor(editor, ctrl);
   const bpPop = h('div', { class: `${CLS}-pop ${CLS}-pop-bp ${pfx}two-color`, role: 'dialog', 'aria-label': t('breakpoints'), hidden: '' });
   bpPop.appendChild(bpEditor.el);
@@ -458,6 +490,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     [presetsPop, presetsBtn],
     [scalePop, scaleBtn],
     [bpPop, bpBtn],
+    [clientsPop, clientBtn],
   ];
 
   const hooks: { onRender?: (state: RenderState) => void; onPopoverClose?: () => void } = {};
@@ -508,6 +541,10 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   bpBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
     togglePopover(bpPop, bpBtn, bpBtn);
+  });
+  clientBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    togglePopover(clientsPop, clientBtn, clientBtn);
   });
   const onDocDown = (ev: Event) => {
     const target = ev.target as Node;
@@ -569,24 +606,33 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       vmBtn.setAttribute('aria-pressed', String(shown));
       vmBtn.title = shown ? 'Hide VM script in viewport' : 'Show VM script in viewport';
     }
-    const outlook = isOutlookPreview(editor);
-    outlookBtn.setAttribute('aria-pressed', String(outlook));
-    outlookBtn.title = outlook
-      ? 'Outlook desktop preview is on: base styles only, no media queries, square corners (VML buttons keep theirs), mso-hide applied. Click to turn off.'
-      : 'Preview Outlook desktop (Word rendering): base styles at the email width, no media queries or CSS border-radius';
+    const client = getClientPreview(editor);
+    clientBtn.setAttribute('aria-pressed', String(!!client));
+    clientLabel.textContent = client ? client.name : 'Clients';
+    clientBtn.title = client
+      ? `${client.name}: the email as this client draws it (read-only, redrawn as you edit). Pick another client, or Editable canvas to edit.`
+      : 'Preview the email in Outlook, Gmail, Apple Mail, Yahoo or AOL, as each client draws it';
+    editItem.setAttribute('aria-checked', String(!client));
+    markCurrent(clientsList, client?.id ?? null);
     const dark = isDarkPreview(editor);
     const darkSet = getDarkSettings(editor)?.scheme === 'light dark';
     darkBtn.setAttribute('aria-pressed', String(dark));
-    darkBtn.title = dark
-      ? 'Dark mode preview is on. Click to turn off.'
-      : darkSet
-        ? 'Preview dark mode (the email’s dark colors)'
-        : 'Preview dark mode. Set dark colors in Email settings (nothing selected) → Dark mode.';
+    darkBtn.title = client
+      ? client.dark
+        ? dark
+          ? `${client.name} in dark mode. Click for light.`
+          : `Draw ${client.name}’s dark mode`
+        : `${client.name}’s dark mode isn’t modeled: it draws light. Apple Mail, Outlook for Mac, Yahoo and AOL have dark mode.`
+      : dark
+        ? 'Dark mode preview is on. Click to turn off.'
+        : darkSet
+          ? 'Preview dark mode (the email’s dark colors)'
+          : 'Preview dark mode. Set dark colors in Email settings (nothing selected) → Dark mode.';
     if (!bpPop.hidden) bpEditor.render();
-    hooks.onRender?.({ tier, width, scale, manual: mode !== 'fit', outlook, dark });
+    hooks.onRender?.({ tier, width, scale, manual: mode !== 'fit', client: client?.name ?? null, dark });
   }
 
-  const events = `device:select device:update ${evCanvasFit} ${evResponsiveUpdate} ${evVmVisibility} ${evOutlookPreview} ${evDarkChange} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
+  const events = `device:select device:update ${evCanvasFit} ${evResponsiveUpdate} ${evVmVisibility} ${evClientPreview} ${evClientFindings} ${evDarkChange} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
   editor.on(events, render);
   const onResize = () => render();
   window.addEventListener('resize', onResize);
@@ -607,6 +653,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       presetsPop.remove();
       scalePop.remove();
       bpPop.remove();
+      clientsPop.remove();
       root.remove();
     },
   };
@@ -701,12 +748,12 @@ export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions): Dev
     pinBtn.title = pinned ? 'Pinned open — click to auto-hide' : 'Pin viewport dock open';
   };
 
-  const paintPill = ({ tier, width, scale, manual, outlook, dark }: RenderState) => {
+  const paintPill = ({ tier, width, scale, manual, client, dark }: RenderState) => {
     pillIco.innerHTML = uiIcon(tier);
     const scaled = scale === 1 && !manual ? '' : `<span class="${CLS}-pill-scale" title="Canvas scale">${pct(scale)}</span>`;
     pillPx.innerHTML = width ? `${Math.round(width)}<span class="${CLS}-pill-unit">px</span>${scaled}` : tier;
     const badges: string[] = [];
-    if (outlook) badges.push(`<span class="${CLS}-pill-badge">Outlook</span>`);
+    if (client) badges.push(`<span class="${CLS}-pill-badge">${uiIcon('mail')}${client.replace(/[&<>]/g, '')}</span>`);
     if (dark) badges.push(`<span class="${CLS}-pill-badge" aria-label="Dark preview">${uiIcon('moon')}</span>`);
     pillLenses.innerHTML = badges.join('');
   };

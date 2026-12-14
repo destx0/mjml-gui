@@ -27,7 +27,7 @@ import loadTokenPicker from './templating/tokens';
 import loadRichText from './richText';
 import { nestMarkers, protectTemplates } from './templating/transform';
 import { LOGIC_CANVAS_CSS } from './templating/logicBlocks';
-import loadOutlookPreview from './outlookPreview';
+import loadClientPreview from './clientPreview';
 import { syncDarkPreview } from './darkMode';
 import { PluginOptions } from './types';
 import loadMahEditor from './mah/editor';
@@ -178,8 +178,8 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   loadMahEditor(editor);
   loadPlaceholderSync(editor);
   loadTemplateBlocks(editor);
-  // Canvas client previews (device bar toggles).
-  loadOutlookPreview(editor);
+  // Email client previews: Outlook, Gmail, Apple Mail… (viewport dock, full screen).
+  loadClientPreview(editor);
   editor.on('canvas:frame:load frame:load', () => syncDarkPreview(editor));
   addDeferredBlocks(editor);
   mountTemplateHighlights(editor);

@@ -296,7 +296,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   styleTabWrap.append(styleTab, styleTabClose);
   const refreshBtn = iconButton('refresh', 'Reload from canvas');
   const formatBtn = iconButton('format', 'Format document');
-  const colorsBtn = iconButton('colors', 'Tag-pair colors');
   const copyBtn = iconButton('copy', 'Copy HTML to clipboard');
   const fullBtn = iconButton('fullscreen', 'Fullscreen code');
   const closeBtn = iconButton('close', `Close code view (${isMac() ? '⌘' : 'Ctrl'}+\`)`);
@@ -313,7 +312,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     div('mjml-dock-spacer'),
     refreshBtn,
     formatBtn,
-    colorsBtn,
     copyBtn,
     applyBtn,
     div('mjml-dock-sep'),
@@ -688,11 +686,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     return true;
   };
 
-  const paintColorsBtn = () => {
-    toggleOn(colorsBtn, colorizerEnabled);
-    colorsBtn.title = `Tag-pair colors: ${colorizerEnabled ? 'on' : 'off'} (same tag = same color)`;
-  };
-
   const applyColorizerState = () => {
     disposeColorizer?.();
     disposeColorizer = null;
@@ -703,7 +696,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         disposeColorizer = null;
       }
     }
-    paintColorsBtn();
   };
 
   const paintTabs = () => {
@@ -733,7 +725,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     toggleOn(fallbackHtml, useFallback && showHtml);
     toggleOn(fallbackStyle, (!monacoReady || useFallback || !styleEditor) && showStyle);
     copyBtn.hidden = !showHtml;
-    colorsBtn.hidden = !showMjml;
     refreshBtn.hidden = showStyle;
     formatBtn.hidden = showStyle;
     problemsBtn.hidden = !lens || !showMjml;
@@ -1330,10 +1321,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
   fullBtn.onclick = () => setFullscreen(!fullscreen);
   closeBtn.onclick = () => (deps.onCloseRequest ? deps.onCloseRequest() : handle.close());
-  colorsBtn.onclick = () => {
-    colorizerEnabled = !colorizerEnabled;
-    applyColorizerState();
-  };
   fallbackMjml.oninput = () => {
     paintTabs();
     paintStatus();
@@ -1531,7 +1518,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     .catch(() => {
       // Offline/CDN failure — plain textareas keep Apply/Refresh working.
       useFallback = true;
-      paintColorsBtn();
       paintTabs();
     });
 
@@ -1539,7 +1525,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   // from the first paint (and stay if the CDN load fails).
   useFallback = true;
   paintTabs();
-  paintColorsBtn();
   paintStatus();
 
   return handle;

@@ -6,15 +6,15 @@ import grapesjs, { Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
 import * as sass from 'sass';
 import grapesJSMJML from '../../src';
-import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
+import { cmdGetSource, cmdGetHtml } from '../../src/commands';
 import { compileMah, registerSass } from '../../src/mah';
 import { closeMah, compileOpenMah, isMahActive, loadMahSource, readMah, templateSource } from '../../src/mah/editor';
 import { createMahBinding } from '../../src/mah/editor/binding';
 import { mahEmailSections, mahSections } from '../../src/mah/editor/inspector';
 import { componentAtOffset, rangeOfComponent } from '../../src/mah/editor/sourceMap';
-import { cmdDownloadVm, cmdDownloadMjml } from '../../src/commands/exportMenu';
+import { cmdDownloadVm, cmdDownloadSource } from '../../src/commands/exportMenu';
 import { velocity } from '../../src/templating/velocity';
-import { DEMO_DATA } from '../../src/workspace/demoEmail';
+import { DEMO_DATA } from '../../src/mah/editor/demoData';
 
 registerSass(sass);
 
@@ -57,7 +57,7 @@ describe('round trip', () => {
     open(path);
     expect(isMahActive(editor)).toBe(true);
     expect(readMah(editor)).toBe(files[path]);
-    expect(editor.Commands.run(cmdGetMjml)).toBe(files[path]);
+    expect(editor.Commands.run(cmdGetSource)).toBe(files[path]);
   });
 
   test('entities, blank lines and inline markup survive', () => {
@@ -113,9 +113,9 @@ describe('canvas', () => {
 });
 
 describe('export', () => {
-  test('cmdGetMjmlToHtml compiles the open .mah file (a Velocity template)', async () => {
+  test('cmdGetHtml compiles the open .mah file (a Velocity template)', async () => {
     open('emails/Retirement.mah');
-    const res = await editor.Commands.run(cmdGetMjmlToHtml);
+    const res = await editor.Commands.run(cmdGetHtml);
     const direct = compileMah('emails/Retirement.mah', { readFile: (p) => files[p] });
     expect(res.errors).toEqual([]);
     expect(res.html).toContain('#if($ifMemRegistered.equalsIgnoreCase("true")');
@@ -143,7 +143,7 @@ describe('export', () => {
       expect(out).not.toContain('${');
     });
     // The source download is the .mah file itself.
-    expect(editor.Commands.run(cmdDownloadMjml)).toBe(files['emails/Retirement.mah']);
+    expect(editor.Commands.run(cmdDownloadSource)).toBe(files['emails/Retirement.mah']);
   });
 
   test('the embedded .mah demo matches examples/nest-retirement', () => {
@@ -152,12 +152,11 @@ describe('export', () => {
     expect(readFileSync(OUT, 'utf8')).toBe(build());
   });
 
-  test('closing .mah hands the commands back to MJML', () => {
+  test('with no .mah file open there is no source to export', () => {
     open('emails/T.mah', '<p>x</p>\n');
     closeMah(editor);
     expect(isMahActive(editor)).toBe(false);
-    editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>');
-    expect(String(editor.Commands.run(cmdGetMjml))).toContain('<mj-text');
+    expect(editor.Commands.run(cmdGetSource)).toBe('');
   });
 });
 
@@ -241,7 +240,7 @@ describe('phase 2c', () => {
     // Reopening reads them back from the file.
     open('emails/T.mah', src);
     expect(getDarkSettings(editor)?.background).toBe('#111111');
-    const { html } = await editor.Commands.run(cmdGetMjmlToHtml);
+    const { html } = await editor.Commands.run(cmdGetHtml);
     expect(html).toContain('prefers-color-scheme: dark');
     expect(html).toContain('[role="article"] p:not([style*="background"])');
     expect(html).toMatch(/<meta name="color-scheme" content="light dark">/);

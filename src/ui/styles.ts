@@ -148,7 +148,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 }
 .mjml-code-dock.is-open { display: flex; }
 .mjml-code-dock.is-fullscreen { left: 0; right: 0; width: auto !important; z-index: 30; }
-/* Canvas selection mirrored in the MJML source */
+/* Canvas selection mirrored in the source */
 .mjml-code-dock .mjml-code-sel { background: var(--mj-accent-soft, rgba(13, 153, 255, 0.10)); }
 .mjml-code-dock .mjml-code-sel-gutter { background: var(--mj-accent, #0d99ff); width: 3px !important; margin-left: 3px; }
 .mjml-code-dock .mjml-code-sel-tag { background: var(--mj-accent-soft-2, rgba(13, 153, 255, 0.28)); border-radius: 2px; }

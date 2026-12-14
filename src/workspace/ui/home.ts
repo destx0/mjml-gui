@@ -3,10 +3,11 @@
  * duplicate / delete projects. The shared library opens like a project.
  */
 import type { Editor } from 'grapesjs';
-import { LibraryContext } from '../../library/context';
+import { compileMah } from '../../mah';
+import { ensureSass } from '../../mah/editor';
 import { kvDel, kvGet, kvSet } from '../idb';
 import { OpenFile, Session } from '../session';
-import { LIBRARY_ID, ProjectInfo } from '../workspace';
+import { LIBRARY_ID, Project, ProjectInfo } from '../workspace';
 import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode, rememberFolderPath, vscodeSettingsField } from './vscode';
 import { BRAND_MARK } from './topbar';
@@ -35,11 +36,12 @@ async function permission(handle: FileSystemDirectoryHandle, request: boolean) {
   return request ? (await h.requestPermission?.(opts)) === 'granted' : false;
 }
 
-/** Compile a project's email for a thumbnail, with that project's library only. */
-async function thumbnailHtml(editor: Editor, src: string, ctx: LibraryContext) {
+/** Compile a project's email for a thumbnail, with that project's files only. */
+async function thumbnailHtml(project: Project, name: string) {
   try {
-    const { html } = (await editor.Commands.run('mjml-code-to-html', { mjml: src, library: ctx })) as any;
-    return String(html || '');
+    const files = await project.mahFiles();
+    if (Object.keys(files).some((k) => /\.s[ac]ss$/i.test(k))) await ensureSass();
+    return compileMah(project.emailPath(name), { readFile: (p) => files[p] }).html;
   } catch {
     return '';
   }
@@ -127,7 +129,7 @@ export function createHome(editor: Editor, session: Session) {
       el(
         'p',
         { class: `${W}-lead` },
-        'Projects are folders of .mjml files with their own git history. Nothing is uploaded.',
+        'Projects are folders of .mah files with their own git history. Nothing is uploaded.',
       ),
     );
     const actions = el('div', { class: `${W}-welcome-actions` });
@@ -243,8 +245,7 @@ export function createHome(editor: Editor, session: Session) {
       const project = ws.project(info.id);
       thumbProjects.push(project);
       try {
-        const [src, ctx] = await Promise.all([project.readEmail(info.emails[0]), project.libraryContext()]);
-        const html = await thumbnailHtml(editor, src, ctx);
+        const [html, ctx] = await Promise.all([thumbnailHtml(project, info.emails[0]), project.libraryContext()]);
         if (!html) return;
         const frame = el('iframe', { class: `${W}-thumb-frame`, tabindex: '-1', 'aria-hidden': 'true', sandbox: 'allow-same-origin', loading: 'lazy' });
         (frame as HTMLIFrameElement).srcdoc = html.replace(/(src|background)="(assets\/[^"]+)"/g, (m, a, p) => {

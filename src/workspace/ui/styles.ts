@@ -294,7 +294,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
   display: block; width: 100%; height: 100%;
 }
 
-/* Import: drop files on the tree; pasted MJML */
+/* Import: drop files on the tree; pasted .mah */
 .${W}-pages-drop { box-shadow: inset 0 0 0 2px var(--mj-accent); background: var(--mj-accent-soft); }
 .${W}-code-input { height: auto; min-height: 220px; padding: 8px; font: 11px/16px var(--mj-mono); resize: vertical; white-space: pre; }
 

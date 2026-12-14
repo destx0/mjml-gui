@@ -1,6 +1,6 @@
 /**
  * Template languages (Velocity today; Handlebars, Liquid… later) plug into the
- * editor through this interface: how to find their syntax in MJML, how to
+ * editor through this interface: how to find their syntax in the source, how to
  * describe a directive on the canvas, and how to render with sample data.
  */
 

@@ -1,215 +1,51 @@
 /**
- * Monaco `mjml` language: Monarch highlighting, indentation rules,
- * tag completions and a document formatter.
- *
- * P0 used Monaco's `html` mode, which mis-indents MJML (void tags like
- * `<mj-image>` were treated as unclosed containers). This registers a
- * dedicated language so highlighting + Enter-indentation + Format are
- * MJML-aware.
+ * Monaco `mah` language: Monarch highlighting, indentation rules,
+ * tag completions and a document formatter (`formatMah`).
  */
 
+import { formatMah } from '../mah/format';
+import { VOID_TAGS } from '../mah/ast';
 import { registerVmLanguageFeatures } from './vmHighlight';
 
-export interface MjmlTag {
+/** Monaco language id of the code view. */
+export const MAH_LANGUAGE = 'mah';
+
+export interface MahTag {
   name: string;
   doc: string;
 }
 
-export const MJML_TAGS: MjmlTag[] = [
-  { name: 'mjml', doc: 'MJML root element' },
-  { name: 'mj-head', doc: 'Email head (fonts, styles, attributes)' },
-  { name: 'mj-title', doc: 'Email title' },
-  { name: 'mj-preview', doc: 'Inbox preview text' },
-  { name: 'mj-breakpoint', doc: 'Responsive mobile breakpoint' },
-  { name: 'mj-font', doc: 'Custom font import' },
-  { name: 'mj-style', doc: 'Custom CSS styles' },
-  { name: 'mj-attributes', doc: 'Default attributes for components' },
-  { name: 'mj-all', doc: 'Default attributes for all components' },
-  { name: 'mj-class', doc: 'Reusable attribute set (mj-class)' },
-  { name: 'mj-body', doc: 'Email body' },
-  { name: 'mj-section', doc: 'Layout section (row)' },
-  { name: 'mj-column', doc: 'Layout column' },
-  { name: 'mj-group', doc: 'Group of columns' },
-  { name: 'mah-row', doc: 'Non-stacking multi-column row (supports gap, hug/fill, nesting)' },
-  { name: 'mj-text', doc: 'Text block' },
-  { name: 'mj-image', doc: 'Image (void element)' },
-  { name: 'mj-button', doc: 'Button' },
-  { name: 'mj-icon-card', doc: 'Icon card with fixed icon and fluid content' },
-  { name: 'mj-table', doc: 'HTML table' },
-  { name: 'mj-accordion', doc: 'Interactive accordion' },
-  { name: 'mj-accordion-element', doc: 'Accordion item' },
-  { name: 'mj-accordion-title', doc: 'Accordion heading' },
-  { name: 'mj-accordion-text', doc: 'Accordion body' },
-  { name: 'mj-carousel', doc: 'Image carousel' },
-  { name: 'mj-carousel-image', doc: 'Carousel slide image' },
-  { name: 'mj-divider', doc: 'Horizontal divider (void element)' },
-  { name: 'mj-spacer', doc: 'Vertical spacing (void element)' },
-  { name: 'mj-social', doc: 'Social icons group' },
-  { name: 'mj-social-element', doc: 'Single social icon' },
-  { name: 'mj-navbar', doc: 'Navigation bar' },
-  { name: 'mj-navbar-link', doc: 'Navigation link' },
-  { name: 'mj-hero', doc: 'Hero section with background' },
-  { name: 'mj-wrapper', doc: 'Full-width wrapper' },
-  { name: 'mj-raw', doc: 'Raw HTML passthrough' },
+export const MAH_TAG_DOCS: MahTag[] = [
+  { name: 'box', doc: 'Container: background, padding, border' },
+  { name: 'row', doc: 'Row of columns' },
+  { name: 'col', doc: 'Column inside a row' },
+  { name: 'btn', doc: 'Bulletproof button' },
+  { name: 'include', doc: 'Include a component file' },
+  { name: 'content', doc: 'Slot for a component\'s children' },
+  { name: 'img', doc: 'Image (void element)' },
+  { name: 'p', doc: 'Paragraph' },
+  { name: 'a', doc: 'Link' },
+  { name: 'style', doc: 'CSS styles' },
 ];
-
-/** Tags that never have children — no indentation level is opened. */
-export const MJML_VOID_TAGS = new Set([
-  'mj-image',
-  'mj-divider',
-  'mj-spacer',
-  'mj-font',
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr',
-]);
-
-/** Tags whose inner content is kept verbatim (not re-indented). */
-const MJML_RAW_TAGS = new Set(['mj-style']);
 
 const registered = new WeakSet<object>();
 
-function tagNameOf(rawTag: string): string {
-  return rawTag
-    .replace(/[<>/]/g, '')
-    .trim()
-    .split(/\s+/, 1)[0]
-    .toLowerCase();
-}
-
 /**
- * Pretty-print MJML: one tag per line, 2-space nesting, short
- * `<tag>text</tag>` runs kept on a single line, `mj-style` CSS kept
- * verbatim. Idempotent — formatting twice yields the same output.
- */
-export function formatMjml(src: string, indentUnit = '  '): string {
-  const pad = (depth: number) => indentUnit.repeat(Math.max(0, depth));
-  const lines: string[] = [];
-  // Attribute values may hold `<`/`>` (template code): skip quoted runs.
-  const attrs = `(?:[^<>"']|"[^"]*"|'[^']*')*`;
-  // Text keeps every character, a stray `<` (`#if($n < 10)`) included.
-  const re = new RegExp(`(<!--[\\s\\S]*?-->)|(</[a-zA-Z]${attrs}>)|(<[a-zA-Z]${attrs}/>)|(<[a-zA-Z]${attrs}>)|([^<]+|<)`, 'g');
-  let m: RegExpExecArray | null;
-  let depth = 0;
-
-  const pushOpen = (raw: string, name: string) => {
-    lines.push(`${pad(depth)}${raw}`);
-    depth += 1;
-    void name;
-  };
-
-  /** Text between tags, a stray `<` included, flushed as whole lines. */
-  let text = '';
-  const flushText = () => {
-    // Line breaks stay: template code is line-based (`## comment`).
-    text
-      .split('\n')
-      .map((l) => l.replace(/[ \t]+/g, ' ').trim())
-      .filter(Boolean)
-      .forEach((l) => lines.push(`${pad(depth)}${l}`));
-    text = '';
-  };
-
-  while ((m = re.exec(src))) {
-    if (!m[5]) flushText();
-    if (m[1]) {
-      // Comment (may span lines — keep each line, trimmed of trailing space).
-      m[1]
-        .split('\n')
-        .map((l) => l.replace(/\s+$/, ''))
-        .filter((l) => l.trim())
-        .forEach((l) => lines.push(`${pad(depth)}${l.trim()}`));
-    } else if (m[2]) {
-      // `<mj-image …></mj-image>`: a void tag never opened a level.
-      if (!MJML_VOID_TAGS.has(tagNameOf(m[2]))) depth = Math.max(0, depth - 1);
-      lines.push(`${pad(depth)}${m[2].trim()}`);
-    } else if (m[3]) {
-      lines.push(`${pad(depth)}${m[3].trim()}`);
-    } else if (m[4]) {
-      const raw = m[4].trim();
-      const name = tagNameOf(raw);
-      if (MJML_VOID_TAGS.has(name)) {
-        lines.push(`${pad(depth)}${raw}`);
-      } else if (MJML_RAW_TAGS.has(name)) {
-        // Keep inner content verbatim until the matching close tag.
-        lines.push(`${pad(depth)}${raw}`);
-        depth += 1;
-        const closeRe = new RegExp(`</${name}\\s*>`, 'i');
-        const rest = src.slice(re.lastIndex);
-        const found = closeRe.exec(rest);
-        const inner = found ? rest.slice(0, found.index) : rest;
-        inner
-          .split('\n')
-          .map((l) => l.replace(/\s+$/, ''))
-          .filter((l) => l.trim())
-          .forEach((l) => lines.push(`${pad(depth)}${l.trim()}`));
-        if (found) {
-          depth = Math.max(0, depth - 1);
-          lines.push(`${pad(depth)}${found[0].trim()}`);
-          re.lastIndex += found.index + found[0].length;
-        }
-      } else {
-        pushOpen(raw, name);
-      }
-    } else if (m[5]) {
-      text += m[5];
-    }
-  }
-  flushText();
-
-  // Merge short `<tag>text</tag>` (and `<tag></tag>`) runs onto one line.
-  const merged: string[] = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const open = lines[i].match(/^( *)<([a-zA-Z][\w-]*)(\s[^<>]*)?>$/);
-    const next = lines[i + 1];
-    const after = lines[i + 2];
-    if (open && next !== undefined) {
-      const textOnly = next.match(/^ *([^<>]+)$/);
-      const closeMatch = (after ?? next).match(/^ *<\/([a-zA-Z][\w-]*)>$/);
-      const closeIdx = textOnly && after !== undefined ? i + 2 : i + 1;
-      const closeLine = textOnly ? after : next;
-      const close = closeLine?.match(/^ *<\/([a-zA-Z][\w-]*)>$/);
-      if (close && close[1].toLowerCase() === open[2].toLowerCase()) {
-        const inner = textOnly ? textOnly[1] : '';
-        merged.push(`${open[1]}<${open[2]}${open[3] ?? ''}>${inner}</${close[1]}>`);
-        i = closeIdx;
-        continue;
-      }
-      void closeMatch;
-    }
-    merged.push(lines[i]);
-  }
-
-  return merged.join('\n');
-}
-
-/**
- * Register the `mjml` language with a Monaco instance. Safe to call
+ * Register the `mah` language with a Monaco instance. Safe to call
  * multiple times per instance (subsequent calls are no-ops).
  */
-export function registerMjmlLanguage(monaco: any) {
+export function registerMahLanguage(monaco: any) {
   if (registered.has(monaco)) return;
   const L = monaco.languages;
   const IndentAction = L.IndentAction;
 
-  if (!L.getLanguages().some((l: any) => l.id === 'mjml')) {
-    L.register({ id: 'mjml', extensions: ['.mjml'], aliases: ['MJML'] });
+  if (!L.getLanguages().some((l: any) => l.id === MAH_LANGUAGE)) {
+    L.register({ id: MAH_LANGUAGE, extensions: ['.mah'], aliases: ['mah'] });
   }
 
   const tagOpen = /<([a-zA-Z][\w-]*)(\s[^<>]*)?(?<!\/)>(?!.*<\/\1\s*>)/;
 
-  L.setLanguageConfiguration('mjml', {
+  L.setLanguageConfiguration(MAH_LANGUAGE, {
     comments: { blockComment: ['<!--', '-->'] },
     brackets: [
       ['<!--', '-->'],
@@ -241,7 +77,7 @@ export function registerMjmlLanguage(monaco: any) {
     },
   });
 
-  L.setMonarchTokensProvider('mjml', {
+  L.setMonarchTokensProvider(MAH_LANGUAGE, {
     tokenizer: {
       root: [
         // VM comments: Velocity directives between elements, `<!--[vm #if(…)]-->`.
@@ -282,9 +118,9 @@ export function registerMjmlLanguage(monaco: any) {
       comment: [[/-->/, 'comment', '@pop'], [/-+(?!>)/, 'comment'], [/[^\\-]+/, 'comment']],
       openTag: [
         [/\s+/, 'white'],
-        // <mj-style> opens CSS mode (attributes still tokenized in mjStyleTagBody).
-        // Closing </mj-style> falls through to the generic rule → back to root.
-        [/mj-style(?=[\s/>])/, 'tag', '@mjStyleTagBody'],
+        // <style> opens CSS mode (attributes still tokenized in styleTagBody).
+        // Closing </style> falls through to the generic rule → back to root.
+        [/style(?=[\s/>])/, 'tag', '@styleTagBody'],
         // `next` must sit on the last group's action — a third array item is ignored.
         // switchTo: tagBody's closing `>` then pops straight back to root.
         [/(\/?)([a-zA-Z][\w-]*)/, ['delimiter', { token: 'tag', switchTo: '@tagBody' }]],
@@ -313,7 +149,7 @@ export function registerMjmlLanguage(monaco: any) {
         [/'/, 'attribute.value', '@pop'],
       ],
       // Same as tagBody, but the closing `>` enters CSS mode instead of root.
-      mjStyleTagBody: [
+      styleTagBody: [
         [/\s+/, 'white'],
         [/[a-zA-Z_:][\w:.-]*/, 'attribute.name'],
         [/=/, 'delimiter'],
@@ -321,11 +157,11 @@ export function registerMjmlLanguage(monaco: any) {
         [/'/, 'attribute.value', '@stringSq'],
         [/\/?>/, 'delimiter', '@styleContent'],
       ],
-      // CSS inside <mj-style> … </mj-style>.
+      // CSS inside <style> … </style>.
       styleContent: [
         [/\/\*/, 'comment', '@cssComment'],
-        // root → openTag → mjStyleTagBody → here: back to root in one go.
-        [/(<\/)(mj-style)(\s*)(>)/, ['delimiter', 'tag', 'white', { token: 'delimiter', next: '@popall' }]],
+        // root → openTag → styleTagBody → here: back to root in one go.
+        [/(<\/)(style)(\s*)(>)/, ['delimiter', 'tag', 'white', { token: 'delimiter', next: '@popall' }]],
         [/\s+/, 'white'],
         [/@[\w-]+/, 'keyword'],
         [/[{}]/, 'delimiter.bracket'],
@@ -343,7 +179,7 @@ export function registerMjmlLanguage(monaco: any) {
     },
   });
 
-  L.registerCompletionItemProvider('mjml', {
+  L.registerCompletionItemProvider(MAH_LANGUAGE, {
     triggerCharacters: ['<'],
     provideCompletionItems: (model?: any, position?: any) => {
       // Replace the typed name after `<`, plus the auto-closed `>` after the cursor.
@@ -360,12 +196,12 @@ export function registerMjmlLanguage(monaco: any) {
         range = undefined;
       }
       return {
-        suggestions: MJML_TAGS.map((t) => ({
+        suggestions: MAH_TAG_DOCS.map((t) => ({
           label: t.name,
           kind: L.CompletionItemKind.Snippet,
           documentation: t.doc,
           // Void elements close themselves; the rest get a closing tag.
-          insertText: MJML_VOID_TAGS.has(t.name) ? `${t.name} $0/>` : `${t.name}>$0</${t.name}>`,
+          insertText: VOID_TAGS.has(t.name) ? `${t.name} $0/>` : `${t.name}>$0</${t.name}>`,
           insertTextRules: L.CompletionItemInsertTextRule.InsertAsSnippet,
           range,
         })),
@@ -375,9 +211,9 @@ export function registerMjmlLanguage(monaco: any) {
 
   registerVmLanguageFeatures(monaco);
 
-  L.registerDocumentFormattingEditProvider('mjml', {
+  L.registerDocumentFormattingEditProvider(MAH_LANGUAGE, {
     provideDocumentFormattingEdits: (model: any) => [
-      { range: model.getFullModelRange(), text: formatMjml(model.getValue()) },
+      { range: model.getFullModelRange(), text: formatMah(model.getValue()) },
     ],
   });
 
@@ -385,8 +221,8 @@ export function registerMjmlLanguage(monaco: any) {
 }
 
 /** Dark code view in the editor's palette (Everforest). */
-export function defineMjmlTheme(monaco: any) {
-  monaco.editor.defineTheme?.('mjml-dark', {
+export function defineMahTheme(monaco: any) {
+  monaco.editor.defineTheme?.('mah-dark', {
     base: 'vs-dark',
     inherit: true,
     rules: [
@@ -438,7 +274,7 @@ export function defineMjmlTheme(monaco: any) {
     },
   });
   // Everforest Light, the light theme's counterpart.
-  monaco.editor.defineTheme?.('mjml-light', {
+  monaco.editor.defineTheme?.('mah-light', {
     base: 'vs',
     inherit: true,
     rules: [

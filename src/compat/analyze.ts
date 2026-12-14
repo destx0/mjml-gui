@@ -1,10 +1,9 @@
 /**
- * Find the email-client features an MJML (or HTML) source uses, with their
- * positions: CSS in `<mj-style>`, `<style>` and `style=""` (properties,
- * values, units, functions, at-rules, media features, selectors), HTML
- * elements and attributes inside text / raw blocks, image formats, and the
- * few MJML attributes MJML can't make work everywhere (border-radius, web
- * fonts).
+ * Find the email-client features a .mah (or HTML) source uses, with their
+ * positions: CSS in `<style>` and `style=""` (properties, values, units,
+ * functions, at-rules, media features, selectors), HTML elements and
+ * attributes, image formats, and the few layout-tag attributes the compiler
+ * can't make work everywhere (border-radius, web fonts).
  *
  * Skipped: Outlook-only `<!--[if mso]>` blocks (Outlook-only by design),
  * comments, and the CSS the editor generates itself (responsive overrides,
@@ -22,8 +21,8 @@ export interface CompatHit {
   end: number;
   /** What was found, e.g. `gap: 12px` or `<video>`. */
   evidence: string;
-  /** Found as an MJML attribute (MJML may already handle part of it). */
-  mjml?: boolean;
+  /** Found on a layout tag's attribute (`<box>`, `<btn>`…: the compiler may already handle part of it). */
+  onAttr?: boolean;
 }
 
 export interface AnalyzeOptions {
@@ -42,8 +41,8 @@ const MAH_LOWERED = new Set(['section', 'box', 'row', 'col', 'btn', 'include', '
 /** `https://…`, `//…`: a stylesheet the inbox would fetch (the compiler keeps it). */
 const REMOTE_URL = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 
-/** Marker of the editor's generated responsive `<mj-style>` (see responsive/css.ts). */
-const GENERATED_STYLE = /grapesjs-mjml:responsive|mahmail:presets|mahmail:dark/;
+/** Markers of the CSS the editor generates (dark mode). */
+const GENERATED_STYLE = /mahmail:presets|mahmail:dark/;
 
 const TAG_MAP: Record<string, string | null> = {
   ul: 'html-lists',
@@ -271,12 +270,12 @@ function maskSource(src: string) {
 class Collector {
   hits: CompatHit[] = [];
   private seen = new Set<string>();
-  add(slug: string | null | undefined, start: number, end: number, evidence: string, mjml = false) {
+  add(slug: string | null | undefined, start: number, end: number, evidence: string, onAttr = false) {
     if (!slug || !featureBySlug(slug)) return;
     const key = `${slug}:${start}:${end}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
-    this.hits.push({ slug, start, end, evidence: evidence.trim().slice(0, 80), ...(mjml ? { mjml } : {}) });
+    this.hits.push({ slug, start, end, evidence: evidence.trim().slice(0, 80), ...(onAttr ? { onAttr } : {}) });
   }
 }
 
@@ -354,7 +353,7 @@ function scanDeclarations(text: string, at: number, out: Collector, idx: Map<str
   }
 }
 
-/** A stylesheet (`<mj-style>`, `<style>`), `at` = offset of `css` in the source. */
+/** A stylesheet (`<style>`), `at` = offset of `css` in the source. */
 function scanStylesheet(raw: string, at: number, out: Collector, idx: Map<string, string>) {
   const css = raw.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank);
   let m: RegExpExecArray | null;
@@ -464,8 +463,8 @@ function imageFormats(value: string, valueAt: number, out: Collector, ev: string
   });
 }
 
-/** MJML attributes MJML compiles to CSS without an Outlook fallback. */
-function scanMjmlAttrs(tag: string, attrs: Attr[], out: Collector, opts: AnalyzeOptions) {
+/** Layout-tag attributes the compiler turns into CSS without an Outlook fallback. */
+function scanLayoutAttrs(tag: string, attrs: Attr[], out: Collector, opts: AnalyzeOptions) {
   attrs.forEach((a) => {
     const end = a.valueAt + a.value.length;
     const ev = `${a.name}="${a.value}"`;
@@ -503,7 +502,7 @@ function scanHtmlTag(tag: string, nameAt: number, attrs: Attr[], out: Collector,
   });
 }
 
-/** Features used in an MJML / HTML source, in source order. */
+/** Features used in a .mah / HTML source, in source order. */
 export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit[] {
   const out = new Collector();
   if (!compatData() || !src) return out.hits;
@@ -517,13 +516,13 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
     const nameAt = m.index + 1;
     const attrsText = m[2] || '';
     const attrs = attrsOf(attrsText, m.index + 1 + m[1].length);
-    // Stylesheets: <mj-style> / <style> … close tag.
-    if (tag === 'mj-style' || tag === 'style') {
+    // Stylesheets: <style> … close tag.
+    if (tag === 'style') {
       const close = text.indexOf(`</${m[1]}`, tagRe.lastIndex);
       const end = close < 0 ? text.length : close;
       const css = src.slice(tagRe.lastIndex, end);
       if (!GENERATED_STYLE.test(css)) {
-        tag === 'style' && scanHtmlTag(tag, nameAt, attrs, out, idx);
+        scanHtmlTag(tag, nameAt, attrs, out, idx);
         scanStylesheet(css, tagRe.lastIndex, out, idx);
       } else {
         scanHandWritten(css, tagRe.lastIndex, out, idx);
@@ -532,7 +531,7 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
       continue;
     }
     if (opts.mah && tag === 'link' && !REMOTE_URL.test(attrs.find((a) => a.name === 'href')?.value || '')) continue;
-    if (tag.startsWith('mj-') || tag === 'mjml' || (opts.mah && MAH_LOWERED.has(tag))) scanMjmlAttrs(tag, attrs, out, opts);
+    if (opts.mah && MAH_LOWERED.has(tag)) scanLayoutAttrs(tag, attrs, out, opts);
     else scanHtmlTag(tag, nameAt, attrs, out, idx);
     // Inline styles anywhere.
     attrs.forEach((a) => a.name === 'style' && a.value && scanDeclarations(a.value, a.valueAt, out, idx));

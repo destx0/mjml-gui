@@ -4,16 +4,15 @@
 import { TextDecoder, TextEncoder } from 'util';
 Object.assign(globalThis, { TextEncoder, TextDecoder });
 
-import { readText, remove } from '../../src/workspace/fsa';
+import { remove } from '../../src/workspace/fsa';
 import { createWorkspace, safeName, uniqueName } from '../../src/workspace/workspace';
 import { memRoot } from '../helpers/memoryFsa';
 
-/** A project as it was before .mah: the MJML demo email and its footer. */
-async function mjmlProject() {
+/** A project with no emails or components. */
+async function emptyProject() {
   const project = await createWorkspace(memRoot()).createProject('P');
   for (const n of await project.emails()) await project.deleteEmail(n);
   for (const n of await project.components()) await project.deleteComponent(n);
-  await project.createDemoEmail('Welcome');
   return project;
 }
 
@@ -44,18 +43,14 @@ describe('workspace', () => {
     expect((await ws.listProjects()).map((p) => p.id).sort()).toEqual(['acme-newsletters', 'acme-newsletters-2']);
   });
 
-  test('blank email vs demo email creation', async () => {
-    const project = await mjmlProject();
-    const blank = await project.createEmail('Blank');
-    expect(await project.readEmail(blank)).not.toContain('#foreach');
-    expect(await project.readData('email', blank)).toBeNull();
-    const presetsBefore = await project.presets();
-    const demo = await project.createDemoEmail('Showcase');
-    expect(await project.readEmail(demo)).toContain('<mj-icon-card');
+  test('the demo email: its data, existing files kept', async () => {
+    const project = await createWorkspace(memRoot()).createProject('P');
+    const footer = '<box>\n  <p>Mine</p>\n</box>\n';
+    await project.writeComponent('Footer.mah', footer);
+    const demo = await project.createMahDemo();
+    expect(demo).toBe('Retirement.mah');
     expect(await project.readData('email', demo)).toContain('Registered + FAD');
-    // Existing presets and the footer aren't duplicated.
-    expect(await project.presets()).toEqual(presetsBefore);
-    expect(await project.components()).toEqual(['Nest footer']);
+    expect(await project.readComponent('Footer.mah')).toBe(footer);
   });
 
   test('blank .mah email: basic stylesheet once, compiles clean', async () => {
@@ -85,33 +80,27 @@ describe('workspace', () => {
   });
 
   test('emails: create, rename, duplicate, delete', async () => {
-    const project = await mjmlProject();
-    expect(await project.createEmail('Welcome')).toBe('Welcome 2');
-    expect(await project.renameEmail('Welcome 2', 'Promo')).toBe('Promo');
-    expect(await project.duplicateEmail('Promo')).toBe('Promo copy');
-    await project.deleteEmail('Welcome');
-    expect((await project.emails()).sort()).toEqual(['Promo', 'Promo copy']);
+    const project = await emptyProject();
+    expect(await project.createMahEmail('Welcome')).toBe('Welcome.mah');
+    expect(await project.createMahEmail('Welcome')).toBe('Welcome 2.mah');
+    await project.writeData('email', 'Welcome 2.mah', '{}');
+    expect(await project.renameEmail('Welcome 2.mah', 'Promo')).toBe('Promo.mah');
+    expect(await project.readData('email', 'Promo.mah')).toBe('{}');
+    expect(await project.duplicateEmail('Promo.mah')).toBe('Promo copy.mah');
+    await project.deleteEmail('Welcome.mah');
+    expect((await project.emails()).sort()).toEqual(['Promo copy.mah', 'Promo.mah']);
   });
 
-  test('components: create, rename updates references, usages, context', async () => {
-    const project = await mjmlProject();
-    const name = await project.createComponent('Card', 'content', '<mj-text>Card</mj-text>');
-    await project.writeEmail('Welcome', '<mjml><mj-body><mj-section><mj-column><mj-component ref="Card"></mj-component></mj-column></mj-section></mj-body></mjml>');
-    expect(await project.usages(name)).toEqual(['Welcome']);
-    await project.renameComponent('Card', 'Hero card');
-    expect(await project.readEmail('Welcome')).toContain('ref="Hero card"');
-    const ctx = await project.libraryContext();
-    expect(ctx.components!['Hero card']).toMatchObject({ level: 'content', body: '<mj-text>Card</mj-text>' });
-  });
-
-  test('presets saved as mj-class', async () => {
-    const root = memRoot();
-    const project = await createWorkspace(root).createProject('P');
-    await project.savePreset({ name: 'muted', attrs: { color: '#888' } });
-    await project.savePreset({ name: 'muted', attrs: { color: '#777' } });
-    const muted = (await project.presets()).filter((p) => p.name === 'muted');
-    expect(muted).toEqual([{ name: 'muted', attrs: { color: '#777' } }]);
-    expect(await readText(root, '/p/presets.mjml')).toContain('<mj-class name="muted" color="#777" />');
+  test('components: create, rename updates references, usages', async () => {
+    const project = await emptyProject();
+    const name = await project.createMahComponent('Card');
+    expect(name).toBe('Card.mah');
+    await project.writeEmail('Welcome.mah', '<body>\n  <Card />\n  <include src="../components/Card.mah" />\n</body>\n');
+    expect(await project.usages(name)).toEqual(['Welcome.mah']);
+    expect(await project.renameComponent('Card.mah', 'Hero')).toBe('Hero.mah');
+    const src = await project.readEmail('Welcome.mah');
+    expect(src).toContain('<Hero />');
+    expect(src).toContain('src="../components/Hero.mah"');
   });
 
   test('library is created once and is a repo', async () => {
@@ -134,17 +123,5 @@ describe('workspace', () => {
     expect(await lib.repo.isRepo()).toBe(true);
     expect(await lib.repo.status()).toEqual([]);
     expect((await lib.repo.log()).map((v) => v.message)).toEqual(['Create library']);
-  });
-});
-
-describe('library text styles', () => {
-  test('a new library starts with the starter text styles', async () => {
-    const ws = createWorkspace(memRoot());
-    const lib = await ws.library();
-    const styles = (await lib.presets()).filter((p) => p.kind === 'text');
-    expect(styles.map((p) => p.name)).toEqual(['fs-32', 'fs-24', 'fs-20', 'fs-20-25', 'fs-18', 'fs-12', 'cta']);
-    expect(styles[0].mode).toBe('desktop-first');
-    expect(styles[0].attrs['font-size']).toBe('32px');
-    expect(styles[0].tiers?.mobile?.['font-size']).toBe('24px');
   });
 });

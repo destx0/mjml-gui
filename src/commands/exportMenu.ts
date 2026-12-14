@@ -1,8 +1,8 @@
 import type { Component, Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
-import { cmdGetMjml, cmdGetMjmlToHtml } from '.';
+import { cmdGetSource, cmdGetHtml } from '.';
 import { cmdExportEml } from './exportEml';
-import { isMahActive } from '../mah/editor/state';
+import { readAttr } from '../mah/editor/binding';
 import { downloadFile, getExportName } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
@@ -11,8 +11,6 @@ import { auditCompiledHtml } from '../compat/htmlAudit';
 import { FontMode, fontMode, getWebFonts, inlineFontBytes, setFontMode, usedFaces } from '../webFonts';
 import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
-import { getTemplateLanguage } from '../templating';
-import { isMarker, markerBlocks } from '../templating/component';
 import { hasTemplates, loadRenderData, renderTemplateOutput, renderWithData, renderedScenarios } from '../templating/renderExport';
 import { compatData, familyName } from '../compat/data';
 import { groupIssues } from '../compat/diagnose';
@@ -23,7 +21,8 @@ import { sendStatus } from '../sendTest';
 import { cmdSendPanel } from '../sendPanel';
 
 export const cmdExportMenu = 'mjml-export-menu';
-export const cmdDownloadMjml = 'mjml-download-mjml';
+/** The open file's `.mah` source. */
+export const cmdDownloadSource = 'mah-download-source';
 export const cmdDownloadHtml = 'mjml-download-html';
 /** The compiled email as a Velocity template (`.vm`): what the Java pipeline merges with data. */
 export const cmdDownloadVm = 'mjml-download-vm';
@@ -31,11 +30,11 @@ export const cmdCopyHtml = 'mjml-copy-html';
 
 /** The compiled HTML as exported: project images become `cid:` references. */
 export const exportHtml = async (editor: Editor): Promise<string> =>
-  toCidImages(((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '').html;
+  toCidImages(((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '').html;
 
 /** Compiled HTML with VM/template syntax rendered using active sample data or placeholder values. */
 export async function exportHtmlRendered(editor: Editor, preloadedData?: Record<string, any>): Promise<string> {
-  const rawHtml = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
+  const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   const { html } = await renderTemplateOutput(editor, rawHtml, undefined, preloadedData);
   return toCidImages(html).html;
 }
@@ -57,24 +56,16 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
   const wrapper = editor.getWrapper();
   if (!wrapper) return checks;
 
-  if (getTemplateLanguage(editor)) {
-    const { unmatched } = markerBlocks(editor);
-    if (unmatched.size) {
-      const first = Array.from(unmatched)[0];
-      checks.push({ level: 'warn', text: `${unmatched.size} unmatched Velocity directive${unmatched.size === 1 ? '' : 's'}`, detail: `No matching #if/#foreach or #end: ${String(first.get('code')).slice(0, 60)}`, target: first });
-    }
-  }
-
-  let mjml = '';
+  let source = '';
   let html = '';
   try {
-    mjml = String(editor.Commands.run(cmdGetMjml) || '');
-    html = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
+    source = String(editor.Commands.run(cmdGetSource) || '');
+    html = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   } catch {
     // Nothing to compile yet (empty editor).
   }
   const noDefault = new Set<string>();
-  mjml.replace(/\{\{\s*(lead|company)\.([^}:]+?)\s*\}\}/g, (m) => (noDefault.add(m), m));
+  source.replace(/\{\{\s*(lead|company)\.([^}:]+?)\s*\}\}/g, (m) => (noDefault.add(m), m));
   if (noDefault.size) {
     const list = Array.from(noDefault);
     checks.push({ level: 'warn', text: `${list.length} Marketo token${list.length === 1 ? '' : 's'} without a default`, detail: `${list.join('\n')}\nAn empty field prints nothing. Add :default=…` });
@@ -85,21 +76,21 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
   let emptyLinks = 0;
   let firstEmptyLink: Component | undefined;
   wrapper.onAll((cmp) => {
-    if (isMarker(cmp)) return;
-    const type = String(cmp.get('type'));
-    const attrs = cmp.getAttributes();
-    if (type === 'mj-image' && !String(attrs.alt || '').trim()) {
+    const tag = String(cmp.get('mahTag') || '');
+    if (!tag) return;
+    const attr = (name: string) => readAttr(cmp, name);
+    if (tag === 'img' && !String(attr('alt') ?? '').trim()) {
       noAlt++;
       firstNoAlt = firstNoAlt || cmp;
     }
-    if ((type === 'mj-button' || (type === 'mj-image' && 'href' in attrs)) && /^\s*#?\s*$/.test(String(attrs.href ?? ''))) {
+    if ((tag === 'btn' || tag === 'a') && /^\s*#?\s*$/.test(String(attr('href') ?? ''))) {
       emptyLinks++;
       firstEmptyLink = firstEmptyLink || cmp;
     }
   });
   emptyLinks && checks.push({ level: 'warn', text: `${emptyLinks} link${emptyLinks === 1 ? '' : 's'} to nowhere`, detail: 'Buttons or linked images with an empty or “#” link.', target: firstEmptyLink });
   noAlt && checks.push({ level: 'info', text: `${noAlt} image${noAlt === 1 ? '' : 's'} without alt text`, detail: 'Many inboxes show alt text while images are blocked.', target: firstNoAlt });
-  !headText(editor, 'mj-preview') && checks.push({ level: 'info', text: 'No preview text', detail: 'Inboxes show the first words of the email instead. Set it in Design with nothing selected.' });
+  !headText(editor, 'preheader') && checks.push({ level: 'info', text: 'No preview text', detail: 'Inboxes show the first words of the email instead. Set it in Design with nothing selected.' });
 
   if (compatData() && compatSettings().level !== 'off') {
     const groups = groupIssues(emailIssues(editor).filter((i) => i.severity !== 'hint'));
@@ -235,22 +226,21 @@ const MENU_CSS = `
 
 /**
  * Export: checks first (things to fix before sending), then the email as
- * HTML (copy to paste into an ESP, or download), MJML source, or a .eml
+ * HTML (copy to paste into an ESP, or download), the .mah source, or a .eml
  * file with images embedded.
  */
 export default (editor: Editor, _opts: RequiredPluginOptions) => {
   const { Commands } = editor;
   const t = (key: string) => editor.I18n.t(`grapesjs-mjml.panels.exportMenu.${key}`) as string;
 
-  Commands.add(cmdDownloadMjml, () => {
-    const mjml = Commands.run(cmdGetMjml);
-    const mah = isMahActive(editor);
+  Commands.add(cmdDownloadSource, () => {
+    const src = Commands.run(cmdGetSource);
     try {
-      downloadFile(mjml, `${getExportName(editor)}.${mah ? 'mah' : 'mjml'}`, mah ? 'text/plain' : 'application/xml');
+      downloadFile(src, `${getExportName(editor)}.mah`, 'text/plain');
     } catch {
       // No download API (jsdom, blocked popup) — caller still gets the content.
     }
-    return mjml;
+    return src;
   });
 
   Commands.add(cmdDownloadHtml, async (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
@@ -401,11 +391,11 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
 
       let rawHtml = '';
       try {
-        rawHtml = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
+        rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
       } catch {
         // empty editor
       }
-      const hasVm = hasTemplates(editor, rawHtml, headText(editor, 'mj-title'));
+      const hasVm = hasTemplates(editor, rawHtml, headText(editor, 'title'));
       let cachedData: Record<string, any> | undefined;
       if (hasVm) loadRenderData(editor, rawHtml).then((d) => (cachedData = d));
 
@@ -413,7 +403,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
       const getHtml = async (): Promise<string> => {
         if (withScript || !hasVm) return exportHtml(editor);
         if (cachedData) {
-          const cur = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
+          const cur = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
           return toCidImages(renderWithData(editor, cur, cachedData)).html;
         }
         return exportHtmlRendered(editor);
@@ -556,9 +546,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         htmlBlock,
         emlRow,
         row(t('vmTitle'), t('vmDesc'), button(t('download'), 'export', false, download(cmdDownloadVm))),
-        isMahActive(editor)
-          ? row(t('mahTitle'), t('mahDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml)))
-          : row(t('mjmlTitle'), t('mjmlDesc'), button(t('download'), 'export', false, download(cmdDownloadMjml))),
+        row(t('mahTitle'), t('mahDesc'), button(t('download'), 'export', false, download(cmdDownloadSource))),
       );
       sendStatus().then(({ enabled, from }) => {
         // Only if this dialog is still the one showing.

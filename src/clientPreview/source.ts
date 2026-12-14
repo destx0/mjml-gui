@@ -1,11 +1,11 @@
 /**
- * The email a client preview draws: the compiled HTML as sent (MJML or .mah),
+ * The email a client preview draws: the compiled HTML as sent,
  * with Velocity rendered with the data preview's values, and images as the
  * canvas shows them: project files by URL, a `cid:` with no file yet as a
  * labelled placeholder of its size.
  */
 import type { Editor } from 'grapesjs';
-import { cmdGetMjmlToHtml } from '../commands';
+import { cmdGetHtml } from '../commands';
 import { resolveAssets } from '../library/context';
 import { renderTemplateOutput } from '../templating/renderExport';
 
@@ -13,7 +13,7 @@ import { renderTemplateOutput } from '../templating/renderExport';
 export async function previewHtml(editor: Editor): Promise<string> {
   let raw = '';
   try {
-    raw = String(((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '');
+    raw = String(((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '');
   } catch {
     return '';
   }

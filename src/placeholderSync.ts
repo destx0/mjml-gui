@@ -4,8 +4,8 @@
  * an image's width or height and its placeholder is redrawn at that size.
  * A height of `auto` keeps the placeholder's proportions.
  *
- * MJML images (`mj-image` width/height attributes) and .mah `<img>` elements
- * (width/height in `mahAttrs`). Real images are never touched.
+ * .mah `<img>` elements (width/height in `mahAttrs`). Real images are never
+ * touched.
  */
 import type { Component, Editor } from 'grapesjs';
 
@@ -61,13 +61,6 @@ interface MahAttr {
   value: string | null;
 }
 
-function syncMjImage(cmp: Component): void {
-  const attrs = cmp.getAttributes();
-  const src = String(attrs.src || '');
-  const next = fitPlaceholder(src, attrs.width, attrs.height);
-  if (next !== src) cmp.addAttributes({ src: next });
-}
-
 function syncMahImg(cmp: Component): void {
   const list = (cmp.get('mahAttrs') as MahAttr[]) || [];
   const get = (n: string) => list.find((a) => a.name === n)?.value;
@@ -77,9 +70,6 @@ function syncMahImg(cmp: Component): void {
 }
 
 export default function loadPlaceholderSync(editor: Editor): void {
-  editor.on('component:update:attributes', (cmp: Component) => {
-    if (cmp?.get?.('type') === 'mj-image') syncMjImage(cmp);
-  });
   editor.on('component:update:mahAttrs', (cmp: Component) => {
     if (cmp?.get?.('mahTag') === 'img') syncMahImg(cmp);
   });

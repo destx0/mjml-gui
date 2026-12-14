@@ -9,7 +9,7 @@
  * - #if…#else…#end and #foreach…#end fold (tags still fold too);
  * - `vm-if`, `vm-foreach`, `vm-set`… snippets.
  *
- * Token colors live in the Monarch grammar (mjmlLanguage.ts).
+ * Token colors live in the Monarch grammar (mahLanguage.ts).
  */
 import { matchTagPairs, parseTagTokens } from './tagColorizer';
 import { VmScan, blockLabel, blockOf, scanVm } from './vmBlocks';
@@ -63,7 +63,7 @@ export function registerVmLanguageFeatures(monaco: any) {
   const L = monaco.languages;
   const line = (model: any, offset: number) => model.getPositionAt(offset).lineNumber;
 
-  L.registerHoverProvider?.('mjml', {
+  L.registerHoverProvider?.('mah', {
     provideHover(model: any, position: any) {
       const offset = model.getOffsetAt(position);
       const scan = scanVm(model.getValue());
@@ -88,7 +88,7 @@ export function registerVmLanguageFeatures(monaco: any) {
     },
   });
 
-  L.registerFoldingRangeProvider?.('mjml', {
+  L.registerFoldingRangeProvider?.('mah', {
     provideFoldingRanges(model: any) {
       const text = model.getValue();
       const ranges: { start: number; end: number; kind?: any }[] = [];
@@ -119,7 +119,7 @@ export function registerVmLanguageFeatures(monaco: any) {
     ['vm-end', '<!--[vm #end]-->', 'Velocity #end'],
     ['vm-note', '<!--[vm ## ${1:note}]-->', 'Velocity note: never in the email'],
   ];
-  L.registerCompletionItemProvider('mjml', {
+  L.registerCompletionItemProvider('mah', {
     triggerCharacters: ['['],
     provideCompletionItems(model: any, position: any) {
       const word = model.getWordUntilPosition(position);
@@ -148,9 +148,9 @@ export function registerVmLanguageFeatures(monaco: any) {
 
 /* ---------------- per editor: tints, chain, hints, errors ---------------- */
 
-export function enableVmHighlight(monaco: any, mjmlEditor: any): () => void {
-  const model = mjmlEditor?.getModel?.();
-  if (!model || typeof mjmlEditor.deltaDecorations !== 'function') return () => {};
+export function enableVmHighlight(monaco: any, sourceEditor: any): () => void {
+  const model = sourceEditor?.getModel?.();
+  if (!model || typeof sourceEditor.deltaDecorations !== 'function') return () => {};
   ensureStyles();
   let baseIds: string[] = [];
   let activeIds: string[] = [];
@@ -189,7 +189,7 @@ export function enableVmHighlight(monaco: any, mjmlEditor: any): () => void {
         decos.push({ range: range(close.start, close.end), options: { afterContentClassName: `mjml-vm-hint ${cls}` } });
       });
       hintStyle && (hintStyle.textContent = hintRules.join('\n'));
-      baseIds = mjmlEditor.deltaDecorations(baseIds, decos);
+      baseIds = sourceEditor.deltaDecorations(baseIds, decos);
       const error = monaco.MarkerSeverity?.Error ?? 8;
       const marker = (i: number, message: string) => {
         const r = range(scan.directives[i].start, scan.directives[i].end);
@@ -208,12 +208,12 @@ export function enableVmHighlight(monaco: any, mjmlEditor: any): () => void {
   const paintActive = () => {
     if (disposed) return;
     try {
-      const pos = mjmlEditor.getPosition?.();
+      const pos = sourceEditor.getPosition?.();
       const offset = pos ? model.getOffsetAt(pos) : -1;
       const index = scan.directives.findIndex((d) => offset >= d.start && offset <= d.end);
       const block = index >= 0 ? blockOf(scan, index) : null;
       const chain = block ? [block.open, ...block.mids, ...(block.close != null ? [block.close] : [])] : [];
-      activeIds = mjmlEditor.deltaDecorations(
+      activeIds = sourceEditor.deltaDecorations(
         activeIds,
         chain.map((i) => ({ range: range(scan.directives[i].start, scan.directives[i].end), options: { inlineClassName: 'mjml-vm-active' } })),
       );
@@ -231,7 +231,7 @@ export function enableVmHighlight(monaco: any, mjmlEditor: any): () => void {
     frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : (setTimeout(run, 0) as any);
   };
 
-  const subs = [mjmlEditor.onDidChangeModelContent?.(schedule), mjmlEditor.onDidChangeCursorPosition?.(paintActive)];
+  const subs = [sourceEditor.onDidChangeModelContent?.(schedule), sourceEditor.onDidChangeCursorPosition?.(paintActive)];
   paint();
 
   return () => {
@@ -239,8 +239,8 @@ export function enableVmHighlight(monaco: any, mjmlEditor: any): () => void {
     hintStyle?.remove();
     subs.forEach((s) => s?.dispose?.());
     try {
-      mjmlEditor.deltaDecorations(baseIds, []);
-      mjmlEditor.deltaDecorations(activeIds, []);
+      sourceEditor.deltaDecorations(baseIds, []);
+      sourceEditor.deltaDecorations(activeIds, []);
       monaco.editor.setModelMarkers(model, OWNER, []);
     } catch {
       // editor already gone

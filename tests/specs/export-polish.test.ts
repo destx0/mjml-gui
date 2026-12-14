@@ -1,20 +1,9 @@
-import grapesjs, { Component, Editor } from 'grapesjs';
+import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
-import { cmdGetMjmlToHtml } from '../../src/commands';
+import { cmdGetHtml } from '../../src/commands';
 import { assetForCid, cidMode, cidsFor, setCidMode, toCidImages } from '../../src/exportImages';
-import {
-  applyInstanceOverrides,
-  expandComponents,
-  parseBrandColors,
-  parseComponentFile,
-  parsePresetMeta,
-  presetsFile,
-  resolveAssets,
-  setLibraryActions,
-  setLibraryContext,
-} from '../../src/library/context';
-import { createBinding } from '../../src/inspector/binding';
-import { colorField } from '../../src/inspector/fields';
+import { resolveAssets, setLibraryContext } from '../../src/library/context';
+import { loadMahSource } from '../../src/mah/editor';
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -75,77 +64,13 @@ describe('export polish (M7)', () => {
   });
 
   test('preheader: hidden in Outlook too, padded; Apple keeps the layout', async () => {
-    editor.setComponents('<mjml><mj-head><mj-preview>Read me</mj-preview></mj-head><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>');
-    const { html } = (await editor.runCommand(cmdGetMjmlToHtml)) as { html: string };
-    expect(html).toMatch(/<div style="display:none;[^"]*mso-hide:all;">Read me (&nbsp;&zwnj;){100}<\/div>/);
+    loadMahSource(editor, {
+      path: 'emails/T.mah',
+      src: '<head>\n  <meta name="preheader" content="Read me">\n</head>\n<body width="600">\n  <p>Hi</p>\n</body>\n',
+      files: {},
+    });
+    const { html } = (await editor.runCommand(cmdGetHtml)) as { html: string };
+    expect(html).toMatch(/<div style="display:none;[^"]*mso-hide:all">Read me (&#847;&zwnj;&nbsp;){12}<\/div>/);
     expect(html).toContain('<meta name="x-apple-disable-message-reformatting">');
-  });
-
-  describe('brand colors', () => {
-    test('live in presets.mjml next to the preset meta', () => {
-      const file = presetsFile('<mj-class name="a" color="red" />', { a: { kind: 'text' } }, ['#295a76', '#295A76', 'nope;', '#e66e00']);
-      expect(parseBrandColors(file)).toEqual(['#295a76', '#e66e00']);
-      expect(parsePresetMeta(file)).toEqual({ a: { kind: 'text' } });
-      expect(parseBrandColors(presetsFile(''))).toEqual([]);
-    });
-
-    test('a color field offers them; + adds the current color', async () => {
-      const saved: string[][] = [];
-      setLibraryContext({ brandColors: ['#295a76'] }, editor);
-      setLibraryActions(
-        {
-          savePreset: async () => {},
-          deletePreset: async () => {},
-          globalPresets: async () => [],
-          usePreset: async () => {},
-          saveBrandColors: async (colors) => {
-            saved.push(colors);
-            setLibraryContext({ brandColors: colors }, editor);
-          },
-        },
-        editor,
-      );
-      editor.setComponents('<mjml><mj-body><mj-section background-color="#ff0000"><mj-column></mj-column></mj-section></mj-body></mjml>');
-      const section = editor.getWrapper()!.findType('mj-section')[0] as Component;
-      const field = colorField(createBinding(editor, section), { attr: 'background-color' });
-      document.body.appendChild(field.el);
-      (field.el.querySelector('.mjf-brand') as HTMLButtonElement).click();
-      const pop = document.querySelector('.mjf-brand-pop') as HTMLElement;
-      expect(pop.querySelectorAll('.mjf-brand-chip')).toHaveLength(1);
-      (pop.querySelector('.mjf-brand-add') as HTMLButtonElement).click();
-      await tick();
-      expect(saved[0]).toEqual(['#295a76', '#ff0000']);
-      (document.querySelector('.mjf-brand-chip') as HTMLButtonElement).click();
-      expect(section.getAttributes()['background-color']).toBe('#295a76');
-      expect(document.querySelector('.mjf-brand-pop')).toBeNull();
-      field.el.remove();
-    });
-  });
-
-  describe('linked component instances', () => {
-    const footer = '<mj-section padding="40px 0" css-class="foot"><mj-column><mj-text>Footer</mj-text></mj-column></mj-section><mj-raw><!-- x --></mj-raw><mj-section><mj-column><mj-text>2</mj-text></mj-column></mj-section>';
-
-    test('an instance overrides its component’s top-level elements', () => {
-      const out = applyInstanceOverrides(footer, { padding: '0', 'css-class': 'mine', width: '1280px', 'background-color': '#000' });
-      expect(out).toContain('<mj-section padding="0" css-class="foot mine" max-width="1280px" background-color="#000">');
-      expect(out).toContain('<mj-raw><!-- x --></mj-raw><mj-section padding="0" css-class="mine" max-width="1280px" background-color="#000">');
-      expect(applyInstanceOverrides(footer, {})).toBe(footer);
-      const components = { Footer: parseComponentFile('Footer', `<mjml><mj-body>${footer}</mj-body></mjml>`) };
-      expect(expandComponents('<mj-component ref="Footer" padding="8px" />', components)).toContain('<mj-section padding="8px" css-class="foot">');
-    });
-
-    test('compiles with the overrides; the canvas renders it at the email’s width', async () => {
-      setLibraryContext({ components: { Footer: parseComponentFile('Footer', `<mjml><mj-body>${footer}</mj-body></mjml>`) } }, editor);
-      editor.setComponents('<mjml><mj-body width="808px"><mj-component ref="Footer" background-color="#20384c" /></mj-body></mjml>');
-      const { html, errors } = (await editor.runCommand(cmdGetMjmlToHtml)) as { html: string; errors: any[] };
-      expect(errors || []).toEqual([]);
-      expect(html).toContain('background:#20384c;background-color:#20384c;margin:0px auto;max-width:808px;');
-      const instance = editor.getWrapper()!.findType('mj-component')[0] as Component;
-      // No canvas in jsdom: a stand-in view of the instance.
-      const view = Object.assign(Object.create((editor.Components.getType('mj-component') as any).view.prototype), { model: instance, level: 'section' });
-      expect(view.getMjmlTemplate().start).toMatch(/^<mjml><mj-body[^>]*width="808px"/);
-      expect(view.getInnerMjmlTemplate().start).toBe('<mj-component ref="Footer" background-color="#20384c">');
-      expect(instance.get('stylable')).toEqual(['width', 'background-color', 'padding']);
-    });
   });
 });

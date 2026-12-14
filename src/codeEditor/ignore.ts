@@ -7,14 +7,14 @@
  *
  * A rule is what the problem list shows: a Compatibility feature
  * (`html-semantics`), a .mah check (`mah/unknown-tag`), a CSS lint
- * (`css/unknownProperties`), or a whole group: `compat`, `mah`, `css`, `mjml`.
+ * (`css/unknownProperties`), or a whole group: `compat`, `mah`, `css`.
  * .mah leaves comments out of its output, so these never reach the inbox.
  * Errors that block Apply (broken tags, compile errors) can't be ignored.
  *
  * Pure: no Monaco.
  */
 
-export type IgnoreGroup = 'compat' | 'mah' | 'css' | 'mjml' | 'velocity';
+export type IgnoreGroup = 'compat' | 'mah' | 'css' | 'velocity';
 
 /** A problem's rule id and its group. */
 export interface RuleRef {
@@ -67,11 +67,10 @@ export function ruleOfMarker(marker: { owner?: string; code?: string | { value: 
   switch (marker.owner) {
     case 'email-compat':
       return { rule: code || 'compat', group: 'compat' };
-    case 'mjml-css':
+    case 'mah-css':
       return { rule: code ? `css/${code}` : 'css', group: 'css' };
-    case 'mjml':
-      if (code && code.startsWith('mah/')) return { rule: code, group: 'mah' };
-      return { rule: code || 'mjml', group: 'mjml' };
+    case 'mah':
+      return { rule: code || 'mah', group: 'mah' };
     default:
       return { rule: code || String(marker.owner || 'velocity'), group: 'velocity' };
   }

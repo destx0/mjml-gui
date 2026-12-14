@@ -4,7 +4,7 @@ import { fontStack, getWebFonts } from '../webFonts';
 import type { Option } from './fields';
 
 export const WEB_FONTS: Option[] = [
-  { value: 'Ubuntu, Helvetica, Arial, sans-serif', label: 'Ubuntu (MJML default)' },
+  { value: 'Ubuntu, Helvetica, Arial, sans-serif', label: 'Ubuntu' },
   { value: 'Arial, Helvetica, sans-serif', label: 'Arial' },
   { value: 'Helvetica, Arial, sans-serif', label: 'Helvetica' },
   { value: 'Verdana, Geneva, sans-serif', label: 'Verdana' },

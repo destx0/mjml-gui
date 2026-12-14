@@ -4,10 +4,8 @@
  * the app (VS Code…).
  */
 import type { Editor } from 'grapesjs';
-import { formatMjml } from '../codeEditor/mjmlLanguage';
-import { cmdGetMjml } from '../commands';
-import { ComponentLevel, setLibraryContext, setLibraryActions, LibraryContext, Preset } from '../library/context';
-import { expandSelfClosing } from '../mjmlScan';
+import { cmdGetSource } from '../commands';
+import { setLibraryContext, setLibraryActions, LibraryContext } from '../library/context';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
 import { createWorkspace, isMahName, Project, Workspace } from './workspace';
@@ -51,7 +49,7 @@ export function createSession(editor: Editor) {
 
   /** What's on disk for the open file, as we last read or wrote it. */
   let diskText = '';
-  /** Formatted canvas MJML right after loading (unchanged canvas → no write). */
+  /** Canvas source right after loading (unchanged canvas → no write). */
   let loadedText = '';
   let timer: ReturnType<typeof setTimeout> | null = null;
   let loading = false;
@@ -61,11 +59,8 @@ export function createSession(editor: Editor) {
   const emit = () => editor.trigger(evState, state);
   const filesChanged = () => editor.trigger(evFiles, state);
 
-  // .mah comes back canonically formatted already; MJML goes through its formatter.
-  const readCanvas = () => {
-    const src = String(editor.Commands.run(cmdGetMjml) || '');
-    return isMahActive(editor) ? src : formatMjml(src);
-  };
+  // .mah comes back canonically formatted already.
+  const readCanvas = () => String(editor.Commands.run(cmdGetSource) || '');
 
   const pathOf = (file: OpenFile) => (file.kind === 'email' ? state.project!.emailPath(file.name) : state.project!.componentPath(file.name));
   const read = (file: OpenFile) => (file.kind === 'email' ? state.project!.readEmail(file.name) : state.project!.readComponent(file.name));
@@ -159,10 +154,11 @@ export function createSession(editor: Editor) {
         await ensureSassForSource({ path: pathOf(file), src, files });
         loadMahSource(editor, { path: pathOf(file), src, files });
       } else {
+        // No file: an empty canvas.
         closeMah(editor);
         editor.select(undefined as any);
         editor.Components.getWrapper()?.set('content', '');
-        editor.setComponents(expandSelfClosing(src.trim()));
+        editor.setComponents('');
       }
       (editor.UndoManager as any).clear?.();
     } finally {
@@ -213,15 +209,7 @@ export function createSession(editor: Editor) {
       state.trail = [];
       // Heal projects whose initial repo init failed (e.g. before the `.git` fallback).
       if (!(await project.repo.isRepo())) await project.repo.init('Create project').catch(() => {});
-      // Phase 4: legacy MJML projects import one-way to .mah on open (originals kept in History).
-      let targetFile = file;
-      if (await project.hasLegacyMjml()) {
-        const imp = await project.importMjmlProject();
-        if (targetFile && imp.renamed[`${targetFile.kind}:${targetFile.name}`]) {
-          targetFile = { kind: targetFile.kind, name: imp.renamed[`${targetFile.kind}:${targetFile.name}`] };
-        }
-        if (imp.emails || imp.components) editor.trigger('workspace:imported', imp);
-      }
+      const targetFile = file;
       state.branch = await project.repo.currentBranch().catch(() => 'main');
       await refreshLibrary();
       await kvSet(`last-project:${state.workspace.name}`, id);
@@ -231,7 +219,7 @@ export function createSession(editor: Editor) {
         targetFile ||
         (emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null);
       if (target) await session.openFile(target);
-      else await loadIntoCanvas('<mjml><mj-body></mj-body></mjml>', null);
+      else await loadIntoCanvas('', null);
       refreshStatus(0);
       filesChanged();
       emit();
@@ -277,7 +265,7 @@ export function createSession(editor: Editor) {
         state.file = null;
       state.trail = [];
         const first = emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null;
-        first ? await session.openFile(first) : await loadIntoCanvas('<mjml><mj-body></mj-body></mjml>', null);
+        first ? await session.openFile(first) : await loadIntoCanvas('', null);
       }
       refreshStatus(0);
       filesChanged();
@@ -344,18 +332,8 @@ export function createSession(editor: Editor) {
     },
   };
 
-  // Presets and components created from the Design panel.
+  // Components created from the Design panel.
   setLibraryActions({
-    async createComponent(name: string, level: ComponentLevel, fragment: string) {
-      if (!state.project) throw new Error('Open a project first');
-      const finalName = await state.project.createComponent(name, level, fragment);
-      // Store it formatted, like every other file the app writes.
-      await state.project.writeComponent(finalName, formatMjml(await state.project.readComponent(finalName)));
-      await refreshLibrary();
-      filesChanged();
-      refreshStatus();
-      return finalName;
-    },
     async createMahComponent(name: string, src: string) {
       if (!state.project) throw new Error('Open a project first');
       const finalName = await state.project.createMahComponent(name, src);
@@ -364,41 +342,6 @@ export function createSession(editor: Editor) {
       filesChanged();
       refreshStatus();
       return finalName;
-    },
-    async savePreset(preset: Preset) {
-      if (!state.project) return;
-      await state.project.savePreset(preset);
-      await refreshLibrary();
-      refreshStatus();
-    },
-    async deletePreset(name: string) {
-      if (!state.project) return;
-      await state.project.deletePreset(name);
-      await refreshLibrary();
-      refreshStatus();
-    },
-    async saveBrandColors(colors: string[]) {
-      if (!state.project) return;
-      await state.project.writeBrandColors(colors);
-      await refreshLibrary();
-      refreshStatus();
-    },
-    async globalPresets() {
-      try {
-        return state.workspace && state.project && !state.project.isLibrary ? await (await session.library()).presets() : [];
-      } catch {
-        return [];
-      }
-    },
-    async usePreset(preset: Preset) {
-      // Library presets are copied into the project on first use.
-      if (!state.project) return;
-      const own = await state.project.presets();
-      if (!own.some((p) => p.name === preset.name)) {
-        await state.project.savePreset(preset);
-        await refreshLibrary();
-        refreshStatus();
-      }
     },
   }, editor);
 

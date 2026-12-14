@@ -1,17 +1,18 @@
 /**
- * Error Lens for the MJML code view: live diagnostics as Monaco markers,
- * shown inline like the VS Code extension — tinted line, gutter icon and
- * the message after the line's code.
+ * Error Lens for the code view: live diagnostics as Monaco markers, shown
+ * inline like the VS Code extension — tinted line, gutter icon and the
+ * message after the line's code.
  *
- * Sources: tag balance + mjml-browser validation (owner `mjml`) and
- * Monaco's CSS linter over `<mj-style>` / inline `style=""` (owner
- * `mjml-css`). Other owners' markers (Compatibility) share the inline lens.
+ * Sources: the .mah compiler (owner `mah`) and Monaco's CSS linter over
+ * `<style>` / inline `style=""` (owner `mah-css`). Other owners' markers
+ * (Compatibility) share the inline lens.
  */
-import { checkTagBalance, cssShadow, Diagnostic, keepCssMessage, mapMjmlErrors, MjmlValidationError, summarizeLine } from './diagnostics';
+import { cssShadow, Diagnostic, keepCssMessage, mapErrors, ValidationError, summarizeLine } from './diagnostics';
+import { MAH_LANGUAGE } from './mahLanguage';
 import { IgnoreCheck, ignoreNextLineComment, ignoreRules, ruleOfMarker } from './ignore';
 
-export const OWNER_MJML = 'mjml';
-export const OWNER_CSS = 'mjml-css';
+export const OWNER_MAH = 'mah';
+export const OWNER_CSS = 'mah-css';
 
 export interface LensCounts {
   errors: number;
@@ -19,10 +20,8 @@ export interface LensCounts {
 }
 
 export interface ErrorLensOptions {
-  /** Validate MJML (line numbers must match the given source). */
-  validate: (mjml: string) => MjmlValidationError[] | Promise<MjmlValidationError[]>;
-  /** App-specific tags (custom components). */
-  isCustomTag?: (tag: string) => boolean;
+  /** Validate the source (line numbers must match it). */
+  validate: (src: string) => ValidationError[] | Promise<ValidationError[]>;
   /** Diagnostics changed. */
   onChange?: (counts: LensCounts) => void;
   /** Debounce after typing, ms. */
@@ -46,7 +45,7 @@ export interface Problem {
 }
 
 export interface ErrorLensHandle {
-  /** Validate now; returns the MJML diagnostics (CSS arrives async). */
+  /** Validate now; returns the .mah diagnostics (CSS arrives async). */
   run: () => Promise<Diagnostic[]>;
   counts: () => LensCounts;
   /** Jump to the next problem after the cursor. */
@@ -62,7 +61,7 @@ export interface ErrorLensHandle {
 
 /** Markers that ignore comments may silence: warnings, CSS lint and Compatibility (never Apply-blocking errors). */
 export function ignorableMarker(m: { owner?: string; severity: number }, Sev: { Error: number }): boolean {
-  return m.owner === 'email-compat' || m.owner === OWNER_CSS || (m.owner === OWNER_MJML && m.severity < Sev.Error);
+  return m.owner === 'email-compat' || m.owner === OWNER_CSS || (m.owner === OWNER_MAH && m.severity < Sev.Error);
 }
 
 /** Lenses by model, for the shared quick-fix provider. */
@@ -73,7 +72,7 @@ function registerQuickFixes(monaco: any) {
   if (quickFixes.has(monaco)) return;
   quickFixes.add(monaco);
   try {
-    monaco.languages.registerCodeActionProvider('mjml', {
+    monaco.languages.registerCodeActionProvider(MAH_LANGUAGE, {
       provideCodeActions(model: any, _range: any, context: any) {
         const lens = lensByModel.get(model);
         if (!lens || !lens.canIgnore()) return { actions: [], dispose() {} };
@@ -173,7 +172,7 @@ function configureCssLint(monaco: any) {
       },
     });
   } catch {
-    // CSS language not bundled — MJML checks still run
+    // CSS language not bundled — .mah checks still run
   }
 }
 
@@ -185,7 +184,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
 
   let cssModel: any = null;
   try {
-    cssModel = monaco.editor.createModel('', 'css', monaco.Uri.parse(`inmemory://mahmail/mj-style-${id}.css`));
+    cssModel = monaco.editor.createModel('', 'css', monaco.Uri.parse(`inmemory://mahmail/style-${id}.css`));
   } catch {
     cssModel = null;
   }
@@ -263,7 +262,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     sheet.textContent = rules.join('\n');
     decorations = codeEditor.deltaDecorations(decorations, decos);
 
-    const own = all.filter((m: any) => m.owner === OWNER_MJML || m.owner === OWNER_CSS);
+    const own = all.filter((m: any) => m.owner === OWNER_MAH || m.owner === OWNER_CSS);
     const next = {
       errors: own.filter((m: any) => m.severity >= Sev.Error).length,
       warnings: own.filter((m: any) => m.severity < Sev.Error).length,
@@ -292,22 +291,19 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     const thisRun = ++runSeq;
     const src = model.getValue();
     ignored = ignoreRules(src);
-    const balance = checkTagBalance(src);
     let mapped: Diagnostic[] = [];
     try {
       const rawErrors = (await opts.validate(src)) || [];
       if (disposed || thisRun !== runSeq) return [];
-      mapped = mapMjmlErrors(src, rawErrors, { isCustomTag: opts.isCustomTag });
+      mapped = mapErrors(src, rawErrors);
     } catch (err: any) {
       if (disposed || thisRun !== runSeq) return [];
-      mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: 'MJML' }];
+      mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: '.mah' }];
     }
-    // A broken tag usually cascades into validator noise on the same line.
-    const balanceLines = new Set(balance.map((d) => model.getPositionAt(d.start).lineNumber));
-    const diags = [...balance, ...mapped.filter((d) => !balanceLines.has(model.getPositionAt(d.start).lineNumber))].filter(
-      (d) => d.severity === 'error' || !ignored(model.getPositionAt(d.start).lineNumber, ruleOfMarker({ owner: OWNER_MJML, code: d.code })),
+    const diags = mapped.filter(
+      (d) => d.severity === 'error' || !ignored(model.getPositionAt(d.start).lineNumber, ruleOfMarker({ owner: OWNER_MAH, code: d.code })),
     );
-    monaco.editor.setModelMarkers(model, OWNER_MJML, diags.map(toMarker));
+    monaco.editor.setModelMarkers(model, OWNER_MAH, diags.map(toMarker));
     if (cssModel) {
       const shadow = cssShadow(src);
       if (cssModel.getValue() !== shadow) cssModel.setValue(shadow);
@@ -365,7 +361,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       subs.forEach((s) => s?.dispose?.());
       try {
         codeEditor.deltaDecorations(decorations, []);
-        monaco.editor.setModelMarkers(model, OWNER_MJML, []);
+        monaco.editor.setModelMarkers(model, OWNER_MAH, []);
         monaco.editor.setModelMarkers(model, OWNER_CSS, []);
         cssModel?.dispose();
       } catch {

@@ -1,6 +1,5 @@
 import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
-import { cmdImportMjml } from './commands';
 import { cmdExportMenu } from './commands/exportMenu';
 import { cmdSendPanel } from './sendPanel';
 import { sendStatus } from './sendTest';
@@ -11,8 +10,6 @@ import { UiIconName, uiIcon } from './icons';
 import { ensureUiStyles } from './ui/styles';
 import { applyTheme, currentTheme } from './ui/theme';
 import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
-import { getTemplateLanguage } from './templating';
-import { isVmHidden, setVmHidden } from './templating/component';
 
 /** A small popover menu under `anchor`; closes on outside click, Esc or pick. */
 export type PopoverItem = { label: string; icon?: UiIconName; checked?: boolean; key?: string; mono?: boolean; run: () => void } | { heading: string } | 'sep';
@@ -74,18 +71,15 @@ export function registerMoreMenuItems(editor: Editor, provider: () => PopoverIte
 
 function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
   const dark = currentTheme() === 'dark';
-  const vmShown = !isVmHidden(editor);
   const extras = (moreMenuProviders.get(editor) || []).flatMap((fn) => fn());
   popoverMenu(anchor, [
     { label: 'Element outlines', icon: 'outline', checked: editor.Commands.isActive('sw-visibility'), run: () => (editor.Commands.isActive('sw-visibility') ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility')) },
     { label: 'Spacing guides', icon: 'sides', checked: isSpacingGuidesOn(), run: () => setSpacingGuides(editor, !isSpacingGuidesOn()) },
-    ...(getTemplateLanguage(editor) ? [{ label: 'VM script in viewport', icon: 'code' as const, checked: vmShown, run: () => setVmHidden(editor, vmShown) }] : []),
     { label: 'Fullscreen', icon: 'fullscreen', run: () => (editor.Commands.isActive('core:fullscreen') ? editor.stopCommand('core:fullscreen') : editor.runCommand('core:fullscreen')) },
     { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) },
     ...extras,
     'sep',
     { label: 'Compatibility…', icon: 'mail', run: () => editor.runCommand(cmdCompatGuide) },
-    { label: editor.I18n.t('grapesjs-mjml.panels.buttons.import') as string, icon: 'import', run: () => editor.runCommand(cmdImportMjml) },
   ]);
 }
 
@@ -144,7 +138,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   const t = (label: string) => editor.I18n.t(`grapesjs-mjml.panels.buttons.${label}`);
 
   // Remove core's Export (View code) button — code export now lives
-  // in the left panel's Code tab (MJML + HTML) and the Export menu.
+  // in the left panel's Code tab (.mah + HTML) and the Export menu.
   // The underlying `export-template` command is untouched.
   Panels.removeButton('options', 'export-template');
 
@@ -179,7 +173,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   if (optBtns?.add) optBtns.add(undoRedo, { at: 0 });
   else undoRedo.forEach((b) => Panels.addButton('options', b));
 
-  // One Export entry point: MJML source, compiled HTML or .eml file.
+  // One Export entry point: .mah source, compiled HTML or .eml file.
   Panels.addButton('options', {
     id: cmdExportMenu,
     command: cmdExportMenu,
@@ -206,7 +200,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   }
 
   // Rarely used view switches live in one "More" menu at the far right edge:
-  // outlines, spacing guides, fullscreen, theme, VS Code and import.
+  // outlines, spacing guides, fullscreen, theme and VS Code.
   Panels.removeButton('options', 'sw-visibility');
   Panels.removeButton('options', 'fullscreen');
   const optionsPanelEl = () => (Panels.getPanel('options') as any)?.view?.el as HTMLElement | undefined;
@@ -215,7 +209,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     className: 'mjml-more-btn',
     togglable: false,
     command: () => openMoreMenu(editor, (optionsPanelEl()?.querySelector('.mjml-more-btn') as HTMLElement | null) ?? undefined),
-    attributes: { title: 'View, VS Code and import' },
+    attributes: { title: 'View and VS Code' },
     label: uiIcon('dots'),
   } as any);
   // Final order: [undo, redo] | [preview, (send), Export, more].

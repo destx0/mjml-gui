@@ -1,5 +1,5 @@
 import grapesjs, { Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
+import mahmail from '../../src';
 import {
   ALT_MEASURE_CLASS,
   mountCanvasInspector,
@@ -12,7 +12,6 @@ import {
   toRect,
 } from '../../src/ui/canvasInspector';
 import { decorateToolbar, TOOLBAR_ICONS } from '../../src/ui/canvasToolbar';
-import { spacerHeightFor, SPACER_MIN } from '../../src/ui/spacerHandle';
 
 const rect = (left: number, top: number, width: number, height: number) => toRect({ left, top, width, height });
 
@@ -101,15 +100,15 @@ describe('getSpacingTarget / readBoxModel', () => {
   test('content components (<tr>) carry their padding on the row cell', () => {
     host.innerHTML = `<table><tbody><tr id="t"><td style="padding: 10px 25px"><div>Hello</div></td></tr></tbody></table>`;
     const tr = host.querySelector('#t')!;
-    const target = getSpacingTarget(stub(tr, 'mj-text'));
+    const target = getSpacingTarget(stub(tr, 'mahl-text'));
     expect(target?.tagName).toBe('TD');
-    expect(readBoxModel(stub(tr, 'mj-text'))?.padding).toEqual({ top: 10, right: 25, bottom: 10, left: 25 });
+    expect(readBoxModel(stub(tr, 'mahl-text'))?.padding).toEqual({ top: 10, right: 25, bottom: 10, left: 25 });
   });
 
   test('sections: padding on the inner table cell, centring margins ignored', () => {
     host.innerHTML = `<div id="s" style="margin: 0px auto; max-width: 600px"><table><tbody><tr><td style="padding: 20px 0"></td></tr></tbody></table></div>`;
     const div = host.querySelector('#s')!;
-    const model = readBoxModel(stub(div, 'mj-section'));
+    const model = readBoxModel(stub(div, 'mahl-box'));
     expect(model?.el.tagName).toBe('TD');
     expect(model?.padding).toEqual({ top: 20, right: 0, bottom: 20, left: 0 });
     expect(model?.margin).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -120,39 +119,31 @@ describe('getSpacingTarget / readBoxModel', () => {
       <td id="pad" style="padding: 40px 16px"><div id="child"><table><tbody><tr><td style="padding: 9px"></td></tr></tbody></table></div></td>
     </tr></tbody></table></div></td></tr></tbody></table></div>`;
     const div = host.querySelector('#f')!;
-    expect(getSpacingTarget(stub(div, 'mj-section'))?.id).toBe('pad');
+    expect(getSpacingTarget(stub(div, 'mahl-box'))?.id).toBe('pad');
     // A child component's own padding is not the section's.
     host.querySelector('#pad')!.setAttribute('style', '');
     (host.querySelector('#child') as any).__gjsv = { model: {} };
-    expect(getSpacingTarget(stub(div, 'mj-section'))).toBe(div);
+    expect(getSpacingTarget(stub(div, 'mahl-box'))).toBe(div);
   });
 
   test('columns without padding fall back to their own element', () => {
     host.innerHTML = `<div id="c"><table><tbody><tr><td style="vertical-align: top"></td></tr></tbody></table></div>`;
     const div = host.querySelector('#c')!;
-    expect(getSpacingTarget(stub(div, 'mj-column'))).toBe(div);
+    expect(getSpacingTarget(stub(div, 'mahl-col'))).toBe(div);
   });
 
   test('padding on the element itself wins, and margins are read', () => {
     host.innerHTML = `<div id="w" style="padding: 4px 8px; margin: 6px 0 12px"><table><tbody><tr><td style="padding: 30px"></td></tr></tbody></table></div>`;
     const div = host.querySelector('#w')!;
-    const model = readBoxModel(stub(div, 'mj-wrapper'));
+    const model = readBoxModel(stub(div, 'mahl-box'));
     expect(model?.el).toBe(div);
     expect(model?.padding).toEqual({ top: 4, right: 8, bottom: 4, left: 8 });
     expect(model?.margin).toEqual({ top: 6, right: 0, bottom: 12, left: 0 });
   });
 
   test('no element → null', () => {
-    expect(getSpacingTarget({ getEl: () => undefined, get: () => 'mj-text' } as any)).toBeNull();
+    expect(getSpacingTarget({ getEl: () => undefined, get: () => 'mahl-text' } as any)).toBeNull();
     expect(readBoxModel(null)).toBeNull();
-  });
-});
-
-describe('spacer handle math', () => {
-  test('drag delta, Shift steps and the minimum', () => {
-    expect(spacerHeightFor(20, 13)).toBe(33);
-    expect(spacerHeightFor(20, 13, { shift: true })).toBe(32);
-    expect(spacerHeightFor(20, -40)).toBe(SPACER_MIN);
   });
 });
 
@@ -184,7 +175,7 @@ describe('canvas inspector in the editor', () => {
 
   beforeEach((done) => {
     global.localStorage.removeItem(SPACING_KEY);
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
@@ -216,7 +207,7 @@ describe('canvas inspector in the editor', () => {
   });
 
   test('selected components get a named toolbar', () => {
-    const [text] = editor.getWrapper()!.append('<mj-text>Hi</mj-text>') as any[];
+    const [text] = editor.getWrapper()!.append('<p>Hi</p>') as any[];
     editor.select(text);
     const toolbar = text.get('toolbar') as any[];
     const del = toolbar.find((b) => b.command === 'tlb-delete');
@@ -232,7 +223,7 @@ describe('canvas inspector in the editor', () => {
     key('keydown', { key: 'Alt', altKey: true });
     expect(root.classList.contains(ALT_MEASURE_CLASS)).toBe(false);
 
-    const [text] = editor.getWrapper()!.append('<mj-text>Hi</mj-text>') as any[];
+    const [text] = editor.getWrapper()!.append('<p>Hi</p>') as any[];
     editor.select(text);
     key('keydown', { key: 'Alt', altKey: true });
     expect(inspector.isMeasuring()).toBe(true);

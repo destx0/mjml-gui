@@ -1,8 +1,8 @@
 // Canvas viewport controls — inline in the app's bottom status bar (or, with
 // no app shell, a floating dock at the bottom of the canvas desk):
 //
-//   [ ▯ | ▭ | ▭ ]  [ 600 px ▾ ]  [ ⊟ ]  │  [ ✉ Clients ▾ ]  [ ☾ ]  [ • VM ]
-//    tier switch    width chip   ruler       client previews (Outlook, Gmail…), dark
+//   [ ▯ | ▭ | ▭ ]  [ 600 px ▾ ]  │  [ ✉ Clients ▾ ]  [ ☾ ]
+//    tier switch    width chip         client previews (Outlook, Gmail…), dark
 //
 // The highlighted tier always follows the canvas width, so a custom width
 // (typed, picked from presets or dragged with the canvas grips) lights up
@@ -11,8 +11,7 @@ import type { Component, Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
 import { uiIcon } from './icons';
 import { Tier, TIERS, tierForWidth, tierRange } from './responsive/breakpoints';
-import { RESPONSIVE_PROP, evResponsiveUpdate, getOverrides } from './responsive/props';
-import { createBreakpointEditor } from './responsive/ui';
+import { evResponsiveUpdate } from './responsive/props';
 import { getResponsive } from './responsive';
 import {
   CANVAS_SCALE_PRESETS,
@@ -24,12 +23,9 @@ import {
   setCanvasScale,
   setCustomWidth,
 } from './canvasResize';
-import { getTemplateLanguage } from './templating';
-import { evVmVisibility, isVmHidden, setVmHidden } from './templating/component';
 import { cmdClientPreview, evClientPreview, evClientFindings, getClientPreview, lastClientId, setClientPreview } from './clientPreview';
 import { clientList, markCurrent } from './clientPreview/ui';
 import { evDarkChange, getDarkSettings, isDarkPreview, setDarkPreview } from './darkMode';
-import { isMahActive } from './mah/editor/state';
 import { getMahOverrides } from './mah/editor/responsive';
 
 const CLS = 'mjd';
@@ -174,22 +170,13 @@ const STYLES = `
   transition: color 0.15s, background 0.15s, opacity 0.15s;
 }
 .${CLS}-icon-btn:hover, .${CLS}-icon-btn[aria-expanded="true"] { color: var(--mj-fg); background: var(--mjd-hover); }
-.${CLS}-bp-btn { width: 28px; height: 28px; border-radius: 7px; }
-.${CLS}-vm-btn {
-  width: auto; height: 28px; padding: 0 8px; gap: 5px; border-radius: 7px;
-  font-size: 11px; font-weight: 600; letter-spacing: 0.01em;
-}
-.${CLS}-vm-btn[aria-pressed="true"] { color: var(--mj-fg); }
 .${CLS}-toggle {
   width: auto; min-width: 28px; height: 28px; padding: 0 8px; gap: 5px; border-radius: 7px;
 }
 .${CLS}-toggle > span { font-size: 11px; font-weight: 500; }
 .${CLS}-toggle[aria-pressed="true"] { background: var(--mj-accent-soft, var(--mjd-thumb)); color: var(--mj-accent, #7fbbb3); }
-.${CLS}-vm-btn[aria-pressed="false"] { opacity: 0.55; }
-.${CLS}-vm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mj-accent, #7fbbb3); flex: none; }
-.${CLS}-vm-btn[aria-pressed="false"] .${CLS}-vm-dot { background: currentColor; opacity: 0.45; }
 
-/* Popovers (presets menu, breakpoints) */
+/* Popovers (presets menu, scale, clients) */
 .${CLS}-pop {
   position: fixed; z-index: 1000; min-width: 220px; padding: 6px;
   background: #232429; background: var(--mjd-menu); color: var(--mj-fg, #ddd); border-radius: 10px;
@@ -201,7 +188,6 @@ const STYLES = `
 .${CLS}-pop[data-above] { transform: translateY(4px); }
 .${CLS}-pop[data-open] { opacity: 1; transform: none; }
 .${CLS}-pop[hidden] { display: none; }
-.${CLS}-pop-bp { width: 300px; padding: 0; }
 .${CLS}-pop button { font: inherit; color: inherit; }
 .${CLS}-pop svg { width: 16px; height: 16px; flex: none; }
 .${CLS}-preset {
@@ -240,8 +226,8 @@ const STYLES = `
 .${CLS}-inline .${CLS}-scale-chip .${CLS}-unit { margin-left: 0; }
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn svg { width: 11px; height: 11px; }
 .${CLS}-inline .${CLS}-scale-chip[data-fit] .${CLS}-scale-input, .${CLS}-inline .${CLS}-scale-chip[data-fit] .${CLS}-unit { color: var(--mj-fg-2); }
-.${CLS}-inline .${CLS}-icon-btn, .${CLS}-inline .${CLS}-bp-btn { width: 24px; height: 22px; border-radius: 5px; }
-.${CLS}-inline .${CLS}-toggle, .${CLS}-inline .${CLS}-vm-btn { width: auto; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 500; }
+.${CLS}-inline .${CLS}-icon-btn { width: 24px; height: 22px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-toggle { width: auto; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 500; }
 .${CLS}-inline .${CLS}-toggle > span { font-weight: 500; }
 .${CLS}-inline .${CLS}-client-btn .${CLS}-client-caret { display: none; }
 .${CLS}-lenses { flex: 1; min-width: 0; }
@@ -420,24 +406,6 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   });
   input.addEventListener('focus', () => input.select());
 
-  // --- Breakpoints button ---
-  const bpBtn = h(
-    'button',
-    { type: 'button', class: `${CLS}-icon-btn ${CLS}-bp-btn`, title: t('breakpoints'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
-    uiIcon('ruler'),
-  ) as HTMLButtonElement;
-
-  // --- VM script visibility toggle (viewport) ---
-  let vmBtn: HTMLButtonElement | null = null;
-  if (getTemplateLanguage(editor)) {
-    vmBtn = h(
-      'button',
-      { type: 'button', class: `${CLS}-icon-btn ${CLS}-vm-btn`, 'aria-pressed': 'true' },
-      `<span class="${CLS}-vm-dot" aria-hidden="true"></span><span>VM</span>`,
-    ) as HTMLButtonElement;
-    vmBtn.addEventListener('click', () => setVmHidden(editor, !isVmHidden(editor)));
-  }
-
   // --- Client previews (Outlook, Gmail, Apple Mail…) and Dark mode ---
   const clientBtn = h(
     'button',
@@ -449,8 +417,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   darkBtn.addEventListener('click', () => setDarkPreview(editor, !isDarkPreview(editor)));
 
   const sep = h('span', { class: `${CLS}-sep`, 'aria-hidden': 'true' });
-  root.append(seg, chip, scaleChip, bpBtn, sep, clientBtn, darkBtn);
-  vmBtn && root.append(vmBtn);
+  root.append(seg, chip, scaleChip, sep, clientBtn, darkBtn);
 
   // --- Popovers ---
   const presetsPop = h('div', { class: `${CLS}-pop ${pfx}two-color`, role: 'menu', hidden: '' });
@@ -509,14 +476,9 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     menuItem('grid', 'Compare all clients', 'Every client side by side', () => editor.runCommand(cmdClientPreview, { layout: 'grid' })),
   );
 
-  const bpEditor = createBreakpointEditor(editor, ctrl);
-  const bpPop = h('div', { class: `${CLS}-pop ${CLS}-pop-bp ${pfx}two-color`, role: 'dialog', 'aria-label': t('breakpoints'), hidden: '' });
-  bpPop.appendChild(bpEditor.el);
-
   const popovers: [HTMLElement, HTMLButtonElement][] = [
     [presetsPop, presetsBtn],
     [scalePop, scaleBtn],
-    [bpPop, bpBtn],
     [clientsPop, clientBtn],
   ];
 
@@ -541,7 +503,6 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     if (!pop.isConnected) document.body.appendChild(pop);
     const rect = anchor.getBoundingClientRect();
     pop.hidden = false;
-    if (pop === bpPop) bpEditor.render();
     const width = pop.offsetWidth;
     const height = pop.offsetHeight;
     const spaceBelow = window.innerHeight - rect.bottom - 12;
@@ -564,10 +525,6 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   scaleBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
     togglePopover(scalePop, scaleBtn, scaleChip);
-  });
-  bpBtn.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    togglePopover(bpPop, bpBtn, bpBtn);
   });
   clientBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
@@ -595,7 +552,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     const tier = ctrl.getTier();
     const width = currentWidth();
     const cmp: Component | undefined = editor.getSelected();
-    const overrides = cmp ? (isMahActive(editor) ? getMahOverrides(editor, cmp) : getOverrides(cmp)) : {};
+    const overrides = cmp ? getMahOverrides(editor, cmp) : {};
 
     TIERS.forEach((btnTier) => {
       const btn = tierBtns[btnTier];
@@ -628,11 +585,6 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       btn.querySelector(`.${CLS}-preset-icon`)!.innerHTML = uiIcon(presetTier);
       btn.title = tierName(presetTier);
     });
-    if (vmBtn) {
-      const shown = !isVmHidden(editor);
-      vmBtn.setAttribute('aria-pressed', String(shown));
-      vmBtn.title = shown ? 'Hide VM script in viewport' : 'Show VM script in viewport';
-    }
     const client = getClientPreview(editor);
     clientBtn.setAttribute('aria-pressed', String(!!client));
     clientLabel.textContent = client ? client.name : 'Clients';
@@ -655,11 +607,10 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
         : darkSet
           ? 'Preview dark mode (the email’s dark colors)'
           : 'Preview dark mode. Set dark colors in Email settings (nothing selected) → Dark mode.';
-    if (!bpPop.hidden) bpEditor.render();
     hooks.onRender?.({ tier, width, scale, manual: mode !== 'fit', client: client?.name ?? null, dark });
   }
 
-  const events = `device:select device:update ${evCanvasFit} ${evResponsiveUpdate} ${evVmVisibility} ${evClientPreview} ${evClientFindings} ${evDarkChange} component:toggled component:update:${RESPONSIVE_PROP} canvas:frame:load frame:updated mjml:layout`;
+  const events = `device:select device:update ${evCanvasFit} ${evResponsiveUpdate} ${evClientPreview} ${evClientFindings} ${evDarkChange} component:toggled canvas:frame:load frame:updated`;
   editor.on(events, render);
   const onResize = () => render();
   window.addEventListener('resize', onResize);
@@ -679,7 +630,6 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       document.removeEventListener('keydown', onKey);
       presetsPop.remove();
       scalePop.remove();
-      bpPop.remove();
       clientsPop.remove();
       root.remove();
     },
@@ -703,7 +653,7 @@ function writePinned(pinned: boolean) {
   }
 }
 
-/** Where the controls go in a status bar: the viewport, and the preview lenses (clients, dark, VM). */
+/** Where the controls go in a status bar: the viewport, and the preview lenses (clients, dark). */
 export interface DeviceBarHost {
   viewport: HTMLElement;
   lenses: HTMLElement;
@@ -727,8 +677,8 @@ export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions, host
     bar.el.setAttribute('aria-label', 'Canvas viewport');
     const lenses = h('div', { class: `${CLS} ${CLS}-inline ${CLS}-lenses`, role: 'toolbar', 'aria-label': 'Preview lenses' });
     bar.el.querySelector(`:scope > .${CLS}-sep`)?.remove();
-    // Clients at the left of its slot, dark + VM at the right.
-    bar.el.querySelectorAll(`:scope > .${CLS}-client-btn, :scope > .${CLS}-dark-btn, :scope > .${CLS}-vm-btn`).forEach((btn, i) => {
+    // Clients at the left of its slot, dark at the right.
+    bar.el.querySelectorAll(`:scope > .${CLS}-client-btn, :scope > .${CLS}-dark-btn`).forEach((btn, i) => {
       if (i === 1) lenses.appendChild(h('span', { class: `${CLS}-grow` }));
       lenses.appendChild(btn);
     });

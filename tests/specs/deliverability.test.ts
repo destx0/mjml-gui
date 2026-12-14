@@ -1,20 +1,22 @@
 /**
- * Phase 2: Outlook / Gmail hardening — linked web fonts, bgcolor on colored
- * tables, pixel VML widths, <mj-breakpoint> from the Tablet breakpoint, a
- * compact HTML and the compiled-HTML audit.
+ * Outlook / Gmail hardening: linked web fonts, the compiled-HTML audit
+ * (size, <style>, bgcolor, VML widths, links) and the demo's budget.
  */
 import grapesjs, { Editor } from 'grapesjs';
+import * as sass from 'sass';
 import grapesJSMJML from '../../src';
-import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
+import { cmdGetHtml } from '../../src/commands';
 import { deliveryChecks } from '../../src/commands/exportMenu';
-import { compactHtml } from '../../src/compactHtml';
 import { auditCompiledHtml, linkProblems, missingBgcolor, sizeSummary, styleBytes, vmlPercentShapes } from '../../src/compat/htmlAudit';
-import { parseComponentFile, presetsMeta, presetsToClasses, setLibraryContext } from '../../src/library/context';
-import { getResponsive } from '../../src/responsive';
-import { syncMjBreakpoint } from '../../src/responsive/mjBreakpoint';
+import { setLibraryContext } from '../../src/library/context';
+import { compileMah, registerSass } from '../../src/mah';
+import { loadMahSource } from '../../src/mah/editor';
+import { DEMO_DATA, DEMO_FONTS } from '../../src/mah/editor/demoData';
+import { MAH_DEMO_FILES } from '../../src/mah/editor/demoFiles';
 import { velocity } from '../../src/templating/velocity';
 import { WebFont, embedEditorFonts, embedWebFonts, fontMode, fontsFile, getWebFonts, parseFontsFile, setFontMode } from '../../src/webFonts';
-import { DEMO_DATA, DEMO_EMAIL, DEMO_FONTS, DEMO_FOOTER, DEMO_FOOTER_NAME, DEMO_PRESETS } from '../../src/workspace/demoEmail';
+
+registerSass(sass);
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const MULISH: WebFont = { family: 'Mulish', fallback: 'Arial, sans-serif', faces: [{ url: 'fonts/Mulish-400.woff2', weight: 400, href: 'https://cdn.example.com/Mulish-400.woff2' }] };
@@ -35,11 +37,10 @@ describe('deliverability', () => {
     editor.destroy();
   });
 
-  const compile = async (mjml: string) => {
-    editor.setComponents(mjml);
-    return ((await editor.runCommand(cmdGetMjmlToHtml)) as { html: string }).html;
+  const compile = async (body: string) => {
+    loadMahSource(editor, { path: 'emails/T.mah', src: `<body width="600">\n${body}\n</body>\n`, files: {} });
+    return ((await editor.runCommand(cmdGetHtml)) as { html: string }).html;
   };
-  const wrap = (inner: string) => `<mjml><mj-body><mj-section><mj-column>${inner}</mj-column></mj-section></mj-body></mjml>`;
 
   describe('web fonts', () => {
     test('exports link fonts by URL by default, hidden from Outlook; embedding is opt-in', async () => {
@@ -61,82 +62,11 @@ describe('deliverability', () => {
       expect(parseFontsFile('not json')).toEqual([]);
       setLibraryContext({ webFonts: [MULISH] }, editor);
       expect(getWebFonts(editor).map((f) => f.family)).toEqual(['Mulish']);
-      const html = await compile(wrap('<mj-text font-family="Mulish, Arial">Hi</mj-text>'));
+      const html = await compile('  <p style="font-family: Mulish, Arial">Hi</p>');
       expect(html).toContain('https://cdn.example.com/Mulish-400.woff2');
       setLibraryContext({}, editor);
       expect(getWebFonts(editor)).toEqual([]);
     });
-  });
-
-  describe('Outlook fills', () => {
-    test('rows, cards, columns and sections carry bgcolor next to their CSS color', async () => {
-      const html = await compile(`<mjml><mj-body>
-        <mj-section background-color="#eeeeee" border-radius="8px"><mj-column>
-          <mah-row background-color="#ffffff" border-radius="8px"><mj-column background-color="#123456"><mj-text>A</mj-text></mj-column><mj-column><mj-text>B</mj-text></mj-column></mah-row>
-          <mj-icon-card background-color="#f3f6fb" border-radius="12px"><mj-image src="cid:icon" width="40px" /><mj-text>Card</mj-text></mj-icon-card>
-        </mj-column></mj-section>
-        <mj-section><mj-column padding="0 0 24px" inner-background-color="#f4f6f7" inner-border-radius="8px"><mj-text>Inner</mj-text></mj-column></mj-section>
-        <mj-section><mj-column background-color="rgba(0,0,0,.1)"><mj-text>No plain color</mj-text></mj-column></mj-section>
-      </mj-body></mjml>`);
-      expect(html).toMatch(/<table class="mahr"[^>]*bgcolor="#ffffff"/);
-      expect(html).toMatch(/<td class="mahr-col mahr-col0"[^>]*bgcolor="#123456"/);
-      expect(html).toMatch(/<table class="mjic[^"]*"[^>]*bgcolor="#f3f6fb"/);
-      // A rounded inner fill: bgcolor for Outlook, a clipping div elsewhere.
-      expect(html).toMatch(/<div style="border-radius:8px;overflow:hidden;">\s*<table[^>]*bgcolor="#f4f6f7"/);
-      expect(html).toMatch(/<table align="center"[^>]*bgcolor="#eeeeee"/);
-      expect(html).not.toContain('bgcolor="rgba');
-      expect(missingBgcolor(html)).toEqual([]);
-    });
-
-    test('a VML button never has a % width', async () => {
-      const html = await compile(wrap('<mj-button vml="true" width="100%" href="https://x.com">Go</mj-button>'));
-      expect(vmlPercentShapes(html)).toEqual([]);
-      expect(vmlPercentShapes('<v:roundrect style="height:40px;width:100%;">')).toHaveLength(1);
-    });
-  });
-
-  describe('<mj-breakpoint> follows the Tablet breakpoint', () => {
-    test('sync helper: one tag, none for MJML’s 480px', () => {
-      expect(syncMjBreakpoint('<mjml><mj-body></mj-body></mjml>', 768)).toBe('<mjml><mj-head><mj-breakpoint width="768px" /></mj-head><mj-body></mj-body></mjml>');
-      expect(syncMjBreakpoint('<mjml><mj-head><mj-breakpoint width="320px" /><mj-title>x</mj-title></mj-head></mjml>', 600)).toBe(
-        '<mjml><mj-head><mj-breakpoint width="600px" /><mj-title>x</mj-title></mj-head></mjml>',
-      );
-      expect(syncMjBreakpoint('<mjml><mj-head><mj-breakpoint width="320px"></mj-breakpoint></mj-head></mjml>', 480)).toBe('<mjml><mj-head></mj-head></mjml>');
-      expect(syncMjBreakpoint('<mj-section></mj-section>', 768)).toBe('<mj-section></mj-section>');
-    });
-
-    test('export MJML and HTML switch columns at the Tablet breakpoint, and keep up with it', async () => {
-      const ctrl = getResponsive(editor);
-      editor.setComponents(wrap('<mj-text>Hi</mj-text>'));
-      const tablet = ctrl.getBreakpoints().tablet;
-      let mjml = editor.runCommand(cmdGetMjml) as string;
-      expect(mjml.match(/<mj-breakpoint /g)).toHaveLength(1);
-      expect(mjml).toContain(`<mj-breakpoint width="${tablet}px" />`);
-      let html = ((await editor.runCommand(cmdGetMjmlToHtml)) as { html: string }).html;
-      expect(html).toContain(`@media only screen and (min-width:${tablet}px)`);
-
-      ctrl.setBreakpoints({ tablet: 700 });
-      mjml = editor.runCommand(cmdGetMjml) as string;
-      expect(mjml).toContain('<mj-breakpoint width="700px" />');
-      html = ((await editor.runCommand(cmdGetMjmlToHtml)) as { html: string }).html;
-      expect(html).toContain('@media only screen and (min-width:700px)');
-
-      // Round trip: the generated tag isn't duplicated.
-      editor.setComponents(mjml);
-      expect((editor.runCommand(cmdGetMjml) as string).match(/<mj-breakpoint /g)).toHaveLength(1);
-    });
-
-    test('a hand-written <mj-breakpoint> (plain MJML) sets the Tablet breakpoint', () => {
-      editor.setComponents('<mjml><mj-head><mj-breakpoint width="640px" /></mj-head><mj-body><mj-section><mj-column><mj-text>x</mj-text></mj-column></mj-section></mj-body></mjml>');
-      expect(getResponsive(editor).getBreakpoints().tablet).toBe(640);
-      expect(editor.runCommand(cmdGetMjml)).toContain('<mj-breakpoint width="640px" />');
-    });
-  });
-
-  test('compact HTML: structure whitespace goes, inline spaces and <pre> stay', () => {
-    const html = '<table>\n  <tr>\n    <td>\n      <div style="x">\n        <a href="#">One</a> <b>two</b>\n      </div>\n    </td>\n  </tr>\n</table>\n<pre>  keep\n    this</pre>\n#if($a)\n  <p>x</p>\n#end';
-    const out = compactHtml(html);
-    expect(out).toBe('<table><tr><td><div style="x"><a href="#">One</a> <b>two</b></div></td></tr></table>\n<pre>  keep\n    this</pre>\n#if($a)\n<p>x</p>\n#end');
   });
 
   describe('compiled-HTML audit', () => {
@@ -160,6 +90,8 @@ describe('deliverability', () => {
       const ids = auditCompiledHtml(html, { unresolvedCids: ['logo'] }).map((i) => i.id);
       expect(ids).toEqual(['svg', 'cid', 'bgcolor', 'vml-percent']);
       expect(missingBgcolor(html)).toHaveLength(2);
+      expect(vmlPercentShapes('<v:roundrect style="height:40px;width:100%;">')).toHaveLength(1);
+      expect(vmlPercentShapes('<v:roundrect style="height:40px;width:200px;">')).toEqual([]);
     });
 
     test('links: javascript:, no target, http://, raw spaces; template code is ignored', () => {
@@ -203,22 +135,13 @@ describe('deliverability', () => {
       expect(checks[0].text).toMatch(/^Email is 88\.\d KB \(Long\)$/);
     });
 
-    test('the demo: every scenario well under Gmail’s clip, Outlook-safe fills and shapes', async () => {
-      setLibraryContext(
-        {
-          presets: presetsToClasses(DEMO_PRESETS),
-          presetMeta: presetsMeta(DEMO_PRESETS),
-          components: { [DEMO_FOOTER_NAME]: parseComponentFile(DEMO_FOOTER_NAME, `<mjml><mj-body>${DEMO_FOOTER}</mj-body></mjml>`) },
-        },
-        editor,
-      );
-      const html = await compile(DEMO_EMAIL);
+    test('the demo: every scenario well under Gmail’s clip, Outlook-safe fills and shapes', () => {
+      const html = compileMah('emails/Retirement.mah', { readFile: (p) => MAH_DEMO_FILES[p] }).html;
       expect(missingBgcolor(html)).toEqual([]);
       expect(vmlPercentShapes(html)).toEqual([]);
-      expect(html).toContain('@media only screen and (min-width:768px)');
       const scenarios: Record<string, Record<string, unknown>> = JSON.parse(DEMO_DATA).$scenarios;
       const rendered = Object.keys(scenarios).map((name) => ({ name, html: velocity.render(html, scenarios[name]) }));
-      // Boxes and merged sections keep every scenario under the 85 KB warning (Gmail clips at 102 KB).
+      // Every scenario stays under the 85 KB warning (Gmail clips at 102 KB).
       const sizes = Object.fromEntries(rendered.map(({ name, html: out }) => [name, Math.round(Buffer.byteLength(out) / 102.4) / 10]));
       expect(Object.values(sizes).every((kib) => kib < 85) ? 'ok' : sizes).toBe('ok');
       expect(auditCompiledHtml(html, { rendered }).filter((i) => i.level === 'error')).toEqual([]);

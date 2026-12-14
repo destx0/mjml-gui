@@ -6,7 +6,7 @@ import type { InlinePart } from './exportImages';
  * a `.eml` file (opens in Outlook, Thunderbird, Apple Mail, …).
  *
  * Body is base64 (`Content-Transfer-Encoding: base64`, 76-char lines per
- * RFC 2045) so long MJML-HTML lines and non-ASCII content survive.
+ * RFC 2045) so long HTML lines and non-ASCII content survive.
  */
 
 export interface EmlOptions {

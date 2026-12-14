@@ -49,9 +49,8 @@ const row = (cols: any[], gap = '16px') => ({
 });
 const directive = (code: string) => ({ type: T.directive, mahValue: code });
 
-/** Is this block for the open file's format? (.mah blocks only in .mah files, and vice versa.) */
-export const isBlockForFormat = (editor: Editor, id: string) =>
-  isMahActive(editor) === String(id).startsWith(MAH_BLOCK_PREFIX);
+/** Is this block shown? (.mah blocks, while a .mah file is open.) */
+export const isBlockForFormat = (editor: Editor, id: string) => isMahActive(editor) && String(id).startsWith(MAH_BLOCK_PREFIX);
 
 export default function loadMahBlocks(editor: Editor) {
   const Blocks = editor.Blocks as any;

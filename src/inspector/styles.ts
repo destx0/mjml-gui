@@ -301,7 +301,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-codepanel { position: relative; overflow: hidden; }
 .mjf-codepanel > .mjml-code-dock { top: 0; bottom: 0; left: 0; right: 0; width: auto !important; border: 0; z-index: auto; }
 .mjf-codepanel .mjml-code-dock-resize { display: none; }
-/* One header row with Code open: Layers | Code, then MJML | HTML and the actions. */
+/* One header row with Code open: Layers | Code, then .mah | HTML and the actions. */
 /* Layers | Code: a segmented switch at the left of the top bar. */
 .mjf-tabs.mjf-tabs-top { flex: none; height: 30px; padding: 2px; gap: 2px; border: 0; border-radius: 7px; background: var(--mj-canvas); }
 .mjf-tabs-top .mjf-tab { height: 26px; padding: 0 10px; }

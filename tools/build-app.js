@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Standalone production build of the mahMail web app (`dist-app/`):
- * bundles the local GrapesJS fork, its compiled SCSS, `grapesjs-mjml`,
- * `grapesjs-mjml-workspace`, and `index.html` into static files ready to
+ * bundles the local GrapesJS fork, its compiled SCSS, the `mahmail`
+ * and `mahmail-workspace` plugins, and `index.html` into static files ready to
  * host anywhere — no CDN copy of GrapesJS JS or CSS.
  */
 const fs = require('fs');
@@ -68,7 +68,7 @@ const config = {
     new HtmlWebpackPlugin({
       template: path.resolve(ROOT, 'index.html'),
       inject: 'head',
-      // Keep embedded <mjml> markup and comments intact.
+      // Keep comments intact.
       minify: false,
     }),
   ],

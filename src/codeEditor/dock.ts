@@ -1,14 +1,13 @@
 import type { Editor } from 'grapesjs';
 import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
-import { formatMjml, registerMjmlLanguage, defineMjmlTheme } from './mjmlLanguage';
+import { registerMahLanguage, defineMahTheme } from './mahLanguage';
 import { enableTagColorizer } from './tagColorizer';
 import { enableVmHighlight } from './vmHighlight';
 import { attachComponentLinks, ComponentRef } from './componentLinks';
-import { blockingErrors } from './validate';
 import { attachErrorLens, ErrorLensHandle, LensCounts } from './errorLens';
 import { closeProblemsList, isProblemsListOpen, openProblemsList } from './problemsList';
-import type { Diagnostic, MjmlValidationError } from './diagnostics';
+import type { Diagnostic, ValidationError } from './diagnostics';
 import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/monaco';
 import { CompatIssue } from '../compat/diagnose';
 import { onCompatSettings } from '../compat/settings';
@@ -24,12 +23,12 @@ export interface CodeDockDeps {
   loadMonaco: () => Promise<any>;
   /** Ctrl/⌘-click a component use (.mah) to open its file. */
   componentLinks?: { resolve(ref: ComponentRef): string | undefined; open(path: string): void };
-  /** MJML source of truth from the canvas (cmdGetMjml). */
-  readMjml: () => string;
-  /** Compile MJML (mjmlConvert). Used for the HTML tab + Apply validation. */
-  compileMjml: (mjml: string) => { html: string; errors: any[] } | Promise<{ html: string; errors: any[] }>;
-  /** Write MJML back to the canvas (setComponents path). */
-  writeMjml: (mjml: string) => void;
+  /** The source of truth from the canvas (`cmdGetSource`). */
+  readSource: () => string;
+  /** Compile the source. Used for the HTML tab + Apply validation. */
+  compile: (src: string) => { html: string; errors: any[] } | Promise<{ html: string; errors: any[] }>;
+  /** Write the source back to the canvas. */
+  writeSource: (src: string) => void;
   /** Where to append the dock. Defaults to the `.gjs-editor` element. */
   mountTo?: () => HTMLElement | null;
   /**
@@ -43,21 +42,17 @@ export interface CodeDockDeps {
   onCloseRequest?: () => void;
   /** Fullscreen toggled. Default: the dock covers the editor below the top bar. */
   onFullscreen?: (on: boolean) => void;
-  /** The user moved the MJML cursor (click / arrows) — `offset` into the source. */
+  /** The user moved the source cursor (click / arrows) — `offset` into the source. */
   onCursorOffset?: (offset: number) => void;
-  /** The MJML text was (re)loaded or the editor became ready: re-apply highlights. */
+  /** The source text was (re)loaded or the editor became ready: re-apply highlights. */
   onContentReset?: () => void;
   /**
    * Live validation while typing (Error Lens). Line numbers must match the
-   * given source. Without it, `compileMjml`'s errors are used.
+   * given source. Without it, `compile`'s errors are used.
    */
-  validateMjml?: (mjml: string) => MjmlValidationError[] | Promise<MjmlValidationError[]>;
-  /** App tags on top of MJML (custom components): never reported as unknown. */
-  isCustomTag?: (tag: string) => boolean;
-  /** Canonical formatting of the source (default: the MJML formatter; .mah has its own). */
-  format?: (src: string) => string;
-  /** Language of the open source: names the tab, and .mah offers ignore comments. Default `mjml`. */
-  dialect?: () => 'mjml' | 'mah';
+  validate?: (src: string) => ValidationError[] | Promise<ValidationError[]>;
+  /** Canonical formatting of the source. */
+  format: (src: string) => string;
 }
 
 export interface CodeDockOptions {
@@ -65,7 +60,7 @@ export interface CodeDockOptions {
   side?: 'left' | 'right';
   /**
    * Tag-pair colorizer: same tag name always gets the same color, so a
-   * matching `<mj-section> … </mj-section>` pair is easy to spot.
+   * matching `<box> … </box>` pair is easy to spot.
    * @default true
    */
   tagColorizer?: boolean;
@@ -109,7 +104,7 @@ export interface StylesheetEditorTarget {
 
 export interface CodeDockHandle {
   el: HTMLElement;
-  /** MJML / HTML switch and actions (a host may move it into its own header). */
+  /** Source / HTML switch and actions (a host may move it into its own header). */
   toolbar: HTMLElement;
   /** Bottom bar: sidebar views, file status, problems (a host may move it into its own status bar). */
   statusBar: HTMLElement;
@@ -127,14 +122,14 @@ export interface CodeDockHandle {
   hasConflict: () => boolean;
   /** Tell the dock the canvas may have changed (debounced by the caller). */
   notifyCanvasChanged: () => void;
-  getMjml: () => string;
-  setMjml: (value: string) => void;
+  getSource: () => string;
+  setSource: (value: string) => void;
   getWidth: () => number;
   setWidth: (px: number) => number;
   isColorizerEnabled: () => boolean;
   setColorizerEnabled: (on: boolean) => void;
   /**
-   * Highlight a source range (the selected component's MJML) — `null` clears.
+   * Highlight a source range (the selected component's source) — `null` clears.
    * `reveal` scrolls it into view when it's off-screen.
    */
   highlightRange: (range: { start: number; end: number; openEnd?: number } | null, opts?: { reveal?: boolean }) => void;
@@ -159,7 +154,7 @@ export interface CodeDockHandle {
   setView: (id: string | null) => void;
   isSidebarOpen: () => boolean;
   setSidebarOpen: (on: boolean) => void;
-  /** Name of the source tab (e.g. the open file, `Welcome.mah`); null = `.mah` / `MJML`. */
+  /** Name of the source tab (e.g. the open file, `Welcome.mah`); null = `.mah`. */
   setSourceLabel: (label: string | null) => void;
   /** Switch to the source or the HTML output tab. */
   showTab: (tab: 'source' | 'html') => void;
@@ -257,15 +252,14 @@ const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
 
 /**
  * Docked Monaco code view.
- * MJML tab is editable + Apply-gated; HTML tab is read-only.
+ * Source tab is editable + Apply-gated; HTML tab is read-only.
  * Falls back to plain textareas when Monaco (CDN) fails to load,
  * so Apply/Refresh keep working offline and in jsdom tests.
  */
 export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps: CodeDockDeps): CodeDockHandle {
-  const fmt = (src: string) => (deps.format ? deps.format(src) : formatMjml(src));
-  const isMah = () => deps.dialect?.() === 'mah';
-  /** What the source tab is called: `.mah` or `MJML`. */
-  const srcName = () => (isMah() ? '.mah' : 'MJML');
+  const fmt = (src: string) => deps.format(src);
+  /** What the source tab is called. */
+  const srcName = () => '.mah';
   ensureUiStyles();
   const side = opts.side ?? 'left';
   let refreshSeq = 0;
@@ -284,7 +278,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   el.appendChild(grip);
 
   const toolbar = div('mjml-dock-bar gjs-one-bg');
-  const mjmlTab = tabButton('MJML');
+  const sourceTab = tabButton('.mah');
   const htmlTab = tabButton('HTML');
   const styleTabWrap = div('mjml-dock-style-tab');
   styleTabWrap.hidden = true;
@@ -308,7 +302,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const paintApplyTitle = () => (applyBtn.title = `Validate ${srcName()} and apply to canvas (${isMac() ? '⌘' : 'Ctrl'}+S)`);
   paintApplyTitle();
   toolbar.append(
-    mjmlTab,
+    sourceTab,
     htmlTab,
     styleTabWrap,
     div('mjml-dock-spacer'),
@@ -363,19 +357,19 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   editorCol.appendChild(styleBanner);
 
   const body = div('mjml-dock-body');
-  const monacoMjmlEl = div('mjml-dock-monaco');
+  const monacoSourceEl = div('mjml-dock-monaco');
   const monacoHtmlEl = div('mjml-dock-monaco');
   const monacoStyleEl = div('mjml-dock-monaco');
-  const fallbackMjml = document.createElement('textarea');
-  fallbackMjml.setAttribute('aria-label', 'MJML source');
-  fallbackMjml.spellcheck = false;
+  const fallbackSource = document.createElement('textarea');
+  fallbackSource.setAttribute('aria-label', '.mah source');
+  fallbackSource.spellcheck = false;
   const fallbackHtml = document.createElement('textarea');
   fallbackHtml.setAttribute('aria-label', 'HTML output (read-only)');
   fallbackHtml.readOnly = true;
   const fallbackStyle = document.createElement('textarea');
   fallbackStyle.setAttribute('aria-label', 'Stylesheet source');
   fallbackStyle.spellcheck = false;
-  body.append(monacoMjmlEl, monacoHtmlEl, monacoStyleEl, fallbackMjml, fallbackHtml, fallbackStyle);
+  body.append(monacoSourceEl, monacoHtmlEl, monacoStyleEl, fallbackSource, fallbackHtml, fallbackStyle);
   editorCol.appendChild(body);
 
   // Bottom bar: the sidebar views on the left (activity bar), the file's
@@ -394,7 +388,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   compatBtn.className = 'mjml-dock-compat';
   compatBtn.title = 'Compatibility: what breaks in which inbox. Click for filters.';
   compatBtn.hidden = true;
-  // Error Lens totals (MJML + CSS); click jumps to the next problem (F8).
+  // Error Lens totals (.mah + CSS); click jumps to the next problem (F8).
   const problemsBtn = document.createElement('button');
   problemsBtn.type = 'button';
   problemsBtn.className = 'mjml-dock-problems';
@@ -406,12 +400,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   el.append(main, status);
 
   let monaco: any = null;
-  let mjmlEditor: any = null;
+  let sourceEditor: any = null;
   let htmlEditor: any = null;
   let styleEditor: any = null;
   let monacoReady = false;
   let useFallback = false;
-  let activeTab: 'mjml' | 'html' | 'style' = 'mjml';
+  let activeTab: 'source' | 'html' | 'style' = 'source';
   let styleTarget: StylesheetEditorTarget | null = null;
   let styleLastSaved = '';
   let styleDiags: StylesheetDiagnostic[] = [];
@@ -441,7 +435,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   })();
   sidebarHost.style.width = `${sidebarWidth}px`;
   let lastApplied = '';
-  /** Formatted canvas MJML at the last refresh/apply — detects real canvas edits. */
+  /** Formatted canvas source at the last refresh/apply — detects real canvas edits. */
   let canvasSnapshot = '';
   let conflict = false;
   let open = false;
@@ -475,7 +469,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
   const offCompatSettings = onCompatSettings(paintCompat);
   const monacoTheme = () =>
-    typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'mjml-light' : 'mjml-dark';
+    typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'mah-light' : 'mah-dark';
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
 
@@ -491,7 +485,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     fullBtn.setAttribute('aria-pressed', String(on));
     fullBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[on ? 'fullscreen-exit' : 'fullscreen']}"/></svg>`;
     try {
-      mjmlEditor?.layout?.();
+      sourceEditor?.layout?.();
       htmlEditor?.layout?.();
       styleEditor?.layout?.();
     } catch {
@@ -501,7 +495,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const emitStylesheetState = () => {
     try {
-      (editor as any).trigger?.(evCodeTab, activeTab === 'mjml' ? 'source' : activeTab);
+      (editor as any).trigger?.(evCodeTab, activeTab);
       (editor as any).trigger?.('mjml:code:stylesheet', activeTab === 'style' && styleTarget ? { path: styleTarget.path, scope: styleTarget.scope } : null);
     } catch {
       // headless stub editor in tests
@@ -668,7 +662,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       active?.onShow?.();
     }
     try {
-      mjmlEditor?.layout?.();
+      sourceEditor?.layout?.();
       htmlEditor?.layout?.();
       styleEditor?.layout?.();
     } catch {
@@ -691,9 +685,9 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const applyColorizerState = () => {
     disposeColorizer?.();
     disposeColorizer = null;
-    if (colorizerEnabled && monaco && mjmlEditor && monacoReady && !useFallback) {
+    if (colorizerEnabled && monaco && sourceEditor && monacoReady && !useFallback) {
       try {
-        disposeColorizer = enableTagColorizer(monaco, mjmlEditor);
+        disposeColorizer = enableTagColorizer(monaco, sourceEditor);
       } catch {
         disposeColorizer = null;
       }
@@ -701,12 +695,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
 
   const paintTabs = () => {
-    const showMjml = activeTab === 'mjml';
+    const showSource = activeTab === 'source';
     const showHtml = activeTab === 'html';
     const showStyle = activeTab === 'style' && !!styleTarget;
     const dirty = handle.isDirty();
     const styleDirty = isStyleDirty();
-    mjmlTab.classList[showMjml ? 'add' : 'remove']('is-active');
+    sourceTab.classList[showSource ? 'add' : 'remove']('is-active');
     htmlTab.classList[showHtml ? 'add' : 'remove']('is-active');
     styleTabWrap.hidden = !styleTarget;
     styleTab.classList[showStyle ? 'add' : 'remove']('is-active');
@@ -717,19 +711,19 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       styleTab.textContent = `${prefix}${leaf}${styleDirty ? ' ●' : ''}`;
       styleTab.title = styleTarget.scope === 'library' ? `Shared library: ${styleTarget.path} (affects all projects)` : styleTarget.path;
     }
-    mjmlTab.textContent = `${sourceLabel || srcName()}${dirty ? ' ●' : ''}`;
-    mjmlTab.title = sourceLabel ? `${sourceLabel} (source)` : '';
-    fallbackMjml.setAttribute('aria-label', `${srcName()} source`);
-    toggleOn(monacoMjmlEl, monacoReady && !useFallback && showMjml);
+    sourceTab.textContent = `${sourceLabel || srcName()}${dirty ? ' ●' : ''}`;
+    sourceTab.title = sourceLabel ? `${sourceLabel} (source)` : '';
+    fallbackSource.setAttribute('aria-label', `${srcName()} source`);
+    toggleOn(monacoSourceEl, monacoReady && !useFallback && showSource);
     toggleOn(monacoHtmlEl, monacoReady && !useFallback && showHtml);
     toggleOn(monacoStyleEl, monacoReady && !useFallback && showStyle && !!styleEditor);
-    toggleOn(fallbackMjml, useFallback && showMjml);
+    toggleOn(fallbackSource, useFallback && showSource);
     toggleOn(fallbackHtml, useFallback && showHtml);
     toggleOn(fallbackStyle, (!monacoReady || useFallback || !styleEditor) && showStyle);
     copyBtn.hidden = !showHtml;
     refreshBtn.hidden = showStyle;
     formatBtn.hidden = showStyle;
-    problemsBtn.hidden = !lens || !showMjml;
+    problemsBtn.hidden = !lens || !showSource;
     compatBtn.hidden = !compat || showStyle;
     if (showStyle) {
       applyBtn.hidden = false;
@@ -740,7 +734,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           : `Save stylesheet and update canvas (${isMac() ? '⌘' : 'Ctrl'}+S)`;
       applyBtn.disabled = !styleDirty;
     } else {
-      applyBtn.hidden = !showMjml;
+      applyBtn.hidden = !showSource;
       applyBtn.textContent = 'Apply';
       paintApplyTitle();
       applyBtn.disabled = !dirty;
@@ -773,7 +767,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     statusText.textContent = `${dirty ? '● Modified' : 'In sync with canvas'}${n ? ` · ${n} error(s)` : ''}`;
     // `is-synced`: nothing to say (a host's status bar may hide it).
     statusText.className = dirty ? 'is-dirty' : n ? '' : 'is-synced';
-    statusHint.textContent = dirty && activeTab === 'mjml' ? `${isMac() ? '⌘' : 'Ctrl'}+S to apply` : '';
+    statusHint.textContent = dirty && activeTab === 'source' ? `${isMac() ? '⌘' : 'Ctrl'}+S to apply` : '';
   };
 
   const showBanner = (errors: any[]) => {
@@ -796,8 +790,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const setMarkers = (errors: any[]) => {
     try {
-      if (!monaco || !mjmlEditor) return;
-      const model = mjmlEditor.getModel?.();
+      if (!monaco || !sourceEditor) return;
+      const model = sourceEditor.getModel?.();
       if (!model) return;
       const markers = errors
         .filter((e: any) => typeof e?.line === 'number')
@@ -809,7 +803,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           endLineNumber: e.line,
           endColumn: 1000,
         }));
-      monaco.editor.setModelMarkers(model, 'mjml', markers);
+      monaco.editor.setModelMarkers(model, 'mah', markers);
     } catch {
       // Markers are best-effort; the banner is the source of truth.
     }
@@ -817,7 +811,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   /** Current blocking diagnostics, with line numbers for the banner. */
   const lensErrors = async () => {
-    const model = mjmlEditor?.getModel?.();
+    const model = sourceEditor?.getModel?.();
     if (!lens || !model) return [];
     const diags = await lens.run();
     return diags
@@ -826,10 +820,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
   const revealFirst = (errors: any[]) => {
     try {
-      const model = mjmlEditor.getModel();
+      const model = sourceEditor.getModel();
       const pos = model.getPositionAt(errors[0].start);
-      mjmlEditor.setPosition(pos);
-      mjmlEditor.revealPositionInCenterIfOutsideViewport(pos);
+      sourceEditor.setPosition(pos);
+      sourceEditor.revealPositionInCenterIfOutsideViewport(pos);
     } catch {
       // best-effort
     }
@@ -880,10 +874,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       layoutDock();
       handle.refresh();
       try {
-        mjmlEditor?.layout?.();
+        sourceEditor?.layout?.();
         htmlEditor?.layout?.();
         styleEditor?.layout?.();
-        (activeTab === 'style' ? styleEditor : activeTab === 'mjml' ? mjmlEditor : htmlEditor)?.focus?.();
+        (activeTab === 'style' ? styleEditor : activeTab === 'source' ? sourceEditor : htmlEditor)?.focus?.();
       } catch {
         // layout before visible — harmless
       }
@@ -905,25 +899,25 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       return open;
     },
 
-    getMjml: () => {
-      if (mjmlEditor) {
+    getSource: () => {
+      if (sourceEditor) {
         try {
-          return mjmlEditor.getValue() ?? '';
+          return sourceEditor.getValue() ?? '';
         } catch {
           // fall through to textarea
         }
       }
-      return fallbackMjml.value;
+      return fallbackSource.value;
     },
 
-    setMjml: (value: string) => {
-      fallbackMjml.value = value;
-      setEditorValue(mjmlEditor, value);
+    setSource: (value: string) => {
+      fallbackSource.value = value;
+      setEditorValue(sourceEditor, value);
       paintTabs();
       paintStatus();
     },
 
-    isDirty: () => handle.getMjml() !== lastApplied,
+    isDirty: () => handle.getSource() !== lastApplied,
 
     hasConflict: () => conflict,
 
@@ -943,20 +937,20 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     },
 
     highlightRange: (range, { reveal = false } = {}) => {
-      if (!monaco || !mjmlEditor) return;
+      if (!monaco || !sourceEditor) return;
       try {
-        const model = mjmlEditor.getModel?.();
+        const model = sourceEditor.getModel?.();
         if (!model) return;
         const len = model.getValueLength();
         if (!range || range.end > len || range.start >= range.end) {
-          selDecorations = mjmlEditor.deltaDecorations(selDecorations, []);
+          selDecorations = sourceEditor.deltaDecorations(selDecorations, []);
           return;
         }
         const from = model.getPositionAt(range.start);
         const to = model.getPositionAt(range.end);
         const openTo = model.getPositionAt(Math.min(range.openEnd ?? range.end, range.end));
         const { Range } = monaco;
-        selDecorations = mjmlEditor.deltaDecorations(selDecorations, [
+        selDecorations = sourceEditor.deltaDecorations(selDecorations, [
           {
             range: new Range(from.lineNumber, 1, to.lineNumber, 1),
             options: { isWholeLine: true, className: 'mjml-code-sel', linesDecorationsClassName: 'mjml-code-sel-gutter' },
@@ -968,12 +962,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         ]);
         if (reveal) {
           const lines = to.lineNumber - from.lineNumber;
-          const visible = mjmlEditor.getVisibleRanges?.()[0];
+          const visible = sourceEditor.getVisibleRanges?.()[0];
           const inView = visible && from.lineNumber >= visible.startLineNumber && from.lineNumber <= visible.endLineNumber;
           if (!inView) {
             // Short elements: centre them; long ones: show their opening tag near the top.
-            if (lines < 20) mjmlEditor.revealLinesInCenter(from.lineNumber, to.lineNumber, 0);
-            else mjmlEditor.revealLineNearTop(from.lineNumber, 0);
+            if (lines < 20) sourceEditor.revealLinesInCenter(from.lineNumber, to.lineNumber, 0);
+            else sourceEditor.revealLineNearTop(from.lineNumber, 0);
           }
         }
       } catch {
@@ -984,16 +978,16 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     refresh: () => {
       hideBanner();
       setConflict(false);
-      const mjml = deps.readMjml();
-      // Display pretty-printed MJML — the formatter is idempotent, so
-      // dirty-tracking (getMjml() !== lastApplied) stays stable.
-      const formatted = fmt(mjml);
+      const src = deps.readSource();
+      // Display pretty-printed source — the formatter is idempotent, so
+      // dirty-tracking (getSource() !== lastApplied) stays stable.
+      const formatted = fmt(src);
       lastApplied = formatted;
       canvasSnapshot = formatted;
-      handle.setMjml(formatted);
+      handle.setSource(formatted);
       const seq = ++refreshSeq;
       Promise.resolve()
-        .then(() => deps.compileMjml(mjml))
+        .then(() => deps.compile(src))
         .then(
           ({ html, errors }) => {
             if (destroyed || seq !== refreshSeq) return;
@@ -1016,7 +1010,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       if (!open || destroyed) return;
       let current: string;
       try {
-        current = fmt(deps.readMjml());
+        current = fmt(deps.readSource());
       } catch {
         return;
       }
@@ -1030,17 +1024,17 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         setConflict(true);
         return { applied: false, errors: [], conflict: true };
       }
-      const mjml = handle.getMjml();
+      const src = handle.getSource();
       let compiled: { html: string; errors: any[] };
       try {
-        compiled = await deps.compileMjml(mjml);
+        compiled = await deps.compile(src);
       } catch (err) {
         showBanner([err]);
         paintStatus([err]);
         return { applied: false, errors: [err] };
       }
       // Error Lens: only real errors block (warnings show inline, never block).
-      const blocking = lens ? await lensErrors() : blockingErrors(compiled.errors);
+      const blocking = lens ? await lensErrors() : (compiled.errors ?? []);
       if (blocking.length) {
         showBanner(blocking);
         if (lens) revealFirst(blocking);
@@ -1049,12 +1043,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         paintTabs();
         return { applied: false, errors: blocking };
       }
-      deps.writeMjml(mjml);
-      lastApplied = mjml;
+      deps.writeSource(src);
+      lastApplied = src;
       try {
-        canvasSnapshot = fmt(deps.readMjml());
+        canvasSnapshot = fmt(deps.readSource());
       } catch {
-        canvasSnapshot = fmt(mjml);
+        canvasSnapshot = fmt(src);
       }
       setConflict(false);
       hideBanner();
@@ -1101,7 +1095,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       styleTarget = null;
       styleLastSaved = '';
       styleDiags = [];
-      if (activeTab === 'style') activeTab = 'mjml';
+      if (activeTab === 'style') activeTab = 'source';
       paintTabs();
       paintStatus();
       emitStylesheetState();
@@ -1171,9 +1165,9 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       paintTabs();
     },
 
-    showTab: (tab: 'source' | 'html') => (tab === 'html' ? htmlTab : mjmlTab).click(),
+    showTab: (tab: 'source' | 'html') => (tab === 'html' ? htmlTab : sourceTab).click(),
 
-    getActiveTab: () => (activeTab === 'mjml' ? 'source' : activeTab),
+    getActiveTab: () => (activeTab),
 
     destroy: () => {
       destroyed = true;
@@ -1202,7 +1196,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       compat = null;
       try {
         themeObserver?.disconnect();
-        mjmlEditor?.dispose?.();
+        sourceEditor?.dispose?.();
         htmlEditor?.dispose?.();
         styleEditor?.dispose?.();
       } catch {
@@ -1217,8 +1211,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
 
   // Events
-  mjmlTab.onclick = () => {
-    activeTab = 'mjml';
+  sourceTab.onclick = () => {
+    activeTab = 'source';
     paintTabs();
     paintStatus();
     emitStylesheetState();
@@ -1261,13 +1255,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   reloadBtn.onclick = () => handle.refresh();
   overwriteBtn.onclick = () => handle.apply({ force: true });
   formatBtn.onclick = () => {
-    if (activeTab === 'mjml' && !mjmlEditor) {
+    if (activeTab === 'source' && !sourceEditor) {
       // Fallback path (or Monaco still loading): format the textarea directly.
-      handle.setMjml(fmt(handle.getMjml()));
+      handle.setSource(fmt(handle.getSource()));
       return;
     }
     try {
-      (activeTab === 'mjml' ? mjmlEditor : htmlEditor)?.getAction?.('editor.action.formatDocument')?.run?.();
+      (activeTab === 'source' ? sourceEditor : htmlEditor)?.getAction?.('editor.action.formatDocument')?.run?.();
     } catch {
       // no formatter — harmless
     }
@@ -1299,7 +1293,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     openCompatPopover(compatBtn, {
       issues: () => compat?.issues() ?? [],
       reveal: (issue) => {
-        activeTab = 'mjml';
+        activeTab = 'source';
         paintTabs();
         paintStatus();
         compat?.reveal(issue);
@@ -1307,7 +1301,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       openGuide: (slug) => editor.runCommand(cmdCompatGuide, { slug }),
     });
   problemsBtn.onclick = () => {
-    activeTab = 'mjml';
+    activeTab = 'source';
     paintTabs();
     if (isProblemsListOpen()) return closeProblemsList();
     if (!lens || !monaco) return;
@@ -1315,8 +1309,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     openProblemsList(problemsBtn, {
       problems: () => l.problems(),
       reveal: (p) => l.reveal(p),
-      ignore: isMah() ? (p, scope) => l.ignore(p, scope) : undefined,
-      focusCode: () => mjmlEditor?.focus?.(),
+      ignore: (p, scope) => l.ignore(p, scope),
+      focusCode: () => sourceEditor?.focus?.(),
       subscribe: (repaint) => {
         const sub = monaco.editor.onDidChangeMarkers?.(() => repaint());
         return () => sub?.dispose?.();
@@ -1325,7 +1319,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
   fullBtn.onclick = () => setFullscreen(!fullscreen);
   closeBtn.onclick = () => (deps.onCloseRequest ? deps.onCloseRequest() : handle.close());
-  fallbackMjml.oninput = () => {
+  fallbackSource.oninput = () => {
     paintTabs();
     paintStatus();
   };
@@ -1341,7 +1335,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     }
   });
   // Ctrl/⌘+S applies — only while focus is in the dock (Monaco binds its own, below).
-  fallbackMjml.addEventListener('keydown', (ev: KeyboardEvent) => {
+  fallbackSource.addEventListener('keydown', (ev: KeyboardEvent) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
       ev.preventDefault();
       handle.isDirty() && handle.apply();
@@ -1380,7 +1374,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         sidebarWidth = Math.round(Math.max(SIDEBAR_MIN_W, Math.min(SIDEBAR_MAX_W, sidebarStartW + dx)));
         sidebarHost.style.width = `${sidebarWidth}px`;
         try {
-          mjmlEditor?.layout?.();
+          sourceEditor?.layout?.();
           htmlEditor?.layout?.();
           styleEditor?.layout?.();
         } catch {
@@ -1407,13 +1401,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       if (destroyed) return;
       monaco = m;
       try {
-        registerMjmlLanguage(monaco);
-        defineMjmlTheme(monaco);
-        // Read before the Monaco editor exists: getMjml() prefers it.
-        const initialMjml = fallbackMjml.value;
-        mjmlEditor = monaco.editor.create(monacoMjmlEl, {
-          value: initialMjml,
-          language: 'mjml',
+        registerMahLanguage(monaco);
+        defineMahTheme(monaco);
+        // Read before the Monaco editor exists: getSource() prefers it.
+        const initialSource = fallbackSource.value;
+        sourceEditor = monaco.editor.create(monacoSourceEl, {
+          value: initialSource,
+          language: 'mah',
           theme: monacoTheme(),
           tabSize: 2,
           insertSpaces: true,
@@ -1441,21 +1435,21 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           wordWrap: 'on',
           scrollBeyondLastLine: false,
         });
-        mjmlEditor.onDidChangeModelContent?.(() => {
+        sourceEditor.onDidChangeModelContent?.(() => {
           paintTabs();
           paintStatus();
         });
         // Ctrl/⌘+S inside the editor: apply (and never the browser's Save page).
-        mjmlEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+        sourceEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
           handle.isDirty() && handle.apply();
         });
         // Ctrl/⌘+` inside the editor closes the dock (same key that opens it).
-        mjmlEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
+        sourceEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
         htmlEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
         // Cursor moves by the user (not typing, not our own API calls) select on the canvas.
-        mjmlEditor.onDidChangeCursorPosition?.((e: any) => {
+        sourceEditor.onDidChangeCursorPosition?.((e: any) => {
           if (e.source === 'api' || e.reason !== 3 /* Explicit */) return;
-          const model = mjmlEditor.getModel?.();
+          const model = sourceEditor.getModel?.();
           model && deps.onCursorOffset?.(model.getOffsetAt(e.position));
         });
         // Follow the editor theme (light / dark).
@@ -1465,7 +1459,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         }
         try {
           ensureCompatStyles();
-          compat = attachCompat(editor, monaco, mjmlEditor, (issues) => {
+          compat = attachCompat(editor, monaco, sourceEditor, (issues) => {
             compatIssues = issues;
             paintCompat();
           });
@@ -1474,11 +1468,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           compat = null; // checks are optional
         }
         try {
-          lens = attachErrorLens(monaco, mjmlEditor, {
-            validate: async (src) => (deps.validateMjml ? await deps.validateMjml(src) : (await deps.compileMjml(src)).errors) || [],
-            isCustomTag: deps.isCustomTag,
+          lens = attachErrorLens(monaco, sourceEditor, {
+            validate: async (src) => (deps.validate ? await deps.validate(src) : (await deps.compile(src)).errors) || [],
             onChange: paintProblems,
-            canIgnore: isMah,
+            canIgnore: () => true,
           });
           paintProblems(lens.counts());
           paintStatus();
@@ -1494,15 +1487,15 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         }
         applyColorizerState();
         try {
-          disposeVm = enableVmHighlight(monaco, mjmlEditor);
+          disposeVm = enableVmHighlight(monaco, sourceEditor);
         } catch {
           disposeVm = null; // highlighting is optional
         }
         const links = deps.componentLinks;
         if (links) {
           try {
-            disposeLinks = attachComponentLinks(monaco, mjmlEditor, {
-              resolve: (ref) => (isMah() ? links.resolve(ref) : undefined),
+            disposeLinks = attachComponentLinks(monaco, sourceEditor, {
+              resolve: (ref) => links.resolve(ref),
               // Unapplied code is applied first, so following a link never drops it.
               open: async (path) => {
                 if (handle.isDirty() && !(await handle.apply()).applied) return;

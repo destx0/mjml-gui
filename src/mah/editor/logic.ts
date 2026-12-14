@@ -2,8 +2,8 @@
  * Logic panel for .mah Velocity directive nodes (`#if`, `#elseif`, `#else`,
  * `#foreach`, `#set`, `#end`).
  *
- * Uses the same condition/loop builder UI and `velocityGrammar` as MJML's
- * logic blocks, operating on sibling `mahl-directive` components at the same
+ * Uses the condition/loop builder UI and `velocityGrammar` (templating/),
+ * operating on sibling `mahl-directive` components at the same
  * nesting depth inside their parent.
  */
 import type { Component, Editor } from 'grapesjs';

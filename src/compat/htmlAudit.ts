@@ -1,6 +1,6 @@
 /**
  * Deliverability audit of the compiled HTML (what inboxes actually get),
- * next to the MJML source diagnostics:
+ * next to the .mah source diagnostics:
  *
  * - message size vs Gmail's 102 KB clipping (warn above 85 KB, error above
  *   100 KB);

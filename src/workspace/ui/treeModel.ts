@@ -212,7 +212,5 @@ export function renameTargetName(entry: TreeEntry, destinationPath: string): str
     const clean = destinationPath.startsWith(LIBRARY_PREFIX) ? destinationPath.slice(LIBRARY_PREFIX.length) : destinationPath;
     return clean.startsWith('styles/') ? clean : leaf;
   }
-  // Emails & components store legacy `.mjml` without extension, `.mah` with `.mah`.
-  if (leaf.endsWith('.mjml')) return leaf.slice(0, -'.mjml'.length);
   return leaf;
 }

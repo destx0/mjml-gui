@@ -5,7 +5,7 @@
  */
 import { templateSource } from '../mah/editor';
 import type { Editor } from 'grapesjs';
-import { cmdGetMjmlToHtml } from '../commands';
+import { cmdGetHtml } from '../commands';
 import { uiIcon } from '../icons';
 import { resolveAssets } from '../library/context';
 import { Shell, evShellReady, getShell } from '../ui/shell';
@@ -160,7 +160,7 @@ export default function mountDataPreview(editor: Editor) {
   })();
   /** Variables the email reads (cached until the email changes). */
   let varsCache: string[] | null = null;
-  const vars = () => (varsCache ??= lang!.variables(mjml()));
+  const vars = () => (varsCache ??= lang!.variables(source()));
 
   const tree = createDataTree({
     onChange: (data) => {
@@ -193,7 +193,7 @@ export default function mountDataPreview(editor: Editor) {
       panelErr.textContent = '';
     }
   };
-  const mjml = () => templateSource(editor);
+  const source = () => templateSource(editor);
   /** The data shown now (JSON mode: what the text says). */
   const current = (): Record<string, any> | Error => (mode === 'json' ? parse() : activeData(scenarios));
   function paintMissing() {
@@ -345,7 +345,7 @@ export default function mountDataPreview(editor: Editor) {
     }
     let html = '';
     try {
-      html = ((await editor.runCommand(cmdGetMjmlToHtml)) as any)?.html || '';
+      html = ((await editor.runCommand(cmdGetHtml)) as any)?.html || '';
     } catch (err: any) {
       if (seq !== renderSeq) return;
       return setStatus(`The email doesn't compile: ${esc(firstLine(err?.message))}`, 'error');

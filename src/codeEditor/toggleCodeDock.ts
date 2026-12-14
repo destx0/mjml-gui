@@ -1,22 +1,14 @@
 import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
-import { cmdExportMjml, cmdGetMjml } from '../commands';
-import { mjmlConvert } from '../components/utils';
+import { cmdGetSource } from '../commands';
 import { getLayout } from '../ui/layout';
 import { getShell } from '../ui/shell';
 import { createCodeDock, CodeDockHandle } from './dock';
 import { loadMonaco } from './monacoLoader';
 import { syncSelection } from './selectionSync';
-import { COMPONENT_TAG } from '../library/context';
-import { stripEditorComments } from '../compactHtml';
-import { formatMjml } from './mjmlLanguage';
-import { compileOpenMahAsync, formatMah, getMahState, isMahActive, loadMahSource, mahErrors } from '../mah/editor';
-import { hostOf } from '../mah/editor/state';
+import { compileOpenMahAsync, formatMah, getMahState, loadMahSource, mahErrors } from '../mah/editor';
+import { evEditComponent, hostOf } from '../mah/editor/state';
 import { componentTarget } from '../mah/include';
-import { evEditComponent } from '../components/LinkedComponent';
-
-/** App tags on top of MJML: expanded before compiling, never "unknown". */
-const CUSTOM_TAGS = new Set([COMPONENT_TAG]);
 
 export const cmdCodeDock = 'mjml-code-dock';
 
@@ -60,34 +52,22 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           loadMonaco: () => loadMonaco(opts.codeDock?.cdnUrl),
           componentLinks: {
             resolve: (ref) => {
-              const mah = isMahActive(editor) ? getMahState(editor) : null;
+              const mah = getMahState(editor);
               const path = mah && componentTarget(ref.node, mah.path, hostOf(mah)).path;
               return path && path.startsWith('components/') ? path : undefined;
             },
             open: (path) => editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }),
           },
-          readMjml: () => Commands.run(cmdGetMjml),
-          compileMjml: async (mjml: string) => {
-            if (isMahActive(editor)) {
-              const res = await compileOpenMahAsync(editor, mjml);
-              return { html: res.html, errors: res.errors };
-            }
-            const result = await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, {}, editor);
-            return { html: stripEditorComments(result?.html ?? ''), errors: result?.errors ?? [] };
+          readSource: () => Commands.run(cmdGetSource),
+          compile: async (src: string) => {
+            const res = await compileOpenMahAsync(editor, src);
+            return { html: res.html, errors: res.errors };
           },
-          // Live checks: no library expansion, so validator lines match the code.
-          validateMjml: async (mjml: string) =>
-            isMahActive(editor)
-              ? mahErrors((await compileOpenMahAsync(editor, mjml)).diagnostics)
-              : (await mjmlConvert(opts.mjmlParser, mjml, opts.fonts ?? {}, { library: false, validationLevel: 'soft' }, editor))?.errors ?? [],
-          isCustomTag: (tag: string) => CUSTOM_TAGS.has(tag),
-          format: (src: string) => (isMahActive(editor) ? formatMah(src) : formatMjml(src)),
-          dialect: () => (isMahActive(editor) ? 'mah' : 'mjml'),
-          writeMjml: (mjml: string) => {
+          validate: async (src: string) => mahErrors((await compileOpenMahAsync(editor, src)).diagnostics),
+          format: (src: string) => formatMah(src),
+          writeSource: (src: string) => {
             const mah = getMahState(editor);
-            if (mah) return loadMahSource(editor, { path: mah.path, src: mjml, files: mah.files });
-            editor.Components.getWrapper()?.set('content', '');
-            editor.setComponents(mjml.trim());
+            mah && loadMahSource(editor, { path: mah.path, src, files: mah.files });
           },
           mountTo: () => shell?.codeHost ?? layout.editorEl,
           maxWidth: () => (shell ? Number.MAX_SAFE_INTEGER : layout.maxDockWidth()),
@@ -150,7 +130,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   // One code view: "view code" commands open the dock.
   const openDock = { run: () => !Commands.isActive(cmdCodeDock) && editor.runCommand(cmdCodeDock) };
   Commands.add('core:open-code', openDock);
-  Commands.add(opts.overwriteExport ? 'export-template' : cmdExportMjml, openDock);
+  Commands.add('export-template', openDock);
 
   // Ctrl/⌘+` toggles the code view (outside text inputs — Monaco binds its own).
   const toggle = () => (Commands.isActive(cmdCodeDock) ? editor.stopCommand(cmdCodeDock) : editor.runCommand(cmdCodeDock));

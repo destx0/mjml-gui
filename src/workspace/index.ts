@@ -1,16 +1,15 @@
 /**
- * grapesjs-mjml workspace: a local-first app around the editor.
+ * Workspace: a local-first app around the .mah editor.
  *
  * Projects live in a folder you pick (File System Access API, Chromium) or in
  * browser storage. Each project is a git repo with emails, components,
- * presets and assets as plain files. No server involved.
+ * stylesheets and assets as plain files. No server involved.
  */
-import { cmdImportMjml } from '../commands';
 import { ensureCodeDock } from '../codeEditor/toggleCodeDock';
 import { setExportName } from '../exportFiles';
 import type { Editor } from 'grapesjs';
 import './buffer';
-import { evEditComponent } from '../components/LinkedComponent';
+import { evEditComponent } from '../mah/editor/state';
 import { Shell, evShellReady, getShell } from '../ui/shell';
 import { setTemplateDataStore } from '../templating';
 import { Session, createSession, evState } from './session';
@@ -77,8 +76,6 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
           onOpenLibrary: () => void session.library().then(() => session.openProject(LIBRARY_ID)),
         });
       editor.on('destroy', () => codeViews?.destroy());
-      // Import never replaces the open email here: it adds a new one.
-      editor.Commands.add(cmdImportMjml, { run: () => pages.importEmail() });
       createHistory(editor, session, shell);
       createTopbar(editor, session, () => home.show(), (anchor) => pages.toggle(anchor));
       createComponentBlocks(editor, session);
@@ -88,13 +85,6 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     shell ? mount(shell) : editor.once(evShellReady, mount);
     // Downloads are named after the open email.
     editor.on(evState, () => setExportName(session.state.file?.name?.replace(/\.mah$/, ''), editor));
-    editor.on('workspace:imported', (imp: { emails: number; components: number; warnings: string[] }) => {
-      const parts = [
-        imp.emails ? `${imp.emails} email${imp.emails === 1 ? '' : 's'}` : '',
-        imp.components ? `${imp.components} component${imp.components === 1 ? '' : 's'}` : '',
-      ].filter(Boolean);
-      toast(`Imported ${parts.join(' and ')} from MJML to .mah (originals kept in History)`, { ms: 6000 });
-    });
     watchExternalEdits(session);
     followComponentEdits(editor, session);
     if (!booting) return;

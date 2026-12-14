@@ -5,6 +5,7 @@
  * F12 does the same at the cursor.
  */
 import { COMPONENT_TAG_RE, MahElement } from '../mah/ast';
+import { MAH_LANGUAGE } from './mahLanguage';
 
 export interface ComponentRef {
   /** Source range to underline. */
@@ -113,7 +114,7 @@ export function attachComponentLinks(monaco: any, ed: any, opts: ComponentLinkOp
   });
   // Hover: say where Ctrl/⌘-click goes.
   const mac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform || '');
-  const hover = monaco.languages.registerHoverProvider('mjml', {
+  const hover = monaco.languages.registerHoverProvider(MAH_LANGUAGE, {
     provideHover(model: any, position: any) {
       if (model !== ed.getModel?.()) return null;
       const hit = at(position);

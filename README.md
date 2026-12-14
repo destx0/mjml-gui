@@ -2,10 +2,11 @@
 
 [![build](https://github.com/destx0/mjml-gui/actions/workflows/build.yml/badge.svg)](https://github.com/destx0/mjml-gui/actions)
 
-A local-first visual editor for [MJML](https://mjml.io/) emails, with
-Velocity / Marketo templating. Your emails are plain `.mjml` files in a
-folder you pick, and each project is a git repository. Nothing leaves your
-machine.
+A local-first visual editor for HTML emails, with Velocity / Marketo
+templating. Your emails are plain `.mah` files (HTML-like markup with a few
+layout tags, styled with SCSS) in a folder you pick, and each project is a
+git repository. Nothing leaves your machine. The `.mah` format and its
+compiler are described in `docs/mah-plan.md`.
 
 It started as a fork of [GrapesJS MJML](https://github.com/GrapesJS/mjml) and
 is now a standalone app built on a vendored GrapesJS core
@@ -15,20 +16,17 @@ System Access API.
 ## Features
 
 **Editing**
-- Drag-and-drop canvas, rendered live by the official MJML compiler
-  (`mjml-browser`).
-- **Responsive styles, mobile first.** The Mobile values are ordinary MJML
-  attributes, so they are inlined and Outlook sees them. Tablet and Desktop
-  overrides export as `min-width` media queries.
-- One top-bar **device switch** covers the preview width and the tier you
-  edit. Breakpoints are editable.
-- **Code view** (Monaco): editable MJML, read-only HTML, docked or
-  fullscreen. Edits flow both ways.
-- **Text styles and presets** (`mj-class`), plus **linked components**
-  (`<mj-component ref="Header">`) shared across emails and projects through a
-  Library.
-- Extra blocks: **icon card** and **feature card**, built from standard MJML
-  so they re-import as editable.
+- Drag-and-drop canvas, rendered live by the `.mah` compiler (`src/mah/`):
+  `<row>`/`<col>` become Outlook-safe tables, `<box>` and `<btn>` get VML
+  fallbacks, and CSS is inlined.
+- **Responsive, desktop first.** Desktop values are inlined so Outlook sees
+  them; columns stack below the email's `stack-at` width.
+- One status-bar **device switch** covers the preview width.
+- **Code view** (Monaco): editable `.mah` with inline diagnostics, read-only
+  HTML, docked or fullscreen. Edits flow both ways.
+- **Text styles and tokens** from the project's SCSS (`styles/tokens.scss`),
+  plus **components** (`components/Footer.mah`, used as `<Footer />`) shared
+  across emails and projects through a Library.
 - Self-hosted **web fonts**, embedded in exported emails. Only the families
   and weights an email uses are included.
 
@@ -44,22 +42,20 @@ System Access API.
   `/compatibility/<feature>`. Back and Forward work as expected.
 
 **Templating** (Velocity + Marketo `{{lead.Field:default=x}}` tokens)
-- A directive between elements is written as a VM comment, styled after
-  Outlook's MSO conditionals:
+- Directives are written as plain Velocity, on their own lines:
 
   ```html
-  <mj-body>
-    <!--[vm #if($lead.Country == "US")]-->
-    <mj-section>…Hi {{lead.First Name:default=there}}…</mj-section>
-    <!--[vm #end]-->
-  </mj-body>
+  <body width="600">
+    #if($lead.Country == "US")
+    <p>Hi {{lead.First Name:default=there}}</p>
+    #end
+  </body>
   ```
 
   Directives show as markers on the canvas. Add them with *Show only if…* or
   *Repeat for each…*, or from Elements → Logic.
-- **Import** converts bare directives and `<mj-raw>#if</mj-raw>`.
-  **Export** turns VM comments back into plain Velocity, so the HTML is ready
-  for Marketo.
+- **Export** keeps the directives as they are, so the HTML (or `.vm` for
+  Java Velocity) is ready for Marketo.
 - The code view understands Velocity:
   - highlighting
   - `#if` / `#else` / `#end` chain matching
@@ -132,13 +128,15 @@ the hosting server mounts. It uses the [Resend](https://resend.com) API:
 
 ```
 my-emails/                   ← the workspace folder
-  _library/                  ← shared components, presets, text styles (own repo)
+  _library/                  ← shared components and styles (own repo)
   spring-sale/               ← a project (git repo)
-    emails/Welcome.mjml
+    emails/Welcome.mah
     emails/Welcome.data.json ← sample data / test scenarios
-    components/Header.mjml   ← used as <mj-component ref="Header">
-    presets.mjml             ← <mj-class> presets and text styles
-    assets/logo.png
+    components/Header.mah    ← used as <Header />
+    styles/tokens.scss       ← colors, spacing, breakpoints
+    styles/system.scss       ← text styles and classes
+    fonts.json               ← self-hosted web fonts
+    assets/logo.png          ← referenced as cid:logo
     project.json
 ```
 
@@ -148,13 +146,14 @@ To share a project, push it with the git CLI to any remote.
 
 | Path | Contents |
 | --- | --- |
-| `src/` | `grapesjs-mjml` plugin: MJML components, blocks, Design panel, device bar, code view, export |
-| `src/responsive/` | Per-breakpoint overrides and their export to `<mj-style>` |
+| `src/` | `mahmail` plugin: Design panel, device bar, code view, export |
+| `src/mah/` | `.mah` parser, formatter and compiler; `src/mah/editor/` puts it on the canvas |
+| `src/responsive/` | Breakpoints and the device switch |
 | `src/templating/` | Template language interface, Velocity + Marketo, markers, data preview |
 | `src/compat/` | Compatibility: analyzer, data, page |
-| `src/codeEditor/` | Monaco code view, MJML language, VM highlighting |
-| `src/library/` | Presets, text styles, linked components |
-| `src/workspace/` | `grapesjs-mjml-workspace` plugin: projects, git, files, router, UI |
+| `src/codeEditor/` | Monaco code view, `.mah` language, VM highlighting |
+| `src/library/` | Library context: project assets and web fonts |
+| `src/workspace/` | `mahmail-workspace` plugin: projects, git, files, router, UI |
 | `libs/grapesjs-core/` | Vendored GrapesJS fork |
 | `dev/`, `index.html` | App entry |
 | `tools/` | App build, caniemail data build, mail API |
@@ -170,35 +169,33 @@ Both plugins can be used in your own GrapesJS setup:
 
 ```js
 import grapesjs from 'grapesjs';
-import mjml from 'grapesjs-mjml';               // src/
-import workspace from 'grapesjs-mjml-workspace'; // src/workspace (optional)
+import mahmail from './src';
+import workspace from './src/workspace'; // optional
+
+grapesjs.plugins.add('mahmail', mahmail);
+grapesjs.plugins.add('mahmail-workspace', workspace);
 
 grapesjs.init({
   container: '#gjs',
-  plugins: [mjml, workspace],
+  plugins: ['mahmail', 'mahmail-workspace'],
   pluginsOpts: {
-    [mjml]: { templateLanguage: 'velocity', theme: 'dark' },
+    mahmail: { templateLanguage: 'velocity', theme: 'dark' },
   },
 });
 ```
 
-Main `grapesjs-mjml` options (all listed in `src/types.ts`):
+Main `mahmail` options (all listed in `src/types.ts`):
 
 | Option | Description | Default |
 | --- | --- | --- |
 | `templateLanguage` | `'velocity'`, or `false` to turn templating off | `'velocity'` |
-| `responsive` | `{ breakpoints: { tablet, desktop }, startTier }` | `{ tablet: 480, desktop: 768 }`, `'mobile'` |
+| `responsive` | `{ startTier }`: the device the canvas opens on | `'base'` (desktop) |
 | `webFonts` | Self-hosted fonts (`{ family, fallback, faces: [{ url, weight }] }`) | `[]` |
-| `fonts` | Font CSS URLs for the exported head | `{}` |
 | `theme` | `'dark'`, `'light'` or `'system'` (the toggle choice wins) | `'dark'` |
 | `codeDock` | Code view (`startOpen`, `side`, `width`) | closed, left |
 | `eml` | `.eml` headers and filename | — |
-| `mjmlParser` | Custom `mjml-browser` instance | built in |
-| `customComponents` | Extra component definitions | `[]` |
-| `blocks` / `block` | Which blocks to add / per-block options | all |
-| `preMjml` / `postMjml` | Text around the MJML in export | `''` |
 
-`grapesjs-mjml-workspace` options:
+`mahmail-workspace` options:
 - `autoStart: false` lets you start it yourself.
 - `routing: false` turns off URL addresses.
 

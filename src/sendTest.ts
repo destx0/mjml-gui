@@ -1,5 +1,5 @@
 import type { Editor } from 'grapesjs';
-import { cmdGetMjmlToHtml } from './commands';
+import { cmdGetHtml } from './commands';
 import { emailWithImages } from './exportImages';
 import { getExportName } from './exportFiles';
 import { headText } from './inspector/emailSettings';
@@ -38,8 +38,8 @@ export async function sendStatus(): Promise<SendStatus> {
 
 /** The compiled email as the server expects it: template rendered, `cid:` images plus their parts. */
 export async function sendPayload(editor: Editor, to: string[]) {
-  const rawHtml = ((await editor.Commands.run(cmdGetMjmlToHtml)) ?? {}).html ?? '';
-  const rawSubject = headText(editor, 'mj-title') || getExportName(editor);
+  const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
+  const rawSubject = headText(editor, 'title') || getExportName(editor);
   const rendered = await renderTemplateOutput(editor, rawHtml, rawSubject);
   const { html, parts } = await emailWithImages(rendered.html, editor);
   return { to, subject: rendered.subject, html, inline: parts };

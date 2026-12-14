@@ -1,7 +1,6 @@
 import grapesjs, { Editor } from 'grapesjs';
-import { mobileFirstMjml } from '../helpers/mobileFirst';
+import mahmail from '../../src';
 import { cmdDeviceCustom } from '../../src/commands';
-import { cmdImportMjml } from '../../src/commands';
 import { cmdExportMenu } from '../../src/commands/exportMenu';
 import {
   CANVAS_DEVICE_KEY,
@@ -114,7 +113,7 @@ describe('canvasResize editor wiring', () => {
 
   beforeEach((done) => {
     global.localStorage.removeItem(CANVAS_WIDTH_KEY);
-    editor = grapesjs.init({ container: '#gjs', plugins: [mobileFirstMjml] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
@@ -196,7 +195,7 @@ describe('canvasResize editor wiring', () => {
   });
 
   test('dragging snaps to breakpoints with a live HUD; Alt keeps 1px control', () => {
-    setCustomWidth(editor, 600, { max: 1200 });
+    setCustomWidth(editor, 800, { max: 1200 });
     const wrap = document.createElement('div');
     wrap.innerHTML = `<div data-frame-left></div><div data-frame-right></div>`;
     document.body.appendChild(wrap);
@@ -206,37 +205,37 @@ describe('canvasResize editor wiring', () => {
       document.dispatchEvent(new MouseEvent('pointermove', { clientX, bubbles: true, button: 0, ...init }));
 
     pointer('pointerdown', 1000, elRight);
-    move(939); // 600 - 2×61 = 478 → pulled to the 480 breakpoint
-    expect(wrap.querySelector('.mjml-frame-size.is-on')?.textContent).toBe('480 px');
+    move(983); // 800 - 2×17 = 766 → pulled to the 768 breakpoint
+    expect(wrap.querySelector('.mjml-frame-size.is-on')?.textContent).toBe('768 px');
     expect(wrap.querySelector('.mjml-frame-hud.is-on')).toBeTruthy();
     expect(wrap.querySelector('.mjml-frame-tier')?.textContent).toBe('Tablet');
     const snap = wrap.querySelector('.mjml-frame-snap') as HTMLElement;
     expect(snap.hidden).toBe(false);
     expect(snap.textContent).toBe('Breakpoint');
     expect(wrap.classList.contains('mjml-frame-resizing')).toBe(true);
-    expect(elRight.getAttribute('aria-valuenow')).toBe('480');
+    expect(elRight.getAttribute('aria-valuenow')).toBe('768');
     expect(elRight.getAttribute('aria-valuemin')).toBe(String(CANVAS_WIDTH_MIN));
     expect(elRight.getAttribute('aria-valuemax')).toBe('1200');
 
-    move(939, { altKey: true });
-    expect(wrap.querySelector('.mjml-frame-size')?.textContent).toBe('478 px');
+    move(983, { altKey: true });
+    expect(wrap.querySelector('.mjml-frame-size')?.textContent).toBe('766 px');
     expect(snap.hidden).toBe(true);
-    move(941, { shiftKey: true }); // 482 → 480 by 10px steps
-    expect(wrap.querySelector('.mjml-frame-size')?.textContent).toBe('480 px');
+    move(986, { shiftKey: true }); // 772 → 770 by 10px steps
+    expect(wrap.querySelector('.mjml-frame-size')?.textContent).toBe('770 px');
     expect(snap.hidden).toBe(true);
-    pointer('pointerup', 941);
-    expect(getCurrentCanvasWidth(editor)).toBe(480);
+    pointer('pointerup', 986);
+    expect(getCurrentCanvasWidth(editor)).toBe(770);
     expect(wrap.classList.contains('mjml-frame-resizing')).toBe(false);
     expect(wrap.querySelector('.mjml-frame-hud.is-on')).toBeFalsy();
 
     // Arrow keys stay exact: no magnet.
     elRight.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    expect(getCurrentCanvasWidth(editor)).toBe(512);
+    expect(getCurrentCanvasWidth(editor)).toBe(802);
     wrap.remove();
   });
 
   test('double-click on a frame grip goes back to Desktop', () => {
-    setCustomWidth(editor, 600, { max: 1200 });
+    setCustomWidth(editor, 800, { max: 1200 });
     const wrap = document.createElement('div');
     wrap.innerHTML = `<div data-frame-right></div>`;
     const elRight = wrap.querySelector('[data-frame-right]') as HTMLElement;
@@ -259,7 +258,7 @@ describe('canvasResize editor wiring', () => {
 
 describe('device restore on load', () => {
   const boot = (cb: (editor: Editor) => void) => (done: jest.DoneCallback) => {
-    const editor = grapesjs.init({ container: '#gjs', plugins: [mobileFirstMjml] });
+    const editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => {
       restoreDevice(editor);
@@ -295,20 +294,19 @@ describe('top bar', () => {
   let editor: Editor;
 
   beforeEach((done) => {
-    editor = grapesjs.init({ container: '#gjs', plugins: [mobileFirstMjml] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
 
   afterEach(() => editor.destroy());
 
-  test('options: history | preview, export, more menu — outlines/fullscreen/theme/import live in More', () => {
+  test('options: history | preview, export, more menu — outlines/fullscreen/theme live in More', () => {
     const ids = editor.Panels.getPanel('options')!.get('buttons').map((b: any) => b.get('id'));
     expect(ids).toEqual(['undo', 'redo', 'preview', cmdExportMenu, 'mjml-more']);
     const sep = (id: string) => String(editor.Panels.getButton('options', id)?.get('className')).includes('mjml-sep');
     expect(sep('preview')).toBe(true);
     expect(sep('undo')).toBe(false);
-    expect(editor.Commands.get(cmdImportMjml)).toBeTruthy();
   });
 
   test('undo/redo are disabled until there is history', () => {
@@ -316,7 +314,7 @@ describe('top bar', () => {
     const redo = editor.Panels.getButton('options', 'redo')!;
     expect(undo.get('disable')).toBe(true);
     expect(redo.get('disable')).toBe(true);
-    editor.getWrapper()!.append('<mj-section></mj-section>');
+    editor.getWrapper()!.append('<div></div>');
     editor.trigger('update');
     expect(undo.get('disable')).toBe(false);
     editor.UndoManager.undo();

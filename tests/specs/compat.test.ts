@@ -1,5 +1,6 @@
 import grapesjs, { Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
+import mahmail from '../../src';
+import { loadMahSource } from '../../src/mah/editor';
 import data from '../../src/compat/caniemail-data.json';
 import { analyzeSource, resolveName } from '../../src/compat/analyze';
 import { breaksIn, featureBySlug, searchFeatures, setCompatData, targetsFor, verdict } from '../../src/compat/data';
@@ -13,7 +14,8 @@ beforeAll(() => setCompatData(data as any));
 beforeEach(() => resetCompatSettings());
 
 const f = (slug: string) => featureBySlug(slug)!;
-const found = (src: string) => analyzeSource(src).map((h) => `${h.slug}=${src.slice(h.start, h.end)}`);
+const MAH = { mah: true };
+const found = (src: string) => analyzeSource(src, MAH).map((h) => `${h.slug}=${src.slice(h.start, h.end)}`);
 
 describe('compat data: verdicts for the key inboxes', () => {
   test('tiers', () => {
@@ -43,8 +45,8 @@ describe('compat data: verdicts for the key inboxes', () => {
 });
 
 describe('compat analyzer', () => {
-  test('CSS in mj-style: selectors, properties, values, units, at-rules', () => {
-    const src = '<mjml><mj-head><mj-style>.a:hover > b { display: flex; gap: 1rem; } @media (prefers-color-scheme: dark) { .x { color: var(--c) } }</mj-style></mj-head></mjml>';
+  test('CSS in <style>: selectors, properties, values, units, at-rules', () => {
+    const src = '<head><style>.a:hover > b { display: flex; gap: 1rem; } @media (prefers-color-scheme: dark) { .x { color: var(--c) } }</style></head>';
     expect(found(src)).toEqual(
       expect.arrayContaining([
         'css-pseudo-class-hover=:hover',
@@ -59,57 +61,57 @@ describe('compat analyzer', () => {
     );
   });
 
-  test('HTML in text, inline styles and MJML attributes', () => {
-    const src = '<mj-text><ul><li>a</li></ul><video src="v.mp4"></video><p style="position: absolute">x</p></mj-text><mj-button border-radius="4px" href="#top">Go</mj-button><mj-image src="a.webp" />';
+  test('HTML in text, inline styles and layout attributes', () => {
+    const src = '<ul><li>a</li></ul><video src="v.mp4"></video><p style="position: absolute">x</p><btn border-radius="4px" href="#top">Go</btn><img src="a.webp">';
     expect(found(src)).toEqual(
       expect.arrayContaining(['html-lists=ul', 'html-video=video', 'css-position=position', 'css-border-radius=border-radius="4px', 'html-anchor-links=#top', 'image-webp=a.webp']),
     );
     expect(found(src)).not.toContain('image-mp4=v.mp4');
-    expect(analyzeSource(src).find((h) => h.slug === 'css-border-radius')!.mjml).toBe(true);
+    expect(analyzeSource(src, MAH).find((h) => h.slug === 'css-border-radius')!.onAttr).toBe(true);
   });
 
-  test('skips comments, Outlook-only blocks and the generated responsive CSS', () => {
+  test('skips comments, Outlook-only blocks and the generated dark-mode CSS', () => {
     const src = [
-      '<mj-head><mj-style>/* grapesjs-mjml:responsive */ @media (min-width: 480px) { .x > div { display: grid !important; } }</mj-style></mj-head>',
-      '<mj-raw><!--[if mso]><table align="center" style="display:flex"><![endif]--></mj-raw>',
-      '<mj-text><!-- <video></video> --></mj-text>',
-      '<mj-button border-radius="0px">Go</mj-button>',
+      '<head><style>/* mahmail:dark */ @media (prefers-color-scheme: dark) { .x > div { display: grid !important; } }</style></head>',
+      '<!--[if mso]><table align="center" style="display:flex"><![endif]-->',
+      '<!-- <video></video> -->',
+      '<btn border-radius="0px">Go</btn>',
     ].join('');
-    expect(analyzeSource(src)).toEqual([]);
+    expect(analyzeSource(src, MAH)).toEqual([]);
   });
 });
 
 test('CSS typed by hand into the generated block is checked', () => {
-  const src = '<mj-style>/* grapesjs-mjml:responsive {} */ @media (min-width: 480px) { .x > div { font-size: 32px !important; display:inline-flex; } }</mj-style>';
-  const hits = analyzeSource(src);
+  const src = '<style>/* mahmail:dark {} */ @media (min-width: 480px) { .x > div { font-size: 32px !important; display:inline-flex; } }</style>';
+  const hits = analyzeSource(src, MAH);
   expect(hits.map((h) => h.slug)).toEqual(['css-display-flex']);
   expect(src.slice(hits[0].start, hits[0].end)).toBe('display:inline-flex');
 });
 
 describe('compat diagnostics', () => {
-  const src = '<mj-style>.a { gap: 8px; border-radius: 4px }</mj-style><mj-button border-radius="4px">Go</mj-button><mj-text font-family="Mulish, Arial">Hi</mj-text>';
+  const src = '<style>.a { gap: 8px; border-radius: 4px }</style><btn border-radius="4px">Go</btn><box font-family="Mulish, Arial">Hi</box>';
 
-  test('severity by verdict; MJML attributes one step quieter; web fonts on hover only', () => {
-    const issues = diagnose(src, { webFonts: ['Mulish'] });
-    const sev = (slug: string, mjml = false) => issues.find((i) => i.feature.slug === slug && !!i.hit.mjml === mjml)?.severity;
+  test('severity by verdict; layout attributes one step quieter; web fonts on hover only', () => {
+    const issues = diagnose(src, { webFonts: ['Mulish'], mah: true });
+    const sev = (slug: string, onAttr = false) => issues.find((i) => i.feature.slug === slug && !!i.hit.onAttr === onAttr)?.severity;
     expect(sev('css-gap')).toBe('error');
     expect(sev('css-border-radius')).toBe('warning');
     expect(sev('css-border-radius', true)).toBe('hint');
     expect(sev('css-at-font-face', true)).toBe('hint');
     // The line says only where it fails; the rest is in the hover.
     expect(issues.find((i) => i.feature.slug === 'css-gap')!.message).toBe('Fails in Outlook Windows, Yahoo');
-    expect(issues.find((i) => i.feature.slug === 'css-border-radius' && !i.hit.mjml)!.message).toBe('Fails in Outlook Windows');
+    expect(issues.find((i) => i.feature.slug === 'css-border-radius' && !i.hit.onAttr)!.message).toBe('Fails in Outlook Windows');
   });
 
   test('levels and the "breaks in" filter', () => {
-    const issues = diagnose(src);
+    const issues = diagnose(src, { mah: true });
     expect(visibleIssues(issues, 'off')).toEqual([]);
     expect(visibleIssues(issues, 'errors').every((i) => i.severity === 'error')).toBe(true);
     expect(countIssues(visibleIssues(issues, 'all'))).toMatchObject({ errors: 1, warnings: 1, hints: 0 });
     // Only Apple Mail: nothing breaks.
-    expect(visibleIssues(diagnose(src, { families: ['apple-mail'] }), 'all')).toEqual([]);
+    expect(visibleIssues(diagnose(src, { families: ['apple-mail'], mah: true }), 'all')).toEqual([]);
     // Only Outlook: gap and border-radius both fail in classic Outlook.
-    const outlook = groupIssues(visibleIssues(diagnose(src, { families: ['outlook'] }), 'all'));
+    const outlook = groupIssues(visibleIssues(diagnose(src, { families: ['outlook'], mah: true }), 'all'));
     expect(outlook.map((g) => g.feature.slug).sort()).toEqual(['css-border-radius', 'css-gap']);
   });
 
@@ -142,10 +144,11 @@ describe('compat diagnostics', () => {
 describe('compat in the editor', () => {
   let editor: Editor;
   beforeEach((done) => {
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
+  const open = (src: string) => loadMahSource(editor, { path: 'emails/T.mah', src, files: {} });
   afterEach(async () => {
     document.querySelector('.mjc-guide')?.remove();
     await new Promise((resolve) => setTimeout(resolve));
@@ -153,7 +156,7 @@ describe('compat in the editor', () => {
   });
 
   test('export checks list features that fail in many inboxes', async () => {
-    editor.setComponents('<mjml><mj-head><mj-style>.a { gap: 8px }</mj-style></mj-head><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>');
+    open('<body>\n  <p style="gap: 8px">Hi</p>\n</body>\n');
     const check = (await exportChecks(editor)).find((c) => /inboxes/.test(c.text));
     expect(check).toMatchObject({ level: 'warn', text: '1 feature that fails in many inboxes' });
     expect(check!.action!.label).toBe('Details');
@@ -162,7 +165,7 @@ describe('compat in the editor', () => {
   });
 
   test('the guide opens on a feature and lists this email', async () => {
-    editor.setComponents('<mjml><mj-head><mj-style>.a { gap: 8px }</mj-style></mj-head><mj-body></mj-body></mjml>');
+    open('<body>\n  <p style="gap: 8px">Hi</p>\n</body>\n');
     editor.runCommand(cmdCompatGuide, { slug: 'css-gap' });
     await new Promise((resolve) => setTimeout(resolve));
     const guide = document.querySelector('.mjc-guide')!;

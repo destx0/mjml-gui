@@ -1,5 +1,5 @@
 /**
- * Compatibility in the MJML code view: squiggles for features that break
+ * Compatibility in the .mah code view: squiggles for features that break
  * in the chosen inboxes (the line says where: "Fails in Outlook Windows"),
  * and a hover on every detected feature (safe ones too): the verdict, one
  * line per outcome (fails / partly / works, with the catch), what to use
@@ -92,8 +92,8 @@ export function hoverMarkdown(hit: CompatHit, families = compatSettings().famili
     return `<tr><td>${markImg(kind, color)}</td><td>${dim ? colored(palette.muted, who) : who}${notes ? ` ${colored(palette.muted, `· ${notes}`)}` : ''}</td></tr>`;
   };
   const table = `<table><tbody>${row('n', palette.n, v.no)}${row('a', palette.a, v.partial)}${row('y', palette.y, v.yes, true)}</tbody></table>`;
-  const mjml = hit.mjml ? `<p>${colored(palette.muted, 'On an MJML attribute: the layout holds; only the look differs there.')}</p>` : '';
-  const sections = [head + table + mjml];
+  const onAttr = hit.onAttr ? `<p>${colored(palette.muted, 'On a layout attribute: the layout holds; only the look differs there.')}</p>` : '';
+  const sections = [head + table + onAttr];
   const alt = v.tier !== 'partial' ? alternativeFor(f.slug) : undefined;
   alt && sections.push(`<p>${colored(palette.muted, 'Instead')}&nbsp;&nbsp;${esc(alt)}</p>`);
   sections.push(`[Open in ${COMPAT_NAME}](command:${GUIDE_COMMAND}?${encodeURIComponent(JSON.stringify([f.slug]))})`);
@@ -110,7 +110,7 @@ function registerOnce(monaco: any) {
   } catch {
     // older Monaco: no command links; the hover still explains
   }
-  monaco.languages.registerHoverProvider('mjml', {
+  monaco.languages.registerHoverProvider('mah', {
     provideHover(model: any, position: any) {
       const state = models.get(model);
       if (!state || !compatData()) return null;
@@ -144,7 +144,7 @@ export interface CompatEditorHandle {
   dispose: () => void;
 }
 
-/** Attach checks to a Monaco editor holding MJML. */
+/** Attach checks to a Monaco editor holding .mah. */
 export function attachCompat(editor: Editor, monaco: any, codeEditor: any, onUpdate?: (issues: CompatIssue[]) => void): CompatEditorHandle {
   registerOnce(monaco);
   lastEditor = editor;

@@ -49,11 +49,7 @@
 <body>
 
   <!-- The workspace opens the last project (or Projects) right away: no starter email here. -->
-  <div id="gjs" style="height:0px; overflow:hidden">
-    <mjml>
-      <mj-body></mj-body>
-    </mjml>
-  </div>
+  <div id="gjs" style="height:0px; overflow:hidden"></div>
 
 
   <script type="text/javascript">
@@ -71,9 +67,9 @@
         fromElement: true,
         container: '#gjs',
 
-        plugins: ['grapesjs-mjml', 'grapesjs-mjml-workspace'],
+        plugins: ['mahmail', 'mahmail-workspace'],
         pluginsOpts: {
-          'grapesjs-mjml': {
+          mahmail: {
             // The app's own fonts, served from fonts/ (see fonts/README.md).
             // Brand fonts belong to projects (their fonts.json), not here.
             webFonts: [

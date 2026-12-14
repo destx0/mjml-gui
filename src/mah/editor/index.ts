@@ -1,8 +1,8 @@
 /**
- * .mah in the editor, next to MJML: while a .mah file is open the canvas
- * holds .mah components, `cmdGetMjml` returns .mah source and
- * `cmdGetMjmlToHtml` compiles with `compileMah` — so export, test sending,
- * data preview and the compatibility audit work unchanged.
+ * .mah in the editor: while a .mah file is open the canvas holds .mah
+ * components; `cmdGetSource` returns the file's source and `cmdGetHtml`
+ * compiles it (see commands/index.ts) for export, test sending, the data
+ * preview and the compatibility audit.
  */
 import type { Editor } from 'grapesjs';
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, isBlankText, text } from '../ast';
@@ -11,9 +11,6 @@ import { formatMah, printMah } from '../format';
 import { parseMah } from '../parse';
 import { expandIncludes } from '../include';
 import { hasSass, registerSass } from '../styles';
-import { cmdGetMjml, cmdGetMjmlToHtml } from '../../commands';
-import { embedEditorFonts } from '../../webFonts';
-import { darkMetaTags, parseDarkCss } from '../../darkMode';
 import { resolveAssets } from '../../library/context';
 import { applyCanvasCss, documentCss, setSassRequester, stylesCached } from './canvas';
 import { astOf, componentDefs, refreshInclude, T } from './convert';
@@ -120,7 +117,7 @@ export function loadMahSource(editor: Editor, { path, src, files }: OpenMahOptio
   applyCanvasCss(editor);
 }
 
-/** Leave .mah mode (an MJML file is opening). */
+/** Close the open file (the canvas empties: no project or no email open). */
 export function closeMah(editor: Editor): void {
   if (!isMahActive(editor)) return;
   setMahState(editor, undefined);
@@ -209,7 +206,6 @@ export function validateMah(editor: Editor, src: string) {
 export default function loadMahEditor(editor: Editor) {
   // A stylesheet missed the compile cache before Sass loaded: load it, repaint.
   setSassRequester(() => void ensureSass().then(() => isMahActive(editor) && applyCanvasCss(editor)));
-  const { Commands } = editor;
   // Project images (`assets/…`, or `cid:name` matching an asset) on the canvas.
   loadMahTypes(editor, (path) => {
     const html = `<img src="${path.replace(/"/g, '&quot;')}">`;
@@ -219,20 +215,6 @@ export default function loadMahEditor(editor: Editor) {
   });
 
   loadMahBlocks(editor);
-
-  // The MJML commands defer to .mah while a .mah file is open.
-  const getSource = Commands.get(cmdGetMjml) as any;
-  const toHtml = Commands.get(cmdGetMjmlToHtml) as any;
-  Commands.add(cmdGetMjml, (ed: Editor, sender: any, opts: any) => (isMahActive(ed) ? readMah(ed) : getSource.run(ed, sender, opts)));
-  Commands.add(cmdGetMjmlToHtml, async (ed: Editor, sender: any, opts: any = {}) => {
-    if (!isMahActive(ed)) return toHtml.run(ed, sender, opts);
-    const res = await compileOpenMahAsync(ed, opts?.mjml);
-    // Indented output (the point of .mah); fonts and dark-mode meta as for MJML.
-    let html = await embedEditorFonts(ed, res.html, opts?.fontMode);
-    // (The compiler drops CSS comments: the settings come from the source.)
-    html = darkMetaTags(html, parseDarkCss(opts?.mjml ?? readMah(ed)));
-    return { html, errors: res.errors, warnings: res.warnings, stats: res.stats };
-  });
 
   // Keep the canvas stylesheet and layout in step with edits and frame reloads.
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -290,8 +272,7 @@ export function mahAuditSource(editor: Editor): string {
   return out;
 }
 
-/** Source for template-variable scans and audits: expanded .mah, or the MJML. */
+/** Source for template-variable scans and audits: the open email, includes expanded. */
 export function templateSource(editor: Editor): string {
-  if (isMahActive(editor)) return mahAuditSource(editor);
-  return String(editor.Commands.run(cmdGetMjml) || '');
+  return isMahActive(editor) ? mahAuditSource(editor) : '';
 }

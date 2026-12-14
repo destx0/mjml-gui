@@ -1,28 +1,28 @@
 import grapesjs, { Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
+import mahmail from '../../src';
 import { cmdCodeDock } from '../../src/codeEditor/toggleCodeDock';
 import { mountDeviceBar } from '../../src/deviceBar';
 import { getLayout } from '../../src/ui/layout';
 import { createCodeDock, CodeDockDeps, readStoredWidth } from '../../src/codeEditor/dock';
-import { formatMjml, registerMjmlLanguage, MJML_TAGS } from '../../src/codeEditor/mjmlLanguage';
-import { blockingErrors, validateMjml } from '../../src/codeEditor/validate';
-import defaultParser from '../../src/components/parser';
+import { registerMahLanguage, MAH_TAG_DOCS } from '../../src/codeEditor/mahLanguage';
+import { formatMah } from '../../src/mah/format';
 
-const VALID_MJML = `<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>`;
+const VALID = '<body>\n  <p>Hello</p>\n</body>\n';
 const COMPILED_HTML = `<html><body>Hello</body></html>`;
 
 function stubEditor(mount: HTMLElement) {
   return { getContainer: () => mount } as unknown as Editor;
 }
 
-function stubDeps(overrides: Partial<CodeDockDeps> = {}): CodeDockDeps & { writeMjml: jest.Mock } {
-  const writeMjml = jest.fn();
+function stubDeps(overrides: Partial<CodeDockDeps> = {}): CodeDockDeps & { writeSource: jest.Mock } {
+  const writeSource = jest.fn();
   return {
     loadMonaco: () => new Promise(() => {}), // never resolves -> fallback textareas
-    readMjml: () => VALID_MJML,
-    compileMjml: () => ({ html: COMPILED_HTML, errors: [] }),
+    readSource: () => VALID,
+    compile: () => ({ html: COMPILED_HTML, errors: [] }),
+    format: formatMah,
     ...overrides,
-    writeMjml: (overrides.writeMjml ?? writeMjml) as jest.Mock,
+    writeSource: (overrides.writeSource ?? writeSource) as jest.Mock,
   };
 }
 
@@ -30,7 +30,7 @@ describe('codeDock command wiring', () => {
   let editor: Editor;
 
   beforeEach((done) => {
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
@@ -39,7 +39,7 @@ describe('codeDock command wiring', () => {
     editor.destroy();
   });
 
-  test('registers mjml-code-dock command', () => {
+  test('registers the code view command', () => {
     expect(editor.Commands.get(cmdCodeDock)).toBeTruthy();
   });
 
@@ -90,12 +90,12 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     mount.remove();
   });
 
-  test('refresh fills formatted MJML + HTML and starts clean', () => {
+  test('refresh fills formatted source + HTML and starts clean', () => {
     const deps = stubDeps();
     const dock = createCodeDock(stubEditor(mount), {}, { ...deps, mountTo: () => mount });
     dock.open();
     expect(dock.isOpen()).toBe(true);
-    expect(dock.getMjml()).toBe(formatMjml(VALID_MJML));
+    expect(dock.getSource()).toBe(formatMah(VALID));
     expect(dock.isDirty()).toBe(false);
     dock.destroy();
   });
@@ -104,24 +104,24 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     const deps = stubDeps();
     const dock = createCodeDock(stubEditor(mount), {}, { ...deps, mountTo: () => mount });
     dock.open();
-    dock.setMjml(`${VALID_MJML} `);
+    dock.setSource(`${VALID} `);
     expect(dock.isDirty()).toBe(true);
     const result = await dock.apply();
     expect(result).toEqual({ applied: true, errors: [] });
-    expect(deps.writeMjml).toHaveBeenCalledTimes(1);
+    expect(deps.writeSource).toHaveBeenCalledTimes(1);
     expect(dock.isDirty()).toBe(false);
     dock.destroy();
   });
 
-  test('invalid MJML blocks apply and shows banner', async () => {
-    const errors = [{ formattedMessage: 'Validation error: <mj-foo> is not allowed' }];
-    const deps = stubDeps({ compileMjml: () => ({ html: '', errors }) });
+  test('invalid source blocks apply and shows banner', async () => {
+    const errors = [{ message: '<foo> is not allowed', line: 2 }];
+    const deps = stubDeps({ compile: () => ({ html: '', errors }) });
     const dock = createCodeDock(stubEditor(mount), {}, { ...deps, mountTo: () => mount });
     dock.open();
     const result = await dock.apply();
     expect(result.applied).toBe(false);
     expect(result.errors).toBe(errors);
-    expect(deps.writeMjml).not.toHaveBeenCalled();
+    expect(deps.writeSource).not.toHaveBeenCalled();
     expect(dock.el.textContent).toContain('Apply blocked');
     dock.destroy();
   });
@@ -151,7 +151,7 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     dock.open();
     const apply = dock.el.querySelector('.mjml-dock-apply') as HTMLButtonElement;
     expect(apply.disabled).toBe(true);
-    dock.setMjml(`${VALID_MJML} `);
+    dock.setSource(`${VALID} `);
     expect(apply.disabled).toBe(false);
     dock.destroy();
   });
@@ -326,48 +326,48 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
   });
 
   test('canvas change reloads a clean dock', () => {
-    let canvas = VALID_MJML;
-    const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps({ readMjml: () => canvas }), mountTo: () => mount });
+    let canvas = VALID;
+    const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps({ readSource: () => canvas }), mountTo: () => mount });
     dock.open();
-    canvas = VALID_MJML.replace('Hello', 'Changed');
+    canvas = VALID.replace('Hello', 'Changed');
     dock.notifyCanvasChanged();
-    expect(dock.getMjml()).toContain('Changed');
+    expect(dock.getSource()).toContain('Changed');
     expect(dock.hasConflict()).toBe(false);
     dock.destroy();
   });
 
   test('canvas change under unsaved code edits → conflict; apply refused until forced', async () => {
-    let canvas = VALID_MJML;
-    const deps = stubDeps({ readMjml: () => canvas });
+    let canvas = VALID;
+    const deps = stubDeps({ readSource: () => canvas });
     const dock = createCodeDock(stubEditor(mount), {}, { ...deps, mountTo: () => mount });
     dock.open();
-    dock.setMjml(VALID_MJML.replace('Hello', 'From code'));
-    canvas = VALID_MJML.replace('Hello', 'From canvas');
+    dock.setSource(VALID.replace('Hello', 'From code'));
+    canvas = VALID.replace('Hello', 'From canvas');
     dock.notifyCanvasChanged();
     expect(dock.hasConflict()).toBe(true);
-    expect(dock.getMjml()).toContain('From code'); // edits are kept
+    expect(dock.getSource()).toContain('From code'); // edits are kept
     expect(dock.el.querySelector('.mjml-dock-banner--warn.is-on')).toBeTruthy();
 
     expect(await dock.apply()).toEqual({ applied: false, errors: [], conflict: true });
-    expect(deps.writeMjml).not.toHaveBeenCalled();
+    expect(deps.writeSource).not.toHaveBeenCalled();
 
     expect((await dock.apply({ force: true })).applied).toBe(true);
-    expect(deps.writeMjml).toHaveBeenCalledTimes(1);
+    expect(deps.writeSource).toHaveBeenCalledTimes(1);
     expect(dock.hasConflict()).toBe(false);
     dock.destroy();
   });
 
   test('own apply does not count as a canvas change', async () => {
-    let canvas = VALID_MJML;
-    const writeMjml = jest.fn((m: string) => (canvas = m));
-    const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps({ readMjml: () => canvas, writeMjml }), mountTo: () => mount });
+    let canvas = VALID;
+    const writeSource = jest.fn((m: string) => (canvas = m));
+    const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps({ readSource: () => canvas, writeSource }), mountTo: () => mount });
     dock.open();
-    dock.setMjml(VALID_MJML.replace('Hello', 'Applied'));
+    dock.setSource(VALID.replace('Hello', 'Applied'));
     await dock.apply();
-    dock.setMjml(`${dock.getMjml()}\n<!-- still typing -->`);
+    dock.setSource(`${dock.getSource()}\n<!-- still typing -->`);
     dock.notifyCanvasChanged();
     expect(dock.hasConflict()).toBe(false);
-    expect(dock.getMjml()).toContain('still typing');
+    expect(dock.getSource()).toContain('still typing');
     dock.destroy();
   });
 
@@ -379,11 +379,11 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     const ctrlS = () => ta.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
     ctrlS();
     await Promise.resolve();
-    expect(deps.writeMjml).not.toHaveBeenCalled();
-    dock.setMjml(`${VALID_MJML} `);
+    expect(deps.writeSource).not.toHaveBeenCalled();
+    dock.setSource(`${VALID} `);
     ctrlS();
     await Promise.resolve();
-    expect(deps.writeMjml).toHaveBeenCalledTimes(1);
+    expect(deps.writeSource).toHaveBeenCalledTimes(1);
     dock.destroy();
   });
 
@@ -396,44 +396,7 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
   });
 });
 
-describe('formatMjml', () => {
-  test('nests tags with 2-space indentation', () => {
-    expect(formatMjml('<mjml><mj-body><mj-text>Hello</mj-text></mj-body></mjml>')).toBe(
-      ['<mjml>', '  <mj-body>', '    <mj-text>Hello</mj-text>', '  </mj-body>', '</mjml>'].join('\n'),
-    );
-  });
-
-  test('void elements do not open an indentation level', () => {
-    const out = formatMjml('<mj-section><mj-column><mj-image src="a.png"/><mj-text>Hi</mj-text></mj-column></mj-section>');
-    expect(out).toBe(
-      ['<mj-section>', '  <mj-column>', '    <mj-image src="a.png"/>', '    <mj-text>Hi</mj-text>', '  </mj-column>', '</mj-section>'].join('\n'),
-    );
-  });
-
-  test('comments and sibling blocks stay aligned', () => {
-    const out = formatMjml('<!-- Hi --><mj-section><mj-column><mj-text>A</mj-text></mj-column></mj-section>');
-    expect(out.split('\n')[0]).toBe('<!-- Hi -->');
-    expect(out).toContain('\n<mj-section>');
-  });
-
-  test('keeps mj-style CSS on one line when short, verbatim when multiline', () => {
-    expect(formatMjml('<mj-head><mj-style>.a { color: red; }</mj-style></mj-head>')).toBe(
-      ['<mj-head>', '  <mj-style>.a { color: red; }</mj-style>', '</mj-head>'].join('\n'),
-    );
-    const multi = '<mj-head><mj-style>\n.a { color: red; }\n.b { color: blue; }\n</mj-style></mj-head>';
-    expect(formatMjml(multi)).toBe(
-      ['<mj-head>', '  <mj-style>', '    .a { color: red; }', '    .b { color: blue; }', '  </mj-style>', '</mj-head>'].join('\n'),
-    );
-  });
-
-  test('is idempotent', () => {
-    const once = formatMjml(VALID_MJML);
-    expect(formatMjml(once)).toBe(once);
-    expect(once).toContain('\n');
-  });
-});
-
-describe('registerMjmlLanguage', () => {
+describe('registerMahLanguage', () => {
   function fakeMonaco() {
     return {
       languages: {
@@ -452,113 +415,69 @@ describe('registerMjmlLanguage', () => {
 
   test('registers language, config, tokens, completions and formatter', () => {
     const monaco = fakeMonaco();
-    registerMjmlLanguage(monaco);
+    registerMahLanguage(monaco);
     expect(monaco.languages.register).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'mjml' }),
+      expect.objectContaining({ id: 'mah' }),
     );
-    expect(monaco.languages.setLanguageConfiguration).toHaveBeenCalledWith('mjml', expect.objectContaining({
+    expect(monaco.languages.setLanguageConfiguration).toHaveBeenCalledWith('mah', expect.objectContaining({
       comments: { blockComment: ['<!--', '-->'] },
     }));
-    expect(monaco.languages.setMonarchTokensProvider).toHaveBeenCalledWith('mjml', expect.anything());
-    expect(monaco.languages.registerCompletionItemProvider).toHaveBeenCalledWith('mjml', expect.anything());
-    expect(monaco.languages.registerDocumentFormattingEditProvider).toHaveBeenCalledWith('mjml', expect.anything());
+    expect(monaco.languages.setMonarchTokensProvider).toHaveBeenCalledWith('mah', expect.anything());
+    expect(monaco.languages.registerCompletionItemProvider).toHaveBeenCalledWith('mah', expect.anything());
+    expect(monaco.languages.registerDocumentFormattingEditProvider).toHaveBeenCalledWith('mah', expect.anything());
   });
 
   test('is idempotent per monaco instance', () => {
     const monaco = fakeMonaco();
-    registerMjmlLanguage(monaco);
-    registerMjmlLanguage(monaco);
+    registerMahLanguage(monaco);
+    registerMahLanguage(monaco);
     expect(monaco.languages.register).toHaveBeenCalledTimes(1);
   });
 
-  test('completion provider suggests mj- tags with closing snippet', () => {
+  test('completion provider suggests .mah tags with closing snippet', () => {
     const monaco = fakeMonaco();
-    registerMjmlLanguage(monaco);
+    registerMahLanguage(monaco);
     const provider = (monaco.languages.registerCompletionItemProvider as jest.Mock).mock.calls[0][1];
     const { suggestions } = provider.provideCompletionItems();
     const names = suggestions.map((s: any) => s.label);
-    expect(names).toEqual(expect.arrayContaining(['mj-section', 'mj-text', 'mj-image']));
-    expect(names.length).toBe(MJML_TAGS.length);
+    expect(names).toEqual(expect.arrayContaining(['box', 'row', 'col', 'btn', 'img']));
+    expect(names.length).toBe(MAH_TAG_DOCS.length);
     expect(suggestions[0].insertText).toContain('</');
+    expect(suggestions.find((x: any) => x.label === 'img').insertText).toContain('/>');
   });
 
-  test('mj-style opens a CSS tokenizer state closed by </mj-style>', () => {
+  test('<style> opens a CSS tokenizer state closed by </style>', () => {
     const monaco = fakeMonaco();
-    registerMjmlLanguage(monaco);
+    registerMahLanguage(monaco);
     const grammar = (monaco.languages.setMonarchTokensProvider as jest.Mock).mock.calls[0][1];
     const states = Object.keys(grammar.tokenizer);
 
-    // <mj-style> branches to CSS mode; generic tags are untouched.
-    expect(states).toEqual(expect.arrayContaining(['styleContent', 'mjStyleTagBody', 'cssComment']));
+    // <style> branches to CSS mode; generic tags are untouched.
+    expect(states).toEqual(expect.arrayContaining(['styleContent', 'styleTagBody', 'cssComment']));
     const openTagSrc = grammar.tokenizer.openTag.map((r: any) => String(r[0])).join('\n');
-    expect(openTagSrc).toContain('mj-style');
+    expect(openTagSrc).toContain('style');
 
     // CSS state tokenizes selectors, properties, braces and exits on close.
     const styleSrc = grammar.tokenizer.styleContent.map((r: any) => String(r[0])).join('\n');
-    expect(styleSrc).toContain('mj-style');
+    expect(styleSrc).toContain('style');
     expect(styleSrc).toContain('[{}]');
     const cssClose = grammar.tokenizer.styleContent[1];
-    expect(String(cssClose[0])).toContain('mj-style');
-    // Opened from root → openTag → mjStyleTagBody: one @pop would strand it.
+    expect(String(cssClose[0])).toContain('style');
+    // Opened from root → openTag → styleTagBody: one @pop would strand it.
     expect(cssClose[1][3]).toMatchObject({ next: '@popall' });
   });
 
-  test('formatting provider delegates to formatMjml', () => {
+  test('formatting provider delegates to formatMah', () => {
     const monaco = fakeMonaco();
-    registerMjmlLanguage(monaco);
+    registerMahLanguage(monaco);
     const provider = (monaco.languages.registerDocumentFormattingEditProvider as jest.Mock).mock.calls[0][1];
     const model = {
-      getValue: () => '<mjml><mj-text>Hi</mj-text></mjml>',
+      getValue: () => '<body><p>Hi</p></body>',
       getFullModelRange: () => ({ startLineNumber: 1 }),
     };
     expect(provider.provideDocumentFormattingEdits(model)).toEqual([
-      { range: { startLineNumber: 1 }, text: formatMjml('<mjml><mj-text>Hi</mj-text></mjml>') },
+      { range: { startLineNumber: 1 }, text: formatMah('<body><p>Hi</p></body>') },
     ]);
   });
-});
-
-describe('validateMjml (real mjml-browser parser)', () => {
-  test('valid MJML compiles without errors', async () => {
-    const { errors, html } = await validateMjml(defaultParser, VALID_MJML);
-    expect(errors).toHaveLength(0);
-    expect(html).toContain('Hello');
-  });
-
-  test('unknown component reports errors', async () => {
-    const bad = `<mjml><mj-body><mj-foo>bar</mj-foo></mj-body></mjml>`;
-    const { errors } = await validateMjml(defaultParser, bad);
-    expect(errors.length).toBeGreaterThan(0);
-  });
-
-  test('blockingErrors passes through list, defaults empty', () => {
-    expect(blockingErrors([])).toEqual([]);
-    expect(blockingErrors(undefined)).toEqual([]);
-    const errs = [{ formattedMessage: 'x' }];
-    expect(blockingErrors(errs)).toBe(errs);
-  });
-});
-
-describe('formatMjml keeps template code intact', () => {
-  const src =
-    '<mjml><mj-body><mj-raw>#if($n < 10 && $m > 2)\n## note\n#set($x = 1)#end</mj-raw>' +
-    '<mj-button href="#if($a > 1)x#end">Go</mj-button>' +
-    '<mj-social><mj-social-element name="facebook">Facebook</mj-social-element></mj-social>' +
-    '<mj-image src="a.png"></mj-image><mj-text>Hi</mj-text></mj-body></mjml>';
-  const out = formatMjml(src);
-
-  test('no character of the code is dropped, lines stay lines', () => {
-    expect(out).toContain('#if($n < 10 && $m > 2)');
-    expect(out).toContain('## note\n');
-    expect(out).toMatch(/\n\s*#set\(\$x = 1\)#end/);
-    expect(out).toContain('href="#if($a > 1)x#end"');
-  });
-
-  test('wrapping elements and void close tags keep the nesting', () => {
-    expect(out).toContain('      <mj-social-element name="facebook">Facebook</mj-social-element>');
-    expect(out).toContain('    <mj-text>Hi</mj-text>');
-    expect(out.split('\n').pop()).toBe('</mjml>');
-  });
-
-  test('idempotent', () => expect(formatMjml(out)).toBe(out));
 });
 

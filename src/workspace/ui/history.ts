@@ -7,14 +7,14 @@
  * changes, individual commits, and version-vs-now comparisons.
  */
 import type { Editor } from 'grapesjs';
-import { LibraryComponent, parseComponentFile, parsePresetsFile, resolveAssets } from '../../library/context';
+import { resolveAssets } from '../../library/context';
 import { compileMah } from '../../mah';
 import { ensureSass } from '../../mah/editor';
 import { placeholderTemplateImages } from '../../templating/templateImages';
 import type { Shell } from '../../ui/shell';
 import { CommitFileDiff, GraphVersion } from '../git';
 import { evState, OpenFile, Session } from '../session';
-import { COMPONENTS, isMahName, PRESETS_FILE } from '../workspace';
+import { COMPONENTS } from '../workspace';
 import { DiffStyleMode, MountedDiffHandle, mountPierreDiff, readDiffStyle } from './diffView';
 import {
   computeGitGraph,
@@ -27,69 +27,37 @@ import {
 } from './gitGraph';
 import { ago, confirm, el, icon, toast, W } from './kit';
 
-const isVisualFile = (path: string) => (path.endsWith('.mah') || path.endsWith('.mjml')) && path !== PRESETS_FILE;
+const isVisualFile = (path: string) => path.endsWith('.mah');
 
-/** Compile a `.mah` or `.mjml` file as it was at `oid` (`null` = current working tree). */
+/** Compile a `.mah` file as it was at `oid` (`null` = current working tree). */
 async function compileAt(editor: Editor, session: Session, oid: string | null, path: string) {
   const project = session.state.project!;
   const repo = project.repo;
 
-  if (path.endsWith('.mah')) {
-    let files: Record<string, string> = {};
-    if (oid) {
-      const all = await repo.filesAt(oid);
-      for (const f of all) {
-        if (f.endsWith('.mah') || /\.(s[ac]ss|css)$/i.test(f)) {
-          const text = await repo.readAt(oid, f);
-          if (text != null) files[f] = text;
-        }
-      }
-    } else {
-      await session.flush();
-      files = await session.mahFiles();
-    }
-    const src = files[path];
-    if (src == null) return null;
-    try {
-      if (Object.keys(files).some((k) => /\.s[ac]ss$/i.test(k))) await ensureSass();
-      const res = compileMah(path, { readFile: (p) => files[p] });
-      return { src, html: placeholderTemplateImages(resolveAssets(res.html, editor), editor) };
-    } catch (err: any) {
-      return { src, html: `<p style="font:14px sans-serif;padding:24px">Couldn't render: ${String(err?.message || err)}</p>` };
-    }
-  }
-
-  let src: string | null;
-  let components: Record<string, LibraryComponent> = {};
-  let presets = '';
+  if (!path.endsWith('.mah')) return null;
+  let files: Record<string, string> = {};
   if (oid) {
-    src = await repo.readAt(oid, path);
-    const files = await repo.filesAt(oid);
-    for (const f of files.filter((f) => f.startsWith(`${COMPONENTS}/`) && f.endsWith('.mjml'))) {
-      const name = f.slice(COMPONENTS.length + 1, -5);
-      components[name] = parseComponentFile(name, (await repo.readAt(oid, f)) || '');
+    const all = await repo.filesAt(oid);
+    for (const f of all) {
+      if (f.endsWith('.mah') || /\.(s[ac]ss|css)$/i.test(f)) {
+        const text = await repo.readAt(oid, f);
+        if (text != null) files[f] = text;
+      }
     }
-    presets = parsePresetsFile((await repo.readAt(oid, PRESETS_FILE)) || '');
   } else {
     await session.flush();
-    const ctx = await project.libraryContext();
-    const isCurrent = session.state.file && session.pathOf(session.state.file) === path;
-    if (isCurrent) {
-      src = session.readCanvas();
-    } else {
-      const name = path.replace(/^[^/]+\//, '').replace(/\.mjml$/, '');
-      src = await (path.startsWith(`${COMPONENTS}/`) ? project.readComponent(name) : project.readEmail(name)).catch(() => null);
-    }
-    components = ctx.components || {};
-    presets = ctx.presets || '';
+    files = await session.mahFiles();
   }
+  const src = files[path];
   if (src == null) return null;
   try {
-    const { html } = (await editor.Commands.run('mjml-code-to-html', { mjml: src, library: { components, presets } })) as any;
-    return { src, html: placeholderTemplateImages(resolveAssets(String(html || ''), editor), editor) };
+    if (Object.keys(files).some((k) => /\.s[ac]ss$/i.test(k))) await ensureSass();
+    const res = compileMah(path, { readFile: (p) => files[p] });
+    return { src, html: placeholderTemplateImages(resolveAssets(res.html, editor), editor) };
   } catch (err: any) {
     return { src, html: `<p style="font:14px sans-serif;padding:24px">Couldn't render: ${String(err?.message || err)}</p>` };
   }
+
 }
 
 const frame = (html: string, label: string) => {
@@ -633,12 +601,10 @@ export function createHistoryView(editor: Editor, session: Session, host: Histor
         if (p.startsWith('styles/')) after = await project.readStylesheet(p).catch(() => null);
         else if (p.startsWith(`${COMPONENTS}/`)) {
           const leaf = p.slice(COMPONENTS.length + 1);
-          const name = isMahName(leaf) ? leaf : leaf.replace(/\.mjml$/, '');
-          after = await project.readComponent(name).catch(() => null);
+          after = await project.readComponent(leaf).catch(() => null);
         } else if (p.startsWith('emails/')) {
           const leaf = p.slice('emails/'.length);
-          const name = isMahName(leaf) ? leaf : leaf.replace(/\.mjml$/, '');
-          after = await project.readEmail(name).catch(() => null);
+          after = await project.readEmail(leaf).catch(() => null);
         }
       }
       if (before === after) continue;
@@ -677,7 +643,7 @@ export function createHistoryView(editor: Editor, session: Session, host: Histor
     };
     if (files.length > 1) {
       const select = el('select', { class: `${W}-select`, 'aria-label': 'File' }) as HTMLSelectElement;
-      files.forEach((f) => select.append(el('option', { value: f, ...(f === path ? { selected: '' } : {}) }, f.replace(/\.mjml$/, ''))));
+      files.forEach((f) => select.append(el('option', { value: f, ...(f === path ? { selected: '' } : {}) }, f)));
       select.addEventListener('change', () => ((path = select.value), void show()));
       o.tools.append(select);
     }

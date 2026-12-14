@@ -2,7 +2,7 @@
  * Responsive tiers.
  *
  * An email is either **desktop-first** (the default) or **mobile-first**.
- * The mode's base tier holds the component's regular MJML attributes, which
+ * The mode's base tier holds the element's regular styles, which
  * get inlined, so clients without media-query support (Outlook desktop)
  * render it. The other tiers are overrides, each inheriting from the ones
  * between it and the base:
@@ -32,7 +32,7 @@ export const overrideTiersOf = (mode: ResponsiveMode): Tier[] => tiersOf(mode).s
 /** Lower edge (px) of the Tablet and Desktop tiers. */
 export type Breakpoints = { tablet: number; desktop: number };
 
-/** Mobile-first defaults (MJML's 480px column breakpoint, then 768px). */
+/** Mobile-first defaults (480px column breakpoint, then 768px). */
 export const DEFAULT_BREAKPOINTS: Breakpoints = { tablet: 480, desktop: 768 };
 /** Desktop-first defaults: Desktop from 992px, Tablet from 768px. */
 export const DESKTOP_FIRST_BREAKPOINTS: Breakpoints = { tablet: 768, desktop: 992 };

@@ -3,6 +3,7 @@ import grapesJSMJML from '../../src';
 import { cmdExportEml } from '../../src/commands/exportEml';
 import { cmdExportMenu } from '../../src/commands/exportMenu';
 import { buildEml, encodeSubject, sanitizeHeader } from '../../src/eml';
+import { loadMahSource } from '../../src/mah/editor';
 
 const HTML = '<html><body><p>Hello — مرحبا 🎉</p></body></html>';
 
@@ -81,8 +82,8 @@ describe('eml plugin wiring', () => {
     expect(editor.Panels.getButton('options', cmdExportEml)).toBeFalsy();
   });
 
-  test('mjml-export-eml returns EML with the compiled HTML', async () => {
-    editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>');
+  test('the .eml export carries the compiled HTML', async () => {
+    loadMahSource(editor, { path: 'emails/T.mah', src: '<body>\n  <p>Hello</p>\n</body>\n', files: {} });
     const eml = (await editor.Commands.run(cmdExportEml)) as string;
     expect(eml).toContain('Content-Type: text/html; charset=UTF-8\r\n');
     expect(decodeBody(eml)).toContain('Hello');

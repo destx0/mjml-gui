@@ -246,13 +246,13 @@ export const closeCompatGuide = () => closeOpen?.(true);
 /** Features of the current email that may break, for "This email" and export checks. */
 export function emailIssues(editor: Editor): CompatIssue[] {
   if (!compatData()) return [];
-  let mjml = '';
+  let src = '';
   try {
-    mjml = templateSource(editor);
+    src = templateSource(editor);
   } catch {
     return [];
   }
-  return diagnose(mjml, { families: compatSettings().families, webFonts: getWebFonts(editor).map((f) => f.family), mah: isMahActive(editor) });
+  return diagnose(src, { families: compatSettings().families, webFonts: getWebFonts(editor).map((f) => f.family), mah: isMahActive(editor) });
 }
 
 export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {

@@ -36,7 +36,7 @@ import {
 } from './treeModel';
 import { openInVsCode } from './vscode';
 
-/** Custom SVG icons for `.mah` and `.mjml` files inside `@pierre/trees`. */
+/** Custom SVG icon for `.mah` files inside `@pierre/trees`. */
 const MAH_ICON_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
   <symbol id="mah-file-email" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
     <rect x="2" y="3.2" width="12" height="9.6" rx="1.6"/>
@@ -80,38 +80,24 @@ export interface WorkspaceTreeHandle {
  * copy to or from shared library), reused by the tree context menus and toolbar.
  */
 export function createWorkspaceFileActions(editor: Editor, session: Session, onChanged: () => Promise<void>) {
-  const toMjml = (text: string): string | null => {
-    const src = text.replace(/^\uFEFF/, '');
-    if (/<mjml[\s>]/i.test(src)) return src;
-    if (/<mj-body[\s>]/i.test(src)) return `<mjml>\n${src.trim()}\n</mjml>\n`;
-    if (/<(?:mj|mah)-[a-z]/i.test(src)) return `<mjml>\n  <mj-body>\n${src.trim()}\n  </mj-body>\n</mjml>\n`;
-    return null;
-  };
-
+  /** .mah markup: a .mah file, or text with .mah / HTML email tags. */
   const looksLikeMah = (name: string, text: string): boolean => {
     if (/\.mah$/i.test(name)) return true;
     const src = text.replace(/^\uFEFF/, '');
-    return !/<(?:mjml|mj-|mah-)/i.test(src) && /<(?:body|section|box|row|col|btn|head|p|div|table|include)\b/i.test(src);
+    return /<(?:body|section|box|row|col|btn|head|p|div|table|include)\b/i.test(src);
   };
 
   async function importOne(name: string, text: string) {
     const project = session.state.project;
     if (!project) return null;
-    const stem = name.replace(/\.(mah|mjml|vm|txt|html?)$/i, '') || 'Imported';
-    if (looksLikeMah(name, text)) {
-      await session.flush();
-      const cleaned = text.replace(/^\uFEFF/, '');
-      return project.createMahEmail(stem, cleaned.endsWith('\n') ? cleaned : `${cleaned}\n`);
-    }
-    const src = toMjml(text);
-    if (src == null) {
-      toast(`“${name}” isn't .mah or MJML: no recognized email markup found.`, { kind: 'error', ms: 6000 });
+    const stem = name.replace(/\.(mah|vm|txt|html?)$/i, '') || 'Imported';
+    if (!looksLikeMah(name, text)) {
+      toast(`“${name}” isn't .mah: no recognized email markup found.`, { kind: 'error', ms: 6000 });
       return null;
     }
     await session.flush();
-    const res = await project.importMjmlEmail(stem, src);
-    if (res.warnings.length) toast(`Imported “${res.name}” with ${res.warnings.length} note${res.warnings.length === 1 ? '' : 's'}`, { ms: 5000 });
-    return res.name;
+    const cleaned = text.replace(/^\uFEFF/, '');
+    return project.createMahEmail(stem, cleaned.endsWith('\n') ? cleaned : `${cleaned}\n`);
   }
 
   async function importFiles(files: File[]) {
@@ -125,11 +111,11 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     getCodeDock(editor)?.closeStylesheet();
     await session.openFile({ kind: 'email', name: last });
     session.refreshStatus();
-    toast(files.length > 1 ? `Imported ${files.length} emails to .mah` : `Imported “${last}”`);
+    toast(files.length > 1 ? `Imported ${files.length} emails` : `Imported “${last}”`);
   }
 
   function pickFiles() {
-    const input = el('input', { type: 'file', accept: '.mah,.mjml,.vm,.txt,.html,text/plain', multiple: '' }) as HTMLInputElement;
+    const input = el('input', { type: 'file', accept: '.mah,.vm,.txt,.html,text/plain', multiple: '' }) as HTMLInputElement;
     input.addEventListener('change', () => input.files?.length && importFiles(Array.from(input.files)));
     input.click();
   }
@@ -143,17 +129,17 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
       class: `${W}-input ${W}-code-input`,
       rows: '14',
       spellcheck: 'false',
-      placeholder: '<mjml>…</mjml> or <head>…</head><body>…</body>',
-      'aria-label': 'MJML or .mah',
+      placeholder: '<head>…</head><body>…</body>',
+      'aria-label': '.mah source',
     }) as HTMLTextAreaElement;
     const body = el(
       'div',
       { class: `${W}-form` },
-      el('label', { class: `${W}-label` }, 'MJML or .mah'),
+      el('label', { class: `${W}-label` }, '.mah source'),
       code,
       el('label', { class: `${W}-label` }, 'Name'),
       name,
-      el('p', { class: `${W}-hint` }, 'MJML is converted one-way to .mah. You can also drop files on the tree.'),
+      el('p', { class: `${W}-hint` }, 'You can also drop .mah files on the tree.'),
     );
     const ok = await dialog({
       title: 'Import email',
@@ -165,7 +151,7 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
       ],
     });
     if (ok !== 'ok' || !code.value.trim()) return;
-    const title = /<(?:mj-)?title[^>]*>([^<]{1,60})<\/(?:mj-)?title>/i.exec(code.value)?.[1]?.trim();
+    const title = /<title[^>]*>([^<]{1,60})<\/title>/i.exec(code.value)?.[1]?.trim();
     const finalName = await importOne(name.value.trim() || title || 'Imported', code.value);
     if (!finalName) return;
     await onChanged();
@@ -174,13 +160,12 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     session.refreshStatus();
   }
 
-  async function newEmail(demo = false, mah = true) {
+  async function newEmail() {
     const project = session.state.project;
     if (!project) return;
-    const name = await prompt(demo ? 'New demo email' : 'New email', { label: 'Name', value: demo ? 'Demo' : '', placeholder: 'Monthly update', ok: 'Create' });
+    const name = await prompt('New email', { label: 'Name', value: '', placeholder: 'Monthly update', ok: 'Create' });
     if (!name) return;
-    const finalName = demo ? await project.createDemoEmail(name) : mah ? await project.createMahEmail(name) : await project.createEmail(name);
-    demo && (await session.refreshLibrary());
+    const finalName = await project.createMahEmail(name);
     await onChanged();
     getCodeDock(editor)?.closeStylesheet();
     await session.openFile({ kind: 'email', name: finalName });
@@ -202,9 +187,7 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     if (!project) return;
     const name = await prompt('New component', { label: 'Name', placeholder: 'Footer', ok: 'Create', hint: 'Creates a reusable .mah component with a content area.' });
     if (!name) return;
-    const finalName = project.isLibrary
-      ? await project.createComponent(name, 'section', '<mj-section>\n      <mj-column>\n        <mj-text>New component</mj-text>\n      </mj-column>\n    </mj-section>')
-      : await project.createMahComponent(name);
+    const finalName = await project.createMahComponent(name);
     await session.refreshLibrary();
     await onChanged();
     getCodeDock(editor)?.closeStylesheet();
@@ -317,24 +300,7 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     const library = await session.library();
     const existing = new Set(await library.components());
     if (existing.has(name) && !(await confirm('Replace in library?', `Replace the library’s “${name}” with this one? Projects keep their own copies.`, 'Replace'))) return;
-    if (isMahName(name)) {
-      await library.copyMahComponentFrom(project, name, [name]);
-      toast(`Added “${name}” to the library`);
-      editor.trigger('workspace:library-changed');
-      return;
-    }
-    const queue = [name];
-    const done = new Set<string>();
-    while (queue.length) {
-      const next = queue.shift()!;
-      if (done.has(next)) continue;
-      done.add(next);
-      const src = await project.readComponent(next).catch(() => null);
-      if (src == null) continue;
-      if (next !== name && existing.has(next)) continue;
-      await library.writeComponent(next, src);
-      queue.push(...Array.from(src.matchAll(/<mj-component\b[^>]*\bref="([^"]+)"/g), (m) => m[1]));
-    }
+    await library.copyMahComponentFrom(project, name, [name]);
     toast(`Added “${name}” to the library`);
     editor.trigger('workspace:library-changed');
   }
@@ -509,15 +475,15 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
             { label: 'New shared stylesheet…', icon: 'palette', hint: 'All projects', run: () => actions.newStylesheet('library') },
           ]
         : [
-            { label: 'Blank email', icon: 'mail', run: () => actions.newEmail(false, true) },
+            { label: 'Blank email', icon: 'mail', run: () => actions.newEmail() },
             { label: 'Demo email', icon: 'layout', hint: 'Nest', run: () => actions.newMahDemo() },
             { label: 'New component…', icon: 'component', run: () => actions.newComponent() },
             { separator: true, label: '' },
             { label: 'New project stylesheet…', icon: 'palette', hint: 'styles/', run: () => actions.newStylesheet('project') },
             { label: 'New shared library stylesheet…', icon: 'palette', hint: 'All projects', run: () => actions.newStylesheet('library') },
             { separator: true, label: '' },
-            { label: 'Import file…', icon: 'import', hint: '.mah .mjml .vm', run: () => actions.pickFiles() },
-            { label: 'Paste MJML / .mah…', icon: 'code', run: () => actions.pasteEmail() },
+            { label: 'Import file…', icon: 'import', hint: '.mah .vm', run: () => actions.pickFiles() },
+            { label: 'Paste .mah…', icon: 'code', run: () => actions.pasteEmail() },
           ];
       menu(addBtn, items, { align: 'right' });
     });
@@ -556,11 +522,11 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     if (entry.kind === 'folder') {
       if (entry.folder === 'emails') {
         return [
-          { label: 'Blank email', icon: 'plus', run: () => actions.newEmail(false, true) },
+          { label: 'Blank email', icon: 'plus', run: () => actions.newEmail() },
           { label: 'Demo email', icon: 'layout', hint: 'Nest', run: () => actions.newMahDemo() },
           { separator: true, label: '' },
-          { label: 'Import file…', icon: 'import', hint: '.mah .mjml .vm', run: () => actions.pickFiles() },
-          { label: 'Paste MJML / .mah…', icon: 'code', run: () => actions.pasteEmail() },
+          { label: 'Import file…', icon: 'import', hint: '.mah .vm', run: () => actions.pickFiles() },
+          { label: 'Paste .mah…', icon: 'code', run: () => actions.pasteEmail() },
         ];
       }
       if (entry.folder === 'components') {
@@ -746,7 +712,6 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
       spriteSheet: MAH_ICON_SPRITE,
       byFileExtension: {
         mah: 'mah-file-email',
-        mjml: 'mah-file-email',
       },
     },
     unsafeCSS: TREE_UNSAFE_CSS,
@@ -877,7 +842,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     syncActiveSelection();
   };
 
-  // Drag-and-drop .mah / .mjml / .vm files onto the tree to import.
+  // Drag-and-drop .mah / .vm files onto the tree to import.
   wrap.addEventListener('dragover', (e) => {
     if (!session.state.project || session.state.project.isLibrary || !e.dataTransfer?.types.includes('Files')) return;
     e.preventDefault();

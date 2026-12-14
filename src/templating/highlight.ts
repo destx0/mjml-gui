@@ -44,7 +44,7 @@ const luminance = ([r, g, b]: Rgba) => {
 
 /**
  * Is the background behind `el` dark? Walks up to the first opaque
- * background (MJML puts section colors on wrapping divs/tds); without one,
+ * background (section colors sit on wrapping divs/tds); without one,
  * light text is taken as the sign of a dark background.
  */
 export function onDarkBackground(el: Element | null, win: Window): boolean {

@@ -1,9 +1,10 @@
 import grapesjs, { Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
+import mahmail from '../../src';
+import { loadMahSource } from '../../src/mah/editor';
 import { buildEml } from '../../src/eml';
 import { cmdSendPanel, evSendPanel, loadLibrary, parseTyped } from '../../src/sendPanel';
 
-const MJML = '<mjml><mj-head><mj-title>Design subject</mj-title></mj-head><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>';
+const MAH = '<head>\n  <title>Design subject</title>\n</head>\n<body>\n  <p>Hello</p>\n</body>\n';
 
 const FILE = buildEml('<p>From the file</p><img src="cid:logo.png">', { from: 'Shop <hello@shop.example.com>', to: 'customers@list.example.com', subject: 'Spring sale' }, new Date(0), [
   { cid: 'logo.png', filename: 'logo.png', contentType: 'image/png', data: 'iVBORw0KGgo=' },
@@ -28,7 +29,7 @@ describe('send panel', () => {
         : { ok: true, status: 200, json: async () => ({ enabled: true, from: 'Test <t@mail.example.com>' }) },
     );
     (global as any).fetch = fetchMock;
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
@@ -42,7 +43,7 @@ describe('send panel', () => {
   test('sends this design to the last recipients, with recent ones a click away', async () => {
     localStorage.setItem('mahmail.sendLast', JSON.stringify(['last@example.com']));
     localStorage.setItem('mahmail.sendRecent', JSON.stringify(['last@example.com', 'old@example.com']));
-    editor.setComponents(MJML);
+    loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
 
@@ -70,7 +71,7 @@ describe('send panel', () => {
   });
 
   test('adds an .eml file, shows its source with this send’s changes, and sends it', async () => {
-    editor.setComponents(MJML);
+    loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
     expect(q<HTMLButtonElement>('.mjml-send-go').disabled).toBe(true);
@@ -134,7 +135,7 @@ describe('send panel', () => {
   test('opens full screen, not in a modal, and closes with Esc or the close button', async () => {
     const seen: boolean[] = [];
     editor.on(evSendPanel, (open: boolean) => seen.push(open));
-    editor.setComponents(MJML);
+    loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
     expect(panel().parentElement).toBe(document.body);
@@ -153,7 +154,7 @@ describe('send panel', () => {
   test('suggests remembered recipients by name or address as you type, and remembers names', async () => {
     localStorage.setItem('mahmail.sendRecent', JSON.stringify(['jane@acme.com', 'bob@corp.io', 'janet@corp.io']));
     localStorage.setItem('mahmail.sendNames', JSON.stringify({ 'bob@corp.io': 'Bob Stone' }));
-    editor.setComponents(MJML);
+    loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
     const input = q<HTMLInputElement>('.mjml-send-to input');
@@ -204,7 +205,7 @@ describe('send panel', () => {
   test('lists saved recipients as checkboxes to tick, untick, all/clear, add, and forget', async () => {
     localStorage.setItem('mahmail.sendLast', JSON.stringify(['alice@team.dev', 'carol@team.dev']));
     localStorage.setItem('mahmail.sendRecent', JSON.stringify(['alice@team.dev', 'bob@team.dev', 'carol@team.dev', 'dave@team.dev']));
-    editor.setComponents(MJML);
+    loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
 
@@ -242,7 +243,7 @@ describe('send panel', () => {
 
   test('drops several .eml files, ticks them, and sends each to every recipient', async () => {
     localStorage.setItem('mahmail.sendLast', JSON.stringify(['a@team.dev', 'b@team.dev']));
-    editor.setComponents(MJML);
+    loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
     const fileOf = (subject: string, name: string) =>
@@ -308,7 +309,7 @@ describe('send panel', () => {
         ? { ok: false, status: 429, json: async () => ({ error: 'You can send 10 tests an hour.' }) }
         : { ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) },
     );
-    editor.setComponents(MJML);
+    loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
     const input = q<HTMLInputElement>('.mjml-send-lib input[type=file]');
@@ -369,7 +370,7 @@ describe('send panel', () => {
       const root = dirHandle('Campaigns', tree, perm);
       (window as any).showDirectoryPicker = jest.fn(async () => root);
       localStorage.setItem('mahmail.sendLast', JSON.stringify(['qa@team.dev']));
-      editor.setComponents(MJML);
+      loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
       await editor.Commands.run(cmdSendPanel);
       await tick();
 
@@ -421,7 +422,7 @@ describe('send panel', () => {
       const perm = { state: 'granted' };
       const root = dirHandle('Inbox', { 'a.eml': emlOf('A') }, perm);
       (window as any).showDirectoryPicker = jest.fn(async () => root);
-      editor.setComponents(MJML);
+      loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
       await editor.Commands.run(cmdSendPanel);
       await tick();
       (panel().querySelectorAll('.mjml-send-add')[1] as HTMLButtonElement).click();
@@ -457,7 +458,7 @@ describe('send panel', () => {
         : { ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) },
     );
     localStorage.setItem('mahmail.sendLast', JSON.stringify(['a@b.com']));
-    editor.setComponents(MJML);
+    loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
     q<HTMLButtonElement>('.mjml-send-go').click();

@@ -1,5 +1,5 @@
 /**
- * VM comments in MJML source (`<!--[vm #if(…)]-->`) and the blocks they
+ * VM comments in the source (`<!--[vm #if(…)]-->`) and the blocks they
  * form: #if → #elseif/#else → #end, #foreach → #end. Pure (no Monaco) so the
  * code view's highlighting, folding and checks share one tested reading.
  */

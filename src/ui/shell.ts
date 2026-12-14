@@ -7,7 +7,7 @@
  *   │ layers   │                                       │ Design |     │
  *   │ or code  │               canvas                  │ Elements |…  │
  *   ├──────────┼───────────────────────────────────────┼──────────────┤
- *   │ branch,  │   viewport: device, width, scale      │ Clients  ☾ VM│
+ *   │ branch,  │   viewport: device, width, scale      │ Clients  ☾   │
  *   │ file,code│                                       │              │
  *   └──────────┴──────────── status bar ─────────────────┴──────────────┘
  *
@@ -18,7 +18,7 @@
  * History. Bottom: one full-width status bar, split along the panes above
  * it: where you are (branch, file) and the code view's status under the
  * left panel, the viewport centred under the canvas, the preview lenses
- * (clients, dark, VM) under the right panel. Core panels still provide the
+ * (clients, dark) under the right panel. Core panels still provide the
  * top bar buttons; the old right-hand views panel is hidden.
  */
 import type { Component, Editor } from 'grapesjs';
@@ -28,13 +28,8 @@ import { cmdCodeDock } from '../codeEditor/toggleCodeDock';
 import { createDesignPanel, typeMeta } from '../inspector';
 import { CLS, h } from '../inspector/fields';
 import { getLayout } from './layout';
-import { mountImageHandles } from './imageHandles';
 import { mountCanvasInspector } from './canvasInspector';
 import mountCanvasToolbar from './canvasToolbar';
-import { mountSpacerHandle } from './spacerHandle';
-import { mountRowControls } from './rowControls';
-import { mountAutoColumns } from '../layout/autoColumns';
-import mountLayerSummaries from './layerSummaries';
 import { evMahState } from '../mah/editor/state';
 import { isBlockForFormat } from '../mah/editor/blocks';
 import { attachSplitter } from './splitter';
@@ -60,13 +55,13 @@ const write = (key: string, value: string | null) => {
   }
 };
 
-/** Layer icons per MJML type (shown in Layers and the canvas badge). */
+/** Layer icons per .mah type (shown in Layers and the canvas badge). */
 function setLayerIcons(editor: Editor) {
   const { Components } = editor;
   const types = (Components as any).getTypes?.() || [];
   types.forEach((def: any) => {
     const id = def.id as string;
-    if (!/^(?:mj|mah)-|^mjml$/.test(id)) return;
+    if (!/^mahl?-/.test(id)) return;
     const icon = uiIcon(typeMeta(id).icon as UiIconName);
     try {
       const proto = def.model.prototype;
@@ -87,7 +82,7 @@ function addShortcuts(editor: Editor) {
   km.add('mjml:select-parent', 'esc', () => {
     const sel = selected();
     const parent = sel?.parent();
-    if (parent && !['wrapper', 'mjml'].includes(String(parent.get('type')))) editor.select(parent);
+    if (parent && String(parent.get('type')) !== 'wrapper') editor.select(parent);
     else if (sel) editor.select(undefined as any);
   });
   km.add(
@@ -226,28 +221,16 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   try {
     const lm = editor.LayerManager as any;
     // The layer root is only set once a layer view first opens — set it here.
-    // Root it at <mj-body>, which is what people edit; fall back to the wrapper.
-    const body = () => {
-      const wrapper = editor.getWrapper();
-      let found: Component | undefined;
-      wrapper?.onAll((c) => !found && c.get('type') === 'mj-body' && (found = c));
-      return found || wrapper;
-    };
+    // A .mah file's canvas root is the wrapper.
     const reroot = () => {
-      const root = body();
+      const root = editor.getWrapper();
       lm.setRoot?.(root);
       lm.setOpen?.(root, true);
     };
     reroot();
     // The core re-roots on 'load' (which may fire after this): redo it after.
     setTimeout(reroot);
-    // A .mah file has no <mj-body>: its canvas root is the wrapper.
     editor.on(evMahState, () => setTimeout(reroot));
-    // Imports replace the <mjml> tree: re-root when a new body appears.
-    editor.on('component:add', (cmp: Component) => {
-      const type = cmp?.get?.('type');
-      if (type === 'mjml' || type === 'mj-body') setTimeout(reroot);
-    });
     // Selecting re-collapses what selection opened before, the root (Body)
     // included; the root row has no caret, so keep it open.
     editor.on('component:toggled', () =>
@@ -258,7 +241,6 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     );
     const layersEl = lm.render?.();
     layersEl && layersPanel.appendChild(layersEl);
-    typeof MutationObserver !== 'undefined' && mountLayerSummaries(editor, layersPanel);
   } catch {
     // headless
   }
@@ -286,7 +268,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   } catch {
     // headless
   }
-  // Elements for the open file's format (.mah or MJML), filtered by the search.
+  // Elements for the open file, filtered by the search.
   const paintBlocks = () => {
     const q = searchInput.value.trim().toLowerCase();
     const all = Blocks.getAll().models.filter((b: any) => isBlockForFormat(editor, b.id));
@@ -386,12 +368,8 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   if (read(LEFT_TAB_KEY) === 'code') setTimeout(() => setLeftTab('code'));
 
   addShortcuts(editor);
-  // Canvas instruments: image + spacer handles, box model, Alt distances, and fluid row controls.
-  mountImageHandles(editor);
-  mountSpacerHandle(editor);
+  // Canvas instruments: box model and Alt distances.
   mountCanvasInspector(editor);
-  mountAutoColumns(editor);
-  mountRowControls(editor);
   const shell: Shell = {
     left,
     right,

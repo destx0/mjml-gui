@@ -2,111 +2,13 @@
  * Rich text for emails: extra text-toolbar actions (bulleted / numbered
  * lists, superscript, subscript, text color) and a link popover that writes
  * email-safe inline styles on `<a>` (URL, color, bold, underline, new tab).
- *
- * Inline styles inside `mj-text` print inline on export (see
- * `inlineHtmlAttributes` in components/index.ts), so what's set here is
- * what every inbox shows.
- *
- * The email's default link style lives in `<mj-style inline="inline">`
- * (MJML inlines it into every `<a>`; a link's own style still wins), with
- * a JSON meta comment so the settings read back exactly.
+ * Inline styles print inline on export, so what's set here is what every
+ * inbox shows.
  */
-import type { Component, Editor } from 'grapesjs';
+import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from './icons';
-import { getLibraryContext } from './library/context';
-
-// ---------------------------------------------------------------------------
-// Email default link style
-// ---------------------------------------------------------------------------
-
-export const LINK_STYLE_MARKER = 'mahmail:links';
-
-export interface LinkStyle {
-  color?: string;
-  bold?: boolean;
-  underline?: boolean;
-}
-
-const cssColor = (v: unknown) => (/^(#[0-9a-f]{3,8}|[a-z]+|rgba?\([\d\s.,%]+\))$/i.test(String(v || '').trim()) ? String(v).trim() : '');
-
-/** CSS + meta for a link style ('' when nothing is set). */
-export function linkStyleCss(style: LinkStyle): string {
-  const color = cssColor(style.color);
-  const decls = [color && `color: ${color};`, style.bold && 'font-weight: bold;', style.underline !== undefined && `text-decoration: ${style.underline ? 'underline' : 'none'};`].filter(Boolean);
-  if (!decls.length) return '';
-  const meta = JSON.stringify({ color: color || undefined, bold: style.bold || undefined, underline: style.underline });
-  return `/* ${LINK_STYLE_MARKER} ${meta} */\na { ${decls.join(' ')} }`;
-}
-
-/** Read a link style back from `<mj-style>` text (null if it isn't one). */
-export function parseLinkStyle(css: string): LinkStyle | null {
-  const m = new RegExp(`${LINK_STYLE_MARKER.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(\\{[^}]*\\})`).exec(css || '');
-  if (!m) return null;
-  try {
-    const raw = JSON.parse(m[1]);
-    const out: LinkStyle = {};
-    if (cssColor(raw.color)) out.color = cssColor(raw.color);
-    if (raw.bold) out.bold = true;
-    if (typeof raw.underline === 'boolean') out.underline = raw.underline;
-    return out;
-  } catch {
-    return null;
-  }
-}
-
-const headOf = (editor: Editor, create: boolean): Component | undefined => {
-  const mjml = editor.getWrapper()?.findType('mjml')[0];
-  if (!mjml) return undefined;
-  let head = mjml.components().find((c: Component) => c.get('type') === 'mj-head');
-  if (!head && create) head = mjml.components().add({ type: 'mj-head', tagName: 'mj-head' }, { at: 0 }) as unknown as Component;
-  return head;
-};
-
-const styleText = (cmp: Component): string => String(cmp.get('content') || '') + cmp.components().map((c: Component) => String(c.get('content') || '')).join('');
-
-const linkStyleCmp = (editor: Editor) =>
-  headOf(editor, false)
-    ?.components()
-    .find((c: Component) => c.get('type') === 'mj-style' && parseLinkStyle(styleText(c)) !== null);
-
-/** The email's default link style. */
-export function getLinkStyle(editor: Editor): LinkStyle {
-  const cmp = linkStyleCmp(editor);
-  return (cmp && parseLinkStyle(styleText(cmp))) || {};
-}
-
-/** Set (or clear, with `{}`) the email's default link style. */
-export function setLinkStyle(editor: Editor, style: LinkStyle) {
-  const css = linkStyleCss(style);
-  let cmp = linkStyleCmp(editor);
-  if (!css) {
-    cmp?.remove();
-    syncCanvasLinkStyle(editor);
-    return;
-  }
-  if (!cmp) cmp = headOf(editor, true)!.components().add({ type: 'mj-style', tagName: 'mj-style', attributes: { inline: 'inline' } }) as unknown as Component;
-  cmp.addAttributes({ inline: 'inline' });
-  cmp.components().reset();
-  cmp.set('content', css);
-  syncCanvasLinkStyle(editor);
-}
-
-const CANVAS_STYLE_ID = 'mahmail-link-style';
-
-/** The canvas shows the default link style like the inlined export does (own styles still win). */
-export function syncCanvasLinkStyle(editor: Editor) {
-  const doc = editor.Canvas?.getDocument?.();
-  if (!doc?.head) return;
-  let el = doc.getElementById(CANVAS_STYLE_ID);
-  if (!el) {
-    el = doc.createElement('style');
-    el.id = CANVAS_STYLE_ID;
-    doc.head.appendChild(el);
-  }
-  // Plain `a` rule: a link's own inline style wins, as in the inlined export.
-  const css = linkStyleCss(getLinkStyle(editor)).replace(/\/\*[\s\S]*?\*\//, '').trim();
-  if (el.textContent !== css) el.textContent = css;
-}
+import { isMahActive } from './mah/editor/state';
+import { mahTokens } from './mah/editor/tokens';
 
 // ---------------------------------------------------------------------------
 // Toolbar actions
@@ -177,12 +79,12 @@ function wrapSelection(rte: any, range: Range | null, tag: string): HTMLElement 
   return el;
 }
 
-/** Neutral palette for projects without brand colors. */
+/** Neutral palette for emails without color tokens. */
 export const TEXT_SWATCHES = ['#1f2328', '#57606a', '#8c959f', '#0969da', '#cf222e', '#1a7f37', '#ffffff', '#000000'];
 
-/** Palette offered in the color and link popovers: the project's brand colors, else neutrals. */
+/** Palette offered in the color and link popovers: the email's color tokens, else neutrals. */
 export function textSwatches(editor?: Editor): string[] {
-  const brand = (getLibraryContext(editor).brandColors || []).filter((c) => /^#[0-9a-f]{3,8}$/i.test(c));
+  const brand = (editor && isMahActive(editor) ? mahTokens(editor).colors.map((t) => t.value) : []).filter((c) => /^#[0-9a-f]{3,8}$/i.test(c));
   if (!brand.length) return TEXT_SWATCHES;
   const seen = new Set<string>();
   return [...brand, '#ffffff', '#000000'].filter((c) => !seen.has(c.toLowerCase()) && seen.add(c.toLowerCase()));
@@ -282,15 +184,15 @@ const anchorOf = (rte: any, title: string) =>
 
 const icon = (name: UiIconName) => uiIcon(name);
 
-/** Read a link's inline style into the popover's fields. */
-function linkState(a: HTMLAnchorElement | null, defaults: LinkStyle) {
+/** Read a link's inline style into the popover's fields (a new link: underlined). */
+function linkState(a: HTMLAnchorElement | null) {
   const style = a?.style;
   const bold = !!a && (/bold|[6-9]00/.test(style?.fontWeight || '') || !!a.querySelector('b, strong'));
-  const underline = a ? /underline/.test(style?.textDecoration || '') || !!a.querySelector('u') : defaults.underline !== false;
+  const underline = a ? /underline/.test(style?.textDecoration || '') || !!a.querySelector('u') : true;
   return {
     href: a?.getAttribute('href') || '',
     color: a ? toHex(style?.color || '') || '' : '',
-    bold: a ? bold : !!defaults.bold,
+    bold,
     underline,
     blank: a?.getAttribute('target') === '_blank',
   };
@@ -320,8 +222,7 @@ export function applyLink(a: HTMLAnchorElement, o: { href: string; color?: strin
 function openLinkPopover(editor: Editor, rte: any) {
   const range = saveRange(rte);
   const existing = closestInSelection(rte, 'A') as HTMLAnchorElement | null;
-  const defaults = getLinkStyle(editor);
-  const st = linkState(existing, defaults);
+  const st = linkState(existing);
   popover(anchorOf(rte, 'Link'), (panel, close) => {
     panel.innerHTML = `
       <label class="mahrt-url">${icon('link')}<input type="url" spellcheck="false" placeholder="https://" aria-label="Link URL" value="${esc(st.href)}"></label>
@@ -334,11 +235,11 @@ function openLinkPopover(editor: Editor, rte: any) {
     const url = panel.querySelector('input[type="url"]') as HTMLInputElement;
     let color = st.color;
     const flags = { bold: st.bold, underline: st.underline };
-    const colors = swatchRow(editor, color || defaults.color || '', (c) => {
+    const colors = swatchRow(editor, color || '', (c) => {
       color = c;
       colors.querySelectorAll('.mahrt-swatch').forEach((b) => b.toggleAttribute('aria-pressed', (b as HTMLElement).title.toLowerCase() === c.toLowerCase()));
     });
-    colors.title = defaults.color ? `Link color (email default ${defaults.color.toUpperCase()})` : 'Link color';
+    colors.title = 'Link color';
     panel.insertBefore(colors, panel.querySelector('.mahrt-row'));
     panel.querySelectorAll<HTMLButtonElement>('.mahrt-tog').forEach((b) => {
       const k = b.dataset.k as 'bold' | 'underline';
@@ -516,7 +417,4 @@ export default function loadRichText(editor: Editor) {
     style.textContent = RICH_TEXT_CSS;
     document.head.appendChild(style);
   }
-  const sync = () => setTimeout(() => syncCanvasLinkStyle(editor));
-  editor.on('canvas:frame:load load component:update:content', sync);
-  editor.on('component:add component:remove', (cmp: Component) => cmp?.get?.('type') === 'mj-style' && sync());
 }

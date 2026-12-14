@@ -7,8 +7,8 @@
  *   partial              → hint (hover only, unless "All" shows hints)
  *   safe, unknown        → nothing
  *
- * Found on an MJML attribute: one step quieter (MJML compiles those with
- * the usual table fallbacks; what's left is a cosmetic difference).
+ * Found on a layout-tag attribute: one step quieter (the compiler turns
+ * those into the usual table fallbacks; what's left is a cosmetic difference).
  */
 import { analyzeSource, CompatHit } from './analyze';
 import { CompatFeature, Target, Tier, TIER_RANK, Verdict, featureBySlug, shortClients, targetsFor, verdict } from './data';
@@ -31,24 +31,24 @@ const QUIETER: Record<Severity, Severity | null> = { error: 'warning', warning: 
 /**
  * Features that are enhancements by design: a media query is ignored by
  * classic Outlook (desktop needs none), a web font falls back to its stack.
- * They are never errors; on MJML attributes, hover only.
+ * They are never errors; on layout attributes, hover only.
  */
-const CAPS: Record<string, [css: Severity, mjml: Severity]> = {
+const CAPS: Record<string, [css: Severity, attr: Severity]> = {
   'css-at-media': ['hint', 'hint'],
   'css-at-font-face': ['warning', 'hint'],
 };
 
 function capSeverity(hit: CompatHit, severity: Severity | null): Severity | null {
-  const cap = CAPS[hit.slug]?.[hit.mjml ? 1 : 0];
+  const cap = CAPS[hit.slug]?.[hit.onAttr ? 1 : 0];
   if (!severity || !cap) return severity;
   return SEVERITY_RANK[severity] > SEVERITY_RANK[cap] ? cap : severity;
 }
 
 export const SEVERITY_RANK: Record<Severity, number> = { error: 2, warning: 1, hint: 0 };
 
-export function severityOf(tier: Tier, mjml = false): Severity | null {
+export function severityOf(tier: Tier, onAttr = false): Severity | null {
   const base = SEVERITY_BY_TIER[tier] || null;
-  return base && mjml ? QUIETER[base] : base;
+  return base && onAttr ? QUIETER[base] : base;
 }
 
 /**
@@ -78,7 +78,7 @@ export function diagnose(src: string, opts: DiagnoseOptions = {}): CompatIssue[]
     if (!feature) return;
     const v = cache.get(hit.slug) || verdict(feature, targets);
     cache.set(hit.slug, v);
-    const severity = capSeverity(hit, severityOf(v.tier, hit.mjml));
+    const severity = capSeverity(hit, severityOf(v.tier, hit.onAttr));
     if (!severity) return;
     out.push({ hit, feature, verdict: v, severity, message: issueMessage(v, targets) });
   });

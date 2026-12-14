@@ -11,7 +11,7 @@ import { join } from 'path';
 import * as sass from 'sass';
 import { compileMah, registerSass } from '../../src/mah';
 import { velocity } from '../../src/templating/velocity';
-import { DEMO_DATA } from '../../src/workspace/demoEmail';
+import { DEMO_DATA } from '../../src/mah/editor/demoData';
 
 registerSass(sass);
 

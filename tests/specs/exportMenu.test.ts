@@ -1,25 +1,28 @@
 import grapesjs, { Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
+import mahmail from '../../src';
+import { loadMahSource } from '../../src/mah/editor';
 import { cmdExportEml } from '../../src/commands/exportEml';
-import { cmdDownloadHtml, cmdDownloadMjml, cmdDownloadVm, cmdExportMenu } from '../../src/commands/exportMenu';
+import { cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm, cmdExportMenu } from '../../src/commands/exportMenu';
 import { setTemplateDataStore } from '../../src/templating';
 import { cmdSendPanel } from '../../src/sendPanel';
 
-const MJML = '<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>';
-const VM_MJML = `#set($greet = "Hi")
-<mjml>
-  <mj-head><mj-title>Update for $lead.FirstName</mj-title></mj-head>
-  <mj-body>
-    #if($lead.Tier == "Gold")
-    <mj-section><mj-column><mj-text>$greet {{lead.First Name:default=friend}}, Gold perk!</mj-text></mj-column></mj-section>
-    #else
-    <mj-section><mj-column><mj-text>$greet {{lead.First Name:default=friend}}, Standard</mj-text></mj-column></mj-section>
-    #end
-  </mj-body>
-</mjml>`;
+const MAH = '<body>\n  <p>Hello</p>\n</body>\n';
+const VM_MAH = `<head>
+  <title>Update for $lead.FirstName</title>
+</head>
+<body>
+  #set($greet = "Hi")
+  #if($lead.Tier == "Gold")
+  <p>$greet {{lead.First Name:default=friend}}, Gold perk!</p>
+  #else
+  <p>$greet {{lead.First Name:default=friend}}, Standard</p>
+  #end
+</body>
+`;
 
 describe('export menu', () => {
   let editor: Editor;
+  const open = (src: string) => loadMahSource(editor, { path: 'emails/T.mah', src, files: {} });
 
   let fetchMock: jest.Mock;
   const realFetch = global.fetch;
@@ -28,7 +31,7 @@ describe('export menu', () => {
     // No send server by default.
     fetchMock = jest.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }));
     (global as any).fetch = fetchMock;
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
@@ -45,7 +48,7 @@ describe('export menu', () => {
   });
 
   test('offers Send test only when the server can send, and opens the send panel', async () => {
-    editor.setComponents(MJML);
+    open(MAH);
     await editor.Commands.run(cmdExportMenu);
     await new Promise((r) => setTimeout(r, 0));
     expect((editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-send')).toBeNull();
@@ -64,19 +67,19 @@ describe('export menu', () => {
 
   test('registers menu and download commands', () => {
     expect(editor.Commands.get(cmdExportMenu)).toBeTruthy();
-    expect(editor.Commands.get(cmdDownloadMjml)).toBeTruthy();
+    expect(editor.Commands.get(cmdDownloadSource)).toBeTruthy();
     expect(editor.Commands.get(cmdDownloadHtml)).toBeTruthy();
   });
 
-  test('opens a modal with HTML / email file / Velocity template / MJML rows', async () => {
-    editor.setComponents(MJML);
+  test('opens a modal with HTML / email file / Velocity template / .mah rows', async () => {
+    open(MAH);
     await editor.Commands.run(cmdExportMenu);
     // Modal renders inside the editor element (detached in jsdom), not document.
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
     const rows = Array.from(contentEl.querySelectorAll('.mjml-export-row'));
     expect(rows).toHaveLength(4);
     const text = rows.map((r) => r.textContent).join('\n');
-    expect(text).toContain('MJML');
+    expect(text).toContain('.mah');
     expect(text).toContain('HTML');
     expect(text).toContain('.eml');
     expect(text).toContain('.vm');
@@ -85,7 +88,7 @@ describe('export menu', () => {
   });
 
   test('Outlook buttons: Windows only; there they download the .eml and say which app to open it with', async () => {
-    editor.setComponents(MJML);
+    open(MAH);
     await editor.Commands.run(cmdExportMenu);
     let row = (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-row')[1] as HTMLElement;
     const [outlook, classic] = Array.from(row.querySelectorAll('button')) as HTMLButtonElement[];
@@ -118,7 +121,7 @@ describe('export menu', () => {
   });
 
   test('lists checks before export (no preview text, links to nowhere)', async () => {
-    editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-button href="#">Go</mj-button></mj-column></mj-section></mj-body></mjml>');
+    open('<body>\n  <btn href="#">Go</btn>\n</body>\n');
     await editor.Commands.run(cmdExportMenu);
     const text = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-checks')!.textContent!;
     expect(text).toContain('to nowhere');
@@ -126,7 +129,7 @@ describe('export menu', () => {
   });
 
   test('row Download closes the modal', async () => {
-    editor.setComponents(MJML);
+    open(MAH);
     await editor.Commands.run(cmdExportMenu);
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
     const download = contentEl.querySelectorAll('.mjml-export-row')[3].querySelector('button') as HTMLButtonElement;
@@ -136,21 +139,20 @@ describe('export menu', () => {
     expect(editor.Modal.isOpen()).toBe(false);
   });
 
-  test('mjml-download-mjml returns the canvas MJML source', () => {
-    editor.setComponents(MJML);
-    const mjml = editor.Commands.run(cmdDownloadMjml) as string;
-    expect(mjml).toContain('<mj-text>Hello</mj-text>');
+  test('download source returns the open .mah source', () => {
+    open(MAH);
+    expect(editor.Commands.run(cmdDownloadSource)).toBe(MAH);
   });
 
-  test('mjml-download-html returns the compiled HTML', async () => {
-    editor.setComponents(MJML);
+  test('download HTML returns the compiled HTML', async () => {
+    open(MAH);
     const html = (await editor.Commands.run(cmdDownloadHtml)) as string;
     expect(html).toContain('Hello');
     expect(html).toContain('<html');
   });
 
-  test('mjml-download-vm returns the compiled template with Velocity kept (for Java)', async () => {
-    editor.setComponents('<mjml><mj-body><mj-section><mj-column><mj-text>Hi ${lead.FirstName}</mj-text></mj-column></mj-section></mj-body></mjml>');
+  test('download .vm returns the compiled template with Velocity kept (for Java)', async () => {
+    open('<body>\n  <p>Hi ${lead.FirstName}</p>\n</body>\n');
     const vm = (await editor.Commands.run(cmdDownloadVm)) as string;
     expect(vm).toContain('<html');
     expect(vm).toContain('${lead.FirstName}');
@@ -162,7 +164,7 @@ describe('export menu', () => {
       $scenarios: { Gold: { lead: { FirstName: 'Asha', Tier: 'Gold' } } },
     });
     setTemplateDataStore({ load: async () => saved, save: async (t) => void (saved = t), key: () => 'test-vm' }, editor);
-    editor.setComponents(VM_MJML);
+    open(VM_MAH);
 
     // EML renders using active scenario and has no raw Velocity/Marketo syntax.
     const eml = (await editor.Commands.run(cmdExportEml)) as string;
@@ -198,7 +200,7 @@ describe('export menu', () => {
 
   test('HTML export offers With VM script and Without VM script modes', async () => {
     setTemplateDataStore({ load: async () => null, save: async () => {}, key: () => 'test-html-vm' }, editor);
-    editor.setComponents(VM_MJML);
+    open(VM_MAH);
 
     const withScript = (await editor.Commands.run(cmdDownloadHtml, { withScript: true })) as string;
     expect(withScript).toContain('#if($lead.Tier == "Gold")');

@@ -9,7 +9,6 @@
  * - Email settings (title, preview text, body width, stack breakpoint, class)
  */
 import type { Component, Editor } from 'grapesjs';
-import { evEditComponent } from '../../components/LinkedComponent';
 import { uiIcon, UiIconName } from '../../icons';
 import {
   CLS,
@@ -27,10 +26,10 @@ import { MahElement, MahNode, el as mkEl, getAttr, text } from '../ast';
 import { componentPropSpecs } from '../include';
 import { createMahBinding, getAttrs, readAttr, setAttrs } from './binding';
 import { applyCanvasCss } from './canvas';
-import { T, includeSlotsOf, refreshInclude } from './convert';
+import { T, includeSlotsOf } from './convert';
 import { mahLogicSection } from './logic';
 import { componentTargetOf } from './extract';
-import { getMahState } from './state';
+import { evEditComponent, getMahState } from './state';
 import { MahStyleClass, StyleCategory, mahTokens, projectStyleClasses } from './tokens';
 import { docStackAt } from './types';
 
@@ -764,7 +763,7 @@ export function mahSections(editor: Editor, cmp: Component): Built {
 const headOf = (prefix: MahNode[]): MahElement | undefined =>
   prefix.find((n): n is MahElement => n.type === 'element' && n.name === 'head');
 
-function headValue(editor: Editor, kind: 'title' | 'preheader'): string {
+export function headValue(editor: Editor, kind: 'title' | 'preheader'): string {
   const head = headOf(getMahState(editor)?.prefix || []);
   if (!head) return '';
   if (kind === 'title') {

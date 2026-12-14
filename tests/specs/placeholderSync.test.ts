@@ -1,5 +1,5 @@
 import grapesjs, { Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
+import mahmail from '../../src';
 import { fitPlaceholder, parsePlaceholderUrl } from '../../src/placeholderSync';
 
 const URL = 'https://mail.example.com/placeholders/600x300-3b82f6.png';
@@ -20,20 +20,9 @@ describe('placeholder URLs follow their element', () => {
   describe('in the editor', () => {
     let editor: Editor;
     beforeEach(() => {
-      editor = grapesjs.init({ container: document.createElement('div'), plugins: [grapesJSMJML], storageManager: false });
-      editor.setComponents(`<mjml><mj-body><mj-section><mj-column><mj-image src="${URL}"></mj-image><mj-image src="https://cdn.example.com/a.png"></mj-image></mj-column></mj-section></mj-body></mjml>`);
+      editor = grapesjs.init({ container: document.createElement('div'), plugins: [mahmail], storageManager: false });
     });
     afterEach(() => editor.destroy());
-
-    test('an mj-image placeholder is redrawn at the width and height you set', () => {
-      const [ph, real] = editor.getWrapper()!.findType('mj-image');
-      ph.addAttributes({ width: '250px' });
-      expect(ph.getAttributes().src).toBe('https://mail.example.com/placeholders/250x125-3b82f6.png');
-      ph.addAttributes({ height: '90px' });
-      expect(ph.getAttributes().src).toBe('https://mail.example.com/placeholders/250x90-3b82f6.png');
-      real.addAttributes({ width: '250px' });
-      expect(real.getAttributes().src).toBe('https://cdn.example.com/a.png');
-    });
 
     test('a .mah <img> placeholder follows its width and height attributes', () => {
       const img = editor.getWrapper()!.append({ type: 'mahl-el', mahTag: 'img', mahAttrs: [{ name: 'src', value: URL }] })[0];

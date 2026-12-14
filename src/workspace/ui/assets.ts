@@ -1,7 +1,7 @@
 /**
  * Images live in the project's `assets/` folder. The asset manager shows them
  * (as blob URLs) and uploads into the folder; picked images are stored in the
- * MJML as `assets/<name>` so the files stay portable.
+ * source as `assets/<name>` so the files stay portable.
  */
 import type { Component, Editor } from 'grapesjs';
 import { Session, evState } from '../session';

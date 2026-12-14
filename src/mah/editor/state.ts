@@ -38,8 +38,11 @@ export function setMahState(editor: Editor, state: MahDocState | undefined): voi
   editor.trigger(evMahState, state);
 }
 
-/** True while a .mah file is open (MJML commands defer to .mah). */
+/** True while a .mah file is open. */
 export const isMahActive = (editor: Editor) => states.has(editor);
 
 /** Files a host can read synchronously (the compiler's `MahHost`). */
 export const hostOf = (state: MahDocState) => ({ readFile: (p: string) => state.files[p] });
+
+/** Open a component's file in the editor: `{ ref: 'Footer.mah' }`. */
+export const evEditComponent = 'mah:component:edit';

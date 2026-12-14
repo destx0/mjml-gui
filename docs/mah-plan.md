@@ -4,11 +4,11 @@ The case for the change is at `/why` (`why/index.html`). This document is the
 engineering plan: what `.mah` is, every decision taken so far, how each phase
 is built, and how we know a phase is done.
 
-Status: **phases 1–4 implemented** (2026-12-13): new projects, new emails,
-and new components are `.mah`; MJML files and legacy MJML projects import
-one-way to `.mah` on open/import (keeping original MJML commits in git
-History). Remaining before retiring `libs/mjml/` completely: real inbox test
-sends across Gmail, Outlook, and Apple Mail. Phase 1
+Status: **phases 1–4 implemented** (2026-12-13). **2026-12-14: MJML is gone.**
+`libs/mjml/`, the MJML editor components, the MJML → `.mah` importer and
+every `.mjml` code path were removed; the app reads and writes `.mah` only.
+Older MJML projects are no longer converted on open. The sections below keep
+the history of how we got here. Phase 1
 measurements are in
 `examples/nest-retirement/RESULTS.md`; how to build and read them is in
 `examples/nest-retirement/README.md`.

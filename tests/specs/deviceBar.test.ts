@@ -1,19 +1,19 @@
 import grapesjs, { Editor } from "grapesjs";
-import { mobileFirstMjml } from '../helpers/mobileFirst';
+import mahmail from '../../src';
+import { loadMahSource } from '../../src/mah/editor';
 import { CANVAS_WIDTH_KEY } from "../../src/canvasResize";
 import { DeviceBar, WIDTH_PRESETS, createDeviceBar, mountDeviceBar } from "../../src/deviceBar";
 import { getResponsive } from "../../src/responsive";
-import { VM_HIDE_KEY, isVmHidden } from "../../src/templating/component";
 
 describe("device bar", () => {
   let editor: Editor;
   let bar: DeviceBar;
 
   beforeEach((done) => {
-    editor = grapesjs.init({ container: "#gjs", plugins: [mobileFirstMjml] });
+    editor = grapesjs.init({ container: "#gjs", plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on("change:readyLoad", () => {
-      editor.setComponents(`<mjml><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>`);
+      loadMahSource(editor, { path: 'emails/T.mah', src: '<body>\n  <p>Hi</p>\n</body>\n', files: {} });
       bar = createDeviceBar(editor, { canvasResize: { max: 1600 } } as any);
       document.body.appendChild(bar.el);
       done();
@@ -25,7 +25,6 @@ describe("device bar", () => {
     bar.destroy();
     editor.destroy();
     global.localStorage.removeItem(CANVAS_WIDTH_KEY);
-    global.localStorage.removeItem(VM_HIDE_KEY);
   });
 
   const tierBtn = (tier: string) => bar.el.querySelector(`.mjd-tier[data-tier="${tier}"]`) as HTMLButtonElement;
@@ -48,14 +47,14 @@ describe("device bar", () => {
   });
 
   test("typing a width sets a custom canvas width and follows its tier", () => {
-    input().value = "900";
+    input().value = "1200";
     input().dispatchEvent(new Event("change"));
-    expect(editor.Devices.getSelected()?.get("width")).toBe("900px");
+    expect(editor.Devices.getSelected()?.get("width")).toBe("1200px");
     expect(checked()).toEqual(["desktop"]);
-    input().value = "500";
+    input().value = "800";
     input().dispatchEvent(new Event("change"));
     expect(checked()).toEqual(["tablet"]);
-    expect(input().value).toBe("500");
+    expect(input().value).toBe("800");
   });
 
   test("arrow keys nudge the width", () => {
@@ -75,53 +74,6 @@ describe("device bar", () => {
     expect(email.getAttribute("aria-current")).toBe("true");
     // Menu closed after picking.
     expect((document.querySelector(".mjd-pop[role=menu]") as HTMLElement).hidden).toBe(true);
-  });
-
-  test("breakpoints popover hosts the breakpoint editor", () => {
-    const btn = bar.el.querySelector(".mjd-bp-btn") as HTMLButtonElement;
-    btn.click();
-    expect(btn.getAttribute("aria-expanded")).toBe("true");
-    const pop = document.querySelector(".mjd-pop-bp") as HTMLElement;
-    expect(pop.hidden).toBe(false);
-    expect(pop.querySelectorAll(".mjr-handle")).toHaveLength(2);
-    // Escape closes it.
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    expect(pop.hidden).toBe(true);
-  });
-
-  test("tiers with overrides on the selected component get a dot", () => {
-    const text = editor.getWrapper()!.findType("mj-text")[0];
-    text.set("responsive", { desktop: { "font-size": "20px" } });
-    editor.select(text);
-    bar.render();
-    expect(tierBtn("desktop").hasAttribute("data-overridden")).toBe(true);
-    expect(tierBtn("tablet").hasAttribute("data-overridden")).toBe(false);
-  });
-
-  test("VM button toggles VM script visibility in the viewport", () => {
-    const fakeDoc = document.implementation.createHTMLDocument("");
-    const origGetDoc = editor.Canvas.getDocument;
-    (editor.Canvas as any).getDocument = () => fakeDoc;
-    try {
-      const vmBtn = bar.el.querySelector(".mjd-vm-btn") as HTMLButtonElement;
-      expect(vmBtn).toBeTruthy();
-      expect(vmBtn.getAttribute("aria-pressed")).toBe("true");
-      expect(isVmHidden(editor)).toBe(false);
-
-      vmBtn.click();
-      expect(vmBtn.getAttribute("aria-pressed")).toBe("false");
-      expect(isVmHidden(editor)).toBe(true);
-      expect(global.localStorage.getItem(VM_HIDE_KEY)).toBe("1");
-      expect(fakeDoc.documentElement.classList.contains("mjml-hide-vm")).toBe(true);
-
-      vmBtn.click();
-      expect(vmBtn.getAttribute("aria-pressed")).toBe("true");
-      expect(isVmHidden(editor)).toBe(false);
-      expect(global.localStorage.getItem(VM_HIDE_KEY)).toBeNull();
-      expect(fakeDoc.documentElement.classList.contains("mjml-hide-vm")).toBe(false);
-    } finally {
-      (editor.Canvas as any).getDocument = origGetDoc;
-    }
   });
 
   test("presets popover opens upward when the dock sits near the bottom of the viewport", () => {

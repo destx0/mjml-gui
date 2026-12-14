@@ -1,11 +1,10 @@
 /**
  * Compact, Figma-like controls for the Design panel. Every control is bound
- * to MJML attributes through a `Binding` and can `update()` itself in place
+ * to element values through a `Binding` and can `update()` itself in place
  * (values change from the canvas, undo, the code dock…) without losing focus.
  */
 import { UiIconName, uiIcon } from '../icons';
 import { Binding, FieldValue } from './binding';
-import { cleanColors, getLibraryActions, getLibraryContext } from '../library/context';
 import { isMahActive } from '../mah/editor/state';
 import { mahTokens } from '../mah/editor/tokens';
 
@@ -279,7 +278,7 @@ export function segmentedField(
     segments: Segment[];
     full?: boolean;
     title?: string;
-    /** Value when the attribute is empty (MJML default). */
+    /** Value when the attribute is empty (the default). */
     fallback?: string;
     read?: () => FieldValue;
     write?: (value: string) => void;
@@ -408,17 +407,13 @@ export function colorField(
 }
 
 /**
- * The project's brand colors under a color field: click one to use it, "+"
- * adds the field's color, Alt-click (or the context menu) removes one.
- * Stored in `presets.mjml`; without a project there is nothing to keep.
+ * The email's color tokens under a color field (`$name: #hex` in
+ * `styles/tokens.scss`): click one to use it.
  */
 export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, current: string, use: (color: string) => void) {
   document.querySelector(`.${CLS}-brand-pop`)?.remove();
   const doc = anchor.ownerDocument || document;
-  const pop = h('div', { class: `${CLS}-brand-pop`, role: 'dialog', 'aria-label': 'Brand colors' });
-  const actions = getLibraryActions(editor);
-  const save = actions?.saveBrandColors;
-  const colors = () => getLibraryContext(editor).brandColors || [];
+  const pop = h('div', { class: `${CLS}-brand-pop mah-token-pop`, role: 'dialog', 'aria-label': 'Color tokens' });
   const close = () => {
     pop.remove();
     doc.removeEventListener('mousedown', outside, true);
@@ -426,68 +421,28 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
   };
   const outside = (ev: Event) => !pop.contains(ev.target as Node) && ev.target !== anchor && close();
   const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && close();
-  const store = async (next: string[]) => {
-    await save?.(cleanColors(next));
-    paint();
-  };
   const paint = () => {
     pop.innerHTML = '';
-    if (isMahActive(editor)) {
-      const tokens = mahTokens(editor).colors;
-      pop.classList.add('mah-token-pop');
-      pop.setAttribute('aria-label', 'Color tokens');
-      if (tokens.length) {
-        tokens.forEach((tok) => {
-          const item = h(
-            'button',
-            {
-              type: 'button',
-              class: 'mah-tok-item',
-              title: `${tok.name}: ${tok.value}`,
-              'aria-label': `${tok.name} (${tok.value})`,
-              'aria-pressed': String(tok.value.toLowerCase() === String(current).toLowerCase()),
-            },
-            `<span class="mah-tok-sw" style="--sw:${escapeAttr(tok.value)}"></span><span class="mah-tok-name">${escapeHtml(tok.name)}</span><span class="mah-tok-val">${escapeHtml(tok.value)}</span>`,
-          );
-          item.addEventListener('click', () => {
-            use(tok.value);
-            close();
-          });
-          pop.appendChild(item);
-        });
-      } else {
-        pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, 'Define color $variables in styles/tokens.scss'));
-      }
-      return;
-    }
-    const list = colors();
-    list.forEach((color) => {
-      const chip = h('button', {
-        type: 'button',
-        class: `${CLS}-brand-chip`,
-        title: `${color}${save ? ' · Alt-click to remove' : ''}`,
-        'aria-label': color,
-        'aria-pressed': String(color.toLowerCase() === String(current).toLowerCase()),
-      });
-      chip.style.setProperty('--sw', color);
-      chip.addEventListener('click', (ev) => {
-        if (ev.altKey && save) return void store(list.filter((c) => c !== color));
-        use(color);
+    const tokens = isMahActive(editor) ? mahTokens(editor).colors : [];
+    tokens.forEach((tok) => {
+      const item = h(
+        'button',
+        {
+          type: 'button',
+          class: 'mah-tok-item',
+          title: `${tok.name}: ${tok.value}`,
+          'aria-label': `${tok.name} (${tok.value})`,
+          'aria-pressed': String(tok.value.toLowerCase() === String(current).toLowerCase()),
+        },
+        `<span class="mah-tok-sw" style="--sw:${escapeAttr(tok.value)}"></span><span class="mah-tok-name">${escapeHtml(tok.name)}</span><span class="mah-tok-val">${escapeHtml(tok.value)}</span>`,
+      );
+      item.addEventListener('click', () => {
+        use(tok.value);
         close();
       });
-      chip.addEventListener('contextmenu', (ev) => {
-        if (!save) return;
-        ev.preventDefault();
-        store(list.filter((c) => c !== color));
-      });
-      pop.appendChild(chip);
+      pop.appendChild(item);
     });
-    if (save && current && !list.some((c) => c.toLowerCase() === current.toLowerCase())) {
-      const add = h('button', { type: 'button', class: `${CLS}-brand-add`, title: `Add ${current} to brand colors`, 'aria-label': 'Add to brand colors' }, uiIcon('plus'));
-      add.addEventListener('click', () => store([...list, current]));
-      pop.appendChild(add);
-    }
-    if (!pop.childElementCount) pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, save ? 'Pick a color, then +' : 'Open a project to keep brand colors'));
+    if (!tokens.length) pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, 'Define color $variables in styles/tokens.scss'));
   };
   paint();
   const r = anchor.getBoundingClientRect();
@@ -565,7 +520,7 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
   const longs = SIDES.map((side) => `${o.attr}-${side}`);
   let four = false;
 
-  /** Effective sides: shorthand, then longhands (they win, like MJML). */
+  /** Effective sides: shorthand, then longhands (they win). */
   const readBox = (): { box: Record<Side, string>; v: FieldValue } => {
     const v = binding.get(o.attr);
     const box = parseBoxValue(v.value);
@@ -761,7 +716,7 @@ const SIDE_LABEL: Record<(typeof BORDER_SIDES)[number], string> = { top: 'Top', 
 
 /**
  * A border with an All / Individual switch: one `border` for every side, or
- * `border-top` … `border-left` (MJML's per-side attributes). Switching keeps
+ * `border-top` … `border-left` (per-side attributes). Switching keeps
  * what's drawn: All → Individual copies the border to each side; back takes
  * the first side that has one.
  */

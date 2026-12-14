@@ -4,7 +4,7 @@
  * or any git app can push it.
  *
  * Commits are manual ("Save version"). Merges never write conflict markers
- * into MJML: conflicts are found first (dry run) and resolved per file by
+ * into files: conflicts are found first (dry run) and resolved per file by
  * keeping one side.
  */
 import './buffer';

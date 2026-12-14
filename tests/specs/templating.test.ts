@@ -1,8 +1,8 @@
 import grapesjs, { Editor } from 'grapesjs';
-import grapesJSMJML from '../../src';
-import { cmdGetMjml, cmdGetMjmlToHtml } from '../../src/commands';
-import { TPL_TYPE } from '../../src/templating/component';
-import { hasTemplateSyntax, protectTemplates, restoreTemplates, splitMarkers, vmComment, vmCommentsToMjml } from '../../src/templating/transform';
+import mahmail from '../../src';
+import { cmdGetSource, cmdGetHtml } from '../../src/commands';
+import { loadMahSource } from '../../src/mah/editor';
+import { hasTemplateSyntax, restoreTemplates } from '../../src/templating/transform';
 import { lexVelocity, scaffoldData, velocity } from '../../src/templating/velocity';
 import { setTemplateLanguage } from '../../src/templating';
 import { displayImageUrl, isTemplateUrl, placeholderTemplateImages, templateImagePlaceholder } from '../../src/templating/templateImages';
@@ -44,15 +44,12 @@ describe('velocity lexer', () => {
   });
 
   test('syntax pre-check ignores hex colors, anchors, entities, and prices', () => {
-    expect(hasTemplateSyntax(velocity, '<mj-section background-color="#f0f0f0"><mj-button href="#top">Buy for $19.99 &#39;now&#39;</mj-button></mj-section>')).toBe(false);
-    expect(hasTemplateSyntax(velocity, '<mj-text color="#fff">Hi</mj-text>')).toBe(false);
+    expect(hasTemplateSyntax(velocity, '<box background="#f0f0f0"><btn href="#top">Buy for $19.99 &#39;now&#39;</btn></box>')).toBe(false);
+    expect(hasTemplateSyntax(velocity, '<p style="color: #fff">Hi</p>')).toBe(false);
     // Real Velocity directives, comments, literals, references, and Marketo tokens still match.
     for (const sample of ['#if($x)', '#else', '#{end}', '#myMacro(1)', '## note', '#* block *#', '#[[raw]]#', '$lead.Name', '$!{x}', '{{lead.Email}}']) {
       expect(hasTemplateSyntax(velocity, sample)).toBe(true);
     }
-    // Plain MJML with hex colors and doctype/stray text is untouched by protectTemplates.
-    const plain = '<!doctype html>\n<mjml><mj-body><mj-section background-color="#abcdef"><mj-column><mj-text>Only $5</mj-text></mj-column></mj-section></mj-body></mjml>';
-    expect(protectTemplates(plain, velocity)).toBe(plain);
   });
 
   test('describe', () => {
@@ -65,58 +62,19 @@ describe('velocity lexer', () => {
   });
 });
 
-describe('markers', () => {
-  test('split text between elements', () => {
-    expect(splitMarkers(velocity, '\n  #set($a = 1)#if($a)\n  $out text\n  ## c\n')).toEqual(['#set($a = 1)', '#if($a)', '$out text', '## c']);
-  });
-
-  test('protect: directives between elements, mj-raw code, code outside <mjml>', () => {
-    const src = `#set($x = "a&b")
-<mjml><mj-body>
-  #if($show && $x < 3)
-  <mj-section><mj-column><mj-text>#if($a && $b)Hi#end</mj-text></mj-column></mj-section>
-  <!-- keep me -->
-  #end
-  <mj-raw>#foreach($i in $items)</mj-raw>
-  <mj-raw><p>real html</p></mj-raw>
-</mj-body></mjml>`;
-    const out = protectTemplates(src, velocity);
-    const markers = Array.from(out.matchAll(/data-tpl="([^"]*)"(?: position="([^"]*)")?/g)).map((m) => [decodeURIComponent(m[1]), m[2] || '']);
-    expect(markers).toEqual([
-      ['#set($x = "a&b")', 'file-start'],
-      ['#if($show && $x < 3)', ''],
-      ['#end', ''],
-      ['#foreach($i in $items)', ''],
-    ]);
-    expect(out).toContain('<mj-text>#if($a && $b)Hi#end</mj-text>');
-    expect(out).toContain('<!-- keep me -->');
-    expect(out).toContain('<mj-raw><p>real html</p></mj-raw>');
-    expect(out.startsWith('\n<mjml>') || out.startsWith('<mjml>')).toBe(true);
-    expect(protectTemplates(out, velocity)).toBe(out);
-  });
-
+describe('template code', () => {
   test('restore: escaped code inside text and attributes', () => {
-    expect(restoreTemplates('<mj-text>#if($a &amp;&amp; $b &lt; 3)x &amp; y#end</mj-text>', velocity)).toBe('<mj-text>#if($a && $b < 3)x &amp; y#end</mj-text>');
-    expect(restoreTemplates('<mj-button href="#if($x == &quot;a&quot;)u#end">b</mj-button>', velocity)).toBe(`<mj-button href="#if($x == 'a')u#end">b</mj-button>`);
+    expect(restoreTemplates('<p>#if($a &amp;&amp; $b &lt; 3)x &amp; y#end</p>', velocity)).toBe('<p>#if($a && $b < 3)x &amp; y#end</p>');
+    expect(restoreTemplates('<a href="#if($x == &quot;a&quot;)u#end">b</a>', velocity)).toBe(`<a href="#if($x == 'a')u#end">b</a>`);
   });
-});
 
-/** Markers (their code) and template containers (`type:code`), in document order. */
-const directives = (editor: Editor) => {
-  const out: string[] = [];
-  editor.getWrapper()!.onAll((c) => {
-    const type = String(c.get('type'));
-    if (type === TPL_TYPE) out.push(c.get('code'));
-    else if (['mah-if', 'mah-elseif', 'mah-else', 'mah-each'].includes(type)) out.push(`${type}:${c.get('code')}`);
-  });
-  return out;
-};
+});
 
 describe('templates in the editor', () => {
   let editor: Editor;
 
   beforeEach((done) => {
-    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   });
@@ -126,82 +84,29 @@ describe('templates in the editor', () => {
     editor.destroy();
   });
 
-  const SRC = `#set($greeting = "Hello")
-<mjml>
-  <mj-body>
-    #if($lead.Country == "US" && $show)
-    <mj-section>
-      <mj-column>
-        <mj-text>$greeting {{lead.First Name:default=friend}}, #if($n < 3)few#else many#end</mj-text>
-        #foreach($item in $items)
-        <mj-button href="$item.url">$item.name</mj-button>
-        #end
-      </mj-column>
-    </mj-section>
-    #else
-    <mj-section><mj-column><mj-text>Elsewhere</mj-text></mj-column></mj-section>
-    #end
-  </mj-body>
-</mjml>`;
+  const SRC = `<body width="600">
+  #set($greeting = "Hello")
+  #if($lead.Country == "US" && $show)
+  <p>$greeting {{lead.First Name:default=friend}}, #if($n == 1)few#else many#end</p>
+  #foreach($item in $items)
+  <btn href="$item.url">$item.name</btn>
+  #end
+  #else
+  <p>Elsewhere</p>
+  #end
+</body>
+`;
+  const open = () => loadMahSource(editor, { path: 'emails/T.mah', src: SRC, files: {} });
 
   test('round-trips without losing or escaping anything', () => {
-    editor.setComponents(SRC);
-    // Blocks between siblings load as containers (#if … #else … #end, #foreach … #end).
-    expect(directives(editor)).toEqual(['#set($greeting = "Hello")', 'mah-if:#if($lead.Country == "US" && $show)', 'mah-each:#foreach($item in $items)', 'mah-else:#else']);
-    const mjml = editor.runCommand(cmdGetMjml) as string;
-    expect(mjml).toMatch(/^<mjml>\s*<!--\[vm #set\(\$greeting = "Hello"\)\]-->/);
-    expect(mjml).toContain('<!--[vm #if($lead.Country == "US" && $show)]-->');
-    expect(mjml).toContain('<!--[vm #foreach($item in $items)]-->');
-    expect(mjml).not.toContain('<mj-raw');
-    expect(mjml).toContain('$greeting {{lead.First Name:default=friend}}, #if($n < 3)few#else many#end');
-    expect(mjml).toContain('href="$item.url"');
-    // Loading the export again gives the same export.
-    editor.setComponents(mjml);
-    expect(editor.runCommand(cmdGetMjml)).toBe(mjml);
-  });
-
-  test('VM comments load as markers, from anywhere a directive can stand', () => {
-    editor.setComponents(`<!--[vm #set($a = 1)]-->
-<mjml>
-  <!--[vm #set($b = [1, 2])]-->
-  <mj-body>
-    <!--[vm #if($a == 1 && $b.size() > 1)]-->
-    <mj-section><mj-column>
-      <!--[vm #foreach($i in $b)]-->
-      <mj-text>$i <!-- plain comment --></mj-text>
-      <!--[vm #end]-->
-    </mj-column></mj-section>
-    <!--[vm #end]-->
-    <!-- a normal comment stays -->
-  </mj-body>
-</mjml>`);
-    const markers: string[] = [];
-    editor.getWrapper()!.onAll((c) => c.get('type') === TPL_TYPE && markers.push(`${c.get('code')}|${c.getAttributes().position || ''}`));
-    expect(markers).toEqual(['#set($a = 1)|file-start', '#set($b = [1, 2])|file-start']);
-    expect(directives(editor)).toEqual(['#set($a = 1)', '#set($b = [1, 2])', 'mah-if:#if($a == 1 && $b.size() > 1)', 'mah-each:#foreach($i in $b)']);
-    const mjml = editor.runCommand(cmdGetMjml) as string;
-    // (The head only carries the generated <mj-breakpoint> of the Tablet breakpoint.)
-    expect(mjml).toMatch(/^<mjml>\s*<!--\[vm #set\(\$a = 1\)\]-->\s*<!--\[vm #set\(\$b = \[1, 2\]\)\]-->\s*(<mj-head><mj-breakpoint width="768px" \/><\/mj-head>)?<mj-body/);
-    expect(mjml).toContain('<!-- a normal comment stays -->');
-    editor.setComponents(mjml);
-    expect(editor.runCommand(cmdGetMjml)).toBe(mjml);
-  });
-
-  test('compile: VM comments become plain directives', () => {
-    const out = vmCommentsToMjml(`<!--[vm #set($x = 1)]--><mjml><!--[vm #set($y = 2)]--><mj-body>
-<!--[vm #if($x)]--><mj-section><mj-column><mj-text>A<!--[vm #if($y)]-->B<!--[vm #end]--></mj-text></mj-column></mj-section><!--[vm #end]-->
-</mj-body></mjml>`);
-    expect(out).toMatch(/^<mjml><mj-raw position="file-start">#set\(\$x = 1\)<\/mj-raw><mj-raw position="file-start">#set\(\$y = 2\)<\/mj-raw><mj-body>/);
-    expect(out).toContain('<mj-raw>#if($x)</mj-raw><mj-section>');
-    expect(out).toContain('<mj-text>A#if($y)B#end</mj-text>');
-    expect(out).not.toContain('[vm');
-    expect(vmComment('#if($a --> 1)')).toBeNull();
+    open();
+    expect(editor.runCommand(cmdGetSource)).toBe(SRC);
   });
 
   test('compiled HTML keeps directives in place and renders with data', async () => {
-    editor.setComponents(SRC);
-    const { html } = (await editor.runCommand(cmdGetMjmlToHtml)) as { html: string };
-    expect(html.indexOf('#set($greeting')).toBeLessThan(html.indexOf('<html'));
+    open();
+    const { html } = (await editor.runCommand(cmdGetHtml)) as { html: string };
+    expect(html).toContain('#set($greeting');
     expect(html).toContain('#foreach($item in $items)');
     const us = velocity.render(html, { lead: { Country: 'US', 'First Name': 'Ana' }, show: true, n: 1, items: [{ name: 'Shoes', url: 'https://x/s' }, { name: 'Hats', url: 'https://x/h' }] });
     expect(us).toContain('Hello Ana, few');

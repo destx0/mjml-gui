@@ -1,6 +1,6 @@
 import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
-import { cmdGetMjmlToHtml } from '.';
+import { cmdGetHtml } from '.';
 import { buildEml, downloadEml, EML_DEFAULTS } from '../eml';
 import { emailWithImages } from '../exportImages';
 import { getExportName } from '../exportFiles';
@@ -25,7 +25,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
    * project images have to be read first.
    */
   Commands.add(cmdExportEml, async () => {
-    const result = (await Commands.run(cmdGetMjmlToHtml)) ?? {};
+    const result = (await Commands.run(cmdGetHtml)) ?? {};
     (result.errors ?? []).forEach((error: any) => {
       editor.log(error.formattedMessage ?? String(error), {
         ns: cmdExportEml,
@@ -36,7 +36,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     });
     const emlOpts = opts.eml ?? {};
     const rawHtml = result.html ?? '';
-    const rawSubject = emlOpts.subject ?? (headText(editor, 'mj-title') || EML_DEFAULTS.subject);
+    const rawSubject = emlOpts.subject ?? (headText(editor, 'title') || EML_DEFAULTS.subject);
     const filename = emlOpts.filename ?? `${getExportName(editor)}.eml`;
     const finish = (eml: string) => {
       try {

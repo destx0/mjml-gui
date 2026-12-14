@@ -4,7 +4,7 @@ import * as sass from 'sass';
 import { compileMah, registerSass } from '../../src/mah';
 import { branchLabel, coverage, dataFor, reached, skeleton } from '../../src/templating/coverage';
 import { velocity } from '../../src/templating/velocity';
-import { DEMO_DATA } from '../../src/workspace/demoEmail';
+import { DEMO_DATA } from '../../src/mah/editor/demoData';
 
 registerSass(sass);
 

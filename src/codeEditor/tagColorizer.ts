@@ -1,8 +1,8 @@
 /**
- * Tag-pair colorizer for the MJML code dock.
+ * Tag-pair colorizer for the .mah code view.
  *
  * Goal: the same tag name always gets the same highlighted color, so a
- * matching `<mj-section> … </mj-section>` pair is instantly recognizable.
+ * matching `<box> … </box>` pair is instantly recognizable.
  * Different tag names cycle through a fixed high-contrast palette
  * (dark-theme friendly).
  *
@@ -35,7 +35,7 @@ export const TAG_COLOR_CSS_PREFIX = 'mjml-tag-color-';
 export const TAG_PAIR_ACTIVE_CLASS = 'mjml-tag-pair-active';
 
 export interface TagToken {
-  /** Lower-cased tag name, e.g. `mj-section`. */
+  /** Lower-cased tag name, e.g. `box`. */
   tagName: string;
   /** Offset (0-based) of the first char of the tag *name* (not `<`). */
   startOffset: number;
@@ -54,7 +54,7 @@ export interface TagPair {
 
 /**
  * Deterministic palette slot for a tag name. Case-insensitive so
- * `<MJ-TEXT>` and `<mj-text>` share a color.
+ * `<BOX>` and `<box>` share a color.
  */
 export function colorIndexForTag(tagName: string, paletteSize: number = TAG_COLOR_PALETTE.length): number {
   const name = tagName.toLowerCase();
@@ -78,7 +78,7 @@ function blankComments(src: string): string {
 /**
  * Find every tag-name occurrence in `src`. Returns tokens ordered by
  * appearance with stable 0-based offsets into the original string.
- * Comment contents are ignored. Inner CSS of `<mj-style>` is ignored
+ * Comment contents are ignored. Inner CSS of `<style>` is ignored
  * automatically (it contains no `<tag>` sequences).
  */
 export function parseTagTokens(src: string): TagToken[] {
@@ -90,7 +90,7 @@ export function parseTagTokens(src: string): TagToken[] {
     const isClose = m[1] === '/';
     const rawName = m[2];
     const tagName = rawName.toLowerCase();
-    // `<mj-style>` CSS hatch: never treat stray `<` inside styleContent as tags.
+    // `<style>` CSS hatch: never treat stray `<` inside styleContent as tags.
     // Our regex already requires `>` on the same run, so CSS rules are safe.
     const nameIndexInMatch = m[0].indexOf(rawName);
     const startOffset = m.index + nameIndexInMatch;
@@ -183,7 +183,7 @@ function ensureStyleElement(palette: readonly string[], pairHighlight: string): 
  */
 export function enableTagColorizer(
   monaco: any,
-  mjmlEditor: any,
+  sourceEditor: any,
   opts: TagColorizerOptions = {},
 ): () => void {
   const palette = opts.palette ?? TAG_COLOR_PALETTE;
@@ -192,12 +192,12 @@ export function enableTagColorizer(
 
   const model = (() => {
     try {
-      return mjmlEditor?.getModel?.();
+      return sourceEditor?.getModel?.();
     } catch {
       return null;
     }
   })();
-  if (!model || typeof mjmlEditor?.deltaDecorations !== 'function') {
+  if (!model || typeof sourceEditor?.deltaDecorations !== 'function') {
     return () => {};
   }
 
@@ -221,7 +221,7 @@ export function enableTagColorizer(
         const end = model.getPositionAt(t.endOffset);
         return new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column);
       };
-      colorIds = mjmlEditor.deltaDecorations(
+      colorIds = sourceEditor.deltaDecorations(
         colorIds,
         tokens.map((t) => ({
           range: toRange(t),
@@ -241,21 +241,21 @@ export function enableTagColorizer(
     if (disposed) return;
     try {
       const list = tokens ?? parseTagTokens(model.getValue() ?? '');
-      const pos = mjmlEditor.getPosition?.();
+      const pos = sourceEditor.getPosition?.();
       if (!pos) {
-        pairIds = mjmlEditor.deltaDecorations(pairIds, []);
+        pairIds = sourceEditor.deltaDecorations(pairIds, []);
         return;
       }
       const offset = model.getOffsetAt(pos);
       const idx = tokenIndexAtOffset(list, offset);
       if (idx === -1) {
-        pairIds = mjmlEditor.deltaDecorations(pairIds, []);
+        pairIds = sourceEditor.deltaDecorations(pairIds, []);
         return;
       }
       const pairs = matchTagPairs(list);
       const pair = pairForToken(pairs, idx);
       if (!pair) {
-        pairIds = mjmlEditor.deltaDecorations(pairIds, []);
+        pairIds = sourceEditor.deltaDecorations(pairIds, []);
         return;
       }
       const toRange = (t: TagToken) => {
@@ -263,7 +263,7 @@ export function enableTagColorizer(
         const end = model.getPositionAt(t.endOffset);
         return new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column);
       };
-      pairIds = mjmlEditor.deltaDecorations(pairIds, [
+      pairIds = sourceEditor.deltaDecorations(pairIds, [
         { range: toRange(list[pair.openIndex]), options: { inlineClassName: TAG_PAIR_ACTIVE_CLASS } },
         { range: toRange(list[pair.closeIndex]), options: { inlineClassName: TAG_PAIR_ACTIVE_CLASS } },
       ]);
@@ -286,8 +286,8 @@ export function enableTagColorizer(
 
   const disposables: Array<{ dispose?: () => void }> = [];
   try {
-    disposables.push(mjmlEditor.onDidChangeModelContent?.(() => schedule()));
-    disposables.push(mjmlEditor.onDidChangeCursorPosition?.(() => paintPair()));
+    disposables.push(sourceEditor.onDidChangeModelContent?.(() => schedule()));
+    disposables.push(sourceEditor.onDidChangeCursorPosition?.(() => paintPair()));
   } catch {
     // event hooks optional
   }
@@ -297,8 +297,8 @@ export function enableTagColorizer(
   return () => {
     disposed = true;
     try {
-      mjmlEditor.deltaDecorations(colorIds, []);
-      mjmlEditor.deltaDecorations(pairIds, []);
+      sourceEditor.deltaDecorations(colorIds, []);
+      sourceEditor.deltaDecorations(pairIds, []);
     } catch {
       // ignore
     }

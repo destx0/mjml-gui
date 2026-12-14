@@ -48,7 +48,7 @@ export function renderWithData(editor: Editor, text: string, data: Record<string
   }
 }
 
-/** Extract rendered `<title>` text if present (covers `#set` variables used in `<mj-title>`). */
+/** Extract rendered `<title>` text if present (covers `#set` variables used in `<title>`). */
 const renderedTitle = (html: string): string | null => {
   const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
   return m ? m[1].trim() : null;
@@ -72,7 +72,7 @@ export async function renderTemplateOutput(
   if (subj && hasTemplates(editor, subj)) {
     const fromHtml = renderedTitle(outHtml);
     const renderedSubj = renderWithData(editor, subj, data);
-    // If `<mj-title>` referenced a `#set` local from the email body, prefer the rendered `<title>`.
+    // If `<title>` referenced a `#set` local from the email body, prefer the rendered `<title>`.
     outSubject = fromHtml && hasTemplates(editor, renderedSubj) ? fromHtml : renderedSubj;
   }
   return { html: outHtml, subject: outSubject };

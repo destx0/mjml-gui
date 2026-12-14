@@ -1,6 +1,6 @@
 /**
  * Vanilla `@pierre/diffs` wrapper synced to mahMail's Everforest light/dark
- * theme, supporting Split / Unified diff views and `.mah`/`.mjml` syntax
+ * theme, supporting Split / Unified diff views and `.mah` syntax
  * highlighting.
  */
 import { FileDiff, parseDiffFromFile, setCustomExtension } from '@pierre/diffs';
@@ -15,7 +15,6 @@ function ensureExtensions() {
   extensionsRegistered = true;
   try {
     setCustomExtension('mah', 'html');
-    setCustomExtension('mjml', 'xml');
   } catch {
     // non-fatal if custom extension mapping isn't available
   }

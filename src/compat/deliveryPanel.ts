@@ -4,7 +4,7 @@
  * in once the email compiles.
  */
 import type { Editor } from 'grapesjs';
-import { cmdGetMjmlToHtml } from '../commands';
+import { cmdGetHtml } from '../commands';
 import { resolveCidRefs, toCidImages } from '../exportImages';
 import { uiIcon } from '../icons';
 import { CLS, h } from '../inspector/fields';
@@ -18,7 +18,7 @@ export function deliverySection(editor: Editor): HTMLElement {
   sec.appendChild(body);
   sec.hidden = true;
   Promise.resolve()
-    .then(() => editor.Commands.run(cmdGetMjmlToHtml))
+    .then(() => editor.Commands.run(cmdGetHtml))
     .then(async (res: any) => {
       const raw = String(res?.html || '');
       if (!raw) return;

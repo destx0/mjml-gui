@@ -12,7 +12,7 @@ import { analyzeSource } from '../../src/compat/analyze';
 import { setCompatData } from '../../src/compat/data';
 import { diagnose } from '../../src/compat/diagnose';
 import { ignoreNextLineComment, ignoreRules, ruleOfMarker } from '../../src/codeEditor/ignore';
-import { mapMjmlErrors } from '../../src/codeEditor/diagnostics';
+import { mapErrors } from '../../src/codeEditor/diagnostics';
 import { openProblemsList, closeProblemsList } from '../../src/codeEditor/problemsList';
 import type { Problem } from '../../src/codeEditor/errorLens';
 import { compileMah, registerSass } from '../../src/mah';
@@ -96,14 +96,14 @@ describe('ignore comments', () => {
 
   test('rule ids from markers', () => {
     expect(ruleOfMarker({ owner: 'email-compat', code: { value: 'html-semantics' } })).toEqual(compat('html-semantics'));
-    expect(ruleOfMarker({ owner: 'mjml-css', code: 'unknownProperties' })).toEqual({ rule: 'css/unknownProperties', group: 'css' });
-    expect(ruleOfMarker({ owner: 'mjml', code: 'mah/unknown-tag' })).toEqual({ rule: 'mah/unknown-tag', group: 'mah' });
-    expect(ruleOfMarker({ owner: 'mjml' })).toEqual({ rule: 'mjml', group: 'mjml' });
+    expect(ruleOfMarker({ owner: 'mah-css', code: 'unknownProperties' })).toEqual({ rule: 'css/unknownProperties', group: 'css' });
+    expect(ruleOfMarker({ owner: 'mah', code: 'mah/unknown-tag' })).toEqual({ rule: 'mah/unknown-tag', group: 'mah' });
+    expect(ruleOfMarker({ owner: 'mah' })).toEqual({ rule: 'mah', group: 'mah' });
   });
 
   test('.mah checks keep their rule id and checker name', () => {
     const errs = mahErrors([{ level: 'warning', code: 'mah/unknown-tag', message: '<x-y> is not an email tag', line: 2 }] as any);
-    const [d] = mapMjmlErrors('<body>\n<x-y></x-y>\n</body>', errs);
+    const [d] = mapErrors('<body>\n<x-y></x-y>\n</body>', errs);
     expect(d).toMatchObject({ code: 'mah/unknown-tag', source: '.mah', severity: 'warning' });
   });
 });

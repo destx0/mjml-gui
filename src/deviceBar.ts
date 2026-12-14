@@ -221,20 +221,32 @@ const STYLES = `
 .${CLS}-pop-clients { width: 236px; max-height: min(560px, calc(100vh - 24px)); overflow: auto; white-space: normal; }
 .${CLS}-pop-clients .mjcp-clients { padding: 2px 0; }
 
-/* Inline in the app's status bar: one compact row, always visible. */
-.${CLS}-inline { gap: 3px; height: 100%; }
+/* Inline in the app's status bar: flat, text-like, always visible. */
+.${CLS}-inline { gap: 2px; height: 100%; font-size: 11px; font-weight: 500; color: var(--mj-fg-2); }
 .${CLS}-inline svg { width: 13px; height: 13px; }
-.${CLS}-inline .${CLS}-seg { padding: 1px; gap: 1px; border-radius: 6px; }
-.${CLS}-inline .${CLS}-thumb { top: 1px; bottom: 1px; border-radius: 5px; }
-.${CLS}-inline .${CLS}-tier { width: 26px; height: 20px; border-radius: 5px; }
-.${CLS}-inline .${CLS}-dot { top: 2px; right: 3px; width: 4px; height: 4px; }
-.${CLS}-inline .${CLS}-chip { height: 22px; padding: 0 0 0 6px; gap: 2px; border-radius: 6px; }
-.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn { width: 18px; height: 20px; }
+.${CLS}-inline .${CLS}-seg { padding: 0; gap: 1px; background: none; box-shadow: none; }
+.${CLS}-inline .${CLS}-thumb { top: 0; bottom: 0; border-radius: 5px; background: var(--mj-active); box-shadow: none; }
+.${CLS}-inline .${CLS}-tier { width: 24px; height: 22px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-dot { top: 3px; right: 4px; width: 4px; height: 4px; }
+.${CLS}-inline .${CLS}-chip { height: 22px; padding: 0 6px; gap: 0; border-radius: 5px; background: none; box-shadow: none; cursor: text; }
+.${CLS}-inline .${CLS}-chip:hover, .${CLS}-inline .${CLS}-chip:focus-within { background: var(--mj-hover); }
+.${CLS}-inline .${CLS}-chip:focus-within { outline: 0; box-shadow: inset 0 0 0 1px var(--mj-accent); }
+.${CLS}-inline .${CLS}-width { width: auto; min-width: 2ch; field-sizing: content; text-align: left; font-weight: 500; color: var(--mj-fg); }
+.${CLS}-inline .${CLS}-unit { margin: 0 0 0 1px; font-size: 11px; font-weight: 400; display: inline; }
+/* A faint presets caret; the number itself is typed into. */
+.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn { width: 12px; height: 20px; margin: 0 -2px 0 2px; opacity: .4; background: none; }
+.${CLS}-inline .${CLS}-chip:hover .${CLS}-icon-btn, .${CLS}-inline .${CLS}-chip:focus-within .${CLS}-icon-btn,
+.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn[aria-expanded="true"] { opacity: .85; }
+.${CLS}-inline .${CLS}-scale-chip .${CLS}-unit { margin-left: 0; }
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn svg { width: 11px; height: 11px; }
-.${CLS}-inline .${CLS}-width { font-size: 11px; }
+.${CLS}-inline .${CLS}-scale-chip[data-fit] .${CLS}-scale-input, .${CLS}-inline .${CLS}-scale-chip[data-fit] .${CLS}-unit { color: var(--mj-fg-2); }
 .${CLS}-inline .${CLS}-icon-btn, .${CLS}-inline .${CLS}-bp-btn { width: 24px; height: 22px; border-radius: 5px; }
-.${CLS}-inline .${CLS}-toggle, .${CLS}-inline .${CLS}-vm-btn { width: auto; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; }
-.${CLS}-inline .${CLS}-sep { height: 14px; margin: 0 2px; }
+.${CLS}-inline .${CLS}-toggle, .${CLS}-inline .${CLS}-vm-btn { width: auto; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 500; }
+.${CLS}-inline .${CLS}-toggle > span { font-weight: 500; }
+.${CLS}-inline .${CLS}-client-btn .${CLS}-client-caret { display: none; }
+.${CLS}-lenses { flex: 1; min-width: 0; }
+.${CLS}-lenses .${CLS}-client-btn { min-width: 0; }
+.${CLS}-grow { flex: 1; }
 
 /* Narrow windows: collapse the client label first, then width unit. */
 @media (max-width: 980px) {
@@ -691,12 +703,19 @@ function writePinned(pinned: boolean) {
   }
 }
 
+/** Where the controls go in a status bar: the viewport, and the preview lenses (clients, dark, VM). */
+export interface DeviceBarHost {
+  viewport: HTMLElement;
+  lenses: HTMLElement;
+}
+
 /**
  * Mount the viewport controls. With `host` (the app's status bar) they sit
- * there inline, always visible; otherwise in a collapsible, auto-hiding dock
- * over the bottom of the canvas. Idempotent.
+ * there inline, always visible: the viewport in one slot, the preview
+ * lenses in another. Otherwise in a collapsible, auto-hiding dock over the
+ * bottom of the canvas. Idempotent.
  */
-export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions, host?: HTMLElement): DeviceBar | null {
+export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions, host?: DeviceBarHost): DeviceBar | null {
   const canvasEl = editor.Canvas?.getElement?.() as HTMLElement | undefined;
   if (!canvasEl) return null;
   const existing = (canvasEl as any).__mjDeviceBar as DeviceBar | undefined;
@@ -705,11 +724,20 @@ export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions, host
   if (host) {
     bar.el.classList.add(`${CLS}-inline`);
     bar.el.setAttribute('role', 'toolbar');
-    bar.el.setAttribute('aria-label', 'Canvas viewport controls');
-    host.appendChild(bar.el);
+    bar.el.setAttribute('aria-label', 'Canvas viewport');
+    const lenses = h('div', { class: `${CLS} ${CLS}-inline ${CLS}-lenses`, role: 'toolbar', 'aria-label': 'Preview lenses' });
+    bar.el.querySelector(`:scope > .${CLS}-sep`)?.remove();
+    // Clients at the left of its slot, dark + VM at the right.
+    bar.el.querySelectorAll(`:scope > .${CLS}-client-btn, :scope > .${CLS}-dark-btn, :scope > .${CLS}-vm-btn`).forEach((btn, i) => {
+      if (i === 1) lenses.appendChild(h('span', { class: `${CLS}-grow` }));
+      lenses.appendChild(btn);
+    });
+    host.viewport.appendChild(bar.el);
+    host.lenses.appendChild(lenses);
     const destroyInline = bar.destroy;
     bar.destroy = () => {
       destroyInline();
+      lenses.remove();
       delete (canvasEl as any).__mjDeviceBar;
     };
     (canvasEl as any).__mjDeviceBar = bar;

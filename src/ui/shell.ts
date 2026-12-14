@@ -2,19 +2,24 @@
  * Figma-like editor shell:
  *
  *   ┌──────────────────────────── top bar ────────────────────────────┐
- *   │ [Layers|Code]        brand / file  branch            ↶ ↷ … Export │
+ *   │ [Layers|Code]              brand                     ↶ ↷ … Export │
  *   ├──────────┬───────────────────────────────────────┬──────────────┤
  *   │ layers   │                                       │ Design |     │
  *   │ or code  │               canvas                  │ Elements |…  │
- *   └──────────┴───────────────────────────────────────┴──────────────┘
+ *   ├──────────┼───────────────────────────────────────┼──────────────┤
+ *   │ branch,  │   viewport: device, width, scale      │ Clients  ☾ VM│
+ *   │ file,code│                                       │              │
+ *   └──────────┴──────────── status bar ─────────────────┴──────────────┘
  *
  * Left: Layers or the code view. Its Layers | Code switch sits at the left
  * of the top bar, so the panel itself starts with content (Code widens the
  * panel and adds one row: the code tabs and actions). Right: the
  * Design panel (`inspector/`), Elements (blocks) and, with the workspace,
- * History. Bottom: one full-width status bar for where you are (branch,
- * file), the code view's status and the canvas viewport controls. Core panels still provide the top bar buttons; the old
- * right-hand views panel is hidden.
+ * History. Bottom: one full-width status bar, split along the panes above
+ * it: where you are (branch, file) and the code view's status under the
+ * left panel, the viewport centred under the canvas, the preview lenses
+ * (clients, dark, VM) under the right panel. Core panels still provide the
+ * top bar buttons; the old right-hand views panel is hidden.
  */
 import type { Component, Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '..';
@@ -136,11 +141,12 @@ export interface Shell {
   /** Code over the whole editor below the top bar. */
   setCodeFullscreen(on: boolean): void;
   /**
-   * The full-width bottom bar. `left`: where you are (branch, file);
-   * `code`: the code view's status (shown while Code is open); `right`:
-   * canvas controls.
+   * The full-width bottom bar, split along the panes above it. Under the
+   * left panel: `left` (where you are: branch, file) and `code` (the code
+   * view's status, shown while Code is open). Under the canvas, centred:
+   * `canvas` (viewport). Under the right panel: `lenses` (preview lenses).
    */
-  status: { el: HTMLElement; left: HTMLElement; code: HTMLElement; right: HTMLElement };
+  status: { el: HTMLElement; left: HTMLElement; code: HTMLElement; canvas: HTMLElement; lenses: HTMLElement };
   getLeftTab(): LeftTab;
   setRightTab(id: string): void;
   getRightTab(): string;
@@ -310,8 +316,11 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const statusEl = h('footer', { class: 'mjf-status', 'aria-label': 'Status bar' });
   const statusLeft = h('div', { class: 'mjf-status-left' });
   const statusCode = h('div', { class: 'mjf-status-code' });
-  const statusRight = h('div', { class: 'mjf-status-right' });
-  statusEl.append(statusLeft, statusCode, h('div', { class: 'mjf-status-spacer' }), statusRight);
+  const statusPaneL = h('div', { class: 'mjf-status-pane mjf-status-pane-l' });
+  statusPaneL.append(statusLeft, h('div', { class: 'mjf-status-spacer' }), statusCode);
+  const statusCanvas = h('div', { class: 'mjf-status-pane mjf-status-canvas' });
+  const statusLenses = h('div', { class: 'mjf-status-pane mjf-status-lenses' });
+  statusEl.append(statusPaneL, statusCanvas, statusLenses);
   layout.root.classList.add('mjf-has-status');
 
   editorEl.append(left, right, statusEl);
@@ -350,6 +359,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   /** The code view opened or closed: switch tabs and widths (no command). */
   function setCodeFullscreen(on: boolean) {
     left.classList.toggle('mjf-left-full', on);
+    statusEl.classList.toggle('mjf-status-full', on);
     grip.hidden = on;
   }
 
@@ -393,7 +403,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
       codeHead.appendChild(el);
     },
     setCodeFullscreen,
-    status: { el: statusEl, left: statusLeft, code: statusCode, right: statusRight },
+    status: { el: statusEl, left: statusLeft, code: statusCode, canvas: statusCanvas, lenses: statusLenses },
     getLeftTab: () => leftTab,
     setRightTab,
     getRightTab: () => rightTabs.active(),

@@ -193,21 +193,27 @@ describe("device bar", () => {
     }
   });
 
-  test("mounted in a status bar host: inline, always visible, no floating dock", () => {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const mounted = mountDeviceBar(editor, { canvasResize: { max: 1600 } } as any, host)!;
+  test("mounted in a status bar: viewport and lenses in their slots, no floating dock", () => {
+    const viewport = document.createElement("div");
+    const lenses = document.createElement("div");
+    document.body.append(viewport, lenses);
+    const mounted = mountDeviceBar(editor, { canvasResize: { max: 1600 } } as any, { viewport, lenses })!;
     try {
-      expect(mounted.el.parentElement).toBe(host);
+      expect(mounted.el.parentElement).toBe(viewport);
       expect(mounted.el.classList.contains("mjd-inline")).toBe(true);
+      expect(viewport.querySelectorAll(".mjd-tier")).toHaveLength(3);
+      expect(viewport.querySelector(".mjd-client-btn, .mjd-dark-btn, .mjd-sep")).toBeNull();
+      expect(lenses.querySelector(".mjd-client-btn")).not.toBeNull();
+      expect(lenses.querySelector(".mjd-dark-btn")).not.toBeNull();
       expect(editor.Canvas.getElement().querySelector(".mjd-dock")).toBeNull();
-      expect(host.querySelector(".mjd-pill, .mjd-pin-btn")).toBeNull();
       // Idempotent.
-      expect(mountDeviceBar(editor, {} as any, host)).toBe(mounted);
+      expect(mountDeviceBar(editor, {} as any, { viewport, lenses })).toBe(mounted);
     } finally {
       mounted.destroy();
-      host.remove();
     }
-    expect(host.querySelector(".mjd")).toBeNull();
+    expect(viewport.querySelector(".mjd")).toBeNull();
+    expect(lenses.querySelector(".mjd")).toBeNull();
+    viewport.remove();
+    lenses.remove();
   });
 });

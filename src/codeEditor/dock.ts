@@ -771,7 +771,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     // With the lens, the problem counts sit in their own button.
     const n = lens ? 0 : errors.length;
     statusText.textContent = `${dirty ? '● Modified' : 'In sync with canvas'}${n ? ` · ${n} error(s)` : ''}`;
-    statusText.className = dirty ? 'is-dirty' : '';
+    // `is-synced`: nothing to say (a host's status bar may hide it).
+    statusText.className = dirty ? 'is-dirty' : n ? '' : 'is-synced';
     statusHint.textContent = dirty && activeTab === 'mjml' ? `${isMac() ? '⌘' : 'Ctrl'}+S to apply` : '';
   };
 

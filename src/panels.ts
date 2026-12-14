@@ -260,7 +260,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     // replace the core devices select. The `set-device-*` commands stay for
     // programmatic use.
     editor.getConfig().showDevices = false;
-    const mount = (shell?: Shell) => mountDeviceBar(editor, opts, shell?.status.right);
+    const mount = (shell?: Shell) => mountDeviceBar(editor, opts, shell && { viewport: shell.status.canvas, lenses: shell.status.lenses });
     // The shell mounts on ready too, maybe after us: wait for its status bar.
     editor.onReady(() => {
       const shell = getShell(editor);

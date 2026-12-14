@@ -6,6 +6,7 @@ import { cmdSendPanel } from './sendPanel';
 import { sendStatus } from './sendTest';
 import { cmdCompatGuide } from './compat/monaco';
 import { mountDeviceBar } from './deviceBar';
+import { Shell, evShellReady, getShell } from './ui/shell';
 import { UiIconName, uiIcon } from './icons';
 import { ensureUiStyles } from './ui/styles';
 import { applyTheme, currentTheme } from './ui/theme';
@@ -255,9 +256,18 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   editor.onReady(() => !editor.Commands.isActive('sw-visibility') && editor.runCommand('sw-visibility'));
 
   if (opts.resetDevices) {
-    // The floating canvas dock replaces the core devices select.
-    // The `set-device-*` commands stay for programmatic use.
+    // The viewport controls (in the status bar, or a floating canvas dock)
+    // replace the core devices select. The `set-device-*` commands stay for
+    // programmatic use.
     editor.getConfig().showDevices = false;
-    editor.onReady(() => mountDeviceBar(editor, opts));
+    const mount = (shell?: Shell) => mountDeviceBar(editor, opts, shell?.status.right);
+    // The shell mounts on ready too, maybe after us: wait for its status bar.
+    editor.onReady(() => {
+      const shell = getShell(editor);
+      if (shell) return void mount(shell);
+      editor.once(evShellReady, mount);
+      // No shell (it failed to mount): the floating dock.
+      setTimeout(() => !getShell(editor) && (editor.off(evShellReady, mount), mount()));
+    });
   }
 };

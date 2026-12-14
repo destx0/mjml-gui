@@ -342,7 +342,7 @@ ${E} .gjs-rte-active { background: var(--mj-accent-soft); color: var(--mj-accent
 /* ---------- preview mode ---------- */
 /* The top bar stays (devices, exit with the eye button or Esc); the canvas
    fills the rest. The core's corner exit icon isn't used. */
-${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: 44px !important; height: calc(100% - 44px) !important; }
+${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: 44px !important; height: calc(100% - 44px - var(--mjml-status-h, 0px)) !important; }
 ${E} .gjs-off-prv { display: none !important; }
 `;
 

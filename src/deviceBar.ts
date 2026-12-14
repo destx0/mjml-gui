@@ -1,5 +1,5 @@
-// Floating canvas viewport dock — anchored at the bottom of the canvas desk so
-// the top bar stays focused on document navigation and output actions:
+// Canvas viewport controls — inline in the app's bottom status bar (or, with
+// no app shell, a floating dock at the bottom of the canvas desk):
 //
 //   [ ▯ | ▭ | ▭ ]  [ 600 px ▾ ]  [ ⊟ ]  │  [ ✉ Clients ▾ ]  [ ☾ ]  [ • VM ]
 //    tier switch    width chip   ruler       client previews (Outlook, Gmail…), dark
@@ -220,6 +220,21 @@ const STYLES = `
 .${CLS}-client-btn .${CLS}-client-caret svg { width: 12px; height: 12px; }
 .${CLS}-pop-clients { width: 236px; max-height: min(560px, calc(100vh - 24px)); overflow: auto; white-space: normal; }
 .${CLS}-pop-clients .mjcp-clients { padding: 2px 0; }
+
+/* Inline in the app's status bar: one compact row, always visible. */
+.${CLS}-inline { gap: 3px; height: 100%; }
+.${CLS}-inline svg { width: 13px; height: 13px; }
+.${CLS}-inline .${CLS}-seg { padding: 1px; gap: 1px; border-radius: 6px; }
+.${CLS}-inline .${CLS}-thumb { top: 1px; bottom: 1px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-tier { width: 26px; height: 20px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-dot { top: 2px; right: 3px; width: 4px; height: 4px; }
+.${CLS}-inline .${CLS}-chip { height: 22px; padding: 0 0 0 6px; gap: 2px; border-radius: 6px; }
+.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn { width: 18px; height: 20px; }
+.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn svg { width: 11px; height: 11px; }
+.${CLS}-inline .${CLS}-width { font-size: 11px; }
+.${CLS}-inline .${CLS}-icon-btn, .${CLS}-inline .${CLS}-bp-btn { width: 24px; height: 22px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-toggle, .${CLS}-inline .${CLS}-vm-btn { width: auto; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-sep { height: 14px; margin: 0 2px; }
 
 /* Narrow windows: collapse the client label first, then width unit. */
 @media (max-width: 980px) {
@@ -676,13 +691,31 @@ function writePinned(pinned: boolean) {
   }
 }
 
-/** Mount the collapsible, auto-hiding viewport dock over the bottom of the canvas. Idempotent. */
-export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions): DeviceBar | null {
+/**
+ * Mount the viewport controls. With `host` (the app's status bar) they sit
+ * there inline, always visible; otherwise in a collapsible, auto-hiding dock
+ * over the bottom of the canvas. Idempotent.
+ */
+export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions, host?: HTMLElement): DeviceBar | null {
   const canvasEl = editor.Canvas?.getElement?.() as HTMLElement | undefined;
   if (!canvasEl) return null;
   const existing = (canvasEl as any).__mjDeviceBar as DeviceBar | undefined;
   if (existing) return existing;
   const bar = createDeviceBar(editor, opts);
+  if (host) {
+    bar.el.classList.add(`${CLS}-inline`);
+    bar.el.setAttribute('role', 'toolbar');
+    bar.el.setAttribute('aria-label', 'Canvas viewport controls');
+    host.appendChild(bar.el);
+    const destroyInline = bar.destroy;
+    bar.destroy = () => {
+      destroyInline();
+      delete (canvasEl as any).__mjDeviceBar;
+    };
+    (canvasEl as any).__mjDeviceBar = bar;
+    editor.on('destroy', () => bar.destroy());
+    return bar;
+  }
 
   const dock = h('div', { class: `${CLS}-dock`, role: 'toolbar', 'aria-label': 'Canvas viewport controls' });
   const pill = h(

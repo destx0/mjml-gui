@@ -12,7 +12,8 @@
  * of the top bar, so the panel itself starts with content (Code widens the
  * panel and adds one row: the code tabs and actions). Right: the
  * Design panel (`inspector/`), Elements (blocks) and, with the workspace,
- * History. Core panels still provide the top bar buttons; the old
+ * History. Bottom: one full-width status bar for where you are (branch,
+ * file), the code view's status and the canvas viewport controls. Core panels still provide the top bar buttons; the old
  * right-hand views panel is hidden.
  */
 import type { Component, Editor } from 'grapesjs';
@@ -134,6 +135,12 @@ export interface Shell {
   mountCodeToolbar(el: HTMLElement): void;
   /** Code over the whole editor below the top bar. */
   setCodeFullscreen(on: boolean): void;
+  /**
+   * The full-width bottom bar. `left`: where you are (branch, file);
+   * `code`: the code view's status (shown while Code is open); `right`:
+   * canvas controls.
+   */
+  status: { el: HTMLElement; left: HTMLElement; code: HTMLElement; right: HTMLElement };
   getLeftTab(): LeftTab;
   setRightTab(id: string): void;
   getRightTab(): string;
@@ -299,7 +306,15 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     write(RIGHT_TAB_KEY, id);
   }
 
-  editorEl.append(left, right);
+  // --- Bottom: one status bar across the whole editor -------------------------
+  const statusEl = h('footer', { class: 'mjf-status', 'aria-label': 'Status bar' });
+  const statusLeft = h('div', { class: 'mjf-status-left' });
+  const statusCode = h('div', { class: 'mjf-status-code' });
+  const statusRight = h('div', { class: 'mjf-status-right' });
+  statusEl.append(statusLeft, statusCode, h('div', { class: 'mjf-status-spacer' }), statusRight);
+  layout.root.classList.add('mjf-has-status');
+
+  editorEl.append(left, right, statusEl);
   createDesignPanel(editor, designHost);
   // Selecting something on the canvas (or dropping an element) means designing.
   editor.on('component:toggled', () => editor.getSelected() && rightTabs.active() !== 'design' && setRightTab('design'));
@@ -344,6 +359,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     leftTab = tab;
     leftTabs.select(tab);
     left.classList.toggle('mjf-left-code', open);
+    statusEl.classList.toggle('mjf-status-code-on', open);
     write(LEFT_TAB_KEY, tab);
     applyWidth();
   }
@@ -377,6 +393,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
       codeHead.appendChild(el);
     },
     setCodeFullscreen,
+    status: { el: statusEl, left: statusLeft, code: statusCode, right: statusRight },
     getLeftTab: () => leftTab,
     setRightTab,
     getRightTab: () => rightTabs.active(),

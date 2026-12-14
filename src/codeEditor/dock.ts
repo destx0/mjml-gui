@@ -111,6 +111,8 @@ export interface CodeDockHandle {
   el: HTMLElement;
   /** MJML / HTML switch and actions (a host may move it into its own header). */
   toolbar: HTMLElement;
+  /** Bottom bar: sidebar views, file status, problems (a host may move it into its own status bar). */
+  statusBar: HTMLElement;
   isFullscreen: () => boolean;
   setFullscreen: (on: boolean) => void;
   isOpen: () => boolean;
@@ -864,6 +866,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const handle: CodeDockHandle = {
     el,
     toolbar,
+    statusBar: status,
     isFullscreen: () => fullscreen,
     setFullscreen,
 

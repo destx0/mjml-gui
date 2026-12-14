@@ -1,7 +1,9 @@
 /**
- * Top bar additions: where you are (brand / file / branch, centred: the
- * left of the bar holds the Layers | Code switch), Save version (⌘S),
- * and Open in VS Code (tucked inside the More menu to keep the bar quiet).
+ * Top bar additions: the brand (centred: the left of the bar holds the
+ * Layers | Code switch), Save version (⌘S), and Open in VS Code (tucked
+ * inside the More menu to keep the bar quiet). Where you are (branch, the
+ * files you came from, the open file) sits at the left of the bottom
+ * status bar; without the app shell it follows the brand.
  */
 import type { Editor } from 'grapesjs';
 import { registerMoreMenuItems } from '../../panels';
@@ -10,6 +12,7 @@ import { Session, evState } from '../session';
 import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 import { backTo } from '../trail';
+import { getShell } from '../../ui/shell';
 
 /** The app's name, as a typographic wordmark (italic serif + sans + coral i-dot). */
 export const BRAND_MARK =
@@ -22,7 +25,7 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
-  /* ---------------- centre: brand / file + branch ---------------- */
+  /* ---------------- brand (top centre); branch + file (status bar) ---------------- */
   const center = el('div', { class: `${W}-topcenter` });
   const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
   brand.innerHTML = BRAND_MARK;
@@ -35,8 +38,16 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
   // Files the open component was opened from (email › component › …): click one to go back.
   const trailEl = el('nav', { class: `${W}-trail`, 'aria-label': 'Opened from' });
-  crumb.append(slash, trailEl, fileLabel, branchBtn);
-  center.append(brand, crumb);
+  center.append(brand);
+  const status = getShell(editor)?.status.left;
+  if (status) {
+    crumb.classList.add(`${W}-crumb-status`);
+    crumb.append(branchBtn, trailEl, fileLabel);
+    status.append(crumb);
+  } else {
+    crumb.append(slash, trailEl, fileLabel, branchBtn);
+    center.append(crumb);
+  }
   commandsEl?.append(center);
 
   /* ---------------- right: Save version (between undo/redo and preview) ---------------- */

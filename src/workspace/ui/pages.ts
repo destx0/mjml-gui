@@ -35,7 +35,10 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
   function place() {
     if (!anchorEl) return;
     const r = anchorEl.getBoundingClientRect();
-    pop.style.top = `${r.bottom + 6}px`;
+    // From the bottom status bar: open upward, growing from the bar.
+    const up = r.top > innerHeight / 2;
+    pop.style.top = up ? 'auto' : `${r.bottom + 6}px`;
+    pop.style.bottom = up ? `${innerHeight - r.top + 6}px` : 'auto';
     pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))}px`;
   }
   function open(anchor: HTMLElement) {

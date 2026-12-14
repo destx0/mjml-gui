@@ -354,6 +354,19 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 }
 .${W}-branch:hover { background: var(--mj-bg-3); color: var(--mj-fg); }
 .${W}-branch .${W}-ico svg { width: 13px; height: 13px; }
+/* In the bottom status bar: branch first, then the files you came from and the open file. */
+.${W}-crumb-status { gap: 2px; margin: 0; font: 500 11px var(--mj-font); }
+.${W}-crumb-status .${W}-branch { height: 22px; padding: 0 4px 0 6px; background: none; }
+.${W}-crumb-status .${W}-branch:hover, .${W}-crumb-status .${W}-branch[aria-expanded="true"] { background: var(--mj-hover); }
+.${W}-crumb-status .${W}-branch > span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.${W}-crumb-status .${W}-crumb-file, .${W}-crumb-status .${W}-trail-step { height: 22px; padding: 0 5px; gap: 5px; border-radius: 5px; }
+.${W}-crumb-status .${W}-crumb-file .${W}-ico svg, .${W}-crumb-status .${W}-trail-step .${W}-ico svg { width: 13px; height: 13px; }
+.${W}-crumb-status .${W}-trail::before {
+  content: ''; flex: none; width: 1px; height: 14px; margin: 0 4px; background: var(--mj-line-2, var(--mj-line));
+}
+.${W}-crumb-status .${W}-trail[hidden] + .${W}-crumb-file::before {
+  content: ''; flex: none; width: 1px; height: 14px; margin: 0 4px 0 -1px; background: var(--mj-line-2, var(--mj-line));
+}
 .${W}-save {
   position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px;
   background: transparent; color: var(--mj-fg-3); font: 500 11px/1 var(--mj-font); cursor: pointer; white-space: nowrap;

@@ -192,4 +192,22 @@ describe("device bar", () => {
       jest.useRealTimers();
     }
   });
+
+  test("mounted in a status bar host: inline, always visible, no floating dock", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const mounted = mountDeviceBar(editor, { canvasResize: { max: 1600 } } as any, host)!;
+    try {
+      expect(mounted.el.parentElement).toBe(host);
+      expect(mounted.el.classList.contains("mjd-inline")).toBe(true);
+      expect(editor.Canvas.getElement().querySelector(".mjd-dock")).toBeNull();
+      expect(host.querySelector(".mjd-pill, .mjd-pin-btn")).toBeNull();
+      // Idempotent.
+      expect(mountDeviceBar(editor, {} as any, host)).toBe(mounted);
+    } finally {
+      mounted.destroy();
+      host.remove();
+    }
+    expect(host.querySelector(".mjd")).toBeNull();
+  });
 });

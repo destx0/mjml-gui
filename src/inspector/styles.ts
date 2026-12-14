@@ -257,11 +257,35 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-ts-preview-meta { margin-top: 10px; color: #8a8a8a; font: 10.5px/14px var(--mj-font); }
 
 /* ---------- shell panels ---------- */
-.mjf-panel-host { position: absolute; top: 44px; bottom: 0; z-index: 3; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font); }
+.mjf-panel-host { position: absolute; top: 44px; bottom: var(--mjml-status-h, 0px); z-index: 3; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font); }
 .mjf-left { left: 0; width: var(--mjml-left-w, 240px); border-right: 1px solid var(--mj-line); display: flex; flex-direction: column; }
 .mjf-right { right: 0; width: var(--mjml-views-w, 264px); border-left: 1px solid var(--mj-line); display: flex; flex-direction: column; }
 .mjf-design-host { position: relative; flex: 1; min-height: 0; }
 .mjf-design-host[hidden] { display: none; }
+/* ---------- status bar: full width, under the panels and the canvas ---------- */
+.mjf-has-status { --mjml-status-h: 28px; }
+.mjf-status {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; height: var(--mjml-status-h, 28px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 4px; padding: 0 6px; min-width: 0;
+  background: var(--mj-bg); color: var(--mj-fg-2); border-top: 1px solid var(--mj-line);
+  font: 500 11px/1 var(--mj-font); white-space: nowrap; user-select: none;
+}
+.mjf-status-left, .mjf-status-code, .mjf-status-right { display: flex; align-items: center; gap: 4px; min-width: 0; height: 100%; }
+.mjf-status-left { flex: 0 1 auto; }
+.mjf-status-code { flex: 0 1 auto; }
+.mjf-status:not(.mjf-status-code-on) > .mjf-status-code { display: none; }
+.mjf-status-left:not(:empty) + .mjf-status-code::before {
+  content: ''; flex: none; width: 1px; height: 14px; margin: 0 4px; background: var(--mj-line-2, var(--mj-line));
+}
+.mjf-status-spacer { flex: 1; min-width: 8px; }
+.mjf-status-right { flex: none; }
+/* The code view's status row, hosted in the bar. */
+.mjf-status .mjml-dock-status { height: 100%; padding: 0; gap: 6px; border: 0; background: none; min-width: 0; }
+.mjf-status .mjml-dock-status > .mjml-dock-spacer { display: none; }
+.mjf-status .mjml-dock-act { height: 22px; padding: 0 6px; }
+.mjf-status .mjml-dock-act-label { display: none; }
+.mjml-preview .mjf-status-code, .mjml-preview .mjf-status-left { display: none !important; }
+
 /* Code tab: the code view fills the left panel (its width is the panel's). */
 .mjf-codepanel { position: relative; overflow: hidden; }
 .mjf-codepanel > .mjml-code-dock { top: 0; bottom: 0; left: 0; right: 0; width: auto !important; border: 0; z-index: auto; }

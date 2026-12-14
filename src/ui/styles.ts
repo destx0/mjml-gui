@@ -9,6 +9,7 @@
  *   --mjml-views-w   right panel width       (default 264px)
  *   --mjml-dock-l    code dock on the left   (0px when closed)
  *   --mjml-dock-r    code dock on the right  (0px when closed)
+ *   --mjml-status-h  bottom status bar       (0px without the app shell)
  *
  * Canvas, top bar, panels and code dock all read the same variables, so
  * they can never overlap or drift apart. Colors come from theme.ts tokens.
@@ -20,6 +21,7 @@ const LEFT = 'var(--mjml-left-w, 240px)';
 const DOCK_L = 'var(--mjml-dock-l, 0px)';
 const DOCK_R = 'var(--mjml-dock-r, 0px)';
 const TOP = '44px';
+const STATUS = 'var(--mjml-status-h, 0px)';
 const ACCENT = 'var(--mj-accent, #0d99ff)';
 const LINE = 'var(--mj-line, rgba(0,0,0,0.15))';
 const SOFT = 'var(--mj-line, rgba(255,255,255,0.12))';
@@ -27,7 +29,7 @@ const SOFT = 'var(--mj-line, rgba(255,255,255,0.12))';
 export const UI_CSS = `
 /* ---------- layout (driven by CSS variables, see layout.ts) ---------- */
 .gjs-editor-cont .gjs-cv-canvas {
-  top: ${TOP}; height: calc(100% - ${TOP});
+  top: ${TOP}; height: calc(100% - ${TOP} - ${STATUS});
   left: calc(${LEFT} + ${DOCK_L});
   width: calc(100% - ${LEFT} - ${DOCK_L} - ${DOCK_R} - ${VIEWS});
 }
@@ -48,8 +50,8 @@ export const UI_CSS = `
 .mjml-splitter:hover::after,
 .mjml-splitter:focus-visible::after,
 .mjml-splitter.is-active::after { left: 3px; width: 3px; background: ${ACCENT}; }
-.mjml-views-resize { top: ${TOP}; right: ${VIEWS}; transform: translateX(50%); }
-.mjml-left-resize { top: ${TOP}; left: ${LEFT}; transform: translateX(-50%); }
+.mjml-views-resize { top: ${TOP}; bottom: ${STATUS}; right: ${VIEWS}; transform: translateX(50%); }
+.mjml-left-resize { top: ${TOP}; bottom: ${STATUS}; left: ${LEFT}; transform: translateX(-50%); }
 
 html.mjml-dragging iframe { pointer-events: none !important; }
 html.mjml-dragging, html.mjml-dragging * { cursor: ew-resize !important; user-select: none !important; }
@@ -138,7 +140,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 
 /* ---------- code dock ---------- */
 .mjml-code-dock {
-  position: absolute; top: ${TOP}; bottom: 0; left: ${LEFT}; z-index: 2;
+  position: absolute; top: ${TOP}; bottom: ${STATUS}; left: ${LEFT}; z-index: 2;
   width: 480px; box-sizing: border-box; display: none; flex-direction: column;
   font-family: var(--mj-font, Helvetica, sans-serif); font-size: 11px;
   background: var(--mj-bg); color: var(--mj-fg);

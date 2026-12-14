@@ -104,6 +104,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       selection = syncSelection(editor, dock);
       // The code tabs and actions: the first row of the left panel.
       shell?.mountCodeToolbar(dock.toolbar);
+      // Its status (views, sync state, problems): the app's bottom bar.
+      shell?.status.code.appendChild(dock.statusBar);
       docks.set(editor, dock);
 
       // Keep the dock in step with canvas edits (auto-reload when clean,

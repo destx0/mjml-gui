@@ -215,6 +215,56 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     dock.destroy();
   });
 
+  test('sidebar views: activity bar in the bottom bar, toggle, badge, source label and tabs', () => {
+    global.localStorage.removeItem('mjml-code-sidebar-view');
+    global.localStorage.removeItem('mjml-code-sidebar-open');
+    const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps(), mountTo: () => mount });
+    const files = document.createElement('div');
+    const changes = document.createElement('div');
+    const onChanges = jest.fn();
+    dock.mountViews([
+      { id: 'files', label: 'Files', icon: '<svg></svg>', el: files },
+      { id: 'changes', label: 'Changes', icon: '<svg></svg>', el: changes, onShow: onChanges },
+    ]);
+    const status = dock.el.querySelector('.mjml-dock-status')!;
+    const buttons = status.querySelectorAll<HTMLButtonElement>('.mjml-dock-act');
+    expect(buttons).toHaveLength(2);
+    // Opens on Files; the bottom bar spans the dock (not only the editor column).
+    expect(dock.getView()).toBe('files');
+    expect(status.parentElement).toBe(dock.el);
+    expect(files.hidden).toBe(false);
+    expect(changes.hidden).toBe(true);
+
+    buttons[1].click();
+    expect(dock.getView()).toBe('changes');
+    expect(onChanges).toHaveBeenCalledTimes(1);
+    expect(files.hidden).toBe(true);
+    // Clicking the open view again hides the sidebar.
+    buttons[1].click();
+    expect(dock.getView()).toBeNull();
+    expect(dock.isSidebarOpen()).toBe(false);
+    expect((dock.el.querySelector('.mjml-dock-sidebar') as HTMLElement).hidden).toBe(true);
+    dock.setView('changes');
+    expect(onChanges).toHaveBeenCalledTimes(2);
+
+    dock.setViewBadge('changes', 3);
+    const badge = buttons[1].querySelector('.mjml-dock-act-badge') as HTMLElement;
+    expect(badge.hidden).toBe(false);
+    expect(badge.textContent).toBe('3');
+    dock.setViewBadge('changes', 0);
+    expect(badge.hidden).toBe(true);
+
+    dock.setSourceLabel('Welcome.mah');
+    const tabs = dock.toolbar.querySelectorAll('.mjml-dock-tab');
+    expect(tabs[0].textContent).toBe('Welcome.mah');
+    expect(dock.getActiveTab()).toBe('source');
+    dock.showTab('html');
+    expect(dock.getActiveTab()).toBe('html');
+    dock.showTab('source');
+    expect(dock.getActiveTab()).toBe('source');
+    dock.destroy();
+  });
+
   const pointer = (type: string, clientX: number, target: EventTarget = document) =>
     target.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, button: 0 }));
 

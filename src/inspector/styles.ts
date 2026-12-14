@@ -267,9 +267,14 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-codepanel > .mjml-code-dock { top: 0; bottom: 0; left: 0; right: 0; width: auto !important; border: 0; z-index: auto; }
 .mjf-codepanel .mjml-code-dock-resize { display: none; }
 /* One header row with Code open: Layers | Code, then MJML | HTML and the actions. */
-.mjf-left .mjf-tabs > .mjf-code-bar { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 6px; margin-left: 6px; gap: 2px; border: 0; background: none; overflow: hidden; }
-.mjf-left .mjf-tabs > .mjf-code-bar::before { content: ''; flex: none; width: 1px; height: 16px; margin-right: 6px; background: var(--mj-line); }
-.mjf-left:not(.mjf-left-code) .mjf-tabs > .mjf-code-bar { display: none; }
+/* Layers | Code: a segmented switch at the left of the top bar. */
+.mjf-tabs.mjf-tabs-top { flex: none; height: 30px; padding: 2px; gap: 2px; border: 0; border-radius: 7px; background: var(--mj-canvas); }
+.mjf-tabs-top .mjf-tab { height: 26px; padding: 0 10px; }
+.mjf-tabs-top .mjf-tab[aria-selected="true"] { background: var(--mj-bg-3, var(--mj-active)); }
+/* Code open: the code tabs and actions are the left panel's first row. */
+.mjf-codehead { flex: none; display: flex; min-width: 0; }
+.mjf-codehead > .mjf-code-bar { flex: 1; min-width: 0; height: 36px; padding: 0 6px; gap: 2px; overflow: hidden; }
+.mjf-left:not(.mjf-left-code) > .mjf-codehead { display: none; }
 .mjf-code-bar .mjml-dock-tab { height: 24px; padding: 0 8px; border: 0; border-radius: 5px; color: var(--mj-fg-3); font-weight: 500; opacity: 1; }
 .mjf-code-bar .mjml-dock-tab:hover { color: var(--mj-fg); background: var(--mj-hover); }
 .mjf-code-bar .mjml-dock-tab.is-active { color: var(--mj-fg); background: var(--mj-bg-2); }

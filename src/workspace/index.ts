@@ -21,7 +21,7 @@ import { createRouter } from './router';
 import { createHome } from './ui/home';
 import { confirm, toast } from './ui/kit';
 import { createPages } from './ui/pages';
-import { createWorkspaceFileTree } from './ui/fileTree';
+import { mountCodeViews } from './ui/codeViews';
 import { LIBRARY_ID } from './workspace';
 import { openFromHere } from './trail';
 import { ensureWorkspaceStyles } from './ui/styles';
@@ -69,14 +69,14 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     const home = createHome(editor, session);
     const mount = (shell: Shell) => {
       const pages = createPages(editor, session, () => (pages.close(), home.show()));
-      // Mount a collapsible `@pierre/trees` file explorer inside the Code tab.
-      const codeTree = createWorkspaceFileTree(editor, session, {
-        showHeader: true,
-        ariaLabel: 'Code file explorer',
-        onOpenLibrary: () => void session.library().then(() => session.openProject(LIBRARY_ID)),
-      });
-      ensureCodeDock(editor)?.mountSidebar(codeTree.el);
-      editor.on('destroy', () => codeTree.destroy());
+      // The code view's sidebar: Files (what the open file uses + the tree), Changes, Graph.
+      const dock = ensureCodeDock(editor);
+      const codeViews =
+        dock &&
+        mountCodeViews(editor, session, dock, {
+          onOpenLibrary: () => void session.library().then(() => session.openProject(LIBRARY_ID)),
+        });
+      editor.on('destroy', () => codeViews?.destroy());
       // Import never replaces the open email here: it adds a new one.
       editor.Commands.add(cmdImportMjml, { run: () => pages.importEmail() });
       createHistory(editor, session, shell);

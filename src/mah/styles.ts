@@ -17,7 +17,7 @@ const fromUrl = (url: URL) => decodeURI(url.pathname);
 const syntaxOf = (path: string): 'scss' | 'indented' | 'css' => (/\.sass$/i.test(path) ? 'indented' : /\.css$/i.test(path) ? 'css' : 'scss');
 
 /** Candidate files for a Sass import like `tokens` from `styles/system.scss`. */
-function candidates(path: string): string[] {
+export function importCandidates(path: string): string[] {
   if (/\.(s[ac]ss|css)$/i.test(path)) {
     const slash = path.lastIndexOf('/');
     return [path, `${path.slice(0, slash + 1)}_${path.slice(slash + 1)}`];
@@ -162,7 +162,7 @@ export function compileStylesheet(path: string, host: MahHost, diagnostics: MahD
           canonicalize(url: string, context: { containingUrl: URL | null }) {
             const base = context.containingUrl ? fromUrl(context.containingUrl) : path;
             const target = url.startsWith('mah:') ? fromUrl(new URL(url)) : resolvePath(base, url);
-            const found = candidates(target).find((p) => read(p) !== undefined);
+            const found = importCandidates(target).find((p) => read(p) !== undefined);
             return found ? toUrl(found) : null;
           },
           load(url: URL) {

@@ -255,9 +255,33 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
   width: 100%; height: 100%; box-sizing: border-box; padding: 8px; border: 0; resize: none;
   background: #1e1e1e; color: #d4d4d4; font-family: monospace; font-size: 12px;
 }
+/* Bottom bar: activity (sidebar views) on the left, file status on the right. */
+.mjml-code-dock { container-type: inline-size; }
 .mjml-dock-status {
-  flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 11px;
-  color: var(--mj-fg-2); border-top: 1px solid ${LINE}; background: var(--mj-bg);
+  flex: none; display: flex; align-items: center; gap: 8px; height: 30px; box-sizing: border-box; padding: 0 8px 0 6px;
+  font-size: 11px; color: var(--mj-fg-2); border-top: 1px solid ${LINE}; background: var(--mj-bg); white-space: nowrap; min-width: 0;
+}
+.mjml-dock-status-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mjml-dock-activity { display: flex; align-items: center; gap: 2px; flex: none; }
+.mjml-dock-activity[hidden] { display: none; }
+.mjml-dock-act {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px 0 6px; border: 0; border-radius: 5px;
+  background: none; color: var(--mj-fg-2); font: 500 11px/1 var(--mj-font); cursor: pointer;
+}
+.mjml-dock-act:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mjml-dock-act.is-on { background: var(--mj-active); color: var(--mj-fg); }
+.mjml-dock-act:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: -2px; }
+.mjml-dock-act-ico { display: inline-flex; }
+.mjml-dock-act-ico svg { width: 14px; height: 14px; fill: currentColor; }
+.mjml-dock-act-badge {
+  min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
+  display: inline-grid; place-items: center; background: var(--mj-accent-soft); color: var(--mj-accent-2, ${ACCENT});
+  font: 700 10px/1 var(--mj-font); font-variant-numeric: tabular-nums;
+}
+.mjml-dock-act-badge[hidden] { display: none; }
+@container (max-width: 520px) {
+  .mjml-dock-act-label { display: none; }
+  .mjml-dock-act { padding: 0 6px; }
 }
 .mjml-dock-status .is-dirty { color: ${ACCENT}; }
 .mjml-dock-status .is-error { color: var(--mj-danger, #e67e80); }

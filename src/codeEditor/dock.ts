@@ -142,12 +142,51 @@ export interface CodeDockHandle {
   closeStylesheet: () => void;
   /** Currently active stylesheet tab info (when on the stylesheet tab), or null. */
   getOpenStylesheet: () => OpenStylesheetInfo | null;
-  /** Mount a collapsible file tree sidebar inside the code dock. */
+  /** Mount a collapsible file tree sidebar inside the code dock (one "Files" view). */
   mountSidebar: (sidebarEl: HTMLElement | null) => void;
+  /**
+   * Sidebar views (Files, Changes, Graph…), switched from the activity bar
+   * at the bottom of the dock. Clicking the open view again hides the sidebar.
+   */
+  mountViews: (views: CodeDockView[]) => void;
+  /** Small count next to a view's name in the activity bar (`null` hides it). */
+  setViewBadge: (id: string, badge: string | number | null) => void;
+  /** The sidebar view on screen, or null when the sidebar is hidden. */
+  getView: () => string | null;
+  /** Show a sidebar view (`null` hides the sidebar). */
+  setView: (id: string | null) => void;
   isSidebarOpen: () => boolean;
   setSidebarOpen: (on: boolean) => void;
+  /** Name of the source tab (e.g. the open file, `Welcome.mah`); null = `.mah` / `MJML`. */
+  setSourceLabel: (label: string | null) => void;
+  /** Switch to the source or the HTML output tab. */
+  showTab: (tab: 'source' | 'html') => void;
+  /** The tab on screen: the source, its HTML output or a stylesheet. */
+  getActiveTab: () => 'source' | 'html' | 'style';
   destroy: () => void;
 }
+
+export interface CodeDockView {
+  id: string;
+  label: string;
+  /** Inline SVG markup for the activity bar button. */
+  icon: string;
+  el: HTMLElement;
+  /** Tooltip; defaults to the label. */
+  title?: string;
+  /** The view was shown (lazy loading). */
+  onShow?: () => void;
+}
+
+/** Fired with the active tab (`source` | `html` | `style`) whenever it changes. */
+export const evCodeTab = 'mjml:code:tab';
+
+const SIDEBAR_OPEN_KEY = 'mjml-code-sidebar-open';
+const SIDEBAR_VIEW_KEY = 'mjml-code-sidebar-view';
+const SIDEBAR_WIDTH_KEY = 'mjml-code-sidebar-width';
+const SIDEBAR_DEFAULT_W = 232;
+const SIDEBAR_MIN_W = 160;
+const SIDEBAR_MAX_W = 420;
 
 export const DOCK_WIDTH_DEFAULT = 480;
 export const DOCK_WIDTH_MIN = 280;
@@ -243,8 +282,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   el.appendChild(grip);
 
   const toolbar = div('mjml-dock-bar gjs-one-bg');
-  const filesBtn = iconButton('files', 'Toggle file explorer');
-  filesBtn.hidden = true;
   const mjmlTab = tabButton('MJML');
   const htmlTab = tabButton('HTML');
   const styleTabWrap = div('mjml-dock-style-tab');
@@ -270,7 +307,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const paintApplyTitle = () => (applyBtn.title = `Validate ${srcName()} and apply to canvas (${isMac() ? '⌘' : 'Ctrl'}+S)`);
   paintApplyTitle();
   toolbar.append(
-    filesBtn,
     mjmlTab,
     htmlTab,
     styleTabWrap,
@@ -342,9 +378,15 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   body.append(monacoMjmlEl, monacoHtmlEl, monacoStyleEl, fallbackMjml, fallbackHtml, fallbackStyle);
   editorCol.appendChild(body);
 
+  // Bottom bar: the sidebar views on the left (activity bar), the file's
+  // status on the right. One row for both.
   const status = div('mjml-dock-status gjs-one-bg');
+  const activity = div('mjml-dock-activity');
+  activity.setAttribute('role', 'toolbar');
+  activity.setAttribute('aria-label', 'Code sidebar');
+  activity.hidden = true;
   const statusText = document.createElement('span');
-  statusText.style.flex = '1';
+  statusText.className = 'mjml-dock-status-text';
   const statusHint = document.createElement('span');
   // Compatibility: issue counts; click for inbox filters and the list.
   const compatBtn = document.createElement('button');
@@ -358,11 +400,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   problemsBtn.className = 'mjml-dock-problems';
   problemsBtn.title = 'Problems in this file. Click for the list (F8 in the code: next one).';
   problemsBtn.hidden = true;
-  status.append(statusText, statusHint, problemsBtn, compatBtn);
-  editorCol.appendChild(status);
+  status.append(activity, div('mjml-dock-spacer'), statusText, statusHint, problemsBtn, compatBtn);
 
   main.append(sidebarHost, sidebarGrip, editorCol);
-  el.appendChild(main);
+  el.append(main, status);
 
   let monaco: any = null;
   let mjmlEditor: any = null;
@@ -376,22 +417,27 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let styleDiags: StylesheetDiagnostic[] = [];
   let styleCheckTimer: ReturnType<typeof setTimeout> | null = null;
   let styleCheckSeq = 0;
-  let sidebarMounted = false;
-  let sidebarOpen = (() => {
+  const stored = (key: string) => {
     try {
-      const saved = globalThis.localStorage?.getItem('mjml-code-sidebar-open');
-      return saved === null ? true : saved === '1';
+      return globalThis.localStorage?.getItem(key) ?? null;
     } catch {
-      return true;
+      return null;
     }
-  })();
+  };
+  const store = (key: string, value: string | null) => {
+    try {
+      value === null ? globalThis.localStorage?.removeItem(key) : globalThis.localStorage?.setItem(key, value);
+    } catch {
+      // storage unavailable
+    }
+  };
+  let views: (CodeDockView & { btn: HTMLButtonElement; badge: HTMLElement; shown: boolean })[] = [];
+  let sidebarOpen = stored(SIDEBAR_OPEN_KEY) !== '0';
+  let currentView = stored(SIDEBAR_VIEW_KEY) || 'files';
+  let sourceLabel: string | null = null;
   let sidebarWidth = (() => {
-    try {
-      const parsed = parseInt(globalThis.localStorage?.getItem('mjml-code-sidebar-width') || '', 10);
-      return Number.isFinite(parsed) && parsed >= 150 && parsed <= 360 ? parsed : 204;
-    } catch {
-      return 204;
-    }
+    const parsed = parseInt(stored(SIDEBAR_WIDTH_KEY) || '', 10);
+    return Number.isFinite(parsed) && parsed >= SIDEBAR_MIN_W && parsed <= SIDEBAR_MAX_W ? parsed : SIDEBAR_DEFAULT_W;
   })();
   sidebarHost.style.width = `${sidebarWidth}px`;
   let lastApplied = '';
@@ -455,6 +501,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const emitStylesheetState = () => {
     try {
+      (editor as any).trigger?.(evCodeTab, activeTab === 'mjml' ? 'source' : activeTab);
       (editor as any).trigger?.('mjml:code:stylesheet', activeTab === 'style' && styleTarget ? { path: styleTarget.path, scope: styleTarget.scope } : null);
     } catch {
       // headless stub editor in tests
@@ -601,13 +648,25 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     }
   };
 
+  /** The sidebar view on screen: the chosen one (the first when it's gone), or none. */
+  const shownView = () => (sidebarOpen && views.length ? views.find((v) => v.id === currentView) ?? views[0] : null);
+  let lastShown: string | null = null;
   const paintSidebar = () => {
-    const show = sidebarMounted && sidebarOpen;
-    sidebarHost.hidden = !show;
-    sidebarGrip.hidden = !show;
-    filesBtn.hidden = !sidebarMounted;
-    toggleOn(filesBtn, show);
-    filesBtn.title = show ? 'Hide file explorer' : 'Show file explorer';
+    const active = shownView();
+    sidebarHost.hidden = !active;
+    sidebarGrip.hidden = !active;
+    activity.hidden = !views.length;
+    views.forEach((v) => {
+      const on = v === active;
+      v.el.hidden = !on;
+      toggleOn(v.btn, on);
+      v.btn.setAttribute('aria-pressed', String(on));
+      v.btn.title = on ? `Hide ${v.label}` : v.title || v.label;
+    });
+    if ((active?.id ?? null) !== lastShown) {
+      lastShown = active?.id ?? null;
+      active?.onShow?.();
+    }
     try {
       mjmlEditor?.layout?.();
       htmlEditor?.layout?.();
@@ -664,7 +723,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       styleTab.textContent = `${prefix}${leaf}${styleDirty ? ' ●' : ''}`;
       styleTab.title = styleTarget.scope === 'library' ? `Shared library: ${styleTarget.path} (affects all projects)` : styleTarget.path;
     }
-    mjmlTab.textContent = `${srcName()}${dirty ? ' ●' : ''}`;
+    mjmlTab.textContent = `${sourceLabel || srcName()}${dirty ? ' ●' : ''}`;
+    mjmlTab.title = sourceLabel ? `${sourceLabel} (source)` : '';
     fallbackMjml.setAttribute('aria-label', `${srcName()} source`);
     toggleOn(monacoMjmlEl, monacoReady && !useFallback && showMjml);
     toggleOn(monacoHtmlEl, monacoReady && !useFallback && showHtml);
@@ -1054,28 +1114,71 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
     getOpenStylesheet: () => (activeTab === 'style' && styleTarget ? { path: styleTarget.path, scope: styleTarget.scope } : null),
 
-    mountSidebar: (sidebarEl: HTMLElement | null) => {
+    mountSidebar: (sidebarEl: HTMLElement | null) =>
+      handle.mountViews(sidebarEl ? [{ id: 'files', label: 'Files', icon: `<svg viewBox="0 0 24 24"><path d="${ICONS.files}"/></svg>`, el: sidebarEl }] : []),
+
+    mountViews: (list: CodeDockView[]) => {
       sidebarHost.innerHTML = '';
-      if (sidebarEl) {
-        sidebarHost.appendChild(sidebarEl);
-        sidebarMounted = true;
-      } else {
-        sidebarMounted = false;
-      }
+      activity.innerHTML = '';
+      views = list.map((v) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mjml-dock-act';
+        btn.dataset.view = v.id;
+        btn.innerHTML = `<span class="mjml-dock-act-ico" aria-hidden="true">${v.icon}</span>`;
+        const label = document.createElement('span');
+        label.className = 'mjml-dock-act-label';
+        label.textContent = v.label;
+        const badge = document.createElement('span');
+        badge.className = 'mjml-dock-act-badge';
+        badge.hidden = true;
+        btn.append(label, badge);
+        btn.onclick = () => handle.setView(shownView()?.id === v.id ? null : v.id);
+        activity.appendChild(btn);
+        v.el.hidden = true;
+        sidebarHost.appendChild(v.el);
+        return { ...v, btn, badge, shown: false };
+      });
+      lastShown = null;
       paintSidebar();
     },
 
-    isSidebarOpen: () => sidebarMounted && sidebarOpen,
+    setViewBadge: (id: string, badge: string | number | null) => {
+      const v = views.find((x) => x.id === id);
+      if (!v) return;
+      const text = badge === null || badge === 0 || badge === '' ? '' : String(badge);
+      v.badge.textContent = text;
+      v.badge.hidden = !text;
+    },
+
+    getView: () => shownView()?.id ?? null,
+
+    setView: (id: string | null) => {
+      sidebarOpen = id !== null;
+      if (id !== null) {
+        currentView = id;
+        store(SIDEBAR_VIEW_KEY, id);
+      }
+      store(SIDEBAR_OPEN_KEY, sidebarOpen ? '1' : '0');
+      paintSidebar();
+    },
+
+    isSidebarOpen: () => !!shownView(),
 
     setSidebarOpen: (on: boolean) => {
       sidebarOpen = !!on;
-      try {
-        globalThis.localStorage?.setItem('mjml-code-sidebar-open', sidebarOpen ? '1' : '0');
-      } catch {
-        // ignore
-      }
+      store(SIDEBAR_OPEN_KEY, sidebarOpen ? '1' : '0');
       paintSidebar();
     },
+
+    setSourceLabel: (label: string | null) => {
+      sourceLabel = label;
+      paintTabs();
+    },
+
+    showTab: (tab: 'source' | 'html') => (tab === 'html' ? htmlTab : mjmlTab).click(),
+
+    getActiveTab: () => (activeTab === 'mjml' ? 'source' : activeTab),
 
     destroy: () => {
       destroyed = true;
@@ -1119,7 +1222,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
 
   // Events
-  filesBtn.onclick = () => handle.setSidebarOpen(!sidebarOpen);
   mjmlTab.onclick = () => {
     activeTab = 'mjml';
     paintTabs();
@@ -1284,7 +1386,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         sidebarStartW = sidebarWidth;
       },
       onMove: (dx) => {
-        sidebarWidth = Math.round(Math.max(150, Math.min(360, sidebarStartW + dx)));
+        sidebarWidth = Math.round(Math.max(SIDEBAR_MIN_W, Math.min(SIDEBAR_MAX_W, sidebarStartW + dx)));
         sidebarHost.style.width = `${sidebarWidth}px`;
         try {
           mjmlEditor?.layout?.();
@@ -1294,24 +1396,14 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           // best-effort
         }
       },
-      onEnd: () => {
-        try {
-          globalThis.localStorage?.setItem('mjml-code-sidebar-width', String(sidebarWidth));
-        } catch {
-          // ignore
-        }
-      },
+      onEnd: () => store(SIDEBAR_WIDTH_KEY, String(sidebarWidth)),
       onReset: () => {
-        sidebarWidth = 204;
+        sidebarWidth = SIDEBAR_DEFAULT_W;
         sidebarHost.style.width = `${sidebarWidth}px`;
-        try {
-          globalThis.localStorage?.removeItem('mjml-code-sidebar-width');
-        } catch {
-          // ignore
-        }
+        store(SIDEBAR_WIDTH_KEY, null);
       },
     },
-    { label: 'Resize file explorer' },
+    { label: 'Resize sidebar' },
   );
 
   if (side === 'left') mountParent.insertBefore(el, mountParent.firstChild);

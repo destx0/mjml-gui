@@ -194,10 +194,76 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
   flex: none; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px;
   border-bottom: 1px solid var(--mj-line);
 }
-.${W}-tree-heading {
-  flex: 1; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
-  color: var(--mj-fg-3);
+.${W}-tree-heading { flex: 1; font-size: 11.5px; font-weight: 600; color: var(--mj-fg); }
+
+/* ---------- code view sidebar: Files › uses, Changes, Graph ---------- */
+.${W}-uses { flex: none; max-height: 45%; overflow: auto; padding: 2px 0 6px; border-bottom: 1px solid var(--mj-line); }
+.${W}-uses[hidden] { display: none; }
+.${W}-uses-head {
+  display: flex; align-items: center; gap: 4px; width: 100%; height: 26px; padding: 0 10px 0 6px; border: 0;
+  background: none; color: var(--mj-fg-2); font: 600 11px var(--mj-font); cursor: pointer; text-align: left;
 }
+.${W}-uses-head:hover { color: var(--mj-fg); }
+.${W}-uses-head .${W}-ico { display: inline-flex; }
+.${W}-uses-head .${W}-ico svg { width: 13px; height: 13px; transition: transform .15s; }
+.${W}-uses-closed .${W}-ico svg { transform: rotate(-90deg); }
+.${W}-uses-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${W}-uses-list { padding: 0 6px; }
+.${W}-uses-row, .${W}-change-main {
+  display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; height: 24px; padding: 0 8px 0 10px; border: 0;
+  border-radius: 5px; background: none; color: var(--mj-fg); font: 400 11.5px var(--mj-font); cursor: pointer; text-align: left; white-space: nowrap;
+}
+.${W}-uses-row:hover { background: var(--mj-hover); }
+.${W}-uses-row.${W}-uses-on { background: var(--mj-active); font-weight: 600; }
+.${W}-uses-row:focus-visible, .${W}-change-main:focus-visible, .${W}-change-act:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.${W}-uses-row .${W}-ico, .${W}-change-main .${W}-ico { display: inline-flex; flex: none; color: var(--mj-fg-3); }
+.${W}-uses-row .${W}-ico svg, .${W}-change-main .${W}-ico svg { width: 14px; height: 14px; }
+.${W}-uses-row[data-kind="mail"] .${W}-ico { color: var(--mj-accent); }
+.${W}-uses-row[data-kind="palette"] .${W}-ico { color: var(--mj-override); }
+.${W}-uses-row[data-kind="code"] .${W}-ico { color: var(--mj-warn); }
+.${W}-uses-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.${W}-uses-end { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; flex: none; }
+.${W}-uses-tag { padding: 1px 5px; border-radius: 4px; background: var(--mj-bg-2); color: var(--mj-fg-3); font-size: 10px; font-weight: 600; }
+.${W}-uses-count { color: var(--mj-fg-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.${W}-git { flex: none; width: 12px; text-align: center; font: 600 10.5px var(--mj-mono); }
+.${W}-git-added { color: var(--mj-success); }
+.${W}-git-modified { color: var(--mj-warn); }
+.${W}-git-deleted { color: var(--mj-danger); }
+.${W}-uses-name.${W}-git-deleted, .${W}-change-row .${W}-git-deleted + * { text-decoration: line-through; }
+
+.${W}-changes-view { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.${W}-changes-view[hidden] { display: none; }
+.${W}-changes-view .${W}-tree-heading { flex: none; }
+.${W}-changes-count { margin: 0 auto 0 6px; color: var(--mj-fg-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.${W}-icon-btn:disabled { opacity: .35; cursor: default; }
+.${W}-commit { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; }
+.${W}-commit-msg {
+  min-height: 44px; resize: vertical; padding: 6px 8px; border: 1px solid var(--mj-line-2); border-radius: 6px;
+  background: var(--mj-input); color: var(--mj-fg); font: 12px/1.4 var(--mj-font); outline: none;
+}
+.${W}-commit-msg::placeholder { color: var(--mj-fg-3); }
+.${W}-commit-msg:focus { border-color: var(--mj-accent); box-shadow: 0 0 0 1px var(--mj-accent); }
+.${W}-commit-btn { justify-content: center; height: 28px; }
+.${W}-commit-btn:disabled { opacity: .45; cursor: default; }
+.${W}-changes-list { padding: 0 6px 8px; }
+.${W}-change-row { display: flex; align-items: center; gap: 2px; padding-right: 8px; border-radius: 5px; }
+.${W}-change-row:hover { background: var(--mj-hover); }
+.${W}-change-main { flex: 1; background: none !important; }
+.${W}-change-dir { color: var(--mj-fg-3); font-size: 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.${W}-change-acts { display: none; gap: 2px; flex: none; }
+.${W}-change-row:hover .${W}-change-acts, .${W}-change-row:focus-within .${W}-change-acts { display: inline-flex; }
+.${W}-change-act {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px;
+  background: none; color: var(--mj-fg-2); cursor: pointer;
+}
+.${W}-change-act[hidden] { display: none; }
+.${W}-change-act:hover { background: var(--mj-active); color: var(--mj-fg); }
+.${W}-change-act .${W}-ico { display: inline-flex; }
+.${W}-change-act .${W}-ico svg { width: 13px; height: 13px; }
+.${W}-changes-empty { margin: 4px 0; padding: 0 10px; color: var(--mj-fg-3); }
+.${W}-code-graph { flex: 1; min-height: 0; overflow: auto; }
+.${W}-code-graph[hidden] { display: none; }
+.${W}-tree-wrap[hidden] { display: none; }
 .${W}-tree-host {
   flex: 1; min-height: 0; position: relative; overflow: hidden;
   --trees-bg-override: var(--mj-bg);
@@ -233,6 +299,14 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-code-input { height: auto; min-height: 220px; padding: 8px; font: 11px/16px var(--mj-mono); resize: vertical; white-space: pre; }
 
 /* ---------- top bar ---------- */
+/* Brand / file / branch, centred on the window (Layers | Code is on the left). */
+.${W}-topcenter {
+  position: absolute; left: 50%; top: 0; bottom: 0; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; max-width: 40%; min-width: 0;
+}
+@media (max-width: 1180px) {
+  .${W}-topcenter { position: static; transform: none; max-width: none; margin-left: 8px; }
+}
 .${W}-brand {
   display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 7px; border: 0; border-radius: 6px;
   background: none; color: var(--mj-fg); font: 500 15.5px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;

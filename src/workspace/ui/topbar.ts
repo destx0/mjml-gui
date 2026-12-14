@@ -1,5 +1,6 @@
 /**
- * Top bar additions: where you are (brand / file / branch), Save version (⌘S),
+ * Top bar additions: where you are (brand / file / branch, centred: the
+ * left of the bar holds the Layers | Code switch), Save version (⌘S),
  * and Open in VS Code (tucked inside the More menu to keep the bar quiet).
  */
 import type { Editor } from 'grapesjs';
@@ -21,11 +22,11 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
-  /* ---------------- left: brand / file + branch ---------------- */
+  /* ---------------- centre: brand / file + branch ---------------- */
+  const center = el('div', { class: `${W}-topcenter` });
   const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
   brand.innerHTML = BRAND_MARK;
   brand.addEventListener('click', () => onHome?.());
-  commandsEl?.prepend(brand);
   const crumb = el('div', { class: `${W}-crumb` });
   const slash = el('span', { class: `${W}-slash`, 'aria-hidden': 'true' }, '/');
   // The open file; click for project files, styles and shared library.
@@ -35,7 +36,8 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   // Files the open component was opened from (email › component › …): click one to go back.
   const trailEl = el('nav', { class: `${W}-trail`, 'aria-label': 'Opened from' });
   crumb.append(slash, trailEl, fileLabel, branchBtn);
-  commandsEl?.append(crumb);
+  center.append(brand, crumb);
+  commandsEl?.append(center);
 
   /* ---------------- right: Save version (between undo/redo and preview) ---------------- */
   const saveDot = el('span', { class: `${W}-save-dot`, 'aria-hidden': 'true' });

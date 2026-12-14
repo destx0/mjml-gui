@@ -2,13 +2,15 @@
  * Figma-like editor shell:
  *
  *   ┌──────────────────────────── top bar ────────────────────────────┐
- *   │ </>  │           [Mobile|Tablet|Desktop] [↔ 600 ▾] [⊟]      ↶ ↷ … Export │
+ *   │ [Layers|Code]        brand / file  branch            ↶ ↷ … Export │
  *   ├──────────┬───────────────────────────────────────┬──────────────┤
- *   │ Layers | │                                       │ Design |     │
- *   │ Code     │               canvas                  │ Elements |…  │
+ *   │ layers   │                                       │ Design |     │
+ *   │ or code  │               canvas                  │ Elements |…  │
  *   └──────────┴───────────────────────────────────────┴──────────────┘
  *
- * Left: Layers or the code view (tabs; Code widens the panel). Right: the
+ * Left: Layers or the code view. Its Layers | Code switch sits at the left
+ * of the top bar, so the panel itself starts with content (Code widens the
+ * panel and adds one row: the code tabs and actions). Right: the
  * Design panel (`inspector/`), Elements (blocks) and, with the workspace,
  * History. Core panels still provide the top bar buttons; the old
  * right-hand views panel is hidden.
@@ -128,7 +130,7 @@ export interface Shell {
   setLeftTab(tab: LeftTab | 'insert'): void;
   /** Called by the code view as it opens and closes. */
   showCode(open: boolean): void;
-  /** Put the code view's actions in the tab row (shown while Code is open). */
+  /** Put the code view's tabs and actions in a row at the top of the left panel (shown while Code is open). */
   mountCodeToolbar(el: HTMLElement): void;
   /** Code over the whole editor below the top bar. */
   setCodeFullscreen(on: boolean): void;
@@ -197,6 +199,16 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   leftTabs.add('layers', 'Layers', layersPanel);
   leftTabs.add('code', 'Code', codeHost);
   leftTabs.bar.querySelector('[data-tab="code"]')?.setAttribute('title', `Code view (${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl'}+\`)`);
+  leftTabs.bar.setAttribute('aria-label', 'Left panel');
+  // The switch lives at the left of the top bar: the panel starts with its content.
+  const topBar = (editor.Panels.getPanel('commands') as any)?.view?.el as HTMLElement | undefined;
+  if (topBar) {
+    leftTabs.bar.classList.add('mjf-tabs-top');
+    topBar.prepend(leftTabs.bar);
+  }
+  // Code tabs and actions (the code view mounts them): the left panel's first row.
+  const codeHead = h('div', { class: 'mjf-codehead' });
+  left.prepend(codeHead);
 
   try {
     const lm = editor.LayerManager as any;
@@ -362,7 +374,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     showCode,
     mountCodeToolbar: (el) => {
       el.classList.add('mjf-code-bar');
-      leftTabs.bar.appendChild(el);
+      codeHead.appendChild(el);
     },
     setCodeFullscreen,
     getLeftTab: () => leftTab,

@@ -102,7 +102,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         },
       );
       selection = syncSelection(editor, dock);
-      // One header row: the code actions join the panel's Layers | Code tabs.
+      // The code tabs and actions: the first row of the left panel.
       shell?.mountCodeToolbar(dock.toolbar);
       docks.set(editor, dock);
 

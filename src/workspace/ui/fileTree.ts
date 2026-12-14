@@ -47,17 +47,7 @@ const MAH_ICON_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:
 const TREE_UNSAFE_CSS = `
 [data-type="item"][data-active-file="true"] {
   font-weight: 600;
-  color: var(--trees-fg-override, inherit);
-}
-[data-type="item"][data-active-file="true"]::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--trees-accent-override, #7fbbb3);
+  color: var(--trees-accent-override, #7fbbb3);
 }
 `;
 
@@ -70,6 +60,8 @@ export interface WorkspaceTreeOptions {
   ariaLabel?: string;
   /** Optional callback to open the shared Library project itself. */
   onOpenLibrary?: () => void;
+  /** Shown between the header strip and the tree (e.g. the open file's related files). */
+  beforeTree?: HTMLElement;
 }
 
 export interface WorkspaceTreeHandle {
@@ -532,6 +524,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     bar.append(heading, searchBtn, addBtn);
     wrap.append(bar);
   }
+  opts.beforeTree && wrap.append(opts.beforeTree);
   wrap.append(treeMount);
 
   const openEntry = async (entry: TreeEntry) => {

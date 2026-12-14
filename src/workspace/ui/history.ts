@@ -101,12 +101,40 @@ const frame = (html: string, label: string) => {
 const shortOid = (oid: string) => oid.slice(0, 7);
 const badgeChar = (state: CommitFileDiff['state']) => (state === 'added' ? 'A' : state === 'deleted' ? 'D' : 'M');
 
-export function createHistory(editor: Editor, session: Session, shell: Shell) {
-  /* ---------------- tab: Design | Elements | History ---------------- */
-  const panel = el('div', { class: `mjf-tabpanel ${W}-history` });
-  shell.addRightTab('history', 'History', panel, () => void load(), { order: 2 });
+/** Where a history view is shown: the right panel's History tab or the code view's Graph. */
+export interface HistoryHost {
+  /** The view is on screen (only then is the log read). */
+  isActive(): boolean;
+  /** Painted with or without an open project. */
+  onProject?(open: boolean): void;
+}
+
+export interface HistoryView {
+  panel: HTMLElement;
+  refresh(): Promise<void>;
+  /** Uncommitted changes as diffs, starting at `path`. */
+  openWorkingDiff(path?: string): Promise<void>;
+}
+
+/** History in the right panel (Design | Elements | History). */
+export function createHistory(editor: Editor, session: Session, shell: Shell): HistoryView {
   const tabBtn = () => shell.right.querySelector<HTMLElement>('.mjf-tab[data-tab="history"]');
-  const isActive = () => shell.getRightTab() === 'history';
+  const view = createHistoryView(editor, session, {
+    isActive: () => shell.getRightTab() === 'history',
+    onProject: (open) => {
+      const btn = tabBtn();
+      btn && (btn.hidden = !open);
+      if (!open && shell.getRightTab() === 'history') shell.setRightTab('design');
+    },
+  });
+  shell.addRightTab('history', 'History', view.panel, () => void view.refresh(), { order: 2 });
+  return view;
+}
+
+/** The Git graph with working changes, versions, diffs and restore, for any host. */
+export function createHistoryView(editor: Editor, session: Session, host: HistoryHost): HistoryView {
+  const panel = el('div', { class: `mjf-tabpanel ${W}-history` });
+  const isActive = () => host.isActive();
 
   /* ---------------- state ---------------- */
   let commits: GraphVersion[] = [];
@@ -166,12 +194,8 @@ export function createHistory(editor: Editor, session: Session, shell: Shell) {
   function paint() {
     panel.innerHTML = '';
     const project = session.state.project;
-    const btn = tabBtn();
-    btn && (btn.hidden = !project);
-    if (!project) {
-      if (isActive()) shell.setRightTab('design');
-      return;
-    }
+    host.onProject?.(!!project);
+    if (!project) return;
     const { changes, branch } = session.state;
 
     // Header: Git Graph title + All/Current scope toggle + branch pill.
@@ -675,5 +699,5 @@ export function createHistory(editor: Editor, session: Session, shell: Shell) {
   });
   editor.on('workspace:committed', () => isActive() && void load());
   paint();
-  return { refresh: load };
+  return { panel, refresh: load, openWorkingDiff };
 }

@@ -4,6 +4,7 @@ import { cmdExportMenu } from './commands/exportMenu';
 import { cmdSendPanel } from './sendPanel';
 import { sendStatus } from './sendTest';
 import { cmdCompatGuide } from './compat/monaco';
+import { cmdHtmlTools } from './htmlTools/page';
 import { mountDeviceBar } from './deviceBar';
 import { Shell, evShellReady, getShell } from './ui/shell';
 import { UiIconName, uiIcon } from './icons';
@@ -79,6 +80,7 @@ function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
     { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) },
     ...extras,
     'sep',
+    { label: 'HTML tools…', icon: 'code', run: () => editor.runCommand(cmdHtmlTools) },
     { label: 'Compatibility…', icon: 'mail', run: () => editor.runCommand(cmdCompatGuide) },
   ]);
 }

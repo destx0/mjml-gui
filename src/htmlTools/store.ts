@@ -84,16 +84,19 @@ export interface PageSettings {
 }
 
 const KEY = 'mahmail.htmlTools';
+/** v2 stores only the tools switched away from their default, so new defaults reach everyone. */
+const VERSION = 2;
 
 export function loadSettings(defaultClient: string): PageSettings {
-  let s: Partial<PageSettings> = {};
+  let s: Partial<PageSettings> & { v?: number } = {};
   try {
     s = JSON.parse(globalThis.localStorage?.getItem(KEY) || '{}') || {};
   } catch {
     s = {};
   }
   return {
-    tools: { ...DEFAULT_TOOLS, ...(s.tools || {}) },
+    // v1 saved every tool: start again from the defaults.
+    tools: { ...DEFAULT_TOOLS, ...(s.v === VERSION ? s.tools || {} : {}) },
     view: s.view === 'all' ? 'all' : 'one',
     current: typeof s.current === 'string' ? s.current : defaultClient,
     shown: Array.isArray(s.shown) ? s.shown.filter((x) => typeof x === 'string') : [],
@@ -103,7 +106,8 @@ export function loadSettings(defaultClient: string): PageSettings {
 
 export function saveSettings(s: PageSettings) {
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(s));
+    const changed = Object.fromEntries(Object.entries(s.tools).filter(([id, on]) => DEFAULT_TOOLS[id as keyof ToolState] !== on));
+    globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...s, tools: changed, v: VERSION }));
   } catch {
     // private mode: this visit only
   }

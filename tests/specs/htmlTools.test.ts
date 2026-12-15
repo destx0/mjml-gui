@@ -50,9 +50,9 @@ describe('HTML tools', () => {
     run.steps.forEach((s, i) => i && expect(s.before).toBe(run.steps[i - 1].after));
   });
 
-  test('defaults: everything but inlining', () => {
+  test('defaults: fix characters, unused CSS, minify (no widows, no inlining)', () => {
     const run = runTools(EMAIL, DEFAULT_TOOLS);
-    expect(run.steps.map((s) => s.id)).toEqual(['chars', 'widows', 'unused', 'minify']);
+    expect(run.steps.map((s) => s.id)).toEqual(['chars', 'unused', 'minify']);
     expect(run.html).toContain('<p style="font-size:14px">'); // .intro has no rule: dropped
     expect(run.html).toContain('color: #333');
   });
@@ -85,6 +85,19 @@ describe('HTML tools', () => {
     expect(code(fixCharacters(vm))).toEqual(code(vm));
     const scenarios = JSON.parse(DEMO_DATA).$scenarios;
     Object.keys(scenarios).forEach((name) => expect(() => velocity.render(run.html, scenarios[name])).not.toThrow());
+  });
+
+  test('settings keep only changed tools; v1 settings start from the defaults', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { loadSettings, saveSettings } = require('../../src/htmlTools/store');
+    localStorage.setItem('mahmail.htmlTools', JSON.stringify({ tools: { chars: true, widows: true, inline: false, unused: true, minify: true }, view: 'all' }));
+    const old = loadSettings('outlook');
+    expect(old.tools.widows).toBe(false);
+    expect(old.view).toBe('all');
+    saveSettings({ ...old, tools: { ...old.tools, minify: false } });
+    expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!)).toMatchObject({ v: 2, tools: { minify: false } });
+    expect(loadSettings('outlook').tools).toEqual({ ...DEFAULT_TOOLS, minify: false });
+    localStorage.clear();
   });
 
   test('labels', () => {
@@ -167,7 +180,7 @@ describe('HTML tools page', () => {
     inline.click();
     expect(inline.getAttribute('aria-checked')).toBe('true');
     expect(page.output()).toMatch(/style="color:#333;margin:0 0 16px;font-size:14px"/);
-    expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!).tools.inline).toBe(true);
+    expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!).tools).toEqual({ inline: true });
   });
 
   test('one client by default, Show all switches to ticked cards', async () => {

@@ -60,7 +60,7 @@ export const TOOLS: readonly ToolInfo[] = [
 
 export type ToolState = Record<ToolId, boolean>;
 
-export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, minify: true };
+export const DEFAULT_TOOLS: ToolState = { chars: true, widows: false, inline: false, unused: true, minify: true };
 
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);

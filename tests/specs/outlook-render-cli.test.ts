@@ -45,6 +45,49 @@ describe('outlook-render CLI', () => {
     const { targets, o } = parseArgs(['x', '--mode', 'outlook', '--worker', 'http://127.0.0.1:1', '--fresh', '-j', '2']);
     expect(targets).toEqual(['x']);
     expect(o).toMatchObject({ mode: 'outlook', worker: 'http://127.0.0.1:1', fresh: true, concurrency: 2 });
+    expect(parseArgs(['x']).o).toMatchObject({ mode: 'word', server: '' });
+    expect(parseArgs(['x', '--wine']).o).toMatchObject({ mode: 'outlook', server: 'http://127.0.0.1:24817' });
+    expect(parseArgs(['x', '--server', 'http://h:1', '--mode', 'word']).o).toMatchObject({ mode: 'word', server: 'http://h:1' });
+  });
+
+  test('--wine: renders through the server farm, as many at once as it has slots', async () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'mah-olr-out-'));
+    const html = path.join(root, 'emails', 'b.html');
+    fs.writeFileSync(html, '<p>Hi <img src="cid:logo"></p>');
+    const calls: string[] = [];
+    const fetchImpl = jest.fn(async (url: string, init?: any) => {
+      calls.push(url);
+      if (url.endsWith('/status')) return { json: async () => ({ app: 'mahmail-wine', online: true, engines: { word: true, outlook: true }, maxSlots: 4 }) };
+      const body = JSON.parse(init.body);
+      expect(body).toMatchObject({ mode: 'outlook', width: 820 });
+      expect(body.inline.map((p: any) => p.cid)).toEqual(['logo']);
+      const h: Record<string, string> = { 'content-type': 'image/png', 'x-outlook-slot': '2' };
+      return { ok: true, arrayBuffer: async () => PNG, headers: { get: (n: string) => h[n] || null } };
+    });
+    const lines: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { runOutlookRender } = require('../../tools/outlook-render-cli.js');
+    const code = await runOutlookRender([html, '--wine', '--out', out], { compile: () => ({ html: '', errors: [] }), io: { out: (s: string) => lines.push(s), err: (s: string) => lines.push(s) }, fetchImpl });
+    try {
+      expect(code).toBe(0);
+      expect(calls).toEqual(['http://127.0.0.1:24817/api/outlook-render/status', 'http://127.0.0.1:24817/api/outlook-render']);
+      expect(fs.readFileSync(path.join(out, 'b.png'))).toEqual(PNG);
+      expect(lines.join('\n')).toMatch(/slot 2/);
+      expect(lines[lines.length - 1]).toMatch(/1 rendered .*\(outlook, Wine\)/);
+    } finally {
+      fs.writeFileSync(html, '');
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  test('--wine: says why when the server can’t render', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { runOutlookRender } = require('../../tools/outlook-render-cli.js');
+    const errs: string[] = [];
+    const fetchImpl = async () => ({ json: async () => ({ app: 'mahmail-wine', online: false, reason: 'Office isn’t set up under Wine yet' }) });
+    const code = await runOutlookRender([root, '--wine'], { compile: () => ({ html: '', errors: [] }), io: { out: () => undefined, err: (s: string) => errs.push(s) }, fetchImpl });
+    expect(code).toBe(1);
+    expect(errs[0]).toMatch(/can't render on http:\/\/127.0.0.1:24817: Office isn’t set up/);
   });
 });
 

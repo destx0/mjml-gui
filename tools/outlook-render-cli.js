@@ -7,8 +7,12 @@
  * is reachable: on the PC itself, or through a tunnel
  * (`ssh -L 24818:127.0.0.1:24818 <pc>`).
  *
+ * `--wine` renders on the mahMail server instead: Outlook under Wine, up to
+ * four at once (tools/outlook-render-api.js; `--server` for another address).
+ *
  *   npm run mah -- outlook-render <project|dir|file.mah|file.html>... [--out ./outlook-previews]
- *       [--worker http://127.0.0.1:24818] [--mode word|outlook] [--width 820] [--dpi 96]
+ *       [--worker http://127.0.0.1:24818 | --wine | --server http://127.0.0.1:24817]
+ *       [--mode word|outlook] [--width 820] [--dpi 96]
  *       [--format png|pdf] [--data sample.json] [--concurrency 6] [--fresh]
  *
  * `.mah` emails are compiled; Velocity is rendered with `--data` (or no values,
@@ -23,17 +27,23 @@ const { placeholderPng } = require('./placeholders.js');
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' };
 
 const HELP = `Usage:
-  mah outlook-render <project|dir|file.mah|file.html>... [--out <dir>] [--worker http://127.0.0.1:24818]
+  mah outlook-render <project|dir|file.mah|file.html>... [--out <dir>]
+      [--worker http://127.0.0.1:24818 | --wine | --server http://127.0.0.1:24817]
       [--mode word|outlook] [--width 820] [--dpi 96] [--format png|pdf]
-      [--data <sample.json>] [--concurrency 6] [--fresh]`;
+      [--data <sample.json>] [--concurrency 6] [--fresh]
+
+  --wine     render on the mahMail server: Outlook under Wine (default mode outlook)
+  --server   the same, on a mahMail server at this address`;
 
 function parseArgs(argv) {
   const targets = [];
-  const o = { worker: process.env.MAHMAIL_WORKER || 'http://127.0.0.1:24818', mode: 'word', width: 820, dpi: 96, format: 'png', out: 'outlook-previews', concurrency: 6, fresh: false, data: '' };
+  const o = { worker: process.env.MAHMAIL_WORKER || 'http://127.0.0.1:24818', server: '', mode: '', width: 820, dpi: 96, format: 'png', out: 'outlook-previews', concurrency: 0, fresh: false, data: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => argv[++i] || '';
     if (a === '--worker') o.worker = val();
+    else if (a === '--wine') o.server = o.server || process.env.MAHMAIL_SERVER || 'http://127.0.0.1:24817';
+    else if (a === '--server') o.server = val();
     else if (a === '--mode') o.mode = val();
     else if (a === '--width') o.width = Number(val());
     else if (a === '--dpi') o.dpi = Number(val());
@@ -45,6 +55,8 @@ function parseArgs(argv) {
     else if (a === '--help' || a === '-h') o.help = true;
     else targets.push(a);
   }
+  // Word is the worker's quick engine; the server's farm keeps Outlook itself warm.
+  if (!o.mode) o.mode = o.server ? 'outlook' : 'word';
   return { targets, o };
 }
 
@@ -172,13 +184,28 @@ async function runOutlookRender(argv, { compile, io = { out: (s) => process.stdo
   }
   if (!emails.length) return io.err('No .mah or .html emails found.'), 1;
 
-  const base = o.worker.replace(/\/+$/, '');
+  const wine = Boolean(o.server);
+  const base = (wine ? o.server : o.worker).replace(/\/+$/, '');
+  const renderUrl = wine ? `${base}/api/outlook-render` : `${base}/render`;
+  let concurrency = o.concurrency || 6;
   try {
-    const st = await (await fetchImpl(`${base}/status`)).json();
-    if (st.app !== 'mahmail-worker') return io.err(`${base} is not the mahMail worker.`), 1;
-    if (!st.engines || !st.engines[o.mode]) return io.err(`The worker at ${base} has no ${o.mode} engine (Outlook not installed?). Try --mode word.`), 1;
+    if (wine) {
+      const st = await (await fetchImpl(`${base}/api/outlook-render/status`)).json();
+      if (st.app !== 'mahmail-wine') return io.err(`${base} is not a mahMail server with Outlook renders.`), 1;
+      if (!st.online) return io.err(`Outlook under Wine can't render on ${base}: ${st.reason || 'not set up'}.`), 1;
+      if (!st.engines || !st.engines[o.mode]) return io.err(`The server's Office has no ${o.mode === 'word' ? 'Word' : 'Outlook'}. Try --mode ${o.mode === 'word' ? 'outlook' : 'word'}.`), 1;
+      // As many in flight as the farm has slots (it queues the rest anyway).
+      concurrency = o.concurrency || Number(st.maxSlots) || 4;
+      if (o.format === 'pdf') io.err('--format pdf is not available on the server: writing PNGs.');
+    } else {
+      const st = await (await fetchImpl(`${base}/status`)).json();
+      if (st.app !== 'mahmail-worker') return io.err(`${base} is not the mahMail worker.`), 1;
+      if (!st.engines || !st.engines[o.mode]) return io.err(`The worker at ${base} has no ${o.mode} engine (Outlook not installed?). Try --mode word.`), 1;
+    }
   } catch (err) {
-    return io.err(`The mahMail worker isn't running at ${base} (${err.cause?.code || err.message}). Run mahmail-outlook-worker.bat on the Windows PC.`), 1;
+    return wine
+      ? (io.err(`No mahMail server at ${base} (${err.cause?.code || err.message}).`), 1)
+      : (io.err(`The mahMail worker isn't running at ${base} (${err.cause?.code || err.message}). Run mahmail-outlook-worker.bat on the Windows PC.`), 1);
   }
 
   const outDir = path.resolve(o.out);
@@ -200,7 +227,7 @@ async function runOutlookRender(argv, { compile, io = { out: (s) => process.stdo
       html = fs.readFileSync(email.file, 'utf8');
     }
     const payload = inlineImages(renderVelocity(html, data), email.root);
-    const r = await fetchImpl(`${base}/render`, {
+    const r = await fetchImpl(renderUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, mode: o.mode, width: o.width, dpi: o.dpi, format: o.format, fresh: o.fresh }),
@@ -216,7 +243,7 @@ async function runOutlookRender(argv, { compile, io = { out: (s) => process.stdo
     const cached = r.headers.get('x-outlook-cache') === 'hit';
     const missing = Number(r.headers.get('x-outlook-missing')) || 0;
     if (!buf.length) throw new Error('empty answer');
-    return { dest, ms: Date.now() - started, cached, missing, fallback: r.headers.get('x-outlook-fallback') || '' };
+    return { dest, ms: Date.now() - started, cached, missing, fallback: r.headers.get('x-outlook-fallback') || '', slot: Number(r.headers.get('x-outlook-slot')) || 0 };
   };
 
   const worker = async () => {
@@ -225,7 +252,7 @@ async function runOutlookRender(argv, { compile, io = { out: (s) => process.stdo
       try {
         const r = await one(email);
         done++;
-        const notes = [r.cached ? 'cached' : '', r.missing ? `${r.missing} image(s) not fetched` : '', r.fallback ? 'printed' : ''].filter(Boolean).join(', ');
+        const notes = [r.cached ? 'cached' : '', r.slot ? `slot ${r.slot}` : '', r.missing ? `${r.missing} image(s) not fetched` : '', r.fallback ? 'printed' : ''].filter(Boolean).join(', ');
         io.out(`[${String(done + failed).padStart(pad)}/${emails.length}] ${email.rel} → ${path.relative(process.cwd(), r.dest)}  ${(r.ms / 1000).toFixed(1)} s${notes ? `  (${notes})` : ''}`);
       } catch (err) {
         failed++;
@@ -233,8 +260,8 @@ async function runOutlookRender(argv, { compile, io = { out: (s) => process.stdo
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(16, o.concurrency || 6, emails.length)) }, worker));
-  io.out(`${done} rendered${failed ? `, ${failed} failed` : ''} in ${((Date.now() - t0) / 1000).toFixed(1)} s (${o.mode}) → ${path.relative(process.cwd(), outDir) || '.'}`);
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(16, concurrency, emails.length)) }, worker));
+  io.out(`${done} rendered${failed ? `, ${failed} failed` : ''} in ${((Date.now() - t0) / 1000).toFixed(1)} s (${o.mode}${wine ? ', Wine' : ''}) → ${path.relative(process.cwd(), outDir) || '.'}`);
   return failed ? 1 : 0;
 }
 

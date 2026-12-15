@@ -123,6 +123,7 @@ describe('HTML tools page', () => {
   /* eslint-disable @typescript-eslint/no-var-requires */
   const { openHtmlTools } = require('../../src/htmlTools/page');
   const { resetMemoryFiles } = require('../../src/htmlTools/store');
+  const { resetWineStatus } = require('../../src/clientPreview/realOutlook');
   /* eslint-enable @typescript-eslint/no-var-requires */
   const editor = {} as any;
   const file = (name: string, html: string, type = 'text/html') => ({ name, type, text: () => Promise.resolve(html) }) as unknown as File;
@@ -222,9 +223,9 @@ describe('HTML tools page', () => {
     expect($('.mht-all-head .mht-doc').textContent).toBe('a.html');
     expect($('.mht-all-head .mht-doc').title).toContain('Spring sale');
     const count = $$('.mht-card').length;
-    // Every emulated client is ticked; the real Classic Outlook renders aren't (they ask the worker).
+    // Every emulated client is ticked; the real Classic Outlook renders aren't (they ask the worker or the server).
     expect(count).toBe($$('.mht-client[aria-checked="true"]').length);
-    expect(count).toBe($$('.mht-client').length - 2);
+    expect(count).toBe($$('.mht-client').length - 3);
     expect($$('.mht-client')[0].getAttribute('role')).toBe('menuitemcheckbox');
     // Untick one client: one card fewer.
     $$('.mht-client')[0].click();
@@ -356,6 +357,70 @@ describe('HTML tools page', () => {
       ($('.mht-one .mjcp-notice button') as HTMLButtonElement).click();
       await settle();
       expect($('.mht-caption-name').textContent).toBe('Classic Outlook (emulated)');
+    });
+
+    describe('Outlook under Wine on the server', () => {
+      let wine: 'ready' | 'setup' = 'ready';
+      const wineCalls = () => fetchMock.mock.calls.filter((c) => String(c[0]).startsWith('/api/outlook-render'));
+      beforeEach(() => {
+        wine = 'ready';
+        resetWineStatus();
+        const prev = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation(async (url: string, init?: any) => {
+          if (!String(url).startsWith('/api/outlook-render')) return prev(url, init);
+          if (String(url).endsWith('/status'))
+            return {
+              ok: true,
+              json: async () =>
+                wine === 'ready'
+                  ? { app: 'mahmail-wine', online: true, engines: { word: true, outlook: true }, activeSlots: 1, busySlots: 0, maxSlots: 4, queueDepth: 0 }
+                  : { app: 'mahmail-wine', online: false, reason: 'Office isn’t set up under Wine yet', engines: { word: false, outlook: false }, activeSlots: 0, maxSlots: 4 },
+            };
+          if (wine === 'setup') return { ok: false, status: 503, json: async () => ({ error: 'Office isn’t set up under Wine yet', setup: true }) };
+          const headers: Record<string, string> = { 'X-Outlook-Mode': 'outlook', 'X-Outlook-Ms': '2100', 'X-Outlook-Slot': '1' };
+          return { ok: true, blob: async () => new Blob(['png']), headers: { get: (h: string) => headers[h] || null } };
+        });
+      });
+
+      test('its own entry; the server is asked only for its render; the rail shows the farm', async () => {
+        page = openHtmlTools(editor);
+        await page.addFiles([file('a.html', EMAIL)]);
+        await settle();
+        expect(name('Classic (Linux · Wine)').title).toContain('under Wine');
+        expect($('.mht-wine .mht-worker-text').textContent).toBe('Not checked');
+        expect(wineCalls()).toHaveLength(0);
+        expect(workerCalls()).toHaveLength(0);
+
+        name('Classic (Linux · Wine)').click();
+        await settle();
+        const post = wineCalls().find((c) => c[1]?.method === 'POST')!;
+        expect(post[0]).toBe('/api/outlook-render');
+        expect(JSON.parse(post[1].body)).toMatchObject({ mode: 'outlook', width: 820 });
+        expect($('.mht-one img.mjcp-img').getAttribute('src')).toBe('blob:test/render');
+        expect($('.mht-one .mht-sum').textContent).toBe('Real Outlook (Wine) · 2.1 s');
+        expect($('.mht-wine .mht-worker-text').textContent).toBe('Ready · 1 of 4 running');
+        // The Windows worker isn't involved.
+        expect(workerCalls()).toHaveLength(0);
+      });
+
+      test('not set up: the rail says so and the preview offers the emulator (no worker download)', async () => {
+        wine = 'setup';
+        page = openHtmlTools(editor);
+        await page.addFiles([file('a.html', EMAIL)]);
+        await settle();
+        name('Classic (Linux · Wine)').click();
+        await settle();
+        expect($('.mht-one .mjcp-notice').textContent).toContain('set up under Wine');
+        expect($('.mht-one .mjcp-notice a[download]')).toBeNull();
+        expect($('.mht-wine .mht-worker-text').textContent).toBe('Setup needed');
+        expect($('.mht-wine .mjcp-dot').classList.contains('is-off')).toBe(true);
+        wine = 'ready';
+        ($('.mht-wine [data-act="check"]') as HTMLButtonElement).click();
+        await settle();
+        expect($('.mht-wine .mht-worker-text').textContent).toBe('Ready · 1 of 4 running');
+        // Ready now: drawn again.
+        expect($('.mht-one img.mjcp-img')).toBeTruthy();
+      });
     });
   });
 });

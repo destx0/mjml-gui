@@ -8,6 +8,10 @@
  * The models stay the instant default; Classic Outlook can switch to a real
  * render ("Word" or "Outlook"). The worker is only asked once one is picked.
  * The render is a PNG, shown where the model's frame would be.
+ *
+ * The app's own server can render too: Classic Outlook under Wine on Linux
+ * (`/api/outlook-render`, tools/outlook-render-api.js), same request and
+ * answer, no Windows PC needed. Its backend is `wine`; the PC's is `worker`.
  */
 import type { Editor } from 'grapesjs';
 import { cmdGetHtml } from '../commands';
@@ -126,10 +130,97 @@ export class OutlookOfflineError extends Error {
   }
 }
 
+/** Where a real render is made: the Windows worker on this PC, or Outlook under Wine on the app's server. */
+export type RealBackend = 'worker' | 'wine';
+
+/** The app server's render endpoint (Wine farm). */
+export const WINE_API = '/api/outlook-render';
+
+/** What sets up the server's renders (tooltips). */
+export const WINE_HINT = 'Real renders made by Classic Outlook running under Wine on the mahMail server (no Windows PC needed). Office is set up once on the server with tools/wine-outlook/setup-golden.sh.';
+
+/** The Wine farm can't render (not set up, or the server is unreachable). */
+export class WineUnavailableError extends Error {
+  readonly unavailable = true;
+  constructor(message = 'Outlook under Wine isn’t set up on this server') {
+    super(message);
+    this.name = 'WineUnavailableError';
+  }
+}
+
+export interface WineStatus {
+  /** The server answered. */
+  reachable: boolean;
+  /** Office is set up and the farm can render. */
+  ready: boolean;
+  /** Why it can't render (when not ready). */
+  reason: string;
+  engines: { word: boolean; outlook: boolean };
+  activeSlots: number;
+  busySlots: number;
+  maxSlots: number;
+  queueDepth: number;
+}
+
+const WINE_OFF: WineStatus = { reachable: false, ready: false, reason: 'The server didn’t answer', engines: { word: false, outlook: false }, activeSlots: 0, busySlots: 0, maxSlots: 0, queueDepth: 0 };
+let wineCache: { at: number; value: Promise<WineStatus> } | null = null;
+
+/** The Wine farm's status, cached for 15 s (`refresh` asks again). */
+export function fetchWineStatus(refresh = false, now = Date.now()): Promise<WineStatus> {
+  if (!refresh && wineCache && now - wineCache.at < STATUS_TTL) return wineCache.value;
+  const value = (async (): Promise<WineStatus> => {
+    try {
+      if (typeof fetch !== 'function') return WINE_OFF;
+      const res = await fetch(`${WINE_API}/status`, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return WINE_OFF;
+      const d = await res.json();
+      if (d?.app !== 'mahmail-wine') return WINE_OFF;
+      const n = (v: unknown) => Number(v) || 0;
+      return {
+        reachable: true,
+        ready: Boolean(d.online),
+        reason: String(d.reason || ''),
+        engines: { word: Boolean(d?.engines?.word), outlook: Boolean(d?.engines?.outlook) },
+        activeSlots: n(d.activeSlots),
+        busySlots: n(d.busySlots),
+        maxSlots: n(d.maxSlots),
+        queueDepth: n(d.queueDepth),
+      };
+    } catch {
+      return WINE_OFF;
+    }
+  })();
+  wineCache = { at: now, value };
+  return value;
+}
+
+export function resetWineStatus() {
+  wineCache = null;
+}
+
+/** The Wine farm in one line (Email checker): `null` status means not asked yet. */
+export function wineSummary(status: WineStatus | null): { state: 'unknown' | 'on' | 'off'; text: string; title: string } {
+  if (!status) return { state: 'unknown', text: 'Not checked', title: `Check whether this server can render in Outlook under Wine. ${WINE_HINT}` };
+  if (!status.reachable) return { state: 'off', text: 'No answer', title: `The mahMail server didn’t answer ${WINE_API}/status. ${WINE_HINT}` };
+  if (!status.ready) return { state: 'off', text: 'Setup needed', title: `${status.reason || 'Not set up'}. ${WINE_HINT}` };
+  const running = status.activeSlots ? `${status.activeSlots} of ${status.maxSlots} running` : 'Idle';
+  const detail = [
+    `Up to ${status.maxSlots} Outlook${status.maxSlots === 1 ? '' : 's'} in parallel; each starts on demand and stops after a few idle minutes.`,
+    status.busySlots ? `${status.busySlots} drawing now.` : '',
+    status.queueDepth ? `${status.queueDepth} waiting.` : '',
+    !status.engines.outlook ? 'Outlook isn’t installed there: Word only.' : '',
+  ].filter(Boolean);
+  return { state: 'on', text: `Ready · ${running}`, title: `${detail.join(' ')}\n${WINE_HINT}` };
+}
+
 export interface RealRender {
   /** `blob:` URL of the PNG; the caller revokes it. */
   url: string;
   mode: RealMode;
+  /** Who drew it: the Windows worker, or Outlook under Wine on the server. */
+  backend: RealBackend;
+  /** The server's Wine slot that drew it (0 for the worker). */
+  slot: number;
   /** Time the worker took (0 when cached). */
   ms: number;
   cached: boolean;
@@ -150,13 +241,16 @@ export interface RealOptions {
   dark?: boolean;
   /** Skip the server's cache (Refresh). */
   fresh?: boolean;
+  /** Default `worker` (the Windows PC). */
+  backend?: RealBackend;
 }
 
-/** POST an email (HTML + its `cid:` parts) to the worker for a real render. */
+/** POST an email (HTML + its `cid:` parts) to the worker (or the server's Wine farm) for a real render. */
 export async function requestRealOutlook(payload: { html: string; inline: InlinePart[] }, opts: RealOptions, signal?: AbortSignal): Promise<RealRender> {
+  const backend: RealBackend = opts.backend === 'wine' ? 'wine' : 'worker';
   let res: Response;
   try {
-    res = await fetch(`${workerUrl()}/render`, {
+    res = await fetch(backend === 'wine' ? WINE_API : `${workerUrl()}/render`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'image/png' },
       body: JSON.stringify({ ...payload, mode: opts.mode, width: opts.width, dpi: opts.dpi ?? 96, dark: Boolean(opts.dark), fresh: Boolean(opts.fresh) }),
@@ -164,12 +258,20 @@ export async function requestRealOutlook(payload: { html: string; inline: Inline
     });
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
+    if (backend === 'wine') {
+      resetWineStatus();
+      throw new WineUnavailableError('The mahMail server didn’t answer');
+    }
     // Not running, or the browser blocked the local request.
     resetOutlookStatus();
     throw new OutlookOfflineError();
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}) as Record<string, unknown>);
+    if (backend === 'wine' && (data?.setup || res.status === 404)) {
+      resetWineStatus();
+      throw new WineUnavailableError(String(data?.error || 'Outlook under Wine isn’t set up on this server'));
+    }
     throw new Error(String(data?.error || `The render failed (${res.status})`));
   }
   const blob = await res.blob();
@@ -177,6 +279,8 @@ export async function requestRealOutlook(payload: { html: string; inline: Inline
   return {
     url: URL.createObjectURL(blob),
     mode: h('X-Outlook-Mode') === 'outlook' ? 'outlook' : opts.mode,
+    backend,
+    slot: Number(h('X-Outlook-Slot')) || 0,
     ms: Number(h('X-Outlook-Ms')) || 0,
     cached: h('X-Outlook-Cache') === 'hit',
     fallback: h('X-Outlook-Fallback'),
@@ -304,12 +408,14 @@ export function realFindings(variant: ClientVariant, dark: boolean): Findings {
 }
 
 /** One line about a real render (status line, Design panel). */
-export function realStatusLine(r: Pick<RealRender, 'mode' | 'ms' | 'cached' | 'fallback' | 'missing'>): { level: 'ok' | 'warn'; text: string; title: string } {
+export function realStatusLine(r: Pick<RealRender, 'mode' | 'ms' | 'cached' | 'fallback' | 'missing'> & { backend?: RealBackend; slot?: number }): { level: 'ok' | 'warn'; text: string; title: string } {
   const engine = r.mode === 'outlook' ? 'Outlook' : 'Word';
-  const parts = [`Real ${engine}`, r.cached ? 'cached' : `${(r.ms / 1000).toFixed(1)} s`];
+  const wine = r.backend === 'wine';
+  const parts = [`Real ${engine}${wine ? ' (Wine)' : ''}`, r.cached ? 'cached' : `${(r.ms / 1000).toFixed(1)} s`];
   if (r.missing) parts.push(`${r.missing} image${r.missing === 1 ? '' : 's'} missing`);
+  const where = wine ? `under Wine on the mahMail server${r.slot ? ` (slot ${r.slot})` : ''}` : 'on this PC (mahMail worker)';
   const title = [
-    r.mode === 'outlook' ? 'Drawn by Classic Outlook on this PC (mahMail worker).' : 'Drawn by Word, Classic Outlook’s HTML engine, on this PC (mahMail worker).',
+    r.mode === 'outlook' ? `Drawn by Classic Outlook ${where}.` : `Drawn by Word, Classic Outlook’s HTML engine, ${where}.`,
     r.fallback ? 'Outlook’s window could not be captured, so its message body was printed instead.' : '',
     r.missing ? 'Some images could not be loaded and show as broken.' : '',
   ].filter(Boolean).join(' ');
@@ -367,11 +473,15 @@ export function engineControl(opts: { onPick(engine: OutlookEngine): void; onRef
 }
 
 /** The notice shown in place of the render when the worker isn't running. */
-export function offlineNotice(message: string, onModel: () => void, modelLabel = 'Use model'): HTMLElement {
+export function offlineNotice(message: string, onModel: () => void, modelLabel = 'Use model', backend: RealBackend = 'worker'): HTMLElement {
   const box = document.createElement('div');
   box.className = 'mjcp-notice';
-  box.title = WORKER_HINT;
-  box.innerHTML = `${uiIcon('alert')}<span></span><a class="mjcp-btn" href="${WORKER_DOWNLOAD}" download title="The worker for Windows: one file, nothing to install. Run mahmail-outlook-worker.bat.">${uiIcon('import')}<span>Worker</span></a><button type="button" class="mjcp-btn mjcp-btn-text">Use model</button>`;
+  box.title = backend === 'wine' ? WINE_HINT : WORKER_HINT;
+  const download =
+    backend === 'wine'
+      ? ''
+      : `<a class="mjcp-btn" href="${WORKER_DOWNLOAD}" download title="The worker for Windows: one file, nothing to install. Run mahmail-outlook-worker.bat.">${uiIcon('import')}<span>Worker</span></a>`;
+  box.innerHTML = `${uiIcon('alert')}<span></span>${download}<button type="button" class="mjcp-btn mjcp-btn-text">Use model</button>`;
   (box.children[1] as HTMLElement).textContent = message;
   box.querySelector('button')!.textContent = modelLabel;
   box.querySelector('button')!.addEventListener('click', onModel);

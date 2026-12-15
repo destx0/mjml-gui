@@ -66,8 +66,28 @@ function grapesjsCliHook({ config }) {
       ],
       historyApiFallback: { rewrites: [{ from: /^\/why\/?$/, to: '/why/index.html' }] },
       // Placeholder images, any size (`/placeholders/600x300-3b82f6.png`); the build ships a fixed set.
-      setupMiddlewares: (middlewares) => [{ name: 'placeholders', middleware: require('./tools/placeholders').placeholderMiddleware }, ...middlewares],
+      // Real Classic Outlook renders from the Wine farm (`/api/outlook-render`): tools/outlook-render-api.js.
+      setupMiddlewares: (middlewares) => [
+        { name: 'placeholders', middleware: require('./tools/placeholders').placeholderMiddleware },
+        { name: 'outlook-render', middleware: outlookRenderMiddleware() },
+        ...middlewares,
+      ],
     },
+  };
+}
+
+/** The Wine farm's API, made on the first request (and its slots stopped with the dev server). */
+function outlookRenderMiddleware() {
+  let api = null;
+  return (req, res, next) => {
+    if (!(req.url || '').startsWith('/api/outlook-render')) return next();
+    if (!api) {
+      api = require('./tools/outlook-render-api').createOutlookRenderApi();
+      const stop = () => api.shutdown().finally(() => process.exit(0));
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+    }
+    return api.middleware(req, res, next);
   };
 }
 

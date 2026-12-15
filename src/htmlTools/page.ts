@@ -12,10 +12,11 @@
  * files rail. Send opens a small popup above it with To and the button that
  * sends.
  *
- * Classic Outlook comes three ways: emulated (the model, instant) and two real
- * renders by the mahMail worker on this Windows PC, Word and Outlook itself.
- * The clients rail ends with the worker's status and a Check button. The
- * worker is only asked once you check, or open or tick a real render.
+ * Classic Outlook comes four ways: emulated (the model, instant), two real
+ * renders by the mahMail worker on this Windows PC (Word and Outlook itself),
+ * and Outlook running under Wine on the mahMail server (no PC needed). The
+ * clients rail ends with the worker's and the Wine farm's status, each with a
+ * Check button. Neither is asked until you check, or open or tick its render.
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
@@ -26,16 +27,21 @@ import { ensureClientPreviewStyles, fitScale } from '../clientPreview/ui';
 import {
   OutlookOfflineError,
   OutlookStatus,
+  RealBackend,
   RealMode,
   RealRender,
   WORKER_DOWNLOAD,
+  WineStatus,
+  WineUnavailableError,
   fetchOutlookStatus,
+  fetchWineStatus,
   htmlPayload,
   isAbort,
   offlineNotice,
   realStatusLine,
   requestRealOutlook,
   showRender,
+  wineSummary,
   workerSummary,
 } from '../clientPreview/realOutlook';
 import { downloadFile } from '../exportFiles';
@@ -62,8 +68,15 @@ const GRID_CONCURRENCY = 2;
 /** While Word or Outlook is picked, the worker's status is asked again this often. */
 const WORKER_POLL_MS = 15e3;
 
-/** Classic Outlook here: the emulator (the model) and real renders by the Windows worker, as list entries of their own. */
-const REAL_IDS: Record<string, RealMode> = { 'outlook.word': 'word', 'outlook.real': 'outlook' };
+/**
+ * Classic Outlook here: the emulator (the model), real renders by the Windows
+ * worker, and Outlook under Wine on the server, as list entries of their own.
+ */
+const REAL_IDS: Record<string, { mode: RealMode; backend: RealBackend }> = {
+  'outlook.word': { mode: 'word', backend: 'worker' },
+  'outlook.real': { mode: 'outlook', backend: 'worker' },
+  'outlook.wine': { mode: 'outlook', backend: 'wine' },
+};
 const PAGE_VARIANTS: ClientVariant[] = CLIENT_VARIANTS.flatMap((v) =>
   v.id !== 'outlook'
     ? [v]
@@ -71,15 +84,18 @@ const PAGE_VARIANTS: ClientVariant[] = CLIENT_VARIANTS.flatMap((v) =>
         { ...v, name: 'Classic Outlook (emulated)', short: 'Classic (emulated)' },
         { ...v, id: 'outlook.word', name: 'Classic Outlook (Windows · Word)', short: 'Classic (Windows · Word)' },
         { ...v, id: 'outlook.real', name: 'Classic Outlook (Windows · Outlook)', short: 'Classic (Windows · Outlook)' },
+        { ...v, id: 'outlook.wine', name: 'Classic Outlook (Linux · Wine)', short: 'Classic (Linux · Wine)' },
       ],
 );
 const pageVariant = (id: string) => PAGE_VARIANTS.find((v) => v.id === id);
-/** Show all, as it starts: every emulated client. Real renders are ticked by hand (they ask the worker). */
+/** Show all, as it starts: every emulated client. Real renders are ticked by hand (they ask the worker or the server). */
 const DEFAULT_SHOWN = PAGE_VARIANTS.filter((v) => !REAL_IDS[v.id]).map((v) => v.id);
 /** The client's tooltip line. */
 const variantTitle = (v: ClientVariant) =>
-  REAL_IDS[v.id]
-    ? `${v.name}, ${v.width}px · drawn by ${REAL_IDS[v.id] === 'word' ? 'Word, Classic Outlook’s HTML engine,' : 'Classic Outlook itself'} on this Windows PC (mahMail worker)`
+  REAL_IDS[v.id]?.backend === 'wine'
+    ? `${v.name}, ${v.width}px · drawn by Classic Outlook running under Wine on the mahMail server (no Windows PC needed)`
+    : REAL_IDS[v.id]
+    ? `${v.name}, ${v.width}px · drawn by ${REAL_IDS[v.id].mode === 'word' ? 'Word, Classic Outlook’s HTML engine,' : 'Classic Outlook itself'} on this Windows PC (mahMail worker)`
     : `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}${v.id === 'outlook' ? ' · the model, in this browser' : ''}`;
 
 const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -98,9 +114,10 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const DRAWING: Summary = { level: 'busy', changes: 0, issues: 0, html: 'Drawing…', text: 'Drawing…', title: 'Drawing the email as this client shows it' };
 const WAITING: Summary = { ...DRAWING, html: 'Waiting…', text: 'Waiting…' };
 const failed = (error: string): Summary => ({ level: 'error', changes: 0, issues: 0, html: 'Couldn’t draw', text: 'Couldn’t draw', title: error });
-const rendering = (mode: RealMode): Summary => {
-  const text = `Rendering in ${mode === 'word' ? 'Word' : 'Outlook'}…`;
-  return { ...DRAWING, html: text, text, title: 'The mahMail worker on this PC is drawing the email' };
+const rendering = (mode: RealMode, backend: RealBackend): Summary => {
+  const text = `Rendering in ${mode === 'word' ? 'Word' : 'Outlook'}${backend === 'wine' ? ' (Wine)' : ''}…`;
+  const title = backend === 'wine' ? 'Outlook under Wine on the mahMail server is drawing the email (the first one starts Outlook: allow a few seconds)' : 'The mahMail worker on this PC is drawing the email';
+  return { ...DRAWING, html: text, text, title };
 };
 const realSummary = (r: RealRender): Summary => {
   const line = realStatusLine(r);
@@ -424,7 +441,15 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   checkBtn.setAttribute('aria-label', 'Check the worker');
   checkBtn.title = 'Check now';
   workerRow.append(getWorker, checkBtn);
-  right.append(clientsHead, clientList, h('div', `${CLS}-group`, 'Windows worker'), workerRow);
+  // The server's Wine farm: can it render? (Classic Outlook under Wine)
+  const wineRow = h('div', `${CLS}-worker ${CLS}-wine`, `<i class="mjcp-dot" role="img"></i><span class="${CLS}-worker-text"></span>`);
+  const checkWineBtn = h('button', `${CLS}-icon`, uiIcon('reset'));
+  checkWineBtn.type = 'button';
+  checkWineBtn.dataset.act = 'check';
+  checkWineBtn.setAttribute('aria-label', 'Check the Wine farm');
+  checkWineBtn.title = 'Check now';
+  wineRow.append(checkWineBtn);
+  right.append(clientsHead, clientList, h('div', `${CLS}-group`, 'Windows worker'), workerRow, h('div', `${CLS}-group`, 'Wine farm'), wineRow);
 
   /* --- output: foot of the files rail --- */
   const outBox = h('div', `${CLS}-output`);
@@ -637,6 +662,36 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     getWorker.hidden = sum.state === 'on';
   };
 
+  let wineStatus: WineStatus | null = null;
+  let checkingWine = false;
+
+  const paintWine = () => {
+    const sum = checkingWine ? { state: 'unknown', text: 'Checking…', title: 'Asking the mahMail server' } : wineSummary(wineStatus);
+    wineRow.dataset.state = sum.state;
+    checkingWine ? (wineRow.dataset.busy = '') : delete wineRow.dataset.busy;
+    const dot = wineRow.firstChild as HTMLElement;
+    dot.classList.toggle('is-on', sum.state === 'on');
+    dot.classList.toggle('is-off', sum.state === 'off');
+    dot.setAttribute('aria-label', sum.text);
+    (wineRow.querySelector(`.${CLS}-worker-text`) as HTMLElement).textContent = sum.text;
+    wineRow.title = sum.title;
+  };
+
+  /** Ask the server now; a Wine preview waiting on it is drawn again once it can render. */
+  const checkWine = async () => {
+    if (checkingWine) return;
+    checkingWine = true;
+    paintWine();
+    const was = wineStatus?.ready;
+    const st = await fetchWineStatus(true);
+    if (closed) return;
+    wineStatus = st;
+    checkingWine = false;
+    paintWine();
+    if (st.ready && was === false && wants('wine')) renderPreview();
+  };
+  checkWineBtn.addEventListener('click', () => checkWine());
+
   /** Ask the worker now; a preview waiting on it is drawn again once it answers. */
   const checkWorker = async () => {
     if (checking) return;
@@ -648,33 +703,44 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     olStatus = st;
     checking = false;
     paintWorker();
-    if (st.online && was === false && wantsWorker()) renderPreview();
+    if (st.online && was === false && wants('worker')) renderPreview();
   };
   checkBtn.addEventListener('click', () => checkWorker());
 
-  /** A real render is on screen (or queued): the worker is needed. */
-  const wantsWorker = () => (settings.view === 'one' ? Boolean(REAL_IDS[settings.current]) : shownIds().some((id) => REAL_IDS[id]));
-  // While a real render is shown, keep the status current.
+  /** A real render of this backend is on screen (or queued): it's needed. */
+  const wants = (backend: RealBackend) =>
+    settings.view === 'one' ? REAL_IDS[settings.current]?.backend === backend : shownIds().some((id) => REAL_IDS[id]?.backend === backend);
+  // While a real render is shown, keep its status current.
   const poll = window.setInterval(() => {
-    if (closed || checking || !wantsWorker()) return;
-    fetchOutlookStatus().then((st) => {
-      if (closed || (st.online === olStatus?.online && st.engines.outlook === olStatus?.engines.outlook)) return;
-      const was = olStatus?.online;
-      olStatus = st;
-      paintWorker();
-      st.online && was === false && renderPreview();
-    });
+    if (closed) return;
+    if (!checking && wants('worker'))
+      fetchOutlookStatus().then((st) => {
+        if (closed || (st.online === olStatus?.online && st.engines.outlook === olStatus?.engines.outlook)) return;
+        const was = olStatus?.online;
+        olStatus = st;
+        paintWorker();
+        st.online && was === false && renderPreview();
+      });
+    if (!checkingWine && wants('wine'))
+      fetchWineStatus(true).then((st) => {
+        if (closed) return;
+        const was = wineStatus?.ready;
+        wineStatus = st;
+        paintWine();
+        st.ready && was === false && renderPreview();
+      });
   }, WORKER_POLL_MS);
 
-  /** Word or Outlook for a real render's entry, null for the emulated clients. */
-  const realFor = (v: ClientVariant): RealMode | null => REAL_IDS[v.id] || null;
+  /** Mode and backend of a real render's entry, null for the emulated clients. */
+  const realFor = (v: ClientVariant) => REAL_IDS[v.id] || null;
 
-  const drawReal = async (sheet: HTMLElement, v: ClientVariant, mode: RealMode, source: string, stale: () => boolean, fresh: boolean) => {
+  const drawReal = async (sheet: HTMLElement, v: ClientVariant, real: { mode: RealMode; backend: RealBackend }, source: string, stale: () => boolean, fresh: boolean) => {
     const ac = realAbort || (realAbort = typeof AbortController === 'function' ? new AbortController() : null);
-    const r = await requestRealOutlook(await htmlPayload(source), { mode, width: v.width, dark: settings.dark, fresh }, ac?.signal);
+    const r = await requestRealOutlook(await htmlPayload(source), { mode: real.mode, backend: real.backend, width: v.width, dark: settings.dark, fresh }, ac?.signal);
     realUrls.push(r.url);
-    // A render proves the worker is up.
-    if (!olStatus?.online) checkWorker();
+    // A render proves the worker (or the server) is up.
+    if (real.backend === 'wine') checkWine();
+    else if (!olStatus?.online) checkWorker();
     if (stale()) return null;
     const s = await showRender(sheet, r, v.width, stale);
     return s && { ...s, render: r };
@@ -877,12 +943,12 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     caption.style.maxWidth = `${v.width}px`;
     const status = caption.querySelector(`.${CLS}-sum`) as HTMLElement;
     const sheet = h('div', 'mjcp-sheet');
-    const mode = realFor(v);
-    if (mode) {
+    const real = realFor(v);
+    if (real) {
       const again = h('button', `${CLS}-icon`, uiIcon('reset'));
       again.type = 'button';
       again.setAttribute('aria-label', 'Render again');
-      again.title = 'Render again, skipping the worker’s cache';
+      again.title = real.backend === 'wine' ? 'Render again, skipping the server’s cache' : 'Render again, skipping the worker’s cache';
       again.addEventListener('click', () => {
         freshNext = true;
         renderPreview();
@@ -903,9 +969,9 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
     ro?.observe(main);
     cleanup = () => ro?.disconnect();
-    if (mode) {
-      show(status, rendering(mode), v);
-      drawReal(sheet, v, mode, source, stale, fresh)
+    if (real) {
+      show(status, rendering(real.mode, real.backend), v);
+      drawReal(sheet, v, real, source, stale, fresh)
         .then((s) => {
           if (!s) return;
           shown = { layer: s.layer, frame: s.img };
@@ -919,6 +985,9 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
             sheet.before(offlineNotice('The Outlook worker isn’t running on this PC.', () => pickClient(pageVariant('outlook')!), 'Use emulated'));
             olStatus = { online: false, engines: { word: false, outlook: false } };
             paintWorker();
+          } else if (err instanceof WineUnavailableError) {
+            sheet.before(offlineNotice(err.message, () => pickClient(pageVariant('outlook')!), 'Use emulated', 'wine'));
+            checkWine();
           }
         });
       return;
@@ -960,11 +1029,11 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       cards.appendChild(card);
       return async () => {
         if (stale()) return;
-        const mode = realFor(v);
-        if (mode) {
-          show(status, rendering(mode), v);
+        const real = realFor(v);
+        if (real) {
+          show(status, rendering(real.mode, real.backend), v);
           try {
-            const s = await drawReal(sheet, v, mode, source, stale, fresh);
+            const s = await drawReal(sheet, v, real, source, stale, fresh);
             if (!s) return;
             s.layer.style.transform = `scale(${GRID_SCALE})`;
             sheet.style.height = `${Math.max(WELL_HEIGHT, Math.round(s.img.offsetHeight * GRID_SCALE))}px`;
@@ -972,11 +1041,24 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
           } catch (err) {
             if (isAbort(err) || stale()) return;
             const offline = err instanceof OutlookOfflineError;
-            show(status, failed(offline ? 'The Outlook worker isn’t running on this PC (see Windows worker in the list)' : err instanceof Error ? err.message : String(err)), v);
+            const noWine = err instanceof WineUnavailableError;
+            show(
+              status,
+              failed(
+                offline
+                  ? 'The Outlook worker isn’t running on this PC (see Windows worker in the list)'
+                  : noWine
+                  ? `${err.message} (see Wine farm in the list)`
+                  : err instanceof Error
+                  ? err.message
+                  : String(err),
+              ),
+              v,
+            );
             if (offline) {
               olStatus = { online: false, engines: { word: false, outlook: false } };
               paintWorker();
-            }
+            } else if (noWine) checkWine();
           }
           return;
         }
@@ -1180,8 +1262,10 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   paintTools();
   paintActions();
   paintWorker();
+  paintWine();
   // Asked straight away only if a real render is open from last time.
-  wantsWorker() && checkWorker();
+  wants('worker') && checkWorker();
+  wants('wine') && checkWine();
   renderPreview();
   loadFiles().then((list) => {
     if (closed) return;

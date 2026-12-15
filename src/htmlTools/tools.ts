@@ -1,7 +1,11 @@
 /**
- * The HTML tools page's three tools, run in this order on an uploaded email:
+ * The HTML tools page's tools, run in this order on an uploaded email:
  *
- *   Inline CSS → Remove unused CSS → Minify
+ *   Fix characters → No lone last word → Inline CSS → Remove unused CSS → Minify
+ *
+ * Fix characters repairs broken and not-email-friendly entities (the code
+ * view's entity checks) and writes every non-ASCII character as a numeric
+ * entity, so a wrong or missing charset can't garble quotes, dashes or emoji.
  *
  * Inline CSS reuses the .mah compiler's inliner (css-select over the parsed
  * tree): `<style>` rules that can be inlined move into `style=""`; media
@@ -14,9 +18,11 @@ import { inlineCss, parseCss, printCss } from '../mah/css';
 import { printMah } from '../mah/format';
 import { parseMah } from '../mah/parse';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
-import { minifyHtml, removeEmptyConditionals, removeUnusedCss } from '../production';
+import { headingWidows, minifyHtml, removeEmptyConditionals, removeUnusedCss, templateRanges } from '../production';
+import { fixEntities } from '../codeEditor/entities';
+import { detergeText } from '../pasteClean';
 
-export type ToolId = 'inline' | 'unused' | 'minify';
+export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'minify';
 
 export interface ToolInfo {
   id: ToolId;
@@ -25,6 +31,16 @@ export interface ToolInfo {
 }
 
 export const TOOLS: readonly ToolInfo[] = [
+  {
+    id: 'chars',
+    label: 'Fix characters',
+    title: 'Repair broken entities (&nbsp without “;”, &Nbsp), swap entities some inboxes don’t know for numeric ones, write quotes, dashes, accents and emoji as &#x…; so no charset can garble them, and drop invisible control characters. Velocity, <style> and <script> are left as written.',
+  },
+  {
+    id: 'widows',
+    label: 'No lone last word',
+    title: 'Join the last two words of each heading with &nbsp; so a heading never ends with one word alone on its last line.',
+  },
   {
     id: 'inline',
     label: 'Inline CSS',
@@ -44,7 +60,7 @@ export const TOOLS: readonly ToolInfo[] = [
 
 export type ToolState = Record<ToolId, boolean>;
 
-export const DEFAULT_TOOLS: ToolState = { inline: false, unused: true, minify: true };
+export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, minify: true };
 
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);
@@ -87,6 +103,52 @@ export function inlineStyles(html: string): string {
   return printMah(doc, { lineWidth: 120 });
 }
 
+/** Where characters are left alone: template code, CSS, scripts and plain comments. */
+const KEEP_RE = /<style\b[^>]*>[\s\S]*?<\/style\s*>|<script\b[^>]*>[\s\S]*?<\/script\s*>|<!--(?!\[if)[\s\S]*?-->/gi;
+/* eslint-disable no-control-regex -- control characters are what these find */
+const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const NON_ASCII_RE = /[^\u0000-\u007F]/gu;
+/* eslint-enable no-control-regex */
+
+/** Non-ASCII characters as numeric entities (no-break space as &nbsp;); control characters dropped. */
+export function encodeCharacters(html: string): string {
+  const keep: [number, number][] = [...templateRanges(html)];
+  html.replace(KEEP_RE, (m: string, at: number) => (keep.push([at, at + m.length]), m));
+  keep.sort((a, b) => a[0] - b[0]);
+  const fix = (text: string) =>
+    text.replace(CONTROL_RE, '').replace(NON_ASCII_RE, (c) => (c === '\u00A0' ? '&nbsp;' : c === '\uFEFF' ? '' : `&#x${c.codePointAt(0)!.toString(16).toUpperCase()};`));
+  let out = '';
+  let at = 0;
+  for (const [start, end] of keep) {
+    if (end <= at) continue;
+    if (start > at) out += fix(html.slice(at, start));
+    out += html.slice(Math.max(start, at), end);
+    at = end;
+  }
+  return out + fix(html.slice(at));
+}
+
+/** Tags, and the blocks whose text is not email copy, as one token each; text runs between. */
+const TOKEN_RE = /<style\b[^>]*>[\s\S]*?<\/style\s*>|<script\b[^>]*>[\s\S]*?<\/script\s*>|<!--[\s\S]*?-->|<[^>]*>|[^<]+/gi;
+
+/** detergent on every text run (not on tags, CSS, scripts or comments). */
+export function detergeHtml(html: string): string {
+  // Template code first, so a `>` inside `#if($a > 1)` can't split a tag.
+  const kept: string[] = [];
+  let masked = '';
+  let at = 0;
+  for (const [a, b] of templateRanges(html)) {
+    masked += html.slice(at, a) + `XMAHGLB${kept.push(html.slice(a, b)) - 1}X`;
+    at = b;
+  }
+  masked += html.slice(at);
+  const out = masked.replace(TOKEN_RE, (tok) => (tok[0] === '<' || !/\S/.test(tok) ? tok : detergeText(tok)));
+  return out.replace(/XMAHGLB(\d+)X/g, (m, i: string) => kept[Number(i)] ?? m);
+}
+
+/** Entities repaired, typography fixed (detergent), then anything left made charset-proof. */
+export const fixCharacters = (html: string) => encodeCharacters(detergeHtml(fixEntities(html)));
+
 const cssOf = (style: MahElement) =>
   style.children
     .filter((c) => c.type === 'text')
@@ -120,18 +182,23 @@ export function runTools(html: string, state: ToolState): ToolRun {
     }
     steps.push({ id, before, after: bytesOf(out) });
   };
+  step('chars', fixCharacters);
+  step('widows', headingWidows);
   step('inline', inlineStyles);
   step('unused', (s) => removeUnusedCss(s).html);
   step('minify', (s) => minifyHtml(removeEmptyConditionals(s)));
   return { html: out, bytes: bytesOf(out), steps };
 }
 
-/** "−4.1 KB", "+6.8 KB", "0 KB". */
+/** "−4.1 KB", "+6.8 KB", "+24 B", "0 B". */
 export function deltaText(step: ToolStep): string {
   const d = step.after - step.before;
-  const kb = Math.abs(d) / 1000;
-  const n = kb >= 10 ? kb.toFixed(0) : kb.toFixed(1);
-  return d === 0 ? '0 KB' : `${d < 0 ? '−' : '+'}${n} KB`;
+  if (d === 0) return '0 B';
+  const sign = d < 0 ? '−' : '+';
+  const abs = Math.abs(d);
+  if (abs < 1000) return `${sign}${abs} B`;
+  const kb = abs / 1000;
+  return `${sign}${kb >= 10 ? kb.toFixed(0) : kb.toFixed(1)} KB`;
 }
 
 /** The email's subject for a send: its `<title>`, else the file name. */

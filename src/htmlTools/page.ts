@@ -114,7 +114,6 @@ const PAGE_CSS = `
 .${CLS}-tool[aria-checked="true"] .${CLS}-sw::after { transform: translateX(10px); background: var(--mj-accent-fg); }
 .${CLS}-tool-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .${CLS}-delta { flex: none; color: var(--mj-fg-3); font-size: 11px; font-variant-numeric: tabular-nums; }
-.${CLS}-delta[data-up] { color: var(--mj-warn); }
 
 /* Size */
 .${CLS}-size { margin-top: auto; padding: 14px 8px 4px; }
@@ -480,7 +479,6 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       const delta = b.querySelector(`.${CLS}-delta`) as HTMLElement;
       const step = run?.steps.find((s) => s.id === id);
       delta.textContent = step ? deltaText(step) : '';
-      step && step.after > step.before ? delta.setAttribute('data-up', '') : delta.removeAttribute('data-up');
     });
     const bytes = run?.bytes ?? 0;
     sizeBox.hidden = !run;

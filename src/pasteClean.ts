@@ -127,3 +127,40 @@ export function cleanPaste(input: { html?: string; text?: string }): string {
   }
   return restore(res).replace(/\n/g, '');
 }
+
+/**
+ * One run of an email's text (what sits between two tags) with detergent's
+ * typography: curly quotes and apostrophes, en dashes in ranges, "..." as an
+ * ellipsis, broken entities repaired, invisible characters out, special
+ * characters as email-friendly entities. Template code is masked; the
+ * run's leading and trailing whitespace is kept (it separates inline tags).
+ */
+export function detergeText(text: string): string {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!;
+  if (!m[2]) return text;
+  // Entities already written stay as written: &nbsp; spacer cells and
+  // &zwnj; / &#847; preheader padding are deliberate, not junk to strip.
+  const ents: string[] = [];
+  const core = m[2].replace(/\u00A0/g, '&nbsp;').replace(/&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/gi, (e) => `XMAHENT${ents.push(e) - 1}X`);
+  const { masked, restore } = mask(core);
+  try {
+    const res = det(masked, {
+      stripHtml: false,
+      replaceLineBreaks: false,
+      removeLineBreaks: false,
+      useXHTML: false,
+      removeWidows: false,
+      addMissingSpaces: false,
+      convertEntities: true,
+      dontEncodeNonLatin: false,
+      convertApostrophes: true,
+      convertDashes: true,
+      convertDotsToEllipsis: true,
+      fixBrokenEntities: true,
+      eol: 'lf',
+    }).res;
+    return m[1] + restore(res).replace(/XMAHENT(\d+)X/g, (x, i: string) => ents[Number(i)] ?? x) + m[3];
+  } catch {
+    return text;
+  }
+}

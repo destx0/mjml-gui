@@ -1,0 +1,71 @@
+import grapesjs, { Editor } from 'grapesjs';
+import mahmail from '../../src';
+import { cmdCodeDock } from '../../src/codeEditor/toggleCodeDock';
+import { LEFT_TAB_KEY, RIGHT_OPEN_KEY, mountShell, Shell } from '../../src/ui/shell';
+import { getLayout } from '../../src/ui/layout';
+
+const flush = () => new Promise((r) => setTimeout(r, 20));
+
+// One editor for the file: the shell's panels defer work past a destroy.
+describe('shell: code sidebar and Design panel toggles', () => {
+  let editor: Editor;
+  let shell: Shell;
+  const leftToggle = () => shell.status.el.querySelector('.mjf-status-pane-l > .mjf-status-toggle') as HTMLButtonElement;
+  const rightToggle = () => shell.status.el.querySelector('.mjf-status-lenses > .mjf-status-toggle') as HTMLButtonElement;
+
+  beforeAll((done) => {
+    localStorage.clear();
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
+    editor.getModel().loadOnStart();
+    editor.on('change:readyLoad', () => {
+      shell = mountShell(editor, {} as any);
+      flush().then(() => done());
+    });
+  });
+
+  test('no Layers | Code switch in the top bar; the left panel is the code view', () => {
+    const top = editor.Panels.getPanel('commands')?.view?.el as HTMLElement;
+    expect(top.querySelector('.mjf-tabs')).toBeNull();
+    expect(shell.left.querySelector('.mjf-tab')).toBeNull();
+    expect(shell.left.contains(shell.codeHost)).toBe(true);
+  });
+
+  test('the code sidebar opens by default and its status toggle hides it', () => {
+    expect(editor.Commands.isActive(cmdCodeDock)).toBe(true);
+    expect(shell.isCodeOpen()).toBe(true);
+    expect(shell.left.hidden).toBe(false);
+    expect(leftToggle().getAttribute('aria-pressed')).toBe('true');
+
+    leftToggle().click();
+    expect(editor.Commands.isActive(cmdCodeDock)).toBe(false);
+    expect(shell.left.hidden).toBe(true);
+    expect(getLayout(editor).getLeftWidth()).toBe(0);
+    expect(leftToggle().getAttribute('aria-pressed')).toBe('false');
+    expect(localStorage.getItem(LEFT_TAB_KEY)).toBe('closed');
+
+    leftToggle().click();
+    expect(editor.Commands.isActive(cmdCodeDock)).toBe(true);
+    expect(getLayout(editor).getLeftWidth()).toBeGreaterThan(0);
+    expect(localStorage.getItem(LEFT_TAB_KEY)).toBeNull();
+  });
+
+  test('the Design panel toggle hides and shows the right panel', () => {
+    expect(shell.isRightOpen()).toBe(true);
+    rightToggle().click();
+    expect(shell.isRightOpen()).toBe(false);
+    expect(shell.right.hidden).toBe(true);
+    expect(getLayout(editor).getViewsWidth()).toBe(0);
+    expect(localStorage.getItem(RIGHT_OPEN_KEY)).toBe('closed');
+    rightToggle().click();
+    expect(shell.right.hidden).toBe(false);
+    expect(getLayout(editor).getViewsWidth()).toBeGreaterThan(0);
+    expect(localStorage.getItem(RIGHT_OPEN_KEY)).toBeNull();
+  });
+
+  test('tearing the editor down does not remember the sidebar as hidden', async () => {
+    expect(shell.isCodeOpen()).toBe(true);
+    await flush();
+    editor.destroy();
+    expect(localStorage.getItem(LEFT_TAB_KEY)).toBeNull();
+  });
+});

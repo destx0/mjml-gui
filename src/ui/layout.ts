@@ -5,7 +5,7 @@ import { ensureUiStyles } from './styles';
 export const CANVAS_MIN_WIDTH = 320;
 /** Right (Design) panel width when nothing was resized. */
 export const VIEWS_DEFAULT_WIDTH = 264;
-/** Left (Layers / Insert) panel width when nothing was resized. */
+/** Left panel width when nothing was resized (the shell sets its own). */
 export const LEFT_DEFAULT_WIDTH = 240;
 
 export type DockSide = 'left' | 'right';

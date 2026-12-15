@@ -249,46 +249,6 @@ ${E} .gjs-trt-trait .gjs-field input::placeholder { color: var(--mj-fg-3); opaci
 ${E} .gjs-trt-trait .gjs-field-checkbox { width: 16px; height: 16px; padding: 0; background: var(--mj-input); }
 ${E} .gjs-trt-header { display: none; }
 
-/* ---------- layers ---------- */
-${E} .gjs-layer-manager, ${E} .gjs-layers { background: transparent; }
-${E} .gjs-layer { background: transparent; color: var(--mj-fg); font-size: 11px; position: relative; }
-${E} .gjs-layer-title-c { background: transparent !important; }
-${E} .gjs-layer-title { background: transparent; border: 0; padding-top: 0; padding-bottom: 0; height: 32px; display: flex; align-items: center; }
-${E} .gjs-layer-title:hover { background: var(--mj-hover); }
-${E} .gjs-layer.gjs-selected > .gjs-layer-title-c .gjs-layer-title,
-${E} .gjs-layer.gjs-selected .gjs-layer-title { background: var(--mj-accent-soft); }
-${E} .gjs-layer.gjs-hovered .gjs-layer-title { background: var(--mj-hover); }
-${E} .gjs-layer.gjs-selected.gjs-hovered .gjs-layer-title { background: var(--mj-accent-soft); }
-${E} .gjs-layer.gjs-selected .gjs-layer-name { font-weight: 600; }
-${E} .gjs-layer-title-inn { display: flex; align-items: center; gap: 6px; min-width: 0; }
-${E} .gjs-layer-title-inn { padding-right: 48px; }
-${E} .gjs-layer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; margin: 0; height: auto; max-width: none; line-height: 16px; letter-spacing: 0; font-weight: 400; flex: 0 1 auto; min-width: 0; }
-${E} .gjs-layer-title-inn:not(:has(.mjl-sum)) .gjs-layer-name { flex: 1 1 auto; }
-${E} .mjl-sum { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mj-fg-3); font-size: 11px; line-height: 16px; }
-${E} .gjs-layer-title { font-weight: 400; letter-spacing: 0; font-size: 12px; }
-${E} .gjs-layer__icon { padding: 0; max-width: none; width: auto; }
-${E} .gjs-layer__icon { display: inline-flex; color: var(--mj-fg-2); }
-${E} .gjs-layer__icon svg { width: 14px; height: 14px; }
-${E} .gjs-layer-caret { width: 14px; display: inline-flex; justify-content: center; color: var(--mj-fg-3); position: static; }
-${E} .gjs-layer-caret svg { width: 14px; height: 14px; }
-${E} .gjs-layer-vis { left: auto; right: 6px; top: 0; height: 32px; padding: 0; display: flex; align-items: center; opacity: 0; color: var(--mj-fg-2); z-index: 1; }
-${E} .gjs-layer-title-c:hover ~ .gjs-layer-vis, ${E} .gjs-layer-vis:hover { opacity: 1; }
-${E} .gjs-layer.gjs-layer--hidden > .gjs-layer-vis, ${E} .gjs-layer-vis:has(.gjs-layer-vis-off[style*="inline"]) { opacity: 1; }
-${E} .gjs-layer-vis svg { width: 14px; height: 14px; }
-${E} .gjs-layer-count { display: none; }
-${E} .gjs-layer-move { right: 28px; top: 0; height: 32px; padding: 0; display: flex; align-items: center; opacity: 0; color: var(--mj-fg-3); cursor: grab; }
-${E} .gjs-layer-title-c:hover ~ .gjs-layer-move { opacity: 1; }
-${E} .gjs-layer-move svg { width: 14px; height: 14px; }
-${E} .gjs-layer.gjs-layer--hidden { opacity: 0.45; }
-/* Leaf rows keep the caret's room, so they line up with their siblings. */
-${E} .gjs-layer-no-chld .gjs-layer-caret { display: inline-flex !important; visibility: hidden; }
-/* Rows inside an #if / #foreach block are indented under it. */
-/* The core indents from 30px + 10px/level: start at the panel gutter (16px). */
-${E} .gjs-layer-title-inn { margin-left: calc(var(--mjtpl-depth, 0) * 12px - 24px); }
-${E} .gjs-layer__t-mj-tpl .gjs-layer-name { font-family: var(--mj-mono); font-size: 11px; color: var(--mj-fg-2); font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0; }
-/* The root (Body) is always open: its caret would only mislead. */
-${E} .mjf-layers > .gjs-layer > .gjs-layer-title-c .gjs-layer-caret { visibility: hidden; }
-
 /* ---------- blocks ---------- */
 ${E} .gjs-blocks-c { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; padding: 4px 12px 12px; }
 ${E} .gjs-block-categories { background: transparent; }

@@ -498,7 +498,7 @@ export default function mountDataPreview(editor: Editor) {
   editor.Commands.add('mjml-template-preview', {
     run: () => {
       previewOn = true;
-      mountedShell ? mountedShell.setRightTab('data') : onTabShow();
+      mountedShell ? (mountedShell.setRightOpen(true), mountedShell.setRightTab('data')) : onTabShow();
     },
     stop: () => {
       if (mountedShell && mountedShell.getRightTab() === 'data') mountedShell.setRightTab('design');

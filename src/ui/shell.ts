@@ -2,20 +2,20 @@
  * Figma-like editor shell:
  *
  *   ┌──────────────────────────── top bar ────────────────────────────┐
- *   │ [Layers|Code]              brand                     ↶ ↷ … Export │
+ *   │                            brand                     ↶ ↷ … Export │
  *   ├──────────┬───────────────────────────────────────┬──────────────┤
- *   │ layers   │                                       │ Design |     │
- *   │ or code  │               canvas                  │ Elements |…  │
+ *   │ code     │                                       │ Design |     │
+ *   │          │               canvas                  │ Elements |…  │
  *   ├──────────┼───────────────────────────────────────┼──────────────┤
- *   │ branch,  │   viewport: device, width, scale      │ Clients  ☾   │
- *   │ file,code│                                       │              │
+ *   │▯ branch, │   viewport: device, width, scale      │ Clients  ☾  ▯│
+ *   │  file,…  │                                       │              │
  *   └──────────┴──────────── status bar ─────────────────┴──────────────┘
  *
- * Left: Layers or the code view. Its Layers | Code switch sits at the left
- * of the top bar, so the panel itself starts with content (Code widens the
- * panel and adds one row: the code tabs and actions). Right: the
- * Design panel (`inspector/`), Elements (blocks) and, with the workspace,
- * History. Bottom: one full-width status bar, split along the panes above
+ * Left: the code view (its first row: the code tabs and actions). Right:
+ * the Design panel (`inspector/`), Elements (blocks) and, with the
+ * workspace, History. Both sides can be hidden from the status bar: the
+ * sidebar toggle at its far left, the Design panel toggle at its far
+ * right. Bottom: one full-width status bar, split along the panes above
  * it: where you are (branch, file) and the code view's status under the
  * left panel, the viewport centred under the canvas, the preview lenses
  * (clients, dark) under the right panel. Core panels still provide the
@@ -33,12 +33,15 @@ import mountCanvasToolbar from './canvasToolbar';
 import { evMahState } from '../mah/editor/state';
 import { isBlockForFormat } from '../mah/editor/blocks';
 import { attachSplitter } from './splitter';
+import { readStoredViewsWidth } from '../panelsResize';
 import { ensureUiStyles } from './styles';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
 
-export const LEFT_WIDTH_KEY = 'mjml-left-width';
+/** 'closed' when the code sidebar was hidden; open otherwise. */
 export const LEFT_TAB_KEY = 'mjml-left-tab';
-const LEFT_MIN = 180;
+/** 'closed' when the Design panel was hidden; open otherwise. */
+export const RIGHT_OPEN_KEY = 'mjml-right-open';
+const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
 
 const read = (key: string) => {
   try {
@@ -55,7 +58,7 @@ const write = (key: string, value: string | null) => {
   }
 };
 
-/** Layer icons per .mah type (shown in Layers and the canvas badge). */
+/** Icons per .mah type (shown in the canvas badge). */
 function setLayerIcons(editor: Editor) {
   const { Components } = editor;
   const types = (Components as any).getTypes?.() || [];
@@ -110,11 +113,9 @@ export const evShellReady = 'mjml:shell:ready';
 
 export const LEFT_CODE_WIDTH_KEY = 'mjml-left-code-width';
 export const RIGHT_TAB_KEY = 'mjml-right-tab';
-/** Left panel width while the Code tab is open, when nothing was resized. */
+/** Code sidebar width when nothing was resized. */
 const CODE_DEFAULT_WIDTH = 640;
 const CODE_MIN = 320;
-
-export type LeftTab = 'layers' | 'code';
 
 export interface RightTabOptions {
   onHide?: () => void;
@@ -125,13 +126,13 @@ export interface RightTabOptions {
 export interface Shell {
   left: HTMLElement;
   right: HTMLElement;
-  /** The Code tab's panel: the code view mounts here. */
+  /** The left panel's body: the code view mounts here. */
   codeHost: HTMLElement;
-  /** Show Layers or Code (Code runs the code view command). `insert` opens Elements. */
-  setLeftTab(tab: LeftTab | 'insert'): void;
+  /** Show or hide the code sidebar (runs the code view command). */
+  setCodeOpen(open: boolean): void;
   /** Called by the code view as it opens and closes. */
   showCode(open: boolean): void;
-  /** Put the code view's tabs and actions in a row at the top of the left panel (shown while Code is open). */
+  /** Put the code view's tabs and actions in a row at the top of the left panel. */
   mountCodeToolbar(el: HTMLElement): void;
   /** Code over the whole editor below the top bar. */
   setCodeFullscreen(on: boolean): void;
@@ -142,7 +143,10 @@ export interface Shell {
    * `canvas` (viewport). Under the right panel: `lenses` (preview lenses).
    */
   status: { el: HTMLElement; left: HTMLElement; code: HTMLElement; canvas: HTMLElement; lenses: HTMLElement };
-  getLeftTab(): LeftTab;
+  isCodeOpen(): boolean;
+  /** Show or hide the right (Design) panel. */
+  setRightOpen(open: boolean): void;
+  isRightOpen(): boolean;
   setRightTab(id: string): void;
   getRightTab(): string;
   /** Add a tab to the right panel (Design | Elements | History | Data). */
@@ -198,52 +202,16 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const layout = getLayout(editor);
   const { editorEl } = layout;
 
-  // --- Left panel: Layers | Code ---------------------------------------------
-  const left = h('div', { class: 'mjf-panel-host mjf-left', 'aria-label': 'Layers and code' });
-  const layersPanel = h('div', { class: 'mjf-tabpanel mjf-layers' });
-  const codeHost = h('div', { class: 'mjf-tabpanel mjf-codepanel' });
-  let leftTab: LeftTab = 'layers';
-  const leftTabs = tabStrip(left, (id) => setLeftTab(id as LeftTab));
-  leftTabs.add('layers', 'Layers', layersPanel);
-  leftTabs.add('code', 'Code', codeHost);
-  leftTabs.bar.querySelector('[data-tab="code"]')?.setAttribute('title', `Code view (${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl'}+\`)`);
-  leftTabs.bar.setAttribute('aria-label', 'Left panel');
-  // The switch lives at the left of the top bar: the panel starts with its content.
-  const topBar = (editor.Panels.getPanel('commands') as any)?.view?.el as HTMLElement | undefined;
-  if (topBar) {
-    leftTabs.bar.classList.add('mjf-tabs-top');
-    topBar.prepend(leftTabs.bar);
-  }
+  // --- Left panel: the code view -------------------------------------------
+  const left = h('div', { class: 'mjf-panel-host mjf-left', 'aria-label': 'Code', hidden: '' });
+  const codeHost = h('div', { class: 'mjf-codepanel' });
   // Code tabs and actions (the code view mounts them): the left panel's first row.
   const codeHead = h('div', { class: 'mjf-codehead' });
-  left.prepend(codeHead);
-
-  try {
-    const lm = editor.LayerManager as any;
-    // The layer root is only set once a layer view first opens — set it here.
-    // A .mah file's canvas root is the wrapper.
-    const reroot = () => {
-      const root = editor.getWrapper();
-      lm.setRoot?.(root);
-      lm.setOpen?.(root, true);
-    };
-    reroot();
-    // The core re-roots on 'load' (which may fire after this): redo it after.
-    setTimeout(reroot);
-    editor.on(evMahState, () => setTimeout(reroot));
-    // Selecting re-collapses what selection opened before, the root (Body)
-    // included; the root row has no caret, so keep it open.
-    editor.on('component:toggled', () =>
-      setTimeout(() => {
-        const root = lm.getRoot?.();
-        root && !lm.isOpen?.(root) && lm.setOpen?.(root, true);
-      }),
-    );
-    const layersEl = lm.render?.();
-    layersEl && layersPanel.appendChild(layersEl);
-  } catch {
-    // headless
-  }
+  left.append(codeHead, codeHost);
+  let codeOpen = false;
+  // The code view closes as the editor is torn down: don't remember that as hidden.
+  let tearingDown = false;
+  editor.on('destroy', () => (tearingDown = true));
 
   // --- Right panel: Design | Elements (| History, added by the workspace) ----
   const right = h('div', { class: 'mjf-panel-host mjf-right', 'aria-label': 'Design and elements' });
@@ -298,11 +266,21 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const statusEl = h('footer', { class: 'mjf-status', 'aria-label': 'Status bar' });
   const statusLeft = h('div', { class: 'mjf-status-left' });
   const statusCode = h('div', { class: 'mjf-status-code' });
+  // Panel toggles at the bar's two ends, under the panels they show and hide.
+  const panelToggle = (icon: UiIconName, onClick: () => void) => {
+    const btn = h('button', { type: 'button', class: 'mjf-status-toggle', 'aria-pressed': 'false' }, uiIcon(icon));
+    btn.addEventListener('click', onClick);
+    return btn;
+  };
+  const codeToggle = panelToggle('panelLeft', () => setCodeOpen(!codeOpen));
+  const rightToggle = panelToggle('panelRight', () => setRightOpen(!rightOpen));
   const statusPaneL = h('div', { class: 'mjf-status-pane mjf-status-pane-l' });
-  statusPaneL.append(statusLeft, h('div', { class: 'mjf-status-spacer' }), statusCode);
+  statusPaneL.append(codeToggle, statusLeft, h('div', { class: 'mjf-status-spacer' }), statusCode);
   const statusCanvas = h('div', { class: 'mjf-status-pane mjf-status-canvas' });
-  const statusLenses = h('div', { class: 'mjf-status-pane mjf-status-lenses' });
-  statusEl.append(statusPaneL, statusCanvas, statusLenses);
+  const statusLenses = h('div', { class: 'mjf-status-slot' });
+  const statusPaneR = h('div', { class: 'mjf-status-pane mjf-status-lenses' });
+  statusPaneR.append(statusLenses, rightToggle);
+  statusEl.append(statusPaneL, statusCanvas, statusPaneR);
   layout.root.classList.add('mjf-has-status');
 
   editorEl.append(left, right, statusEl);
@@ -310,62 +288,77 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   // Selecting something on the canvas (or dropping an element) means designing.
   editor.on('component:toggled', () => editor.getSelected() && rightTabs.active() !== 'design' && setRightTab('design'));
 
-  // --- Left width: one for Layers, a wider one for Code ------------------------
-  const widthKey = () => (leftTab === 'code' ? LEFT_CODE_WIDTH_KEY : LEFT_WIDTH_KEY);
-  const storedWidth = (tab: LeftTab) => {
-    const px = parseInt(read(tab === 'code' ? LEFT_CODE_WIDTH_KEY : LEFT_WIDTH_KEY) || '', 10);
-    return px >= (tab === 'code' ? CODE_MIN : LEFT_MIN) ? px : null;
+  // --- Right panel shown or hidden (status bar toggle) -------------------------
+  let rightOpen = true;
+  function setRightOpen(open: boolean) {
+    if (open === rightOpen) return;
+    rightOpen = open;
+    right.hidden = !open;
+    editorEl.classList.toggle('mjf-right-off', !open);
+    statusEl.classList.toggle('mjf-status-right-off', !open);
+    rightToggle.setAttribute('aria-pressed', String(open));
+    rightToggle.title = open ? 'Hide Design panel' : 'Show Design panel';
+    layout.setViewsWidth(open ? readStoredViewsWidth() : 0);
+    write(RIGHT_OPEN_KEY, open ? null : 'closed');
+  }
+  rightToggle.setAttribute('aria-pressed', 'true');
+  rightToggle.title = 'Hide Design panel';
+  if (read(RIGHT_OPEN_KEY) === 'closed') setTimeout(() => setRightOpen(false));
+
+  // --- Code sidebar width ------------------------------------------------------
+  const storedWidth = () => {
+    const px = parseInt(read(LEFT_CODE_WIDTH_KEY) || '', 10);
+    return px >= CODE_MIN ? px : null;
   };
-  const applyWidth = () => {
-    const px = storedWidth(leftTab);
-    layout.setLeftWidth(leftTab === 'code' ? px ?? CODE_DEFAULT_WIDTH : px);
-  };
+  const applyWidth = () => layout.setLeftWidth(codeOpen ? storedWidth() ?? CODE_DEFAULT_WIDTH : 0);
   applyWidth();
-  const grip = h('div', { class: 'mjml-left-resize' });
+  const grip = h('div', { class: 'mjml-left-resize', hidden: '' });
   editorEl.appendChild(grip);
   let startW = 0;
   attachSplitter(
     grip,
     {
       onStart: () => (startW = layout.getLeftWidth()),
-      onMove: (dx) => layout.setLeftWidth(Math.max(leftTab === 'code' ? CODE_MIN : LEFT_MIN, Math.min(startW + dx, layout.maxLeftWidth()))),
-      onEnd: () => write(widthKey(), String(layout.getLeftWidth())),
+      onMove: (dx) => layout.setLeftWidth(Math.max(CODE_MIN, Math.min(startW + dx, layout.maxLeftWidth()))),
+      onEnd: () => write(LEFT_CODE_WIDTH_KEY, String(layout.getLeftWidth())),
       onReset: () => {
-        write(widthKey(), null);
+        write(LEFT_CODE_WIDTH_KEY, null);
         applyWidth();
       },
     },
-    { label: 'Resize left panel' },
+    { label: 'Resize code sidebar' },
   );
 
-  /** The code view opened or closed: switch tabs and widths (no command). */
   function setCodeFullscreen(on: boolean) {
     left.classList.toggle('mjf-left-full', on);
     statusEl.classList.toggle('mjf-status-full', on);
-    grip.hidden = on;
+    grip.hidden = on || !codeOpen;
   }
 
+  const codeKeys = `${isMac() ? '⌘' : 'Ctrl'}+\``;
+  /** The code view opened or closed: show or hide the sidebar (no command). */
   function showCode(open: boolean) {
-    const tab: LeftTab = open ? 'code' : 'layers';
-    if (tab === leftTab && leftTabs.active() === tab) return;
-    leftTab = tab;
-    leftTabs.select(tab);
-    left.classList.toggle('mjf-left-code', open);
+    codeOpen = open;
+    left.hidden = !open;
+    grip.hidden = !open || left.classList.contains('mjf-left-full');
     statusEl.classList.toggle('mjf-status-code-on', open);
-    write(LEFT_TAB_KEY, tab);
+    codeToggle.setAttribute('aria-pressed', String(open));
+    codeToggle.title = `${open ? 'Hide' : 'Show'} code sidebar (${codeKeys})`;
+    tearingDown || write(LEFT_TAB_KEY, open ? null : 'closed');
     applyWidth();
   }
+  codeToggle.title = `Show code sidebar (${codeKeys})`;
 
-  function setLeftTab(tab: LeftTab | 'insert') {
-    if (tab === 'insert') return setRightTab('elements');
-    // The code view command drives the Code tab (toolbar button + shortcut stay in sync).
-    if (tab === 'code') !editor.Commands.isActive(cmdCodeDock) ? editor.runCommand(cmdCodeDock) : showCode(true);
+  /** The code view command drives the sidebar (toolbar, shortcut and menu stay in sync). */
+  function setCodeOpen(open: boolean) {
+    if (open) !editor.Commands.isActive(cmdCodeDock) ? editor.runCommand(cmdCodeDock) : showCode(true);
     else editor.Commands.isActive(cmdCodeDock) ? editor.stopCommand(cmdCodeDock) : showCode(false);
   }
 
   const storedRight = read(RIGHT_TAB_KEY);
   storedRight && storedRight !== 'design' && setTimeout(() => setRightTab(storedRight));
-  if (read(LEFT_TAB_KEY) === 'code') setTimeout(() => setLeftTab('code'));
+  // The code sidebar is open unless it was hidden.
+  if (read(LEFT_TAB_KEY) !== 'closed') setTimeout(() => tearingDown || setCodeOpen(true));
 
   addShortcuts(editor);
   // Canvas instruments: box model and Alt distances.
@@ -374,7 +367,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     left,
     right,
     codeHost,
-    setLeftTab,
+    setCodeOpen,
     showCode,
     mountCodeToolbar: (el) => {
       el.classList.add('mjf-code-bar');
@@ -382,7 +375,9 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     },
     setCodeFullscreen,
     status: { el: statusEl, left: statusLeft, code: statusCode, canvas: statusCanvas, lenses: statusLenses },
-    getLeftTab: () => leftTab,
+    isCodeOpen: () => codeOpen,
+    setRightOpen,
+    isRightOpen: () => rightOpen,
     setRightTab,
     getRightTab: () => rightTabs.active(),
     addRightTab: (id, label, panel, onShow, opts) => {

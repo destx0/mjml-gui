@@ -260,6 +260,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-panel-host { position: absolute; top: 44px; bottom: var(--mjml-status-h, 0px); z-index: 3; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font); }
 .mjf-left { left: 0; width: var(--mjml-left-w, 240px); border-right: 1px solid var(--mj-line); display: flex; flex-direction: column; }
 .mjf-right { right: 0; width: var(--mjml-views-w, 264px); border-left: 1px solid var(--mj-line); display: flex; flex-direction: column; }
+.mjf-panel-host[hidden], .mjml-left-resize[hidden], .mjf-right-off > .mjml-views-resize { display: none; }
 .mjf-design-host { position: relative; flex: 1; min-height: 0; }
 .mjf-design-host[hidden] { display: none; }
 /* ---------- status bar: full width, split along the panes above it ---------- */
@@ -275,6 +276,19 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-status-pane-l { flex: none; width: calc(var(--mjml-left-w, 240px) + 1px); border-right: 1px solid var(--mj-line); }
 .mjf-status-canvas { flex: 1; justify-content: center; }
 .mjf-status-lenses { flex: none; width: calc(var(--mjml-views-w, 264px) + 1px); border-left: 1px solid var(--mj-line); }
+.mjf-status-slot { flex: 1; display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
+/* A side panel hidden: its status pane keeps only what it holds, no hairline. */
+.mjf-status:not(.mjf-status-code-on):not(.mjf-status-full) > .mjf-status-pane-l { width: auto; max-width: 45%; border-right: 0; }
+.mjf-status-right-off > .mjf-status-lenses { width: auto; border-left: 0; }
+/* Show/hide the code sidebar and the Design panel: the bar's two ends. */
+.mjf-status-toggle {
+  flex: none; display: inline-grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 5px;
+  background: none; color: var(--mj-fg-3); cursor: pointer;
+}
+.mjf-status-toggle svg { width: 14px; height: 14px; }
+.mjf-status-toggle:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mjf-status-toggle[aria-pressed="true"] { color: var(--mj-fg); }
+.mjf-status-toggle:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .mjf-status-left, .mjf-status-code { display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
 .mjf-status-left { flex: 0 1 auto; overflow: hidden; }
 .mjf-status-code { flex: 0 0 auto; }
@@ -297,19 +311,13 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjml-preview .mjf-status-pane-l { display: none !important; }
 .mjml-preview .mjf-status-lenses { width: auto; border: 0; }
 
-/* Code tab: the code view fills the left panel (its width is the panel's). */
-.mjf-codepanel { position: relative; overflow: hidden; }
+/* The code view fills the left panel (its width is the panel's). */
+.mjf-codepanel { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .mjf-codepanel > .mjml-code-dock { top: 0; bottom: 0; left: 0; right: 0; width: auto !important; border: 0; z-index: auto; }
 .mjf-codepanel .mjml-code-dock-resize { display: none; }
-/* One header row with Code open: Layers | Code, then .mah | HTML and the actions. */
-/* Layers | Code: a segmented switch at the left of the top bar. */
-.mjf-tabs.mjf-tabs-top { flex: none; height: 30px; padding: 2px; gap: 2px; border: 0; border-radius: 7px; background: var(--mj-canvas); }
-.mjf-tabs-top .mjf-tab { height: 26px; padding: 0 10px; }
-.mjf-tabs-top .mjf-tab[aria-selected="true"] { background: var(--mj-bg-3, var(--mj-active)); }
-/* Code open: the code tabs and actions are the left panel's first row. */
+/* The code tabs and actions are the left panel's first row. */
 .mjf-codehead { flex: none; display: flex; min-width: 0; }
 .mjf-codehead > .mjf-code-bar { flex: 1; min-width: 0; height: 36px; padding: 0 6px; gap: 2px; overflow: hidden; }
-.mjf-left:not(.mjf-left-code) > .mjf-codehead { display: none; }
 .mjf-code-bar .mjml-dock-tab { height: 24px; padding: 0 8px; border: 0; border-radius: 5px; color: var(--mj-fg-3); font-weight: 500; opacity: 1; }
 .mjf-code-bar .mjml-dock-tab:hover { color: var(--mj-fg); background: var(--mj-hover); }
 .mjf-code-bar .mjml-dock-tab.is-active { color: var(--mj-fg); background: var(--mj-bg-2); }
@@ -334,6 +342,5 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-tabpanel[hidden] { display: none; }
 .mjf-search { position: sticky; top: 0; z-index: 1; padding: 10px 12px 6px; background: var(--mj-bg); }
 .mjf-search .${C}-input { cursor: text; }
-.mjf-layers-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 4px 16px; font-weight: 600; }
 .mjf-empty-search { padding: 16px; color: var(--mj-fg-3); text-align: center; }
 `;

@@ -1,12 +1,12 @@
 /**
  * All editor-chrome CSS added by the plugin, in one stylesheet.
  *
- * Layout model (Figma-like): a 48px top bar, the Layers / Code panel on
- * the left, the Design panel on the right and the canvas in between. Every
+ * Layout model (Figma-like): a 44px top bar, the code sidebar on
+ * the left (0px when hidden), the Design panel on the right and the canvas in between. Every
  * coordinate is driven by CSS variables on the editor container:
  *
- *   --mjml-left-w    left panel width        (default 240px)
- *   --mjml-views-w   right panel width       (default 264px)
+ *   --mjml-left-w    left panel width        (0px when hidden)
+ *   --mjml-views-w   right panel width       (default 264px, 0px when hidden)
  *   --mjml-dock-l    code dock on the left   (0px when closed)
  *   --mjml-dock-r    code dock on the right  (0px when closed)
  *   --mjml-status-h  bottom status bar       (0px without the app shell)

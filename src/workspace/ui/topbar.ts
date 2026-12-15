@@ -1,6 +1,5 @@
 /**
- * Top bar additions: the brand (centred: the left of the bar holds the
- * Layers | Code switch), Save version (⌘S), and Open in VS Code (tucked
+ * Top bar additions: the brand (centred), Save version (⌘S), and Open in VS Code (tucked
  * inside the More menu to keep the bar quiet). Where you are (branch, the
  * files you came from, the open file) sits at the left of the bottom
  * status bar; without the app shell it follows the brand.

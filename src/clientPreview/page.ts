@@ -9,6 +9,10 @@ import { uiIcon } from '../icons';
 import { CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT, variantById } from './clients';
 import { Drawn, drawEmail } from './draw';
 import { CapturedCheck, Models, loadModels } from './models';
+import {
+  OutlookOfflineError, OutlookStatus, RealMode, engineControl, fetchOutlookStatus, isAbort, offlineNotice, outlookEngine, realFindings, realStatusLine,
+  renderRealOutlook, setOutlookEngine, showRender,
+} from './realOutlook';
 import { previewHtml } from './source';
 import { capturedChecks, clientList, ensureClientPreviewStyles, findingsList, fitScale, markCurrent, statusOf } from './ui';
 
@@ -101,12 +105,30 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
   const canvasBtn = root.querySelector('[data-act="canvas"]') as HTMLButtonElement;
   document.body.appendChild(root);
 
+  // Classic Outlook: Model · Word · Outlook (real renders from the Windows worker).
+  let olStatus: OutlookStatus | null = null;
+  let redrawOne: (fresh?: boolean) => void = () => undefined;
+  const engine = engineControl({
+    onPick: (e) => {
+      if (e === outlookEngine()) return;
+      setOutlookEngine(e);
+      redrawOne();
+    },
+    onRefresh: () => redrawOne(true),
+  });
+  darkBtn.before(engine.el);
+  const paintEngine = () => {
+    engine.update(outlookEngine(), olStatus);
+    if (layout !== 'one' || current.id !== 'outlook') engine.el.hidden = true;
+  };
+
   const paintHead = () => {
     root.querySelectorAll<HTMLElement>('[data-layout]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.layout === layout)));
     const dark = isDarkPreview(editor);
     darkBtn.setAttribute('aria-pressed', String(dark));
     darkBtn.title = dark ? 'Dark mode is on, where the client’s dark mode is modeled. Click for light.' : 'Draw each client’s dark mode, where it is modeled (Apple Mail, Outlook for Mac, Yahoo, AOL)';
     canvasBtn.hidden = layout !== 'one' || !opts.onPick;
+    paintEngine();
   };
 
   // The email, compiled once; the models, loaded once.
@@ -160,7 +182,13 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
     wrap.append(left, main, side);
     body.appendChild(wrap);
 
-    let shown: { layer: HTMLElement; frame: HTMLIFrameElement | null; width: number } | null = null;
+    /** `frame`: the model's iframe or a real render's image (`url`: its blob URL). */
+    let shown: { layer: HTMLElement; frame: HTMLElement | null; width: number; url?: string } | null = null;
+    const show = (next: typeof shown) => {
+      if (shown?.url && shown.url !== next?.url) URL.revokeObjectURL(shown.url);
+      shown = next;
+    };
+    let abort: AbortController | null = null;
     const fit = () => {
       if (!shown?.frame) return;
       const s = fitScale(shown.width, main.clientWidth - 32);
@@ -172,9 +200,11 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
     ro?.observe(main);
 
     let drawGen = 0;
-    const drawOne = async () => {
+    const drawOne = async (fresh = false) => {
       const mine = ++drawGen;
       const isStale = () => stale() || mine !== drawGen;
+      abort?.abort();
+      abort = null;
       const v = current;
       side.innerHTML = `<div class="mjcp-side-name"></div><div class="mjcp-side-meta"></div><div class="mjcp-status"></div>`;
       (side.firstChild as HTMLElement).textContent = v.name;
@@ -182,10 +212,17 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
       (side.children[1] as HTMLElement).textContent = [`${v.width}px`, dark ? (v.dark ? 'Dark' : 'Light (dark not modeled)') : ''].filter(Boolean).join(' · ');
       const status = side.children[2] as HTMLElement;
       setStatus(status, statusOf('drawing', null, null));
+      if (v.id === 'outlook' && outlookEngine() !== 'model') {
+        olStatus = await fetchOutlookStatus();
+        if (isStale()) return;
+      }
+      paintEngine();
+      const e = outlookEngine();
+      if (v.id === 'outlook' && e !== 'model') return drawReal(v, e, fresh, isStale, status);
       try {
         const res = await drawInto(sheet, v, isStale);
         if (!res) return;
-        shown = { layer: sheet.querySelector('.mjcp-layer') as HTMLElement, frame: res.drawn.frame, width: v.width };
+        show({ layer: sheet.querySelector('.mjcp-layer') as HTMLElement, frame: res.drawn.frame, width: v.width });
         fit();
         setStatus(status, statusOf(res.drawn.findings.ready === 'error' ? 'error' : 'done', res.drawn.findings, res.drawn.findings.error));
         side.appendChild(findingsList(res.drawn.findings, res.checks));
@@ -194,8 +231,44 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
         setStatus(status, statusOf('error', null, err instanceof Error ? err.message : String(err)));
       }
     };
+    /** A real Classic Outlook render from the Windows worker. */
+    const drawReal = async (v: ClientVariant, mode: RealMode, fresh: boolean, isStale: () => boolean, status: HTMLElement) => {
+      const ac = new AbortController();
+      abort = ac;
+      const dark = isDarkPreview(editor);
+      try {
+        const html = ready.then((r) => r.html).catch(() => '');
+        const r = await renderRealOutlook(editor, { mode, width: v.width, dark, fresh }, ac.signal);
+        if (isStale()) return URL.revokeObjectURL(r.url);
+        const s = await showRender(sheet, r, v.width, isStale);
+        if (!s) return URL.revokeObjectURL(r.url);
+        show({ layer: s.layer, frame: s.img, width: v.width, url: r.url });
+        fit();
+        setStatus(status, realStatusLine(r));
+        if (dark) (side.children[1] as HTMLElement).textContent = `${v.width}px · ${r.dark === 'on' ? 'Dark' : mode === 'outlook' ? 'Light (the worker’s Office theme)' : 'Light (Word has no dark mode)'}`;
+        const source = await html;
+        const checks = source ? await capturedChecks(source, v.client).catch(() => [] as CapturedCheck[]) : [];
+        if (!isStale() && checks.length) side.appendChild(findingsList(realFindings(v, dark), checks));
+      } catch (err) {
+        if (isAbort(err) || isStale()) return;
+        setStatus(status, statusOf('error', null, err instanceof Error ? err.message : String(err)));
+        if (err instanceof OutlookOfflineError) {
+          olStatus = await fetchOutlookStatus(true);
+          paintEngine();
+          side.appendChild(offlineNotice('The Outlook worker isn’t running on this PC.', () => engine.el.querySelector<HTMLElement>('[data-engine="model"]')?.click()));
+        }
+      } finally {
+        if (abort === ac) abort = null;
+      }
+    };
     drawOne();
-    cleanupLayout = () => ro?.disconnect();
+    redrawOne = drawOne;
+    cleanupLayout = () => {
+      ro?.disconnect();
+      abort?.abort();
+      show(null);
+      redrawOne = () => undefined;
+    };
     redrawLayout = drawOne;
     (list.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus();
     list.addEventListener('keydown', (ev) => {

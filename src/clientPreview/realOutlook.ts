@@ -1,0 +1,351 @@
+/**
+ * Real Classic Outlook renders: the email as Word (Outlook's HTML engine) or
+ * Outlook itself draws it, made by the mahMail render worker on this Windows
+ * PC (tools/windows-outlook-worker). The browser talks to it directly at
+ * http://127.0.0.1:24818; it answers only the app's own pages, and no server
+ * or token is involved.
+ *
+ * The models stay the instant default; Classic Outlook can switch to a real
+ * render ("Word" or "Outlook"). The worker is only asked once one is picked.
+ * The render is a PNG, shown where the model's frame would be.
+ */
+import type { Editor } from 'grapesjs';
+import { cmdGetHtml } from '../commands';
+import type { ClientVariant } from './clients';
+import type { Findings } from './draw';
+import { inlineParts, InlinePart, resolveCidRefs, toCidImages } from '../exportImages';
+import { uiIcon } from '../icons';
+import { productionHtml } from '../production';
+import { renderTemplateOutput } from '../templating/renderExport';
+
+/** Where the worker listens (this PC only). `mah-outlook-worker` in localStorage overrides it. */
+export const DEFAULT_WORKER_URL = 'http://127.0.0.1:24818';
+const WORKER_KEY = 'mah-outlook-worker';
+/** The worker, zipped, as the app build ships it (tools/build-app.js). */
+export const WORKER_DOWNLOAD = '/outlook-worker/mahmail-outlook-worker.zip';
+
+export function workerUrl(): string {
+  try {
+    const v = globalThis.localStorage?.getItem(WORKER_KEY);
+    if (v && /^https?:\/\/[^/]+$/i.test(v.trim().replace(/\/+$/, ''))) return v.trim().replace(/\/+$/, '');
+  } catch {
+    // storage unavailable
+  }
+  return DEFAULT_WORKER_URL;
+}
+
+/** `model`: the Hyper Elements model (instant). `word` / `outlook`: a real render from the worker. */
+export type OutlookEngine = 'model' | 'word' | 'outlook';
+export type RealMode = Exclude<OutlookEngine, 'model'>;
+
+const ENGINE_KEY = 'mah-outlook-engine';
+const ENGINES: OutlookEngine[] = ['model', 'word', 'outlook'];
+
+/** How Classic Outlook is previewed (per browser). */
+export function outlookEngine(): OutlookEngine {
+  try {
+    const v = globalThis.localStorage?.getItem(ENGINE_KEY) as OutlookEngine | null;
+    if (v && ENGINES.includes(v)) return v;
+  } catch {
+    // storage unavailable
+  }
+  return 'model';
+}
+
+export function setOutlookEngine(engine: OutlookEngine) {
+  try {
+    globalThis.localStorage?.setItem(ENGINE_KEY, ENGINES.includes(engine) ? engine : 'model');
+  } catch {
+    // in memory only: nothing to keep
+  }
+}
+
+/** What starts the worker (tooltips). */
+export const WORKER_HINT = 'Real renders come from the mahMail worker on this Windows PC (Office needed): download it, unzip, and run start-outlook-worker.bat.';
+
+export interface OutlookStatus {
+  online: boolean;
+  engines: { word: boolean; outlook: boolean };
+}
+
+const OFF: OutlookStatus = { online: false, engines: { word: false, outlook: false } };
+const STATUS_TTL = 15e3;
+let statusCache: { at: number; value: Promise<OutlookStatus> } | null = null;
+
+/** The worker's status, cached for 15 s (`refresh` asks again). */
+export function fetchOutlookStatus(refresh = false, now = Date.now()): Promise<OutlookStatus> {
+  if (!refresh && statusCache && now - statusCache.at < STATUS_TTL) return statusCache.value;
+  const value = (async (): Promise<OutlookStatus> => {
+    try {
+      if (typeof fetch !== 'function') return OFF;
+      const res = await fetch(`${workerUrl()}/status`, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return OFF;
+      const d = await res.json();
+      if (d?.app !== 'mahmail-worker') return OFF;
+      return { online: true, engines: { word: Boolean(d?.engines?.word), outlook: Boolean(d?.engines?.outlook) } };
+    } catch {
+      return OFF;
+    }
+  })();
+  statusCache = { at: now, value };
+  return value;
+}
+
+export function resetOutlookStatus() {
+  statusCache = null;
+}
+
+/** The worker isn't running (or the browser may not reach it): the UI offers the model instead. */
+export class OutlookOfflineError extends Error {
+  readonly offline = true;
+  constructor(message = 'The Outlook worker isn’t running on this PC') {
+    super(message);
+    this.name = 'OutlookOfflineError';
+  }
+}
+
+export interface RealRender {
+  /** `blob:` URL of the PNG; the caller revokes it. */
+  url: string;
+  mode: RealMode;
+  /** Time the worker took (0 when cached). */
+  ms: number;
+  cached: boolean;
+  /** `word-editor-pdf` when Outlook's window couldn't be captured and its body was printed. */
+  fallback: string;
+  /** Outlook's dark mode on the worker PC: 'on', 'off', or '' (Word ignores it). */
+  dark: string;
+  /** Device pixels per CSS pixel of the PNG. */
+  scale: number;
+  /** Images the server couldn't fetch. */
+  missing: number;
+}
+
+export interface RealOptions {
+  mode: RealMode;
+  width: number;
+  dpi?: number;
+  dark?: boolean;
+  /** Skip the server's cache (Refresh). */
+  fresh?: boolean;
+}
+
+/** POST an email (HTML + its `cid:` parts) to the worker for a real render. */
+export async function requestRealOutlook(payload: { html: string; inline: InlinePart[] }, opts: RealOptions, signal?: AbortSignal): Promise<RealRender> {
+  let res: Response;
+  try {
+    res = await fetch(`${workerUrl()}/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'image/png' },
+      body: JSON.stringify({ ...payload, mode: opts.mode, width: opts.width, dpi: opts.dpi ?? 96, dark: Boolean(opts.dark), fresh: Boolean(opts.fresh) }),
+      signal,
+    });
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') throw err;
+    // Not running, or the browser blocked the local request.
+    resetOutlookStatus();
+    throw new OutlookOfflineError();
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}) as Record<string, unknown>);
+    throw new Error(String(data?.error || `The render failed (${res.status})`));
+  }
+  const blob = await res.blob();
+  const h = (name: string) => res.headers.get(name) || '';
+  return {
+    url: URL.createObjectURL(blob),
+    mode: h('X-Outlook-Mode') === 'outlook' ? 'outlook' : opts.mode,
+    ms: Number(h('X-Outlook-Ms')) || 0,
+    cached: h('X-Outlook-Cache') === 'hit',
+    fallback: h('X-Outlook-Fallback'),
+    dark: h('X-Outlook-Dark'),
+    scale: Number(h('X-Outlook-Scale')) || (opts.dpi ?? 96) / 96,
+    missing: Number(h('X-Outlook-Missing')) || 0,
+  };
+}
+
+const CID_IMG_RE = /<img\b[^>]*>/gi;
+const CID_ANY_RE = /(?:\s(?:src|background)=["']|url\(['"]?)cid:([^"')\s]+)/gi;
+const attrNum = (tag: string, name: string) => {
+  const m = new RegExp(`\\s${name}=["']?(\\d{1,4})`, 'i').exec(tag);
+  return m ? Math.min(2000, Math.max(1, Number(m[1]))) : 0;
+};
+
+/**
+ * `cid:` references with no image yet, and the size their placeholder takes:
+ * an `<img>`'s own width and height, else 600×300 (as the canvas shows them).
+ */
+export function missingCids(html: string, have: Set<string>): Array<{ cid: string; width: number; height: number }> {
+  const out = new Map<string, { cid: string; width: number; height: number }>();
+  html.replace(CID_IMG_RE, (tag) => {
+    const m = /\ssrc=(["'])cid:([^"']+)\1/i.exec(tag);
+    if (m && !have.has(m[2].toLowerCase()) && !out.has(m[2])) {
+      const width = attrNum(tag, 'width') || 600;
+      out.set(m[2], { cid: m[2], width, height: attrNum(tag, 'height') || Math.round(width / 2) });
+    }
+    return tag;
+  });
+  html.replace(CID_ANY_RE, (m, cid: string) => {
+    if (!have.has(cid.toLowerCase()) && !out.has(cid)) out.set(cid, { cid, width: 600, height: 300 });
+    return m;
+  });
+  return Array.from(out.values());
+}
+
+/** Placeholder PNGs from this app's server (`/placeholders/600x300.png`), as parts named by `cid`. */
+async function placeholderParts(missing: Array<{ cid: string; width: number; height: number }>): Promise<InlinePart[]> {
+  const parts = await Promise.all(
+    missing.map(async ({ cid, width, height }) => {
+      try {
+        const res = await fetch(`/placeholders/${width}x${height}.png`);
+        if (!res.ok) return null;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
+        return { cid, filename: `${cid}.png`, contentType: 'image/png', data: btoa(binary) };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return parts.filter((p): p is InlinePart => !!p);
+}
+
+/**
+ * The email as it's sent (template rendered with the data preview, production
+ * pass), with every project image as an inline `cid:` part.
+ */
+export async function outlookPayload(editor: Editor): Promise<{ html: string; inline: InlinePart[] }> {
+  const raw = String(((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '');
+  if (!raw.trim()) throw new Error('The email does not compile yet');
+  let html = raw;
+  try {
+    html = (await renderTemplateOutput(editor, raw)).html;
+  } catch {
+    // Template errors: render the code as written.
+  }
+  html = productionHtml(html);
+  // Always as parts (whatever the export setting): the worker can't reach the project folder.
+  const cidHtml = toCidImages(html, 'clean');
+  const own = cidHtml.images.length ? await inlineParts(cidHtml.images, editor, cidHtml.cids) : { parts: [], missing: [] };
+  const named = resolveCidRefs(cidHtml.html, editor).found.filter(({ cid }) => !own.parts.some((p) => p.cid === cid));
+  const more = await Promise.all(named.map(({ cid, path }) => inlineParts([path], editor, { [path]: cid })));
+  const inline = [...own.parts, ...more.flatMap((r) => r.parts)];
+  // Images with no file yet: their placeholders travel as parts too (the worker can't reach this app).
+  inline.push(...(await placeholderParts(missingCids(cidHtml.html, new Set(inline.map((p) => p.cid.toLowerCase()))))));
+  return { html: cidHtml.html, inline };
+}
+
+/** Render the editor's email in real Classic Outlook. */
+export async function renderRealOutlook(editor: Editor, opts: RealOptions, signal?: AbortSignal): Promise<RealRender> {
+  const payload = await outlookPayload(editor);
+  if (signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+  return requestRealOutlook(payload, opts, signal);
+}
+
+export const isAbort = (err: unknown) => (err as Error)?.name === 'AbortError';
+
+/**
+ * Lays a render into `sheet` as an image at the client's width, once it has
+ * loaded (so the old one stays until then). Returns the new layer.
+ */
+export async function showRender(sheet: HTMLElement, render: RealRender, width: number, isStale: () => boolean): Promise<{ layer: HTMLElement; img: HTMLImageElement } | null> {
+  const layer = document.createElement('div');
+  layer.className = 'mjcp-layer is-pending';
+  layer.style.width = `${width}px`;
+  const img = document.createElement('img');
+  img.className = 'mjcp-img';
+  img.alt = 'The email as Classic Outlook draws it';
+  img.style.width = `${width}px`;
+  img.src = render.url;
+  layer.appendChild(img);
+  sheet.appendChild(layer);
+  // Decoded before it replaces the old render, so the swap doesn't flash.
+  if (typeof img.decode === 'function') await img.decode().catch(() => undefined);
+  if (isStale()) {
+    layer.remove();
+    return null;
+  }
+  sheet.querySelectorAll('.mjcp-layer').forEach((l) => l !== layer && l.remove());
+  layer.classList.remove('is-pending');
+  return { layer, img };
+}
+
+/** Findings of a real render: nothing modeled (the picture is the finding); the captured checks still apply. */
+export function realFindings(variant: ClientVariant, dark: boolean): Findings {
+  return { variant: variant.id, dark, width: variant.width, ready: 'ok', approximate: false, removed: [], missing: [], fonts: [], diagnostics: [], error: null };
+}
+
+/** One line about a real render (status line, Design panel). */
+export function realStatusLine(r: Pick<RealRender, 'mode' | 'ms' | 'cached' | 'fallback' | 'missing'>): { level: 'ok' | 'warn'; text: string; title: string } {
+  const engine = r.mode === 'outlook' ? 'Outlook' : 'Word';
+  const parts = [`Real ${engine}`, r.cached ? 'cached' : `${(r.ms / 1000).toFixed(1)} s`];
+  if (r.missing) parts.push(`${r.missing} image${r.missing === 1 ? '' : 's'} missing`);
+  const title = [
+    r.mode === 'outlook' ? 'Drawn by Classic Outlook on this PC (mahMail worker).' : 'Drawn by Word, Classic Outlook’s HTML engine, on this PC (mahMail worker).',
+    r.fallback ? 'Outlook’s window could not be captured, so its message body was printed instead.' : '',
+    r.missing ? 'Some images could not be loaded and show as broken.' : '',
+  ].filter(Boolean).join(' ');
+  return { level: r.fallback || r.missing ? 'warn' : 'ok', text: parts.join(' · '), title };
+}
+
+export interface EngineControl {
+  el: HTMLElement;
+  /** Repaint: the chosen engine, the worker's status, whether a refresh makes sense. */
+  update(engine: OutlookEngine, status: OutlookStatus | null): void;
+}
+
+/**
+ * Model · Word · Outlook, with the worker's online dot and Refresh (both only
+ * for a real render: the model never asks the worker).
+ */
+export function engineControl(opts: { onPick(engine: OutlookEngine): void; onRefresh(): void }): EngineControl {
+  const el = document.createElement('span');
+  el.className = 'mjcp-engine';
+  el.hidden = true;
+  el.innerHTML = `
+    <span class="mjcp-seg" role="radiogroup" aria-label="Classic Outlook render">
+      <button type="button" role="radio" data-engine="model" title="Model: instant, redrawn as you edit (approximate)">Model</button>
+      <button type="button" role="radio" data-engine="word" title="Real render by Word, Classic Outlook’s HTML engine, on this Windows PC (about 2 s; needs the mahMail worker)">Word</button>
+      <button type="button" role="radio" data-engine="outlook" title="Real render in Classic Outlook itself on this Windows PC (slower; needs the mahMail worker)">Outlook</button>
+    </span>
+    <i class="mjcp-dot" role="img"></i>
+    <button type="button" class="mjcp-btn" data-act="refresh" title="Render again, skipping the server’s cache">${uiIcon('reset')}</button>`;
+  const dot = el.querySelector('.mjcp-dot') as HTMLElement;
+  const refresh = el.querySelector('[data-act="refresh"]') as HTMLButtonElement;
+  el.addEventListener('click', (ev) => {
+    const t = ev.target as HTMLElement;
+    const pick = t.closest<HTMLElement>('[data-engine]')?.dataset.engine as OutlookEngine | undefined;
+    if (pick) opts.onPick(pick);
+    else if (t.closest('[data-act="refresh"]')) opts.onRefresh();
+  });
+  return {
+    el,
+    update(engine, status) {
+      el.hidden = false;
+      el.querySelectorAll<HTMLElement>('[data-engine]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.engine === engine)));
+      const online = engine !== 'model' && Boolean(status?.engines[engine]);
+      dot.hidden = engine === 'model';
+      dot.classList.toggle('is-on', online);
+      const label = online
+        ? `The mahMail worker is running on this PC (${engine === 'word' ? 'Word' : 'Outlook'})`
+        : status?.online
+          ? 'The worker is running, but Outlook isn’t installed on this PC: use Word'
+          : `The mahMail worker isn’t running on this PC. ${WORKER_HINT}`;
+      dot.title = label;
+      dot.setAttribute('aria-label', label);
+      refresh.hidden = engine === 'model';
+    },
+  };
+}
+
+/** The notice shown in place of the render when the worker isn't running. */
+export function offlineNotice(message: string, onModel: () => void): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'mjcp-notice';
+  box.title = WORKER_HINT;
+  box.innerHTML = `${uiIcon('alert')}<span></span><a class="mjcp-btn" href="${WORKER_DOWNLOAD}" download title="The worker for Windows (PowerShell, nothing to install). Unzip and run start-outlook-worker.bat.">${uiIcon('import')}<span>Worker</span></a><button type="button" class="mjcp-btn mjcp-btn-text">Use model</button>`;
+  (box.children[1] as HTMLElement).textContent = message;
+  box.querySelector('button')!.addEventListener('click', onModel);
+  return box;
+}

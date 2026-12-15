@@ -4,6 +4,7 @@
  *   node tools/mah-cli.js build examples/nest-retirement --out /tmp/out
  *   node tools/mah-cli.js check examples/nest-retirement
  *   node tools/mah-cli.js format examples/nest-retirement [--write]
+ *   node tools/mah-cli.js outlook-render examples/nest-retirement --out ./outlook-previews
  */
 const fs = require('fs');
 const Module = require('module');
@@ -36,7 +37,25 @@ require.extensions['.ts'] = function (mod, filename) {
 };
 
 const { registerSass } = require('../src/mah/styles.ts');
-const { runMahCli } = require('../src/mah/cli.ts');
+const { runMahCli, fsHost } = require('../src/mah/cli.ts');
 
 registerSass(sass);
-process.exitCode = runMahCli(process.argv.slice(2));
+const argv = process.argv.slice(2);
+if (argv[0] === 'outlook-render') {
+  // Real Classic Outlook renders from the Windows worker (async).
+  const { compileMah } = require('../src/mah/compile.ts');
+  const { darkMetaTags, parseDarkCss } = require('../src/darkMode.ts');
+  const compile = (root, rel) => {
+    const host = fsHost(root);
+    const res = compileMah(rel, host);
+    return {
+      html: darkMetaTags(res.html, parseDarkCss(host.readFile(rel) || '')),
+      errors: res.diagnostics.filter((d) => d.level === 'error').map((d) => `${d.file || rel}${d.line ? `:${d.line}` : ''}: ${d.message}`),
+    };
+  };
+  require('./outlook-render-cli.js')
+    .runOutlookRender(argv.slice(1), { compile })
+    .then((code) => (process.exitCode = code), (err) => ((process.exitCode = 1), console.error(err)));
+} else {
+  process.exitCode = runMahCli(argv);
+}

@@ -12,6 +12,7 @@ const HtmlWebpackPlugin = require('html-webpack-plugin');
 const TerserPlugin = require('terser-webpack-plugin');
 const { appAliases, scssRule, defineForkVersion, EMAIL_CLIENT_FONTS } = require('../webpack.config');
 const { writePlaceholders } = require('./placeholders');
+const { zip } = require('./zip');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.resolve(ROOT, 'dist-app');
@@ -91,6 +92,16 @@ webpack(config, (err, stats) => {
   fs.cpSync(EMAIL_CLIENT_FONTS, path.resolve(OUT, 'email-client-fonts'), { recursive: true });
   // …and the models' own licence, which travels with the bundled package.
   fs.copyFileSync(path.resolve(path.dirname(require.resolve('@hyper-elements/email-client-models')), '../LICENSE'), path.resolve(OUT, 'email-client-models-LICENSE.txt'));
+  // The Windows render worker (real Classic Outlook previews), one zip to download from the app.
+  // Scripts get Windows line endings: cmd.exe needs them in .bat files.
+  const workerDir = path.resolve(ROOT, 'tools', 'windows-outlook-worker');
+  const workerFiles = ['start-outlook-worker.bat', 'mahmail-worker.ps1', 'README.md'].map((name) => {
+    let text = fs.readFileSync(path.join(workerDir, name), 'utf8').replace(/\r\n/g, '\n');
+    if (/\.(bat|ps1)$/.test(name)) text = text.replace(/\n/g, '\r\n');
+    return { name: `mahmail-outlook-worker/${name}`, data: Buffer.from(text, 'utf8') };
+  });
+  fs.mkdirSync(path.resolve(OUT, 'outlook-worker'), { recursive: true });
+  fs.writeFileSync(path.resolve(OUT, 'outlook-worker', 'mahmail-outlook-worker.zip'), zip(workerFiles));
   // Web fonts (incl. the git-ignored commercial ones present on this machine).
   const fonts = path.resolve(ROOT, 'fonts');
   if (fs.existsSync(fonts)) fs.cpSync(fonts, path.resolve(OUT, 'fonts'), { recursive: true, filter: (src) => !/\.(md|txt)$/i.test(src) || /OFL/.test(src) });

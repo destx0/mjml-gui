@@ -1,0 +1,147 @@
+import {
+  OutlookOfflineError,
+  engineControl,
+  fetchOutlookStatus,
+  isAbort,
+  missingCids,
+  outlookEngine,
+  realStatusLine,
+  requestRealOutlook,
+  resetOutlookStatus,
+  setOutlookEngine,
+  showRender,
+} from '../../src/clientPreview/realOutlook';
+
+const g = globalThis as any;
+const realFetch = g.fetch;
+
+function jsonResponse(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+beforeEach(() => {
+  resetOutlookStatus();
+  g.URL.createObjectURL = jest.fn(() => `blob:test/${Math.random()}`);
+  g.URL.revokeObjectURL = jest.fn();
+});
+afterEach(() => {
+  g.fetch = realFetch;
+});
+
+describe('real Outlook renders: client', () => {
+  test('engine preference is kept per browser', () => {
+    expect(outlookEngine()).toBe('model');
+    setOutlookEngine('word');
+    expect(outlookEngine()).toBe('word');
+    setOutlookEngine('nope' as any);
+    expect(outlookEngine()).toBe('model');
+  });
+
+  test('status comes from the worker on this PC, cached for 15 s; refresh asks again', async () => {
+    g.fetch = jest.fn(async () => jsonResponse(200, { ok: true, app: 'mahmail-worker', engines: { word: true, outlook: false } }));
+    const a = await fetchOutlookStatus(false, 1000);
+    await fetchOutlookStatus(false, 5000);
+    expect(g.fetch).toHaveBeenCalledTimes(1);
+    expect(g.fetch.mock.calls[0][0]).toBe('http://127.0.0.1:24818/status');
+    expect(a).toEqual({ online: true, engines: { word: true, outlook: false } });
+    await fetchOutlookStatus(true, 6000);
+    expect(g.fetch).toHaveBeenCalledTimes(2);
+    await fetchOutlookStatus(false, 30000);
+    expect(g.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  test('no worker (refused, or something else on the port): offline, not an error', async () => {
+    g.fetch = jest.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await fetchOutlookStatus(true)).toMatchObject({ online: false });
+    g.fetch = jest.fn(async () => jsonResponse(200, { hello: 'other app' }));
+    expect(await fetchOutlookStatus(true)).toMatchObject({ online: false });
+  });
+
+  test('a render comes back as a blob URL with what the server said', async () => {
+    let sent: any = null;
+    let url = '';
+    g.fetch = jest.fn(async (u: string, init: any) => {
+      url = u;
+      sent = JSON.parse(init.body);
+      return new Response(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }), {
+        status: 200,
+        headers: { 'Content-Type': 'image/png', 'X-Outlook-Mode': 'word', 'X-Outlook-Ms': '1234', 'X-Outlook-Cache': 'hit', 'X-Outlook-Scale': '1.25', 'X-Outlook-Missing': '1' },
+      });
+    });
+    const r = await requestRealOutlook({ html: '<p>x</p>', inline: [] }, { mode: 'word', width: 820, fresh: true });
+    expect(url).toBe('http://127.0.0.1:24818/render');
+    expect(sent).toMatchObject({ html: '<p>x</p>', mode: 'word', width: 820, dpi: 96, dark: false, fresh: true });
+    expect(r).toMatchObject({ mode: 'word', ms: 1234, cached: true, scale: 1.25, missing: 1, fallback: '' });
+    expect(r.url).toMatch(/^blob:/);
+    expect(realStatusLine(r)).toMatchObject({ level: 'warn', text: 'Real Word · cached · 1 image missing' });
+  });
+
+  test('a worker that isn’t running is its own error, and the status is asked again', async () => {
+    g.fetch = jest.fn(async () => jsonResponse(200, { ok: true, app: 'mahmail-worker', engines: { word: true, outlook: true } }));
+    expect((await fetchOutlookStatus()).online).toBe(true);
+    g.fetch = jest.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const err = await requestRealOutlook({ html: '<p>x</p>', inline: [] }, { mode: 'outlook', width: 820 }).catch((e) => e);
+    expect(err).toBeInstanceOf(OutlookOfflineError);
+    expect((await fetchOutlookStatus()).online).toBe(false);
+
+    g.fetch = jest.fn(async () => jsonResponse(500, { error: 'word render failed: Word crashed' }));
+    await expect(requestRealOutlook({ html: 'x', inline: [] }, { mode: 'word', width: 600 })).rejects.toThrow('Word crashed');
+  });
+
+  test('a cancelled request stays a cancellation', async () => {
+    g.fetch = jest.fn(async () => {
+      throw Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' });
+    });
+    const err = await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'word', width: 600 }, {} as AbortSignal).catch((e) => e);
+    expect(isAbort(err)).toBe(true);
+  });
+
+  test('cid images with no file get a placeholder of their size', () => {
+    const html = '<img src="cid:logo" width="120" height="40"><img width="300" src="cid:Hero"><td background="cid:bg"><div style="background:url(cid:pat)"></div><img src="cid:kept"><img src="cid:logo">';
+    expect(missingCids(html, new Set(['kept']))).toEqual([
+      { cid: 'logo', width: 120, height: 40 },
+      { cid: 'Hero', width: 300, height: 150 },
+      { cid: 'bg', width: 600, height: 300 },
+      { cid: 'pat', width: 600, height: 300 },
+    ]);
+  });
+
+  test('a render replaces the old layer; a stale one is dropped', async () => {
+    const sheet = document.createElement('div');
+    sheet.innerHTML = '<div class="mjcp-layer old"></div>';
+    const r = { url: 'blob:x', mode: 'word' as const, ms: 1, cached: false, fallback: '', dark: '', scale: 1, missing: 0 };
+    const stale = await showRender(sheet, r, 820, () => true);
+    expect(stale).toBeNull();
+    expect(sheet.querySelectorAll('.mjcp-layer')).toHaveLength(1);
+    const shown = await showRender(sheet, r, 820, () => false);
+    expect(shown!.img.getAttribute('src')).toBe('blob:x');
+    expect(shown!.img.style.width).toBe('820px');
+    expect(sheet.querySelector('.old')).toBeNull();
+    expect(shown!.layer.classList.contains('is-pending')).toBe(false);
+  });
+
+  test('engine control: the dot and refresh only for a real render', () => {
+    const picked: string[] = [];
+    const c = engineControl({ onPick: (e) => picked.push(e), onRefresh: () => picked.push('refresh') });
+    c.update('model', null);
+    expect(c.el.hidden).toBe(false);
+    expect((c.el.querySelector('.mjcp-dot') as HTMLElement).hidden).toBe(true);
+    expect((c.el.querySelector('[data-act="refresh"]') as HTMLElement).hidden).toBe(true);
+    c.update('word', { online: true, engines: { word: true, outlook: false } });
+    expect(c.el.querySelector('[data-engine="word"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(c.el.querySelector('.mjcp-dot')!.classList.contains('is-on')).toBe(true);
+    expect((c.el.querySelector('[data-act="refresh"]') as HTMLElement).hidden).toBe(false);
+    c.update('outlook', { online: true, engines: { word: true, outlook: false } });
+    expect(c.el.querySelector('.mjcp-dot')!.classList.contains('is-on')).toBe(false);
+    expect(c.el.querySelector('.mjcp-dot')!.getAttribute('title')).toMatch(/Outlook isn’t installed/);
+    c.update('word', null);
+    expect(c.el.querySelector('.mjcp-dot')!.getAttribute('title')).toMatch(/isn’t running/);
+    (c.el.querySelector('[data-engine="model"]') as HTMLElement).click();
+    (c.el.querySelector('[data-act="refresh"]') as HTMLElement).click();
+    expect(picked).toEqual(['model', 'refresh']);
+  });
+});

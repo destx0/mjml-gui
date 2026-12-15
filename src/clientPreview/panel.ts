@@ -8,6 +8,7 @@ import type { Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
 import { CLS, h } from '../inspector/fields';
 import { evClientFindings, getClientPreviewState } from '.';
+import { realStatusLine } from './realOutlook';
 import { findingsList, statusOf } from './ui';
 
 export function clientPreviewSection(editor: Editor): HTMLElement | null {
@@ -25,14 +26,16 @@ export function clientPreviewSection(editor: Editor): HTMLElement | null {
     title.innerHTML = `${uiIcon('mail')}<span></span>`;
     (title.lastChild as HTMLElement).textContent = state.variant.name;
     title.title = 'The email as this client draws it (Hyper Elements client models). Pick another client in the viewport dock; Edit returns to the canvas.';
-    const st = statusOf(state.status, state.findings, state.error);
+    const real = state.status === 'done' ? state.real : null;
+    const st = real ? realStatusLine(real) : statusOf(state.status, state.findings, state.error);
     body.innerHTML = '';
     const line = h('div', { class: `mjcp-status is-${st.level}`, title: st.title.replace(/What the client.*?\(nothing selected\)\.\s*/, '') });
     line.innerHTML = '<i></i><span></span>';
     (line.lastChild as HTMLElement).textContent = st.text;
     line.style.marginBottom = '6px';
     body.appendChild(line);
-    if (state.findings) body.appendChild(findingsList(state.findings, state.checks));
+    // A real render: only the captured checks (nothing was modeled).
+    if (state.findings && (!real || state.checks.length)) body.appendChild(findingsList(state.findings, state.checks));
   };
 
   const onFindings = () => {

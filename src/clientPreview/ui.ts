@@ -177,6 +177,24 @@ const CSS = `
 .mjcp-layer.is-pending { visibility: hidden; pointer-events: none; }
 .mjcp-layer iframe { display: block; border: 0; background: #fff; }
 .mjcp-layer iframe[data-baseline] { position: absolute; top: 0; left: 0; visibility: hidden; }
+.mjcp-img { display: block; height: auto; background: #fff; }
+
+.mjcp-engine { display: inline-flex; align-items: center; gap: 6px; }
+.mjcp-engine[hidden] { display: none; }
+.mjcp-engine .mjcp-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--mj-bg-2); }
+.mjcp-engine .mjcp-seg button { height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3); font: 500 11.5px/1 var(--mj-font, sans-serif); cursor: pointer; }
+.mjcp-engine .mjcp-seg button:hover { color: var(--mj-fg); }
+.mjcp-engine .mjcp-seg button:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
+.mjcp-engine .mjcp-seg button[aria-checked="true"] { background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
+.mjcp-dot[hidden] { display: none; }
+.mjcp-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--mj-fg-3); opacity: .6; cursor: help; }
+.mjcp-dot.is-on { background: var(--mj-success, #a7c080); opacity: 1; }
+.mjcp-engine .mjcp-btn[hidden] { display: none; }
+.mjcp-notice { display: flex; align-items: center; gap: 8px; max-width: 520px; margin: 0 auto 14px; padding: 8px 8px 8px 12px; border-radius: 8px; background: var(--mj-bg-2); color: var(--mj-fg-2); cursor: help; }
+.mjcp-notice svg { width: 14px; height: 14px; flex: none; color: var(--mj-warn, #dbbc7f); }
+.mjcp-notice span { flex: 1; }
+.mjcp-notice .mjcp-btn { cursor: pointer; text-decoration: none; }
+.mjcp-side .mjcp-notice { margin: 0 0 10px; }
 
 .mjcp-findings { display: flex; flex-direction: column; gap: 2px; font: 12px/1.35 var(--mj-font, sans-serif); color: var(--mj-fg); }
 .mjcp-f-head { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding: 0 2px 2px; color: var(--mj-fg-3); font-size: 11px; font-weight: 600; cursor: default; }

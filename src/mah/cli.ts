@@ -4,6 +4,7 @@
  *   mah build <project|file.mah> [--out <dir>] [--ext .vm|.html] [--stdout]
  *   mah check <project|file.mah>        (format + compile check, exits 1 on failure)
  *   mah format <project|file.mah> [--write]
+ *   mah outlook-render …   (tools/outlook-render-cli.js, async, run by tools/mah-cli.js)
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -92,7 +93,9 @@ function parseFlags(args: string[]) {
 const HELP = `Usage:
   mah build <project|file.mah> [--out <dir>] [--ext .vm|.html] [--stdout] [--root <dir>]
   mah check <project|file.mah> [--root <dir>]
-  mah format <project|file.mah> [--write] [--root <dir>]`;
+  mah format <project|file.mah> [--write] [--root <dir>]
+  mah outlook-render <project|file.mah|file.html>... [--out <dir>] [--mode word|outlook] [--worker <url>]
+      (real Classic Outlook renders from the Windows worker, http://127.0.0.1:24818)`;
 
 /** Run the headless CLI. Returns exit code (0 = ok, 1 = error). */
 export function runMahCli(argv: string[], io: CliIo = defaultIo): number {

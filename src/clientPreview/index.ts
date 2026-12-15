@@ -10,6 +10,8 @@
  *   side by side (page.ts).
  * - What the client removed or changed, and what the render found, are in
  *   the Design panel (panel.ts).
+ * - Classic Outlook can also be a real render (Word or Outlook on a Windows
+ *   worker, realOutlook.ts) where the server has one.
  */
 import type { Editor } from 'grapesjs';
 import { evDarkChange, isDarkPreview } from '../darkMode';
@@ -18,6 +20,10 @@ import { CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT, variantById } from './
 import { Findings, drawEmail } from './draw';
 import { CapturedCheck, loadModels } from './models';
 import { openClientPreviewPage } from './page';
+import {
+  EngineControl, OutlookOfflineError, OutlookStatus, RealMode, RealRender, engineControl, fetchOutlookStatus, isAbort, offlineNotice, outlookEngine,
+  realFindings, realStatusLine, renderRealOutlook, setOutlookEngine, showRender,
+} from './realOutlook';
 import { previewHtml } from './source';
 import { capturedChecks, ensureClientPreviewStyles, fitScale, statusOf } from './ui';
 
@@ -34,6 +40,9 @@ export const cmdClientPreview = 'mjml-client-preview';
 
 const LAST_KEY = 'mah-client-preview';
 const REDRAW_MS = 700;
+/** Real Outlook renders take a worker round trip: wait for a pause in editing. */
+const REAL_REDRAW_MS = 1500;
+const STATUS_POLL_MS = 15e3;
 
 export type DrawStatus = 'loading' | 'drawing' | 'done' | 'error';
 
@@ -43,6 +52,8 @@ interface State {
   findings: Findings | null;
   checks: CapturedCheck[];
   error: string | null;
+  /** The last draw was a real Outlook render (Windows worker), not the model. */
+  real: Omit<RealRender, 'url'> | null;
   stage?: Stage;
 }
 
@@ -90,10 +101,11 @@ export function setClientPreview(editor: Editor, id: string | null) {
     prev.findings = null;
     prev.checks = [];
     prev.error = null;
+    prev.real = null;
     if (prev.status !== 'loading') prev.status = 'drawing';
     prev.stage?.redraw(true);
   } else {
-    const state: State = { variant, status: 'loading', findings: null, checks: [], error: null };
+    const state: State = { variant, status: 'loading', findings: null, checks: [], error: null, real: null };
     states.set(editor, state);
     state.stage = mountStage(editor, state);
   }
@@ -138,6 +150,25 @@ function mountStage(editor: Editor, state: State): Stage {
   const sheet = root.querySelector('.mjcp-sheet') as HTMLElement;
   (canvasEl || document.body).appendChild(root);
 
+  // Classic Outlook: Model · Word · Outlook (real renders, when the server has a worker).
+  let outlookStatus: OutlookStatus | null = null;
+  const engine: EngineControl = engineControl({
+    onPick: (e) => {
+      if (e === outlookEngine()) return;
+      setOutlookEngine(e);
+      notice?.remove();
+      redraw(true);
+    },
+    onRefresh: () => redraw(true, true),
+  });
+  root.querySelector('[data-act="full"]')!.before(engine.el);
+  let notice: HTMLElement | null = null;
+  const isOutlook = () => state.variant.id === 'outlook';
+  const realMode = (): RealMode | null => {
+    const e = outlookEngine();
+    return isOutlook() && e !== 'model' ? e : null;
+  };
+
   root.addEventListener('click', (ev) => {
     const act = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'edit') setClientPreview(editor, null);
@@ -146,8 +177,14 @@ function mountStage(editor: Editor, state: State): Stage {
 
   let gen = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let current: { layer: HTMLElement; frame: HTMLIFrameElement | null } | null = null;
+  /** `frame`: the model's iframe or the real render's image; `url`: the image's blob URL. */
+  let current: { layer: HTMLElement; frame: HTMLElement | null; url?: string } | null = null;
+  let abort: AbortController | null = null;
   let destroyed = false;
+  const setCurrent = (next: typeof current) => {
+    if (current?.url && current.url !== next?.url) URL.revokeObjectURL(current.url);
+    current = next;
+  };
 
   const layout = () => {
     if (!current?.frame) return;
@@ -162,9 +199,13 @@ function mountStage(editor: Editor, state: State): Stage {
     const dark = isDarkPreview(editor);
     name.textContent = v.name;
     const parts = [`${v.width}px`];
-    if (dark) parts.push(v.dark ? 'Dark' : 'Light (dark not modeled)');
+    const real = state.status === 'done' ? state.real : null;
+    if (dark && real) parts.push(real.dark === 'on' ? 'Dark' : real.mode === 'outlook' ? 'Light (the worker’s Office theme)' : 'Light (Word has no dark mode)');
+    else if (dark) parts.push(v.dark ? 'Dark' : 'Light (dark not modeled)');
     meta.textContent = parts.join(' · ');
-    const st = statusOf(state.status, state.findings, state.error);
+    engine.update(outlookEngine(), outlookStatus);
+    if (!isOutlook()) engine.el.hidden = true;
+    const st = real ? realStatusLine(real) : statusOf(state.status, state.findings, state.error);
     status.className = `mjcp-status is-${st.level}`;
     status.innerHTML = `<i></i><span></span>`;
     (status.lastChild as HTMLElement).textContent = st.text;
@@ -172,13 +213,23 @@ function mountStage(editor: Editor, state: State): Stage {
     root.setAttribute('aria-label', `${v.name} preview`);
   };
 
-  const draw = async () => {
+  const draw = async (fresh = false) => {
     timer = null;
     const my = ++gen;
     const stale = () => destroyed || my !== gen;
+    abort?.abort();
+    abort = null;
     state.status = state.status === 'done' || state.status === 'error' ? 'drawing' : state.status;
     paintBar();
     root.setAttribute('aria-busy', 'true');
+    // The worker is only asked once a real render is picked.
+    if (isOutlook() && outlookEngine() !== 'model') {
+      outlookStatus = await fetchOutlookStatus();
+      if (stale()) return;
+    }
+    const mode = realMode();
+    if (mode) return drawReal(mode, fresh, stale);
+    notice?.remove();
     try {
       const [models, html] = await Promise.all([loadModels(), previewHtml(editor)]);
       if (stale()) return;
@@ -194,7 +245,8 @@ function mountStage(editor: Editor, state: State): Stage {
       if (stale()) return layer.remove();
       current?.layer.remove();
       layer.classList.remove('is-pending');
-      current = { layer, frame: drawn.frame };
+      setCurrent({ layer, frame: drawn.frame });
+      state.real = null;
       state.findings = drawn.findings;
       state.checks = checks;
       state.error = drawn.findings.error;
@@ -213,12 +265,64 @@ function mountStage(editor: Editor, state: State): Stage {
     }
   };
 
-  const redraw = (now = false) => {
+  /** A real render: the email goes to the Windows worker; the PNG comes back. */
+  const drawReal = async (mode: RealMode, fresh: boolean, stale: () => boolean) => {
+    const variant = state.variant;
+    const ac = new AbortController();
+    abort = ac;
+    state.status = 'drawing';
+    state.real = null;
+    paintBar();
+    try {
+      const checks = previewHtml(editor).then((html) => (html ? capturedChecks(html, variant.client) : [])).catch(() => [] as CapturedCheck[]);
+      const r = await renderRealOutlook(editor, { mode, width: variant.width, dark: isDarkPreview(editor), fresh }, ac.signal);
+      if (stale()) return URL.revokeObjectURL(r.url);
+      const shown = await showRender(sheet, r, variant.width, stale);
+      if (!shown) return URL.revokeObjectURL(r.url);
+      notice?.remove();
+      setCurrent({ layer: shown.layer, frame: shown.img, url: r.url });
+      const { url: _url, ...info } = r;
+      state.real = info;
+      state.findings = realFindings(variant, isDarkPreview(editor));
+      state.checks = await checks;
+      state.error = null;
+      state.status = 'done';
+      layout();
+    } catch (err) {
+      if (isAbort(err) || stale()) return;
+      state.status = 'error';
+      state.real = null;
+      state.findings = null;
+      state.error = err instanceof Error ? err.message : String(err);
+      if (err instanceof OutlookOfflineError) {
+        outlookStatus = await fetchOutlookStatus(true);
+        if (stale()) return;
+        notice?.remove();
+        notice = offlineNotice('The Outlook worker isn’t running on this PC.', () => engine.el.querySelector<HTMLElement>('[data-engine="model"]')?.click());
+        scroll.prepend(notice);
+      }
+    } finally {
+      if (abort === ac) abort = null;
+      if (!stale()) {
+        root.removeAttribute('aria-busy');
+        paintBar();
+        editor.trigger(evClientFindings, state);
+      }
+    }
+  };
+
+  const redraw = (now = false, fresh = false) => {
     if (destroyed) return;
     if (timer) clearTimeout(timer);
     paintBar();
-    timer = setTimeout(draw, now ? 0 : REDRAW_MS);
+    timer = setTimeout(() => draw(fresh), now ? 0 : realMode() ? REAL_REDRAW_MS : REDRAW_MS);
   };
+  // The worker's online dot.
+  const statusPoll = setInterval(async () => {
+    if (!isOutlook() || destroyed || outlookEngine() === 'model') return;
+    outlookStatus = await fetchOutlookStatus();
+    if (!destroyed) paintBar();
+  }, STATUS_POLL_MS);
 
   const onChange = () => redraw();
   const onDark = () => redraw(true);
@@ -244,6 +348,9 @@ function mountStage(editor: Editor, state: State): Stage {
       destroyed = true;
       gen++;
       if (timer) clearTimeout(timer);
+      clearInterval(statusPoll);
+      abort?.abort();
+      setCurrent(null);
       ro?.disconnect();
       editor.off('update', onChange);
       editor.off(evDarkChange, onDark);

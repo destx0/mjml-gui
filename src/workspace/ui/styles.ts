@@ -312,6 +312,15 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
   background: none; color: var(--mj-fg); font: 500 15.5px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;
 }
 .${W}-brand:hover { background: var(--mj-hover); }
+.${W}-appmenu {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  background: none; color: var(--mj-fg-3); cursor: pointer; transition: background .12s, color .12s;
+}
+.${W}-appmenu:hover, .${W}-appmenu[aria-expanded="true"] { background: var(--mj-hover); color: var(--mj-fg); }
+.${W}-appmenu:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.${W}-appmenu .${W}-ico, .${W}-appmenu svg { width: 14px; height: 14px; }
+.${W}-home-brand .${W}-appmenu { margin-left: -4px; }
+.${W}-home-brand .${W}-appmenu .${W}-ico { color: inherit; }
 .${W}-wordmark { display: inline-flex; align-items: baseline; line-height: 1; white-space: nowrap; user-select: none; }
 .${W}-wm-mah {
   font-family: 'Bodoni Moda', Georgia, serif; font-style: italic; font-weight: 600; font-size: 1.15em;

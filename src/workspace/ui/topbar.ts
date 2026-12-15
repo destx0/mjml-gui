@@ -13,6 +13,7 @@ import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 import { backTo } from '../trail';
 import { getShell } from '../../ui/shell';
+import { appMenuButton, setAppMenuContext } from './appMenu';
 
 /** The app's name, as a typographic wordmark (italic serif + sans + coral i-dot). */
 export const BRAND_MARK =
@@ -38,7 +39,8 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const branchBtn = el('button', { type: 'button', class: `${W}-branch`, title: 'Branch', 'aria-haspopup': 'menu' });
   // Files the open component was opened from (email › component › …): click one to go back.
   const trailEl = el('nav', { class: `${W}-trail`, 'aria-label': 'Opened from' });
-  center.append(brand);
+  center.append(brand, appMenuButton(editor));
+  setAppMenuContext(editor, { session, openFiles: (anchor) => onFiles?.(anchor), saveVersion: () => void saveVersion() });
   const status = getShell(editor)?.status.left;
   if (status) {
     crumb.classList.add(`${W}-crumb-status`);

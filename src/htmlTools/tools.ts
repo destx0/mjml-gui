@@ -1,5 +1,5 @@
 /**
- * The HTML tools page's tools, run in this order on an uploaded email:
+ * The Email checker's tools, run in this order on an uploaded email:
  *
  *   Fix characters → No lone last word → Inline CSS → Remove unused CSS → Minify
  *

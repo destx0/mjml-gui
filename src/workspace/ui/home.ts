@@ -11,6 +11,7 @@ import { LIBRARY_ID, Project, ProjectInfo } from '../workspace';
 import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode, rememberFolderPath, vscodeSettingsField } from './vscode';
 import { BRAND_MARK } from './topbar';
+import { appMenuButton, setAppMenuContext } from './appMenu';
 
 const ROOT_KEY = 'root';
 
@@ -79,6 +80,7 @@ export function createHome(editor: Editor, session: Session) {
     const head = el('header', { class: `${W}-home-head` });
     const brand = el('div', { class: `${W}-home-brand` });
     brand.innerHTML = BRAND_MARK;
+    brand.append(appMenuButton(editor));
     head.append(brand);
     if (session.state.workspace) {
       const where = el('button', { type: 'button', class: `${W}-home-folder`, title: 'Workspace folder' }, icon('folder'), el('span', {}, sub || session.state.workspace.name));
@@ -377,6 +379,8 @@ export function createHome(editor: Editor, session: Session) {
     }
     renderWelcome();
   }
+
+  setAppMenuContext(editor, { session, isHome: () => !root.hidden, goHome: () => void goHome(), settings: () => void settings() });
 
   return {
     el: root,

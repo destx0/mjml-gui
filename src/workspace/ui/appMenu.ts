@@ -1,0 +1,81 @@
+/**
+ * The app menu: a chevron beside the mahMail wordmark (projects screen and
+ * editor top bar) listing every page (Projects, Send test, Email checker,
+ * Compatibility guide), the open email's own places (Files, Code view,
+ * Preview, Save version, Export) with their shortcuts, and the theme.
+ *
+ * Home and the top bar are built at different times; both read the context
+ * registered here when the menu opens, so the items always match the state.
+ */
+import type { Editor } from 'grapesjs';
+import { cmdCompatGuide } from '../../compat/monaco';
+import { cmdCodeDock } from '../../codeEditor/toggleCodeDock';
+import { cmdExportMenu } from '../../commands/exportMenu';
+import { cmdHtmlTools } from '../../htmlTools/page';
+import { cmdSendPanel } from '../../sendPanel';
+import { applyTheme, currentTheme } from '../../ui/theme';
+import type { Session } from '../session';
+import { el, icon, menu, MenuItem, W } from './kit';
+
+export interface AppMenuContext {
+  session: Session;
+  /** The projects screen is showing. */
+  isHome: () => boolean;
+  goHome: () => void;
+  /** The open project's files popover, under `anchor`. */
+  openFiles?: (anchor: HTMLElement) => void;
+  /** Save a version (the top bar's ⌘S). */
+  saveVersion?: () => void;
+  /** Workspace settings (projects screen). */
+  settings?: () => void;
+}
+
+const contexts = new WeakMap<Editor, AppMenuContext>();
+
+export function setAppMenuContext(editor: Editor, ctx: Partial<AppMenuContext> & Pick<AppMenuContext, 'session'>) {
+  const was = contexts.get(editor);
+  contexts.set(editor, { isHome: () => false, goHome: () => undefined, ...was, ...ctx } as AppMenuContext);
+}
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+/** "⌘S" on a Mac, "Ctrl+S" elsewhere. */
+export const keyHint = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
+
+/** The menu's items for the current state. */
+export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
+  const ctx = contexts.get(editor);
+  const home = ctx?.isHome() ?? false;
+  const project = ctx?.session.state.project;
+  const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
+  const dark = currentTheme() === 'dark';
+  const items: MenuItem[] = [
+    { label: 'Projects', icon: 'folder', checked: home, run: () => ctx?.goHome() },
+    // Send test sends the open design (or .eml files) and sits over an open email.
+    { label: 'Send test', icon: 'send', disabled: !project, run: run(cmdSendPanel) },
+    { label: 'Email checker', icon: 'compare', run: run(cmdHtmlTools) },
+    { label: 'Compatibility guide', icon: 'mail', run: run(cmdCompatGuide) },
+  ];
+  if (project && !home) {
+    items.push(
+      { separator: true, label: '' },
+      { label: 'Files…', icon: 'layers', run: () => ctx?.openFiles?.(anchor) },
+      { label: 'Code view', icon: 'code', hint: keyHint('`'), checked: editor.Commands.isActive(cmdCodeDock), run: () => (editor.Commands.isActive(cmdCodeDock) ? editor.stopCommand(cmdCodeDock) : editor.runCommand(cmdCodeDock)) },
+      { label: 'Preview', icon: 'eye', run: run('preview') },
+      { label: 'Save version', icon: 'history', hint: keyHint('S'), run: () => ctx?.saveVersion?.() },
+      { label: 'Export…', icon: 'export', run: run(cmdExportMenu) },
+    );
+  }
+  items.push({ separator: true, label: '' }, { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) });
+  home && ctx?.settings && items.push({ label: 'Settings…', icon: 'settings', run: () => ctx.settings?.() });
+  return items;
+}
+
+/** The chevron that opens the app menu. */
+export function appMenuButton(editor: Editor): HTMLButtonElement {
+  const btn = el('button', { type: 'button', class: `${W}-appmenu`, title: 'Pages and shortcuts', 'aria-label': 'Pages and shortcuts', 'aria-haspopup': 'menu' }, icon('chevron')) as HTMLButtonElement;
+  btn.addEventListener('click', () => {
+    if (btn.getAttribute('aria-expanded') === 'true') return;
+    menu(btn, appMenuItems(editor, btn));
+  });
+  return btn;
+}

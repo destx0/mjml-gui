@@ -9,7 +9,7 @@
  *   /compatibility[/<feature>]            Compatibility (?q= search)
  *   /compatibility/this-email[/<feature>] …what the open email uses
  *   /send                               Send test, over the last project
- *   /tools                              HTML tools (any HTML file)
+ *   /check                              Email checker (any HTML file; /tools still opens it)
  *   /can-i-email/…                        old name, still opens it
  *
  * Opening a project or another file adds a history entry; Back/Forward and
@@ -37,7 +37,8 @@ const GUIDE = 'compatibility';
 const OLD_GUIDE = 'can-i-email';
 const THIS_EMAIL = 'this-email';
 const SEND = 'send';
-const TOOLS = 'tools';
+const CHECK = 'check';
+const OLD_CHECK = 'tools';
 const FOLDER: Record<OpenFile['kind'], string> = { email: 'emails', component: 'components' };
 const APP = 'mahMail';
 
@@ -61,7 +62,7 @@ export function parseRoute(pathname: string, search = ''): Route {
     return { view: 'project', project: id, file: kind && name ? { kind, name } : undefined };
   };
   if (a === SEND && !b) return { view: 'send' };
-  if (a === TOOLS && !b) return { view: 'tools' };
+  if ((a === CHECK || a === OLD_CHECK) && !b) return { view: 'tools' };
   if (a === 'library') return project(LIBRARY_ID, b, c);
   if (a === 'projects' && b) return project(b, c, d);
   return { view: 'home' };
@@ -69,7 +70,7 @@ export function parseRoute(pathname: string, search = ''): Route {
 
 export function routePath(route: Route): string {
   if (route.view === 'send') return `/${SEND}`;
-  if (route.view === 'tools') return `/${TOOLS}`;
+  if (route.view === 'tools') return `/${CHECK}`;
   if (route.view === 'guide') {
     const parts = [GUIDE, route.tab === 'email' ? THIS_EMAIL : '', route.slug].filter(Boolean).map(enc);
     return `/${parts.join('/')}${route.query ? `?q=${enc(route.query)}` : ''}`;
@@ -102,7 +103,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   let guide: GuidePlace | null = null;
   /** Whether Send test is open (it owns the address meanwhile). */
   let sending = false;
-  /** Whether HTML tools is open (it owns the address meanwhile). */
+  /** Whether the Email checker is open (it owns the address meanwhile). */
   let tooling = false;
   /** Our own `history.back()` (closing the guide or Send test): nothing to follow. */
   let ownBack = false;
@@ -116,7 +117,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     const { project, projectName, file } = session.state;
     if (guide) document.title = `Compatibility · ${APP}`;
     else if (sending) document.title = `Send test · ${APP}`;
-    else if (tooling) document.title = `HTML tools · ${APP}`;
+    else if (tooling) document.title = `Email checker · ${APP}`;
     else if (!session.state.workspace || !project) document.title = APP;
     else document.title = [file?.name, project.id === LIBRARY_ID ? 'Library' : projectName, APP].filter(Boolean).join(' · ');
   };

@@ -1,5 +1,5 @@
 /**
- * HTML tools: a full-screen page for any email HTML (not just the open
+ * Email checker: a full-screen page for any email HTML (not just the open
  * design). Drop or add .html files, run Inline CSS / Remove unused CSS /
  * Minify on them, preview the result as each email client draws it (one at a
  * time, or all ticked clients side by side), then copy, download or send it.
@@ -248,7 +248,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
 
   const root = h('div', CLS);
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', 'HTML tools');
+  root.setAttribute('aria-label', 'Email checker');
 
   /* --- left: files and tools --- */
   const left = h('aside', `${CLS}-side ${CLS}-files`);

@@ -80,7 +80,7 @@ function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
     { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) },
     ...extras,
     'sep',
-    { label: 'HTML tools…', icon: 'code', run: () => editor.runCommand(cmdHtmlTools) },
+    { label: 'Email checker…', icon: 'compare', run: () => editor.runCommand(cmdHtmlTools) },
     { label: 'Compatibility…', icon: 'mail', run: () => editor.runCommand(cmdCompatGuide) },
   ]);
 }

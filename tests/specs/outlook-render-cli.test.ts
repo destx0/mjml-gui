@@ -4,11 +4,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import * as zlib from 'zlib';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { inlineImages, collectEmails, parseArgs } = require('../../tools/outlook-render-cli.js');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { zip, crc32 } = require('../../tools/zip.js');
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001', 'hex');
 
@@ -51,28 +48,27 @@ describe('outlook-render CLI', () => {
   });
 });
 
-describe('zip writer', () => {
-  test('entries come back out byte for byte', () => {
-    const files = [
-      { name: 'w/start.bat', data: Buffer.from('@echo off\r\n') },
-      { name: 'w/big.ps1', data: Buffer.alloc(20000, 'a') },
-    ];
-    const buf = zip(files);
-    expect(buf.readUInt32LE(0)).toBe(0x04034b50);
-    const end = buf.length - 22;
-    expect(buf.readUInt32LE(end)).toBe(0x06054b50);
-    expect(buf.readUInt16LE(end + 10)).toBe(2);
-    // Walk the local headers and inflate each entry.
-    let at = 0;
-    for (const f of files) {
-      const nameLen = buf.readUInt16LE(at + 26);
-      const size = buf.readUInt32LE(at + 18);
-      expect(buf.slice(at + 30, at + 30 + nameLen).toString()).toBe(f.name);
-      expect(buf.readUInt32LE(at + 14)).toBe(crc32(f.data));
-      const data = zlib.inflateRawSync(buf.slice(at + 30 + nameLen, at + 30 + nameLen + size));
-      expect(data.equals(f.data)).toBe(true);
-      at += 30 + nameLen + size;
-    }
-    expect(crc32(Buffer.from('123456789'))).toBe(0xcbf43926);
+describe('Windows worker, one file', () => {
+  const text = fs.readFileSync(path.resolve(__dirname, '../../tools/windows-outlook-worker/mahmail-outlook-worker.bat'), 'utf8').replace(/\r\n/g, '\n');
+  const lines = text.split('\n');
+
+  test('ASCII only: Windows PowerShell 5.1 reads it as ANSI', () => {
+    expect(/[^\t\n\x20-\x7e]/.test(text)).toBe(false);
+  });
+
+  test('a batch part that PowerShell reads as a comment, then the script', () => {
+    // cmd: line 1 is a label (never run); PowerShell: it opens a block comment.
+    expect(lines[0]).toMatch(/^<# :/);
+    const end = lines.findIndex((l) => l.includes('#>'));
+    expect(lines[end]).toMatch(/^: .*#>$/);
+    const batch = lines.slice(1, end);
+    // The batch part re-runs this same file with PowerShell, passing the arguments on…
+    expect(batch.join('\n')).toMatch(/MAHMAIL_WORKER_FILE=%~f0/);
+    expect(batch.find((l) => l.startsWith('powershell.exe'))).toMatch(/\[scriptblock\]::Create\(\[IO\.File\]::ReadAllText\(\$env:MAHMAIL_WORKER_FILE\)\)\) %\*"$/);
+    // …and leaves before cmd reaches the PowerShell lines.
+    expect(batch[batch.length - 1]).toMatch(/^exit \/b /);
+    // No other block comment closes early inside the batch part.
+    expect(batch.some((l) => l.includes('#>'))).toBe(false);
+    expect(lines.slice(end + 1).join('\n')).toMatch(/\nparam\(\n/);
   });
 });

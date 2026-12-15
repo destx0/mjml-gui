@@ -178,7 +178,7 @@ async function runOutlookRender(argv, { compile, io = { out: (s) => process.stdo
     if (st.app !== 'mahmail-worker') return io.err(`${base} is not the mahMail worker.`), 1;
     if (!st.engines || !st.engines[o.mode]) return io.err(`The worker at ${base} has no ${o.mode} engine (Outlook not installed?). Try --mode word.`), 1;
   } catch (err) {
-    return io.err(`The mahMail worker isn't running at ${base} (${err.cause?.code || err.message}). Start start-outlook-worker.bat on the Windows PC.`), 1;
+    return io.err(`The mahMail worker isn't running at ${base} (${err.cause?.code || err.message}). Run mahmail-outlook-worker.bat on the Windows PC.`), 1;
   }
 
   const outDir = path.resolve(o.out);

@@ -1,3 +1,18 @@
+<# : batch part, a comment to PowerShell
+@echo off
+rem mahMail render worker: real Classic Outlook renders for mahMail in this PC's browser.
+rem One file, nothing to install, no token. Double-click it, or from a console:
+rem   mahmail-outlook-worker.bat
+rem   mahmail-outlook-worker.bat -WordWorkers 6 -NoOutlook
+rem   mahmail-outlook-worker.bat -SelfTest      (render a sample with Word and open it)
+rem It runs the PowerShell script below this header with Windows PowerShell 5.1.
+setlocal
+set "MAHMAIL_WORKER_FILE=%~f0"
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -STA -Command "& ([scriptblock]::Create([IO.File]::ReadAllText($env:MAHMAIL_WORKER_FILE))) %*"
+set "MAHMAIL_RC=%errorlevel%"
+if not "%MAHMAIL_RC%"=="0" pause
+exit /b %MAHMAIL_RC%
+: end of batch part #>
 <#
 .SYNOPSIS
   mahMail render worker: real Classic Outlook renders for the mahMail app,
@@ -24,11 +39,11 @@
   never sends mail.
 
 .EXAMPLE
-  .\mahmail-worker.ps1
+  mahmail-outlook-worker.bat
 .EXAMPLE
-  .\mahmail-worker.ps1 -WordWorkers 6 -AllowOrigin https://staging.example.com
+  mahmail-outlook-worker.bat -WordWorkers 6 -AllowOrigin https://staging.example.com
 .EXAMPLE
-  .\mahmail-worker.ps1 -SelfTest      # render a sample with Word and open the PNG
+  mahmail-outlook-worker.bat -SelfTest      # render a sample with Word and open the PNG
 #>
 [CmdletBinding()]
 param(

@@ -23,26 +23,26 @@ worker. Office itself never goes online.
 ## Use it
 
 1. In mahMail, preview **Classic Outlook (Windows)**, pick **Word** in the bar,
-   and click **Worker** in the notice to download `mahmail-outlook-worker.zip`.
+   and click **Worker** in the notice to download `mahmail-outlook-worker.bat`.
    It's also in the repo at `tools/windows-outlook-worker/`.
-2. Unzip it and double-click `start-outlook-worker.bat`. If Windows says it
-   "protected your PC", click **More info → Run anyway**. Or right-click the zip
-   first, choose **Properties**, and tick **Unblock**.
+2. Double-click it. That one file is the whole worker: its first lines are
+   batch, which start Windows PowerShell on the rest of the same file. If
+   Windows says it "protected your PC", click **More info → Run anyway**.
 3. Back in mahMail, the dot next to **Word / Outlook** turns green. Chrome and
    Edge ask once to let the site reach devices on your local network. Allow
    it: that's the worker on `127.0.0.1`.
 
-Check that Word works first: `start-outlook-worker.bat -SelfTest` renders a
+Check that Word works first: `mahmail-outlook-worker.bat -SelfTest` renders a
 sample to `%TEMP%\mahmail-selftest.png` and opens it.
 
 ## Options
 
 ```
-start-outlook-worker.bat -WordWorkers 6                         # more parallel Word instances (1-8)
-start-outlook-worker.bat -NoOutlook                             # Word engine only
-start-outlook-worker.bat -MaxHeightPx 20000                     # taller Outlook captures
-start-outlook-worker.bat -AllowOrigin https://staging.example   # another mahMail address
-start-outlook-worker.bat -Port 24819                            # another port (set mah-outlook-worker in the app's localStorage)
+mahmail-outlook-worker.bat -WordWorkers 6                         # more parallel Word instances (1-8)
+mahmail-outlook-worker.bat -NoOutlook                             # Word engine only
+mahmail-outlook-worker.bat -MaxHeightPx 20000                     # taller Outlook captures
+mahmail-outlook-worker.bat -AllowOrigin https://staging.example   # another mahMail address
+mahmail-outlook-worker.bat -Port 24819                            # another port (set mah-outlook-worker in the app's localStorage)
 ```
 
 ## Stopping

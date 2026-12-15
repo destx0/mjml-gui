@@ -21,8 +21,8 @@ import { renderTemplateOutput } from '../templating/renderExport';
 /** Where the worker listens (this PC only). `mah-outlook-worker` in localStorage overrides it. */
 export const DEFAULT_WORKER_URL = 'http://127.0.0.1:24818';
 const WORKER_KEY = 'mah-outlook-worker';
-/** The worker, zipped, as the app build ships it (tools/build-app.js). */
-export const WORKER_DOWNLOAD = '/outlook-worker/mahmail-outlook-worker.zip';
+/** The worker, one .bat file, as the app build ships it (tools/build-app.js). */
+export const WORKER_DOWNLOAD = '/outlook-worker/mahmail-outlook-worker.bat';
 
 export function workerUrl(): string {
   try {
@@ -61,7 +61,7 @@ export function setOutlookEngine(engine: OutlookEngine) {
 }
 
 /** What starts the worker (tooltips). */
-export const WORKER_HINT = 'Real renders come from the mahMail worker on this Windows PC (Office needed): download it, unzip, and run start-outlook-worker.bat.';
+export const WORKER_HINT = 'Real renders come from the mahMail worker on this Windows PC (Office needed): download mahmail-outlook-worker.bat and run it.';
 
 export interface OutlookStatus {
   online: boolean;
@@ -344,7 +344,7 @@ export function offlineNotice(message: string, onModel: () => void): HTMLElement
   const box = document.createElement('div');
   box.className = 'mjcp-notice';
   box.title = WORKER_HINT;
-  box.innerHTML = `${uiIcon('alert')}<span></span><a class="mjcp-btn" href="${WORKER_DOWNLOAD}" download title="The worker for Windows (PowerShell, nothing to install). Unzip and run start-outlook-worker.bat.">${uiIcon('import')}<span>Worker</span></a><button type="button" class="mjcp-btn mjcp-btn-text">Use model</button>`;
+  box.innerHTML = `${uiIcon('alert')}<span></span><a class="mjcp-btn" href="${WORKER_DOWNLOAD}" download title="The worker for Windows: one file, nothing to install. Run mahmail-outlook-worker.bat.">${uiIcon('import')}<span>Worker</span></a><button type="button" class="mjcp-btn mjcp-btn-text">Use model</button>`;
   (box.children[1] as HTMLElement).textContent = message;
   box.querySelector('button')!.addEventListener('click', onModel);
   return box;

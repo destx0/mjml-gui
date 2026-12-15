@@ -1,7 +1,9 @@
 /**
  * Rich text for emails: extra text-toolbar actions (bulleted / numbered
  * lists, superscript, subscript, text color) and a link popover that writes
- * email-safe inline styles on `<a>` (URL, color, bold, underline, new tab).
+ * email-safe inline styles on `<a>` (URL, color, bold, underline, new tab),
+ * and clean pastes (pasteClean.ts: bold, italic, links and breaks kept,
+ * typography fixed, Word / Docs styling gone).
  * Inline styles print inline on export, so what's set here is what every
  * inbox shows.
  */
@@ -9,6 +11,7 @@ import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from './icons';
 import { isMahActive } from './mah/editor/state';
 import { mahTokens } from './mah/editor/tokens';
+import { cleanPaste } from './pasteClean';
 
 // ---------------------------------------------------------------------------
 // Toolbar actions
@@ -398,6 +401,32 @@ export function richTextActions(editor: Editor) {
   ];
 }
 
+const pasteDocs = new WeakSet<Document>();
+
+/**
+ * Pastes into a text being edited on the canvas go in cleaned. Capture
+ * phase on the frame's document: runs before (and replaces) the core
+ * editor's plain-text paste.
+ */
+export function listenForPaste(editor: Editor, doc: Document | null | undefined = editor.Canvas.getDocument?.()) {
+  if (!doc || pasteDocs.has(doc)) return;
+  pasteDocs.add(doc);
+  doc.addEventListener(
+    'paste',
+    (ev: ClipboardEvent) => {
+      const target = ev.target as Node | null;
+      const el = (target && (target.nodeType === 1 ? (target as HTMLElement) : target.parentElement)) || null;
+      const editable = el && (el.isContentEditable || !!el.closest('[contenteditable]:not([contenteditable="false"])'));
+      if (!editable || !ev.clipboardData) return;
+      const html = cleanPaste({ html: ev.clipboardData.getData('text/html'), text: ev.clipboardData.getData('text/plain') });
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (html) doc.execCommand('insertHTML', false, html);
+    },
+    true,
+  );
+}
+
 export default function loadRichText(editor: Editor) {
   const rte = editor.RichTextEditor as any;
   if (!rte?.add) return;
@@ -410,6 +439,7 @@ export default function loadRichText(editor: Editor) {
   };
   editor.onReady(register);
   editor.on('rte:enable', register);
+  editor.on('rte:enable', () => listenForPaste(editor));
 
   if (typeof document !== 'undefined' && !document.getElementById('mahrt-css')) {
     const style = document.createElement('style');

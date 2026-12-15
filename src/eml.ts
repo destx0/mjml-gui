@@ -18,6 +18,8 @@ export interface EmlOptions {
   subject?: string;
   /** Download filename. @default 'template.eml' */
   filename?: string;
+  /** Plain-text part: with it the message is multipart/alternative (text, then HTML). */
+  text?: string;
 }
 
 export const EML_DEFAULTS = {
@@ -50,37 +52,53 @@ export function encodeSubject(subject: string): string {
 
 const wrap76 = (b64: string) => b64.replace(/.{1,76}/g, '$&\r\n').replace(/\r\n$/, '');
 
+const newBoundary = (date: Date, kind: string) => `----=_mahmail_${kind}_${date.getTime().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+const textPart = (content: string, type: string) => [`Content-Type: ${type}; charset=UTF-8`, 'Content-Transfer-Encoding: base64', '', wrap76(utf8ToBase64(content))].join('\r\n');
+
+/** A multipart body: its Content-Type header line and the parts. */
+const multipart = (type: string, boundary: string, parts: string[], extra = '') => ({
+  header: `Content-Type: multipart/${type}; boundary="${boundary}"${extra}`,
+  body: [...parts.map((p) => `--${boundary}\r\n${p}`), `--${boundary}--`].join('\r\n'),
+});
+
 /**
- * Build the message. With `inline` images it's multipart/related: the HTML
- * part references them as `cid:<id>` (see exportImages).
+ * Build the message. With `inline` images the HTML is multipart/related: it
+ * references them as `cid:<id>` (see exportImages). With `opts.text` the
+ * message is multipart/alternative: the plain text first, then the HTML
+ * (and its images), so clients pick the richest part they can show.
  */
 export function buildEml(html: string, opts: EmlOptions = {}, date = new Date(), inline: InlinePart[] = []): string {
   const from = sanitizeHeader(opts.from ?? EML_DEFAULTS.from);
   const to = sanitizeHeader(opts.to ?? EML_DEFAULTS.to);
   const subject = sanitizeHeader(opts.subject ?? EML_DEFAULTS.subject);
   const messageId = `<${date.getTime()}.${Math.random().toString(36).slice(2)}@mahmail>`;
-  const body = wrap76(utf8ToBase64(html));
   const headers = [`From: ${from}`, `To: ${to}`, `Subject: ${encodeSubject(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${messageId}`, 'MIME-Version: 1.0'];
 
-  if (!inline.length) {
-    return [...headers, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body].join('\r\n') + '\r\n';
+  // The HTML, alone or with its images: [content-type header, body] as one part.
+  let htmlPart = textPart(html, 'text/html');
+  if (inline.length) {
+    const related = multipart('related', newBoundary(date, 'rel'), [
+      htmlPart,
+      ...inline.map((part) =>
+        [
+          `Content-Type: ${sanitizeHeader(part.contentType)}; name="${sanitizeHeader(part.filename).replace(/"/g, '')}"`,
+          'Content-Transfer-Encoding: base64',
+          `Content-ID: <${sanitizeHeader(part.cid)}>`,
+          `Content-Disposition: inline; filename="${sanitizeHeader(part.filename).replace(/"/g, '')}"`,
+          '',
+          wrap76(part.data),
+        ].join('\r\n'),
+      ),
+    ], '; type="text/html"');
+    htmlPart = `${related.header}\r\n\r\n${related.body}`;
   }
-  const boundary = `----=_mahmail_${date.getTime().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-  const parts = [
-    [`--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body].join('\r\n'),
-    ...inline.map((part) =>
-      [
-        `--${boundary}`,
-        `Content-Type: ${sanitizeHeader(part.contentType)}; name="${sanitizeHeader(part.filename).replace(/"/g, '')}"`,
-        'Content-Transfer-Encoding: base64',
-        `Content-ID: <${sanitizeHeader(part.cid)}>`,
-        `Content-Disposition: inline; filename="${sanitizeHeader(part.filename).replace(/"/g, '')}"`,
-        '',
-        wrap76(part.data),
-      ].join('\r\n'),
-    ),
-  ];
-  return [...headers, `Content-Type: multipart/related; boundary="${boundary}"; type="text/html"`, '', ...parts, `--${boundary}--`].join('\r\n') + '\r\n';
+  let message = htmlPart;
+  if (opts.text && opts.text.trim()) {
+    const alt = multipart('alternative', newBoundary(date, 'alt'), [textPart(opts.text, 'text/plain'), htmlPart]);
+    message = `${alt.header}\r\n\r\n${alt.body}`;
+  }
+  return [...headers, message].join('\r\n') + '\r\n';
 }
 
 export function downloadEml(eml: string, filename: string) {

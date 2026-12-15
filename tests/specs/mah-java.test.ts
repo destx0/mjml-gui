@@ -12,6 +12,7 @@ import * as sass from 'sass';
 import { compileMah, registerSass } from '../../src/mah';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
+import { productionHtml } from '../../src/production';
 
 registerSass(sass);
 
@@ -37,9 +38,13 @@ const files: Record<string, string> = {};
 const norm = (html: string) => html.replace(/\s+/g, ' ').replace(/> </g, '><').trim();
 
 (hasJava ? describe : describe.skip)('.vm in Java Velocity', () => {
-  test('every scenario renders the same in Java as in the editor preview', () => {
-    const res = compileMah('emails/Retirement.mah', { readFile: (p) => files[p] });
-    expect(res.diagnostics.filter((d) => d.level === 'error')).toEqual([]);
+  test.each([
+    ['as compiled', (html: string) => html],
+    ['as exported (unused CSS removed, minified)', (html: string) => productionHtml(html, { mode: 'minified' })],
+  ])('every scenario renders the same in Java as in the editor preview: %s', (_label, finish) => {
+    const compiled = compileMah('emails/Retirement.mah', { readFile: (p) => files[p] });
+    expect(compiled.diagnostics.filter((d) => d.level === 'error')).toEqual([]);
+    const res = { html: finish(compiled.html) };
     const dir = mkdtempSync(join(tmpdir(), 'mah-java-'));
     const scenarios = JSON.parse(DEMO_DATA).$scenarios;
     writeFileSync(join(dir, 'email.vm'), res.html);

@@ -10,6 +10,7 @@ import { uiIcon } from '../icons';
 import { CLS, h } from '../inspector/fields';
 import { auditCompiledHtml, sizeSummary } from './htmlAudit';
 import { renderedScenarios } from '../templating/renderExport';
+import { productionHtml } from '../production';
 
 export function deliverySection(editor: Editor): HTMLElement {
   const sec = h('section', { class: `${CLS}-sec ${CLS}-sec-delivery` });
@@ -22,8 +23,9 @@ export function deliverySection(editor: Editor): HTMLElement {
     .then(async (res: any) => {
       const raw = String(res?.html || '');
       if (!raw) return;
-      const html = toCidImages(raw).html;
-      const rendered = (await renderedScenarios(editor, raw).catch(() => [])).map((r) => ({ name: r.name, html: toCidImages(r.html).html }));
+      // Measured as it goes out: cleaned up and minified.
+      const html = toCidImages(productionHtml(raw)).html;
+      const rendered = (await renderedScenarios(editor, raw).catch(() => [])).map((r) => ({ name: r.name, html: toCidImages(productionHtml(r.html)).html }));
       const summary = sizeSummary(html, rendered);
       const issues = auditCompiledHtml(html, { unresolvedCids: resolveCidRefs(html, editor).missing, rendered });
       const line = (icon: 'check' | 'alert' | 'info', text: string, title = '', level = '') => {

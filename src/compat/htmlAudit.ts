@@ -10,15 +10,18 @@
  *   CSS background);
  * - percent widths in VML shapes (Word sizes them unreliably);
  * - links: `javascript:`, empty or `#` targets, plain `http://`, and raw
- *   spaces in web addresses (template code in the href is ignored).
+ *   spaces in web addresses (template code in the href is ignored);
+ * - broken entities (`&nbsp` without `;`) and ones some inboxes don't know.
  *
  * Markup Outlook never sees (`<!--[if !mso]><!-->…<!--<![endif]-->`) is
  * skipped for the Outlook checks.
  */
+import { entityDiagnostics } from '../codeEditor/entities';
+
 export type AuditLevel = 'error' | 'warn' | 'info';
 
 export interface AuditIssue {
-  id: 'size' | 'style-size' | 'svg' | 'cid' | 'bgcolor' | 'vml-percent' | 'link';
+  id: 'size' | 'style-size' | 'svg' | 'cid' | 'bgcolor' | 'vml-percent' | 'link' | 'entities';
   level: AuditLevel;
   text: string;
   detail?: string;
@@ -170,6 +173,14 @@ export function auditCompiledHtml(html: string, opts: AuditOptions = {}): AuditI
       level: 'error',
       text: `${vml.length} Outlook shape${vml.length === 1 ? '' : 's'} sized in %`,
       detail: 'Word’s VML doesn’t size shapes by percent reliably. Give the button a px width.',
+    });
+  const entities = entityDiagnostics(html);
+  entities.length &&
+    issues.push({
+      id: 'entities',
+      level: 'warn',
+      text: `${entities.length} broken or unsupported HTML entit${entities.length === 1 ? 'y' : 'ies'}`,
+      detail: `Some inboxes show these as typed. The code view offers a fix for each.\n${Array.from(new Set(entities.map((d) => html.slice(d.start, d.end)))).slice(0, 6).join('  ')}`,
     });
   const links = linkProblems(html);
   for (const kind of ['script', 'empty', 'http', 'space'] as const) {

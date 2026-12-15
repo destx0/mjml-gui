@@ -4,6 +4,7 @@ import { cmdExportEml } from '../../src/commands/exportEml';
 import { cmdExportMenu } from '../../src/commands/exportMenu';
 import { buildEml, encodeSubject, sanitizeHeader } from '../../src/eml';
 import { loadMahSource } from '../../src/mah/editor';
+import { parseEml } from '../../src/emlParse';
 
 const HTML = '<html><body><p>Hello — مرحبا 🎉</p></body></html>';
 
@@ -24,6 +25,19 @@ describe('buildEml', () => {
     expect(eml).toContain('Content-Type: text/html; charset=UTF-8\r\n');
     expect(eml).toContain('Content-Transfer-Encoding: base64\r\n');
     expect(eml).not.toMatch(/[^\r]\n/);
+  });
+
+  test('with a text part: multipart/alternative, text first, HTML (and images) after', () => {
+    const eml = buildEml(HTML, { subject: 'Hi', text: 'Hello — plain' }, new Date(0), [{ cid: 'a.png', filename: 'a.png', contentType: 'image/png', data: 'AAAA' } as any]);
+    expect(eml).toMatch(/Content-Type: multipart\/alternative; boundary="[^"]+"\r\n/);
+    expect(eml.indexOf('text/plain')).toBeLessThan(eml.indexOf('multipart/related'));
+    expect(eml).not.toMatch(/[^\r]\n/);
+    const parsed = parseEml(eml);
+    expect(parsed.text).toBe('Hello — plain');
+    expect(parsed.html).toBe(HTML);
+    expect(parsed.inline.map((p) => p.cid)).toEqual(['a.png']);
+    // No text: the HTML alone, as before.
+    expect(buildEml(HTML, { text: '  ' })).toContain('\r\nContent-Type: text/html; charset=UTF-8\r\n');
   });
 
   test('base64 body round-trips, including unicode', () => {
@@ -82,10 +96,13 @@ describe('eml plugin wiring', () => {
     expect(editor.Panels.getButton('options', cmdExportEml)).toBeFalsy();
   });
 
-  test('the .eml export carries the compiled HTML', async () => {
-    loadMahSource(editor, { path: 'emails/T.mah', src: '<body>\n  <p>Hello</p>\n</body>\n', files: {} });
+  test('the .eml export carries the compiled HTML, minified, and a text version', async () => {
+    loadMahSource(editor, { path: 'emails/T.mah', src: '<body>\n  <p>Hello <a href="https://x.test">there</a></p>\n</body>\n', files: {} });
     const eml = (await editor.Commands.run(cmdExportEml)) as string;
     expect(eml).toContain('Content-Type: text/html; charset=UTF-8\r\n');
-    expect(decodeBody(eml)).toContain('Hello');
+    const parsed = parseEml(eml);
+    expect(parsed.html).toContain('Hello');
+    expect(parsed.html).not.toMatch(/\n\s+</);
+    expect(parsed.text).toBe('Hello there (https://x.test)');
   });
 });

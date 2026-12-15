@@ -4,6 +4,7 @@ import { emailWithImages } from './exportImages';
 import { getExportName } from './exportFiles';
 import { headText } from './inspector/emailSettings';
 import { renderTemplateOutput } from './templating/renderExport';
+import { plainText, productionHtml } from './production';
 
 /**
  * Test sends go through the hosting server (`tools/mail-api.js`), which holds
@@ -36,13 +37,17 @@ export async function sendStatus(): Promise<SendStatus> {
   }
 }
 
-/** The compiled email as the server expects it: template rendered, `cid:` images plus their parts. */
+/**
+ * The compiled email as the server expects it: template rendered, cleaned up
+ * and minified (production.ts), `cid:` images plus their parts, and the
+ * plain-text version.
+ */
 export async function sendPayload(editor: Editor, to: string[]) {
   const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   const rawSubject = headText(editor, 'title') || getExportName(editor);
   const rendered = await renderTemplateOutput(editor, rawHtml, rawSubject);
-  const { html, parts } = await emailWithImages(rendered.html, editor);
-  return { to, subject: rendered.subject, html, inline: parts };
+  const { html, parts } = await emailWithImages(productionHtml(rendered.html), editor);
+  return { to, subject: rendered.subject, html, text: plainText(html), inline: parts };
 }
 
 export interface SendPart {

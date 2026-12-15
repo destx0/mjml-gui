@@ -763,7 +763,7 @@ export default (editor: Editor) => {
         if (design.compiled || design.error) return;
         try {
           const p = await sendPayload(editor, []);
-          design.compiled = { subject: p.subject, html: p.html, text: '', inline: p.inline, attachments: [], from: null, to: [], cc: [], replyTo: [] };
+          design.compiled = { subject: p.subject, html: p.html, text: p.text, inline: p.inline, attachments: [], from: null, to: [], cc: [], replyTo: [] };
         } catch {
           design.error = 'This design couldn’t be compiled.';
         }
@@ -1308,7 +1308,7 @@ export default (editor: Editor) => {
           selected.source = selected.source ?? decodeCharset(selected.stored.raw);
           renderSource(pre, selected.source, changesFor(selected));
         } else {
-          const eml = buildEml(c.html, { from: status.from || 'sender', to: to.join(', ') || '(add an address)', subject: subjectOf(selected) }, openedAt, c.inline as any);
+          const eml = buildEml(c.html, { from: status.from || 'sender', to: to.join(', ') || '(add an address)', subject: subjectOf(selected), text: c.text }, openedAt, c.inline as any);
           renderSource(pre, eml);
         }
         viewEl.appendChild(pre);
@@ -1424,10 +1424,9 @@ export default (editor: Editor) => {
       });
 
       const payloadFor = (item: Item, c: Compiled): SendRequest => {
-        const payload: SendRequest = { to, subject: subjectOf(item) || '(no subject)', html: c.html, inline: c.inline };
+        const payload: SendRequest = { to, subject: subjectOf(item) || '(no subject)', html: c.html, text: c.text || undefined, inline: c.inline };
         if (item.stored) {
           Object.assign(payload, {
-            text: c.text || undefined,
             attachments: c.attachments,
             replyTo: c.replyTo.map((a) => a.address),
             fromName: c.from?.name || undefined,

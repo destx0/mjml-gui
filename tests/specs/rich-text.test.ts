@@ -2,7 +2,7 @@ import grapesjs, { Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { cmdGetSource, cmdGetHtml } from '../../src/commands';
 import { loadMahSource } from '../../src/mah/editor';
-import { applyLink, richTextActions } from '../../src/richText';
+import { applyLink, listenForPaste, richTextActions } from '../../src/richText';
 
 describe('rich text', () => {
   let editor: Editor;
@@ -46,6 +46,36 @@ describe('rich text', () => {
     const { html, errors } = (await editor.runCommand(cmdGetHtml)) as any;
     expect(errors || []).toEqual([]);
     expect(html).toContain(inner.replace(/;"/g, '"'));
+  });
+
+  test('pastes into an edited text go in cleaned, before the core paste handler', () => {
+    const doc = document;
+    listenForPaste(editor, doc);
+    const box = doc.createElement('div');
+    box.setAttribute('contenteditable', 'true');
+    doc.body.appendChild(box);
+    const inserted: string[] = [];
+    (doc as any).execCommand = (cmd: string, _ui: boolean, value: string) => (cmd === 'insertHTML' && inserted.push(value), true);
+    const later = jest.fn();
+    doc.addEventListener('paste', later);
+    const realExec = (doc as any).execCommand;
+    const paste = (data: Record<string, string>, target: Node) => {
+      const ev = new Event('paste', { bubbles: true, cancelable: true }) as any;
+      ev.clipboardData = { getData: (type: string) => data[type] || '' };
+      target.dispatchEvent(ev);
+      return ev as Event;
+    };
+    const ev = paste({ 'text/html': '<p style="font-family:Calibri"><b>Hi</b> it\'s "here"</p>', 'text/plain': 'Hi' }, box);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(inserted).toEqual(['<b>Hi</b> it&rsquo;s &ldquo;here&rdquo;']);
+    expect(later).not.toHaveBeenCalled();
+    // Outside an editable text: untouched.
+    const plain = paste({ 'text/plain': 'x' }, doc.body);
+    expect(plain.defaultPrevented).toBe(false);
+    expect(later).toHaveBeenCalledTimes(1);
+    doc.removeEventListener('paste', later);
+    box.remove();
+    (doc as any).execCommand = realExec;
   });
 
   test('the link popover writes email-safe inline styles on <a>', () => {

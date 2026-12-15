@@ -1,0 +1,129 @@
+/**
+ * Text pasted into a text block (from Word, Google Docs, a web page or
+ * plain text) comes in clean: only bold, italic, links and line breaks
+ * survive (no fonts, colors, classes or Docs wrappers), and the typography
+ * is fixed by detergent: curly quotes and apostrophes, en dashes in ranges,
+ * an ellipsis for "...", broken entities repaired, invisible characters out.
+ * Velocity and Marketo code is masked first, so it pastes exactly as typed.
+ */
+import { det } from 'detergent';
+import { templateRanges } from './production';
+
+const BREAK_TWICE = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'TABLE']);
+const BREAK_ONCE = new Set(['DIV', 'LI', 'TR', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER']);
+/** Block edges while walking (collapsed at the end); `<br>` is always a break. */
+const BLOCK = '\u0001';
+const PARA = '\u0002';
+const LINE = '\u0003';
+const SKIP = new Set(['STYLE', 'SCRIPT', 'HEAD', 'TITLE', 'META', 'LINK', 'XML', 'TEMPLATE', 'NOSCRIPT']);
+
+const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escapeAttr = (s: string) => escapeText(s).replace(/"/g, '&quot;');
+
+const isBold = (el: HTMLElement) => {
+  const w = el.style?.fontWeight || '';
+  if (/^(normal|lighter|[1-5]00)$/.test(w)) return false;
+  return el.tagName === 'B' || el.tagName === 'STRONG' || w === 'bold' || w === 'bolder' || /^[6-9]00$/.test(w);
+};
+const isItalic = (el: HTMLElement) => el.tagName === 'I' || el.tagName === 'EM' || el.style?.fontStyle === 'italic';
+
+/**
+ * Pasted HTML reduced to text, `<b>`, `<i>`, `<a href>` and line breaks
+ * (as `\n`). Bold and italic come from tags or inline styles (Docs writes
+ * `font-weight:700` spans and a `font-weight:normal` `<b>` around everything).
+ */
+export function simplifyPastedHtml(html: string): string {
+  if (typeof DOMParser === 'undefined') return escapeText(html.replace(/<[^>]*>/g, ''));
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const out = (node: Node, bold: boolean, italic: boolean): string => {
+    if (node.nodeType === 3) {
+      const text = escapeText((node.nodeValue || '').replace(/[\r\n\t ]+/g, ' '));
+      if (!text) return '';
+      return `${bold ? '<b>' : ''}${italic ? '<i>' : ''}${text}${italic ? '</i>' : ''}${bold ? '</b>' : ''}`;
+    }
+    if (node.nodeType !== 1) return '';
+    const el = node as HTMLElement;
+    const tag = el.tagName.toUpperCase();
+    if (SKIP.has(tag) || tag.includes(':')) return '';
+    if (tag === 'BR') return LINE;
+    const b = el.style?.fontWeight ? isBold(el) : bold || isBold(el);
+    const i = italic || isItalic(el);
+    let inner = Array.from(el.childNodes)
+      .map((c) => out(c, b, i))
+      .join('');
+    if (tag === 'LI') inner = `• ${inner.trim()}`;
+    if (tag === 'A') {
+      const href = el.getAttribute('href') || '';
+      if (href && !/^\s*javascript:/i.test(href)) inner = `<a href="${escapeAttr(href)}">${inner}</a>`;
+    }
+    if (BREAK_TWICE.has(tag)) return `${PARA}${inner.trim()}${PARA}`;
+    if (BREAK_ONCE.has(tag)) return `${BLOCK}${inner.trim()}${BLOCK}`;
+    return inner;
+  };
+  /* eslint-disable no-control-regex -- the block-edge markers above */
+  return (
+    out(doc.body || doc.documentElement, false, false)
+      .replace(/<\/b><b>/g, '')
+      .replace(/<\/i><i>/g, '')
+      // Block edges in a row are one break: a blank line if a paragraph is among them.
+      .replace(/^[\s\u0001\u0002]+|[\s\u0001\u0002]+$/g, '')
+      .replace(/\s*[\u0001\u0002][\s\u0001\u0002]*/g, (m) => (m.includes(PARA) ? '\n\n' : '\n'))
+      .replace(/\s*\u0003\s*/g, '\n')
+  );
+  /* eslint-enable no-control-regex */
+}
+
+/** Plain text as the same shape: escaped, line breaks as `\n`. */
+const fromText = (text: string) =>
+  escapeText(text.replace(/\r\n?/g, '\n'))
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+/** Template code out of detergent's way: `XMAHTPL0X` stand-ins, put back after. */
+function mask(src: string): { masked: string; restore: (s: string) => string } {
+  const kept: string[] = [];
+  let masked = '';
+  let at = 0;
+  for (const [a, b] of templateRanges(src)) {
+    masked += src.slice(at, a) + `XMAHTPL${kept.push(src.slice(a, b)) - 1}X`;
+    at = b;
+  }
+  masked += src.slice(at);
+  // Escaped brackets too: detergent decodes them and then strips the "tag".
+  masked = masked.replace(/&lt;|&gt;/g, (m) => `XMAHTPL${kept.push(m) - 1}X`);
+  return { masked, restore: (s) => s.replace(/XMAHTPL(\d+)X/g, (m, i: string) => kept[Number(i)] ?? m) };
+}
+
+/**
+ * The HTML to insert for a paste. `html` wins when the clipboard has it
+ * (formatting kept), otherwise `text`.
+ */
+export function cleanPaste(input: { html?: string; text?: string }): string {
+  const shaped = input.html && /<[a-z!]/i.test(input.html) ? simplifyPastedHtml(input.html) : fromText(input.text || '');
+  if (!shaped) return '';
+  const { masked, restore } = mask(shaped);
+  let res = masked;
+  try {
+    res = det(masked, {
+      stripHtml: true,
+      stripHtmlButIgnoreTags: ['b', 'i', 'a', 'br'],
+      stripHtmlAddNewLine: [],
+      replaceLineBreaks: true,
+      removeLineBreaks: false,
+      useXHTML: false,
+      removeWidows: false,
+      addMissingSpaces: false,
+      convertEntities: true,
+      dontEncodeNonLatin: true,
+      convertApostrophes: true,
+      convertDashes: true,
+      convertDotsToEllipsis: true,
+      fixBrokenEntities: true,
+      eol: 'lf',
+    }).res;
+  } catch {
+    res = masked.replace(/\n/g, '<br>');
+  }
+  return restore(res).replace(/\n/g, '');
+}

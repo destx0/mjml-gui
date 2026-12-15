@@ -6,11 +6,13 @@ import { emailWithImages } from '../exportImages';
 import { getExportName } from '../exportFiles';
 import { headText } from '../inspector/emailSettings';
 import { hasTemplates, renderTemplateOutput } from '../templating/renderExport';
+import { plainText, productionHtml } from '../production';
 
 export const cmdExportEml = 'mjml-export-eml';
 
 /**
- * Compile the canvas to HTML and download it as a `.eml` file.
+ * Compile the canvas to HTML and download it as a `.eml` file: the HTML as
+ * it goes out (production.ts) plus a plain-text part made from it.
  * Template syntax (e.g. Velocity / Marketo tokens) is rendered using the
  * email's active sample data or placeholder/default values so the `.eml`
  * previews cleanly in mail clients.
@@ -47,11 +49,12 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       return eml;
     };
     const build = async (renderedHtml: string, subject: string) => {
-      const { html, parts } = await emailWithImages(renderedHtml, editor);
+      const { html, parts } = await emailWithImages(productionHtml(renderedHtml), editor);
       const headers = {
         from: emlOpts.from ?? EML_DEFAULTS.from,
         to: emlOpts.to ?? EML_DEFAULTS.to,
         subject,
+        text: plainText(html),
       };
       if (!parts.length) return finish(buildEml(html, headers));
       return finish(buildEml(html, headers, new Date(), parts));

@@ -3,11 +3,12 @@
  * inline like the VS Code extension — tinted line, gutter icon and the
  * message after the line's code.
  *
- * Sources: the .mah compiler (owner `mah`) and Monaco's CSS linter over
+ * Sources: the .mah compiler and the entity checks (owner `mah`) and Monaco's CSS linter over
  * `<style>` / inline `style=""` (owner `mah-css`). Other owners' markers
  * (Compatibility) share the inline lens.
  */
 import { cssShadow, Diagnostic, keepCssMessage, mapErrors, ValidationError, summarizeLine } from './diagnostics';
+import { entityDiagnostics } from './entities';
 import { MAH_LANGUAGE } from './mahLanguage';
 import { IgnoreCheck, ignoreNextLineComment, ignoreRules, ruleOfMarker } from './ignore';
 
@@ -65,7 +66,7 @@ export function ignorableMarker(m: { owner?: string; severity: number }, Sev: { 
 }
 
 /** Lenses by model, for the shared quick-fix provider. */
-const lensByModel = new WeakMap<object, { handle: ErrorLensHandle; canIgnore: () => boolean }>();
+const lensByModel = new WeakMap<object, { handle: ErrorLensHandle; canIgnore: () => boolean; fixes: () => Diagnostic[] }>();
 const quickFixes = new WeakSet<object>();
 
 function registerQuickFixes(monaco: any) {
@@ -75,8 +76,26 @@ function registerQuickFixes(monaco: any) {
     monaco.languages.registerCodeActionProvider(MAH_LANGUAGE, {
       provideCodeActions(model: any, _range: any, context: any) {
         const lens = lensByModel.get(model);
-        if (!lens || !lens.canIgnore()) return { actions: [], dispose() {} };
+        if (!lens) return { actions: [], dispose() {} };
         const actions: any[] = [];
+        // Fixes first (entities): the marker's range replaced with the fix.
+        const fixes = lens.fixes();
+        (context.markers || []).forEach((m: any) => {
+          fixes.forEach((d) => {
+            if (!d.fix || String(d.code) !== String(m.code)) return;
+            const a = model.getPositionAt(d.start);
+            if (a.lineNumber !== m.startLineNumber || a.column !== m.startColumn) return;
+            const b = model.getPositionAt(d.end);
+            actions.push({
+              title: d.fix.title,
+              kind: 'quickfix',
+              isPreferred: true,
+              diagnostics: [m],
+              edit: { edits: [{ resource: model.uri, versionId: model.getVersionId(), textEdit: { range: new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column), text: d.fix.text } }] },
+            });
+          });
+        });
+        if (!lens.canIgnore()) return { actions, dispose() {} };
         const seen = new Set<string>();
         (context.markers || []).forEach((m: any) => {
           if (!ignorableMarker(m, monaco.MarkerSeverity)) return;
@@ -195,6 +214,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
   document.head.appendChild(sheet);
 
   let decorations: string[] = [];
+  let fixes: Diagnostic[] = [];
   let counts: LensCounts = { errors: 0, warnings: 0 };
   let ignored: IgnoreCheck = () => false;
   let disposed = false;
@@ -300,9 +320,11 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       if (disposed || thisRun !== runSeq) return [];
       mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: '.mah' }];
     }
+    mapped.push(...entityDiagnostics(src));
     const diags = mapped.filter(
       (d) => d.severity === 'error' || !ignored(model.getPositionAt(d.start).lineNumber, ruleOfMarker({ owner: OWNER_MAH, code: d.code })),
     );
+    fixes = diags.filter((d) => d.fix);
     monaco.editor.setModelMarkers(model, OWNER_MAH, diags.map(toMarker));
     if (cssModel) {
       const shadow = cssShadow(src);
@@ -370,7 +392,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       sheet.remove();
     },
   };
-  lensByModel.set(model, { handle, canIgnore: opts.canIgnore ?? (() => true) });
+  lensByModel.set(model, { handle, canIgnore: opts.canIgnore ?? (() => true), fixes: () => fixes });
   registerQuickFixes(monaco);
   return handle;
 }

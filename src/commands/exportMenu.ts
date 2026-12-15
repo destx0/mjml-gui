@@ -18,6 +18,7 @@ import { emailIssues } from '../compat/guide';
 import { cmdCompatGuide } from '../compat/monaco';
 import { compatSettings } from '../compat/settings';
 import { sendStatus } from '../sendTest';
+import { OutputMode, outputMode, productionHtml, setOutputMode } from '../production';
 import { cmdSendPanel } from '../sendPanel';
 
 export const cmdExportMenu = 'mjml-export-menu';
@@ -28,15 +29,15 @@ export const cmdDownloadHtml = 'mjml-download-html';
 export const cmdDownloadVm = 'mjml-download-vm';
 export const cmdCopyHtml = 'mjml-copy-html';
 
-/** The compiled HTML as exported: project images become `cid:` references. */
+/** The compiled HTML as exported: cleaned up and minified (see production.ts), project images as `cid:` references. */
 export const exportHtml = async (editor: Editor): Promise<string> =>
-  toCidImages(((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '').html;
+  toCidImages(productionHtml(((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '')).html;
 
 /** Compiled HTML with VM/template syntax rendered using active sample data or placeholder values. */
 export async function exportHtmlRendered(editor: Editor, preloadedData?: Record<string, any>): Promise<string> {
   const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   const { html } = await renderTemplateOutput(editor, rawHtml, undefined, preloadedData);
-  return toCidImages(html).html;
+  return toCidImages(productionHtml(html)).html;
 }
 
 export interface ExportCheck {
@@ -118,7 +119,8 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
  * size, bgcolor, VML widths). Images are covered by `imageChecks`.
  */
 export function deliveryChecks(html: string, rendered?: { name: string; html: string }[]): ExportCheck[] {
-  const out = (h: string) => toCidImages(h).html;
+  // Measured as it goes out: cleaned up and minified.
+  const out = (h: string) => toCidImages(productionHtml(h)).html;
   return auditCompiledHtml(out(html), { rendered: rendered?.map((r) => ({ name: r.name, html: out(r.html) })) })
     .filter((issue) => issue.id !== 'svg' && issue.id !== 'cid')
     .map((issue) => ({ level: issue.level === 'info' ? 'info' : 'warn', text: issue.text, detail: issue.detail }));
@@ -178,6 +180,11 @@ const FONT_SEGMENTS: { mode: FontMode; label: string; title: string }[] = [
   { mode: 'link', label: 'Link', title: 'An @font-face block linking the font files by their HTTPS URLs (a few hundred bytes)' },
   { mode: 'inline', label: 'Embed', title: 'The font files inside the email as base64. Large: Gmail clips emails over 102 KB and drops <style> over 16 KB' },
   { mode: 'off', label: 'Off', title: 'No web fonts: every inbox shows the fallback stack' },
+];
+
+const OUTPUT_SEGMENTS: { mode: OutputMode; label: string; title: string }[] = [
+  { mode: 'minified', label: 'Minified', title: 'Indentation and line breaks removed (kept around Velocity directives). Smaller: Gmail clips emails over 102 KB' },
+  { mode: 'readable', label: 'Readable', title: 'Indented like the code view. Unused CSS is removed either way' },
 ];
 
 const CID_SEGMENTS: { mode: CidMode; label: string; title: string }[] = [
@@ -404,7 +411,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         if (withScript || !hasVm) return exportHtml(editor);
         if (cachedData) {
           const cur = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
-          return toCidImages(renderWithData(editor, cur, cachedData)).html;
+          return toCidImages(productionHtml(renderWithData(editor, cur, cachedData))).html;
         }
         return exportHtmlRendered(editor);
       };
@@ -532,6 +539,35 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         fontsBlock = group;
       }
 
+      // Minified or indented HTML (unused CSS goes either way).
+      const outputBlock = document.createElement('div');
+      outputBlock.className = 'mjml-export-group mjml-export-output';
+      {
+        const outRow = row('Output', 'Unused CSS removed');
+        outRow.title = 'Every export and test send: CSS rules and class names nothing uses are removed, long headings never end on a word alone, and the text version is made from the HTML.';
+        const seg = document.createElement('div');
+        seg.className = 'mjml-export-seg';
+        seg.setAttribute('role', 'group');
+        seg.setAttribute('aria-label', 'Output');
+        const sync = () =>
+          Array.from(seg.children).forEach((b) => {
+            const on = (b as HTMLElement).dataset.output === outputMode();
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-pressed', String(on));
+          });
+        OUTPUT_SEGMENTS.forEach(({ mode, label, title }) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          b.title = title;
+          b.dataset.output = mode;
+          b.addEventListener('click', () => (setOutputMode(mode), sync()));
+          seg.appendChild(b);
+        });
+        sync();
+        outputBlock.append(outRow, seg);
+      }
+
       const emlDesc = () => emlRow.querySelector('.mjml-export-desc') as HTMLElement;
       const emlRow = row(
         t('emlTitle'),
@@ -542,6 +578,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
       );
       imagesBlock && wrap.append(imagesBlock);
       fontsBlock && wrap.append(fontsBlock);
+      wrap.append(outputBlock);
       wrap.append(
         htmlBlock,
         emlRow,

@@ -43,7 +43,6 @@ const LIGHT = `
   --mj-scroll: rgba(92, 106, 114, 0.25);
   --mj-thumb: #fffbef;
   --mj-dot: rgba(92, 106, 114, 0.08);
-  --mj-glow: rgba(255, 251, 239, 0.6);
   /* Canvas instruments: frame grips, box model, distance guides. */
   --mj-grip: #fffbef;
   --mj-grip-border: rgba(92, 106, 114, 0.5);
@@ -93,7 +92,6 @@ const DARK = `
   --mj-shadow: 0 0 0 1px rgba(211, 198, 170, 0.08), 0 8px 20px rgba(0, 0, 0, 0.4), 0 24px 48px -12px rgba(0, 0, 0, 0.55);
   --mj-frame-shadow: 0 0 0 1px rgba(211, 198, 170, 0.06), 0 2px 6px rgba(0, 0, 0, 0.3), 0 30px 80px -20px rgba(0, 0, 0, 0.8);
   --mj-dot: rgba(211, 198, 170, 0.06);
-  --mj-glow: rgba(167, 192, 128, 0.05);
   --mj-scroll: rgba(211, 198, 170, 0.16);
   --mj-grip: #5d6a66;
   --mj-grip-border: rgba(211, 198, 170, 0.22);
@@ -139,14 +137,39 @@ ${E} .gjs-pn-commands .gjs-pn-btn.gjs-pn-active, ${E} .gjs-pn-options .gjs-pn-bt
 }
 
 /* ---------- canvas ---------- */
-/* The desk: a faint dot grid under a soft pool of light where the email sits. */
+/* The desk: grey with a dot pattern, picked from the canvas's right-click
+   menu (canvasDesk.ts sets html[data-mj-desk]; no attribute = Dots). */
+html[data-mjml-theme] { --mj-desk: #d2d4d4; --mj-desk-dot: rgba(38, 44, 48, 0.2); --mj-desk-major: rgba(38, 44, 48, 0.34); }
+html[data-mjml-theme="dark"] { --mj-desk: #3a3f42; --mj-desk-dot: rgba(255, 255, 255, 0.13); --mj-desk-major: rgba(255, 255, 255, 0.26); }
 ${E} .gjs-cv-canvas {
-  background-color: var(--mj-canvas);
+  background-color: var(--mj-desk);
+  background-image: radial-gradient(circle, var(--mj-desk-dot) 1px, transparent 1.5px);
+  background-size: 16px 16px;
+  background-position: 8px 8px;
+}
+html[data-mj-desk="fine"] ${E} .gjs-cv-canvas {
+  background-image: radial-gradient(circle, var(--mj-desk-dot) 0.7px, transparent 1.1px);
+  background-size: 8px 8px;
+  background-position: 4px 4px;
+}
+html[data-mj-desk="large"] ${E} .gjs-cv-canvas {
+  background-image: radial-gradient(circle, var(--mj-desk-dot) 1.6px, transparent 2.2px);
+  background-size: 28px 28px;
+  background-position: 14px 14px;
+}
+html[data-mj-desk="graph"] ${E} .gjs-cv-canvas {
   background-image:
-    radial-gradient(ellipse 60% 70% at 50% 35%, var(--mj-glow), transparent 70%),
-    radial-gradient(var(--mj-dot) 1px, transparent 1.2px);
-  background-size: 100% 100%, 16px 16px;
-  background-position: 0 0, 8px 8px;
+    radial-gradient(circle, var(--mj-desk-major) 1.6px, transparent 2.2px),
+    radial-gradient(circle, var(--mj-desk-dot) 0.8px, transparent 1.2px);
+  background-size: 60px 60px, 12px 12px;
+  background-position: 30px 30px, 6px 6px;
+}
+html[data-mj-desk="staggered"] ${E} .gjs-cv-canvas {
+  background-image:
+    radial-gradient(circle, var(--mj-desk-dot) 1.1px, transparent 1.6px),
+    radial-gradient(circle, var(--mj-desk-dot) 1.1px, transparent 1.6px);
+  background-size: 20px 20px;
+  background-position: 0 0, 10px 10px;
 }
 ${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: 6px; }
 /* The email sits on the canvas like an artboard: room on every side, so

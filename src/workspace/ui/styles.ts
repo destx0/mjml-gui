@@ -299,14 +299,8 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-code-input { height: auto; min-height: 220px; padding: 8px; font: 11px/16px var(--mj-mono); resize: vertical; white-space: pre; }
 
 /* ---------- top bar ---------- */
-/* Brand / file / branch, centred on the window (Layers | Code is on the left). */
-.${W}-topcenter {
-  position: absolute; left: 50%; top: 0; bottom: 0; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 2px; max-width: 40%; min-width: 0;
-}
-@media (max-width: 1180px) {
-  .${W}-topcenter { position: static; transform: none; max-width: none; margin-left: 8px; }
-}
+/* The wordmark and app menu at the left of the bar (file and branch too without the shell). */
+.${W}-topleft { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 50%; margin-left: -4px; }
 .${W}-brand {
   display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 7px; border: 0; border-radius: 6px;
   background: none; color: var(--mj-fg); font: 500 15.5px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;

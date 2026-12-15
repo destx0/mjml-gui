@@ -3,6 +3,8 @@ import mahmail from '../../src';
 import { cmdCodeDock } from '../../src/codeEditor/toggleCodeDock';
 import { LEFT_TAB_KEY, RIGHT_OPEN_KEY, mountShell, Shell } from '../../src/ui/shell';
 import { getLayout } from '../../src/ui/layout';
+import { DESK_KEY, currentDesk, mountCanvasDesk } from '../../src/ui/canvasDesk';
+import { popoverMenu } from '../../src/panels';
 
 const flush = () => new Promise((r) => setTimeout(r, 20));
 
@@ -18,7 +20,9 @@ describe('shell: code sidebar and Design panel toggles', () => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => {
+      // jsdom never fires the editor's ready callbacks: mount by hand.
       shell = mountShell(editor, {} as any);
+      mountCanvasDesk(editor, popoverMenu);
       flush().then(() => done());
     });
   });
@@ -60,6 +64,28 @@ describe('shell: code sidebar and Design panel toggles', () => {
     expect(shell.right.hidden).toBe(false);
     expect(getLayout(editor).getViewsWidth()).toBeGreaterThan(0);
     expect(localStorage.getItem(RIGHT_OPEN_KEY)).toBeNull();
+  });
+
+  test('the viewport and the preview lenses sit together under the canvas', () => {
+    const centre = shell.status.el.querySelector('.mjf-status-canvas') as HTMLElement;
+    expect(centre.contains(shell.status.canvas)).toBe(true);
+    expect(centre.contains(shell.status.lenses)).toBe(true);
+    // The right end holds only the Design panel toggle.
+    const right = shell.status.el.querySelector('.mjf-status-lenses') as HTMLElement;
+    expect(right.querySelectorAll('button')).toHaveLength(1);
+  });
+
+  test('right-click on the canvas picks a dotted desk, and it is remembered', () => {
+    expect(currentDesk()).toBe('dots');
+    const canvasEl = editor.Canvas.getElement();
+    canvasEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
+    const items = [...document.querySelectorAll('.mjml-menu button')] as HTMLButtonElement[];
+    expect(items.map((b) => b.textContent)).toEqual(['Dots', 'Fine dots', 'Large dots', 'Graph paper', 'Staggered dots']);
+    expect(items[0].getAttribute('aria-checked')).toBe('true');
+    items[3].click();
+    expect(document.documentElement.getAttribute('data-mj-desk')).toBe('graph');
+    expect(localStorage.getItem(DESK_KEY)).toBe('graph');
+    expect(document.querySelector('.mjml-menu')).toBeNull();
   });
 
   test('tearing the editor down does not remember the sidebar as hidden', async () => {

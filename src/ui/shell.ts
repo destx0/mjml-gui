@@ -7,7 +7,7 @@
  *   │ code     │                                       │ Design |     │
  *   │          │               canvas                  │ Elements |…  │
  *   ├──────────┼───────────────────────────────────────┼──────────────┤
- *   │▯ branch, │   viewport: device, width, scale      │ Clients  ☾  ▯│
+ *   │▯ branch, │  viewport: device, width, scale · ✉ ☾ │             ▯│
  *   │  file,…  │                                       │              │
  *   └──────────┴──────────── status bar ─────────────────┴──────────────┘
  *
@@ -17,8 +17,8 @@
  * sidebar toggle at its far left, the Design panel toggle at its far
  * right. Bottom: one full-width status bar, split along the panes above
  * it: where you are (branch, file) and the code view's status under the
- * left panel, the viewport centred under the canvas, the preview lenses
- * (clients, dark) under the right panel. Core panels still provide the
+ * left panel, the viewport and the preview lenses (clients, dark) centred
+ * under the canvas, the Design panel toggle under the right panel. Core panels still provide the
  * top bar buttons; the old right-hand views panel is hidden.
  */
 import type { Component, Editor } from 'grapesjs';
@@ -140,7 +140,7 @@ export interface Shell {
    * The full-width bottom bar, split along the panes above it. Under the
    * left panel: `left` (where you are: branch, file) and `code` (the code
    * view's status, shown while Code is open). Under the canvas, centred:
-   * `canvas` (viewport). Under the right panel: `lenses` (preview lenses).
+   * `canvas` (viewport), then `lenses` (preview lenses: clients, dark).
    */
   status: { el: HTMLElement; left: HTMLElement; code: HTMLElement; canvas: HTMLElement; lenses: HTMLElement };
   isCodeOpen(): boolean;
@@ -276,11 +276,14 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const rightToggle = panelToggle('panelRight', () => setRightOpen(!rightOpen));
   const statusPaneL = h('div', { class: 'mjf-status-pane mjf-status-pane-l' });
   statusPaneL.append(codeToggle, statusLeft, h('div', { class: 'mjf-status-spacer' }), statusCode);
-  const statusCanvas = h('div', { class: 'mjf-status-pane mjf-status-canvas' });
-  const statusLenses = h('div', { class: 'mjf-status-slot' });
+  // Under the canvas, centred: the viewport, then the preview lenses.
+  const statusPaneC = h('div', { class: 'mjf-status-pane mjf-status-canvas' });
+  const statusCanvas = h('div', { class: 'mjf-status-slot mjf-status-viewport' });
+  const statusLenses = h('div', { class: 'mjf-status-slot mjf-status-lens' });
+  statusPaneC.append(statusCanvas, statusLenses);
   const statusPaneR = h('div', { class: 'mjf-status-pane mjf-status-lenses' });
-  statusPaneR.append(statusLenses, rightToggle);
-  statusEl.append(statusPaneL, statusCanvas, statusPaneR);
+  statusPaneR.append(h('div', { class: 'mjf-status-spacer' }), rightToggle);
+  statusEl.append(statusPaneL, statusPaneC, statusPaneR);
   layout.root.classList.add('mjf-has-status');
 
   editorEl.append(left, right, statusEl);

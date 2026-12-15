@@ -1,5 +1,5 @@
 /**
- * Top bar additions: the brand (centred), Save version (⌘S), and Open in VS Code (tucked
+ * Top bar additions: the brand (at the left), Save version (⌘S), and Open in VS Code (tucked
  * inside the More menu to keep the bar quiet). Where you are (branch, the
  * files you came from, the open file) sits at the left of the bottom
  * status bar; without the app shell it follows the brand.
@@ -20,8 +20,8 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
-  /* ---------------- brand (top centre); branch + file (status bar) ---------------- */
-  const center = el('div', { class: `${W}-topcenter` });
+  /* ---------------- brand (top left); branch + file (status bar) ---------------- */
+  const center = el('div', { class: `${W}-topleft` });
   const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
   brand.innerHTML = BRAND_MARK;
   brand.addEventListener('click', () => onHome?.());
@@ -46,16 +46,16 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   }
   commandsEl?.append(center);
 
-  /* ---------------- right: Save version (between undo/redo and preview) ---------------- */
+  /* ---------------- right: Save version (between undo/redo and Export) ---------------- */
   const saveDot = el('span', { class: `${W}-save-dot`, 'aria-hidden': 'true' });
   const saveBtn = el('button', { type: 'button', class: `${W}-save` }, saveDot, el('span', { class: `${W}-save-label` }, 'Save'));
   saveBtn.title = 'Save a version of the project (⌘S)';
   saveBtn.addEventListener('click', () => saveVersion());
 
-  const previewEl = optionsEl?.querySelector('.mjml-preview-btn') as HTMLElement | null;
+  const exportEl = optionsEl?.querySelector('.mjml-export-btn') as HTMLElement | null;
   const optionsBtns = optionsEl?.querySelector('.gjs-pn-buttons') as HTMLElement | null;
-  if (previewEl && previewEl.parentNode) {
-    previewEl.parentNode.insertBefore(saveBtn, previewEl);
+  if (exportEl && exportEl.parentNode) {
+    exportEl.parentNode.insertBefore(saveBtn, exportEl);
   } else if (optionsBtns) {
     optionsBtns.prepend(saveBtn);
   } else {
@@ -76,8 +76,8 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
     const { project, file, branch, changes, saving } = session.state;
     crumb.hidden = !project;
     saveBtn.hidden = !project;
-    if (previewEl) {
-      previewEl.classList.toggle('mjml-sep', !project);
+    if (exportEl) {
+      exportEl.classList.toggle('mjml-sep', !project);
       saveBtn.classList.toggle('mjml-sep', !!project);
     }
     if (!project) return;

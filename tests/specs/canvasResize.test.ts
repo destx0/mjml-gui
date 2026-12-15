@@ -301,11 +301,11 @@ describe('top bar', () => {
 
   afterEach(() => editor.destroy());
 
-  test('options: history | preview, export, more menu — outlines/fullscreen/theme live in More', () => {
+  test('options: history | export, more menu — no preview or send buttons (they live in the app menu)', () => {
     const ids = editor.Panels.getPanel('options')!.get('buttons').map((b: any) => b.get('id'));
-    expect(ids).toEqual(['undo', 'redo', 'preview', cmdExportMenu, 'mjml-more']);
+    expect(ids).toEqual(['undo', 'redo', cmdExportMenu, 'mjml-more']);
     const sep = (id: string) => String(editor.Panels.getButton('options', id)?.get('className')).includes('mjml-sep');
-    expect(sep('preview')).toBe(true);
+    expect(sep(cmdExportMenu)).toBe(true);
     expect(sep('undo')).toBe(false);
   });
 
@@ -322,7 +322,7 @@ describe('top bar', () => {
   });
 
   test('core buttons use the same SVG icon set as the plugin', () => {
-    ['preview', 'mjml-more'].forEach((id) => {
+    ['mjml-more'].forEach((id) => {
       const btn = editor.Panels.getButton('options', id)!;
       expect(btn.get('className')).not.toMatch(/\bfa\b/);
       expect(btn.get('label')).toContain('<svg');

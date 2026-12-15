@@ -1,8 +1,6 @@
 import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
 import { cmdExportMenu } from './commands/exportMenu';
-import { cmdSendPanel } from './sendPanel';
-import { sendStatus } from './sendTest';
 import { cmdCompatGuide } from './compat/monaco';
 import { cmdHtmlTools } from './htmlTools/page';
 import { mountDeviceBar } from './deviceBar';
@@ -11,11 +9,13 @@ import { UiIconName, uiIcon } from './icons';
 import { ensureUiStyles } from './ui/styles';
 import { applyTheme, currentTheme } from './ui/theme';
 import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
+import { mountCanvasDesk } from './ui/canvasDesk';
 
 /** A small popover menu under `anchor`; closes on outside click, Esc or pick. */
 export type PopoverItem = { label: string; icon?: UiIconName; checked?: boolean; key?: string; mono?: boolean; run: () => void } | { heading: string } | 'sep';
 
-export function popoverMenu(anchor: HTMLElement | undefined, items: PopoverItem[]) {
+/** A menu under `anchor`, or at a point (a right-click). */
+export function popoverMenu(anchor: HTMLElement | { x: number; y: number } | undefined, items: PopoverItem[]) {
   document.querySelector('.mjml-menu')?.remove();
   const menu = document.createElement('div');
   menu.className = 'mjml-menu';
@@ -42,11 +42,18 @@ export function popoverMenu(anchor: HTMLElement | undefined, items: PopoverItem[
     menu.appendChild(b);
   });
   document.body.appendChild(menu);
-  const rect = anchor?.getBoundingClientRect();
   const w = menu.offsetWidth;
-  menu.style.top = `${(rect?.bottom ?? 44) + 6}px`;
-  menu.style.left = `${Math.max(8, Math.min((rect?.right ?? w) - w, innerWidth - w - 8))}px`;
-  const onDown = (e: Event) => !menu.contains(e.target as Node) && !anchor?.contains(e.target as Node) && close();
+  if (anchor && !(anchor instanceof HTMLElement)) {
+    const hgt = menu.offsetHeight;
+    menu.style.top = `${Math.max(8, Math.min(anchor.y, innerHeight - hgt - 8))}px`;
+    menu.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - w - 8))}px`;
+  } else {
+    const rect = anchor?.getBoundingClientRect();
+    menu.style.top = `${(rect?.bottom ?? 44) + 6}px`;
+    menu.style.left = `${Math.max(8, Math.min((rect?.right ?? w) - w, innerWidth - w - 8))}px`;
+  }
+  const el = anchor instanceof HTMLElement ? anchor : undefined;
+  const onDown = (e: Event) => !menu.contains(e.target as Node) && !el?.contains(e.target as Node) && close();
   const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close());
   function close() {
     menu.remove();
@@ -90,8 +97,6 @@ const addClass = (btn: any, cls: string) => {
   if (!current.split(/\s+/).includes(cls)) btn?.set?.('className', `${current} ${cls}`.trim());
 };
 
-/** Core buttons re-skinned with the plugin's icon set: [panel, button, icon]. */
-const CORE_BUTTON_ICONS: [string, string, UiIconName][] = [['options', 'preview', 'eye']];
 
 /** Top bar polish: quiet 44px document bar, consistent button shape and states. */
 const PANEL_CSS = `
@@ -160,13 +165,11 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     document.head.appendChild(style);
   }
 
-  // Core buttons draw their icon through an `fa fa-*` class: drop it, or
-  // both icons show.
-  CORE_BUTTON_ICONS.forEach(([panel, id, name]) =>
-    Panels.getButton(panel, id)?.set({ label: uiIcon(name), className: id === 'preview' ? 'mjml-preview-btn' : '' }),
-  );
+  // Preview and Send test live in the app menu (the wordmark's chevron),
+  // not the bar. The `preview` command stays.
+  Panels.removeButton('options', 'preview');
 
-  // --- Right: [undo redo] | [save*] [preview] [send*] [Export] [⋯] ---
+  // --- Right: [undo redo] | [save*] [Export] [⋯] ---
   const optBtns: any = Panels.getPanel('options')?.get('buttons');
   const undoRedo = [
     { id: 'undo', command: 'core:undo', togglable: false, attributes: { title: t('undo') }, label: uiIcon('undo') },
@@ -214,42 +217,22 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     attributes: { title: 'View and VS Code' },
     label: uiIcon('dots'),
   } as any);
-  // Final order: [undo, redo] | [preview, (send), Export, more].
+  // Final order: [undo, redo] | [Export, more].
   try {
     const exportBtn = Panels.getButton('options', cmdExportMenu);
-    const preview = Panels.getButton('options', 'preview');
     if (optBtns?.remove && exportBtn) {
-      [preview, moreBtn].forEach((b) => b && optBtns.remove(b, { silent: true }));
-      preview && optBtns.add(preview, { at: optBtns.indexOf(exportBtn) });
+      optBtns.remove(moreBtn, { silent: true });
       optBtns.add(moreBtn, { at: optBtns.length });
-      preview && addClass(preview, 'mjml-sep');
+      addClass(exportBtn, 'mjml-sep');
       moreBtn.set('className', 'mjml-more-btn');
     }
   } catch {
     // keep default order
   }
-  // Send test sits before Export, once the server says it can send (the
-  // hosted app; static hosts and tests have no /api/send).
-  if (typeof navigator !== 'undefined' && !/jsdom/i.test(navigator.userAgent)) {
-    sendStatus().then(({ enabled }) => {
-      if (!enabled || Panels.getButton('options', cmdSendPanel)) return;
-      Panels.addButton('options', {
-        id: cmdSendPanel,
-        command: cmdSendPanel,
-        className: 'mjml-send-btn',
-        togglable: false,
-        attributes: { title: 'Send test' },
-        label: uiIcon('send'),
-      } as any);
-      // The bar is already drawn: move the new button before Export in the DOM.
-      const panelEl = optionsPanelEl();
-      const exportEl = panelEl?.querySelector('.mjml-export-btn') as HTMLElement | null;
-      const sendEl = panelEl?.querySelector('.mjml-send-btn') as HTMLElement | null;
-      sendEl && exportEl?.parentNode?.insertBefore(sendEl, exportEl);
-    });
-  }
   // Element outlines start on, as with the old toggle button.
   editor.onReady(() => !editor.Commands.isActive('sw-visibility') && editor.runCommand('sw-visibility'));
+  // The grey dotted desk behind the email; right-click it for other patterns.
+  editor.onReady(() => mountCanvasDesk(editor, popoverMenu));
 
   if (opts.resetDevices) {
     // The viewport controls (in the status bar, or a floating canvas dock)

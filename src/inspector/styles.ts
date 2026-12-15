@@ -276,7 +276,11 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-status-pane-l { flex: none; width: calc(var(--mjml-left-w, 240px) + 1px); border-right: 1px solid var(--mj-line); }
 .mjf-status-canvas { flex: 1; justify-content: center; }
 .mjf-status-lenses { flex: none; width: calc(var(--mjml-views-w, 264px) + 1px); border-left: 1px solid var(--mj-line); }
-.mjf-status-slot { flex: 1; display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
+.mjf-status-slot { display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
+/* Clients and dark sit right after the viewport, behind a hairline. */
+.mjf-status-lens:not(:empty)::before { content: ''; flex: none; width: 1px; height: 14px; margin: 0 6px 0 4px; background: var(--mj-line-2, var(--mj-line)); }
+.mjf-status-lens .mjd-lenses { flex: none; }
+.mjf-status-lens .mjd-grow { display: none; }
 /* A side panel hidden: its status pane keeps only what it holds, no hairline. */
 .mjf-status:not(.mjf-status-code-on):not(.mjf-status-full) > .mjf-status-pane-l { width: auto; max-width: 45%; border-right: 0; }
 .mjf-status-right-off > .mjf-status-lenses { width: auto; border-left: 0; }
@@ -309,7 +313,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-status .mjml-dock-problems span::before { width: 6px; height: 6px; }
 /* Preview: the canvas takes the window; the viewport and lenses stay. */
 .mjml-preview .mjf-status-pane-l { display: none !important; }
-.mjml-preview .mjf-status-lenses { width: auto; border: 0; }
+.mjml-preview .mjf-status-lenses { display: none !important; }
 
 /* The code view fills the left panel (its width is the panel's). */
 .mjf-codepanel { position: relative; flex: 1; min-height: 0; overflow: hidden; }

@@ -137,10 +137,12 @@ ${E} .gjs-pn-commands .gjs-pn-btn.gjs-pn-active, ${E} .gjs-pn-options .gjs-pn-bt
 }
 
 /* ---------- canvas ---------- */
-/* The desk: grey with a dot pattern, picked from the canvas's right-click
-   menu (canvasDesk.ts sets html[data-mj-desk]; no attribute = Dots). */
+/* The desk: grey with a dot pattern, both picked from the canvas's
+   right-click menu (canvasDesk.ts sets html[data-mj-desk] and
+   [data-mj-desk-color]; no attribute = Dots on Grey). */
 html[data-mjml-theme] { --mj-desk: #d2d4d4; --mj-desk-dot: rgba(38, 44, 48, 0.2); --mj-desk-major: rgba(38, 44, 48, 0.34); }
 html[data-mjml-theme="dark"] { --mj-desk: #3a3f42; --mj-desk-dot: rgba(255, 255, 255, 0.13); --mj-desk-major: rgba(255, 255, 255, 0.26); }
+/* Other desk colors (html[data-mj-desk-color]) come from canvasDesk.ts. */
 ${E} .gjs-cv-canvas {
   background-color: var(--mj-desk);
   background-image: radial-gradient(circle, var(--mj-desk-dot) 1px, transparent 1.5px);

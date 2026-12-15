@@ -12,7 +12,10 @@ import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
 import { mountCanvasDesk } from './ui/canvasDesk';
 
 /** A small popover menu under `anchor`; closes on outside click, Esc or pick. */
-export type PopoverItem = { label: string; icon?: UiIconName; checked?: boolean; key?: string; mono?: boolean; run: () => void } | { heading: string } | 'sep';
+export type PopoverItem =
+  | { label: string; icon?: UiIconName; /** A color dot in place of the icon. */ swatch?: string; checked?: boolean; key?: string; mono?: boolean; run: () => void }
+  | { heading: string }
+  | 'sep';
 
 /** A menu under `anchor`, or at a point (a right-click). */
 export function popoverMenu(anchor: HTMLElement | { x: number; y: number } | undefined, items: PopoverItem[]) {
@@ -32,8 +35,9 @@ export function popoverMenu(anchor: HTMLElement | { x: number; y: number } | und
     b.type = 'button';
     b.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
     item.checked !== undefined && b.setAttribute('aria-checked', String(item.checked));
-    b.innerHTML = `${item.icon ? uiIcon(item.icon) : ''}<span></span>${item.checked ? `<span class="mjml-menu-check">${uiIcon('check')}</span>` : item.key ? `<span class="mjml-menu-key">${item.key}</span>` : ''}`;
+    b.innerHTML = `${item.icon ? uiIcon(item.icon) : item.swatch ? '<i class="mjml-menu-swatch"></i>' : ''}<span></span>${item.checked ? `<span class="mjml-menu-check">${uiIcon('check')}</span>` : item.key ? `<span class="mjml-menu-key">${item.key}</span>` : ''}`;
     (b.querySelector('span') as HTMLElement).textContent = item.label;
+    item.swatch && ((b.querySelector('.mjml-menu-swatch') as HTMLElement).style.background = item.swatch);
     item.mono && b.classList.add('mjml-menu-mono');
     b.addEventListener('click', () => {
       close();
@@ -130,6 +134,7 @@ const PANEL_CSS = `
 .mjml-menu button:hover, .mjml-menu button:focus-visible { background: var(--mj-hover); outline: none; }
 .mjml-menu button svg { width: 15px; height: 15px; flex: none; color: var(--mj-fg-2); }
 .mjml-menu .mjml-menu-check { margin-left: auto; color: var(--mj-accent); }
+.mjml-menu .mjml-menu-swatch { flex: none; width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
 .mjml-menu .mjml-menu-key { margin-left: auto; color: var(--mj-fg-3); font-size: 11px; }
 .mjml-menu { max-height: min(420px, 70vh); overflow: auto; }
 .mjml-menu-heading { padding: 8px 8px 4px; color: var(--mj-fg-3); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }

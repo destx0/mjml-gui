@@ -161,7 +161,7 @@ describe('HTML tools page', () => {
     expect($('.mht')).toBeNull();
   });
 
-  test('add files: newest selected, non-HTML refused, tools applied to the output', async () => {
+  test('add files: dropped order kept, first selected, non-HTML refused, tools applied to the output', async () => {
     page = openHtmlTools(editor);
     await flush();
     await page.addFiles([file('notes.txt', 'hi', 'text/plain')]);
@@ -169,7 +169,7 @@ describe('HTML tools page', () => {
     await page.addFiles([file('a.html', EMAIL), file('b.htm', '<p>b</p>')]);
     await flush();
     const rows = $$('.mht-file');
-    expect(rows.map((r) => r.title)).toEqual(['b.htm', 'a.html']);
+    expect(rows.map((r) => r.title)).toEqual(['a.html', 'b.htm']);
     expect(rows.find((r) => r.title === 'a.html')!.getAttribute('aria-current')).toBe('true');
     // Defaults: unused CSS removed + minified, not inlined.
     const out = page.output();
@@ -182,6 +182,30 @@ describe('HTML tools page', () => {
     expect(inline.getAttribute('aria-checked')).toBe('true');
     expect(page.output()).toMatch(/style="color:#333;margin:0 0 16px;font-size:14px"/);
     expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!).tools).toEqual({ inline: true });
+  });
+
+  test('several files: a drop anywhere adds them all, same name replaces, the rail switches between them', async () => {
+    page = openHtmlTools(editor);
+    await flush();
+    await page.addFiles([file('a.html', '<p>a</p>'), file('b.html', '<p>b</p>')]);
+    await flush();
+    // A drop on the window (e.g. over the preview) adds every file.
+    const drop = new Event('drop', { bubbles: true, cancelable: true }) as any;
+    drop.dataTransfer = { types: ['Files'], files: [file('c.html', '<p>c</p>'), file('a.html', '<p>a2</p>')] };
+    window.dispatchEvent(drop);
+    await flush();
+    await flush();
+    expect(drop.defaultPrevented).toBe(true);
+    const names = () => $$('.mht-file').map((r) => r.title);
+    expect(names()).toEqual(['c.html', 'a.html', 'b.html']);
+    expect(page.output()).toContain('c');
+    // Click a row to switch; the replaced a.html has the new content.
+    $$('.mht-file')[1].click();
+    expect(page.output()).toContain('a2');
+    // Arrow down opens the next file.
+    $$('.mht-file')[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(page.output()).toContain('<p>b</p>');
+    expect($$('.mht-file')[2].getAttribute('aria-current')).toBe('true');
   });
 
   test('one client by default, Show all switches to ticked cards', async () => {

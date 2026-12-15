@@ -225,6 +225,7 @@ const PAGE_CSS = `
 .${CLS}-btn.is-primary:disabled { background: var(--mj-bg-3, var(--mj-active)); color: var(--mj-fg-3); }
 .${CLS}-btn.is-primary[aria-expanded="true"] { background: var(--mj-accent-2, var(--mj-accent)); }
 .${CLS}-sep { flex: none; width: 1px; height: 20px; background: var(--mj-line); }
+.${CLS}[data-drop] iframe { pointer-events: none; }
 .${CLS}[data-drop]:not([data-empty])::after { content: ''; position: absolute; inset: 10px; border: 1.5px dashed var(--mj-accent); border-radius: 14px; background: var(--mj-accent-soft); pointer-events: none; }
 `;
 
@@ -418,7 +419,19 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       row.appendChild(del);
       const pick = () => select(f);
       row.addEventListener('click', pick);
-      row.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), pick()));
+      row.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          pick();
+        } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          // Up/down walks the list and opens each file.
+          ev.preventDefault();
+          const next = files[files.indexOf(f) + (ev.key === 'ArrowDown' ? 1 : -1)];
+          if (!next) return;
+          select(next);
+          (fileList.children[files.indexOf(next)] as HTMLElement | undefined)?.focus();
+        }
+      });
       fileList.appendChild(row);
     });
   };
@@ -456,14 +469,22 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       list.length && say('Only .html, .htm or .vm files', 'error');
       return;
     }
+    // A file dropped again under the same name replaces the one in the list;
+    // new ones go on top in the order they came.
+    const added: HtmlFile[] = [];
     let first: HtmlFile | null = null;
     for (const file of html) {
       const text = await file.text();
-      const rec: HtmlFile = { id: newId(), name: file.name, html: text, addedAt: Date.now() };
+      const same = files.find((f) => f.name === file.name) || added.find((f) => f.name === file.name);
+      const rec: HtmlFile = same ? { ...same, html: text } : { id: newId(), name: file.name, html: text, addedAt: Date.now() };
       await saveFile(rec);
-      files = [rec, ...files];
+      if (!same) added.push(rec);
+      else if (added.includes(same)) added.splice(added.indexOf(same), 1, rec);
+      else files = files.map((f) => (f === same ? rec : f));
+      if (first === same) first = rec;
       first = first || rec;
     }
+    files = [...added, ...files];
     say(`${html.length} file${html.length === 1 ? '' : 's'} added`, 'ok');
     select(first);
   };
@@ -473,31 +494,46 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     addFiles(list);
   });
 
-  // Drop anywhere on the page.
-  let dragDepth = 0;
+  // Drop anywhere on the page, the preview included. Listen on the window
+  // (and inside the preview frames, which otherwise swallow a drag that
+  // enters over them); while a drag is on, the frames ignore the pointer.
   const hasFiles = (ev: DragEvent) => Array.from(ev.dataTransfer?.types || []).includes('Files');
-  root.addEventListener('dragenter', (ev) => {
-    if (!hasFiles(ev)) return;
-    ev.preventDefault();
-    dragDepth++;
+  let dragTimer = 0;
+  const dragOn = () => {
     root.dataset.drop = '';
-  });
-  root.addEventListener('dragover', (ev) => {
+    // dragleave is unreliable across frames: end the state once dragover stops.
+    clearTimeout(dragTimer);
+    dragTimer = window.setTimeout(dragOff, 250);
+  };
+  const dragOff = () => {
+    clearTimeout(dragTimer);
+    delete root.dataset.drop;
+  };
+  const onDragOver = (ev: DragEvent) => {
     if (!hasFiles(ev)) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
-  });
-  root.addEventListener('dragleave', () => {
-    dragDepth = Math.max(0, dragDepth - 1);
-    dragDepth || delete root.dataset.drop;
-  });
-  root.addEventListener('drop', (ev) => {
+    dragOn();
+  };
+  const onDrop = (ev: DragEvent) => {
     if (!hasFiles(ev)) return;
     ev.preventDefault();
-    dragDepth = 0;
-    delete root.dataset.drop;
+    dragOff();
     addFiles(Array.from(ev.dataTransfer?.files || []));
-  });
+  };
+  window.addEventListener('dragenter', onDragOver);
+  window.addEventListener('dragover', onDragOver);
+  window.addEventListener('drop', onDrop);
+  /** The preview frames: a drag that starts over one still reaches the page. */
+  const hookFrames = (host: HTMLElement) =>
+    host.querySelectorAll('iframe').forEach((f) => {
+      const doc = f.contentDocument;
+      if (!doc || (f as HTMLIFrameElement & { mhtDrop?: boolean }).mhtDrop) return;
+      (f as HTMLIFrameElement & { mhtDrop?: boolean }).mhtDrop = true;
+      doc.addEventListener('dragenter', onDragOver);
+      doc.addEventListener('dragover', onDragOver);
+      doc.addEventListener('drop', onDrop);
+    });
 
   /* ---------- tools ---------- */
 
@@ -623,6 +659,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     }
     sheet.querySelectorAll('.mjcp-layer').forEach((l) => l !== layer && l.remove());
     layer.classList.remove('is-pending');
+    hookFrames(layer);
     return drawn;
   };
 
@@ -905,6 +942,10 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     cleanup();
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('pointerdown', onOutside, true);
+    window.removeEventListener('dragenter', onDragOver);
+    window.removeEventListener('dragover', onDragOver);
+    window.removeEventListener('drop', onDrop);
+    clearTimeout(dragTimer);
     root.remove();
     onClose();
   };

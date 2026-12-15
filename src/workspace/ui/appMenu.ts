@@ -16,6 +16,7 @@ import { cmdSendPanel } from '../../sendPanel';
 import { applyTheme, currentTheme } from '../../ui/theme';
 import type { Session } from '../session';
 import { el, icon, menu, MenuItem, W } from './kit';
+import { ensureWorkspaceStyles } from './styles';
 
 export interface AppMenuContext {
   session: Session;
@@ -29,6 +30,13 @@ export interface AppMenuContext {
   /** Workspace settings (projects screen). */
   settings?: () => void;
 }
+
+/** The app's name, as a typographic wordmark (italic serif + sans + coral i-dot). */
+export const BRAND_MARK =
+  `<span class="${W}-wordmark" aria-label="mahMail">` +
+  `<span class="${W}-wm-mah" aria-hidden="true">mah</span>` +
+  `<span class="${W}-wm-mail" aria-hidden="true">Ma<span class="${W}-wm-i">ı</span>l</span>` +
+  `</span>`;
 
 const contexts = new WeakMap<Editor, AppMenuContext>();
 
@@ -68,6 +76,21 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   items.push({ separator: true, label: '' }, { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) });
   home && ctx?.settings && items.push({ label: 'Settings…', icon: 'settings', run: () => ctx.settings?.() });
   return items;
+}
+
+/**
+ * The wordmark (to Projects) and the app menu chevron, for full-screen pages.
+ * `leave` closes the page first.
+ */
+export function brandBar(editor: Editor, leave: () => void = () => undefined): HTMLElement {
+  ensureWorkspaceStyles();
+  const logo = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' }) as HTMLButtonElement;
+  logo.innerHTML = BRAND_MARK;
+  logo.addEventListener('click', () => {
+    leave();
+    contexts.get(editor)?.goHome();
+  });
+  return el('div', { class: `${W}-brandbar` }, logo, appMenuButton(editor));
 }
 
 /** The chevron that opens the app menu. */

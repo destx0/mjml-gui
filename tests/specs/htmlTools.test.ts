@@ -139,6 +139,8 @@ describe('HTML tools page', () => {
     page = openHtmlTools(editor);
     await flush();
     expect($('.mht-empty')).toBeTruthy();
+    expect($('.mht-files .mjws-brandbar .mjws-wordmark')?.getAttribute('aria-label')).toBe('mahMail');
+    expect($('.mht-files .mjws-appmenu')).toBeTruthy();
     expect(($$('.mht-foot .mht-btn').find((b) => b.textContent === 'Copy') as HTMLButtonElement).disabled).toBe(true);
     expect(page.output()).toBe('');
     page.close();

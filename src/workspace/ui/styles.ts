@@ -320,6 +320,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-appmenu:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .${W}-appmenu .${W}-ico, .${W}-appmenu svg { width: 14px; height: 14px; }
 .${W}-home-brand .${W}-appmenu { margin-left: -4px; }
+.${W}-brandbar { display: flex; align-items: center; gap: 0; }
 .${W}-home-brand .${W}-appmenu .${W}-ico { color: inherit; }
 .${W}-wordmark { display: inline-flex; align-items: baseline; line-height: 1; white-space: nowrap; user-select: none; }
 .${W}-wm-mah {

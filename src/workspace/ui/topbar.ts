@@ -13,14 +13,9 @@ import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 import { backTo } from '../trail';
 import { getShell } from '../../ui/shell';
-import { appMenuButton, setAppMenuContext } from './appMenu';
+import { BRAND_MARK, appMenuButton, setAppMenuContext } from './appMenu';
 
-/** The app's name, as a typographic wordmark (italic serif + sans + coral i-dot). */
-export const BRAND_MARK =
-  `<span class="${W}-wordmark" aria-label="mahMail">` +
-    `<span class="${W}-wm-mah" aria-hidden="true">mah</span>` +
-    `<span class="${W}-wm-mail" aria-hidden="true">Ma<span class="${W}-wm-i">ı</span>l</span>` +
-  `</span>`;
+export { BRAND_MARK } from './appMenu';
 
 export function createTopbar(editor: Editor, session: Session, onHome?: () => void, onFiles?: (anchor: HTMLElement) => void) {
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;

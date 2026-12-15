@@ -14,6 +14,7 @@ import { Drawn, drawEmail } from '../clientPreview/draw';
 import { Models, loadModels } from '../clientPreview/models';
 import { ensureClientPreviewStyles, fitScale } from '../clientPreview/ui';
 import { downloadFile } from '../exportFiles';
+import { brandBar } from '../workspace/ui/appMenu';
 import { resolveAssets } from '../library/context';
 import { plainText } from '../production';
 import { parseTyped } from '../sendPanel';
@@ -91,6 +92,8 @@ const PAGE_CSS = `
 .${CLS}-icon svg { width: 15px; height: 15px; }
 
 /* Files */
+.${CLS}-files > .mjws-brandbar { margin: -4px 0 16px -1px; }
+.${CLS} .mjws-brand { font: 500 15.5px/1 var(--mj-font, sans-serif); letter-spacing: -.01em; color: var(--mj-fg); }
 .${CLS}-filelist { display: grid; gap: 2px; }
 .${CLS}-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 4px; min-height: 40px; padding: 5px 4px 5px 8px; border-radius: 7px; color: var(--mj-fg-2); cursor: pointer; transition: background .12s; }
 .${CLS}-file:hover { background: var(--mj-hover); color: var(--mj-fg); }
@@ -281,7 +284,8 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   });
   const sizeBox = h('div', `${CLS}-size`, `<div class="${CLS}-size-row"><b></b><span>Gmail clips at 102 KB</span></div><div class="${CLS}-meter"><i></i></div>`);
   sizeBox.title = 'Size with the tools applied. Gmail cuts messages off past 102 KB behind a “View entire message” link.';
-  left.append(filesHead, fileList, toolsBox, sizeBox, fileInput);
+  // The wordmark leads home (closing the page); its chevron is the app menu.
+  left.append(brandBar(editor, () => close()), filesHead, fileList, toolsBox, sizeBox, fileInput);
 
   /* --- middle: preview --- */
   const main = h('main', `${CLS}-main`);

@@ -140,6 +140,9 @@ const PAGE_CSS = `
 /* Preview */
 .${CLS}-main { position: relative; min-width: 0; min-height: 0; overflow: auto; background: var(--mj-canvas); background-image: radial-gradient(var(--mj-dot) 1px, transparent 1px); background-size: 16px 16px; }
 .${CLS}-one { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 24px 64px; }
+.${CLS}-doc { width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mj-fg); font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.${CLS}-all-head { padding: 18px 24px 0; }
+.${CLS}-all-head + .${CLS}-all { padding-top: 14px; }
 .${CLS}-caption { display: flex; align-items: baseline; gap: 8px; width: 100%; }
 .${CLS}-caption-name { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .${CLS}-caption-px { color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
@@ -700,6 +703,16 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     settings.view === 'one' ? renderOne(html, stale) : renderAll(html, stale);
   };
 
+  /** The open file's name, above its preview (the email's <title> as tooltip). */
+  const docTitle = (maxWidth?: number) => {
+    const el = h('div', `${CLS}-doc`);
+    el.textContent = selected?.name || '';
+    const t = selected ? titleOf(selected.html, '') : '';
+    el.title = t ? `${selected!.name}\n${t}` : el.textContent;
+    if (maxWidth) el.style.maxWidth = `${maxWidth}px`;
+    return el;
+  };
+
   const renderOne = (html: string, stale: () => boolean) => {
     const v = variantById(settings.current) || variantById(DEFAULT_VARIANT)!;
     const wrap = h('div', `${CLS}-one`);
@@ -708,7 +721,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     caption.style.maxWidth = `${v.width}px`;
     const status = caption.querySelector(`.${CLS}-sum`) as HTMLElement;
     const sheet = h('div', 'mjcp-sheet');
-    wrap.append(caption, sheet);
+    wrap.append(docTitle(v.width), caption, sheet);
     main.appendChild(wrap);
     let shown: { layer: HTMLElement; frame: HTMLIFrameElement | null } | null = null;
     const fit = () => {
@@ -739,7 +752,9 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     const widest = Math.max(...CLIENT_VARIANTS.map((v) => v.width));
     cards.style.setProperty('--mht-cell', `${Math.ceil(widest * GRID_SCALE) + 24}px`);
     cards.style.setProperty('--mht-well', `${WELL_HEIGHT}px`);
-    main.appendChild(cards);
+    const head = h('div', `${CLS}-all-head`);
+    head.appendChild(docTitle());
+    main.append(head, cards);
     const queue = CLIENT_VARIANTS.filter((v) => ids.has(v.id)).map((v) => {
       const card = h('button', `${CLS}-card`);
       card.type = 'button';

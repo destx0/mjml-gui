@@ -202,6 +202,7 @@ describe('HTML tools page', () => {
     // Click a row to switch; the replaced a.html has the new content.
     $$('.mht-file')[1].click();
     expect(page.output()).toContain('a2');
+    expect($('.mht-one .mht-doc').textContent).toBe('a.html');
     // Arrow down opens the next file.
     $$('.mht-file')[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(page.output()).toContain('<p>b</p>');
@@ -218,6 +219,8 @@ describe('HTML tools page', () => {
     expect($$('.mht-client')[0].getAttribute('role')).toBe('menuitemradio');
     seg('all').click();
     expect($('.mht-one')).toBeNull();
+    expect($('.mht-all-head .mht-doc').textContent).toBe('a.html');
+    expect($('.mht-all-head .mht-doc').title).toContain('Spring sale');
     const count = $$('.mht-card').length;
     expect(count).toBe($$('.mht-client').length);
     expect($$('.mht-client')[0].getAttribute('role')).toBe('menuitemcheckbox');

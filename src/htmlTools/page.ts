@@ -4,8 +4,10 @@
  * Minify on them, preview the result as each email client draws it (one at a
  * time, or all ticked clients side by side), then copy, download or send it.
  *
- *   files + tools | preview | clients
- *   ------------- To · Send · Copy · Download -------------
+ *   files + tools | preview      | clients
+ *   size          | To · Send    | Copy · Download
+ *
+ * The footer is split on the same three columns as the page.
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
@@ -118,9 +120,10 @@ const PAGE_CSS = `
 .${CLS}-tool-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .${CLS}-delta { flex: none; color: var(--mj-fg-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 
-/* Size */
-.${CLS}-size { margin-top: auto; padding: 14px 8px 4px; }
-.${CLS}-size-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+/* Size (footer, under the files rail) */
+.${CLS}-size { display: grid; align-content: center; gap: 7px; min-width: 0; }
+.${CLS}-size[hidden] { display: grid; visibility: hidden; }
+.${CLS}-size-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .${CLS}-size-row b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .${CLS}-size-row span { color: var(--mj-fg-3); font-size: 11px; }
 .${CLS}-meter { height: 3px; border-radius: 2px; background: var(--mj-bg-3, var(--mj-active)); overflow: hidden; }
@@ -182,10 +185,15 @@ const PAGE_CSS = `
 .${CLS}-count[data-level="error"] { color: var(--mj-danger); }
 .${CLS}-count svg { width: 12px; height: 12px; vertical-align: -2px; }
 
-/* Footer */
-.${CLS}-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 18px; border-top: 1px solid var(--mj-line); background: var(--mj-bg); }
+/* Footer: three cells on the page's columns */
+.${CLS}-foot { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; border-top: 1px solid var(--mj-line); background: var(--mj-bg); }
+.${CLS}-foot > * { min-width: 0; padding: 10px 12px; }
+.${CLS}-foot > .${CLS}-size { padding: 10px 18px; border-right: 1px solid var(--mj-line); }
+.${CLS}-send { display: flex; align-items: center; gap: 10px; }
+.${CLS}-out { display: flex; align-items: center; gap: 8px; border-left: 1px solid var(--mj-line); }
+.${CLS}-out .${CLS}-btn { flex: 1; justify-content: center; }
 .${CLS}-to-label { flex: none; color: var(--mj-fg-3); }
-.${CLS}-to { flex: 1; max-width: 620px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 4px; border-radius: 7px; background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px transparent; cursor: text; transition: box-shadow .12s; }
+.${CLS}-to { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 4px; border-radius: 7px; background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px transparent; cursor: text; transition: box-shadow .12s; }
 .${CLS}-to:focus-within { box-shadow: inset 0 0 0 1px var(--mj-accent); }
 .${CLS}-to input { flex: 1; min-width: 140px; height: 22px; padding: 0 4px; border: 0; outline: none; background: none; color: var(--mj-fg); font: inherit; }
 .${CLS}-to input::placeholder { color: var(--mj-fg-3); }
@@ -194,7 +202,7 @@ const PAGE_CSS = `
 .${CLS}-chip button { display: inline-flex; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mj-fg-3); cursor: pointer; align-items: center; justify-content: center; }
 .${CLS}-chip button:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${CLS}-chip svg { width: 10px; height: 10px; }
-.${CLS}-msg { min-width: 0; margin-left: auto; color: var(--mj-fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.${CLS}-msg { flex: 0 1 auto; min-width: 0; max-width: 45%; margin-left: auto; color: var(--mj-fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .${CLS}-msg[data-state="error"] { color: var(--mj-danger); }
 .${CLS}-msg[data-state="ok"] { color: var(--mj-success); }
 .${CLS}-btn { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border: 0; border-radius: 7px; background: var(--mj-bg-2); color: var(--mj-fg); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .12s; }
@@ -285,7 +293,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   const sizeBox = h('div', `${CLS}-size`, `<div class="${CLS}-size-row"><b></b><span>Gmail clips at 102 KB</span></div><div class="${CLS}-meter"><i></i></div>`);
   sizeBox.title = 'Size with the tools applied. Gmail cuts messages off past 102 KB behind a “View entire message” link.';
   // The wordmark leads home (closing the page); its chevron is the app menu.
-  left.append(brandBar(editor, () => close()), filesHead, fileList, toolsBox, sizeBox, fileInput);
+  left.append(brandBar(editor, () => close()), filesHead, fileList, toolsBox, fileInput);
 
   /* --- middle: preview --- */
   const main = h('main', `${CLS}-main`);
@@ -327,6 +335,8 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
 
   /* --- footer --- */
   const foot = h('footer', `${CLS}-foot`);
+  const sendCell = h('div', `${CLS}-send`);
+  const outCell = h('div', `${CLS}-out`);
   const toBox = h('div', `${CLS}-to`);
   const toInput = h('input');
   toInput.type = 'text';
@@ -343,13 +353,15 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   const copyBtn = h('button', `${CLS}-btn`, `${uiIcon('copy')}<span>Copy</span>`);
   copyBtn.type = 'button';
   copyBtn.title = 'Copy the HTML with the tools applied';
-  const downloadBtn = h('button', `${CLS}-btn`, `${uiIcon('export')}<span>Download</span>`);
+  const downloadBtn = h('button', `${CLS}-btn`, `${uiIcon('import')}<span>Download</span>`);
   downloadBtn.type = 'button';
   downloadBtn.title = 'Download the HTML with the tools applied';
   const toLabel = h('label', `${CLS}-to-label`, 'To');
   toLabel.htmlFor = `${listId}-input`;
   toInput.id = `${listId}-input`;
-  foot.append(msg, copyBtn, downloadBtn);
+  sendCell.append(msg);
+  outCell.append(copyBtn, downloadBtn);
+  foot.append(sizeBox, sendCell, outCell);
 
   root.append(left, main, right, foot);
   document.body.appendChild(root);
@@ -713,10 +725,16 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     sendBtn.disabled = none || !to.length;
   };
 
+  let copiedTimer = 0;
+  const flashCopied = () => {
+    copyBtn.innerHTML = `${uiIcon('check')}<span>Copied</span>`;
+    clearTimeout(copiedTimer);
+    copiedTimer = window.setTimeout(() => (copyBtn.innerHTML = `${uiIcon('copy')}<span>Copy</span>`), 1400);
+  };
   copyBtn.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(output());
-      say('Copied', 'ok');
+      flashCopied();
     } catch {
       say('Couldn’t copy', 'error');
     }
@@ -806,7 +824,8 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     if (closed || !st.enabled) return;
     fromAddr = st.from;
     toBox.append(toInput, datalist);
-    foot.prepend(toLabel, toBox, sendBtn);
+    sendCell.prepend(toLabel, toBox);
+    sendCell.append(sendBtn);
     paintTo();
   });
 

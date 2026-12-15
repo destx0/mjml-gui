@@ -222,7 +222,9 @@ describe('HTML tools page', () => {
     expect($('.mht-all-head .mht-doc').textContent).toBe('a.html');
     expect($('.mht-all-head .mht-doc').title).toContain('Spring sale');
     const count = $$('.mht-card').length;
-    expect(count).toBe($$('.mht-client').length);
+    // Every emulated client is ticked; the real Classic Outlook renders aren't (they ask the worker).
+    expect(count).toBe($$('.mht-client[aria-checked="true"]').length);
+    expect(count).toBe($$('.mht-client').length - 2);
     expect($$('.mht-client')[0].getAttribute('role')).toBe('menuitemcheckbox');
     // Untick one client: one card fewer.
     $$('.mht-client')[0].click();
@@ -278,5 +280,82 @@ describe('HTML tools page', () => {
     expect(body.text).toContain('Shop');
     expect($('.mht-msg').textContent).toMatch(/Sent to x@y.test/);
     expect(($('.mht-pop') as HTMLElement).hidden).toBe(true);
+  });
+
+  describe('Classic Outlook: emulated, and real renders from the Windows worker', () => {
+    const WORKER = 'http://127.0.0.1:24818';
+    const name = (n: string) => $$('.mht-client').find((b) => b.querySelector('.mht-client-name')!.textContent === n)!;
+    const workerCalls = () => fetchMock.mock.calls.filter((c) => String(c[0]).startsWith(WORKER));
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) await flush();
+    };
+    let online = true;
+
+    beforeEach(() => {
+      online = true;
+      (URL as any).createObjectURL = jest.fn(() => 'blob:test/render');
+      (URL as any).revokeObjectURL = jest.fn();
+      const send = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url: string, init?: any) => {
+        if (!String(url).startsWith(WORKER)) return send(url, init);
+        if (!online) throw new TypeError('Failed to fetch');
+        if (String(url).endsWith('/status'))
+          return { ok: true, json: async () => ({ ok: true, app: 'mahmail-worker', version: '1.0', engines: { word: true, outlook: true }, slots: { word: 4, outlook: 1 } }) };
+        const headers: Record<string, string> = { 'X-Outlook-Mode': 'word', 'X-Outlook-Ms': '1200' };
+        return { ok: true, blob: async () => new Blob(['png']), headers: { get: (h: string) => headers[h] || null } };
+      });
+    });
+
+    test('three entries; the worker is asked only for a real render', async () => {
+      page = openHtmlTools(editor);
+      await page.addFiles([file('a.html', EMAIL)]);
+      await settle();
+      expect(name('Classic (emulated)')).toBeTruthy();
+      expect(name('Classic (Windows · Word)').title).toContain('Word');
+      expect(name('Classic (Windows · Outlook)')).toBeTruthy();
+      expect($('.mht-worker-text').textContent).toBe('Not checked');
+      expect($('.mht-worker a[download]').getAttribute('href')).toBe('/outlook-worker/mahmail-outlook-worker.bat');
+      expect(workerCalls()).toHaveLength(0);
+
+      name('Classic (Windows · Word)').click();
+      await settle();
+      const post = workerCalls().find((c) => c[1]?.method === 'POST')!;
+      expect(post[0]).toBe(`${WORKER}/render`);
+      expect(JSON.parse(post[1].body)).toMatchObject({ mode: 'word', width: 820 });
+      expect(JSON.parse(post[1].body).html).toContain('Spring sale');
+      expect($('.mht-one img.mjcp-img').getAttribute('src')).toBe('blob:test/render');
+      expect($('.mht-one .mht-sum').textContent).toBe('Real Word · 1.2 s');
+      // A render proves the worker is up: the rail says so.
+      expect($('.mht-worker-text').textContent).toBe('Running · Word + Outlook');
+      expect($('.mht-worker').title).toContain('4 Word instances');
+      expect(($('.mht-worker a[download]') as HTMLElement).hidden).toBe(true);
+    });
+
+    test('worker not running: the rail says so, the preview offers the emulator, Check asks again', async () => {
+      online = false;
+      page = openHtmlTools(editor);
+      await page.addFiles([file('a.html', EMAIL)]);
+      await settle();
+      name('Classic (Windows · Outlook)').click();
+      await settle();
+      expect($('.mht-one .mjcp-notice').textContent).toContain('isn’t running');
+      expect($('.mht-worker-text').textContent).toBe('Not running');
+      expect($('.mht-worker .mjcp-dot').classList.contains('is-off')).toBe(true);
+      const asked = workerCalls().length;
+      online = true;
+      ($('.mht-worker [data-act="check"]') as HTMLButtonElement).click();
+      await settle();
+      expect(workerCalls().length).toBeGreaterThan(asked);
+      expect($('.mht-worker-text').textContent).toBe('Running · Word + Outlook');
+      // Back online: the real render is drawn again.
+      expect($('.mht-one img.mjcp-img')).toBeTruthy();
+      // "Use emulated" goes back to the model.
+      online = false;
+      name('Classic (Windows · Word)').click();
+      await settle();
+      ($('.mht-one .mjcp-notice button') as HTMLButtonElement).click();
+      await settle();
+      expect($('.mht-caption-name').textContent).toBe('Classic Outlook (emulated)');
+    });
   });
 });

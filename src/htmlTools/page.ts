@@ -11,13 +11,33 @@
  * No footer: the output (size, Send, Copy, Download) sits at the foot of the
  * files rail. Send opens a small popup above it with To and the button that
  * sends.
+ *
+ * Classic Outlook comes three ways: emulated (the model, instant) and two real
+ * renders by the mahMail worker on this Windows PC, Word and Outlook itself.
+ * The clients rail ends with the worker's status and a Check button. The
+ * worker is only asked once you check, or open or tick a real render.
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
-import { CLIENT_GROUPS, CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT, variantById } from '../clientPreview/clients';
+import { CLIENT_GROUPS, CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT } from '../clientPreview/clients';
 import { Drawn, drawEmail } from '../clientPreview/draw';
 import { Models, loadModels } from '../clientPreview/models';
 import { ensureClientPreviewStyles, fitScale } from '../clientPreview/ui';
+import {
+  OutlookOfflineError,
+  OutlookStatus,
+  RealMode,
+  RealRender,
+  WORKER_DOWNLOAD,
+  fetchOutlookStatus,
+  htmlPayload,
+  isAbort,
+  offlineNotice,
+  realStatusLine,
+  requestRealOutlook,
+  showRender,
+  workerSummary,
+} from '../clientPreview/realOutlook';
 import { downloadFile } from '../exportFiles';
 import { brandBar } from '../workspace/ui/appMenu';
 import { resolveAssets } from '../library/context';
@@ -39,6 +59,28 @@ const GRID_SCALE = 0.3;
 /** Height of each Show all preview window. */
 const WELL_HEIGHT = 340;
 const GRID_CONCURRENCY = 2;
+/** While Word or Outlook is picked, the worker's status is asked again this often. */
+const WORKER_POLL_MS = 15e3;
+
+/** Classic Outlook here: the emulator (the model) and real renders by the Windows worker, as list entries of their own. */
+const REAL_IDS: Record<string, RealMode> = { 'outlook.word': 'word', 'outlook.real': 'outlook' };
+const PAGE_VARIANTS: ClientVariant[] = CLIENT_VARIANTS.flatMap((v) =>
+  v.id !== 'outlook'
+    ? [v]
+    : [
+        { ...v, name: 'Classic Outlook (emulated)', short: 'Classic (emulated)' },
+        { ...v, id: 'outlook.word', name: 'Classic Outlook (Windows · Word)', short: 'Classic (Windows · Word)' },
+        { ...v, id: 'outlook.real', name: 'Classic Outlook (Windows · Outlook)', short: 'Classic (Windows · Outlook)' },
+      ],
+);
+const pageVariant = (id: string) => PAGE_VARIANTS.find((v) => v.id === id);
+/** Show all, as it starts: every emulated client. Real renders are ticked by hand (they ask the worker). */
+const DEFAULT_SHOWN = PAGE_VARIANTS.filter((v) => !REAL_IDS[v.id]).map((v) => v.id);
+/** The client's tooltip line. */
+const variantTitle = (v: ClientVariant) =>
+  REAL_IDS[v.id]
+    ? `${v.name}, ${v.width}px · drawn by ${REAL_IDS[v.id] === 'word' ? 'Word, Classic Outlook’s HTML engine,' : 'Classic Outlook itself'} on this Windows PC (mahMail worker)`
+    : `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}${v.id === 'outlook' ? ' · the model, in this browser' : ''}`;
 
 const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** One client's result, as the caption and the list show it. */
@@ -56,6 +98,14 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const DRAWING: Summary = { level: 'busy', changes: 0, issues: 0, html: 'Drawing…', text: 'Drawing…', title: 'Drawing the email as this client shows it' };
 const WAITING: Summary = { ...DRAWING, html: 'Waiting…', text: 'Waiting…' };
 const failed = (error: string): Summary => ({ level: 'error', changes: 0, issues: 0, html: 'Couldn’t draw', text: 'Couldn’t draw', title: error });
+const rendering = (mode: RealMode): Summary => {
+  const text = `Rendering in ${mode === 'word' ? 'Word' : 'Outlook'}…`;
+  return { ...DRAWING, html: text, text, title: 'The mahMail worker on this PC is drawing the email' };
+};
+const realSummary = (r: RealRender): Summary => {
+  const line = realStatusLine(r);
+  return { level: line.level, changes: 0, issues: 0, html: esc(line.text), text: line.text, title: line.title };
+};
 function summarize(d: Drawn): Summary {
   const f = d.findings;
   const changes = f.removed.reduce((n, r) => n + r.count, 0);
@@ -192,6 +242,19 @@ const PAGE_CSS = `
 .${CLS}-count[data-level="warn"] { color: var(--mj-warn); }
 .${CLS}-count[data-level="error"] { color: var(--mj-danger); }
 .${CLS}-count svg { width: 12px; height: 12px; vertical-align: -2px; }
+
+/* Windows worker (real Classic Outlook renders) */
+.${CLS}-worker { display: flex; align-items: center; gap: 9px; min-height: 28px; padding: 0 0 0 11px; color: var(--mj-fg-2); cursor: help; }
+.${CLS}-worker-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${CLS}-worker[data-state="unknown"] .${CLS}-worker-text { color: var(--mj-fg-3); }
+.${CLS}-worker .mjcp-dot.is-off { background: var(--mj-warn); opacity: 1; }
+.${CLS}-worker .${CLS}-icon { flex: none; }
+.${CLS}-worker .${CLS}-icon[hidden] { display: none; }
+.${CLS}-worker[data-busy] .${CLS}-icon[data-act="check"] svg { animation: ${CLS}-spin .8s linear infinite; }
+@keyframes ${CLS}-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .${CLS}-worker[data-busy] .${CLS}-icon[data-act="check"] svg { animation: none; } }
+.${CLS}-caption .${CLS}-icon { flex: none; align-self: center; margin: -4px -4px -4px 0; }
+.${CLS}-one .mjcp-notice { width: 100%; margin: 0; }
 
 /* Send, Copy, Download */
 .${CLS}-actions { position: relative; display: flex; align-items: center; gap: 6px; }
@@ -348,7 +411,20 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   closeBtn.addEventListener('click', () => close());
   clientsHead.append(seg, h('span', `${CLS}-grow`), darkBtn, closeBtn);
   const clientList = h('div');
-  right.append(clientsHead, clientList);
+  // The Windows worker: is it running? (real Classic Outlook renders)
+  const workerRow = h('div', `${CLS}-worker`, `<i class="mjcp-dot" role="img"></i><span class="${CLS}-worker-text"></span>`);
+  const getWorker = h('a', `${CLS}-icon`, uiIcon('import'));
+  getWorker.href = WORKER_DOWNLOAD;
+  getWorker.setAttribute('download', '');
+  getWorker.setAttribute('aria-label', 'Download the worker');
+  getWorker.title = 'Download the worker: one file for a Windows PC with Office. Run mahmail-outlook-worker.bat.';
+  const checkBtn = h('button', `${CLS}-icon`, uiIcon('reset'));
+  checkBtn.type = 'button';
+  checkBtn.dataset.act = 'check';
+  checkBtn.setAttribute('aria-label', 'Check the worker');
+  checkBtn.title = 'Check now';
+  workerRow.append(getWorker, checkBtn);
+  right.append(clientsHead, clientList, h('div', `${CLS}-group`, 'Windows worker'), workerRow);
 
   /* --- output: foot of the files rail --- */
   const outBox = h('div', `${CLS}-output`);
@@ -538,6 +614,79 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       doc.addEventListener('drop', onDrop);
     });
 
+  /* ---------- Windows worker ---------- */
+
+  let olStatus: OutlookStatus | null = null;
+  let checking = false;
+  /** The real renders in flight, and their images (revoked on the next render). */
+  let realAbort: AbortController | null = null;
+  let realUrls: string[] = [];
+  /** Refresh: the next render skips the worker's cache. */
+  let freshNext = false;
+
+  const paintWorker = () => {
+    const sum = checking ? { state: 'unknown', text: 'Checking…', title: 'Asking the worker on this PC' } : workerSummary(olStatus);
+    workerRow.dataset.state = sum.state;
+    checking ? (workerRow.dataset.busy = '') : delete workerRow.dataset.busy;
+    const dot = workerRow.firstChild as HTMLElement;
+    dot.classList.toggle('is-on', sum.state === 'on');
+    dot.classList.toggle('is-off', sum.state === 'off');
+    dot.setAttribute('aria-label', sum.text);
+    (workerRow.querySelector(`.${CLS}-worker-text`) as HTMLElement).textContent = sum.text;
+    workerRow.title = sum.title;
+    getWorker.hidden = sum.state === 'on';
+  };
+
+  /** Ask the worker now; a preview waiting on it is drawn again once it answers. */
+  const checkWorker = async () => {
+    if (checking) return;
+    checking = true;
+    paintWorker();
+    const was = olStatus?.online;
+    const st = await fetchOutlookStatus(true);
+    if (closed) return;
+    olStatus = st;
+    checking = false;
+    paintWorker();
+    if (st.online && was === false && wantsWorker()) renderPreview();
+  };
+  checkBtn.addEventListener('click', () => checkWorker());
+
+  /** A real render is on screen (or queued): the worker is needed. */
+  const wantsWorker = () => (settings.view === 'one' ? Boolean(REAL_IDS[settings.current]) : shownIds().some((id) => REAL_IDS[id]));
+  // While a real render is shown, keep the status current.
+  const poll = window.setInterval(() => {
+    if (closed || checking || !wantsWorker()) return;
+    fetchOutlookStatus().then((st) => {
+      if (closed || (st.online === olStatus?.online && st.engines.outlook === olStatus?.engines.outlook)) return;
+      const was = olStatus?.online;
+      olStatus = st;
+      paintWorker();
+      st.online && was === false && renderPreview();
+    });
+  }, WORKER_POLL_MS);
+
+  /** Word or Outlook for a real render's entry, null for the emulated clients. */
+  const realFor = (v: ClientVariant): RealMode | null => REAL_IDS[v.id] || null;
+
+  const drawReal = async (sheet: HTMLElement, v: ClientVariant, mode: RealMode, source: string, stale: () => boolean, fresh: boolean) => {
+    const ac = realAbort || (realAbort = typeof AbortController === 'function' ? new AbortController() : null);
+    const r = await requestRealOutlook(await htmlPayload(source), { mode, width: v.width, dark: settings.dark, fresh }, ac?.signal);
+    realUrls.push(r.url);
+    // A render proves the worker is up.
+    if (!olStatus?.online) checkWorker();
+    if (stale()) return null;
+    const s = await showRender(sheet, r, v.width, stale);
+    return s && { ...s, render: r };
+  };
+
+  const endReal = () => {
+    realAbort?.abort();
+    realAbort = null;
+    realUrls.forEach((u) => URL.revokeObjectURL(u));
+    realUrls = [];
+  };
+
   /* ---------- tools ---------- */
 
   const recompute = () => {
@@ -569,7 +718,10 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
 
   /* ---------- clients ---------- */
 
-  const shownIds = () => (settings.shown.length ? settings.shown : CLIENT_VARIANTS.map((v) => v.id));
+  const shownIds = () => {
+    const ids = settings.shown.filter((id) => pageVariant(id));
+    return ids.length ? ids : DEFAULT_SHOWN;
+  };
 
   const paintHead = () => {
     seg.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === settings.view)));
@@ -581,11 +733,11 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     const ticked = new Set(shownIds());
     for (const group of CLIENT_GROUPS) {
       clientList.appendChild(h('div', `${CLS}-group`, esc(group)));
-      for (const v of CLIENT_VARIANTS.filter((c) => c.group === group)) {
+      for (const v of PAGE_VARIANTS.filter((c) => c.group === group)) {
         const b = h('button', `${CLS}-client`);
         b.type = 'button';
         b.dataset.id = v.id;
-        b.title = `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
+        b.title = variantTitle(v);
         const one = settings.view === 'one';
         b.setAttribute('role', one ? 'menuitemradio' : 'menuitemcheckbox');
         b.setAttribute('aria-checked', String(one ? v.id === settings.current : ticked.has(v.id)));
@@ -601,7 +753,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   const paintCount = (el: HTMLElement, sum: Summary | undefined, v: ClientVariant) => {
     el.removeAttribute('data-level');
     el.innerHTML = '';
-    el.parentElement!.title = `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
+    el.parentElement!.title = variantTitle(v);
     if (!sum || sum.level === 'busy') return;
     el.dataset.level = sum.level;
     if (sum.level === 'error') el.innerHTML = uiIcon('alert');
@@ -628,8 +780,8 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       if (now.size === 1) return;
       now.delete(v.id);
     } else now.add(v.id);
-    settings.shown = CLIENT_VARIANTS.map((c) => c.id).filter((id) => now.has(id));
-    if (settings.shown.length === CLIENT_VARIANTS.length) settings.shown = [];
+    settings.shown = PAGE_VARIANTS.map((c) => c.id).filter((id) => now.has(id));
+    if (settings.shown.length === DEFAULT_SHOWN.length && DEFAULT_SHOWN.every((id) => now.has(id))) settings.shown = [];
     saveSettings(settings);
     paintClients();
     renderPreview();
@@ -684,6 +836,9 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   const renderPreview = () => {
     cleanup();
     cleanup = () => undefined;
+    endReal();
+    const fresh = freshNext;
+    freshNext = false;
     const my = ++gen;
     const stale = () => closed || my !== gen;
     main.innerHTML = '';
@@ -700,7 +855,8 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     // cid: images are never attached here: preview them as sized placeholders
     // (or the project's own image of that name). Copy, download and send keep cid:.
     const html = resolveAssets(run.html, editor);
-    settings.view === 'one' ? renderOne(html, stale) : renderAll(html, stale);
+    // The worker gets the file as it stands (cid: images as placeholders).
+    settings.view === 'one' ? renderOne(html, run.html, stale, fresh) : renderAll(html, run.html, stale, fresh);
   };
 
   /** The open file's name, above its preview (the email's <title> as tooltip). */
@@ -713,17 +869,29 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     return el;
   };
 
-  const renderOne = (html: string, stale: () => boolean) => {
-    const v = variantById(settings.current) || variantById(DEFAULT_VARIANT)!;
+  const renderOne = (html: string, source: string, stale: () => boolean, fresh: boolean) => {
+    const v = pageVariant(settings.current) || pageVariant(DEFAULT_VARIANT)!;
     const wrap = h('div', `${CLS}-one`);
     const caption = h('div', `${CLS}-caption`, `<span class="${CLS}-caption-name"></span><span class="${CLS}-caption-px">${v.width}px</span><span class="${CLS}-sum"></span>`);
     (caption.firstChild as HTMLElement).textContent = v.name;
     caption.style.maxWidth = `${v.width}px`;
     const status = caption.querySelector(`.${CLS}-sum`) as HTMLElement;
     const sheet = h('div', 'mjcp-sheet');
+    const mode = realFor(v);
+    if (mode) {
+      const again = h('button', `${CLS}-icon`, uiIcon('reset'));
+      again.type = 'button';
+      again.setAttribute('aria-label', 'Render again');
+      again.title = 'Render again, skipping the worker’s cache';
+      again.addEventListener('click', () => {
+        freshNext = true;
+        renderPreview();
+      });
+      caption.appendChild(again);
+    }
     wrap.append(docTitle(v.width), caption, sheet);
     main.appendChild(wrap);
-    let shown: { layer: HTMLElement; frame: HTMLIFrameElement | null } | null = null;
+    let shown: { layer: HTMLElement; frame: HTMLElement | null } | null = null;
     const fit = () => {
       if (!shown?.frame) return;
       const s = fitScale(v.width, main.clientWidth - 32);
@@ -735,6 +903,26 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
     ro?.observe(main);
     cleanup = () => ro?.disconnect();
+    if (mode) {
+      show(status, rendering(mode), v);
+      drawReal(sheet, v, mode, source, stale, fresh)
+        .then((s) => {
+          if (!s) return;
+          shown = { layer: s.layer, frame: s.img };
+          fit();
+          show(status, realSummary(s.render), v);
+        })
+        .catch((err) => {
+          if (isAbort(err) || stale()) return;
+          show(status, failed(err instanceof Error ? err.message : String(err)), v);
+          if (err instanceof OutlookOfflineError) {
+            sheet.before(offlineNotice('The Outlook worker isn’t running on this PC.', () => pickClient(pageVariant('outlook')!), 'Use emulated'));
+            olStatus = { online: false, engines: { word: false, outlook: false } };
+            paintWorker();
+          }
+        });
+      return;
+    }
     show(status, DRAWING, v);
     drawInto(sheet, html, v, stale)
       .then((drawn) => {
@@ -746,16 +934,16 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       .catch((err) => !stale() && show(status, failed(err instanceof Error ? err.message : String(err)), v));
   };
 
-  const renderAll = (html: string, stale: () => boolean) => {
+  const renderAll = (html: string, source: string, stale: () => boolean, fresh: boolean) => {
     const cards = h('div', `${CLS}-all`);
     const ids = new Set(shownIds());
-    const widest = Math.max(...CLIENT_VARIANTS.map((v) => v.width));
+    const widest = Math.max(...PAGE_VARIANTS.map((v) => v.width));
     cards.style.setProperty('--mht-cell', `${Math.ceil(widest * GRID_SCALE) + 24}px`);
     cards.style.setProperty('--mht-well', `${WELL_HEIGHT}px`);
     const head = h('div', `${CLS}-all-head`);
     head.appendChild(docTitle());
     main.append(head, cards);
-    const queue = CLIENT_VARIANTS.filter((v) => ids.has(v.id)).map((v) => {
+    const queue = PAGE_VARIANTS.filter((v) => ids.has(v.id)).map((v) => {
       const card = h('button', `${CLS}-card`);
       card.type = 'button';
       card.title = `Open ${v.name}`;
@@ -772,6 +960,26 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       cards.appendChild(card);
       return async () => {
         if (stale()) return;
+        const mode = realFor(v);
+        if (mode) {
+          show(status, rendering(mode), v);
+          try {
+            const s = await drawReal(sheet, v, mode, source, stale, fresh);
+            if (!s) return;
+            s.layer.style.transform = `scale(${GRID_SCALE})`;
+            sheet.style.height = `${Math.max(WELL_HEIGHT, Math.round(s.img.offsetHeight * GRID_SCALE))}px`;
+            show(status, realSummary(s.render), v);
+          } catch (err) {
+            if (isAbort(err) || stale()) return;
+            const offline = err instanceof OutlookOfflineError;
+            show(status, failed(offline ? 'The Outlook worker isn’t running on this PC (see Windows worker in the list)' : err instanceof Error ? err.message : String(err)), v);
+            if (offline) {
+              olStatus = { online: false, engines: { word: false, outlook: false } };
+              paintWorker();
+            }
+          }
+          return;
+        }
         show(status, DRAWING, v);
         try {
           const drawn = await drawInto(sheet, html, v, stale);
@@ -955,6 +1163,8 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     closed = true;
     gen++;
     cleanup();
+    endReal();
+    clearInterval(poll);
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('pointerdown', onOutside, true);
     window.removeEventListener('dragenter', onDragOver);
@@ -969,6 +1179,9 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   paintClients();
   paintTools();
   paintActions();
+  paintWorker();
+  // Asked straight away only if a real render is open from last time.
+  wantsWorker() && checkWorker();
   renderPreview();
   loadFiles().then((list) => {
     if (closed) return;

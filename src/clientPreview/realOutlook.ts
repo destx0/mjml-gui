@@ -66,6 +66,9 @@ export const WORKER_HINT = 'Real renders come from the mahMail worker on this Wi
 export interface OutlookStatus {
   online: boolean;
   engines: { word: boolean; outlook: boolean };
+  /** The worker's version and how many Word instances it runs (when online). */
+  version?: string;
+  wordSlots?: number;
 }
 
 const OFF: OutlookStatus = { online: false, engines: { word: false, outlook: false } };
@@ -82,7 +85,12 @@ export function fetchOutlookStatus(refresh = false, now = Date.now()): Promise<O
       if (!res.ok) return OFF;
       const d = await res.json();
       if (d?.app !== 'mahmail-worker') return OFF;
-      return { online: true, engines: { word: Boolean(d?.engines?.word), outlook: Boolean(d?.engines?.outlook) } };
+      return {
+        online: true,
+        engines: { word: Boolean(d?.engines?.word), outlook: Boolean(d?.engines?.outlook) },
+        version: typeof d?.version === 'string' ? d.version : undefined,
+        wordSlots: Number(d?.slots?.word) || undefined,
+      };
     } catch {
       return OFF;
     }
@@ -93,6 +101,20 @@ export function fetchOutlookStatus(refresh = false, now = Date.now()): Promise<O
 
 export function resetOutlookStatus() {
   statusCache = null;
+}
+
+/** The worker in one line (Email checker): `null` status means not asked yet. */
+export function workerSummary(status: OutlookStatus | null): { state: 'unknown' | 'on' | 'off'; text: string; title: string } {
+  if (!status) return { state: 'unknown', text: 'Not checked', title: `Check whether the mahMail worker is running on this PC. ${WORKER_HINT}` };
+  if (!status.online)
+    return {
+      state: 'off',
+      text: 'Not running',
+      title: `No answer from ${workerUrl()}. ${WORKER_HINT} If it is running, allow this site to reach your local network (the icon in the address bar) and check again.`,
+    };
+  const engines = status.engines.outlook ? 'Word + Outlook' : 'Word only';
+  const detail = [status.version && `Version ${status.version}`, status.wordSlots && `${status.wordSlots} Word instance${status.wordSlots === 1 ? '' : 's'}`, !status.engines.outlook && 'Outlook isn’t installed (or was turned off) on that PC'];
+  return { state: 'on', text: `Running · ${engines}`, title: [`The mahMail worker answers at ${workerUrl()}.`, ...detail.filter(Boolean)].join('\n') };
 }
 
 /** The worker isn't running (or the browser may not reach it): the UI offers the model instead. */
@@ -236,6 +258,11 @@ export async function outlookPayload(editor: Editor): Promise<{ html: string; in
   return { html: cidHtml.html, inline };
 }
 
+/** Any email HTML as it stands (the Email checker's files): `cid:` images go as placeholders. */
+export async function htmlPayload(html: string): Promise<{ html: string; inline: InlinePart[] }> {
+  return { html, inline: await placeholderParts(missingCids(html, new Set())) };
+}
+
 /** Render the editor's email in real Classic Outlook. */
 export async function renderRealOutlook(editor: Editor, opts: RealOptions, signal?: AbortSignal): Promise<RealRender> {
   const payload = await outlookPayload(editor);
@@ -340,12 +367,13 @@ export function engineControl(opts: { onPick(engine: OutlookEngine): void; onRef
 }
 
 /** The notice shown in place of the render when the worker isn't running. */
-export function offlineNotice(message: string, onModel: () => void): HTMLElement {
+export function offlineNotice(message: string, onModel: () => void, modelLabel = 'Use model'): HTMLElement {
   const box = document.createElement('div');
   box.className = 'mjcp-notice';
   box.title = WORKER_HINT;
   box.innerHTML = `${uiIcon('alert')}<span></span><a class="mjcp-btn" href="${WORKER_DOWNLOAD}" download title="The worker for Windows: one file, nothing to install. Run mahmail-outlook-worker.bat.">${uiIcon('import')}<span>Worker</span></a><button type="button" class="mjcp-btn mjcp-btn-text">Use model</button>`;
   (box.children[1] as HTMLElement).textContent = message;
+  box.querySelector('button')!.textContent = modelLabel;
   box.querySelector('button')!.addEventListener('click', onModel);
   return box;
 }

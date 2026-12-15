@@ -298,7 +298,10 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-status-left, .mjf-status-code { display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
 .mjf-status-left { flex: 0 1 auto; overflow: hidden; }
 .mjf-status-code { flex: 0 0 auto; }
-.mjf-status:not(.mjf-status-code-on) .mjf-status-code { display: none; }
+.mjf-status:not(.mjf-status-code-on) .mjf-status-code, .mjf-status:not(.mjf-status-code-on) .mjf-status-views { display: none; }
+/* Files, Changes, Graph next to the sidebar toggle, then a hairline before branch and file. */
+.mjf-status-views { flex: none; display: flex; align-items: center; height: 100%; }
+.mjf-status-views:has(.mjml-dock-activity:not([hidden]))::after { content: ''; flex: none; width: 1px; height: 14px; margin: 0 4px 0 6px; background: var(--mj-line-2, var(--mj-line)); }
 .mjf-status-spacer { flex: 1; min-width: 6px; }
 /* Code full screen: the left pane's status takes the whole bar. */
 .mjf-status-full > .mjf-status-pane-l { flex: 1; width: auto; border: 0; }

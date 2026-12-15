@@ -7,6 +7,7 @@
  * fails, triangle = a verdict that needs care. Color sits on the mark and
  * on problem words; what works stays quiet.
  */
+import { uiIcon } from '../icons';
 import { KEY_FAMILIES, CompatFeature, SupportCode, Target, Tier, familyName, supportIn, targetsFor, tierInfo } from './data';
 import { CompatIssue, IssueGroup, Severity, countIssues, groupIssues } from './diagnose';
 import { CompatLevel, compatSettings, onCompatSettings, setCompatSettings, toggleCompatFamily } from './settings';
@@ -93,6 +94,8 @@ const CSS = `
 .mjc-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .mjc-count { display: inline-flex; align-items: center; gap: 8px; line-height: 1; font-variant-numeric: tabular-nums; }
 .mjc-count span { display: inline-flex; align-items: center; gap: 3px; }
+.mjc-count .mjc-count-ico { margin-right: -3px; }
+.mjc-count .mjc-count-ico svg { width: 13px; height: 13px; }
 .mjc-count .mjc-mark { width: 12px; height: 12px; }
 .mjc-count .is-n { color: var(--mj-danger, #e67e80); }
 .mjc-count .is-warn { color: var(--mj-warn, #dbbc7f); }
@@ -209,16 +212,21 @@ export const LEVELS: [CompatLevel, string, string][] = [
   ['off', 'Off', 'Hide every marker'],
 ];
 
-/** Status-bar summary: "Compatibility ✓", "Compatibility: off", or "Compatibility ✕ 1 ⚠ 2". */
+/** Status-bar summary: an inbox icon, then ✓, "off", or ✕ 1 ⚠ 2 (the name is in its label). */
 export function issueCounts(issues: CompatIssue[], level = compatSettings().level) {
   const wrap = h('span', 'mjc-count');
   const { errors, warnings } = countIssues(issues);
   const shownWarnings = level === 'all' ? warnings : 0;
+  // An inbox icon stands for the name (it is in the label and tooltip).
+  const ico = h('span', 'mjc-count-ico');
+  ico.innerHTML = uiIcon('inbox');
+  ico.setAttribute('aria-hidden', 'true');
+  wrap.appendChild(ico);
   if (level === 'off') {
-    wrap.textContent = `${COMPAT_NAME}: off`;
+    wrap.appendChild(document.createTextNode('off'));
+    wrap.setAttribute('aria-label', `${COMPAT_NAME}: off`);
     return wrap;
   }
-  wrap.appendChild(document.createTextNode(COMPAT_NAME));
   const part = (kind: MarkKind, n: number, label: string) => {
     const s = h('span', `is-${kind}`);
     s.append(mark(kind));

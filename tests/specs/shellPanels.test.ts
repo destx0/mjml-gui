@@ -53,6 +53,14 @@ describe('shell: code sidebar and Design panel toggles', () => {
     expect(localStorage.getItem(LEFT_TAB_KEY)).toBeNull();
   });
 
+  test('the code sidebar views (Files, Changes, Graph) sit at the far left, by its toggle', () => {
+    const pane = shell.status.el.querySelector('.mjf-status-pane-l') as HTMLElement;
+    expect(pane.children[0]).toBe(leftToggle());
+    expect(pane.children[1]).toBe(shell.status.views);
+    expect(shell.status.views.querySelector('.mjml-dock-activity')).not.toBeNull();
+    expect(shell.status.code.querySelector('.mjml-dock-activity')).toBeNull();
+  });
+
   test('the Design panel toggle hides and shows the right panel', () => {
     expect(shell.isRightOpen()).toBe(true);
     rightToggle().click();

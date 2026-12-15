@@ -119,6 +119,7 @@ export const uiIconBodies = {
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   vscode: '<path d="M16.5 3.5 21 5.6v12.8l-4.5 2.1L7 12z"/><path d="M16.5 3.5v17M7 12l-3.5 3-1-1V10l1-1z"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',
+  inbox: '<path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M6 5h12l3 8v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-5z"/>',
   send: '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/>',
   pin: '<path d="M12 17v5M8.5 4h7l-1 5.5 2.5 2.5v2H7v-2l2.5-2.5L8.5 4Z"/>',
   component: '<path d="M12 3.5 15 6.5 12 9.5 9 6.5zM12 14.5l3 3-3 3-3-3zM6.5 9l3 3-3 3-3-3zM17.5 9l3 3-3 3-3-3z"/>',

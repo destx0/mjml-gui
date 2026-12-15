@@ -138,11 +138,12 @@ export interface Shell {
   setCodeFullscreen(on: boolean): void;
   /**
    * The full-width bottom bar, split along the panes above it. Under the
-   * left panel: `left` (where you are: branch, file) and `code` (the code
-   * view's status, shown while Code is open). Under the canvas, centred:
+   * left panel: `views` (the code sidebar's view buttons, by its toggle),
+   * `left` (where you are: branch, file) and `code` (the code view's
+   * status at the pane's right; both code slots show while Code is open). Under the canvas, centred:
    * `canvas` (viewport), then `lenses` (preview lenses: clients, dark).
    */
-  status: { el: HTMLElement; left: HTMLElement; code: HTMLElement; canvas: HTMLElement; lenses: HTMLElement };
+  status: { el: HTMLElement; left: HTMLElement; views: HTMLElement; code: HTMLElement; canvas: HTMLElement; lenses: HTMLElement };
   isCodeOpen(): boolean;
   /** Show or hide the right (Design) panel. */
   setRightOpen(open: boolean): void;
@@ -275,7 +276,9 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const codeToggle = panelToggle('panelLeft', () => setCodeOpen(!codeOpen));
   const rightToggle = panelToggle('panelRight', () => setRightOpen(!rightOpen));
   const statusPaneL = h('div', { class: 'mjf-status-pane mjf-status-pane-l' });
-  statusPaneL.append(codeToggle, statusLeft, h('div', { class: 'mjf-status-spacer' }), statusCode);
+  // The code sidebar's views (Files, Changes, Graph) right by its toggle.
+  const statusViews = h('div', { class: 'mjf-status-views' });
+  statusPaneL.append(codeToggle, statusViews, statusLeft, h('div', { class: 'mjf-status-spacer' }), statusCode);
   // Under the canvas, centred: the viewport, then the preview lenses.
   const statusPaneC = h('div', { class: 'mjf-status-pane mjf-status-canvas' });
   const statusCanvas = h('div', { class: 'mjf-status-slot mjf-status-viewport' });
@@ -377,7 +380,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
       codeHead.appendChild(el);
     },
     setCodeFullscreen,
-    status: { el: statusEl, left: statusLeft, code: statusCode, canvas: statusCanvas, lenses: statusLenses },
+    status: { el: statusEl, left: statusLeft, views: statusViews, code: statusCode, canvas: statusCanvas, lenses: statusLenses },
     isCodeOpen: () => codeOpen,
     setRightOpen,
     isRightOpen: () => rightOpen,

@@ -154,7 +154,8 @@ describe('HTML tools page', () => {
     expect($('.mht-empty')).toBeTruthy();
     expect($('.mht-files .mjws-brandbar .mjws-wordmark')?.getAttribute('aria-label')).toBe('mahMail');
     expect($('.mht-files .mjws-appmenu')).toBeTruthy();
-    expect(($$('.mht-foot .mht-btn').find((b) => b.textContent === 'Copy') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('.mht-output') as HTMLElement).hidden).toBe(true);
+    expect(($('.mht-btn[aria-label="Copy"]') as HTMLButtonElement).disabled).toBe(true);
     expect(page.output()).toBe('');
     page.close();
     expect($('.mht')).toBeNull();
@@ -228,12 +229,16 @@ describe('HTML tools page', () => {
     page = openHtmlTools(editor);
     await page.addFiles([file('a.html', EMAIL)]);
     await flush();
+    const trigger = $('.mht-trigger') as HTMLButtonElement;
+    expect(($('.mht-pop') as HTMLElement).hidden).toBe(true);
+    trigger.click();
+    expect(($('.mht-pop') as HTMLElement).hidden).toBe(false);
     const input = $('.mht-to input') as HTMLInputElement;
     expect(input).toBeTruthy();
     input.value = 'x@y.test';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: ',' }));
     expect($$('.mht-chip').map((c) => c.textContent)).toEqual(['x@y.test']);
-    const send = $$('.mht-btn').find((b) => b.textContent === 'Send') as HTMLButtonElement;
+    const send = $('.mht-go') as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     send.click();
     await flush();
@@ -245,5 +250,6 @@ describe('HTML tools page', () => {
     expect(body.html).toBe(page.output());
     expect(body.text).toContain('Shop');
     expect($('.mht-msg').textContent).toMatch(/Sent to x@y.test/);
+    expect(($('.mht-pop') as HTMLElement).hidden).toBe(true);
   });
 });

@@ -4,10 +4,13 @@
  * Minify on them, preview the result as each email client draws it (one at a
  * time, or all ticked clients side by side), then copy, download or send it.
  *
- *   files + tools | preview      | clients
- *   size          | To · Send    | Copy · Download
+ *   files + tools   | preview | clients
+ *   size            |         |
+ *   Send · ⧉ · ⤓     |         |
  *
- * The footer is split on the same three columns as the page.
+ * No footer: the output (size, Send, Copy, Download) sits at the foot of the
+ * files rail. Send opens a small popup above it with To and the button that
+ * sends.
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
@@ -70,7 +73,7 @@ const kb = (bytes: number) => `${(bytes / 1000).toFixed(bytes < 10000 ? 1 : 0)} 
 
 const PAGE_CSS = `
 .${CLS} {
-  position: fixed; inset: 0; z-index: 900; display: grid; grid-template-columns: 248px minmax(0, 1fr) 232px; grid-template-rows: minmax(0, 1fr) auto;
+  position: fixed; inset: 0; z-index: 900; display: grid; grid-template-columns: 248px minmax(0, 1fr) 232px; grid-template-rows: minmax(0, 1fr);
   background: var(--mj-bg); color: var(--mj-fg); font: 12px/1.4 var(--mj-font, sans-serif);
 }
 .${CLS} * { scrollbar-width: thin; scrollbar-color: var(--mj-scroll) transparent; }
@@ -84,7 +87,8 @@ const PAGE_CSS = `
 
 /* Rails */
 .${CLS}-side { min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 12px 10px; background: var(--mj-bg); }
-.${CLS}-files { border-right: 1px solid var(--mj-line); }
+.${CLS}-files { overflow: visible; padding: 0; border-right: 1px solid var(--mj-line); }
+.${CLS}-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px 10px; }
 .${CLS}-clients { border-left: 1px solid var(--mj-line); padding-top: 10px; }
 .${CLS}-head { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 2px 4px 8px; }
 .${CLS}-label { flex: 1; color: var(--mj-fg-2); font-weight: 600; }
@@ -94,7 +98,7 @@ const PAGE_CSS = `
 .${CLS}-icon svg { width: 15px; height: 15px; }
 
 /* Files */
-.${CLS}-files > .mjws-brandbar { margin: -4px 0 16px -1px; }
+.${CLS}-files .mjws-brandbar { margin: -4px 0 16px -1px; }
 .${CLS} .mjws-brand { font: 500 15.5px/1 var(--mj-font, sans-serif); letter-spacing: -.01em; color: var(--mj-fg); }
 .${CLS}-filelist { display: grid; gap: 2px; }
 .${CLS}-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 4px; min-height: 40px; padding: 5px 4px 5px 8px; border-radius: 7px; color: var(--mj-fg-2); cursor: pointer; transition: background .12s; }
@@ -120,9 +124,10 @@ const PAGE_CSS = `
 .${CLS}-tool-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .${CLS}-delta { flex: none; color: var(--mj-fg-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 
-/* Size (footer, under the files rail) */
-.${CLS}-size { display: grid; align-content: center; gap: 7px; min-width: 0; }
-.${CLS}-size[hidden] { display: grid; visibility: hidden; }
+/* Output: size, Send, Copy, Download at the foot of the files rail */
+.${CLS}-output { display: grid; gap: 10px; padding: 12px 10px; border-top: 1px solid var(--mj-line); }
+.${CLS}-output[hidden] { display: none; }
+.${CLS}-size { display: grid; gap: 7px; min-width: 0; padding: 0 8px; }
 .${CLS}-size-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .${CLS}-size-row b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .${CLS}-size-row span { color: var(--mj-fg-3); font-size: 11px; }
@@ -185,13 +190,18 @@ const PAGE_CSS = `
 .${CLS}-count[data-level="error"] { color: var(--mj-danger); }
 .${CLS}-count svg { width: 12px; height: 12px; vertical-align: -2px; }
 
-/* Footer: three cells on the page's columns */
-.${CLS}-foot { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; border-top: 1px solid var(--mj-line); background: var(--mj-bg); }
-.${CLS}-foot > * { min-width: 0; padding: 10px 12px; }
-.${CLS}-foot > .${CLS}-size { padding: 10px 18px; border-right: 1px solid var(--mj-line); }
-.${CLS}-send { display: flex; align-items: center; gap: 10px; }
-.${CLS}-out { display: flex; align-items: center; gap: 8px; border-left: 1px solid var(--mj-line); }
-.${CLS}-out .${CLS}-btn { flex: 1; justify-content: center; }
+/* Send, Copy, Download */
+.${CLS}-actions { position: relative; display: flex; align-items: center; gap: 6px; }
+.${CLS}-actions .${CLS}-trigger { flex: 1; min-width: 0; }
+.${CLS}-btn.is-square { width: 32px; padding: 0; justify-content: center; }
+.${CLS}-trigger .${CLS}-caret { width: 12px; height: 12px; margin: 0 -3px 0 -1px; opacity: .7; transform: rotate(180deg); transition: transform .16s cubic-bezier(.2, .8, .2, 1); }
+.${CLS}-trigger[aria-expanded="true"] .${CLS}-caret { transform: none; }
+.${CLS}-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; display: grid; gap: 10px; width: 320px; padding: 10px; border-radius: 10px; background: var(--mj-bg); box-shadow: var(--mj-shadow); transform-origin: 0 100%; animation: ${CLS}-pop .16s cubic-bezier(.2, .8, .2, 1); }
+.${CLS}-pop[hidden] { display: none; }
+@keyframes ${CLS}-pop { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .${CLS}-pop { animation: none; } }
+.${CLS}-pop-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.${CLS}-from { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mj-fg-3); }
 .${CLS}-to-label { flex: none; color: var(--mj-fg-3); }
 .${CLS}-to { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 4px; border-radius: 7px; background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px transparent; cursor: text; transition: box-shadow .12s; }
 .${CLS}-to:focus-within { box-shadow: inset 0 0 0 1px var(--mj-accent); }
@@ -202,7 +212,8 @@ const PAGE_CSS = `
 .${CLS}-chip button { display: inline-flex; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mj-fg-3); cursor: pointer; align-items: center; justify-content: center; }
 .${CLS}-chip button:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${CLS}-chip svg { width: 10px; height: 10px; }
-.${CLS}-msg { flex: 0 1 auto; min-width: 0; max-width: 45%; margin-left: auto; color: var(--mj-fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.${CLS}-msg { padding: 0 18px 10px; margin-top: -4px; color: var(--mj-fg-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.${CLS}-msg:empty { display: none; }
 .${CLS}-msg[data-state="error"] { color: var(--mj-danger); }
 .${CLS}-msg[data-state="ok"] { color: var(--mj-success); }
 .${CLS}-btn { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border: 0; border-radius: 7px; background: var(--mj-bg-2); color: var(--mj-fg); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .12s; }
@@ -212,6 +223,7 @@ const PAGE_CSS = `
 .${CLS}-btn.is-primary { min-width: 88px; justify-content: center; background: var(--mj-accent); color: var(--mj-accent-fg); font-weight: 600; }
 .${CLS}-btn.is-primary:hover { background: var(--mj-accent-2, var(--mj-accent)); }
 .${CLS}-btn.is-primary:disabled { background: var(--mj-bg-3, var(--mj-active)); color: var(--mj-fg-3); }
+.${CLS}-btn.is-primary[aria-expanded="true"] { background: var(--mj-accent-2, var(--mj-accent)); }
 .${CLS}-sep { flex: none; width: 1px; height: 20px; background: var(--mj-line); }
 .${CLS}[data-drop]:not([data-empty])::after { content: ''; position: absolute; inset: 10px; border: 1.5px dashed var(--mj-accent); border-radius: 14px; background: var(--mj-accent-soft); pointer-events: none; }
 `;
@@ -292,8 +304,9 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   });
   const sizeBox = h('div', `${CLS}-size`, `<div class="${CLS}-size-row"><b></b><span>Gmail clips at 102 KB</span></div><div class="${CLS}-meter"><i></i></div>`);
   sizeBox.title = 'Size with the tools applied. Gmail cuts messages off past 102 KB behind a “View entire message” link.';
+  const leftScroll = h('div', `${CLS}-scroll`);
   // The wordmark leads home (closing the page); its chevron is the app menu.
-  left.append(brandBar(editor, () => close()), filesHead, fileList, toolsBox, fileInput);
+  leftScroll.append(brandBar(editor, () => close()), filesHead, fileList, toolsBox, fileInput);
 
   /* --- middle: preview --- */
   const main = h('main', `${CLS}-main`);
@@ -333,10 +346,9 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   const clientList = h('div');
   right.append(clientsHead, clientList);
 
-  /* --- footer --- */
-  const foot = h('footer', `${CLS}-foot`);
-  const sendCell = h('div', `${CLS}-send`);
-  const outCell = h('div', `${CLS}-out`);
+  /* --- output: foot of the files rail --- */
+  const outBox = h('div', `${CLS}-output`);
+  const actions = h('div', `${CLS}-actions`);
   const toBox = h('div', `${CLS}-to`);
   const toInput = h('input');
   toInput.type = 'text';
@@ -347,23 +359,35 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   const datalist = h('datalist');
   datalist.id = listId;
   toBox.addEventListener('click', (ev) => ev.target === toBox && toInput.focus());
-  const sendBtn = h('button', `${CLS}-btn is-primary`, `${uiIcon('send')}<span>Send</span>`);
+  // Send opens a popup (To + the button that sends) above it.
+  const trigger = h('button', `${CLS}-btn is-primary ${CLS}-trigger`, `${uiIcon('send')}<span>Send</span>${uiIcon('chevron', `${CLS}-caret`)}`);
+  trigger.type = 'button';
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.setAttribute('aria-expanded', 'false');
+  const pop = h('div', `${CLS}-pop`);
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'Send a test');
+  pop.hidden = true;
+  const fromText = h('span', `${CLS}-from`);
+  const sendBtn = h('button', `${CLS}-btn is-primary ${CLS}-go`, `${uiIcon('send')}<span>Send</span>`);
   sendBtn.type = 'button';
   const msg = h('span', `${CLS}-msg`);
-  const copyBtn = h('button', `${CLS}-btn`, `${uiIcon('copy')}<span>Copy</span>`);
+  const copyBtn = h('button', `${CLS}-btn is-square`, uiIcon('copy'));
   copyBtn.type = 'button';
+  copyBtn.setAttribute('aria-label', 'Copy');
   copyBtn.title = 'Copy the HTML with the tools applied';
-  const downloadBtn = h('button', `${CLS}-btn`, `${uiIcon('import')}<span>Download</span>`);
+  const downloadBtn = h('button', `${CLS}-btn is-square`, uiIcon('import'));
   downloadBtn.type = 'button';
+  downloadBtn.setAttribute('aria-label', 'Download');
   downloadBtn.title = 'Download the HTML with the tools applied';
   const toLabel = h('label', `${CLS}-to-label`, 'To');
   toLabel.htmlFor = `${listId}-input`;
   toInput.id = `${listId}-input`;
-  sendCell.append(msg);
-  outCell.append(copyBtn, downloadBtn);
-  foot.append(sizeBox, sendCell, outCell);
+  actions.append(copyBtn, downloadBtn);
+  outBox.append(sizeBox, actions);
+  left.append(leftScroll, outBox, msg);
 
-  root.append(left, main, right, foot);
+  root.append(left, main, right);
   document.body.appendChild(root);
 
   const say = (text: string, state: '' | 'ok' | 'error' = '') => {
@@ -497,7 +521,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       delta.textContent = step ? deltaText(step) : '';
     });
     const bytes = run?.bytes ?? 0;
-    sizeBox.hidden = !run;
+    outBox.hidden = !run;
     (sizeBox.querySelector(`.${CLS}-size-row b`) as HTMLElement).textContent = kb(bytes);
     const meter = sizeBox.querySelector(`.${CLS}-meter`) as HTMLElement;
     meter.dataset.level = sizeBox.dataset.level = bytes > CLIP_BYTES ? 'error' : bytes > 85 * 1024 ? 'warn' : 'ok';
@@ -723,13 +747,20 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     copyBtn.disabled = none;
     downloadBtn.disabled = none;
     sendBtn.disabled = none || !to.length;
+    trigger.disabled = none;
+    none && setPop(false);
+    trigger.title = to.length ? `Send a test to ${to.join(', ')}` : 'Send a test';
   };
 
   let copiedTimer = 0;
   const flashCopied = () => {
-    copyBtn.innerHTML = `${uiIcon('check')}<span>Copied</span>`;
+    copyBtn.innerHTML = uiIcon('check');
+    copyBtn.title = 'Copied';
     clearTimeout(copiedTimer);
-    copiedTimer = window.setTimeout(() => (copyBtn.innerHTML = `${uiIcon('copy')}<span>Copy</span>`), 1400);
+    copiedTimer = window.setTimeout(() => {
+      copyBtn.innerHTML = uiIcon('copy');
+      copyBtn.title = 'Copy the HTML with the tools applied';
+    }, 1400);
   };
   copyBtn.addEventListener('click', async () => {
     try {
@@ -797,6 +828,27 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   // Picking a suggestion from the datalist.
   toInput.addEventListener('input', () => recentRecipients().some((a) => a === toInput.value) && commitTyped());
 
+  const popOpen = () => !pop.hidden;
+  const setPop = (open: boolean, refocus = false) => {
+    if (open === popOpen()) return;
+    pop.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+    if (open) {
+      paintTo();
+      toInput.focus();
+    } else {
+      commitTyped();
+      refocus && trigger.focus();
+    }
+  };
+  trigger.addEventListener('click', () => setPop(!popOpen()));
+  // A click outside the popup closes it (the datalist dropdown is not in the DOM).
+  const onOutside = (ev: PointerEvent) => {
+    const t = ev.target as Node;
+    popOpen() && !pop.contains(t) && !trigger.contains(t) && setPop(false);
+  };
+  document.addEventListener('pointerdown', onOutside, true);
+
   let sending = false;
   const send = async () => {
     commitTyped();
@@ -815,6 +867,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     paintActions();
     if (res.ok) {
       rememberRecipients(to);
+      setPop(false, true);
       say(`Sent to ${res.to.join(', ')}${fromAddr ? ` from ${fromAddr}` : ''}`, 'ok');
     } else say(res.error, 'error');
   };
@@ -824,8 +877,14 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     if (closed || !st.enabled) return;
     fromAddr = st.from;
     toBox.append(toInput, datalist);
-    sendCell.prepend(toLabel, toBox);
-    sendCell.append(sendBtn);
+    fromText.textContent = fromAddr ? `From ${fromAddr}` : '';
+    fromText.title = fromText.textContent;
+    const toRow = h('div', `${CLS}-pop-row`);
+    toRow.append(toLabel, toBox);
+    const goRow = h('div', `${CLS}-pop-row`);
+    goRow.append(fromText, sendBtn);
+    pop.append(toRow, goRow);
+    actions.prepend(trigger, pop);
     paintTo();
   });
 
@@ -835,7 +894,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     if (ev.key !== 'Escape' || ev.defaultPrevented) return;
     if (document.activeElement === toInput && toInput.value) return;
     ev.stopPropagation();
-    close();
+    popOpen() ? setPop(false, true) : close();
   };
   document.addEventListener('keydown', onKey, true);
 
@@ -845,6 +904,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     gen++;
     cleanup();
     document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('pointerdown', onOutside, true);
     root.remove();
     onClose();
   };

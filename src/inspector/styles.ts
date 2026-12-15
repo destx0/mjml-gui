@@ -83,15 +83,17 @@ export const INSPECTOR_CSS = `
 .${C}-input select { appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 22px; }
 .${C}-input select option { color: initial; background: initial; }
 .${C}-area { height: auto; align-items: stretch; }
+.${C}-area { position: relative; min-height: 28px; }
+/* Looks like a one-line input and grows as the text wraps (no resize grip). */
 .${C}-area textarea {
-  flex: 1; min-width: 0; padding: 6px; border: 0; outline: 0; background: none; resize: vertical; min-height: 44px;
+  flex: 1; min-width: 0; box-sizing: border-box; min-height: 26px; max-height: 96px; padding: 5px 6px; border: 0; outline: 0;
+  background: none; resize: none; field-sizing: content; overflow-y: auto;
   color: var(--mj-fg); font: inherit; line-height: 16px;
 }
 .${C}-area textarea::placeholder { color: var(--mj-fg-3); }
+.${C}-area:has(.${C}-count:not(:empty)) textarea { padding-bottom: 16px; }
 .${C}-row:has(> .${C}-area) { align-items: start; }
 .${C}-row:has(> .${C}-area) > .${C}-row-lab { padding-top: 6px; }
-.${C}-area { position: relative; }
-.${C}-area textarea { padding-bottom: 16px; }
 .${C}-count { position: absolute; right: 16px; bottom: 4px; color: var(--mj-fg-3); font-size: 10px; line-height: 12px; font-variant-numeric: tabular-nums; cursor: default; }
 .${C}-count:empty { display: none; }
 .${C}-count[data-over] { color: var(--mj-warn); }

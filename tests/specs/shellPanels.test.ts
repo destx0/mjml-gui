@@ -79,7 +79,7 @@ describe('shell: code sidebar and Design panel toggles', () => {
     expect(currentDesk()).toBe('dots');
     const canvasEl = editor.Canvas.getElement();
     canvasEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
-    const items = [...document.querySelectorAll('.mjml-menu button')] as HTMLButtonElement[];
+    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('.mjml-menu button'));
     expect(items.map((b) => b.textContent)).toEqual(['Dots', 'Fine dots', 'Large dots', 'Graph paper', 'Staggered dots']);
     expect(items[0].getAttribute('aria-checked')).toBe('true');
     items[3].click();

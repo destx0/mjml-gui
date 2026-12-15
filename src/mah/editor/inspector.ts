@@ -826,12 +826,19 @@ export function mahEmailSections(editor: Editor): Built {
   const fields: Field[] = [];
   const inbox = section('Inbox', 'mail');
   const input = (kind: 'title' | 'preheader', label: string, placeholder: string) => {
-    const wrap = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full` });
+    const wrap = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full${kind === 'title' ? '' : ` ${CLS}-area`}` });
     const field =
       kind === 'title'
         ? h('input', { type: 'text', placeholder, 'aria-label': label })
-        : (h('textarea', { rows: '2', placeholder, 'aria-label': label }) as any);
+        : (h('textarea', { rows: '1', placeholder, 'aria-label': label }) as any);
     wrap.appendChild(field);
+    // The preview text is one line in the email (it only wraps here): Enter saves.
+    kind === 'preheader' &&
+      field.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        field.blur();
+      });
     const update = () => {
       if (document.activeElement !== field) field.value = headValue(editor, kind);
     };

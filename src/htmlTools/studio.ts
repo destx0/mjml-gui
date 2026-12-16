@@ -196,8 +196,8 @@ function loadPrefs(): Prefs {
     leftW: num(s.leftW, 560, 320, 1400),
     splitW: num(s.splitW, 900, 480, 1800),
     toolsOpen: s.toolsOpen !== false,
-    zoom: typeof s.zoom === 'number' && ZOOM_STEPS.includes(s.zoom) ? s.zoom : null,
-    gridZoom: typeof s.gridZoom === 'number' && GRID_STEPS.includes(s.gridZoom) ? s.gridZoom : GRID_SCALE,
+    zoom: typeof s.zoom === 'number' && s.zoom >= ZOOM_STEPS[0] && s.zoom <= ZOOM_STEPS[ZOOM_STEPS.length - 1] ? s.zoom : null,
+    gridZoom: typeof s.gridZoom === 'number' && s.gridZoom >= GRID_STEPS[0] && s.gridZoom <= GRID_STEPS[GRID_STEPS.length - 1] ? s.gridZoom : GRID_SCALE,
     closedDirs: Array.isArray(s.closedDirs) ? s.closedDirs.filter((x) => typeof x === 'string') : [],
     last: typeof s.last === 'string' ? s.last : '',
   };
@@ -1453,6 +1453,80 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       else prefs.gridZoom = GRID_SCALE;
     });
 
+  /* Pinch (a trackpad sends it as Ctrl + wheel; Safari as gesture events) zooms the preview, not the page. */
+  let zoomSaveTimer = 0;
+  const zoomTo = (target: number, clientX: number, clientY: number) => {
+    const one = settings.view === 'one';
+    const steps = one ? ZOOM_STEPS : GRID_STEPS;
+    const old = one ? oneScale(shownWidth()) : prefs.gridZoom;
+    const next = Math.min(steps[steps.length - 1], Math.max(steps[0], target));
+    if (Math.abs(next - old) < 1e-4) return;
+    // Keep the point under the fingers where it is.
+    const r = stage.getBoundingClientRect();
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+    const f = next / old;
+    const left = (stage.scrollLeft + x) * f - x;
+    const top = (stage.scrollTop + y) * f - y;
+    if (one) prefs.zoom = next;
+    else prefs.gridZoom = next;
+    fitVisible();
+    stage.scrollLeft = left;
+    stage.scrollTop = top;
+    clearTimeout(zoomSaveTimer);
+    zoomSaveTimer = window.setTimeout(() => savePrefs(prefs), 300);
+  };
+  const currentZoom = () => (settings.view === 'one' ? oneScale(shownWidth()) : prefs.gridZoom);
+  const onPinchWheel = (ev: WheelEvent, clientX: number, clientY: number) => {
+    if (!ev.ctrlKey || !current) return;
+    ev.preventDefault();
+    // A trackpad sends many small steps; a mouse's Ctrl + wheel one big one, capped to about 25%.
+    const dy = Math.max(-25, Math.min(25, ev.deltaY));
+    zoomTo(currentZoom() * Math.exp(-dy * 0.01), clientX, clientY);
+  };
+  stage.addEventListener('wheel', (ev) => onPinchWheel(ev, ev.clientX, ev.clientY), { passive: false });
+  let gestureFrom = 1;
+  stage.addEventListener('gesturestart', (ev) => {
+    ev.preventDefault();
+    gestureFrom = currentZoom();
+  });
+  stage.addEventListener('gesturechange', (ev) => {
+    ev.preventDefault();
+    const g = ev as Event & { scale?: number; clientX?: number; clientY?: number };
+    const r = stage.getBoundingClientRect();
+    current && zoomTo(gestureFrom * (g.scale || 1), g.clientX ?? r.left + r.width / 2, g.clientY ?? r.top + r.height / 2);
+  });
+  /** The email sits in same-origin frames, whose wheel events don't reach the stage: listen in them too. */
+  const pinchFrames = new WeakSet<HTMLIFrameElement>();
+  // Keyed by document: a frame's window object stays the same when its document is replaced.
+  const pinchDocs = new WeakSet<Document>();
+  const hookPinch = (root: HTMLElement) => {
+    root.querySelectorAll('iframe').forEach((f) => {
+      if (pinchFrames.has(f)) return;
+      pinchFrames.add(f);
+      const attach = () => {
+        try {
+          const doc = f.contentDocument;
+          if (!doc || pinchDocs.has(doc)) return;
+          pinchDocs.add(doc);
+          doc.addEventListener(
+            'wheel',
+            (ev: WheelEvent) => {
+              const r = f.getBoundingClientRect();
+              const k = f.offsetWidth ? r.width / f.offsetWidth : 1;
+              onPinchWheel(ev, r.left + ev.clientX * k, r.top + ev.clientY * k);
+            },
+            { passive: false },
+          );
+        } catch {
+          // not reachable: the stage's own listener still works around it
+        }
+      };
+      attach();
+      f.addEventListener('load', attach);
+    });
+  };
+
   /** Scale the shown one-client preview to the stage's width. */
   const fitSlot = (slot: HTMLElement) => {
     if (slot.dataset.kind !== 'one') return;
@@ -1462,6 +1536,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (!sheet) return;
     const s = oneScale(w);
     sheet.style.width = `${Math.round(w * s)}px`;
+    hookPinch(slot);
     const frame = layer?.querySelector('iframe:not([data-baseline]), img') as HTMLElement | null;
     if (!layer || !frame) return;
     layer.style.transform = s === 1 ? '' : `scale(${s})`;

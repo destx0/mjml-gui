@@ -177,6 +177,29 @@ describe('Studio', () => {
     expect(($('.mhw-stage') as HTMLElement).style.getPropertyValue('--mhw-grid-zoom')).toMatch(/^1\.33/);
   });
 
+  test('pinch (Ctrl + wheel) on the canvas zooms the preview, not the page', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('a.html', INPUT)]);
+    await flush(10);
+    const stage = $('.mhw-stage');
+    const pinch = (deltaY: number, ctrlKey = true) => {
+      const ev = new WheelEvent('wheel', { deltaY, ctrlKey, bubbles: true, cancelable: true });
+      // happy-dom drops ctrlKey from WheelEvent's init.
+      Object.defineProperty(ev, 'ctrlKey', { value: ctrlKey });
+      stage.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    expect(pinch(-10)).toBe(true);
+    expect($('.mhw-zoom-label').textContent).toBe('111%');
+    // A big mouse step is capped (about 28%).
+    pinch(-400);
+    expect($('.mhw-zoom-label').textContent).toBe('142%');
+    // A plain wheel scrolls as usual.
+    expect(pinch(-10, false)).toBe(false);
+    expect($('.mhw-zoom-label').textContent).toBe('142%');
+  });
+
   test('clients: brand tabs, one brand listed at a time, no counts', async () => {
     page = openStudio(editor);
     await flush();

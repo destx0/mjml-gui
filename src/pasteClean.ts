@@ -150,9 +150,25 @@ export interface DetergentOverrides {
  * characters as email-friendly entities. Template code is masked; the
  * run's leading and trailing whitespace is kept (it separates inline tags).
  */
+/**
+ * Characters or patterns detergent may rewrite on plain text runs (quotes,
+ * dashes, ellipses, entities, parentheses like (c)/(tm), angle brackets,
+ * multiple spaces, control or non-ASCII chars). Pure ASCII runs without any
+ * of these pass through untouched, avoiding thousands of `det()` calls on
+ * large 10k-line templates.
+ */
+const NEEDS_DETERGENT_RE = /[^\x20-\x7E]|['"`&;<>\\()-]|\.\.| {2}/;
+
 export function detergeText(text: string, overrides: DetergentOverrides = {}): string {
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!;
   if (!m[2]) return text;
+  if (
+    !overrides.removeWidows &&
+    !overrides.addMissingSpaces &&
+    !NEEDS_DETERGENT_RE.test(m[2])
+  ) {
+    return text;
+  }
   // Entities already written stay as written: &nbsp; spacer cells and
   // &zwnj; / &#847; preheader padding are deliberate, not junk to strip.
   const ents: string[] = [];

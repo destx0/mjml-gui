@@ -4,10 +4,40 @@
  * highlighting.
  */
 import { BaseDiffOptions, File as PierreFile, FileDiff, parseDiffFromFile, setCustomExtension } from '@pierre/diffs';
+import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker';
+import type { WorkerPoolManager } from '@pierre/diffs/worker';
 import { DiffStyleMode, readDiffStyle, storeDiffStyle } from './diffStyle';
 
 export { readDiffStyle, storeDiffStyle };
 export type { DiffStyleMode };
+
+const canUseWorkerPool = () =>
+  typeof Worker === 'function' &&
+  typeof navigator !== 'undefined' &&
+  !/happy-dom|jsdom/i.test(navigator.userAgent || '');
+
+let workerPoolInitFailed = false;
+function getDiffWorkerPool(): WorkerPoolManager | undefined {
+  if (workerPoolInitFailed || !canUseWorkerPool()) return undefined;
+  try {
+    return getOrCreateWorkerPoolSingleton({
+      poolOptions: {
+        poolSize: 2,
+        workerFactory: () =>
+          new Worker(new URL('@pierre/diffs/worker/worker.js', import.meta.url), {
+            type: 'module',
+          }),
+      },
+      highlighterOptions: {
+        langs: ['html', 'css'],
+        theme: { dark: 'everforest-dark', light: 'everforest-light' },
+      },
+    });
+  } catch {
+    workerPoolInitFailed = true;
+    return undefined;
+  }
+}
 
 let extensionsRegistered = false;
 function ensureExtensions() {
@@ -82,7 +112,7 @@ export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): Mount
     ...input.options,
   });
 
-  const view = new FileDiff(buildOptions());
+  const view = new FileDiff(buildOptions(), getDiffWorkerPool());
   view.render({ containerWrapper: host, fileDiff });
 
   let observer: MutationObserver | null = null;

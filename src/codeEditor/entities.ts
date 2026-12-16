@@ -92,10 +92,17 @@ export function entityDiagnostics(src: string): EntityDiagnostic[] {
   return out.sort((a, b) => a.start - b.start);
 }
 
-/** `src` with every entity fix applied. */
+/** `src` with every entity fix applied (single-pass O(N) assembly). */
 export function fixEntities(src: string): string {
-  return entityDiagnostics(src)
-    .filter((d) => d.fix)
-    .reverse()
-    .reduce((s, d) => s.slice(0, d.start) + d.fix!.text + s.slice(d.end), src);
+  const fixes = entityDiagnostics(src).filter((d) => d.fix);
+  if (!fixes.length) return src;
+  const parts: string[] = [];
+  let at = 0;
+  for (const d of fixes) {
+    if (d.start < at) continue;
+    parts.push(src.slice(at, d.start), d.fix!.text);
+    at = d.end;
+  }
+  parts.push(src.slice(at));
+  return parts.join('');
 }

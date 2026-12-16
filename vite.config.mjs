@@ -207,6 +207,10 @@ export default defineConfig({
   // Our .ts goes through typescriptEs5() instead.
   oxc: false,
   plugins: [typescriptEs5(), scssAsString(), devServerRoutes(), buildExtras()],
+  worker: {
+    format: 'es',
+    plugins: () => [typescriptEs5()],
+  },
   server: { port: 8080, open: true },
   // Vitest: the same pipeline as the app (aliases, ES5 TypeScript, SCSS), in happy-dom.
   test: {

@@ -296,12 +296,31 @@ export interface ToolRun {
   steps: ToolStep[];
 }
 
-/** Run the tools that are on, in order. */
-export function runTools(html: string, state: ToolState, chars: CharOptions = DEFAULT_CHARS): ToolRun {
+export interface ToolProgress {
+  id: ToolId;
+  index: number;
+  total: number;
+}
+
+/** Run the tools that are on, in order, reporting each step before it runs. */
+export function runTools(
+  html: string,
+  state: ToolState,
+  chars: CharOptions = DEFAULT_CHARS,
+  onProgress?: (p: ToolProgress) => void,
+): ToolRun {
+  const active: [ToolId, (s: string) => string][] = [
+    ['chars', (s: string) => fixCharacters(s, chars)],
+    ['widows', headingWidows],
+    ['inline', inlineStyles],
+    ['unused', (s: string) => removeUnusedCss(s).html],
+    ['minify', (s: string) => minifyHtml(removeEmptyConditionals(s))],
+  ].filter(([id]) => state[id as ToolId]) as [ToolId, (s: string) => string][];
+
   let out = html;
   const steps: ToolStep[] = [];
-  const step = (id: ToolId, fn: (s: string) => string) => {
-    if (!state[id]) return;
+  active.forEach(([id, fn], index) => {
+    onProgress?.({ id, index, total: active.length });
     const before = bytesOf(out);
     try {
       out = fn(out);
@@ -309,12 +328,7 @@ export function runTools(html: string, state: ToolState, chars: CharOptions = DE
       // a tool that fails leaves the email as it was
     }
     steps.push({ id, before, after: bytesOf(out), html: out });
-  };
-  step('chars', (s) => fixCharacters(s, chars));
-  step('widows', headingWidows);
-  step('inline', inlineStyles);
-  step('unused', (s) => removeUnusedCss(s).html);
-  step('minify', (s) => minifyHtml(removeEmptyConditionals(s)));
+  });
   return { html: out, bytes: bytesOf(out), steps };
 }
 

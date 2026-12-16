@@ -1,20 +1,13 @@
 /**
- * Minify: the Email checker's tools with what they change on show. The same
- * files and the same tool switches as the checker (settings are shared), and
- * in place of the client previews a side-by-side @pierre/diffs view of the
- * email before and after, with the bytes each tool saved.
+ * Minify: the Email checker's tools with a clean paste-first start view,
+ * off-main-thread worker execution for 10k-line templates, and the final
+ * output on show by default (with a one-click Diff toggle to inspect every
+ * tool's byte savings side by side or unified).
  *
- *   files + tools   | name                       Split · Unified  ×
- *                   | 31.0 KB  from 48.2 KB  −17.2 KB · 36% smaller
- *   Copy · ⤓        | ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇░░░░░▒▒▒▒   (kept, then each tool's saving)
- *                   | All changes · Fix characters −0.4 KB · Minify −13 KB
- *                   | ┌ before ─────────┬ after ──────────┐
- *                   | │                 │                 │
- *
- * "All changes" compares the file with the output; a tool's tab compares the
- * email just before that tool with just after it, so each saving can be read
- * on its own. The bar is the original size (plus anything a tool added):
- * what's left, then a segment per tool that saved bytes, in that tab's colour.
+ *   files + tools   | name · 96 KB (−48%)    [Edit] [Output | Diff] ×
+ *                   | ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇░░░░░▒▒▒▒   (kept + savings)
+ *   Copy HTML · ⤓   | ┌ Output · 96 KB · 188 lines    Wrap · Copy ──┐
+ *                   | │ <!doctype html><html>…                      │
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
@@ -24,6 +17,7 @@ import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../workspace/ui/di
 import type { MountedDiffHandle, MountedEditorHandle } from '../workspace/ui/diffView';
 import { clearAllButton } from './clearAll';
 import { ensureCss, exampleButton } from './page';
+import { createToolsRunner } from './runner';
 import {
   HtmlFile,
   PageSettings,
@@ -41,11 +35,11 @@ import {
   DEFAULT_CHARS,
   TOOLS,
   ToolId,
+  ToolProgress,
   ToolRun,
   bytesOf,
   charOptionLive,
   deltaText,
-  runTools,
   titleOf,
 } from './tools';
 import { DEFAULT_VARIANT } from '../clientPreview/clients';
@@ -59,6 +53,17 @@ const CLS = 'mht';
 const M = 'mhm';
 /** Gmail clips messages over this. */
 const CLIP_BYTES = 102 * 1024;
+/** Above this the loading screen appears immediately (0ms delay). */
+const BIG_INPUT = 48 * 1024;
+/** Above this output stays plain textContent for instant (<10ms) rendering. */
+const MAX_HIGHLIGHT_BYTES = 80 * 1024;
+/** Above this combined diff size, disable expensive intraline word-diffing. */
+const MAX_WORD_DIFF_BYTES = 150 * 1024;
+
+const VIEW_MODE_KEY = 'mahmail.minify.viewMode';
+const WRAP_KEY = 'mahmail.minify.wrap';
+const CHARS_OPEN_KEY = 'mahmail.minify.charsOpen';
+const EDIT_KEY = 'mahmail.minify.edit';
 
 /** Each tool's colour in the bar and on its tab (Everforest accents). */
 const TOOL_COLOR: Record<ToolId, string> = {
@@ -73,8 +78,38 @@ const esc = (text: string) =>
   text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const kb = (bytes: number) => (bytes < 1000 ? `${bytes} B` : `${(bytes / 1000).toFixed(bytes < 10000 ? 1 : 0)} KB`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-/** Above this the tools run after a Processing screen has painted. */
-const BIG_INPUT = 48 * 1024;
+const countLines = (s: string) => {
+  if (!s) return 0;
+  let n = 1;
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 10) n++;
+  return n;
+};
+const isMac = () =>
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+
+/** Fast single-pass HTML / Velocity highlighter for small-to-medium outputs. */
+function highlightHtmlFast(src: string): string {
+  const re =
+    /(<!--[\s\S]*?-->|<!doctype[^>]*>|#(?:if|elseif|else|end|foreach|set|macro|parse|include|stop)\b(?:\([^)]*\))?|\$!?\{?[A-Za-z_][\w.-]*\}?|<\/?[A-Za-z][\w:-]*|\s+[A-Za-z_:][\w:.-]*(?=\s*=)|\s*\/?>|"[^"]*"|'[^']*')/gi;
+  let out = '';
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src))) {
+    if (m.index > last) out += esc(src.slice(last, m.index));
+    const tok = m[0];
+    let cls = '';
+    if (tok.startsWith('<!--') || /^<!doctype/i.test(tok)) cls = 'cm';
+    else if (tok[0] === '#' || tok[0] === '$') cls = 'vm';
+    else if (tok[0] === '<' || tok.endsWith('>')) cls = 'tg';
+    else if (tok[0] === '"' || tok[0] === "'") cls = 'vl';
+    else cls = 'at';
+    out += `<span class="${M}-hl-${cls}">${esc(tok)}</span>`;
+    last = m.index + tok.length;
+  }
+  if (last < src.length) out += esc(src.slice(last));
+  return out;
+}
+
 /** Resolves once the browser has painted what's on screen now. */
 const afterPaint = () =>
   new Promise<void>((resolve) =>
@@ -102,11 +137,13 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): 
 const PAGE_CSS = `
 .${CLS}.${M} { grid-template-columns: 248px minmax(0, 1fr); }
 .${M}-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--mj-canvas); }
-.${M}-head { position: relative; z-index: 1; flex: none; display: grid; gap: 8px; padding: 10px 16px 0; }
+.${M}-head { position: relative; z-index: 1; flex: none; display: grid; gap: 8px; padding: 10px 16px 8px; border-bottom: 1px solid var(--mj-line); }
+.${M}-head[data-mode="diff"] { padding-bottom: 0; border-bottom: 0; }
+.${M}-head[data-empty] { border-bottom: 0; }
 .${M}-head[data-empty] > :not(.${M}-top), .${M}-head[data-empty] .${M}-top > :not(.${M}-close) { display: none; }
 .${M}-head[data-empty] .${M}-top { justify-content: flex-end; }
 .${M}-top { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 28px; }
-.${M}-top .${CLS}-doc { flex: 0 1 auto; width: auto; max-width: 34%; font-size: 13px; }
+.${M}-top .${CLS}-doc { flex: 0 1 auto; width: auto; max-width: 32%; font-size: 13px; }
 .${M}-top .${CLS}-seg[hidden] { display: none; }
 
 /* The size story: after, before, saved (one line, beside the name) */
@@ -120,15 +157,16 @@ const PAGE_CSS = `
 .${M}-clip[data-level="error"] { color: var(--mj-danger); }
 
 /* Bar: kept, then a segment per tool that saved bytes */
-.${M}-bar { display: flex; gap: 2px; height: 4px; }
+.${M}-bar { display: flex; gap: 2px; height: 3px; }
 .${M}-bar i { display: block; min-width: 2px; border-radius: 2px; background: var(--seg); transition: flex-grow .3s cubic-bezier(.2, .8, .2, 1), opacity .14s; cursor: pointer; }
 .${M}-bar i.is-kept { --seg: var(--mj-bg-3); cursor: default; }
 .${M}-bar:hover i:not(:hover):not(.is-kept) { opacity: .55; }
 .${M}-bar[data-scope]:not([data-scope="all"]) i:not([data-current]):not(.is-kept) { opacity: .35; }
 @media (prefers-reduced-motion: reduce) { .${M}-bar i { transition: none; } }
 
-/* Tabs: All changes, then each tool that ran */
+/* Tabs: All changes, then each tool that ran (shown in Diff mode) */
 .${M}-tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; margin: 0 -2px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--mj-line); }
+.${M}-tabs[hidden] { display: none; }
 .${M}-tabs::-webkit-scrollbar { display: none; }
 .${M}-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mj-fg-3); cursor: pointer; white-space: nowrap; transition: color .12s, border-color .12s; }
 .${M}-tab:hover { color: var(--mj-fg); }
@@ -137,13 +175,13 @@ const PAGE_CSS = `
 .${M}-tab .${CLS}-delta { font-weight: 400; }
 .${M}-tab[aria-selected="true"] .${CLS}-delta { color: var(--mj-fg-2); }
 
-/* The diff */
+/* Body: optional Edit input pane + Output or Diff pane */
 .${M}-body { flex: 1; min-height: 0; display: flex; }
-.${M}-pane { position: relative; flex: 1; min-width: 0; overflow: auto; padding: 10px 16px 20px; }
-.${M}-input { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 10px 0 20px 16px; }
+.${M}-pane { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 12px 16px 20px; }
+.${M}-input { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 12px 0 20px 16px; }
 .${M}-input[hidden] { display: none; }
 .${M}-input:not([hidden]) + .${M}-pane { padding-left: 12px; }
-.${M}-input-head { display: flex; align-items: center; justify-content: space-between; min-height: 20px; padding: 0 2px 6px; color: var(--mj-fg-3); font-size: 11px; font-weight: 600; }
+.${M}-input-head { display: flex; align-items: center; justify-content: space-between; min-height: 22px; padding: 0 2px 6px; color: var(--mj-fg-3); font-size: 11px; font-weight: 600; }
 .${M}-editor { flex: 1; min-height: 120px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--mj-line-2); transition: box-shadow .12s; }
 .${M}-editor:focus-within { box-shadow: 0 0 0 1px var(--mj-accent); }
 .${M}-edit { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--mj-bg-2); color: var(--mj-fg-2); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
@@ -157,6 +195,22 @@ const PAGE_CSS = `
 .${M}-sides[data-style="unified"] { display: none; }
 .${M}-sides span { padding: 0 2px; }
 .${M}-sides span + span { padding-left: 8px; }
+
+/* Final Output pane (default right-side view) */
+.${M}-out-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: 10px; background: var(--mj-bg); box-shadow: 0 0 0 1px var(--mj-line-2); overflow: hidden; }
+.${M}-out-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--mj-line); color: var(--mj-fg-3); font-size: 11px; }
+.${M}-out-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.${M}-out-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--mj-fg-2); font-size: 11px; font-weight: 500; cursor: pointer; transition: background .12s, color .12s; }
+.${M}-out-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${M}-out-btn[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
+.${M}-out-btn svg { width: 12px; height: 12px; }
+.${M}-code { flex: 1; min-height: 0; margin: 0; padding: 14px 16px; overflow: auto; color: var(--mj-fg); font: 12px/1.65 var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+.${M}-code[data-wrap="0"] { white-space: pre; overflow-wrap: normal; }
+.${M}-hl-tg { color: var(--mj-accent); }
+.${M}-hl-at { color: var(--mj-warn); }
+.${M}-hl-vl { color: var(--mj-success); }
+.${M}-hl-cm { color: var(--mj-fg-3); }
+.${M}-hl-vm { color: var(--mj-override); }
 
 /* Fix characters' settings, under its row */
 .${M}-toolrow { display: flex; align-items: center; gap: 2px; }
@@ -184,12 +238,27 @@ const PAGE_CSS = `
 .${M}-opt[aria-checked="true"] .${M}-sw::after { transform: translateX(8px); background: var(--mj-accent-fg); }
 @media (prefers-reduced-motion: reduce) { .${M}-more svg, .${M}-sw, .${M}-sw::after { transition: none; } }
 
-/* Paste box: fills the page like the diff it turns into (the empty page, or New from text) */
-.${M}-compose { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: 0; padding: 10px 16px 20px; place-items: stretch; align-content: stretch; background: var(--mj-canvas); }
+/* Start view (Hairline Card) & optional Snippet Composer */
+.${M}-compose { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; padding: 10px 16px 20px; background: var(--mj-canvas); }
 .${M}-compose[hidden] { display: none; }
-.${M}-compose .${M}-top { margin-bottom: 8px; }
-.${M}-compose .${CLS}-doc { color: var(--mj-fg-2); }
-.${M}-compose-size { flex: 1; color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
+.${M}-compose-bar { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 28px; }
+.${M}-compose-bar .${CLS}-doc { margin-right: auto; font-size: 13px; color: var(--mj-fg-2); }
+.${M}-compose-bar[data-card] > :not(.${M}-close):not(.${M}-back) { display: none; }
+.${M}-compose-size { color: var(--mj-fg-3); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.${M}-start { flex: 1; min-height: 0; display: grid; place-items: center; padding: 24px; }
+.${M}-start[hidden] { display: none; }
+.${M}-card { width: min(400px, 100%); padding: 36px 26px 26px; border-radius: 12px; background: var(--mj-bg); border: 1px solid var(--mj-line-2); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; transition: border-color .14s, background .14s; }
+.${M}[data-drop] .${M}-card { border-color: var(--mj-accent); background: var(--mj-accent-soft); }
+.${M}-card h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.015em; color: var(--mj-fg); }
+.${M}-card p { margin: 0; font-size: 12px; color: var(--mj-fg-3); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.${M}-kbd { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 4px; background: var(--mj-bg-2); border: 1px solid var(--mj-line-2); color: var(--mj-fg-2); font: 500 10.5px/1.1 var(--mj-mono, ui-monospace, monospace); }
+.${M}-card-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.${M}-card-acts .${CLS}-btn { height: 32px; padding: 0 13px; }
+.${M}-card-link { margin-top: 6px; border: 0; background: none; padding: 4px 8px; border-radius: 6px; color: var(--mj-fg-3); font-size: 11.5px; cursor: pointer; transition: color .12s, background .12s; }
+.${M}-card-link:hover { color: var(--mj-fg); background: var(--mj-hover); }
+.${M}-card-hint { min-height: 16px; font-size: 11px; color: var(--mj-warn); }
+.${M}-card-hint:empty { display: none; }
+
 .${M}-ghost { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--mj-fg-2); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
 .${M}-ghost:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${M}-ghost[hidden] { display: none; }
@@ -197,22 +266,28 @@ const PAGE_CSS = `
 .${M}-go { height: 26px; min-width: 0; gap: 8px; padding: 0 6px 0 11px; }
 .${M}-go kbd { padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / .14); font: inherit; font-size: 10px; font-weight: 500; opacity: .8; }
 .${M}-go:disabled kbd { background: none; }
-.${M}-paste-wrap { flex: 1; min-height: 0; display: flex; border-radius: 10px; background: var(--mj-bg); box-shadow: 0 0 0 1px var(--mj-line-2); overflow: hidden; transition: box-shadow .12s; }
+.${M}-paste-wrap { flex: 1; min-height: 0; margin-top: 8px; display: flex; border-radius: 10px; background: var(--mj-bg); box-shadow: 0 0 0 1px var(--mj-line-2); overflow: hidden; transition: box-shadow .12s; }
+.${M}-paste-wrap[hidden] { display: none; }
 .${M}-paste-wrap:focus-within { box-shadow: 0 0 0 1px var(--mj-accent); }
-.${M}-paste { flex: 1; min-width: 0; margin: 0; padding: 12px 16px; border: 0; outline: 0; resize: none; background: none; color: var(--mj-fg); font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; white-space: pre; overflow: auto; }
+.${M}-paste { flex: 1; min-width: 0; margin: 0; padding: 12px 16px; border: 0; outline: 0; resize: none; background: none; color: var(--mj-fg); font: 12px/1.65 var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); tab-size: 2; white-space: pre; overflow: auto; }
 .${M}-paste::placeholder { color: var(--mj-fg-3); font-family: var(--mj-font, inherit); font-size: 13px; white-space: normal; }
 .${M}[data-drop] .${M}-paste-wrap { box-shadow: 0 0 0 1.5px var(--mj-accent); background: var(--mj-accent-soft); }
 
-/* Processing: fades in only if the work takes a moment */
-.${M}-busy { display: grid; place-items: center; align-content: center; gap: 8px; min-height: 240px; height: 100%; padding: 24px; color: var(--mj-fg-3); text-align: center; animation: ${M}-in .2s .15s both; }
+/* Minimal off-main-thread loading state */
+.${M}-busy { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 240px; padding: 28px; color: var(--mj-fg-3); text-align: center; animation: ${M}-in .16s .12s both; }
 .${M}-busy[data-now] { animation: none; }
-.${M}-busy[data-over] { position: absolute; inset: 0; z-index: 1; min-height: 0; background: var(--mj-canvas); }
-.${M}-busy strong { color: var(--mj-fg); font-size: 13px; font-weight: 600; }
-.${M}-busy span:last-child:not(.${M}-spin) { max-width: 420px; font-size: 12px; }
-.${M}-spin { width: 22px; height: 22px; margin-bottom: 4px; border: 2px solid var(--mj-line-2); border-top-color: var(--mj-accent); border-radius: 50%; animation: ${M}-spin .7s linear infinite; }
+.${M}-busy[data-over] { position: absolute; inset: 0; z-index: 2; min-height: 0; background: var(--mj-canvas); }
+.${M}-busy strong { color: var(--mj-fg); font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+.${M}-busy-sub { max-width: 420px; font-size: 11.5px; color: var(--mj-fg-3); font-variant-numeric: tabular-nums; margin-top: -4px; }
+.${M}-progress { width: min(240px, 70%); height: 3px; border-radius: 99px; background: var(--mj-bg-2); overflow: hidden; margin-top: 2px; }
+.${M}-progress-fill { height: 100%; width: 18%; border-radius: 99px; background: var(--mj-accent); position: relative; overflow: hidden; transition: width .28s cubic-bezier(.2, .8, .2, 1); }
+.${M}-progress-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .36), transparent); animation: ${M}-sweep 1s linear infinite; }
+.${M}-progress[data-indeterminate] .${M}-progress-fill { width: 38%; animation: ${M}-slide 1.1s cubic-bezier(.4, 0, .2, 1) infinite; }
+.${M}-progress[data-indeterminate] .${M}-progress-fill::after { display: none; }
 @keyframes ${M}-in { from { opacity: 0; } }
-@keyframes ${M}-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .${M}-spin { animation-duration: 2s; } }
+@keyframes ${M}-sweep { from { transform: translateX(-100%); } to { transform: translateX(220%); } }
+@keyframes ${M}-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .${M}-progress-fill::after, .${M}-progress[data-indeterminate] .${M}-progress-fill { animation: none; } }
 
 /* Rail foot: Copy + Download */
 .${M} .${CLS}-actions .${CLS}-btn.is-primary { flex: 1; }
@@ -227,44 +302,63 @@ function ensureMinifyCss() {
   document.head.appendChild(style);
 }
 
-/** What's compared: the file with the output, or one tool's step. */
+/** What's compared in Diff mode: the file with the output, or one tool's step. */
 type Scope = 'all' | ToolId;
+/** Main right-side view mode: clean Final Output (default) or Diff. */
+export type MinifyViewMode = 'output' | 'diff';
 
 export interface MinifyPage {
   close: () => void;
   /** Add files (drop or picker). Test seam. */
   addFiles: (files: File[]) => Promise<void>;
-  /** Add typed or pasted text as a new file (empty: opens the editor on it). Test seam. */
+  /** Add typed or pasted text as a new file (empty: opens the snippet composer). Test seam. */
   addText: (text?: string) => Promise<void>;
   /** The output of the selected file with the tools on. */
   output: () => string;
-  /** The two sides on show. Test seam. */
+  /** The two sides on show in Diff mode. Test seam. */
   compared: () => { before: string; after: string } | null;
-  /** Pick what's compared. Test seam. */
+  /** Pick what's compared in Diff mode. Test seam. */
   setScope: (scope: Scope) => void;
+  /** Switch between Final Output and Diff view. Test seam. */
+  setViewMode: (mode: MinifyViewMode) => void;
 }
 
 export function openMinify(editor: Editor, onClose: () => void = () => undefined): MinifyPage {
   ensureMinifyCss();
+  const runner = createToolsRunner();
   // The checker's settings: the same tools are on here and there.
   const settings: PageSettings = loadSettings(DEFAULT_VARIANT);
   let files: HtmlFile[] = [];
   let selected: HtmlFile | null = null;
   let run: ToolRun | null = null;
   let scope: Scope = 'all';
+  let viewMode: MinifyViewMode = 'output';
+  try {
+    viewMode = globalThis.localStorage?.getItem(VIEW_MODE_KEY) === 'diff' ? 'diff' : 'output';
+  } catch {
+    // private mode
+  }
+  let wrapOutput = true;
+  try {
+    wrapOutput = globalThis.localStorage?.getItem(WRAP_KEY) !== '0';
+  } catch {
+    // private mode
+  }
   let diffStyle: DiffStyleMode = readDiffStyle();
   let diff: MountedDiffHandle | null = null;
   let diffModule: Promise<typeof import('../workspace/ui/diffView')> | null = null;
   /** Bumped per diff: a slow load never lands over a newer one. */
   let diffGen = 0;
   let closed = false;
-  /** The paste box is open over the diff. */
+  /** The start / snippet overlay is open over the main pane. */
   let composing = false;
-  /** What's in the paste box (kept across redraws). */
+  /** Inside the start overlay: false = Hairline Card, true = snippet textarea. */
+  let snippetMode = false;
+  /** What's in the snippet textarea (kept across redraws). */
   let draft = '';
   /** The saved files have been read (till then: "Opening your files"). */
   let loaded = false;
-  /** Bumped per tool run: a deferred run on a big file never lands over a newer one. */
+  /** Bumped per tool run: a worker run never lands over a newer one. */
   let runGen = 0;
 
   const root = h('div', `${CLS} ${M}`);
@@ -292,8 +386,8 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   const clearAll = clearAllButton(CLS, () => removeAll());
   filesHead.append(clearAll.el, textBtn, addBtn);
   const fileList = h('div', `${CLS}-filelist`);
-  /* Fix characters' settings: detergent's options, in groups, under its row. */
-  const CHARS_OPEN_KEY = 'mahmail.minify.charsOpen';
+
+  /* Fix characters' settings: detergent's options, in groups, collapsed by default for a calm sidebar. */
   const charsToggle = h('button', `${CLS}-icon ${M}-more`, uiIcon('chevron'));
   charsToggle.type = 'button';
   charsToggle.setAttribute('aria-label', 'Fix characters settings');
@@ -342,7 +436,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       return { b, info };
     });
   }).flat();
-  /** A setting changed: save, and show what Fix characters now does. */
+  /** A setting changed: save, and recompute (focusing Fix characters in Diff mode). */
   const changedChars = () => {
     saveSettings(settings);
     if (settings.tools.chars) scope = 'chars';
@@ -368,9 +462,9 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     );
   };
   const charLabel = (id: CharOptionId) => CHAR_GROUPS.flatMap((g) => g.items).find((i) => i.id === id)!.label;
-  let charsOpen = true;
+  let charsOpen = false;
   try {
-    charsOpen = globalThis.localStorage?.getItem(CHARS_OPEN_KEY) !== '0';
+    charsOpen = globalThis.localStorage?.getItem(CHARS_OPEN_KEY) === '1';
   } catch {
     // private mode
   }
@@ -390,7 +484,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     b.addEventListener('click', () => {
       settings.tools[t.id] = !settings.tools[t.id];
       saveSettings(settings);
-      // Turning a tool on shows what it does; turning off the one on show goes back to all.
+      // Turning a tool on shows its step in Diff mode; turning off the one on show goes back to all.
       if (settings.tools[t.id]) scope = t.id;
       else if (scope === t.id) scope = 'all';
       recompute();
@@ -399,7 +493,6 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       toolsBox.appendChild(b);
       return b;
     }
-    // Fix characters: its settings open under it.
     const row = h('div', `${M}-toolrow`);
     row.append(b, charsToggle);
     toolsBox.append(row, charsPanel);
@@ -428,25 +521,24 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   const msg = h('span', `${CLS}-msg`);
   left.append(leftScroll, outBox, msg);
 
-  /* --- paste box: type or paste HTML or Velocity (the empty page, or New from text) --- */
+  /* --- start view (Hairline Card) & optional snippet composer --- */
   const compose = h('section', `${CLS}-empty ${M}-compose`);
-  compose.setAttribute('aria-label', 'New email from text');
+  compose.setAttribute('aria-label', 'Start');
   compose.hidden = true;
-  const composeTop = h('div', `${M}-top`);
-  const composeName = h('div', `${CLS}-doc`, 'New email');
+
+  const composeBar = h('div', `${M}-compose-bar`);
+  const composeName = h('div', `${CLS}-doc`, 'New snippet');
   const composeSize = h('span', `${M}-compose-size`);
-  const chooseBtn = h('button', `${M}-ghost`, `${uiIcon('upload')}<span>Choose files</span>`);
-  chooseBtn.type = 'button';
-  chooseBtn.title = '.html, .htm or .vm files (or drop them anywhere here)';
-  chooseBtn.addEventListener('click', () => fileInput.click());
-  const exBtn = exampleButton((list) => addFiles(list));
-  exBtn.className = `${M}-ghost`;
-  exBtn.querySelector('span')!.textContent = 'Example';
-  const composeCancel = h('button', `${M}-ghost`, 'Cancel');
-  composeCancel.type = 'button';
-  composeCancel.title = 'Back to the open file (Esc)';
-  composeCancel.addEventListener('click', () => setComposing(false));
-  const goBtn = h('button', `${CLS}-btn is-primary ${M}-go`, `<span>Minify</span><kbd>Ctrl ↵</kbd>`);
+  const backToCardBtn = h('button', `${M}-ghost`, 'Back');
+  backToCardBtn.type = 'button';
+  backToCardBtn.addEventListener('click', () => {
+    if (files.length && selected && composing) setComposing(false);
+    else setSnippetMode(false);
+  });
+  const composeBackFile = h('button', `${M}-ghost ${M}-back`, 'Back to file');
+  composeBackFile.type = 'button';
+  composeBackFile.addEventListener('click', () => setComposing(false));
+  const goBtn = h('button', `${CLS}-btn is-primary ${M}-go`, `<span>Minify</span><kbd>${isMac() ? '⌘ ↵' : 'Ctrl ↵'}</kbd>`);
   goBtn.type = 'button';
   goBtn.title = 'Run the tools on this text (Ctrl+Enter)';
   const composeClose = h('button', `${CLS}-icon ${M}-close`, uiIcon('close'));
@@ -454,7 +546,49 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   composeClose.title = 'Close (Esc)';
   composeClose.setAttribute('aria-label', 'Close');
   composeClose.addEventListener('click', () => close());
-  composeTop.append(composeName, composeSize, chooseBtn, exBtn, composeCancel, goBtn, composeClose);
+  composeBar.append(composeName, composeSize, composeBackFile, backToCardBtn, goBtn, composeClose);
+
+  // Hairline Card (Layout 2)
+  const startCenter = h('div', `${M}-start`);
+  const card = h('div', `${M}-card`);
+  const cardTitle = h('h2', '', 'Paste or drop .html / .vm');
+  const modKey = isMac() ? '⌘ V' : 'Ctrl V';
+  const cardSub = h('p', '', `<kbd class="${M}-kbd">${modKey}</kbd><span>anywhere · runs in background</span>`);
+  const cardActs = h('div', `${M}-card-acts`);
+  const pasteClipBtn = h('button', `${CLS}-btn is-primary`, 'Paste');
+  pasteClipBtn.type = 'button';
+  pasteClipBtn.title = 'Paste HTML or Velocity from your clipboard and minify immediately';
+  const chooseBtn = h('button', `${CLS}-btn`, 'Choose files');
+  chooseBtn.type = 'button';
+  chooseBtn.title = '.html, .htm or .vm files (or drop them anywhere here)';
+  chooseBtn.addEventListener('click', () => fileInput.click());
+  const exBtn = exampleButton((list) => addFiles(list));
+  exBtn.className = `${CLS}-btn ${M}-ghost`;
+  exBtn.innerHTML = '<span>Example</span>';
+  cardActs.append(pasteClipBtn, chooseBtn, exBtn);
+  const typeLink = h('button', `${M}-card-link`, 'Type or paste snippet');
+  typeLink.type = 'button';
+  typeLink.addEventListener('click', () => setSnippetMode(true));
+  const cardHint = h('div', `${M}-card-hint`);
+  card.append(cardTitle, cardSub, cardActs, typeLink, cardHint);
+  startCenter.appendChild(card);
+
+  pasteClipBtn.addEventListener('click', async () => {
+    cardHint.textContent = '';
+    try {
+      const text = await navigator.clipboard?.readText?.();
+      if (text && text.trim()) {
+        addText(text);
+        return;
+      }
+      cardHint.textContent = 'Clipboard is empty — press Ctrl+V or type a snippet.';
+    } catch {
+      cardHint.textContent = `Press ${modKey} anywhere to paste, or type below.`;
+      setSnippetMode(true);
+    }
+  });
+
+  // Snippet composer (opened on demand via "Type or paste snippet" or "New from text")
   const pasteWrap = h('div', `${M}-paste-wrap`);
   const pasteBox = h('textarea', `${M}-paste`) as HTMLTextAreaElement;
   pasteBox.placeholder =
@@ -462,21 +596,41 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   pasteBox.spellcheck = false;
   pasteBox.setAttribute('aria-label', 'Email HTML or Velocity');
   pasteWrap.appendChild(pasteBox);
-  compose.append(composeTop, pasteWrap);
+  compose.append(composeBar, startCenter, pasteWrap);
+
   const paintCompose = () => {
     const n = draft.trim() ? bytesOf(draft) : 0;
     composeSize.textContent = n ? kb(n) : '';
-    composeCancel.hidden = !files.length || !selected;
     goBtn.disabled = !n;
+    startCenter.hidden = snippetMode;
+    pasteWrap.hidden = !snippetMode;
+    snippetMode ? delete composeBar.dataset.card : (composeBar.dataset.card = '');
+    composeBackFile.hidden = snippetMode || !files.length || !selected;
+    backToCardBtn.textContent = files.length && selected && composing ? 'Cancel' : 'Back';
+  };
+  const setSnippetMode = (on: boolean) => {
+    snippetMode = on;
+    cardHint.textContent = '';
+    paintCompose();
+    if (on) pasteBox.focus();
   };
   const submitDraft = () => {
     if (draft.trim()) addText(draft);
   };
+  let draftMeasureTimer = 0;
   pasteBox.addEventListener('input', () => {
     draft = pasteBox.value;
-    paintCompose();
+    goBtn.disabled = !draft.trim();
+    // Avoid encoding a 500 KB string on every keystroke; update size cleanly.
+    clearTimeout(draftMeasureTimer);
+    if (draft.length < BIG_INPUT) {
+      paintCompose();
+    } else {
+      composeSize.textContent = kb(draft.length);
+      draftMeasureTimer = window.setTimeout(paintCompose, 180);
+    }
   });
-  // Pasting into the empty box is the usual way in: no need for a click after it.
+  // Pasting into the empty box runs immediately without waiting for DOM textarea layout.
   pasteBox.addEventListener('paste', (ev) => {
     if (pasteBox.value.trim()) return;
     const text = ev.clipboardData?.getData('text/plain') || '';
@@ -492,27 +646,60 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   });
   goBtn.addEventListener('click', submitDraft);
 
-  /** "Processing": a spinner, what's running, fading in only when the work takes a moment. */
-  const busyView = (title: string, detail = '') => {
+  /** Minimal off-main-thread progress screen with live step updates. */
+  const busyView = (title: string, detail = '', opts: { now?: boolean; indeterminate?: boolean } = {}) => {
     const el = h(
       'div',
       `${M}-busy`,
-      `<span class="${M}-spin" aria-hidden="true"></span><strong>${esc(title)}</strong>${detail ? `<span>${esc(detail)}</span>` : ''}`,
+      `<strong>${esc(title)}</strong><span class="${M}-busy-sub">${esc(detail)}</span><div class="${M}-progress"${opts.indeterminate ? ' data-indeterminate' : ''}><div class="${M}-progress-fill"></div></div>`,
     );
     el.setAttribute('role', 'status');
-    return el;
+    if (opts.now) el.dataset.now = '';
+    const titleEl = el.querySelector('strong') as HTMLElement;
+    const subEl = el.querySelector(`.${M}-busy-sub`) as HTMLElement;
+    const trackEl = el.querySelector(`.${M}-progress`) as HTMLElement;
+    const fillEl = el.querySelector(`.${M}-progress-fill`) as HTMLElement;
+    return {
+      el,
+      update: (sub: string, pct?: number, nextTitle?: string) => {
+        if (nextTitle) titleEl.textContent = nextTitle;
+        subEl.textContent = sub;
+        if (typeof pct === 'number') {
+          delete trackEl.dataset.indeterminate;
+          fillEl.style.width = `${Math.max(8, Math.min(100, pct))}%`;
+        }
+      },
+    };
   };
 
-  /* --- main: size, bar, tabs, diff --- */
+  /* --- main: header, savings bar, optional diff tabs, output / diff body --- */
   const main = h('main', `${M}-main`);
   const head = h('header', `${M}-head`);
   const top = h('div', `${M}-top`);
   const docName = h('div', `${CLS}-doc`);
-  const seg = h('span', `${CLS}-seg`);
+
+  // Primary view toggle: Output (default) vs Diff
+  const viewSeg = h('span', `${CLS}-seg ${M}-view-seg`);
+  viewSeg.setAttribute('role', 'radiogroup');
+  viewSeg.setAttribute('aria-label', 'Result view');
+  const viewModeBtn = (mode: MinifyViewMode, labelText: string, title: string) => {
+    const b = h('button', '', labelText);
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.dataset.mode = mode;
+    b.title = title;
+    b.addEventListener('click', () => setViewMode(mode));
+    viewSeg.appendChild(b);
+  };
+  viewModeBtn('output', 'Output', 'Final HTML after the tools run');
+  viewModeBtn('diff', 'Diff', 'Compare original and minified HTML');
+
+  // Secondary diff layout toggle: Side by side vs Unified (shown only in Diff mode)
+  const seg = h('span', `${CLS}-seg ${M}-style-seg`);
   seg.setAttribute('role', 'radiogroup');
   seg.setAttribute('aria-label', 'Diff layout');
-  const styleBtn = (style: DiffStyleMode, label: string, title: string) => {
-    const b = h('button', '', label);
+  const styleBtn = (style: DiffStyleMode, labelText: string, title: string) => {
+    const b = h('button', '', labelText);
     b.type = 'button';
     b.setAttribute('role', 'radio');
     b.dataset.style = style;
@@ -522,18 +709,21 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   };
   styleBtn('split', 'Side by side', 'Before on the left, after on the right');
   styleBtn('unified', 'Unified', 'One column, removed lines above added ones');
+
   const closeBtn = h('button', `${CLS}-icon`, uiIcon('close'));
   closeBtn.type = 'button';
   closeBtn.title = 'Close (Esc)';
   closeBtn.setAttribute('aria-label', 'Close');
   closeBtn.addEventListener('click', () => close());
   closeBtn.classList.add(`${M}-close`);
+
   const editBtn = h('button', `${M}-edit`, `${uiIcon('code')}<span>Edit input</span>`);
   editBtn.type = 'button';
-  editBtn.title = 'Edit the email here and watch the output, sizes and changes follow as you type';
+  editBtn.title = 'Edit the email here and watch the output and sizes follow as you type';
   editBtn.addEventListener('click', () => setEditing(!editing));
+
   const size = h('div', `${M}-size`);
-  top.append(docName, size, editBtn, seg, closeBtn);
+  top.append(docName, size, editBtn, viewSeg, seg, closeBtn);
 
   const bar = h('div', `${M}-bar`);
   bar.setAttribute('role', 'img');
@@ -543,7 +733,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   head.append(top, bar, tabs);
 
   const body = h('div', `${M}-body`);
-  // Edit input: the email, editable, beside the changes.
+  // Edit input: the email, editable, beside the output or diff.
   const inputPane = h('section', `${M}-input`);
   inputPane.setAttribute('aria-label', 'Input');
   const inputHead = h('div', `${M}-input-head`, '<span></span>');
@@ -553,6 +743,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   inputHead.appendChild(revertBtn);
   const editorHost = h('div', `${M}-editor`);
   inputPane.append(inputHead, editorHost);
+
   const diffPane = h('div', `${M}-pane`);
   diffPane.setAttribute('role', 'tabpanel');
   body.append(inputPane, diffPane);
@@ -612,6 +803,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   const select = (f: HtmlFile | null) => {
     if (f && composing) {
       composing = false;
+      snippetMode = false;
       textBtn.setAttribute('aria-pressed', 'false');
     }
     flushSave();
@@ -643,16 +835,26 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       list.length && say('Only .html, .htm or .vm files', 'error');
       return;
     }
-    // A file added again under the same name replaces the one in the list.
+    // Show loading immediately if reading large files from disk.
+    const bigDrop = html.some((f) => f.size > BIG_INPUT);
+    if (bigDrop) {
+      composing = false;
+      snippetMode = false;
+      compose.hidden = true;
+      delete root.dataset.empty;
+      const busy = busyView(`Opening ${html[0].name}…`, kb(html[0].size), { now: true, indeterminate: true });
+      diffPane.replaceChildren(busy.el);
+    }
     const added: HtmlFile[] = [];
     let first: HtmlFile | null = null;
     for (const file of html) {
       const text = await file.text();
+      if (closed) return;
       const same = files.find((f) => f.name === file.name) || added.find((f) => f.name === file.name);
       const rec: HtmlFile = same
         ? { ...same, html: text }
         : { id: newId(), name: file.name, html: text, addedAt: Date.now() };
-      await saveFile(rec);
+      saveFile(rec);
       if (!same) added.push(rec);
       else if (added.includes(same)) added.splice(added.indexOf(same), 1, rec);
       else files = files.map((f) => (f === same ? rec : f));
@@ -663,16 +865,22 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     say(`${plural(html.length, 'file')} added`, 'ok');
     select(first);
   };
+
   /** Text typed or pasted in: a new file, "Pasted text.html", "Pasted text 2.html"… */
   const addText = async (text = '') => {
-    // Nothing to add yet: the paste box, to type or paste into.
-    if (!text.trim()) return setComposing(true);
-    const velocity = /#(if|foreach|set|macro)\s*\(|\$!?\{?[A-Za-z]/.test(text) && !/<html[\s>]/i.test(text);
+    // Nothing to add yet: open the snippet composer directly.
+    if (!text.trim()) {
+      snippetMode = true;
+      return setComposing(true);
+    }
+    // Fast sniff on the head of large strings to avoid scanning 500 KB on the main thread.
+    const headChunk = text.slice(0, 64 * 1024);
+    const velocity =
+      /#(if|foreach|set|macro)\s*\(|\$!?\{?[A-Za-z]/.test(headChunk) && !/<html[\s>]/i.test(headChunk);
     const ext = velocity ? 'vm' : 'html';
     const taken = new Set(files.map((f) => f.name));
-    // Named after the email's <title> when it has one.
     const base =
-      (titleOf(text, '') || 'Pasted text')
+      (titleOf(headChunk, '') || 'Pasted text')
         .replace(/[\\/:*?"<>|]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
@@ -680,16 +888,17 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     let name = `${base}.${ext}`;
     for (let n = 2; taken.has(name); n++) name = `${base} ${n}.${ext}`;
     const rec: HtmlFile = { id: newId(), name, html: text, addedAt: Date.now() };
-    await saveFile(rec);
-    if (closed) return;
     files = [rec, ...files];
     draft = '';
     pasteBox.value = '';
     paintCompose();
+    // Transition into the loading state & start the worker BEFORE awaiting IndexedDB persistence.
     select(rec);
     say('Text added', 'ok');
+    await saveFile(rec);
   };
-  /** Paste outside any field: the clipboard's text becomes a new file. */
+
+  /** Paste outside any field: the clipboard's text becomes a new file immediately. */
   const onPaste = (ev: ClipboardEvent) => {
     const t = ev.target as HTMLElement | null;
     if (t?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"]') || inputPane.contains(t))
@@ -731,37 +940,69 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   window.addEventListener('dragover', onDragOver);
   window.addEventListener('drop', onDrop);
 
-  /* ---------- tools, size, bar, tabs ---------- */
+  /* ---------- tools, worker execution, size, bar, tabs ---------- */
+
+  const label = (id: ToolId) => TOOLS.find((t) => t.id === id)!.label;
+
+  const applyRun = (result: ToolRun | null) => {
+    run = result;
+    if (scope !== 'all' && !run?.steps.some((s) => s.id === scope)) scope = 'all';
+    paintTools();
+    paintHead();
+    renderResult();
+  };
 
   const recompute = () => {
     const f = selected;
     const my = ++runGen;
-    // A big file: show Processing first, then run the tools (they block while they work).
-    if (f && !composing && bytesOf(f.html) > BIG_INPUT) {
-      diffGen++;
-      diff?.cleanUp();
-      diff = null;
-      const busy = busyView(
-        `Processing ${f.name}`,
-        TOOLS.filter((t) => settings.tools[t.id])
-          .map((t) => t.label)
-          .join(' · '),
-      );
-      busy.dataset.now = '';
-      diffPane.replaceChildren(busy);
-      afterPaint().then(() => {
-        if (!closed && my === runGen && selected === f) finishRun();
-      });
+    runner.cancel();
+
+    if (!f || composing) {
+      applyRun(null);
       return;
     }
-    finishRun();
-  };
-  const finishRun = () => {
-    run = selected ? runTools(selected.html, settings.tools, settings.chars) : null;
-    if (scope !== 'all' && !run?.steps.some((s) => s.id === scope)) scope = 'all';
-    paintTools();
-    paintHead();
-    renderDiff();
+
+    const inputBytes = bytesOf(f.html);
+    const isBig = inputBytes > BIG_INPUT;
+    const lines = isBig ? countLines(f.html) : 0;
+    const sizeHint = isBig ? `${kb(inputBytes)} (${lines.toLocaleString()} lines)` : kb(inputBytes);
+    const activeTools = TOOLS.filter((t) => settings.tools[t.id]);
+
+    // Always hide the start overlay immediately so the loading screen is never covered!
+    compose.hidden = true;
+    delete root.dataset.empty;
+
+    diffGen++;
+    diff?.cleanUp();
+    diff = null;
+
+    const busy = busyView(
+      `Minifying ${f.name}…`,
+      activeTools.length ? `${activeTools[0].label} · ${sizeHint}` : sizeHint,
+      { now: isBig, indeterminate: !activeTools.length },
+    );
+    diffPane.replaceChildren(busy.el);
+
+    const onProgress = (p: ToolProgress) => {
+      if (closed || my !== runGen) return;
+      const pct = Math.round(((p.index + 0.5) / Math.max(1, p.total)) * 90) + 6;
+      busy.update(`${label(p.id)} · ${sizeHint}`, pct);
+    };
+
+    const kickOff = () => {
+      if (closed || my !== runGen || selected !== f) return;
+      runner.run(f.html, { ...settings.tools }, { ...settings.chars }, onProgress).then((result) => {
+        if (closed || my !== runGen || selected !== f || !result) return;
+        applyRun(result);
+      });
+    };
+
+    // For large inputs, let the browser paint the loading animation before running (guarantees frame-0 feedback even in fallback environments).
+    if (isBig) {
+      afterPaint().then(kickOff);
+    } else {
+      kickOff();
+    }
   };
 
   const paintTools = () => {
@@ -776,19 +1017,22 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     copyBtn.disabled = downloadBtn.disabled = !run;
   };
 
-  const label = (id: ToolId) => TOOLS.find((t) => t.id === id)!.label;
-
   const paintHead = () => {
     run && !composing ? delete head.dataset.empty : (head.dataset.empty = '');
+    head.dataset.mode = viewMode;
+    viewSeg
+      .querySelectorAll<HTMLElement>('[data-mode]')
+      .forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === viewMode)));
     seg
       .querySelectorAll<HTMLElement>('[data-style]')
       .forEach((b) => b.setAttribute('aria-checked', String(b.dataset.style === diffStyle)));
-    // While editing, the changes sit in half the width: one column.
-    seg.hidden = editing;
+    // Diff layout toggle only applies in Diff mode when not editing side-by-side.
+    seg.hidden = viewMode !== 'diff' || editing;
+    tabs.hidden = viewMode !== 'diff';
     editBtn.setAttribute('aria-pressed', String(editing));
     if (!run || !selected) return;
     docName.textContent = selected.name;
-    const t = titleOf(selected.html, '');
+    const t = titleOf(selected.html.slice(0, 64 * 1024), '');
     docName.title = t ? `${selected.name}\n${t}` : selected.name;
 
     const before = bytesOf(selected.html);
@@ -809,7 +1053,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     const grown = run.steps.reduce((n, s) => n + Math.max(0, s.after - s.before), 0);
     const total = Math.max(1, before + grown);
     bar.innerHTML = '';
-    bar.dataset.scope = scope;
+    bar.dataset.scope = viewMode === 'diff' ? scope : 'all';
     const kept = h('i', 'is-kept');
     kept.style.flexGrow = String(after / total);
     kept.title = `Left: ${kb(after)}`;
@@ -818,19 +1062,22 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     run.steps.forEach((s) => {
       const cut = s.before - s.after;
       if (cut <= 0) return;
-      const seg = h('i');
-      seg.style.flexGrow = String(cut / total);
-      seg.style.setProperty('--seg', TOOL_COLOR[s.id]);
-      seg.title = `${label(s.id)}: ${deltaText(s)}`;
-      seg.dataset.tool = s.id;
-      if (scope === s.id) seg.dataset.current = '';
-      seg.addEventListener('click', () => setScope(s.id));
-      bar.appendChild(seg);
+      const segEl = h('i');
+      segEl.style.flexGrow = String(cut / total);
+      segEl.style.setProperty('--seg', TOOL_COLOR[s.id]);
+      segEl.title = `${label(s.id)}: ${deltaText(s)} (click to inspect diff)`;
+      segEl.dataset.tool = s.id;
+      if (viewMode === 'diff' && scope === s.id) segEl.dataset.current = '';
+      segEl.addEventListener('click', () => {
+        scope = s.id;
+        setViewMode('diff');
+      });
+      bar.appendChild(segEl);
       cuts.push(`${label(s.id)} ${deltaText(s)}`);
     });
     bar.setAttribute('aria-label', `${kb(after)} left of ${kb(before)}${cuts.length ? `; ${cuts.join(', ')}` : ''}`);
 
-    // Tabs: All changes, then each tool that ran, with what it saved.
+    // Tabs: All changes, then each tool that ran, with what it saved (Diff mode).
     tabs.innerHTML = '';
     const tab = (id: Scope, text: string, delta: string, title: string, color?: string) => {
       const b = h(
@@ -876,11 +1123,35 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     (tabs.querySelector(`[data-scope="${all[next].dataset.scope}"]`) as HTMLElement | null)?.focus();
   });
 
-  const setScope = (next: Scope) => {
-    if (next === scope) return;
-    scope = next;
+  const setViewMode = (mode: MinifyViewMode) => {
+    if (mode === viewMode) {
+      paintHead();
+      renderResult();
+      return;
+    }
+    viewMode = mode;
+    try {
+      globalThis.localStorage?.setItem(VIEW_MODE_KEY, mode);
+    } catch {
+      // private mode
+    }
     paintHead();
-    renderDiff();
+    renderResult();
+  };
+
+  const setScope = (next: Scope) => {
+    if (next === scope && viewMode === 'diff') return;
+    scope = next;
+    if (viewMode !== 'diff') {
+      viewMode = 'diff';
+      try {
+        globalThis.localStorage?.setItem(VIEW_MODE_KEY, 'diff');
+      } catch {
+        // private mode
+      }
+    }
+    paintHead();
+    renderResult();
   };
 
   const setDiffStyle = (style: DiffStyleMode) => {
@@ -889,10 +1160,10 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     storeDiffStyle(style);
     paintHead();
     sides.dataset.style = style;
-    diff && !editing ? diff.setDiffStyle(style) : renderDiff();
+    diff && !editing && viewMode === 'diff' ? diff.setDiffStyle(style) : renderResult();
   };
 
-  /* ---------- the diff ---------- */
+  /* ---------- output & diff rendering ---------- */
 
   const sides = h('div', `${M}-sides`, '<span></span><span></span>');
 
@@ -904,7 +1175,62 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     return { before: i ? run.steps[i - 1].html : selected.html, after: run.steps[i].html };
   };
 
-  const renderDiff = () => {
+  const renderFinalOutput = () => {
+    if (!run || !selected) return;
+    const html = run.html;
+    const lines = countLines(html);
+    const cardEl = h('div', `${M}-out-card`);
+    const outBar = h('div', `${M}-out-bar`);
+    const meta = h(
+      'span',
+      `${M}-out-meta`,
+      `Final output · ${kb(run.bytes)} · ${plural(lines, 'line')}`,
+    );
+    const wrapBtn = h('button', `${M}-out-btn`, 'Wrap');
+    wrapBtn.type = 'button';
+    wrapBtn.setAttribute('aria-pressed', String(wrapOutput));
+    wrapBtn.title = 'Toggle line wrapping';
+
+    const quickCopy = h('button', `${M}-out-btn`, `${uiIcon('copy')}<span>Copy</span>`);
+    quickCopy.type = 'button';
+    quickCopy.title = 'Copy final HTML';
+    let quickTimer = 0;
+    quickCopy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(output());
+        quickCopy.innerHTML = `${uiIcon('check')}<span>Copied</span>`;
+        clearTimeout(quickTimer);
+        quickTimer = window.setTimeout(() => (quickCopy.innerHTML = `${uiIcon('copy')}<span>Copy</span>`), 1400);
+      } catch {
+        say('Couldn’t copy', 'error');
+      }
+    });
+
+    outBar.append(meta, wrapBtn, quickCopy);
+    const pre = h('pre', `${M}-code`);
+    pre.dataset.wrap = wrapOutput ? '1' : '0';
+    if (run.bytes <= MAX_HIGHLIGHT_BYTES) {
+      pre.innerHTML = highlightHtmlFast(html);
+    } else {
+      pre.textContent = html;
+    }
+
+    wrapBtn.addEventListener('click', () => {
+      wrapOutput = !wrapOutput;
+      pre.dataset.wrap = wrapOutput ? '1' : '0';
+      wrapBtn.setAttribute('aria-pressed', String(wrapOutput));
+      try {
+        globalThis.localStorage?.setItem(WRAP_KEY, wrapOutput ? '1' : '0');
+      } catch {
+        // private mode
+      }
+    });
+
+    cardEl.append(outBar, pre);
+    diffPane.replaceChildren(cardEl);
+  };
+
+  const renderResult = () => {
     diffGen++;
     diff?.cleanUp();
     diff = null;
@@ -912,7 +1238,8 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     composing || !run ? (root.dataset.empty = '') : delete root.dataset.empty;
     if (!loaded && !selected) {
       head.dataset.empty = '';
-      diffPane.appendChild(busyView('Opening your files'));
+      const busy = busyView('Opening your files…', '', { indeterminate: true });
+      diffPane.appendChild(busy.el);
       return;
     }
     compose.hidden = !(composing || !run || !selected);
@@ -921,34 +1248,40 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       paintCompose();
       return;
     }
+
+    // Default right-side view: instant Final Output!
+    if (viewMode === 'output') {
+      renderFinalOutput();
+      return;
+    }
+
+    // Diff view (when explicitly selected):
     if (!run.steps.length) {
       diffPane.appendChild(h('div', `${M}-note`, 'Turn on a tool to see what it changes.'));
       return;
     }
     const pair = compared()!;
     const [l, r] = Array.from(sides.children) as HTMLElement[];
+    const beforeBytes = bytesOf(pair.before);
+    const afterBytes = bytesOf(pair.after);
     l.textContent =
-      scope === 'all'
-        ? `Original · ${kb(bytesOf(pair.before))}`
-        : `Before ${label(scope)} · ${kb(bytesOf(pair.before))}`;
-    r.textContent =
-      scope === 'all' ? `Output · ${kb(bytesOf(pair.after))}` : `After ${label(scope)} · ${kb(bytesOf(pair.after))}`;
+      scope === 'all' ? `Original · ${kb(beforeBytes)}` : `Before ${label(scope)} · ${kb(beforeBytes)}`;
+    r.textContent = scope === 'all' ? `Output · ${kb(afterBytes)}` : `After ${label(scope)} · ${kb(afterBytes)}`;
     const style: DiffStyleMode = editing ? 'unified' : diffStyle;
     sides.dataset.style = style;
     const host = h('div', `${M}-diff`);
-    // Processing over the pane until the diff has drawn. A big diff shows it at once
-    // (the page is busy drawing, so a delayed fade would never get to play).
-    const busy = busyView(`Processing ${selected.name}`, run.steps.map((st) => label(st.id)).join(' · '));
-    busy.dataset.over = '';
-    if (bytesOf(pair.before) + bytesOf(pair.after) > BIG_INPUT) busy.dataset.now = '';
-    diffPane.append(sides, host, busy);
-    // .vm and .htm highlight as HTML.
+    const totalDiffBytes = beforeBytes + afterBytes;
+    const busy = busyView(`Building diff for ${selected.name}…`, run.steps.map((st) => label(st.id)).join(' · '), {
+      now: totalDiffBytes > BIG_INPUT,
+      indeterminate: true,
+    });
+    busy.el.dataset.over = '';
+    diffPane.append(sides, host, busy.el);
+
     const path = /\.html$/i.test(selected.name) ? selected.name : `${selected.name.replace(/\.(htm|vm)$/i, '')}.html`;
     const my = ++diffGen;
-    // @pierre/diffs loads with the first diff (it's not needed anywhere else on the way here).
     (diffModule = diffModule || import('../workspace/ui/diffView'))
       .then(async ({ mountPierreDiff }) => {
-        // Let the processing screen paint before the (blocking) diff and highlight.
         await afterPaint();
         if (closed || my !== diffGen) return;
         diff = mountPierreDiff(host, {
@@ -961,22 +1294,19 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
               ? 'The tools changed nothing in this file.'
               : `${label(scope as ToolId)} had nothing to change in this file.`,
           options: {
-            // Minified lines run long: wrap them rather than scroll sideways.
             overflow: 'wrap',
             disableFileHeader: true,
-            lineDiffType: 'word-alt',
+            lineDiffType: totalDiffBytes > MAX_WORD_DIFF_BYTES ? 'none' : 'word-alt',
             hunkSeparators: 'line-info',
           },
         });
-        // The empty note replaces the view: no side labels over nothing.
         if (host.querySelector('.mjws-diff-empty')) sides.remove();
-        // The view draws (and highlights) in the frames after the mount.
         await untilDrawn(host);
-        busy.remove();
+        busy.el.remove();
       })
       .catch(() => {
         if (closed || my !== diffGen) return;
-        busy.remove();
+        busy.el.remove();
         sides.remove();
         host.replaceWith(h('div', `${M}-note`, 'The diff view couldn’t load. Reload the page to try again.'));
       });
@@ -984,7 +1314,6 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
 
   /* ---------- edit input ---------- */
 
-  const EDIT_KEY = 'mahmail.minify.edit';
   let editing = false;
   try {
     editing = globalThis.localStorage?.getItem(EDIT_KEY) === '1';
@@ -1029,7 +1358,6 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
           onChange: (text) => {
             if (selected !== f) return;
             f.html = text;
-            // Tools run once typing pauses; the file is saved a little later.
             clearTimeout(typingTimer);
             typingTimer = window.setTimeout(() => {
               if (closed || selected !== f) return;
@@ -1056,15 +1384,16 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       composing = true;
       paintFiles();
       paintHead();
-      renderDiff();
+      renderResult();
       mountInput();
     } else if (!on && composing) {
       composing = false;
+      snippetMode = false;
       paintFiles();
       recompute();
       mountInput();
     }
-    on && pasteBox.focus();
+    if (on && snippetMode) pasteBox.focus();
   };
 
   const setEditing = (on: boolean) => {
@@ -1076,7 +1405,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       // private mode
     }
     paintHead();
-    renderDiff();
+    renderResult();
     mountInput();
     if (on)
       editorHandle
@@ -1124,15 +1453,18 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
 
   const onKey = (ev: KeyboardEvent) => {
     if (ev.key !== 'Escape' || ev.defaultPrevented) return;
-    // An armed Remove all takes Esc for itself (back to the icon).
     if ((document.activeElement as HTMLElement | null)?.dataset?.armed !== undefined) return;
-    // Esc while editing is the editor's (it closes its search, drops a selection).
     if (inputPane.contains(ev.target as Node)) return;
-    // Esc in the paste box: back to the file that was open (with none, it closes the page).
     if (composing && files.length) {
       ev.stopPropagation();
       ev.preventDefault();
       setComposing(false);
+      return;
+    }
+    if (snippetMode && !files.length) {
+      ev.stopPropagation();
+      ev.preventDefault();
+      setSnippetMode(false);
       return;
     }
     ev.stopPropagation();
@@ -1143,10 +1475,12 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   const close = () => {
     if (closed) return;
     closed = true;
+    runner.dispose();
     diffGen++;
     diff?.cleanUp();
     diff = null;
     clearTimeout(typingTimer);
+    clearTimeout(draftMeasureTimer);
     flushSave();
     editorHandle?.cleanUp();
     editorHandle = null;
@@ -1163,7 +1497,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
 
   paintTools();
   paintHead();
-  renderDiff();
+  renderResult();
   mountInput();
   loadFiles().then((list) => {
     if (closed) return;
@@ -1173,7 +1507,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     selected ? paintFiles() : select(files[0] || null);
   });
 
-  return { close, addFiles, addText, output, compared, setScope };
+  return { close, addFiles, addText, output, compared, setScope, setViewMode };
 }
 
 /** The command (`cmdMinify`) and its event, for the address bar. */

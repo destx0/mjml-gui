@@ -70,27 +70,39 @@ describe('Minify page', () => {
     expect(routePath({ view: 'minify' })).toBe('/minify');
   });
 
-  test('empty until a file is added; the size header and diff show what the tools saved', async () => {
+  test('empty start view shows hairline card; adding a file shows final output by default and diff on demand', async () => {
     page = openMinify(editor);
     await flush();
     expect($('.mhm .mht-empty')).toBeTruthy();
+    expect($('.mhm-card')).toBeTruthy();
+    expect(($('.mhm-start') as HTMLElement).hidden).toBe(false);
+    expect(($('.mhm-paste-wrap') as HTMLElement).hidden).toBe(true);
     expect($('.mhm-head').dataset.empty).toBe('');
     expect($('.mhm-top .mht-icon[aria-label="Close"]')).toBeTruthy();
+
     await page.addFiles([file('sale.html', EMAIL)]);
     await flush();
     await flush();
     expect($('.mhm-head').dataset.empty).toBeUndefined();
     expect($('.mhm-top .mht-doc').textContent).toBe('sale.html');
     expect($('.mhm-saved').textContent).toMatch(/^−\d+ B · \d+% smaller$/);
-    // Tabs: All changes, then each tool that's on (the checker's defaults).
+    // Default right-side view is Final Output (no diff mounted yet).
+    expect($('.mhm-out-card')).toBeTruthy();
+    expect($('.mhm-code').textContent).toBe(page.output());
+    expect(mockMounted).toHaveLength(0);
+    expect(($('.mhm-tabs') as HTMLElement).hidden).toBe(true);
+
+    // Switching to Diff mounts @pierre/diffs and reveals per-tool tabs.
+    ($('.mhm-view-seg [data-mode="diff"]') as HTMLElement).click();
+    await flush();
+    await flush();
+    expect(($('.mhm-tabs') as HTMLElement).hidden).toBe(false);
     expect($$('.mhm-tab').map((t) => t.dataset.scope)).toEqual(['all', 'chars', 'widows', 'unused', 'minify']);
-    // Bar: what's left, then a segment for each tool that saved bytes.
     expect(
       $$('.mhm-bar i')
         .filter((i) => i.dataset.tool)
         .map((i) => i.dataset.tool),
     ).toEqual(expect.arrayContaining(['unused', 'minify']));
-    // All changes: the file next to the output, side by side.
     const last = mockMounted[mockMounted.length - 1].input;
     expect(last.before).toBe(EMAIL);
     expect(last.after).toBe(page.output());
@@ -102,6 +114,8 @@ describe('Minify page', () => {
     page = openMinify(editor);
     await page.addFiles([file('sale.html', EMAIL)]);
     await flush();
+    page.setViewMode('diff');
+    await flush();
     ($$('.mhm-tab').find((t) => t.dataset.scope === 'unused') as HTMLElement).click();
     await flush();
     const { before, after } = mockMounted[mockMounted.length - 1].input;
@@ -111,20 +125,25 @@ describe('Minify page', () => {
     expect($('.mhm-tab[aria-selected="true"]').dataset.scope).toBe('unused');
     // Turning that tool off goes back to All changes.
     ($$('.mht-tool').find((b) => b.dataset.tool === 'unused') as HTMLElement).click();
+    await flush();
     expect($('.mhm-tab[aria-selected="true"]').dataset.scope).toBe('all');
     // Turning a tool on shows its step, and the switch is shared with the checker.
     ($$('.mht-tool').find((b) => b.dataset.tool === 'inline') as HTMLElement).click();
+    await flush();
     expect($('.mhm-tab[aria-selected="true"]').dataset.scope).toBe('inline');
     expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!).tools).toEqual({ unused: false, inline: true });
   });
 
-  test('no tools on: says so instead of an empty diff', async () => {
+  test('no tools on: Diff says so instead of an empty diff, Output still shows the HTML', async () => {
     localStorage.setItem(
       'mahmail.htmlTools',
       JSON.stringify({ v: 2, tools: { chars: false, widows: false, unused: false, minify: false } }),
     );
     page = openMinify(editor);
     await page.addFiles([file('sale.html', EMAIL)]);
+    await flush();
+    expect($('.mhm-code').textContent).toBe(EMAIL);
+    page.setViewMode('diff');
     await flush();
     expect($('.mhm-note').textContent).toMatch(/Turn on a tool/);
     expect($$('.mhm-tab').map((t) => t.dataset.scope)).toEqual(['all']);
@@ -133,7 +152,8 @@ describe('Minify page', () => {
   test('text typed or pasted in becomes a new file', async () => {
     page = openMinify(editor);
     await flush();
-    // The empty page is the paste box; Minify waits for some text.
+    // Open the snippet composer from the hairline card.
+    ($('.mhm-card-link') as HTMLElement).click();
     const box = $('.mhm-compose .mhm-paste') as HTMLTextAreaElement;
     const go = $('.mhm-compose .mhm-go') as HTMLButtonElement;
     expect(go.disabled).toBe(true);
@@ -145,7 +165,8 @@ describe('Minify page', () => {
     await flush();
     expect($('.mhm-top .mht-doc').textContent).toBe('Pasted text.html');
     expect($('.mhm-compose').hidden).toBe(true);
-    // New from text opens it again over the file; Esc goes back.
+    expect($('.mhm-code').textContent).toContain('&ldquo;you&rdquo;');
+    // New from text opens the snippet composer directly; Esc goes back.
     $('.mhm .mht-files .mht-icon[aria-label="New from text"]').click();
     expect(document.activeElement).toBe(box);
     expect(box.value).toBe('');
@@ -166,17 +187,21 @@ describe('Minify page', () => {
     expect($$('.mht-file')).toHaveLength(3);
   });
 
-  test('a big file shows Processing, then its diff', async () => {
+  test('a big file immediately hides start view, shows loading animation, then renders final output', async () => {
     page = openMinify(editor);
     await flush();
     const big = EMAIL.replace('</body>', `${'<p style="font-size:14px">Hello “friend”</p>\n'.repeat(1500)}</body>`);
     const added = page.addText(big);
     await added;
-    expect($('.mhm-busy').textContent).toContain('Processing Spring sale.html');
+    // Start overlay must already be hidden so the loading bar is visible on frame 0!
+    expect($('.mhm-compose').hidden).toBe(true);
+    expect($('.mhm-busy').textContent).toContain('Minifying Spring sale.html');
+    expect($('.mhm-progress')).toBeTruthy();
     await flush();
     await flush();
     expect($('.mhm-busy')).toBeNull();
     expect(page.output()).toContain('&ldquo;friend&rdquo;');
+    expect($('.mhm-code').textContent).toBe(page.output());
     expect($('.mhm-head').dataset.empty).toBeUndefined();
   });
 
@@ -197,12 +222,17 @@ describe('Minify page', () => {
     expect($('.mhm .mht-empty')).toBeTruthy();
   });
 
-  test('Fix characters settings: open under its row, saved, shown as the Fix characters step, reset', async () => {
+  test('Fix characters settings: collapsed by default, opens on click, saved, reset', async () => {
     page = openMinify(editor);
     await page.addFiles([file('sale.html', EMAIL)]);
     await flush();
+    page.setViewMode('diff');
+    await flush();
     const panel = $('.mhm-chars');
+    expect(panel.hidden).toBe(true);
+    ($('.mhm-more') as HTMLElement).click();
     expect(panel.hidden).toBe(false);
+    expect(localStorage.getItem('mahmail.minify.charsOpen')).toBe('1');
     expect($$('.mhm-group').map((g) => g.firstChild!.textContent)).toEqual([
       'Typography',
       'Against errors',
@@ -212,7 +242,6 @@ describe('Minify page', () => {
     const reset = $('.mhm-reset');
     expect(reset.hidden).toBe(true);
     const opt = (id: string) => $(`.mhm-opt[data-opt="${id}"]`);
-    // Except non-Latin is idle until encoding is on; turning encoding off idles it.
     expect(opt('exceptNonLatin').dataset.idle).toBeUndefined();
     opt('encode').click();
     await flush();
@@ -223,9 +252,9 @@ describe('Minify page', () => {
     expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!).chars).toEqual({ encode: false });
     expect(reset.hidden).toBe(false);
     reset.click();
+    await flush();
     expect(opt('encode').getAttribute('aria-checked')).toBe('true');
     expect(page.output()).not.toContain('“');
-    // The disclosure folds it away, and remembers.
     ($('.mhm-more') as HTMLElement).click();
     expect(panel.hidden).toBe(true);
     expect(localStorage.getItem('mahmail.minify.charsOpen')).toBe('0');
@@ -236,13 +265,15 @@ describe('Minify page', () => {
     page = openMinify(editor);
     await page.addFiles([file('sale.html', EMAIL)]);
     await flush();
+    page.setViewMode('diff');
+    await flush();
     const input = $('.mhm-input');
     expect(input.hidden).toBe(true);
     ($('.mhm-edit') as HTMLElement).click();
     await flush();
     expect(input.hidden).toBe(false);
     expect($('.mhm-edit').getAttribute('aria-pressed')).toBe('true');
-    expect(($('.mhm-top .mht-seg') as HTMLElement).hidden).toBe(true);
+    expect(($('.mhm-style-seg') as HTMLElement).hidden).toBe(true);
     const ed = mockEditors[mockEditors.length - 1];
     expect(ed.input.contents).toBe(EMAIL);
     expect(mockMounted[mockMounted.length - 1].input.diffStyle).toBe('unified');
@@ -250,6 +281,7 @@ describe('Minify page', () => {
     // Type: the output follows once typing pauses.
     ed.input.onChange(EMAIL.replace('Hello', 'Goodbye...'));
     await new Promise((r) => setTimeout(r, 320));
+    await flush();
     expect(page.output()).toContain('Goodbye&hellip;');
     expect(mockMounted[mockMounted.length - 1].input.before).toContain('Goodbye...');
     expect(($('.mhm-input .mhm-reset') as HTMLElement).hidden).toBe(false);
@@ -257,6 +289,7 @@ describe('Minify page', () => {
     $('.mhm-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect($('.mhm')).toBeTruthy();
     ($('.mhm-input .mhm-reset') as HTMLElement).click();
+    await flush();
     expect(page.output()).not.toContain('Goodbye');
     expect(mockEditors[mockEditors.length - 1].input.contents).toBe(EMAIL);
     expect(localStorage.getItem('mahmail.minify.edit')).toBe('1');

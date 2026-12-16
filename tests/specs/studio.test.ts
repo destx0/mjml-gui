@@ -127,13 +127,31 @@ describe('Studio', () => {
     (global as any).fetch = undefined;
   });
 
-  test('client groups carry their brand icon', async () => {
+  test('clients: brand tabs, one brand listed at a time, no counts', async () => {
     page = openStudio(editor);
     await flush();
-    const groups = $$('.mhw-cgroup');
-    expect(groups.length).toBeGreaterThan(0);
-    for (const g of groups) expect(g.querySelector('.mhw-cicon')).not.toBeNull();
-    expect(groups.map((g) => g.textContent)).toContain('Outlook');
+    await page.addFiles([file('a.html', INPUT)]);
+    await flush(10);
+    const tabs = $$('.mhw-ctab');
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Outlook', 'Gmail', 'Apple Mail', 'Yahoo', 'AOL']);
+    for (const t of tabs) expect(t.querySelector('.mhw-cicon')).not.toBeNull();
+    const names = () => $$('.mhw-cname').map((n) => n.textContent);
+    // Opens on the brand being previewed, marked with a dot.
+    expect($('.mhw-ctab[aria-selected="true"]').getAttribute('aria-label')).toBe('Outlook');
+    expect($('.mhw-ctab[data-previewing]').getAttribute('aria-label')).toBe('Outlook');
+    expect(names()).toContain('Outlook for Mac');
+    expect(names()).not.toContain('Android app');
+    expect($('.mhw-workers').hidden).toBe(false);
+    // No issue counts anywhere in the list.
+    expect($$('.mhw-crow').every((r) => !/\d/.test(r.textContent || ''))).toBe(true);
+    // Browsing another brand doesn't change the preview.
+    ($('.mhw-ctab[aria-label="Gmail"]') as HTMLButtonElement).click();
+    expect(names()).toEqual(['Web (Windows)', 'Web (Mac)', 'Android app', 'iPhone app', 'App, other account']);
+    expect($('.mhw-ctab[data-previewing]').getAttribute('aria-label')).toBe('Outlook');
+    expect($('.mhw-workers').hidden).toBe(true);
+    $$('.mhw-crow')[2].click();
+    expect($('.mhw-ctab[data-previewing]').getAttribute('aria-label')).toBe('Gmail');
+    expect($('.mhw-crow.is-active').textContent).toBe('Android app');
   });
 
   test('starts empty with the ways in; close removes it', async () => {

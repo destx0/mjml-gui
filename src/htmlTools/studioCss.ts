@@ -381,17 +381,36 @@ const CSS = `
   text-transform: uppercase; color: var(--mj-fg-3);
 }
 .mhw-clients {
-  flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 8px;
+  flex: none; max-height: 60%; overflow-y: auto; padding: 8px 8px 8px;
 }
+.mhw-ctabs {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 2px;
+  background: var(--mj-bg-2); border-radius: 6px;
+}
+.mhw-ctab {
+  position: relative; height: 28px; border: 0; border-radius: 4px; padding: 0;
+  background: transparent; color: var(--mj-fg-2); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.mhw-ctab .mhw-cicon { width: 14px; height: 14px; }
+.mhw-ctab:hover { background: var(--mj-hover); }
+.mhw-ctab[aria-selected="true"] { background: var(--mj-bg-3); color: var(--mj-fg); }
+.mhw-ctab[data-previewing]::after {
+  content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
+  border-radius: 50%; background: var(--mj-accent);
+}
+.mhw-ctab[data-empty] .mhw-cicon { opacity: .35; filter: grayscale(1); }
+.mhw-ctab:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .mhw-cgroup {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
   font-size: 10px; font-weight: 600; color: var(--mj-fg-3);
-  padding: 8px 6px 3px; letter-spacing: 0.03em;
+  padding: 9px 6px 3px; letter-spacing: 0.03em;
 }
+.mhw-cgroup-n { font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .mhw-cicon { width: 12px; height: 12px; flex: none; display: block; object-fit: contain; }
-.mhw-cgroup .mhw-cicon { color: var(--mj-fg-2); }
 html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
-.mhw-cgroup:first-child { padding-top: 2px; }
+.mhw-cfail { display: inline-flex; color: var(--mj-danger); flex: none; }
+.mhw-cfail svg { width: 12px; height: 12px; }
 .mhw-crow {
   display: flex; align-items: center; gap: 7px; width: 100%;
   height: 26px; padding: 0 6px; border: 0; border-radius: 5px;
@@ -422,9 +441,10 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 
 /* Collapsible Tools Accordion */
 .mhw-tools {
-  border-top: 1px solid var(--mj-line-2); flex: none;
+  border-top: 1px solid var(--mj-line-2); flex: 1; min-height: 0;
   display: flex; flex-direction: column;
 }
+.mhw-tools.is-collapsed { flex: none; }
 .mhw-tools-head {
   height: 34px; display: flex; align-items: center; justify-content: space-between;
   padding: 0 12px; border: 0; background: transparent; color: var(--mj-fg-2);
@@ -440,7 +460,7 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 
 .mhw-tools-body {
   padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 2px;
-  max-height: 280px; overflow-y: auto;
+  flex: 1; min-height: 0; overflow-y: auto;
 }
 .mhw-tools.is-collapsed .mhw-tools-body { display: none; }
 .mhw-trow {

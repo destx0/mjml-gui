@@ -1190,45 +1190,89 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     return summaries.get(keyFor(settings.current));
   };
 
+  /** The brand whose versions are listed; null follows the client being previewed. */
+  let browseGroup: string | null = null;
+  const shownGroup = () => browseGroup ?? variantOf(settings.current)?.group ?? CLIENT_GROUPS[0];
+
   const paintClients = () => {
+    const focusedTab = document.activeElement?.closest?.(`.${CLS}-ctab`) as HTMLElement | null;
     clientList.innerHTML = '';
     const one = settings.view === 'one';
     const ticked = new Set(shownIds());
     const hasRun = !!(current && run());
-    for (const group of CLIENT_GROUPS) {
-      clientList.append(h('div', `${CLS}-cgroup`, `${clientGroupIcon(group, `${CLS}-cicon`)}<span>${esc(group)}</span>`));
-      for (const v of VARIANTS.filter((c) => c.group === group)) {
-        const row = h('div', `${CLS}-crow${one && v.id === settings.current ? ' is-active' : ''}`);
-        row.setAttribute('role', one ? 'menuitemradio' : 'menuitemcheckbox');
-        row.setAttribute('aria-checked', String(one ? v.id === settings.current : ticked.has(v.id)));
-        row.tabIndex = 0;
-        row.title = variantTitle(v);
-        if (!one) {
-          const chk = h('span', `${CLS}-chk`, uiIcon('check'));
-          chk.setAttribute('aria-checked', String(ticked.has(v.id)));
-          row.append(chk);
-        }
-        const name = h('span', `${CLS}-cname`);
-        name.textContent = v.short;
-        const count = h('span', `${CLS}-ccount`);
-        const sum = hasRun ? (REAL_IDS[v.id] ? realState(v.id)?.summary : summaries.get(keyFor(v.id))) : undefined;
-        if (sum && sum.level !== 'busy') {
-          count.dataset.level = sum.level;
-          if (sum.level === 'error') count.innerHTML = uiIcon('alert');
-          else count.textContent = sum.changes + sum.issues ? String(sum.changes + sum.issues) : '';
-          row.title += `\n${sum.text}`;
-        }
-        row.append(name, count);
-        const act = () => (one ? pickClient(v.id) : toggleShown(v.id));
-        row.addEventListener('click', act);
-        row.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), act()));
-        clientList.append(row);
+    const open = shownGroup();
+    const previewing = variantOf(settings.current)?.group;
+
+    const tabs = h('div', `${CLS}-ctabs`);
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Email clients');
+    CLIENT_GROUPS.forEach((group, i) => {
+      const items = VARIANTS.filter((c) => c.group === group);
+      const nTicked = items.filter((c) => ticked.has(c.id)).length;
+      const tab = btn(`${CLS}-ctab`, clientGroupIcon(group, `${CLS}-cicon`), one ? group : `${group}: ${nTicked} of ${items.length} shown`, () => {
+        browseGroup = group;
+        paintClients();
+      });
+      tab.dataset.group = group;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-label', group);
+      tab.setAttribute('aria-selected', String(group === open));
+      tab.tabIndex = group === open ? 0 : -1;
+      if (one && group === previewing) tab.dataset.previewing = '';
+      if (!one && !nTicked) tab.dataset.empty = '';
+      tab.addEventListener('keydown', (ev) => {
+        const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        ev.preventDefault();
+        browseGroup = CLIENT_GROUPS[(i + step + CLIENT_GROUPS.length) % CLIENT_GROUPS.length];
+        paintClients();
+        (clientList.querySelector(`.${CLS}-ctab[aria-selected="true"]`) as HTMLElement | null)?.focus();
+      });
+      tabs.append(tab);
+    });
+    clientList.append(tabs);
+
+    const items = VARIANTS.filter((c) => c.group === open);
+    const head = h('div', `${CLS}-cgroup`, `<span>${esc(open)}</span>`);
+    if (!one) head.append(h('span', `${CLS}-cgroup-n`, `${items.filter((c) => ticked.has(c.id)).length} of ${items.length}`));
+    clientList.append(head);
+    const list = h('div', `${CLS}-crows`);
+    list.setAttribute('role', 'tabpanel');
+    list.setAttribute('aria-label', open);
+    for (const v of items) {
+      const row = h('div', `${CLS}-crow${one && v.id === settings.current ? ' is-active' : ''}`);
+      row.setAttribute('role', one ? 'menuitemradio' : 'menuitemcheckbox');
+      row.setAttribute('aria-checked', String(one ? v.id === settings.current : ticked.has(v.id)));
+      row.tabIndex = 0;
+      row.title = variantTitle(v);
+      if (!one) {
+        const chk = h('span', `${CLS}-chk`, uiIcon('check'));
+        chk.setAttribute('aria-checked', String(ticked.has(v.id)));
+        row.append(chk);
       }
+      const name = h('span', `${CLS}-cname`);
+      name.textContent = v.short;
+      row.append(name);
+      // No counts here: the result only goes in the tooltip, and a render that failed shows an alert.
+      const sum = hasRun ? (REAL_IDS[v.id] ? realState(v.id)?.summary : summaries.get(keyFor(v.id))) : undefined;
+      if (sum && sum.level !== 'busy') {
+        row.title += `\n${sum.text}`;
+        if (sum.level === 'error') row.append(h('span', `${CLS}-cfail`, uiIcon('alert')));
+      }
+      const act = () => (one ? pickClient(v.id) : toggleShown(v.id));
+      row.addEventListener('click', act);
+      row.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), act()));
+      list.append(row);
     }
+    clientList.append(list);
+    // The Windows worker only draws Classic Outlook, so its line sits under Outlook.
+    workers.hidden = !items.some((v) => REAL_IDS[v.id]);
+    if (focusedTab && !focusedTab.isConnected) (clientList.querySelector(`.${CLS}-ctab[aria-selected="true"]`) as HTMLElement | null)?.focus();
   };
 
   const pickClient = (id: string) => {
     settings.current = id;
+    browseGroup = null;
     saveSettings(settings);
     closeFindings();
     paintClients();

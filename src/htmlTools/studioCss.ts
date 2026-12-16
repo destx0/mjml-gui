@@ -599,20 +599,77 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
   font-size: 11px; color: var(--mj-fg-3);
 }
 
-.mhw-send-pop {
-  position: absolute; top: 36px; right: 0; z-index: 20;
-  width: 320px; padding: 12px; border-radius: 8px;
-  background: var(--mj-bg); border: 1px solid var(--mj-line-2);
-  box-shadow: var(--mj-shadow); display: flex; flex-direction: column; gap: 8px;
+/* Send: a modal over everything. Everyone sent to before, ticked or not; add more at the top. */
+.mhw-send-bg {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px;
+  background: rgba(14, 17, 19, 0.58);
 }
-.mhw-send-pop[hidden] { display: none; }
-.mhw-send-row { display: flex; align-items: center; gap: 8px; }
+html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32); }
+.mhw-send {
+  width: min(560px, 100%); max-height: 76vh; display: flex; flex-direction: column;
+  background: var(--mj-bg); border: 1px solid var(--mj-line-2); border-radius: 12px;
+  box-shadow: var(--mj-shadow);
+  animation: mhw-send-in .16s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes mhw-send-in { from { opacity: 0; transform: translateY(6px) scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .mhw-send { animation: none; } }
+.mhw-send-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 12px 12px 18px; }
+.mhw-send-head-t { flex: 1; min-width: 0; }
+.mhw-send-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--mj-fg); line-height: 1.3; }
+.mhw-send-subject {
+  margin-top: 3px; font-size: 12px; color: var(--mj-fg-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mhw-send-add { display: flex; gap: 8px; padding: 0 18px 12px; }
 .mhw-send-input {
-  flex: 1; min-width: 0; height: 28px; padding: 0 8px; border-radius: 5px;
+  flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 7px;
   border: 1px solid var(--mj-line-2); background: var(--mj-input, var(--mj-bg-2));
-  color: var(--mj-fg); font: 12px/1 inherit; outline: none;
+  color: var(--mj-fg); font: 12.5px/1 inherit; outline: none;
 }
-.mhw-send-input:focus { border-color: var(--mj-accent); }
+.mhw-send-input::placeholder { color: var(--mj-fg-3); }
+.mhw-send-input:focus { border-color: var(--mj-accent); box-shadow: 0 0 0 3px var(--mj-accent-soft); }
+.mhw-send-add .mhw-btn { height: 32px; padding: 0 12px; }
+.mhw-send-all {
+  display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 18px;
+  border-top: 1px solid var(--mj-line); border-bottom: 1px solid var(--mj-line);
+  font-size: 11.5px; color: var(--mj-fg-2); cursor: pointer; user-select: none;
+}
+.mhw-send-all:hover { color: var(--mj-fg); }
+.mhw-send-all-l { flex: 1; }
+.mhw-send-count { font-variant-numeric: tabular-nums; color: var(--mj-fg-3); }
+.mhw-send-list { flex: 1; min-height: 132px; overflow-y: auto; padding: 6px 8px; }
+.mhw-send-person {
+  display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 10px;
+  border-radius: 7px; cursor: pointer; user-select: none;
+}
+.mhw-send-person:hover { background: var(--mj-hover); }
+.mhw-send-person[aria-checked="true"] { background: var(--mj-accent-soft); }
+.mhw-send-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mhw-send-name { font-size: 12.5px; color: var(--mj-fg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mhw-send-addr { font-size: 12.5px; color: var(--mj-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mhw-send-name + .mhw-send-addr { font-size: 11.5px; color: var(--mj-fg-2); }
+.mhw-send-forget {
+  width: 24px; height: 24px; flex: none; border: 0; border-radius: 5px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--mj-fg-3); cursor: pointer; opacity: 0;
+}
+.mhw-send-forget svg { width: 12px; height: 12px; }
+.mhw-send-person:hover .mhw-send-forget, .mhw-send-person:focus-within .mhw-send-forget, .mhw-send-forget:focus-visible { opacity: 1; }
+.mhw-send-forget:hover { background: var(--mj-active); color: var(--mj-fg); }
+.mhw-send-person:focus-visible, .mhw-send-all:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.mhw-send-empty { padding: 28px 12px; text-align: center; font-size: 12px; color: var(--mj-fg-3); }
+.mhw-send-err { padding: 0 18px; font-size: 11.5px; color: var(--mj-danger); }
+.mhw-send-err:not(:empty) { padding-bottom: 10px; }
+.mhw-send-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 12px 12px 18px; border-top: 1px solid var(--mj-line);
+}
+.mhw-send-from { font-size: 11.5px; color: var(--mj-fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mhw-send-acts { display: flex; gap: 8px; flex: none; }
+.mhw-send-acts .mhw-btn { height: 30px; padding: 0 12px; }
+.mhw-chk[aria-checked="mixed"] { background: var(--mj-accent); border-color: var(--mj-accent); }
+.mhw-chk[aria-checked="mixed"] svg { opacity: 1; }
 
 /* Drag overlay */
 .mhw.is-dragging::after {

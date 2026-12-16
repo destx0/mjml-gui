@@ -42,7 +42,7 @@ import {
 import { downloadFile } from '../exportFiles';
 import { resolveAssets } from '../library/context';
 import { plainText } from '../production';
-import { isEmail, lastRecipients, postSend, recentRecipients, rememberRecipients, sendStatus } from '../sendTest';
+import { forgetRecipient, isEmail, lastRecipients, postSend, recentRecipients, recipientNames, rememberRecipients, saveRecentRecipients, sendStatus } from '../sendTest';
 import { brandBar } from '../workspace/ui/appMenu';
 import { CodePaneMode, createCodePane } from './codePane';
 import { EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
@@ -282,7 +282,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const topR = h('div', `${CLS}-top-r`);
   const syncBtn = btn(`${CLS}-btn`, `${uiIcon('reset')}<span>Sync</span>`, 'Pull changes made outside (VS Code…) from the folder', () => syncFolder(true));
   const saveBtn = btn(`${CLS}-btn`, `<span class="${CLS}-dot ${CLS}-dot-dirty"></span><span>Save</span>`, `Write your edits to the file on disk (${mod('S')})`, () => save());
-  const sendBtn = btn(`${CLS}-btn`, `${uiIcon('send')}<span>Send</span>`, 'Send a test of the output', () => setSendPop(sendPop.hidden));
+  const sendBtn = btn(`${CLS}-btn`, `${uiIcon('send')}<span>Send</span>`, 'Send a test of the output', () => setSendPop(sendBg.hidden));
   sendBtn.setAttribute('aria-haspopup', 'dialog');
   const copyBtn = btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('copy'), 'Copy the output (tools applied)', () => copyOutput());
   const dlBtn = btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('import'), 'Download the output (tools applied)', () => {
@@ -294,23 +294,51 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     }
   });
   const closeBtn = btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('close'), 'Close', () => close());
-  const sendPop = h('div', `${CLS}-send-pop`);
-  sendPop.hidden = true;
-  sendPop.setAttribute('role', 'dialog');
-  sendPop.setAttribute('aria-label', 'Send a test');
+  /* Send: a modal listing everyone sent to before; tick any, add more. */
+  const sendBg = h('div', `${CLS}-send-bg`);
+  sendBg.hidden = true;
+  const sendDlg = h('div', `${CLS}-send`);
+  sendDlg.setAttribute('role', 'dialog');
+  sendDlg.setAttribute('aria-modal', 'true');
+  const sendTitleId = `${CLS}-send-t-${newId()}`;
+  sendDlg.setAttribute('aria-labelledby', sendTitleId);
+  const sendHead = h('div', `${CLS}-send-head`);
+  const sendHeadText = h('div', `${CLS}-send-head-t`);
+  const sendTitle = h('h2', `${CLS}-send-title`, 'Send a test');
+  sendTitle.id = sendTitleId;
+  const sendSubject = h('div', `${CLS}-send-subject`);
+  sendHeadText.append(sendTitle, sendSubject);
+  sendHead.append(sendHeadText, btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('close'), 'Close (Esc)', () => setSendPop(false)));
   const toInput = h('input', `${CLS}-send-input`);
   toInput.type = 'text';
-  toInput.placeholder = 'To (comma-separated)';
-  toInput.setAttribute('aria-label', 'To');
-  const toList = h('datalist');
-  toList.id = `${CLS}-to-${newId()}`;
-  toInput.setAttribute('list', toList.id);
-  const sendGo = btn(`${CLS}-btn ${CLS}-btn-primary`, `${uiIcon('send')}<span>Send</span>`, 'Send the output to these addresses', () => send());
+  toInput.placeholder = 'Add an address, or find one';
+  toInput.setAttribute('aria-label', 'Add or find an address');
+  toInput.setAttribute('autocomplete', 'off');
+  toInput.setAttribute('inputmode', 'email');
+  toInput.spellcheck = false;
+  const sendAddBtn = btn(`${CLS}-btn ${CLS}-btn-subtle`, `${uiIcon('plus')}<span>Add</span>`, 'Add the address (Enter). Paste several, separated by commas, to add them all.', () => addTyped());
+  const sendAdd = h('div', `${CLS}-send-add`);
+  sendAdd.append(toInput, sendAddBtn);
+  const sendAll = h('div', `${CLS}-send-all`);
+  sendAll.setAttribute('role', 'checkbox');
+  sendAll.tabIndex = 0;
+  const sendAllChk = h('span', `${CLS}-chk`);
+  const sendCount = h('span', `${CLS}-send-count`);
+  sendAll.append(sendAllChk, h('span', `${CLS}-send-all-l`, 'Select all'), sendCount);
+  const sendList = h('div', `${CLS}-send-list`);
+  sendList.setAttribute('role', 'group');
+  sendList.setAttribute('aria-label', 'Recipients');
+  const sendErr = h('div', `${CLS}-send-err`);
+  sendErr.setAttribute('role', 'alert');
   const fromLine = h('div', `${CLS}-send-from`);
-  const sendRow = h('div', `${CLS}-send-row`);
-  sendRow.append(toInput, sendGo);
-  sendPop.append(sendRow, fromLine, toList);
-  topR.append(syncBtn, saveBtn, h('span', `${CLS}-sep`), sendBtn, copyBtn, dlBtn, closeBtn, sendPop);
+  const sendGo = btn(`${CLS}-btn ${CLS}-btn-primary`, '', `Send the output to the ticked addresses (${mod('Enter')})`, () => send());
+  const sendActs = h('div', `${CLS}-send-acts`);
+  sendActs.append(btn(`${CLS}-btn`, 'Cancel', '', () => setSendPop(false)), sendGo);
+  const sendFoot = h('div', `${CLS}-send-foot`);
+  sendFoot.append(fromLine, sendActs);
+  sendDlg.append(sendHead, sendAdd, sendAll, sendList, sendErr, sendFoot);
+  sendBg.append(sendDlg);
+  topR.append(syncBtn, saveBtn, h('span', `${CLS}-sep`), sendBtn, copyBtn, dlBtn, closeBtn);
   top.append(topL, crumb, topR);
 
   /* ================= left: files + code ================= */
@@ -547,7 +575,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const quickBg = h('div', `${CLS}-quick-bg`);
   quickBg.hidden = true;
 
-  root.append(top, body, status, quickBg);
+  root.append(top, body, status, quickBg, sendBg);
   document.body.appendChild(root);
 
   /* ================= small helpers ================= */
@@ -1890,33 +1918,155 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   let sendEnabled = false;
   let fromAddr = '';
+  /** Everyone known, in list order; ticked keys are lowercased. */
+  let people: string[] = [];
+  const ticked = new Set<string>();
+  const key = (a: string) => a.trim().toLowerCase();
+
+  const paintSend = () => {
+    const q = toInput.value.trim().toLowerCase();
+    const names = recipientNames();
+    const shown = people.filter((a) => !q || a.toLowerCase().includes(q) || (names[key(a)] || '').toLowerCase().includes(q));
+    sendList.innerHTML = '';
+    shown.forEach((a) => {
+      const on = ticked.has(key(a));
+      const row = h('div', `${CLS}-send-person`);
+      row.setAttribute('role', 'checkbox');
+      row.setAttribute('aria-checked', String(on));
+      row.tabIndex = 0;
+      const chk = h('span', `${CLS}-chk`, uiIcon('check'));
+      chk.setAttribute('aria-checked', String(on));
+      const who = h('span', `${CLS}-send-who`);
+      const name = names[key(a)];
+      if (name) who.append(h('span', `${CLS}-send-name`, esc(name)));
+      who.append(h('span', `${CLS}-send-addr`, esc(a)));
+      const forget = btn(`${CLS}-send-forget`, uiIcon('close'), `Forget ${a}`, (ev) => {
+        ev.stopPropagation();
+        forgetRecipient(a);
+        people = people.filter((x) => key(x) !== key(a));
+        ticked.delete(key(a));
+        paintSend();
+      });
+      row.append(chk, who, forget);
+      const toggle = () => {
+        on ? ticked.delete(key(a)) : ticked.add(key(a));
+        sendErr.textContent = '';
+        paintSend();
+        (sendList.querySelector(`[data-addr="${CSS.escape(key(a))}"]`) as HTMLElement | null)?.focus();
+      };
+      row.dataset.addr = key(a);
+      row.addEventListener('click', toggle);
+      row.addEventListener('keydown', (ev) => (ev.key === ' ' || ev.key === 'Enter') && ev.target === row && (ev.preventDefault(), toggle()));
+      sendList.append(row);
+    });
+    if (!shown.length) {
+      const hint = !people.length
+        ? 'No addresses yet. Type one above and press Enter.'
+        : isEmail(q)
+          ? `Press Enter to add ${q}`
+          : 'No address matches.';
+      sendList.append(h('div', `${CLS}-send-empty`, esc(hint)));
+    }
+    const shownOn = shown.filter((a) => ticked.has(key(a))).length;
+    const state = shown.length && shownOn === shown.length ? 'true' : shownOn ? 'mixed' : 'false';
+    sendAll.setAttribute('aria-checked', state);
+    sendAllChk.setAttribute('aria-checked', state);
+    sendAllChk.innerHTML = uiIcon(state === 'mixed' ? 'minus' : 'check');
+    sendAll.hidden = !shown.length;
+    sendAll.querySelector(`.${CLS}-send-all-l`)!.textContent = q ? 'Select all shown' : 'Select all';
+    sendCount.textContent = ticked.size ? `${ticked.size} selected` : '';
+    sendGo.innerHTML = `${uiIcon('send')}<span>${sending ? 'Sending…' : ticked.size ? `Send to ${ticked.size}` : 'Send'}</span>`;
+    sendGo.disabled = sending || !ticked.size;
+  };
+
+  const toggleAllShown = () => {
+    const q = toInput.value.trim().toLowerCase();
+    const names = recipientNames();
+    const shown = people.filter((a) => !q || a.toLowerCase().includes(q) || (names[key(a)] || '').toLowerCase().includes(q));
+    const allOn = shown.every((a) => ticked.has(key(a)));
+    shown.forEach((a) => (allOn ? ticked.delete(key(a)) : ticked.add(key(a))));
+    paintSend();
+  };
+  sendAll.addEventListener('click', toggleAllShown);
+  sendAll.addEventListener('keydown', (ev) => (ev.key === ' ' || ev.key === 'Enter') && (ev.preventDefault(), toggleAllShown()));
+
+  /** Add what's typed (one address or a pasted list); new ones go on top, ticked, and are remembered. */
+  const addTyped = (): boolean => {
+    const parts = toInput.value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+    if (!parts.length) return false;
+    const bad = parts.filter((a) => !isEmail(a));
+    const good = parts.filter((a) => isEmail(a));
+    if (bad.length) {
+      sendErr.textContent = `Not an address: ${bad.join(', ')}`;
+      return false;
+    }
+    good.forEach((a) => ticked.add(key(a)));
+    people = [...good.filter((a) => !people.some((p) => key(p) === key(a))), ...people];
+    saveRecentRecipients(good.map((address) => ({ address })));
+    toInput.value = '';
+    sendErr.textContent = '';
+    paintSend();
+    return true;
+  };
+
   const setSendPop = (open: boolean) => {
     if (!open) {
-      sendPop.hidden = true;
+      if (sendBg.hidden) return;
+      sendBg.hidden = true;
       sendBtn.setAttribute('aria-expanded', 'false');
+      sendBtn.focus();
       return;
     }
     if (!sendEnabled) {
       say('Sending is not set up on this server', 'error');
       return;
     }
-    toList.innerHTML = '';
-    recentRecipients().forEach((a) => {
-      const o = h('option');
-      o.value = a;
-      toList.append(o);
-    });
-    if (!toInput.value) toInput.value = lastRecipients().join(', ');
+    people = recentRecipients();
+    ticked.clear();
+    lastRecipients().forEach((a) => ticked.add(key(a)));
+    toInput.value = '';
+    sendErr.textContent = '';
+    const html = output();
+    sendSubject.textContent = current ? titleOf(html, current.name) : '';
+    sendSubject.title = sendSubject.textContent;
     fromLine.textContent = fromAddr ? `From ${fromAddr}` : '';
-    fromLine.hidden = !fromAddr;
-    sendPop.hidden = false;
+    paintSend();
+    sendBg.hidden = false;
     sendBtn.setAttribute('aria-expanded', 'true');
     toInput.focus();
   };
-  toInput.addEventListener('keydown', (ev) => ev.key === 'Enter' && (ev.preventDefault(), send()));
+  toInput.addEventListener('input', () => {
+    sendErr.textContent = '';
+    paintSend();
+  });
+  toInput.addEventListener('paste', () => setTimeout(() => /[,;\s]/.test(toInput.value.trim()) && addTyped()));
+  toInput.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' || ev.metaKey || ev.ctrlKey) return;
+    ev.preventDefault();
+    if (toInput.value.trim()) addTyped();
+    else send();
+  });
+  sendDlg.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setSendPop(false);
+    } else if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
+      ev.preventDefault();
+      send();
+    } else if (ev.key === 'Tab') {
+      // Keep focus inside the dialog.
+      const f = Array.from(sendDlg.querySelectorAll<HTMLElement>('button:not(:disabled), input, [tabindex="0"]')).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (!f.length) return;
+      const first = f[0];
+      const last = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === first) (ev.preventDefault(), last.focus());
+      else if (!ev.shiftKey && document.activeElement === last) (ev.preventDefault(), first.focus());
+    }
+  });
+  sendBg.addEventListener('pointerdown', (ev) => ev.target === sendBg && setSendPop(false));
   const onOutside = (ev: PointerEvent) => {
     const t = ev.target as Node;
-    if (!sendPop.hidden && !sendPop.contains(t) && !sendBtn.contains(t)) setSendPop(false);
     if (!findingsPop.hidden && !findingsPop.contains(t) && !problemsStat.contains(t)) closeFindings();
   };
   document.addEventListener('pointerdown', onOutside, true);
@@ -1926,27 +2076,25 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const d = current;
     const r = run();
     if (sending || !d || !r) return;
-    const to = toInput.value
-      .split(/[,;\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const bad = to.filter((a) => !isEmail(a));
-    if (!to.length || bad.length) {
-      say(bad.length ? `Not an address: ${bad.join(', ')}` : 'Add a recipient', 'error');
+    // An address still in the box counts.
+    if (toInput.value.trim() && !addTyped()) return;
+    const to = people.filter((a) => ticked.has(key(a)));
+    if (!to.length) {
+      sendErr.textContent = 'Tick at least one address';
       return;
     }
     sending = true;
-    sendGo.disabled = true;
-    say('Sending…');
+    sendErr.textContent = '';
+    paintSend();
     const html = r.html;
     const res = await postSend({ to, subject: titleOf(html, d.name), html, text: plainText(html) });
     sending = false;
-    sendGo.disabled = false;
+    paintSend();
     if (res.ok) {
       rememberRecipients(to);
       setSendPop(false);
       say(`Sent to ${res.to.join(', ')}`, 'ok');
-    } else say(res.error, 'error');
+    } else sendErr.textContent = res.error;
   };
   sendStatus().then((st) => {
     if (closed) return;
@@ -2039,7 +2187,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       quickBg.hidden ? openQuick() : closeQuick();
     } else if (ev.key === 'Escape') {
       if (!quickBg.hidden) closeQuick();
-      else if (!sendPop.hidden) setSendPop(false);
+      else if (!sendBg.hidden) setSendPop(false);
       else if (!findingsPop.hidden) closeFindings();
       else return;
       ev.preventDefault();

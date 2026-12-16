@@ -317,7 +317,10 @@ describe('Studio', () => {
     expect($('.mhw-tools').classList.contains('is-collapsed')).toBe(true);
   });
 
-  test('Send posts the output with a text part', async () => {
+  test('Send: a modal of everyone sent to before; tick, select all, add more, send', async () => {
+    localStorage.setItem('mahmail.sendRecent', JSON.stringify(['a@x.test', 'b@x.test', 'c@x.test']));
+    localStorage.setItem('mahmail.sendLast', JSON.stringify(['b@x.test']));
+    localStorage.setItem('mahmail.sendNames', JSON.stringify({ 'a@x.test': 'Ana' }));
     page = openStudio(editor);
     await flush();
     await page.addFiles([file('a.html', '<!doctype html><html><head><title>Spring sale</title></head><body><a href="https://x.test">Shop</a></body></html>')]);
@@ -325,19 +328,68 @@ describe('Studio', () => {
     const trigger = $$('.mhw-top-r .mhw-btn').find((b) => b.textContent === 'Send') as HTMLButtonElement;
     expect(trigger.hidden).toBe(false);
     trigger.click();
-    expect($('.mhw-send-pop').hidden).toBe(false);
+    expect($('.mhw-send-bg').hidden).toBe(false);
+    expect($('.mhw-send-subject').textContent).toBe('Spring sale');
+    const rows = () => $$('.mhw-send-person');
+    const addrs = () => rows().map((r) => r.querySelector('.mhw-send-addr')!.textContent);
+    const ticks = () => rows().map((r) => r.getAttribute('aria-checked'));
+    // Everyone listed; last time's recipients ticked; names shown.
+    expect(addrs()).toEqual(['a@x.test', 'b@x.test', 'c@x.test']);
+    expect(rows()[0].querySelector('.mhw-send-name')!.textContent).toBe('Ana');
+    expect(ticks()).toEqual(['false', 'true', 'false']);
+    expect($('.mhw-send-all').getAttribute('aria-checked')).toBe('mixed');
+    $('.mhw-send-all').click();
+    expect(ticks()).toEqual(['true', 'true', 'true']);
+    rows()[2].click();
+    expect(ticks()).toEqual(['true', 'true', 'false']);
+    // Add more: a pasted list goes on top, ticked, and is remembered; a bad one is refused.
     const input = $('.mhw-send-input') as HTMLInputElement;
-    input.value = 'x@y.test';
-    ($('.mhw-send-pop .mhw-btn-primary') as HTMLButtonElement).click();
+    const enter = () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    input.value = 'nope';
+    enter();
+    expect($('.mhw-send-err').textContent).toBe('Not an address: nope');
+    input.value = 'd@x.test, e@x.test';
+    enter();
+    expect(addrs()).toEqual(['d@x.test', 'e@x.test', 'a@x.test', 'b@x.test', 'c@x.test']);
+    expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!)).toContain('e@x.test');
+    // Typing finds.
+    input.value = 'ana';
+    input.dispatchEvent(new Event('input'));
+    expect(rows()).toHaveLength(1);
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    // Forget one.
+    (rows()[4].querySelector('.mhw-send-forget') as HTMLButtonElement).click();
+    expect(rows()).toHaveLength(4);
+    expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!)).not.toContain('c@x.test');
+    const go = $('.mhw-send-foot .mhw-btn-primary') as HTMLButtonElement;
+    expect(go.textContent).toBe('Send to 4');
+    go.click();
     await flush(10);
     const post = fetchMock.mock.calls.find((c: any[]) => c[1]?.method === 'POST')!;
     const body = JSON.parse(post[1].body);
-    expect(body.to).toEqual(['x@y.test']);
+    expect(body.to).toEqual(['d@x.test', 'e@x.test', 'a@x.test', 'b@x.test']);
     expect(body.subject).toBe('Spring sale');
     expect(body.html).toBe(page!.output());
     expect(body.text).toContain('Shop');
-    expect($('.mhw-st-note').textContent).toMatch(/Sent to x@y.test/);
-    expect($('.mhw-send-pop').hidden).toBe(true);
+    expect($('.mhw-st-note').textContent).toMatch(/Sent to d@x.test/);
+    expect($('.mhw-send-bg').hidden).toBe(true);
+  });
+
+  test('Send: Escape and the backdrop close it', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('a.html', '<p>Hi</p>')]);
+    await flush(10);
+    const trigger = $$('.mhw-top-r .mhw-btn').find((b) => b.textContent === 'Send') as HTMLButtonElement;
+    trigger.click();
+    expect($('.mhw-send-empty').textContent).toMatch(/No addresses yet/);
+    expect(($('.mhw-send-foot .mhw-btn-primary') as HTMLButtonElement).disabled).toBe(true);
+    $('.mhw-send-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect($('.mhw-send-bg').hidden).toBe(true);
+    trigger.click();
+    $('.mhw-send-bg').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect($('.mhw-send-bg').hidden).toBe(true);
   });
 
   describe('real Classic Outlook: the Windows worker', () => {

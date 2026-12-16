@@ -8,8 +8,7 @@ import { isMahActive } from '../mah/editor/state';
 import exportEml from './exportEml';
 import exportMenu from './exportMenu';
 import sendPanel from '../sendPanel';
-import htmlTools from '../htmlTools/page';
-import minify from '../htmlTools/minify';
+import htmlWorkspace from '../htmlTools/workspace';
 
 export const cmdDeviceDesktop = 'set-device-desktop';
 export const cmdDeviceTablet = 'set-device-tablet';
@@ -43,8 +42,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   exportEml(editor, opts);
   exportMenu(editor, opts);
   sendPanel(editor);
-  htmlTools(editor);
-  minify(editor);
+  // The Email checker (/check) and Minify (/minify) are one page: the HTML workspace.
+  htmlWorkspace(editor);
 
   // Device commands
   Commands.add(cmdDeviceDesktop, {

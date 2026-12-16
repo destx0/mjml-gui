@@ -31,6 +31,8 @@ export function createToolsRunner(): ToolsRunner {
   let activeId = 0;
   let activeResolve: ((r: ToolRun | null) => void) | null = null;
   let activeProgress: ((p: ToolProgress) => void) | null = null;
+  /** The run in flight, to redo on the main thread if the worker dies. */
+  let activeArgs: [string, ToolState, CharOptions] | null = null;
 
   const dropWorker = () => {
     if (!worker) return;
@@ -47,6 +49,7 @@ export function createToolsRunner(): ToolsRunner {
     const res = activeResolve;
     activeResolve = null;
     activeProgress = null;
+    activeArgs = null;
     busy = false;
     res?.(value);
   };
@@ -63,10 +66,14 @@ export function createToolsRunner(): ToolsRunner {
         else if (msg.type === 'done') settle(msg.result);
         else settle(null);
       };
-      w.onerror = () => {
+      w.onerror = (ev) => {
+        // The worker can't start or crashed: finish this run here, and every later one.
+        ev.preventDefault?.();
         workerFailed = true;
+        const args = activeArgs;
+        const progress = activeProgress;
         dropWorker();
-        settle(null);
+        settle(args ? runTools(args[0], args[1], args[2], progress || undefined) : null);
       };
       worker = w;
       return w;
@@ -102,6 +109,7 @@ export function createToolsRunner(): ToolsRunner {
       busy = true;
       activeResolve = resolve;
       activeProgress = onProgress || null;
+      activeArgs = [html, state, chars];
       const req: WorkerRunRequest = { runId, html, state, chars };
       try {
         w.postMessage(req);

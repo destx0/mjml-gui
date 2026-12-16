@@ -1,0 +1,2003 @@
+/**
+ * The HTML workspace: one full-screen page for email HTML (and Velocity .vm)
+ * that replaces the Email checker and Minify.
+ *
+ *   top bar:  wordmark · folder / file · Sync Save | Send Copy Download ✕
+ *   left:     files (an opened folder, or uploads) + Monaco: Input | Output | Split
+ *   center:   the email as the picked client draws it (one, or every ticked one)
+ *   right:    clients (emulated, Windows worker, Wine) + the tools
+ *   status:   panel toggles, folder, size, problems
+ *
+ * A folder opened here stays linked: edit it in VS Code and press Sync (or
+ * come back to the tab) to pull the changes in; ⌘S writes Monaco's edits back.
+ * Every preview is kept per file, content and client, so switching files and
+ * back shows the last render at once instead of drawing it again; a render
+ * still running when you switch away finishes in the background.
+ */
+import type { Editor } from 'grapesjs';
+import { uiIcon } from '../icons';
+import { CLIENT_GROUPS, CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT } from '../clientPreview/clients';
+import { Drawn, Findings, drawEmail } from '../clientPreview/draw';
+import { Models, loadModels } from '../clientPreview/models';
+import { ensureClientPreviewStyles, findingsList, fitScale } from '../clientPreview/ui';
+import {
+  OutlookOfflineError,
+  OutlookStatus,
+  RealBackend,
+  RealMode,
+  RealRender,
+  WORKER_DOWNLOAD,
+  WineStatus,
+  WineUnavailableError,
+  fetchOutlookStatus,
+  fetchWineStatus,
+  htmlPayload,
+  isAbort,
+  realFindings,
+  realStatusLine,
+  requestRealOutlook,
+  showRender,
+  wineSummary,
+  workerSummary,
+} from '../clientPreview/realOutlook';
+import { downloadFile } from '../exportFiles';
+import { resolveAssets } from '../library/context';
+import { plainText } from '../production';
+import { isEmail, lastRecipients, postSend, recentRecipients, rememberRecipients, sendStatus } from '../sendTest';
+import { brandBar } from '../workspace/ui/appMenu';
+import { CodePaneMode, createCodePane } from './codePane';
+import { EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
+import {
+  FolderFileEntry,
+  clearSavedFolderHandle,
+  diffFolderScan,
+  loadSavedFolderHandle,
+  pickLocalFolder,
+  queryFolderPermission,
+  readFolderFile,
+  requestFolderPermission,
+  scanFolder,
+  supportsFolderPicker,
+  writeFolderFile,
+} from './folderSync';
+import { SessionRenderCache, SummaryInfo, hashString, renderCacheKey } from './renderCache';
+import { createToolsRunner } from './runner';
+import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
+import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText, titleOf } from './tools';
+import { ensureWorkspaceCss } from './workspaceCss';
+import { cmdHtmlTools, evHtmlTools } from './page';
+import { cmdMinify, evMinify } from './minify';
+
+const CLS = 'mhw';
+/** Gmail clips messages over this. */
+const CLIP_BYTES = 102 * 1024;
+/** Show all: every client at one scale, so widths compare honestly. */
+const GRID_SCALE = 0.3;
+const GRID_CONCURRENCY = 2;
+/** Typing → tools → preview. */
+const EDIT_DELAY = 350;
+/** While a real render is wanted, its backend's status is asked again this often. */
+const WORKER_POLL_MS = 15e3;
+const PREFS_KEY = 'mahmail.htmlWorkspace';
+
+/** Classic Outlook here: the emulator, real renders by the Windows worker, and Outlook under Wine on the server. */
+const REAL_IDS: Record<string, { mode: RealMode; backend: RealBackend }> = {
+  'outlook.word': { mode: 'word', backend: 'worker' },
+  'outlook.real': { mode: 'outlook', backend: 'worker' },
+  'outlook.wine': { mode: 'outlook', backend: 'wine' },
+};
+const VARIANTS: ClientVariant[] = CLIENT_VARIANTS.flatMap((v) =>
+  v.id !== 'outlook'
+    ? [v]
+    : [
+        { ...v, name: 'Classic Outlook (emulated)', short: 'Classic (emulated)' },
+        { ...v, id: 'outlook.word', name: 'Classic Outlook (Windows · Word)', short: 'Classic (Windows · Word)' },
+        { ...v, id: 'outlook.real', name: 'Classic Outlook (Windows · Outlook)', short: 'Classic (Windows · Outlook)' },
+        { ...v, id: 'outlook.wine', name: 'Classic Outlook (Linux · Wine)', short: 'Classic (Linux · Wine)' },
+      ],
+);
+const variantOf = (id: string) => VARIANTS.find((v) => v.id === id);
+const DEFAULT_SHOWN = VARIANTS.filter((v) => !REAL_IDS[v.id]).map((v) => v.id);
+const variantTitle = (v: ClientVariant) =>
+  REAL_IDS[v.id]?.backend === 'wine'
+    ? `${v.name}, ${v.width}px · drawn by Classic Outlook under Wine on the mahMail server`
+    : REAL_IDS[v.id]
+    ? `${v.name}, ${v.width}px · drawn by ${REAL_IDS[v.id].mode === 'word' ? 'Word' : 'Classic Outlook'} on this Windows PC (mahMail worker). Rendered when picked or on Re-render, not on every edit.`
+    : `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
+
+const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const kb = (bytes: number) => `${(bytes / 1000).toFixed(bytes < 10000 ? 1 : 0)} KB`;
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+const mod = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
+
+const DRAWING: SummaryInfo = { level: 'busy', changes: 0, issues: 0, html: 'Drawing…', text: 'Drawing…', title: 'Drawing the email as this client shows it' };
+const failed = (error: string): SummaryInfo => ({ level: 'error', changes: 0, issues: 0, html: 'Couldn’t draw', text: 'Couldn’t draw', title: error });
+const rendering = (mode: RealMode, backend: RealBackend): SummaryInfo => {
+  const text = `Rendering in ${mode === 'word' ? 'Word' : 'Outlook'}${backend === 'wine' ? ' (Wine)' : ''}…`;
+  return { ...DRAWING, html: text, text, title: backend === 'wine' ? 'Outlook under Wine on the mahMail server is drawing the email' : 'The mahMail worker on this PC is drawing the email' };
+};
+function summarize(f: Findings): SummaryInfo {
+  if (f.ready === 'error') return failed(f.error || 'The preview failed');
+  const changes = f.removed.reduce((n, r) => n + r.count, 0);
+  const issues = f.diagnostics.length;
+  const parts = [changes ? plural(changes, 'change') : 'No changes'];
+  issues && parts.push(plural(issues, 'problem'));
+  const lines = [...f.diagnostics.map((x) => x.message), ...f.removed.map((r) => `${r.what.replace(/[-_]/g, ' ')}${r.count > 1 ? ` ×${r.count}` : ''}`)];
+  return {
+    level: issues ? 'warn' : 'ok',
+    changes,
+    issues,
+    html: esc(parts.join(' · ')),
+    text: parts.join(' · '),
+    title: lines.slice(0, 14).join('\n') || 'The client shows this email as written',
+  };
+}
+
+/* ---------- files ---------- */
+
+interface Doc {
+  id: string;
+  name: string;
+  /** Path in the folder (uploads: the name). */
+  path: string;
+  /** Folder of the file inside the opened folder ('' at its root); uploads have none. */
+  dir: string;
+  kind: 'upload' | 'folder';
+  entry?: FolderFileEntry;
+  upload?: HtmlFile;
+  /** The buffer (null until a folder file is first opened). */
+  text: string | null;
+  /** Folder files: the text last read from or written to disk. */
+  disk: string | null;
+  /** Folder files: the disk's lastModified when `disk` was read or written. */
+  mtime: number;
+}
+const isDirty = (d: Doc) => d.kind === 'folder' && d.text !== null && d.text !== d.disk;
+
+/* ---------- layout prefs ---------- */
+
+interface Prefs {
+  mode: CodePaneMode;
+  wrap: boolean;
+  drawer: boolean;
+  /** Split hides the files by default (two editors need the room). */
+  drawerSplit: boolean;
+  left: boolean;
+  right: boolean;
+  leftW: number;
+  /** Code width in Split. */
+  splitW: number;
+  rightW: number;
+  toolsOpen: boolean;
+  closedDirs: string[];
+  last: string;
+}
+function loadPrefs(): Prefs {
+  let s: Partial<Prefs> = {};
+  try {
+    s = JSON.parse(globalThis.localStorage?.getItem(PREFS_KEY) || '{}') || {};
+  } catch {
+    s = {};
+  }
+  const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  return {
+    mode: s.mode === 'output' || s.mode === 'split' ? s.mode : 'input',
+    wrap: s.wrap !== false,
+    drawer: s.drawer !== false,
+    drawerSplit: s.drawerSplit === true,
+    left: s.left !== false,
+    right: s.right !== false,
+    leftW: num(s.leftW, 560, 320, 1400),
+    splitW: num(s.splitW, 900, 480, 1800),
+    rightW: num(s.rightW, 248, 200, 420),
+    toolsOpen: s.toolsOpen !== false,
+    closedDirs: Array.isArray(s.closedDirs) ? s.closedDirs.filter((x) => typeof x === 'string') : [],
+    last: typeof s.last === 'string' ? s.last : '',
+  };
+}
+const savePrefs = (p: Prefs) => {
+  try {
+    globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(p));
+  } catch {
+    // private mode
+  }
+};
+
+const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html) e.innerHTML = html;
+  return e;
+};
+const btn = (cls: string, html: string, title: string, onClick?: (ev: MouseEvent) => void): HTMLButtonElement => {
+  const b = h('button', cls, html);
+  b.type = 'button';
+  if (title) {
+    b.title = title;
+    if (!b.textContent?.trim()) b.setAttribute('aria-label', title.split('\n')[0]);
+  }
+  onClick && b.addEventListener('click', onClick);
+  return b;
+};
+
+export interface HtmlWorkspace {
+  close: () => void;
+  /** Add files (drop or picker). Test seam. */
+  addFiles: (files: File[]) => Promise<void>;
+  /** The open file's output with the tools on. */
+  output: () => string;
+  setMode: (mode: CodePaneMode) => void;
+}
+
+export interface HtmlWorkspaceOptions {
+  /** Code pane mode to open in (Minify opens Split). */
+  mode?: CodePaneMode;
+}
+
+export function openHtmlWorkspace(editor: Editor, opts: HtmlWorkspaceOptions = {}, onClose: () => void = () => undefined): HtmlWorkspace {
+  ensureClientPreviewStyles();
+  ensureWorkspaceCss();
+  const settings: PageSettings = loadSettings(DEFAULT_VARIANT);
+  if (!variantOf(settings.current)) settings.current = DEFAULT_VARIANT;
+  const prefs = loadPrefs();
+  if (opts.mode) prefs.mode = opts.mode;
+
+  let docs: Doc[] = [];
+  let current: Doc | null = null;
+  let folder: FileSystemDirectoryHandle | null = null;
+  let folderEntries: FolderFileEntry[] = [];
+  /** A remembered folder that needs a click to be allowed again. */
+  let pendingFolder: FileSystemDirectoryHandle | null = null;
+  let closed = false;
+  let filter = '';
+
+  /** Tool runs per file, reused while the file and the tools are unchanged. */
+  const runs = new Map<string, { key: string; run: ToolRun }>();
+  const runner = createToolsRunner();
+  const cache = new SessionRenderCache({ maxEmulatedSlots: 24 });
+  /** Each draw's result, by render key (the client list counts and the caption). */
+  const summaries = new Map<string, SummaryInfo>();
+  const findingsBy = new Map<string, Findings>();
+  /** The newest render wanted for a file + client + dark (older ones still drawing are dropped). */
+  const latest = new Map<string, string>();
+  /** Real renders, kept per file + client + dark with the content they were made from. */
+  const reals = new Map<string, { hash: string; render: RealRender; slot: HTMLElement }>();
+
+  const root = h('div', CLS);
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-label', 'HTML workspace');
+
+  /* ================= top bar ================= */
+  const top = h('header', `${CLS}-top`);
+  const topL = h('div', `${CLS}-top-l`);
+  topL.append(brandBar(editor, () => close()));
+  const crumb = btn(`${CLS}-crumb`, '', `Go to file (${mod('P')})`, () => openQuick());
+  const topR = h('div', `${CLS}-top-r`);
+  const syncBtn = btn(`${CLS}-btn`, `${uiIcon('reset')}<span>Sync</span>`, 'Pull changes made outside (VS Code…) from the folder', () => syncFolder(true));
+  const saveBtn = btn(`${CLS}-btn`, `<span class="${CLS}-dot ${CLS}-dot-dirty"></span><span>Save</span>`, `Write your edits to the file on disk (${mod('S')})`, () => save());
+  const sendBtn = btn(`${CLS}-btn`, `${uiIcon('send')}<span>Send</span>`, 'Send a test of the output', () => setSendPop(sendPop.hidden));
+  sendBtn.setAttribute('aria-haspopup', 'dialog');
+  const copyBtn = btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('copy'), 'Copy the output (tools applied)', () => copyOutput());
+  const dlBtn = btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('import'), 'Download the output (tools applied)', () => {
+    if (!current || !run()) return;
+    try {
+      downloadFile(output(), current.name, 'text/html');
+    } catch {
+      // no download API (tests)
+    }
+  });
+  const closeBtn = btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('close'), 'Close', () => close());
+  const sendPop = h('div', `${CLS}-send-pop`);
+  sendPop.hidden = true;
+  sendPop.setAttribute('role', 'dialog');
+  sendPop.setAttribute('aria-label', 'Send a test');
+  const toInput = h('input', `${CLS}-send-input`);
+  toInput.type = 'text';
+  toInput.placeholder = 'To (comma-separated)';
+  toInput.setAttribute('aria-label', 'To');
+  const toList = h('datalist');
+  toList.id = `${CLS}-to-${newId()}`;
+  toInput.setAttribute('list', toList.id);
+  const sendGo = btn(`${CLS}-btn ${CLS}-btn-primary`, `${uiIcon('send')}<span>Send</span>`, 'Send the output to these addresses', () => send());
+  const fromLine = h('div', `${CLS}-send-from`);
+  const sendRow = h('div', `${CLS}-send-row`);
+  sendRow.append(toInput, sendGo);
+  sendPop.append(sendRow, fromLine, toList);
+  topR.append(syncBtn, saveBtn, h('span', `${CLS}-sep`), sendBtn, copyBtn, dlBtn, closeBtn, sendPop);
+  top.append(topL, crumb, topR);
+
+  /* ================= left: files + code ================= */
+  const left = h('section', `${CLS}-left`);
+  const drawer = h('aside', `${CLS}-drawer`);
+  const drawerHead = h('div', `${CLS}-pane-head`);
+  const drawerTitle = h('span', `${CLS}-drawer-title`);
+  const drawerActs = h('span', `${CLS}-drawer-acts`);
+  const fileInput = h('input');
+  fileInput.type = 'file';
+  fileInput.accept = '.html,.htm,.vm,text/html';
+  fileInput.multiple = true;
+  fileInput.hidden = true;
+  const newBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('plus'), 'New file (paste or type HTML)', () => newFile());
+  const addBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('upload'), 'Add HTML files (or drop them anywhere here)', () => fileInput.click());
+  const folderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('folder'), 'Open a folder: edit it here or in VS Code, Sync pulls changes, Save writes back', () => openFolder());
+  folderBtn.hidden = !supportsFolderPicker();
+  drawerActs.append(newBtn, addBtn, folderBtn);
+  drawerHead.append(drawerTitle, drawerActs);
+  const filterWrap = h('div', `${CLS}-filter-wrap`);
+  const filterBox = h('label', `${CLS}-filter-box`, uiIcon('search'));
+  const filterInput = h('input', `${CLS}-filter`);
+  filterInput.type = 'search';
+  filterInput.setAttribute('aria-label', 'Filter files');
+  filterInput.addEventListener('input', () => {
+    filter = filterInput.value.trim().toLowerCase();
+    paintFiles();
+  });
+  filterBox.append(filterInput);
+  filterWrap.append(filterBox);
+  const fileList = h('div', `${CLS}-file-list`);
+  fileList.setAttribute('role', 'tree');
+  const drawerFoot = h('div', `${CLS}-drawer-foot`);
+  drawer.append(drawerHead, filterWrap, fileList, drawerFoot, fileInput);
+
+  const codeCol = h('div', `${CLS}-code-col`);
+  const codeHead = h('div', `${CLS}-pane-head`);
+  const codeHeadL = h('div', `${CLS}-code-head-l`);
+  const modeSeg = h('div', `${CLS}-seg`);
+  modeSeg.setAttribute('role', 'radiogroup');
+  modeSeg.setAttribute('aria-label', 'Code');
+  const MODES: Array<[CodePaneMode, string, string]> = [
+    ['input', 'Input', 'Your HTML (editable)'],
+    ['output', 'Output', 'The HTML with the tools applied (read-only)'],
+    ['split', 'Split', 'Input and output side by side: the cursor in one highlights the same code in the other'],
+  ];
+  MODES.forEach(([m, label, title]) => {
+    const b = btn('', label, title, () => code.setMode(m));
+    b.setAttribute('role', 'radio');
+    b.dataset.mode = m;
+    modeSeg.appendChild(b);
+  });
+  const sizeText = h('span', `${CLS}-code-size`);
+  codeHeadL.append(modeSeg, sizeText);
+  const codeHeadR = h('div', `${CLS}-code-head-r`);
+  const wrapBtn = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Wrap', 'Wrap long lines', () => {
+    prefs.wrap = !prefs.wrap;
+    savePrefs(prefs);
+    code.setWrap(prefs.wrap);
+    paintCodeHead();
+  });
+  codeHeadR.append(wrapBtn);
+  codeHead.append(codeHeadL, codeHeadR);
+
+  const code = createCodePane({
+    initialMode: prefs.mode,
+    initialWrap: prefs.wrap,
+    onChange: (value) => onEdit(value),
+    onSave: () => save(),
+    onModeChange: (m) => {
+      prefs.mode = m;
+      savePrefs(prefs);
+      paintCodeHead();
+      paintLayout();
+    },
+  });
+  codeCol.append(codeHead, code.el);
+  left.append(drawer, codeCol);
+
+  /* ================= center: preview ================= */
+  const center = h('main', `${CLS}-center`);
+  const centerBar = h('div', `${CLS}-center-bar`);
+  const viewSeg = h('div', `${CLS}-seg`);
+  viewSeg.setAttribute('role', 'radiogroup');
+  viewSeg.setAttribute('aria-label', 'Preview');
+  ([
+    ['one', 'One', 'One client at a time'],
+    ['all', 'All', 'Every ticked client side by side'],
+  ] as const).forEach(([view, label, title]) => {
+    const b = btn('', label, title, () => setView(view));
+    b.setAttribute('role', 'radio');
+    b.dataset.view = view;
+    viewSeg.appendChild(b);
+  });
+  const centerMeta = h('div', `${CLS}-center-meta`);
+  const summaryEl = h('span', `${CLS}-center-sum`);
+  centerMeta.append(summaryEl);
+  const centerR = h('div', `${CLS}-center-meta`);
+  const issuesBtn = btn(`${CLS}-issues-btn`, '', 'What this client changes or gets wrong', () => toggleFindings());
+  const rerenderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Render again (real renders skip their cache)', () => renderPreview(true));
+  const darkBtn = btn(`${CLS}-st-btn`, uiIcon('moon'), 'Dark mode, where the client’s dark mode is modeled', () => {
+    settings.dark = !settings.dark;
+    saveSettings(settings);
+    paintCenterBar();
+    paintClients();
+    renderPreview();
+  });
+  centerR.append(issuesBtn, rerenderBtn);
+  centerBar.append(viewSeg, centerMeta, centerR);
+  const stage = h('div', `${CLS}-stage`);
+  const slotsHost = h('div', `${CLS}-stage-slots`);
+  const empty = h('div', `${CLS}-empty`);
+  stage.append(slotsHost, empty);
+  const findingsPop = h('div', `${CLS}-findings-pop`);
+  findingsPop.hidden = true;
+  const banner = h('div', `${CLS}-banner`);
+  banner.hidden = true;
+  center.append(centerBar, stage, findingsPop, banner);
+
+  /* ================= right: clients + tools ================= */
+  const right = h('aside', `${CLS}-right`);
+  const rightHead = h('div', `${CLS}-right-head`, '<span>Clients</span>');
+  const clientsBox = h('div', `${CLS}-clients`);
+  const clientList = h('div');
+  const workers = h('div', `${CLS}-workers`);
+  const workerLine = h('div', `${CLS}-worker-line`, `<i class="mjcp-dot" role="img"></i><span class="${CLS}-worker-text"></span>`);
+  const getWorker = h('a', `${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('import'));
+  getWorker.href = WORKER_DOWNLOAD;
+  getWorker.setAttribute('download', '');
+  getWorker.setAttribute('aria-label', 'Download the worker');
+  getWorker.title = 'Download the worker: one file for a Windows PC with Office. Run mahmail-outlook-worker.bat.';
+  const checkWorkerBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Check the Windows worker now', () => checkWorker());
+  workerLine.append(getWorker, checkWorkerBtn);
+  const wineLine = h('div', `${CLS}-worker-line`, `<i class="mjcp-dot" role="img"></i><span class="${CLS}-worker-text"></span>`);
+  const checkWineBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Check the Wine farm on the server now', () => checkWine());
+  wineLine.append(checkWineBtn);
+  workers.append(workerLine, wineLine);
+  clientsBox.append(clientList, workers);
+
+  const tools = h('div', `${CLS}-tools`);
+  const toolsHead = btn(`${CLS}-tools-head`, `<span class="${CLS}-tools-head-l">${uiIcon('chevron')}<span>Tools</span></span><span class="${CLS}-tools-delta"></span>`, 'Show or hide the tools', () => {
+    prefs.toolsOpen = !prefs.toolsOpen;
+    savePrefs(prefs);
+    paintTools();
+  });
+  const toolsBody = h('div', `${CLS}-tools-body`);
+  let charsOpen = false;
+  const charsPanel = h('div', `${CLS}-chars-panel`);
+  charsPanel.hidden = true;
+  const toolRows = TOOLS.map((t) => {
+    const row = h('div', `${CLS}-trow`);
+    const l = h('div', `${CLS}-trow-l`);
+    const label = btn(`${CLS}-tlabel`, esc(t.label), t.title, () => toggleTool(t.id));
+    l.append(label);
+    if (t.id === 'chars') {
+      const more = btn(`${CLS}-tmore`, uiIcon('chevron'), 'Fix characters settings', () => {
+        charsOpen = !charsOpen;
+        paintTools();
+      });
+      l.append(more);
+    }
+    const delta = h('span', `${CLS}-tdelta`);
+    const sw = btn(`${CLS}-sw`, '', t.label, () => toggleTool(t.id));
+    sw.setAttribute('role', 'switch');
+    row.append(l, delta, sw);
+    toolsBody.append(row);
+    if (t.id === 'chars') toolsBody.append(charsPanel);
+    return { id: t.id, row, label, delta, sw };
+  });
+  CHAR_GROUPS.forEach((g) => {
+    const grp = h('div', `${CLS}-chars-grp`);
+    grp.textContent = g.label;
+    charsPanel.append(grp);
+    g.items.forEach((info) => {
+      const opt = h('div', `${CLS}-chars-opt`);
+      const name = h('span', '', esc(info.label));
+      opt.title = info.title;
+      const sw = btn(`${CLS}-sw`, '', info.label, () => {
+        settings.chars[info.id] = !settings.chars[info.id];
+        saveSettings(settings);
+        paintTools();
+        process(0);
+      });
+      sw.setAttribute('role', 'switch');
+      sw.dataset.opt = info.id;
+      opt.append(name, sw);
+      charsPanel.append(opt);
+    });
+  });
+  tools.append(toolsHead, toolsBody);
+  right.append(rightHead, clientsBox, tools);
+
+  /* ================= body, splitters, status ================= */
+  const body = h('div', `${CLS}-body`);
+  const splitL = h('div', `${CLS}-splitter ${CLS}-split-l`);
+  const splitR = h('div', `${CLS}-splitter ${CLS}-split-r`);
+  body.append(left, center, right, splitL, splitR);
+
+  const status = h('footer', `${CLS}-status`);
+  const stL = h('div', `${CLS}-st-l`);
+  const leftToggle = btn(`${CLS}-st-btn`, uiIcon('panelLeft'), 'Show or hide the code', () => {
+    prefs.left = !prefs.left;
+    savePrefs(prefs);
+    paintLayout();
+  });
+  const drawerToggle = btn(`${CLS}-st-btn`, `${uiIcon('layers')}<span>Files</span>`, 'Show or hide the files', () => {
+    const on = !(prefs.left && drawerOn());
+    isSplit() ? (prefs.drawerSplit = on) : (prefs.drawer = on);
+    if (on) prefs.left = true;
+    savePrefs(prefs);
+    paintLayout();
+  });
+  const folderText = h('span', `${CLS}-st-msg`);
+  const msgText = h('span', `${CLS}-st-msg ${CLS}-st-note`);
+  stL.append(leftToggle, drawerToggle, folderText, msgText);
+  const stC = h('div', `${CLS}-st-c`);
+  const clientStat = h('span', `${CLS}-st-msg`);
+  stC.append(clientStat, darkBtn);
+  const stR = h('div', `${CLS}-st-r`);
+  const sizeStat = h('span', `${CLS}-st-size`);
+  const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());
+  const rightToggle = btn(`${CLS}-st-btn`, uiIcon('panelRight'), 'Show or hide clients and tools', () => {
+    prefs.right = !prefs.right;
+    savePrefs(prefs);
+    paintLayout();
+  });
+  stR.append(sizeStat, problemsStat, rightToggle);
+  status.append(stL, stC, stR);
+
+  const quickBg = h('div', `${CLS}-quick-bg`);
+  quickBg.hidden = true;
+
+  root.append(top, body, status, quickBg);
+  document.body.appendChild(root);
+
+  /* ================= small helpers ================= */
+
+  let msgTimer = 0;
+  const say = (text: string, state: '' | 'ok' | 'error' = '') => {
+    msgText.textContent = text;
+    msgText.title = text;
+    state ? (msgText.dataset.state = state) : delete msgText.dataset.state;
+    clearTimeout(msgTimer);
+    if (state !== 'error') msgTimer = window.setTimeout(() => (msgText.textContent = ''), 4000);
+  };
+
+  const run = () => (current ? runs.get(current.id)?.run ?? null : null);
+  const output = () => run()?.html ?? '';
+  const toolsKey = () => JSON.stringify([settings.tools, settings.chars]);
+
+  /* ================= layout ================= */
+
+  const isSplit = () => code.getMode() === 'split';
+  const drawerOn = () => (isSplit() ? prefs.drawerSplit : prefs.drawer);
+  const paintLayout = () => {
+    root.style.setProperty('--mhw-left-w', `${isSplit() ? prefs.splitW : prefs.leftW}px`);
+    root.style.setProperty('--mhw-right-w', `${prefs.rightW}px`);
+    root.classList.toggle('is-left-off', !prefs.left);
+    root.classList.toggle('is-right-off', !prefs.right);
+    root.classList.toggle('is-drawer-off', !drawerOn());
+    leftToggle.setAttribute('aria-pressed', String(prefs.left));
+    drawerToggle.setAttribute('aria-pressed', String(prefs.left && drawerOn()));
+    rightToggle.setAttribute('aria-pressed', String(prefs.right));
+    requestAnimationFrame(() => {
+      code.layout();
+      fitVisible();
+    });
+  };
+
+  const dragSplit = (el: HTMLElement, side: 'left' | 'right') => {
+    el.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      el.setPointerCapture?.(ev.pointerId);
+      el.classList.add('is-active');
+      root.dataset.resizing = '';
+      const startX = ev.clientX;
+      const leftKey = isSplit() ? 'splitW' : 'leftW';
+      const start = side === 'left' ? prefs[leftKey] : prefs.rightW;
+      const move = (e: PointerEvent) => {
+        const dx = e.clientX - startX;
+        const max = Math.max(360, window.innerWidth - (side === 'left' ? prefs.rightW : prefs[leftKey]) - 280);
+        if (side === 'left') prefs[leftKey] = Math.round(Math.min(max, Math.max(320, start + dx)));
+        else prefs.rightW = Math.round(Math.min(420, Math.max(200, start - dx)));
+        paintLayout();
+      };
+      const up = () => {
+        el.classList.remove('is-active');
+        delete root.dataset.resizing;
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerup', up);
+        el.removeEventListener('pointercancel', up);
+        savePrefs(prefs);
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+    });
+  };
+  dragSplit(splitL, 'left');
+  dragSplit(splitR, 'right');
+
+  /* ================= files ================= */
+
+  const folderName = () => folder?.name || '';
+
+  const paintTop = () => {
+    const parts: string[] = [];
+    if (current?.kind === 'folder' && folder) parts.push(`<span class="${CLS}-crumb-folder">${esc(folderName())}${current.dir ? `/${esc(current.dir)}` : ''}</span><span class="${CLS}-crumb-slash">/</span>`);
+    if (current) parts.push(`<span class="${CLS}-crumb-file">${isDirty(current) ? `<span class="${CLS}-dot ${CLS}-dot-dirty" title="Unsaved"></span>` : ''}${esc(current.name)}</span>`);
+    else parts.push(`<span class="${CLS}-crumb-folder">No file open</span>`);
+    crumb.innerHTML = parts.join('') + uiIcon('search');
+    syncBtn.hidden = !folder;
+    saveBtn.hidden = current?.kind !== 'folder';
+    saveBtn.disabled = !current || !isDirty(current);
+    const none = !current || !run();
+    copyBtn.disabled = none;
+    dlBtn.disabled = none;
+    sendBtn.disabled = none;
+  };
+
+  const visibleDocs = () => (filter ? docs.filter((d) => d.path.toLowerCase().includes(filter)) : docs);
+
+  const fileRow = (d: Doc, nested: boolean) => {
+    const row = h('button', `${CLS}-file-row${nested ? '' : ' is-root'}`);
+    row.type = 'button';
+    row.setAttribute('role', 'treeitem');
+    row.dataset.id = d.id;
+    row.setAttribute('aria-current', String(d === current));
+    row.title = d.path;
+    const name = h('span', `${CLS}-file-name`);
+    name.textContent = filter && d.dir ? d.path : d.name;
+    row.append(name);
+    if (isDirty(d)) row.append(h('span', `${CLS}-dot ${CLS}-dot-dirty`));
+    if (d.kind === 'upload') {
+      const del = h('span', `${CLS}-file-del`, uiIcon('close'));
+      del.title = 'Remove from this list';
+      del.setAttribute('role', 'button');
+      del.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        removeUpload(d);
+      });
+      row.append(del);
+    }
+    row.addEventListener('click', () => select(d));
+    row.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      ev.preventDefault();
+      const rows = Array.from(fileList.querySelectorAll<HTMLElement>(`.${CLS}-file-row`));
+      const next = rows[rows.indexOf(row) + (ev.key === 'ArrowDown' ? 1 : -1)];
+      next?.focus();
+      next?.click();
+    });
+    return row;
+  };
+
+  const paintFiles = () => {
+    const folderDocs = docs.filter((d) => d.kind === 'folder');
+    const uploads = docs.filter((d) => d.kind === 'upload');
+    drawerTitle.textContent = folder ? folderName() : 'Files';
+    drawerTitle.title = folder ? `${folderName()} · ${plural(folderDocs.length, 'file')}` : '';
+    filterInput.placeholder = `Filter ${plural(docs.length, 'file')}…`;
+    filterWrap.hidden = docs.length < 8;
+    const keep = fileList.scrollTop;
+    fileList.innerHTML = '';
+    if (pendingFolder) {
+      const re = btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-reconnect`, `${uiIcon('folder')}<span>Reopen ${esc(pendingFolder.name)}</span>`, 'Allow access to the folder you had open', () => reconnect());
+      fileList.append(re);
+    }
+    const shown = visibleDocs();
+    if (filter) {
+      shown.forEach((d) => fileList.append(fileRow(d, false)));
+      if (!shown.length) fileList.append(h('div', `${CLS}-drawer-empty`, 'No match'));
+    } else {
+      // The folder: its root files, then each sub-folder (collapsible).
+      let dir: string | null = null;
+      let open = true;
+      for (const d of folderDocs) {
+        if (d.dir && d.dir !== dir) {
+          dir = d.dir;
+          const name = d.dir;
+          open = !prefs.closedDirs.includes(name);
+          const count = folderDocs.filter((x) => x.dir === name).length;
+          const head = btn(`${CLS}-dir-row`, `${uiIcon('chevron')}<span>${esc(name)}</span><span class="${CLS}-dir-count">${count}</span>`, name, () => {
+            prefs.closedDirs = prefs.closedDirs.includes(name) ? prefs.closedDirs.filter((x) => x !== name) : [...prefs.closedDirs, name];
+            savePrefs(prefs);
+            paintFiles();
+          });
+          head.setAttribute('aria-expanded', String(open));
+          fileList.append(head);
+        }
+        if (!d.dir || open) fileList.append(fileRow(d, !!d.dir));
+      }
+      if (uploads.length) {
+        if (folderDocs.length) {
+          const head = h('div', `${CLS}-dir-row ${CLS}-dir-static`, `<span>Added here</span><span class="${CLS}-dir-count">${uploads.length}</span>`);
+          fileList.append(head);
+        }
+        uploads.forEach((d) => fileList.append(fileRow(d, folderDocs.length > 0)));
+      }
+    }
+    fileList.scrollTop = keep;
+    const dirty = docs.filter(isDirty).length;
+    drawerFoot.hidden = !folder && !uploads.length;
+    drawerFoot.innerHTML = '';
+    const footText = h('span', `${CLS}-st-msg`);
+    footText.textContent = [plural(docs.length, 'file'), dirty ? `${dirty} unsaved` : ''].filter(Boolean).join(' · ');
+    drawerFoot.append(footText);
+    if (folder) drawerFoot.append(btn(`${CLS}-btn ${CLS}-btn-xs`, 'Close folder', 'Unlink the folder (files on disk stay as they are)', () => closeFolder()));
+    folderText.textContent = folder ? folderName() : '';
+    folderText.title = folder ? `Folder: ${folderName()}` : '';
+    paintTop();
+  };
+
+  const select = (d: Doc | null) => {
+    if (d === current && d) return;
+    current = d;
+    prefs.last = d?.id || '';
+    savePrefs(prefs);
+    paintFiles();
+    closeFindings();
+    if (!d) {
+      code.setFile(null, '', '');
+      paintAll();
+      renderPreview();
+      return;
+    }
+    if (d.text === null) {
+      // A folder file is read the first time it opens.
+      code.setFile(d.id, '', '');
+      readDoc(d).then(() => {
+        if (closed || current !== d) return;
+        code.setFile(d.id, d.text || '', runs.get(d.id)?.run.html ?? '');
+        process(0);
+      });
+      return;
+    }
+    code.setFile(d.id, d.text, runs.get(d.id)?.run.html ?? '');
+    process(0);
+  };
+
+  const readDoc = async (d: Doc) => {
+    if (!d.entry) return;
+    try {
+      const r = await readFolderFile(d.entry);
+      d.text = d.disk = r.text;
+      d.mtime = r.lastModified;
+    } catch (err) {
+      d.text = d.disk = '';
+      say(`Couldn’t read ${d.name}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const uniqueName = (name: string) => {
+    const taken = new Set(docs.map((d) => d.name.toLowerCase()));
+    if (!taken.has(name.toLowerCase())) return name;
+    const m = /^(.*?)(\.[^.]+)?$/.exec(name)!;
+    for (let i = 2; ; i++) {
+      const next = `${m[1]}-${i}${m[2] || ''}`;
+      if (!taken.has(next.toLowerCase())) return next;
+    }
+  };
+
+  const uploadDoc = (f: HtmlFile): Doc => ({ id: f.id, name: f.name, path: f.name, dir: '', kind: 'upload', upload: f, text: f.html, disk: null, mtime: 0 });
+
+  const addFiles = async (list: File[]) => {
+    const html = list.filter(isHtmlFile);
+    if (!html.length) {
+      list.length && say('Only .html, .htm or .vm files', 'error');
+      return;
+    }
+    let first: Doc | null = null;
+    for (const file of html) {
+      const text = await file.text();
+      // The same name dropped again replaces the upload of that name.
+      const same = docs.find((d) => d.kind === 'upload' && d.name === file.name);
+      if (same && same.upload) {
+        same.upload = { ...same.upload, html: text };
+        same.text = text;
+        await saveFile(same.upload);
+        runs.delete(same.id);
+        cache.invalidateFile(same.id);
+        first = first || same;
+        if (same === current) code.setFile(same.id, text, '');
+        continue;
+      }
+      const rec: HtmlFile = { id: newId(), name: file.name, html: text, addedAt: Date.now() };
+      await saveFile(rec);
+      const d = uploadDoc(rec);
+      docs = [...docs, d];
+      first = first || d;
+    }
+    say(`${plural(html.length, 'file')} added`, 'ok');
+    if (first === current) {
+      paintFiles();
+      process(0);
+    } else select(first);
+  };
+  fileInput.addEventListener('change', () => {
+    const list = Array.from(fileInput.files || []);
+    fileInput.value = '';
+    addFiles(list);
+  });
+
+  const newFile = async () => {
+    const rec: HtmlFile = { id: newId(), name: uniqueName('untitled.html'), html: '', addedAt: Date.now() };
+    await saveFile(rec);
+    const d = uploadDoc(rec);
+    docs = [...docs, d];
+    select(d);
+    if (!prefs.left) {
+      prefs.left = true;
+      paintLayout();
+    }
+    if (code.getMode() === 'output') code.setMode('input');
+    setTimeout(() => code.focus(), 30);
+  };
+
+  const removeUpload = (d: Doc) => {
+    const i = docs.indexOf(d);
+    docs = docs.filter((x) => x !== d);
+    deleteFile(d.id);
+    runs.delete(d.id);
+    cache.invalidateFile(d.id);
+    if (current === d) {
+      current = null;
+      select(docs[Math.min(i, docs.length - 1)] || null);
+    } else paintFiles();
+  };
+
+  /** Uploads are kept in this browser as you type. */
+  let uploadTimer = 0;
+  const persistUpload = (d: Doc) => {
+    clearTimeout(uploadTimer);
+    uploadTimer = window.setTimeout(() => {
+      if (!d.upload || d.text === null) return;
+      d.upload = { ...d.upload, html: d.text };
+      saveFile(d.upload);
+    }, 600);
+  };
+
+  /* ================= folder ================= */
+
+  const folderDoc = (e: FolderFileEntry, was?: Doc): Doc =>
+    was
+      ? { ...was, entry: e, name: e.name, path: e.path, dir: e.dir }
+      : { id: e.id, name: e.name, path: e.path, dir: e.dir, kind: 'folder', entry: e, text: null, disk: null, mtime: e.lastModified };
+
+  const connect = async (handle: FileSystemDirectoryHandle) => {
+    say(`Reading ${handle.name}…`);
+    let entries: FolderFileEntry[];
+    try {
+      entries = await scanFolder(handle);
+    } catch (err) {
+      say(`Couldn’t read the folder: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return;
+    }
+    if (closed) return;
+    const same = !!folder && (await folder.isSameEntry(handle).catch(() => false));
+    const before = new Map(docs.filter((d) => d.kind === 'folder').map((d) => [d.id, d]));
+    folder = handle;
+    pendingFolder = null;
+    folderEntries = entries;
+    const folderDocs = entries.map((e) => folderDoc(e, same ? before.get(e.id) : undefined));
+    if (!same) before.forEach((d) => (runs.delete(d.id), cache.invalidateFile(d.id)));
+    const uploads = docs.filter((d) => d.kind === 'upload');
+    docs = [...folderDocs, ...uploads];
+    say(entries.length ? `${plural(entries.length, 'file')} in ${handle.name}` : `No .html or .vm files in ${handle.name}`, entries.length ? 'ok' : 'error');
+    const keep = current && docs.includes(current) ? current : null;
+    if (keep) paintFiles();
+    else select(docs.find((d) => d.id === prefs.last) || folderDocs[0] || uploads[0] || null);
+  };
+
+  const openFolder = async () => {
+    try {
+      const handle = await pickLocalFolder();
+      if (handle) await connect(handle);
+    } catch (err) {
+      say(`Couldn’t open the folder: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const reconnect = async () => {
+    const handle = pendingFolder;
+    if (!handle) return;
+    if (await requestFolderPermission(handle, 'readwrite')) await connect(handle);
+    else say('Access to the folder was not allowed', 'error');
+  };
+
+  const closeFolder = () => {
+    const dirty = docs.filter((d) => d.kind === 'folder' && isDirty(d));
+    if (dirty.length && !window.confirm(`${plural(dirty.length, 'file')} in ${folderName()} ${dirty.length === 1 ? 'has' : 'have'} unsaved edits. Close the folder anyway?`)) return;
+    docs.filter((d) => d.kind === 'folder').forEach((d) => (runs.delete(d.id), cache.invalidateFile(d.id)));
+    docs = docs.filter((d) => d.kind === 'upload');
+    folder = null;
+    folderEntries = [];
+    clearSavedFolderHandle();
+    if (current && current.kind === 'folder') {
+      current = null;
+      select(docs[0] || null);
+    } else paintFiles();
+  };
+
+  /** Edits made outside, waiting for Reload or Keep mine. */
+  let conflicts: Doc[] = [];
+  let syncing = false;
+
+  const syncFolder = async (manual = false) => {
+    if (!folder || syncing || closed) return;
+    syncing = true;
+    syncBtn.disabled = true;
+    try {
+      const entries = await scanFolder(folder);
+      if (closed) return;
+      const byId = new Map(docs.map((d) => [d.id, d]));
+      const dirtyIds = new Set(docs.filter(isDirty).map((d) => d.id));
+      const known = new Map(docs.filter((d) => d.kind === 'folder' && d.text !== null).map((d) => [d.id, d.mtime]));
+      const diff = diffFolderScan(folderEntries, entries, dirtyIds, known);
+      folderEntries = entries;
+      let reloaded = 0;
+      for (const e of diff.updated) {
+        const d = byId.get(e.id);
+        if (!d) continue;
+        d.entry = e;
+        if (d.text === null) {
+          d.mtime = e.lastModified;
+          continue;
+        }
+        const r = await readFolderFile(e);
+        d.mtime = r.lastModified;
+        if (r.text === d.disk) continue;
+        d.text = d.disk = r.text;
+        reloaded++;
+        if (d === current) {
+          code.setInputValue(r.text);
+          process(0);
+        }
+      }
+      for (const e of diff.conflicts) {
+        const d = byId.get(e.id);
+        if (!d) continue;
+        d.entry = e;
+        const r = await readFolderFile(e);
+        if (r.text === d.disk) {
+          d.mtime = r.lastModified;
+          continue;
+        }
+        if (!conflicts.includes(d)) conflicts.push(d);
+      }
+      // New files join the list; files gone from disk leave it (unless they hold unsaved edits).
+      const removed = new Set(diff.removed.filter((id) => !dirtyIds.has(id)));
+      const folderDocs = entries.map((e) => {
+        const was = byId.get(e.id);
+        return was ? Object.assign(was, { entry: e }) : folderDoc(e);
+      });
+      const orphans = docs.filter((d) => d.kind === 'folder' && !entries.some((e) => e.id === d.id) && !removed.has(d.id));
+      removed.forEach((id) => (runs.delete(id), cache.invalidateFile(id)));
+      docs = [...folderDocs, ...orphans, ...docs.filter((d) => d.kind === 'upload')];
+      if (current && removed.has(current.id)) {
+        current = null;
+        select(docs[0] || null);
+      } else paintFiles();
+      const parts = [
+        reloaded && `${reloaded} updated`,
+        diff.added.length && `${diff.added.length} new`,
+        removed.size && `${removed.size} removed`,
+      ].filter(Boolean);
+      if (parts.length) say(`Synced · ${parts.join(' · ')}`, 'ok');
+      else if (manual) say('Up to date', 'ok');
+      paintBanner();
+    } catch (err) {
+      say(`Couldn’t sync: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      syncing = false;
+      syncBtn.disabled = false;
+    }
+  };
+
+  /** Back from VS Code (or another tab): pull what changed. */
+  const onFocus = () => {
+    if (document.visibilityState === 'visible' && folder) syncFolder();
+  };
+  window.addEventListener('focus', onFocus);
+  document.addEventListener('visibilitychange', onFocus);
+
+  const paintBanner = () => {
+    conflicts = conflicts.filter((d) => docs.includes(d) && isDirty(d));
+    const d = conflicts[0];
+    banner.hidden = !d;
+    banner.innerHTML = '';
+    if (!d) return;
+    const text = h('span', `${CLS}-banner-msg`);
+    text.textContent = `${d.path} changed on disk, and you have unsaved edits${conflicts.length > 1 ? ` (+${conflicts.length - 1} more)` : ''}`;
+    const reload = btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-btn-xs`, 'Use disk', 'Drop your edits and load the file from disk', async () => {
+      if (!d.entry) return;
+      const r = await readFolderFile(d.entry);
+      d.text = d.disk = r.text;
+      d.mtime = r.lastModified;
+      conflicts = conflicts.filter((x) => x !== d);
+      if (d === current) {
+        code.setInputValue(r.text, { preserveCursor: true });
+        process(0);
+      }
+      paintFiles();
+      paintBanner();
+    });
+    const keep = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Keep mine', 'Keep your edits (Save overwrites the file on disk)', async () => {
+      if (d.entry) {
+        const r = await readFolderFile(d.entry);
+        d.disk = r.text;
+        d.mtime = r.lastModified;
+      }
+      conflicts = conflicts.filter((x) => x !== d);
+      paintFiles();
+      paintBanner();
+    });
+    banner.append(text, reload, keep);
+  };
+
+  const save = async () => {
+    const d = current;
+    if (!d) return;
+    if (d.kind === 'upload') {
+      if (d.upload && d.text !== null) {
+        d.upload = { ...d.upload, html: d.text };
+        await saveFile(d.upload);
+      }
+      say('Saved in this browser', 'ok');
+      return;
+    }
+    if (!d.entry || d.text === null || !isDirty(d)) return;
+    if (!folder || !(await requestFolderPermission(folder, 'readwrite'))) {
+      say('Writing to the folder was not allowed', 'error');
+      return;
+    }
+    try {
+      // Changed on disk since it was read: ask before overwriting.
+      const onDisk = await d.entry.handle.getFile();
+      if (onDisk.lastModified !== d.mtime && (await onDisk.text()) !== d.disk) {
+        if (!conflicts.includes(d)) conflicts.unshift(d);
+        paintBanner();
+        say(`${d.name} changed on disk: choose Use disk or Keep mine, then save`, 'error');
+        return;
+      }
+      const text = d.text;
+      const r = await writeFolderFile(d.entry, text);
+      d.disk = text;
+      d.mtime = r.lastModified;
+      d.entry.lastModified = r.lastModified;
+      d.entry.size = r.size;
+      say(`Saved ${d.name}`, 'ok');
+      paintFiles();
+    } catch (err) {
+      say(`Couldn’t save: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  /* ================= editing → tools → preview ================= */
+
+  let editTimer = 0;
+  const onEdit = (value: string) => {
+    const d = current;
+    if (!d) return;
+    const wasDirty = isDirty(d);
+    d.text = value;
+    if (d.kind === 'upload') persistUpload(d);
+    if (wasDirty !== isDirty(d)) paintFiles();
+    process(EDIT_DELAY);
+  };
+
+  let processGen = 0;
+  const process = (delay: number) => {
+    clearTimeout(editTimer);
+    const go = () => {
+      const d = current;
+      if (!d || d.text === null) {
+        paintAll();
+        renderPreview();
+        return;
+      }
+      const key = `${hashString(d.text)}|${toolsKey()}`;
+      const hit = runs.get(d.id);
+      if (hit && hit.key === key) {
+        applyRun(d);
+        return;
+      }
+      const my = ++processGen;
+      const text = d.text;
+      root.dataset.busy = '';
+      runner.run(text, settings.tools, settings.chars).then((r) => {
+        if (closed || my !== processGen) return;
+        delete root.dataset.busy;
+        if (!r) return;
+        runs.set(d.id, { key, run: r });
+        if (d === current) applyRun(d);
+      });
+    };
+    delay ? (editTimer = window.setTimeout(go, delay)) : go();
+  };
+
+  const applyRun = (d: Doc) => {
+    const r = runs.get(d.id)?.run;
+    code.setOutputValue(r?.html ?? '');
+    paintAll();
+    renderPreview();
+  };
+
+  const toggleTool = (id: keyof PageSettings['tools']) => {
+    settings.tools[id] = !settings.tools[id];
+    saveSettings(settings);
+    paintTools();
+    process(0);
+  };
+
+  /* ================= painting ================= */
+
+  const paintCodeHead = () => {
+    modeSeg.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === code.getMode())));
+    wrapBtn.setAttribute('aria-pressed', String(prefs.wrap));
+    const r = run();
+    const input = current?.text ?? '';
+    sizeText.textContent = current ? (r ? `${kb(bytesOf(input))} → ${kb(r.bytes)}` : kb(bytesOf(input))) : '';
+    sizeText.title = 'Input → output size';
+  };
+
+  const paintTools = () => {
+    const r = run();
+    tools.classList.toggle('is-collapsed', !prefs.toolsOpen);
+    toolRows.forEach(({ id, label, delta, sw }) => {
+      const on = settings.tools[id];
+      sw.setAttribute('aria-checked', String(on));
+      label.classList.toggle('is-off', !on);
+      const step = r?.steps.find((s) => s.id === id);
+      delta.textContent = step ? deltaText(step) : '';
+    });
+    const more = toolsBody.querySelector<HTMLElement>(`.${CLS}-tmore`);
+    more?.setAttribute('aria-expanded', String(charsOpen));
+    charsPanel.hidden = !charsOpen;
+    charsPanel.querySelectorAll<HTMLElement>('[data-opt]').forEach((sw) => {
+      const info = CHAR_GROUPS.flatMap((g) => g.items).find((i) => i.id === sw.dataset.opt)!;
+      sw.setAttribute('aria-checked', String(settings.chars[info.id]));
+      const live = settings.tools.chars && charOptionLive(info, settings.chars);
+      live ? delete sw.parentElement!.dataset.idle : (sw.parentElement!.dataset.idle = '');
+    });
+    const total = toolsHead.querySelector(`.${CLS}-tools-delta`) as HTMLElement;
+    const input = current?.text ? bytesOf(current.text) : 0;
+    total.textContent = r && input ? `${r.bytes <= input ? '−' : '+'}${Math.abs(Math.round((1 - r.bytes / input) * 100))}%` : '';
+    total.title = r && input ? `${kb(input)} → ${kb(r.bytes)}` : '';
+  };
+
+  const paintStatus = () => {
+    const r = run();
+    const v = variantOf(settings.current)!;
+    clientStat.textContent = settings.view === 'one' ? `${v.name} · ${v.width}px` : `${shownIds().length} clients`;
+    if (r) {
+      sizeStat.textContent = kb(r.bytes);
+      sizeStat.dataset.level = r.bytes > CLIP_BYTES ? 'error' : r.bytes > 85 * 1024 ? 'warn' : 'ok';
+      sizeStat.title = r.bytes > CLIP_BYTES ? 'Over 102 KB: Gmail clips this email behind “View entire message”' : 'Output size · Gmail clips at 102 KB';
+    } else {
+      sizeStat.textContent = '';
+      delete sizeStat.dataset.level;
+    }
+    const sum = currentSummary();
+    const n = sum?.issues ?? 0;
+    problemsStat.hidden = !n;
+    problemsStat.innerHTML = `${uiIcon('alert')}<span>${n}</span>`;
+  };
+
+  const paintAll = () => {
+    paintTop();
+    paintCodeHead();
+    paintTools();
+    paintStatus();
+    paintCenterBar();
+    paintClients();
+  };
+
+  /* ================= clients ================= */
+
+  const shownIds = () => {
+    const ids = settings.shown.filter((id) => variantOf(id));
+    return ids.length ? ids : DEFAULT_SHOWN;
+  };
+  const outHash = () => hashString(output());
+  const keyFor = (clientId: string) => (current ? renderCacheKey(current.id, outHash(), clientId, settings.dark) : '');
+  const currentSummary = (): SummaryInfo | undefined => {
+    if (!current || !run() || settings.view !== 'one') return undefined;
+    if (REAL_IDS[settings.current]) return realState(settings.current)?.summary;
+    return summaries.get(keyFor(settings.current));
+  };
+
+  const paintClients = () => {
+    clientList.innerHTML = '';
+    const one = settings.view === 'one';
+    const ticked = new Set(shownIds());
+    const hasRun = !!(current && run());
+    for (const group of CLIENT_GROUPS) {
+      clientList.append(h('div', `${CLS}-cgroup`, esc(group)));
+      for (const v of VARIANTS.filter((c) => c.group === group)) {
+        const row = h('div', `${CLS}-crow${one && v.id === settings.current ? ' is-active' : ''}`);
+        row.setAttribute('role', one ? 'menuitemradio' : 'menuitemcheckbox');
+        row.setAttribute('aria-checked', String(one ? v.id === settings.current : ticked.has(v.id)));
+        row.tabIndex = 0;
+        row.title = variantTitle(v);
+        if (!one) {
+          const chk = h('span', `${CLS}-chk`, uiIcon('check'));
+          chk.setAttribute('aria-checked', String(ticked.has(v.id)));
+          row.append(chk);
+        }
+        const name = h('span', `${CLS}-cname`);
+        name.textContent = v.short;
+        const count = h('span', `${CLS}-ccount`);
+        const sum = hasRun ? (REAL_IDS[v.id] ? realState(v.id)?.summary : summaries.get(keyFor(v.id))) : undefined;
+        if (sum && sum.level !== 'busy') {
+          count.dataset.level = sum.level;
+          if (sum.level === 'error') count.innerHTML = uiIcon('alert');
+          else count.textContent = sum.changes + sum.issues ? String(sum.changes + sum.issues) : '';
+          row.title += `\n${sum.text}`;
+        }
+        row.append(name, count);
+        const act = () => (one ? pickClient(v.id) : toggleShown(v.id));
+        row.addEventListener('click', act);
+        row.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), act()));
+        clientList.append(row);
+      }
+    }
+  };
+
+  const pickClient = (id: string) => {
+    settings.current = id;
+    saveSettings(settings);
+    closeFindings();
+    paintClients();
+    paintStatus();
+    paintCenterBar();
+    renderPreview();
+  };
+
+  const toggleShown = (id: string) => {
+    const now = new Set(shownIds());
+    if (now.has(id)) {
+      if (now.size === 1) return;
+      now.delete(id);
+    } else now.add(id);
+    settings.shown = VARIANTS.map((c) => c.id).filter((x) => now.has(x));
+    if (settings.shown.length === DEFAULT_SHOWN.length && DEFAULT_SHOWN.every((x) => now.has(x))) settings.shown = [];
+    saveSettings(settings);
+    paintClients();
+    paintStatus();
+    renderPreview();
+  };
+
+  const setView = (view: 'one' | 'all') => {
+    if (settings.view === view) return;
+    settings.view = view;
+    saveSettings(settings);
+    closeFindings();
+    paintCenterBar();
+    paintClients();
+    paintStatus();
+    renderPreview();
+  };
+
+  const paintCenterBar = () => {
+    viewSeg.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === settings.view)));
+    darkBtn.setAttribute('aria-pressed', String(settings.dark));
+    const sum = currentSummary();
+    // With problems, the button says how many; the caption keeps the change count.
+    summaryEl.textContent = !sum ? '' : sum.issues ? (sum.changes ? plural(sum.changes, 'change') : '') : sum.text;
+    summaryEl.title = sum?.title || '';
+    summaryEl.dataset.level = sum?.level || '';
+    issuesBtn.hidden = !sum || !sum.issues;
+    issuesBtn.innerHTML = sum?.issues ? `${uiIcon('alert')}<span>${plural(sum.issues, 'problem')}</span>` : '';
+    issuesBtn.title = sum?.title || '';
+    rerenderBtn.disabled = !current || !run();
+    paintStatus();
+  };
+
+  /* ================= findings ================= */
+
+  const closeFindings = () => {
+    findingsPop.hidden = true;
+  };
+  const toggleFindings = () => {
+    if (!findingsPop.hidden) return closeFindings();
+    if (settings.view !== 'one' || !current) return;
+    const f = REAL_IDS[settings.current] ? null : findingsBy.get(keyFor(settings.current));
+    findingsPop.innerHTML = '';
+    const head = h('div', `${CLS}-findings-head`, `<span>${esc(variantOf(settings.current)!.name)}</span>`);
+    head.append(btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('close'), 'Close', () => closeFindings()));
+    findingsPop.append(head, findingsList(f || null));
+    findingsPop.hidden = false;
+  };
+
+  /* ================= workers ================= */
+
+  let olStatus: OutlookStatus | null = null;
+  let checking = false;
+  let wineStatus: WineStatus | null = null;
+  let checkingWine = false;
+
+  const paintWorkerLine = (line: HTMLElement, sum: { state: string; text: string; title: string }, busy: boolean) => {
+    const dot = line.firstChild as HTMLElement;
+    dot.classList.toggle('is-on', sum.state === 'on');
+    dot.classList.toggle('is-off', sum.state === 'off');
+    dot.setAttribute('aria-label', sum.text);
+    (line.querySelector(`.${CLS}-worker-text`) as HTMLElement).textContent = sum.text;
+    line.title = sum.title;
+    busy ? (line.dataset.busy = '') : delete line.dataset.busy;
+  };
+  const paintWorker = () => {
+    const sum = checking ? { state: 'unknown', text: 'Checking…', title: 'Asking the worker on this PC' } : workerSummary(olStatus);
+    paintWorkerLine(workerLine, { ...sum, text: `Windows · ${sum.text}` }, checking);
+    getWorker.hidden = sum.state === 'on';
+  };
+  const paintWine = () => {
+    const sum = checkingWine ? { state: 'unknown', text: 'Checking…', title: 'Asking the mahMail server' } : wineSummary(wineStatus);
+    paintWorkerLine(wineLine, { ...sum, text: `Wine · ${sum.text}` }, checkingWine);
+  };
+  const checkWorker = async () => {
+    if (checking) return;
+    checking = true;
+    paintWorker();
+    const was = olStatus?.online;
+    const st = await fetchOutlookStatus(true);
+    if (closed) return;
+    olStatus = st;
+    checking = false;
+    paintWorker();
+    if (st.online && was === false && wants('worker')) renderPreview();
+  };
+  const checkWine = async () => {
+    if (checkingWine) return;
+    checkingWine = true;
+    paintWine();
+    const was = wineStatus?.ready;
+    const st = await fetchWineStatus(true);
+    if (closed) return;
+    wineStatus = st;
+    checkingWine = false;
+    paintWine();
+    if (st.ready && was === false && wants('wine')) renderPreview();
+  };
+  const wants = (backend: RealBackend) =>
+    settings.view === 'one' ? REAL_IDS[settings.current]?.backend === backend : shownIds().some((id) => REAL_IDS[id]?.backend === backend);
+  const poll = window.setInterval(() => {
+    if (closed) return;
+    if (!checking && wants('worker')) checkWorker();
+    if (!checkingWine && wants('wine')) checkWine();
+  }, WORKER_POLL_MS);
+
+  /* ================= preview ================= */
+
+  let models: Promise<Models> | null = null;
+  const getModels = () => (models = models || loadModels());
+
+  const showSlot = (slot: HTMLElement | null) => {
+    for (const child of Array.from(slotsHost.children) as HTMLElement[]) child.hidden = child !== slot;
+    fitVisible();
+  };
+
+  /** Scale the shown one-client preview to the stage's width. */
+  const fitSlot = (slot: HTMLElement) => {
+    if (slot.dataset.kind !== 'one') return;
+    const w = Number(slot.dataset.width) || 600;
+    const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement | null;
+    const layer = slot.querySelector('.mjcp-layer:not(.is-pending)') as HTMLElement | null;
+    if (!sheet) return;
+    const s = fitScale(w, stage.clientWidth - 40);
+    sheet.style.width = `${Math.round(w * s)}px`;
+    const frame = layer?.querySelector('iframe:not([data-baseline]), img') as HTMLElement | null;
+    if (!layer || !frame) return;
+    layer.style.transform = s === 1 ? '' : `scale(${s})`;
+    sheet.style.height = `${Math.round(frame.offsetHeight * s)}px`;
+  };
+  const fitVisible = () => {
+    const slot = (Array.from(slotsHost.children) as HTMLElement[]).find((c) => !c.hidden);
+    slot && fitSlot(slot);
+  };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitVisible()) : null;
+  ro?.observe(stage);
+
+  const oneSlot = (v: ClientVariant) => {
+    const slot = h('div', `${CLS}-slot`);
+    slot.dataset.kind = 'one';
+    slot.dataset.width = String(v.width);
+    const sheet = h('div', 'mjcp-sheet');
+    sheet.style.width = `${Math.round(v.width * fitScale(v.width, stage.clientWidth - 40))}px`;
+    slot.append(sheet);
+    slot.hidden = true;
+    slotsHost.append(slot);
+    return { slot, sheet };
+  };
+
+  /** Draw an emulated client into a new layer of `sheet`. */
+  const drawInto = async (sheet: HTMLElement, html: string, v: ClientVariant, dark: boolean, stale: () => boolean): Promise<Drawn | null> => {
+    const m = await getModels();
+    if (stale()) return null;
+    const layer = h('div', 'mjcp-layer is-pending');
+    layer.style.width = `${v.width}px`;
+    sheet.append(layer);
+    const drawn = await drawEmail(m, layer, html, v, dark, stale);
+    if (stale()) {
+      layer.remove();
+      return null;
+    }
+    sheet.querySelectorAll('.mjcp-layer').forEach((l) => l !== layer && l.remove());
+    layer.classList.remove('is-pending');
+    return drawn;
+  };
+
+  const setSummary = (key: string, sum: SummaryInfo, findings?: Findings) => {
+    summaries.set(key, sum);
+    if (findings) findingsBy.set(key, findings);
+    if (key === keyFor(settings.current) || key.includes('|all:')) {
+      paintCenterBar();
+    }
+    paintClients();
+  };
+
+  /** One emulated client for the open file: from the cache, or drawn (in the background if you move on). */
+  const renderOneEmulated = (d: Doc, v: ClientVariant, fresh: boolean) => {
+    const html = output();
+    const hash = hashString(html);
+    const key = renderCacheKey(d.id, hash, v.id, settings.dark);
+    const base = `${d.id}|${v.id}|${settings.dark}`;
+    if (fresh) {
+      cache.delete(key);
+      summaries.delete(key);
+    }
+    const hit = cache.get(key);
+    if (hit && hit.kind === 'emulated') {
+      latest.set(base, key);
+      showSlot(hit.slot);
+      paintCenterBar();
+      return;
+    }
+    if (latest.get(base) === key && cache.getInflight(key)) return; // already drawing this one
+    latest.set(base, key);
+    const dark = settings.dark;
+    const { slot, sheet } = oneSlot(v);
+    // Keep the previous render of this file and client on screen until the new one is ready.
+    const visible = (Array.from(slotsHost.children) as HTMLElement[]).find((c) => !c.hidden && c.dataset.base === base);
+    slot.dataset.base = base;
+    if (!visible) {
+      showSlot(slot);
+      sheet.append(h('div', `${CLS}-busy-card`, `<span class="${CLS}-dot-ring"></span><span>Drawing…</span>`));
+    }
+    setSummary(key, DRAWING);
+    const stale = () => closed || latest.get(base) !== key || !slot.isConnected;
+    const job = drawInto(sheet, resolveAssets(html, editor), v, dark, stale)
+      .then((drawn) => {
+        sheet.querySelector(`.${CLS}-busy-card`)?.remove();
+        if (!drawn) {
+          slot.remove();
+          return null;
+        }
+        const sum = summarize(drawn.findings);
+        const entry = { kind: 'emulated' as const, key, fileId: d.id, clientId: v.id, dark, slot, frame: drawn.frame, findings: drawn.findings, summary: sum, usedAt: 0 };
+        cache.set(entry);
+        // Older content of this file is no longer needed.
+        cache.invalidateFile(d.id, hash);
+        setSummary(key, sum, drawn.findings);
+        // Shown only if it is still what's asked for; otherwise it waits in the cache.
+        if (current === d && settings.view === 'one' && settings.current === v.id && settings.dark === dark && outHash() === hash) showSlot(slot);
+        else if (slot.hidden === false) fitSlot(slot);
+        return entry;
+      })
+      .catch((err) => {
+        sheet.querySelector(`.${CLS}-busy-card`)?.remove();
+        if (!stale()) setSummary(key, failed(err instanceof Error ? err.message : String(err)));
+        return null;
+      });
+    cache.trackInflight(key, job);
+  };
+
+  /* --- real renders: on demand, kept per file and client --- */
+
+  const realKey = (fileId: string, clientId: string, dark: boolean) => `${fileId}|${clientId}|${dark ? 'd' : 'l'}`;
+  const realBusy = new Map<string, AbortController | null>();
+  const realSums = new Map<string, SummaryInfo>();
+  const realState = (clientId: string) => {
+    if (!current) return null;
+    const k = realKey(current.id, clientId, settings.dark);
+    const have = reals.get(k);
+    const sum = realSums.get(k);
+    if (!sum) return null;
+    // Rendered from older content: say so (real renders are not redone on every edit).
+    if (have && have.hash !== outHash() && !realBusy.has(k)) {
+      return { summary: { ...sum, level: 'warn' as const, html: 'Outdated · Re-render to update', text: 'Outdated · Re-render to update', title: 'Rendered before your last edits. Press Re-render to render the current output.' } };
+    }
+    return { summary: sum };
+  };
+
+  const startReal = (d: Doc, v: ClientVariant, real: { mode: RealMode; backend: RealBackend }, fresh: boolean, onShown: (slot: HTMLElement) => void) => {
+    const dark = settings.dark;
+    const k = realKey(d.id, v.id, dark);
+    const html = output();
+    const hash = hashString(html);
+    realBusy.get(k)?.abort();
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    realBusy.set(k, ac);
+    realSums.set(k, rendering(real.mode, real.backend));
+    paintCenterBar();
+    paintClients();
+    const slot = reals.get(k)?.slot ?? oneSlot(v).slot;
+    slot.dataset.base = `real|${k}`;
+    const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement;
+    const stale = () => closed || realBusy.get(k) !== ac;
+    (async () => {
+      const r = await requestRealOutlook(await htmlPayload(html), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh }, ac?.signal);
+      if (real.backend === 'wine') checkWine();
+      else if (!olStatus?.online) checkWorker();
+      if (stale()) return URL.revokeObjectURL(r.url);
+      const s = await showRender(sheet, r, v.width, stale);
+      if (!s) return URL.revokeObjectURL(r.url);
+      const old = reals.get(k);
+      if (old && old.render.url !== r.url) URL.revokeObjectURL(old.render.url);
+      reals.set(k, { hash, render: r, slot });
+      const line = realStatusLine({ ...r, backend: real.backend });
+      realSums.set(k, { level: line.level, changes: 0, issues: 0, html: esc(line.text), text: line.text, title: line.title });
+      findingsBy.set(k, realFindings(v, dark));
+      onShown(slot);
+    })()
+      .catch((err) => {
+        if (isAbort(err) || stale()) return;
+        const offline = err instanceof OutlookOfflineError;
+        const noWine = err instanceof WineUnavailableError;
+        realSums.set(k, failed(offline ? 'The Outlook worker isn’t running on this PC (see Windows in the clients list)' : err instanceof Error ? err.message : String(err)));
+        if (offline) {
+          olStatus = { online: false, engines: { word: false, outlook: false } };
+          paintWorker();
+        } else if (noWine) checkWine();
+      })
+      .finally(() => {
+        if (realBusy.get(k) === ac) realBusy.delete(k);
+        if (!closed) {
+          paintCenterBar();
+          paintClients();
+        }
+      });
+    return slot;
+  };
+
+  const renderOneReal = (d: Doc, v: ClientVariant, real: { mode: RealMode; backend: RealBackend }, fresh: boolean) => {
+    const k = realKey(d.id, v.id, settings.dark);
+    const have = reals.get(k);
+    if (have && !fresh) {
+      showSlot(have.slot);
+      paintCenterBar();
+      return;
+    }
+    if (realBusy.has(k) && !fresh) {
+      const pending = (Array.from(slotsHost.children) as HTMLElement[]).find((c) => c.dataset.base === `real|${k}`);
+      showSlot(pending || null);
+      return;
+    }
+    const slot = startReal(d, v, real, fresh, (s) => {
+      if (current === d && settings.view === 'one' && settings.current === v.id) showSlot(s);
+    });
+    if (!have) {
+      const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement;
+      if (!sheet.querySelector('.mjcp-layer')) sheet.append(h('div', `${CLS}-busy-card`, `<span class="${CLS}-dot-ring"></span><span>${esc(rendering(real.mode, real.backend).text)}</span>`));
+      const clear: MutationObserver = new MutationObserver(() => sheet.querySelector('.mjcp-layer:not(.is-pending)') && (sheet.querySelector(`.${CLS}-busy-card`)?.remove(), clear.disconnect()));
+      clear.observe(sheet, { childList: true, subtree: true });
+    }
+    showSlot(slot);
+  };
+
+  /* --- every ticked client --- */
+
+  const renderAll = (d: Doc, fresh: boolean) => {
+    const html = output();
+    const hash = hashString(html);
+    const ids = shownIds();
+    const clientKey = `all:${ids.join(',')}`;
+    const key = renderCacheKey(d.id, hash, clientKey, settings.dark);
+    const base = `${d.id}|${clientKey}|${settings.dark}`;
+    if (fresh) cache.delete(key);
+    const hit = cache.get(key);
+    if (hit && hit.kind === 'emulated') {
+      latest.set(base, key);
+      showSlot(hit.slot);
+      return;
+    }
+    latest.set(base, key);
+    const dark = settings.dark;
+    const slot = h('div', `${CLS}-slot`);
+    slot.dataset.kind = 'all';
+    slot.dataset.base = base;
+    const grid = h('div', `${CLS}-grid`);
+    slot.append(grid);
+    slot.hidden = true;
+    slotsHost.append(slot);
+    const stale = () => closed || !slot.isConnected;
+    const preview = resolveAssets(html, editor);
+    const queue = VARIANTS.filter((v) => ids.includes(v.id)).map((v) => {
+      const card = btn(`${CLS}-card`, '', `Open ${v.name}`, () => {
+        settings.current = v.id;
+        setView('one');
+      });
+      const head = h('span', `${CLS}-card-head`);
+      const name = h('span', `${CLS}-card-name`);
+      name.textContent = v.short;
+      const meta = h('span', `${CLS}-card-meta`, 'Waiting…');
+      head.append(name, meta);
+      const well = h('span', `${CLS}-card-well`);
+      well.style.width = `${Math.round(v.width * GRID_SCALE)}px`;
+      card.append(head, well);
+      grid.append(card);
+      const showSum = (sum: SummaryInfo) => {
+        meta.textContent = sum.text;
+        meta.title = sum.title;
+        meta.dataset.level = sum.level;
+        if (!REAL_IDS[v.id]) summaries.set(renderCacheKey(d.id, hash, v.id, dark), sum);
+        if (current === d) paintClients();
+      };
+      return async () => {
+        if (stale()) return;
+        const real = REAL_IDS[v.id];
+        if (real) {
+          // A real render is reused (it's slow and not redone on every edit); the first one is made here.
+          const k = realKey(d.id, v.id, dark);
+          const copy = (src: RealRender) => {
+            well.innerHTML = '';
+            const img = h('img', 'mjcp-img');
+            img.src = src.url;
+            img.alt = v.name;
+            img.style.width = '100%';
+            well.append(img);
+          };
+          const have = reals.get(k);
+          if (have && !fresh) {
+            copy(have.render);
+            showSum(realState(v.id)?.summary || realSums.get(k)!);
+            return;
+          }
+          showSum(rendering(real.mode, real.backend));
+          await new Promise<void>((resolve) => {
+            startReal(d, v, real, fresh, () => resolve());
+            const iv = window.setInterval(() => !realBusy.has(k) && (clearInterval(iv), resolve()), 400);
+          });
+          const now = reals.get(k);
+          now && !stale() && copy(now.render);
+          const sum = realSums.get(k);
+          sum && showSum(sum);
+          return;
+        }
+        showSum(DRAWING);
+        try {
+          const drawn = await drawInto(well, preview, v, dark, stale);
+          if (!drawn) return;
+          (well.querySelector('.mjcp-layer') as HTMLElement).style.transform = `scale(${GRID_SCALE})`;
+          well.style.height = `${Math.max(100, Math.round((drawn.frame?.offsetHeight || 0) * GRID_SCALE))}px`;
+          findingsBy.set(renderCacheKey(d.id, hash, v.id, dark), drawn.findings);
+          showSum(summarize(drawn.findings));
+        } catch (err) {
+          !stale() && showSum(failed(err instanceof Error ? err.message : String(err)));
+        }
+      };
+    });
+    // The grid is kept as soon as it starts: switching away and back shows it as far as it got.
+    cache.set({ kind: 'emulated', key, fileId: d.id, clientId: clientKey, dark, slot, frame: null, findings: realFindings(VARIANTS[0], dark), summary: DRAWING, usedAt: 0 });
+    cache.invalidateFile(d.id, hash);
+    showSlot(slot);
+    const work = async () => {
+      while (queue.length && !stale()) await queue.shift()!();
+    };
+    for (let i = 0; i < GRID_CONCURRENCY; i++) work();
+  };
+
+  const paintEmpty = () => {
+    const none = !current;
+    empty.hidden = !none;
+    slotsHost.hidden = none;
+    if (!none) return;
+    empty.innerHTML = '';
+    empty.append(h('h2', '', docs.length ? 'Pick a file' : 'Open some email HTML'));
+    const acts = h('div', `${CLS}-empty-acts`);
+    if (supportsFolderPicker()) acts.append(btn(`${CLS}-btn ${CLS}-btn-primary`, `${uiIcon('folder')}<span>Open folder</span>`, 'Open a folder: edit it here or in VS Code, Sync pulls changes, Save writes back', () => openFolder()));
+    acts.append(
+      btn(`${CLS}-btn ${CLS}-btn-subtle`, `${uiIcon('upload')}<span>Add files</span>`, '.html, .htm or .vm (or drop them anywhere here)', () => fileInput.click()),
+      btn(`${CLS}-btn ${CLS}-btn-subtle`, `${uiIcon('plus')}<span>New</span>`, 'New file: paste or type HTML', () => newFile()),
+      btn(`${CLS}-btn`, `${uiIcon('code')}<span>Example</span>`, 'A small email with something for every tool to change, Velocity included', () => addFiles([new File([EXAMPLE_EMAIL], EXAMPLE_NAME, { type: 'text/html' })])),
+    );
+    empty.append(acts);
+  };
+
+  const renderPreview = (fresh = false) => {
+    paintEmpty();
+    const d = current;
+    if (!d || !run()) {
+      if (!d) showSlot(null);
+      paintCenterBar();
+      return;
+    }
+    if (settings.view === 'all') renderAll(d, fresh);
+    else {
+      const v = variantOf(settings.current)!;
+      const real = REAL_IDS[v.id];
+      real ? renderOneReal(d, v, real, fresh) : renderOneEmulated(d, v, fresh);
+    }
+    paintCenterBar();
+  };
+
+  /* ================= copy, send ================= */
+
+  const copyOutput = async () => {
+    try {
+      await navigator.clipboard.writeText(output());
+      copyBtn.innerHTML = uiIcon('check');
+      setTimeout(() => !closed && (copyBtn.innerHTML = uiIcon('copy')), 1200);
+    } catch {
+      say('Couldn’t copy', 'error');
+    }
+  };
+
+  let sendEnabled = false;
+  let fromAddr = '';
+  const setSendPop = (open: boolean) => {
+    if (!open) {
+      sendPop.hidden = true;
+      sendBtn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    if (!sendEnabled) {
+      say('Sending is not set up on this server', 'error');
+      return;
+    }
+    toList.innerHTML = '';
+    recentRecipients().forEach((a) => {
+      const o = h('option');
+      o.value = a;
+      toList.append(o);
+    });
+    if (!toInput.value) toInput.value = lastRecipients().join(', ');
+    fromLine.textContent = fromAddr ? `From ${fromAddr}` : '';
+    fromLine.hidden = !fromAddr;
+    sendPop.hidden = false;
+    sendBtn.setAttribute('aria-expanded', 'true');
+    toInput.focus();
+  };
+  toInput.addEventListener('keydown', (ev) => ev.key === 'Enter' && (ev.preventDefault(), send()));
+  const onOutside = (ev: PointerEvent) => {
+    const t = ev.target as Node;
+    if (!sendPop.hidden && !sendPop.contains(t) && !sendBtn.contains(t)) setSendPop(false);
+    if (!findingsPop.hidden && !findingsPop.contains(t) && !issuesBtn.contains(t) && !problemsStat.contains(t)) closeFindings();
+  };
+  document.addEventListener('pointerdown', onOutside, true);
+
+  let sending = false;
+  const send = async () => {
+    const d = current;
+    const r = run();
+    if (sending || !d || !r) return;
+    const to = toInput.value
+      .split(/[,;\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const bad = to.filter((a) => !isEmail(a));
+    if (!to.length || bad.length) {
+      say(bad.length ? `Not an address: ${bad.join(', ')}` : 'Add a recipient', 'error');
+      return;
+    }
+    sending = true;
+    sendGo.disabled = true;
+    say('Sending…');
+    const html = r.html;
+    const res = await postSend({ to, subject: titleOf(html, d.name), html, text: plainText(html) });
+    sending = false;
+    sendGo.disabled = false;
+    if (res.ok) {
+      rememberRecipients(to);
+      setSendPop(false);
+      say(`Sent to ${res.to.join(', ')}`, 'ok');
+    } else say(res.error, 'error');
+  };
+  sendStatus().then((st) => {
+    if (closed) return;
+    sendEnabled = !!st.enabled;
+    fromAddr = st.from || '';
+    sendBtn.hidden = !sendEnabled;
+  });
+  sendBtn.hidden = true;
+
+  /* ================= quick open (⌘P) ================= */
+
+  const openQuick = () => {
+    if (!docs.length) return;
+    quickBg.innerHTML = '';
+    const box = h('div', `${CLS}-quick`);
+    const headEl = h('div', `${CLS}-quick-head`, uiIcon('search'));
+    const input = h('input', `${CLS}-quick-input`);
+    input.placeholder = 'Go to file…';
+    input.setAttribute('aria-label', 'Go to file');
+    headEl.append(input);
+    const list = h('div', `${CLS}-quick-list`);
+    list.setAttribute('role', 'listbox');
+    box.append(headEl, list);
+    quickBg.append(box);
+    let sel = 0;
+    let matches: Doc[] = [];
+    const paint = () => {
+      const q = input.value.trim().toLowerCase();
+      matches = (q ? docs.filter((d) => d.path.toLowerCase().includes(q)) : docs).slice(0, 80);
+      // Name matches first.
+      if (q) matches.sort((a, b) => Number(!a.name.toLowerCase().includes(q)) - Number(!b.name.toLowerCase().includes(q)));
+      sel = Math.min(sel, Math.max(0, matches.length - 1));
+      list.innerHTML = '';
+      matches.forEach((d, i) => {
+        const item = btn(`${CLS}-quick-item${i === sel ? ' is-sel' : ''}`, '', d.path, () => pick(d));
+        item.setAttribute('role', 'option');
+        const name = h('span');
+        name.textContent = d.name;
+        if (d.dir) {
+          const p = h('span', `${CLS}-quick-path`);
+          p.textContent = d.dir;
+          name.append(p);
+        }
+        item.append(name);
+        if (isDirty(d)) item.append(h('span', `${CLS}-dot ${CLS}-dot-dirty`));
+        list.append(item);
+      });
+      list.querySelector('.is-sel')?.scrollIntoView?.({ block: 'nearest' });
+    };
+    const pick = (d: Doc) => {
+      closeQuick();
+      select(d);
+      code.focus();
+    };
+    input.addEventListener('input', () => {
+      sel = 0;
+      paint();
+    });
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        sel = Math.max(0, Math.min(matches.length - 1, sel + (ev.key === 'ArrowDown' ? 1 : -1)));
+        paint();
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        matches[sel] && pick(matches[sel]);
+      }
+    });
+    quickBg.onclick = (ev) => ev.target === quickBg && closeQuick();
+    quickBg.hidden = false;
+    paint();
+    input.focus();
+  };
+  const closeQuick = () => {
+    quickBg.hidden = true;
+    quickBg.innerHTML = '';
+  };
+
+  /* ================= keys, drop, close ================= */
+
+  const onKey = (ev: KeyboardEvent) => {
+    const k = ev.key.toLowerCase();
+    if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && k === 's') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      save();
+    } else if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && k === 'p') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      quickBg.hidden ? openQuick() : closeQuick();
+    } else if (ev.key === 'Escape') {
+      if (!quickBg.hidden) closeQuick();
+      else if (!sendPop.hidden) setSendPop(false);
+      else if (!findingsPop.hidden) closeFindings();
+      else return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
+
+  const hasFiles = (ev: DragEvent) => Array.from(ev.dataTransfer?.types || []).includes('Files');
+  let dragTimer = 0;
+  const onDragOver = (ev: DragEvent) => {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+    root.classList.add('is-dragging');
+    clearTimeout(dragTimer);
+    dragTimer = window.setTimeout(() => root.classList.remove('is-dragging'), 250);
+  };
+  const onDrop = (ev: DragEvent) => {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault();
+    root.classList.remove('is-dragging');
+    addFiles(Array.from(ev.dataTransfer?.files || []));
+  };
+  window.addEventListener('dragenter', onDragOver);
+  window.addEventListener('dragover', onDragOver);
+  window.addEventListener('drop', onDrop);
+
+  const onUnload = (ev: BeforeUnloadEvent) => {
+    if (docs.some(isDirty)) {
+      ev.preventDefault();
+      ev.returnValue = '';
+    }
+  };
+  window.addEventListener('beforeunload', onUnload);
+
+  const close = () => {
+    if (closed) return;
+    const dirty = docs.filter(isDirty);
+    if (dirty.length && !window.confirm(`${plural(dirty.length, 'file')} ${dirty.length === 1 ? 'has' : 'have'} unsaved edits (${dirty.map((d) => d.name).slice(0, 3).join(', ')}). Close anyway?`)) return;
+    closed = true;
+    clearTimeout(editTimer);
+    clearTimeout(uploadTimer);
+    clearTimeout(msgTimer);
+    clearTimeout(dragTimer);
+    clearInterval(poll);
+    runner.dispose();
+    ro?.disconnect();
+    realBusy.forEach((ac) => ac?.abort());
+    reals.forEach((r) => URL.revokeObjectURL(r.render.url));
+    cache.clear();
+    code.dispose();
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('pointerdown', onOutside, true);
+    document.removeEventListener('visibilitychange', onFocus);
+    window.removeEventListener('focus', onFocus);
+    window.removeEventListener('dragenter', onDragOver);
+    window.removeEventListener('dragover', onDragOver);
+    window.removeEventListener('drop', onDrop);
+    window.removeEventListener('beforeunload', onUnload);
+    root.remove();
+    onClose();
+  };
+
+  /* ================= start ================= */
+
+  paintLayout();
+  paintWorker();
+  paintWine();
+  paintAll();
+  renderPreview();
+  wants('worker') && checkWorker();
+  wants('wine') && checkWine();
+
+  (async () => {
+    const list = await loadFiles();
+    if (closed) return;
+    // Oldest first, as they were added.
+    const ids = new Set(docs.map((d) => d.id));
+    docs = [...docs, ...list.reverse().filter((f) => !ids.has(f.id)).map(uploadDoc)];
+    const saved = supportsFolderPicker() ? await loadSavedFolderHandle() : null;
+    if (closed) return;
+    if (saved && !folder) {
+      if ((await queryFolderPermission(saved, 'readwrite')) === 'granted' || (await queryFolderPermission(saved, 'read')) === 'granted') {
+        await connect(saved);
+        return;
+      }
+      pendingFolder = saved;
+    }
+    if (current) paintFiles();
+    else select(docs.find((d) => d.id === prefs.last) || docs[0] || null);
+  })();
+
+  return {
+    close,
+    addFiles,
+    output,
+    setMode: (m) => code.setMode(m),
+  };
+}
+
+/**
+ * The Email checker (`cmdHtmlTools`, /check) and Minify (`cmdMinify`, /minify)
+ * both open the workspace: Minify in Split, so input and output sit side by side.
+ */
+export default function loadHtmlWorkspace(editor: Editor) {
+  const register = (cmd: string, ev: string, mode?: CodePaneMode) => {
+    let page: HtmlWorkspace | null = null;
+    editor.Commands.add(cmd, {
+      run() {
+        if (page) return page;
+        page = openHtmlWorkspace(editor, { mode }, () => {
+          page = null;
+          editor.stopCommand(cmd);
+          editor.trigger(ev, false);
+        });
+        editor.trigger(ev, true);
+        return page;
+      },
+      stop() {
+        page?.close();
+      },
+    });
+  };
+  register(cmdHtmlTools, evHtmlTools);
+  register(cmdMinify, evMinify, 'split');
+}

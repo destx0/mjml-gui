@@ -1,0 +1,451 @@
+/**
+ * Monaco-powered Code Pane (Option B): `Input` | `Output` | `Split`
+ * with bidirectional Input <-> Final Output cursor/line synchronization
+ * and per-file undo history across 50+ open templates.
+ *
+ * Falls back cleanly to a plain `<textarea>` / `<pre>` until Monaco loads
+ * (or in headless test environments where CDN scripts aren't loaded).
+ */
+import { loadMonaco } from '../codeEditor/monacoLoader';
+import { defineMahTheme, registerMahLanguage } from '../codeEditor/mahLanguage';
+import { enableVmHighlight } from '../codeEditor/vmHighlight';
+import { SyncIndex, buildSyncIndex, findInputForOutput, findOutputForInput } from './lineSync';
+
+export type CodePaneMode = 'input' | 'output' | 'split';
+
+export interface CodePaneOptions {
+  initialMode?: CodePaneMode;
+  initialWrap?: boolean;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onModeChange?: (mode: CodePaneMode) => void;
+}
+
+export interface CodePaneHandle {
+  el: HTMLElement;
+  setFile: (fileId: string | null, input: string, output: string) => void;
+  setInputValue: (input: string, opts?: { preserveCursor?: boolean }) => void;
+  setOutputValue: (output: string) => void;
+  getInputValue: () => string;
+  setMode: (mode: CodePaneMode) => void;
+  getMode: () => CodePaneMode;
+  setWrap: (wrap: boolean) => void;
+  getWrap: () => boolean;
+  layout: () => void;
+  focus: () => void;
+  dispose: () => void;
+}
+
+const MAX_MODELS = 60;
+/** Email HTML (Velocity is tinted on top). */
+const LANGUAGE = 'html';
+const isHeadlessTest = () =>
+  typeof navigator !== 'undefined' && /happy-dom|jsdom/i.test(navigator.userAgent || '');
+
+const monacoTheme = () =>
+  typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light'
+    ? 'mah-light'
+    : 'mah-dark';
+
+export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
+  const el = document.createElement('div');
+  el.className = 'mhw-code-split';
+
+  const inputWrap = document.createElement('div');
+  inputWrap.className = 'mhw-editor-box mhw-input-box';
+  const inputHost = document.createElement('div');
+  inputHost.className = 'mhw-monaco-host';
+  const fallbackInput = document.createElement('textarea');
+  fallbackInput.className = 'mhw-fallback-input';
+  fallbackInput.spellcheck = false;
+  fallbackInput.setAttribute('aria-label', 'Source HTML');
+  inputWrap.append(inputHost, fallbackInput);
+
+  const outputWrap = document.createElement('div');
+  outputWrap.className = 'mhw-editor-box mhw-output-box';
+  const outputSub = document.createElement('div');
+  outputSub.className = 'mhw-out-sub';
+  const outputSubLabel = document.createElement('span');
+  outputSubLabel.className = 'mhw-out-sub-label';
+  outputSubLabel.textContent = 'Output';
+  const outputCopyBtn = document.createElement('button');
+  outputCopyBtn.type = 'button';
+  outputCopyBtn.className = 'mhw-btn mhw-btn-xs';
+  outputCopyBtn.textContent = 'Copy';
+  outputSub.append(outputSubLabel, outputCopyBtn);
+  const outputHost = document.createElement('div');
+  outputHost.className = 'mhw-monaco-host';
+  const fallbackOutput = document.createElement('pre');
+  fallbackOutput.className = 'mhw-fallback-output';
+  fallbackOutput.setAttribute('aria-label', 'Final output HTML');
+  outputWrap.append(outputSub, outputHost, fallbackOutput);
+
+  el.append(inputWrap, outputWrap);
+
+  let mode: CodePaneMode = opts.initialMode ?? 'input';
+  let wrap = opts.initialWrap ?? true;
+  let disposed = false;
+  let currentFileId: string | null = null;
+  let currentInput = '';
+  let currentOutput = '';
+  let syncIndex: SyncIndex | null = null;
+  let syncDirty = true;
+
+  // Monaco instances & per-file models (preserves undo stack across 50+ files).
+  let monacoApi: any = null;
+  let inputEd: any = null;
+  let outputEd: any = null;
+  let outputModel: any = null;
+  const inputModels = new Map<string, { model: any; viewState: any; usedAt: number }>();
+  let modelTick = 0;
+  let inputDecos: string[] = [];
+  let outputDecos: string[] = [];
+  let suppressChange = false;
+  let syncingCursor = false;
+  /** Velocity tints follow the input's model (one per file). */
+  let vmOff: () => void = () => undefined;
+  let vmOutOff: () => void = () => undefined;
+  const vmOn = () => {
+    vmOff();
+    vmOff = monacoApi && inputEd ? enableVmHighlight(monacoApi, inputEd) : () => undefined;
+  };
+
+  const ensureSyncIndex = (): SyncIndex => {
+    if (syncDirty || !syncIndex) {
+      syncIndex = buildSyncIndex(currentInput, currentOutput);
+      syncDirty = false;
+    }
+    return syncIndex;
+  };
+
+  const applyModeDom = () => {
+    el.dataset.mode = mode;
+    inputWrap.hidden = mode === 'output';
+    outputWrap.hidden = mode === 'input';
+    outputSub.hidden = mode !== 'split';
+    requestAnimationFrame(() => layout());
+  };
+
+  const applyWrapDom = () => {
+    const wordWrap = wrap ? 'on' : 'off';
+    fallbackInput.wrap = wrap ? 'soft' : 'off';
+    fallbackOutput.classList.toggle('is-nowrap', !wrap);
+    inputEd?.updateOptions?.({ wordWrap });
+    outputEd?.updateOptions?.({ wordWrap });
+  };
+
+  const layout = () => {
+    if (disposed) return;
+    try {
+      if (!inputWrap.hidden) inputEd?.layout?.();
+      if (!outputWrap.hidden) outputEd?.layout?.();
+    } catch {
+      // hidden or detached
+    }
+  };
+
+  const clearSyncHighlights = () => {
+    if (inputEd && inputDecos.length) inputDecos = inputEd.deltaDecorations(inputDecos, []);
+    if (outputEd && outputDecos.length) outputDecos = outputEd.deltaDecorations(outputDecos, []);
+  };
+
+  const syncFromInputCursor = () => {
+    if (syncingCursor || mode !== 'split' || !inputEd || !outputEd || !monacoApi) return;
+    const pos = inputEd.getPosition?.();
+    if (!pos) return;
+    const idx = ensureSyncIndex();
+    const outSpan = findOutputForInput(idx, pos.lineNumber, pos.column);
+    if (!outSpan) return;
+    syncingCursor = true;
+    try {
+      const range = new monacoApi.Range(outSpan.startLine, outSpan.startCol, outSpan.endLine, outSpan.endCol);
+      outputDecos = outputEd.deltaDecorations(outputDecos, [
+        {
+          range,
+          options: {
+            inlineClassName: 'mhw-sync-span',
+            className: 'mhw-sync-line',
+            isWholeLine: false,
+          },
+        },
+      ]);
+      outputEd.revealRangeInCenterIfOutsideViewport?.(range);
+      // Clear stale input deco since user is actively positioned in input.
+      if (inputDecos.length) inputDecos = inputEd.deltaDecorations(inputDecos, []);
+    } finally {
+      syncingCursor = false;
+    }
+  };
+
+  const syncFromOutputCursor = () => {
+    if (syncingCursor || mode !== 'split' || !inputEd || !outputEd || !monacoApi) return;
+    const pos = outputEd.getPosition?.();
+    if (!pos) return;
+    const idx = ensureSyncIndex();
+    const inSpan = findInputForOutput(idx, pos.lineNumber, pos.column);
+    if (!inSpan) return;
+    syncingCursor = true;
+    try {
+      const range = new monacoApi.Range(inSpan.startLine, inSpan.startCol, inSpan.endLine, inSpan.endCol);
+      inputDecos = inputEd.deltaDecorations(inputDecos, [
+        {
+          range,
+          options: {
+            className: 'mhw-sync-line',
+            isWholeLine: true,
+          },
+        },
+      ]);
+      inputEd.revealRangeInCenterIfOutsideViewport?.(range);
+      if (outputDecos.length) outputDecos = outputEd.deltaDecorations(outputDecos, []);
+    } finally {
+      syncingCursor = false;
+    }
+  };
+
+  const getOrCreateInputModel = (fileId: string, value: string) => {
+    if (!monacoApi) return null;
+    const existing = inputModels.get(fileId);
+    if (existing) {
+      existing.usedAt = ++modelTick;
+      if (existing.model.getValue() !== value) {
+        suppressChange = true;
+        existing.model.setValue(value);
+        suppressChange = false;
+      }
+      return existing;
+    }
+    const model = monacoApi.editor.createModel(value, LANGUAGE);
+    const entry = { model, viewState: null as any, usedAt: ++modelTick };
+    inputModels.set(fileId, entry);
+    if (inputModels.size > MAX_MODELS) {
+      let oldestKey: string | null = null;
+      let oldestTick = Infinity;
+      for (const [k, v] of Array.from(inputModels)) {
+        if (k === currentFileId) continue;
+        if (v.usedAt < oldestTick) {
+          oldestTick = v.usedAt;
+          oldestKey = k;
+        }
+      }
+      if (oldestKey) {
+        inputModels.get(oldestKey)?.model?.dispose?.();
+        inputModels.delete(oldestKey);
+      }
+    }
+    return entry;
+  };
+
+  fallbackInput.addEventListener('input', () => {
+    if (suppressChange) return;
+    currentInput = fallbackInput.value;
+    syncDirty = true;
+    opts.onChange(currentInput);
+  });
+
+  fallbackInput.addEventListener('keydown', (ev) => {
+    if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
+      ev.preventDefault();
+      opts.onSave();
+    }
+  });
+
+  outputCopyBtn.addEventListener('click', () => {
+    navigator.clipboard?.writeText?.(currentOutput).then(() => {
+      outputCopyBtn.textContent = 'Copied';
+      setTimeout(() => {
+        if (!disposed) outputCopyBtn.textContent = 'Copy';
+      }, 1200);
+    }).catch(() => {});
+  });
+
+  // Live theme sync for Monaco.
+  let themeObserver: MutationObserver | null = null;
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    themeObserver = new MutationObserver(() => {
+      try {
+        monacoApi?.editor?.setTheme?.(monacoTheme());
+      } catch {
+        // ignore
+      }
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+  }
+
+  let ro: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(() => layout());
+    ro.observe(el);
+  }
+
+  // Lazy-init Monaco in browser environments (skip CDN fetch in headless unit tests).
+  if (!isHeadlessTest()) {
+    loadMonaco()
+      .then((monaco) => {
+        if (disposed) return;
+        monacoApi = monaco;
+        registerMahLanguage(monaco);
+        defineMahTheme(monaco);
+
+        const commonOpts = {
+          theme: monacoTheme(),
+          fontSize: 12,
+          lineHeight: 20,
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+          minimap: { enabled: false },
+          scrollBeyondLastLine: false,
+          renderLineHighlight: 'line' as const,
+          folding: true,
+          glyphMargin: false,
+          lineNumbersMinChars: 3,
+          lineDecorationsWidth: 8,
+          wordWrap: wrap ? ('on' as const) : ('off' as const),
+          tabSize: 2,
+          automaticLayout: false,
+          padding: { top: 8, bottom: 12 },
+          scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+        };
+
+        const initialModel = currentFileId
+          ? getOrCreateInputModel(currentFileId, currentInput)!.model
+          : monaco.editor.createModel(currentInput, LANGUAGE);
+        outputModel = monaco.editor.createModel(currentOutput, LANGUAGE);
+
+        inputEd = monaco.editor.create(inputHost, { ...commonOpts, model: initialModel });
+        outputEd = monaco.editor.create(outputHost, {
+          ...commonOpts,
+          model: outputModel,
+          readOnly: true,
+          domReadOnly: true,
+          renderLineHighlight: 'none',
+          cursorStyle: 'line-thin',
+          occurrencesHighlight: 'off',
+        });
+
+        fallbackInput.hidden = true;
+        fallbackOutput.hidden = true;
+        vmOn();
+        vmOutOff = enableVmHighlight(monaco, outputEd);
+
+        inputEd.onDidChangeModelContent(() => {
+          if (suppressChange) return;
+          currentInput = inputEd.getValue();
+          syncDirty = true;
+          opts.onChange(currentInput);
+        });
+
+        inputEd.onDidChangeCursorPosition(() => {
+          if (inputEd.hasTextFocus?.()) syncFromInputCursor();
+        });
+
+        outputEd.onDidChangeCursorPosition(() => {
+          if (outputEd.hasTextFocus?.()) syncFromOutputCursor();
+        });
+
+        inputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
+        outputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
+
+        layout();
+      })
+      .catch(() => {
+        // Offline / CDN blocked: fallback textarea & pre stay active.
+      });
+  }
+
+  applyModeDom();
+  applyWrapDom();
+
+  return {
+    el,
+    setFile(fileId, input, output) {
+      if (currentFileId && inputEd && inputModels.has(currentFileId)) {
+        inputModels.get(currentFileId)!.viewState = inputEd.saveViewState?.();
+      }
+      currentFileId = fileId;
+      currentInput = input;
+      currentOutput = output;
+      syncDirty = true;
+      clearSyncHighlights();
+
+      suppressChange = true;
+      fallbackInput.value = input;
+      fallbackOutput.textContent = output;
+      if (inputEd && monacoApi) {
+        const entry = getOrCreateInputModel(fileId || '__empty__', input);
+        if (entry) {
+          if (inputEd.getModel() !== entry.model) {
+            inputEd.setModel(entry.model);
+            vmOn();
+          }
+          if (entry.viewState) inputEd.restoreViewState?.(entry.viewState);
+        }
+      }
+      if (outputModel) outputModel.setValue(output);
+      suppressChange = false;
+      layout();
+    },
+    setInputValue(input, { preserveCursor = true } = {}) {
+      currentInput = input;
+      syncDirty = true;
+      suppressChange = true;
+      fallbackInput.value = input;
+      if (inputEd) {
+        const model = inputEd.getModel?.();
+        if (model && model.getValue() !== input) {
+          const pos = preserveCursor ? inputEd.getPosition?.() : null;
+          model.setValue(input);
+          if (pos) inputEd.setPosition?.(pos);
+        }
+      }
+      suppressChange = false;
+    },
+    setOutputValue(output) {
+      currentOutput = output;
+      syncDirty = true;
+      fallbackOutput.textContent = output;
+      if (outputModel && outputModel.getValue() !== output) {
+        outputModel.setValue(output);
+      }
+      if (mode === 'split' && inputEd?.hasTextFocus?.()) {
+        syncFromInputCursor();
+      }
+    },
+    getInputValue: () => currentInput,
+    setMode(next) {
+      if (next === mode) return;
+      mode = next;
+      clearSyncHighlights();
+      applyModeDom();
+      opts.onModeChange?.(mode);
+      if (mode === 'split') setTimeout(() => syncFromInputCursor(), 40);
+    },
+    getMode: () => mode,
+    setWrap(next) {
+      wrap = next;
+      applyWrapDom();
+    },
+    getWrap: () => wrap,
+    layout,
+    focus() {
+      if (inputEd && !inputWrap.hidden) inputEd.focus();
+      else if (!inputWrap.hidden) fallbackInput.focus();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      ro?.disconnect();
+      themeObserver?.disconnect();
+      try {
+        vmOff();
+        vmOutOff();
+        inputEd?.dispose?.();
+        outputEd?.dispose?.();
+        outputModel?.dispose?.();
+        for (const entry of Array.from(inputModels.values())) entry.model?.dispose?.();
+      } catch {
+        // ignore
+      }
+      inputModels.clear();
+    },
+  };
+}

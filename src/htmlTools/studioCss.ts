@@ -8,7 +8,6 @@ const CSS = `
 .mhw [hidden] { display: none !important; }
 .mhw {
   --mhw-left-w: 500px;
-  --mhw-right-w: 264px;
   --mhw-drawer-w: 196px;
   --mj-brand-yahoo: #a37bff;
   position: fixed; inset: 0; z-index: 900;
@@ -93,16 +92,13 @@ const CSS = `
 /* ---------- 3-Pane Body & Resizable Splitters ---------- */
 .mhw-body {
   display: grid;
-  grid-template-columns: var(--mhw-left-w) minmax(0, 1fr) var(--mhw-right-w);
+  grid-template-columns: var(--mhw-left-w) minmax(0, 1fr);
   min-height: 0; position: relative;
 }
-.mhw.is-left-off .mhw-body { grid-template-columns: 0 minmax(0, 1fr) var(--mhw-right-w); }
-.mhw.is-right-off .mhw-body { grid-template-columns: var(--mhw-left-w) minmax(0, 1fr) 0; }
-.mhw.is-left-off.is-right-off .mhw-body { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.mhw.is-left-off .mhw-body { grid-template-columns: 0 minmax(0, 1fr); }
 /* Panes keep their columns when one is hidden. */
 .mhw-left { grid-column: 1; }
 .mhw-center { grid-column: 2; }
-.mhw-right { grid-column: 3; }
 .mhw-drawer { grid-column: 1; }
 .mhw-code-col { grid-column: 2; }
 .mhw.is-left-off .mhw-left,
@@ -120,9 +116,7 @@ const CSS = `
   left: 3px; width: 3px; background: var(--mj-accent);
 }
 .mhw-split-l { left: calc(var(--mhw-left-w) - 4px); }
-.mhw-split-r { right: calc(var(--mhw-right-w) - 4px); }
-.mhw.is-left-off .mhw-split-l,
-.mhw.is-right-off .mhw-split-r { display: none; }
+.mhw.is-left-off .mhw-split-l { display: none; }
 
 /* ---------- Left Pane: Collapsible File Drawer + Code Pane ---------- */
 .mhw-left {
@@ -369,19 +363,30 @@ const CSS = `
 .mhw-banner[hidden] { display: none; }
 .mhw-banner-msg { color: var(--mj-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- Right Pane: Stacked Clients + Collapsible Tools ---------- */
+/* ---------- Floating card: Clients + collapsible Tools ---------- */
+.mhw-card-toggle {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px 0 8px;
+  border: 1px solid var(--mj-line-2); border-radius: 6px; background: transparent;
+  color: var(--mj-fg-2); font: 500 11.5px/1 inherit; cursor: pointer;
+}
+.mhw-card-toggle:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-card-toggle[aria-expanded="true"] { background: var(--mj-bg-2); color: var(--mj-fg); }
+.mhw-card-toggle svg { width: 13px; height: 13px; flex: none; }
+.mhw-card-toggle svg:last-child { width: 11px; height: 11px; color: var(--mj-fg-3); transition: transform .14s ease-out; }
+.mhw-card-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
 .mhw-right {
-  display: flex; flex-direction: column; min-height: 0; min-width: 0;
-  background: var(--mj-bg); border-left: 1px solid var(--mj-line);
+  position: absolute; top: 42px; right: 16px; z-index: 12;
+  width: 264px; max-height: calc(100% - 52px);
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  background: var(--mj-bg); border: 1px solid var(--mj-line-2); border-radius: 10px;
+  box-shadow: var(--mj-shadow);
+  transform-origin: top right; animation: mhw-card-in .14s ease-out;
 }
-.mhw-right-head {
-  height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 12px; border-bottom: 1px solid var(--mj-line);
-  font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em;
-  text-transform: uppercase; color: var(--mj-fg-3);
-}
+.mhw.is-right-off .mhw-right { display: none; }
+@keyframes mhw-card-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .mhw-right { animation: none; } }
 .mhw-clients {
-  flex: none; max-height: 60%; overflow-y: auto; padding: 8px 8px 8px;
+  flex: none; overflow-y: auto; padding: 8px;
 }
 .mhw-ctabs {
   display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 2px;
@@ -445,6 +450,9 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
   display: flex; flex-direction: column;
 }
 .mhw-tools.is-collapsed { flex: none; }
+.mhw-right .mhw-tools { flex: 0 1 auto; }
+.mhw-right .mhw-tools { border-top-color: var(--mj-line-2); }
+.mhw-right .mhw-tools-head { font: 500 11.5px/1 inherit; letter-spacing: 0; text-transform: none; height: 32px; }
 .mhw-tools-head {
   height: 34px; display: flex; align-items: center; justify-content: space-between;
   padding: 0 12px; border: 0; background: transparent; color: var(--mj-fg-2);

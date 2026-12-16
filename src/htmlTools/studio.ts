@@ -162,11 +162,11 @@ interface Prefs {
   /** Split hides the files by default (two editors need the room). */
   drawerSplit: boolean;
   left: boolean;
+  /** The floating Clients & Tools card. */
   right: boolean;
   leftW: number;
   /** Code width in Split. */
   splitW: number;
-  rightW: number;
   toolsOpen: boolean;
   closedDirs: string[];
   last: string;
@@ -188,7 +188,6 @@ function loadPrefs(): Prefs {
     right: s.right !== false,
     leftW: num(s.leftW, 560, 320, 1400),
     splitW: num(s.splitW, 900, 480, 1800),
-    rightW: num(s.rightW, 248, 200, 420),
     toolsOpen: s.toolsOpen !== false,
     closedDirs: Array.isArray(s.closedDirs) ? s.closedDirs.filter((x) => typeof x === 'string') : [],
     last: typeof s.last === 'string' ? s.last : '',
@@ -410,7 +409,12 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     paintClients();
     renderPreview();
   });
-  centerR.append(issuesBtn, rerenderBtn);
+  const cardToggle = btn(`${CLS}-card-toggle`, `${uiIcon('mail')}<span>Clients</span>${uiIcon('chevron')}`, 'Show or hide clients and tools', () => {
+    prefs.right = !prefs.right;
+    savePrefs(prefs);
+    paintLayout();
+  });
+  centerR.append(issuesBtn, rerenderBtn, cardToggle);
   centerBar.append(viewSeg, centerMeta, centerR);
   const stage = h('div', `${CLS}-stage`);
   const slotsHost = h('div', `${CLS}-stage-slots`);
@@ -424,7 +428,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   /* ================= right: clients + tools ================= */
   const right = h('aside', `${CLS}-right`);
-  const rightHead = h('div', `${CLS}-right-head`, '<span>Clients</span>');
+  right.setAttribute('aria-label', 'Clients and tools');
   const clientsBox = h('div', `${CLS}-clients`);
   const clientList = h('div');
   const workers = h('div', `${CLS}-workers`);
@@ -490,13 +494,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     });
   });
   tools.append(toolsHead, toolsBody);
-  right.append(rightHead, clientsBox, tools);
+  right.append(clientsBox, tools);
+  center.append(right);
 
   /* ================= body, splitters, status ================= */
   const body = h('div', `${CLS}-body`);
   const splitL = h('div', `${CLS}-splitter ${CLS}-split-l`);
-  const splitR = h('div', `${CLS}-splitter ${CLS}-split-r`);
-  body.append(left, center, right, splitL, splitR);
+  body.append(left, center, splitL);
 
   const status = h('footer', `${CLS}-status`);
   const stL = h('div', `${CLS}-st-l`);
@@ -521,12 +525,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const stR = h('div', `${CLS}-st-r`);
   const sizeStat = h('span', `${CLS}-st-size`);
   const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());
-  const rightToggle = btn(`${CLS}-st-btn`, uiIcon('panelRight'), 'Show or hide clients and tools', () => {
-    prefs.right = !prefs.right;
-    savePrefs(prefs);
-    paintLayout();
-  });
-  stR.append(sizeStat, problemsStat, rightToggle);
+  stR.append(sizeStat, problemsStat);
   status.append(stL, stC, stR);
 
   const quickBg = h('div', `${CLS}-quick-bg`);
@@ -556,20 +555,19 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const drawerOn = () => (isSplit() ? prefs.drawerSplit : prefs.drawer);
   const paintLayout = () => {
     root.style.setProperty('--mhw-left-w', `${isSplit() ? prefs.splitW : prefs.leftW}px`);
-    root.style.setProperty('--mhw-right-w', `${prefs.rightW}px`);
     root.classList.toggle('is-left-off', !prefs.left);
     root.classList.toggle('is-right-off', !prefs.right);
     root.classList.toggle('is-drawer-off', !drawerOn());
     leftToggle.setAttribute('aria-pressed', String(prefs.left));
     drawerToggle.setAttribute('aria-pressed', String(prefs.left && drawerOn()));
-    rightToggle.setAttribute('aria-pressed', String(prefs.right));
+    cardToggle.setAttribute('aria-expanded', String(prefs.right));
     requestAnimationFrame(() => {
       code.layout();
       fitVisible();
     });
   };
 
-  const dragSplit = (el: HTMLElement, side: 'left' | 'right') => {
+  const dragSplit = (el: HTMLElement) => {
     el.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       el.setPointerCapture?.(ev.pointerId);
@@ -577,12 +575,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       root.dataset.resizing = '';
       const startX = ev.clientX;
       const leftKey = isSplit() ? 'splitW' : 'leftW';
-      const start = side === 'left' ? prefs[leftKey] : prefs.rightW;
+      const start = prefs[leftKey];
       const move = (e: PointerEvent) => {
         const dx = e.clientX - startX;
-        const max = Math.max(360, window.innerWidth - (side === 'left' ? prefs.rightW : prefs[leftKey]) - 280);
-        if (side === 'left') prefs[leftKey] = Math.round(Math.min(max, Math.max(320, start + dx)));
-        else prefs.rightW = Math.round(Math.min(420, Math.max(200, start - dx)));
+        const max = Math.max(360, window.innerWidth - 280);
+        prefs[leftKey] = Math.round(Math.min(max, Math.max(320, start + dx)));
         paintLayout();
       };
       const up = () => {
@@ -598,8 +595,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       el.addEventListener('pointercancel', up);
     });
   };
-  dragSplit(splitL, 'left');
-  dragSplit(splitR, 'right');
+  dragSplit(splitL);
 
   /* ================= files ================= */
 

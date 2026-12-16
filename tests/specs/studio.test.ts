@@ -127,6 +127,25 @@ describe('Studio', () => {
     (global as any).fetch = undefined;
   });
 
+  test('clients and tools float in a card that the top button shows and hides (remembered)', async () => {
+    page = openStudio(editor);
+    await flush();
+    const toggle = $('.mhw-card-toggle');
+    const card = $('.mhw-right');
+    expect(card.parentElement).toBe($('.mhw-center'));
+    expect(card.querySelector('.mhw-ctabs')).not.toBeNull();
+    expect(card.querySelector('.mhw-tools')).not.toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect($('.mhw').classList.contains('is-right-off')).toBe(false);
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect($('.mhw').classList.contains('is-right-off')).toBe(true);
+    page.close();
+    page = openStudio(editor);
+    await flush();
+    expect($('.mhw-card-toggle').getAttribute('aria-expanded')).toBe('false');
+  });
+
   test('clients: brand tabs, one brand listed at a time, no counts', async () => {
     page = openStudio(editor);
     await flush();

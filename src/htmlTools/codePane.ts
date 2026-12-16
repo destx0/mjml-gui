@@ -10,6 +10,7 @@ import { loadMonaco } from '../codeEditor/monacoLoader';
 import { defineMahTheme, registerMahLanguage } from '../codeEditor/mahLanguage';
 import { enableVmHighlight } from '../codeEditor/vmHighlight';
 import { SyncIndex, buildSyncIndex, findInputForOutput, findOutputForInput } from './lineSync';
+import { DiffRange, diffForSplit } from './splitDiff';
 
 export type CodePaneMode = 'input' | 'output' | 'split';
 
@@ -100,6 +101,10 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   let modelTick = 0;
   let inputDecos: string[] = [];
   let outputDecos: string[] = [];
+  /** Split's diff marks: removed (input) and added (output). */
+  let diffInDecos: string[] = [];
+  let diffOutDecos: string[] = [];
+  let diffTimer = 0;
   let suppressChange = false;
   let syncingCursor = false;
   /** Velocity tints follow the input's model (one per file). */
@@ -116,6 +121,34 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       syncDirty = false;
     }
     return syncIndex;
+  };
+
+  const clearDiff = () => {
+    clearTimeout(diffTimer);
+    if (inputEd && diffInDecos.length) diffInDecos = inputEd.deltaDecorations(diffInDecos, []);
+    if (outputEd && diffOutDecos.length) diffOutDecos = outputEd.deltaDecorations(diffOutDecos, []);
+  };
+  const marks = (model: any, ranges: DiffRange[], cls: string, color: string) =>
+    ranges.map((r) => {
+      const a = model.getPositionAt(r.start);
+      const b = model.getPositionAt(r.end);
+      return {
+        range: new monacoApi.Range(a.lineNumber, a.column, b.lineNumber, b.column),
+        options: { inlineClassName: cls, overviewRuler: { color, position: monacoApi.editor.OverviewRulerLane.Full } },
+      };
+    });
+  /** Mark what the tools removed and added; only in Split, a moment after things settle. */
+  const scheduleDiff = () => {
+    clearTimeout(diffTimer);
+    if (mode !== 'split' || !inputEd || !outputEd || !monacoApi) return clearDiff();
+    diffTimer = window.setTimeout(() => {
+      if (disposed || mode !== 'split') return;
+      const inModel = inputEd.getModel?.();
+      if (!inModel || inModel.getValue() !== currentInput || outputModel.getValue() !== currentOutput) return;
+      const d = currentOutput ? diffForSplit(currentInput, currentOutput) : null;
+      diffInDecos = inputEd.deltaDecorations(diffInDecos, d ? marks(inModel, d.removed, 'mhw-diff-del', 'rgba(230, 126, 128, 0.7)') : []);
+      diffOutDecos = outputEd.deltaDecorations(diffOutDecos, d ? marks(outputModel, d.added, 'mhw-diff-add', 'rgba(167, 192, 128, 0.8)') : []);
+    }, 160);
   };
 
   const applyModeDom = () => {
@@ -342,10 +375,12 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
           if (outputEd.hasTextFocus?.()) syncFromOutputCursor();
         });
 
+        inputEd.onDidChangeModel?.(() => scheduleDiff());
         inputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
         outputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
 
         layout();
+        scheduleDiff();
       })
       .catch(() => {
         // Offline / CDN blocked: fallback textarea & pre stay active.
@@ -382,6 +417,8 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       }
       if (outputModel) outputModel.setValue(output);
       suppressChange = false;
+      clearDiff();
+      scheduleDiff();
       layout();
     },
     setInputValue(input, { preserveCursor = true } = {}) {
@@ -406,6 +443,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       if (outputModel && outputModel.getValue() !== output) {
         outputModel.setValue(output);
       }
+      scheduleDiff();
       if (mode === 'split' && inputEd?.hasTextFocus?.()) {
         syncFromInputCursor();
       }
@@ -416,6 +454,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       mode = next;
       clearSyncHighlights();
       applyModeDom();
+      scheduleDiff();
       opts.onModeChange?.(mode);
       if (mode === 'split') setTimeout(() => syncFromInputCursor(), 40);
     },
@@ -433,6 +472,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     dispose() {
       if (disposed) return;
       disposed = true;
+      clearTimeout(diffTimer);
       ro?.disconnect();
       themeObserver?.disconnect();
       try {

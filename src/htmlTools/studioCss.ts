@@ -248,6 +248,9 @@ const CSS = `
 .mhw-fallback-input[hidden], .mhw-fallback-output[hidden] { display: none; }
 
 /* Monaco bidirectional line-sync decorations */
+/* Split's diff: what the tools removed (input) and added (output); spacing is ignored. */
+.mhw-diff-del { background: color-mix(in srgb, var(--mj-danger) 24%, transparent); border-radius: 2px; }
+.mhw-diff-add { background: color-mix(in srgb, var(--mj-success) 26%, transparent); border-radius: 2px; }
 .mhw-sync-line { background: var(--mj-accent-soft) !important; }
 .mhw-sync-span {
   background: var(--mj-accent-soft) !important;

@@ -74,7 +74,7 @@ export function resetMemoryFiles() {
 
 export interface PageSettings {
   tools: ToolState;
-  /** Fix characters' settings (shown on Minify; both pages apply them). */
+  /** Fix characters' settings (Studio's Tools). */
   chars: CharOptions;
   /** One client, or every ticked one. */
   view: 'one' | 'all';

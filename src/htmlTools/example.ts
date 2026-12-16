@@ -1,5 +1,5 @@
 /**
- * The example email on the Email checker's and Minify's empty page: small,
+ * The example email on Studio's empty page: small,
  * indented like hand-written HTML, with something for every tool and
  * Fix characters setting to change, and Velocity and Marketo code that
  * must come out exactly as written.

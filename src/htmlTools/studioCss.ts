@@ -1,8 +1,8 @@
 /**
- * Minimal, professional Everforest styling for the unified HTML & Emulator Workspace.
+ * Studio's styles (mhw-*).
  * Reuses mahMail's `--mj-*` tokens so Light and Dark themes follow automatically.
  */
-const STYLE_ATTR = 'data-mhw-workspace';
+const STYLE_ATTR = 'data-mhw-studio';
 
 const CSS = `
 .mhw [hidden] { display: none !important; }
@@ -569,7 +569,7 @@ const CSS = `
 }
 `;
 
-export function ensureWorkspaceCss(): void {
+export function ensureStudioCss(): void {
   if (typeof document === 'undefined') return;
   if (document.head.querySelector(`style[${STYLE_ATTR}]`)) return;
   const style = document.createElement('style');

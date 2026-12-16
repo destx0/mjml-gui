@@ -1,6 +1,7 @@
 /**
- * The HTML workspace: one full-screen page for email HTML (and Velocity .vm)
- * that replaces the Email checker and Minify.
+ * Studio (/studio): one full-screen page for any email HTML (and Velocity
+ * .vm), outside the .mah editor. It replaced the Email checker (/check) and
+ * Minify (/minify); those addresses still open it.
  *
  *   top bar:  wordmark · folder / file · Sync Save | Send Copy Download ✕
  *   left:     files (an opened folder, or uploads) + Monaco: Input | Output | Split
@@ -33,6 +34,7 @@ import {
   fetchWineStatus,
   htmlPayload,
   isAbort,
+  offlineNotice,
   realFindings,
   realStatusLine,
   requestRealOutlook,
@@ -64,9 +66,11 @@ import { SessionRenderCache, SummaryInfo, hashString, renderCacheKey } from './r
 import { createToolsRunner } from './runner';
 import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
 import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText, titleOf } from './tools';
-import { ensureWorkspaceCss } from './workspaceCss';
-import { cmdHtmlTools, evHtmlTools } from './page';
-import { cmdMinify, evMinify } from './minify';
+import { ensureStudioCss } from './studioCss';
+
+export const cmdStudio = 'mah-studio';
+/** `(open: boolean)`: for the address bar. */
+export const evStudio = 'mah:studio';
 
 const CLS = 'mhw';
 /** Gmail clips messages over this. */
@@ -78,7 +82,7 @@ const GRID_CONCURRENCY = 2;
 const EDIT_DELAY = 350;
 /** While a real render is wanted, its backend's status is asked again this often. */
 const WORKER_POLL_MS = 15e3;
-const PREFS_KEY = 'mahmail.htmlWorkspace';
+const PREFS_KEY = 'mahmail.studio';
 
 /** Classic Outlook here: the emulator, real renders by the Windows worker, and Outlook under Wine on the server. */
 const REAL_IDS: Record<string, { mode: RealMode; backend: RealBackend }> = {
@@ -222,7 +226,7 @@ const btn = (cls: string, html: string, title: string, onClick?: (ev: MouseEvent
   return b;
 };
 
-export interface HtmlWorkspace {
+export interface Studio {
   close: () => void;
   /** Add files (drop or picker). Test seam. */
   addFiles: (files: File[]) => Promise<void>;
@@ -231,14 +235,14 @@ export interface HtmlWorkspace {
   setMode: (mode: CodePaneMode) => void;
 }
 
-export interface HtmlWorkspaceOptions {
-  /** Code pane mode to open in (Minify opens Split). */
+export interface StudioOptions {
+  /** Code pane mode to open in (/minify opens Split). */
   mode?: CodePaneMode;
 }
 
-export function openHtmlWorkspace(editor: Editor, opts: HtmlWorkspaceOptions = {}, onClose: () => void = () => undefined): HtmlWorkspace {
+export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: () => void = () => undefined): Studio {
   ensureClientPreviewStyles();
-  ensureWorkspaceCss();
+  ensureStudioCss();
   const settings: PageSettings = loadSettings(DEFAULT_VARIANT);
   if (!variantOf(settings.current)) settings.current = DEFAULT_VARIANT;
   const prefs = loadPrefs();
@@ -267,7 +271,7 @@ export function openHtmlWorkspace(editor: Editor, opts: HtmlWorkspaceOptions = {
 
   const root = h('div', CLS);
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', 'HTML workspace');
+  root.setAttribute('aria-label', 'Studio');
 
   /* ================= top bar ================= */
   const top = h('header', `${CLS}-top`);
@@ -1514,6 +1518,7 @@ export function openHtmlWorkspace(editor: Editor, opts: HtmlWorkspaceOptions = {
     slot.dataset.base = `real|${k}`;
     const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement;
     const stale = () => closed || realBusy.get(k) !== ac;
+    slot.querySelector('.mjcp-notice')?.remove();
     (async () => {
       const r = await requestRealOutlook(await htmlPayload(html), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh }, ac?.signal);
       if (real.backend === 'wine') checkWine();
@@ -1534,6 +1539,10 @@ export function openHtmlWorkspace(editor: Editor, opts: HtmlWorkspaceOptions = {
         const offline = err instanceof OutlookOfflineError;
         const noWine = err instanceof WineUnavailableError;
         realSums.set(k, failed(offline ? 'The Outlook worker isn’t running on this PC (see Windows in the clients list)' : err instanceof Error ? err.message : String(err)));
+        // Say why, and offer the emulator in its place.
+        sheet.querySelector(`.${CLS}-busy-card`)?.remove();
+        if (offline || noWine)
+          slot.prepend(offlineNotice(offline ? 'The Outlook worker isn’t running on this PC.' : (err as Error).message, () => pickClient('outlook'), 'Use emulated', real.backend));
         if (offline) {
           olStatus = { online: false, engines: { word: false, outlook: false } };
           paintWorker();
@@ -1975,29 +1984,25 @@ export function openHtmlWorkspace(editor: Editor, opts: HtmlWorkspaceOptions = {
   };
 }
 
-/**
- * The Email checker (`cmdHtmlTools`, /check) and Minify (`cmdMinify`, /minify)
- * both open the workspace: Minify in Split, so input and output sit side by side.
- */
-export default function loadHtmlWorkspace(editor: Editor) {
-  const register = (cmd: string, ev: string, mode?: CodePaneMode) => {
-    let page: HtmlWorkspace | null = null;
-    editor.Commands.add(cmd, {
-      run() {
-        if (page) return page;
-        page = openHtmlWorkspace(editor, { mode }, () => {
-          page = null;
-          editor.stopCommand(cmd);
-          editor.trigger(ev, false);
-        });
-        editor.trigger(ev, true);
+/** The command (`cmdStudio`, options `{ mode }`) and its event, for the address bar. */
+export default function loadStudio(editor: Editor) {
+  let page: Studio | null = null;
+  editor.Commands.add(cmdStudio, {
+    run(_ed: Editor, _sender: unknown, opts: StudioOptions = {}) {
+      if (page) {
+        opts.mode && page.setMode(opts.mode);
         return page;
-      },
-      stop() {
-        page?.close();
-      },
-    });
-  };
-  register(cmdHtmlTools, evHtmlTools);
-  register(cmdMinify, evMinify, 'split');
+      }
+      page = openStudio(editor, { mode: opts.mode }, () => {
+        page = null;
+        editor.stopCommand(cmdStudio);
+        editor.trigger(evStudio, false);
+      });
+      editor.trigger(evStudio, true);
+      return page;
+    },
+    stop() {
+      page?.close();
+    },
+  });
 }

@@ -1,5 +1,5 @@
 /**
- * Web Worker for Minify's HTML tool pipeline: runs `runTools()` off the main
+ * Web Worker for Studio's HTML tool pipeline: runs `runTools()` off the main
  * thread so 10k-line inputs never freeze the UI or stall loading animations,
  * posting per-step progress as each pass starts.
  */

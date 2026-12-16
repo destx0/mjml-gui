@@ -2,7 +2,7 @@ import type { Editor } from 'grapesjs';
 import { RequiredPluginOptions } from '.';
 import { cmdExportMenu } from './commands/exportMenu';
 import { cmdCompatGuide } from './compat/monaco';
-import { cmdHtmlTools } from './htmlTools/page';
+import { cmdStudio } from './htmlTools/studio';
 import { mountDeviceBar } from './deviceBar';
 import { Shell, evShellReady, getShell } from './ui/shell';
 import { UiIconName, uiIcon } from './icons';
@@ -91,7 +91,7 @@ function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
     { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) },
     ...extras,
     'sep',
-    { label: 'Email checker…', icon: 'compare', run: () => editor.runCommand(cmdHtmlTools) },
+    { label: 'Studio…', icon: 'compare', run: () => editor.runCommand(cmdStudio) },
     { label: 'Compatibility…', icon: 'mail', run: () => editor.runCommand(cmdCompatGuide) },
   ]);
 }

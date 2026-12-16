@@ -3,7 +3,8 @@ import { buildSyncIndex, findInputForOutput, findOutputForInput } from '../../sr
 import { FolderFileEntry, diffFolderScan } from '../../src/htmlTools/folderSync';
 import { SessionRenderCache, hashString, renderCacheKey } from '../../src/htmlTools/renderCache';
 import { resetMemoryFiles } from '../../src/htmlTools/store';
-import { openHtmlWorkspace } from '../../src/htmlTools/workspace';
+import { openStudio } from '../../src/htmlTools/studio';
+import { resetWineStatus } from '../../src/clientPreview/realOutlook';
 import { drawEmail } from '../../src/clientPreview/draw';
 
 vi.mock('../../src/clientPreview/models', () => ({ loadModels: vi.fn(() => Promise.resolve({})) }));
@@ -106,14 +107,14 @@ describe('render cache', () => {
   });
 });
 
-describe('HTML workspace page', () => {
+describe('Studio', () => {
   const editor = {} as any;
   const file = (name: string, html: string, type = 'text/html') => ({ name, type, text: () => Promise.resolve(html) }) as unknown as File;
   const flush = (ms = 0) => new Promise((r) => setTimeout(r, ms));
   const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
   const $$ = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
   let fetchMock: Mock;
-  let page: ReturnType<typeof openHtmlWorkspace> | null;
+  let page: ReturnType<typeof openStudio> | null;
 
   beforeEach(() => {
     localStorage.clear();
@@ -128,7 +129,7 @@ describe('HTML workspace page', () => {
   });
 
   test('starts empty with the ways in; close removes it', async () => {
-    page = openHtmlWorkspace(editor);
+    page = openStudio(editor);
     await flush();
     expect($('.mhw-empty').hidden).toBe(false);
     expect($$('.mhw-empty button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Add files', 'New', 'Example']));
@@ -139,7 +140,7 @@ describe('HTML workspace page', () => {
   });
 
   test('added files are listed, the first opens, its output has the tools applied', async () => {
-    page = openHtmlWorkspace(editor);
+    page = openStudio(editor);
     await flush();
     await page.addFiles([file('a.html', INPUT), file('b.html', '<p>b</p>'), file('notes.txt', 'x', 'text/plain')]);
     await flush(10);
@@ -152,7 +153,7 @@ describe('HTML workspace page', () => {
   });
 
   test('switching files and back reuses the drawn preview (no second draw)', async () => {
-    page = openHtmlWorkspace(editor);
+    page = openStudio(editor);
     await flush();
     await page.addFiles([file('a.html', '<p>a</p>'), file('b.html', '<p>b</p>')]);
     await flush(20);
@@ -171,7 +172,7 @@ describe('HTML workspace page', () => {
   });
 
   test('Input / Output / Split, and Minify opens in Split', async () => {
-    page = openHtmlWorkspace(editor, { mode: 'split' });
+    page = openStudio(editor, { mode: 'split' });
     await flush();
     expect($('.mhw-seg [data-mode="split"]').getAttribute('aria-checked')).toBe('true');
     expect($('.mhw-code-split').dataset.mode).toBe('split');
@@ -181,7 +182,7 @@ describe('HTML workspace page', () => {
   });
 
   test('turning a tool off re-runs the output', async () => {
-    page = openHtmlWorkspace(editor);
+    page = openStudio(editor);
     await flush();
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
@@ -190,5 +191,136 @@ describe('HTML workspace page', () => {
     (minify.querySelector('.mhw-sw') as HTMLButtonElement).click();
     await flush(10);
     expect(page.output()).toMatch(/\n\s+</);
+  });
+
+  test('Send posts the output with a text part', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('a.html', '<!doctype html><html><head><title>Spring sale</title></head><body><a href="https://x.test">Shop</a></body></html>')]);
+    await flush(10);
+    const trigger = $$('.mhw-top-r .mhw-btn').find((b) => b.textContent === 'Send') as HTMLButtonElement;
+    expect(trigger.hidden).toBe(false);
+    trigger.click();
+    expect($('.mhw-send-pop').hidden).toBe(false);
+    const input = $('.mhw-send-input') as HTMLInputElement;
+    input.value = 'x@y.test';
+    ($('.mhw-send-pop .mhw-btn-primary') as HTMLButtonElement).click();
+    await flush(10);
+    const post = fetchMock.mock.calls.find((c: any[]) => c[1]?.method === 'POST')!;
+    const body = JSON.parse(post[1].body);
+    expect(body.to).toEqual(['x@y.test']);
+    expect(body.subject).toBe('Spring sale');
+    expect(body.html).toBe(page!.output());
+    expect(body.text).toContain('Shop');
+    expect($('.mhw-st-note').textContent).toMatch(/Sent to x@y.test/);
+    expect($('.mhw-send-pop').hidden).toBe(true);
+  });
+
+  describe('real Classic Outlook: Windows worker and Wine', () => {
+    const WORKER = 'http://127.0.0.1:24818';
+    const row = (n: string) => $$('.mhw-crow').find((r) => r.querySelector('.mhw-cname')!.textContent === n)!;
+    const workerCalls = () => fetchMock.mock.calls.filter((c: any[]) => String(c[0]).startsWith(WORKER));
+    const posts = () => workerCalls().filter((c: any[]) => c[1]?.method === 'POST');
+    const wineCalls = () => fetchMock.mock.calls.filter((c: any[]) => String(c[0]).startsWith('/api/outlook-render'));
+    const lineText = (i: number) => $$('.mhw-worker-line .mhw-worker-text')[i].textContent;
+    const shown = (sel: string) => document.querySelector(`.mhw-slot:not([hidden]) ${sel}`) as HTMLElement | null;
+    const settle = async () => {
+      for (let i = 0; i < 8; i++) await flush(2);
+    };
+    let online = true;
+    let wine: 'ready' | 'setup' = 'ready';
+
+    beforeEach(() => {
+      online = true;
+      wine = 'ready';
+      resetWineStatus();
+      (URL as any).createObjectURL = vi.fn(() => 'blob:test/render');
+      (URL as any).revokeObjectURL = vi.fn();
+      const base = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url: string, init?: any) => {
+        const u = String(url);
+        if (u.startsWith(WORKER)) {
+          if (!online) throw new TypeError('Failed to fetch');
+          if (u.endsWith('/status')) return { ok: true, json: async () => ({ ok: true, app: 'mahmail-worker', version: '1.0', engines: { word: true, outlook: true }, slots: { word: 4, outlook: 1 } }) };
+          const headers: Record<string, string> = { 'X-Outlook-Mode': 'word', 'X-Outlook-Ms': '1200' };
+          return { ok: true, blob: async () => new Blob(['png']), headers: { get: (h: string) => headers[h] || null } };
+        }
+        if (u.startsWith('/api/outlook-render')) {
+          if (u.endsWith('/status'))
+            return {
+              ok: true,
+              json: async () =>
+                wine === 'ready'
+                  ? { app: 'mahmail-wine', online: true, engines: { word: true, outlook: true }, activeSlots: 1, busySlots: 0, maxSlots: 4, queueDepth: 0 }
+                  : { app: 'mahmail-wine', online: false, reason: 'Office isn’t set up under Wine yet', engines: { word: false, outlook: false }, activeSlots: 0, maxSlots: 4 },
+            };
+          if (wine === 'setup') return { ok: false, status: 503, json: async () => ({ error: 'Office isn’t set up under Wine yet', setup: true }) };
+          const headers: Record<string, string> = { 'X-Outlook-Mode': 'outlook', 'X-Outlook-Ms': '2100', 'X-Outlook-Slot': '1' };
+          return { ok: true, blob: async () => new Blob(['png']), headers: { get: (h: string) => headers[h] || null } };
+        }
+        return base(url, init);
+      });
+    });
+
+    test('nobody is asked until a real client is picked; then it renders, once', async () => {
+      page = openStudio(editor);
+      await flush();
+      await page.addFiles([file('a.html', '<title>Spring sale</title><p>Hi</p>')]);
+      await settle();
+      expect(lineText(0)).toBe('Windows · Not checked');
+      expect(workerCalls()).toHaveLength(0);
+      expect(wineCalls()).toHaveLength(0);
+      row('Classic (Windows · Word)').click();
+      await settle();
+      expect(posts()[0][0]).toBe(`${WORKER}/render`);
+      expect(JSON.parse(posts()[0][1].body)).toMatchObject({ mode: 'word', width: 820 });
+      expect(shown('img.mjcp-img')!.getAttribute('src')).toBe('blob:test/render');
+      expect($('.mhw-center-sum').textContent).toBe('Real Word · 1.2 s');
+      expect(lineText(0)).toBe('Windows · Running · Word + Outlook');
+      // Coming back to it shows the same render.
+      row('Classic (emulated)').click();
+      await settle();
+      row('Classic (Windows · Word)').click();
+      await settle();
+      expect(posts()).toHaveLength(1);
+    });
+
+    test('worker not running: says so, offers the emulator; Check renders once it is back', async () => {
+      online = false;
+      page = openStudio(editor);
+      await flush();
+      await page.addFiles([file('a.html', '<p>Hi</p>')]);
+      await settle();
+      row('Classic (Windows · Outlook)').click();
+      await settle();
+      expect(shown('.mjcp-notice')!.textContent).toContain('isn’t running');
+      expect(lineText(0)).toBe('Windows · Not running');
+      online = true;
+      ($$('.mhw-worker-line')[0].querySelector('button') as HTMLButtonElement).click();
+      await settle();
+      expect(lineText(0)).toBe('Windows · Running · Word + Outlook');
+      expect(shown('img.mjcp-img')).toBeTruthy();
+      expect(shown('.mjcp-notice')).toBeNull();
+    });
+
+    test('Wine: asked only for its render; not set up offers the emulator', async () => {
+      wine = 'setup';
+      page = openStudio(editor);
+      await flush();
+      await page.addFiles([file('a.html', '<p>Hi</p>')]);
+      await settle();
+      row('Classic (Linux · Wine)').click();
+      await settle();
+      expect(shown('.mjcp-notice')!.textContent).toContain('set up under Wine');
+      expect(lineText(1)).toBe('Wine · Setup needed');
+      (shown('.mjcp-notice button') as HTMLButtonElement).click();
+      await settle();
+      expect($('.mhw-crow.is-active .mhw-cname').textContent).toBe('Classic (emulated)');
+      wine = 'ready';
+      row('Classic (Linux · Wine)').click();
+      await settle();
+      expect($('.mhw-center-sum').textContent).toBe('Real Outlook (Wine) · 2.1 s');
+      expect(workerCalls()).toHaveLength(0);
+    });
   });
 });

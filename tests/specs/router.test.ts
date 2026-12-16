@@ -13,7 +13,7 @@ describe('app routes', () => {
     ['/compatibility/this-email', { view: 'guide', tab: 'email', slug: '', query: '' }],
     ['/compatibility/this-email/html-video', { view: 'guide', tab: 'email', slug: 'html-video', query: '' }],
     ['/send', { view: 'send' }],
-    ['/check', { view: 'tools' }],
+    ['/studio', { view: 'studio' }],
   ];
 
   test.each(cases)('%s round-trips', (path, route) => {
@@ -33,9 +33,13 @@ describe('app routes', () => {
     expect(routePath(route)).toBe('/compatibility/this-email/css-gap');
   });
 
-  test('the old /tools address still opens the Email checker', () => {
-    expect(parseRoute('/tools')).toEqual({ view: 'tools' });
-    expect(routePath(parseRoute('/tools'))).toBe('/check');
+  test('the old /check, /tools and /minify addresses open Studio (/minify in Split)', () => {
+    for (const old of ['/check', '/tools']) {
+      expect(parseRoute(old)).toEqual({ view: 'studio' });
+      expect(routePath(parseRoute(old))).toBe('/studio');
+    }
+    expect(parseRoute('/minify')).toEqual({ view: 'studio', mode: 'split' });
+    expect(routePath(parseRoute('/minify'))).toBe('/studio');
   });
 
   test('unknown addresses and half paths fall back', () => {

@@ -1,5 +1,5 @@
 /**
- * The Email checker's tools, run in this order on an uploaded email:
+ * Studio's tools, run in this order on an uploaded email:
  *
  *   Fix characters → No lone last word → Inline CSS → Remove unused CSS → Minify
  *
@@ -61,7 +61,7 @@ export const TOOLS: readonly ToolInfo[] = [
 export type ToolState = Record<ToolId, boolean>;
 
 /**
- * Fix characters' settings (detergent's options, as Minify shows them). The
+ * Fix characters' settings (detergent's options, as Studio's Tools show them). The
  * defaults are what Fix characters has always done.
  */
 export interface CharOptions {

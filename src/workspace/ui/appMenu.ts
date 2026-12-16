@@ -1,6 +1,6 @@
 /**
  * The app menu: a chevron beside the mahMail wordmark (projects screen and
- * editor top bar) listing every page (Projects, Send test, Email checker (Minify is its Split view),
+ * editor top bar) listing every page (Projects, Send test, Studio,
  * Compatibility guide), the open email's own places (Files, Code view,
  * Preview, Save version, Export) with their shortcuts, and the theme.
  *
@@ -11,7 +11,7 @@ import type { Editor } from 'grapesjs';
 import { cmdCompatGuide } from '../../compat/monaco';
 import { cmdCodeDock } from '../../codeEditor/toggleCodeDock';
 import { cmdExportMenu } from '../../commands/exportMenu';
-import { cmdHtmlTools } from '../../htmlTools/page';
+import { cmdStudio } from '../../htmlTools/studio';
 import { cmdSendPanel } from '../../sendPanel';
 import { applyTheme, currentTheme } from '../../ui/theme';
 import type { Session } from '../session';
@@ -60,7 +60,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     { label: 'Projects', icon: 'folder', checked: home, run: () => ctx?.goHome() },
     // Send test sends the open design (or .eml files) and sits over an open email.
     { label: 'Send test', icon: 'send', disabled: !project, run: run(cmdSendPanel) },
-    { label: 'Email checker', icon: 'compare', run: run(cmdHtmlTools) },
+    { label: 'Studio', icon: 'compare', run: run(cmdStudio) },
     { label: 'Compatibility guide', icon: 'mail', run: run(cmdCompatGuide) },
   ];
   if (project && !home) {

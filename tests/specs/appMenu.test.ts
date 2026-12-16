@@ -30,11 +30,11 @@ describe('app menu', () => {
     home = true;
     project = null;
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Email checker', 'Compatibility guide', expect.stringMatching(/theme$/), 'Settings…']);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'Compatibility guide', expect.stringMatching(/theme$/), 'Settings…']);
     expect(items.find((i) => i.label === 'Projects')!.checked).toBe(true);
     expect(items.find((i) => i.label === 'Send test')!.disabled).toBe(true);
-    items.find((i) => i.label === 'Email checker')!.run!();
-    expect(commands).toEqual(['mah-html-tools']);
+    items.find((i) => i.label === 'Studio')!.run!();
+    expect(commands).toEqual(['mah-studio']);
   });
 
   test('editing an email: its places and shortcuts too, registered by home and top bar alike', () => {
@@ -42,7 +42,7 @@ describe('app menu', () => {
     project = {};
     active.add('mjml-code-dock');
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Email checker', 'Compatibility guide', 'Files…', 'Code view', 'Preview', 'Save version', 'Export…', expect.stringMatching(/theme$/)]);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'Compatibility guide', 'Files…', 'Code view', 'Preview', 'Save version', 'Export…', expect.stringMatching(/theme$/)]);
     const code = items.find((i) => i.label === 'Code view')!;
     expect(code.checked).toBe(true);
     expect(code.hint).toMatch(/`$/);
@@ -63,7 +63,7 @@ describe('app menu', () => {
     const menu = document.querySelector('[role="menu"]')!;
     expect(menu).toBeTruthy();
     expect(btn.getAttribute('aria-expanded')).toBe('true');
-    expect(Array.from(menu.querySelectorAll('[role="menuitem"]')).map((b) => b.textContent)).toContain('Email checker');
+    expect(Array.from(menu.querySelectorAll('[role="menuitem"]')).map((b) => b.textContent)).toContain('Studio');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   });
 });

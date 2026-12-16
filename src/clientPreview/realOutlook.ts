@@ -107,7 +107,7 @@ export function resetOutlookStatus() {
   statusCache = null;
 }
 
-/** The worker in one line (Email checker): `null` status means not asked yet. */
+/** The worker in one line (Studio): `null` status means not asked yet. */
 export function workerSummary(status: OutlookStatus | null): { state: 'unknown' | 'on' | 'off'; text: string; title: string } {
   if (!status) return { state: 'unknown', text: 'Not checked', title: `Check whether the mahMail worker is running on this PC. ${WORKER_HINT}` };
   if (!status.online)
@@ -202,7 +202,7 @@ export function resetWineStatus() {
   wineCache = null;
 }
 
-/** The Wine farm in one line (Email checker): `null` status means not asked yet. */
+/** The Wine farm in one line (Studio): `null` status means not asked yet. */
 export function wineSummary(status: WineStatus | null): { state: 'unknown' | 'on' | 'off'; text: string; title: string } {
   if (!status) return { state: 'unknown', text: 'Not checked', title: `Check whether this server can render in Outlook under Wine. ${WINE_HINT}` };
   if (!status.reachable) return { state: 'off', text: 'No answer', title: `The mahMail server didn’t answer ${WINE_API}/status. ${WINE_HINT}` };
@@ -366,7 +366,7 @@ export async function outlookPayload(editor: Editor): Promise<{ html: string; in
   return { html: cidHtml.html, inline };
 }
 
-/** Any email HTML as it stands (the Email checker's files): `cid:` images go as placeholders. */
+/** Any email HTML as it stands (Studio's files): `cid:` images go as placeholders. */
 export async function htmlPayload(html: string): Promise<{ html: string; inline: InlinePart[] }> {
   return { html, inline: await placeholderParts(missingCids(html, new Set())) };
 }

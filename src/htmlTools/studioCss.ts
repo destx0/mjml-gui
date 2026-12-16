@@ -9,6 +9,7 @@ const CSS = `
 .mhw {
   --mhw-left-w: 500px;
   --mhw-drawer-w: 196px;
+  --mhw-card-w: 264px;
   --mj-brand-yahoo: #a37bff;
   position: fixed; inset: 0; z-index: 900;
   display: grid; grid-template-rows: 42px minmax(0, 1fr) 26px;
@@ -286,6 +287,8 @@ const CSS = `
   flex: 1; min-height: 0; overflow: auto; position: relative;
   padding: 20px 20px 44px;
 }
+/* With the Clients card open, the preview keeps clear of it: the card, its 16px inset and a 20px gap. */
+.mhw:not(.is-right-off) .mhw-stage { padding-right: calc(var(--mhw-card-w) + 36px); }
 .mhw-stage-slots { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 100%; }
 .mhw-slot { display: flex; flex-direction: column; align-items: center; width: 100%; }
 /* Kept previews stay laid out (so a render finishing in the background measures right), just unseen. */
@@ -376,7 +379,7 @@ const CSS = `
 .mhw-card-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
 .mhw-right {
   position: absolute; top: 42px; right: 16px; z-index: 12;
-  width: 264px; max-height: calc(100% - 52px);
+  width: var(--mhw-card-w); max-height: calc(100% - 52px);
   display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   background: var(--mj-bg); border: 1px solid var(--mj-line-2); border-radius: 10px;
   box-shadow: var(--mj-shadow);

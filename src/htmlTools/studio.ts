@@ -1381,6 +1381,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     fitVisible();
   };
 
+  /** The stage's width inside its padding (which makes room for the Clients card when it is open). */
+  const stageWidth = () => {
+    const cs = getComputedStyle(stage);
+    return stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+  };
   /** Scale the shown one-client preview to the stage's width. */
   const fitSlot = (slot: HTMLElement) => {
     if (slot.dataset.kind !== 'one') return;
@@ -1388,7 +1393,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement | null;
     const layer = slot.querySelector('.mjcp-layer:not(.is-pending)') as HTMLElement | null;
     if (!sheet) return;
-    const s = fitScale(w, stage.clientWidth - 40);
+    const s = fitScale(w, stageWidth());
     sheet.style.width = `${Math.round(w * s)}px`;
     const frame = layer?.querySelector('iframe:not([data-baseline]), img') as HTMLElement | null;
     if (!layer || !frame) return;
@@ -1407,7 +1412,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     slot.dataset.kind = 'one';
     slot.dataset.width = String(v.width);
     const sheet = h('div', 'mjcp-sheet');
-    sheet.style.width = `${Math.round(v.width * fitScale(v.width, stage.clientWidth - 40))}px`;
+    sheet.style.width = `${Math.round(v.width * fitScale(v.width, stageWidth()))}px`;
     slot.append(sheet);
     slot.hidden = true;
     slotsHost.append(slot);

@@ -6,7 +6,7 @@
  *   top bar:  wordmark · folder / file · Sync Save | Send Copy Download ✕
  *   left:     files (an opened folder, or uploads) + Monaco: Input | Output | Split
  *   center:   the email as the picked client draws it (one, or every ticked one)
- *   right:    clients (emulated, Windows worker, Wine) + the tools
+ *   right:    clients (emulated, and real renders by the Windows worker) + the tools
  *   status:   panel toggles, folder, size, problems
  *
  * A folder opened here stays linked: edit it in VS Code and press Sync (or
@@ -28,10 +28,7 @@ import {
   RealMode,
   RealRender,
   WORKER_DOWNLOAD,
-  WineStatus,
-  WineUnavailableError,
   fetchOutlookStatus,
-  fetchWineStatus,
   htmlPayload,
   isAbort,
   offlineNotice,
@@ -39,7 +36,6 @@ import {
   realStatusLine,
   requestRealOutlook,
   showRender,
-  wineSummary,
   workerSummary,
 } from '../clientPreview/realOutlook';
 import { downloadFile } from '../exportFiles';
@@ -84,11 +80,10 @@ const EDIT_DELAY = 350;
 const WORKER_POLL_MS = 15e3;
 const PREFS_KEY = 'mahmail.studio';
 
-/** Classic Outlook here: the emulator, real renders by the Windows worker, and Outlook under Wine on the server. */
+/** Classic Outlook here: the emulator, and real renders by the Windows worker (Word, and Outlook itself). */
 const REAL_IDS: Record<string, { mode: RealMode; backend: RealBackend }> = {
   'outlook.word': { mode: 'word', backend: 'worker' },
   'outlook.real': { mode: 'outlook', backend: 'worker' },
-  'outlook.wine': { mode: 'outlook', backend: 'wine' },
 };
 const VARIANTS: ClientVariant[] = CLIENT_VARIANTS.flatMap((v) =>
   v.id !== 'outlook'
@@ -97,15 +92,12 @@ const VARIANTS: ClientVariant[] = CLIENT_VARIANTS.flatMap((v) =>
         { ...v, name: 'Classic Outlook (emulated)', short: 'Classic (emulated)' },
         { ...v, id: 'outlook.word', name: 'Classic Outlook (Windows · Word)', short: 'Classic (Windows · Word)' },
         { ...v, id: 'outlook.real', name: 'Classic Outlook (Windows · Outlook)', short: 'Classic (Windows · Outlook)' },
-        { ...v, id: 'outlook.wine', name: 'Classic Outlook (Linux · Wine)', short: 'Classic (Linux · Wine)' },
       ],
 );
 const variantOf = (id: string) => VARIANTS.find((v) => v.id === id);
 const DEFAULT_SHOWN = VARIANTS.filter((v) => !REAL_IDS[v.id]).map((v) => v.id);
 const variantTitle = (v: ClientVariant) =>
-  REAL_IDS[v.id]?.backend === 'wine'
-    ? `${v.name}, ${v.width}px · drawn by Classic Outlook under Wine on the mahMail server`
-    : REAL_IDS[v.id]
+  REAL_IDS[v.id]
     ? `${v.name}, ${v.width}px · drawn by ${REAL_IDS[v.id].mode === 'word' ? 'Word' : 'Classic Outlook'} on this Windows PC (mahMail worker). Rendered when picked or on Re-render, not on every edit.`
     : `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
 
@@ -118,9 +110,9 @@ const mod = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
 
 const DRAWING: SummaryInfo = { level: 'busy', changes: 0, issues: 0, html: 'Drawing…', text: 'Drawing…', title: 'Drawing the email as this client shows it' };
 const failed = (error: string): SummaryInfo => ({ level: 'error', changes: 0, issues: 0, html: 'Couldn’t draw', text: 'Couldn’t draw', title: error });
-const rendering = (mode: RealMode, backend: RealBackend): SummaryInfo => {
-  const text = `Rendering in ${mode === 'word' ? 'Word' : 'Outlook'}${backend === 'wine' ? ' (Wine)' : ''}…`;
-  return { ...DRAWING, html: text, text, title: backend === 'wine' ? 'Outlook under Wine on the mahMail server is drawing the email' : 'The mahMail worker on this PC is drawing the email' };
+const rendering = (mode: RealMode): SummaryInfo => {
+  const text = `Rendering in ${mode === 'word' ? 'Word' : 'Outlook'}…`;
+  return { ...DRAWING, html: text, text, title: 'The mahMail worker on this PC is drawing the email' };
 };
 function summarize(f: Findings): SummaryInfo {
   if (f.ready === 'error') return failed(f.error || 'The preview failed');
@@ -443,10 +435,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   getWorker.title = 'Download the worker: one file for a Windows PC with Office. Run mahmail-outlook-worker.bat.';
   const checkWorkerBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Check the Windows worker now', () => checkWorker());
   workerLine.append(getWorker, checkWorkerBtn);
-  const wineLine = h('div', `${CLS}-worker-line`, `<i class="mjcp-dot" role="img"></i><span class="${CLS}-worker-text"></span>`);
-  const checkWineBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Check the Wine farm on the server now', () => checkWine());
-  wineLine.append(checkWineBtn);
-  workers.append(workerLine, wineLine);
+  workers.append(workerLine);
   clientsBox.append(clientList, workers);
 
   const tools = h('div', `${CLS}-tools`);
@@ -1307,8 +1296,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   let olStatus: OutlookStatus | null = null;
   let checking = false;
-  let wineStatus: WineStatus | null = null;
-  let checkingWine = false;
 
   const paintWorkerLine = (line: HTMLElement, sum: { state: string; text: string; title: string }, busy: boolean) => {
     const dot = line.firstChild as HTMLElement;
@@ -1324,10 +1311,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     paintWorkerLine(workerLine, { ...sum, text: `Windows · ${sum.text}` }, checking);
     getWorker.hidden = sum.state === 'on';
   };
-  const paintWine = () => {
-    const sum = checkingWine ? { state: 'unknown', text: 'Checking…', title: 'Asking the mahMail server' } : wineSummary(wineStatus);
-    paintWorkerLine(wineLine, { ...sum, text: `Wine · ${sum.text}` }, checkingWine);
-  };
   const checkWorker = async () => {
     if (checking) return;
     checking = true;
@@ -1340,24 +1323,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     paintWorker();
     if (st.online && was === false && wants('worker')) renderPreview();
   };
-  const checkWine = async () => {
-    if (checkingWine) return;
-    checkingWine = true;
-    paintWine();
-    const was = wineStatus?.ready;
-    const st = await fetchWineStatus(true);
-    if (closed) return;
-    wineStatus = st;
-    checkingWine = false;
-    paintWine();
-    if (st.ready && was === false && wants('wine')) renderPreview();
-  };
   const wants = (backend: RealBackend) =>
     settings.view === 'one' ? REAL_IDS[settings.current]?.backend === backend : shownIds().some((id) => REAL_IDS[id]?.backend === backend);
   const poll = window.setInterval(() => {
     if (closed) return;
     if (!checking && wants('worker')) checkWorker();
-    if (!checkingWine && wants('wine')) checkWine();
   }, WORKER_POLL_MS);
 
   /* ================= preview ================= */
@@ -1511,7 +1481,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     realBusy.get(k)?.abort();
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     realBusy.set(k, ac);
-    realSums.set(k, rendering(real.mode, real.backend));
+    realSums.set(k, rendering(real.mode));
     paintCenterBar();
     paintClients();
     const slot = reals.get(k)?.slot ?? oneSlot(v).slot;
@@ -1521,8 +1491,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     slot.querySelector('.mjcp-notice')?.remove();
     (async () => {
       const r = await requestRealOutlook(await htmlPayload(html), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh }, ac?.signal);
-      if (real.backend === 'wine') checkWine();
-      else if (!olStatus?.online) checkWorker();
+      if (!olStatus?.online) checkWorker();
       if (stale()) return URL.revokeObjectURL(r.url);
       const s = await showRender(sheet, r, v.width, stale);
       if (!s) return URL.revokeObjectURL(r.url);
@@ -1537,16 +1506,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       .catch((err) => {
         if (isAbort(err) || stale()) return;
         const offline = err instanceof OutlookOfflineError;
-        const noWine = err instanceof WineUnavailableError;
         realSums.set(k, failed(offline ? 'The Outlook worker isn’t running on this PC (see Windows in the clients list)' : err instanceof Error ? err.message : String(err)));
         // Say why, and offer the emulator in its place.
         sheet.querySelector(`.${CLS}-busy-card`)?.remove();
-        if (offline || noWine)
-          slot.prepend(offlineNotice(offline ? 'The Outlook worker isn’t running on this PC.' : (err as Error).message, () => pickClient('outlook'), 'Use emulated', real.backend));
+        if (offline) slot.prepend(offlineNotice('The Outlook worker isn’t running on this PC.', () => pickClient('outlook'), 'Use emulated'));
         if (offline) {
           olStatus = { online: false, engines: { word: false, outlook: false } };
           paintWorker();
-        } else if (noWine) checkWine();
+        }
       })
       .finally(() => {
         if (realBusy.get(k) === ac) realBusy.delete(k);
@@ -1576,7 +1543,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     });
     if (!have) {
       const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement;
-      if (!sheet.querySelector('.mjcp-layer')) sheet.append(h('div', `${CLS}-busy-card`, `<span class="${CLS}-dot-ring"></span><span>${esc(rendering(real.mode, real.backend).text)}</span>`));
+      if (!sheet.querySelector('.mjcp-layer')) sheet.append(h('div', `${CLS}-busy-card`, `<span class="${CLS}-dot-ring"></span><span>${esc(rendering(real.mode).text)}</span>`));
       const clear: MutationObserver = new MutationObserver(() => sheet.querySelector('.mjcp-layer:not(.is-pending)') && (sheet.querySelector(`.${CLS}-busy-card`)?.remove(), clear.disconnect()));
       clear.observe(sheet, { childList: true, subtree: true });
     }
@@ -1651,7 +1618,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
             showSum(realState(v.id)?.summary || realSums.get(k)!);
             return;
           }
-          showSum(rendering(real.mode, real.backend));
+          showSum(rendering(real.mode));
           await new Promise<void>((resolve) => {
             startReal(d, v, real, fresh, () => resolve());
             const iv = window.setInterval(() => !realBusy.has(k) && (clearInterval(iv), resolve()), 400);
@@ -1951,11 +1918,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   paintLayout();
   paintWorker();
-  paintWine();
   paintAll();
   renderPreview();
   wants('worker') && checkWorker();
-  wants('wine') && checkWine();
 
   (async () => {
     const list = await loadFiles();

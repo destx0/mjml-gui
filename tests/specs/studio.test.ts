@@ -4,7 +4,6 @@ import { FolderFileEntry, diffFolderScan } from '../../src/htmlTools/folderSync'
 import { SessionRenderCache, hashString, renderCacheKey } from '../../src/htmlTools/renderCache';
 import { resetMemoryFiles } from '../../src/htmlTools/store';
 import { openStudio } from '../../src/htmlTools/studio';
-import { resetWineStatus } from '../../src/clientPreview/realOutlook';
 import { drawEmail } from '../../src/clientPreview/draw';
 
 vi.mock('../../src/clientPreview/models', () => ({ loadModels: vi.fn(() => Promise.resolve({})) }));
@@ -216,24 +215,20 @@ describe('Studio', () => {
     expect($('.mhw-send-pop').hidden).toBe(true);
   });
 
-  describe('real Classic Outlook: Windows worker and Wine', () => {
+  describe('real Classic Outlook: the Windows worker', () => {
     const WORKER = 'http://127.0.0.1:24818';
     const row = (n: string) => $$('.mhw-crow').find((r) => r.querySelector('.mhw-cname')!.textContent === n)!;
     const workerCalls = () => fetchMock.mock.calls.filter((c: any[]) => String(c[0]).startsWith(WORKER));
     const posts = () => workerCalls().filter((c: any[]) => c[1]?.method === 'POST');
-    const wineCalls = () => fetchMock.mock.calls.filter((c: any[]) => String(c[0]).startsWith('/api/outlook-render'));
     const lineText = (i: number) => $$('.mhw-worker-line .mhw-worker-text')[i].textContent;
     const shown = (sel: string) => document.querySelector(`.mhw-slot:not([hidden]) ${sel}`) as HTMLElement | null;
     const settle = async () => {
       for (let i = 0; i < 8; i++) await flush(2);
     };
     let online = true;
-    let wine: 'ready' | 'setup' = 'ready';
 
     beforeEach(() => {
       online = true;
-      wine = 'ready';
-      resetWineStatus();
       (URL as any).createObjectURL = vi.fn(() => 'blob:test/render');
       (URL as any).revokeObjectURL = vi.fn();
       const base = fetchMock.getMockImplementation()!;
@@ -245,31 +240,19 @@ describe('Studio', () => {
           const headers: Record<string, string> = { 'X-Outlook-Mode': 'word', 'X-Outlook-Ms': '1200' };
           return { ok: true, blob: async () => new Blob(['png']), headers: { get: (h: string) => headers[h] || null } };
         }
-        if (u.startsWith('/api/outlook-render')) {
-          if (u.endsWith('/status'))
-            return {
-              ok: true,
-              json: async () =>
-                wine === 'ready'
-                  ? { app: 'mahmail-wine', online: true, engines: { word: true, outlook: true }, activeSlots: 1, busySlots: 0, maxSlots: 4, queueDepth: 0 }
-                  : { app: 'mahmail-wine', online: false, reason: 'Office isn’t set up under Wine yet', engines: { word: false, outlook: false }, activeSlots: 0, maxSlots: 4 },
-            };
-          if (wine === 'setup') return { ok: false, status: 503, json: async () => ({ error: 'Office isn’t set up under Wine yet', setup: true }) };
-          const headers: Record<string, string> = { 'X-Outlook-Mode': 'outlook', 'X-Outlook-Ms': '2100', 'X-Outlook-Slot': '1' };
-          return { ok: true, blob: async () => new Blob(['png']), headers: { get: (h: string) => headers[h] || null } };
-        }
         return base(url, init);
       });
     });
 
-    test('nobody is asked until a real client is picked; then it renders, once', async () => {
+    test('no Wine entry; nobody is asked until a real client is picked; then it renders, once', async () => {
       page = openStudio(editor);
       await flush();
       await page.addFiles([file('a.html', '<title>Spring sale</title><p>Hi</p>')]);
       await settle();
       expect(lineText(0)).toBe('Windows · Not checked');
+      expect($$('.mhw-worker-line')).toHaveLength(1);
+      expect($$('.mhw-cname').some((n) => /Wine/.test(n.textContent || ''))).toBe(false);
       expect(workerCalls()).toHaveLength(0);
-      expect(wineCalls()).toHaveLength(0);
       row('Classic (Windows · Word)').click();
       await settle();
       expect(posts()[0][0]).toBe(`${WORKER}/render`);
@@ -301,26 +284,6 @@ describe('Studio', () => {
       expect(lineText(0)).toBe('Windows · Running · Word + Outlook');
       expect(shown('img.mjcp-img')).toBeTruthy();
       expect(shown('.mjcp-notice')).toBeNull();
-    });
-
-    test('Wine: asked only for its render; not set up offers the emulator', async () => {
-      wine = 'setup';
-      page = openStudio(editor);
-      await flush();
-      await page.addFiles([file('a.html', '<p>Hi</p>')]);
-      await settle();
-      row('Classic (Linux · Wine)').click();
-      await settle();
-      expect(shown('.mjcp-notice')!.textContent).toContain('set up under Wine');
-      expect(lineText(1)).toBe('Wine · Setup needed');
-      (shown('.mjcp-notice button') as HTMLButtonElement).click();
-      await settle();
-      expect($('.mhw-crow.is-active .mhw-cname').textContent).toBe('Classic (emulated)');
-      wine = 'ready';
-      row('Classic (Linux · Wine)').click();
-      await settle();
-      expect($('.mhw-center-sum').textContent).toBe('Real Outlook (Wine) · 2.1 s');
-      expect(workerCalls()).toHaveLength(0);
     });
   });
 });

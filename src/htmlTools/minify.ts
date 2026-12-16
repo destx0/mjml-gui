@@ -163,6 +163,8 @@ export interface MinifyPage {
   close: () => void;
   /** Add files (drop or picker). Test seam. */
   addFiles: (files: File[]) => Promise<void>;
+  /** Add typed or pasted text as a new file (empty: opens the editor on it). Test seam. */
+  addText: (text?: string) => Promise<void>;
   /** The output of the selected file with the tools on. */
   output: () => string;
   /** The two sides on show. Test seam. */
@@ -200,11 +202,16 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   const filesHead = h('div', `${CLS}-head`, `<span class="${CLS}-label">Files</span>`);
   const addBtn = h('button', `${CLS}-icon`, uiIcon('plus'));
   addBtn.type = 'button';
-  addBtn.title = 'Add HTML files (or drop them anywhere here)';
-  addBtn.setAttribute('aria-label', 'Add HTML files');
+  addBtn.title = 'Add .html or .vm files (or drop them anywhere here)';
+  addBtn.setAttribute('aria-label', 'Add .html or .vm files');
   addBtn.addEventListener('click', () => fileInput.click());
+  const textBtn = h('button', `${CLS}-icon`, uiIcon('tText'));
+  textBtn.type = 'button';
+  textBtn.title = 'New from text: type or paste HTML or Velocity (or paste anywhere here)';
+  textBtn.setAttribute('aria-label', 'New from text');
+  textBtn.addEventListener('click', () => addText());
   const clearAll = clearAllButton(CLS, () => removeAll());
-  filesHead.append(clearAll.el, addBtn);
+  filesHead.append(clearAll.el, textBtn, addBtn);
   const fileList = h('div', `${CLS}-filelist`);
   /* Fix characters' settings: detergent's options, in groups, under its row. */
   const CHARS_OPEN_KEY = 'mahmail.minify.charsOpen';
@@ -475,6 +482,34 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     say(`${plural(html.length, 'file')} added`, 'ok');
     select(first);
   };
+  /** Text typed or pasted in: a new file, "Pasted text.html", "Pasted text 2.html"… */
+  const addText = async (text = '') => {
+    const velocity = /#(if|foreach|set|macro)\s*\(|\$!?\{?[A-Za-z]/.test(text) && !/<html[\s>]/i.test(text);
+    const ext = velocity ? 'vm' : 'html';
+    const taken = new Set(files.map((f) => f.name));
+    let name = `Pasted text.${ext}`;
+    for (let n = 2; taken.has(name); n++) name = `Pasted text ${n}.${ext}`;
+    const rec: HtmlFile = { id: newId(), name, html: text, addedAt: Date.now() };
+    await saveFile(rec);
+    if (closed) return;
+    files = [rec, ...files];
+    select(rec);
+    if (text) return say('Text added', 'ok');
+    // An empty file: straight into the editor to type or paste into.
+    if (!editing) return setEditing(true);
+    diffModule?.then(() => editorHandle?.ready.then(() => editorHandle?.focus()));
+  };
+  /** Paste outside any field: the clipboard's text becomes a new file. */
+  const onPaste = (ev: ClipboardEvent) => {
+    const t = ev.target as HTMLElement | null;
+    if (t?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"]') || inputPane.contains(t)) return;
+    const text = ev.clipboardData?.getData('text/plain') || '';
+    if (!text.trim()) return;
+    ev.preventDefault();
+    addText(text);
+  };
+  document.addEventListener('paste', onPaste);
+
   fileInput.addEventListener('change', () => {
     const list = Array.from(fileInput.files || []);
     fileInput.value = '';
@@ -646,10 +681,14 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     if (!run || !selected) {
       head.dataset.empty = '';
       const empty = h('div', `${CLS}-empty`);
-      const b = h('button', `${CLS}-drop`, `${uiIcon('upload')}<strong>Drop HTML files</strong><span>.html, .htm or .vm · or <u>choose files</u></span>`);
+      const b = h('button', `${CLS}-drop`, `${uiIcon('upload')}<strong>Drop HTML or .vm files</strong><span>.html, .htm or .vm · or <u>choose files</u></span>`);
       b.type = 'button';
       b.addEventListener('click', () => fileInput.click());
-      empty.append(b, exampleButton(addFiles));
+      const t = h('button', `${CLS}-example`, `${uiIcon('tText')}<span>Type or paste text</span>`);
+      t.type = 'button';
+      t.title = 'Start from text: HTML or Velocity. Pasting anywhere here works too.';
+      t.addEventListener('click', () => addText());
+      empty.append(b, t, exampleButton(addFiles));
       diffPane.appendChild(empty);
       return;
     }
@@ -842,6 +881,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     window.removeEventListener('dragenter', onDragOver);
     window.removeEventListener('dragover', onDragOver);
     window.removeEventListener('drop', onDrop);
+    document.removeEventListener('paste', onPaste);
     clearTimeout(dragTimer);
     root.remove();
     onClose();
@@ -858,7 +898,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     selected ? paintFiles() : select(files[0] || null);
   });
 
-  return { close, addFiles, output, compared, setScope };
+  return { close, addFiles, addText, output, compared, setScope };
 }
 
 /** The command (`cmdMinify`) and its event, for the address bar. */

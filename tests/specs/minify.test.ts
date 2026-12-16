@@ -117,6 +117,29 @@ describe('Minify page', () => {
     expect($$('.mhm-tab').map((t) => t.dataset.scope)).toEqual(['all']);
   });
 
+  test('text typed or pasted in becomes a new file', async () => {
+    page = openMinify(editor);
+    await flush();
+    // New from text: an empty file, open in the editor.
+    $('.mhm .mht-files .mht-icon[aria-label="New from text"]').click();
+    await flush();
+    await flush();
+    expect($('.mhm-top .mht-doc').textContent).toBe('Pasted text.html');
+    expect(mockEditors[mockEditors.length - 1].input.contents).toBe('');
+    // A paste outside any field: its text, named apart; Velocity-only text is a .vm.
+    const ev = new Event('paste', { bubbles: true }) as any;
+    ev.clipboardData = { getData: () => '#if($vip)Hi “VIP”#end' };
+    document.body.dispatchEvent(ev);
+    await flush();
+    await flush();
+    expect($('.mhm-top .mht-doc').textContent).toBe('Pasted text.vm');
+    expect(page.output()).toContain('#if($vip)');
+    await page.addText(EMAIL);
+    await flush();
+    expect($('.mhm-top .mht-doc').textContent).toBe('Pasted text 2.html');
+    expect($$('.mht-file')).toHaveLength(3);
+  });
+
   test('Remove all asks once in place, then empties the list', async () => {
     page = openMinify(editor);
     await page.addFiles([file('a.html', '<p>a</p>'), file('b.html', '<p>b</p>')]);

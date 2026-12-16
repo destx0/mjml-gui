@@ -74,6 +74,9 @@ const CLS = 'mhw';
 const CLIP_BYTES = 102 * 1024;
 /** Show all: every client at one scale, so widths compare honestly. */
 const GRID_SCALE = 0.3;
+/** Zoom steps for one client, and for the All thumbnails (GRID_SCALE is their default). */
+const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2];
+const GRID_STEPS = [0.2, 0.25, GRID_SCALE, 0.4, 0.5, 0.67, 0.75, 1];
 const GRID_CONCURRENCY = 2;
 /** Typing → tools → preview. */
 const EDIT_DELAY = 350;
@@ -168,6 +171,10 @@ interface Prefs {
   /** Code width in Split. */
   splitW: number;
   toolsOpen: boolean;
+  /** One client: a fixed scale, or null to fit the width. */
+  zoom: number | null;
+  /** All clients: the thumbnails' scale. */
+  gridZoom: number;
   closedDirs: string[];
   last: string;
 }
@@ -189,6 +196,8 @@ function loadPrefs(): Prefs {
     leftW: num(s.leftW, 560, 320, 1400),
     splitW: num(s.splitW, 900, 480, 1800),
     toolsOpen: s.toolsOpen !== false,
+    zoom: typeof s.zoom === 'number' && ZOOM_STEPS.includes(s.zoom) ? s.zoom : null,
+    gridZoom: typeof s.gridZoom === 'number' && GRID_STEPS.includes(s.gridZoom) ? s.gridZoom : GRID_SCALE,
     closedDirs: Array.isArray(s.closedDirs) ? s.closedDirs.filter((x) => typeof x === 'string') : [],
     last: typeof s.last === 'string' ? s.last : '',
   };
@@ -419,7 +428,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   findingsPop.hidden = true;
   const banner = h('div', `${CLS}-banner`);
   banner.hidden = true;
-  center.append(stage, findingsPop, banner);
+  const zoomBar = h('div', `${CLS}-zoom`);
+  zoomBar.setAttribute('role', 'group');
+  zoomBar.setAttribute('aria-label', 'Zoom');
+  const zoomOut = btn(`${CLS}-zoom-btn`, uiIcon('minus'), 'Zoom out', () => stepZoom(-1));
+  const zoomLabel = btn(`${CLS}-zoom-label`, '', '', () => resetZoom());
+  const zoomIn = btn(`${CLS}-zoom-btn`, uiIcon('plus'), 'Zoom in', () => stepZoom(1));
+  zoomBar.append(zoomOut, zoomLabel, zoomIn);
+  center.append(stage, zoomBar, findingsPop, banner);
 
   /* ================= right: clients + tools ================= */
   const right = h('aside', `${CLS}-right`);
@@ -1378,6 +1394,45 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const cs = getComputedStyle(stage);
     return stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
   };
+  /** One client's scale: the chosen zoom, or fitted to the stage. */
+  const oneScale = (w: number) => prefs.zoom ?? fitScale(w, stageWidth());
+  const shownWidth = () => variantOf(settings.current)?.width || 600;
+
+  const paintZoom = () => {
+    stage.style.setProperty('--mhw-grid-zoom', String(prefs.gridZoom / GRID_SCALE));
+    const one = settings.view === 'one';
+    const scale = one ? oneScale(shownWidth()) : prefs.gridZoom;
+    const steps = one ? ZOOM_STEPS : GRID_STEPS;
+    zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    zoomLabel.title = one ? (prefs.zoom === null ? 'Fitted to the width · click for actual size' : 'Click to fit the width') : 'Thumbnail size · click to reset';
+    if (one && prefs.zoom === null) zoomLabel.dataset.fit = '';
+    else delete zoomLabel.dataset.fit;
+    zoomBar.hidden = !current;
+    zoomOut.disabled = scale <= steps[0] + 1e-6;
+    zoomIn.disabled = scale >= steps[steps.length - 1] - 1e-6;
+  };
+  const setZoom = (apply: () => void) => {
+    apply();
+    savePrefs(prefs);
+    paintZoom();
+    fitVisible();
+  };
+  const stepZoom = (dir: 1 | -1) =>
+    setZoom(() => {
+      const one = settings.view === 'one';
+      const steps = one ? ZOOM_STEPS : GRID_STEPS;
+      const now = one ? oneScale(shownWidth()) : prefs.gridZoom;
+      const next = dir > 0 ? steps.find((z) => z > now + 1e-6) : steps.slice().reverse().find((z) => z < now - 1e-6);
+      if (next === undefined) return;
+      if (one) prefs.zoom = next;
+      else prefs.gridZoom = next;
+    });
+  const resetZoom = () =>
+    setZoom(() => {
+      if (settings.view === 'one') prefs.zoom = prefs.zoom === null ? 1 : null;
+      else prefs.gridZoom = GRID_SCALE;
+    });
+
   /** Scale the shown one-client preview to the stage's width. */
   const fitSlot = (slot: HTMLElement) => {
     if (slot.dataset.kind !== 'one') return;
@@ -1385,7 +1440,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement | null;
     const layer = slot.querySelector('.mjcp-layer:not(.is-pending)') as HTMLElement | null;
     if (!sheet) return;
-    const s = fitScale(w, stageWidth());
+    const s = oneScale(w);
     sheet.style.width = `${Math.round(w * s)}px`;
     const frame = layer?.querySelector('iframe:not([data-baseline]), img') as HTMLElement | null;
     if (!layer || !frame) return;
@@ -1395,6 +1450,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const fitVisible = () => {
     const slot = (Array.from(slotsHost.children) as HTMLElement[]).find((c) => !c.hidden);
     slot && fitSlot(slot);
+    if (slot?.dataset.kind) stage.dataset.view = slot.dataset.kind;
+    paintZoom();
   };
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitVisible()) : null;
   ro?.observe(stage);
@@ -1404,7 +1461,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     slot.dataset.kind = 'one';
     slot.dataset.width = String(v.width);
     const sheet = h('div', 'mjcp-sheet');
-    sheet.style.width = `${Math.round(v.width * fitScale(v.width, stageWidth()))}px`;
+    sheet.style.width = `${Math.round(v.width * oneScale(v.width))}px`;
     slot.append(sheet);
     slot.hidden = true;
     slotsHost.append(slot);

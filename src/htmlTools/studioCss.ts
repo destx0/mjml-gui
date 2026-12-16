@@ -276,11 +276,34 @@ const CSS = `
 /* With the Clients card open, the preview keeps clear of it: the card, its 16px inset and a 20px gap. */
 .mhw:not(.is-right-off) .mhw-stage { padding-right: calc(var(--mhw-card-w) + 36px); }
 .mhw-stage-slots { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 100%; }
-.mhw-slot { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.mhw-slot { display: flex; flex-direction: column; align-items: safe center; width: 100%; }
+/* Zoomed past the width, one client scrolls sideways instead of running under the Clients card. */
+.mhw-stage[data-view="one"] .mhw-stage-slots { width: max-content; min-width: 100%; }
 /* Kept previews stay laid out (so a render finishing in the background measures right), just unseen. */
 .mhw .mhw-slot[hidden] { display: flex !important; position: absolute; top: 0; left: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 
-.mhw-sheet-wrap { position: relative; display: flex; justify-content: center; width: 100%; }
+.mhw-sheet-wrap { position: relative; display: flex; justify-content: safe center; width: 100%; }
+/* All: the thumbnails follow the zoom; their titles keep their size. */
+.mhw-card-well { zoom: var(--mhw-grid-zoom, 1); }
+
+/* Zoom, floating at the bottom right of the preview, under the Clients card. */
+.mhw-zoom {
+  position: absolute; right: 16px; bottom: 12px; z-index: 12;
+  display: flex; align-items: center; gap: 1px; padding: 2px;
+  background: var(--mj-bg); border: 1px solid var(--mj-line-2); border-radius: 8px;
+  box-shadow: var(--mj-shadow);
+}
+.mhw-zoom[hidden] { display: none; }
+.mhw-zoom-btn, .mhw-zoom-label {
+  height: 24px; border: 0; border-radius: 5px; background: transparent; color: var(--mj-fg-2);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.mhw-zoom-btn { width: 24px; padding: 0; }
+.mhw-zoom-btn svg { width: 13px; height: 13px; }
+.mhw-zoom-label { min-width: 44px; padding: 0 4px; font: 500 11px/1 inherit; font-variant-numeric: tabular-nums; }
+.mhw-zoom-label[data-fit] { color: var(--mj-fg-3); }
+.mhw-zoom-btn:hover:not(:disabled), .mhw-zoom-label:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-zoom-btn:disabled { opacity: .35; cursor: default; }
 .mhw-busy-card {
   display: inline-flex; align-items: center; gap: 8px;
   margin-top: 48px; padding: 10px 14px; border-radius: 7px;
@@ -329,7 +352,7 @@ const CSS = `
 
 /* Findings Popover */
 .mhw-findings-pop {
-  position: absolute; bottom: 10px; right: 16px; z-index: 15;
+  position: absolute; bottom: 52px; right: 16px; z-index: 15;
   width: 310px; max-height: 420px; overflow: auto;
   padding: 12px; border-radius: 8px;
   background: var(--mj-bg); border: 1px solid var(--mj-line-2);
@@ -365,7 +388,7 @@ const CSS = `
 .mhw-card-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
 .mhw-right {
   position: absolute; top: 10px; right: 16px; z-index: 12;
-  width: var(--mhw-card-w); max-height: calc(100% - 20px);
+  width: var(--mhw-card-w); max-height: calc(100% - 60px); /* leaves room for the zoom below */
   display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   background: var(--mj-bg); border: 1px solid var(--mj-line-2); border-radius: 10px;
   box-shadow: var(--mj-shadow);

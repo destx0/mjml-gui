@@ -150,6 +150,33 @@ describe('Studio', () => {
     expect($('.mhw-card-toggle').getAttribute('aria-expanded')).toBe('false');
   });
 
+  test('zoom: − / + step, the label switches fit and actual size, All sizes the thumbnails', async () => {
+    page = openStudio(editor);
+    await flush();
+    expect($('.mhw-zoom').hidden).toBe(true);
+    await page.addFiles([file('a.html', INPUT)]);
+    await flush(10);
+    const label = () => $('.mhw-zoom-label');
+    const [out, inn] = $$('.mhw-zoom-btn') as HTMLButtonElement[];
+    expect($('.mhw-zoom').hidden).toBe(false);
+    expect(label().dataset.fit).toBe('');
+    out.click();
+    expect(label().textContent).toBe('90%');
+    expect(label().dataset.fit).toBeUndefined();
+    inn.click();
+    inn.click();
+    expect(label().textContent).toBe('110%');
+    expect(JSON.parse(localStorage.getItem('mahmail.studio')!).zoom).toBe(1.1);
+    label().click();
+    expect(label().dataset.fit).toBe('');
+    ($('.mhw-chead [data-view="all"]') as HTMLButtonElement).click();
+    await flush(10);
+    expect(label().textContent).toBe('30%');
+    inn.click();
+    expect(label().textContent).toBe('40%');
+    expect(($('.mhw-stage') as HTMLElement).style.getPropertyValue('--mhw-grid-zoom')).toMatch(/^1\.33/);
+  });
+
   test('clients: brand tabs, one brand listed at a time, no counts', async () => {
     page = openStudio(editor);
     await flush();

@@ -24,8 +24,30 @@ import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../workspace/ui/di
 import type { MountedDiffHandle, MountedEditorHandle } from '../workspace/ui/diffView';
 import { clearAllButton } from './clearAll';
 import { ensureCss, exampleButton } from './page';
-import { HtmlFile, PageSettings, clearFiles, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
-import { CHAR_GROUPS, CharOptionId, DEFAULT_CHARS, TOOLS, ToolId, ToolRun, bytesOf, charOptionLive, deltaText, runTools, titleOf } from './tools';
+import {
+  HtmlFile,
+  PageSettings,
+  clearFiles,
+  deleteFile,
+  isHtmlFile,
+  loadFiles,
+  loadSettings,
+  saveFile,
+  saveSettings,
+} from './store';
+import {
+  CHAR_GROUPS,
+  CharOptionId,
+  DEFAULT_CHARS,
+  TOOLS,
+  ToolId,
+  ToolRun,
+  bytesOf,
+  charOptionLive,
+  deltaText,
+  runTools,
+  titleOf,
+} from './tools';
 import { DEFAULT_VARIANT } from '../clientPreview/clients';
 
 export const cmdMinify = 'mah-minify';
@@ -47,9 +69,28 @@ const TOOL_COLOR: Record<ToolId, string> = {
   minify: 'var(--mj-accent)',
 };
 
-const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const kb = (bytes: number) => `${(bytes / 1000).toFixed(bytes < 10000 ? 1 : 0)} KB`;
+const esc = (text: string) =>
+  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const kb = (bytes: number) => (bytes < 1000 ? `${bytes} B` : `${(bytes / 1000).toFixed(bytes < 10000 ? 1 : 0)} KB`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** Above this the tools run after a Processing screen has painted. */
+const BIG_INPUT = 48 * 1024;
+/** Resolves once the browser has painted what's on screen now. */
+const afterPaint = () =>
+  new Promise<void>((resolve) =>
+    typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(() => setTimeout(resolve, 0))
+      : setTimeout(resolve, 0),
+  );
+
+/** Resolves once `el` has drawn something (has height); at most ~8 s. No layout (tests): at once. */
+const untilDrawn = async (el: HTMLElement) => {
+  const start = Date.now();
+  await afterPaint();
+  while (!el.offsetHeight && document.documentElement.offsetHeight && el.isConnected && Date.now() - start < 8000)
+    await afterPaint();
+};
+
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -98,7 +139,7 @@ const PAGE_CSS = `
 
 /* The diff */
 .${M}-body { flex: 1; min-height: 0; display: flex; }
-.${M}-pane { flex: 1; min-width: 0; overflow: auto; padding: 10px 16px 20px; }
+.${M}-pane { position: relative; flex: 1; min-width: 0; overflow: auto; padding: 10px 16px 20px; }
 .${M}-input { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 10px 0 20px 16px; }
 .${M}-input[hidden] { display: none; }
 .${M}-input:not([hidden]) + .${M}-pane { padding-left: 12px; }
@@ -142,6 +183,36 @@ const PAGE_CSS = `
 .${M}-opt[aria-checked="true"] .${M}-sw { background: var(--mj-accent); }
 .${M}-opt[aria-checked="true"] .${M}-sw::after { transform: translateX(8px); background: var(--mj-accent-fg); }
 @media (prefers-reduced-motion: reduce) { .${M}-more svg, .${M}-sw, .${M}-sw::after { transition: none; } }
+
+/* Paste box: fills the page like the diff it turns into (the empty page, or New from text) */
+.${M}-compose { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: 0; padding: 10px 16px 20px; place-items: stretch; align-content: stretch; background: var(--mj-canvas); }
+.${M}-compose[hidden] { display: none; }
+.${M}-compose .${M}-top { margin-bottom: 8px; }
+.${M}-compose .${CLS}-doc { color: var(--mj-fg-2); }
+.${M}-compose-size { flex: 1; color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
+.${M}-ghost { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--mj-fg-2); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
+.${M}-ghost:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${M}-ghost[hidden] { display: none; }
+.${M}-ghost svg { width: 13px; height: 13px; color: var(--mj-fg-3); }
+.${M}-go { height: 26px; min-width: 0; gap: 8px; padding: 0 6px 0 11px; }
+.${M}-go kbd { padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / .14); font: inherit; font-size: 10px; font-weight: 500; opacity: .8; }
+.${M}-go:disabled kbd { background: none; }
+.${M}-paste-wrap { flex: 1; min-height: 0; display: flex; border-radius: 10px; background: var(--mj-bg); box-shadow: 0 0 0 1px var(--mj-line-2); overflow: hidden; transition: box-shadow .12s; }
+.${M}-paste-wrap:focus-within { box-shadow: 0 0 0 1px var(--mj-accent); }
+.${M}-paste { flex: 1; min-width: 0; margin: 0; padding: 12px 16px; border: 0; outline: 0; resize: none; background: none; color: var(--mj-fg); font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; white-space: pre; overflow: auto; }
+.${M}-paste::placeholder { color: var(--mj-fg-3); font-family: var(--mj-font, inherit); font-size: 13px; white-space: normal; }
+.${M}[data-drop] .${M}-paste-wrap { box-shadow: 0 0 0 1.5px var(--mj-accent); background: var(--mj-accent-soft); }
+
+/* Processing: fades in only if the work takes a moment */
+.${M}-busy { display: grid; place-items: center; align-content: center; gap: 8px; min-height: 240px; height: 100%; padding: 24px; color: var(--mj-fg-3); text-align: center; animation: ${M}-in .2s .15s both; }
+.${M}-busy[data-now] { animation: none; }
+.${M}-busy[data-over] { position: absolute; inset: 0; z-index: 1; min-height: 0; background: var(--mj-canvas); }
+.${M}-busy strong { color: var(--mj-fg); font-size: 13px; font-weight: 600; }
+.${M}-busy span:last-child:not(.${M}-spin) { max-width: 420px; font-size: 12px; }
+.${M}-spin { width: 22px; height: 22px; margin-bottom: 4px; border: 2px solid var(--mj-line-2); border-top-color: var(--mj-accent); border-radius: 50%; animation: ${M}-spin .7s linear infinite; }
+@keyframes ${M}-in { from { opacity: 0; } }
+@keyframes ${M}-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .${M}-spin { animation-duration: 2s; } }
 
 /* Rail foot: Copy + Download */
 .${M} .${CLS}-actions .${CLS}-btn.is-primary { flex: 1; }
@@ -187,6 +258,14 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   /** Bumped per diff: a slow load never lands over a newer one. */
   let diffGen = 0;
   let closed = false;
+  /** The paste box is open over the diff. */
+  let composing = false;
+  /** What's in the paste box (kept across redraws). */
+  let draft = '';
+  /** The saved files have been read (till then: "Opening your files"). */
+  let loaded = false;
+  /** Bumped per tool run: a deferred run on a big file never lands over a newer one. */
+  let runGen = 0;
 
   const root = h('div', `${CLS} ${M}`);
   root.setAttribute('role', 'dialog');
@@ -207,7 +286,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   addBtn.addEventListener('click', () => fileInput.click());
   const textBtn = h('button', `${CLS}-icon`, uiIcon('tText'));
   textBtn.type = 'button';
-  textBtn.title = 'New from text: type or paste HTML or Velocity (or paste anywhere here)';
+  textBtn.title = 'New from text: paste or type HTML or Velocity (pasting anywhere here works too)';
   textBtn.setAttribute('aria-label', 'New from text');
   textBtn.addEventListener('click', () => addText());
   const clearAll = clearAllButton(CLS, () => removeAll());
@@ -246,7 +325,11 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     gi === 0 && head.appendChild(charsReset);
     charsPanel.appendChild(head);
     return g.items.map((info) => {
-      const b = h('button', `${M}-opt`, `<span class="${M}-sw"></span><span class="${M}-opt-name">${esc(info.label)}</span>`);
+      const b = h(
+        'button',
+        `${M}-opt`,
+        `<span class="${M}-sw"></span><span class="${M}-opt-name">${esc(info.label)}</span>`,
+      );
       b.type = 'button';
       b.setAttribute('role', 'switch');
       b.dataset.opt = info.id;
@@ -272,10 +355,17 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       b.setAttribute('aria-checked', String(settings.chars[info.id]));
       const live = charOptionLive(info, settings.chars);
       live ? delete b.dataset.idle : (b.dataset.idle = '');
-      const why = info.overridden && settings.chars[info.overridden] ? ` (no effect while “${charLabel(info.overridden)}” is on)` : info.under && !settings.chars[info.under] ? ` (needs “${charLabel(info.under)}”)` : '';
+      const why =
+        info.overridden && settings.chars[info.overridden]
+          ? ` (no effect while “${charLabel(info.overridden)}” is on)`
+          : info.under && !settings.chars[info.under]
+            ? ` (needs “${charLabel(info.under)}”)`
+            : '';
       b.title = `${info.title}${why}${off ? '\nFix characters is off.' : ''}`;
     });
-    charsReset.hidden = (Object.keys(DEFAULT_CHARS) as CharOptionId[]).every((k) => settings.chars[k] === DEFAULT_CHARS[k]);
+    charsReset.hidden = (Object.keys(DEFAULT_CHARS) as CharOptionId[]).every(
+      (k) => settings.chars[k] === DEFAULT_CHARS[k],
+    );
   };
   const charLabel = (id: CharOptionId) => CHAR_GROUPS.flatMap((g) => g.items).find((i) => i.id === id)!.label;
   let charsOpen = true;
@@ -288,7 +378,11 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
 
   const toolsBox = h('div', `${CLS}-tools`, `<div class="${CLS}-head"><span class="${CLS}-label">Tools</span></div>`);
   const toolBtns = TOOLS.map((t) => {
-    const b = h('button', `${CLS}-tool`, `<span class="${CLS}-sw"></span><span class="${CLS}-tool-name">${esc(t.label)}</span><span class="${CLS}-delta"></span>`);
+    const b = h(
+      'button',
+      `${CLS}-tool`,
+      `<span class="${CLS}-sw"></span><span class="${CLS}-tool-name">${esc(t.label)}</span><span class="${CLS}-delta"></span>`,
+    );
     b.type = 'button';
     b.setAttribute('role', 'switch');
     b.dataset.tool = t.id;
@@ -312,7 +406,13 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     return b;
   });
   const leftScroll = h('div', `${CLS}-scroll`);
-  leftScroll.append(brandBar(editor, () => close()), filesHead, fileList, toolsBox, fileInput);
+  leftScroll.append(
+    brandBar(editor, () => close()),
+    filesHead,
+    fileList,
+    toolsBox,
+    fileInput,
+  );
 
   const outBox = h('div', `${CLS}-output`);
   const actions = h('div', `${CLS}-actions`);
@@ -327,6 +427,81 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   outBox.append(actions);
   const msg = h('span', `${CLS}-msg`);
   left.append(leftScroll, outBox, msg);
+
+  /* --- paste box: type or paste HTML or Velocity (the empty page, or New from text) --- */
+  const compose = h('section', `${CLS}-empty ${M}-compose`);
+  compose.setAttribute('aria-label', 'New email from text');
+  compose.hidden = true;
+  const composeTop = h('div', `${M}-top`);
+  const composeName = h('div', `${CLS}-doc`, 'New email');
+  const composeSize = h('span', `${M}-compose-size`);
+  const chooseBtn = h('button', `${M}-ghost`, `${uiIcon('upload')}<span>Choose files</span>`);
+  chooseBtn.type = 'button';
+  chooseBtn.title = '.html, .htm or .vm files (or drop them anywhere here)';
+  chooseBtn.addEventListener('click', () => fileInput.click());
+  const exBtn = exampleButton((list) => addFiles(list));
+  exBtn.className = `${M}-ghost`;
+  exBtn.querySelector('span')!.textContent = 'Example';
+  const composeCancel = h('button', `${M}-ghost`, 'Cancel');
+  composeCancel.type = 'button';
+  composeCancel.title = 'Back to the open file (Esc)';
+  composeCancel.addEventListener('click', () => setComposing(false));
+  const goBtn = h('button', `${CLS}-btn is-primary ${M}-go`, `<span>Minify</span><kbd>Ctrl ↵</kbd>`);
+  goBtn.type = 'button';
+  goBtn.title = 'Run the tools on this text (Ctrl+Enter)';
+  const composeClose = h('button', `${CLS}-icon ${M}-close`, uiIcon('close'));
+  composeClose.type = 'button';
+  composeClose.title = 'Close (Esc)';
+  composeClose.setAttribute('aria-label', 'Close');
+  composeClose.addEventListener('click', () => close());
+  composeTop.append(composeName, composeSize, chooseBtn, exBtn, composeCancel, goBtn, composeClose);
+  const pasteWrap = h('div', `${M}-paste-wrap`);
+  const pasteBox = h('textarea', `${M}-paste`) as HTMLTextAreaElement;
+  pasteBox.placeholder =
+    'Paste an email’s HTML or a Velocity template. A paste runs straight away; typed text runs on Minify.';
+  pasteBox.spellcheck = false;
+  pasteBox.setAttribute('aria-label', 'Email HTML or Velocity');
+  pasteWrap.appendChild(pasteBox);
+  compose.append(composeTop, pasteWrap);
+  const paintCompose = () => {
+    const n = draft.trim() ? bytesOf(draft) : 0;
+    composeSize.textContent = n ? kb(n) : '';
+    composeCancel.hidden = !files.length || !selected;
+    goBtn.disabled = !n;
+  };
+  const submitDraft = () => {
+    if (draft.trim()) addText(draft);
+  };
+  pasteBox.addEventListener('input', () => {
+    draft = pasteBox.value;
+    paintCompose();
+  });
+  // Pasting into the empty box is the usual way in: no need for a click after it.
+  pasteBox.addEventListener('paste', (ev) => {
+    if (pasteBox.value.trim()) return;
+    const text = ev.clipboardData?.getData('text/plain') || '';
+    if (!text.trim()) return;
+    ev.preventDefault();
+    addText(text);
+  });
+  pasteBox.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault();
+      submitDraft();
+    }
+  });
+  goBtn.addEventListener('click', submitDraft);
+
+  /** "Processing": a spinner, what's running, fading in only when the work takes a moment. */
+  const busyView = (title: string, detail = '') => {
+    const el = h(
+      'div',
+      `${M}-busy`,
+      `<span class="${M}-spin" aria-hidden="true"></span><strong>${esc(title)}</strong>${detail ? `<span>${esc(detail)}</span>` : ''}`,
+    );
+    el.setAttribute('role', 'status');
+    return el;
+  };
 
   /* --- main: size, bar, tabs, diff --- */
   const main = h('main', `${M}-main`);
@@ -381,7 +556,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   const diffPane = h('div', `${M}-pane`);
   diffPane.setAttribute('role', 'tabpanel');
   body.append(inputPane, diffPane);
-  main.append(head, body);
+  main.append(head, body, compose);
 
   root.append(left, main);
   document.body.appendChild(root);
@@ -402,7 +577,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
       row.title = f.name;
-      row.setAttribute('aria-current', String(f === selected));
+      row.setAttribute('aria-current', String(f === selected && !composing));
       row.innerHTML = `<span class="${CLS}-file-name"></span><span class="${CLS}-file-meta"><span class="${CLS}-num"></span></span>`;
       (row.firstChild as HTMLElement).textContent = f.name;
       (row.querySelector(`.${CLS}-num`) as HTMLElement).textContent = kb(bytesOf(f.html));
@@ -435,6 +610,10 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   };
 
   const select = (f: HtmlFile | null) => {
+    if (f && composing) {
+      composing = false;
+      textBtn.setAttribute('aria-pressed', 'false');
+    }
     flushSave();
     selected = f;
     paintFiles();
@@ -470,7 +649,9 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     for (const file of html) {
       const text = await file.text();
       const same = files.find((f) => f.name === file.name) || added.find((f) => f.name === file.name);
-      const rec: HtmlFile = same ? { ...same, html: text } : { id: newId(), name: file.name, html: text, addedAt: Date.now() };
+      const rec: HtmlFile = same
+        ? { ...same, html: text }
+        : { id: newId(), name: file.name, html: text, addedAt: Date.now() };
       await saveFile(rec);
       if (!same) added.push(rec);
       else if (added.includes(same)) added.splice(added.indexOf(same), 1, rec);
@@ -484,25 +665,35 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   };
   /** Text typed or pasted in: a new file, "Pasted text.html", "Pasted text 2.html"… */
   const addText = async (text = '') => {
+    // Nothing to add yet: the paste box, to type or paste into.
+    if (!text.trim()) return setComposing(true);
     const velocity = /#(if|foreach|set|macro)\s*\(|\$!?\{?[A-Za-z]/.test(text) && !/<html[\s>]/i.test(text);
     const ext = velocity ? 'vm' : 'html';
     const taken = new Set(files.map((f) => f.name));
-    let name = `Pasted text.${ext}`;
-    for (let n = 2; taken.has(name); n++) name = `Pasted text ${n}.${ext}`;
+    // Named after the email's <title> when it has one.
+    const base =
+      (titleOf(text, '') || 'Pasted text')
+        .replace(/[\\/:*?"<>|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60) || 'Pasted text';
+    let name = `${base}.${ext}`;
+    for (let n = 2; taken.has(name); n++) name = `${base} ${n}.${ext}`;
     const rec: HtmlFile = { id: newId(), name, html: text, addedAt: Date.now() };
     await saveFile(rec);
     if (closed) return;
     files = [rec, ...files];
+    draft = '';
+    pasteBox.value = '';
+    paintCompose();
     select(rec);
-    if (text) return say('Text added', 'ok');
-    // An empty file: straight into the editor to type or paste into.
-    if (!editing) return setEditing(true);
-    diffModule?.then(() => editorHandle?.ready.then(() => editorHandle?.focus()));
+    say('Text added', 'ok');
   };
   /** Paste outside any field: the clipboard's text becomes a new file. */
   const onPaste = (ev: ClipboardEvent) => {
     const t = ev.target as HTMLElement | null;
-    if (t?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"]') || inputPane.contains(t)) return;
+    if (t?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"]') || inputPane.contains(t))
+      return;
     const text = ev.clipboardData?.getData('text/plain') || '';
     if (!text.trim()) return;
     ev.preventDefault();
@@ -543,6 +734,29 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   /* ---------- tools, size, bar, tabs ---------- */
 
   const recompute = () => {
+    const f = selected;
+    const my = ++runGen;
+    // A big file: show Processing first, then run the tools (they block while they work).
+    if (f && !composing && bytesOf(f.html) > BIG_INPUT) {
+      diffGen++;
+      diff?.cleanUp();
+      diff = null;
+      const busy = busyView(
+        `Processing ${f.name}`,
+        TOOLS.filter((t) => settings.tools[t.id])
+          .map((t) => t.label)
+          .join(' · '),
+      );
+      busy.dataset.now = '';
+      diffPane.replaceChildren(busy);
+      afterPaint().then(() => {
+        if (!closed && my === runGen && selected === f) finishRun();
+      });
+      return;
+    }
+    finishRun();
+  };
+  const finishRun = () => {
     run = selected ? runTools(selected.html, settings.tools, settings.chars) : null;
     if (scope !== 'all' && !run?.steps.some((s) => s.id === scope)) scope = 'all';
     paintTools();
@@ -565,8 +779,10 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   const label = (id: ToolId) => TOOLS.find((t) => t.id === id)!.label;
 
   const paintHead = () => {
-    run ? delete head.dataset.empty : (head.dataset.empty = '');
-    seg.querySelectorAll<HTMLElement>('[data-style]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.style === diffStyle)));
+    run && !composing ? delete head.dataset.empty : (head.dataset.empty = '');
+    seg
+      .querySelectorAll<HTMLElement>('[data-style]')
+      .forEach((b) => b.setAttribute('aria-checked', String(b.dataset.style === diffStyle)));
     // While editing, the changes sit in half the width: one column.
     seg.hidden = editing;
     editBtn.setAttribute('aria-pressed', String(editing));
@@ -617,7 +833,11 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     // Tabs: All changes, then each tool that ran, with what it saved.
     tabs.innerHTML = '';
     const tab = (id: Scope, text: string, delta: string, title: string, color?: string) => {
-      const b = h('button', `${M}-tab`, `${color ? `<i class="${M}-dot"></i>` : ''}<span></span>${delta ? `<span class="${CLS}-delta">${esc(delta)}</span>` : ''}`);
+      const b = h(
+        'button',
+        `${M}-tab`,
+        `${color ? `<i class="${M}-dot"></i>` : ''}<span></span>${delta ? `<span class="${CLS}-delta">${esc(delta)}</span>` : ''}`,
+      );
       b.type = 'button';
       b.setAttribute('role', 'tab');
       b.dataset.scope = id;
@@ -629,8 +849,15 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       b.addEventListener('click', () => setScope(id));
       tabs.appendChild(b);
     };
-    tab('all', 'All changes', run.steps.length ? deltaText({ before, after }) : '', 'The file as added, next to the output with every tool on');
-    run.steps.forEach((s) => tab(s.id, label(s.id), deltaText(s), `Just before ${label(s.id)}, next to just after it`, TOOL_COLOR[s.id]));
+    tab(
+      'all',
+      'All changes',
+      run.steps.length ? deltaText({ before, after }) : '',
+      'The file as added, next to the output with every tool on',
+    );
+    run.steps.forEach((s) =>
+      tab(s.id, label(s.id), deltaText(s), `Just before ${label(s.id)}, next to just after it`, TOOL_COLOR[s.id]),
+    );
   };
 
   // Left/right walks the tabs (and shows each).
@@ -638,7 +865,12 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft' && ev.key !== 'Home' && ev.key !== 'End') return;
     const all = Array.from(tabs.querySelectorAll<HTMLElement>(`.${M}-tab`));
     const at = all.findIndex((b) => b.dataset.scope === scope);
-    const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? all.length - 1 : (at + (ev.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length;
+    const next =
+      ev.key === 'Home'
+        ? 0
+        : ev.key === 'End'
+          ? all.length - 1
+          : (at + (ev.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length;
     ev.preventDefault();
     setScope(all[next].dataset.scope as Scope);
     (tabs.querySelector(`[data-scope="${all[next].dataset.scope}"]`) as HTMLElement | null)?.focus();
@@ -677,19 +909,16 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     diff?.cleanUp();
     diff = null;
     diffPane.innerHTML = '';
-    run ? delete root.dataset.empty : (root.dataset.empty = '');
-    if (!run || !selected) {
+    composing || !run ? (root.dataset.empty = '') : delete root.dataset.empty;
+    if (!loaded && !selected) {
       head.dataset.empty = '';
-      const empty = h('div', `${CLS}-empty`);
-      const b = h('button', `${CLS}-drop`, `${uiIcon('upload')}<strong>Drop HTML or .vm files</strong><span>.html, .htm or .vm · or <u>choose files</u></span>`);
-      b.type = 'button';
-      b.addEventListener('click', () => fileInput.click());
-      const t = h('button', `${CLS}-example`, `${uiIcon('tText')}<span>Type or paste text</span>`);
-      t.type = 'button';
-      t.title = 'Start from text: HTML or Velocity. Pasting anywhere here works too.';
-      t.addEventListener('click', () => addText());
-      empty.append(b, t, exampleButton(addFiles));
-      diffPane.appendChild(empty);
+      diffPane.appendChild(busyView('Opening your files'));
+      return;
+    }
+    compose.hidden = !(composing || !run || !selected);
+    if (composing || !run || !selected) {
+      head.dataset.empty = '';
+      paintCompose();
       return;
     }
     if (!run.steps.length) {
@@ -698,25 +927,39 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     }
     const pair = compared()!;
     const [l, r] = Array.from(sides.children) as HTMLElement[];
-    l.textContent = scope === 'all' ? `Original · ${kb(bytesOf(pair.before))}` : `Before ${label(scope)} · ${kb(bytesOf(pair.before))}`;
-    r.textContent = scope === 'all' ? `Output · ${kb(bytesOf(pair.after))}` : `After ${label(scope)} · ${kb(bytesOf(pair.after))}`;
+    l.textContent =
+      scope === 'all'
+        ? `Original · ${kb(bytesOf(pair.before))}`
+        : `Before ${label(scope)} · ${kb(bytesOf(pair.before))}`;
+    r.textContent =
+      scope === 'all' ? `Output · ${kb(bytesOf(pair.after))}` : `After ${label(scope)} · ${kb(bytesOf(pair.after))}`;
     const style: DiffStyleMode = editing ? 'unified' : diffStyle;
     sides.dataset.style = style;
     const host = h('div', `${M}-diff`);
-    diffPane.append(sides, host);
+    // Processing over the pane until the diff has drawn. A big diff shows it at once
+    // (the page is busy drawing, so a delayed fade would never get to play).
+    const busy = busyView(`Processing ${selected.name}`, run.steps.map((st) => label(st.id)).join(' · '));
+    busy.dataset.over = '';
+    if (bytesOf(pair.before) + bytesOf(pair.after) > BIG_INPUT) busy.dataset.now = '';
+    diffPane.append(sides, host, busy);
     // .vm and .htm highlight as HTML.
     const path = /\.html$/i.test(selected.name) ? selected.name : `${selected.name.replace(/\.(htm|vm)$/i, '')}.html`;
     const my = ++diffGen;
     // @pierre/diffs loads with the first diff (it's not needed anywhere else on the way here).
     (diffModule = diffModule || import('../workspace/ui/diffView'))
-      .then(({ mountPierreDiff }) => {
+      .then(async ({ mountPierreDiff }) => {
+        // Let the processing screen paint before the (blocking) diff and highlight.
+        await afterPaint();
         if (closed || my !== diffGen) return;
         diff = mountPierreDiff(host, {
           path,
           before: pair.before,
           after: pair.after,
           diffStyle: style,
-          emptyText: scope === 'all' ? 'The tools changed nothing in this file.' : `${label(scope as ToolId)} had nothing to change in this file.`,
+          emptyText:
+            scope === 'all'
+              ? 'The tools changed nothing in this file.'
+              : `${label(scope as ToolId)} had nothing to change in this file.`,
           options: {
             // Minified lines run long: wrap them rather than scroll sideways.
             overflow: 'wrap',
@@ -727,9 +970,13 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
         });
         // The empty note replaces the view: no side labels over nothing.
         if (host.querySelector('.mjws-diff-empty')) sides.remove();
+        // The view draws (and highlights) in the frames after the mount.
+        await untilDrawn(host);
+        busy.remove();
       })
       .catch(() => {
         if (closed || my !== diffGen) return;
+        busy.remove();
         sides.remove();
         host.replaceWith(h('div', `${M}-note`, 'The diff view couldn’t load. Reload the page to try again.'));
       });
@@ -767,8 +1014,8 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     editorHandle?.cleanUp();
     editorHandle = null;
     const f = selected;
-    inputPane.hidden = !(editing && f);
-    if (!editing || !f) return;
+    inputPane.hidden = !(editing && f && !composing);
+    if (!editing || !f || composing) return;
     originals.has(f.id) || originals.set(f.id, f.html);
     paintInputHead();
     const path = /\.html$/i.test(f.name) ? f.name : `${f.name.replace(/\.(htm|vm)$/i, '')}.html`;
@@ -803,6 +1050,23 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       });
   };
 
+  const setComposing = (on: boolean) => {
+    textBtn.setAttribute('aria-pressed', String(on));
+    if (on && !composing) {
+      composing = true;
+      paintFiles();
+      paintHead();
+      renderDiff();
+      mountInput();
+    } else if (!on && composing) {
+      composing = false;
+      paintFiles();
+      recompute();
+      mountInput();
+    }
+    on && pasteBox.focus();
+  };
+
   const setEditing = (on: boolean) => {
     if (on === editing) return;
     editing = on;
@@ -814,7 +1078,10 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     paintHead();
     renderDiff();
     mountInput();
-    if (on) editorHandle ? editorHandle.focus() : diffModule?.then(() => editorHandle?.ready.then(() => editorHandle?.focus()));
+    if (on)
+      editorHandle
+        ? editorHandle.focus()
+        : diffModule?.then(() => editorHandle?.ready.then(() => editorHandle?.focus()));
   };
 
   revertBtn.addEventListener('click', () => {
@@ -861,6 +1128,13 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     if ((document.activeElement as HTMLElement | null)?.dataset?.armed !== undefined) return;
     // Esc while editing is the editor's (it closes its search, drops a selection).
     if (inputPane.contains(ev.target as Node)) return;
+    // Esc in the paste box: back to the file that was open (with none, it closes the page).
+    if (composing && files.length) {
+      ev.stopPropagation();
+      ev.preventDefault();
+      setComposing(false);
+      return;
+    }
     ev.stopPropagation();
     close();
   };
@@ -895,6 +1169,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     if (closed) return;
     const ids = new Set(files.map((f) => f.id));
     files = [...files, ...list.filter((f) => !ids.has(f.id))];
+    loaded = true;
     selected ? paintFiles() : select(files[0] || null);
   });
 

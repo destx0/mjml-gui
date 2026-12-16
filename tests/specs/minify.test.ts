@@ -43,8 +43,14 @@ const mockEditors: any[] = [];
 
 describe('Minify page', () => {
   const editor = {} as any;
-  const file = (name: string, html: string) => ({ name, type: 'text/html', text: () => Promise.resolve(html) }) as unknown as File;
-  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const file = (name: string, html: string) =>
+    ({ name, type: 'text/html', text: () => Promise.resolve(html) }) as unknown as File;
+  // A frame and a tick: the diff mounts after the Processing screen has painted.
+  const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  const flush = async () => {
+    await frame();
+    await frame();
+  };
   const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
   const $$ = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
   let page: any;
@@ -79,7 +85,11 @@ describe('Minify page', () => {
     // Tabs: All changes, then each tool that's on (the checker's defaults).
     expect($$('.mhm-tab').map((t) => t.dataset.scope)).toEqual(['all', 'chars', 'widows', 'unused', 'minify']);
     // Bar: what's left, then a segment for each tool that saved bytes.
-    expect($$('.mhm-bar i').filter((i) => i.dataset.tool).map((i) => i.dataset.tool)).toEqual(expect.arrayContaining(['unused', 'minify']));
+    expect(
+      $$('.mhm-bar i')
+        .filter((i) => i.dataset.tool)
+        .map((i) => i.dataset.tool),
+    ).toEqual(expect.arrayContaining(['unused', 'minify']));
     // All changes: the file next to the output, side by side.
     const last = mockMounted[mockMounted.length - 1].input;
     expect(last.before).toBe(EMAIL);
@@ -109,7 +119,10 @@ describe('Minify page', () => {
   });
 
   test('no tools on: says so instead of an empty diff', async () => {
-    localStorage.setItem('mahmail.htmlTools', JSON.stringify({ v: 2, tools: { chars: false, widows: false, unused: false, minify: false } }));
+    localStorage.setItem(
+      'mahmail.htmlTools',
+      JSON.stringify({ v: 2, tools: { chars: false, widows: false, unused: false, minify: false } }),
+    );
     page = openMinify(editor);
     await page.addFiles([file('sale.html', EMAIL)]);
     await flush();
@@ -120,12 +133,25 @@ describe('Minify page', () => {
   test('text typed or pasted in becomes a new file', async () => {
     page = openMinify(editor);
     await flush();
-    // New from text: an empty file, open in the editor.
-    $('.mhm .mht-files .mht-icon[aria-label="New from text"]').click();
+    // The empty page is the paste box; Minify waits for some text.
+    const box = $('.mhm-compose .mhm-paste') as HTMLTextAreaElement;
+    const go = $('.mhm-compose .mhm-go') as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    box.value = '<p>Hi "you"</p>';
+    box.dispatchEvent(new Event('input'));
+    expect(go.disabled).toBe(false);
+    go.click();
     await flush();
     await flush();
     expect($('.mhm-top .mht-doc').textContent).toBe('Pasted text.html');
-    expect(mockEditors[mockEditors.length - 1].input.contents).toBe('');
+    expect($('.mhm-compose').hidden).toBe(true);
+    // New from text opens it again over the file; Esc goes back.
+    $('.mhm .mht-files .mht-icon[aria-label="New from text"]').click();
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe('');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect($('.mhm-compose').hidden).toBe(true);
+    expect($$('.mht-file')).toHaveLength(1);
     // A paste outside any field: its text, named apart; Velocity-only text is a .vm.
     const ev = new Event('paste', { bubbles: true }) as any;
     ev.clipboardData = { getData: () => '#if($vip)Hi “VIP”#end' };
@@ -136,8 +162,22 @@ describe('Minify page', () => {
     expect(page.output()).toContain('#if($vip)');
     await page.addText(EMAIL);
     await flush();
-    expect($('.mhm-top .mht-doc').textContent).toBe('Pasted text 2.html');
+    expect($('.mhm-top .mht-doc').textContent).toBe('Spring sale.html');
     expect($$('.mht-file')).toHaveLength(3);
+  });
+
+  test('a big file shows Processing, then its diff', async () => {
+    page = openMinify(editor);
+    await flush();
+    const big = EMAIL.replace('</body>', `${'<p style="font-size:14px">Hello “friend”</p>\n'.repeat(1500)}</body>`);
+    const added = page.addText(big);
+    await added;
+    expect($('.mhm-busy').textContent).toContain('Processing Spring sale.html');
+    await flush();
+    await flush();
+    expect($('.mhm-busy')).toBeNull();
+    expect(page.output()).toContain('&ldquo;friend&rdquo;');
+    expect($('.mhm-head').dataset.empty).toBeUndefined();
   });
 
   test('Remove all asks once in place, then empties the list', async () => {
@@ -163,7 +203,12 @@ describe('Minify page', () => {
     await flush();
     const panel = $('.mhm-chars');
     expect(panel.hidden).toBe(false);
-    expect($$('.mhm-group').map((g) => g.firstChild!.textContent)).toEqual(['Typography', 'Against errors', 'Line breaks', 'Encoding']);
+    expect($$('.mhm-group').map((g) => g.firstChild!.textContent)).toEqual([
+      'Typography',
+      'Against errors',
+      'Line breaks',
+      'Encoding',
+    ]);
     const reset = $('.mhm-reset');
     expect(reset.hidden).toBe(true);
     const opt = (id: string) => $(`.mhm-opt[data-opt="${id}"]`);
@@ -289,9 +334,16 @@ describe('the example email', () => {
     expect(want.length).toBeGreaterThan(8);
     const runs: [string, any, any][] = [['defaults', DEFAULT_TOOLS, DEFAULT_CHARS]];
     TOOLS.forEach((t: any) => runs.push([t.id, { ...ALL_OFF, [t.id]: true }, DEFAULT_CHARS]));
-    (Object.keys(DEFAULT_CHARS) as CharOptionId[]).forEach((id) => runs.push([`chars.${id}`, { ...ALL_OFF, chars: true }, { ...DEFAULT_CHARS, [id]: !DEFAULT_CHARS[id] }]));
-    runs.push(['everything', { chars: true, widows: true, inline: true, unused: true, minify: true }, Object.fromEntries(Object.keys(DEFAULT_CHARS).map((k) => [k, true]))]);
-    for (const [name, tools, chars] of runs) expect([name, code(runTools(EXAMPLE_EMAIL, tools, chars).html)]).toEqual([name, want]);
+    (Object.keys(DEFAULT_CHARS) as CharOptionId[]).forEach((id) =>
+      runs.push([`chars.${id}`, { ...ALL_OFF, chars: true }, { ...DEFAULT_CHARS, [id]: !DEFAULT_CHARS[id] }]),
+    );
+    runs.push([
+      'everything',
+      { chars: true, widows: true, inline: true, unused: true, minify: true },
+      Object.fromEntries(Object.keys(DEFAULT_CHARS).map((k) => [k, true])),
+    ]);
+    for (const [name, tools, chars] of runs)
+      expect([name, code(runTools(EXAMPLE_EMAIL, tools, chars).html)]).toEqual([name, want]);
   });
 
   test('Remove unused CSS keeps an HTML comment holding Velocity (it still runs), drops the others', () => {

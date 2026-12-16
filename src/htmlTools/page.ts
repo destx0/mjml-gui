@@ -52,6 +52,7 @@ import { parseTyped } from '../sendPanel';
 import { isEmail, lastRecipients, postSend, recentRecipients, rememberRecipients, sendStatus } from '../sendTest';
 import { HtmlFile, PageSettings, clearFiles, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
 import { clearAllButton, clearAllCss } from './clearAll';
+import { EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
 import { TOOLS, ToolRun, bytesOf, deltaText, runTools, titleOf } from './tools';
 
 export const cmdHtmlTools = 'mah-html-tools';
@@ -231,7 +232,11 @@ const PAGE_CSS = `
 .${CLS}-well .mjcp-sheet { display: block; flex: none; margin: 0; border-radius: 3px 3px 0 0; box-shadow: 0 2px 10px rgba(0, 0, 0, .28); }
 .${CLS}-well .mjcp-layer { pointer-events: none; }
 
-.${CLS}-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; }
+.${CLS}-empty { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px; padding: 24px; }
+.${CLS}-example { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--mj-fg-2); cursor: pointer; transition: background .12s, color .12s; }
+.${CLS}-example:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${CLS}-example svg { width: 14px; height: 14px; color: var(--mj-fg-3); }
+.${CLS}-example:hover svg { color: var(--mj-accent); }
 .${CLS}-drop { display: grid; justify-items: center; gap: 10px; width: min(440px, 100%); padding: 44px 24px; border: 1.5px dashed var(--mj-line-2, var(--mj-line)); border-radius: 14px; background: color-mix(in srgb, var(--mj-bg) 70%, transparent); color: var(--mj-fg-2); text-align: center; cursor: pointer; transition: border-color .14s, color .14s, background .14s; }
 .${CLS}-drop:hover, .${CLS}[data-drop] .${CLS}-drop { border-color: var(--mj-accent); background: var(--mj-accent-soft); }
 .${CLS}-drop svg { width: 22px; height: 22px; color: var(--mj-fg-3); }
@@ -328,6 +333,15 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): 
   if (html) e.innerHTML = html;
   return e;
 };
+
+/** "Use the example email": adds it to the list like a dropped file (so tools and settings have something to change). */
+export function exampleButton(add: (files: File[]) => unknown): HTMLButtonElement {
+  const ex = h('button', `${CLS}-example`, `${uiIcon('code')}<span>Use the example email</span>`);
+  ex.type = 'button';
+  ex.title = 'A small email with something for every tool and setting to change, Velocity and Marketo code included';
+  ex.addEventListener('click', () => add([new File([EXAMPLE_EMAIL], EXAMPLE_NAME, { type: 'text/html' })]));
+  return ex;
+}
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -925,7 +939,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
       const b = h('button', `${CLS}-drop`, `${uiIcon('upload')}<strong>Drop HTML files</strong><span>.html, .htm or .vm · or <u>choose files</u></span>`);
       b.type = 'button';
       b.addEventListener('click', () => fileInput.click());
-      empty.appendChild(b);
+      empty.append(b, exampleButton(addFiles));
       main.appendChild(empty);
       return;
     }

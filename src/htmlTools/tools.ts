@@ -141,7 +141,13 @@ export const CHAR_GROUPS: readonly { label: string; items: readonly CharOptionIn
 /** Whether an option does anything with the others as they are. */
 export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.under || o[info.under]) && (!info.overridden || !o[info.overridden]);
 
-export const DEFAULT_TOOLS: ToolState = { chars: true, widows: false, inline: false, unused: true, minify: true };
+/**
+ * On unless they cost more than they give, matching the editor's export
+ * (production.ts): characters fixed, no lone heading word, unused CSS out,
+ * minified. Inline CSS stays off: .mah output is inlined already, and
+ * inlining again adds ~20% for clients that read <style> anyway.
+ */
+export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, minify: true };
 
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);
@@ -252,7 +258,16 @@ export function detergeHtml(html: string, o: CharOptions = DEFAULT_CHARS): strin
     at = b;
   }
   masked += html.slice(at);
-  const out = masked.replace(TOKEN_RE, (tok) => (tok[0] === '<' || !/\S/.test(tok) ? tok : detergeText(tok, det)));
+  // Text with template code in it keeps its line breaks: `##` comments end
+  // at the line's end and `#else` needs a break before the next word.
+  const safe: DetergentOverrides = { ...det, removeLineBreaks: false, replaceLineBreaks: false };
+  // Line by line too, so the indentation of template lines stays.
+  const byLine = (tok: string) =>
+    tok
+      .split(/(\r?\n[ \t]*)/)
+      .map((part, i) => (i % 2 || !/\S/.test(part) ? part : detergeText(part, safe)))
+      .join('');
+  const out = masked.replace(TOKEN_RE, (tok) => (tok[0] === '<' || !/\S/.test(tok) ? tok : /XMAHGLB\d+X/.test(tok) ? byLine(tok) : detergeText(tok, det)));
   return out.replace(/XMAHGLB(\d+)X/g, (m, i: string) => kept[Number(i)] ?? m);
 }
 

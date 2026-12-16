@@ -50,9 +50,9 @@ describe('HTML tools', () => {
     run.steps.forEach((s, i) => i && expect(s.before).toBe(run.steps[i - 1].after));
   });
 
-  test('defaults: fix characters, unused CSS, minify (no widows, no inlining)', () => {
+  test('defaults: fix characters, no lone heading word, unused CSS, minify (no inlining)', () => {
     const run = runTools(EMAIL, DEFAULT_TOOLS);
-    expect(run.steps.map((s) => s.id)).toEqual(['chars', 'unused', 'minify']);
+    expect(run.steps.map((s) => s.id)).toEqual(['chars', 'widows', 'unused', 'minify']);
     expect(run.html).toContain('<p style="font-size:14px">'); // .intro has no rule: dropped
     expect(run.html).toContain('color: #333');
   });
@@ -90,9 +90,10 @@ describe('HTML tools', () => {
   test('settings keep only changed tools; v1 settings start from the defaults', () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { loadSettings, saveSettings } = require('../../src/htmlTools/store');
-    localStorage.setItem('mahmail.htmlTools', JSON.stringify({ tools: { chars: true, widows: true, inline: false, unused: true, minify: true }, view: 'all' }));
+    localStorage.setItem('mahmail.htmlTools', JSON.stringify({ tools: { chars: true, widows: false, inline: true, unused: true, minify: true }, view: 'all' }));
     const old = loadSettings('outlook');
-    expect(old.tools.widows).toBe(false);
+    expect(old.tools.widows).toBe(true);
+    expect(old.tools.inline).toBe(false);
     expect(old.view).toBe('all');
     saveSettings({ ...old, tools: { ...old.tools, minify: false } });
     expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!)).toMatchObject({ v: 2, tools: { minify: false } });

@@ -23,7 +23,7 @@ import { brandBar } from '../workspace/ui/appMenu';
 import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../workspace/ui/diffStyle';
 import type { MountedDiffHandle } from '../workspace/ui/diffView';
 import { clearAllButton } from './clearAll';
-import { ensureCss } from './page';
+import { ensureCss, exampleButton } from './page';
 import { HtmlFile, PageSettings, clearFiles, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
 import { CHAR_GROUPS, CharOptionId, DEFAULT_CHARS, TOOLS, ToolId, ToolRun, bytesOf, charOptionLive, deltaText, runTools, titleOf } from './tools';
 import { DEFAULT_VARIANT } from '../clientPreview/clients';
@@ -517,7 +517,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       (run.steps.length
         ? `<span class="${M}-saved"${saved < 0 ? ' data-grew' : ''}>${esc(deltaText({ before, after }))}${saved ? ` · ${pct}% ${saved > 0 ? 'smaller' : 'larger'}` : ''}</span>`
         : `<span class="${M}-before">No tools on</span>`) +
-      `<span class="${M}-clip" data-level="${over ? 'error' : 'ok'}">${over ? 'Over 102 KB: Gmail will clip it' : `${kb(CLIP_BYTES - after)} under Gmail’s 102 KB clip`}</span>`;
+      `<span class="${M}-clip" data-level="${over ? 'error' : 'ok'}">${over ? 'Over 102 KB: Gmail will clip it' : after < CLIP_BYTES / 2 ? 'Gmail clips at 102 KB' : `${kb(CLIP_BYTES - after)} under Gmail’s 102 KB clip`}</span>`;
     size.title = `${before.toLocaleString()} bytes → ${after.toLocaleString()} bytes`;
 
     // Bar: the original plus anything a tool added, as kept + each tool's saving.
@@ -615,7 +615,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       const b = h('button', `${CLS}-drop`, `${uiIcon('upload')}<strong>Drop HTML files</strong><span>.html, .htm or .vm · or <u>choose files</u></span>`);
       b.type = 'button';
       b.addEventListener('click', () => fileInput.click());
-      empty.appendChild(b);
+      empty.append(b, exampleButton(addFiles));
       body.appendChild(empty);
       return;
     }

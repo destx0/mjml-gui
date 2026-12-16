@@ -82,6 +82,8 @@ export const CSS_WHITELIST = ['#outlook', '#outlook*', '.ExternalClass*', '#Mess
 
 const ATTR_RE = /(\s)(class|id)(\s*=\s*)("([^"]*)"|'([^']*)')/gi;
 const KEEP_ATTR = 'data-mah-keep';
+/** Stand-in for a comment with template code, while email-comb runs. */
+const KEEP_NOTE = 'XMAHNOTE';
 
 export interface CombResult {
   html: string;
@@ -119,10 +121,14 @@ export function removeUnusedCss(html: string): CombResult {
     return `${space}${KEEP_ATTR}="${kept.push(whole.slice(space.length)) - 1}"`;
   });
   html.replace(/\bhref\s*=\s*["']#([A-Za-z_][\w-]*)["']/gi, (m, id: string) => (whitelist.add(`#${id}`), m));
+  // HTML comments go, except those holding template code: Velocity runs
+  // what's inside `<!-- #set(…) -->`, so taking one out changes the email.
+  const notes: string[] = [];
+  const masked2 = masked.replace(/<!--(?!\[if|<!|>)[\s\S]*?-->/g, (c) => (VELOCITY_SYNTAX_RE.test(c) ? `${KEEP_NOTE}${notes.push(c) - 1}X` : c));
 
   let res;
   try {
-    res = comb(masked, {
+    res = comb(masked2, {
       whitelist: Array.from(whitelist),
       backend: [
         { heads: '${', tails: '}' },
@@ -135,9 +141,13 @@ export function removeUnusedCss(html: string): CombResult {
   } catch {
     return none;
   }
-  const restored = res.result.replace(new RegExp(`${KEEP_ATTR}="(\\d+)"`, 'g'), (_m, i: string) => kept[Number(i)]);
+  const restored = res.result
+    .replace(new RegExp(`${KEEP_ATTR}="(\\d+)"`, 'g'), (_m, i: string) => kept[Number(i)])
+    .replace(new RegExp(`${KEEP_NOTE}(\\d+)X`, 'g'), (_m, i: string) => notes[Number(i)]);
   // Something went missing (a masked attribute the pass dropped): ship the input instead.
   if (kept.length && (restored.match(new RegExp(KEEP_ATTR, 'g')) || []).length) return none;
+  // A comment that didn't come back whole: leave the email as it was.
+  if (notes.length && notes.some((n) => !restored.includes(n))) return none;
   return { html: restored, removedCss: res.deletedFromHead, removedNames: res.deletedFromBody };
 }
 

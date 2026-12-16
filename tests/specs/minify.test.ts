@@ -67,7 +67,7 @@ describe('Minify page', () => {
     expect($('.mhm-top .mht-doc').textContent).toBe('sale.html');
     expect($('.mhm-saved').textContent).toMatch(/^−\d+ B · \d+% smaller$/);
     // Tabs: All changes, then each tool that's on (the checker's defaults).
-    expect($$('.mhm-tab').map((t) => t.dataset.scope)).toEqual(['all', 'chars', 'unused', 'minify']);
+    expect($$('.mhm-tab').map((t) => t.dataset.scope)).toEqual(['all', 'chars', 'widows', 'unused', 'minify']);
     // Bar: what's left, then a segment for each tool that saved bytes.
     expect($$('.mhm-bar i').filter((i) => i.dataset.tool).map((i) => i.dataset.tool)).toEqual(expect.arrayContaining(['unused', 'minify']));
     // All changes: the file next to the output, side by side.
@@ -99,7 +99,7 @@ describe('Minify page', () => {
   });
 
   test('no tools on: says so instead of an empty diff', async () => {
-    localStorage.setItem('mahmail.htmlTools', JSON.stringify({ v: 2, tools: { chars: false, unused: false, minify: false } }));
+    localStorage.setItem('mahmail.htmlTools', JSON.stringify({ v: 2, tools: { chars: false, widows: false, unused: false, minify: false } }));
     page = openMinify(editor);
     await page.addFiles([file('sale.html', EMAIL)]);
     await flush();
@@ -196,4 +196,69 @@ describe('Fix characters settings', () => {
     const vm = '<p>#if($a > 1)"x"...#end</p>';
     expect(run(vm, { encode: false, replaceLineBreaks: true, missingSpaces: true })).toContain('#if($a > 1)');
   });
+});
+
+describe('the example email', () => {
+  /* eslint-disable @typescript-eslint/no-var-requires */
+  const { runTools, DEFAULT_TOOLS, DEFAULT_CHARS, TOOLS } = require('../../src/htmlTools/tools');
+  const { EXAMPLE_EMAIL } = require('../../src/htmlTools/example');
+  const { lexVelocity } = require('../../src/templating/velocity');
+  const { removeUnusedCss } = require('../../src/production');
+  /* eslint-enable @typescript-eslint/no-var-requires */
+  const code = (s: string) =>
+    lexVelocity(s)
+      .filter((t: any) => t.kind !== 'text')
+      .map((t: any) => s.slice(t.start, t.end).trim());
+  const ALL_OFF = { chars: false, widows: false, inline: false, unused: false, minify: false };
+
+  test('every tool has something to change in it', () => {
+    for (const t of TOOLS) {
+      const r = runTools(EXAMPLE_EMAIL, { ...ALL_OFF, [t.id]: true });
+      expect([t.id, r.html !== EXAMPLE_EMAIL]).toEqual([t.id, true]);
+    }
+  });
+
+  test('every Fix characters setting changes something too', () => {
+    const base = runTools(EXAMPLE_EMAIL, { ...ALL_OFF, chars: true }).html;
+    for (const id of Object.keys(DEFAULT_CHARS)) {
+      const o = { ...DEFAULT_CHARS, [id]: !DEFAULT_CHARS[id] };
+      // Use XHTML only shows once <br> are written.
+      if (id === 'xhtml') o.replaceLineBreaks = true;
+      const out = runTools(EXAMPLE_EMAIL, { ...ALL_OFF, chars: true }, o).html;
+      expect([id, out !== base]).toEqual([id, true]);
+    }
+  });
+
+  test('Velocity and Marketo code comes out as written, whatever is switched on', () => {
+    const want = code(EXAMPLE_EMAIL);
+    expect(want.length).toBeGreaterThan(8);
+    const runs: [string, any, any][] = [['defaults', DEFAULT_TOOLS, DEFAULT_CHARS]];
+    TOOLS.forEach((t: any) => runs.push([t.id, { ...ALL_OFF, [t.id]: true }, DEFAULT_CHARS]));
+    Object.keys(DEFAULT_CHARS).forEach((id) => runs.push([`chars.${id}`, { ...ALL_OFF, chars: true }, { ...DEFAULT_CHARS, [id]: !DEFAULT_CHARS[id] }]));
+    runs.push(['everything', { chars: true, widows: true, inline: true, unused: true, minify: true }, Object.fromEntries(Object.keys(DEFAULT_CHARS).map((k) => [k, true]))]);
+    for (const [name, tools, chars] of runs) expect([name, code(runTools(EXAMPLE_EMAIL, tools, chars).html)]).toEqual([name, want]);
+  });
+
+  test('Remove unused CSS keeps an HTML comment holding Velocity (it still runs), drops the others', () => {
+    const out = removeUnusedCss(EXAMPLE_EMAIL).html;
+    expect(out).toContain('<!-- #set($utm = "utm_source=email&utm_campaign=spring-statement") -->');
+    expect(out).not.toContain('Preheader: the line');
+    expect(out).toContain('<!--[if mso]>');
+    expect(out).not.toContain('.legacy-banner');
+  });
+
+  test('defaults: smaller, and no tool that grows a compiled email', () => {
+    expect(DEFAULT_TOOLS).toEqual({ chars: true, widows: true, inline: false, unused: true, minify: true });
+    const r = runTools(EXAMPLE_EMAIL, DEFAULT_TOOLS);
+    expect(r.bytes).toBeLessThan(EXAMPLE_EMAIL.length * 0.85);
+    expect(r.html).toContain('ready to&nbsp;read</h1>');
+  });
+});
+
+test('Fix characters keeps the indentation of template lines', () => {
+  /* eslint-disable @typescript-eslint/no-var-requires */
+  const { fixCharacters } = require('../../src/htmlTools/tools');
+  /* eslint-enable @typescript-eslint/no-var-requires */
+  const src = '<p>\n  #if($a)\n    Hi "you"...\n  #else\n    Hi\n  #end\n</p>';
+  expect(fixCharacters(src)).toBe('<p>\n  #if($a)\n    Hi &ldquo;you&rdquo;&hellip;\n  #else\n    Hi\n  #end\n</p>');
 });

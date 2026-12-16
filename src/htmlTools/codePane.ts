@@ -1,5 +1,5 @@
 /**
- * Monaco-powered Code Pane (Option B): `Input` | `Output` | `Split`
+ * Monaco-powered Code Pane (Option B): `Input` | `Minify` | `Split`
  * with bidirectional Input <-> Final Output cursor/line synchronization
  * and per-file undo history across 50+ open templates.
  *
@@ -67,7 +67,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   outputSub.className = 'mhw-out-sub';
   const outputSubLabel = document.createElement('span');
   outputSubLabel.className = 'mhw-out-sub-label';
-  outputSubLabel.textContent = 'Output';
+  outputSubLabel.textContent = 'Minify';
   const outputCopyBtn = document.createElement('button');
   outputCopyBtn.type = 'button';
   outputCopyBtn.className = 'mhw-btn mhw-btn-xs';

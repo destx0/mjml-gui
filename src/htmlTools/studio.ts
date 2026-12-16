@@ -346,8 +346,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   modeSeg.setAttribute('aria-label', 'Code');
   const MODES: Array<[CodePaneMode, string, string]> = [
     ['input', 'Input', 'Your HTML (editable)'],
-    ['output', 'Output', 'The HTML with the tools applied (read-only)'],
-    ['split', 'Split', 'Input and output side by side: the cursor in one highlights the same code in the other'],
+    ['output', 'Minify', 'The HTML with the tools applied (read-only)'],
+    ['split', 'Split', 'Input and Minify side by side: the cursor in one highlights the same code in the other'],
   ];
   MODES.forEach(([m, label, title]) => {
     const b = btn('', label, title, () => code.setMode(m));

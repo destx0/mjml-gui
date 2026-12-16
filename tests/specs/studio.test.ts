@@ -179,9 +179,10 @@ describe('Studio', () => {
     expect($('.mhw-slot:not([hidden])')).toBe(slotA);
   });
 
-  test('Input / Output / Split, and Minify opens in Split', async () => {
+  test('Input / Minify / Split, and /minify opens in Split', async () => {
     page = openStudio(editor, { mode: 'split' });
     await flush();
+    expect($$('.mhw-seg [data-mode]').map((b) => b.textContent)).toEqual(['Input', 'Minify', 'Split']);
     expect($('.mhw-seg [data-mode="split"]').getAttribute('aria-checked')).toBe('true');
     expect($('.mhw-code-split').dataset.mode).toBe('split');
     ($('.mhw-seg [data-mode="output"]') as HTMLButtonElement).click();

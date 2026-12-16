@@ -1,8 +1,9 @@
 /**
  * Top bar additions: the brand (at the left), Save version (⌘S), and Open in VS Code (tucked
- * inside the More menu to keep the bar quiet). Where you are (branch, the
- * files you came from, the open file) sits at the left of the bottom
- * status bar; without the app shell it follows the brand.
+ * inside the More menu to keep the bar quiet). Where you are: the files you
+ * came from and the open file in the bar's centre, the branch at the left
+ * of the bottom status bar; without the app shell all of it follows the
+ * brand.
  */
 import type { Editor } from 'grapesjs';
 import { registerMoreMenuItems } from '../../panels';
@@ -20,7 +21,7 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
-  /* ---------------- brand (top left); branch + file (status bar) ---------------- */
+  /* ---------------- brand (top left); file (top centre); branch (status bar) ---------------- */
   const center = el('div', { class: `${W}-topleft` });
   const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
   brand.innerHTML = BRAND_MARK;
@@ -36,15 +37,20 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   center.append(brand, appMenuButton(editor));
   setAppMenuContext(editor, { session, openFiles: (anchor) => onFiles?.(anchor), saveVersion: () => void saveVersion() });
   const status = getShell(editor)?.status.left;
+  // With the app shell: the files you came from and the open file in the
+  // top bar's centre, the branch at the left of the bottom status bar.
+  const branchSlot = el('div', { class: `${W}-crumb ${W}-crumb-status` });
   if (status) {
-    crumb.classList.add(`${W}-crumb-status`);
-    crumb.append(branchBtn, trailEl, fileLabel);
-    status.append(crumb);
+    crumb.classList.add(`${W}-crumb-center`);
+    crumb.append(trailEl, fileLabel);
+    branchSlot.append(branchBtn);
+    status.append(branchSlot);
   } else {
     crumb.append(slash, trailEl, fileLabel, branchBtn);
     center.append(crumb);
   }
   commandsEl?.append(center);
+  if (status) commandsEl?.append(crumb);
 
   /* ---------------- right: Save version (between undo/redo and Export) ---------------- */
   const saveDot = el('span', { class: `${W}-save-dot`, 'aria-hidden': 'true' });
@@ -75,6 +81,7 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const paint = () => {
     const { project, file, branch, changes, saving } = session.state;
     crumb.hidden = !project;
+    branchSlot.hidden = !project;
     saveBtn.hidden = !project;
     if (exportEl) {
       exportEl.classList.toggle('mjml-sep', !project);

@@ -7,8 +7,7 @@
  *   │ code     │                                       │ Design |     │
  *   │          │               canvas                  │ Elements |…  │
  *   ├──────────┼───────────────────────────────────────┼──────────────┤
- *   │▯ branch, │  viewport: device, width, scale · ✉ ☾ │             ▯│
- *   │  file,…  │                                       │              │
+ *   │▯ branch  │  viewport: device, width, scale · ✉ ☾ │ ● 0 ◆ 0 ✓   ▯│
  *   └──────────┴──────────── status bar ─────────────────┴──────────────┘
  *
  * Left: the code view (its first row: the code tabs and actions). Right:
@@ -16,9 +15,11 @@
  * workspace, History. Both sides can be hidden from the status bar: the
  * sidebar toggle at its far left, the Design panel toggle at its far
  * right. Bottom: one full-width status bar, split along the panes above
- * it: where you are (branch, file) and the code view's status under the
- * left panel, the viewport and the preview lenses (clients, dark) centred
- * under the canvas, the Design panel toggle under the right panel. Core panels still provide the
+ * it: the branch under the left panel, the viewport and the preview lenses
+ * (clients, dark) centred under the canvas, the code view's status
+ * (problems, compatibility) and the Design panel toggle under the right
+ * panel. The open file and the files you came from sit in the top bar's
+ * centre. Core panels still provide the
  * top bar buttons; the old right-hand views panel is hidden.
  */
 import type { Component, Editor } from 'grapesjs';
@@ -138,10 +139,11 @@ export interface Shell {
   setCodeFullscreen(on: boolean): void;
   /**
    * The full-width bottom bar, split along the panes above it. Under the
-   * left panel: `views` (the code sidebar's view buttons, by its toggle),
-   * `left` (where you are: branch, file) and `code` (the code view's
-   * status at the pane's right; both code slots show while Code is open). Under the canvas, centred:
-   * `canvas` (viewport), then `lenses` (preview lenses: clients, dark).
+   * left panel: `views` (the code sidebar's view buttons, by its toggle)
+   * and `left` (the branch). Under the canvas, centred: `canvas`
+   * (viewport), then `lenses` (preview lenses: clients, dark). At the
+   * right end: `code` (the code view's status; it and `views` show while
+   * Code is open).
    */
   status: { el: HTMLElement; left: HTMLElement; views: HTMLElement; code: HTMLElement; canvas: HTMLElement; lenses: HTMLElement };
   isCodeOpen(): boolean;
@@ -278,14 +280,15 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const statusPaneL = h('div', { class: 'mjf-status-pane mjf-status-pane-l' });
   // The code sidebar's views (Files, Changes, Graph) right by its toggle.
   const statusViews = h('div', { class: 'mjf-status-views' });
-  statusPaneL.append(codeToggle, statusViews, statusLeft, h('div', { class: 'mjf-status-spacer' }), statusCode);
+  statusPaneL.append(codeToggle, statusViews, statusLeft);
   // Under the canvas, centred: the viewport, then the preview lenses.
   const statusPaneC = h('div', { class: 'mjf-status-pane mjf-status-canvas' });
   const statusCanvas = h('div', { class: 'mjf-status-slot mjf-status-viewport' });
   const statusLenses = h('div', { class: 'mjf-status-slot mjf-status-lens' });
   statusPaneC.append(statusCanvas, statusLenses);
   const statusPaneR = h('div', { class: 'mjf-status-pane mjf-status-lenses' });
-  statusPaneR.append(h('div', { class: 'mjf-status-spacer' }), rightToggle);
+  // The code view's status (sync, problems, compatibility) at the bar's right end.
+  statusPaneR.append(h('div', { class: 'mjf-status-spacer' }), statusCode, rightToggle);
   statusEl.append(statusPaneL, statusPaneC, statusPaneR);
   layout.root.classList.add('mjf-has-status');
 

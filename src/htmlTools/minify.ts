@@ -21,7 +21,7 @@ import { uiIcon } from '../icons';
 import { downloadFile } from '../exportFiles';
 import { brandBar } from '../workspace/ui/appMenu';
 import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../workspace/ui/diffStyle';
-import type { MountedDiffHandle } from '../workspace/ui/diffView';
+import type { MountedDiffHandle, MountedEditorHandle } from '../workspace/ui/diffView';
 import { clearAllButton } from './clearAll';
 import { ensureCss, exampleButton } from './page';
 import { HtmlFile, PageSettings, clearFiles, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
@@ -61,15 +61,16 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): 
 const PAGE_CSS = `
 .${CLS}.${M} { grid-template-columns: 248px minmax(0, 1fr); }
 .${M}-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--mj-canvas); }
-.${M}-head { position: relative; z-index: 1; flex: none; display: grid; gap: 12px; padding: 16px 24px 0; }
-.${M}-head[data-empty] > :not(.${M}-top), .${M}-head[data-empty] .${CLS}-seg { display: none; }
+.${M}-head { position: relative; z-index: 1; flex: none; display: grid; gap: 8px; padding: 10px 16px 0; }
+.${M}-head[data-empty] > :not(.${M}-top), .${M}-head[data-empty] .${M}-top > :not(.${M}-close) { display: none; }
 .${M}-head[data-empty] .${M}-top { justify-content: flex-end; }
-.${M}-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.${M}-top .${CLS}-doc { flex: 1; width: auto; }
+.${M}-top { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 28px; }
+.${M}-top .${CLS}-doc { flex: 0 1 auto; width: auto; max-width: 34%; font-size: 13px; }
+.${M}-top .${CLS}-seg[hidden] { display: none; }
 
-/* The size story: after, before, saved */
-.${M}-size { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
-.${M}-after { font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+/* The size story: after, before, saved (one line, beside the name) */
+.${M}-size { flex: 1; display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.${M}-after { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .${M}-after[data-level="error"] { color: var(--mj-danger); }
 .${M}-before { color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
 .${M}-saved { color: var(--mj-success); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -78,7 +79,7 @@ const PAGE_CSS = `
 .${M}-clip[data-level="error"] { color: var(--mj-danger); }
 
 /* Bar: kept, then a segment per tool that saved bytes */
-.${M}-bar { display: flex; gap: 2px; height: 8px; }
+.${M}-bar { display: flex; gap: 2px; height: 4px; }
 .${M}-bar i { display: block; min-width: 2px; border-radius: 2px; background: var(--seg); transition: flex-grow .3s cubic-bezier(.2, .8, .2, 1), opacity .14s; cursor: pointer; }
 .${M}-bar i.is-kept { --seg: var(--mj-bg-3); cursor: default; }
 .${M}-bar:hover i:not(:hover):not(.is-kept) { opacity: .55; }
@@ -88,7 +89,7 @@ const PAGE_CSS = `
 /* Tabs: All changes, then each tool that ran */
 .${M}-tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; margin: 0 -2px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--mj-line); }
 .${M}-tabs::-webkit-scrollbar { display: none; }
-.${M}-tab { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mj-fg-3); cursor: pointer; white-space: nowrap; transition: color .12s, border-color .12s; }
+.${M}-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mj-fg-3); cursor: pointer; white-space: nowrap; transition: color .12s, border-color .12s; }
 .${M}-tab:hover { color: var(--mj-fg); }
 .${M}-tab[aria-selected="true"] { color: var(--mj-fg); border-bottom-color: var(--mj-fg); font-weight: 500; }
 .${M}-tab .${M}-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--seg); }
@@ -96,7 +97,18 @@ const PAGE_CSS = `
 .${M}-tab[aria-selected="true"] .${CLS}-delta { color: var(--mj-fg-2); }
 
 /* The diff */
-.${M}-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 24px 28px; }
+.${M}-body { flex: 1; min-height: 0; display: flex; }
+.${M}-pane { flex: 1; min-width: 0; overflow: auto; padding: 10px 16px 20px; }
+.${M}-input { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 10px 0 20px 16px; }
+.${M}-input[hidden] { display: none; }
+.${M}-input:not([hidden]) + .${M}-pane { padding-left: 12px; }
+.${M}-input-head { display: flex; align-items: center; justify-content: space-between; min-height: 20px; padding: 0 2px 6px; color: var(--mj-fg-3); font-size: 11px; font-weight: 600; }
+.${M}-editor { flex: 1; min-height: 120px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--mj-line-2); transition: box-shadow .12s; }
+.${M}-editor:focus-within { box-shadow: 0 0 0 1px var(--mj-accent); }
+.${M}-edit { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--mj-bg-2); color: var(--mj-fg-2); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
+.${M}-edit:hover { color: var(--mj-fg); }
+.${M}-edit[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
+.${M}-edit svg { width: 13px; height: 13px; }
 .${M}-diff { border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--mj-line-2); }
 .${M}-note { display: grid; place-items: center; min-height: 160px; padding: 24px; border-radius: 10px; color: var(--mj-fg-3); text-align: center; box-shadow: inset 0 0 0 1px var(--mj-line); }
 .${M}-diff .mjws-diff-empty { padding: 48px 24px; margin: 0; color: var(--mj-fg-3); text-align: center; }
@@ -333,18 +345,35 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   closeBtn.title = 'Close (Esc)';
   closeBtn.setAttribute('aria-label', 'Close');
   closeBtn.addEventListener('click', () => close());
-  top.append(docName, seg, closeBtn);
-
+  closeBtn.classList.add(`${M}-close`);
+  const editBtn = h('button', `${M}-edit`, `${uiIcon('code')}<span>Edit input</span>`);
+  editBtn.type = 'button';
+  editBtn.title = 'Edit the email here and watch the output, sizes and changes follow as you type';
+  editBtn.addEventListener('click', () => setEditing(!editing));
   const size = h('div', `${M}-size`);
+  top.append(docName, size, editBtn, seg, closeBtn);
+
   const bar = h('div', `${M}-bar`);
   bar.setAttribute('role', 'img');
   const tabs = h('div', `${M}-tabs`);
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Compare');
-  head.append(top, size, bar, tabs);
+  head.append(top, bar, tabs);
 
   const body = h('div', `${M}-body`);
-  body.setAttribute('role', 'tabpanel');
+  // Edit input: the email, editable, beside the changes.
+  const inputPane = h('section', `${M}-input`);
+  inputPane.setAttribute('aria-label', 'Input');
+  const inputHead = h('div', `${M}-input-head`, '<span></span>');
+  const revertBtn = h('button', `${M}-reset`, 'Revert');
+  revertBtn.type = 'button';
+  revertBtn.title = 'Back to the file as it was when opened here';
+  inputHead.appendChild(revertBtn);
+  const editorHost = h('div', `${M}-editor`);
+  inputPane.append(inputHead, editorHost);
+  const diffPane = h('div', `${M}-pane`);
+  diffPane.setAttribute('role', 'tabpanel');
+  body.append(inputPane, diffPane);
   main.append(head, body);
 
   root.append(left, main);
@@ -399,9 +428,11 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   };
 
   const select = (f: HtmlFile | null) => {
+    flushSave();
     selected = f;
     paintFiles();
     recompute();
+    mountInput();
   };
 
   const removeFile = (f: HtmlFile) => {
@@ -501,6 +532,9 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   const paintHead = () => {
     run ? delete head.dataset.empty : (head.dataset.empty = '');
     seg.querySelectorAll<HTMLElement>('[data-style]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.style === diffStyle)));
+    // While editing, the changes sit in half the width: one column.
+    seg.hidden = editing;
+    editBtn.setAttribute('aria-pressed', String(editing));
     if (!run || !selected) return;
     docName.textContent = selected.name;
     const t = titleOf(selected.html, '');
@@ -588,7 +622,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     storeDiffStyle(style);
     paintHead();
     sides.dataset.style = style;
-    diff ? diff.setDiffStyle(style) : renderDiff();
+    diff && !editing ? diff.setDiffStyle(style) : renderDiff();
   };
 
   /* ---------- the diff ---------- */
@@ -607,7 +641,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     diffGen++;
     diff?.cleanUp();
     diff = null;
-    body.innerHTML = '';
+    diffPane.innerHTML = '';
     run ? delete root.dataset.empty : (root.dataset.empty = '');
     if (!run || !selected) {
       head.dataset.empty = '';
@@ -616,20 +650,21 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
       b.type = 'button';
       b.addEventListener('click', () => fileInput.click());
       empty.append(b, exampleButton(addFiles));
-      body.appendChild(empty);
+      diffPane.appendChild(empty);
       return;
     }
     if (!run.steps.length) {
-      body.appendChild(h('div', `${M}-note`, 'Turn on a tool to see what it changes.'));
+      diffPane.appendChild(h('div', `${M}-note`, 'Turn on a tool to see what it changes.'));
       return;
     }
     const pair = compared()!;
     const [l, r] = Array.from(sides.children) as HTMLElement[];
     l.textContent = scope === 'all' ? `Original · ${kb(bytesOf(pair.before))}` : `Before ${label(scope)} · ${kb(bytesOf(pair.before))}`;
     r.textContent = scope === 'all' ? `Output · ${kb(bytesOf(pair.after))}` : `After ${label(scope)} · ${kb(bytesOf(pair.after))}`;
-    sides.dataset.style = diffStyle;
+    const style: DiffStyleMode = editing ? 'unified' : diffStyle;
+    sides.dataset.style = style;
     const host = h('div', `${M}-diff`);
-    body.append(sides, host);
+    diffPane.append(sides, host);
     // .vm and .htm highlight as HTML.
     const path = /\.html$/i.test(selected.name) ? selected.name : `${selected.name.replace(/\.(htm|vm)$/i, '')}.html`;
     const my = ++diffGen;
@@ -641,7 +676,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
           path,
           before: pair.before,
           after: pair.after,
-          diffStyle,
+          diffStyle: style,
           emptyText: scope === 'all' ? 'The tools changed nothing in this file.' : `${label(scope as ToolId)} had nothing to change in this file.`,
           options: {
             // Minified lines run long: wrap them rather than scroll sideways.
@@ -660,6 +695,100 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
         host.replaceWith(h('div', `${M}-note`, 'The diff view couldn’t load. Reload the page to try again.'));
       });
   };
+
+  /* ---------- edit input ---------- */
+
+  const EDIT_KEY = 'mahmail.minify.edit';
+  let editing = false;
+  try {
+    editing = globalThis.localStorage?.getItem(EDIT_KEY) === '1';
+  } catch {
+    // private mode
+  }
+  let editorHandle: MountedEditorHandle | null = null;
+  /** Each file as it was when first opened here this visit (Revert). */
+  const originals = new Map<string, string>();
+  let typingTimer = 0;
+  let saveTimer = 0;
+  let unsaved: HtmlFile | null = null;
+
+  const flushSave = () => {
+    clearTimeout(saveTimer);
+    if (unsaved) saveFile(unsaved);
+    unsaved = null;
+  };
+
+  const paintInputHead = () => {
+    if (!selected) return;
+    (inputHead.firstChild as HTMLElement).textContent = `Input · ${kb(bytesOf(selected.html))}`;
+    revertBtn.hidden = originals.get(selected.id) === undefined || originals.get(selected.id) === selected.html;
+  };
+
+  const mountInput = () => {
+    editorHandle?.cleanUp();
+    editorHandle = null;
+    const f = selected;
+    inputPane.hidden = !(editing && f);
+    if (!editing || !f) return;
+    originals.has(f.id) || originals.set(f.id, f.html);
+    paintInputHead();
+    const path = /\.html$/i.test(f.name) ? f.name : `${f.name.replace(/\.(htm|vm)$/i, '')}.html`;
+    const host = editorHost;
+    (diffModule = diffModule || import('../workspace/ui/diffView'))
+      .then(({ mountPierreEditor }) => {
+        if (closed || selected !== f || !editing || editorHandle) return;
+        editorHandle = mountPierreEditor(host, {
+          path,
+          contents: f.html,
+          onChange: (text) => {
+            if (selected !== f) return;
+            f.html = text;
+            // Tools run once typing pauses; the file is saved a little later.
+            clearTimeout(typingTimer);
+            typingTimer = window.setTimeout(() => {
+              if (closed || selected !== f) return;
+              recompute();
+              paintInputHead();
+              const row = fileList.children[files.indexOf(f)];
+              const num = row?.querySelector(`.${CLS}-num`);
+              num && (num.textContent = kb(bytesOf(f.html)));
+            }, 250);
+            unsaved = f;
+            clearTimeout(saveTimer);
+            saveTimer = window.setTimeout(flushSave, 800);
+          },
+        });
+      })
+      .catch(() => {
+        host.replaceChildren(h('div', `${M}-note`, 'The editor couldn’t load. Reload the page to try again.'));
+      });
+  };
+
+  const setEditing = (on: boolean) => {
+    if (on === editing) return;
+    editing = on;
+    try {
+      globalThis.localStorage?.setItem(EDIT_KEY, on ? '1' : '0');
+    } catch {
+      // private mode
+    }
+    paintHead();
+    renderDiff();
+    mountInput();
+    if (on) editorHandle ? editorHandle.focus() : diffModule?.then(() => editorHandle?.ready.then(() => editorHandle?.focus()));
+  };
+
+  revertBtn.addEventListener('click', () => {
+    const f = selected;
+    const was = f ? originals.get(f.id) : undefined;
+    if (!f || was === undefined) return;
+    f.html = was;
+    unsaved = f;
+    flushSave();
+    paintFiles();
+    recompute();
+    mountInput();
+  });
 
   /* ---------- copy, download ---------- */
 
@@ -691,6 +820,8 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     if (ev.key !== 'Escape' || ev.defaultPrevented) return;
     // An armed Remove all takes Esc for itself (back to the icon).
     if ((document.activeElement as HTMLElement | null)?.dataset?.armed !== undefined) return;
+    // Esc while editing is the editor's (it closes its search, drops a selection).
+    if (inputPane.contains(ev.target as Node)) return;
     ev.stopPropagation();
     close();
   };
@@ -702,6 +833,10 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
     diffGen++;
     diff?.cleanUp();
     diff = null;
+    clearTimeout(typingTimer);
+    flushSave();
+    editorHandle?.cleanUp();
+    editorHandle = null;
     clearTimeout(copiedTimer);
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('dragenter', onDragOver);
@@ -715,6 +850,7 @@ export function openMinify(editor: Editor, onClose: () => void = () => undefined
   paintTools();
   paintHead();
   renderDiff();
+  mountInput();
   loadFiles().then((list) => {
     if (closed) return;
     const ids = new Set(files.map((f) => f.id));

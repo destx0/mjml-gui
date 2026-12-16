@@ -3,7 +3,7 @@
  * theme, supporting Split / Unified diff views and `.mah` syntax
  * highlighting.
  */
-import { BaseDiffOptions, FileDiff, parseDiffFromFile, setCustomExtension } from '@pierre/diffs';
+import { BaseDiffOptions, File as PierreFile, FileDiff, parseDiffFromFile, setCustomExtension } from '@pierre/diffs';
 import { DiffStyleMode, readDiffStyle, storeDiffStyle } from './diffStyle';
 
 export { readDiffStyle, storeDiffStyle };
@@ -110,6 +110,91 @@ export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): Mount
       observer = null;
       try {
         view.cleanUp();
+      } catch {
+        // already cleaned up
+      }
+    },
+  };
+}
+
+export interface MountEditorInput {
+  path: string;
+  contents: string;
+  /** Every change, with the whole text. */
+  onChange: (text: string) => void;
+  /** Keeps the draft's undo history across remounts of the same file. */
+  editKey?: string;
+}
+
+export interface MountedEditorHandle {
+  focus: () => void;
+  cleanUp: () => void;
+  /** Settles once the editor is attached (or failed to load). */
+  ready: Promise<boolean>;
+}
+
+/**
+ * An editable `@pierre/diffs` file in `host`, themed like the diff views.
+ * The editor (`@pierre/diffs/edit`) loads on first use.
+ */
+export function mountPierreEditor(host: HTMLElement, input: MountEditorInput): MountedEditorHandle {
+  ensureExtensions();
+  host.innerHTML = '';
+  let closed = false;
+  let view: PierreFile | null = null;
+  let editor: { focus: () => void; cleanUp: (reason?: 'discard' | 'recycle' | 'complete') => void } | null = null;
+  let finish: (() => void) | undefined;
+  let observer: MutationObserver | null = null;
+
+  const ready = import('@pierre/diffs/edit')
+    .then(({ Editor }) => {
+      if (closed) return false;
+      view = new PierreFile({
+        theme: { dark: 'everforest-dark', light: 'everforest-light' },
+        themeType: currentThemeType(),
+        overflow: 'wrap',
+        disableFileHeader: true,
+        onEditChange: (event) => input.onChange(event.file.contents),
+        // The page keeps the text (onChange): nothing to put back.
+        onEditComplete: () => 'accept',
+      });
+      view.render({ containerWrapper: host, file: { name: input.path, contents: input.contents } });
+      const ed = new Editor('file', {}, input.editKey);
+      finish = ed.edit(view);
+      editor = ed;
+      if (typeof MutationObserver !== 'undefined') {
+        observer = new MutationObserver(() => {
+          try {
+            view?.setThemeType(currentThemeType());
+          } catch {
+            // best-effort
+          }
+        });
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+      }
+      return true;
+    })
+    .catch(() => false);
+
+  return {
+    ready,
+    focus: () => editor?.focus(),
+    cleanUp: () => {
+      closed = true;
+      observer?.disconnect();
+      observer = null;
+      try {
+        finish?.();
+      } catch {
+        // already detached
+      }
+      try {
+        editor?.cleanUp('discard');
+      } catch {
+        // already cleaned up
+      }
+      try {
+        view?.cleanUp();
       } catch {
         // already cleaned up
       }

@@ -25,7 +25,14 @@ jest.mock('../../src/workspace/ui/diffView', () => ({
     host.textContent = 'diff';
     return handle;
   }),
+  mountPierreEditor: jest.fn((host: HTMLElement, input: any) => {
+    const handle = { input, focus: jest.fn(), cleanUp: jest.fn(), ready: Promise.resolve(true) };
+    mockEditors.push(handle);
+    host.textContent = input.contents;
+    return handle;
+  }),
 }));
+const mockEditors: any[] = [];
 
 describe('Minify page', () => {
   /* eslint-disable @typescript-eslint/no-var-requires */
@@ -151,6 +158,37 @@ describe('Minify page', () => {
     ($('.mhm-more') as HTMLElement).click();
     expect(panel.hidden).toBe(true);
     expect(localStorage.getItem('mahmail.minify.charsOpen')).toBe('0');
+  });
+
+  test('Edit input: the email edits in place, output and sizes follow, Revert puts it back', async () => {
+    mockEditors.length = 0;
+    page = openMinify(editor);
+    await page.addFiles([file('sale.html', EMAIL)]);
+    await flush();
+    const input = $('.mhm-input');
+    expect(input.hidden).toBe(true);
+    ($('.mhm-edit') as HTMLElement).click();
+    await flush();
+    expect(input.hidden).toBe(false);
+    expect($('.mhm-edit').getAttribute('aria-pressed')).toBe('true');
+    expect(($('.mhm-top .mht-seg') as HTMLElement).hidden).toBe(true);
+    const ed = mockEditors[mockEditors.length - 1];
+    expect(ed.input.contents).toBe(EMAIL);
+    expect(mockMounted[mockMounted.length - 1].input.diffStyle).toBe('unified');
+    expect(($('.mhm-input .mhm-reset') as HTMLElement).hidden).toBe(true);
+    // Type: the output follows once typing pauses.
+    ed.input.onChange(EMAIL.replace('Hello', 'Goodbye...'));
+    await new Promise((r) => setTimeout(r, 320));
+    expect(page.output()).toContain('Goodbye&hellip;');
+    expect(mockMounted[mockMounted.length - 1].input.before).toContain('Goodbye...');
+    expect(($('.mhm-input .mhm-reset') as HTMLElement).hidden).toBe(false);
+    // Esc in the editor is the editor's, not the page's.
+    $('.mhm-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect($('.mhm')).toBeTruthy();
+    ($('.mhm-input .mhm-reset') as HTMLElement).click();
+    expect(page.output()).not.toContain('Goodbye');
+    expect(mockEditors[mockEditors.length - 1].input.contents).toBe(EMAIL);
+    expect(localStorage.getItem('mahmail.minify.edit')).toBe('1');
   });
 
   test('Esc closes the page', async () => {

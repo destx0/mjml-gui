@@ -78,9 +78,11 @@ describe('shell: code sidebar and Design panel toggles', () => {
     const centre = shell.status.el.querySelector('.mjf-status-canvas') as HTMLElement;
     expect(centre.contains(shell.status.canvas)).toBe(true);
     expect(centre.contains(shell.status.lenses)).toBe(true);
-    // The right end holds only the Design panel toggle.
+    // The right end: the code view's status (problems, compatibility), then the Design panel toggle.
     const right = shell.status.el.querySelector('.mjf-status-lenses') as HTMLElement;
-    expect(right.querySelectorAll('button')).toHaveLength(1);
+    expect(right.contains(shell.status.code)).toBe(true);
+    expect(right.lastElementChild?.classList.contains('mjf-status-toggle')).toBe(true);
+    expect(right.querySelectorAll('.mjml-dock-problems')).toHaveLength(1);
   });
 
   test('right-click on the canvas picks a dotted desk, and it is remembered', () => {

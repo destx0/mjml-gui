@@ -296,6 +296,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-status-toggle[aria-pressed="true"] { color: var(--mj-fg); }
 .mjf-status-toggle:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .mjf-status-left, .mjf-status-code { display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
+.mjf-status-code { margin-right: 2px; }
 .mjf-status-left { flex: 0 1 auto; overflow: hidden; }
 .mjf-status-code { flex: 0 0 auto; }
 .mjf-status:not(.mjf-status-code-on) .mjf-status-code, .mjf-status:not(.mjf-status-code-on) .mjf-status-views { display: none; }
@@ -305,7 +306,10 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-status-spacer { flex: 1; min-width: 6px; }
 /* Code full screen: the left pane's status takes the whole bar. */
 .mjf-status-full > .mjf-status-pane-l { flex: 1; width: auto; border: 0; }
-.mjf-status-full > .mjf-status-canvas, .mjf-status-full > .mjf-status-lenses { display: none; }
+.mjf-status-full > .mjf-status-canvas { display: none; }
+/* …but the code view's status stays at its right end. */
+.mjf-status-full > .mjf-status-lenses { width: auto; border-left: 0; }
+.mjf-status-full > .mjf-status-lenses > .mjf-status-toggle { display: none; }
 /* The code view's status row, hosted in the bar. */
 .mjf-status .mjml-dock-status { height: 100%; padding: 0; gap: 4px; border: 0; background: none; min-width: 0; }
 .mjf-status .mjml-dock-status > .mjml-dock-spacer, .mjf-status .mjml-dock-status .is-synced { display: none; }
@@ -314,7 +318,6 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-status .mjml-dock-act-badge { min-width: 0; height: auto; padding: 0; background: none; font-size: 10px; font-weight: 600; }
 .mjf-status .mjml-dock-act:has(.mjml-dock-act-badge:not([hidden])) .mjml-dock-act-ico { margin-right: -1px; }
 .mjf-status .mjml-dock-problems { padding: 0 6px; height: 22px; gap: 8px; }
-.mjf-status .mjml-dock-problems::before { content: ''; width: 1px; height: 14px; margin-right: 4px; background: var(--mj-line-2, var(--mj-line)); }
 .mjf-status .mjml-dock-problems span::before { width: 6px; height: 6px; }
 /* Preview: the canvas takes the window; the viewport and lenses stay. */
 .mjml-preview .mjf-status-pane-l { display: none !important; }

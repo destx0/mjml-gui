@@ -370,6 +370,17 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 /* No carets: the bar stays quiet (the tooltips say what a click does). */
 .${W}-crumb-status .${W}-branch > .${W}-ico:last-child, .${W}-crumb-status .${W}-crumb-file > .${W}-ico:last-child { display: none; }
 .${W}-crumb-status .${W}-trail { min-width: 0; }
+/* In the top bar's centre: the files you came from, then the open file. Compact, no caret. */
+.${W}-crumb-center {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1;
+  height: auto; margin: 0; gap: 2px; max-width: min(520px, 36%); font: 500 12px var(--mj-font); color: var(--mj-fg-2);
+}
+.${W}-crumb-center .${W}-crumb-file, .${W}-crumb-center .${W}-trail-step { height: 26px; padding: 0 7px; gap: 6px; border-radius: 6px; min-width: 0; }
+.${W}-crumb-center .${W}-crumb-file { flex: 0 1 auto; color: var(--mj-fg); }
+.${W}-crumb-center .${W}-trail { flex: 0 1 auto; }
+.${W}-crumb-center .${W}-trail-step { max-width: 140px; }
+.${W}-crumb-center .${W}-ico svg { width: 14px; height: 14px; }
+.${W}-crumb-center .${W}-crumb-file > .${W}-ico:last-child { display: none; }
 .${W}-save {
   position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px;
   background: transparent; color: var(--mj-fg-3); font: 500 11px/1 var(--mj-font); cursor: pointer; white-space: nowrap;

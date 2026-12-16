@@ -127,6 +127,15 @@ describe('Studio', () => {
     (global as any).fetch = undefined;
   });
 
+  test('client groups carry their brand icon', async () => {
+    page = openStudio(editor);
+    await flush();
+    const groups = $$('.mhw-cgroup');
+    expect(groups.length).toBeGreaterThan(0);
+    for (const g of groups) expect(g.querySelector('.mhw-cicon')).not.toBeNull();
+    expect(groups.map((g) => g.textContent)).toContain('Outlook');
+  });
+
   test('starts empty with the ways in; close removes it', async () => {
     page = openStudio(editor);
     await flush();

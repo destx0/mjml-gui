@@ -10,6 +10,7 @@ const CSS = `
   --mhw-left-w: 500px;
   --mhw-right-w: 264px;
   --mhw-drawer-w: 196px;
+  --mj-brand-yahoo: #a37bff;
   position: fixed; inset: 0; z-index: 900;
   display: grid; grid-template-rows: 42px minmax(0, 1fr) 26px;
   background: var(--mj-bg); color: var(--mj-fg);
@@ -315,7 +316,8 @@ const CSS = `
   text-align: left; cursor: pointer;
 }
 .mhw-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px; }
-.mhw-card-name { font-size: 11px; font-weight: 600; color: var(--mj-fg); }
+.mhw-card-name { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--mj-fg); }
+.mhw-card-head { align-items: center; }
 .mhw-card-meta { font-size: 10.5px; color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
 .mhw-card-well {
   display: block; position: relative; overflow: hidden; max-height: 360px; min-height: 100px;
@@ -382,9 +384,13 @@ const CSS = `
   flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 8px;
 }
 .mhw-cgroup {
+  display: flex; align-items: center; gap: 6px;
   font-size: 10px; font-weight: 600; color: var(--mj-fg-3);
   padding: 8px 6px 3px; letter-spacing: 0.03em;
 }
+.mhw-cicon { width: 12px; height: 12px; flex: none; display: block; object-fit: contain; }
+.mhw-cgroup .mhw-cicon { color: var(--mj-fg-2); }
+html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-cgroup:first-child { padding-top: 2px; }
 .mhw-crow {
   display: flex; align-items: center; gap: 7px; width: 100%;

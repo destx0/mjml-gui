@@ -20,6 +20,7 @@ import { uiIcon } from '../icons';
 import { CLIENT_GROUPS, CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT } from '../clientPreview/clients';
 import { Drawn, Findings, drawEmail } from '../clientPreview/draw';
 import { Models, loadModels } from '../clientPreview/models';
+import { clientGroupIcon, clientIcon } from '../clientPreview/clientIcons';
 import { ensureClientPreviewStyles, findingsList, fitScale } from '../clientPreview/ui';
 import {
   OutlookOfflineError,
@@ -1195,7 +1196,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const ticked = new Set(shownIds());
     const hasRun = !!(current && run());
     for (const group of CLIENT_GROUPS) {
-      clientList.append(h('div', `${CLS}-cgroup`, esc(group)));
+      clientList.append(h('div', `${CLS}-cgroup`, `${clientGroupIcon(group, `${CLS}-cicon`)}<span>${esc(group)}</span>`));
       for (const v of VARIANTS.filter((c) => c.group === group)) {
         const row = h('div', `${CLS}-crow${one && v.id === settings.current ? ' is-active' : ''}`);
         row.setAttribute('role', one ? 'menuitemradio' : 'menuitemcheckbox');
@@ -1583,8 +1584,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
         setView('one');
       });
       const head = h('span', `${CLS}-card-head`);
-      const name = h('span', `${CLS}-card-name`);
-      name.textContent = v.short;
+      const name = h('span', `${CLS}-card-name`, clientIcon(v, `${CLS}-cicon`));
+      name.append(document.createTextNode(v.short));
       const meta = h('span', `${CLS}-card-meta`, 'Waiting…');
       head.append(name, meta);
       const well = h('span', `${CLS}-card-well`);

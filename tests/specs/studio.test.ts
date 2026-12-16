@@ -133,6 +133,10 @@ describe('Studio', () => {
     const toggle = $('.mhw-card-toggle');
     const card = $('.mhw-right');
     expect(card.parentElement).toBe($('.mhw-center'));
+    // No bar above the preview: the toggle is in the top bar, One/All and Re-render are in the card.
+    expect($('.mhw-center-bar')).toBeNull();
+    expect(toggle.closest('.mhw-top')).not.toBeNull();
+    expect(card.querySelector('.mhw-chead [data-view="all"]')).not.toBeNull();
     expect(card.querySelector('.mhw-ctabs')).not.toBeNull();
     expect(card.querySelector('.mhw-tools')).not.toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -155,9 +159,9 @@ describe('Studio', () => {
     expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Outlook', 'Gmail', 'Apple Mail', 'Yahoo', 'AOL']);
     for (const t of tabs) expect(t.querySelector('.mhw-cicon')).not.toBeNull();
     const names = () => $$('.mhw-cname').map((n) => n.textContent);
-    // Opens on the brand being previewed, marked with a dot.
+    // Opens on the brand being previewed (no dot or other marker on the tab).
     expect($('.mhw-ctab[aria-selected="true"]').getAttribute('aria-label')).toBe('Outlook');
-    expect($('.mhw-ctab[data-previewing]').getAttribute('aria-label')).toBe('Outlook');
+    expect($$('.mhw-ctab').every((t) => t.textContent === '')).toBe(true);
     expect(names()).toContain('Outlook for Mac');
     expect(names()).not.toContain('Android app');
     expect($('.mhw-workers').hidden).toBe(false);
@@ -166,10 +170,10 @@ describe('Studio', () => {
     // Browsing another brand doesn't change the preview.
     ($('.mhw-ctab[aria-label="Gmail"]') as HTMLButtonElement).click();
     expect(names()).toEqual(['Web (Windows)', 'Web (Mac)', 'Android app', 'iPhone app', 'App, other account']);
-    expect($('.mhw-ctab[data-previewing]').getAttribute('aria-label')).toBe('Outlook');
+    expect($('.mhw-st-c').textContent).toContain('Classic Outlook (emulated)');
     expect($('.mhw-workers').hidden).toBe(true);
     $$('.mhw-crow')[2].click();
-    expect($('.mhw-ctab[data-previewing]').getAttribute('aria-label')).toBe('Gmail');
+    expect($('.mhw-st-c').textContent).toContain('Gmail app on Android');
     expect($('.mhw-crow.is-active').textContent).toBe('Android app');
   });
 
@@ -305,7 +309,7 @@ describe('Studio', () => {
       expect(posts()[0][0]).toBe(`${WORKER}/render`);
       expect(JSON.parse(posts()[0][1].body)).toMatchObject({ mode: 'word', width: 820 });
       expect(shown('img.mjcp-img')!.getAttribute('src')).toBe('blob:test/render');
-      expect($('.mhw-center-sum').textContent).toBe('Real Word · 1.2 s');
+      expect($('.mhw-st-c .mhw-center-sum').textContent).toBe('Real Word · 1.2 s');
       expect(lineText(0)).toBe('Windows · Running · Word + Outlook');
       // Coming back to it shows the same render.
       row('Classic (emulated)').click();

@@ -383,7 +383,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   /* ================= center: preview ================= */
   const center = h('main', `${CLS}-center`);
-  const centerBar = h('div', `${CLS}-center-bar`);
   const viewSeg = h('div', `${CLS}-seg`);
   viewSeg.setAttribute('role', 'radiogroup');
   viewSeg.setAttribute('aria-label', 'Preview');
@@ -396,11 +395,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     b.dataset.view = view;
     viewSeg.appendChild(b);
   });
-  const centerMeta = h('div', `${CLS}-center-meta`);
+  // What the shown client changed; it sits in the status bar beside the client's name.
   const summaryEl = h('span', `${CLS}-center-sum`);
-  centerMeta.append(summaryEl);
-  const centerR = h('div', `${CLS}-center-meta`);
-  const issuesBtn = btn(`${CLS}-issues-btn`, '', 'What this client changes or gets wrong', () => toggleFindings());
   const rerenderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Render again (real renders skip their cache)', () => renderPreview(true));
   const darkBtn = btn(`${CLS}-st-btn`, uiIcon('moon'), 'Dark mode, where the client’s dark mode is modeled', () => {
     settings.dark = !settings.dark;
@@ -414,8 +410,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     savePrefs(prefs);
     paintLayout();
   });
-  centerR.append(issuesBtn, rerenderBtn, cardToggle);
-  centerBar.append(viewSeg, centerMeta, centerR);
+  topR.insertBefore(cardToggle, sendBtn);
   const stage = h('div', `${CLS}-stage`);
   const slotsHost = h('div', `${CLS}-stage-slots`);
   const empty = h('div', `${CLS}-empty`);
@@ -424,7 +419,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   findingsPop.hidden = true;
   const banner = h('div', `${CLS}-banner`);
   banner.hidden = true;
-  center.append(centerBar, stage, findingsPop, banner);
+  center.append(stage, findingsPop, banner);
 
   /* ================= right: clients + tools ================= */
   const right = h('aside', `${CLS}-right`);
@@ -494,7 +489,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     });
   });
   tools.append(toolsHead, toolsBody);
-  right.append(clientsBox, tools);
+  const cardHead = h('div', `${CLS}-chead`);
+  cardHead.append(viewSeg, rerenderBtn);
+  right.append(cardHead, clientsBox, tools);
   center.append(right);
 
   /* ================= body, splitters, status ================= */
@@ -521,7 +518,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   stL.append(leftToggle, drawerToggle, folderText, msgText);
   const stC = h('div', `${CLS}-st-c`);
   const clientStat = h('span', `${CLS}-st-msg`);
-  stC.append(clientStat, darkBtn);
+  stC.append(clientStat, summaryEl, darkBtn);
   const stR = h('div', `${CLS}-st-r`);
   const sizeStat = h('span', `${CLS}-st-size`);
   const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());
@@ -1197,7 +1194,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const ticked = new Set(shownIds());
     const hasRun = !!(current && run());
     const open = shownGroup();
-    const previewing = variantOf(settings.current)?.group;
 
     const tabs = h('div', `${CLS}-ctabs`);
     tabs.setAttribute('role', 'tablist');
@@ -1214,7 +1210,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       tab.setAttribute('aria-label', group);
       tab.setAttribute('aria-selected', String(group === open));
       tab.tabIndex = group === open ? 0 : -1;
-      if (one && group === previewing) tab.dataset.previewing = '';
       if (!one && !nTicked) tab.dataset.empty = '';
       tab.addEventListener('keydown', (ev) => {
         const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
@@ -1306,13 +1301,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     viewSeg.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === settings.view)));
     darkBtn.setAttribute('aria-pressed', String(settings.dark));
     const sum = currentSummary();
-    // With problems, the button says how many; the caption keeps the change count.
+    // Problems have their own button in the status bar; the caption keeps the change count.
     summaryEl.textContent = !sum ? '' : sum.issues ? (sum.changes ? plural(sum.changes, 'change') : '') : sum.text;
     summaryEl.title = sum?.title || '';
     summaryEl.dataset.level = sum?.level || '';
-    issuesBtn.hidden = !sum || !sum.issues;
-    issuesBtn.innerHTML = sum?.issues ? `${uiIcon('alert')}<span>${plural(sum.issues, 'problem')}</span>` : '';
-    issuesBtn.title = sum?.title || '';
     rerenderBtn.disabled = !current || !run();
     paintStatus();
   };
@@ -1773,7 +1765,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const onOutside = (ev: PointerEvent) => {
     const t = ev.target as Node;
     if (!sendPop.hidden && !sendPop.contains(t) && !sendBtn.contains(t)) setSendPop(false);
-    if (!findingsPop.hidden && !findingsPop.contains(t) && !issuesBtn.contains(t) && !problemsStat.contains(t)) closeFindings();
+    if (!findingsPop.hidden && !findingsPop.contains(t) && !problemsStat.contains(t)) closeFindings();
   };
   document.addEventListener('pointerdown', onOutside, true);
 

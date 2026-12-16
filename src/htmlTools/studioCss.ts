@@ -25,7 +25,7 @@ const CSS = `
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
   padding: 0 12px; background: var(--mj-bg);
   border-bottom: 1px solid var(--mj-line);
-  gap: 8px; z-index: 5;
+  gap: 8px; z-index: 30; /* above the Clients card, so the Send popover is never under it */
 }
 .mhw-top-l, .mhw-top-r { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .mhw-top-r { justify-content: flex-end; position: relative; }
@@ -262,30 +262,13 @@ const CSS = `
   background-image: radial-gradient(circle, var(--mj-desk-dot, rgba(255,255,255,0.08)) 1px, transparent 1.5px);
   background-size: 16px 16px; background-position: 8px 8px;
 }
-.mhw-center-bar {
-  height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 10px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line);
-  gap: 8px;
-}
-.mhw-center-meta {
-  display: flex; align-items: center; gap: 6px; min-width: 0;
-  font-size: 11px; color: var(--mj-fg-2); white-space: nowrap;
-}
-.mhw-center-client {
-  color: var(--mj-fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.mhw-issues-btn {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 22px; padding: 0 7px; border: 0; border-radius: 5px;
-  background: transparent; color: var(--mj-warn);
-  font: 500 11px/1 inherit; cursor: pointer;
-}
-.mhw-issues-btn:hover { background: var(--mj-hover); }
-.mhw-issues-btn[hidden] { display: none; }
+/* The status bar's summary ("1 change") follows the client's name. */
+.mhw-st-c .mhw-center-sum:not(:empty)::before { content: "·"; margin-right: 7px; color: var(--mj-fg-3); }
+.mhw-center-sum[data-level="error"] { color: var(--mj-danger); }
 
 .mhw-stage {
   flex: 1; min-height: 0; overflow: auto; position: relative;
-  padding: 20px 20px 44px;
+  padding: 14px 20px 44px;
 }
 /* With the Clients card open, the preview keeps clear of it: the card, its 16px inset and a 20px gap. */
 .mhw:not(.is-right-off) .mhw-stage { padding-right: calc(var(--mhw-card-w) + 36px); }
@@ -343,7 +326,7 @@ const CSS = `
 
 /* Findings Popover */
 .mhw-findings-pop {
-  position: absolute; top: 40px; right: 12px; z-index: 15;
+  position: absolute; bottom: 10px; right: 16px; z-index: 15;
   width: 310px; max-height: 420px; overflow: auto;
   padding: 12px; border-radius: 8px;
   background: var(--mj-bg); border: 1px solid var(--mj-line-2);
@@ -378,14 +361,15 @@ const CSS = `
 .mhw-card-toggle svg:last-child { width: 11px; height: 11px; color: var(--mj-fg-3); transition: transform .14s ease-out; }
 .mhw-card-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
 .mhw-right {
-  position: absolute; top: 42px; right: 16px; z-index: 12;
-  width: var(--mhw-card-w); max-height: calc(100% - 52px);
+  position: absolute; top: 10px; right: 16px; z-index: 12;
+  width: var(--mhw-card-w); max-height: calc(100% - 20px);
   display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   background: var(--mj-bg); border: 1px solid var(--mj-line-2); border-radius: 10px;
   box-shadow: var(--mj-shadow);
   transform-origin: top right; animation: mhw-card-in .14s ease-out;
 }
 .mhw.is-right-off .mhw-right { display: none; }
+.mhw-chead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 0; }
 @keyframes mhw-card-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .mhw-right { animation: none; } }
 .mhw-clients {
@@ -403,10 +387,6 @@ const CSS = `
 .mhw-ctab .mhw-cicon { width: 14px; height: 14px; }
 .mhw-ctab:hover { background: var(--mj-hover); }
 .mhw-ctab[aria-selected="true"] { background: var(--mj-bg-3); color: var(--mj-fg); }
-.mhw-ctab[data-previewing]::after {
-  content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
-  border-radius: 50%; background: var(--mj-accent);
-}
 .mhw-ctab[data-empty] .mhw-cicon { opacity: .35; filter: grayscale(1); }
 .mhw-ctab:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .mhw-cgroup {

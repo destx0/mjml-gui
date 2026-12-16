@@ -197,6 +197,8 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       studio = true;
       title();
       go(routePath({ view: 'studio' }), applying > 0, applying ? {} : { studio: true });
+      // An old address (/check, /tools, /minify) becomes /studio in place.
+      if (location.pathname !== routePath({ view: 'studio' })) history.replaceState(history.state, '', routePath({ view: 'studio' }));
       return;
     }
     if (!studio) return;

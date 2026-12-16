@@ -9,6 +9,7 @@ import exportEml from './exportEml';
 import exportMenu from './exportMenu';
 import sendPanel from '../sendPanel';
 import htmlTools from '../htmlTools/page';
+import minify from '../htmlTools/minify';
 
 export const cmdDeviceDesktop = 'set-device-desktop';
 export const cmdDeviceTablet = 'set-device-tablet';
@@ -43,6 +44,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   exportMenu(editor, opts);
   sendPanel(editor);
   htmlTools(editor);
+  minify(editor);
 
   // Device commands
   Commands.add(cmdDeviceDesktop, {

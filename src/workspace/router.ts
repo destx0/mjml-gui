@@ -10,6 +10,7 @@
  *   /compatibility/this-email[/<feature>] …what the open email uses
  *   /send                               Send test, over the last project
  *   /check                              Email checker (any HTML file; /tools still opens it)
+ *   /minify                             Minify: the checker's tools, before/after diff
  *   /can-i-email/…                        old name, still opens it
  *
  * Opening a project or another file adds a history entry; Back/Forward and
@@ -21,6 +22,7 @@ import { GuidePlace, closeCompatGuide, evCompatGuide } from '../compat/guide';
 import { cmdCompatGuide } from '../compat/monaco';
 import { cmdSendPanel, evSendPanel } from '../sendPanel';
 import { cmdHtmlTools, evHtmlTools } from '../htmlTools/page';
+import { cmdMinify, evMinify } from '../htmlTools/minify';
 import { Session, evRenamed, evState, OpenFile } from './session';
 import type { Home } from './ui/home';
 import { LIBRARY_ID } from './workspace';
@@ -30,7 +32,8 @@ export type Route =
   | { view: 'project'; project: string; file?: OpenFile }
   | ({ view: 'guide' } & GuidePlace)
   | { view: 'send' }
-  | { view: 'tools' };
+  | { view: 'tools' }
+  | { view: 'minify' };
 
 const GUIDE = 'compatibility';
 /** The page's old address: links to it still open it. */
@@ -39,6 +42,7 @@ const THIS_EMAIL = 'this-email';
 const SEND = 'send';
 const CHECK = 'check';
 const OLD_CHECK = 'tools';
+const MINIFY = 'minify';
 const FOLDER: Record<OpenFile['kind'], string> = { email: 'emails', component: 'components' };
 const APP = 'mahMail';
 
@@ -63,6 +67,7 @@ export function parseRoute(pathname: string, search = ''): Route {
   };
   if (a === SEND && !b) return { view: 'send' };
   if ((a === CHECK || a === OLD_CHECK) && !b) return { view: 'tools' };
+  if (a === MINIFY && !b) return { view: 'minify' };
   if (a === 'library') return project(LIBRARY_ID, b, c);
   if (a === 'projects' && b) return project(b, c, d);
   return { view: 'home' };
@@ -71,6 +76,7 @@ export function parseRoute(pathname: string, search = ''): Route {
 export function routePath(route: Route): string {
   if (route.view === 'send') return `/${SEND}`;
   if (route.view === 'tools') return `/${CHECK}`;
+  if (route.view === 'minify') return `/${MINIFY}`;
   if (route.view === 'guide') {
     const parts = [GUIDE, route.tab === 'email' ? THIS_EMAIL : '', route.slug].filter(Boolean).map(enc);
     return `/${parts.join('/')}${route.query ? `?q=${enc(route.query)}` : ''}`;
@@ -105,6 +111,8 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   let sending = false;
   /** Whether the Email checker is open (it owns the address meanwhile). */
   let tooling = false;
+  /** Whether Minify is open (it owns the address meanwhile). */
+  let minifying = false;
   /** Our own `history.back()` (closing the guide or Send test): nothing to follow. */
   let ownBack = false;
 
@@ -118,6 +126,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     if (guide) document.title = `Compatibility · ${APP}`;
     else if (sending) document.title = `Send test · ${APP}`;
     else if (tooling) document.title = `Email checker · ${APP}`;
+    else if (minifying) document.title = `Minify · ${APP}`;
     else if (!session.state.workspace || !project) document.title = APP;
     else document.title = [file?.name, project.id === LIBRARY_ID ? 'Library' : projectName, APP].filter(Boolean).join(' · ');
   };
@@ -136,7 +145,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     if (!next) return;
     const prev = base;
     base = next;
-    if (guide || sending || tooling) return; // an overlay owns the address until it closes
+    if (guide || sending || tooling || minifying) return; // an overlay owns the address until it closes
     // Opening a project shows `/projects/x` for a moment, then its first file: one entry.
     const fillIn = prev?.view === 'project' && next.view === 'project' && prev.project === next.project && !prev.file;
     go(routePath(next), applying > 0 || !prev || fillIn);
@@ -186,19 +195,51 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     } else go(routePath(base || { view: 'home' }), true);
   });
 
+  /**
+   * The Email checker and Minify swap in place (the app menu opens one over
+   * the other): the one opening takes the other's history entry, so Back and
+   * closing still lead to where the first was opened from.
+   */
+  const swapFrom = (cmd: string): boolean => {
+    applying++;
+    editor.stopCommand(cmd);
+    applying--;
+    return true;
+  };
+
   editor.on(evHtmlTools, (open: boolean) => {
     if (open) {
       if (tooling) return;
+      const swapped = minifying && swapFrom(cmdMinify);
       tooling = true;
       title();
-      go(routePath({ view: 'tools' }), applying > 0, applying ? {} : { tools: true });
+      go(routePath({ view: 'tools' }), applying > 0 || swapped, applying ? {} : { tools: true });
       return;
     }
     if (!tooling) return;
     tooling = false;
     title();
     if (applying) return;
-    if (history.state?.tools) {
+    if (history.state?.tools || history.state?.minify) {
+      ownBack = true;
+      history.back();
+    } else go(routePath(base || { view: 'home' }), true);
+  });
+
+  editor.on(evMinify, (open: boolean) => {
+    if (open) {
+      if (minifying) return;
+      const swapped = tooling && swapFrom(cmdHtmlTools);
+      minifying = true;
+      title();
+      go(routePath({ view: 'minify' }), applying > 0 || swapped, applying ? {} : { minify: true });
+      return;
+    }
+    if (!minifying) return;
+    minifying = false;
+    title();
+    if (applying) return;
+    if (history.state?.minify || history.state?.tools) {
       ownBack = true;
       history.back();
     } else go(routePath(base || { view: 'home' }), true);
@@ -210,16 +251,24 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       if (route.view === 'send') {
         guide && (closeCompatGuide(), (guide = null));
         tooling && editor.stopCommand(cmdHtmlTools);
+        minifying && editor.stopCommand(cmdMinify);
         editor.runCommand(cmdSendPanel);
         return;
       }
       sending && editor.stopCommand(cmdSendPanel);
       if (route.view === 'tools') {
         guide && (closeCompatGuide(), (guide = null));
+        minifying && editor.stopCommand(cmdMinify);
         editor.runCommand(cmdHtmlTools);
         return;
       }
       tooling && editor.stopCommand(cmdHtmlTools);
+      if (route.view === 'minify') {
+        guide && (closeCompatGuide(), (guide = null));
+        editor.runCommand(cmdMinify);
+        return;
+      }
+      minifying && editor.stopCommand(cmdMinify);
       if (route.view === 'guide') {
         editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });
         return;
@@ -262,6 +311,9 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       } else if (route.view === 'tools') {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdHtmlTools);
+      } else if (route.view === 'minify') {
+        await home.start({ kind: 'resume' });
+        editor.runCommand(cmdMinify);
       } else if (route.view === 'home') await home.start(freshVisit() && location.pathname === '/' ? { kind: 'resume' } : { kind: 'home' });
       else {
         await home.start({ kind: 'resume' });

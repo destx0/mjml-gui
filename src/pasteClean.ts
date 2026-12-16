@@ -128,6 +128,21 @@ export function cleanPaste(input: { html?: string; text?: string }): string {
   return restore(res).replace(/\n/g, '');
 }
 
+/** detergent's switches a caller may set (Minify's Fix characters settings). */
+export interface DetergentOverrides {
+  convertDashes?: boolean;
+  convertApostrophes?: boolean;
+  convertDotsToEllipsis?: boolean;
+  removeWidows?: boolean;
+  fixBrokenEntities?: boolean;
+  addMissingSpaces?: boolean;
+  removeLineBreaks?: boolean;
+  replaceLineBreaks?: boolean;
+  useXHTML?: boolean;
+  convertEntities?: boolean;
+  dontEncodeNonLatin?: boolean;
+}
+
 /**
  * One run of an email's text (what sits between two tags) with detergent's
  * typography: curly quotes and apostrophes, en dashes in ranges, "..." as an
@@ -135,7 +150,7 @@ export function cleanPaste(input: { html?: string; text?: string }): string {
  * characters as email-friendly entities. Template code is masked; the
  * run's leading and trailing whitespace is kept (it separates inline tags).
  */
-export function detergeText(text: string): string {
+export function detergeText(text: string, overrides: DetergentOverrides = {}): string {
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!;
   if (!m[2]) return text;
   // Entities already written stay as written: &nbsp; spacer cells and
@@ -158,6 +173,7 @@ export function detergeText(text: string): string {
       convertDotsToEllipsis: true,
       fixBrokenEntities: true,
       eol: 'lf',
+      ...overrides,
     }).res;
     return m[1] + restore(res).replace(/XMAHENT(\d+)X/g, (x, i: string) => ents[Number(i)] ?? x) + m[3];
   } catch {

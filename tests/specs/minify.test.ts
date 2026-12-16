@@ -1,0 +1,199 @@
+import { parseRoute, routePath } from '../../src/workspace/router';
+
+const EMAIL = `<!doctype html>
+<html lang="en">
+  <head>
+    <title>Spring sale</title>
+    <style>
+      p { color: #333; margin: 0 0 16px; }
+      .unused { color: red; }
+    </style>
+  </head>
+  <body>
+    <p style="font-size:14px">Hello “friend” #if($vip)VIP#end</p>
+  </body>
+</html>
+`;
+
+const mockMounted: any[] = [];
+jest.mock('../../src/workspace/ui/diffView', () => ({
+  readDiffStyle: () => 'split',
+  storeDiffStyle: jest.fn(),
+  mountPierreDiff: jest.fn((host: HTMLElement, input: any) => {
+    const handle = { input, setDiffStyle: jest.fn(), cleanUp: jest.fn() };
+    mockMounted.push(handle);
+    host.textContent = 'diff';
+    return handle;
+  }),
+}));
+
+describe('Minify page', () => {
+  /* eslint-disable @typescript-eslint/no-var-requires */
+  const { openMinify } = require('../../src/htmlTools/minify');
+  const { resetMemoryFiles } = require('../../src/htmlTools/store');
+  /* eslint-enable @typescript-eslint/no-var-requires */
+  const editor = {} as any;
+  const file = (name: string, html: string) => ({ name, type: 'text/html', text: () => Promise.resolve(html) }) as unknown as File;
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
+  const $$ = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
+  let page: any;
+
+  beforeEach(() => {
+    localStorage.clear();
+    resetMemoryFiles();
+    mockMounted.length = 0;
+  });
+  afterEach(() => {
+    page?.close();
+    page = null;
+  });
+
+  test('/minify round-trips', () => {
+    expect(parseRoute('/minify')).toEqual({ view: 'minify' });
+    expect(routePath({ view: 'minify' })).toBe('/minify');
+  });
+
+  test('empty until a file is added; the size header and diff show what the tools saved', async () => {
+    page = openMinify(editor);
+    await flush();
+    expect($('.mhm .mht-empty')).toBeTruthy();
+    expect($('.mhm-head').dataset.empty).toBe('');
+    expect($('.mhm-top .mht-icon[aria-label="Close"]')).toBeTruthy();
+    await page.addFiles([file('sale.html', EMAIL)]);
+    await flush();
+    await flush();
+    expect($('.mhm-head').dataset.empty).toBeUndefined();
+    expect($('.mhm-top .mht-doc').textContent).toBe('sale.html');
+    expect($('.mhm-saved').textContent).toMatch(/^−\d+ B · \d+% smaller$/);
+    // Tabs: All changes, then each tool that's on (the checker's defaults).
+    expect($$('.mhm-tab').map((t) => t.dataset.scope)).toEqual(['all', 'chars', 'unused', 'minify']);
+    // Bar: what's left, then a segment for each tool that saved bytes.
+    expect($$('.mhm-bar i').filter((i) => i.dataset.tool).map((i) => i.dataset.tool)).toEqual(expect.arrayContaining(['unused', 'minify']));
+    // All changes: the file next to the output, side by side.
+    const last = mockMounted[mockMounted.length - 1].input;
+    expect(last.before).toBe(EMAIL);
+    expect(last.after).toBe(page.output());
+    expect(last.diffStyle).toBe('split');
+    expect(last.options.overflow).toBe('wrap');
+  });
+
+  test('a tool tab compares just before that tool with just after it', async () => {
+    page = openMinify(editor);
+    await page.addFiles([file('sale.html', EMAIL)]);
+    await flush();
+    ($$('.mhm-tab').find((t) => t.dataset.scope === 'unused') as HTMLElement).click();
+    await flush();
+    const { before, after } = mockMounted[mockMounted.length - 1].input;
+    expect(before).toContain('.unused');
+    expect(after).not.toContain('.unused');
+    expect(after).toContain('\n'); // not minified yet: minify comes after
+    expect($('.mhm-tab[aria-selected="true"]').dataset.scope).toBe('unused');
+    // Turning that tool off goes back to All changes.
+    ($$('.mht-tool').find((b) => b.dataset.tool === 'unused') as HTMLElement).click();
+    expect($('.mhm-tab[aria-selected="true"]').dataset.scope).toBe('all');
+    // Turning a tool on shows its step, and the switch is shared with the checker.
+    ($$('.mht-tool').find((b) => b.dataset.tool === 'inline') as HTMLElement).click();
+    expect($('.mhm-tab[aria-selected="true"]').dataset.scope).toBe('inline');
+    expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!).tools).toEqual({ unused: false, inline: true });
+  });
+
+  test('no tools on: says so instead of an empty diff', async () => {
+    localStorage.setItem('mahmail.htmlTools', JSON.stringify({ v: 2, tools: { chars: false, unused: false, minify: false } }));
+    page = openMinify(editor);
+    await page.addFiles([file('sale.html', EMAIL)]);
+    await flush();
+    expect($('.mhm-note').textContent).toMatch(/Turn on a tool/);
+    expect($$('.mhm-tab').map((t) => t.dataset.scope)).toEqual(['all']);
+  });
+
+  test('Remove all asks once in place, then empties the list', async () => {
+    page = openMinify(editor);
+    await page.addFiles([file('a.html', '<p>a</p>'), file('b.html', '<p>b</p>')]);
+    await flush();
+    const clear = $('.mhm .mht-clear') as HTMLButtonElement;
+    expect(clear.hidden).toBe(false);
+    clear.click();
+    expect(clear.dataset.armed).toBe('');
+    expect($$('.mht-file')).toHaveLength(2);
+    clear.click();
+    await flush();
+    expect($$('.mht-file')).toHaveLength(0);
+    expect(clear.hidden).toBe(true);
+    expect($('.mht-msg').textContent).toBe('2 files removed');
+    expect($('.mhm .mht-empty')).toBeTruthy();
+  });
+
+  test('Fix characters settings: open under its row, saved, shown as the Fix characters step, reset', async () => {
+    page = openMinify(editor);
+    await page.addFiles([file('sale.html', EMAIL)]);
+    await flush();
+    const panel = $('.mhm-chars');
+    expect(panel.hidden).toBe(false);
+    expect($$('.mhm-group').map((g) => g.firstChild!.textContent)).toEqual(['Typography', 'Against errors', 'Line breaks', 'Encoding']);
+    const reset = $('.mhm-reset');
+    expect(reset.hidden).toBe(true);
+    const opt = (id: string) => $(`.mhm-opt[data-opt="${id}"]`);
+    // Except non-Latin is idle until encoding is on; turning encoding off idles it.
+    expect(opt('exceptNonLatin').dataset.idle).toBeUndefined();
+    opt('encode').click();
+    await flush();
+    expect(opt('encode').getAttribute('aria-checked')).toBe('false');
+    expect(opt('exceptNonLatin').dataset.idle).toBe('');
+    expect($('.mhm-tab[aria-selected="true"]').dataset.scope).toBe('chars');
+    expect(page.output()).toContain('“friend”');
+    expect(JSON.parse(localStorage.getItem('mahmail.htmlTools')!).chars).toEqual({ encode: false });
+    expect(reset.hidden).toBe(false);
+    reset.click();
+    expect(opt('encode').getAttribute('aria-checked')).toBe('true');
+    expect(page.output()).not.toContain('“');
+    // The disclosure folds it away, and remembers.
+    ($('.mhm-more') as HTMLElement).click();
+    expect(panel.hidden).toBe(true);
+    expect(localStorage.getItem('mahmail.minify.charsOpen')).toBe('0');
+  });
+
+  test('Esc closes the page', async () => {
+    const onClose = jest.fn();
+    page = openMinify(editor, onClose);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(onClose).toHaveBeenCalled();
+    expect($('.mhm')).toBeNull();
+  });
+});
+
+describe('Fix characters settings', () => {
+  /* eslint-disable @typescript-eslint/no-var-requires */
+  const { fixCharacters, DEFAULT_CHARS } = require('../../src/htmlTools/tools');
+  /* eslint-enable @typescript-eslint/no-var-requires */
+  const run = (html: string, o: Record<string, boolean> = {}) => fixCharacters(html, { ...DEFAULT_CHARS, ...o });
+
+  test('defaults: curly quotes, dashes, ellipsis, all encoded', () => {
+    expect(run('<p>"Hi" it\'s 1-5...</p>')).toBe('<p>&ldquo;Hi&rdquo; it&rsquo;s 1&ndash;5&hellip;</p>');
+  });
+
+  test('each typography switch turns its own fix off', () => {
+    expect(run('<p>"Hi"</p>', { apostrophes: false })).toBe('<p>&quot;Hi&quot;</p>');
+    expect(run('<p>1-5</p>', { dashes: false })).toBe('<p>1-5</p>');
+    expect(run('<p>wait...</p>', { ellipsis: false })).toBe('<p>wait...</p>');
+  });
+
+  test('encoding off keeps characters as written; except non-Latin keeps other scripts only', () => {
+    expect(run('<p>Café — Привет</p>', { encode: false })).toBe('<p>Café — Привет</p>');
+    const out = run('<p>Café — Привет</p>', { exceptNonLatin: true });
+    expect(out).toContain('Привет');
+    expect(out).toContain('Caf&eacute;');
+    expect(out).not.toContain('—');
+  });
+
+  test('line breaks inside text: replaced with <br> (or <br/>), or removed', () => {
+    expect(run('<p>one\ntwo</p>', { replaceLineBreaks: true })).toMatch(/one<br>\s*two/);
+    expect(run('<p>one\ntwo</p>', { replaceLineBreaks: true, xhtml: true })).toMatch(/one<br\/>\s*two/);
+    expect(run('<p>one\ntwo</p>', { removeLineBreaks: true, replaceLineBreaks: true })).toBe('<p>one two</p>');
+  });
+
+  test('Velocity is left as written whatever the settings', () => {
+    const vm = '<p>#if($a > 1)"x"...#end</p>';
+    expect(run(vm, { encode: false, replaceLineBreaks: true, missingSpaces: true })).toContain('#if($a > 1)');
+  });
+});

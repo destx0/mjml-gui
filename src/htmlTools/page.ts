@@ -50,7 +50,8 @@ import { resolveAssets } from '../library/context';
 import { plainText } from '../production';
 import { parseTyped } from '../sendPanel';
 import { isEmail, lastRecipients, postSend, recentRecipients, rememberRecipients, sendStatus } from '../sendTest';
-import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
+import { HtmlFile, PageSettings, clearFiles, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
+import { clearAllButton, clearAllCss } from './clearAll';
 import { TOOLS, ToolRun, bytesOf, deltaText, runTools, titleOf } from './tools';
 
 export const cmdHtmlTools = 'mah-html-tools';
@@ -312,12 +313,12 @@ const PAGE_CSS = `
 .${CLS}[data-drop]:not([data-empty])::after { content: ''; position: absolute; inset: 10px; border: 1.5px dashed var(--mj-accent); border-radius: 14px; background: var(--mj-accent-soft); pointer-events: none; }
 `;
 
-function ensureCss() {
+export function ensureCss() {
   ensureClientPreviewStyles();
   if (document.head.querySelector('style[data-mht]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mht', '');
-  style.textContent = PAGE_CSS;
+  style.textContent = PAGE_CSS + clearAllCss(CLS);
   document.head.appendChild(style);
 }
 
@@ -369,7 +370,8 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   addBtn.type = 'button';
   addBtn.title = 'Add HTML files (or drop them anywhere here)';
   addBtn.addEventListener('click', () => fileInput.click());
-  filesHead.appendChild(addBtn);
+  const clearAll = clearAllButton(CLS, () => removeAll());
+  filesHead.append(clearAll.el, addBtn);
   const fileList = h('div', `${CLS}-filelist`);
   const toolsBox = h('div', `${CLS}-tools`, `<div class="${CLS}-head"><span class="${CLS}-label">Tools</span></div>`);
   const toolBtns = TOOLS.map((t) => {
@@ -504,6 +506,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   /* ---------- files ---------- */
 
   const paintFiles = () => {
+    clearAll.setCount(files.length);
     fileList.innerHTML = '';
     files.forEach((f) => {
       const row = h('div', `${CLS}-file`);
@@ -565,6 +568,14 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
     deleteFile(f.id);
     if (selected === f) select(files[Math.min(i, files.length - 1)] || null);
     else paintFiles();
+  };
+
+  const removeAll = () => {
+    const n = files.length;
+    files = [];
+    clearFiles();
+    select(null);
+    n && say(`${n} file${n === 1 ? '' : 's'} removed`, 'ok');
   };
 
   const addFiles = async (list: File[]) => {
@@ -756,7 +767,7 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   /* ---------- tools ---------- */
 
   const recompute = () => {
-    run = selected ? runTools(selected.html, settings.tools) : null;
+    run = selected ? runTools(selected.html, settings.tools, settings.chars) : null;
     badges = new Map();
     missingImages = new Set();
     paintSelectedMeta();
@@ -1235,6 +1246,8 @@ export function openHtmlTools(editor: Editor, onClose: () => void = () => undefi
   const onKey = (ev: KeyboardEvent) => {
     if (ev.key !== 'Escape' || ev.defaultPrevented) return;
     if (document.activeElement === toInput && toInput.value) return;
+    // An armed Remove all takes Esc for itself (back to the icon).
+    if ((document.activeElement as HTMLElement | null)?.dataset?.armed !== undefined) return;
     ev.stopPropagation();
     popOpen() ? setPop(false, true) : close();
   };

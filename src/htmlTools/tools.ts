@@ -20,7 +20,7 @@ import { parseMah } from '../mah/parse';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
 import { headingWidows, minifyHtml, removeEmptyConditionals, removeUnusedCss, templateRanges } from '../production';
 import { fixEntities } from '../codeEditor/entities';
-import { detergeText } from '../pasteClean';
+import { DetergentOverrides, detergeText } from '../pasteClean';
 
 export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'minify';
 
@@ -59,6 +59,87 @@ export const TOOLS: readonly ToolInfo[] = [
 ];
 
 export type ToolState = Record<ToolId, boolean>;
+
+/**
+ * Fix characters' settings (detergent's options, as Minify shows them). The
+ * defaults are what Fix characters has always done.
+ */
+export interface CharOptions {
+  dashes: boolean;
+  apostrophes: boolean;
+  ellipsis: boolean;
+  widows: boolean;
+  fixEntities: boolean;
+  missingSpaces: boolean;
+  removeLineBreaks: boolean;
+  replaceLineBreaks: boolean;
+  xhtml: boolean;
+  encode: boolean;
+  exceptNonLatin: boolean;
+}
+export type CharOptionId = keyof CharOptions;
+
+export const DEFAULT_CHARS: CharOptions = {
+  dashes: true,
+  apostrophes: true,
+  ellipsis: true,
+  widows: false,
+  fixEntities: true,
+  missingSpaces: false,
+  removeLineBreaks: false,
+  replaceLineBreaks: false,
+  xhtml: false,
+  encode: true,
+  exceptNonLatin: false,
+};
+
+export interface CharOptionInfo {
+  id: CharOptionId;
+  label: string;
+  title: string;
+  /** Shown under this one, and only does something while it's on. */
+  under?: CharOptionId;
+  /** Does nothing while this one is on. */
+  overridden?: CharOptionId;
+}
+
+/** In groups, in the order shown. */
+export const CHAR_GROUPS: readonly { label: string; items: readonly CharOptionInfo[] }[] = [
+  {
+    label: 'Typography',
+    items: [
+      { id: 'dashes', label: 'Dashes', title: 'Hyphens between numbers become en dashes (1–5), spaced hyphens become em dashes ( — ).' },
+      { id: 'apostrophes', label: 'Apostrophes', title: 'Straight quotes and apostrophes become curly ones: “quoted”, it’s.' },
+      { id: 'ellipsis', label: 'Ellipsis', title: 'Three dots become one ellipsis character (…).' },
+      { id: 'widows', label: 'Widow words', title: 'Join the last two words of every paragraph with &nbsp; (No lone last word does it for headings only).' },
+    ],
+  },
+  {
+    label: 'Against errors',
+    items: [
+      { id: 'fixEntities', label: 'Fix broken entities', title: 'Repair entities missing their “;” or written in the wrong case (&nbsp, &Nbsp) and swap ones some inboxes don’t know for numeric ones.' },
+      { id: 'missingSpaces', label: 'Add missing spaces', title: 'Add the space missing after a full stop or comma between words (“end.Next” → “end. Next”).' },
+    ],
+  },
+  {
+    label: 'Line breaks',
+    items: [
+      { id: 'removeLineBreaks', label: 'Remove them', title: 'Line breaks inside text become spaces. Breaks between tags are Minify’s to remove.' },
+      { id: 'replaceLineBreaks', label: 'Replace with <br>', title: 'Line breaks inside text become <br> tags, so the text breaks where the source does.', overridden: 'removeLineBreaks' },
+      { id: 'xhtml', label: 'Use XHTML', title: 'Write those as <br/> instead of <br>.', under: 'replaceLineBreaks' },
+    ],
+  },
+  {
+    label: 'Encoding',
+    items: [
+      { id: 'encode', label: 'Encode special characters', title: 'Write quotes, dashes, accents and emoji as entities (&#x2019;) so no charset can garble them. Invisible control characters are dropped either way.' },
+      { id: 'exceptNonLatin', label: 'Except non-Latin', title: 'Leave Cyrillic, Greek, Arabic, Chinese and other non-Latin letters as they are (only Latin accents, punctuation and symbols are encoded).', under: 'encode' },
+    ],
+  },
+];
+
+/** Whether an option does anything with the others as they are. */
+export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.under || o[info.under]) && (!info.overridden || !o[info.overridden]);
 
 export const DEFAULT_TOOLS: ToolState = { chars: true, widows: false, inline: false, unused: true, minify: true };
 
@@ -110,13 +191,26 @@ const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const NON_ASCII_RE = /[^\u0000-\u007F]/gu;
 /* eslint-enable no-control-regex */
 
-/** Non-ASCII characters as numeric entities (no-break space as &nbsp;); control characters dropped. */
-export function encodeCharacters(html: string): string {
+/** Letters of a script other than Latin (Cyrillic, Greek, Han…): left alone by "Except non-Latin". */
+const NON_LATIN_RE = new RegExp('[^\\p{Script=Latin}\\p{Script=Common}\\p{Script=Inherited}]', 'u');
+
+/**
+ * Non-ASCII characters as numeric entities (no-break space as &nbsp;);
+ * control characters dropped. `encode: false` only drops the control
+ * characters; `exceptNonLatin` leaves letters of non-Latin scripts as written.
+ */
+export function encodeCharacters(html: string, opts: { encode?: boolean; exceptNonLatin?: boolean } = {}): string {
+  const encode = opts.encode !== false;
+  const keepLetter = (c: string) => !!opts.exceptNonLatin && NON_LATIN_RE.test(c);
   const keep: [number, number][] = [...templateRanges(html)];
   html.replace(KEEP_RE, (m: string, at: number) => (keep.push([at, at + m.length]), m));
   keep.sort((a, b) => a[0] - b[0]);
   const fix = (text: string) =>
-    text.replace(CONTROL_RE, '').replace(NON_ASCII_RE, (c) => (c === '\u00A0' ? '&nbsp;' : c === '\uFEFF' ? '' : `&#x${c.codePointAt(0)!.toString(16).toUpperCase()};`));
+    text
+      .replace(CONTROL_RE, '')
+      .replace(NON_ASCII_RE, (c) =>
+        c === '\uFEFF' ? '' : !encode || keepLetter(c) ? c : c === '\u00A0' ? '&nbsp;' : `&#x${c.codePointAt(0)!.toString(16).toUpperCase()};`,
+      );
   let out = '';
   let at = 0;
   for (const [start, end] of keep) {
@@ -131,8 +225,24 @@ export function encodeCharacters(html: string): string {
 /** Tags, and the blocks whose text is not email copy, as one token each; text runs between. */
 const TOKEN_RE = /<style\b[^>]*>[\s\S]*?<\/style\s*>|<script\b[^>]*>[\s\S]*?<\/script\s*>|<!--[\s\S]*?-->|<[^>]*>|[^<]+/gi;
 
+/** The settings as detergent's own options. */
+const detergentOptions = (o: CharOptions): DetergentOverrides => ({
+  convertDashes: o.dashes,
+  convertApostrophes: o.apostrophes,
+  convertDotsToEllipsis: o.ellipsis,
+  removeWidows: o.widows,
+  fixBrokenEntities: o.fixEntities,
+  addMissingSpaces: o.missingSpaces,
+  removeLineBreaks: o.removeLineBreaks,
+  replaceLineBreaks: o.replaceLineBreaks && !o.removeLineBreaks,
+  useXHTML: o.xhtml,
+  convertEntities: o.encode,
+  dontEncodeNonLatin: o.exceptNonLatin,
+});
+
 /** detergent on every text run (not on tags, CSS, scripts or comments). */
-export function detergeHtml(html: string): string {
+export function detergeHtml(html: string, o: CharOptions = DEFAULT_CHARS): string {
+  const det = detergentOptions(o);
   // Template code first, so a `>` inside `#if($a > 1)` can't split a tag.
   const kept: string[] = [];
   let masked = '';
@@ -142,12 +252,13 @@ export function detergeHtml(html: string): string {
     at = b;
   }
   masked += html.slice(at);
-  const out = masked.replace(TOKEN_RE, (tok) => (tok[0] === '<' || !/\S/.test(tok) ? tok : detergeText(tok)));
+  const out = masked.replace(TOKEN_RE, (tok) => (tok[0] === '<' || !/\S/.test(tok) ? tok : detergeText(tok, det)));
   return out.replace(/XMAHGLB(\d+)X/g, (m, i: string) => kept[Number(i)] ?? m);
 }
 
 /** Entities repaired, typography fixed (detergent), then anything left made charset-proof. */
-export const fixCharacters = (html: string) => encodeCharacters(detergeHtml(fixEntities(html)));
+export const fixCharacters = (html: string, o: CharOptions = DEFAULT_CHARS) =>
+  encodeCharacters(detergeHtml(o.fixEntities ? fixEntities(html) : html, o), { encode: o.encode, exceptNonLatin: o.exceptNonLatin });
 
 const cssOf = (style: MahElement) =>
   style.children
@@ -160,6 +271,8 @@ export interface ToolStep {
   /** Bytes before and after this tool. */
   before: number;
   after: number;
+  /** The email after this tool (the one before is the previous step's, or the input). */
+  html: string;
 }
 
 export interface ToolRun {
@@ -169,7 +282,7 @@ export interface ToolRun {
 }
 
 /** Run the tools that are on, in order. */
-export function runTools(html: string, state: ToolState): ToolRun {
+export function runTools(html: string, state: ToolState, chars: CharOptions = DEFAULT_CHARS): ToolRun {
   let out = html;
   const steps: ToolStep[] = [];
   const step = (id: ToolId, fn: (s: string) => string) => {
@@ -180,9 +293,9 @@ export function runTools(html: string, state: ToolState): ToolRun {
     } catch {
       // a tool that fails leaves the email as it was
     }
-    steps.push({ id, before, after: bytesOf(out) });
+    steps.push({ id, before, after: bytesOf(out), html: out });
   };
-  step('chars', fixCharacters);
+  step('chars', (s) => fixCharacters(s, chars));
   step('widows', headingWidows);
   step('inline', inlineStyles);
   step('unused', (s) => removeUnusedCss(s).html);
@@ -191,7 +304,7 @@ export function runTools(html: string, state: ToolState): ToolRun {
 }
 
 /** "−4.1 KB", "+6.8 KB", "+24 B", "0 B". */
-export function deltaText(step: ToolStep): string {
+export function deltaText(step: Pick<ToolStep, 'before' | 'after'> & Partial<ToolStep>): string {
   const d = step.after - step.before;
   if (d === 0) return '0 B';
   const sign = d < 0 ? '−' : '+';

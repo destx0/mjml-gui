@@ -3,11 +3,11 @@
  * theme, supporting Split / Unified diff views and `.mah` syntax
  * highlighting.
  */
-import { FileDiff, parseDiffFromFile, setCustomExtension } from '@pierre/diffs';
+import { BaseDiffOptions, FileDiff, parseDiffFromFile, setCustomExtension } from '@pierre/diffs';
+import { DiffStyleMode, readDiffStyle, storeDiffStyle } from './diffStyle';
 
-export type DiffStyleMode = 'split' | 'unified';
-
-const DIFF_STYLE_KEY = 'mjml-diff-style';
+export { readDiffStyle, storeDiffStyle };
+export type { DiffStyleMode };
 
 let extensionsRegistered = false;
 function ensureExtensions() {
@@ -20,23 +20,6 @@ function ensureExtensions() {
   }
 }
 
-export function readDiffStyle(): DiffStyleMode {
-  try {
-    const raw = globalThis.localStorage?.getItem(DIFF_STYLE_KEY);
-    return raw === 'unified' ? 'unified' : 'split';
-  } catch {
-    return 'split';
-  }
-}
-
-export function storeDiffStyle(style: DiffStyleMode) {
-  try {
-    globalThis.localStorage?.setItem(DIFF_STYLE_KEY, style);
-  } catch {
-    // storage unavailable
-  }
-}
-
 const currentThemeType = (): 'light' | 'dark' =>
   typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'light' : 'dark';
 
@@ -46,6 +29,10 @@ export interface MountDiffInput {
   after: string | null;
   binary?: boolean;
   diffStyle?: DiffStyleMode;
+  /** More `FileDiff` options (wrap, inline diff type, no header…), over the defaults. */
+  options?: Pick<BaseDiffOptions, 'overflow' | 'disableFileHeader' | 'lineDiffType' | 'expandUnchanged' | 'diffIndicators'> & { hunkSeparators?: 'simple' | 'metadata' | 'line-info' | 'line-info-basic' };
+  /** Shown in place of the view when both sides are the same. */
+  emptyText?: string;
 }
 
 export interface MountedDiffHandle {
@@ -74,7 +61,7 @@ export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): Mount
   if (oldText === newText && input.before != null && input.after != null) {
     const note = document.createElement('p');
     note.className = 'mjws-diff-empty';
-    note.textContent = `No text differences in ${input.path}.`;
+    note.textContent = input.emptyText ?? `No text differences in ${input.path}.`;
     host.appendChild(note);
     return { setDiffStyle: () => {}, cleanUp: () => {} };
   }
@@ -92,6 +79,7 @@ export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): Mount
     diffIndicators: 'bars' as const,
     hunkSeparators: 'line-info' as const,
     overflow: 'scroll' as const,
+    ...input.options,
   });
 
   const view = new FileDiff(buildOptions());

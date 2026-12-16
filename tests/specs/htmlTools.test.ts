@@ -162,6 +162,29 @@ describe('HTML tools page', () => {
     expect($('.mht')).toBeNull();
   });
 
+  test('Remove all: hidden with no files, asks once in place, then empties the list and the store', async () => {
+    page = openHtmlTools(editor);
+    await flush();
+    const clear = $('.mht-files .mht-clear') as HTMLButtonElement;
+    expect(clear.hidden).toBe(true);
+    await page.addFiles([file('a.html', '<p>a</p>'), file('b.html', '<p>b</p>')]);
+    await flush();
+    expect(clear.hidden).toBe(false);
+    clear.click();
+    expect(clear.textContent).toBe('Remove all?');
+    expect($$('.mht-file')).toHaveLength(2);
+    clear.click();
+    await flush();
+    expect($$('.mht-file')).toHaveLength(0);
+    expect($('.mht-empty')).toBeTruthy();
+    expect(page.output()).toBe('');
+    page.close();
+    // Gone from the store too: a fresh page starts empty.
+    page = openHtmlTools(editor);
+    await flush();
+    expect($$('.mht-file')).toHaveLength(0);
+  });
+
   test('add files: dropped order kept, first selected, non-HTML refused, tools applied to the output', async () => {
     page = openHtmlTools(editor);
     await flush();

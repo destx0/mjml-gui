@@ -73,11 +73,11 @@ describe('template code', () => {
 describe('templates in the editor', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(async () => {
     await new Promise((resolve) => setTimeout(resolve));

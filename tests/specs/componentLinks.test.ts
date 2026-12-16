@@ -1,5 +1,5 @@
 /**
- * @jest-environment jsdom
+ * @vitest-environment happy-dom
  */
 import { attachComponentLinks, componentRefAt } from '../../src/codeEditor/componentLinks';
 

@@ -12,8 +12,8 @@
     "build:app": "vite build",
     "mah": "node tools/mah-cli.js",
     "start": "vite",
-    "test": "jest",
-    "test:java": "sh tools/java-velocity/fetch.sh && jest tests/specs/mah-java.test.ts"
+    "test": "vitest run",
+    "test:java": "sh tools/java-velocity/fetch.sh && vitest run tests/specs/mah-java.test.ts"
   },
   "files": [
     "/locale"
@@ -49,36 +49,21 @@
     "string-strip-html": "^13.7.8",
     "velocityjs": "^2.1.7"
   },
-  "babel": {
-    "env": {
-      "test": {
-        "presets": [
-          "@babel/preset-env",
-          "@babel/preset-typescript"
-        ]
-      }
-    }
-  },
   "devDependencies": {
-    "@babel/cli": "^7.15.7",
-    "@babel/preset-env": "^7.29.20",
-    "@babel/preset-typescript": "^7.16.7",
     "@types/backbone": "^1.4.15",
-    "@types/jest": "^29.5.12",
-    "@types/node": "~20.19.0",
+    "@types/node": "^22.20.8",
     "@typescript-eslint/eslint-plugin": "^6.21.0",
     "@typescript-eslint/parser": "^6.21.0",
     "ajv": "^8.12.0",
     "backbone": "1.4.1",
     "backbone-undo": "^0.2.5",
     "eslint": "^8.23.0",
-    "jest": "^24.9.0",
+    "happy-dom": "^21.0.4",
     "promise-polyfill": "^8.1.3",
-    "regenerator-runtime": "^0.14.1",
     "sass": "^1.77.8",
     "typescript": "~4.9.5",
     "underscore": "^1.13.1",
     "vite": "^8.4.4",
-    "whatwg-fetch": "^3.6.2"
+    "vitest": "^5.1.2"
   }
 }

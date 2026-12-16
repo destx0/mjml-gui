@@ -224,6 +224,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   editor.on('component:add component:remove', update);
   addLibraryKeymaps(editor);
   render();
+  // Frame callbacks still pending must not touch a destroyed editor.
+  editor.on('destroy', () => (destroyed = true));
 
   return {
     el,

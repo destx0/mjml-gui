@@ -1,6 +1,7 @@
 /**
- * Vite: `npm start` (dev server on :8080) and `npm run build:app` (the
- * standalone production app in `dist-app/`, served by mahmail.service).
+ * Vite: `npm start` (dev server on :8080), `npm run build:app` (the
+ * standalone production app in `dist-app/`, served by mahmail.service) and
+ * `npm test` (Vitest).
  *
  * Bundles the local GrapesJS fork (libs/grapesjs-core), its compiled SCSS and
  * both plugins from dev/main.ts — never a CDN copy of GrapesJS JS or CSS.
@@ -144,7 +145,7 @@ function outlookRenderMiddleware() {
 function devServerRoutes() {
   return {
     name: 'mahmail:dev-routes',
-    apply: 'serve',
+    apply: (_config, env) => env.command === 'serve' && !process.env.VITEST,
     configureServer(server) {
       server.middlewares.use(serveDir('/why', path.resolve(ROOT, 'why')));
       server.middlewares.use(serveDir('/email-client-fonts', EMAIL_CLIENT_FONTS));
@@ -207,6 +208,13 @@ export default defineConfig({
   oxc: false,
   plugins: [typescriptEs5(), scssAsString(), devServerRoutes(), buildExtras()],
   server: { port: 8080, open: true },
+  // Vitest: the same pipeline as the app (aliases, ES5 TypeScript, SCSS), in happy-dom.
+  test: {
+    include: ['tests/specs/**/*.test.{ts,js}'],
+    environment: 'happy-dom',
+    globals: true,
+    setupFiles: ['tests/setup.js'],
+  },
   build: {
     outDir: OUT,
     emptyOutDir: true,

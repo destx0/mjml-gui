@@ -1,4 +1,4 @@
-/** @jest-environment node */
+/** @vitest-environment node */
 import { inflateSync } from 'zlib';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { SET, fileName, parseName, placeholderPng, placeholderMiddleware, servePlaceholder } = require('../../tools/placeholders');
@@ -42,7 +42,7 @@ describe('placeholder images (no image host)', () => {
     expect(parseName('2001x10.png')).toBeNull();
     const headers: Record<string, string> = {};
     let body: Buffer | null = null;
-    const next = jest.fn();
+    const next = vi.fn();
     placeholderMiddleware({ url: '/placeholders/64x32-ef4444.png' }, { setHeader: (k: string, v: string) => (headers[k] = v), end: (b: Buffer) => (body = b) }, next);
     expect(headers['Content-Type']).toBe('image/png');
     expect(decode(body!).w).toBe(64);

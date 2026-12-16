@@ -7,11 +7,11 @@ import { applyLink, listenForPaste, richTextActions } from '../../src/richText';
 describe('rich text', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(async () => {
     await new Promise((resolve) => setTimeout(resolve));
@@ -56,7 +56,7 @@ describe('rich text', () => {
     doc.body.appendChild(box);
     const inserted: string[] = [];
     (doc as any).execCommand = (cmd: string, _ui: boolean, value: string) => (cmd === 'insertHTML' && inserted.push(value), true);
-    const later = jest.fn();
+    const later = vi.fn();
     doc.addEventListener('paste', later);
     const realExec = (doc as any).execCommand;
     const paste = (data: Record<string, string>, target: Node) => {
@@ -83,7 +83,9 @@ describe('rich text', () => {
     a.innerHTML = '<b><u>Pension Wise</u></b>';
     a.setAttribute('data-selectme', '');
     applyLink(a, { href: 'https://pw.test', color: '#035ea5', bold: true, underline: true, blank: true });
-    expect(a.outerHTML).toBe('<a href="https://pw.test" target="_blank" style="color: rgb(3, 94, 165); font-weight: bold; text-decoration: underline;">Pension Wise</a>');
+    // Browsers spell the color rgb(3, 94, 165), happy-dom keeps #035ea5: same color either way.
+    const html = a.outerHTML.replace('color: rgb(3, 94, 165);', 'color: #035ea5;');
+    expect(html).toBe('<a href="https://pw.test" target="_blank" style="color: #035ea5; font-weight: bold; text-decoration: underline;">Pension Wise</a>');
     applyLink(a, { href: 'https://pw.test' });
     expect(a.outerHTML).toBe('<a href="https://pw.test">Pension Wise</a>');
   });

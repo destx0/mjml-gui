@@ -25,8 +25,8 @@ function jsonResponse(status: number, body: unknown) {
 
 beforeEach(() => {
   resetOutlookStatus();
-  g.URL.createObjectURL = jest.fn(() => `blob:test/${Math.random()}`);
-  g.URL.revokeObjectURL = jest.fn();
+  g.URL.createObjectURL = vi.fn(() => `blob:test/${Math.random()}`);
+  g.URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => {
   g.fetch = realFetch;
@@ -42,7 +42,7 @@ describe('real Outlook renders: client', () => {
   });
 
   test('status comes from the worker on this PC, cached for 15 s; refresh asks again', async () => {
-    g.fetch = jest.fn(async () => jsonResponse(200, { ok: true, app: 'mahmail-worker', engines: { word: true, outlook: false } }));
+    g.fetch = vi.fn(async () => jsonResponse(200, { ok: true, app: 'mahmail-worker', engines: { word: true, outlook: false } }));
     const a = await fetchOutlookStatus(false, 1000);
     await fetchOutlookStatus(false, 5000);
     expect(g.fetch).toHaveBeenCalledTimes(1);
@@ -55,18 +55,18 @@ describe('real Outlook renders: client', () => {
   });
 
   test('no worker (refused, or something else on the port): offline, not an error', async () => {
-    g.fetch = jest.fn(async () => {
+    g.fetch = vi.fn(async () => {
       throw new TypeError('Failed to fetch');
     });
     expect(await fetchOutlookStatus(true)).toMatchObject({ online: false });
-    g.fetch = jest.fn(async () => jsonResponse(200, { hello: 'other app' }));
+    g.fetch = vi.fn(async () => jsonResponse(200, { hello: 'other app' }));
     expect(await fetchOutlookStatus(true)).toMatchObject({ online: false });
   });
 
   test('a render comes back as a blob URL with what the server said', async () => {
     let sent: any = null;
     let url = '';
-    g.fetch = jest.fn(async (u: string, init: any) => {
+    g.fetch = vi.fn(async (u: string, init: any) => {
       url = u;
       sent = JSON.parse(init.body);
       return new Response(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }), {
@@ -83,21 +83,21 @@ describe('real Outlook renders: client', () => {
   });
 
   test('a worker that isn’t running is its own error, and the status is asked again', async () => {
-    g.fetch = jest.fn(async () => jsonResponse(200, { ok: true, app: 'mahmail-worker', engines: { word: true, outlook: true } }));
+    g.fetch = vi.fn(async () => jsonResponse(200, { ok: true, app: 'mahmail-worker', engines: { word: true, outlook: true } }));
     expect((await fetchOutlookStatus()).online).toBe(true);
-    g.fetch = jest.fn(async () => {
+    g.fetch = vi.fn(async () => {
       throw new TypeError('Failed to fetch');
     });
     const err = await requestRealOutlook({ html: '<p>x</p>', inline: [] }, { mode: 'outlook', width: 820 }).catch((e) => e);
     expect(err).toBeInstanceOf(OutlookOfflineError);
     expect((await fetchOutlookStatus()).online).toBe(false);
 
-    g.fetch = jest.fn(async () => jsonResponse(500, { error: 'word render failed: Word crashed' }));
+    g.fetch = vi.fn(async () => jsonResponse(500, { error: 'word render failed: Word crashed' }));
     await expect(requestRealOutlook({ html: 'x', inline: [] }, { mode: 'word', width: 600 })).rejects.toThrow('Word crashed');
   });
 
   test('a cancelled request stays a cancellation', async () => {
-    g.fetch = jest.fn(async () => {
+    g.fetch = vi.fn(async () => {
       throw Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' });
     });
     const err = await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'word', width: 600 }, {} as AbortSignal).catch((e) => e);
@@ -154,7 +154,7 @@ describe('real Outlook renders: Outlook under Wine on the server', () => {
   beforeEach(() => resetWineStatus());
 
   test('status from /api/outlook-render/status, summed up for the rail', async () => {
-    g.fetch = jest.fn(async () =>
+    g.fetch = vi.fn(async () =>
       jsonResponse(200, { app: 'mahmail-wine', online: true, reason: '', engines: { word: true, outlook: true }, activeSlots: 2, busySlots: 1, maxSlots: 4, queueDepth: 3 }),
     );
     const st = await fetchWineStatus(true);
@@ -166,7 +166,7 @@ describe('real Outlook renders: Outlook under Wine on the server', () => {
     expect(wineSummary({ ...st, activeSlots: 0 }).text).toBe('Ready · Idle');
     expect(wineSummary({ ...st, ready: false, reason: 'Office isn’t set up under Wine yet' })).toMatchObject({ state: 'off', text: 'Setup needed' });
     expect(wineSummary(null).text).toBe('Not checked');
-    g.fetch = jest.fn(async () => {
+    g.fetch = vi.fn(async () => {
       throw new TypeError('Failed to fetch');
     });
     expect(wineSummary(await fetchWineStatus(true))).toMatchObject({ state: 'off', text: 'No answer' });
@@ -174,7 +174,7 @@ describe('real Outlook renders: Outlook under Wine on the server', () => {
 
   test('renders go to the app server, same request as the worker', async () => {
     const headers = { 'X-Outlook-Mode': 'outlook', 'X-Outlook-Ms': '1800', 'X-Outlook-Slot': '3', 'X-Outlook-Worker': 'wine' };
-    g.fetch = jest.fn(async () => new Response(new Blob(['png']), { status: 200, headers }));
+    g.fetch = vi.fn(async () => new Response(new Blob(['png']), { status: 200, headers }));
     const r = await requestRealOutlook({ html: '<p>x</p>', inline: [] }, { mode: 'outlook', width: 820, backend: 'wine' });
     expect(g.fetch.mock.calls[0][0]).toBe('/api/outlook-render');
     expect(JSON.parse(g.fetch.mock.calls[0][1].body)).toMatchObject({ html: '<p>x</p>', mode: 'outlook', width: 820, dpi: 96 });
@@ -184,18 +184,18 @@ describe('real Outlook renders: Outlook under Wine on the server', () => {
   });
 
   test('not set up (503) or no server: WineUnavailableError with the server’s reason', async () => {
-    g.fetch = jest.fn(async () => jsonResponse(503, { error: 'Office isn’t set up under Wine yet', setup: true }));
+    g.fetch = vi.fn(async () => jsonResponse(503, { error: 'Office isn’t set up under Wine yet', setup: true }));
     const err = await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'outlook', width: 820, backend: 'wine' }).catch((e) => e);
     expect(err).toBeInstanceOf(WineUnavailableError);
     expect(err.message).toBe('Office isn’t set up under Wine yet');
-    g.fetch = jest.fn(async () => {
+    g.fetch = vi.fn(async () => {
       throw new TypeError('Failed to fetch');
     });
     const err2 = await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'outlook', width: 820, backend: 'wine' }).catch((e) => e);
     expect(err2).toBeInstanceOf(WineUnavailableError);
     expect(err2).not.toBeInstanceOf(OutlookOfflineError);
     // A failed render (Outlook choked on the email) is an ordinary error.
-    g.fetch = jest.fn(async () => jsonResponse(504, { error: 'Outlook took too long to draw this email.' }));
+    g.fetch = vi.fn(async () => jsonResponse(504, { error: 'Outlook took too long to draw this email.' }));
     const err3 = await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'outlook', width: 820, backend: 'wine' }).catch((e) => e);
     expect(err3).not.toBeInstanceOf(WineUnavailableError);
     expect(err3.message).toMatch(/too long/);

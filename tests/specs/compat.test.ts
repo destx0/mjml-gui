@@ -143,11 +143,11 @@ describe('compat diagnostics', () => {
 
 describe('compat in the editor', () => {
   let editor: Editor;
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
   const open = (src: string) => loadMahSource(editor, { path: 'emails/T.mah', src, files: {} });
   afterEach(async () => {
     document.querySelector('.mjc-guide')?.remove();

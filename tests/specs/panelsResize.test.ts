@@ -19,7 +19,7 @@ describe('attachSplitter', () => {
 
   test('reports dx from the drag start and ends on pointerup', () => {
     const moves: number[] = [];
-    const onEnd = jest.fn();
+    const onEnd = vi.fn();
     attachSplitter(handle, { onMove: (dx) => moves.push(dx), onEnd });
     pointer('pointerdown', 100, handle);
     pointer('pointermove', 130);
@@ -40,7 +40,7 @@ describe('attachSplitter', () => {
   });
 
   test('window blur ends a drag (released outside the window)', () => {
-    const onEnd = jest.fn();
+    const onEnd = vi.fn();
     attachSplitter(handle, { onMove: () => {}, onEnd });
     pointer('pointerdown', 0, handle);
     window.dispatchEvent(new Event('blur'));
@@ -48,7 +48,7 @@ describe('attachSplitter', () => {
   });
 
   test('double-click resets, arrow keys nudge', () => {
-    const onReset = jest.fn();
+    const onReset = vi.fn();
     const moves: number[] = [];
     attachSplitter(handle, { onMove: (dx) => moves.push(dx), onReset });
     handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -73,7 +73,7 @@ function stubEditor(width = 1400) {
   const editor: any = {
     getContainer: () => root,
     getEl: () => editorEl,
-    refresh: jest.fn(),
+    refresh: vi.fn(),
     trigger: (ev: string) => (handlers[ev] || []).forEach((h) => h()),
     on: (evs: string, h: () => void) => evs.split(' ').forEach((ev) => (handlers[ev] = [...(handlers[ev] || []), h])),
     runCommand: (id: string) => editor.trigger(`run:${id}`),
@@ -161,7 +161,7 @@ describe('editor layout + sidebar resize', () => {
 
   test('right-side dock writes its own CSS variable', () => {
     const vars: Record<string, string> = {};
-    jest.spyOn(root.style, 'setProperty').mockImplementation((k: string, v: any) => void (vars[k] = v));
+    vi.spyOn(root.style, 'setProperty').mockImplementation((k: string, v: any) => void (vars[k] = v));
     getLayout(editor).setDockWidth('right', 400);
     expect(vars).toMatchObject({ '--mjml-dock-r': '400px', '--mjml-dock-l': '0px' });
   });

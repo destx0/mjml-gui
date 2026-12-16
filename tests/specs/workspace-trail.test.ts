@@ -12,7 +12,7 @@ import { memRoot } from '../helpers/memoryFsa';
 import { createTopbar } from '../../src/workspace/ui/topbar';
 
 registerSass(sass);
-jest.mock('../../src/workspace/idb', () => ({ kvGet: async () => undefined, kvSet: async () => {}, kvDel: async () => {} }));
+vi.mock('../../src/workspace/idb', () => ({ kvGet: async () => undefined, kvSet: async () => {}, kvDel: async () => {} }));
 
 describe('trailTo', () => {
   const email = { kind: 'email' as const, name: 'Welcome.mah' };

@@ -19,7 +19,7 @@ import {
 } from '../../src/mah';
 import type { MahDiagnostic } from '../../src/mah';
 import * as sass from 'sass';
-import { registerSass } from '../../src/mah';
+import { printMah, registerSass } from '../../src/mah';
 
 registerSass(sass);
 
@@ -111,7 +111,7 @@ describe('includes', () => {
     const nodes = expandIncludes(parseMah(files[entry]).doc.children, { host: memHost(files), file: entry, diagnostics });
     return { html: formatMah(formatMahNodes(nodes)), diagnostics };
   };
-  const formatMahNodes = (nodes: MahNode[]) => require('../../src/mah').printMah(nodes);
+  const formatMahNodes = (nodes: MahNode[]) => printMah(nodes);
 
   test('props, defaults, named and default content, fallback', () => {
     const { html, diagnostics } = run({

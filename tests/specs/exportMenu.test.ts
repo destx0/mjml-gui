@@ -6,6 +6,7 @@ import { cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm, cmdExportMenu } from
 import { setTemplateDataStore } from '../../src/templating';
 import { cmdSendPanel } from '../../src/sendPanel';
 import { parseEml } from '../../src/emlParse';
+import type { Mock } from 'vitest';
 
 const MAH = '<body>\n  <p>Hello</p>\n</body>\n';
 const VM_MAH = `<head>
@@ -25,17 +26,17 @@ describe('export menu', () => {
   let editor: Editor;
   const open = (src: string) => loadMahSource(editor, { path: 'emails/T.mah', src, files: {} });
 
-  let fetchMock: jest.Mock;
+  let fetchMock: Mock;
   const realFetch = global.fetch;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     // No send server by default.
-    fetchMock = jest.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    fetchMock = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }));
     (global as any).fetch = fetchMock;
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(() => {
     try {
@@ -113,7 +114,7 @@ describe('export menu', () => {
     const [outlook, classic] = Array.from(row.querySelectorAll('button')) as HTMLButtonElement[];
     expect([outlook.textContent, classic.textContent]).toEqual(['Outlook', 'Outlook Classic']);
     expect(classic.getAttribute('aria-disabled')).toBe('true');
-    const run = jest.spyOn(editor.Commands, 'run');
+    const run = vi.spyOn(editor.Commands, 'run');
     classic.click();
     expect(run).not.toHaveBeenCalledWith('mjml-export-eml');
     expect(row.querySelector('.mjml-export-desc')!.textContent).toMatch(/needs Windows/);

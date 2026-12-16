@@ -15,6 +15,7 @@ import { componentAtOffset, rangeOfComponent } from '../../src/mah/editor/source
 import { cmdDownloadVm, cmdDownloadSource } from '../../src/commands/exportMenu';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
+import { restoreImageSources } from '../../src/mah/editor/convert';
 
 registerSass(sass);
 
@@ -161,8 +162,6 @@ describe('export', () => {
 });
 
 test('canvas image placeholders never reach the source', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { restoreImageSources } = require('../../src/mah/editor/convert');
   expect(restoreImageSources('<p><img src="data:image/svg+xml,x" data-mah-src="cid:logo" width="40"> hi</p>')).toBe('<p><img src="cid:logo" width="40"> hi</p>');
   expect(restoreImageSources('<img src="a.png">')).toBe('<img src="a.png">');
 });

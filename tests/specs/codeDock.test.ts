@@ -6,6 +6,7 @@ import { getLayout } from '../../src/ui/layout';
 import { createCodeDock, CodeDockDeps, readStoredWidth } from '../../src/codeEditor/dock';
 import { registerMahLanguage, MAH_TAG_DOCS } from '../../src/codeEditor/mahLanguage';
 import { formatMah } from '../../src/mah/format';
+import type { Mock } from 'vitest';
 
 const VALID = '<body>\n  <p>Hello</p>\n</body>\n';
 const COMPILED_HTML = `<html><body>Hello</body></html>`;
@@ -14,26 +15,26 @@ function stubEditor(mount: HTMLElement) {
   return { getContainer: () => mount } as unknown as Editor;
 }
 
-function stubDeps(overrides: Partial<CodeDockDeps> = {}): CodeDockDeps & { writeSource: jest.Mock } {
-  const writeSource = jest.fn();
+function stubDeps(overrides: Partial<CodeDockDeps> = {}): CodeDockDeps & { writeSource: Mock } {
+  const writeSource = vi.fn();
   return {
     loadMonaco: () => new Promise(() => {}), // never resolves -> fallback textareas
     readSource: () => VALID,
     compile: () => ({ html: COMPILED_HTML, errors: [] }),
     format: formatMah,
     ...overrides,
-    writeSource: (overrides.writeSource ?? writeSource) as jest.Mock,
+    writeSource: (overrides.writeSource ?? writeSource) as Mock,
   };
 }
 
 describe('codeDock command wiring', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(() => {
     editor.destroy();
@@ -169,8 +170,8 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
 
   test('opens project and shared library stylesheets in stylesheet mode with override banner & save', async () => {
     const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps(), mountTo: () => mount });
-    const save = jest.fn(async () => true);
-    const onOverride = jest.fn(async () => {});
+    const save = vi.fn(async () => true);
+    const onOverride = vi.fn(async () => {});
     dock.openStylesheet({
       path: 'styles/global.scss',
       scope: 'library',
@@ -221,7 +222,7 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps(), mountTo: () => mount });
     const files = document.createElement('div');
     const changes = document.createElement('div');
-    const onChanges = jest.fn();
+    const onChanges = vi.fn();
     dock.mountViews([
       { id: 'files', label: 'Files', icon: '<svg></svg>', el: files },
       { id: 'changes', label: 'Changes', icon: '<svg></svg>', el: changes, onShow: onChanges },
@@ -270,7 +271,7 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
 
   test('drag on the grip resizes, reports to the layout and persists width', () => {
     global.localStorage.removeItem('mjml-code-dock-width');
-    const onLayout = jest.fn((s: any) => s.width);
+    const onLayout = vi.fn((s: any) => s.width);
     const dock = createCodeDock(stubEditor(mount), { width: 400 }, { ...stubDeps(), mountTo: () => mount, onLayout, maxWidth: () => 900 });
     dock.open();
     expect(onLayout).toHaveBeenLastCalledWith({ open: true, width: 400, side: 'left' });
@@ -317,7 +318,7 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
   });
 
   test('close button asks the owner to stop the command (keeps the toolbar in sync)', () => {
-    const onCloseRequest = jest.fn();
+    const onCloseRequest = vi.fn();
     const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps(), mountTo: () => mount, onCloseRequest });
     dock.open();
     (dock.el.querySelector('.mjml-dock-close') as HTMLElement).click();
@@ -359,7 +360,7 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
 
   test('own apply does not count as a canvas change', async () => {
     let canvas = VALID;
-    const writeSource = jest.fn((m: string) => (canvas = m));
+    const writeSource = vi.fn((m: string) => (canvas = m));
     const dock = createCodeDock(stubEditor(mount), {}, { ...stubDeps({ readSource: () => canvas, writeSource }), mountTo: () => mount });
     dock.open();
     dock.setSource(VALID.replace('Hello', 'Applied'));
@@ -401,11 +402,11 @@ describe('registerMahLanguage', () => {
     return {
       languages: {
         getLanguages: () => [],
-        register: jest.fn(),
-        setLanguageConfiguration: jest.fn(),
-        setMonarchTokensProvider: jest.fn(),
-        registerCompletionItemProvider: jest.fn(),
-        registerDocumentFormattingEditProvider: jest.fn(),
+        register: vi.fn(),
+        setLanguageConfiguration: vi.fn(),
+        setMonarchTokensProvider: vi.fn(),
+        registerCompletionItemProvider: vi.fn(),
+        registerDocumentFormattingEditProvider: vi.fn(),
         IndentAction: { Indent: 1, IndentOutdent: 2 },
         CompletionItemKind: { Snippet: 1 },
         CompletionItemInsertTextRule: { InsertAsSnippet: 1 },
@@ -437,7 +438,7 @@ describe('registerMahLanguage', () => {
   test('completion provider suggests .mah tags with closing snippet', () => {
     const monaco = fakeMonaco();
     registerMahLanguage(monaco);
-    const provider = (monaco.languages.registerCompletionItemProvider as jest.Mock).mock.calls[0][1];
+    const provider = (monaco.languages.registerCompletionItemProvider as Mock).mock.calls[0][1];
     const { suggestions } = provider.provideCompletionItems();
     const names = suggestions.map((s: any) => s.label);
     expect(names).toEqual(expect.arrayContaining(['box', 'row', 'col', 'btn', 'img']));
@@ -449,7 +450,7 @@ describe('registerMahLanguage', () => {
   test('<style> opens a CSS tokenizer state closed by </style>', () => {
     const monaco = fakeMonaco();
     registerMahLanguage(monaco);
-    const grammar = (monaco.languages.setMonarchTokensProvider as jest.Mock).mock.calls[0][1];
+    const grammar = (monaco.languages.setMonarchTokensProvider as Mock).mock.calls[0][1];
     const states = Object.keys(grammar.tokenizer);
 
     // <style> branches to CSS mode; generic tags are untouched.
@@ -470,7 +471,7 @@ describe('registerMahLanguage', () => {
   test('formatting provider delegates to formatMah', () => {
     const monaco = fakeMonaco();
     registerMahLanguage(monaco);
-    const provider = (monaco.languages.registerDocumentFormattingEditProvider as jest.Mock).mock.calls[0][1];
+    const provider = (monaco.languages.registerDocumentFormattingEditProvider as Mock).mock.calls[0][1];
     const model = {
       getValue: () => '<body><p>Hi</p></body>',
       getFullModelRange: () => ({ startLineNumber: 1 }),

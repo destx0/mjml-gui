@@ -8,6 +8,7 @@ import {
   pairForToken,
   tokenIndexAtOffset,
 } from '../../src/codeEditor/tagColorizer';
+import type { Mock } from 'vitest';
 
 describe('tagColorizer pure helpers', () => {
   test('same tag name always maps to the same color (case-insensitive)', () => {
@@ -96,12 +97,12 @@ describe('enableTagColorizer (fake Monaco)', () => {
     const editor: any = {
       getModel: () => fakeMonacoModel(text),
       getPosition: () => ({ lineNumber: 1, column: 1 }),
-      deltaDecorations: jest.fn((old: string[], next: any[]) => {
+      deltaDecorations: vi.fn((old: string[], next: any[]) => {
         calls.push(next);
         return next.map((_, i) => `id-${calls.length}-${i}`);
       }),
-      onDidChangeModelContent: jest.fn(() => ({ dispose: jest.fn() })),
-      onDidChangeCursorPosition: jest.fn(() => ({ dispose: jest.fn() })),
+      onDidChangeModelContent: vi.fn(() => ({ dispose: vi.fn() })),
+      onDidChangeCursorPosition: vi.fn(() => ({ dispose: vi.fn() })),
     };
     const dispose = enableTagColorizer(fakeMonaco, editor);
     // First deltaDecorations call = per-tag colors (4 tag names).
@@ -111,13 +112,13 @@ describe('enableTagColorizer (fake Monaco)', () => {
     // Same tag name => same class for the open/close pair.
     const textClasses = calls[0].map((d: any) => d.options.inlineClassName);
     expect(textClasses.length).toBe(4);
-    const callsBeforeDispose = (editor.deltaDecorations as jest.Mock).mock.calls.length;
+    const callsBeforeDispose = (editor.deltaDecorations as Mock).mock.calls.length;
     dispose();
-    expect((editor.deltaDecorations as jest.Mock).mock.calls.length).toBeGreaterThan(callsBeforeDispose);
+    expect((editor.deltaDecorations as Mock).mock.calls.length).toBeGreaterThan(callsBeforeDispose);
   });
 
   test('no-ops without a model (fallback textareas)', () => {
-    const dispose = enableTagColorizer({}, { getModel: () => null, deltaDecorations: jest.fn() });
+    const dispose = enableTagColorizer({}, { getModel: () => null, deltaDecorations: vi.fn() });
     expect(() => dispose()).not.toThrow();
   });
 });

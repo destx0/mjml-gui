@@ -6,11 +6,11 @@ import { loadMahSource } from "../../src/mah/editor";
 describe("blocks", () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: "#gjs", plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on("change:readyLoad", () => done());
-  });
+  }));
 
   afterEach(async () => {
     await new Promise((resolve) => setTimeout(resolve));

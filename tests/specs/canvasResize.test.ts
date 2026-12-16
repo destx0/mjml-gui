@@ -111,12 +111,12 @@ describe('canvasResize helpers', () => {
 describe('canvasResize editor wiring', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     global.localStorage.removeItem(CANVAS_WIDTH_KEY);
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(() => {
     editor.destroy();
@@ -257,7 +257,7 @@ describe('canvasResize editor wiring', () => {
 });
 
 describe('device restore on load', () => {
-  const boot = (cb: (editor: Editor) => void) => (done: jest.DoneCallback) => {
+  const boot = (cb: (editor: Editor) => void) => (done: () => void) => {
     const editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => {
@@ -270,34 +270,34 @@ describe('device restore on load', () => {
     });
   };
 
-  test('a stored width alone no longer forces Custom', (done) => {
+  test('a stored width alone no longer forces Custom', () => new Promise<void>((done) => {
     global.localStorage.setItem(CANVAS_WIDTH_KEY, '700');
     boot((editor) => expect(editor.Devices.getSelected()?.get('id')).toBe('desktop'))(done);
-  });
+  }));
 
-  test('restores Custom at the stored width when it was the last device', (done) => {
+  test('restores Custom at the stored width when it was the last device', () => new Promise<void>((done) => {
     global.localStorage.setItem(CANVAS_WIDTH_KEY, '700');
     global.localStorage.setItem(CANVAS_DEVICE_KEY, 'custom');
     boot((editor) => {
       expect(editor.Devices.getSelected()?.get('id')).toBe('custom');
       expect(getCurrentCanvasWidth(editor)).toBe(700);
     })(done);
-  });
+  }));
 
-  test('restores a preset device', (done) => {
+  test('restores a preset device', () => new Promise<void>((done) => {
     global.localStorage.setItem(CANVAS_DEVICE_KEY, 'tablet');
     boot((editor) => expect(editor.Devices.getSelected()?.get('id')).toBe('tablet'))(done);
-  });
+  }));
 });
 
 describe('top bar', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(() => editor.destroy());
 

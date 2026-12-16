@@ -20,8 +20,8 @@ The editor does not use it yet; this folder proves the format (see
 ## Build
 
 ```sh
-npx jest mah-benchmark   # compiles, renders every scenario, writes out/ and RESULTS.md
-npx jest tests/specs/mah.test.ts   # parser, formatter, includes, CSS and compiler unit tests
+npx vitest run mah-benchmark   # compiles, renders every scenario, writes out/ and RESULTS.md
+npx vitest run tests/specs/mah.test.ts   # parser, formatter, includes, CSS and compiler unit tests
 ```
 
 From code:

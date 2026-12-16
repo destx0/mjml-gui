@@ -1,11 +1,4 @@
-import "regenerator-runtime/runtime";
-import "whatwg-fetch";
 import _ from "underscore";
-
-// jest 24's jsdom predates TextEncoder — browsers all ship it natively.
-import { TextEncoder, TextDecoder } from "util";
-global.TextEncoder = TextEncoder;
-global.TextDecoder = TextDecoder;
 
 // A Map behind the Storage API: missing keys read as null, keys never clash
 // with the methods.
@@ -22,7 +15,12 @@ const localStorage = {
 };
 
 global._ = _;
-global.__GJS_VERSION__ = "";
-global.grapesjs = require("grapesjs");
+// After the globals above (imports would load it first).
+global.grapesjs = (await import("grapesjs")).default;
 global.$ = global.grapesjs.$;
-global.localStorage = localStorage;
+// jsdom's own Storage is a getter on the window: replace it, not assign.
+Object.defineProperty(globalThis, "localStorage", { value: localStorage, configurable: true, writable: true });
+
+// Monaco comes from a CDN; tests never load it (the code views keep their
+// textarea fallback), as under a DOM that loads no scripts.
+vi.mock("../src/codeEditor/monacoLoader", () => ({ loadMonaco: () => new Promise(() => {}) }));

@@ -77,11 +77,11 @@ describe('buildEml', () => {
 describe('eml plugin wiring', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(() => {
     editor.destroy();

@@ -9,7 +9,7 @@ describe("device bar", () => {
   let editor: Editor;
   let bar: DeviceBar;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: "#gjs", plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on("change:readyLoad", () => {
@@ -18,7 +18,7 @@ describe("device bar", () => {
       document.body.appendChild(bar.el);
       done();
     });
-  });
+  }));
 
   afterEach(async () => {
     await new Promise((resolve) => setTimeout(resolve));
@@ -94,7 +94,7 @@ describe("device bar", () => {
   });
 
   test("mounted canvas dock starts collapsed, expands on hover, auto-hides, and supports pinning", () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     global.localStorage.removeItem("mjml-dock-pinned");
     const mounted = mountDeviceBar(editor, { canvasResize: { max: 1600 } } as any)!;
     const dock = editor.Canvas.getElement().querySelector(".mjd-dock") as HTMLElement;
@@ -111,7 +111,7 @@ describe("device bar", () => {
       // Mouse leave auto-hides after grace delay.
       dock.dispatchEvent(new MouseEvent("mouseleave"));
       expect(dock.classList.contains("is-open")).toBe(true);
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
       expect(dock.classList.contains("is-open")).toBe(false);
 
       // Stays open while a popover is active, even after mouseleave.
@@ -119,12 +119,12 @@ describe("device bar", () => {
       expect(dock.classList.contains("is-open")).toBe(true);
       (dock.querySelector('.mjd-icon-btn[aria-haspopup="menu"]') as HTMLButtonElement).click();
       dock.dispatchEvent(new MouseEvent("mouseleave"));
-      jest.advanceTimersByTime(600);
+      vi.advanceTimersByTime(600);
       expect(dock.classList.contains("is-open")).toBe(true);
 
       // Closing the popover lets auto-hide complete.
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
       expect(dock.classList.contains("is-open")).toBe(false);
 
       // Pinning keeps it open past mouseleave; unpinning collapses right away.
@@ -132,7 +132,7 @@ describe("device bar", () => {
       pin.click();
       expect(pin.getAttribute("aria-pressed")).toBe("true");
       dock.dispatchEvent(new MouseEvent("mouseleave"));
-      jest.advanceTimersByTime(600);
+      vi.advanceTimersByTime(600);
       expect(dock.classList.contains("is-open")).toBe(true);
 
       pin.click();
@@ -141,7 +141,7 @@ describe("device bar", () => {
     } finally {
       mounted.destroy();
       global.localStorage.removeItem("mjml-dock-pinned");
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 

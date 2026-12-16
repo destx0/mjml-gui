@@ -10,11 +10,11 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 describe('export polish (M7)', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(async () => {
     await tick();

@@ -9,7 +9,7 @@ import { cmdCompatGuide } from './monaco';
 
 export { cmdCompatGuide };
 
-const isTest = () => typeof process !== 'undefined' && !!process.env?.JEST_WORKER_ID;
+const isTest = () => typeof process !== 'undefined' && !!process.env?.VITEST;
 
 export default (editor: Editor) => {
   editor.Commands.add(cmdCompatGuide, (_ed: Editor, _sender: unknown, opts: GuideOptions = {}) => openCompatGuide(editor, opts || {}));

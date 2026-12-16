@@ -5,6 +5,11 @@ import { compileMah, registerSass } from '../../src/mah';
 import { templateRanges } from '../../src/production';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
+import type { Mock } from 'vitest';
+import { loadSettings, saveSettings, resetMemoryFiles } from '../../src/htmlTools/store';
+import { openHtmlTools } from '../../src/htmlTools/page';
+import { resetWineStatus } from '../../src/clientPreview/realOutlook';
+import { drawEmail } from '../../src/clientPreview/draw';
 
 registerSass(sass);
 
@@ -88,8 +93,6 @@ describe('HTML tools', () => {
   });
 
   test('settings keep only changed tools; v1 settings start from the defaults', () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { loadSettings, saveSettings } = require('../../src/htmlTools/store');
     localStorage.setItem('mahmail.htmlTools', JSON.stringify({ tools: { chars: true, widows: false, inline: true, unused: true, minify: true }, view: 'all' }));
     const old = loadSettings('outlook');
     expect(old.tools.widows).toBe(true);
@@ -111,9 +114,9 @@ describe('HTML tools', () => {
   });
 });
 
-jest.mock('../../src/clientPreview/models', () => ({ loadModels: jest.fn(() => Promise.resolve({})) }));
-jest.mock('../../src/clientPreview/draw', () => ({
-  drawEmail: jest.fn(async (_m: unknown, layer: HTMLElement) => {
+vi.mock('../../src/clientPreview/models', () => ({ loadModels: vi.fn(() => Promise.resolve({})) }));
+vi.mock('../../src/clientPreview/draw', () => ({
+  drawEmail: vi.fn(async (_m: unknown, layer: HTMLElement) => {
     const frame = layer.ownerDocument.createElement('iframe');
     layer.appendChild(frame);
     return { frame, findings: { ready: 'ok', approximate: false, diagnostics: [], removed: [], missing: [], error: null } };
@@ -121,23 +124,18 @@ jest.mock('../../src/clientPreview/draw', () => ({
 }));
 
 describe('HTML tools page', () => {
-  /* eslint-disable @typescript-eslint/no-var-requires */
-  const { openHtmlTools } = require('../../src/htmlTools/page');
-  const { resetMemoryFiles } = require('../../src/htmlTools/store');
-  const { resetWineStatus } = require('../../src/clientPreview/realOutlook');
-  /* eslint-enable @typescript-eslint/no-var-requires */
   const editor = {} as any;
   const file = (name: string, html: string, type = 'text/html') => ({ name, type, text: () => Promise.resolve(html) }) as unknown as File;
   const flush = () => new Promise((r) => setTimeout(r, 0));
   const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
   const $$ = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
-  let fetchMock: jest.Mock;
+  let fetchMock: Mock;
   let page: any;
 
   beforeEach(() => {
     localStorage.clear();
     resetMemoryFiles();
-    fetchMock = jest.fn(async (_url: string, init?: any) =>
+    fetchMock = vi.fn(async (_url: string, init?: any) =>
       init?.method === 'POST'
         ? { ok: true, json: async () => ({ ok: true, to: JSON.parse(init.body).to }) }
         : { ok: true, json: async () => ({ enabled: true, from: 'me@x.test' }) },
@@ -265,14 +263,13 @@ describe('HTML tools page', () => {
   });
 
   test('cid: images preview as sized placeholders; the output keeps cid:', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { drawEmail } = require('../../src/clientPreview/draw');
-    drawEmail.mockClear();
+    vi.mocked(drawEmail).mockClear();
     page = openHtmlTools(editor);
     await page.addFiles([file('c.html', '<html><body><img src="cid:logo" width="120" height="40" alt=""></body></html>')]);
     await flush();
     await flush();
-    const drawn: string = drawEmail.mock.calls[drawEmail.mock.calls.length - 1][2];
+    const calls = vi.mocked(drawEmail).mock.calls;
+    const drawn: string = calls[calls.length - 1][2];
     expect(drawn).not.toContain('cid:logo"');
     expect(drawn).toMatch(/src="data:image\/svg\+xml/);
     expect(decodeURIComponent(drawn)).toContain("width='120' height='40'");
@@ -318,8 +315,8 @@ describe('HTML tools page', () => {
 
     beforeEach(() => {
       online = true;
-      (URL as any).createObjectURL = jest.fn(() => 'blob:test/render');
-      (URL as any).revokeObjectURL = jest.fn();
+      (URL as any).createObjectURL = vi.fn(() => 'blob:test/render');
+      (URL as any).revokeObjectURL = vi.fn();
       const send = fetchMock.getMockImplementation()!;
       fetchMock.mockImplementation(async (url: string, init?: any) => {
         if (!String(url).startsWith(WORKER)) return send(url, init);

@@ -1,5 +1,5 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 import { EventEmitter } from 'events';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -134,12 +134,12 @@ describe('mail-api handler', () => {
     });
 
   test('ignores other paths', () => {
-    const handle = createMailApi({ env, fetchImpl: jest.fn(), log: () => {} });
+    const handle = createMailApi({ env, fetchImpl: vi.fn(), log: () => {} });
     expect(handle({ url: '/index.html', method: 'GET' }, {})).toBe(false);
   });
 
   test('status, send and errors; key never leaves the server', async () => {
-    const fetchImpl = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ id: 'em_1' }) }));
+    const fetchImpl = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ id: 'em_1' }) }));
     const handle = createMailApi({ env, fetchImpl, log: () => {} });
 
     const status = await call(handle, { method: 'GET' });
@@ -157,7 +157,7 @@ describe('mail-api handler', () => {
   });
 
   test('disabled without a key', async () => {
-    const handle = createMailApi({ env: { ...env, RESEND_API_KEY: '' }, fetchImpl: jest.fn(), log: () => {} });
+    const handle = createMailApi({ env: { ...env, RESEND_API_KEY: '' }, fetchImpl: vi.fn(), log: () => {} });
     expect((await call(handle, { method: 'GET' })).data.enabled).toBe(false);
     expect((await call(handle, { body: { to: 'a@b.com', html: 'x' } })).status).toBe(503);
   });

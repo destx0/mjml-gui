@@ -173,12 +173,12 @@ describe('toolbar decoration', () => {
 describe('canvas inspector in the editor', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     global.localStorage.removeItem(SPACING_KEY);
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(async () => {
     // Let debounced selection updates settle before tearing down.
@@ -190,7 +190,7 @@ describe('canvas inspector in the editor', () => {
 
   test('spacing guides default on and persist when toggled', () => {
     expect(isSpacingGuidesOn()).toBe(true);
-    const seen = jest.fn();
+    const seen = vi.fn();
     editor.on('mjml:spacing-guides', seen);
     setSpacingGuides(editor, false);
     expect(isSpacingGuidesOn()).toBe(false);

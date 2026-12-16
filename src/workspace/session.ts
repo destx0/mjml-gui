@@ -53,6 +53,9 @@ export function createSession(editor: Editor) {
   let loadedText = '';
   let timer: ReturnType<typeof setTimeout> | null = null;
   let loading = false;
+  /** The editor was destroyed: pending timers leave it alone. */
+  let destroyed = false;
+  editor.on('destroy', () => (destroyed = true));
   /** The shared library, opened (and created on first use) once: callers share the same promise. */
   let library: Promise<Project> | null = null;
 
@@ -165,7 +168,7 @@ export function createSession(editor: Editor) {
       // 'update' fires async after loading: ignore it.
       setTimeout(() => {
         loading = false;
-        loadedText = readCanvas();
+        if (!destroyed) loadedText = readCanvas();
       }, 0);
     }
   };

@@ -1,5 +1,5 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 import * as http from 'http';
 import { AddressInfo } from 'net';
@@ -13,12 +13,12 @@ function fakeFarm() {
   const jobs: any[] = [];
   return {
     jobs,
-    render: jest.fn(async (job: any) => {
+    render: vi.fn(async (job: any) => {
       jobs.push(job);
       return { png: PNG, headers: { 'X-Outlook-Scale': '1' }, slot: 2, ms: 900, waitedMs: 0 };
     }),
     status: () => ({ activeSlots: 1, busySlots: 0, startingSlots: 0, maxSlots: 4, queueDepth: 0, lastError: '' }),
-    shutdown: jest.fn(async () => undefined),
+    shutdown: vi.fn(async () => undefined),
   };
 }
 const readyDriver = (engines = { word: true, outlook: true }) => ({ check: () => ({ ready: true, reason: '', golden: true, engines, office: '16' }) });
@@ -67,7 +67,7 @@ const post = (url: string, body: unknown, headers: Record<string, string> = {}) 
 describe('outlook-render API: the message', () => {
   test('cid parts, data: images and fetched images all travel inside the .eml', async () => {
     const html = '<html><head></head><body><img src="cid:logo"><td background="data:image/png;base64,iVBORw0KGgo="><div style="background:url(&quot;https://img.test/a.png&quot;)"></div><img src="cid:ghost"><img src="https://img.test/missing.png"></body></html>';
-    const resolve = jest.fn(async (url: string) => (url.endsWith('/a.png') ? { data: PNG, type: 'image/png' } : null));
+    const resolve = vi.fn(async (url: string) => (url.endsWith('/a.png') ? { data: PNG, type: 'image/png' } : null));
     const msg = await buildMessage(html, [{ cid: 'LOGO', filename: 'logo.png', contentType: 'image/png', data: PNG.toString('base64') }], { mht: false, subject: 'mahmail-x', resolve });
     const text = msg.bytes.toString('utf8');
     expect(msg.parts).toBe(3);
@@ -137,7 +137,7 @@ describe('outlook-render API: remote images (SSRF)', () => {
   });
 
   test('never fetches this machine or the LAN (literal IPs and names)', async () => {
-    const hit = jest.fn();
+    const hit = vi.fn();
     const local = http.createServer((req, res) => (hit(), res.end('x')));
     await new Promise<void>((r) => local.listen(0, '127.0.0.1', r));
     const port = (local.address() as AddressInfo).port;

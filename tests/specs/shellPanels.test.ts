@@ -15,7 +15,7 @@ describe('shell: code sidebar and Design panel toggles', () => {
   const leftToggle = () => shell.status.el.querySelector('.mjf-status-pane-l > .mjf-status-toggle') as HTMLButtonElement;
   const rightToggle = () => shell.status.el.querySelector('.mjf-status-lenses > .mjf-status-toggle') as HTMLButtonElement;
 
-  beforeAll((done) => {
+  beforeAll(() => new Promise<void>((done) => {
     localStorage.clear();
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
@@ -25,7 +25,7 @@ describe('shell: code sidebar and Design panel toggles', () => {
       mountCanvasDesk(editor, popoverMenu);
       flush().then(() => done());
     });
-  });
+  }));
 
   test('no Layers | Code switch in the top bar; the left panel is the code view', () => {
     const top = editor.Panels.getPanel('commands')?.view?.el as HTMLElement;

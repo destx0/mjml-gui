@@ -127,6 +127,8 @@ export class OutlookOfflineError extends Error {
   constructor(message = 'The Outlook worker isn’t running on this PC') {
     super(message);
     this.name = 'OutlookOfflineError';
+    // Compiled to ES5, Error subclasses lose their prototype: `instanceof` needs it back.
+    Object.setPrototypeOf(this, OutlookOfflineError.prototype);
   }
 }
 
@@ -145,6 +147,8 @@ export class WineUnavailableError extends Error {
   constructor(message = 'Outlook under Wine isn’t set up on this server') {
     super(message);
     this.name = 'WineUnavailableError';
+    // Compiled to ES5, Error subclasses lose their prototype: `instanceof` needs it back.
+    Object.setPrototypeOf(this, WineUnavailableError.prototype);
   }
 }
 

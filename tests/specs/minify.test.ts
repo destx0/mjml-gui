@@ -1,4 +1,11 @@
 import { parseRoute, routePath } from '../../src/workspace/router';
+import { openMinify } from '../../src/htmlTools/minify';
+import { resetMemoryFiles } from '../../src/htmlTools/store';
+import { fixCharacters, DEFAULT_CHARS, runTools, DEFAULT_TOOLS, TOOLS } from '../../src/htmlTools/tools';
+import type { CharOptionId } from '../../src/htmlTools/tools';
+import { EXAMPLE_EMAIL } from '../../src/htmlTools/example';
+import { lexVelocity } from '../../src/templating/velocity';
+import { removeUnusedCss } from '../../src/production';
 
 const EMAIL = `<!doctype html>
 <html lang="en">
@@ -16,17 +23,17 @@ const EMAIL = `<!doctype html>
 `;
 
 const mockMounted: any[] = [];
-jest.mock('../../src/workspace/ui/diffView', () => ({
+vi.mock('../../src/workspace/ui/diffView', () => ({
   readDiffStyle: () => 'split',
-  storeDiffStyle: jest.fn(),
-  mountPierreDiff: jest.fn((host: HTMLElement, input: any) => {
-    const handle = { input, setDiffStyle: jest.fn(), cleanUp: jest.fn() };
+  storeDiffStyle: vi.fn(),
+  mountPierreDiff: vi.fn((host: HTMLElement, input: any) => {
+    const handle = { input, setDiffStyle: vi.fn(), cleanUp: vi.fn() };
     mockMounted.push(handle);
     host.textContent = 'diff';
     return handle;
   }),
-  mountPierreEditor: jest.fn((host: HTMLElement, input: any) => {
-    const handle = { input, focus: jest.fn(), cleanUp: jest.fn(), ready: Promise.resolve(true) };
+  mountPierreEditor: vi.fn((host: HTMLElement, input: any) => {
+    const handle = { input, focus: vi.fn(), cleanUp: vi.fn(), ready: Promise.resolve(true) };
     mockEditors.push(handle);
     host.textContent = input.contents;
     return handle;
@@ -35,10 +42,6 @@ jest.mock('../../src/workspace/ui/diffView', () => ({
 const mockEditors: any[] = [];
 
 describe('Minify page', () => {
-  /* eslint-disable @typescript-eslint/no-var-requires */
-  const { openMinify } = require('../../src/htmlTools/minify');
-  const { resetMemoryFiles } = require('../../src/htmlTools/store');
-  /* eslint-enable @typescript-eslint/no-var-requires */
   const editor = {} as any;
   const file = (name: string, html: string) => ({ name, type: 'text/html', text: () => Promise.resolve(html) }) as unknown as File;
   const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -192,7 +195,7 @@ describe('Minify page', () => {
   });
 
   test('Esc closes the page', async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     page = openMinify(editor, onClose);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(onClose).toHaveBeenCalled();
@@ -201,9 +204,6 @@ describe('Minify page', () => {
 });
 
 describe('Fix characters settings', () => {
-  /* eslint-disable @typescript-eslint/no-var-requires */
-  const { fixCharacters, DEFAULT_CHARS } = require('../../src/htmlTools/tools');
-  /* eslint-enable @typescript-eslint/no-var-requires */
   const run = (html: string, o: Record<string, boolean> = {}) => fixCharacters(html, { ...DEFAULT_CHARS, ...o });
 
   test('defaults: curly quotes, dashes, ellipsis, all encoded', () => {
@@ -237,12 +237,6 @@ describe('Fix characters settings', () => {
 });
 
 describe('the example email', () => {
-  /* eslint-disable @typescript-eslint/no-var-requires */
-  const { runTools, DEFAULT_TOOLS, DEFAULT_CHARS, TOOLS } = require('../../src/htmlTools/tools');
-  const { EXAMPLE_EMAIL } = require('../../src/htmlTools/example');
-  const { lexVelocity } = require('../../src/templating/velocity');
-  const { removeUnusedCss } = require('../../src/production');
-  /* eslint-enable @typescript-eslint/no-var-requires */
   const code = (s: string) =>
     lexVelocity(s)
       .filter((t: any) => t.kind !== 'text')
@@ -258,7 +252,7 @@ describe('the example email', () => {
 
   test('every Fix characters setting changes something too', () => {
     const base = runTools(EXAMPLE_EMAIL, { ...ALL_OFF, chars: true }).html;
-    for (const id of Object.keys(DEFAULT_CHARS)) {
+    for (const id of Object.keys(DEFAULT_CHARS) as CharOptionId[]) {
       const o = { ...DEFAULT_CHARS, [id]: !DEFAULT_CHARS[id] };
       // Use XHTML only shows once <br> are written.
       if (id === 'xhtml') o.replaceLineBreaks = true;
@@ -272,7 +266,7 @@ describe('the example email', () => {
     expect(want.length).toBeGreaterThan(8);
     const runs: [string, any, any][] = [['defaults', DEFAULT_TOOLS, DEFAULT_CHARS]];
     TOOLS.forEach((t: any) => runs.push([t.id, { ...ALL_OFF, [t.id]: true }, DEFAULT_CHARS]));
-    Object.keys(DEFAULT_CHARS).forEach((id) => runs.push([`chars.${id}`, { ...ALL_OFF, chars: true }, { ...DEFAULT_CHARS, [id]: !DEFAULT_CHARS[id] }]));
+    (Object.keys(DEFAULT_CHARS) as CharOptionId[]).forEach((id) => runs.push([`chars.${id}`, { ...ALL_OFF, chars: true }, { ...DEFAULT_CHARS, [id]: !DEFAULT_CHARS[id] }]));
     runs.push(['everything', { chars: true, widows: true, inline: true, unused: true, minify: true }, Object.fromEntries(Object.keys(DEFAULT_CHARS).map((k) => [k, true]))]);
     for (const [name, tools, chars] of runs) expect([name, code(runTools(EXAMPLE_EMAIL, tools, chars).html)]).toEqual([name, want]);
   });
@@ -294,9 +288,6 @@ describe('the example email', () => {
 });
 
 test('Fix characters keeps the indentation of template lines', () => {
-  /* eslint-disable @typescript-eslint/no-var-requires */
-  const { fixCharacters } = require('../../src/htmlTools/tools');
-  /* eslint-enable @typescript-eslint/no-var-requires */
   const src = '<p>\n  #if($a)\n    Hi "you"...\n  #else\n    Hi\n  #end\n</p>';
   expect(fixCharacters(src)).toBe('<p>\n  #if($a)\n    Hi &ldquo;you&rdquo;&hellip;\n  #else\n    Hi\n  #end\n</p>');
 });

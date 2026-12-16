@@ -1,4 +1,4 @@
-/** @jest-environment node */
+/** @vitest-environment node */
 import { existsSync, readFileSync } from 'fs';
 import * as sass from 'sass';
 import { compileMah, registerSass } from '../../src/mah';

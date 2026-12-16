@@ -25,11 +25,11 @@ const PAGE = (body: string, style = '') => `<html><head><style>${style}</style><
 describe('deliverability', () => {
   let editor: Editor;
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(async () => {
     await tick();

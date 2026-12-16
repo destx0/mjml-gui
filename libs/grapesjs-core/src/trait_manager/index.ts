@@ -74,9 +74,13 @@ export default class TraitManager extends Module<TraitManagerConfig & { pStylePr
 
     const update = debounce(() => this.__onUp(), 0);
     model.listenTo(em, 'trait:update', update);
+    // Pending updates must not run on a destroyed editor.
+    this.__cancelUpdates = () => [upAll, update].forEach((fn) => fn.cancel());
 
     return this;
   }
+
+  __cancelUpdates = () => {};
 
   __upSel() {
     this.select(this.em.getSelected());
@@ -164,6 +168,7 @@ export default class TraitManager extends Module<TraitManagerConfig & { pStylePr
   }
 
   destroy() {
+    this.__cancelUpdates();
     this.model.stopListening();
     this.model.clear();
   }

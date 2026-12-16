@@ -1,5 +1,5 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -55,7 +55,7 @@ describe('outlook-render CLI', () => {
     const html = path.join(root, 'emails', 'b.html');
     fs.writeFileSync(html, '<p>Hi <img src="cid:logo"></p>');
     const calls: string[] = [];
-    const fetchImpl = jest.fn(async (url: string, init?: any) => {
+    const fetchImpl = vi.fn(async (url: string, init?: any) => {
       calls.push(url);
       if (url.endsWith('/status')) return { json: async () => ({ app: 'mahmail-wine', online: true, engines: { word: true, outlook: true }, maxSlots: 4 }) };
       const body = JSON.parse(init.body);

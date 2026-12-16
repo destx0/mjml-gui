@@ -107,7 +107,7 @@ workspace folder (or use browser storage).
 | --- | --- |
 | `npm start` | Vite dev server on :8080 (history fallback for app routes) |
 | `npm run build:app` | Vite production build of the app in `dist-app/` |
-| `npm test` | Jest test suite |
+| `npm test` | Vitest test suite (happy-dom) |
 | `npm run lint` | ESLint on `src` and `dev` |
 
 ## Hosting

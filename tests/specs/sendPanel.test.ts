@@ -3,6 +3,7 @@ import mahmail from '../../src';
 import { loadMahSource } from '../../src/mah/editor';
 import { buildEml } from '../../src/eml';
 import { cmdSendPanel, evSendPanel, loadLibrary, parseTyped } from '../../src/sendPanel';
+import type { Mock } from 'vitest';
 
 const MAH = '<head>\n  <title>Design subject</title>\n</head>\n<body>\n  <p>Hello</p>\n</body>\n';
 
@@ -14,16 +15,16 @@ const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
 describe('send panel', () => {
   let editor: Editor;
-  let fetchMock: jest.Mock;
+  let fetchMock: Mock;
   const realFetch = global.fetch;
   const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body));
   const panel = () => document.querySelector('.mjml-send') as HTMLElement;
   const q = <T extends HTMLElement>(sel: string) => panel().querySelector(sel) as T;
   const chips = () => Array.from(panel().querySelectorAll('.mjml-send-to .mjml-send-chip > span')).map((c) => c.textContent);
 
-  beforeEach((done) => {
+  beforeEach(() => new Promise<void>((done) => {
     localStorage.clear();
-    fetchMock = jest.fn(async (_url: string, init?: any) =>
+    fetchMock = vi.fn(async (_url: string, init?: any) =>
       init?.method === 'POST'
         ? { ok: true, status: 200, json: async () => ({ ok: true, to: JSON.parse(init.body).to }) }
         : { ok: true, status: 200, json: async () => ({ enabled: true, from: 'Test <t@mail.example.com>' }) },
@@ -32,7 +33,7 @@ describe('send panel', () => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
-  });
+  }));
 
   afterEach(() => {
     editor.destroy();
@@ -343,7 +344,7 @@ describe('send panel', () => {
         kind: 'directory',
         name,
         queryPermission: async () => perm.state,
-        requestPermission: jest.fn(async () => (perm.state = 'granted')),
+        requestPermission: vi.fn(async () => (perm.state = 'granted')),
         isSameEntry: async (other: any) => other === handle,
         values() {
           const list = Object.entries(tree).map(([n, v]) =>
@@ -368,7 +369,7 @@ describe('send panel', () => {
       const tree: Tree = { 'old.eml': emlOf('Old'), 'notes.txt': 'x', '.trash': { 'gone.eml': emlOf('Gone') }, q4: { 'new.eml': emlOf('New') } };
       times.set('Campaigns/old.eml', 1);
       const root = dirHandle('Campaigns', tree, perm);
-      (window as any).showDirectoryPicker = jest.fn(async () => root);
+      (window as any).showDirectoryPicker = vi.fn(async () => root);
       localStorage.setItem('mahmail.sendLast', JSON.stringify(['qa@team.dev']));
       loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
       await editor.Commands.run(cmdSendPanel);
@@ -421,7 +422,7 @@ describe('send panel', () => {
     test('after a browser restart, one click reconnects the folder', async () => {
       const perm = { state: 'granted' };
       const root = dirHandle('Inbox', { 'a.eml': emlOf('A') }, perm);
-      (window as any).showDirectoryPicker = jest.fn(async () => root);
+      (window as any).showDirectoryPicker = vi.fn(async () => root);
       loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
       await editor.Commands.run(cmdSendPanel);
       await tick();

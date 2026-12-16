@@ -31,7 +31,7 @@ export async function ensureSass(): Promise<void> {
   // `Function.prototype`. Drop the globals; hide the helpers (Sass uses them).
   const g = globalThis as any;
   const before = new Set(Object.keys(g));
-  const mod: any = await import(/* webpackChunkName: "sass" */ 'sass');
+  const mod: any = await import('sass');
   [Function.prototype, Object.prototype].forEach((proto) =>
     Object.keys(proto).forEach((k) => {
       try {

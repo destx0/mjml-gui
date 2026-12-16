@@ -490,7 +490,7 @@ function createOutlookRenderApi(o = {}) {
     if (farm) await farm.shutdown();
     if (driver && driver.releaseLock) driver.releaseLock();
   };
-  /** Express-style, for webpack-dev-server. */
+  /** Connect-style, for the Vite dev server. */
   handle.middleware = (req, res, next) => (handle(req, res) ? undefined : next());
   return handle;
 }

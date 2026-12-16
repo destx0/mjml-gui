@@ -23,6 +23,7 @@ module.exports = {
   modulePaths: ["<rootDir>/src"],
   moduleNameMapper: {
     "^grapesjs$": "<rootDir>/libs/grapesjs-core/src/index.ts",
+    "\\?url$": "<rootDir>/tests/jest/urlStub.js",
   },
   resolver: "<rootDir>/tests/jest/esmResolver.js",
   transform: {

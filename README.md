@@ -105,9 +105,8 @@ workspace folder (or use browser storage).
 
 | Script | What it does |
 | --- | --- |
-| `npm start` | Dev server (webpack, history fallback for app routes) |
-| `npm run build:app` | Static production build in `dist-app/` |
-| `npm run build` | Library build of the plugin in `dist/` |
+| `npm start` | Vite dev server on :8080 (history fallback for app routes) |
+| `npm run build:app` | Vite production build of the app in `dist-app/` |
 | `npm test` | Jest test suite |
 | `npm run lint` | ESLint on `src` and `dev` |
 

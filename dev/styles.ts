@@ -1,9 +1,9 @@
 /**
  * The GrapesJS fork's own stylesheet (libs/grapesjs-core/src/styles),
- * compiled at build time by tools/scss-loader.js. Injected first, so the
+ * compiled at build time by vite.config.mjs (scssAsString). Injected first, so the
  * plugin's theme (added later) wins over it.
  */
-// @ts-ignore — resolved by tools/scss-loader.js
+// @ts-ignore — resolved by vite.config.mjs (scssAsString)
 import css from 'grapesjs-styles/main.scss';
 
 if (typeof document !== 'undefined' && !document.head.querySelector('style[data-gjs-core]')) {

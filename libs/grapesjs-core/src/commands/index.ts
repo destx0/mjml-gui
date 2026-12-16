@@ -47,10 +47,41 @@ import CommandAbstract, { Command, CommandOptions, CommandObject, CommandFunctio
 import defaults, { CommandsConfig } from './config/config';
 import { Module } from '../abstract';
 import { eventDrag } from '../dom_components/model/Component';
+// Imported statically: Vite (ES modules) cannot follow the dynamic `require()` these were loaded with.
+import Preview from './view/Preview';
+import Resize from './view/Resize';
+import Fullscreen from './view/Fullscreen';
+import CopyComponent from './view/CopyComponent';
+import PasteComponent from './view/PasteComponent';
+import CanvasMove from './view/CanvasMove';
+import CanvasClear from './view/CanvasClear';
+import OpenLayers from './view/OpenLayers';
+import OpenStyleManager from './view/OpenStyleManager';
+import OpenTraitManager from './view/OpenTraitManager';
+import OpenBlocks from './view/OpenBlocks';
+import OpenAssets from './view/OpenAssets';
+import SelectComponent from './view/SelectComponent';
+import SwitchVisibility from './view/SwitchVisibility';
+import ShowOffset from './view/ShowOffset';
+import MoveComponent from './view/MoveComponent';
+import ComponentNext from './view/ComponentNext';
+import ComponentPrev from './view/ComponentPrev';
+import ComponentEnter from './view/ComponentEnter';
+import ComponentExit from './view/ComponentExit';
+import ComponentDelete from './view/ComponentDelete';
+import ComponentStyleClear from './view/ComponentStyleClear';
+import ComponentDrag from './view/ComponentDrag';
 import Editor from '../editor/model/Editor';
 import { ObjectAny } from '../common';
 
 export type CommandEvent = 'run' | 'stop' | `run:${string}` | `stop:${string}` | `abort:${string}`;
+
+const commandViews: Record<string, any> = {
+  Preview, Resize, Fullscreen, CopyComponent, PasteComponent, CanvasMove, CanvasClear, OpenLayers,
+  OpenStyleManager, OpenTraitManager, OpenBlocks, OpenAssets, SelectComponent, SwitchVisibility,
+  ShowOffset, MoveComponent, ComponentNext, ComponentPrev, ComponentEnter, ComponentExit,
+  ComponentDelete, ComponentStyleClear, ComponentDrag,
+};
 
 const commandsDef = [
   ['preview', 'Preview', 'preview'],
@@ -193,7 +224,7 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
     defaultCommands['core:redo'] = e => e.UndoManager.redo();
     commandsDef.forEach(item => {
       const oldCmd = item[2];
-      const cmd = require(`./view/${item[1]}`).default;
+      const cmd = commandViews[item[1]];
       const cmdName = `core:${item[0]}`;
       defaultCommands[cmdName] = cmd;
       if (oldCmd) {

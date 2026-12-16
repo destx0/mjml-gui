@@ -1,10 +1,21 @@
 {
-  "extends": "./node_modules/grapesjs-cli/dist/template/tsconfig.json",
   "include": ["src", "tests", "dev"],
   "compilerOptions": {
     "target": "es5",
     "lib": ["dom", "dom.iterable", "esnext"],
     "allowJs": true,
+    "sourceMap": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "noFallthroughCasesInSwitch": true,
+    "module": "esnext",
+    "moduleResolution": "node",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": false,
     "baseUrl": ".",
     "paths": {
       "grapesjs": ["./libs/grapesjs-core/src/index.ts"]

@@ -43,7 +43,7 @@ export const compatData = () => data;
 export function loadCompat(): Promise<CompatData> {
   if (data) return Promise.resolve(data);
   if (!loading) {
-    loading = import(/* webpackChunkName: "caniemail" */ './caniemail-data.json')
+    loading = import('./caniemail-data.json')
       .then((mod: any) => {
         data = (mod.default || mod) as CompatData;
         bySlug = new Map(data.features.map((f) => [f.slug, f]));

@@ -1,5 +1,5 @@
 /**
- * @hyper-elements/email-client-models, loaded on first use (its own chunk,
+ * @hyper-elements/email-client-models, loaded on first use (its own file,
  * about 1 MB). Closed, free to use and to bundle unmodified (see its
  * LICENSE); this file only calls its public API.
  *
@@ -9,6 +9,8 @@
  *   does to the email, run here in the editor's window, once.
  */
 import type { ModelClient } from './clients';
+// Emitted as a file of its own, byte for byte as published (its licence allows it bundled unmodified).
+import modelsUrl from '@hyper-elements/email-client-models?url';
 
 /** The models' message format this code reads. */
 export const MODELS_PROTOCOL = 1;
@@ -83,7 +85,7 @@ let loading: Promise<Models> | undefined;
 /** The models, compiled (once per page; a failed load is tried again next time). */
 export function loadModels(): Promise<Models> {
   loading ??= (async () => {
-    const pkg = (await import(/* webpackChunkName: "email-client-models" */ '@hyper-elements/email-client-models')) as unknown as ModelsPackage;
+    const pkg = (await import(/* @vite-ignore */ modelsUrl)) as unknown as ModelsPackage;
     if (pkg.PROTOCOL !== MODELS_PROTOCOL) throw new Error(`The email client models speak protocol ${pkg.PROTOCOL}; this editor reads ${MODELS_PROTOCOL}`);
     const g = globalThis as { EmailClientModels?: BrowserModels };
     if (!g.EmailClientModels) {

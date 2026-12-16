@@ -1,5 +1,5 @@
 /**
- * App entry (see webpack.config.js and tools/build-app.js). Injects the
+ * App entry (see vite.config.mjs). Injects the
  * local GrapesJS fork's compiled CSS, exposes the fork as `window.grapesjs`,
  * and registers both plugins so index.html can use
  * `plugins: ['mahmail', 'mahmail-workspace']`.

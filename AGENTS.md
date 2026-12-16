@@ -16,7 +16,7 @@
   1. Commit the changes and push to `main`.
   2. Rebuild the hosted app with `npm run build:app` whenever code affecting the
      app changed (`src/`, `dev/`, `libs/grapesjs-core/`, `index.html`,
-     `webpack.config.js`, `tools/`, or dependencies) so the hosted app updates
+     `vite.config.mjs`, `tools/`, or dependencies) so the hosted app updates
      immediately (`dist-app/` is read live; no service restart needed unless
      `mahmail-serve` or `mahmail.service` changed).
 

@@ -225,7 +225,8 @@ describe('Studio', () => {
     expect($('.mhw-crumb').textContent).toContain('a.html');
     expect(page.output()).toContain('#if($vip)');
     expect(page.output()).not.toMatch(/\n\s+</);
-    expect($('.mhw-code-size').textContent).toMatch(/KB → .*KB/);
+    expect($('.mhw-st-size').textContent).toMatch(/KB→.*KB/);
+    expect($('.mhw-code-head-l').textContent).not.toMatch(/KB/);
   });
 
   test('switching files and back reuses the drawn preview (no second draw)', async () => {
@@ -268,6 +269,29 @@ describe('Studio', () => {
     (minify.querySelector('.mhw-sw') as HTMLButtonElement).click();
     await flush(10);
     expect(page.output()).toMatch(/\n\s+</);
+  });
+
+  test('the switch beside Tools turns every tool on or off', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('a.html', INPUT)]);
+    await flush(10);
+    const all = $('.mhw-sw-all') as HTMLButtonElement;
+    const rows = () => $$('.mhw-trow .mhw-sw').map((s) => s.getAttribute('aria-checked'));
+    // Inline CSS is off by default: some on.
+    expect(all.getAttribute('aria-checked')).toBe('mixed');
+    all.click();
+    await flush(10);
+    expect(rows().every((c) => c === 'true')).toBe(true);
+    expect(all.getAttribute('aria-checked')).toBe('true');
+    all.click();
+    await flush(10);
+    expect(rows().every((c) => c === 'false')).toBe(true);
+    expect(all.getAttribute('aria-checked')).toBe('false');
+    expect(page.output()).toBe(INPUT);
+    // The fold still works on its own.
+    ($('.mhw-tools-fold') as HTMLButtonElement).click();
+    expect($('.mhw-tools').classList.contains('is-collapsed')).toBe(true);
   });
 
   test('Send posts the output with a text part', async () => {

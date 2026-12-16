@@ -268,6 +268,11 @@ const CSS = `
 /* The status bar's summary ("1 change") follows the client's name. */
 .mhw-st-c .mhw-center-sum:not(:empty)::before { content: "·"; margin-right: 7px; color: var(--mj-fg-3); }
 .mhw-center-sum[data-level="error"] { color: var(--mj-danger); }
+.mhw-st-size { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; color: var(--mj-fg-3); }
+.mhw-st-arrow { color: var(--mj-fg-3); }
+.mhw-st-out { color: var(--mj-fg-2); }
+.mhw-st-out[data-level="warn"] { color: var(--mj-warn); }
+.mhw-st-out[data-level="error"] { color: var(--mj-danger); }
 
 .mhw-stage {
   flex: 1; min-height: 0; overflow: auto; position: relative;
@@ -463,12 +468,20 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-right .mhw-tools { border-top-color: var(--mj-line-2); }
 .mhw-right .mhw-tools-head { font: 500 11.5px/1 inherit; letter-spacing: 0; text-transform: none; height: 32px; }
 .mhw-tools-head {
-  height: 34px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 12px; border: 0; background: transparent; color: var(--mj-fg-2);
+  height: 34px; display: flex; align-items: center; gap: 8px;
+  padding: 0 12px 0 0; color: var(--mj-fg-2);
   font: 600 10.5px/1 inherit; letter-spacing: 0.05em; text-transform: uppercase;
-  cursor: pointer; border-bottom: 1px solid var(--mj-line); width: 100%;
+  border-bottom: 1px solid var(--mj-line); width: 100%;
 }
-.mhw-tools-head:hover { background: var(--mj-hover); }
+.mhw-tools-fold {
+  flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 4px 0 12px; border: 0; background: transparent; color: inherit; font: inherit;
+  letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+}
+.mhw-tools-fold:hover { color: var(--mj-fg); }
+/* Every tool at once: on, off, or some (knob in the middle). */
+.mhw-sw[aria-checked="mixed"] { background: var(--mj-accent-soft-2); }
+.mhw-sw[aria-checked="mixed"]::after { left: 7px; background: var(--mj-accent); }
 .mhw-tools-head-l { display: flex; align-items: center; gap: 5px; }
 .mhw-tools-head svg { width: 11px; height: 11px; transition: transform .12s; }
 .mhw-tools.is-collapsed .mhw-tools-head svg { transform: rotate(-90deg); }

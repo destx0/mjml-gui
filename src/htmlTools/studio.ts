@@ -363,8 +363,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     b.dataset.mode = m;
     modeSeg.appendChild(b);
   });
-  const sizeText = h('span', `${CLS}-code-size`);
-  codeHeadL.append(modeSeg, sizeText);
+  codeHeadL.append(modeSeg);
   const codeHeadR = h('div', `${CLS}-code-head-r`);
   const wrapBtn = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Wrap', 'Wrap long lines', () => {
     prefs.wrap = !prefs.wrap;
@@ -455,11 +454,15 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   clientsBox.append(clientList, workers);
 
   const tools = h('div', `${CLS}-tools`);
-  const toolsHead = btn(`${CLS}-tools-head`, `<span class="${CLS}-tools-head-l">${uiIcon('chevron')}<span>Tools</span></span><span class="${CLS}-tools-delta"></span>`, 'Show or hide the tools', () => {
+  const toolsHead = h('div', `${CLS}-tools-head`);
+  const toolsFold = btn(`${CLS}-tools-fold`, `<span class="${CLS}-tools-head-l">${uiIcon('chevron')}<span>Tools</span></span><span class="${CLS}-tools-delta"></span>`, 'Show or hide the tools', () => {
     prefs.toolsOpen = !prefs.toolsOpen;
     savePrefs(prefs);
     paintTools();
   });
+  const allToolsSw = btn(`${CLS}-sw ${CLS}-sw-all`, '', 'Turn every tool on or off', () => toggleAllTools());
+  allToolsSw.setAttribute('role', 'switch');
+  toolsHead.append(toolsFold, allToolsSw);
   const toolsBody = h('div', `${CLS}-tools-body`);
   let charsOpen = false;
   const charsPanel = h('div', `${CLS}-chars-panel`);
@@ -1122,15 +1125,20 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     process(0);
   };
 
+  /** All on → all off; otherwise (some or none on) → all on. */
+  const toggleAllTools = () => {
+    const allOn = TOOLS.every((t) => settings.tools[t.id]);
+    TOOLS.forEach((t) => (settings.tools[t.id] = !allOn));
+    saveSettings(settings);
+    paintTools();
+    process(0);
+  };
+
   /* ================= painting ================= */
 
   const paintCodeHead = () => {
     modeSeg.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === code.getMode())));
     wrapBtn.setAttribute('aria-pressed', String(prefs.wrap));
-    const r = run();
-    const input = current?.text ?? '';
-    sizeText.textContent = current ? (r ? `${kb(bytesOf(input))} → ${kb(r.bytes)}` : kb(bytesOf(input))) : '';
-    sizeText.title = 'Input → output size';
   };
 
   const paintTools = () => {
@@ -1152,6 +1160,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       const live = settings.tools.chars && charOptionLive(info, settings.chars);
       live ? delete sw.parentElement!.dataset.idle : (sw.parentElement!.dataset.idle = '');
     });
+    const onCount = TOOLS.filter((t) => settings.tools[t.id]).length;
+    allToolsSw.setAttribute('aria-checked', onCount === TOOLS.length ? 'true' : onCount ? 'mixed' : 'false');
+    allToolsSw.title = onCount === TOOLS.length ? 'Turn every tool off' : 'Turn every tool on';
+    allToolsSw.setAttribute('aria-label', allToolsSw.title);
     const total = toolsHead.querySelector(`.${CLS}-tools-delta`) as HTMLElement;
     const input = current?.text ? bytesOf(current.text) : 0;
     total.textContent = r && input ? `${r.bytes <= input ? '−' : '+'}${Math.abs(Math.round((1 - r.bytes / input) * 100))}%` : '';
@@ -1162,14 +1174,22 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const r = run();
     const v = variantOf(settings.current)!;
     clientStat.textContent = settings.view === 'one' ? `${v.name} · ${v.width}px` : `${shownIds().length} clients`;
-    if (r) {
-      sizeStat.textContent = kb(r.bytes);
-      sizeStat.dataset.level = r.bytes > CLIP_BYTES ? 'error' : r.bytes > 85 * 1024 ? 'warn' : 'ok';
-      sizeStat.title = r.bytes > CLIP_BYTES ? 'Over 102 KB: Gmail clips this email behind “View entire message”' : 'Output size · Gmail clips at 102 KB';
-    } else {
-      sizeStat.textContent = '';
-      delete sizeStat.dataset.level;
+    // Input → output size; the output's colour warns before Gmail's 102 KB clip.
+    const inBytes = current ? bytesOf(current.text ?? '') : 0;
+    sizeStat.innerHTML = '';
+    if (current) {
+      sizeStat.append(h('span', `${CLS}-st-in`, esc(kb(inBytes))));
+      if (r) {
+        const out = h('span', `${CLS}-st-out`, esc(kb(r.bytes)));
+        out.dataset.level = r.bytes > CLIP_BYTES ? 'error' : r.bytes > 85 * 1024 ? 'warn' : 'ok';
+        sizeStat.append(h('span', `${CLS}-st-arrow`, '→'), out);
+      }
     }
+    sizeStat.title = !r
+      ? 'Input size'
+      : r.bytes > CLIP_BYTES
+        ? 'Input → output · over 102 KB: Gmail clips this email behind “View entire message”'
+        : 'Input → output size · Gmail clips at 102 KB';
     const sum = currentSummary();
     const n = sum?.issues ?? 0;
     problemsStat.hidden = !n;

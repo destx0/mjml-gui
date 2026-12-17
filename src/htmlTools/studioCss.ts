@@ -118,6 +118,8 @@ const CSS = `
 }
 .mhw-split-l { left: calc(var(--mhw-left-w) - 4px); }
 .mhw.is-left-off .mhw-split-l { display: none; }
+.mhw-split-d { left: calc(var(--mhw-drawer-w) - 4px); }
+.mhw.is-left-off .mhw-split-d, .mhw.is-drawer-off .mhw-split-d { display: none; }
 
 /* ---------- Left Pane: Collapsible File Drawer + Code Pane ---------- */
 .mhw-left {

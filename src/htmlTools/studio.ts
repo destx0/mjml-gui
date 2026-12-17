@@ -174,6 +174,8 @@ interface Prefs {
   /** The floating Clients & Tools card. */
   right: boolean;
   leftW: number;
+  /** The files' width. */
+  drawerW: number;
   /** Code width in Split. */
   splitW: number;
   toolsOpen: boolean;
@@ -202,6 +204,7 @@ function loadPrefs(): Prefs {
     left: s.left !== false,
     right: s.right !== false,
     leftW: num(s.leftW, 560, 320, 1400),
+    drawerW: num(s.drawerW, 236, 160, 520),
     splitW: num(s.splitW, 900, 480, 1800),
     toolsOpen: s.toolsOpen !== false,
     dataOpen: s.dataOpen !== false,
@@ -646,7 +649,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   /* ================= body, splitters, status ================= */
   const body = h('div', `${CLS}-body`);
   const splitL = h('div', `${CLS}-splitter ${CLS}-split-l`);
-  body.append(left, center, splitL);
+  const splitD = h('div', `${CLS}-splitter ${CLS}-split-d`);
+  splitD.title = 'Drag to resize the files (double-click: default width)';
+  body.append(left, center, splitL, splitD);
 
   const status = h('footer', `${CLS}-status`);
   const stL = h('div', `${CLS}-st-l`);
@@ -945,18 +950,17 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
   const TREE_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
-  <symbol id="mhw-ico-case" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><circle cx="6" cy="7.2" r="1.4"/><path d="M3.9 10.6c.5-1 1.2-1.4 2.1-1.4s1.6.4 2.1 1.4M9.6 6.6h2.2M9.6 8.8h2.2"/>
-  </symbol>
-  <symbol id="mhw-ico-derived" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M9.8 2.8c-1.6-.4-2.4.4-2.7 2L5.6 13c-.3 1.4-1 2-2.4 1.6M4.4 6.6h5.2M9.4 9l3.6 3.8M13 9l-3.6 3.8"/>
-  </symbol>
- <symbol id="mhw-ico-eye" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8Z"/><circle cx="8" cy="8" r="1.9"/>
-  </symbol>
-  <symbol id="mhw-ico-mail" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="2" y="3.2" width="12" height="9.6" rx="1.6"/><path d="M2.6 4.4L8 8.4l5.4-4"/>
-  </symbol>
+  <symbol id="mhw-ico-mail" viewBox="0 0 16 16" fill="none" stroke="#7fbbb3" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3.3" width="12.4" height="9.4" rx="1.6"/><path d="M2.5 4.4L8 8.5l5.5-4.1"/></symbol>
+  <symbol id="mhw-ico-xml" viewBox="0 0 16 16" fill="none" stroke="#e69875" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 1.9H4.3c-.7 0-1.2.5-1.2 1.2v9.8c0 .7.5 1.2 1.2 1.2h7.4c.7 0 1.2-.5 1.2-1.2V5.6Z"/><path d="M9.2 1.9v3.7h3.7"/><path d="M6.6 8.3L5.2 9.8l1.4 1.5M9.4 8.3l1.4 1.5-1.4 1.5"/></symbol>
+  <symbol id="mhw-ico-derived" viewBox="0 0 16 16" fill="none" stroke="#d699b6" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 2.6c-1.5-.4-2.3.4-2.6 1.9L5.7 11.6c-.3 1.4-1 2-2.3 1.7M4.2 6.4h4.6M9.6 8.6l3.6 4M13.2 8.6l-3.6 4"/></symbol>
+  <symbol id="mhw-ico-case" viewBox="0 0 16 16" fill="none" stroke="#83c092" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6"/><circle cx="5.7" cy="7.1" r="1.5"/><path d="M3.5 10.8c.5-1.1 1.2-1.6 2.2-1.6s1.7.5 2.2 1.6M9.5 6.4h3M9.5 8.6h3"/></symbol>
+  <symbol id="mhw-ico-eye" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8Z"/><circle cx="8" cy="8" r="1.9"/></symbol>
+  <symbol id="mhw-ico-folder" viewBox="0 0 16 16" fill="none" stroke="#dbbc7f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 4.6c0-.7.5-1.2 1.2-1.2h3l1.4 1.5h5.6c.7 0 1.2.5 1.2 1.2v5.9c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2Z"/></symbol>
+  <symbol id="mhw-ico-folder-open" viewBox="0 0 16 16" fill="none" stroke="#dbbc7f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 11.6V4.6c0-.7.5-1.2 1.2-1.2h3l1.4 1.5h4.8c.7 0 1.2.5 1.2 1.2v.9"/><path d="M1.8 11.6l1.6-4.2c.2-.5.6-.8 1.1-.8h9.3c.6 0 1 .6.8 1.1l-1.5 4.1c-.2.5-.6.8-1.1.8H3c-.7 0-1.2-.4-1.2-1Z"/></symbol>
+  <symbol id="mhw-ico-mailfolder" viewBox="0 0 16 16" fill="none" stroke="#7fbbb3" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 4.6c0-.7.5-1.2 1.2-1.2h3l1.4 1.5h5.6c.7 0 1.2.5 1.2 1.2v5.9c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2Z"/><path d="M5.3 7.6h5.4v3.4H5.3Z"/><path d="M5.5 7.8L8 9.5l2.5-1.7"/></symbol>
+  <symbol id="mhw-ico-mailfolder-open" viewBox="0 0 16 16" fill="none" stroke="#7fbbb3" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 11.6V4.6c0-.7.5-1.2 1.2-1.2h3l1.4 1.5h4.8c.7 0 1.2.5 1.2 1.2v.9"/><path d="M1.8 11.6l1.6-4.2c.2-.5.6-.8 1.1-.8h9.3c.6 0 1 .6.8 1.1l-1.5 4.1c-.2.5-.6.8-1.1.8H3c-.7 0-1.2-.4-1.2-1Z"/><path d="M6.2 8.4l2 1.2 2.2-1.2"/></symbol>
+  <symbol id="mhw-ico-cases" viewBox="0 0 16 16" fill="none" stroke="#83c092" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="5.2" width="10.4" height="8" rx="1.4"/><path d="M4 3.2h8.6c.9 0 1.6.7 1.6 1.6V11"/><circle cx="5.3" cy="8.6" r="1.1"/><path d="M3.8 11.4c.4-.8.9-1.1 1.5-1.1s1.1.3 1.5 1.1M8.2 8.2h2.3M8.2 10.2h2.3"/></symbol>
+  <symbol id="mhw-ico-cases-open" viewBox="0 0 16 16" fill="none" stroke="#83c092" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="5.2" width="10.4" height="8" rx="1.4"/><path d="M4 3.2h8.6c.9 0 1.6.7 1.6 1.6V11"/><circle cx="5.3" cy="8.6" r="1.1"/><path d="M3.8 11.4c.4-.8.9-1.1 1.5-1.1s1.1.3 1.5 1.1M8.2 8.2h2.3M8.2 10.2h2.3"/></symbol>
 </svg>`;
   const TREE_CSS = `
 [data-type="item"][data-active-file="true"] { color: var(--trees-accent-override, #7fbbb3); font-weight: 600; }
@@ -1076,7 +1080,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     fileTreeSearchMode: 'hide-non-matches',
     searchBlurBehavior: 'keep',
     labels: TREE_LABELS,
-    icons: { set: 'complete', colored: true, spriteSheet: TREE_SPRITE },
+    icons: { set: 'complete', colored: true, spriteSheet: TREE_SPRITE, folder: { open: 'mhw-ico-folder-open', closed: 'mhw-ico-folder' } },
     unsafeCSS: TREE_CSS,
     getRowAttributes: (row) => {
       const e = entryAt(treeModel, row.path);
@@ -1116,12 +1120,23 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     },
   });
 
+  /** Every row its icon: emails, their XML, derived.vm, cases, and folders (open and closed). */
   const iconsFor = (t: StudioTree) => {
     const byPath: Record<string, string> = {};
-    t.casePaths.forEach((list) => list.forEach((p) => (byPath[p] = 'mhw-ico-case')));
+    t.docPath.forEach((p) => (byPath[p] = 'mhw-ico-mail'));
+    t.xmlPath.forEach((p) => (byPath[p] = 'mhw-ico-xml'));
     t.derivedPath.forEach((p) => (byPath[p] = 'mhw-ico-derived'));
-    t.docPath.forEach((p) => /\.vm$/i.test(p) && (byPath[p] = 'mhw-ico-mail'));
-    return { set: 'complete' as const, colored: true, spriteSheet: TREE_SPRITE, byPath };
+    t.casePaths.forEach((list) => list.forEach((p) => (byPath[p] = 'mhw-ico-case')));
+    const byFolderName: Record<string, { open: string; closed: string }> = { cases: { open: 'mhw-ico-cases-open', closed: 'mhw-ico-cases' } };
+    t.groupPath.forEach((p) => (byFolderName[p.slice(0, -1).split('/').pop()!] = { open: 'mhw-ico-mailfolder-open', closed: 'mhw-ico-mailfolder' }));
+    return {
+      set: 'complete' as const,
+      colored: true,
+      spriteSheet: TREE_SPRITE,
+      folder: { open: 'mhw-ico-folder-open', closed: 'mhw-ico-folder' },
+      byFolderName,
+      byPath,
+    };
   };
 
   /** Highlight (and select) the row of what the editor shows. */
@@ -1244,6 +1259,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const drawerOn = () => (isSplit() ? prefs.drawerSplit : prefs.drawer);
   const paintLayout = () => {
     root.style.setProperty('--mhw-left-w', `${isSplit() ? prefs.splitW : prefs.leftW}px`);
+    root.style.setProperty('--mhw-drawer-w', `${prefs.drawerW}px`);
     // Code and files show and hide on their own; the sidebar goes when both are off.
     root.classList.toggle('is-code-off', !prefs.left);
     root.classList.toggle('is-left-off', !prefs.left && !drawerOn());
@@ -1270,7 +1286,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       const move = (e: PointerEvent) => {
         const dx = e.clientX - startX;
         const max = Math.max(360, window.innerWidth - 280);
-        prefs[leftKey] = Math.round(Math.min(max, Math.max(320, start + dx)));
+        const min = prefs.left && drawerOn() ? Math.max(320, prefs.drawerW + 280) : 320;
+        prefs[leftKey] = Math.round(Math.min(Math.max(max, min), Math.max(min, start + dx)));
         paintLayout();
       };
       const up = () => {
@@ -1287,6 +1304,37 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     });
   };
   dragSplit(splitL);
+  // The files' own edge: drag to resize, double-click for the default.
+  splitD.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    splitD.setPointerCapture?.(ev.pointerId);
+    splitD.classList.add('is-active');
+    root.dataset.resizing = '';
+    const startX = ev.clientX;
+    const start = prefs.drawerW;
+    const move = (e: PointerEvent) => {
+      // With the code showing, leave it at least 280px of the sidebar.
+      const max = prefs.left ? Math.max(160, (isSplit() ? prefs.splitW : prefs.leftW) - 280) : Math.max(160, window.innerWidth - 480);
+      prefs.drawerW = Math.round(Math.min(520, max, Math.max(160, start + e.clientX - startX)));
+      paintLayout();
+    };
+    const up = () => {
+      splitD.classList.remove('is-active');
+      delete root.dataset.resizing;
+      splitD.removeEventListener('pointermove', move);
+      splitD.removeEventListener('pointerup', up);
+      splitD.removeEventListener('pointercancel', up);
+      savePrefs(prefs);
+    };
+    splitD.addEventListener('pointermove', move);
+    splitD.addEventListener('pointerup', up);
+    splitD.addEventListener('pointercancel', up);
+  });
+  splitD.addEventListener('dblclick', () => {
+    prefs.drawerW = 236;
+    savePrefs(prefs);
+    paintLayout();
+  });
 
   /* ================= files ================= */
 

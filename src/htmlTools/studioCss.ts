@@ -127,6 +127,12 @@ const CSS = `
 }
 .mhw.is-drawer-off .mhw-left { grid-template-columns: 0 minmax(0, 1fr); }
 .mhw.is-drawer-off .mhw-drawer { display: none; }
+/* Files only: the sidebar is just the file list. */
+.mhw.is-code-off:not(.is-left-off) .mhw-body { grid-template-columns: var(--mhw-drawer-w) minmax(0, 1fr); }
+.mhw.is-code-off .mhw-left { grid-template-columns: var(--mhw-drawer-w) 0; }
+.mhw.is-code-off .mhw-code-col { display: none; }
+.mhw.is-code-off .mhw-drawer { border-right: 0; }
+.mhw.is-code-off .mhw-split-l { display: none; }
 
 .mhw-drawer {
   display: flex; flex-direction: column; min-height: 0; min-width: 0;

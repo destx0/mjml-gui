@@ -164,6 +164,7 @@ interface Prefs {
   drawer: boolean;
   /** Split hides the files by default (two editors need the room). */
   drawerSplit: boolean;
+  /** The code editor (the files have their own toggle). */
   left: boolean;
   /** The floating Clients & Tools card. */
   right: boolean;
@@ -556,9 +557,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     paintLayout();
   });
   const drawerToggle = btn(`${CLS}-st-btn`, `${uiIcon('layers')}<span>Files</span>`, 'Show or hide the files', () => {
-    const on = !(prefs.left && drawerOn());
+    const on = !drawerOn();
     isSplit() ? (prefs.drawerSplit = on) : (prefs.drawer = on);
-    if (on) prefs.left = true;
     savePrefs(prefs);
     paintLayout();
   });
@@ -601,11 +601,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const drawerOn = () => (isSplit() ? prefs.drawerSplit : prefs.drawer);
   const paintLayout = () => {
     root.style.setProperty('--mhw-left-w', `${isSplit() ? prefs.splitW : prefs.leftW}px`);
-    root.classList.toggle('is-left-off', !prefs.left);
+    // Code and files show and hide on their own; the sidebar goes when both are off.
+    root.classList.toggle('is-code-off', !prefs.left);
+    root.classList.toggle('is-left-off', !prefs.left && !drawerOn());
     root.classList.toggle('is-right-off', !prefs.right);
     root.classList.toggle('is-drawer-off', !drawerOn());
     leftToggle.setAttribute('aria-pressed', String(prefs.left));
-    drawerToggle.setAttribute('aria-pressed', String(prefs.left && drawerOn()));
+    drawerToggle.setAttribute('aria-pressed', String(drawerOn()));
     cardToggle.setAttribute('aria-expanded', String(prefs.right));
     requestAnimationFrame(() => {
       code.layout();

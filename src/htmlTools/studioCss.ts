@@ -554,7 +554,8 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 /* Data: an XML file's cases as mock emails. */
 .mhw-right .mhw-data { flex: 0 1 auto; }
 .mhw-data-body { gap: 4px; padding-top: 8px; }
-.mhw-data-load { align-self: flex-start; }
+.mhw-data-load { display: flex; gap: 6px; }
+.mhw-px .mhw-dv-text { height: 40vh; }
 .mhw-data-file { display: flex; align-items: center; gap: 4px; min-height: 22px; color: var(--mj-fg-3); }
 .mhw-data-file > svg { width: 12px; height: 12px; flex: none; margin: 0 2px 0 2px; }
 .mhw-data-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--mj-fg); }

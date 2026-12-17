@@ -483,6 +483,30 @@ describe('Studio', () => {
     expect($('.mhw-case-step').hidden).toBe(true);
   });
 
+  test('XML can be pasted: in the Paste box, or ⌘V outside the code', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
+    await flush(10);
+    expect($$('.mhw-data-load button').map((b) => b.textContent)).toEqual(['Load XML', 'Paste']);
+    page.pasteData('<job><letter>');
+    expect($('.mhw-px .mhw-send-err').textContent).toMatch(/Not valid XML/);
+    page.pasteData(MOCK_XML);
+    await flush(10);
+    expect($('.mhw-px').parentElement!.hidden).toBe(true);
+    expect($('.mhw-data-name').textContent).toBe('A (pasted)');
+    expect(page.previewHtml()).toContain('Hello Ana,');
+    // ⌘V on the page (not in the code): replaces the data, derived values stay.
+    const prelude = JSON.parse(localStorage.getItem('mahmail.studio.data')!).prelude;
+    const ev = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(ev, 'clipboardData', { value: { getData: () => MOCK_XML.replace(/Ana/, 'Cy') } });
+    document.body.dispatchEvent(ev);
+    await flush(10);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(page.previewHtml()).toContain('Hello Cy,');
+    expect(JSON.parse(localStorage.getItem('mahmail.studio.data')!).prelude).toBe(prelude);
+  });
+
   describe('real Classic Outlook: the Windows worker', () => {
     const WORKER = 'http://127.0.0.1:24818';
     const row = (n: string) => $$('.mhw-crow').find((r) => r.querySelector('.mhw-cname')!.textContent === n)!;

@@ -274,6 +274,8 @@ export interface Studio {
   previewHtml: () => string;
   /** Load an XML data file (drop or picker). Test seam. */
   loadData: (file: File) => Promise<void>;
+  /** Paste XML text into the Paste box and load it. Test seam. */
+  pasteData: (text: string) => void;
   setMode: (mode: CodePaneMode) => void;
 }
 
@@ -681,7 +683,39 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   dvBg.append(dvDlg);
   dvBg.addEventListener('pointerdown', (ev) => ev.target === dvBg && setDerived(false));
 
-  root.append(top, body, status, quickBg, sendBg, dvBg);
+  /* Paste XML: a modal with a box; pasting a whole file loads it at once. */
+  const pxBg = h('div', `${CLS}-send-bg`);
+  pxBg.hidden = true;
+  const pxDlg = h('div', `${CLS}-send ${CLS}-dv ${CLS}-px`);
+  pxDlg.setAttribute('role', 'dialog');
+  pxDlg.setAttribute('aria-modal', 'true');
+  const pxTitleId = `${CLS}-px-t-${newId()}`;
+  pxDlg.setAttribute('aria-labelledby', pxTitleId);
+  const pxHead = h('div', `${CLS}-send-head`);
+  const pxHeadText = h('div', `${CLS}-send-head-t`);
+  const pxTitle = h('h2', `${CLS}-send-title`, 'Paste XML');
+  pxTitle.id = pxTitleId;
+  pxHeadText.append(pxTitle, h('div', `${CLS}-send-subject`, 'Each repeated record becomes a case'));
+  pxHead.append(pxHeadText, btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('close'), 'Close (Esc)', () => setPaste(false)));
+  const pxText = h('textarea', `${CLS}-dv-text`);
+  pxText.spellcheck = false;
+  pxText.placeholder = '<job>…</job>';
+  pxText.setAttribute('aria-label', 'XML data');
+  pxText.setAttribute('wrap', 'off');
+  const pxErr = h('div', `${CLS}-send-err`);
+  pxErr.setAttribute('role', 'alert');
+  const pxActs = h('div', `${CLS}-send-acts`);
+  pxActs.append(
+    btn(`${CLS}-btn`, 'Cancel', '', () => setPaste(false)),
+    btn(`${CLS}-btn ${CLS}-btn-primary`, 'Load', `Load the pasted XML (${mod('Enter')})`, () => loadPasted()),
+  );
+  const pxFoot = h('div', `${CLS}-send-foot`);
+  pxFoot.append(h('div', `${CLS}-send-from`), pxActs);
+  pxDlg.append(pxHead, pxText, pxErr, pxFoot);
+  pxBg.append(pxDlg);
+  pxBg.addEventListener('pointerdown', (ev) => ev.target === pxBg && setPaste(false));
+
+  root.append(top, body, status, quickBg, sendBg, dvBg, pxBg);
   document.body.appendChild(root);
 
   /* ================= small helpers ================= */
@@ -791,28 +825,69 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     paintDerived();
   };
 
-  const loadXml = async (file: File) => {
-    let set: DataSet;
-    let text: string;
-    try {
-      text = await file.text();
-      set = parseDataXml(text, file.name);
-    } catch (err) {
-      say(err instanceof Error ? err.message : 'Couldn’t read that XML', 'error');
-      return;
-    }
+  /** Throws (with a readable message) when the text isn't usable XML. */
+  const loadXmlText = (text: string, name: string) => {
+    const set = parseDataXml(text, name);
     if (closed) return;
-    // The same file again keeps its derived values and case.
-    const same = data?.name === file.name;
-    data = { name: file.name, xml: text, prelude: same ? data!.prelude : '', active: same ? Math.min(data!.active, set.cases.length - 1) : 0, on: true };
+    // Derived values belong to the template, so new data keeps them (and adds what's missing);
+    // the same file again keeps its case too.
+    const same = data?.name === name;
+    data = { name, xml: text, prelude: data?.prelude ?? '', active: same ? Math.min(data!.active, set.cases.length - 1) : 0, on: true };
     dataSet = set;
     saveDataPrefs(data);
-    say(`${plural(set.cases.length, 'case')} from ${file.name}`, 'ok');
+    say(`${plural(set.cases.length, 'case')} from ${name}`, 'ok');
     // Draft what the open template needs beyond the XML.
-    if (!data.prelude.trim()) addMissing();
+    addMissing();
     showData();
     dataChanged();
   };
+  const loadXml = async (file: File) => {
+    try {
+      loadXmlText(await file.text(), file.name);
+    } catch (err) {
+      say(err instanceof Error ? err.message : 'Couldn’t read that XML', 'error');
+    }
+  };
+  /** A name for pasted XML: its type ("APS-B001B"), so pasting it again keeps the case. */
+  const pastedName = (text: string) => `${/\btype="([^"]{1,60})"/.exec(text)?.[1] || /<([A-Za-z_][\w.-]*)[\s>]/.exec(text.replace(/<\?[\s\S]*?\?>/, ''))?.[1] || 'XML'} (pasted)`;
+  const loadPasted = () => {
+    const text = pxText.value.trim();
+    if (!text) return void (pxErr.textContent = 'Paste the XML first');
+    try {
+      loadXmlText(text, pastedName(text));
+      setPaste(false);
+    } catch (err) {
+      pxErr.textContent = err instanceof Error ? err.message : 'Couldn’t read that XML';
+    }
+  };
+  const setPaste = (open: boolean) => {
+    pxBg.hidden = !open;
+    if (!open) return;
+    pxText.value = '';
+    pxErr.textContent = '';
+    pxText.focus();
+  };
+  pxText.addEventListener('input', () => (pxErr.textContent = ''));
+  // Pasting a whole file loads it straight away; a part waits for Load.
+  pxText.addEventListener('paste', () =>
+    setTimeout(() => {
+      try {
+        const text = pxText.value.trim();
+        if (/<\/[A-Za-z_][\w.-]*>\s*$/.test(text)) {
+          loadXmlText(text, pastedName(text));
+          setPaste(false);
+        }
+      } catch {
+        // not whole yet: Load says what's wrong
+      }
+    }),
+  );
+  pxDlg.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
+      ev.preventDefault();
+      loadPasted();
+    }
+  });
   const removeData = () => {
     data = null;
     dataSet = null;
@@ -883,14 +958,17 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     dataSw.setAttribute('aria-checked', String(!!data?.on));
     dataBody.innerHTML = '';
     if (!dataSet || !data) {
-      dataBody.append(
+      const acts = h('div', `${CLS}-data-load`);
+      acts.append(
         btn(
-          `${CLS}-btn ${CLS}-btn-xs ${CLS}-data-load`,
+          `${CLS}-btn ${CLS}-btn-xs`,
           `${uiIcon('upload')}<span>Load XML</span>`,
           'Load an XML data file (or drop one anywhere here). Each repeated record (<letter>…) becomes a case, and the preview renders this Velocity template with its values.',
           () => xmlInput.click(),
         ),
+        btn(`${CLS}-btn ${CLS}-btn-xs`, `${uiIcon('copy')}<span>Paste</span>`, `Paste XML text (or press ${mod('V')} anywhere outside the code)`, () => setPaste(true)),
       );
+      dataBody.append(acts);
       return;
     }
     const d = data;
@@ -900,7 +978,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     name.title = `${dataSet.name}: ${plural(dataSet.cases.length, 'case')}, one per <${dataSet.record}>`;
     file.append(
       name,
-      btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('upload'), 'Load another XML file (the same name keeps its derived values)', () => xmlInput.click()),
+      btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('upload'), 'Load another XML file (derived values stay)', () => xmlInput.click()),
+      btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('copy'), 'Paste other XML (derived values stay)', () => setPaste(true)),
       btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('trash'), 'Remove the data', () => removeData()),
     );
     const list = h('div', `${CLS}-data-cases`);
@@ -2544,6 +2623,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       if (!quickBg.hidden) closeQuick();
       else if (!sendBg.hidden) setSendPop(false);
       else if (!dvBg.hidden) setDerived(false);
+      else if (!pxBg.hidden) setPaste(false);
       else if (!findingsPop.hidden) closeFindings();
       else return;
       ev.preventDefault();
@@ -2551,6 +2631,22 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     }
   };
   document.addEventListener('keydown', onKey, true);
+
+  // ⌘V with nothing to type into: XML loads as data.
+  const onPaste = (ev: ClipboardEvent) => {
+    const t = ev.target as HTMLElement | null;
+    if (!pxBg.hidden || !sendBg.hidden || !dvBg.hidden) return;
+    if (t?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"], .monaco-editor')) return;
+    const text = ev.clipboardData?.getData('text/plain')?.trim() || '';
+    if (!/^(<\?xml|This XML file)/.test(text) && !(text.startsWith('<') && !/^<(!doctype|html)\b/i.test(text) && /<!\[CDATA\[|<\/\w+>\s*$/.test(text))) return;
+    ev.preventDefault();
+    try {
+      loadXmlText(text, pastedName(text));
+    } catch (err) {
+      say(err instanceof Error ? err.message : 'Couldn’t read that XML', 'error');
+    }
+  };
+  document.addEventListener('paste', onPaste, true);
 
   const hasFiles = (ev: DragEvent) => Array.from(ev.dataTransfer?.types || []).includes('Files');
   let dragTimer = 0;
@@ -2602,6 +2698,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     cache.clear();
     code.dispose();
     document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('paste', onPaste, true);
     document.removeEventListener('pointerdown', onOutside, true);
     document.removeEventListener('visibilitychange', onFocus);
     window.removeEventListener('focus', onFocus);
@@ -2646,6 +2743,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     output,
     previewHtml,
     loadData: loadXml,
+    pasteData: (text: string) => {
+      setPaste(true);
+      pxText.value = text;
+      loadPasted();
+    },
     setMode: (m) => code.setMode(m),
   };
 }

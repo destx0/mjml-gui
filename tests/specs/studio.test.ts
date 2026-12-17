@@ -304,8 +304,9 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('a.html', INPUT), file('b.html', '<p>b</p>'), file('notes.txt', 'x', 'text/plain')]);
     await flush(10);
-    expect($$('.mhw-file-row').map((r) => r.textContent)).toEqual(['a.html', 'b.html']);
-    expect($('.mhw-file-row[aria-current="true"]').textContent).toBe('a.html');
+    expect(page.treePaths()).toEqual(['a.html', 'b.html']);
+    expect(page.activePath()).toBe('a.html');
+    expect($('.mhw-tree file-tree-container')).toBeTruthy();
     expect($('.mhw-crumb').textContent).toContain('a.html');
     expect(page.output()).toContain('#if($vip)');
     expect(page.output()).not.toMatch(/\n\s+</);
@@ -322,11 +323,12 @@ describe('Studio', () => {
     const slotA = $('.mhw-slot:not([hidden])');
     expect(slotA).toBeTruthy();
     const before = draws();
-    $$('.mhw-file-row')[1].click();
+    page.openPath('b.html');
     await flush(20);
+    expect(page.activePath()).toBe('b.html');
     expect(draws()).toBe(before + 1);
     expect($('.mhw-slot:not([hidden])')).not.toBe(slotA);
-    $$('.mhw-file-row')[0].click();
+    page.openPath('a.html');
     await flush(20);
     expect(draws()).toBe(before + 1);
     expect($('.mhw-slot:not([hidden])')).toBe(slotA);
@@ -453,58 +455,120 @@ describe('Studio', () => {
     expect($('.mhw-send-bg').hidden).toBe(true);
   });
 
-  test('an XML data file: each record previews as a mock email; derived values fill the rest', async () => {
+  const stored = () => Object.values(JSON.parse(localStorage.getItem('mahmail.studio.data')!).byDoc) as Array<{ xmlName: string; prelude: string; xml: string }>;
+
+  test('XML test data: the email becomes a folder (email, XML, derived.vm, cases); each case previews as a mock', async () => {
     page = openStudio(editor);
     await flush();
-    await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
+    await page.addFiles([file('letter.vm', MOCK_TEMPLATE), file('other.html', '<p>x</p>')]);
     await flush(10);
-    expect($('.mhw-data-load')).toBeTruthy();
+    expect(page.treePaths()).toEqual(['letter.vm', 'other.html']);
     await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
     await flush(10);
-    expect($$('.mhw-data-cases .mhw-crow').map((r) => r.textContent)).toEqual(['A-Case1', 'A-Case2']);
-    expect($('.mhw-data .mhw-tools-delta').textContent).toBe('2 cases');
+    expect(page.treePaths()).toEqual([
+      'letter/',
+      'letter/letter.vm',
+      'letter/job.xml',
+      'letter/derived.vm',
+      'letter/cases/',
+      'letter/cases/A-Case1',
+      'letter/cases/A-Case2',
+      'other.html',
+    ]);
     // The code keeps the Velocity; the preview has the case's values.
     expect(page.output()).toContain('$addresseeFirstName');
     expect(page.previewHtml()).toContain('Hello Ana,');
     expect(page.previewHtml()).toContain('Half: 50');
     expect(page.previewHtml()).toContain('<p>Registered');
-    expect($('.mhw-case-label').textContent).toBe('A-Case1');
+    expect($('.mhw-case-pill').hidden).toBe(false);
+    expect($('.mhw-case-name').textContent).toBe('A-Case1');
+    expect($('.mhw-case-n').textContent).toBe('1/2');
     // Drafted from the names: the template's extra values.
-    expect(JSON.parse(localStorage.getItem('mahmail.studio.data')!).prelude).toContain('#set($fundVal50per');
+    expect(stored()[0].prelude).toContain('#set($fundVal50per');
     ($('.mhw-case-next') as HTMLButtonElement).click();
     await flush(10);
     expect(page.previewHtml()).toContain('Hello Bo,');
     expect(page.previewHtml()).toContain('Not registered');
-    expect($('.mhw-data-cases .is-active').textContent).toBe('A-Case2');
-    // Off: the template as written.
-    ($('.mhw-data .mhw-sw') as HTMLButtonElement).click();
+    // A case row in the tree picks it.
+    page.openPath('letter/cases/A-Case1');
     await flush(10);
+    expect(page.previewHtml()).toContain('Hello Ana,');
+    // derived.vm opens in the code editor (Input only; the mode comes back with the email).
+    page.setMode('split');
+    page.openPath('letter/derived.vm');
+    await flush(10);
+    expect(page.pane()).toBe('derived');
+    expect(page.activePath()).toBe('letter/derived.vm');
+    expect($('.mhw-data-crumb').textContent).toBe('letter.vm›derived.vm');
+    expect($('.mhw-code-split').dataset.mode).toBe('input');
+    const ta = $('.mhw-fallback-input') as HTMLTextAreaElement;
+    expect(ta.value).toContain('#set($fundVal50per');
+    // Edits run the preview again.
+    ta.value = `${ta.value}\n#set($addresseeFirstName = "Zed")`;
+    ta.dispatchEvent(new Event('input'));
+    await flush(360);
+    expect(page.previewHtml()).toContain('Hello Zed,');
+    expect(stored()[0].prelude).toContain('"Zed"');
+    ($('.mhw-data-crumb-doc') as HTMLButtonElement).click();
+    await flush(10);
+    expect(page.pane()).toBe('doc');
+    expect($('.mhw-code-split').dataset.mode).toBe('split');
+    expect(ta.value).toBe(MOCK_TEMPLATE);
+    // The other email has no data: no pill.
+    page.openPath('other.html');
+    await flush(10);
+    expect($('.mhw-case-pill').hidden).toBe(true);
     expect(page.previewHtml()).toBe(page.output());
-    expect($('.mhw-case-step').hidden).toBe(true);
   });
 
-  test('XML can be pasted: in the Paste box, or ⌘V outside the code', async () => {
+  test('XML can be pasted: into an empty XML file in the editor, or ⌘V outside the code', async () => {
     page = openStudio(editor);
     await flush();
     await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
     await flush(10);
-    expect($$('.mhw-data-load button').map((b) => b.textContent)).toEqual(['Load XML', 'Paste']);
     page.pasteData('<job><letter>');
-    expect($('.mhw-px .mhw-send-err').textContent).toMatch(/Not valid XML/);
-    page.pasteData(MOCK_XML);
+    expect($('.mhw-st-note').textContent).toMatch(/Not valid XML/);
+    expect(page.treePaths()).toEqual(['letter.vm']);
+    // + → Paste test data: an empty XML file opens in the editor, ready for ⌘V.
+    ($('.mhw-drawer-acts [aria-haspopup="menu"]') as HTMLButtonElement).click();
+    const item = $$('.mjws-menu-item').find((b) => b.textContent!.includes('Paste test data'))!;
+    item.click();
     await flush(10);
-    expect($('.mhw-px').parentElement!.hidden).toBe(true);
-    expect($('.mhw-data-name').textContent).toBe('A (pasted)');
+    expect(page.pane()).toBe('xml');
+    expect(page.treePaths()).toContain('letter/test-data.xml');
+    const ta = $('.mhw-fallback-input') as HTMLTextAreaElement;
+    expect(ta.value).toBe('');
+    ta.value = MOCK_XML;
+    ta.dispatchEvent(new Event('input'));
+    await flush(360);
+    // Named from its type once it reads as XML.
+    expect(page.treePaths()).toContain('letter/A.xml');
+    expect(page.activePath()).toBe('letter/A.xml');
     expect(page.previewHtml()).toContain('Hello Ana,');
+    expect(stored()[0].prelude).toContain('#set($fundVal50per');
     // ⌘V on the page (not in the code): replaces the data, derived values stay.
-    const prelude = JSON.parse(localStorage.getItem('mahmail.studio.data')!).prelude;
+    const prelude = stored()[0].prelude;
     const ev = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
     Object.defineProperty(ev, 'clipboardData', { value: { getData: () => MOCK_XML.replace(/Ana/, 'Cy') } });
     document.body.dispatchEvent(ev);
     await flush(10);
     expect(ev.defaultPrevented).toBe(true);
     expect(page.previewHtml()).toContain('Hello Cy,');
-    expect(JSON.parse(localStorage.getItem('mahmail.studio.data')!).prelude).toBe(prelude);
+    expect(stored()[0].prelude).toBe(prelude);
+  });
+
+  test('test data belongs to its email and is kept for next time', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
+    await flush(10);
+    page.pasteData(MOCK_XML);
+    await flush(10);
+    page.close();
+    page = openStudio(editor);
+    await flush(30);
+    expect(page.treePaths()).toContain('letter/A.xml');
+    expect(page.previewHtml()).toContain('Hello Ana,');
   });
 
   describe('real Classic Outlook: the Windows worker', () => {

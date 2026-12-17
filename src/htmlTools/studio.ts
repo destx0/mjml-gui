@@ -64,7 +64,10 @@ import { createToolsRunner } from './runner';
 import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
 import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText, titleOf } from './tools';
 import { ensureStudioCss } from './studioCss';
-import { DataSet, derivedNames, missingNames, parseDataXml, renderCase, suggestDerived } from './dataSet';
+import { FileTree, type FileTreeRowAttributes, type FileTreeRowDecoration, type FileTreeRowDecorationContext } from '@pierre/trees';
+import { menu, type MenuItem } from '../workspace/ui/kit';
+import { DataSet, missingNames, parseDataXml, renderCase, suggestDerived } from './dataSet';
+import { DERIVED_NAME, StudioTree, buildStudioTree, compareByRank, entryAt } from './studioTree';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
 
 export const cmdStudio = 'mah-studio';
@@ -216,35 +219,60 @@ const savePrefs = (p: Prefs) => {
   }
 };
 
-/* ---------- mock data (an XML file; see dataSet.ts) ---------- */
+/* ---------- test data, per email (an XML file; see dataSet.ts, studioTree.ts) ---------- */
 
 const DATA_KEY = 'mahmail.studio.data';
-interface DataPrefs {
-  name: string;
+interface DocData {
+  /** The XML's file name in the tree. */
+  xmlName: string;
   xml: string;
-  /** Derived values: Velocity #set lines run before the template. */
+  /** Derived values: Velocity #set lines run before the template (derived.vm). */
   prelude: string;
   /** The case shown. */
   active: number;
   /** Off: the preview shows the template as written. */
   on: boolean;
 }
-function loadDataPrefs(): DataPrefs | null {
+function loadAllData(lastDocId: string): Record<string, DocData> {
+  const norm = (d: any): DocData | null =>
+    d && typeof d.xml === 'string'
+      ? {
+          xmlName: typeof d.xmlName === 'string' ? d.xmlName : typeof d.name === 'string' ? d.name : 'test-data.xml',
+          xml: d.xml,
+          prelude: typeof d.prelude === 'string' ? d.prelude : '',
+          active: Number(d.active) || 0,
+          on: d.on !== false,
+        }
+      : null;
   try {
-    const d = JSON.parse(globalThis.localStorage?.getItem(DATA_KEY) || 'null');
-    if (!d || typeof d.xml !== 'string' || typeof d.name !== 'string') return null;
-    return { name: d.name, xml: d.xml, prelude: typeof d.prelude === 'string' ? d.prelude : '', active: Number(d.active) || 0, on: d.on !== false };
+    const raw = JSON.parse(globalThis.localStorage?.getItem(DATA_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return {};
+    // Until 2026-12-17 one XML served every email: it goes to the email open last.
+    if (typeof raw.xml === 'string') {
+      const one = norm(raw);
+      return one && lastDocId ? { [lastDocId]: one } : {};
+    }
+    const out: Record<string, DocData> = {};
+    Object.entries(raw.byDoc || {}).forEach(([id, d]) => {
+      const n = norm(d);
+      if (n && !/^(__proto__|constructor|prototype)$/.test(id)) out[id] = n;
+    });
+    return out;
   } catch {
-    return null;
+    return {};
   }
 }
-const saveDataPrefs = (d: DataPrefs | null) => {
+const saveAllData = (all: Record<string, DocData>) => {
   try {
-    d ? globalThis.localStorage?.setItem(DATA_KEY, JSON.stringify(d)) : globalThis.localStorage?.removeItem(DATA_KEY);
+    globalThis.localStorage?.setItem(DATA_KEY, JSON.stringify({ byDoc: all }));
   } catch {
     // private mode, or too big: kept for this session only
   }
 };
+/** A file name for pasted XML: its type ("APS-B001B.xml"), else its root tag. */
+const xmlNameFor = (text: string) =>
+  `${/\btype="([^"/\\]{1,60})"/.exec(text)?.[1] || /<([A-Za-z_][\w.-]*)[\s>]/.exec(text.replace(/<\?[\s\S]*?\?>/, ''))?.[1] || 'test-data'}.xml`;
+const DEFAULT_XML = 'test-data.xml';
 const isXmlFile = (f: { name: string; type?: string }) => /\.xml$/i.test(f.name) || /[/+]xml$/.test(f.type || '');
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
@@ -272,10 +300,18 @@ export interface Studio {
   output: () => string;
   /** What the preview draws: the output, or the mock for the picked data case. Test seam. */
   previewHtml: () => string;
-  /** Load an XML data file (drop or picker). Test seam. */
+  /** Give the open email an XML test data file (drop or picker). Test seam. */
   loadData: (file: File) => Promise<void>;
-  /** Paste XML text into the Paste box and load it. Test seam. */
+  /** ⌘V XML outside the code: the open email's test data. Test seam. */
   pasteData: (text: string) => void;
+  /** The files tree's paths (folders end with "/"). Test seam. */
+  treePaths: () => string[];
+  /** Click a row of the files tree. Test seam. */
+  openPath: (path: string) => void;
+  /** The row of what the editor shows. Test seam. */
+  activePath: () => string | null;
+  /** What the editor shows: the email, its XML, or its derived values. Test seam. */
+  pane: () => 'doc' | 'xml' | 'derived';
   setMode: (mode: CodePaneMode) => void;
 }
 
@@ -299,7 +335,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   /** A remembered folder that needs a click to be allowed again. */
   let pendingFolder: FileSystemDirectoryHandle | null = null;
   let closed = false;
-  let filter = '';
 
   /** Tool runs per file, reused while the file and the tools are unchanged. */
   const runs = new Map<string, { key: string; run: ToolRun }>();
@@ -395,27 +430,35 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   fileInput.accept = '.html,.htm,.vm,text/html';
   fileInput.multiple = true;
   fileInput.hidden = true;
-  const newBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('plus'), 'New file (paste or type HTML)', () => newFile());
-  const addBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('upload'), 'Add HTML files (or drop them anywhere here)', () => fileInput.click());
+  // + : new or added emails, and test data for the open one.
+  const newBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('plus'), 'New email, add files, or add test data', (ev) => openAddMenu(ev.currentTarget as HTMLElement));
+  newBtn.setAttribute('aria-haspopup', 'menu');
   const folderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('folder'), 'Open a folder: edit it here or in VS Code, Sync pulls changes, Save writes back', () => openFolder());
   folderBtn.hidden = !supportsFolderPicker();
-  drawerActs.append(newBtn, addBtn, folderBtn);
+  drawerActs.append(newBtn, folderBtn);
   drawerHead.append(drawerTitle, drawerActs);
-  const filterWrap = h('div', `${CLS}-filter-wrap`);
-  const filterBox = h('label', `${CLS}-filter-box`, uiIcon('search'));
-  const filterInput = h('input', `${CLS}-filter`);
-  filterInput.type = 'search';
-  filterInput.setAttribute('aria-label', 'Filter files');
-  filterInput.addEventListener('input', () => {
-    filter = filterInput.value.trim().toLowerCase();
-    paintFiles();
+  const xmlInput = h('input');
+  xmlInput.type = 'file';
+  xmlInput.accept = '.xml,application/xml,text/xml';
+  xmlInput.hidden = true;
+  /** The email the picked XML goes to. */
+  let xmlTarget: Doc | null = null;
+  xmlInput.addEventListener('change', () => {
+    const f = xmlInput.files?.[0];
+    xmlInput.value = '';
+    const d = xmlTarget || current;
+    xmlTarget = null;
+    f && d && loadXmlFile(f, d);
   });
-  filterBox.append(filterInput);
-  filterWrap.append(filterBox);
-  const fileList = h('div', `${CLS}-file-list`);
-  fileList.setAttribute('role', 'tree');
+  const pickXml = (d: Doc) => {
+    xmlTarget = d;
+    xmlInput.click();
+  };
+  // A remembered folder that needs a click to be allowed again.
+  const reconnectSlot = h('div', `${CLS}-reconnect-slot`);
+  const treeMount = h('div', `${CLS}-tree`);
   const drawerFoot = h('div', `${CLS}-drawer-foot`);
-  drawer.append(drawerHead, filterWrap, fileList, drawerFoot, fileInput);
+  drawer.append(drawerHead, reconnectSlot, treeMount, drawerFoot, fileInput, xmlInput);
 
   const codeCol = h('div', `${CLS}-code-col`);
   const codeHead = h('div', `${CLS}-pane-head`);
@@ -434,7 +477,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     b.dataset.mode = m;
     modeSeg.appendChild(b);
   });
-  codeHeadL.append(modeSeg);
+  // Test data open in the editor: "email › derived.vm" instead of the modes.
+  const dataCrumb = h('div', `${CLS}-data-crumb`);
+  dataCrumb.hidden = true;
+  codeHeadL.append(modeSeg, dataCrumb);
   const codeHeadR = h('div', `${CLS}-code-head-r`);
   const wrapBtn = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Wrap', 'Wrap long lines', () => {
     prefs.wrap = !prefs.wrap;
@@ -442,7 +488,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     code.setWrap(prefs.wrap);
     paintCodeHead();
   });
-  codeHeadR.append(wrapBtn);
+  const addMissingBtn = btn(
+    `${CLS}-btn ${CLS}-btn-xs`,
+    '',
+    'Add a #set line for each value the template reads that neither the XML nor these lines give (guessed from its name)',
+    () => current && addMissing(current),
+  );
+  addMissingBtn.hidden = true;
+  codeHeadR.append(addMissingBtn, wrapBtn);
   codeHead.append(codeHeadL, codeHeadR);
 
   const code = createCodePane({
@@ -451,8 +504,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onChange: (value) => onEdit(value),
     onSave: () => save(),
     onModeChange: (m) => {
-      prefs.mode = m;
-      savePrefs(prefs);
+      // Test data shows Input only; that isn't your choice of mode.
+      if (pane === 'doc') {
+        prefs.mode = m;
+        savePrefs(prefs);
+      }
       paintCodeHead();
       paintLayout();
     },
@@ -580,34 +636,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
   tools.append(toolsHead, toolsBody);
 
-  /* Data: an XML file's records (<letter>…) render the Velocity as mock emails. */
-  const dataBox = h('div', `${CLS}-tools ${CLS}-data`);
-  const dataHead = h('div', `${CLS}-tools-head`);
-  const dataFold = btn(`${CLS}-tools-fold`, `<span class="${CLS}-tools-head-l">${uiIcon('chevron')}<span>Data</span></span><span class="${CLS}-tools-delta"></span>`, 'Show or hide the mock data', () => {
-    prefs.dataOpen = !prefs.dataOpen;
-    savePrefs(prefs);
-    paintData();
-  });
-  const dataSw = btn(`${CLS}-sw`, '', 'Preview with the picked case’s values (off: the template as written)', () => setDataOn(!data?.on));
-  dataSw.setAttribute('role', 'switch');
-  dataHead.append(dataFold, dataSw);
-  const dataBody = h('div', `${CLS}-tools-body ${CLS}-data-body`);
-  const xmlInput = h('input');
-  xmlInput.type = 'file';
-  xmlInput.accept = '.xml,application/xml,text/xml';
-  xmlInput.hidden = true;
-  xmlInput.addEventListener('change', () => {
-    const f = xmlInput.files?.[0];
-    xmlInput.value = '';
-    f && loadXml(f);
-  });
-  dataBox.append(dataHead, dataBody, xmlInput);
-
   const cardHead = h('div', `${CLS}-chead`);
   const cardActs = h('div', `${CLS}-chead-acts`);
   cardActs.append(rerenderBtn, darkBtn);
   cardHead.append(viewSeg, cardActs);
-  right.append(cardHead, clientsBox, dataBox, tools);
+  right.append(cardHead, clientsBox, tools);
   center.append(right);
 
   /* ================= body, splitters, status ================= */
@@ -633,14 +666,15 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   stL.append(leftToggle, drawerToggle, folderText, msgText);
   const stC = h('div', `${CLS}-st-c`);
   const clientStat = h('span', `${CLS}-st-msg`);
-  // The data case shown: step through them here, pick in Clients › Data.
-  const caseStep = h('span', `${CLS}-case-step`);
-  caseStep.hidden = true;
-  const casePrev = btn(`${CLS}-st-btn ${CLS}-case-prev`, uiIcon('chevron'), 'Previous case', () => stepCase(-1));
-  const caseLabel = btn(`${CLS}-st-btn ${CLS}-case-label`, '', '', () => showData());
-  const caseNext = btn(`${CLS}-st-btn ${CLS}-case-next`, uiIcon('chevron'), 'Next case', () => stepCase(1));
-  caseStep.append(casePrev, caseLabel, caseNext);
-  stC.append(caseStep, clientStat, summaryEl);
+  // The test-data case shown: a pill under the preview (pick any in the tree).
+  const casePill = h('div', `${CLS}-case-pill`);
+  casePill.hidden = true;
+  const casePrev = btn(`${CLS}-case-btn ${CLS}-case-prev`, uiIcon('chevron'), 'Previous case', () => stepCase(-1));
+  const caseLabel = btn(`${CLS}-case-label`, '', '', () => revealCase());
+  const caseNext = btn(`${CLS}-case-btn ${CLS}-case-next`, uiIcon('chevron'), 'Next case', () => stepCase(1));
+  casePill.append(casePrev, caseLabel, caseNext);
+  center.append(casePill);
+  stC.append(clientStat, summaryEl);
   const stR = h('div', `${CLS}-st-r`);
   const sizeStat = h('span', `${CLS}-st-size`);
   const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());
@@ -650,72 +684,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const quickBg = h('div', `${CLS}-quick-bg`);
   quickBg.hidden = true;
 
-  /* Derived values: a modal with the #set lines. */
-  const dvBg = h('div', `${CLS}-send-bg`);
-  dvBg.hidden = true;
-  const dvDlg = h('div', `${CLS}-send ${CLS}-dv`);
-  dvDlg.setAttribute('role', 'dialog');
-  dvDlg.setAttribute('aria-modal', 'true');
-  const dvTitleId = `${CLS}-dv-t-${newId()}`;
-  dvDlg.setAttribute('aria-labelledby', dvTitleId);
-  const dvHead = h('div', `${CLS}-send-head`);
-  const dvHeadText = h('div', `${CLS}-send-head-t`);
-  const dvTitle = h('h2', `${CLS}-send-title`, 'Derived values');
-  dvTitle.id = dvTitleId;
-  const dvSub = h('div', `${CLS}-send-subject`, 'Velocity run before the template, for every case');
-  dvSub.title =
-    'Values the template reads that the XML doesn’t hold, which the Java code works out (flags, percentages…). Write them as #set lines; $math (add, sub, mul, div, roundTo, toNumber…) and $number.format("#,##0.00", $x) are there to help. Lines marked “guess” were drafted from the names: check them.';
-  dvHeadText.append(dvTitle, dvSub);
-  dvHead.append(dvHeadText, btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('close'), 'Close (Esc)', () => setDerived(false)));
-  const dvText = h('textarea', `${CLS}-dv-text`);
-  dvText.spellcheck = false;
-  dvText.setAttribute('aria-label', 'Derived values (Velocity)');
-  dvText.setAttribute('wrap', 'off');
-  const dvMiss = h('div', `${CLS}-dv-miss`);
-  const dvErr = h('div', `${CLS}-send-err`);
-  dvErr.setAttribute('role', 'alert');
-  const dvCase = h('div', `${CLS}-send-from`);
-  const dvActs = h('div', `${CLS}-send-acts`);
-  dvActs.append(btn(`${CLS}-btn ${CLS}-btn-primary`, 'Done', 'Close (Esc): every change is already applied', () => setDerived(false)));
-  const dvFoot = h('div', `${CLS}-send-foot`);
-  dvFoot.append(dvCase, dvActs);
-  dvDlg.append(dvHead, dvText, dvMiss, dvErr, dvFoot);
-  dvBg.append(dvDlg);
-  dvBg.addEventListener('pointerdown', (ev) => ev.target === dvBg && setDerived(false));
-
-  /* Paste XML: a modal with a box; pasting a whole file loads it at once. */
-  const pxBg = h('div', `${CLS}-send-bg`);
-  pxBg.hidden = true;
-  const pxDlg = h('div', `${CLS}-send ${CLS}-dv ${CLS}-px`);
-  pxDlg.setAttribute('role', 'dialog');
-  pxDlg.setAttribute('aria-modal', 'true');
-  const pxTitleId = `${CLS}-px-t-${newId()}`;
-  pxDlg.setAttribute('aria-labelledby', pxTitleId);
-  const pxHead = h('div', `${CLS}-send-head`);
-  const pxHeadText = h('div', `${CLS}-send-head-t`);
-  const pxTitle = h('h2', `${CLS}-send-title`, 'Paste XML');
-  pxTitle.id = pxTitleId;
-  pxHeadText.append(pxTitle, h('div', `${CLS}-send-subject`, 'Each repeated record becomes a case'));
-  pxHead.append(pxHeadText, btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('close'), 'Close (Esc)', () => setPaste(false)));
-  const pxText = h('textarea', `${CLS}-dv-text`);
-  pxText.spellcheck = false;
-  pxText.placeholder = '<job>…</job>';
-  pxText.setAttribute('aria-label', 'XML data');
-  pxText.setAttribute('wrap', 'off');
-  const pxErr = h('div', `${CLS}-send-err`);
-  pxErr.setAttribute('role', 'alert');
-  const pxActs = h('div', `${CLS}-send-acts`);
-  pxActs.append(
-    btn(`${CLS}-btn`, 'Cancel', '', () => setPaste(false)),
-    btn(`${CLS}-btn ${CLS}-btn-primary`, 'Load', `Load the pasted XML (${mod('Enter')})`, () => loadPasted()),
-  );
-  const pxFoot = h('div', `${CLS}-send-foot`);
-  pxFoot.append(h('div', `${CLS}-send-from`), pxActs);
-  pxDlg.append(pxHead, pxText, pxErr, pxFoot);
-  pxBg.append(pxDlg);
-  pxBg.addEventListener('pointerdown', (ev) => ev.target === pxBg && setPaste(false));
-
-  root.append(top, body, status, quickBg, sendBg, dvBg, pxBg);
+  root.append(top, body, status, quickBg, sendBg);
   document.body.appendChild(root);
 
   /* ================= small helpers ================= */
@@ -733,39 +702,57 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const output = () => run()?.html ?? '';
   const toolsKey = () => JSON.stringify([settings.tools, settings.chars]);
 
-  /* ================= mock data ================= */
+  /* ================= test data (per email) ================= */
 
-  let data = loadDataPrefs();
-  let dataSet: DataSet | null = null;
-  if (data) {
-    try {
-      dataSet = parseDataXml(data.xml, data.name);
-      data.active = Math.max(0, Math.min(data.active, dataSet.cases.length - 1));
-    } catch {
-      data = null;
-      saveDataPrefs(null);
+  const allData = loadAllData(prefs.last);
+  /** Each email's XML parsed, redone when its text changes. */
+  const parsedBy = new Map<string, { xml: string; name: string; set: DataSet | null; error: string }>();
+  const dataOf = (d: Doc | null) => (d ? allData[d.id] ?? null : null);
+  const parsedOf = (d: Doc | null) => {
+    const dd = dataOf(d);
+    if (!d || !dd) return null;
+    let p = parsedBy.get(d.id);
+    if (!p || p.xml !== dd.xml || p.name !== dd.xmlName) {
+      p = { xml: dd.xml, name: dd.xmlName, set: null, error: '' };
+      if (dd.xml.trim()) {
+        try {
+          p.set = parseDataXml(dd.xml, dd.xmlName);
+        } catch (err) {
+          p.error = err instanceof Error ? err.message : String(err);
+        }
+      }
+      parsedBy.set(d.id, p);
     }
-  }
+    if (p.set) dd.active = Math.max(0, Math.min(dd.active, p.set.cases.length - 1));
+    return p;
+  };
+  const setOf = (d: Doc | null) => {
+    const set = parsedOf(d)?.set;
+    return set && set.cases.length ? set : null;
+  };
+  const persistData = () => saveAllData(allData);
 
   /** What the preview draws, kept while the output, case and derived values are the same. */
   let pv: { out: string; set: DataSet | null; on: boolean; active: number; prelude: string; vm: boolean; html: string; hash: string; error: string } | null = null;
   const preview = () => {
     const out = output();
-    const on = !!(dataSet && data?.on);
-    const active = data?.active ?? 0;
-    const prelude = data?.prelude ?? '';
-    if (pv && pv.out === out && pv.set === dataSet && pv.on === on && pv.active === active && pv.prelude === prelude) return pv;
+    const dd = dataOf(current);
+    const set = setOf(current);
+    const on = !!(set && dd?.on);
+    const active = dd?.active ?? 0;
+    const prelude = dd?.prelude ?? '';
+    if (pv && pv.out === out && pv.set === set && pv.on === on && pv.active === active && pv.prelude === prelude) return pv;
     const vm = pv && pv.out === out ? pv.vm : VELOCITY_SYNTAX_RE.test(out);
     let html = out;
     let error = '';
     if (on && vm && out) {
       try {
-        html = renderCase(out, dataSet!.cases[active], prelude);
+        html = renderCase(out, set!.cases[active], prelude);
       } catch (err) {
         error = err instanceof Error ? err.message : String(err);
       }
     }
-    pv = { out, set: dataSet, on, active, prelude, vm, html, hash: hashString(html), error };
+    pv = { out, set, on, active, prelude, vm, html, hash: hashString(html), error };
     return pv;
   };
   const previewHtml = () => preview().html;
@@ -775,242 +762,480 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     return p.on && p.vm && !!p.out;
   };
   /** Renders are kept per file and case. */
-  const viewId = (d: Doc) => (caseShown() ? `${d.id}~${data!.active}` : d.id);
+  const viewId = (d: Doc) => (caseShown() ? `${d.id}~${dataOf(d)?.active ?? 0}` : d.id);
+
+  /** Names the template reads that neither its XML nor its derived values give. */
+  const missingFor = (d: Doc | null) => {
+    const set = setOf(d);
+    const dd = dataOf(d);
+    const text = d?.text || '';
+    return set && dd && VELOCITY_SYNTAX_RE.test(text) ? missingNames(text, set, dd.prelude) : [];
+  };
+  const guessesIn = (prelude: string) => (prelude.match(/## (guess|unknown)/g) || []).length;
+  /** Drafts a #set line for each missing name (appended; your lines stay). False when nothing was added. */
+  const addMissing = (d: Doc) => {
+    const names = missingFor(d);
+    const dd = dataOf(d);
+    const set = setOf(d);
+    if (!dd || !set || !names.length) return false;
+    const lines = suggestDerived(names, d.text || '', set);
+    if (!lines.trim()) return false;
+    dd.prelude = dd.prelude.trim() ? `${dd.prelude.replace(/\s+$/, '')}\n${lines}` : lines;
+    persistData();
+    if (d === current && pane === 'derived') code.setInputValue(dd.prelude);
+    return true;
+  };
+  /** New data on a template: draft its derived values once. */
+  const autoDraft = (d: Doc | null) => {
+    const dd = dataOf(d);
+    return !!(d && dd && !dd.prelude.trim() && addMissing(d));
+  };
 
   const dataChanged = () => {
-    paintData();
-    paintStatus();
+    refreshTree();
     paintTop();
+    paintCodeHead();
+    paintStatus();
     renderPreview();
   };
-  const setDataOn = (on: boolean) => {
-    if (!data) return xmlInput.click();
-    data.on = on;
-    saveDataPrefs(data);
-    dataChanged();
+
+  /* ---------- the editor shows the email, its XML, or its derived values ---------- */
+
+  type Pane = 'doc' | 'xml' | 'derived';
+  let pane: Pane = 'doc';
+  /** The email's file name, its XML's, or derived.vm (as the tree shows them). */
+  const paneName = (d: Doc, p: Pane) => {
+    const path = p === 'xml' ? treeModel.xmlPath.get(d.id) : p === 'derived' ? treeModel.derivedPath.get(d.id) : null;
+    return path ? path.slice(path.lastIndexOf('/') + 1) : p === 'xml' ? dataOf(d)?.xmlName || 'test-data.xml' : p === 'derived' ? DERIVED_NAME : d.name;
   };
-  const pickCase = (i: number) => {
-    if (!data || !dataSet) return;
-    data.active = Math.max(0, Math.min(i, dataSet.cases.length - 1));
-    data.on = true;
-    saveDataPrefs(data);
-    dataChanged();
-    paintDerived();
-    dataBody.querySelector('.is-active')?.scrollIntoView?.({ block: 'nearest' });
-  };
-  const stepCase = (dir: 1 | -1) => dataSet && data && pickCase((data.active + dir + dataSet.cases.length) % dataSet.cases.length);
-  const showData = () => {
-    prefs.right = true;
-    prefs.dataOpen = true;
-    savePrefs(prefs);
-    paintLayout();
-    paintData();
-    dataBody.querySelector('.is-active')?.scrollIntoView?.({ block: 'nearest' });
+  const openPane = (d: Doc, p: Pane) => {
+    if (p !== 'doc' && !dataOf(d)) p = 'doc';
+    if (d !== current) select(d);
+    if (current !== d) return;
+    pane = p;
+    if (p === 'doc') {
+      code.setFile(d.id, d.text ?? '', runs.get(d.id)?.run.html ?? '');
+      if (code.getMode() !== prefs.mode) code.setMode(prefs.mode);
+    } else {
+      const dd = dataOf(d)!;
+      // Data has no Minify: the editor shows Input while it's open (your mode comes back with the email).
+      code.setFile(`${d.id}#${p}`, p === 'xml' ? dd.xml : dd.prelude, '', p === 'xml' ? 'xml' : 'html');
+      if (code.getMode() !== 'input') code.setMode('input');
+    }
+    if (!prefs.left) {
+      prefs.left = true;
+      savePrefs(prefs);
+      paintLayout();
+    }
+    paintCodeHead();
+    syncTreeActive();
   };
 
-  /** Names the open template reads that neither the XML nor the derived values give. */
-  const missingNow = () => {
-    const text = current?.text || '';
-    return dataSet && data && VELOCITY_SYNTAX_RE.test(text) ? missingNames(text, dataSet, data.prelude) : [];
-  };
-  /** Drafts a #set line for each missing name (appended; your lines stay). */
-  const addMissing = () => {
-    const names = missingNow();
-    if (!data || !dataSet || !names.length) return;
-    const lines = suggestDerived(names, current!.text!, dataSet);
-    data.prelude = data.prelude.trim() ? `${data.prelude.replace(/\s+$/, '')}\n${lines}` : lines;
-    saveDataPrefs(data);
-    if (!dvBg.hidden) dvText.value = data.prelude;
-    dataChanged();
-    paintDerived();
+  let dataTimer = 0;
+  /** Typing in the XML or derived.vm. */
+  const onDataEdit = (value: string) => {
+    const d = current;
+    const dd = dataOf(d);
+    if (!d || !dd) return;
+    const p = pane;
+    if (p === 'xml') dd.xml = value;
+    else dd.prelude = value;
+    clearTimeout(dataTimer);
+    dataTimer = window.setTimeout(() => {
+      if (closed) return;
+      // XML pasted into an empty file takes its name from its type.
+      if (p === 'xml' && dd.xmlName === DEFAULT_XML && value.trim()) {
+        const named = xmlNameFor(value);
+        if (named !== DEFAULT_XML && parsedOf(d)?.set) dd.xmlName = named;
+      }
+      persistData();
+      const p2 = parsedOf(d);
+      if (p === 'xml' && p2?.set && autoDraft(d)) say(`${plural(p2.set.cases.length, 'case')} · derived values drafted in ${DERIVED_NAME}`, 'ok');
+      dataChanged();
+    }, 300);
   };
 
-  /** Throws (with a readable message) when the text isn't usable XML. */
-  const loadXmlText = (text: string, name: string) => {
-    const set = parseDataXml(text, name);
-    if (closed) return;
-    // Derived values belong to the template, so new data keeps them (and adds what's missing);
-    // the same file again keeps its case too.
-    const same = data?.name === name;
-    data = { name, xml: text, prelude: data?.prelude ?? '', active: same ? Math.min(data!.active, set.cases.length - 1) : 0, on: true };
-    dataSet = set;
-    saveDataPrefs(data);
-    say(`${plural(set.cases.length, 'case')} from ${name}`, 'ok');
-    // Draft what the open template needs beyond the XML.
-    addMissing();
-    showData();
+  /** Attach XML to an email (replacing its XML; its derived values stay). Empty text: a file to paste into. */
+  const attachXml = (d: Doc, text: string, name: string) => {
+    if (text.trim()) {
+      try {
+        parseDataXml(text, name);
+      } catch (err) {
+        say(err instanceof Error ? err.message : 'Couldn’t read that XML', 'error');
+        return false;
+      }
+    }
+    const was = allData[d.id];
+    allData[d.id] = { xmlName: name, xml: text, prelude: was?.prelude ?? '', active: was && was.xmlName === name ? was.active : 0, on: true };
+    persistData();
+    if (d !== current) select(d);
+    const set = setOf(d);
+    if (set) say(`${plural(set.cases.length, 'case')} from ${name}`, 'ok');
+    autoDraft(d);
+    newGroups.add(d.id);
+    if (pane !== 'doc' && current === d) openPane(d, pane);
     dataChanged();
+    return true;
   };
-  const loadXml = async (file: File) => {
+  const loadXmlFile = async (f: File, d: Doc) => {
     try {
-      loadXmlText(await file.text(), file.name);
+      attachXml(d, await f.text(), f.name);
     } catch (err) {
       say(err instanceof Error ? err.message : 'Couldn’t read that XML', 'error');
     }
   };
-  /** A name for pasted XML: its type ("APS-B001B"), so pasting it again keeps the case. */
-  const pastedName = (text: string) => `${/\btype="([^"]{1,60})"/.exec(text)?.[1] || /<([A-Za-z_][\w.-]*)[\s>]/.exec(text.replace(/<\?[\s\S]*?\?>/, ''))?.[1] || 'XML'} (pasted)`;
-  const loadPasted = () => {
-    const text = pxText.value.trim();
-    if (!text) return void (pxErr.textContent = 'Paste the XML first');
-    try {
-      loadXmlText(text, pastedName(text));
-      setPaste(false);
-    } catch (err) {
-      pxErr.textContent = err instanceof Error ? err.message : 'Couldn’t read that XML';
-    }
+  /** Paste test data: the XML file opens empty in the editor, ready for ⌘V. */
+  const pasteXml = (d: Doc) => {
+    if (!dataOf(d)) attachXml(d, '', DEFAULT_XML);
+    openPane(d, 'xml');
+    say(`Paste the XML into ${paneName(d, 'xml')} (${mod('V')})`);
+    setTimeout(() => code.focus(), 30);
   };
-  const setPaste = (open: boolean) => {
-    pxBg.hidden = !open;
-    if (!open) return;
-    pxText.value = '';
-    pxErr.textContent = '';
-    pxText.focus();
-  };
-  pxText.addEventListener('input', () => (pxErr.textContent = ''));
-  // Pasting a whole file loads it straight away; a part waits for Load.
-  pxText.addEventListener('paste', () =>
-    setTimeout(() => {
-      try {
-        const text = pxText.value.trim();
-        if (/<\/[A-Za-z_][\w.-]*>\s*$/.test(text)) {
-          loadXmlText(text, pastedName(text));
-          setPaste(false);
-        }
-      } catch {
-        // not whole yet: Load says what's wrong
-      }
-    }),
-  );
-  pxDlg.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
-      ev.preventDefault();
-      loadPasted();
-    }
-  });
-  const removeData = () => {
-    data = null;
-    dataSet = null;
-    saveDataPrefs(null);
-    setDerived(false);
+  const removeData = (d: Doc) => {
+    if (!allData[d.id]) return;
+    delete allData[d.id];
+    parsedBy.delete(d.id);
+    persistData();
+    if (d === current && pane !== 'doc') openPane(d, 'doc');
+    say(`Test data removed from ${d.name}`);
     dataChanged();
   };
-
-  let dvTimer = 0;
-  const paintDerived = () => {
-    if (dvBg.hidden || !data || !dataSet) return;
-    const names = missingNow();
-    dvMiss.innerHTML = '';
-    dvMiss.hidden = !names.length;
-    if (names.length) {
-      const list = h('span', `${CLS}-dv-miss-l`);
-      list.textContent = `Not set: ${names.join(', ')}`;
-      list.title = list.textContent;
-      dvMiss.append(list, btn(`${CLS}-btn ${CLS}-btn-xs`, `${uiIcon('plus')}<span>Add</span>`, 'Add a #set line for each, guessed from its name', () => addMissing()));
-    }
-    const p = preview();
-    dvErr.textContent = p.error ? `This case doesn’t render: ${p.error}` : '';
-    const c = dataSet.cases[data.active];
-    dvCase.textContent = caseShown() ? `Previewing ${c.label}` : '';
+  const setDataOn = (d: Doc, on: boolean) => {
+    const dd = dataOf(d);
+    if (!dd) return;
+    dd.on = on;
+    persistData();
+    if (d !== current) select(d);
+    dataChanged();
   };
-  const setDerived = (open: boolean) => {
-    if (!open) {
-      if (dvBg.hidden) return;
-      dvBg.hidden = true;
-      clearTimeout(dvTimer);
-      return;
-    }
-    if (!data) return;
-    dvText.value = data.prelude;
-    dvBg.hidden = false;
-    paintDerived();
-    // Start at the top left (long lines don't wrap).
-    dvText.setSelectionRange(0, 0);
-    dvText.focus({ preventScroll: true });
-    dvText.scrollTop = 0;
-    dvText.scrollLeft = 0;
+  const pickCase = (d: Doc, i: number) => {
+    const dd = dataOf(d);
+    const set = setOf(d);
+    if (!dd || !set) return;
+    dd.active = Math.max(0, Math.min(i, set.cases.length - 1));
+    dd.on = true;
+    persistData();
+    if (d !== current) select(d);
+    dataChanged();
   };
-  dvText.addEventListener('input', () => {
-    clearTimeout(dvTimer);
-    dvTimer = window.setTimeout(() => {
-      if (!data) return;
-      data.prelude = dvText.value;
-      saveDataPrefs(data);
-      dataChanged();
-      paintDerived();
-    }, 300);
-  });
-  dvText.addEventListener('keydown', (ev) => {
-    // Tab indents instead of leaving the box.
-    if (ev.key !== 'Tab' || ev.shiftKey) return;
-    ev.preventDefault();
-    const { selectionStart: a, selectionEnd: b, value } = dvText;
-    dvText.value = `${value.slice(0, a)}  ${value.slice(b)}`;
-    dvText.selectionStart = dvText.selectionEnd = a + 2;
-    dvText.dispatchEvent(new Event('input'));
-  });
-
-  const paintData = () => {
-    dataBox.classList.toggle('is-collapsed', !prefs.dataOpen);
-    dataFold.setAttribute('aria-expanded', String(prefs.dataOpen));
-    (dataHead.querySelector(`.${CLS}-tools-delta`) as HTMLElement).textContent = dataSet ? plural(dataSet.cases.length, 'case') : '';
-    dataSw.hidden = !dataSet;
-    dataSw.setAttribute('aria-checked', String(!!data?.on));
-    dataBody.innerHTML = '';
-    if (!dataSet || !data) {
-      const acts = h('div', `${CLS}-data-load`);
-      acts.append(
-        btn(
-          `${CLS}-btn ${CLS}-btn-xs`,
-          `${uiIcon('upload')}<span>Load XML</span>`,
-          'Load an XML data file (or drop one anywhere here). Each repeated record (<letter>…) becomes a case, and the preview renders this Velocity template with its values.',
-          () => xmlInput.click(),
-        ),
-        btn(`${CLS}-btn ${CLS}-btn-xs`, `${uiIcon('copy')}<span>Paste</span>`, `Paste XML text (or press ${mod('V')} anywhere outside the code)`, () => setPaste(true)),
-      );
-      dataBody.append(acts);
-      return;
+  const stepCase = (dir: 1 | -1) => {
+    const set = setOf(current);
+    const dd = dataOf(current);
+    if (current && set && dd) pickCase(current, (dd.active + dir + set.cases.length) % set.cases.length);
+  };
+  /** Show the case in the tree. */
+  const revealCase = () => {
+    const d = current;
+    const dd = dataOf(d);
+    const path = d && dd ? treeModel.casePaths.get(d.id)?.[dd.active] : null;
+    if (!d || !path) return;
+    if (!drawerOn()) {
+      isSplit() ? (prefs.drawerSplit = true) : (prefs.drawer = true);
+      savePrefs(prefs);
+      paintLayout();
     }
-    const d = data;
-    const file = h('div', `${CLS}-data-file`, uiIcon('data'));
-    const name = h('span', `${CLS}-data-name`);
-    name.textContent = dataSet.name;
-    name.title = `${dataSet.name}: ${plural(dataSet.cases.length, 'case')}, one per <${dataSet.record}>`;
-    file.append(
-      name,
-      btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('upload'), 'Load another XML file (derived values stay)', () => xmlInput.click()),
-      btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('copy'), 'Paste other XML (derived values stay)', () => setPaste(true)),
-      btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('trash'), 'Remove the data', () => removeData()),
-    );
-    const list = h('div', `${CLS}-data-cases`);
-    list.setAttribute('role', 'listbox');
-    list.setAttribute('aria-label', 'Cases');
-    dataSet.cases.forEach((c, i) => {
-      const row = btn(`${CLS}-crow${i === d.active ? ' is-active' : ''}`, '', c.title, () => pickCase(i));
-      row.setAttribute('role', 'option');
-      row.setAttribute('aria-selected', String(i === d.active));
-      const label = h('span', `${CLS}-cname`);
-      label.textContent = c.label;
-      row.append(label);
-      list.append(row);
+    [treeModel.groupPath.get(d.id), path.slice(0, path.lastIndexOf('/') + 1)].forEach((dir) => {
+      const item = dir ? tree.getItem(dir) || tree.getItem(dir.replace(/\/$/, '')) : null;
+      if (item && 'expand' in item) item.expand();
     });
-    list.classList.toggle('is-off', !caseShown());
-    const missing = missingNow().length;
-    const guesses = (d.prelude.match(/## (guess|unknown)/g) || []).length;
-    const dv = btn(`${CLS}-crow ${CLS}-data-dv`, `<span class="${CLS}-cname">Derived values</span>`, 'Values the template reads that the XML doesn’t hold (the Java side works them out): Velocity #set lines run before the template', () => setDerived(true));
-    const meta = h('span', `${CLS}-data-meta`);
-    meta.textContent = missing ? `${missing} missing` : guesses ? `${guesses} to check` : String(derivedNames(d.prelude).size || '');
-    meta.dataset.level = missing ? 'warn' : '';
-    dv.append(meta);
-    dataBody.append(file, list, dv);
-    const p = preview();
-    if (p.out && !p.vm) dataBody.append(h('div', `${CLS}-data-note`, 'No Velocity in this file'));
-    if (p.error) {
-      const err = h('div', `${CLS}-data-err`);
-      err.textContent = 'This case doesn’t render';
-      err.title = p.error;
-      dataBody.append(err);
+    requestAnimationFrame(() => tree.scrollToPath(path, { focus: true, offset: 'nearest' }));
+  };
+
+  /* ---------- the files tree (@pierre/trees; see studioTree.ts) ---------- */
+
+  const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
+  const TREE_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="mhw-ico-case" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><circle cx="6" cy="7.2" r="1.4"/><path d="M3.9 10.6c.5-1 1.2-1.4 2.1-1.4s1.6.4 2.1 1.4M9.6 6.6h2.2M9.6 8.8h2.2"/>
+  </symbol>
+  <symbol id="mhw-ico-derived" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9.8 2.8c-1.6-.4-2.4.4-2.7 2L5.6 13c-.3 1.4-1 2-2.4 1.6M4.4 6.6h5.2M9.4 9l3.6 3.8M13 9l-3.6 3.8"/>
+  </symbol>
+ <symbol id="mhw-ico-eye" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8Z"/><circle cx="8" cy="8" r="1.9"/>
+  </symbol>
+  <symbol id="mhw-ico-mail" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="3.2" width="12" height="9.6" rx="1.6"/><path d="M2.6 4.4L8 8.4l5.4-4"/>
+  </symbol>
+</svg>`;
+  const TREE_CSS = `
+[data-type="item"][data-active-file="true"] { color: var(--trees-accent-override, #7fbbb3); font-weight: 600; }
+[data-type="item"][data-case-on="true"] { color: var(--trees-fg-override); font-weight: 600; }
+[data-type="item"][data-data-off="true"] { opacity: .55; }
+[data-file-tree-search-container] { display: flex; padding: 7px 8px 5px; box-sizing: border-box; }
+[data-file-tree-search-input] { flex: 1; min-width: 0; width: auto; margin: 0; box-sizing: border-box; }
+`;
+  let treeModel: StudioTree = buildStudioTree([], () => null, false);
+  let sortFn = compareByRank(treeModel.rank);
+  let treeSig: string | null = null;
+  let syncingSel = false;
+  /** The row of what the editor shows. */
+  let activePath: string | null = null;
+  let selectedFor: string | null = null;
+  /** Emails that just got data: their folders open. */
+  const newGroups = new Set<string>();
+  const docById = (id: string) => docs.find((x) => x.id === id) || null;
+
+  const docItems = (d: Doc): MenuItem[] => {
+    const dd = dataOf(d);
+    if (!dd) {
+      return [
+        { label: 'Add test data (XML)…', icon: 'upload', run: () => pickXml(d) },
+        { label: 'Paste test data', icon: 'copy', hint: mod('V'), run: () => pasteXml(d) },
+      ];
     }
+    return [
+      { label: dd.on ? 'Preview without test data' : 'Preview with test data', icon: 'eye', run: () => setDataOn(d, !dd.on) },
+      { label: 'Replace XML…', icon: 'upload', hint: 'Derived values stay', run: () => pickXml(d) },
+      { label: 'Remove test data', icon: 'trash', danger: true, run: () => removeData(d) },
+    ];
+  };
+  const menuFor = (path: string): MenuItem[] => {
+    const e = entryAt(treeModel, path);
+    if (!e || e.kind === 'dir') return [];
+    const d = docById(e.id);
+    if (!d) return [];
+    const remove: MenuItem[] = d.kind === 'upload' ? [{ separator: true, label: '' }, { label: 'Remove from list', icon: 'close', danger: true, run: () => removeUpload(d) }] : [];
+    switch (e.kind) {
+      case 'doc':
+        return [{ label: 'Open', icon: 'code', run: () => openPane(d, 'doc') }, { separator: true, label: '' }, ...docItems(d), ...remove];
+      case 'group':
+        return [{ label: `Open ${d.name}`, icon: 'code', run: () => openPane(d, 'doc') }, { separator: true, label: '' }, ...docItems(d), ...remove];
+      case 'xml':
+        return [
+          { label: 'Open', icon: 'code', run: () => openPane(d, 'xml') },
+          { label: 'Replace with a file…', icon: 'upload', hint: 'Derived values stay', run: () => pickXml(d) },
+          { separator: true, label: '' },
+          { label: 'Remove test data', icon: 'trash', danger: true, run: () => removeData(d) },
+        ];
+      case 'derived': {
+        const n = missingFor(d).length;
+        return [
+          { label: 'Open', icon: 'code', run: () => openPane(d, 'derived') },
+          ...(n ? [{ label: `Add ${n} missing`, icon: 'plus' as const, hint: 'Guessed from their names', run: () => addMissingNow(d) }] : []),
+        ];
+      }
+      case 'cases':
+        return docItems(d).slice(0, 1);
+      case 'case':
+        return [
+          { label: 'Preview this case', icon: 'eye', run: () => pickCase(d, e.index) },
+          ...(dataOf(d)?.on ? [{ label: 'Preview without test data', icon: 'eye' as const, run: () => setDataOn(d, false) }] : []),
+        ];
+    }
+    return [];
+  };
+  const addMissingNow = (d: Doc) => {
+    if (d !== current) select(d);
+    if (addMissing(d)) dataChanged();
+    if (pane !== 'derived') openPane(d, 'derived');
+  };
+
+  const decorate = ({ item }: FileTreeRowDecorationContext): FileTreeRowDecoration | null => {
+    const e = entryAt(treeModel, item.path);
+    if (!e || e.kind === 'dir') return null;
+    const d = docById(e.id);
+    const dd = d && dataOf(d);
+    if (!d || !dd) return null;
+    const warn = 'var(--mj-warn, #dbbc7f)';
+    const bad = 'var(--mj-danger, #e67e80)';
+    switch (e.kind) {
+      case 'group':
+        return dd.on ? null : { text: 'off', title: 'The preview shows the template as written (right-click to preview with the data)' };
+      case 'xml': {
+        const p = parsedOf(d);
+        if (!dd.xml.trim()) return { text: 'paste XML', title: `Paste the XML into this file (${mod('V')})`, parts: [{ text: 'paste XML', color: warn }] };
+        if (p?.error) return { text: 'invalid', title: p.error, parts: [{ text: 'invalid', color: bad }] };
+        const set = p?.set;
+        if (!set || !set.cases.length) return { text: 'no records', title: 'No repeated record found (one per case, like <letter>)', parts: [{ text: 'no records', color: warn }] };
+        return { text: String(set.cases.length), title: `${plural(set.cases.length, 'case')}, one per <${set.record}>` };
+      }
+      case 'derived': {
+        const n = missingFor(d).length;
+        if (n) return { text: `${n} missing`, title: `Not set: ${missingFor(d).join(', ')}`, parts: [{ text: `${n} missing`, color: warn }] };
+        const g = guessesIn(dd.prelude);
+        if (g) return { text: `${g} to check`, title: 'Lines marked ## guess or ## unknown: check them against the Java side' };
+        return null;
+      }
+      case 'case':
+        if (d === current && dd.on && dd.active === e.index && caseShown()) {
+          const err = preview().error;
+          return err ? { text: 'error', title: err, parts: [{ text: 'error', color: bad }] } : { icon: 'mhw-ico-eye', title: 'The preview shows this case' };
+        }
+        return null;
+    }
+    return null;
+  };
+
+  const tree = new FileTree({
+    paths: [],
+    flattenEmptyDirectories: false,
+    sort: (a, b) => sortFn(a, b),
+    density: 'compact',
+    search: true,
+    fileTreeSearchMode: 'hide-non-matches',
+    searchBlurBehavior: 'keep',
+    labels: TREE_LABELS,
+    icons: { set: 'complete', colored: true, spriteSheet: TREE_SPRITE },
+    unsafeCSS: TREE_CSS,
+    getRowAttributes: (row) => {
+      const e = entryAt(treeModel, row.path);
+      const attrs: Record<string, string> = {};
+      if (row.path === activePath || `${row.path}/` === activePath) attrs['data-active-file'] = 'true';
+      if (e && e.kind === 'case') {
+        const dd = allData[e.id];
+        if (dd && dd.on && dd.active === e.index && current?.id === e.id) attrs['data-case-on'] = 'true';
+      }
+      if (e && e.kind === 'group' && allData[e.id] && !allData[e.id].on) attrs['data-data-off'] = 'true';
+      return attrs as unknown as FileTreeRowAttributes;
+    },
+    renderRowDecoration: decorate,
+    composition: {
+      contextMenu: {
+        enabled: true,
+        triggerMode: 'both',
+        buttonVisibility: 'when-needed',
+        onOpen: (item, ctx) => {
+          const items = menuFor(item.path);
+          if (!items.length) return ctx.close({ restoreFocus: false });
+          menu(ctx.anchorRect, items, { align: 'left', onClose: () => ctx.close({ restoreFocus: false }) });
+        },
+      },
+    },
+    onSelectionChange: (paths) => {
+      if (syncingSel || !paths.length) return;
+      // A click selects one row; ⇧/⌘-click adds: the row added is the one that counts.
+      const path = paths.find((p) => p !== selectedFor) ?? paths[paths.length - 1];
+      const e = entryAt(treeModel, path);
+      if (!e || e.kind === 'dir' || e.kind === 'group' || e.kind === 'cases') return;
+      const d = docById(e.id);
+      if (!d) return;
+      selectedFor = path;
+      if (e.kind === 'case') pickCase(d, e.index);
+      else openPane(d, e.kind === 'doc' ? 'doc' : e.kind);
+    },
+  });
+
+  const iconsFor = (t: StudioTree) => {
+    const byPath: Record<string, string> = {};
+    t.casePaths.forEach((list) => list.forEach((p) => (byPath[p] = 'mhw-ico-case')));
+    t.derivedPath.forEach((p) => (byPath[p] = 'mhw-ico-derived'));
+    t.docPath.forEach((p) => /\.vm$/i.test(p) && (byPath[p] = 'mhw-ico-mail'));
+    return { set: 'complete' as const, colored: true, spriteSheet: TREE_SPRITE, byPath };
+  };
+
+  /** Highlight (and select) the row of what the editor shows. */
+  const syncTreeActive = () => {
+    const d = current;
+    const next = !d ? null : pane === 'xml' ? treeModel.xmlPath.get(d.id) : pane === 'derived' ? treeModel.derivedPath.get(d.id) : treeModel.docPath.get(d.id);
+    activePath = next ?? null;
+    if (!treeSig && treeSig !== '') return;
+    // A case row picked by hand keeps the selection.
+    const sel = selectedFor && entryAt(treeModel, selectedFor);
+    if (sel && sel.kind === 'case' && d && sel.id === d.id) {
+      tree.setLabels(TREE_LABELS);
+      return;
+    }
+    syncingSel = true;
+    try {
+      const item = activePath ? tree.getItem(activePath) : null;
+      if (item && !(item.isSelected() && tree.getSelectedPaths().length === 1)) selectOnly(activePath!);
+      else tree.setLabels(TREE_LABELS);
+    } finally {
+      syncingSel = false;
+    }
+    selectedFor = activePath;
+  };
+  /** The tree's select() adds to the selection: drop the rest first. */
+  const selectOnly = (path: string) => {
+    const was = syncingSel;
+    syncingSel = true;
+    try {
+      tree.getSelectedPaths().forEach((p) => p !== path && tree.getItem(p)?.deselect());
+    } finally {
+      syncingSel = was;
+    }
+    tree.getItem(path)?.select();
+  };
+
+  const refreshTree = () => {
+    treeModel = buildStudioTree(docs, (id) => {
+      const d = docById(id);
+      const dd = allData[id];
+      return d && dd ? { xmlName: dd.xmlName, cases: setOf(d)?.cases.map((c) => c.label) ?? [] } : null;
+    }, !!folder);
+    sortFn = compareByRank(treeModel.rank);
+    const sig = treeModel.paths.join('\n');
+    if (treeSig === null) tree.render({ containerWrapper: treeMount });
+    syncingSel = true;
+    try {
+      if (sig !== treeSig) {
+        const dirs = treeModel.paths.filter((p) => p.endsWith('/'));
+        const was = treeSig === null ? [] : tree.getExpandedPaths().map((p) => (p.endsWith('/') ? p : `${p}/`));
+        const before = new Set(treeSig === null ? [] : treeSig.split('\n'));
+        // New folders open (data just added, a folder just opened); the rest keep how you left them.
+        const open = dirs.filter((p) => was.includes(p) || !before.has(p) || newGroups.has((treeModel.entries.get(p) as { id?: string })?.id || ''));
+        newGroups.clear();
+        treeSig = sig;
+        tree.setIcons(iconsFor(treeModel));
+        tree.resetPaths(treeModel.paths, { initialExpandedPaths: open });
+        selectedFor = null;
+      }
+      tree.setGitStatus(
+        docs.filter(isDirty).flatMap((d) => {
+          const p = treeModel.docPath.get(d.id);
+          return p ? [{ path: p, status: 'modified' as const }] : [];
+        }),
+      );
+    } finally {
+      syncingSel = false;
+    }
+    syncTreeActive();
+    paintDrawer();
+  };
+
+  const openAddMenu = (anchor: HTMLElement) => {
+    const d = current;
+    const items: MenuItem[] = [
+      { label: 'New email', icon: 'plus', run: () => newFile() },
+      { label: 'Add files…', icon: 'upload', hint: '.html .vm', run: () => fileInput.click() },
+    ];
+    if (supportsFolderPicker()) items.push({ label: 'Open folder…', icon: 'folder', run: () => openFolder() });
+    items.push({ separator: true, label: '' });
+    if (d && dataOf(d)) {
+      items.push(
+        { label: 'Replace test data…', icon: 'data', hint: d.name, run: () => pickXml(d) },
+        { label: `Open ${paneName(d, 'xml')}`, icon: 'code', run: () => openPane(d, 'xml') },
+      );
+    } else {
+      items.push(
+        { label: 'Add test data (XML)…', icon: 'data', hint: d ? d.name : 'Open an email first', disabled: !d, run: () => d && pickXml(d) },
+        { label: 'Paste test data', icon: 'copy', hint: d ? mod('V') : '', disabled: !d, run: () => d && pasteXml(d) },
+      );
+    }
+    menu(anchor, items, { align: 'left' });
+  };
+
+  const paintDrawer = () => {
+    const folderDocs = docs.filter((d) => d.kind === 'folder');
+    const uploads = docs.filter((d) => d.kind === 'upload');
+    drawerTitle.textContent = folder ? folderName() : 'Files';
+    drawerTitle.title = folder ? `${folderName()} · ${plural(folderDocs.length, 'file')}` : '';
+    reconnectSlot.innerHTML = '';
+    if (pendingFolder) {
+      reconnectSlot.append(btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-reconnect`, `${uiIcon('folder')}<span>Reopen ${esc(pendingFolder.name)}</span>`, 'Allow access to the folder you had open', () => reconnect()));
+    }
+    reconnectSlot.hidden = !pendingFolder;
+    treeMount.dataset.empty = docs.length ? '' : 'true';
+    const dirty = docs.filter(isDirty).length;
+    drawerFoot.hidden = !folder && !uploads.length;
+    drawerFoot.innerHTML = '';
+    const footText = h('span', `${CLS}-st-msg`);
+    footText.textContent = [plural(docs.length, 'file'), dirty ? `${dirty} unsaved` : ''].filter(Boolean).join(' · ');
+    drawerFoot.append(footText);
+    if (folder) drawerFoot.append(btn(`${CLS}-btn ${CLS}-btn-xs`, 'Close folder', 'Unlink the folder (files on disk stay as they are)', () => closeFolder()));
+    folderText.textContent = folder ? folderName() : '';
+    folderText.title = folder ? `Folder: ${folderName()}` : '';
   };
 
   /* ================= layout ================= */
@@ -1082,105 +1307,16 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     sendBtn.disabled = none;
   };
 
-  const visibleDocs = () => (filter ? docs.filter((d) => d.path.toLowerCase().includes(filter)) : docs);
-
-  const fileRow = (d: Doc, nested: boolean) => {
-    const row = h('button', `${CLS}-file-row${nested ? '' : ' is-root'}`);
-    row.type = 'button';
-    row.setAttribute('role', 'treeitem');
-    row.dataset.id = d.id;
-    row.setAttribute('aria-current', String(d === current));
-    row.title = d.path;
-    const name = h('span', `${CLS}-file-name`);
-    name.textContent = filter && d.dir ? d.path : d.name;
-    row.append(name);
-    if (isDirty(d)) row.append(h('span', `${CLS}-dot ${CLS}-dot-dirty`));
-    if (d.kind === 'upload') {
-      const del = h('span', `${CLS}-file-del`, uiIcon('close'));
-      del.title = 'Remove from this list';
-      del.setAttribute('role', 'button');
-      del.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        removeUpload(d);
-      });
-      row.append(del);
-    }
-    row.addEventListener('click', () => select(d));
-    row.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
-      ev.preventDefault();
-      const rows = Array.from(fileList.querySelectorAll<HTMLElement>(`.${CLS}-file-row`));
-      const next = rows[rows.indexOf(row) + (ev.key === 'ArrowDown' ? 1 : -1)];
-      next?.focus();
-      next?.click();
-    });
-    return row;
-  };
-
-  const paintFiles = () => {
-    const folderDocs = docs.filter((d) => d.kind === 'folder');
-    const uploads = docs.filter((d) => d.kind === 'upload');
-    drawerTitle.textContent = folder ? folderName() : 'Files';
-    drawerTitle.title = folder ? `${folderName()} · ${plural(folderDocs.length, 'file')}` : '';
-    filterInput.placeholder = `Filter ${plural(docs.length, 'file')}…`;
-    filterWrap.hidden = docs.length < 8;
-    const keep = fileList.scrollTop;
-    fileList.innerHTML = '';
-    if (pendingFolder) {
-      const re = btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-reconnect`, `${uiIcon('folder')}<span>Reopen ${esc(pendingFolder.name)}</span>`, 'Allow access to the folder you had open', () => reconnect());
-      fileList.append(re);
-    }
-    const shown = visibleDocs();
-    if (filter) {
-      shown.forEach((d) => fileList.append(fileRow(d, false)));
-      if (!shown.length) fileList.append(h('div', `${CLS}-drawer-empty`, 'No match'));
-    } else {
-      // The folder: its root files, then each sub-folder (collapsible).
-      let dir: string | null = null;
-      let open = true;
-      for (const d of folderDocs) {
-        if (d.dir && d.dir !== dir) {
-          dir = d.dir;
-          const name = d.dir;
-          open = !prefs.closedDirs.includes(name);
-          const count = folderDocs.filter((x) => x.dir === name).length;
-          const head = btn(`${CLS}-dir-row`, `${uiIcon('chevron')}<span>${esc(name)}</span><span class="${CLS}-dir-count">${count}</span>`, name, () => {
-            prefs.closedDirs = prefs.closedDirs.includes(name) ? prefs.closedDirs.filter((x) => x !== name) : [...prefs.closedDirs, name];
-            savePrefs(prefs);
-            paintFiles();
-          });
-          head.setAttribute('aria-expanded', String(open));
-          fileList.append(head);
-        }
-        if (!d.dir || open) fileList.append(fileRow(d, !!d.dir));
-      }
-      if (uploads.length) {
-        if (folderDocs.length) {
-          const head = h('div', `${CLS}-dir-row ${CLS}-dir-static`, `<span>Added here</span><span class="${CLS}-dir-count">${uploads.length}</span>`);
-          fileList.append(head);
-        }
-        uploads.forEach((d) => fileList.append(fileRow(d, folderDocs.length > 0)));
-      }
-    }
-    fileList.scrollTop = keep;
-    const dirty = docs.filter(isDirty).length;
-    drawerFoot.hidden = !folder && !uploads.length;
-    drawerFoot.innerHTML = '';
-    const footText = h('span', `${CLS}-st-msg`);
-    footText.textContent = [plural(docs.length, 'file'), dirty ? `${dirty} unsaved` : ''].filter(Boolean).join(' · ');
-    drawerFoot.append(footText);
-    if (folder) drawerFoot.append(btn(`${CLS}-btn ${CLS}-btn-xs`, 'Close folder', 'Unlink the folder (files on disk stay as they are)', () => closeFolder()));
-    folderText.textContent = folder ? folderName() : '';
-    folderText.title = folder ? `Folder: ${folderName()}` : '';
-    paintTop();
-  };
-
   const select = (d: Doc | null) => {
     if (d === current && d) return;
     current = d;
+    // Another email opens on its own code (with your mode).
+    const wasData = pane !== 'doc';
+    pane = 'doc';
+    if (wasData && code.getMode() !== prefs.mode) code.setMode(prefs.mode);
     prefs.last = d?.id || '';
     savePrefs(prefs);
-    paintFiles();
+    refreshTree();
     closeFindings();
     if (!d) {
       code.setFile(null, '', '');
@@ -1193,7 +1329,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       code.setFile(d.id, '', '');
       readDoc(d).then(() => {
         if (closed || current !== d) return;
-        code.setFile(d.id, d.text || '', runs.get(d.id)?.run.html ?? '');
+        if (pane === 'doc') code.setFile(d.id, d.text || '', runs.get(d.id)?.run.html ?? '');
         process(0);
       });
       return;
@@ -1244,7 +1380,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
         runs.delete(same.id);
         cache.invalidateFile(same.id);
         first = first || same;
-        if (same === current) code.setFile(same.id, text, '');
+        if (same === current && pane === 'doc') code.setFile(same.id, text, '');
         continue;
       }
       const rec: HtmlFile = { id: newId(), name: file.name, html: text, addedAt: Date.now() };
@@ -1255,7 +1391,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     }
     say(`${plural(html.length, 'file')} added`, 'ok');
     if (first === current) {
-      paintFiles();
+      refreshTree();
       process(0);
     } else select(first);
   };
@@ -1288,7 +1424,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (current === d) {
       current = null;
       select(docs[Math.min(i, docs.length - 1)] || null);
-    } else paintFiles();
+    } else refreshTree();
   };
 
   /** Uploads are kept in this browser as you type. */
@@ -1330,7 +1466,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     docs = [...folderDocs, ...uploads];
     say(entries.length ? `${plural(entries.length, 'file')} in ${handle.name}` : `No .html or .vm files in ${handle.name}`, entries.length ? 'ok' : 'error');
     const keep = current && docs.includes(current) ? current : null;
-    if (keep) paintFiles();
+    if (keep) refreshTree();
     else select(docs.find((d) => d.id === prefs.last) || folderDocs[0] || uploads[0] || null);
   };
 
@@ -1361,7 +1497,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (current && current.kind === 'folder') {
       current = null;
       select(docs[0] || null);
-    } else paintFiles();
+    } else refreshTree();
   };
 
   /** Edits made outside, waiting for Reload or Keep mine. */
@@ -1394,7 +1530,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
         if (r.text === d.disk) continue;
         d.text = d.disk = r.text;
         reloaded++;
-        if (d === current) {
+        if (d === current && pane === 'doc') {
           code.setInputValue(r.text);
           process(0);
         }
@@ -1422,7 +1558,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       if (current && removed.has(current.id)) {
         current = null;
         select(docs[0] || null);
-      } else paintFiles();
+      } else refreshTree();
       const parts = [
         reloaded && `${reloaded} updated`,
         diff.added.length && `${diff.added.length} new`,
@@ -1460,11 +1596,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       d.text = d.disk = r.text;
       d.mtime = r.lastModified;
       conflicts = conflicts.filter((x) => x !== d);
-      if (d === current) {
+      if (d === current && pane === 'doc') {
         code.setInputValue(r.text, { preserveCursor: true });
         process(0);
       }
-      paintFiles();
+      refreshTree();
       paintBanner();
     });
     const keep = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Keep mine', 'Keep your edits (Save overwrites the file on disk)', async () => {
@@ -1474,7 +1610,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
         d.mtime = r.lastModified;
       }
       conflicts = conflicts.filter((x) => x !== d);
-      paintFiles();
+      refreshTree();
       paintBanner();
     });
     banner.append(text, reload, keep);
@@ -1512,7 +1648,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       d.entry.lastModified = r.lastModified;
       d.entry.size = r.size;
       say(`Saved ${d.name}`, 'ok');
-      paintFiles();
+      refreshTree();
     } catch (err) {
       say(`Couldn’t save: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
@@ -1522,12 +1658,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   let editTimer = 0;
   const onEdit = (value: string) => {
+    if (pane !== 'doc') return onDataEdit(value);
     const d = current;
     if (!d) return;
     const wasDirty = isDirty(d);
     d.text = value;
     if (d.kind === 'upload') persistUpload(d);
-    if (wasDirty !== isDirty(d)) paintFiles();
+    if (wasDirty !== isDirty(d)) refreshTree();
     process(EDIT_DELAY);
   };
 
@@ -1589,6 +1726,25 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const paintCodeHead = () => {
     modeSeg.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === code.getMode())));
     wrapBtn.setAttribute('aria-pressed', String(prefs.wrap));
+    // Test data open: "email › derived.vm" (the email name goes back to it) instead of the modes.
+    const d = current;
+    const onData = !!d && pane !== 'doc';
+    modeSeg.hidden = onData;
+    dataCrumb.hidden = !onData;
+    root.dataset.pane = onData ? pane : 'doc';
+    dataCrumb.innerHTML = '';
+    if (d && onData) {
+      dataCrumb.append(
+        btn(`${CLS}-data-crumb-doc`, esc(d.name), `Back to ${d.name}`, () => openPane(d, 'doc')),
+        h('span', `${CLS}-data-crumb-sep`, '›'),
+        h('span', `${CLS}-data-crumb-file`, esc(paneName(d, pane))),
+      );
+      const p = parsedOf(d);
+      if (pane === 'xml' && p?.error) dataCrumb.append(Object.assign(h('span', `${CLS}-data-crumb-err`, 'invalid'), { title: p.error }));
+    }
+    const missing = d && pane === 'derived' ? missingFor(d).length : 0;
+    addMissingBtn.hidden = !missing;
+    addMissingBtn.innerHTML = missing ? `${uiIcon('plus')}<span>Add ${missing} missing</span>` : '';
   };
 
   const paintTools = () => {
@@ -1640,12 +1796,19 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       : r.bytes > CLIP_BYTES
         ? 'Input → output · over 102 KB: Gmail clips this email behind “View entire message”'
         : 'Input → output size · Gmail clips at 102 KB';
-    caseStep.hidden = !(current && caseShown());
-    if (!caseStep.hidden && dataSet && data) {
-      const c = dataSet.cases[data.active];
-      caseLabel.textContent = c.label;
-      caseLabel.title = `Previewing ${c.label} (${data.active + 1} of ${dataSet.cases.length}) from ${dataSet.name}`;
-      preview().error ? (caseLabel.dataset.level = 'error') : delete caseLabel.dataset.level;
+    // The case under the preview: ‹ label · 3/22 ›
+    const set = setOf(current);
+    const dd = dataOf(current);
+    casePill.hidden = !(current && set && dd && caseShown());
+    if (!casePill.hidden && set && dd) {
+      const c = set.cases[dd.active];
+      const err = preview().error;
+      caseLabel.innerHTML = `<span class="${CLS}-case-name">${esc(c.label)}</span><span class="${CLS}-case-n">${dd.active + 1}/${set.cases.length}</span>`;
+      caseLabel.title = err ? `This case doesn’t render: ${err}` : `${c.title}\nShow it in the files`;
+      err ? (casePill.dataset.level = 'error') : delete casePill.dataset.level;
+      const one = set.cases.length < 2;
+      casePrev.disabled = one;
+      caseNext.disabled = one;
     }
     const sum = currentSummary();
     const n = sum?.issues ?? 0;
@@ -1657,8 +1820,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     paintTop();
     paintCodeHead();
     paintTools();
-    paintData();
     paintStatus();
+    if (treeSig !== null && dataOf(current)) tree.setLabels(TREE_LABELS);
     paintCenterBar();
     paintClients();
   };
@@ -2320,7 +2483,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
 
   const renderPreview = (fresh = false) => {
-    if (data && dataSet && !data.prelude.trim() && missingNow().length) return addMissing();
+    if (autoDraft(current)) return dataChanged();
     paintEmpty();
     const d = current;
     if (!d || !run()) {
@@ -2622,8 +2785,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     } else if (ev.key === 'Escape') {
       if (!quickBg.hidden) closeQuick();
       else if (!sendBg.hidden) setSendPop(false);
-      else if (!dvBg.hidden) setDerived(false);
-      else if (!pxBg.hidden) setPaste(false);
       else if (!findingsPop.hidden) closeFindings();
       else return;
       ev.preventDefault();
@@ -2632,19 +2793,15 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
   document.addEventListener('keydown', onKey, true);
 
-  // ⌘V with nothing to type into: XML loads as data.
+  // ⌘V with nothing to type into: XML becomes the open email's test data.
   const onPaste = (ev: ClipboardEvent) => {
     const t = ev.target as HTMLElement | null;
-    if (!pxBg.hidden || !sendBg.hidden || !dvBg.hidden) return;
+    if (!sendBg.hidden || !current) return;
     if (t?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"], .monaco-editor')) return;
     const text = ev.clipboardData?.getData('text/plain')?.trim() || '';
     if (!/^(<\?xml|This XML file)/.test(text) && !(text.startsWith('<') && !/^<(!doctype|html)\b/i.test(text) && /<!\[CDATA\[|<\/\w+>\s*$/.test(text))) return;
     ev.preventDefault();
-    try {
-      loadXmlText(text, pastedName(text));
-    } catch (err) {
-      say(err instanceof Error ? err.message : 'Couldn’t read that XML', 'error');
-    }
+    attachXml(current, text, xmlNameFor(text));
   };
   document.addEventListener('paste', onPaste, true);
 
@@ -2664,7 +2821,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     root.classList.remove('is-dragging');
     const files = Array.from(ev.dataTransfer?.files || []);
     const xml = files.find(isXmlFile);
-    xml && loadXml(xml);
+    if (xml && current) loadXmlFile(xml, current);
+    else if (xml) say('Open an email first: the XML becomes its test data', 'error');
     const rest = files.filter((f) => !isXmlFile(f));
     if (rest.length || !xml) addFiles(rest);
   };
@@ -2689,7 +2847,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     clearTimeout(uploadTimer);
     clearTimeout(msgTimer);
     clearTimeout(dragTimer);
-    clearTimeout(dvTimer);
+    clearTimeout(dataTimer);
+    tree.cleanUp();
     clearInterval(poll);
     runner.dispose();
     ro?.disconnect();
@@ -2733,7 +2892,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       }
       pendingFolder = saved;
     }
-    if (current) paintFiles();
+    if (current) refreshTree();
     else select(docs.find((d) => d.id === prefs.last) || docs[0] || null);
   })();
 
@@ -2742,12 +2901,16 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     addFiles,
     output,
     previewHtml,
-    loadData: loadXml,
-    pasteData: (text: string) => {
-      setPaste(true);
-      pxText.value = text;
-      loadPasted();
+    loadData: async (file: File) => {
+      if (current) await loadXmlFile(file, current);
     },
+    pasteData: (text: string) => {
+      if (current) attachXml(current, text.trim(), xmlNameFor(text));
+    },
+    treePaths: () => treeModel.paths.slice(),
+    openPath: (path: string) => selectOnly(tree.getItem(path) ? path : path.replace(/\/$/, '')),
+    activePath: () => activePath,
+    pane: () => pane,
     setMode: (m) => code.setMode(m),
   };
 }

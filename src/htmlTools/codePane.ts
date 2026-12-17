@@ -24,7 +24,8 @@ export interface CodePaneOptions {
 
 export interface CodePaneHandle {
   el: HTMLElement;
-  setFile: (fileId: string | null, input: string, output: string) => void;
+  /** `language`: Monaco's ('html' by default; test data opens as 'xml'). */
+  setFile: (fileId: string | null, input: string, output: string, language?: string) => void;
   setInputValue: (input: string, opts?: { preserveCursor?: boolean }) => void;
   setOutputValue: (output: string) => void;
   getInputValue: () => string;
@@ -236,11 +237,13 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     }
   };
 
-  const getOrCreateInputModel = (fileId: string, value: string) => {
+  let currentLang = LANGUAGE;
+  const getOrCreateInputModel = (fileId: string, value: string, lang = currentLang) => {
     if (!monacoApi) return null;
     const existing = inputModels.get(fileId);
     if (existing) {
       existing.usedAt = ++modelTick;
+      if (existing.model.getLanguageId?.() !== lang) monacoApi.editor.setModelLanguage?.(existing.model, lang);
       if (existing.model.getValue() !== value) {
         suppressChange = true;
         existing.model.setValue(value);
@@ -248,7 +251,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       }
       return existing;
     }
-    const model = monacoApi.editor.createModel(value, LANGUAGE);
+    const model = monacoApi.editor.createModel(value, lang);
     const entry = { model, viewState: null as any, usedAt: ++modelTick };
     inputModels.set(fileId, entry);
     if (inputModels.size > MAX_MODELS) {
@@ -392,7 +395,8 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
 
   return {
     el,
-    setFile(fileId, input, output) {
+    setFile(fileId, input, output, language = LANGUAGE) {
+      currentLang = language;
       if (currentFileId && inputEd && inputModels.has(currentFileId)) {
         inputModels.get(currentFileId)!.viewState = inputEd.saveViewState?.();
       }

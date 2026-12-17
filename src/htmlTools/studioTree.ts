@@ -1,0 +1,175 @@
+/**
+ * Studio's file tree as `@pierre/trees` paths (design A, 2026-12-17): an
+ * email with test data turns into a folder holding the email, its XML,
+ * derived.vm and a cases folder.
+ *
+ *   bad-bps/                    APS-B001B
+ *     bad-bps.vm.html
+ *     APS-B001B.xml             22
+ *     derived.vm                9 to check
+ *     cases/
+ *       APS-B001-Case1
+ *       APS-B001B-Case2         previewing
+ *   promo-1.vm
+ *
+ * Folder files keep their sub-folders; uploads go under "Added here/" when a
+ * folder is open too. Pure (no DOM), so it's unit-tested on its own.
+ */
+
+export interface TreeDoc {
+  id: string;
+  name: string;
+  /** Sub-folder inside the opened folder ('' at its root). */
+  dir: string;
+  kind: 'upload' | 'folder';
+}
+
+export interface TreeDocData {
+  /** The XML's file name ("APS-B001B.xml"). */
+  xmlName: string;
+  /** Case labels, in order (none while the XML is empty or broken). */
+  cases: string[];
+}
+
+export type TreeEntry =
+  | { kind: 'doc'; id: string }
+  | { kind: 'group'; id: string }
+  | { kind: 'xml'; id: string }
+  | { kind: 'derived'; id: string }
+  | { kind: 'cases'; id: string }
+  | { kind: 'case'; id: string; index: number }
+  | { kind: 'dir' };
+
+export interface StudioTree {
+  /** Paths in display order; folders end with "/". */
+  paths: string[];
+  entries: Map<string, TreeEntry>;
+  /** Doc id → its email file's path. */
+  docPath: Map<string, string>;
+  /** Doc id → its data folder's path (emails with data only). */
+  groupPath: Map<string, string>;
+  /** Doc id → its XML's path, derived.vm's path, and each case's path (by index). */
+  xmlPath: Map<string, string>;
+  derivedPath: Map<string, string>;
+  casePaths: Map<string, string[]>;
+  /** Path → display rank, for the tree's sort. */
+  rank: Map<string, number>;
+}
+
+export const UPLOADS_DIR = 'Added here';
+export const DERIVED_NAME = 'derived.vm';
+const CASES_DIR = 'cases';
+
+/** "bad-bps.vm.html" → "bad-bps". */
+export const stemOf = (name: string) => name.replace(/(\.(html?|vm|txt))+$/i, '') || name;
+/** A path segment can't hold "/". */
+const seg = (s: string) => s.replace(/\//g, '∕').trim() || '—';
+const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDocData | null, hasFolder: boolean): StudioTree {
+  const paths: string[] = [];
+  const entries = new Map<string, TreeEntry>();
+  const docPath = new Map<string, string>();
+  const groupPath = new Map<string, string>();
+  const xmlPath = new Map<string, string>();
+  const derivedPath = new Map<string, string>();
+  const casePaths = new Map<string, string[]>();
+  const add = (path: string, entry: TreeEntry) => {
+    if (entries.has(path)) return;
+    paths.push(path);
+    entries.set(path, entry);
+  };
+  const dirsAdded = new Set<string>();
+  const addDirs = (base: string) => {
+    let acc = '';
+    base
+      .split('/')
+      .filter(Boolean)
+      .forEach((part) => {
+        acc += `${part}/`;
+        if (!dirsAdded.has(acc)) {
+          dirsAdded.add(acc);
+          add(acc, { kind: 'dir' });
+        }
+      });
+  };
+
+  const folderDocs = docs.filter((d) => d.kind === 'folder');
+  const uploads = docs.filter((d) => d.kind === 'upload');
+  // Folders first (as on disk), then files by name.
+  const ordered = [
+    ...folderDocs.slice().sort((a, b) => natural(a.dir, b.dir) || natural(a.name, b.name)),
+    ...uploads.slice().sort((a, b) => natural(a.name, b.name)),
+  ];
+  // Names taken in each folder: a data folder must not clash with a real one.
+  const taken = new Map<string, Set<string>>();
+  const takenIn = (base: string) => taken.get(base) || taken.set(base, new Set()).get(base)!;
+  ordered.forEach((d) => {
+    const base = d.kind === 'upload' ? (hasFolder ? `${UPLOADS_DIR}/` : '') : d.dir ? `${d.dir.replace(/\/+$/, '')}/` : '';
+    // Sub-folder names and file names already used at this level.
+    const parts = base.split('/').filter(Boolean);
+    for (let i = 0; i < parts.length; i++) takenIn(parts.slice(0, i).map((p) => `${p}/`).join('')).add(parts[i].toLowerCase());
+    takenIn(base).add(d.name.toLowerCase());
+  });
+
+  ordered.forEach((d) => {
+    const base = d.kind === 'upload' ? (hasFolder ? `${UPLOADS_DIR}/` : '') : d.dir ? `${d.dir.replace(/\/+$/, '')}/` : '';
+    addDirs(base);
+    const data = dataOf(d.id);
+    if (!data) {
+      const p = `${base}${seg(d.name)}`;
+      add(p, { kind: 'doc', id: d.id });
+      docPath.set(d.id, p);
+      return;
+    }
+    // The data folder: the file's stem, or its whole name if the stem is taken.
+    const names = takenIn(base);
+    let folderName = seg(stemOf(d.name));
+    if (names.has(folderName.toLowerCase()) && folderName.toLowerCase() !== d.name.toLowerCase()) folderName = seg(d.name);
+    let n = 2;
+    const want = folderName;
+    while (entries.has(`${base}${folderName}/`)) folderName = `${want} ${n++}`;
+    names.add(folderName.toLowerCase());
+    const g = `${base}${folderName}/`;
+    add(g, { kind: 'group', id: d.id });
+    groupPath.set(d.id, g);
+    const file = `${g}${seg(d.name)}`;
+    add(file, { kind: 'doc', id: d.id });
+    docPath.set(d.id, file);
+    let xml = seg(data.xmlName || 'test-data.xml');
+    if (xml.toLowerCase() === d.name.toLowerCase() || xml === DERIVED_NAME) xml = `data-${xml}`;
+    add(`${g}${xml}`, { kind: 'xml', id: d.id });
+    xmlPath.set(d.id, `${g}${xml}`);
+    add(`${g}${DERIVED_NAME}`, { kind: 'derived', id: d.id });
+    derivedPath.set(d.id, `${g}${DERIVED_NAME}`);
+    if (data.cases.length) {
+      const c = `${g}${CASES_DIR}/`;
+      add(c, { kind: 'cases', id: d.id });
+      const used = new Set<string>();
+      const list: string[] = [];
+      data.cases.forEach((label, index) => {
+        let name = seg(label);
+        for (let k = 2; used.has(name.toLowerCase()); k++) name = `${seg(label)} (${k})`;
+        used.add(name.toLowerCase());
+        add(`${c}${name}`, { kind: 'case', id: d.id, index });
+        list.push(`${c}${name}`);
+      });
+      casePaths.set(d.id, list);
+    }
+  });
+
+  // Display order: as built (uploads' folder last).
+  const rank = new Map<string, number>();
+  paths.forEach((p, i) => rank.set(p, i));
+  if (hasFolder && rank.has(`${UPLOADS_DIR}/`)) rank.set(`${UPLOADS_DIR}/`, paths.length);
+  return { paths, entries, docPath, groupPath, xmlPath, derivedPath, casePaths, rank };
+}
+
+/** The tree's sort: the order `buildStudioTree` chose (folders may come without their "/"). */
+export function compareByRank(rank: Map<string, number>) {
+  const at = (p: string) => rank.get(p) ?? rank.get(`${p}/`) ?? rank.get(p.replace(/\/$/, '')) ?? Number.MAX_SAFE_INTEGER;
+  return (a: { path: string; basename: string }, b: { path: string; basename: string }) => at(a.path) - at(b.path) || natural(a.basename, b.basename);
+}
+
+/** Entry for a path as the tree hands it back (folders may lack the "/"). */
+export const entryAt = (t: StudioTree, path: string) => t.entries.get(path) ?? t.entries.get(`${path}/`) ?? null;

@@ -551,6 +551,44 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 }
 .mhw-chars-opt[data-idle] { opacity: 0.45; }
 
+/* Data: an XML file's cases as mock emails. */
+.mhw-right .mhw-data { flex: 0 1 auto; }
+.mhw-data-body { gap: 4px; padding-top: 8px; }
+.mhw-data-load { align-self: flex-start; }
+.mhw-data-file { display: flex; align-items: center; gap: 4px; min-height: 22px; color: var(--mj-fg-3); }
+.mhw-data-file > svg { width: 12px; height: 12px; flex: none; margin: 0 2px 0 2px; }
+.mhw-data-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--mj-fg); }
+.mhw-data-cases { max-height: 176px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.mhw-data-cases.is-off .mhw-crow.is-active { background: var(--mj-bg-2); font-weight: 400; }
+.mhw-data-cases .mhw-cname { font-variant-numeric: tabular-nums; }
+.mhw-data-dv { border-top: 1px solid var(--mj-line); border-radius: 0 0 5px 5px; margin-top: 2px; height: 30px; }
+.mhw-data-meta { font-size: 10.5px; color: var(--mj-fg-3); font-variant-numeric: tabular-nums; flex: none; }
+.mhw-data-meta[data-level="warn"] { color: var(--mj-warn); }
+.mhw-data-note, .mhw-data-err { font-size: 10.5px; padding: 0 6px; color: var(--mj-fg-3); }
+.mhw-data-err { color: var(--mj-danger); cursor: help; }
+/* Status bar: ‹ case › */
+.mhw-case-step { display: inline-flex; align-items: center; gap: 0; min-width: 0; margin-right: 4px; }
+.mhw-case-step[hidden] { display: none; }
+.mhw-case-step .mhw-st-btn { padding: 0 4px; }
+.mhw-case-prev svg { transform: rotate(90deg); }
+.mhw-case-next svg { transform: rotate(-90deg); }
+.mhw-case-label { color: var(--mj-fg); font-variant-numeric: tabular-nums; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mhw-case-label[data-level="error"] { color: var(--mj-danger); }
+.mhw-case-step + .mhw-st-msg::before { content: "·"; margin-right: 7px; color: var(--mj-fg-3); }
+/* Derived values modal */
+.mhw-dv { width: min(760px, 100%); }
+.mhw-dv-text {
+  margin: 0 18px; min-height: 300px; height: 46vh; resize: vertical;
+  padding: 10px 12px; border: 1px solid var(--mj-line-2); border-radius: 8px;
+  background: var(--mj-bg-2); color: var(--mj-fg);
+  font: 12px/1.6 var(--mj-mono, ui-monospace, monospace); tab-size: 2; white-space: pre; overflow: auto;
+}
+.mhw-dv-text:focus { outline: none; border-color: var(--mj-accent); }
+.mhw-dv-miss { display: flex; align-items: center; gap: 8px; padding: 10px 18px 0; font-size: 11.5px; color: var(--mj-fg-2); }
+.mhw-dv-miss[hidden] { display: none; }
+.mhw-dv-miss-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mhw-dv .mhw-send-err { padding-top: 10px; }
+
 .mhw-tools-foot {
   padding: 8px 12px; border-top: 1px solid var(--mj-line);
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -688,7 +726,7 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 
 /* Drag overlay */
 .mhw.is-dragging::after {
-  content: 'Drop HTML or Velocity files to open';
+  content: 'Drop HTML or Velocity files to open, or XML data';
   position: fixed; inset: 12px; z-index: 980;
   display: flex; align-items: center; justify-content: center;
   border-radius: 10px; border: 2px dashed var(--mj-accent);

@@ -5,6 +5,7 @@ import { SessionRenderCache, hashString, renderCacheKey } from '../../src/htmlTo
 import { resetMemoryFiles } from '../../src/htmlTools/store';
 import { openStudio } from '../../src/htmlTools/studio';
 import { drawEmail } from '../../src/clientPreview/draw';
+import { missingNames, parseDataXml, renderCase, suggestDerived } from '../../src/htmlTools/dataSet';
 
 vi.mock('../../src/clientPreview/models', () => ({ loadModels: vi.fn(() => Promise.resolve({})) }));
 vi.mock('../../src/clientPreview/draw', () => ({
@@ -32,6 +33,66 @@ const INPUT = `<!doctype html>
 </html>
 `;
 const OUTPUT = '<!doctype html><html><body><table role="presentation"><tr><td class="hero"><h1>Welcome&nbsp;back</h1>\n#if($vip)\n<p>Early access is live</p>\n#end\n</td></tr></table></body></html>';
+
+const MOCK_XML = `This XML file does not appear to have any style information associated with it.
+<job jobReferenceNo="J1"><channel>Both</channel>
+  <dataSet type="A">
+    <letter transactionId="A-Case1"><recipient><name><firstName><![CDATA[ Ana ]]></firstName></name>
+      <address><postCode><![CDATA[ SS1 1AA ]]></postCode></address></recipient>
+      <fad><fundVal><![CDATA[ 100 ]]></fundVal><ifMemRegistered><![CDATA[ true ]]></ifMemRegistered></fad></letter>
+    <letter transactionId="A-Case2"><recipient><name><firstName><![CDATA[ Bo ]]></firstName></name>
+      <address><postCode><![CDATA[ E1 6AN ]]></postCode></address></recipient>
+      <fad><fundVal><![CDATA[ 0 ]]></fundVal><ifMemRegistered><![CDATA[ false ]]></ifMemRegistered></fad></letter>
+  </dataSet>
+</job>`;
+const MOCK_TEMPLATE = [
+  '<!doctype html><html><body>',
+  '#set($preheader = "Hi")',
+  '<p>Hello $addresseeFirstName,</p>',
+  '#if($ifMemRegistered.equalsIgnoreCase("true"))<p>Registered</p>#else<p>Not registered</p>#end',
+  '<p>Half: ${fundVal50per}</p>#foreach($i in [1..2])&nbsp;#end',
+  '</body></html>',
+].join('\n');
+
+describe('mock data (XML)', () => {
+  const set = parseDataXml(MOCK_XML, 'job.xml');
+
+  test('one case per repeated record; leaves by name, attributes, containers, the job around them', () => {
+    expect(set.record).toBe('letter');
+    expect(set.cases.map((c) => c.label)).toEqual(['A-Case1', 'A-Case2']);
+    const v = set.cases[0].values as any;
+    expect(v.firstName).toBe('Ana');
+    expect(v.transactionId).toBe('A-Case1');
+    expect(v.recipient.address.postCode).toBe('SS1 1AA');
+    expect(v.channel).toBe('Both');
+    expect(v.jobReferenceNo).toBe('J1');
+  });
+
+  test('missing names (not loop or #set locals) get drafted #set lines', () => {
+    const missing = missingNames(MOCK_TEMPLATE, set, '');
+    expect(missing).toEqual(['addresseeFirstName', 'fundVal50per']);
+    const draft = suggestDerived(missing, MOCK_TEMPLATE, set);
+    expect(draft).toContain('#set($addresseeFirstName = $firstName)');
+    expect(draft).toContain('#set($fundVal50per = $math.roundTo(2, $math.mul($fundVal, 0.5)))');
+    expect(missingNames(MOCK_TEMPLATE, set, draft)).toEqual([]);
+    const other = { ...set, cases: [{ label: 'x', title: '', values: { PotValue: '1', fundVal: '0', fundValue: '9', memAge: '65 years 1 day' } }] };
+    expect(suggestDerived(['potValLs5k', 'isFundVlZero', 'memAgeLs104n6', 'condn1'], '$condn1.equalsIgnoreCase("true")', other).split('\n')).toEqual([
+      '#set($potValLs5k = $math.toNumber($PotValue) < 5000) ## guess: PotValue under 5000',
+      '#set($isFundVlZero = $math.toNumber($fundVal) == 0) ## guess: fundVal is 0',
+      '#set($memAgeLs104n6 = $math.toNumber($memAge) < 104.5) ## guess: memAge under 104 years 6 months',
+      '#set($condn1 = "false") ## unknown: set the rule',
+    ]);
+  });
+
+  test('renders a case with the derived values first', () => {
+    const draft = suggestDerived(missingNames(MOCK_TEMPLATE, set, ''), MOCK_TEMPLATE, set);
+    const html = renderCase(MOCK_TEMPLATE, set.cases[0], draft);
+    expect(html.startsWith('<!doctype html>')).toBe(true);
+    expect(html).toContain('Hello Ana,');
+    expect(html).toContain('Half: 50');
+    expect(renderCase(MOCK_TEMPLATE, set.cases[1], draft)).toContain('Not registered');
+  });
+});
 
 describe('line sync (Split)', () => {
   const index = buildSyncIndex(INPUT, OUTPUT);
@@ -390,6 +451,36 @@ describe('Studio', () => {
     trigger.click();
     $('.mhw-send-bg').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     expect($('.mhw-send-bg').hidden).toBe(true);
+  });
+
+  test('an XML data file: each record previews as a mock email; derived values fill the rest', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
+    await flush(10);
+    expect($('.mhw-data-load')).toBeTruthy();
+    await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
+    await flush(10);
+    expect($$('.mhw-data-cases .mhw-crow').map((r) => r.textContent)).toEqual(['A-Case1', 'A-Case2']);
+    expect($('.mhw-data .mhw-tools-delta').textContent).toBe('2 cases');
+    // The code keeps the Velocity; the preview has the case's values.
+    expect(page.output()).toContain('$addresseeFirstName');
+    expect(page.previewHtml()).toContain('Hello Ana,');
+    expect(page.previewHtml()).toContain('Half: 50');
+    expect(page.previewHtml()).toContain('<p>Registered');
+    expect($('.mhw-case-label').textContent).toBe('A-Case1');
+    // Drafted from the names: the template's extra values.
+    expect(JSON.parse(localStorage.getItem('mahmail.studio.data')!).prelude).toContain('#set($fundVal50per');
+    ($('.mhw-case-next') as HTMLButtonElement).click();
+    await flush(10);
+    expect(page.previewHtml()).toContain('Hello Bo,');
+    expect(page.previewHtml()).toContain('Not registered');
+    expect($('.mhw-data-cases .is-active').textContent).toBe('A-Case2');
+    // Off: the template as written.
+    ($('.mhw-data .mhw-sw') as HTMLButtonElement).click();
+    await flush(10);
+    expect(page.previewHtml()).toBe(page.output());
+    expect($('.mhw-case-step').hidden).toBe(true);
   });
 
   describe('real Classic Outlook: the Windows worker', () => {

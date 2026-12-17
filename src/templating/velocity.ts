@@ -296,10 +296,11 @@ function variables(src: string): string[] {
         const lhs = /^\s*\$!?\{?([a-zA-Z_]\w*)/.exec(args);
         lhs && locals.add(lhs[1]);
       } else if (t.name === 'foreach') {
-        const m = /^\s*\$!?\{?([a-zA-Z_]\w*)\}?\s+in\s+(\$[\s\S]+)$/.exec(args);
+        // `in $items`, or a range / list (`in [1..100]`): the loop variable is local either way.
+        const m = /^\s*\$!?\{?([a-zA-Z_]\w*)\}?\s+in\s+([\s\S]+)$/.exec(args);
         if (m) {
           locals.add(m[1]);
-          const coll = pathOf(m[2].trim());
+          const coll = m[2].trim().startsWith('$') ? pathOf(m[2].trim()) : [];
           coll.length && loops.set(m[1], coll.join('.'));
         }
       } else if (t.name === 'macro') {

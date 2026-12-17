@@ -1,0 +1,259 @@
+/**
+ * Mock data for Studio: an XML data file (a print/email job such as
+ * `<job><dataSet><letter …>…</letter>×22</dataSet></job>`) becomes one case
+ * per repeated record, and each case renders the open Velocity template as a
+ * mock email.
+ *
+ * A case's values are what the Java side would put in the Velocity context:
+ * every leaf element by its tag name (`$fundVal`, `$memIRD`), the record's
+ * attributes (`$transactionId`), and containers as objects
+ * (`$recipient.address.postCode`). The first one in document order wins, then
+ * values from the job around the records (`$channel`).
+ *
+ * Values the template reads that the XML doesn't hold (flags and amounts the
+ * Java code works out) come from "derived values": Velocity `#set` lines run
+ * before the template for every case. `suggestDerived` drafts them.
+ */
+import { velocity } from '../templating/velocity';
+
+export interface DataCase {
+  /** transactionId, id or name attribute; else "letter 3". */
+  label: string;
+  /** A few attributes, for the tooltip. */
+  title: string;
+  values: Record<string, unknown>;
+}
+
+export interface DataSet {
+  /** File name. */
+  name: string;
+  /** The record element's tag ("letter"). */
+  record: string;
+  cases: DataCase[];
+}
+
+const elementKids = (el: Element) => Array.from(el.children);
+const isLeaf = (el: Element) => el.children.length === 0;
+const textOf = (el: Element) => (el.textContent || '').trim();
+const BAD_KEY = /^(__proto__|constructor|prototype)$/;
+
+/** Tags repeated under one parent at the shallowest depth: the records. */
+function findRecords(root: Element): Element[] {
+  let level: Element[] = [root];
+  while (level.length) {
+    let best: Element[] = [];
+    for (const el of level) {
+      const groups = new Map<string, Element[]>();
+      elementKids(el).forEach((c) => {
+        if (isLeaf(c)) return;
+        const g = groups.get(c.tagName) || [];
+        g.push(c);
+        groups.set(c.tagName, g);
+      });
+      groups.forEach((g) => g.length >= 2 && g.length > best.length && (best = g));
+    }
+    if (best.length) return best;
+    level = level.flatMap(elementKids);
+  }
+  return [root];
+}
+
+/** A container as a plain object: leaves are strings, repeated tags arrays. */
+function toObject(el: Element): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  Array.from(el.attributes).forEach((a) => !BAD_KEY.test(a.name) && (out[a.name] = a.value));
+  const repeated = new Set<string>();
+  elementKids(el).forEach((c) => {
+    const tag = c.tagName;
+    if (BAD_KEY.test(tag)) return;
+    const v = isLeaf(c) ? textOf(c) : toObject(c);
+    if (repeated.has(tag)) (out[tag] as unknown[]).push(v);
+    else if (tag in out) {
+      out[tag] = [out[tag], v];
+      repeated.add(tag);
+    } else out[tag] = v;
+  });
+  return out;
+}
+
+/** Leaves first (document order, first wins), then containers by name. */
+function flatten(el: Element, into: Record<string, unknown>) {
+  const all = Array.from(el.getElementsByTagName('*'));
+  all.forEach((c) => isLeaf(c) && !BAD_KEY.test(c.tagName) && !(c.tagName in into) && (into[c.tagName] = textOf(c)));
+  all.forEach((c) => !isLeaf(c) && !BAD_KEY.test(c.tagName) && !(c.tagName in into) && (into[c.tagName] = toObject(c)));
+}
+
+/** Parses XML text; throws with a readable message when it isn't XML. */
+export function parseDataXml(text: string, name: string): DataSet {
+  // Copied from a browser's XML view: drop the "This XML file does not appear…" line.
+  const start = text.indexOf('<');
+  // CDATA as escaped text: the same values, and every DOMParser reads it.
+  const src = (start > 0 ? text.slice(start) : text).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+  );
+  const doc = new DOMParser().parseFromString(src, 'application/xml');
+  const err = doc.getElementsByTagName('parsererror')[0];
+  if (err || !doc.documentElement) throw new Error(`Not valid XML: ${(err?.textContent || '').split('\n').find((l) => l.trim()) || 'unreadable'}`);
+  const root = doc.documentElement;
+  const records = findRecords(root);
+  // Values of the job around the records (not inside any record).
+  const outer: Record<string, unknown> = {};
+  if (records[0] !== root) {
+    const inRecord = (el: Element) => records.some((r) => r === el || r.contains(el));
+    Array.from(root.attributes).forEach((a) => (outer[a.name] = a.value));
+    Array.from(root.getElementsByTagName('*')).forEach((c) => {
+      if (inRecord(c) || BAD_KEY.test(c.tagName) || c.tagName in outer) return;
+      if (isLeaf(c)) outer[c.tagName] = textOf(c);
+    });
+  }
+  const cases = records.map((r, i) => {
+    const values: Record<string, unknown> = {};
+    const attrs = Array.from(r.attributes).filter((a) => !BAD_KEY.test(a.name));
+    attrs.forEach((a) => (values[a.name] = a.value));
+    flatten(r, values);
+    Object.entries(outer).forEach(([k, v]) => !(k in values) && (values[k] = v));
+    const id = r.getAttribute('transactionId') || r.getAttribute('id') || r.getAttribute('name');
+    return {
+      label: id || `${r.tagName} ${i + 1}`,
+      title: attrs.map((a) => `${a.name}: ${a.value}`).join('\n') || `${r.tagName} ${i + 1}`,
+      values,
+    };
+  });
+  return { name, record: records[0].tagName, cases };
+}
+
+/* ---------- Velocity tools for derived values ---------- */
+
+const num = (v: unknown): number | null => {
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  const n = parseFloat(String(v ?? '').replace(/,/g, ''));
+  return isFinite(n) ? n : null;
+};
+const both = (a: unknown, b: unknown, f: (x: number, y: number) => number) => {
+  const x = num(a);
+  const y = num(b);
+  return x === null || y === null ? null : f(x, y);
+};
+
+/** `$math`, like Velocity Tools' MathTool (numbers may be strings, as in the XML). */
+export const MATH_TOOL = {
+  add: (a: unknown, b: unknown) => both(a, b, (x, y) => x + y),
+  sub: (a: unknown, b: unknown) => both(a, b, (x, y) => x - y),
+  mul: (a: unknown, b: unknown) => both(a, b, (x, y) => x * y),
+  div: (a: unknown, b: unknown) => both(a, b, (x, y) => (y === 0 ? NaN : x / y)),
+  mod: (a: unknown, b: unknown) => both(a, b, (x, y) => x % y),
+  max: (a: unknown, b: unknown) => both(a, b, Math.max),
+  min: (a: unknown, b: unknown) => both(a, b, Math.min),
+  abs: (a: unknown) => (num(a) === null ? null : Math.abs(num(a)!)),
+  round: (a: unknown) => (num(a) === null ? null : Math.round(num(a)!)),
+  floor: (a: unknown) => (num(a) === null ? null : Math.floor(num(a)!)),
+  ceil: (a: unknown) => (num(a) === null ? null : Math.ceil(num(a)!)),
+  roundTo: (d: unknown, a: unknown) => {
+    const n = num(a);
+    const p = 10 ** (num(d) ?? 0);
+    return n === null ? null : Math.round(n * p) / p;
+  },
+  /** Lenient: "65 years 133 days" → 65. */
+  toNumber: (a: unknown) => num(a),
+  toInteger: (a: unknown) => (num(a) === null ? null : Math.trunc(num(a)!)),
+};
+
+/** `$number.format("#,##0.00", $x)`, like NumberTool (common patterns only). */
+export const NUMBER_TOOL = {
+  format: (pattern: unknown, value: unknown) => {
+    const n = num(value);
+    if (n === null) return value;
+    const p = String(pattern);
+    const named: Record<string, string> = { number: '#,##0.###', integer: '#,##0', currency: '#,##0.00', percent: '#,##0%' };
+    const pat = named[p] || p;
+    const pct = pat.endsWith('%');
+    const dec = /\.(0*)(#*)/.exec(pat);
+    const v = pct ? n * 100 : n;
+    const s = v.toLocaleString('en-GB', {
+      minimumFractionDigits: dec ? dec[1].length : 0,
+      maximumFractionDigits: dec ? dec[1].length + dec[2].length : 0,
+      useGrouping: pat.includes(','),
+    });
+    return pct ? `${s}%` : s;
+  },
+};
+
+/* ---------- render ---------- */
+
+/** Names the derived values set (`#set($name = …)`). */
+export function derivedNames(prelude: string): Set<string> {
+  return new Set(Array.from(prelude.matchAll(/#\{?set\}?\s*\(\s*\$!?\{?([a-zA-Z_]\w*)/g)).map((m) => m[1]));
+}
+
+/** Top-level names the template reads that no case and no derived value gives. */
+export function missingNames(template: string, set: DataSet, prelude: string): string[] {
+  const have = new Set<string>(['math', 'number']);
+  set.cases.forEach((c) => Object.keys(c.values).forEach((k) => have.add(k)));
+  derivedNames(prelude).forEach((k) => have.add(k));
+  const heads = new Set(velocity.variables(template).map((p) => p.split(/[.[]/)[0]));
+  return Array.from(heads).filter((n) => n && !have.has(n)).sort(natural);
+}
+
+const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+/** The template rendered with one case's values (derived values first). */
+export function renderCase(template: string, c: DataCase, prelude: string): string {
+  const data = { math: MATH_TOOL, number: NUMBER_TOOL, ...c.values };
+  const src = prelude.trim() ? `${prelude.replace(/\s+$/, '')}\n${template}` : template;
+  // The #set lines leave blank lines above the doctype.
+  return velocity.render(src, data).replace(/^\s+/, '');
+}
+
+/* ---------- suggestions ---------- */
+
+/** "fundVl" ~ "fundVal", "potVal" ~ "PotValue": same consonants. */
+const skeleton = (s: string) => s.toLowerCase().replace(/[aeiou_]/g, '');
+
+function findKey(base: string, keys: string[]): string | null {
+  const lower = base.toLowerCase();
+  // Of several alike (fundVal, fundValue), the closest in length.
+  const closest = (list: string[]) => list.sort((a, b) => Math.abs(a.length - base.length) - Math.abs(b.length - base.length))[0];
+  return (
+    keys.find((k) => k === base) ||
+    keys.find((k) => k.toLowerCase() === lower) ||
+    closest(keys.filter((k) => skeleton(k) === skeleton(base))) ||
+    closest(keys.filter((k) => skeleton(k).startsWith(skeleton(base)) && skeleton(base).length >= 4)) ||
+    null
+  );
+}
+
+/**
+ * One `#set` line per missing name, guessed from its name and the template:
+ * `fundVal25per` → 25% of fundVal, `potValLs5k` → PotValue under 5000,
+ * `isFundVlZero` → fundVal is 0, `addresseeFirstName` → firstName,
+ * `memAgeLs104n6` → memAge under 104 years 6 months. Anything else compared
+ * as a flag starts "false"; the rest "".
+ */
+export function suggestDerived(names: string[], template: string, set: DataSet): string {
+  const keys = Array.from(new Set(set.cases.flatMap((c) => Object.keys(c.values).filter((k) => typeof c.values[k] === 'string'))));
+  const lines = names.map((name) => {
+    let m: RegExpExecArray | null;
+    let key: string | null;
+    if ((m = /^(.+?)(\d+)per(?:cent)?$/i.exec(name)) && (key = findKey(m[1], keys))) {
+      return `#set($${name} = $math.roundTo(2, $math.mul($${key}, ${Number(m[2]) / 100}))) ## guess: ${m[2]}% of ${key}`;
+    }
+    if ((m = /^(.+?)(?:Ls|LessThan|Lt)(\d+)(k|n(\d+))?$/.exec(name)) && (key = findKey(m[1], keys))) {
+      const n = Number(m[2]) * (m[3] === 'k' ? 1000 : 1) + (m[4] ? Number(m[4]) / 12 : 0);
+      const limit = Number(n.toFixed(4));
+      return `#set($${name} = $math.toNumber($${key}) < ${limit}) ## guess: ${key} under ${m[4] ? `${m[2]} years ${m[4]} months` : limit}`;
+    }
+    if ((m = /^(.+?)(?:Gr|GreaterThan|Gt)(\d+)(k)?$/.exec(name)) && (key = findKey(m[1], keys))) {
+      const limit = Number(m[2]) * (m[3] ? 1000 : 1);
+      return `#set($${name} = $math.toNumber($${key}) > ${limit}) ## guess: ${key} over ${limit}`;
+    }
+    if ((m = /^(?:is|if)(.+?)Zero$/i.exec(name)) && (key = findKey(m[1][0].toLowerCase() + m[1].slice(1), keys))) {
+      return `#set($${name} = $math.toNumber($${key}) == 0) ## guess: ${key} is 0`;
+    }
+    // addresseeFirstName → firstName: the longest key it ends with.
+    const tail = keys.filter((k) => k.length >= 5 && name.toLowerCase().endsWith(k.toLowerCase()) && name !== k).sort((a, b) => b.length - a.length)[0];
+    if (tail) return `#set($${name} = $${tail}) ## guess: same as ${tail}`;
+    const flag = new RegExp(`\\$!?\\{?${name}\\}?\\.(?:equalsIgnoreCase|equals)\\(\\s*["'](?:true|false)["']`, 'i').test(template) || /^(is|if|has|cond|show)/i.test(name);
+    return flag ? `#set($${name} = "false") ## unknown: set the rule` : `#set($${name} = "") ## unknown: set the value`;
+  });
+  return lines.join('\n');
+}

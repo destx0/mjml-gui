@@ -64,6 +64,8 @@ import { createToolsRunner } from './runner';
 import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
 import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText, titleOf } from './tools';
 import { ensureStudioCss } from './studioCss';
+import { DataSet, derivedNames, missingNames, parseDataXml, renderCase, suggestDerived } from './dataSet';
+import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
 
 export const cmdStudio = 'mah-studio';
 /** `(open: boolean)`: for the address bar. */
@@ -172,6 +174,8 @@ interface Prefs {
   /** Code width in Split. */
   splitW: number;
   toolsOpen: boolean;
+  /** The Data section of the card. */
+  dataOpen: boolean;
   /** One client: a fixed scale, or null to fit the width. */
   zoom: number | null;
   /** All clients: the thumbnails' scale. */
@@ -197,6 +201,7 @@ function loadPrefs(): Prefs {
     leftW: num(s.leftW, 560, 320, 1400),
     splitW: num(s.splitW, 900, 480, 1800),
     toolsOpen: s.toolsOpen !== false,
+    dataOpen: s.dataOpen !== false,
     zoom: typeof s.zoom === 'number' && s.zoom >= ZOOM_STEPS[0] && s.zoom <= ZOOM_STEPS[ZOOM_STEPS.length - 1] ? s.zoom : null,
     gridZoom: typeof s.gridZoom === 'number' && s.gridZoom >= GRID_STEPS[0] && s.gridZoom <= GRID_STEPS[GRID_STEPS.length - 1] ? s.gridZoom : GRID_SCALE,
     closedDirs: Array.isArray(s.closedDirs) ? s.closedDirs.filter((x) => typeof x === 'string') : [],
@@ -210,6 +215,37 @@ const savePrefs = (p: Prefs) => {
     // private mode
   }
 };
+
+/* ---------- mock data (an XML file; see dataSet.ts) ---------- */
+
+const DATA_KEY = 'mahmail.studio.data';
+interface DataPrefs {
+  name: string;
+  xml: string;
+  /** Derived values: Velocity #set lines run before the template. */
+  prelude: string;
+  /** The case shown. */
+  active: number;
+  /** Off: the preview shows the template as written. */
+  on: boolean;
+}
+function loadDataPrefs(): DataPrefs | null {
+  try {
+    const d = JSON.parse(globalThis.localStorage?.getItem(DATA_KEY) || 'null');
+    if (!d || typeof d.xml !== 'string' || typeof d.name !== 'string') return null;
+    return { name: d.name, xml: d.xml, prelude: typeof d.prelude === 'string' ? d.prelude : '', active: Number(d.active) || 0, on: d.on !== false };
+  } catch {
+    return null;
+  }
+}
+const saveDataPrefs = (d: DataPrefs | null) => {
+  try {
+    d ? globalThis.localStorage?.setItem(DATA_KEY, JSON.stringify(d)) : globalThis.localStorage?.removeItem(DATA_KEY);
+  } catch {
+    // private mode, or too big: kept for this session only
+  }
+};
+const isXmlFile = (f: { name: string; type?: string }) => /\.xml$/i.test(f.name) || /[/+]xml$/.test(f.type || '');
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -234,6 +270,10 @@ export interface Studio {
   addFiles: (files: File[]) => Promise<void>;
   /** The open file's output with the tools on. */
   output: () => string;
+  /** What the preview draws: the output, or the mock for the picked data case. Test seam. */
+  previewHtml: () => string;
+  /** Load an XML data file (drop or picker). Test seam. */
+  loadData: (file: File) => Promise<void>;
   setMode: (mode: CodePaneMode) => void;
 }
 
@@ -537,11 +577,35 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     });
   });
   tools.append(toolsHead, toolsBody);
+
+  /* Data: an XML file's records (<letter>…) render the Velocity as mock emails. */
+  const dataBox = h('div', `${CLS}-tools ${CLS}-data`);
+  const dataHead = h('div', `${CLS}-tools-head`);
+  const dataFold = btn(`${CLS}-tools-fold`, `<span class="${CLS}-tools-head-l">${uiIcon('chevron')}<span>Data</span></span><span class="${CLS}-tools-delta"></span>`, 'Show or hide the mock data', () => {
+    prefs.dataOpen = !prefs.dataOpen;
+    savePrefs(prefs);
+    paintData();
+  });
+  const dataSw = btn(`${CLS}-sw`, '', 'Preview with the picked case’s values (off: the template as written)', () => setDataOn(!data?.on));
+  dataSw.setAttribute('role', 'switch');
+  dataHead.append(dataFold, dataSw);
+  const dataBody = h('div', `${CLS}-tools-body ${CLS}-data-body`);
+  const xmlInput = h('input');
+  xmlInput.type = 'file';
+  xmlInput.accept = '.xml,application/xml,text/xml';
+  xmlInput.hidden = true;
+  xmlInput.addEventListener('change', () => {
+    const f = xmlInput.files?.[0];
+    xmlInput.value = '';
+    f && loadXml(f);
+  });
+  dataBox.append(dataHead, dataBody, xmlInput);
+
   const cardHead = h('div', `${CLS}-chead`);
   const cardActs = h('div', `${CLS}-chead-acts`);
   cardActs.append(rerenderBtn, darkBtn);
   cardHead.append(viewSeg, cardActs);
-  right.append(cardHead, clientsBox, tools);
+  right.append(cardHead, clientsBox, dataBox, tools);
   center.append(right);
 
   /* ================= body, splitters, status ================= */
@@ -567,7 +631,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   stL.append(leftToggle, drawerToggle, folderText, msgText);
   const stC = h('div', `${CLS}-st-c`);
   const clientStat = h('span', `${CLS}-st-msg`);
-  stC.append(clientStat, summaryEl);
+  // The data case shown: step through them here, pick in Clients › Data.
+  const caseStep = h('span', `${CLS}-case-step`);
+  caseStep.hidden = true;
+  const casePrev = btn(`${CLS}-st-btn ${CLS}-case-prev`, uiIcon('chevron'), 'Previous case', () => stepCase(-1));
+  const caseLabel = btn(`${CLS}-st-btn ${CLS}-case-label`, '', '', () => showData());
+  const caseNext = btn(`${CLS}-st-btn ${CLS}-case-next`, uiIcon('chevron'), 'Next case', () => stepCase(1));
+  caseStep.append(casePrev, caseLabel, caseNext);
+  stC.append(caseStep, clientStat, summaryEl);
   const stR = h('div', `${CLS}-st-r`);
   const sizeStat = h('span', `${CLS}-st-size`);
   const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());
@@ -577,7 +648,40 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const quickBg = h('div', `${CLS}-quick-bg`);
   quickBg.hidden = true;
 
-  root.append(top, body, status, quickBg, sendBg);
+  /* Derived values: a modal with the #set lines. */
+  const dvBg = h('div', `${CLS}-send-bg`);
+  dvBg.hidden = true;
+  const dvDlg = h('div', `${CLS}-send ${CLS}-dv`);
+  dvDlg.setAttribute('role', 'dialog');
+  dvDlg.setAttribute('aria-modal', 'true');
+  const dvTitleId = `${CLS}-dv-t-${newId()}`;
+  dvDlg.setAttribute('aria-labelledby', dvTitleId);
+  const dvHead = h('div', `${CLS}-send-head`);
+  const dvHeadText = h('div', `${CLS}-send-head-t`);
+  const dvTitle = h('h2', `${CLS}-send-title`, 'Derived values');
+  dvTitle.id = dvTitleId;
+  const dvSub = h('div', `${CLS}-send-subject`, 'Velocity run before the template, for every case');
+  dvSub.title =
+    'Values the template reads that the XML doesn’t hold, which the Java code works out (flags, percentages…). Write them as #set lines; $math (add, sub, mul, div, roundTo, toNumber…) and $number.format("#,##0.00", $x) are there to help. Lines marked “guess” were drafted from the names: check them.';
+  dvHeadText.append(dvTitle, dvSub);
+  dvHead.append(dvHeadText, btn(`${CLS}-btn ${CLS}-btn-icon`, uiIcon('close'), 'Close (Esc)', () => setDerived(false)));
+  const dvText = h('textarea', `${CLS}-dv-text`);
+  dvText.spellcheck = false;
+  dvText.setAttribute('aria-label', 'Derived values (Velocity)');
+  dvText.setAttribute('wrap', 'off');
+  const dvMiss = h('div', `${CLS}-dv-miss`);
+  const dvErr = h('div', `${CLS}-send-err`);
+  dvErr.setAttribute('role', 'alert');
+  const dvCase = h('div', `${CLS}-send-from`);
+  const dvActs = h('div', `${CLS}-send-acts`);
+  dvActs.append(btn(`${CLS}-btn ${CLS}-btn-primary`, 'Done', 'Close (Esc): every change is already applied', () => setDerived(false)));
+  const dvFoot = h('div', `${CLS}-send-foot`);
+  dvFoot.append(dvCase, dvActs);
+  dvDlg.append(dvHead, dvText, dvMiss, dvErr, dvFoot);
+  dvBg.append(dvDlg);
+  dvBg.addEventListener('pointerdown', (ev) => ev.target === dvBg && setDerived(false));
+
+  root.append(top, body, status, quickBg, sendBg, dvBg);
   document.body.appendChild(root);
 
   /* ================= small helpers ================= */
@@ -594,6 +698,241 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const run = () => (current ? runs.get(current.id)?.run ?? null : null);
   const output = () => run()?.html ?? '';
   const toolsKey = () => JSON.stringify([settings.tools, settings.chars]);
+
+  /* ================= mock data ================= */
+
+  let data = loadDataPrefs();
+  let dataSet: DataSet | null = null;
+  if (data) {
+    try {
+      dataSet = parseDataXml(data.xml, data.name);
+      data.active = Math.max(0, Math.min(data.active, dataSet.cases.length - 1));
+    } catch {
+      data = null;
+      saveDataPrefs(null);
+    }
+  }
+
+  /** What the preview draws, kept while the output, case and derived values are the same. */
+  let pv: { out: string; set: DataSet | null; on: boolean; active: number; prelude: string; vm: boolean; html: string; hash: string; error: string } | null = null;
+  const preview = () => {
+    const out = output();
+    const on = !!(dataSet && data?.on);
+    const active = data?.active ?? 0;
+    const prelude = data?.prelude ?? '';
+    if (pv && pv.out === out && pv.set === dataSet && pv.on === on && pv.active === active && pv.prelude === prelude) return pv;
+    const vm = pv && pv.out === out ? pv.vm : VELOCITY_SYNTAX_RE.test(out);
+    let html = out;
+    let error = '';
+    if (on && vm && out) {
+      try {
+        html = renderCase(out, dataSet!.cases[active], prelude);
+      } catch (err) {
+        error = err instanceof Error ? err.message : String(err);
+      }
+    }
+    pv = { out, set: dataSet, on, active, prelude, vm, html, hash: hashString(html), error };
+    return pv;
+  };
+  const previewHtml = () => preview().html;
+  /** A case is rendered into the preview (data on, and the file has Velocity). */
+  const caseShown = () => {
+    const p = preview();
+    return p.on && p.vm && !!p.out;
+  };
+  /** Renders are kept per file and case. */
+  const viewId = (d: Doc) => (caseShown() ? `${d.id}~${data!.active}` : d.id);
+
+  const dataChanged = () => {
+    paintData();
+    paintStatus();
+    paintTop();
+    renderPreview();
+  };
+  const setDataOn = (on: boolean) => {
+    if (!data) return xmlInput.click();
+    data.on = on;
+    saveDataPrefs(data);
+    dataChanged();
+  };
+  const pickCase = (i: number) => {
+    if (!data || !dataSet) return;
+    data.active = Math.max(0, Math.min(i, dataSet.cases.length - 1));
+    data.on = true;
+    saveDataPrefs(data);
+    dataChanged();
+    paintDerived();
+    dataBody.querySelector('.is-active')?.scrollIntoView?.({ block: 'nearest' });
+  };
+  const stepCase = (dir: 1 | -1) => dataSet && data && pickCase((data.active + dir + dataSet.cases.length) % dataSet.cases.length);
+  const showData = () => {
+    prefs.right = true;
+    prefs.dataOpen = true;
+    savePrefs(prefs);
+    paintLayout();
+    paintData();
+    dataBody.querySelector('.is-active')?.scrollIntoView?.({ block: 'nearest' });
+  };
+
+  /** Names the open template reads that neither the XML nor the derived values give. */
+  const missingNow = () => {
+    const text = current?.text || '';
+    return dataSet && data && VELOCITY_SYNTAX_RE.test(text) ? missingNames(text, dataSet, data.prelude) : [];
+  };
+  /** Drafts a #set line for each missing name (appended; your lines stay). */
+  const addMissing = () => {
+    const names = missingNow();
+    if (!data || !dataSet || !names.length) return;
+    const lines = suggestDerived(names, current!.text!, dataSet);
+    data.prelude = data.prelude.trim() ? `${data.prelude.replace(/\s+$/, '')}\n${lines}` : lines;
+    saveDataPrefs(data);
+    if (!dvBg.hidden) dvText.value = data.prelude;
+    dataChanged();
+    paintDerived();
+  };
+
+  const loadXml = async (file: File) => {
+    let set: DataSet;
+    let text: string;
+    try {
+      text = await file.text();
+      set = parseDataXml(text, file.name);
+    } catch (err) {
+      say(err instanceof Error ? err.message : 'Couldn’t read that XML', 'error');
+      return;
+    }
+    if (closed) return;
+    // The same file again keeps its derived values and case.
+    const same = data?.name === file.name;
+    data = { name: file.name, xml: text, prelude: same ? data!.prelude : '', active: same ? Math.min(data!.active, set.cases.length - 1) : 0, on: true };
+    dataSet = set;
+    saveDataPrefs(data);
+    say(`${plural(set.cases.length, 'case')} from ${file.name}`, 'ok');
+    // Draft what the open template needs beyond the XML.
+    if (!data.prelude.trim()) addMissing();
+    showData();
+    dataChanged();
+  };
+  const removeData = () => {
+    data = null;
+    dataSet = null;
+    saveDataPrefs(null);
+    setDerived(false);
+    dataChanged();
+  };
+
+  let dvTimer = 0;
+  const paintDerived = () => {
+    if (dvBg.hidden || !data || !dataSet) return;
+    const names = missingNow();
+    dvMiss.innerHTML = '';
+    dvMiss.hidden = !names.length;
+    if (names.length) {
+      const list = h('span', `${CLS}-dv-miss-l`);
+      list.textContent = `Not set: ${names.join(', ')}`;
+      list.title = list.textContent;
+      dvMiss.append(list, btn(`${CLS}-btn ${CLS}-btn-xs`, `${uiIcon('plus')}<span>Add</span>`, 'Add a #set line for each, guessed from its name', () => addMissing()));
+    }
+    const p = preview();
+    dvErr.textContent = p.error ? `This case doesn’t render: ${p.error}` : '';
+    const c = dataSet.cases[data.active];
+    dvCase.textContent = caseShown() ? `Previewing ${c.label}` : '';
+  };
+  const setDerived = (open: boolean) => {
+    if (!open) {
+      if (dvBg.hidden) return;
+      dvBg.hidden = true;
+      clearTimeout(dvTimer);
+      return;
+    }
+    if (!data) return;
+    dvText.value = data.prelude;
+    dvBg.hidden = false;
+    paintDerived();
+    // Start at the top left (long lines don't wrap).
+    dvText.setSelectionRange(0, 0);
+    dvText.focus({ preventScroll: true });
+    dvText.scrollTop = 0;
+    dvText.scrollLeft = 0;
+  };
+  dvText.addEventListener('input', () => {
+    clearTimeout(dvTimer);
+    dvTimer = window.setTimeout(() => {
+      if (!data) return;
+      data.prelude = dvText.value;
+      saveDataPrefs(data);
+      dataChanged();
+      paintDerived();
+    }, 300);
+  });
+  dvText.addEventListener('keydown', (ev) => {
+    // Tab indents instead of leaving the box.
+    if (ev.key !== 'Tab' || ev.shiftKey) return;
+    ev.preventDefault();
+    const { selectionStart: a, selectionEnd: b, value } = dvText;
+    dvText.value = `${value.slice(0, a)}  ${value.slice(b)}`;
+    dvText.selectionStart = dvText.selectionEnd = a + 2;
+    dvText.dispatchEvent(new Event('input'));
+  });
+
+  const paintData = () => {
+    dataBox.classList.toggle('is-collapsed', !prefs.dataOpen);
+    dataFold.setAttribute('aria-expanded', String(prefs.dataOpen));
+    (dataHead.querySelector(`.${CLS}-tools-delta`) as HTMLElement).textContent = dataSet ? plural(dataSet.cases.length, 'case') : '';
+    dataSw.hidden = !dataSet;
+    dataSw.setAttribute('aria-checked', String(!!data?.on));
+    dataBody.innerHTML = '';
+    if (!dataSet || !data) {
+      dataBody.append(
+        btn(
+          `${CLS}-btn ${CLS}-btn-xs ${CLS}-data-load`,
+          `${uiIcon('upload')}<span>Load XML</span>`,
+          'Load an XML data file (or drop one anywhere here). Each repeated record (<letter>…) becomes a case, and the preview renders this Velocity template with its values.',
+          () => xmlInput.click(),
+        ),
+      );
+      return;
+    }
+    const d = data;
+    const file = h('div', `${CLS}-data-file`, uiIcon('data'));
+    const name = h('span', `${CLS}-data-name`);
+    name.textContent = dataSet.name;
+    name.title = `${dataSet.name}: ${plural(dataSet.cases.length, 'case')}, one per <${dataSet.record}>`;
+    file.append(
+      name,
+      btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('upload'), 'Load another XML file (the same name keeps its derived values)', () => xmlInput.click()),
+      btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('trash'), 'Remove the data', () => removeData()),
+    );
+    const list = h('div', `${CLS}-data-cases`);
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Cases');
+    dataSet.cases.forEach((c, i) => {
+      const row = btn(`${CLS}-crow${i === d.active ? ' is-active' : ''}`, '', c.title, () => pickCase(i));
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(i === d.active));
+      const label = h('span', `${CLS}-cname`);
+      label.textContent = c.label;
+      row.append(label);
+      list.append(row);
+    });
+    list.classList.toggle('is-off', !caseShown());
+    const missing = missingNow().length;
+    const guesses = (d.prelude.match(/## (guess|unknown)/g) || []).length;
+    const dv = btn(`${CLS}-crow ${CLS}-data-dv`, `<span class="${CLS}-cname">Derived values</span>`, 'Values the template reads that the XML doesn’t hold (the Java side works them out): Velocity #set lines run before the template', () => setDerived(true));
+    const meta = h('span', `${CLS}-data-meta`);
+    meta.textContent = missing ? `${missing} missing` : guesses ? `${guesses} to check` : String(derivedNames(d.prelude).size || '');
+    meta.dataset.level = missing ? 'warn' : '';
+    dv.append(meta);
+    dataBody.append(file, list, dv);
+    const p = preview();
+    if (p.out && !p.vm) dataBody.append(h('div', `${CLS}-data-note`, 'No Velocity in this file'));
+    if (p.error) {
+      const err = h('div', `${CLS}-data-err`);
+      err.textContent = 'This case doesn’t render';
+      err.title = p.error;
+      dataBody.append(err);
+    }
+  };
 
   /* ================= layout ================= */
 
@@ -1222,6 +1561,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       : r.bytes > CLIP_BYTES
         ? 'Input → output · over 102 KB: Gmail clips this email behind “View entire message”'
         : 'Input → output size · Gmail clips at 102 KB';
+    caseStep.hidden = !(current && caseShown());
+    if (!caseStep.hidden && dataSet && data) {
+      const c = dataSet.cases[data.active];
+      caseLabel.textContent = c.label;
+      caseLabel.title = `Previewing ${c.label} (${data.active + 1} of ${dataSet.cases.length}) from ${dataSet.name}`;
+      preview().error ? (caseLabel.dataset.level = 'error') : delete caseLabel.dataset.level;
+    }
     const sum = currentSummary();
     const n = sum?.issues ?? 0;
     problemsStat.hidden = !n;
@@ -1232,6 +1578,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     paintTop();
     paintCodeHead();
     paintTools();
+    paintData();
     paintStatus();
     paintCenterBar();
     paintClients();
@@ -1243,8 +1590,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const ids = settings.shown.filter((id) => variantOf(id));
     return ids.length ? ids : DEFAULT_SHOWN;
   };
-  const outHash = () => hashString(output());
-  const keyFor = (clientId: string) => (current ? renderCacheKey(current.id, outHash(), clientId, settings.dark) : '');
+  const outHash = () => preview().hash;
+  const keyFor = (clientId: string) => (current ? renderCacheKey(viewId(current), outHash(), clientId, settings.dark) : '');
   const currentSummary = (): SummaryInfo | undefined => {
     if (!current || !run() || settings.view !== 'one') return undefined;
     if (REAL_IDS[settings.current]) return realState(settings.current)?.summary;
@@ -1623,9 +1970,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   /** One emulated client for the open file: from the cache, or drawn (in the background if you move on). */
   const renderOneEmulated = (d: Doc, v: ClientVariant, fresh: boolean) => {
-    const html = output();
-    const hash = hashString(html);
-    const key = renderCacheKey(d.id, hash, v.id, settings.dark);
+    const html = previewHtml();
+    const hash = outHash();
+    const fid = viewId(d);
+    const key = renderCacheKey(fid, hash, v.id, settings.dark);
     const base = `${d.id}|${v.id}|${settings.dark}`;
     if (fresh) {
       cache.delete(key);
@@ -1659,10 +2007,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
           return null;
         }
         const sum = summarize(drawn.findings);
-        const entry = { kind: 'emulated' as const, key, fileId: d.id, clientId: v.id, dark, slot, frame: drawn.frame, findings: drawn.findings, summary: sum, usedAt: 0 };
+        const entry = { kind: 'emulated' as const, key, fileId: fid, clientId: v.id, dark, slot, frame: drawn.frame, findings: drawn.findings, summary: sum, usedAt: 0 };
         cache.set(entry);
-        // Older content of this file is no longer needed.
-        cache.invalidateFile(d.id, hash);
+        // Older content of this file (and case) is no longer needed.
+        cache.invalidateFile(fid, hash);
         setSummary(key, sum, drawn.findings);
         // Shown only if it is still what's asked for; otherwise it waits in the cache.
         if (current === d && settings.view === 'one' && settings.current === v.id && settings.dark === dark && outHash() === hash) showSlot(slot);
@@ -1684,7 +2032,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const realSums = new Map<string, SummaryInfo>();
   const realState = (clientId: string) => {
     if (!current) return null;
-    const k = realKey(current.id, clientId, settings.dark);
+    const k = realKey(viewId(current), clientId, settings.dark);
     const have = reals.get(k);
     const sum = realSums.get(k);
     if (!sum) return null;
@@ -1697,9 +2045,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   const startReal = (d: Doc, v: ClientVariant, real: { mode: RealMode; backend: RealBackend }, fresh: boolean, onShown: (slot: HTMLElement) => void) => {
     const dark = settings.dark;
-    const k = realKey(d.id, v.id, dark);
-    const html = output();
-    const hash = hashString(html);
+    const k = realKey(viewId(d), v.id, dark);
+    const html = previewHtml();
+    const hash = outHash();
     realBusy.get(k)?.abort();
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     realBusy.set(k, ac);
@@ -1748,7 +2096,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
 
   const renderOneReal = (d: Doc, v: ClientVariant, real: { mode: RealMode; backend: RealBackend }, fresh: boolean) => {
-    const k = realKey(d.id, v.id, settings.dark);
+    const k = realKey(viewId(d), v.id, settings.dark);
     const have = reals.get(k);
     if (have && !fresh) {
       showSlot(have.slot);
@@ -1775,11 +2123,12 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   /* --- every ticked client --- */
 
   const renderAll = (d: Doc, fresh: boolean) => {
-    const html = output();
-    const hash = hashString(html);
+    const html = previewHtml();
+    const hash = outHash();
+    const fid = viewId(d);
     const ids = shownIds();
     const clientKey = `all:${ids.join(',')}`;
-    const key = renderCacheKey(d.id, hash, clientKey, settings.dark);
+    const key = renderCacheKey(fid, hash, clientKey, settings.dark);
     const base = `${d.id}|${clientKey}|${settings.dark}`;
     if (fresh) cache.delete(key);
     const hit = cache.get(key);
@@ -1817,7 +2166,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
         meta.textContent = sum.text;
         meta.title = sum.title;
         meta.dataset.level = sum.level;
-        if (!REAL_IDS[v.id]) summaries.set(renderCacheKey(d.id, hash, v.id, dark), sum);
+        if (!REAL_IDS[v.id]) summaries.set(renderCacheKey(fid, hash, v.id, dark), sum);
         if (current === d) paintClients();
       };
       return async () => {
@@ -1825,7 +2174,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
         const real = REAL_IDS[v.id];
         if (real) {
           // A real render is reused (it's slow and not redone on every edit); the first one is made here.
-          const k = realKey(d.id, v.id, dark);
+          const k = realKey(fid, v.id, dark);
           const copy = (src: RealRender) => {
             well.innerHTML = '';
             const img = h('img', 'mjcp-img');
@@ -1857,7 +2206,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
           if (!drawn) return;
           (well.querySelector('.mjcp-layer') as HTMLElement).style.transform = `scale(${GRID_SCALE})`;
           well.style.height = `${Math.max(100, Math.round((drawn.frame?.offsetHeight || 0) * GRID_SCALE))}px`;
-          findingsBy.set(renderCacheKey(d.id, hash, v.id, dark), drawn.findings);
+          findingsBy.set(renderCacheKey(fid, hash, v.id, dark), drawn.findings);
           showSum(summarize(drawn.findings));
         } catch (err) {
           !stale() && showSum(failed(err instanceof Error ? err.message : String(err)));
@@ -1865,8 +2214,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       };
     });
     // The grid is kept as soon as it starts: switching away and back shows it as far as it got.
-    cache.set({ kind: 'emulated', key, fileId: d.id, clientId: clientKey, dark, slot, frame: null, findings: realFindings(VARIANTS[0], dark), summary: DRAWING, usedAt: 0 });
-    cache.invalidateFile(d.id, hash);
+    cache.set({ kind: 'emulated', key, fileId: fid, clientId: clientKey, dark, slot, frame: null, findings: realFindings(VARIANTS[0], dark), summary: DRAWING, usedAt: 0 });
+    cache.invalidateFile(fid, hash);
     showSlot(slot);
     const work = async () => {
       while (queue.length && !stale()) await queue.shift()!();
@@ -1892,6 +2241,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
 
   const renderPreview = (fresh = false) => {
+    if (data && dataSet && !data.prelude.trim() && missingNow().length) return addMissing();
     paintEmpty();
     const d = current;
     if (!d || !run()) {
@@ -2030,7 +2380,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     lastRecipients().forEach((a) => ticked.add(key(a)));
     toInput.value = '';
     sendErr.textContent = '';
-    const html = output();
+    const html = previewHtml();
     sendSubject.textContent = current ? titleOf(html, current.name) : '';
     sendSubject.title = sendSubject.textContent;
     fromLine.textContent = fromAddr ? `From ${fromAddr}` : '';
@@ -2090,7 +2440,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     sending = true;
     sendErr.textContent = '';
     paintSend();
-    const html = r.html;
+    // With data on, the mock for the picked case (raw Velocity is no use in an inbox).
+    const html = previewHtml();
     const res = await postSend({ to, subject: titleOf(html, d.name), html, text: plainText(html) });
     sending = false;
     paintSend();
@@ -2192,6 +2543,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     } else if (ev.key === 'Escape') {
       if (!quickBg.hidden) closeQuick();
       else if (!sendBg.hidden) setSendPop(false);
+      else if (!dvBg.hidden) setDerived(false);
       else if (!findingsPop.hidden) closeFindings();
       else return;
       ev.preventDefault();
@@ -2214,7 +2566,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (!hasFiles(ev)) return;
     ev.preventDefault();
     root.classList.remove('is-dragging');
-    addFiles(Array.from(ev.dataTransfer?.files || []));
+    const files = Array.from(ev.dataTransfer?.files || []);
+    const xml = files.find(isXmlFile);
+    xml && loadXml(xml);
+    const rest = files.filter((f) => !isXmlFile(f));
+    if (rest.length || !xml) addFiles(rest);
   };
   window.addEventListener('dragenter', onDragOver);
   window.addEventListener('dragover', onDragOver);
@@ -2237,6 +2593,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     clearTimeout(uploadTimer);
     clearTimeout(msgTimer);
     clearTimeout(dragTimer);
+    clearTimeout(dvTimer);
     clearInterval(poll);
     runner.dispose();
     ro?.disconnect();
@@ -2287,6 +2644,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     close,
     addFiles,
     output,
+    previewHtml,
+    loadData: loadXml,
     setMode: (m) => code.setMode(m),
   };
 }

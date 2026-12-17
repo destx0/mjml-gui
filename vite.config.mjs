@@ -20,6 +20,8 @@ const sass = require('sass');
 
 /** The open stand-in fonts the email client previews draw with (served at /email-client-fonts/). */
 const EMAIL_CLIENT_FONTS = path.dirname(require.resolve('@hyper-elements/email-clients/package.json')) + '/fonts';
+/** Font Awesome 4.7 (GrapesJS's toolbar icons), served at /vendor/font-awesome/ instead of from a CDN. */
+const FONT_AWESOME = path.dirname(require.resolve('font-awesome/package.json'));
 
 /**
  * Our TypeScript, compiled as ts-loader did (repo tsconfig, `target: es5`,
@@ -149,6 +151,7 @@ function devServerRoutes() {
     configureServer(server) {
       server.middlewares.use(serveDir('/why', path.resolve(ROOT, 'why')));
       server.middlewares.use(serveDir('/email-client-fonts', EMAIL_CLIENT_FONTS));
+      server.middlewares.use(serveDir('/vendor/font-awesome', FONT_AWESOME));
       // Placeholder images, any size (`/placeholders/600x300-3b82f6.png`); the build ships a fixed set.
       server.middlewares.use(require('./tools/placeholders').placeholderMiddleware);
       server.middlewares.use(outlookRenderMiddleware());
@@ -177,6 +180,9 @@ function buildExtras() {
       fs.cpSync(EMAIL_CLIENT_FONTS, path.resolve(OUT, 'email-client-fonts'), { recursive: true });
       // …and the models' own licence, which travels with the bundled package.
       fs.copyFileSync(path.resolve(path.dirname(require.resolve('@hyper-elements/email-client-models')), '../LICENSE'), path.resolve(OUT, 'email-client-models-LICENSE.txt'));
+      // Font Awesome (GrapesJS's toolbar icons): the stylesheet, its fonts and licence notes.
+      for (const dir of ['css', 'fonts']) fs.cpSync(path.join(FONT_AWESOME, dir), path.resolve(OUT, 'vendor', 'font-awesome', dir), { recursive: true, filter: (src) => !/\.(eot|svg|otf)$/i.test(src) });
+      fs.copyFileSync(path.join(FONT_AWESOME, 'README.md'), path.resolve(OUT, 'vendor', 'font-awesome', 'README.md'));
       // The Windows render worker (real Classic Outlook previews): one file, batch + PowerShell.
       // Windows line endings: cmd.exe needs them in .bat files.
       const worker = fs.readFileSync(path.resolve(ROOT, 'tools', 'windows-outlook-worker', 'mahmail-outlook-worker.bat'), 'utf8');

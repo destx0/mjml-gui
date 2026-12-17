@@ -107,6 +107,8 @@ workspace folder (or use browser storage).
 | --- | --- |
 | `npm start` | Vite dev server on :8080 (history fallback for app routes) |
 | `npm run build:app` | Vite production build of the app in `dist-app/` |
+| `npm run serve` | Serve `dist-app/` and its APIs on :24817 (`tools/serve.js`, Node built-ins only) |
+| `npm run package:app` | Build, then zip a portable, offline copy in `dist-pkg/mahmail-app.zip` |
 | `npm test` | Vitest test suite (happy-dom) |
 | `npm run lint` | ESLint on `src` and `dev` |
 
@@ -122,6 +124,14 @@ the hosting server mounts. It uses the [Resend](https://resend.com) API:
   `.env.example` for `RESEND_API_KEY`, `MAIL_FROM`, `ALLOWED_RECIPIENTS` and
   the rate limits.
 - Without it, the app simply doesn't offer sending.
+
+**Portable copy.** `npm run package:app` writes `dist-pkg/mahmail-app.zip`:
+the built app (no source maps), `tools/serve.js` with its APIs, and the
+repo's `.env` when present. On any PC with Node 18+ (Windows included):
+unzip, then `node serve.js` and open `http://127.0.0.1:24817/`. No npm
+install, no internet: Monaco, fonts and icons are all bundled. On Windows
+with Office it also starts the real Classic Outlook render worker (Windows
+PowerShell; `--no-worker` skips it).
 
 ## Workspace layout
 

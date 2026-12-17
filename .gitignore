@@ -3,6 +3,7 @@ private/
 node_modules/
 /dist/
 /dist-app/
+/dist-pkg/
 /locale/
 libs/grapesjs-core/dist/
 coverage/

@@ -12,13 +12,22 @@
 ## Hosted app & shipping
 - The standalone production app is served from `dist-app/` on `http://127.0.0.1:24817`
   by the `mahmail.service` systemd user service (exposed via Cloudflare Tunnel).
+  The server is `tools/serve.js` (Node built-ins only); `~/.local/bin/mahmail-serve`
+  just requires it.
+- The portable copy (for an offline Windows PC with Node, no npm install, no
+  .exe): `npm run package:app` builds and writes `dist-pkg/mahmail-app.zip`;
+  there it runs with `node serve.js`. Keep the app offline-ready: no CDN or
+  other remote URL the app loads at runtime (bundle or self-host it instead).
 - After finishing and verifying code changes, always:
   1. Commit the changes and push to `main`.
-  2. Rebuild the hosted app with `npm run build:app` whenever code affecting the
-     app changed (`src/`, `dev/`, `libs/grapesjs-core/`, `index.html`,
-     `vite.config.mjs`, `tools/`, or dependencies) so the hosted app updates
-     immediately (`dist-app/` is read live; no service restart needed unless
+  2. Rebuild the whole app and its package with `npm run package:app` (it runs
+     `vite build`, so `dist-app/` and the hosted app update immediately; no
+     service restart needed unless `tools/serve.js`, the APIs it loads,
      `mahmail-serve` or `mahmail.service` changed).
+  3. Upload the package with the pugg CLI (`pugg-upload` skill):
+     `pugg dist-pkg/mahmail-app.zip` and give the user the printed link.
+     The zip carries the commercial Hurme fonts and the `.env` (Resend key):
+     share the link only with the user, never commit `dist-pkg/`.
 
 ## Commits & pull requests
 - Don't add a `Co-Authored-By:` trailer for an AI agent or tool (Claude Code,

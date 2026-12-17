@@ -14,6 +14,7 @@ Web fonts → Embed), since it quickly passes Gmail's 16 KB `<style>` and
 | Family | Files | Source | License |
 | --- | --- | --- | --- |
 | Mulish | `Mulish-400.woff2`, `Mulish-700.woff2` | Google Fonts (variable font, instanced at 400/700) | SIL OFL 1.1 (`OFL-Mulish.txt`) |
+| Bodoni Moda (600 italic), Space Grotesk (700) | `BodoniModa-600i-wordmark.woff2`, `SpaceGrotesk-700-wordmark.woff2` | Google Fonts, subset to the wordmark's letters (`mah`, `Maıl`); app UI only (`index.html`) | SIL OFL 1.1 (`OFL-BodoniModa.txt`, `OFL-SpaceGrotesk.txt`) |
 | Hurme Geometric Sans 3 / 4 | `hurme/*.woff2` | nestpensions.org.uk web fonts | Commercial — **not in git** (`/fonts/hurme/` is ignored) |
 
 All files are subset to Latin (Basic Latin, Latin-1, common punctuation,

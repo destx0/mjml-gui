@@ -8,10 +8,11 @@
   <title>mahMail</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <meta name="theme-color" content="#141a1e">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@1,6..96,600&text=mah&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&text=Ma%C4%B1l&display=swap" rel="stylesheet">
+  <!-- Wordmark fonts, self-hosted (Google Fonts subsets of just its letters; SIL OFL 1.1). -->
+  <style>
+    @font-face { font-family: 'Bodoni Moda'; font-style: italic; font-weight: 600; font-display: swap; src: url(fonts/BodoniModa-600i-wordmark.woff2) format('woff2'); unicode-range: U+61, U+68, U+6d; }
+    @font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/SpaceGrotesk-700-wordmark.woff2) format('woff2'); unicode-range: U+4d, U+61, U+6c, U+131; }
+  </style>
   <!-- GrapesJS fork JS + compiled SCSS are bundled from dev/main.ts (vite.config.mjs). -->
   <script type="module" src="/dev/main.ts"></script>
   <script>
@@ -60,6 +61,8 @@
         height: '100%',
         noticeOnUnload: false,
         storageManager: false,
+        // GrapesJS's toolbar icons, self-hosted (works offline); the default is a CDN copy.
+        cssIcons: 'vendor/font-awesome/css/font-awesome.min.css',
         assetManager: {
           // Placeholders drawn at build time (tools/placeholders.js), served by the app itself.
           assets: ['80x80-3b82f6', '80x80-10b981', '80x80-f59e0b', '80x80-ef4444', '350x250-78c5d6', '600x300-78c5d6', '120x120-10b981']

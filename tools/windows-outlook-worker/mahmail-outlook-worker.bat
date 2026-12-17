@@ -24,7 +24,8 @@ exit /b %MAHMAIL_RC%
 
   It listens on the loopback address only (other computers can't reach it)
   and answers only the mahMail app's own pages (the Origin header): by default
-  https://mahmail.pugg.in and https://mamail.pugg.in. The browser on this PC
+  https://mahmail.pugg.in, https://mamail.pugg.in and a copy served on this PC
+  (http://localhost or http://127.0.0.1, any port). The browser on this PC
   sends the email; the worker sends the picture back.
 
   Two engines:
@@ -919,6 +920,8 @@ if ($SelfTest) {
 # ---------------------------------------------------------------------------
 $Origins = @($DefaultOrigins + $AllowOrigin | ForEach-Object { ([string]$_).TrimEnd('/').ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
 $HostsOk = @("127.0.0.1:$Port", "localhost:$Port")
+# The app served on this PC (node serve.js from the packaged copy), on any port.
+$LocalOrigin = '^http://(localhost|127\.0\.0\.1)(:\d+)?$'
 $Json = New-Object System.Web.Script.Serialization.JavaScriptSerializer
 $Json.MaxJsonLength = [int]::MaxValue
 $HasOutlook = (-not $NoOutlook) -and (Test-Path -LiteralPath 'Registry::HKEY_CLASSES_ROOT\Outlook.Application')
@@ -963,7 +966,7 @@ function Invoke-Connection($Client) {
   # Only this PC's browser on the mahMail app's pages (and local tools, which send no Origin).
   if ($HostsOk -notcontains $req.Header('Host').ToLowerInvariant()) { return Send-Json $Client 403 @{ error = 'Wrong host.' } @{} }
   $origin = $req.Header('Origin').TrimEnd('/').ToLowerInvariant()
-  if ($origin -and $Origins -notcontains $origin) {
+  if ($origin -and $Origins -notcontains $origin -and $origin -notmatch $LocalOrigin) {
     Write-Log "Refused a request from $origin (not a mahMail address; add it with -AllowOrigin)."
     return Send-Json $Client 403 @{ error = "$origin may not use this worker." } @{}
   }
@@ -1044,7 +1047,7 @@ elseif (-not $NoOutlook) { Write-Host 'Outlook is not installed: only the Word e
 
 Write-Host ''
 Write-Host "mahMail render worker  ->  http://127.0.0.1:$Port" -ForegroundColor Cyan
-Write-Host ("  {0} Word slot(s){1}   -   for {2}" -f $WordWorkers, $(if ($HasOutlook) { ' + Outlook' } else { '' }), ($Origins -join ', '))
+Write-Host ("  {0} Word slot(s){1}   -   for {2}" -f $WordWorkers, $(if ($HasOutlook) { ' + Outlook' } else { '' }), (($Origins + 'this PC (localhost)') -join ', '))
 Write-Host '  In mahMail, preview Classic Outlook and pick Word or Outlook.   Ctrl+C stops.'
 Write-Host ''
 

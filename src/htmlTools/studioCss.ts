@@ -311,9 +311,16 @@ const CSS = `
 .mhw-zoom-btn:disabled { opacity: .35; cursor: default; }
 .mhw-busy-card {
   display: inline-flex; align-items: center; gap: 8px;
-  margin-top: 48px; padding: 10px 14px; border-radius: 7px;
-  background: var(--mj-bg); border: 1px solid var(--mj-line-2);
-  color: var(--mj-fg-2); font-size: 12px;
+  padding: 10px 14px; border-radius: 8px;
+  background: var(--mj-bg); border: 1px solid var(--mj-line-2); box-shadow: var(--mj-shadow);
+  color: var(--mj-fg-2); font-size: 12px; white-space: nowrap;
+  animation: mhw-card-in .14s ease-out;
+}
+/* Nothing drawn yet: no blank white sheet, just the pill in the middle of the preview. */
+.mhw-slot:not([hidden]):has(> .mjcp-sheet > .mhw-busy-card) { flex: 1; justify-content: center; }
+.mhw .mjcp-sheet:has(> .mhw-busy-card) {
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; box-shadow: none;
 }
 
 /* All Clients Grid */
@@ -401,8 +408,10 @@ const CSS = `
 }
 .mhw.is-right-off .mhw-right { display: none; }
 .mhw-chead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 0; }
+.mhw-chead-acts { display: flex; align-items: center; gap: 2px; }
+.mhw-dark-btn[aria-pressed="true"] { background: var(--mj-bg-3); color: var(--mj-fg); }
 @keyframes mhw-card-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-@media (prefers-reduced-motion: reduce) { .mhw-right { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mhw-right, .mhw-busy-card { animation: none; } }
 .mhw-clients {
   flex: none; overflow-y: auto; padding: 8px;
 }

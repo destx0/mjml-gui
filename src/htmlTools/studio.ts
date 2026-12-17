@@ -434,7 +434,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   // What the shown client changed; it sits in the status bar beside the client's name.
   const summaryEl = h('span', `${CLS}-center-sum`);
   const rerenderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Render again (real renders skip their cache)', () => renderPreview(true));
-  const darkBtn = btn(`${CLS}-st-btn`, uiIcon('moon'), 'Dark mode, where the client’s dark mode is modeled', () => {
+  const darkBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon ${CLS}-dark-btn`, uiIcon('moon'), 'Dark mode, where the client’s dark mode is modeled', () => {
     settings.dark = !settings.dark;
     saveSettings(settings);
     paintCenterBar();
@@ -537,7 +537,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
   tools.append(toolsHead, toolsBody);
   const cardHead = h('div', `${CLS}-chead`);
-  cardHead.append(viewSeg, rerenderBtn);
+  const cardActs = h('div', `${CLS}-chead-acts`);
+  cardActs.append(rerenderBtn, darkBtn);
+  cardHead.append(viewSeg, cardActs);
   right.append(cardHead, clientsBox, tools);
   center.append(right);
 
@@ -548,7 +550,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   const status = h('footer', `${CLS}-status`);
   const stL = h('div', `${CLS}-st-l`);
-  const leftToggle = btn(`${CLS}-st-btn`, uiIcon('panelLeft'), 'Show or hide the code', () => {
+  const leftToggle = btn(`${CLS}-st-btn`, `${uiIcon('panelLeft')}<span>Code</span>`, 'Show or hide the code', () => {
     prefs.left = !prefs.left;
     savePrefs(prefs);
     paintLayout();
@@ -565,7 +567,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   stL.append(leftToggle, drawerToggle, folderText, msgText);
   const stC = h('div', `${CLS}-st-c`);
   const clientStat = h('span', `${CLS}-st-msg`);
-  stC.append(clientStat, summaryEl, darkBtn);
+  stC.append(clientStat, summaryEl);
   const stR = h('div', `${CLS}-st-r`);
   const sizeStat = h('span', `${CLS}-st-size`);
   const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());

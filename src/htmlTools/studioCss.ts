@@ -277,24 +277,20 @@ const CSS = `
 /* All: the thumbnails follow the zoom; their titles keep their size. */
 .mhw-card-well { zoom: var(--mhw-grid-zoom, 1); }
 
-/* Zoom, floating at the bottom right of the preview, under the Clients card. */
-.mhw-zoom {
-  position: absolute; right: 16px; bottom: 12px; z-index: 12;
-  display: flex; align-items: center; gap: 1px; padding: 2px;
-  background: var(--mj-bg); border: 1px solid var(--mj-line-2); border-radius: 8px;
-  box-shadow: var(--mj-shadow);
-}
+/* Zoom, in the status bar: − 64% + */
+.mhw-zoom { display: inline-flex; align-items: center; gap: 0; flex: none; }
 .mhw-zoom[hidden] { display: none; }
 .mhw-zoom-btn, .mhw-zoom-label {
-  height: 24px; border: 0; border-radius: 5px; background: transparent; color: var(--mj-fg-2);
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  height: 20px; border: 0; border-radius: 4px; background: transparent; color: var(--mj-fg-3);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font: inherit;
 }
-.mhw-zoom-btn { width: 24px; padding: 0; }
-.mhw-zoom-btn svg { width: 13px; height: 13px; }
-.mhw-zoom-label { min-width: 44px; padding: 0 4px; font: 500 11px/1 inherit; font-variant-numeric: tabular-nums; }
+.mhw-zoom-btn { width: 20px; padding: 0; }
+.mhw-zoom-btn svg { width: 12px; height: 12px; }
+.mhw-zoom-label { min-width: 38px; padding: 0 3px; font-variant-numeric: tabular-nums; color: var(--mj-fg-2); }
 .mhw-zoom-label[data-fit] { color: var(--mj-fg-3); }
 .mhw-zoom-btn:hover:not(:disabled), .mhw-zoom-label:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mhw-zoom-btn:disabled { opacity: .35; cursor: default; }
+.mhw-zoom:not([hidden]) + .mhw-st-size::before { content: "·"; margin-right: 2px; color: var(--mj-fg-3); }
 .mhw-busy-card {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 10px 14px; border-radius: 8px;
@@ -531,26 +527,21 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 }
 .mhw-chars-opt[data-idle] { opacity: 0.45; }
 
-/* Under the preview: ‹ the case shown · 3/22 › */
-.mhw-case-pill {
-  position: absolute; left: 50%; bottom: 12px; z-index: 12; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 1px; padding: 2px; max-width: min(420px, calc(100% - 200px));
-  background: var(--mj-bg); border: 1px solid var(--mj-line-2); border-radius: 8px;
-  box-shadow: var(--mj-shadow);
-}
-.mhw-case-pill[data-level="error"] { border-color: var(--mj-danger); }
+/* Status bar: ‹ the case shown 3/22 › · client · changes */
+.mhw-case-pill { display: inline-flex; align-items: center; gap: 0; min-width: 0; max-width: 300px; flex: 0 1 auto; }
+.mhw-case-pill:not([hidden]) + .mhw-st-msg::before { content: "·"; margin-right: 7px; color: var(--mj-fg-3); }
 .mhw-case-btn, .mhw-case-label {
-  height: 24px; border: 0; border-radius: 5px; background: transparent; color: var(--mj-fg-2);
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  height: 20px; border: 0; border-radius: 4px; background: transparent; color: var(--mj-fg-3);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; font: inherit;
 }
-.mhw-case-btn { width: 24px; padding: 0; }
-.mhw-case-btn svg { width: 13px; height: 13px; }
+.mhw-case-btn { width: 20px; padding: 0; }
+.mhw-case-btn svg { width: 12px; height: 12px; }
 .mhw-case-btn:disabled { opacity: .35; cursor: default; }
 .mhw-case-prev svg { transform: rotate(90deg); }
 .mhw-case-next svg { transform: rotate(-90deg); }
-.mhw-case-label { flex: 0 1 auto; min-width: 0; gap: 8px; padding: 0 8px; font: 500 11.5px/1 inherit; color: var(--mj-fg); }
+.mhw-case-label { flex: 0 1 auto; min-width: 0; gap: 6px; padding: 0 4px; color: var(--mj-fg); font-weight: 500; }
 .mhw-case-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mhw-case-n { color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
+.mhw-case-n { color: var(--mj-fg-3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .mhw-case-pill[data-level="error"] .mhw-case-name { color: var(--mj-danger); }
 .mhw-case-btn:hover:not(:disabled), .mhw-case-label:hover { background: var(--mj-hover); color: var(--mj-fg); }
 

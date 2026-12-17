@@ -565,7 +565,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const zoomLabel = btn(`${CLS}-zoom-label`, '', '', () => resetZoom());
   const zoomIn = btn(`${CLS}-zoom-btn`, uiIcon('plus'), 'Zoom in', () => stepZoom(1));
   zoomBar.append(zoomOut, zoomLabel, zoomIn);
-  center.append(stage, zoomBar, findingsPop, banner);
+  center.append(stage, findingsPop, banner);
 
   /* ================= right: clients + tools ================= */
   const right = h('aside', `${CLS}-right`);
@@ -672,19 +672,19 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   stL.append(leftToggle, drawerToggle, folderText, msgText);
   const stC = h('div', `${CLS}-st-c`);
   const clientStat = h('span', `${CLS}-st-msg`);
-  // The test-data case shown: a pill under the preview (pick any in the tree).
+  // The test-data case shown, in the status bar: ‹ case 3/22 › (pick any in the tree).
   const casePill = h('div', `${CLS}-case-pill`);
   casePill.hidden = true;
   const casePrev = btn(`${CLS}-case-btn ${CLS}-case-prev`, uiIcon('chevron'), 'Previous case', () => stepCase(-1));
   const caseLabel = btn(`${CLS}-case-label`, '', '', () => revealCase());
   const caseNext = btn(`${CLS}-case-btn ${CLS}-case-next`, uiIcon('chevron'), 'Next case', () => stepCase(1));
   casePill.append(casePrev, caseLabel, caseNext);
-  center.append(casePill);
-  stC.append(clientStat, summaryEl);
+  stC.append(casePill, clientStat, summaryEl);
   const stR = h('div', `${CLS}-st-r`);
   const sizeStat = h('span', `${CLS}-st-size`);
   const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());
-  stR.append(sizeStat, problemsStat);
+  // Zoom lives in the status bar too.
+  stR.append(zoomBar, sizeStat, problemsStat);
   status.append(stL, stC, stR);
 
   const quickBg = h('div', `${CLS}-quick-bg`);

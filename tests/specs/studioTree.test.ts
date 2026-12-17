@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DERIVED_NAME, buildStudioTree, compareByRank, entryAt, stemOf } from '../../src/htmlTools/studioTree';
+import { DERIVED_NAME, buildStudioTree, compareByRank, entryAt, seriesOf, stemOf } from '../../src/htmlTools/studioTree';
 
 describe('Studio files tree', () => {
   const data = (cases: string[], xmlName = 'job.xml') => ({ xmlName, cases });
@@ -49,6 +49,37 @@ describe('Studio files tree', () => {
     // Sorted as built, with "Added here" last.
     const sorted = t.paths.filter((p) => !p.slice(0, -1).includes('/')).map((p) => ({ path: p, basename: p })).sort(compareByRank(t.rank));
     expect(sorted.map((x) => x.path).pop()).toBe('Added here/');
+  });
+
+  test('numbered files (a script’s test cases) group under their name; one alone stays put', () => {
+    const up = (id: string, name: string) => ({ id, name, dir: '', kind: 'upload' as const });
+    const t = buildStudioTree(
+      [up('a', 'promo-2.vm'), up('b', 'promo-10.vm'), up('c', 'promo-1.vm'), up('d', 'other-1.vm'), up('e', 'promo-3.html'), up('f', 'promo.vm')],
+      (id) => (id === 'b' ? data(['C1']) : null),
+      false,
+    );
+    expect(t.paths).toEqual([
+      'other-1.vm',
+      'promo/',
+      'promo/promo-1.vm',
+      'promo/promo-2.vm',
+      'promo-3.html',
+      'promo/promo-10/',
+      'promo/promo-10/promo-10.vm',
+      'promo/promo-10/job.xml',
+      `promo/promo-10/${DERIVED_NAME}`,
+      'promo/promo-10/cases/',
+      'promo/promo-10/cases/C1',
+      'promo.vm',
+    ]);
+    expect(entryAt(t, 'promo')).toEqual({ kind: 'series', count: 3 });
+  });
+
+  test('series names', () => {
+    expect(seriesOf('promo-12.vm')).toEqual({ stem: 'promo', ext: '.vm' });
+    expect(seriesOf('Bad BPS_3.vm.html')).toEqual({ stem: 'Bad BPS', ext: '.vm.html' });
+    expect(seriesOf('promo.vm')).toBeNull();
+    expect(seriesOf('2024.vm')).toBeNull();
   });
 
   test('stem', () => {

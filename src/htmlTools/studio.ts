@@ -954,6 +954,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 [data-type="item"][data-active-file="true"] { color: var(--trees-accent-override, #7fbbb3); font-weight: 600; }
 [data-type="item"][data-case-on="true"] { color: var(--trees-fg-override); font-weight: 600; }
 [data-type="item"][data-data-off="true"] { opacity: .55; }
+[data-type="item"][data-case-row="true"] [data-item-section="icon"] { display: none; }
 [data-file-tree-search-container] { display: flex; padding: 7px 8px 5px; box-sizing: border-box; }
 [data-file-tree-search-input] { flex: 1; min-width: 0; width: auto; margin: 0; box-sizing: border-box; }
 ${FOLDER_ICON_CSS}
@@ -985,7 +986,7 @@ ${FOLDER_ICON_CSS}
   };
   const menuFor = (path: string): MenuItem[] => {
     const e = entryAt(treeModel, path);
-    if (!e || e.kind === 'dir') return [];
+    if (!e || e.kind === 'dir' || e.kind === 'series') return [];
     const d = docById(e.id);
     if (!d) return [];
     const remove: MenuItem[] = d.kind === 'upload' ? [{ separator: true, label: '' }, { label: 'Remove from list', icon: 'close', danger: true, run: () => removeUpload(d) }] : [];
@@ -1027,6 +1028,7 @@ ${FOLDER_ICON_CSS}
   const decorate = ({ item }: FileTreeRowDecorationContext): FileTreeRowDecoration | null => {
     const e = entryAt(treeModel, item.path);
     if (!e || e.kind === 'dir') return null;
+    if (e.kind === 'series') return { text: String(e.count), title: `${plural(e.count, 'file')} named alike, numbered (grouped here)` };
     const d = docById(e.id);
     const dd = d && dataOf(d);
     if (!d || !dd) return null;
@@ -1076,7 +1078,9 @@ ${FOLDER_ICON_CSS}
       const attrs: Record<string, string> = {};
       if (row.path === activePath || `${row.path}/` === activePath) attrs['data-active-file'] = 'true';
       // Folders keep their chevron; CSS draws the folder after it.
-      if (row.kind === 'directory') attrs['data-folder'] = !e || e.kind === 'dir' ? 'plain' : e.kind === 'group' ? 'mail' : 'cases';
+      if (row.kind === 'directory') attrs['data-folder'] = !e || e.kind === 'dir' ? 'plain' : e.kind === 'group' ? 'mail' : e.kind === 'series' ? 'series' : 'cases';
+      // Cases are just names (no icon).
+      if (e && e.kind === 'case') attrs['data-case-row'] = 'true';
       if (e && e.kind === 'case') {
         const dd = allData[e.id];
         if (dd && dd.on && dd.active === e.index && current?.id === e.id) attrs['data-case-on'] = 'true';
@@ -1102,7 +1106,7 @@ ${FOLDER_ICON_CSS}
       // A click selects one row; ⇧/⌘-click adds: the row added is the one that counts.
       const path = paths.find((p) => p !== selectedFor) ?? paths[paths.length - 1];
       const e = entryAt(treeModel, path);
-      if (!e || e.kind === 'dir' || e.kind === 'group' || e.kind === 'cases') return;
+      if (!e || e.kind === 'dir' || e.kind === 'series' || e.kind === 'group' || e.kind === 'cases') return;
       const d = docById(e.id);
       if (!d) return;
       selectedFor = path;
@@ -1117,7 +1121,6 @@ ${FOLDER_ICON_CSS}
     t.docPath.forEach((p) => (byPath[p] = 'mhw-ico-mail'));
     t.xmlPath.forEach((p) => (byPath[p] = 'mhw-ico-xml'));
     t.derivedPath.forEach((p) => (byPath[p] = 'mhw-ico-derived'));
-    t.casePaths.forEach((list) => list.forEach((p) => (byPath[p] = 'mhw-ico-case')));
     return {
       set: 'complete' as const,
       colored: true,
@@ -1130,8 +1133,21 @@ ${FOLDER_ICON_CSS}
   const syncTreeActive = () => {
     const d = current;
     const next = !d ? null : pane === 'xml' ? treeModel.xmlPath.get(d.id) : pane === 'derived' ? treeModel.derivedPath.get(d.id) : treeModel.docPath.get(d.id);
+    const moved = (next ?? null) !== activePath;
     activePath = next ?? null;
     if (!treeSig && treeSig !== '') return;
+    // Opened from elsewhere (⌘P, a new file): show it, opening the folders it's in.
+    if (moved && activePath) {
+      let acc = '';
+      activePath
+        .split('/')
+        .slice(0, -1)
+        .forEach((part) => {
+          acc += `${part}/`;
+          const item = tree.getItem(acc) || tree.getItem(acc.slice(0, -1));
+          if (item && 'expand' in item && !item.isExpanded()) item.expand();
+        });
+    }
     // A case row picked by hand keeps the selection.
     const sel = selectedFor && entryAt(treeModel, selectedFor);
     if (sel && sel.kind === 'case' && d && sel.id === d.id) {
@@ -1176,7 +1192,14 @@ ${FOLDER_ICON_CSS}
         const was = treeSig === null ? [] : tree.getExpandedPaths().map((p) => (p.endsWith('/') ? p : `${p}/`));
         const before = new Set(treeSig === null ? [] : treeSig.split('\n'));
         // New folders open (data just added, a folder just opened); the rest keep how you left them.
-        const open = dirs.filter((p) => was.includes(p) || !before.has(p) || newGroups.has((treeModel.entries.get(p) as { id?: string })?.id || ''));
+        // A new numbered series starts closed (unless the open email is in it): it's there to tidy up.
+        const curPath = current ? treeModel.docPath.get(current.id) || '' : '';
+        const open = dirs.filter(
+          (p) =>
+            was.includes(p) ||
+            newGroups.has((treeModel.entries.get(p) as { id?: string })?.id || '') ||
+            (!before.has(p) && (treeModel.entries.get(p)?.kind !== 'series' || curPath.startsWith(p))),
+        );
         newGroups.clear();
         treeSig = sig;
         tree.setIcons(iconsFor(treeModel));

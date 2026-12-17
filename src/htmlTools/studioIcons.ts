@@ -29,10 +29,9 @@ const MAIL = `<rect x="1" y="3" width="14" height="10" rx="2" fill="${C.blue}"/>
 const XML = `<path d="M4 1h5.6L13.5 4.9V14a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1Z" fill="${C.orange}"/><path d="M9.6 1v2.9a1 1 0 0 0 1 1h2.9Z" fill="${C.orangeLight}"/>${glyph('M6.6 8 5 9.7l1.6 1.7M9.4 8 11 9.7l-1.6 1.7')}`;
 /** Derived values (derived.vm): fx. */
 const DERIVED = `<rect x="1.5" y="1.5" width="13" height="13" rx="3.2" fill="${C.purple}"/>${glyph('M8.3 4.2c-.9-.3-1.6.1-1.8 1l-1.2 6.3c-.2.9-.7 1.2-1.5 1M4.8 7h3M8.9 8.3l2.7 3.2M11.6 8.3l-2.7 3.2')}`;
-/** One case (a record of the XML): a person card. */
+/** A person on a card (the cases folder). */
 const PERSON = (x: number, y: number) =>
   `<circle cx="${x}" cy="${y}" r="1.6" fill="${C.white}"/><path d="M${x - 2.7} ${y + 4.5}c.4-1.4 1.4-2.1 2.7-2.1s2.3.7 2.7 2.1Z" fill="${C.white}"/>`;
-const CASE = `<rect x="1" y="2.5" width="14" height="11" rx="2" fill="${C.green}"/>${PERSON(5.6, 6.5)}<rect x="9.4" y="5.6" width="3.8" height="1.3" rx=".65" fill="${C.white}" fill-opacity=".85"/><rect x="9.4" y="8.4" width="2.7" height="1.3" rx=".65" fill="${C.white}" fill-opacity=".85"/>`;
 /** The previewed case (a decoration, in the row's colour). */
 const EYE = `<path fill="currentColor" fill-rule="evenodd" d="M8 3.6C4.4 3.6 1.4 8 1.4 8s3 4.4 6.6 4.4S14.6 8 14.6 8 11.6 3.6 8 3.6Zm0 2.1a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6Z"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/>`;
 
@@ -43,11 +42,12 @@ const folderOpen = (back: string, front: string) =>
 const ENVELOPE_BADGE = `<rect x="5" y="8.2" width="6" height="4.2" rx=".8" fill="${C.white}"/><path d="M5.4 8.6 8 10.4l2.6-1.8" fill="none" stroke="${C.blueDeep}" stroke-width=".9" stroke-linejoin="round"/>`;
 const CARDS = `<rect x="3.6" y="1.5" width="11" height="9" rx="1.8" fill="${C.greenDeep}"/><rect x="1.4" y="4.5" width="11" height="10" rx="1.8" fill="${C.green}"/>${PERSON(5.3, 8.1)}<rect x="8.3" y="7.4" width="2.8" height="1.2" rx=".6" fill="${C.white}" fill-opacity=".85"/>`;
 
+const STACK = `<rect x="3.6" y="1.4" width="11" height="8.2" rx="1.7" fill="${C.blueDeep}"/><rect x="1.2" y="4.6" width="12" height="9.4" rx="1.8" fill="${C.blue}"/><path d="M1.7 5.7c.3-.7.9-1.1 1.5-1.1h8.6c.6 0 1.2.4 1.5 1.1L7.2 10Z" fill="${C.blueLight}"/>`;
+
 const FILES: Record<string, string> = {
   'mhw-ico-mail': MAIL,
   'mhw-ico-xml': XML,
   'mhw-ico-derived': DERIVED,
-  'mhw-ico-case': CASE,
   'mhw-ico-eye': EYE,
 };
 
@@ -57,12 +57,14 @@ export const TREE_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="displ
   .join('')}</svg>`;
 
 /** Folder kinds, set on the row as data-folder (see `getRowAttributes`). */
-export type FolderKind = 'plain' | 'mail' | 'cases';
+export type FolderKind = 'plain' | 'mail' | 'cases' | 'series';
 const FOLDERS: Record<FolderKind, { open: string; shut: string }> = {
   plain: { shut: folderShut(C.yellowDeep, C.yellow), open: folderOpen(C.yellowDeep, C.yellowLight) },
   // An email with its test data.
   mail: { shut: folderShut(C.blueDeep, C.blue) + ENVELOPE_BADGE, open: folderOpen(C.blueDeep, C.blue) + ENVELOPE_BADGE },
   cases: { shut: CARDS, open: CARDS },
+  // promo-1.vm, promo-2.vm…: a stack of emails.
+  series: { shut: STACK, open: STACK },
 };
 const url = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(svg(body))}")`;
 

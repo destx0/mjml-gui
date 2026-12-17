@@ -38,6 +38,8 @@ export type TreeEntry =
   | { kind: 'derived'; id: string }
   | { kind: 'cases'; id: string }
   | { kind: 'case'; id: string; index: number }
+  /** Files named alike with -1, -2… (a script's test cases), grouped. */
+  | { kind: 'series'; count: number }
   | { kind: 'dir' };
 
 export interface StudioTree {
@@ -59,6 +61,12 @@ export interface StudioTree {
 export const UPLOADS_DIR = 'Added here';
 export const DERIVED_NAME = 'derived.vm';
 const CASES_DIR = 'cases';
+
+/** "promo-12.vm" → { stem: "promo", ext: ".vm" }: one of a numbered series (-1, _2, " 3"). */
+export const seriesOf = (name: string) => {
+  const m = /^(.*?[^\s_-])[\s_-](\d+)((?:\.[A-Za-z0-9]+)*)$/.exec(name);
+  return m ? { stem: m[1], ext: m[3].toLowerCase() } : null;
+};
 
 /** "bad-bps.vm.html" → "bad-bps". */
 export const stemOf = (name: string) => name.replace(/(\.(html?|vm|txt))+$/i, '') || name;
@@ -104,17 +112,55 @@ export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDoc
   // Names taken in each folder: a data folder must not clash with a real one.
   const taken = new Map<string, Set<string>>();
   const takenIn = (base: string) => taken.get(base) || taken.set(base, new Set()).get(base)!;
+  const baseOf = (d: TreeDoc) => (d.kind === 'upload' ? (hasFolder ? `${UPLOADS_DIR}/` : '') : d.dir ? `${d.dir.replace(/\/+$/, '')}/` : '');
   ordered.forEach((d) => {
-    const base = d.kind === 'upload' ? (hasFolder ? `${UPLOADS_DIR}/` : '') : d.dir ? `${d.dir.replace(/\/+$/, '')}/` : '';
+    const base = baseOf(d);
     // Sub-folder names and file names already used at this level.
     const parts = base.split('/').filter(Boolean);
     for (let i = 0; i < parts.length; i++) takenIn(parts.slice(0, i).map((p) => `${p}/`).join('')).add(parts[i].toLowerCase());
     takenIn(base).add(d.name.toLowerCase());
   });
 
+  // Numbered series (promo-1.vm, promo-2.vm…): two or more in one folder group under their stem.
+  const seriesKey = (d: TreeDoc) => {
+    const s = seriesOf(d.name);
+    return s ? `${baseOf(d)}\u0000${s.stem.toLowerCase()}\u0000${s.ext}` : null;
+  };
+  const seriesCount = new Map<string, number>();
   ordered.forEach((d) => {
-    const base = d.kind === 'upload' ? (hasFolder ? `${UPLOADS_DIR}/` : '') : d.dir ? `${d.dir.replace(/\/+$/, '')}/` : '';
+    const k = seriesKey(d);
+    if (k) seriesCount.set(k, (seriesCount.get(k) || 0) + 1);
+  });
+  const seriesDir = new Map<string, string>();
+  ordered.forEach((d) => {
+    const k = seriesKey(d);
+    if (!k || (seriesCount.get(k) || 0) < 2 || seriesDir.has(k)) return;
+    const base = baseOf(d);
+    const names = takenIn(base);
+    const stem = seg(seriesOf(d.name)!.stem);
+    let name = stem;
+    for (let i = 2; names.has(name.toLowerCase()); i++) name = `${stem} (${i})`;
+    names.add(name.toLowerCase());
+    seriesDir.set(k, `${base}${name}/`);
+  });
+  if (seriesDir.size) {
+    // Names inside a series folder start fresh.
+    ordered.forEach((d) => {
+      const k = seriesKey(d);
+      const dir = k && seriesDir.get(k);
+      if (dir) takenIn(dir).add(d.name.toLowerCase());
+    });
+  }
+
+  ordered.forEach((d) => {
+    const k = seriesKey(d);
+    const series = k ? seriesDir.get(k) : undefined;
+    let base = baseOf(d);
     addDirs(base);
+    if (series) {
+      if (!entries.has(series)) add(series, { kind: 'series', count: seriesCount.get(k!)! });
+      base = series;
+    }
     const data = dataOf(d.id);
     if (!data) {
       const p = `${base}${seg(d.name)}`;

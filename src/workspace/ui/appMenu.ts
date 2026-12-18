@@ -81,6 +81,8 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   home && ctx?.settings && items.push({ label: 'Settings…', icon: 'settings', run: () => ctx.settings?.() });
   // The portable copy on this PC (node serve.js): update it in place.
   canUpdateApp() && items.push({ label: 'Check for updates', icon: 'import', run: () => void checkForAppUpdate() });
+  // How to put mahMail on a Windows PC (the one-line installs; a static page beside the app).
+  items.push({ label: 'Install on a PC…', icon: 'desktop', run: () => void window.open('/install', '_blank', 'noopener') });
   return items;
 }
 

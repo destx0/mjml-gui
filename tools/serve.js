@@ -113,6 +113,58 @@ function serveUpdate(req, res) {
 }
 
 /**
+ * The one-line installs (the page at /install explains them):
+ *   PowerShell  irm https://mahmail.pugg.in/install | iex   → tools/install.ps1
+ *   CMD         curl.exe -L …/get -o mahmail.zip …           → the newest package
+ *   Node        node -e "fetch('…/install.js')…"             → update.js + setup()
+ *   npx         npx -y …/mahmail.tgz                         → update.js as a bin
+ * A browser asking for /install (Accept: text/html) gets the page instead.
+ * Every download is the package without .env.
+ */
+const INSTALLER = path.join(__dirname, 'install.ps1');
+const UPDATE_JS = path.join(__dirname, 'update.js');
+const INSTALL_FILES = {
+  install: { file: () => INSTALLER, type: 'text/plain; charset=utf-8' },
+  'install.ps1': { file: () => INSTALLER, type: 'text/plain; charset=utf-8' },
+  get: { file: () => path.join(UPDATES, 'mahmail-update.zip'), type: 'application/zip', name: 'mahmail.zip' },
+  'mahmail.tgz': { file: () => path.join(UPDATES, 'mahmail.tgz'), type: 'application/gzip' },
+};
+function serveInstall(req, res) {
+  const m = /^\/(install|install\.ps1|install\.js|get|mahmail\.tgz)(?:[?#]|$)/.exec(req.url || '');
+  if (!m || (req.method !== 'GET' && req.method !== 'HEAD')) return false;
+  if (m[1] === 'install' && /text\/html/i.test(String(req.headers.accept || ''))) return false; // the page (dist-app/install/)
+  const notHere = () => {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not here');
+  };
+  if (m[1] === 'install.js') {
+    // update.js run by `node -e … eval`: its own module scope, then setup() (a new copy, shortcuts, start).
+    fs.readFile(UPDATE_JS, 'utf8', (err, text) => {
+      if (err) return notHere();
+      const host = String(req.headers.host || '');
+      const from = !/^[a-z0-9.-]+(:\d+)?$/i.test(host) ? 'https://mahmail.pugg.in' : /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host) ? `http://${host}` : `https://${host}`;
+      const body =
+        `// mahMail installer for: node -e "fetch('${from}/install.js').then(r=>r.text()).then(eval)"\n` +
+        `(function (module, exports, __dirname, __filename) {\n${text.replace(/^#!.*\n/, '')}\n;return module.exports.setup({ from: process.env.MAHMAIL_FROM || ${JSON.stringify(from)} });\n})({ exports: {} }, {}, process.cwd(), 'install.js').catch(function (err) {\n  console.error('mahMail: the install failed: ' + (err && err.message ? err.message : err));\n  process.exitCode = 1;\n});\n`;
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    });
+    return true;
+  }
+  const spec = INSTALL_FILES[m[1]];
+  const file = spec.file();
+  fs.stat(file, (err, stat) => {
+    if (err || !stat.isFile()) return notHere();
+    const headers = { 'Content-Type': spec.type, 'Content-Length': stat.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+    if (spec.name) headers['Content-Disposition'] = `attachment; filename="${spec.name}"`;
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  });
+  return true;
+}
+
+/**
  * Updating this portable copy from the app (menu → Check for updates):
  * GET /api/update/local, POST /api/update/check and /api/update/install. Only
  * in the package (update.js beside serve.js; never on the hosted server) and
@@ -223,6 +275,7 @@ const server = http.createServer((req, res) => {
   if (servePlaceholder && servePlaceholder(req, res)) return;
   if (serveLocalUpdate(req, res)) return;
   if (serveUpdate(req, res)) return;
+  if (serveInstall(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method Not Allowed');
@@ -341,7 +394,27 @@ function sendFile(req, res, filePath, stat) {
   }
 }
 
+/** `--open` (mahMail.cmd): open the app in the default browser, once (not after an update's restart). */
+const OPEN = process.argv.includes('--open') && process.env.MAHMAIL_RESTARTED !== '1';
+function openBrowser(url) {
+  const { spawn } = require('node:child_process');
+  const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try {
+    spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => undefined).unref();
+  } catch {
+    // no browser to open: the address is printed above
+  }
+}
+const appUrl = () => `http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/`;
+
 server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE' && OPEN) {
+    // Started again from the shortcut: mahMail is already running, so just show it.
+    console.log(`mahMail is already running: opening ${appUrl()}`);
+    openBrowser(appUrl());
+    setTimeout(() => process.exit(0), 300);
+    return;
+  }
   console.error(err.code === 'EADDRINUSE' ? `Port ${PORT} is in use: try --port ${PORT + 1}` : err.message);
   process.exit(1);
 });
@@ -374,8 +447,9 @@ function startOutlookWorker() {
 }
 
 server.listen(PORT, HOST, () => {
-  console.log(`mahMail serving ${ROOT}\nOpen http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (Ctrl+C to stop)`);
+  console.log(`mahMail serving ${ROOT}\nOpen ${appUrl()}  (Ctrl+C to stop)`);
   startOutlookWorker();
+  if (OPEN) openBrowser(appUrl());
 });
 
 /**

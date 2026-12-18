@@ -140,7 +140,7 @@ function outlookRenderMiddleware() {
 }
 
 /**
- * Dev server: /why (the standalone pitch page), the email client fonts,
+ * Dev server: /why (the standalone pitch page), /install (how to install), the email client fonts,
  * placeholder images of any size and real Classic Outlook renders. App
  * routes (/projects/…) fall back to index.html (Vite's SPA mode).
  */
@@ -150,6 +150,7 @@ function devServerRoutes() {
     apply: (_config, env) => env.command === 'serve' && !process.env.VITEST,
     configureServer(server) {
       server.middlewares.use(serveDir('/why', path.resolve(ROOT, 'why')));
+      server.middlewares.use(serveDir('/install', path.resolve(ROOT, 'install')));
       server.middlewares.use(serveDir('/email-client-fonts', EMAIL_CLIENT_FONTS));
       server.middlewares.use(serveDir('/vendor/font-awesome', FONT_AWESOME));
       // Placeholder images, any size (`/placeholders/600x300-3b82f6.png`); the build ships a fixed set.
@@ -174,6 +175,8 @@ function buildExtras() {
       // Standalone presentation pages (e.g. /why).
       const why = path.resolve(ROOT, 'why');
       if (fs.existsSync(why)) fs.cpSync(why, path.resolve(OUT, 'why'), { recursive: true });
+      // How to install the Windows copy (/install; PowerShell gets the installer there instead).
+      fs.cpSync(path.resolve(ROOT, 'install'), path.resolve(OUT, 'install'), { recursive: true });
       // Placeholder images for the editor's default assets (drawn here, no image host).
       require('./tools/placeholders').writePlaceholders(path.resolve(OUT, 'placeholders'));
       // Email client previews: the open stand-in fonts the client models draw with (SIL OFL 1.1).

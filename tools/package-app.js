@@ -21,7 +21,7 @@
  * (dist-pkg/ is git-ignored).
  *
  * Also written: dist-pkg/mahmail-update.zip (the same without .env) and
- * dist-pkg/latest.json. The hosted server (tools/serve.js) serves both at
+ * dist-pkg/latest.json, and dist-pkg/mahmail.tgz (the npx installer). The hosted server (tools/serve.js) serves both at
  * /api/update/, which is where `node update.js` on that PC gets them.
  */
 const crypto = require('crypto');
@@ -62,18 +62,21 @@ try {
 
 const builtAt = new Date().toISOString();
 fs.copyFileSync(path.join(ROOT, 'tools', 'update.js'), path.join(STAGE, 'update.js'));
+// Double-click to start it and open the browser (the installer's shortcuts point here; same text in tools/install.ps1).
+fs.writeFileSync(path.join(STAGE, 'mahMail.cmd'), '@echo off\r\ncd /d "%~dp0"\r\ntitle mahMail\r\nnode serve.js --open %*\r\nif errorlevel 1 pause\r\n');
 // serve.js runs the server (tools/serve.js) and starts it again when an update from the app asks to (exit 75).
 fs.writeFileSync(
   path.join(STAGE, 'serve.js'),
   `'use strict';
-// mahMail: \`node serve.js\` (options: --port 24817, --host 127.0.0.1, --no-worker).
+// mahMail: \`node serve.js\` (options: --port 24817, --host 127.0.0.1, --no-worker, --open).
 // Runs the server and starts it again after an update from the app's menu.
 const { spawn } = require('child_process');
 const path = require('path');
 let child = null;
-const start = () => {
-  child = spawn(process.execPath, [path.join(__dirname, 'tools', 'serve.js'), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, MAHMAIL_SUPERVISED: '1' } });
-  child.on('exit', (code, signal) => (code === 75 ? start() : process.exit(code ?? (signal ? 1 : 0))));
+const start = (again) => {
+  // MAHMAIL_RESTARTED: after an update the page reloads itself; --open doesn't open another tab.
+  child = spawn(process.execPath, [path.join(__dirname, 'tools', 'serve.js'), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, MAHMAIL_SUPERVISED: '1', ...(again ? { MAHMAIL_RESTARTED: '1' } : {}) } });
+  child.on('exit', (code, signal) => (code === 75 ? start(true) : process.exit(code ?? (signal ? 1 : 0))));
 };
 // Ctrl+C reaches the server (same console): it stops, then this ends with it.
 process.on('SIGINT', () => undefined);
@@ -91,7 +94,8 @@ const readme = `mahMail ${version}${commit ? ` (${commit})` : ''}
 
 Start it (Node.js 18 or newer; nothing to install, works offline):
 
-  node serve.js
+  double-click mahMail.cmd     (opens the browser too)
+  or: node serve.js
 
 Then open http://127.0.0.1:24817/ in the browser. Ctrl+C stops it.
 
@@ -110,6 +114,10 @@ Outlook preview. Already running the .bat? Start with --no-worker.
 Your emails and projects are kept in this browser's storage for this
 address (http://127.0.0.1:24817), not in this folder: use the same
 address and port every time.
+
+Install on another PC (Windows PowerShell; no administrator, no .exe):
+
+  irm https://mahmail.pugg.in/install | iex
 
 Update to the newest version (needs internet; keeps your .env):
 
@@ -140,6 +148,19 @@ if (fs.existsSync(env)) {
 
 execFileSync('zip', ['-r', '-q', '-X', ZIP, 'mahmail'], { cwd: OUT, stdio: 'inherit' });
 fs.rmSync(STAGE, { recursive: true, force: true });
+
+// The npx install (`npx -y https://mahmail.pugg.in/mahmail.tgz`): a tiny package whose bin is
+// update.js; with no app beside it, it installs a copy (setup()). npm wants the files in package/.
+const NPX = path.join(OUT, 'npx');
+fs.rmSync(NPX, { recursive: true, force: true });
+fs.mkdirSync(path.join(NPX, 'package'), { recursive: true });
+fs.copyFileSync(path.join(ROOT, 'tools', 'update.js'), path.join(NPX, 'package', 'update.js'));
+fs.writeFileSync(
+  path.join(NPX, 'package', 'package.json'),
+  JSON.stringify({ name: 'mahmail', version, description: 'Installs or updates mahMail (no administrator, no .exe)', bin: { mahmail: 'update.js' }, engines: { node: '>=18' }, license: 'UNLICENSED' }, null, 2) + '\n'
+);
+execFileSync('tar', ['-czf', path.join(OUT, 'mahmail.tgz'), '-C', NPX, 'package'], { stdio: 'inherit' });
+fs.rmSync(NPX, { recursive: true, force: true });
 
 const mb = (fs.statSync(ZIP).size / 1048576).toFixed(1);
 console.log(`${path.relative(ROOT, ZIP)}  ${mb} MB  (mahMail ${version}${commit ? ` ${commit}` : ''})`);

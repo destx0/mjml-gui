@@ -95,7 +95,7 @@ export function routePath(route: Route): string {
 
 const here = () => routePath(parseRoute(location.pathname, location.search));
 
-/** First load of this tab (not a reload or Back): a bare `/` reopens the last project. */
+/** First load of this tab (not a reload or Back): a bare `/` opens Studio (over the last project). */
 const freshVisit = () => {
   try {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
@@ -302,7 +302,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     follow(parseRoute(location.pathname, location.search));
   });
 
-  /** First load: open what the address names (or resume the last project on a bare visit). */
+  /** First load: open what the address names (Studio on a bare visit). */
   async function start() {
     const route = parseRoute(location.pathname, location.search);
     applying++;
@@ -318,7 +318,13 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       } else if (route.view === 'png') {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdPngFixer);
-      } else if (route.view === 'home') await home.start(freshVisit() && location.pathname === '/' ? { kind: 'resume' } : { kind: 'home' });
+      } else if (route.view === 'home') {
+        if (freshVisit() && location.pathname === '/') {
+          // Opening the app (a bare visit, not a reload or Back) lands on Studio, over the last project.
+          await home.start({ kind: 'resume' });
+          editor.runCommand(cmdStudio);
+        } else await home.start({ kind: 'home' });
+      }
       else {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });

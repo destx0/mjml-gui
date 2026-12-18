@@ -13,6 +13,8 @@
  *   node update.js --check    only say whether there is one
  *   node update.js --force    download and install it again anyway
  *   node update.js --from https://mamail.pugg.in    another mahMail address
+ *   node update.js --setup    install a new copy (default %LOCALAPPDATA%\mahMail,
+ *                             or --dir <folder>), add the shortcuts, start it
  *
  * Then restart `node serve.js` (Ctrl+C, and start it again).
  *
@@ -22,7 +24,10 @@
  *
  * In the repo this is tools/update.js; `npm run package:app` puts it at the
  * package's root, next to serve.js. The app's menu (Check for updates) runs
- * the same code through the local server: `check()` and `install()`.
+ * the same code through the local server: `check()` and `install()`. The
+ * one-line installs use `setup()`: `npx …/mahmail.tgz` (this file is the
+ * package's bin) and `node -e "fetch('…/install.js')…"` (the server wraps this
+ * file and calls setup()).
  */
 const fs = require('fs');
 const os = require('os');
@@ -41,16 +46,17 @@ const option = (name) => {
 };
 const FROM = String(option('--from') || process.env.MAHMAIL_UPDATE_URL || DEFAULT_FROM).replace(/\/+$/, '');
 /** What an update replaces. Everything else in this folder (.env first of all) stays. */
-const REPLACED = new Set(['dist-app', 'tools', 'serve.js', 'update.js', 'package.json', 'README.txt']);
+const REPLACED = new Set(['dist-app', 'tools', 'serve.js', 'update.js', 'mahMail.cmd', 'package.json', 'README.txt']);
 
 class UpdateError extends Error {}
 function fail(message) {
   throw new UpdateError(message);
 }
 
-function local() {
+function local(dir = HERE) {
   try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8'));
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    if (pkg.name !== 'mahmail-app') throw new Error('not a mahMail copy');
     return { version: String(pkg.version || ''), commit: String(pkg.commit || ''), builtAt: String(pkg.builtAt || '') };
   } catch {
     return { version: '', commit: '', builtAt: '' };
@@ -153,9 +159,9 @@ function put(src, dest, old) {
 }
 
 /** This copy, the newest build, and whether it is newer. */
-async function check(from = DEFAULT_FROM) {
+async function check(from = DEFAULT_FROM, dir = HERE) {
   from = String(from).replace(/\/+$/, '');
-  const here = local();
+  const here = local(dir);
   let latest;
   try {
     latest = JSON.parse((await download(`${from}/api/update/latest.json`)).toString('utf8'));
@@ -182,7 +188,8 @@ const sameBytes = (file, data) => {
  */
 async function install(from = DEFAULT_FROM, opts = {}) {
   const log = opts.log || (() => undefined);
-  const c = await check(from);
+  const HERE = path.resolve(opts.dir || __dirname);
+  const c = await check(from, HERE);
   if (!c.available && !opts.force) return { ...c, updated: false, files: 0, server: false, worker: false };
   const { latest } = c;
   log(`Downloading ${(latest.size / 1048576).toFixed(1)} MB...`);
@@ -197,6 +204,7 @@ async function install(from = DEFAULT_FROM, opts = {}) {
   const files = unzip(zip);
   const fresh = path.join(HERE, '.update-new');
   const old = path.join(HERE, '.update-old');
+  fs.mkdirSync(HERE, { recursive: true });
   fs.rmSync(fresh, { recursive: true, force: true });
   fs.rmSync(old, { recursive: true, force: true });
   let written = 0;
@@ -232,7 +240,79 @@ async function install(from = DEFAULT_FROM, opts = {}) {
   return { ...c, updated: true, files: written, server, worker };
 }
 
+/** The folder a new copy goes in: %LOCALAPPDATA%\mahMail (no administrator), ~/mahmail elsewhere. */
+function defaultDir() {
+  if (process.env.MAHMAIL_DIR) return path.resolve(process.env.MAHMAIL_DIR);
+  if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'mahMail');
+  return path.join(os.homedir(), 'mahmail');
+}
+
+/** Double-click to start it and open the browser (the same text package-app.js and install.ps1 write). */
+const LAUNCHER = '@echo off\r\ncd /d "%~dp0"\r\ntitle mahMail\r\nnode serve.js --open %*\r\nif errorlevel 1 pause\r\n';
+
+/** Start menu and desktop shortcuts to mahMail.cmd (your own profile: no administrator). */
+function addShortcuts(dir) {
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    '$shell = New-Object -ComObject WScript.Shell',
+    "foreach ($place in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {",
+    '  if (-not $place) { continue }',
+    "  $link = $shell.CreateShortcut((Join-Path $place 'mahMail.lnk'))",
+    "  $link.TargetPath = Join-Path $env:MAHMAIL_HOME 'mahMail.cmd'",
+    '  $link.WorkingDirectory = $env:MAHMAIL_HOME',
+    "  $link.Description = 'mahMail (opens it in the browser)'",
+    "  $link.IconLocation = $env:MAHMAIL_NODE + ',0'",
+    '  $link.Save()',
+    '}',
+  ].join('\n');
+  execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+    env: { ...process.env, MAHMAIL_HOME: dir, MAHMAIL_NODE: process.execPath },
+    stdio: ['ignore', 'ignore', 'pipe'],
+    windowsHide: true,
+  });
+}
+
+/**
+ * A new copy (or an update of the one there): download it into `dir`, add
+ * the launcher and shortcuts on Windows, then start it (MAHMAIL_NO_START=1
+ * or start: false skips that). Running it again updates and keeps .env.
+ */
+async function setup(opts = {}) {
+  const log = opts.log || ((m) => console.log(`mahMail: ${m}`));
+  const dir = path.resolve(opts.dir || defaultDir());
+  const from = String(opts.from || process.env.MAHMAIL_FROM || process.env.MAHMAIL_UPDATE_URL || DEFAULT_FROM).replace(/\/+$/, '');
+  const had = !!local(dir).commit;
+  log(had ? `updating ${dir}` : `installing in ${dir}`);
+  const r = await install(from, { dir, log });
+  log(r.updated ? `${had ? 'updated to' : 'installed'} ${label(r.latest)}` : `already the newest (${label(r.latest)})`);
+  const launcher = path.join(dir, 'mahMail.cmd');
+  if (process.platform === 'win32') {
+    if (!fs.existsSync(launcher)) fs.writeFileSync(launcher, LAUNCHER);
+    try {
+      addShortcuts(dir);
+      log('added mahMail to the Start menu and the desktop');
+    } catch (err) {
+      log(`no shortcuts (${String((err.stderr && err.stderr.toString()) || err.message).trim().split(/\r?\n/)[0]}); start it with ${launcher}`);
+    }
+  }
+  const start = opts.start !== undefined ? opts.start : process.env.MAHMAIL_NO_START !== '1';
+  if (had && r.updated) log('mahMail already open? Close its window and start it again.');
+  if (!start) return log(process.platform === 'win32' ? 'done. Start it from the Start menu: mahMail' : `done. Start it with: cd "${dir}" && node serve.js --open`);
+  const { spawn } = require('child_process');
+  if (process.platform === 'win32') {
+    // detached: its own console window (closing it stops mahMail); the browser opens by itself.
+    spawn('cmd.exe', ['/c', launcher], { cwd: dir, detached: true, stdio: 'ignore' }).unref();
+    log('starting: the browser opens at http://127.0.0.1:24817/');
+    log('next time: Start menu (or desktop) → mahMail');
+  } else {
+    log(`starting (Ctrl+C stops it). Next time: cd "${dir}" && node serve.js --open`);
+    spawn(process.execPath, [path.join(dir, 'serve.js'), '--open'], { cwd: dir, stdio: 'inherit' });
+  }
+}
+
 async function main() {
+  // The npx package (no app beside this file) or --setup: a new copy.
+  if (flag('--setup') || !fs.existsSync(path.join(HERE, 'dist-app'))) return setup({ dir: option('--dir'), from: option('--from') });
   console.log(`mahMail here: ${label(local())}`);
   console.log(`Asking ${FROM} for the newest build...`);
   if (flag('--check')) {
@@ -247,7 +327,7 @@ async function main() {
   console.log('Restart the app: Ctrl+C in the serve.js window, then  node serve.js');
 }
 
-module.exports = { check, install, local, DEFAULT_FROM };
+module.exports = { check, install, local, setup, defaultDir, DEFAULT_FROM };
 
 if (require.main === module) {
   main().catch((err) => {

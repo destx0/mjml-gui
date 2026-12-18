@@ -203,14 +203,31 @@ function renderTokens(html: string, data: Record<string, any>) {
 }
 
 /**
+ * Flag words in the preview: true/false and yes/no in any case, and real
+ * booleans, are one flag each (the user's choice, 2026-12-18), so `True`,
+ * `TRUE`, `Yes` and a derived `true` all match `"true"`. Only in `==`, `!=`,
+ * `.equals` and `.equalsIgnoreCase`: `#if($x)` keeps Java's rule (any text,
+ * even "false", is true).
+ */
+const FLAG_WORDS: Record<string, boolean> = { true: true, false: false, yes: true, no: false };
+export const flagOf = (v: unknown): boolean | undefined =>
+  typeof v === 'boolean' ? v : typeof v === 'string' && Object.prototype.hasOwnProperty.call(FLAG_WORDS, v.trim().toLowerCase()) ? FLAG_WORDS[v.trim().toLowerCase()] : undefined;
+/** Both flags: whether they're the same one; otherwise undefined (compare as usual). */
+export const sameFlag = (a: unknown, b: unknown): boolean | undefined => {
+  const x = flagOf(a);
+  const y = flagOf(b);
+  return x === undefined || y === undefined ? undefined : x === y;
+};
+
+/**
  * Java `String` methods Velocity templates call on values that are strings
  * in Marketo / Java (`$flag.equalsIgnoreCase("true")`, `$name.trim()`):
  * JavaScript strings don't have most of them. Sample data often holds
  * booleans or numbers where Java has strings, so those count as strings too.
  */
 const JAVA_STRING: Record<string, (s: string, ...args: any[]) => unknown> = {
-  equalsIgnoreCase: (s, o) => o != null && s.toLowerCase() === String(o).toLowerCase(),
-  equals: (s, o) => o != null && s === String(o),
+  equalsIgnoreCase: (s, o) => o != null && (sameFlag(s, o) ?? s.toLowerCase() === String(o).toLowerCase()),
+  equals: (s, o) => o != null && (sameFlag(s, o) ?? s === String(o)),
   isEmpty: (s) => s.length === 0,
   isBlank: (s) => !s.trim(),
   trim: (s) => s.trim(),
@@ -333,6 +350,37 @@ function variables(src: string): string[] {
   return Array.from(out).sort();
 }
 
+const V = Velocity as any;
+const RENDER_CONFIG = { escape: false, customMethodHandlers: JAVA_METHOD_HANDLERS };
+
+/**
+ * velocityjs with flag words compared as flags in `==` and `!=` (see
+ * `sameFlag`). An override on the instance: this build is ES5, which can't
+ * extend velocityjs's class.
+ */
+function flagCompile(code: string): { render(ctx: Record<string, unknown>, macros: object): string } {
+  const c = new V.Compile(V.parse(code), RENDER_CONFIG);
+  const base = c.getExpression.bind(c) as (ast: any) => unknown;
+  c.getExpression = (ast: any): unknown => {
+    if (ast && ast.type === 'math' && (ast.operator === '==' || ast.operator === '!=')) {
+      const a = c.getExpression(ast.expression[0]);
+      const b = c.getExpression(ast.expression[1]);
+      // eslint-disable-next-line eqeqeq -- velocityjs's own comparison
+      const eq = sameFlag(a, b) ?? a == b;
+      return ast.operator === '==' ? eq : !eq;
+    }
+    return base(ast);
+  };
+  return c;
+}
+
+/** The values after running `#set` lines on `data` (a copy): what they set, by name. */
+export function runSets(code: string, data: Record<string, unknown>): Record<string, unknown> {
+  const ctx: Record<string, unknown> = { ...data };
+  flagCompile(code).render(ctx, {});
+  return ctx;
+}
+
 export const velocity: TemplateLanguage = {
   id: 'velocity',
   label: 'Velocity',
@@ -340,7 +388,7 @@ export const velocity: TemplateLanguage = {
   lex: lexVelocity,
   describe,
   render(html, data) {
-    const out = (Velocity as any).render(html, { ...data }, {}, { escape: false, customMethodHandlers: JAVA_METHOD_HANDLERS });
+    const out = flagCompile(html).render({ ...data }, {});
     return renderTokens(out, data);
   },
   variables,

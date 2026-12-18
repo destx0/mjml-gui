@@ -62,6 +62,34 @@ describe('velocity lexer', () => {
   });
 });
 
+describe('velocity flags in the preview', () => {
+  const yes = (tpl: string, data: Record<string, unknown>) => velocity.render(`#if(${tpl})Y#{else}N#end`, data);
+
+  test('true, True, TRUE, Yes and a real true are one flag in ==, !=, .equals and .equalsIgnoreCase', () => {
+    for (const x of ['true', 'True', 'TRUE', ' yes ', 'Yes', true]) {
+      expect(yes('$x == "true"', { x })).toBe('Y');
+      expect(yes('$x == true', { x })).toBe('Y');
+      expect(yes('$x != "false"', { x })).toBe('Y');
+      expect(yes('$x.equals("TRUE")', { x })).toBe('Y');
+      expect(yes('$x.equalsIgnoreCase("yes")', { x })).toBe('Y');
+      expect(yes('$x == "No"', { x })).toBe('N');
+    }
+    for (const x of ['false', 'False', 'No', 'no', false]) {
+      expect(yes('$x == "false"', { x })).toBe('Y');
+      expect(yes('$x.equalsIgnoreCase("TRUE")', { x })).toBe('N');
+    }
+  });
+
+  test('derived booleans compare with "true"; other text compares as before; #if keeps Java’s rule', () => {
+    expect(velocity.render('#set($y = $n < 5)#if($y == "true")Y#{else}N#end', { n: 1 })).toBe('Y');
+    expect(yes('$x == "abc"', { x: 'ABC' })).toBe('N');
+    expect(yes('$x.equalsIgnoreCase("abc")', { x: 'ABC' })).toBe('Y');
+    expect(yes('$x == 3', { x: 3 })).toBe('Y');
+    expect(yes('$x', { x: 'false' })).toBe('Y');
+    expect(yes('$x', { x: '' })).toBe('N');
+  });
+});
+
 describe('template code', () => {
   test('restore: escaped code inside text and attributes', () => {
     expect(restoreTemplates('<p>#if($a &amp;&amp; $b &lt; 3)x &amp; y#end</p>', velocity)).toBe('<p>#if($a && $b < 3)x &amp; y#end</p>');

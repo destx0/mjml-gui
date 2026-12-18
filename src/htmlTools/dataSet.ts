@@ -17,7 +17,7 @@
  * Java code works out) come from "derived values": Velocity `#set` lines run
  * before the template for every case. `suggestDerived` drafts them.
  */
-import { velocity } from '../templating/velocity';
+import { flagOf, runSets, velocity } from '../templating/velocity';
 
 export interface DataCase {
   /** transactionId, id or name attribute; else "letter 3". */
@@ -238,6 +238,54 @@ export function renderCase(template: string, c: DataCase, prelude: string): stri
   const src = prelude.trim() ? `${prelude.replace(/\s+$/, '')}\n${template}` : template;
   // The #set lines leave blank lines above the doctype.
   return velocity.render(src, data).replace(/^\s+/, '');
+}
+
+/* ---------- one case's data, as a table ---------- */
+
+export interface CaseRow {
+  /** `$name`. */
+  name: string;
+  /** As text: a group is "12 values: street, postTown, …". */
+  value: string;
+  /** The whole value, for the tooltip (a group as JSON). */
+  full: string;
+  from: 'derived' | 'xml';
+  /** How `== "true"` reads it: true/false for flag words (true, Yes, FALSE…) and booleans. */
+  flag?: boolean;
+  /** A group of values (a container or a key/value map). */
+  group?: boolean;
+  /** Derived over a value the XML has too. */
+  overrides?: boolean;
+}
+
+const asText = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+/**
+ * Every `$name` one case gives the template: the derived values first, as
+ * they come out for this case, then the XML's in document order. Throws when
+ * the derived values don't run.
+ */
+export function caseRows(c: DataCase, prelude: string): CaseRow[] {
+  const row = (name: string, v: unknown, from: CaseRow['from']): CaseRow => {
+    if (v && typeof v === 'object') {
+      const keys = Object.keys(v as object);
+      const preview = keys.slice(0, 4).join(', ') + (keys.length > 4 ? ', …' : '');
+      return { name, value: `${keys.length} value${keys.length === 1 ? '' : 's'}${keys.length ? `: ${preview}` : ''}`, full: JSON.stringify(v, null, 2), from, group: true };
+    }
+    const text = asText(v);
+    return { name, value: text, full: text, from, flag: flagOf(v) };
+  };
+  const derived: CaseRow[] = [];
+  if (prelude.trim()) {
+    const ctx = runSets(prelude, { math: MATH_TOOL, number: NUMBER_TOOL, ...c.values });
+    derivedNames(prelude).forEach((name) => {
+      const r = row(name, ctx[name], 'derived');
+      if (name in c.values) r.overrides = true;
+      derived.push(r);
+    });
+  }
+  const taken = new Set(derived.map((r) => r.name));
+  return [...derived, ...Object.entries(c.values).filter(([k]) => !taken.has(k)).map(([k, v]) => row(k, v, 'xml'))];
 }
 
 /* ---------- suggestions ---------- */

@@ -5,7 +5,7 @@ import { SessionRenderCache, hashString, renderCacheKey } from '../../src/htmlTo
 import { resetMemoryFiles } from '../../src/htmlTools/store';
 import { openStudio } from '../../src/htmlTools/studio';
 import { drawEmail } from '../../src/clientPreview/draw';
-import { missingNames, parseDataXml, renderCase, suggestDerived } from '../../src/htmlTools/dataSet';
+import { caseRows, missingNames, parseDataXml, renderCase, suggestDerived } from '../../src/htmlTools/dataSet';
 
 vi.mock('../../src/clientPreview/models', () => ({ loadModels: vi.fn(() => Promise.resolve({})) }));
 vi.mock('../../src/clientPreview/draw', () => ({
@@ -105,6 +105,30 @@ describe('mock data (XML)', () => {
       '#set($memAgeLs104n6 = $math.toNumber($memAge) < 104.5) ## guess: memAge under 104 years 6 months',
       '#set($condn1 = "false") ## unknown: set the rule',
     ]);
+  });
+
+  test('a case as table rows: derived values as they come out first, then the XML; flags say how they read', () => {
+    const xml = `<job><dataSet>
+      <letter transactionId="L1"><fad><fundVal>100</fundVal><ifReg>Yes</ifReg><ok>True</ok><no>false</no><blank></blank></fad></letter>
+      <letter transactionId="L2"><fad><fundVal>0</fundVal><ifReg>No</ifReg><ok>x</ok><no>x</no><blank></blank></fad></letter>
+    </dataSet></job>`;
+    const one = parseDataXml(xml, 'job.xml');
+    const rows = caseRows(one.cases[0], '#set($isZero = $math.toNumber($fundVal) == 0)\n#set($fundVal = "9")');
+    expect(rows.slice(0, 2)).toMatchObject([
+      { name: 'isZero', value: 'false', from: 'derived', flag: false },
+      { name: 'fundVal', value: '9', from: 'derived', overrides: true },
+    ]);
+    const by = (n: string) => rows.find((r) => r.name === n)!;
+    expect(by('transactionId')).toMatchObject({ value: 'L1', from: 'xml', flag: undefined });
+    expect(by('ifReg')).toMatchObject({ value: 'Yes', flag: true });
+    expect(by('ok')).toMatchObject({ value: 'True', flag: true });
+    expect(by('no')).toMatchObject({ value: 'false', flag: false });
+    expect(by('blank').value).toBe('');
+    expect(by('fad')).toMatchObject({ group: true, value: '5 values: fundVal, ifReg, ok, no, …' });
+    expect(rows.filter((r) => r.name === 'fundVal')).toHaveLength(1);
+    // Yes and True match the template's "true".
+    expect(renderCase('#if($ifReg.equalsIgnoreCase("true") && $ok == "true")both#end', one.cases[0], '')).toBe('both');
+    expect(renderCase('#if($ifReg == "false")no#end', one.cases[1], '')).toBe('no');
   });
 
   test('renders a case with the derived values first', () => {
@@ -544,6 +568,48 @@ describe('Studio', () => {
     expect(page.previewHtml()).toBe(page.output());
   });
 
+  test('a case’s data: a table in the editor’s place, from the pill or the case’s menu; it follows the case', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
+    await flush(10);
+    await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
+    await flush(10);
+    const caseData = $('.mhw-case-data') as HTMLButtonElement;
+    caseData.click();
+    await flush(10);
+    expect(page.pane()).toBe('case');
+    expect(page.activePath()).toBe('letter/cases/A-Case1');
+    expect($('.mhw-case-view').hidden).toBe(false);
+    expect($('.mhw-data-crumb').textContent).toBe('letter.vm›A-Case1');
+    expect(caseData.getAttribute('aria-pressed')).toBe('true');
+    const cells = () => $$('.mhw-case-table tbody tr').map((tr) => Array.from(tr.children).map((td) => td.textContent));
+    expect(cells()[0]).toEqual(['$addresseeFirstName', 'Ana', 'derived']);
+    expect(cells()).toContainEqual(['$firstName', 'Ana', 'XML']);
+    expect(cells()).toContainEqual(['$ifMemRegistered', 'true', 'XML']);
+    // The next case: the table follows.
+    ($('.mhw-case-next') as HTMLButtonElement).click();
+    await flush(10);
+    expect(page.activePath()).toBe('letter/cases/A-Case2');
+    expect(cells()).toContainEqual(['$firstName', 'Bo', 'XML']);
+    // Filter by name or value.
+    const filter = $('.mhw-case-filter') as HTMLInputElement;
+    expect(filter.hidden).toBe(false);
+    filter.value = 'postcode';
+    filter.dispatchEvent(new Event('input'));
+    expect(cells()).toEqual([
+      ['$postCode', 'E1 6AN', 'XML'],
+      ['$address', '1 value: postCode', 'XML'],
+    ]);
+    // Again: back to the code.
+    caseData.click();
+    await flush(10);
+    expect(page.pane()).toBe('doc');
+    expect($('.mhw-case-view').hidden).toBe(true);
+    expect(filter.hidden).toBe(true);
+    expect(($('.mhw-fallback-input') as HTMLTextAreaElement).value).toBe(MOCK_TEMPLATE);
+  });
+
   test('XML can be pasted: into an empty XML file in the editor, or ⌘V outside the code', async () => {
     page = openStudio(editor);
     await flush();
@@ -646,6 +712,33 @@ describe('Studio', () => {
       await settle();
       expect(posts()).toHaveLength(1);
     });
+
+    test('Re-render with test data: this case now, then every other case in the background, skipping the cache', async () => {
+      page = openStudio(editor);
+      await flush();
+      await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
+      await flush(10);
+      await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
+      await settle();
+      row('Classic (Windows · Word)').click();
+      await settle();
+      const sent = () => posts().map((c: any[]) => JSON.parse(c[1].body)).map((b: any) => `${/Hello (\w+)/.exec(b.html)?.[1]}:${b.fresh}`);
+      expect(sent()).toEqual(['Ana:false']);
+      // Ahead, in the background: the next case.
+      await flush(1500);
+      expect(sent()).toEqual(['Ana:false', 'Bo:false']);
+      $$('.mhw-btn').find((b) => (b.title || '').startsWith('Render again'))!.click();
+      await settle();
+      expect(sent().slice(2)).toEqual(['Ana:true']);
+      expect($('.mhw-st-note').textContent).toContain('the other 1 case in the background');
+      await flush(1500);
+      expect(sent().slice(2)).toEqual(['Ana:true', 'Bo:true']);
+      expect($('.mhw-st-note').textContent).toBe('1 other case rendered again');
+      // Done: going to it shows that render (no other request).
+      ($('.mhw-case-next') as HTMLButtonElement).click();
+      await settle();
+      expect(posts()).toHaveLength(4);
+    }, 10000);
 
     test('worker not running: says so, offers the emulator; Check renders once it is back', async () => {
       online = false;

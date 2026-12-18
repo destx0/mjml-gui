@@ -66,7 +66,7 @@ import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText, titleO
 import { ensureStudioCss } from './studioCss';
 import { FileTree, type FileTreeRowAttributes, type FileTreeRowDecoration, type FileTreeRowDecorationContext } from '@pierre/trees';
 import { menu, type MenuItem } from '../workspace/ui/kit';
-import { DataSet, missingNames, parseDataXml, renderCase, suggestDerived } from './dataSet';
+import { DataSet, caseRows, missingNames, parseDataXml, renderCase, suggestDerived } from './dataSet';
 import { DERIVED_NAME, StudioTree, buildStudioTree, compareByRank, entryAt } from './studioTree';
 import { FOLDER_ICON_CSS, TREE_SPRITE } from './studioIcons';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
@@ -322,7 +322,7 @@ export interface Studio {
   /** The row of what the editor shows. Test seam. */
   activePath: () => string | null;
   /** What the editor shows: the email, its XML, or its derived values. Test seam. */
-  pane: () => 'doc' | 'xml' | 'derived';
+  pane: () => 'doc' | 'xml' | 'derived' | 'case';
   setMode: (mode: CodePaneMode) => void;
 }
 
@@ -506,7 +506,21 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     () => current && addMissing(current),
   );
   addMissingBtn.hidden = true;
-  codeHeadR.append(addMissingBtn, wrapBtn);
+  // One case's data (a table in the editor's place): filter by name or value.
+  const caseFilter = h('input', `${CLS}-case-filter`) as HTMLInputElement;
+  caseFilter.type = 'search';
+  caseFilter.placeholder = 'Filter';
+  caseFilter.setAttribute('aria-label', 'Filter this case’s values');
+  caseFilter.hidden = true;
+  caseFilter.addEventListener('input', () => paintCaseView());
+  caseFilter.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && caseFilter.value) {
+      e.stopPropagation();
+      caseFilter.value = '';
+      paintCaseView();
+    }
+  });
+  codeHeadR.append(caseFilter, addMissingBtn, wrapBtn);
   codeHead.append(codeHeadL, codeHeadR);
 
   const code = createCodePane({
@@ -524,7 +538,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       paintLayout();
     },
   });
-  codeCol.append(codeHead, code.el);
+  const caseView = h('div', `${CLS}-case-view`);
+  caseView.hidden = true;
+  codeCol.append(codeHead, code.el, caseView);
   left.append(drawer, codeCol);
 
   /* ================= center: preview ================= */
@@ -543,7 +559,12 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
   // What the shown client changed; it sits in the status bar beside the client's name.
   const summaryEl = h('span', `${CLS}-center-sum`);
-  const rerenderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Render again (real renders skip their cache)', () => renderPreview(true));
+  const rerenderBtn = btn(
+    `${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`,
+    uiIcon('reset'),
+    'Render again (real renders skip their cache). With test data: this case now, then every other case',
+    () => rerenderAll(current),
+  );
   const darkBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon ${CLS}-dark-btn`, uiIcon('moon'), 'Dark mode, where the client’s dark mode is modeled', () => {
     settings.dark = !settings.dark;
     saveSettings(settings);
@@ -685,7 +706,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const casePrev = btn(`${CLS}-case-btn ${CLS}-case-prev`, uiIcon('chevron'), 'Previous case', () => stepCase(-1));
   const caseLabel = btn(`${CLS}-case-label`, '', '', () => revealCase());
   const caseNext = btn(`${CLS}-case-btn ${CLS}-case-next`, uiIcon('chevron'), 'Next case', () => stepCase(1));
-  casePill.append(casePrev, caseLabel, caseNext);
+  const caseDataBtn = btn(`${CLS}-case-btn ${CLS}-case-data`, uiIcon('data'), 'This case’s data: every value the template gets (again: back to the code)', () => current && toggleCaseData(current));
+  casePill.append(casePrev, caseLabel, caseNext, caseDataBtn);
   stC.append(casePill, clientStat, summaryEl);
   const stR = h('div', `${CLS}-st-r`);
   const sizeStat = h('span', `${CLS}-st-size`);
@@ -809,15 +831,21 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     paintTop();
     paintCodeHead();
     paintStatus();
+    paintCaseView();
     renderPreview();
   };
 
   /* ---------- the editor shows the email, its XML, or its derived values ---------- */
 
-  type Pane = 'doc' | 'xml' | 'derived';
+  /** 'case': the shown case's values, as a table in the editor's place. */
+  type Pane = 'doc' | 'xml' | 'derived' | 'case';
   let pane: Pane = 'doc';
   /** The email's file name, its XML's, or derived.vm (as the tree shows them). */
   const paneName = (d: Doc, p: Pane) => {
+    if (p === 'case') {
+      const c = setOf(d)?.cases[dataOf(d)?.active ?? 0];
+      return c ? c.label : 'case';
+    }
     const path = p === 'xml' ? treeModel.xmlPath.get(d.id) : p === 'derived' ? treeModel.derivedPath.get(d.id) : null;
     return path ? path.slice(path.lastIndexOf('/') + 1) : p === 'xml' ? dataOf(d)?.xmlName || 'test-data.xml' : p === 'derived' ? DERIVED_NAME : d.name;
   };
@@ -826,7 +854,17 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (d !== current) select(d);
     if (current !== d) return;
     pane = p;
-    if (p === 'doc') {
+    showCaseView(p === 'case');
+    if (p === 'case') {
+      // The preview shows the case the table lists.
+      const dd = dataOf(d)!;
+      if (!dd.on) {
+        dd.on = true;
+        persistData();
+        dataChanged();
+      }
+      paintCaseView();
+    } else if (p === 'doc') {
       code.setFile(d.id, d.text ?? '', runs.get(d.id)?.run.html ?? '');
       if (code.getMode() !== prefs.mode) code.setMode(prefs.mode);
     } else {
@@ -851,6 +889,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const dd = dataOf(d);
     if (!d || !dd) return;
     const p = pane;
+    if (p === 'case') return;
     if (p === 'xml') dd.xml = value;
     else dd.prelude = value;
     clearTimeout(dataTimer);
@@ -954,6 +993,85 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     requestAnimationFrame(() => tree.scrollToPath(path, { focus: true, offset: 'nearest' }));
   };
 
+  /* ---------- one case's data: a table in the editor's place ---------- */
+
+  function showCaseView(on: boolean) {
+    caseView.hidden = !on;
+    code.el.style.display = on ? 'none' : '';
+    caseFilter.hidden = !on;
+    wrapBtn.hidden = on;
+    if (!on) caseFilter.value = '';
+  }
+  /** Shows the shown case's values (again: back to the email's code). */
+  const toggleCaseData = (d: Doc) => (pane === 'case' && current === d ? openPane(d, 'doc') : openPane(d, 'case'));
+  const showCaseData = (d: Doc, i: number) => {
+    pickCase(d, i);
+    openPane(d, 'case');
+  };
+
+  function paintCaseView() {
+    if (pane !== 'case' || caseView.hidden) return;
+    caseView.innerHTML = '';
+    const d = current;
+    const set = setOf(d);
+    const dd = dataOf(d);
+    const c = set && dd ? set.cases[dd.active] : null;
+    if (!d || !c || !dd) {
+      caseView.append(h('div', `${CLS}-case-empty`, 'No cases: the XML has no repeated record.'));
+      return;
+    }
+    let rows;
+    try {
+      rows = caseRows(c, dd.prelude);
+    } catch (err) {
+      caseView.append(h('div', `${CLS}-case-empty is-error`, esc(`${DERIVED_NAME} doesn’t run for this case: ${err instanceof Error ? err.message : String(err)}`)));
+      rows = caseRows(c, '');
+    }
+    const q = caseFilter.value.trim().toLowerCase();
+    const shown = q ? rows.filter((r) => r.name.toLowerCase().includes(q) || r.value.toLowerCase().includes(q)) : rows;
+    const table = h('table', `${CLS}-case-table`);
+    const head = h('thead');
+    head.innerHTML = '<tr><th>Name</th><th>Value</th><th>From</th></tr>';
+    const body = h('tbody');
+    shown.forEach((r) => {
+      const tr = h('tr');
+      if (r.group) tr.dataset.group = '';
+      const name = h('td', `${CLS}-case-k`);
+      const ref = `$${r.name}`;
+      name.append(
+        btn(`${CLS}-case-copy`, esc(ref), `Copy ${ref}`, async () => {
+          try {
+            await navigator.clipboard.writeText(ref);
+            say(`Copied ${ref}`, 'ok');
+          } catch {
+            say('Couldn’t copy', 'error');
+          }
+        }),
+      );
+      const val = h('td', `${CLS}-case-v`);
+      const text = h('span', `${CLS}-case-text`, r.value === '' ? 'empty' : esc(r.value));
+      if (r.value === '') text.dataset.empty = '';
+      text.title = r.full === '' ? 'Empty text' : r.full;
+      val.append(text);
+      // How == "true" reads it, where the text alone doesn't say (Yes, True, No…).
+      if (r.flag !== undefined && r.value !== String(r.flag)) {
+        const tag = h('span', `${CLS}-case-flag`, r.flag ? 'true' : 'false');
+        tag.dataset.flag = String(r.flag);
+        tag.title = `Counts as ${r.flag} in ==, != and .equals / .equalsIgnoreCase: true, True, TRUE and Yes are one flag here (No and false the other)`;
+        val.append(tag);
+      }
+      const from = h('td', `${CLS}-case-from`, r.from === 'derived' ? (r.overrides ? 'derived · over XML' : 'derived') : 'XML');
+      from.dataset.from = r.from;
+      from.title = r.from === 'derived' ? `Set in ${DERIVED_NAME}${r.overrides ? ', over the value the XML gives' : ''}` : `From ${dd.xmlName}`;
+      tr.append(name, val, from);
+      body.append(tr);
+    });
+    table.append(head, body);
+    caseView.append(table);
+    if (!shown.length) caseView.append(h('div', `${CLS}-case-empty`, q ? 'Nothing matches the filter.' : 'This case has no values.'));
+    caseFilter.title = `${shown.length} of ${plural(rows.length, 'value')} (name or value contains it) · Esc clears`;
+  }
+
   /* ---------- the files tree (@pierre/trees; see studioTree.ts) ---------- */
 
   const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
@@ -1017,10 +1135,14 @@ ${FOLDER_ICON_CSS}
         ];
       }
       case 'cases':
-        return docItems(d).slice(0, 1);
+        return [
+          ...docItems(d).slice(0, 1),
+          ...(setOf(d) && dataOf(d)?.on ? [{ label: 'Re-render all cases', icon: 'reset' as const, hint: 'Real renders skip their cache', run: () => rerenderAll(d) }] : []),
+        ];
       case 'case':
         return [
           { label: 'Preview this case', icon: 'eye', run: () => pickCase(d, e.index) },
+          { label: 'Show its data', icon: 'data', hint: 'Every value the template gets', run: () => showCaseData(d, e.index) },
           ...(dataOf(d)?.on ? [{ label: 'Preview without test data', icon: 'eye' as const, run: () => setDataOn(d, false) }] : []),
         ];
     }
@@ -1139,7 +1261,15 @@ ${FOLDER_ICON_CSS}
   /** Highlight (and select) the row of what the editor shows. */
   const syncTreeActive = () => {
     const d = current;
-    const next = !d ? null : pane === 'xml' ? treeModel.xmlPath.get(d.id) : pane === 'derived' ? treeModel.derivedPath.get(d.id) : treeModel.docPath.get(d.id);
+    const next = !d
+      ? null
+      : pane === 'xml'
+        ? treeModel.xmlPath.get(d.id)
+        : pane === 'derived'
+          ? treeModel.derivedPath.get(d.id)
+          : pane === 'case'
+            ? treeModel.casePaths.get(d.id)?.[dataOf(d)?.active ?? 0]
+            : treeModel.docPath.get(d.id);
     const moved = (next ?? null) !== activePath;
     activePath = next ?? null;
     if (!treeSig && treeSig !== '') return;
@@ -1378,6 +1508,7 @@ ${FOLDER_ICON_CSS}
     // Another email opens on its own code (with your mode).
     const wasData = pane !== 'doc';
     pane = 'doc';
+    showCaseView(false);
     if (wasData && code.getMode() !== prefs.mode) code.setMode(prefs.mode);
     prefs.last = d?.id || '';
     savePrefs(prefs);
@@ -1798,6 +1929,7 @@ ${FOLDER_ICON_CSS}
     modeSeg.hidden = onData;
     dataCrumb.hidden = !onData;
     root.dataset.pane = onData ? pane : 'doc';
+    caseDataBtn.setAttribute('aria-pressed', String(pane === 'case'));
     dataCrumb.innerHTML = '';
     if (d && onData) {
       dataCrumb.append(
@@ -2409,6 +2541,7 @@ ${FOLDER_ICON_CSS}
   };
 
   const renderOneReal = (d: Doc, v: ClientVariant, real: { mode: RealMode; backend: RealBackend }, fresh: boolean) => {
+    fresh = takeFresh(viewId(d), v.id) || fresh;
     const k = realKey(viewId(d), v.id, settings.dark);
     const have = reals.get(k);
     if (have && !fresh) {
@@ -2433,6 +2566,39 @@ ${FOLDER_ICON_CSS}
     }
     showSlot(slot);
   };
+
+  /* --- Re-render with test data: this case now, every other case after --- */
+
+  /**
+   * `${viewId}|${clientId}` of real renders to make again, skipping the
+   * cache: Word ones in the background, one at a time; any of them (Outlook
+   * too) as soon as it's shown. Emulated renders are drawn from the HTML each
+   * time, so there's nothing to redo for them.
+   */
+  const freshPending = new Set<string>();
+  const takeFresh = (fid: string, clientId: string) => freshPending.delete(`${fid}|${clientId}`);
+  const pendingFor = (d: Doc) => Array.from(freshPending).filter((k) => k.startsWith(`${d.id}~`));
+  let freshTotal = 0;
+
+  function rerenderAll(d: Doc | null) {
+    if (!d) return;
+    if (d !== current) select(d);
+    if (current !== d) return;
+    const set = setOf(d);
+    const dd = dataOf(d);
+    pendingFor(d).forEach((k) => freshPending.delete(k));
+    freshTotal = 0;
+    if (set && dd && caseShown() && set.cases.length > 1) {
+      const realIds = (settings.view === 'one' ? [settings.current] : shownIds()).filter((id) => REAL_IDS[id]);
+      set.cases.forEach((_, i) => i !== dd.active && realIds.forEach((id) => freshPending.add(`${d.id}~${i}|${id}`)));
+      if (realIds.length) {
+        freshTotal = set.cases.length - 1;
+        const word = realIds.some((id) => REAL_IDS[id].mode === 'word');
+        say(word ? `Re-rendering this case, then the other ${plural(freshTotal, 'case')} in the background` : `Re-rendering this case; the other ${plural(freshTotal, 'case')} render again when you open them`);
+      }
+    }
+    renderPreview(true);
+  }
 
   /* --- background pre-renders: the cases and files next to this one --- */
 
@@ -2503,6 +2669,12 @@ ${FOLDER_ICON_CSS}
     const dd = dataOf(d);
     if (set && dd && caseShown()) {
       const a = dd.active ?? 0;
+      // Re-render all: the cases still to make again, from the next one round.
+      const waiting = new Set(pendingFor(d).map((k) => Number(k.slice(d.id.length + 1).split('|')[0])));
+      for (let n = 1; n < set.cases.length; n++) {
+        const i = (a + n) % set.cases.length;
+        if (waiting.has(i)) out.push({ d, caseIdx: i });
+      }
       for (const i of [a + 1, a - 1, a + 2]) if (i >= 0 && i < set.cases.length) out.push({ d, caseIdx: i });
     }
     const at = docs.indexOf(d);
@@ -2532,13 +2704,15 @@ ${FOLDER_ICON_CSS}
         if (!view) continue;
         const k = realKey(view.id, v.id, dark);
         const hash = hashString(view.html);
-        if (reals.get(k)?.hash === hash || realBusy.has(k)) continue;
+        const pk = `${view.id}|${v.id}`;
+        const again = freshPending.has(pk);
+        if ((!again && reals.get(k)?.hash === hash) || realBusy.has(k)) continue;
         const real = REAL_IDS[v.id];
         const ac = new AbortController();
         prefetchAc = ac;
         let r: RealRender;
         try {
-          r = await requestRealOutlook(await htmlPayload(resolveAssets(view.html, editor)), { mode: real.mode, backend: real.backend, width: v.width, dark }, ac.signal);
+          r = await requestRealOutlook(await htmlPayload(resolveAssets(view.html, editor)), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh: again }, ac.signal);
         } catch {
           return; // cancelled, or the worker went away: stop quietly
         } finally {
@@ -2555,6 +2729,14 @@ ${FOLDER_ICON_CSS}
         const line = realStatusLine({ ...r, backend: real.backend });
         realSums.set(k, { level: line.level, changes: 0, issues: 0, html: esc(line.text), text: line.text, title: `${line.title} Rendered ahead, in the background.` });
         findingsBy.set(k, realFindings(v, dark));
+        if (again && freshPending.delete(pk) && freshTotal) {
+          const left = new Set(pendingFor(t.d).filter((x) => REAL_IDS[x.split('|')[1]]?.mode === 'word').map((x) => x.split('|')[0])).size;
+          if (left) say(`Re-rendering cases in the background · ${freshTotal - left}/${freshTotal}`);
+          else {
+            say(`${plural(freshTotal, 'other case')} rendered again`, 'ok');
+            freshTotal = 0;
+          }
+        }
         await pause(250);
       }
     }
@@ -2624,14 +2806,15 @@ ${FOLDER_ICON_CSS}
             well.append(img);
           };
           const have = reals.get(k);
-          if (have && !fresh) {
+          const again = takeFresh(fid, v.id) || fresh;
+          if (have && !again) {
             copy(have.render);
             showSum(realState(v.id)?.summary || realSums.get(k)!);
             return;
           }
           showSum(rendering(real.mode));
           // Not awaited: the worker renders while the emulated cards keep drawing (no lane held for seconds).
-          startReal(d, v, real, fresh, () => undefined, () => {
+          startReal(d, v, real, again, () => undefined, () => {
             if (stale()) return;
             const now = reals.get(k);
             now && copy(now.render);

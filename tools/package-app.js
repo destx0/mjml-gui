@@ -10,13 +10,14 @@
  *     serve.js        the one command (starts tools/serve.js)
  *     package.json    no dependencies (`npm start` works too)
  *     README.txt
- *     .env            the Resend key etc., copied from the repo when present
+ *     .env            sender and recipient settings from the repo's .env, without
+ *                     the Resend key (paste it in Settings → Sending on that PC)
  *     dist-app/       the built app, without source maps
  *     tools/          the server and its APIs (Node built-ins only)
  *
- * The zip carries the commercial fonts this machine has (fonts/hurme) and the
- * repo's .env: share its link with care. It is never committed (dist-pkg/ is
- * git-ignored).
+ * The zip carries the commercial fonts this machine has (fonts/hurme): share
+ * its link with care. It never carries RESEND_API_KEY. It is never committed
+ * (dist-pkg/ is git-ignored).
  */
 const fs = require('fs');
 const path = require('path');
@@ -44,8 +45,17 @@ for (const file of TOOLS) {
   fs.mkdirSync(path.dirname(path.join(STAGE, 'tools', file)), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'tools', file), path.join(STAGE, 'tools', file));
 }
+// The repo's .env without the Resend key: the key is pasted in Settings on the PC it runs on.
 const env = path.join(ROOT, '.env');
-if (fs.existsSync(env)) fs.copyFileSync(env, path.join(STAGE, '.env'));
+if (fs.existsSync(env)) {
+  const { setEnvValues } = require('./mail-api.js');
+  // Commented-out keys go too: no line that names or holds a key.
+  const text = setEnvValues(fs.readFileSync(env, 'utf8'), { RESEND_API_KEY: '' })
+    .split('\n')
+    .filter((line) => !/RESEND_API_KEY|\bre_[A-Za-z0-9_-]{8,}/.test(line))
+    .join('\n');
+  fs.writeFileSync(path.join(STAGE, '.env'), text);
+}
 
 const version = require(path.join(ROOT, 'package.json')).version;
 let commit = '';
@@ -73,7 +83,9 @@ Then open http://127.0.0.1:24817/ in the browser. Ctrl+C stops it.
 Another port:  node serve.js --port 8080
 No worker:     node serve.js --no-worker
 
-Test sending (Send) uses the Resend key in .env and needs internet.
+Test sending (Send) needs a Resend key and internet. The package has no
+key: open Send test and click "Set up sending", or Settings on the
+Projects screen, and paste it (re_...). It is saved in .env in this folder.
 
 Real Classic Outlook previews (Word / Outlook): on Windows with Office,
 serve.js starts the render worker itself (Windows PowerShell, in this

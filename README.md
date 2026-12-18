@@ -123,11 +123,14 @@ the hosting server mounts. It uses the [Resend](https://resend.com) API:
 - The key lives only on the server, in a git-ignored `.env`. See
   `.env.example` for `RESEND_API_KEY`, `MAIL_FROM`, `ALLOWED_RECIPIENTS` and
   the rate limits.
-- Without it, the app simply doesn't offer sending.
+- Without it, the app simply doesn't offer sending. On the computer running
+  the server, Settings → Sending (or Send test → Set up sending) pastes a key,
+  sender and allowed recipients into that `.env` (`/api/send/settings`;
+  read-only through a proxy or the Cloudflare Tunnel).
 
 **Portable copy.** `npm run package:app` writes `dist-pkg/mahmail-app.zip`:
 the built app (no source maps), `tools/serve.js` with its APIs, and the
-repo's `.env` when present. On any PC with Node 18+ (Windows included):
+repo's `.env` without the Resend key (paste it in Settings on that PC). On any PC with Node 18+ (Windows included):
 unzip, then `node serve.js` and open `http://127.0.0.1:24817/`. No npm
 install, no internet: Monaco, fonts and icons are all bundled. On Windows
 with Office it also starts the real Classic Outlook render worker (Windows

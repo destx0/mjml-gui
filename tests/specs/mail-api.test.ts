@@ -3,7 +3,13 @@
  */
 import { EventEmitter } from 'events';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { createMailApi, recipientAllowed, buildMessage, createLimiter, parseEnv, parseRecipients } = require('../../tools/mail-api.js');
+const { createMailApi, recipientAllowed, buildMessage, createLimiter, parseEnv, parseRecipients, setEnvValues, isLocalRequest } = require('../../tools/mail-api.js');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const fs = require('fs');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const os = require('os');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const path = require('path');
 
 const cfg = { key: 're_test', from: 'Test <t@mail.example.com>', allowed: ['*'], hourly: 2, daily: 3, maxTo: 3 };
 
@@ -105,15 +111,32 @@ describe('mail-api rules', () => {
   test('parseEnv', () => {
     expect(parseEnv('# c\nA=1\nexport B="two words"\nC = \'x\'\nbad line')).toEqual({ A: '1', B: 'two words', C: 'x' });
   });
+
+  test('setEnvValues: replaces, removes and appends, keeping the rest', () => {
+    const text = '# sending\nRESEND_API_KEY=re_old\nMAIL_FROM=a@b.com\r\nRESEND_API_KEY=re_dup\n';
+    expect(setEnvValues(text, { RESEND_API_KEY: 're_new12345' })).toBe('# sending\nRESEND_API_KEY=re_new12345\nMAIL_FROM=a@b.com\n');
+    expect(setEnvValues(text, { RESEND_API_KEY: '' })).toBe('# sending\nMAIL_FROM=a@b.com\n');
+    expect(setEnvValues('', { ALLOWED_RECIPIENTS: '*' })).toBe('ALLOWED_RECIPIENTS=*\n');
+  });
+
+  test('isLocalRequest: this computer only, never through a proxy or the tunnel', () => {
+    const req = (remoteAddress: string, headers = {}) => ({ socket: { remoteAddress }, headers });
+    expect(isLocalRequest(req('127.0.0.1'))).toBe(true);
+    expect(isLocalRequest(req('::1'))).toBe(true);
+    expect(isLocalRequest(req('::ffff:127.0.0.1'))).toBe(true);
+    expect(isLocalRequest(req('192.168.1.5'))).toBe(false);
+    expect(isLocalRequest(req('127.0.0.1', { 'cf-connecting-ip': '1.2.3.4' }))).toBe(false);
+    expect(isLocalRequest(req('127.0.0.1', { 'x-forwarded-for': '1.2.3.4' }))).toBe(false);
+  });
 });
 
 describe('mail-api handler', () => {
   const env = { RESEND_API_KEY: 're_test', MAIL_FROM: 't@mail.example.com', ALLOWED_RECIPIENTS: '*' };
 
-  const call = (handle: any, { method = 'POST', body = undefined as any, headers = {} as any } = {}) =>
+  const call = (handle: any, { method = 'POST', body = undefined as any, headers = {} as any, url = '/api/send' } = {}) =>
     new Promise<{ status: number; data: any }>((resolve) => {
       const req: any = new EventEmitter();
-      Object.assign(req, { method, url: '/api/send', socket: { remoteAddress: '1.2.3.4' }, destroy() {} });
+      Object.assign(req, { method, url, socket: { remoteAddress: '1.2.3.4' }, destroy() {} });
       req.headers = { host: 'app.test', origin: 'https://app.test', 'content-type': 'application/json', ...headers };
       let status = 0;
       const res: any = {
@@ -160,5 +183,50 @@ describe('mail-api handler', () => {
     const handle = createMailApi({ env: { ...env, RESEND_API_KEY: '' }, fetchImpl: vi.fn(), log: () => {} });
     expect((await call(handle, { method: 'GET' })).data.enabled).toBe(false);
     expect((await call(handle, { body: { to: 'a@b.com', html: 'x' } })).status).toBe(503);
+  });
+
+  describe('settings', () => {
+    let dir: string;
+    let envFile: string;
+    const url = '/api/send/settings';
+    const saved = process.env.RESEND_API_KEY;
+    beforeEach(() => {
+      delete process.env.RESEND_API_KEY;
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-api-'));
+      envFile = path.join(dir, '.env');
+    });
+    afterEach(() => {
+      fs.rmSync(dir, { recursive: true, force: true });
+      saved === undefined ? delete process.env.RESEND_API_KEY : (process.env.RESEND_API_KEY = saved);
+    });
+
+    test('no key: paste it on this computer, then sending is on; the key is never sent back', async () => {
+      fs.writeFileSync(envFile, '# kept\nMAIL_FROM=t@mail.example.com\nALLOWED_RECIPIENTS=*\n');
+      const handle = createMailApi({ envFile, fetchImpl: vi.fn(), log: () => {}, isLocal: () => true });
+      expect((await call(handle, { method: 'GET' })).data.enabled).toBe(false);
+      const before = await call(handle, { method: 'GET', url });
+      expect(before.data).toMatchObject({ key: false, keyHint: '', from: 't@mail.example.com', allowed: '*', writable: true, enabled: false });
+
+      expect((await call(handle, { url, body: { key: 'nope' } })).status).toBe(400);
+      const ok = await call(handle, { url, body: { key: ' re_abcdefgh_1234 ' } });
+      expect(ok.status).toBe(200);
+      expect(ok.data).toMatchObject({ key: true, keyHint: 're_…1234', enabled: true });
+      expect(JSON.stringify(ok.data)).not.toContain('abcdefgh');
+      expect(fs.readFileSync(envFile, 'utf8')).toBe('# kept\nMAIL_FROM=t@mail.example.com\nALLOWED_RECIPIENTS=*\nRESEND_API_KEY=re_abcdefgh_1234\n');
+      expect((await call(handle, { method: 'GET' })).data.enabled).toBe(true);
+
+      expect((await call(handle, { url, body: { allowed: '@corp.com, me@x.com', from: 'Shop <s@mail.example.com>' } })).data).toMatchObject({ allowed: '@corp.com, me@x.com', from: 'Shop <s@mail.example.com>' });
+      expect((await call(handle, { url, body: { allowed: 'what' } })).status).toBe(400);
+      expect((await call(handle, { url, body: { key: '' } })).data.key).toBe(false);
+    });
+
+    test('read-only from elsewhere (the tunnel) and from other sites', async () => {
+      const remote = createMailApi({ envFile, fetchImpl: vi.fn(), log: () => {}, isLocal: () => false });
+      expect((await call(remote, { method: 'GET', url })).data.writable).toBe(false);
+      expect((await call(remote, { url, body: { key: 're_abcdefgh_1234' } })).status).toBe(403);
+      const local = createMailApi({ envFile, fetchImpl: vi.fn(), log: () => {}, isLocal: () => true });
+      expect((await call(local, { url, body: { key: 're_abcdefgh_1234' }, headers: { origin: 'https://evil.test' } })).status).toBe(403);
+      expect(fs.existsSync(envFile)).toBe(false);
+    });
   });
 });

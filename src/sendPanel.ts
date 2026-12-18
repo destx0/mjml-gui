@@ -16,6 +16,7 @@ import {
   sendPayload,
   sendStatus,
 } from './sendTest';
+import { openSendingSettings } from './sendSettings';
 
 /**
  * Send test: a small mail client, full screen over the editor. Left, the emails you can send — the open
@@ -447,6 +448,8 @@ const CSS = `
 .${CLS}-status:empty { display: none; }
 .${CLS}-status[data-state="error"] { color: var(--mj-danger); }
 .${CLS}-status[data-state="ok"] { color: var(--mj-success); }
+.${CLS} .${CLS}-setup { height: 20px; padding: 0 6px; border-radius: 5px; color: var(--mj-accent); font-size: 11px; font-weight: 600; }
+.${CLS} .${CLS}-setup:hover { background: var(--mj-hover); }
 
 /* Source / preview */
 .${CLS}-bar { display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 20px; border-bottom: 1px solid var(--mj-line); }
@@ -599,8 +602,7 @@ export default (editor: Editor) => {
     async run() {
       if (closeOpen) return;
       ensureCss();
-      const status = await sendStatus();
-      const fromAddr = addressOf(status.from);
+      let status = await sendStatus();
       const root = el('div', CLS);
       root.setAttribute('role', 'dialog');
       root.setAttribute('aria-label', 'Send test');
@@ -756,6 +758,20 @@ export default (editor: Editor) => {
       const setStatus = (text = '', state: 'ok' | 'error' | '' = '') => {
         statusLine.textContent = text;
         state ? (statusLine.dataset.state = state) : delete statusLine.dataset.state;
+      };
+
+      /** No key (the portable package ships without one): say so, with a way to paste it. */
+      const notSetUp = () => {
+        setStatus('Sending isn’t set up on this server.', 'error');
+        const setup = el('button', `${CLS}-setup`, 'Set up sending…');
+        setup.type = 'button';
+        setup.addEventListener('click', async () => {
+          if (!(await openSendingSettings()) || !root.isConnected) return;
+          status = await sendStatus();
+          status.enabled ? setStatus(`Sending from ${status.from}.`, 'ok') : notSetUp();
+          renderGo();
+        });
+        statusLine.append(' ', setup);
       };
 
       /* --- data --- */
@@ -986,6 +1002,7 @@ export default (editor: Editor) => {
         const c = item.compiled;
         if (!c) return [];
         const out: HeaderChange[] = [];
+        const fromAddr = addressOf(status.from);
         if (fromAddr && c.from && !sameAddr(c.from.address, fromAddr)) out.push({ name: 'From', value: formatAddress({ name: c.from.name, address: fromAddr }) });
         const fileTo = c.to.map((a) => a.address);
         const same = fileTo.length === to.length && fileTo.every((a, n) => sameAddr(a, to[n]));
@@ -1561,7 +1578,7 @@ export default (editor: Editor) => {
       const wanted = lastSelected;
       const again = items.find((it) => it.id === wanted) || design;
       await select(again);
-      status.enabled || setStatus('Sending isn’t set up on this server.', 'error');
+      status.enabled || notSetUp();
       if (again !== design) compileDesign();
       if (!to.length) input.focus();
       window.addEventListener('focus', onFocus);

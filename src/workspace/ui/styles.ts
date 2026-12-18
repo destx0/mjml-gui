@@ -43,6 +43,7 @@ export const WORKSPACE_CSS = `
 .${W}-hint { color: var(--mj-fg-3); margin: 6px 0 0; line-height: 1.5; }
 .${W}-form, .${W}-field { display: grid; gap: 2px; }
 .${W}-form > .${W}-label:not(:first-child) { margin-top: 10px; }
+.${W}-settings-head { margin: 18px 0 2px; padding-top: 14px; border-top: 1px solid var(--mj-line); font-size: 12px; font-weight: 600; color: var(--mj-fg); }
 .${W}-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 7px; background: var(--mj-bg-3); }
 .${W}-seg button { border: 0; background: none; height: 24px; padding: 0 10px; border-radius: 5px; color: var(--mj-fg-2); cursor: pointer; font-weight: 500; }
 .${W}-seg button[aria-checked="true"] { background: var(--mj-thumb, var(--mj-bg)); color: var(--mj-fg); box-shadow: 0 1px 2px rgba(0,0,0,.2); }

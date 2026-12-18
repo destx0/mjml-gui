@@ -26,8 +26,9 @@
      `mahmail-serve` or `mahmail.service` changed).
   3. Upload the package with the pugg CLI (`pugg-upload` skill):
      `pugg dist-pkg/mahmail-app.zip` and give the user the printed link.
-     The zip carries the commercial Hurme fonts and the `.env` (Resend key):
-     share the link only with the user, never commit `dist-pkg/`.
+     The zip carries the commercial Hurme fonts and the `.env` without the
+     Resend key (pasted in Settings on that PC): share the link only with the
+     user, never commit `dist-pkg/`.
 
 ## Commits & pull requests
 - Don't add a `Co-Authored-By:` trailer for an AI agent or tool (Claude Code,

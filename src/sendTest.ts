@@ -186,3 +186,41 @@ export function forgetRecipient(addr: string) {
     writeNames(map);
   }
 }
+
+export const SEND_SETTINGS_ENDPOINT = '/api/send/settings';
+
+/** The server's sending settings; never the key itself, only whether one is set and its last characters. */
+export interface SendSettings {
+  key: boolean;
+  keyHint: string;
+  /** The key comes from the server's environment: saving one in .env doesn't change it. */
+  keyFromEnv: boolean;
+  from: string;
+  allowed: string;
+  /** Saving works only on the computer that runs the server. */
+  writable: boolean;
+  enabled: boolean;
+}
+
+/** `null` when the server has no settings endpoint (a static host, an older server). */
+export async function sendSettings(): Promise<SendSettings | null> {
+  try {
+    const res = await fetch(SEND_SETTINGS_ENDPOINT, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    return (await res.json()) as SendSettings;
+  } catch {
+    return null;
+  }
+}
+
+/** Save into the server's .env; only the fields given change, `key: ''` removes the key. */
+export async function saveSendSettings(values: { key?: string; from?: string; allowed?: string }): Promise<SendSettings> {
+  const res = await fetch(SEND_SETTINGS_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(values),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Error ${res.status}`);
+  return data as SendSettings;
+}

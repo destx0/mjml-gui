@@ -4,6 +4,8 @@
  * Test-send endpoint for the hosted app, mounted by `mahmail-serve`.
  *
  *   GET  /api/send   → { enabled, from }
+ *   GET  /api/send/settings → { key, keyHint, keyFromEnv, from, allowed, writable }
+ *   POST /api/send/settings ← { key?, from?, allowed? }  saves them into .env
  *   POST /api/send   ← { to: string | string[], subject, html?, text?, inline?: [{ cid, filename, contentType, data }],
  *                       attachments?: [{ filename, contentType, data }], replyTo?, fromName?, originalTo? }
  *
@@ -17,6 +19,10 @@
  *   SEND_HOURLY_LIMIT    sends per person per hour (default 10; a multi-email send counts once)
  *   SEND_DAILY_LIMIT     recipients per day, whole server (default 90; Resend free is 100/day)
  *   SEND_MAX_RECIPIENTS  per send (default 10)
+ *
+ * The portable package ships without the key (tools/package-app.js strips it):
+ * Settings in the app pastes one in through /api/send/settings. Only requests
+ * made on this computer may change it (never through the Cloudflare Tunnel).
  */
 
 const fs = require('fs');
@@ -44,6 +50,51 @@ function readEnvFile(file = ENV_FILE) {
     return {};
   }
 }
+
+/**
+ * Set KEY=value lines in a .env text, keeping every other line (and comments)
+ * as they are; `''` removes the key. New keys go at the end.
+ */
+function setEnvValues(text, values) {
+  const lines = String(text || '').split(/\r?\n/);
+  if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  const done = new Set();
+  const out = [];
+  for (const line of lines) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/);
+    if (m && Object.prototype.hasOwnProperty.call(values, m[1])) {
+      if (done.has(m[1])) continue;
+      done.add(m[1]);
+      if (values[m[1]] !== '') out.push(`${m[1]}=${values[m[1]]}`);
+      continue;
+    }
+    out.push(line);
+  }
+  for (const [k, v] of Object.entries(values)) if (!done.has(k) && v !== '') out.push(`${k}=${v}`);
+  return out.join('\n') + '\n';
+}
+
+function writeEnvValues(values, file = ENV_FILE) {
+  let text = '';
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    // no .env yet
+  }
+  fs.writeFileSync(file, setEnvValues(text, values), { mode: 0o600 });
+}
+
+/** A request made on this computer, not passed on by a proxy or the Cloudflare Tunnel. */
+function isLocalRequest(req) {
+  const h = req.headers;
+  if (h['cf-connecting-ip'] || h['cf-ray'] || h['x-forwarded-for'] || h['x-real-ip'] || h.forwarded) return false;
+  const ip = String(req.socket.remoteAddress || '');
+  return ip === '::1' || ip === '127.0.0.1' || ip === '::ffff:127.0.0.1';
+}
+
+const KEY_RE = /^re_[A-Za-z0-9_-]{8,200}$/;
+/** `re_…wxyz`: enough to tell keys apart, never the key. */
+const keyHint = (key) => (key ? `re_…${key.slice(-4)}` : '');
 
 function config(env) {
   env = env || { ...readEnvFile(), ...process.env };
@@ -228,14 +279,62 @@ function sameOrigin(req) {
   }
 }
 
-function createMailApi({ env, fetchImpl = globalThis.fetch, log = console.log } = {}) {
+function createMailApi({ env, envFile = ENV_FILE, fetchImpl = globalThis.fetch, log = console.log, isLocal = isLocalRequest } = {}) {
   const limiter = createLimiter();
+  const current = () => config(env || { ...readEnvFile(envFile), ...process.env });
+
+  /** Settings: what's set (never the key itself) and, from this computer, saving it. */
+  function settings(req, res) {
+    const fromEnv = !env && Boolean((process.env.RESEND_API_KEY || '').trim());
+    const writable = !env && isLocal(req);
+    const state = () => {
+      const c = current();
+      return { key: Boolean(c.key), keyHint: keyHint(c.key), keyFromEnv: fromEnv, from: c.from, allowed: c.allowed.join(', '), writable, enabled: Boolean(c.key && c.from && c.allowed.length) };
+    };
+    if (req.method === 'GET') return json(res, 200, state());
+    if (req.method !== 'POST') {
+      res.writeHead(405, { Allow: 'GET, POST' });
+      return res.end();
+    }
+    if (!sameOrigin(req) || !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return json(res, 403, { error: 'Forbidden.' });
+    if (!writable) return json(res, 403, { error: 'Sending settings can only be changed on the computer running the server.' });
+    readJson(req)
+      .then((body) => {
+        const values = {};
+        if (body && typeof body.key === 'string') {
+          const key = body.key.trim();
+          if (key && !KEY_RE.test(key)) return json(res, 400, { error: 'That doesn’t look like a Resend key (re_…).' });
+          values.RESEND_API_KEY = key;
+        }
+        if (body && typeof body.from === 'string') {
+          const from = body.from.replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
+          const addr = (from.match(/<([^>]+)>/) || [, from])[1].trim();
+          if (from && !EMAIL_RE.test(addr)) return json(res, 400, { error: `“${from}” isn’t a valid sender.` });
+          values.MAIL_FROM = from;
+        }
+        if (body && typeof body.allowed === 'string') {
+          const rules = body.allowed.split(/[\s,;]+/).map((r) => r.trim()).filter(Boolean);
+          const bad = rules.find((r) => r !== '*' && !EMAIL_RE.test(r.startsWith('@') ? `x${r}` : r));
+          if (bad) return json(res, 400, { error: `“${bad}” isn’t an address, @domain or *.` });
+          values.ALLOWED_RECIPIENTS = rules.join(',');
+        }
+        if (!Object.keys(values).length) return json(res, 400, { error: 'Nothing to save.' });
+        writeEnvValues(values, envFile);
+        log(`[send] settings saved: ${Object.keys(values).join(', ')}`);
+        json(res, 200, { ok: true, ...state() });
+      })
+      .catch((err) => {
+        if (!res.headersSent) json(res, err.status || 500, { error: err.status ? err.message : 'Couldn’t save the settings.' });
+        if (!err.status) log(`[send] settings error: ${err.message}`);
+      });
+  }
 
   /** Returns true when the request was handled. */
   return function handle(req, res) {
     const pathname = (req.url || '').split('?')[0];
+    if (pathname === '/api/send/settings') return settings(req, res), true;
     if (pathname !== '/api/send') return false;
-    const cfg = config(env);
+    const cfg = current();
     const enabled = Boolean(cfg.key && cfg.from && cfg.allowed.length);
 
     if (req.method === 'GET') {
@@ -283,4 +382,4 @@ function createMailApi({ env, fetchImpl = globalThis.fetch, log = console.log } 
   };
 }
 
-module.exports = { createMailApi, parseEnv, parseRecipients, recipientAllowed, buildMessage, createLimiter, config, sameOrigin };
+module.exports = { createMailApi, parseEnv, setEnvValues, isLocalRequest, parseRecipients, recipientAllowed, buildMessage, createLimiter, config, sameOrigin };

@@ -99,3 +99,7 @@ npm run mah -- outlook-render examples/nest-retirement --out ./outlook-previews 
 - **Outlook opens nothing**: Outlook needs a mail profile set up on the PC.
 - **Word dialogs appear**: close them once (first-run privacy prompts), then
   restart the worker.
+- **Renders hang until you press a key in the worker's window**: a click in a
+  console window starts a text selection that pauses everything writing to it
+  (its title starts with "Select"). Since 1.4 the worker turns mouse selection
+  off in its window; on an older worker press Esc there.

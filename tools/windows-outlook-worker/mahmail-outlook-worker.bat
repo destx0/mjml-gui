@@ -67,7 +67,7 @@ Set-StrictMode -Off
 
 # The mahMail app's addresses: only their pages may use the worker.
 $DefaultOrigins = @('https://mahmail.pugg.in', 'https://mamail.pugg.in')
-$Version = '1.3'
+$Version = '1.4'
 
 # ---------------------------------------------------------------------------
 # Native helpers (compiled once, shared by every runspace in this process).
@@ -552,6 +552,29 @@ public static class MahCache {
       }
       foreach (FileInfo t in info.GetFiles("*.tmp")) if (t.LastWriteTimeUtc < DateTime.UtcNow.AddHours(-1)) { try { t.Delete(); } catch { } }
     } catch { }
+  }
+}
+
+/* ---------------- Console ---------------- */
+
+public static class MahConsole {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+  [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr h, out uint mode);
+  [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr h, uint mode);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+  // A click in a console window with QuickEdit starts a selection, and until Esc every
+  // program writing to that window stops: this worker (its log) and mahMail's server, so
+  // renders hang. Turns QuickEdit off for this window only. False: no console, or no change.
+  public static bool NoQuickEdit() {
+    IntPtr h = CreateFile("CONIN$", 0xC0000000u, 3u, IntPtr.Zero, 3u, 0u, IntPtr.Zero);
+    if (h == IntPtr.Zero || h == new IntPtr(-1)) return false;
+    try {
+      uint mode;
+      if (!GetConsoleMode(h, out mode) || (mode & 0x40u) == 0) return false;
+      return SetConsoleMode(h, (mode & ~0x40u) | 0x80u);
+    } finally { CloseHandle(h); }
   }
 }
 
@@ -1285,6 +1308,9 @@ Add-Type -AssemblyName System.Net.Http
 Add-Type -AssemblyName System.Web.Extensions
 Add-Type -TypeDefinition $NativeSource -ReferencedAssemblies System.Drawing, System.Net.Http -ErrorAction Stop
 [void][MahWin]::SetProcessDPIAware()
+# Selecting text in this window would freeze the worker (and mahMail's server in the same
+# window) until Esc: renders hung when mahMail ran in the Command Prompt it was installed from.
+try { if ([MahConsole]::NoQuickEdit()) { Write-Host 'Text selection by mouse is off in this window (it would pause renders). Edit > Mark still selects.' -ForegroundColor DarkGray } } catch { }
 
 # How many Word copies: from this PC's cores and memory (a thin laptop gets 1 or 2). Only the
 # first starts at once; the others start when emails wait, and close again when idle.

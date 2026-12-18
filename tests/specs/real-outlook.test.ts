@@ -5,6 +5,7 @@ import {
   fetchOutlookStatus,
   fetchWineStatus,
   isAbort,
+  htmlPayload,
   missingCids,
   outlookEngine,
   realStatusLine,
@@ -108,10 +109,42 @@ describe('real Outlook renders: client', () => {
     const html = '<img src="cid:logo" width="120" height="40"><img width="300" src="cid:Hero"><td background="cid:bg"><div style="background:url(cid:pat)"></div><img src="cid:kept"><img src="cid:logo">';
     expect(missingCids(html, new Set(['kept']))).toEqual([
       { cid: 'logo', width: 120, height: 40 },
-      { cid: 'Hero', width: 300, height: 150 },
+      { cid: 'Hero', width: 300, height: 200 },
       { cid: 'bg', width: 600, height: 300 },
       { cid: 'pat', width: 600, height: 300 },
     ]);
+  });
+
+  test('Word gets every image the canvas shows: this app\'s images as parts, remote ones left to the worker', async () => {
+    const asked: string[] = [];
+    g.fetch = vi.fn(async (u: string) => {
+      asked.push(String(u));
+      if (String(u).includes('/placeholders/')) return new Response(new Uint8Array([137, 80, 78, 71, 1]), { status: 200, headers: { 'Content-Type': 'image/png' } });
+      if (String(u).startsWith('blob:')) return new Response(new Blob([new Uint8Array([255, 216, 255, 0])], { type: 'image/jpeg' }), { status: 200 });
+      return new Response('nope', { status: 404 });
+    });
+    const html =
+      '<img src="/placeholders/600x300-3b82f6.png" width="600"><img src=blob:test/hero width="300" height="100">' +
+      '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="1"><img src="https://cdn.example.com/logo.png">' +
+      '<td background="cid:bg"></td><img src="cid:logo" width="120" height="40"><img src="assets/none.png">';
+    const out = await htmlPayload(html);
+    // Fetched by this tab and sent along.
+    expect(out.html).not.toContain('/placeholders/600x300');
+    expect(out.html).not.toContain('blob:test/hero');
+    expect(out.html).not.toContain('data:image/gif');
+    expect(out.html.match(/src="cid:mah-img-\d+@mahmail"/g)).toHaveLength(3);
+    // The worker downloads remote images; a missing file stays as written.
+    expect(out.html).toContain('https://cdn.example.com/logo.png');
+    expect(out.html).toContain('assets/none.png');
+    expect(asked).not.toContain('https://cdn.example.com/logo.png');
+    const types = Object.fromEntries(out.inline.map((p) => [p.cid, p.contentType]));
+    expect(Object.values(types).filter((t) => t === 'image/jpeg')).toHaveLength(1);
+    expect(Object.values(types)).toContain('image/gif');
+    // cid: images with no file get a placeholder of their size (no canvas here: the app's own PNG).
+    expect(types.logo).toBe('image/png');
+    expect(types.bg).toBe('image/png');
+    expect(asked).toContain('/placeholders/120x40.png');
+    expect(asked).toContain('/placeholders/600x300.png');
   });
 
   test('a render replaces the old layer; a stale one is dropped', async () => {

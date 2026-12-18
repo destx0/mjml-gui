@@ -84,8 +84,15 @@ const GRID_SCALE = 0.3;
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2];
 const GRID_STEPS = [0.2, 0.25, GRID_SCALE, 0.4, 0.5, 0.67, 0.75, 1];
 const GRID_CONCURRENCY = 2;
+/** A modest computer (thin-and-light laptop): fewer live previews kept, a longer pause before redrawing. */
+const LOW_POWER = (() => {
+  const nav = (typeof navigator !== 'undefined' ? navigator : {}) as Navigator & { deviceMemory?: number };
+  return (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4;
+})();
 /** Typing → tools → preview. */
-const EDIT_DELAY = 350;
+const EDIT_DELAY = LOW_POWER ? 450 : 350;
+/** Big files take longer through the tools: wait a little longer for typing to pause. */
+const editDelay = (length: number) => (length > 120_000 ? EDIT_DELAY + 350 : length > 50_000 ? EDIT_DELAY + 150 : EDIT_DELAY);
 /** While a real render is wanted, its backend's status is asked again this often. */
 const WORKER_POLL_MS = 15e3;
 const PREFS_KEY = 'mahmail.studio';
@@ -343,7 +350,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   /** Tool runs per file, reused while the file and the tools are unchanged. */
   const runs = new Map<string, { key: string; run: ToolRun }>();
   const runner = createToolsRunner();
-  const cache = new SessionRenderCache({ maxEmulatedSlots: 24 });
+  const cache = new SessionRenderCache({ maxEmulatedSlots: LOW_POWER ? 8 : 24 });
   /** Each draw's result, by render key (the client list counts and the caption). */
   const summaries = new Map<string, SummaryInfo>();
   const findingsBy = new Map<string, Findings>();
@@ -1723,7 +1730,7 @@ ${FOLDER_ICON_CSS}
     d.text = value;
     if (d.kind === 'upload') persistUpload(d);
     if (wasDirty !== isDirty(d)) refreshTree();
-    process(EDIT_DELAY);
+    process(editDelay(value.length));
   };
 
   let processGen = 0;
@@ -2343,7 +2350,7 @@ ${FOLDER_ICON_CSS}
     return { summary: sum };
   };
 
-  const startReal = (d: Doc, v: ClientVariant, real: { mode: RealMode; backend: RealBackend }, fresh: boolean, onShown: (slot: HTMLElement) => void) => {
+  const startReal = (d: Doc, v: ClientVariant, real: { mode: RealMode; backend: RealBackend }, fresh: boolean, onShown: (slot: HTMLElement) => void, onSettled?: () => void) => {
     const dark = settings.dark;
     const k = realKey(viewId(d), v.id, dark);
     const html = previewHtml();
@@ -2360,7 +2367,8 @@ ${FOLDER_ICON_CSS}
     const stale = () => closed || realBusy.get(k) !== ac;
     slot.querySelector('.mjcp-notice')?.remove();
     (async () => {
-      const r = await requestRealOutlook(await htmlPayload(html), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh }, ac?.signal);
+      // What the canvas shows (project images, placeholders) goes along: the worker can't reach this app.
+      const r = await requestRealOutlook(await htmlPayload(resolveAssets(html, editor)), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh }, ac?.signal);
       if (!olStatus?.online) checkWorker();
       if (stale()) return URL.revokeObjectURL(r.url);
       const s = await showRender(sheet, r, v.width, stale);
@@ -2391,6 +2399,7 @@ ${FOLDER_ICON_CSS}
           paintCenterBar();
           paintClients();
         }
+        onSettled?.();
       });
     return slot;
   };
@@ -2490,14 +2499,14 @@ ${FOLDER_ICON_CSS}
             return;
           }
           showSum(rendering(real.mode));
-          await new Promise<void>((resolve) => {
-            startReal(d, v, real, fresh, () => resolve());
-            const iv = window.setInterval(() => !realBusy.has(k) && (clearInterval(iv), resolve()), 400);
+          // Not awaited: the worker renders while the emulated cards keep drawing (no lane held for seconds).
+          startReal(d, v, real, fresh, () => undefined, () => {
+            if (stale()) return;
+            const now = reals.get(k);
+            now && copy(now.render);
+            const sum = realSums.get(k);
+            sum && showSum(sum);
           });
-          const now = reals.get(k);
-          now && !stale() && copy(now.render);
-          const sum = realSums.get(k);
-          sum && showSum(sum);
           return;
         }
         showSum(DRAWING);

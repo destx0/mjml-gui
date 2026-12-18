@@ -20,6 +20,7 @@ import type { Findings } from './draw';
 import { inlineParts, InlinePart, resolveCidRefs, toCidImages } from '../exportImages';
 import { uiIcon } from '../icons';
 import { productionHtml } from '../production';
+import { missingCidRefs, packImages, placeholderSize } from './packImages';
 import { renderTemplateOutput } from '../templating/renderExport';
 
 /** Where the worker listens (this PC only). `mah-outlook-worker` in localStorage overrides it. */
@@ -294,51 +295,13 @@ export async function requestRealOutlook(payload: { html: string; inline: Inline
   };
 }
 
-const CID_IMG_RE = /<img\b[^>]*>/gi;
-const CID_ANY_RE = /(?:\s(?:src|background)=["']|url\(['"]?)cid:([^"')\s]+)/gi;
-const attrNum = (tag: string, name: string) => {
-  const m = new RegExp(`\\s${name}=["']?(\\d{1,4})`, 'i').exec(tag);
-  return m ? Math.min(2000, Math.max(1, Number(m[1]))) : 0;
-};
-
 /**
- * `cid:` references with no image yet, and the size their placeholder takes:
- * an `<img>`'s own width and height, else 600×300 (as the canvas shows them).
+ * `cid:` references with no image yet, and the size their placeholder takes
+ * (as the canvas draws it): an `<img>`'s own width and height; a missing
+ * height is 3:2 (a small icon stays square); no size at all is 600×300.
  */
 export function missingCids(html: string, have: Set<string>): Array<{ cid: string; width: number; height: number }> {
-  const out = new Map<string, { cid: string; width: number; height: number }>();
-  html.replace(CID_IMG_RE, (tag) => {
-    const m = /\ssrc=(["'])cid:([^"']+)\1/i.exec(tag);
-    if (m && !have.has(m[2].toLowerCase()) && !out.has(m[2])) {
-      const width = attrNum(tag, 'width') || 600;
-      out.set(m[2], { cid: m[2], width, height: attrNum(tag, 'height') || Math.round(width / 2) });
-    }
-    return tag;
-  });
-  html.replace(CID_ANY_RE, (m, cid: string) => {
-    if (!have.has(cid.toLowerCase()) && !out.has(cid)) out.set(cid, { cid, width: 600, height: 300 });
-    return m;
-  });
-  return Array.from(out.values());
-}
-
-/** Placeholder PNGs from this app's server (`/placeholders/600x300.png`), as parts named by `cid`. */
-async function placeholderParts(missing: Array<{ cid: string; width: number; height: number }>): Promise<InlinePart[]> {
-  const parts = await Promise.all(
-    missing.map(async ({ cid, width, height }) => {
-      try {
-        const res = await fetch(`/placeholders/${width}x${height}.png`);
-        if (!res.ok) return null;
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
-        return { cid, filename: `${cid}.png`, contentType: 'image/png', data: btoa(binary) };
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return parts.filter((p): p is InlinePart => !!p);
+  return missingCidRefs(html, new Set(Array.from(have, (c) => c.toLowerCase()))).map(({ cid, width, height }) => ({ cid, ...placeholderSize(width, height) }));
 }
 
 /**
@@ -360,15 +323,18 @@ export async function outlookPayload(editor: Editor): Promise<{ html: string; in
   const own = cidHtml.images.length ? await inlineParts(cidHtml.images, editor, cidHtml.cids) : { parts: [], missing: [] };
   const named = resolveCidRefs(cidHtml.html, editor).found.filter(({ cid }) => !own.parts.some((p) => p.cid === cid));
   const more = await Promise.all(named.map(({ cid, path }) => inlineParts([path], editor, { [path]: cid })));
-  const inline = [...own.parts, ...more.flatMap((r) => r.parts)];
-  // Images with no file yet: their placeholders travel as parts too (the worker can't reach this app).
-  inline.push(...(await placeholderParts(missingCids(cidHtml.html, new Set(inline.map((p) => p.cid.toLowerCase()))))));
-  return { html: cidHtml.html, inline };
+  // This app's own images (placeholders, data: and blob: URLs) and placeholders for images with no
+  // file go as parts too: the worker can't reach this app.
+  return packImages(cidHtml.html, [...own.parts, ...more.flatMap((r) => r.parts)]);
 }
 
-/** Any email HTML as it stands (Studio's files): `cid:` images go as placeholders. */
+/**
+ * Any email HTML (Studio's files), best as the canvas shows it (project
+ * images resolved): every image this tab can read goes as a part, SVG drawn
+ * to PNG, and `cid:` images with no file as the canvas's placeholders.
+ */
 export async function htmlPayload(html: string): Promise<{ html: string; inline: InlinePart[] }> {
-  return { html, inline: await placeholderParts(missingCids(html, new Set())) };
+  return packImages(html);
 }
 
 /** Render the editor's email in real Classic Outlook. */

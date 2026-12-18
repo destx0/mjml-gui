@@ -15,12 +15,28 @@ email and gets the picture back.
 
 | Engine | How | Speed | Notes |
 | --- | --- | --- | --- |
-| **Word** | Hidden Word instances open the email as a web archive (`.mht`), export a PDF, and `Windows.Data.Pdf` turns it into one PNG. | 4 in parallel, about 1–2 s each | Same HTML engine as Outlook. Never touches your mailbox or your screen. Emails taller than 22 in (2112 px) span several PDF pages, so a gap can appear where Word breaks the page. |
+| **Word** | Hidden Word opens the email (an `.htm` file with its images in a folder beside it), exports a PDF, and `Windows.Data.Pdf` turns it into one PNG on a separate thread while Word starts the next email. | About 1–2 s each; one Word stays open, more start only while emails wait | Same HTML engine as Outlook. Never touches your mailbox or your screen. Emails taller than 22 in (2112 px) span several PDF pages, so a gap can appear where Word breaks the page. |
 | **Outlook** | Opens the email (`.eml`) in Outlook, puts the window behind your other windows, captures the message body and scrolls to stitch the whole email. | One at a time, about 2–5 s | Outlook's own reading view. Dark mode follows your Office theme (Black, or "Use system setting" with dark Windows apps). If the capture comes back black, the message body is printed instead. |
 
-The worker packs every image into the email before Office opens it: project
-images come from the app, and remote `http(s)` images are downloaded by the
-worker. Office itself never goes online.
+The worker packs every image into the email before Office opens it: the app
+sends what its canvas shows (project images, placeholders, drawn as PNG), and
+remote `http(s)` images are downloaded by the worker (kept in memory, so the
+same logo isn't fetched for every render). Images with no file yet, and the
+app's `/placeholders/…`, are drawn by the worker if the app didn't send them.
+Office itself never goes online.
+
+## Speed on a modest PC
+
+- **Word copies follow the work.** One Word starts with the worker; more
+  (up to `-WordWorkers`, by default 1–3 from the PC's cores and memory) start
+  only while emails are waiting, and close again after `-IdleMinutes` (10)
+  without work.
+- **Word never waits for the picture.** Turning Word's PDF into a PNG happens
+  on its own threads (`-RasterWorkers`), so Word goes straight on to the next
+  email.
+- **Renders are kept on disk** (`%LOCALAPPDATA%\mahMail\render-cache`, 300 MB
+  by default): an email you've rendered before shows at once, even after a
+  restart. A newer worker version draws again.
 
 ## Use it
 
@@ -35,12 +51,16 @@ worker. Office itself never goes online.
    it: that's the worker on `127.0.0.1`.
 
 Check that Word works first: `mahmail-outlook-worker.bat -SelfTest` renders a
-sample to `%TEMP%\mahmail-selftest.png` and opens it.
+sample with two images to `%TEMP%\mahmail-selftest.png`, opens it, and says
+how long Word took to start, render and make the picture.
 
 ## Options
 
 ```
-mahmail-outlook-worker.bat -WordWorkers 6                         # more parallel Word instances (1-8)
+mahmail-outlook-worker.bat -WordWorkers 2                         # at most 2 Word copies (1-8; default: from cores and memory)
+mahmail-outlook-worker.bat -RasterWorkers 1                       # PDF -> PNG threads (1-4; default 1 or 2)
+mahmail-outlook-worker.bat -IdleMinutes 5                         # close extra Word copies sooner
+mahmail-outlook-worker.bat -CacheMB 0                             # keep no renders on disk (default 300)
 mahmail-outlook-worker.bat -NoOutlook                             # Word engine only
 mahmail-outlook-worker.bat -MaxHeightPx 20000                     # taller Outlook captures
 mahmail-outlook-worker.bat -AllowOrigin https://staging.example   # another mahMail address

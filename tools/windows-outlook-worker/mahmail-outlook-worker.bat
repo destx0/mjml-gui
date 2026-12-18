@@ -3,7 +3,7 @@
 rem mahMail render worker: real Classic Outlook renders for mahMail in this PC's browser.
 rem One file, nothing to install, no token. Double-click it, or from a console:
 rem   mahmail-outlook-worker.bat
-rem   mahmail-outlook-worker.bat -WordWorkers 6 -NoOutlook
+rem   mahmail-outlook-worker.bat -WordWorkers 2 -NoOutlook
 rem   mahmail-outlook-worker.bat -SelfTest      (render a sample with Word and open it)
 rem It runs the PowerShell script below this header with Windows PowerShell 5.1.
 setlocal
@@ -29,9 +29,12 @@ exit /b %MAHMAIL_RC%
   sends the email; the worker sends the picture back.
 
   Two engines:
-    word     Several hidden Word instances (one per slot) open the email as a
-             web archive (.mht), export a PDF, and Windows.Data.Pdf turns it
-             into one PNG. Never touches your mailbox or your screen.
+    word     Hidden Word copies open the email (an .htm file with its images
+             beside it), export a PDF, and Windows.Data.Pdf turns it into one
+             PNG on a separate thread while Word takes the next email. One
+             Word copy stays open; more start only while emails wait (up to
+             -WordWorkers, by default from the PC's cores and memory) and
+             close after -IdleMinutes. Never touches your mailbox or screen.
     outlook  Opens the email (.eml) in Outlook itself, puts the window behind
              your other windows, captures the message body and scrolls down
              to stitch the whole email. One at a time.
@@ -42,7 +45,7 @@ exit /b %MAHMAIL_RC%
 .EXAMPLE
   mahmail-outlook-worker.bat
 .EXAMPLE
-  mahmail-outlook-worker.bat -WordWorkers 6 -AllowOrigin https://staging.example.com
+  mahmail-outlook-worker.bat -WordWorkers 2 -AllowOrigin https://staging.example.com
 .EXAMPLE
   mahmail-outlook-worker.bat -SelfTest      # render a sample with Word and open the PNG
 #>
@@ -50,9 +53,12 @@ exit /b %MAHMAIL_RC%
 param(
   [ValidateRange(1024, 65535)][int]$Port = 24818,
   [string[]]$AllowOrigin = @(),
-  [ValidateRange(1, 8)][int]$WordWorkers = 4,
+  [ValidateRange(0, 8)][int]$WordWorkers = 0,      # 0: from this PC's cores and memory
+  [ValidateRange(0, 4)][int]$RasterWorkers = 0,    # PDF -> PNG threads beside Word; 0: from the cores
+  [ValidateRange(1, 240)][int]$IdleMinutes = 10,   # extra Word copies close after this long without work
   [switch]$NoOutlook,
   [ValidateRange(1000, 60000)][int]$MaxHeightPx = 12000,
+  [ValidateRange(0, 4096)][int]$CacheMB = 300,     # Word renders kept on disk; 0: none
   [switch]$SelfTest
 )
 
@@ -61,7 +67,7 @@ Set-StrictMode -Off
 
 # The mahMail app's addresses: only their pages may use the worker.
 $DefaultOrigins = @('https://mahmail.pugg.in', 'https://mamail.pugg.in')
-$Version = '1.0'
+$Version = '1.1'
 
 # ---------------------------------------------------------------------------
 # Native helpers (compiled once, shared by every runspace in this process).
@@ -70,6 +76,7 @@ $Version = '1.0'
 $NativeSource = @'
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -80,6 +87,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 /* ---------------- HTTP on a loopback socket ---------------- */
@@ -182,7 +190,7 @@ public static class MahHttp {
   }
 }
 
-/* ---------------- The email as a file Word or Outlook opens ---------------- */
+/* ---------------- The email as files Word or Outlook opens ---------------- */
 
 public class MahPart {
   public string Cid = "";
@@ -192,10 +200,23 @@ public class MahPart {
   public string File = "";
 }
 
+/// The email with its images resolved: HTML pointing at `Parts`.
+public class MahPrepared {
+  public string Html = "";
+  public List<MahPart> Parts = new List<MahPart>();
+  public int Missing;
+}
+
 public static class MahMime {
-  static readonly Regex AttrRe = new Regex(@"(\s(?:src|background)\s*=\s*)([""'])([^""']*)\2", RegexOptions.IgnoreCase);
+  // src= / background= quoted or not (production HTML may drop quotes), and CSS url().
+  static readonly Regex AttrRe = new Regex(@"(\s(?:src|background)\s*=\s*)(?:""([^""]*)""|'([^']*)'|([^\s""'>]+))", RegexOptions.IgnoreCase);
   static readonly Regex CssRe = new Regex(@"url\(\s*(&quot;|['""]?)([^\n]*?)\1\s*\)", RegexOptions.IgnoreCase);
   static readonly Regex DataRe = new Regex(@"^data:(image/[\w.+-]+)(?:;[^,]*)?;base64,(.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+  static readonly Regex SvgDataRe = new Regex(@"^data:image/svg\+xml((?:;[^,;]*)*?)(;base64)?,(.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+  static readonly Regex ImgRe = new Regex(@"<img\b[^>]*>", RegexOptions.IgnoreCase);
+  static readonly Regex ImgSrcRe = new Regex(@"\ssrc\s*=\s*(?:""([^""]*)""|'([^']*)'|([^\s""'>]+))", RegexOptions.IgnoreCase);
+  // This app's placeholder images (/placeholders/600x300-3b82f6.png), on any host or none.
+  static readonly Regex PlaceholderRe = new Regex(@"/placeholders/(\d{1,4})(?:[xX\u00d7](\d{1,4}))?(?:-([0-9a-fA-F]{6}|[0-9a-fA-F]{3}))?(?:\.png)?(?:$|[?#])");
   static readonly Dictionary<string, string> Exts = new Dictionary<string, string> {
     { "image/png", "png" }, { "image/jpeg", "jpg" }, { "image/gif", "gif" }, { "image/webp", "webp" }, { "image/bmp", "bmp" }, { "image/svg+xml", "svg" }
   };
@@ -208,6 +229,10 @@ public static class MahMime {
       if (d[0] == 0xFF && d[1] == 0xD8) return "image/jpeg";
       if (d[0] == 'G' && d[1] == 'I' && d[2] == 'F') return "image/gif";
       if (d[0] == 'R' && d[1] == 'I' && d[8] == 'W' && d[9] == 'E') return "image/webp";
+      if (d[0] == '<' || (d[0] == 0xEF && d[1] == 0xBB && d[2] == 0xBF)) {
+        string head = Encoding.UTF8.GetString(d, 0, Math.Min(d.Length, 512));
+        if (head.IndexOf("<svg", StringComparison.OrdinalIgnoreCase) >= 0) return "image/svg+xml";
+      }
     }
     string ext = Path.GetExtension(name ?? "").TrimStart('.').ToLowerInvariant();
     if (ext == "jpeg") ext = "jpg";
@@ -232,79 +257,211 @@ public static class MahMime {
     return "<!DOCTYPE html><html><head>" + meta + "</head><body>" + html + "</body></html>";
   }
 
+  static string AttrValue(Match m) { return m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Success ? m.Groups[3].Value : m.Groups[4].Value; }
+  static string AttrQuote(Match m) { return m.Groups[3].Success ? "'" : "\""; }
+
   /// Every image the email names (attributes, VML, CSS url()).
   public static List<string> Refs(string html) {
     var seen = new List<string>();
-    foreach (Match m in AttrRe.Matches(html)) { string v = m.Groups[3].Value; if (v.Trim().Length > 0 && !seen.Contains(v)) seen.Add(v); }
+    foreach (Match m in AttrRe.Matches(html)) { string v = AttrValue(m); if (v.Trim().Length > 0 && !seen.Contains(v)) seen.Add(v); }
     foreach (Match m in CssRe.Matches(html)) { string v = m.Groups[2].Value; if (v.Trim().Length > 0 && !seen.Contains(v)) seen.Add(v); }
     return seen;
   }
 
-  /// The email with every image inside it: `.mht` (Word) or `.eml` (Outlook).
-  /// `cid:` images come from `inline`, `data:` images are unpacked, and
-  /// http(s) images are downloaded here, so Office never goes online.
-  public static byte[] Build(string html, IList<MahPart> inline, bool mht, string subject, HttpClient http, out int missing) {
-    missing = 0;
-    var parts = new List<MahPart>();
+  /// Width and height each <img> asks for, by its src (0 when not given in px).
+  static Dictionary<string, int[]> ImgSizes(string html) {
+    var o = new Dictionary<string, int[]>();
+    foreach (Match m in ImgRe.Matches(html)) {
+      Match s = ImgSrcRe.Match(m.Value);
+      if (!s.Success) continue;
+      string src = Decode(s.Groups[1].Success ? s.Groups[1].Value : s.Groups[2].Success ? s.Groups[2].Value : s.Groups[3].Value);
+      if (!o.ContainsKey(src)) o[src] = new int[] { AttrPx(m.Value, "width"), AttrPx(m.Value, "height") };
+    }
+    return o;
+  }
+
+  static int AttrPx(string tag, string name) {
+    Match m = Regex.Match(tag, @"\s" + name + @"\s*=\s*[""']?(\d{1,4})(?:px)?(?=[""'\s>/])", RegexOptions.IgnoreCase);
+    return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+  }
+
+  /// The size a placeholder takes, as the app's canvas draws it: the image's
+  /// own size; a missing height is 3:2 (a small icon stays square); else 600x300.
+  static int[] PlaceholderSize(int[] size) {
+    int w = size != null ? size[0] : 0, h = size != null ? size[1] : 0;
+    int pw = Math.Max(16, Math.Min(2000, w > 0 ? w : 600));
+    int ph = h > 0 ? h : (w > 0 ? (pw <= 96 ? pw : (int)Math.Round(pw * 2.0 / 3.0)) : 300);
+    return new int[] { pw, Math.Max(16, Math.Min(2000, ph)) };
+  }
+
+  /// The width and height an SVG names (0 when it doesn't).
+  static int[] SvgSize(string svg) {
+    int w = 0, h = 0;
+    Match tag = Regex.Match(svg ?? "", @"<svg\b[^>]*>", RegexOptions.IgnoreCase);
+    if (tag.Success) {
+      Match mw = Regex.Match(tag.Value, @"\swidth\s*=\s*[""']?(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+      Match mh = Regex.Match(tag.Value, @"\sheight\s*=\s*[""']?(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+      if (mw.Success) w = (int)Math.Round(double.Parse(mw.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+      if (mh.Success) h = (int)Math.Round(double.Parse(mh.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+    }
+    return new int[] { w, h };
+  }
+
+  /// Office doesn't draw SVG: a placeholder of its size (the app sends SVG as PNG already).
+  static byte[] SvgStandIn(string svg, int[] size) {
+    int[] s = SvgSize(svg);
+    if (size != null && size[0] > 0) { s[0] = size[0]; if (size[1] > 0) s[1] = size[1]; }
+    int[] p = PlaceholderSize(s);
+    return MahImg.Placeholder(p[0], p[1], "", p[0] + "\u00d7" + p[1]);
+  }
+
+  /* Remote images: fetched once and kept (the same logo in every render), failures remembered for a minute. */
+  class Fetched { public byte[] Data; public string Type = ""; public DateTime At; }
+  static readonly ConcurrentDictionary<string, Fetched> Remote = new ConcurrentDictionary<string, Fetched>();
+  static long remoteBytes;
+  const long RemoteMax = 48L * 1024 * 1024;
+  static HttpClient local;
+  static readonly object localLock = new object();
+
+  /// This PC's own servers (the app's `node serve.js`), never through the proxy.
+  static HttpClient Local() {
+    lock (localLock) {
+      if (local == null) {
+        var h = new HttpClientHandler();
+        h.UseProxy = false;
+        local = new HttpClient(h);
+        local.Timeout = TimeSpan.FromSeconds(5);
+      }
+      return local;
+    }
+  }
+
+  static bool IsLoopback(string url) { try { return new Uri(url).IsLoopback; } catch { return false; } }
+
+  static void Remember(string url, Fetched f) {
+    if (f.Data != null) {
+      if (Interlocked.Add(ref remoteBytes, f.Data.Length) > RemoteMax) { Remote.Clear(); Interlocked.Exchange(ref remoteBytes, f.Data.Length); }
+    }
+    Remote[url] = f;
+  }
+
+  /// The email with every image resolved: `cid:` images from `inline`, `data:`
+  /// images unpacked, http(s) images downloaded here (so Office never goes
+  /// online), and placeholders drawn for `cid:` images with no file, this app's
+  /// /placeholders/ images and SVG. `folder`: links for email.htm + email_files\
+  /// (Word); else `cid:` links (Outlook's .eml).
+  public static MahPrepared Prepare(string html, IList<MahPart> inline, bool folder, HttpClient http) {
+    var r = new MahPrepared();
+    var parts = r.Parts;
     var map = new Dictionary<string, MahPart>();
     var byCid = new Dictionary<string, MahPart>(StringComparer.OrdinalIgnoreCase);
     if (inline != null) foreach (var p in inline) if (p != null && p.Data != null && !byCid.ContainsKey(p.Cid)) byCid[p.Cid] = p;
+    var sizes = ImgSizes(html);
     var remote = new List<KeyValuePair<string, string>>();
 
     foreach (string raw in Refs(html)) {
       string url = Decode(raw);
+      int[] size; sizes.TryGetValue(url, out size);
+      Match ph = PlaceholderRe.Match(url);
       if (url.StartsWith("cid:", StringComparison.OrdinalIgnoreCase)) {
+        string name = url.Substring(4);
         MahPart p;
-        if (byCid.TryGetValue(url.Substring(4), out p)) map[raw] = Add(parts, p.Data, TypeOf(p.ContentType, p.Data, p.FileName), p.FileName);
-        else missing++;
+        if (byCid.TryGetValue(name, out p)) {
+          string type = TypeOf(p.ContentType, p.Data, p.FileName);
+          if (type == "image/svg+xml") map[raw] = Add(parts, SvgStandIn(Encoding.UTF8.GetString(p.Data), size), "image/png", "");
+          else map[raw] = Add(parts, p.Data, type, p.FileName);
+        } else {
+          // No file yet: the labelled placeholder the canvas shows.
+          int[] s = PlaceholderSize(size);
+          map[raw] = Add(parts, MahImg.Placeholder(s[0], s[1], "", "cid:" + name), "image/png", "");
+        }
+      } else if (url.StartsWith("data:image/svg+xml", StringComparison.OrdinalIgnoreCase)) {
+        Match m = SvgDataRe.Match(url);
+        string svg = "";
+        if (m.Success) {
+          try { svg = m.Groups[2].Success && m.Groups[2].Length > 0 ? Encoding.UTF8.GetString(Convert.FromBase64String(m.Groups[3].Value)) : Uri.UnescapeDataString(m.Groups[3].Value); } catch { svg = ""; }
+        }
+        map[raw] = Add(parts, SvgStandIn(svg, size), "image/png", "");
       } else if (url.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)) {
         Match m = DataRe.Match(url);
-        if (m.Success) { try { map[raw] = Add(parts, Convert.FromBase64String(m.Groups[2].Value), m.Groups[1].Value.ToLowerInvariant(), ""); } catch { missing++; } }
+        if (m.Success) { try { map[raw] = Add(parts, Convert.FromBase64String(m.Groups[2].Value), m.Groups[1].Value.ToLowerInvariant(), ""); } catch { r.Missing++; } }
+      } else if (ph.Success && !url.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) {
+        int w = int.Parse(ph.Groups[1].Value);
+        int h = ph.Groups[2].Success ? int.Parse(ph.Groups[2].Value) : w;
+        string bg = ph.Groups[3].Success ? ph.Groups[3].Value : "78c5d6";
+        map[raw] = Add(parts, MahImg.Placeholder(w, h, bg, w + "\u00d7" + h), "image/png", "");
       } else if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("//")) {
         remote.Add(new KeyValuePair<string, string>(raw, url.StartsWith("//") ? "https:" + url : url));
       }
     }
 
-    if (remote.Count > 0 && http != null) {
+    if (remote.Count > 0) {
       var tasks = new Task<HttpResponseMessage>[remote.Count];
-      for (int i = 0; i < remote.Count; i++) tasks[i] = http.GetAsync(remote[i].Value);
-      try { Task.WaitAll(tasks, 20000); } catch (AggregateException) { }
+      var cached = new Fetched[remote.Count];
       for (int i = 0; i < remote.Count; i++) {
-        try {
-          if (tasks[i].Status != TaskStatus.RanToCompletion || !tasks[i].Result.IsSuccessStatusCode) { missing++; continue; }
-          byte[] data = tasks[i].Result.Content.ReadAsByteArrayAsync().Result;
-          string ct = tasks[i].Result.Content.Headers.ContentType == null ? "" : tasks[i].Result.Content.Headers.ContentType.MediaType;
-          string type = TypeOf(ct, data, new Uri(remote[i].Value).AbsolutePath);
-          if (type.Length == 0) { missing++; continue; }
-          map[remote[i].Key] = Add(parts, data, type, "");
-        } catch { missing++; }
+        Fetched f;
+        if (Remote.TryGetValue(remote[i].Value, out f) && (f.Data != null || DateTime.UtcNow - f.At < TimeSpan.FromMinutes(1))) { cached[i] = f; continue; }
+        HttpClient c = IsLoopback(remote[i].Value) ? Local() : http;
+        if (c == null) continue;
+        try { tasks[i] = c.GetAsync(remote[i].Value); } catch { tasks[i] = null; }
+      }
+      var pending = new List<Task>();
+      foreach (var t in tasks) if (t != null) pending.Add(t);
+      if (pending.Count > 0) { try { Task.WaitAll(pending.ToArray(), 10000); } catch (AggregateException) { } }
+      for (int i = 0; i < remote.Count; i++) {
+        Fetched f = cached[i];
+        if (f == null && tasks[i] != null) {
+          f = new Fetched(); f.At = DateTime.UtcNow;
+          try {
+            if (tasks[i].Status == TaskStatus.RanToCompletion && tasks[i].Result.IsSuccessStatusCode) {
+              byte[] data = tasks[i].Result.Content.ReadAsByteArrayAsync().Result;
+              string ct = tasks[i].Result.Content.Headers.ContentType == null ? "" : tasks[i].Result.Content.Headers.ContentType.MediaType;
+              string type = TypeOf(ct, data, new Uri(remote[i].Value).AbsolutePath);
+              if (type.Length > 0) { f.Data = data; f.Type = type; }
+            }
+          } catch { }
+          Remember(remote[i].Value, f);
+        }
+        if (f == null || f.Data == null) { r.Missing++; continue; }
+        if (f.Type == "image/svg+xml") map[remote[i].Key] = Add(parts, SvgStandIn(Encoding.UTF8.GetString(f.Data), sizes.ContainsKey(remote[i].Value) ? sizes[remote[i].Value] : null), "image/png", "");
+        else map[remote[i].Key] = Add(parts, f.Data, f.Type, "");
       }
     }
 
-    MatchEvaluator attr = m => { MahPart p; return map.TryGetValue(m.Groups[3].Value, out p) ? m.Groups[1].Value + m.Groups[2].Value + Link(p, mht) + m.Groups[2].Value : m.Value; };
-    MatchEvaluator css = m => { MahPart p; return map.TryGetValue(m.Groups[2].Value, out p) ? "url(" + m.Groups[1].Value + Link(p, mht) + m.Groups[1].Value + ")" : m.Value; };
-    string body = WithCharset(CssRe.Replace(AttrRe.Replace(html, attr), css));
+    MatchEvaluator attr = m => {
+      MahPart p;
+      if (!map.TryGetValue(AttrValue(m), out p)) return m.Value;
+      string q = AttrQuote(m);
+      return m.Groups[1].Value + q + Link(p, folder) + q;
+    };
+    MatchEvaluator css = m => { MahPart p; return map.TryGetValue(m.Groups[2].Value, out p) ? "url(" + m.Groups[1].Value + Link(p, folder) + m.Groups[1].Value + ")" : m.Value; };
+    r.Html = WithCharset(CssRe.Replace(AttrRe.Replace(html, attr), css));
+    return r;
+  }
 
+  /// Word's copy: `dir`\email.htm with its images in `dir`\email_files\ (plain
+  /// files, nothing for Word to decode or bind). Returns the .htm path.
+  public static string WriteFolder(MahPrepared p, string dir) {
+    string files = Path.Combine(dir, "email_files");
+    Directory.CreateDirectory(files);
+    foreach (var part in p.Parts) System.IO.File.WriteAllBytes(Path.Combine(files, part.File), part.Data);
+    string htm = Path.Combine(dir, "email.htm");
+    System.IO.File.WriteAllText(htm, p.Html, new UTF8Encoding(true));
+    return htm;
+  }
+
+  /// Outlook's copy: an .eml with every image as a `cid:` part.
+  public static byte[] BuildEml(MahPrepared p, string subject) {
     string boundary = "----=_mahmail_" + Guid.NewGuid().ToString("N");
     var o = new StringBuilder();
-    if (mht) {
-      o.Append("MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"").Append(boundary).Append("\"; type=\"text/html\"\r\n\r\n");
-      o.Append("--").Append(boundary).Append("\r\nContent-Type: text/html; charset=\"utf-8\"\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///C:/mahmail/email.htm\r\n\r\n");
-      o.Append(Wrap(Encoding.UTF8.GetBytes(body))).Append("\r\n");
-      foreach (var p in parts) {
-        o.Append("--").Append(boundary).Append("\r\nContent-Type: ").Append(p.ContentType).Append("\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///C:/mahmail/email_files/").Append(p.File).Append("\r\n\r\n");
-        o.Append(Wrap(p.Data)).Append("\r\n");
-      }
-    } else {
-      o.Append("From: mahMail <render@mahmail.invalid>\r\nTo: preview@mahmail.invalid\r\nSubject: ").Append((subject ?? "").Replace("\r", " ").Replace("\n", " ")).Append("\r\n");
-      o.Append("Date: ").Append(DateTime.UtcNow.ToString("r")).Append("\r\nMessage-ID: <").Append(Guid.NewGuid().ToString("N")).Append("@mahmail>\r\nMIME-Version: 1.0\r\n");
-      o.Append("Content-Type: multipart/related; boundary=\"").Append(boundary).Append("\"; type=\"text/html\"\r\n\r\n");
-      o.Append("--").Append(boundary).Append("\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n");
-      o.Append(Wrap(Encoding.UTF8.GetBytes(body))).Append("\r\n");
-      foreach (var p in parts) {
-        o.Append("--").Append(boundary).Append("\r\nContent-Type: ").Append(p.ContentType).Append("; name=\"").Append(p.File).Append("\"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <").Append(p.Cid).Append(">\r\nContent-Disposition: inline; filename=\"").Append(p.File).Append("\"\r\n\r\n");
-        o.Append(Wrap(p.Data)).Append("\r\n");
-      }
+    o.Append("From: mahMail <render@mahmail.invalid>\r\nTo: preview@mahmail.invalid\r\nSubject: ").Append((subject ?? "").Replace("\r", " ").Replace("\n", " ")).Append("\r\n");
+    o.Append("Date: ").Append(DateTime.UtcNow.ToString("r")).Append("\r\nMessage-ID: <").Append(Guid.NewGuid().ToString("N")).Append("@mahmail>\r\nMIME-Version: 1.0\r\n");
+    o.Append("Content-Type: multipart/related; boundary=\"").Append(boundary).Append("\"; type=\"text/html\"\r\n\r\n");
+    o.Append("--").Append(boundary).Append("\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n");
+    o.Append(Wrap(Encoding.UTF8.GetBytes(p.Html))).Append("\r\n");
+    foreach (var part in p.Parts) {
+      o.Append("--").Append(boundary).Append("\r\nContent-Type: ").Append(part.ContentType).Append("; name=\"").Append(part.File).Append("\"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <").Append(part.Cid).Append(">\r\nContent-Disposition: inline; filename=\"").Append(part.File).Append("\"\r\n\r\n");
+      o.Append(Wrap(part.Data)).Append("\r\n");
     }
     o.Append("--").Append(boundary).Append("--\r\n");
     return Encoding.UTF8.GetBytes(o.ToString());
@@ -322,7 +479,80 @@ public static class MahMime {
     return p;
   }
 
-  static string Link(MahPart p, bool mht) { return mht ? "email_files/" + p.File : "cid:" + p.Cid; }
+  static string Link(MahPart p, bool folder) { return folder ? "email_files/" + p.File : "cid:" + p.Cid; }
+}
+
+/* ---------------- Renders kept on disk (instant after a restart) ---------------- */
+
+public static class MahCache {
+  public static string Dir = "";
+  public static long MaxBytes = 300L * 1024 * 1024;
+  static int writes;
+
+  static bool Ok(string key) { return Dir.Length > 0 && !String.IsNullOrEmpty(key) && Regex.IsMatch(key, "^[0-9A-Fa-f]{16,128}$"); }
+
+  /// The render kept for `key`, or null. Headers come back as written.
+  public static byte[] Get(string key, out string type, out Hashtable headers) {
+    type = ""; headers = null;
+    if (!Ok(key)) return null;
+    try {
+      string bin = Path.Combine(Dir, key + ".bin"), meta = Path.Combine(Dir, key + ".txt");
+      if (!System.IO.File.Exists(bin) || !System.IO.File.Exists(meta)) return null;
+      var h = new Hashtable(StringComparer.OrdinalIgnoreCase);
+      foreach (string line in System.IO.File.ReadAllLines(meta, Encoding.UTF8)) {
+        int t = line.IndexOf('\t');
+        if (t <= 0) continue;
+        string k = line.Substring(0, t), v = line.Substring(t + 1);
+        if (k == ":type") type = v; else h[k] = v;
+      }
+      if (type.Length == 0) return null;
+      byte[] data = System.IO.File.ReadAllBytes(bin);
+      try { System.IO.File.SetLastWriteTimeUtc(bin, DateTime.UtcNow); } catch { }
+      headers = h;
+      return data;
+    } catch { headers = null; return null; }
+  }
+
+  public static void Put(string key, byte[] data, string type, IDictionary headers) {
+    if (!Ok(key) || data == null) return;
+    try {
+      Directory.CreateDirectory(Dir);
+      var sb = new StringBuilder();
+      sb.Append(":type\t").Append(type).Append('\n');
+      if (headers != null) foreach (DictionaryEntry e in headers) {
+        string k = Convert.ToString(e.Key);
+        if (k.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase) || k == "Vary") continue;
+        sb.Append(k).Append('\t').Append(Convert.ToString(e.Value).Replace("\r", "").Replace("\n", "")).Append('\n');
+      }
+      string bin = Path.Combine(Dir, key + ".bin");
+      string tmp = Path.Combine(Dir, key + "." + Guid.NewGuid().ToString("N") + ".tmp");
+      System.IO.File.WriteAllText(Path.Combine(Dir, key + ".txt"), sb.ToString(), new UTF8Encoding(false));
+      System.IO.File.WriteAllBytes(tmp, data);
+      if (System.IO.File.Exists(bin)) System.IO.File.Delete(bin);
+      System.IO.File.Move(tmp, bin);
+      if (Interlocked.Increment(ref writes) % 20 == 0) Prune();
+    } catch { }
+  }
+
+  /// Newest first up to MaxBytes; nothing older than 30 days.
+  public static void Prune() {
+    try {
+      if (Dir.Length == 0 || !Directory.Exists(Dir)) return;
+      var info = new DirectoryInfo(Dir);
+      FileInfo[] files = info.GetFiles("*.bin");
+      Array.Sort(files, delegate (FileInfo a, FileInfo b) { return b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc); });
+      long total = 0;
+      DateTime old = DateTime.UtcNow.AddDays(-30);
+      foreach (FileInfo f in files) {
+        total += f.Length;
+        if (total > MaxBytes || f.LastWriteTimeUtc < old) {
+          try { f.Delete(); } catch { }
+          try { System.IO.File.Delete(Path.ChangeExtension(f.FullName, ".txt")); } catch { }
+        }
+      }
+      foreach (FileInfo t in info.GetFiles("*.tmp")) if (t.LastWriteTimeUtc < DateTime.UtcNow.AddHours(-1)) { try { t.Delete(); } catch { } }
+    } catch { }
+  }
 }
 
 /* ---------------- Windows ---------------- */
@@ -441,12 +671,21 @@ public static class MahImg {
   }
 
   /// Rows down to the last one that isn't the page's bottom color (0 when blank).
+  /// Scanned bottom-up, stopping at the first pixel of content.
   public static int ContentBottom(Bitmap b) {
-    uint[] hs; bool[] flat; int[] col;
-    Rows(b, out hs, out flat, out col);
-    int bg = col[col.Length - 1];
-    for (int y = col.Length - 1; y >= 0; y--) if (!flat[y] || col[y] != bg) return y + 1;
-    return 0;
+    int w = b.Width, h = b.Height;
+    if (w <= 0 || h <= 0) return 0;
+    var data = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+    try {
+      var row = new int[w];
+      Marshal.Copy(IntPtr.Add(data.Scan0, (h - 1) * data.Stride), row, 0, w);
+      int bg = row[0] & 0xFFFFFF;
+      for (int y = h - 1; y >= 0; y--) {
+        Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, w);
+        for (int x = 0; x < w; x++) if ((row[x] & 0xFFFFFF) != bg) return y + 1;
+      }
+      return 0;
+    } finally { b.UnlockBits(data); }
   }
 
   /// Nearly every row flat black: the capture failed (GPU-composed window).
@@ -469,7 +708,8 @@ public static class MahImg {
   static Bitmap Stack(List<Bitmap> parts, List<Rectangle> srcs) {
     int w = 0, h = 0;
     for (int i = 0; i < parts.Count; i++) { w = Math.Max(w, srcs[i].Width); h += srcs[i].Height; }
-    var outB = new Bitmap(Math.Max(1, w), Math.Max(1, h), PixelFormat.Format32bppArgb);
+    // 24 bpp: a quarter less memory, and a smaller PNG that encodes faster.
+    var outB = new Bitmap(Math.Max(1, w), Math.Max(1, h), PixelFormat.Format24bppRgb);
     using (var g = Graphics.FromImage(outB)) {
       g.Clear(Color.White);
       g.InterpolationMode = InterpolationMode.NearestNeighbor;
@@ -527,13 +767,72 @@ public static class MahImg {
   public static byte[] Png(Bitmap b) {
     using (var ms = new MemoryStream()) { b.Save(ms, ImageFormat.Png); return ms.ToArray(); }
   }
+
+  static readonly ConcurrentDictionary<string, byte[]> Drawn = new ConcurrentDictionary<string, byte[]>();
+
+  static Color Hex(string hex, Color fallback) {
+    hex = (hex ?? "").Trim().TrimStart('#');
+    if (hex.Length == 3) hex = new string(new char[] { hex[0], hex[0], hex[1], hex[1], hex[2], hex[2] });
+    int v;
+    if (hex.Length != 6 || !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out v)) return fallback;
+    return Color.FromArgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
+  }
+
+  /// A placeholder image (PNG): a flat box with a dashed edge and a label, like
+  /// the app's canvas shows for images with no file. `bg` empty: a soft
+  /// color picked from the label, so one image keeps its color.
+  public static byte[] Placeholder(int w, int h, string bg, string label) {
+    w = Math.Max(1, Math.Min(2000, w)); h = Math.Max(1, Math.Min(2000, h));
+    string key = w + "x" + h + "|" + bg + "|" + label;
+    byte[] png;
+    if (Drawn.TryGetValue(key, out png)) return png;
+    Color fill;
+    if (String.IsNullOrEmpty(bg)) {
+      uint hash = 2166136261;
+      foreach (char c in (label ?? "")) hash = unchecked((hash ^ c) * 16777619);
+      Color[] soft = { Color.FromArgb(0xd6, 0xe4, 0xf7), Color.FromArgb(0xd9, 0xf0, 0xe3), Color.FromArgb(0xf7, 0xe6, 0xd2), Color.FromArgb(0xec, 0xdc, 0xf5), Color.FromArgb(0xf5, 0xd9, 0xe0), Color.FromArgb(0xd8, 0xee, 0xf0) };
+      fill = soft[hash % (uint)soft.Length];
+    } else fill = Hex(bg, Color.FromArgb(0x78, 0xc5, 0xd6));
+    double lum = (0.2126 * fill.R + 0.7152 * fill.G + 0.0722 * fill.B) / 255.0;
+    Color ink = lum > 0.6 ? Color.FromArgb(52, 62, 72) : Color.White;
+    using (var b = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
+      using (var g = Graphics.FromImage(b)) {
+        g.Clear(fill);
+        if (w >= 8 && h >= 8) {
+          using (var pen = new Pen(Color.FromArgb(110, ink), 1f)) {
+            pen.DashPattern = new float[] { 4f, 3f };
+            g.DrawRectangle(pen, 0, 0, w - 1, h - 1);
+          }
+        }
+        if (!String.IsNullOrEmpty(label) && w >= 16 && h >= 10) {
+          float size = (float)Math.Max(7.0, Math.Min(28.0, Math.Min(h * 0.22, w * 1.5 / Math.Max(label.Length, 1))));
+          g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+          using (var font = new Font("Arial", size, FontStyle.Bold, GraphicsUnit.Pixel))
+          using (var brush = new SolidBrush(ink))
+          using (var sf = new StringFormat()) {
+            sf.Alignment = StringAlignment.Center;
+            sf.LineAlignment = StringAlignment.Center;
+            sf.Trimming = StringTrimming.EllipsisCharacter;
+            sf.FormatFlags = StringFormatFlags.NoWrap;
+            g.DrawString(label, font, brush, new RectangleF(2, 0, w - 4, h), sf);
+          }
+        }
+      }
+      png = Png(b);
+    }
+    if (Drawn.Count > 300) Drawn.Clear();
+    Drawn[key] = png;
+    return png;
+  }
 }
 '@
 
 # ---------------------------------------------------------------------------
-# Render engines. Dot-sourced into each slot's runspace (and the main one for
-# -SelfTest); they use $Sync (shared state) and $Cfg (settings).
-# A job: @{ Id; Payload (bytes: .mht or .eml); Width; Dpi; Format }.
+# Render engines. Dot-sourced into each runspace (Word slots, picture slots,
+# Outlook, and the main one for -SelfTest); they use $Sync (shared state) and
+# $Cfg (settings).
+# A job: @{ Id; Key; Client; Cors; Mode; Html; Parts; Width; Dpi; Format; Sw;
+#           Missing; Dir/Htm (Word's folder); Pdf (Word's output); Payload (.eml) }.
 # ---------------------------------------------------------------------------
 $EngineCode = {
   Add-Type -AssemblyName System.Drawing
@@ -543,12 +842,22 @@ $EngineCode = {
   $null = [Windows.Data.Pdf.PdfPageRenderOptions, Windows.Data.Pdf, ContentType = WindowsRuntime]
   $null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
 
+  # PDF pages come back as BMP: no PNG encode and decode per page. PNG when that type isn't found.
+  $script:BmpEncoder = $null
+  foreach ($asm in 'Windows.Graphics', 'Windows.Foundation') {
+    try {
+      $t = [Type]::GetType("Windows.Graphics.Imaging.BitmapEncoder, $asm, ContentType=WindowsRuntime")
+      if ($t) { $script:BmpEncoder = $t::BmpEncoderId; if ($script:BmpEncoder) { break } }
+    } catch { $script:BmpEncoder = $null }
+  }
+
   $script:AsTaskOp = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
   } | Select-Object -First 1
   $script:AsTaskAction = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction'
   } | Select-Object -First 1
+  $script:PdfDocTask = $script:AsTaskOp.MakeGenericMethod([Windows.Data.Pdf.PdfDocument])
 
   function Write-Log([string]$Message) {
     $Sync.Log.Enqueue(('{0} {1,-3} {2}' -f (Get-Date -Format 'HH:mm:ss'), $script:SlotName, $Message))
@@ -557,8 +866,8 @@ $EngineCode = {
   function Format-Scale([double]$Scale) { $Scale.ToString('0.##', [Globalization.CultureInfo]::InvariantCulture) }
 
   # PowerShell 5.1 can't await WinRT: go through AsTask().
-  function Await-WinRT($Operation, [Type]$ResultType) {
-    $task = $script:AsTaskOp.MakeGenericMethod($ResultType).Invoke($null, @($Operation))
+  function Await-PdfDocument($Operation) {
+    $task = $script:PdfDocTask.Invoke($null, @($Operation))
     if (-not $task.Wait(60000)) { throw 'Windows PDF renderer timed out' }
     $task.Result
   }
@@ -567,36 +876,78 @@ $EngineCode = {
     if (-not $task.Wait(60000)) { throw 'Windows PDF renderer timed out' }
   }
 
+  # One PDF page as a bitmap DestWidth px wide. The stream stays open with the bitmap (no extra copy).
+  function Get-PdfPage($Page, [int]$DestWidth, $Streams) {
+    for ($try = 0; $try -lt 2; $try++) {
+      $opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+      $opts.DestinationWidth = [uint32]$DestWidth
+      if ($script:BmpEncoder) { $opts.BitmapEncoderId = $script:BmpEncoder }
+      $stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+      try {
+        Await-WinRTAction ($Page.RenderToStreamAsync($stream, $opts))
+        $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream.GetInputStreamAt(0))
+        $ms = New-Object System.IO.MemoryStream
+        $net.CopyTo($ms); $net.Dispose()
+        $ms.Position = 0
+        [void]$Streams.Add($ms)
+        return [System.Drawing.Bitmap]([System.Drawing.Image]::FromStream($ms))
+      } catch {
+        if (-not $script:BmpEncoder) { throw }
+        $script:BmpEncoder = $null      # BMP pages didn't work on this PC: PNG from now on
+      } finally { $stream.Dispose() }
+    }
+  }
+
   # PDF -> one PNG, each page DestWidth px wide (Windows.Data.Pdf).
   function Convert-PdfToPng([string]$PdfPath, [int]$DestWidth) {
     # From memory, so the file isn't held open and can be deleted right away.
     $src = New-Object System.IO.MemoryStream(, [IO.File]::ReadAllBytes($PdfPath))
     $ras = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($src)
-    $pdf = Await-WinRT ([Windows.Data.Pdf.PdfDocument]::LoadFromStreamAsync($ras)) ([Windows.Data.Pdf.PdfDocument])
+    $pdf = Await-PdfDocument ([Windows.Data.Pdf.PdfDocument]::LoadFromStreamAsync($ras))
     $pages = New-Object 'System.Collections.Generic.List[System.Drawing.Bitmap]'
+    $streams = New-Object System.Collections.ArrayList
     try {
       for ($i = 0; $i -lt $pdf.PageCount; $i++) {
         $page = $pdf.GetPage([uint32]$i)
-        try {
-          $opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
-          $opts.DestinationWidth = [uint32]$DestWidth
-          $stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
-          Await-WinRTAction ($page.RenderToStreamAsync($stream, $opts))
-          $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream.GetInputStreamAt(0))
-          $ms = New-Object System.IO.MemoryStream
-          $net.CopyTo($ms); $net.Dispose(); $stream.Dispose()
-          $ms.Position = 0
-          $img = [System.Drawing.Image]::FromStream($ms)
-          $pages.Add((New-Object System.Drawing.Bitmap $img))
-          $img.Dispose(); $ms.Dispose()
-        } finally { $page.Dispose() }
+        try { $pages.Add((Get-PdfPage $page $DestWidth $streams)) } finally { $page.Dispose() }
       }
       if ($pages.Count -eq 0) { throw 'The PDF has no pages' }
       $stacked = [MahImg]::StackPages($pages.ToArray(), 16)
       try { , [MahImg]::Png($stacked) } finally { $stacked.Dispose() }
     } finally {
       foreach ($p in $pages) { $p.Dispose() }
+      foreach ($s in $streams) { $s.Dispose() }
       $ras.Dispose(); $src.Dispose()
+    }
+  }
+
+  # A finished render: kept (memory, and disk for Word), sent, logged.
+  function Send-Render($Job, [byte[]]$Bytes, [string]$Type, [hashtable]$Extra) {
+    $h = @{ 'X-Outlook-Mode' = $Job.Mode; 'X-Outlook-Ms' = [string]$Job.Sw.ElapsedMilliseconds; 'X-Outlook-Cache' = 'miss'; 'X-Outlook-Missing' = [string]$Job.Missing; 'X-Outlook-Worker' = $env:COMPUTERNAME }
+    if ($Extra) { foreach ($k in $Extra.Keys) { $h[$k] = $Extra[$k] } }
+    $Sync.Cache[$Job.Key] = @{ Bytes = $Bytes; Type = $Type; Headers = $h.Clone(); At = [DateTime]::UtcNow }
+    if ($Job.Mode -eq 'word') { [MahCache]::Put($Job.Key, $Bytes, $Type, $h) }
+    $out = $h.Clone()
+    foreach ($k in $Job.Cors.Keys) { $out[$k] = $Job.Cors[$k] }
+    [MahHttp]::Respond($Job.Client, 200, $Type, $Bytes, $out)
+    Write-Log ('{0} {1}px  {2} ms  {3} KB{4}{5}' -f $Job.Mode, $Job.Width, $Job.Sw.ElapsedMilliseconds, [Math]::Round($Bytes.Length / 1KB),
+      $(if ($Job.Missing) { "  ($($Job.Missing) image(s) missing)" } else { '' }), $(if ($h['X-Outlook-Fallback']) { '  (printed: the capture was black)' } else { '' }))
+  }
+
+  function Send-Failure($Job, [string]$Message) {
+    Write-Log "Render failed: $Message"
+    $body = [Text.Encoding]::UTF8.GetBytes('{"error":' + (ConvertTo-Json ([string]"$($Job.Mode) render failed: $Message")) + '}')
+    [MahHttp]::Respond($Job.Client, 500, 'application/json; charset=utf-8', $body, $Job.Cors)
+  }
+
+  # Word's PDF -> the PNG the browser gets.
+  function Complete-WordPng($Job, [string]$Pdf) {
+    try {
+      $dpi = [int]$Job.Dpi
+      $png = Convert-PdfToPng $Pdf ([int][Math]::Round([int]$Job.Width * $dpi / 96.0))
+      Send-Render $Job $png 'image/png' @{ 'X-Outlook-Scale' = (Format-Scale ($dpi / 96.0)) }
+    } finally {
+      Remove-Item -LiteralPath $Pdf -ErrorAction SilentlyContinue
     }
   }
 
@@ -626,6 +977,11 @@ $EngineCode = {
     try { $w.Options.ConfirmConversions = $false } catch { }
     try { $w.Options.PrintBackgrounds = $true } catch { }
     try { $w.Options.CheckSpellingAsYouType = $false; $w.Options.CheckGrammarAsYouType = $false } catch { }
+    # Nothing in the background: no repagination while idle, no autosave copies, no animations.
+    try { $w.Options.Pagination = $false } catch { }
+    try { $w.Options.BackgroundSave = $false } catch { }
+    try { $w.Options.SaveNormalPrompt = $false } catch { }
+    try { $w.Options.AnimateScreenMovements = $false } catch { }
     $script:Word = $w
     $script:WordRenders = 0
     Write-Log ('Word ready' + $(if ($script:WordPid) { " (pid $($script:WordPid))" } else { '' }))
@@ -647,41 +1003,42 @@ $EngineCode = {
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
   }
 
+  # Word opens the email (email.htm with its images beside it in email_files\)
+  # and prints it to PDF. Returns the PDF's path; the folder is removed.
   function Invoke-WordJob($Job) {
     if (-not $script:Word -or $script:WordRenders -ge 100) { Stop-WordEngine; Start-WordEngine }
     $script:WordRenders++
-    $base = Join-Path $env:TEMP ('mahmail-' + $Job.Id)
-    $mht = "$base.mht"; $pdf = "$base.pdf"
-    [IO.File]::WriteAllBytes($mht, [byte[]]$Job.Payload)
+    $pdf = Join-Path $env:TEMP ('mahmail-' + $Job.Id + '.pdf')
     $width = [int]$Job.Width; $dpi = [int]$Job.Dpi
     $doc = $null
     try {
       # Open(FileName, ConfirmConversions, ReadOnly, AddToRecentFiles)
-      $doc = $script:Word.Documents.Open($mht, $false, $true, $false)
+      $doc = $script:Word.Documents.Open([string]$Job.Htm, $false, $true, $false)
       try { $doc.ShowSpellingErrors = $false; $doc.ShowGrammaticalErrors = $false } catch { }
-      try { $doc.ActiveWindow.View.Type = 3 } catch { }            # wdPrintView
-      try { $doc.ActiveWindow.View.DisplayBackgrounds = $true } catch { }
+      # The page first, then the view: Word lays the email out once.
       $setup = $doc.PageSetup
       $setup.PageWidth = [single]($width * 72.0 / 96.0)             # the reading pane's width, in points
       $setup.PageHeight = [single]1584                              # 22 in, Word's tallest page
       foreach ($m in 'TopMargin', 'BottomMargin', 'LeftMargin', 'RightMargin', 'HeaderDistance', 'FooterDistance') {
         try { $setup.$m = [single]0 } catch { }
       }
-      # ExportAsFixedFormat(OutputFileName, wdExportFormatPDF, OpenAfterExport, wdExportOptimizeForPrint)
-      $doc.ExportAsFixedFormat($pdf, 17, $false, 0)
+      try { $doc.ActiveWindow.View.Type = 3 } catch { }            # wdPrintView
+      try { $doc.ActiveWindow.View.DisplayBackgrounds = $true } catch { }
+      # Screen quality (images at most 150 ppi: plenty for 96 dpi) unless a sharper picture was asked for.
+      $optimize = if ($dpi -gt 144) { 0 } else { 1 }
+      try {
+        # ExportAsFixedFormat(OutputFileName, wdExportFormatPDF, OpenAfterExport, OptimizeFor, wdExportAllDocument,
+        #   From, To, wdExportDocumentContent, IncludeDocProps, KeepIRM, wdExportCreateNoBookmarks,
+        #   DocStructureTags, BitmapMissingFonts, UseISO19005_1): no tagged-PDF structure, which is slow for table emails.
+        $doc.ExportAsFixedFormat($pdf, 17, $false, $optimize, 0, 1, 1, 0, $false, $true, 0, $false, $true, $false)
+      } catch {
+        $doc.ExportAsFixedFormat($pdf, 17, $false, 0)
+      }
     } finally {
       if ($doc) { try { $doc.Close(0) } catch { }; try { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($doc) } catch { } }
-      Remove-Item -LiteralPath $mht -ErrorAction SilentlyContinue
+      if ($Job.Dir) { Remove-Item -LiteralPath ([string]$Job.Dir) -Recurse -Force -ErrorAction SilentlyContinue }
     }
-    try {
-      if ($Job.Format -eq 'pdf') {
-        return @{ Bytes = [IO.File]::ReadAllBytes($pdf); Type = 'application/pdf'; Headers = @{} }
-      }
-      $png = Convert-PdfToPng $pdf ([int][Math]::Round($width * $dpi / 96.0))
-      return @{ Bytes = $png; Type = 'image/png'; Headers = @{ 'X-Outlook-Scale' = (Format-Scale ($dpi / 96.0)) } }
-    } finally {
-      Remove-Item -LiteralPath $pdf -ErrorAction SilentlyContinue
-    }
+    $pdf
   }
 
   # ---------------- Outlook engine ----------------
@@ -800,8 +1157,11 @@ $EngineCode = {
   }
 }
 
+
 # ---------------------------------------------------------------------------
 # One slot: take jobs from its engine's queue, render, answer the browser.
+# Word slot 1 keeps Word open; the others start Word only when emails are
+# waiting and no Word is free, and close it after -IdleMinutes without work.
 # ---------------------------------------------------------------------------
 $SlotScript = {
   param($Sync, $Cfg, $SlotName, $Engine, $EngineText)
@@ -816,34 +1176,71 @@ $SlotScript = {
   $handler.UseDefaultCredentials = $true
   try { $handler.DefaultProxyCredentials = [System.Net.CredentialCache]::DefaultCredentials } catch { }
   $http = New-Object System.Net.Http.HttpClient($handler)
-  $http.Timeout = [TimeSpan]::FromSeconds(15)
+  $http.Timeout = [TimeSpan]::FromSeconds(8)
   $http.MaxResponseContentBufferSize = 5MB
   [void]$http.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', 'mahmail-worker/1 (PowerShell)')
   $queue = $Sync.Queues[$Engine]
+  $keepWarm = ($SlotName -eq 'w1')
+  $lastUsed = [DateTime]::UtcNow
+
+  # 0: no Word, 1: Word open and free, 2: rendering.
+  function Set-State([int]$State) { $Sync.SlotState[$SlotName] = $State }
+  function Get-FreeWords { $n = 0; foreach ($v in $Sync.SlotState.Values) { if ($v -eq 1) { $n++ } }; $n }
 
   try {
-    if ($Engine -eq 'word') { Start-WordEngine }
     while (-not $Sync.Stop) {
+      if ($Engine -eq 'word' -and -not $script:Word) {
+        Set-State 0
+        if (-not $keepWarm -and ($queue.Count -eq 0 -or (Get-FreeWords) -gt 0)) { Start-Sleep -Milliseconds 150; continue }
+        try { Start-WordEngine } catch {
+          Write-Log "Word didn't start: $($_.Exception.GetBaseException().Message)"
+          Stop-WordEngine
+          Start-Sleep -Seconds 5
+        }
+        continue
+      }
+      if ($Engine -eq 'word') { Set-State 1 }
       $job = $null
-      if (-not $queue.TryTake([ref]$job, 500)) { continue }
+      if (-not $queue.TryTake([ref]$job, 500)) {
+        if ($Engine -eq 'word' -and -not $keepWarm -and ([DateTime]::UtcNow - $lastUsed).TotalMinutes -ge $Cfg.IdleMinutes) {
+          Set-State 0
+          Write-Log "Word closed (no work for $($Cfg.IdleMinutes) min)"
+          Stop-WordEngine
+        }
+        continue
+      }
+      if ($Engine -eq 'word') { Set-State 2 }
+      $lastUsed = [DateTime]::UtcNow
       if ([MahHttp]::IsClosed($job.Client)) { Write-Log 'skipped (the browser moved on)'; try { $job.Client.Close() } catch { }; continue }
-      $sw = [Diagnostics.Stopwatch]::StartNew()
       try {
-        $missing = 0
-        $job.Payload = [MahMime]::Build($job.Html, $job.Parts, ($Engine -eq 'word'), $job.Subject, $http, [ref]$missing)
-        $r = if ($Engine -eq 'word') { Invoke-WordJob $job } else { Invoke-OutlookJob $job }
-        $h = @{ 'X-Outlook-Mode' = $Engine; 'X-Outlook-Ms' = [string]$sw.ElapsedMilliseconds; 'X-Outlook-Cache' = 'miss'; 'X-Outlook-Missing' = [string]$missing; 'X-Outlook-Worker' = $env:COMPUTERNAME }
-        foreach ($k in $r.Headers.Keys) { $h[$k] = $r.Headers[$k] }
-        $Sync.Cache[$job.Key] = @{ Bytes = $r.Bytes; Type = $r.Type; Headers = $h.Clone(); At = [DateTime]::UtcNow }
-        foreach ($k in $job.Cors.Keys) { $h[$k] = $job.Cors[$k] }
-        [MahHttp]::Respond($job.Client, 200, $r.Type, $r.Bytes, $h)
-        Write-Log ('{0} {1}px  {2} ms  {3} KB{4}{5}' -f $Engine, $job.Width, $sw.ElapsedMilliseconds, [Math]::Round($r.Bytes.Length / 1KB),
-          $(if ($missing) { "  ($missing image(s) missing)" } else { '' }), $(if ($h['X-Outlook-Fallback']) { '  (printed: the capture was black)' } else { '' }))
+        $job.Missing = 0
+        if ($Engine -eq 'word') {
+          $prep = [MahMime]::Prepare([string]$job.Html, $job.Parts, $true, $http)
+          $job.Missing = $prep.Missing
+          $job.Dir = Join-Path $env:TEMP ('mahmail-' + $job.Id)
+          $job.Htm = [MahMime]::WriteFolder($prep, [string]$job.Dir)
+          $prep = $null
+          $pdf = Invoke-WordJob $job
+          if ($job.Format -eq 'pdf') {
+            try { Send-Render $job ([IO.File]::ReadAllBytes($pdf)) 'application/pdf' @{} } finally { Remove-Item -LiteralPath $pdf -ErrorAction SilentlyContinue }
+          } elseif ($Cfg.RasterSlots -gt 0) {
+            # A picture slot turns the PDF into the PNG: Word takes the next email now.
+            $job.Pdf = $pdf
+            $Sync.Queues.raster.Add($job)
+          } else {
+            Complete-WordPng $job $pdf
+          }
+        } else {
+          $prep = [MahMime]::Prepare([string]$job.Html, $job.Parts, $false, $http)
+          $job.Missing = $prep.Missing
+          $job.Payload = [MahMime]::BuildEml($prep, $job.Subject)
+          $prep = $null
+          $r = Invoke-OutlookJob $job
+          Send-Render $job $r.Bytes $r.Type $r.Headers
+        }
       } catch {
-        $msg = $_.Exception.GetBaseException().Message
-        Write-Log "Render failed: $msg"
-        $body = [Text.Encoding]::UTF8.GetBytes('{"error":' + (ConvertTo-Json ([string]"$Engine render failed: $msg")) + '}')
-        [MahHttp]::Respond($job.Client, 500, 'application/json; charset=utf-8', $body, $job.Cors)
+        Send-Failure $job $_.Exception.GetBaseException().Message
+        if ($job.Dir) { Remove-Item -LiteralPath ([string]$job.Dir) -Recurse -Force -ErrorAction SilentlyContinue }
         if ($Engine -eq 'word') { Stop-WordEngine }   # a fresh Word for the next job
       }
     }
@@ -851,6 +1248,28 @@ $SlotScript = {
     if ($Engine -eq 'word') { Stop-WordEngine }
     if ($script:Outlook) { try { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($script:Outlook) } catch { } }
     $http.Dispose()
+  }
+}
+
+# ---------------------------------------------------------------------------
+# One picture slot: Word's PDFs -> PNG, beside Word (which goes on to the next email).
+# ---------------------------------------------------------------------------
+$RasterScript = {
+  param($Sync, $Cfg, $SlotName, $EngineText)
+  $ErrorActionPreference = 'Stop'
+  $script:SlotName = $SlotName
+  . ([scriptblock]::Create($EngineText))
+  $queue = $Sync.Queues.raster
+  while (-not $Sync.Stop) {
+    $job = $null
+    if (-not $queue.TryTake([ref]$job, 500)) { continue }
+    if ([MahHttp]::IsClosed($job.Client)) {
+      Write-Log 'skipped (the browser moved on)'
+      try { $job.Client.Close() } catch { }
+      Remove-Item -LiteralPath ([string]$job.Pdf) -ErrorAction SilentlyContinue
+      continue
+    }
+    try { Complete-WordPng $job ([string]$job.Pdf) } catch { Send-Failure $job $_.Exception.GetBaseException().Message }
   }
 }
 
@@ -867,18 +1286,45 @@ Add-Type -AssemblyName System.Web.Extensions
 Add-Type -TypeDefinition $NativeSource -ReferencedAssemblies System.Drawing, System.Net.Http -ErrorAction Stop
 [void][MahWin]::SetProcessDPIAware()
 
+# How many Word copies: from this PC's cores and memory (a thin laptop gets 1 or 2). Only the
+# first starts at once; the others start when emails wait, and close again when idle.
+$Cores = [Environment]::ProcessorCount
+$RamGB = 0
+try { Add-Type -AssemblyName Microsoft.VisualBasic; $RamGB = [Math]::Round((New-Object Microsoft.VisualBasic.Devices.ComputerInfo).TotalPhysicalMemory / 1GB) } catch { }
+if ($WordWorkers -eq 0) {
+  $auto = [int][Math]::Max(1, [Math]::Min(3, [Math]::Floor($Cores / 2)))
+  if ($RamGB -gt 0 -and $RamGB -lt 12) { $auto = [Math]::Min($auto, 2) }
+  if ($RamGB -gt 0 -and $RamGB -lt 6) { $auto = 1 }
+  $WordWorkers = $auto
+}
+if ($RasterWorkers -eq 0) { $RasterWorkers = $(if ($Cores -ge 4) { 2 } else { 1 }) }
+
 $Sync = [hashtable]::Synchronized(@{
   Stop       = $false
   Log        = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
   CreateLock = New-Object Object
   WordPids   = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[int,int]'
+  SlotState  = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,int]'
   Cache      = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,object]'
   Queues     = @{
     word    = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
     outlook = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
+    raster  = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
   }
 })
-$Cfg = @{ MaxHeightPx = $MaxHeightPx }
+$Cfg = @{ MaxHeightPx = $MaxHeightPx; IdleMinutes = $IdleMinutes; RasterSlots = $RasterWorkers }
+
+# Word renders kept on disk: the same email opens instantly after a restart.
+if ($CacheMB -gt 0) {
+  $cacheRoot = $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { $env:TEMP })
+  [MahCache]::Dir = Join-Path $cacheRoot 'mahMail\render-cache'
+  [MahCache]::MaxBytes = [long]$CacheMB * 1MB
+  [MahCache]::Prune()
+}
+# Leftovers of a worker that was closed mid-render.
+Get-ChildItem -LiteralPath $env:TEMP -Filter 'mahmail-*' -ErrorAction SilentlyContinue |
+  Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } |
+  ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
 
 function Flush-Log {
   $line = $null
@@ -886,27 +1332,36 @@ function Flush-Log {
 }
 
 if ($SelfTest) {
-  # A sample with a table and a VML button, through the Word engine.
+  # A sample with a table, a VML button and images (a cid: image with no file, and one of the
+  # app's placeholders: both are drawn by the worker), through the Word engine.
   $script:SlotName = 'st'
   . $EngineCode
   $html = @'
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>mahMail self-test</title></head>
 <body style="margin:0;background:#eef2f4"><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" style="background:#ffffff;font-family:Segoe UI,Arial,sans-serif">
-<tr><td style="padding:24px;font-size:24px;font-weight:bold;color:#2d353b">Real Outlook self-test</td></tr>
-<tr><td style="padding:0 24px 24px;font-size:15px;line-height:22px;color:#4f5b58">If you can read this in the PNG, Word renders and Windows.Data.Pdf rasterizes on this PC.</td></tr>
+<tr><td style="padding:24px 24px 8px"><img src="cid:selftest-logo" width="240" height="60" alt="logo" style="display:block"></td></tr>
+<tr><td style="padding:16px 24px;font-size:24px;font-weight:bold;color:#2d353b">Real Outlook self-test</td></tr>
+<tr><td style="padding:0 24px 16px;font-size:15px;line-height:22px;color:#4f5b58">If you can read this and see two picture boxes in the PNG, Word renders with images and Windows.Data.Pdf rasterizes on this PC.</td></tr>
+<tr><td style="padding:0 24px 24px"><img src="/placeholders/552x120-a7c080.png" width="552" height="120" alt="banner" style="display:block"></td></tr>
 <tr><td style="padding:0 24px 32px"><!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" style="height:44px;v-text-anchor:middle;width:200px" arcsize="20%" fillcolor="#a7c080" stroke="f"><center style="color:#2d353b;font-weight:bold">VML button</center></v:roundrect><![endif]--></td></tr>
 </table></body></html>
 '@
-  $missing = 0
-  $job = @{ Id = 'selftest'; Width = 820; Dpi = 96; Format = 'png'; Payload = [MahMime]::Build($html, $null, $true, 'self-test', $null, [ref]$missing) }
+  $dir = Join-Path $env:TEMP 'mahmail-selftest'
+  Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+  $prep = [MahMime]::Prepare($html, $null, $true, $null)
+  $job = @{ Id = 'selftest'; Width = 820; Dpi = 96; Format = 'png'; Dir = $dir; Htm = [MahMime]::WriteFolder($prep, $dir) }
   $sw = [Diagnostics.Stopwatch]::StartNew()
   try {
     Start-WordEngine
-    $r = Invoke-WordJob $job
+    $started = $sw.ElapsedMilliseconds
+    $pdf = Invoke-WordJob $job
+    $printed = $sw.ElapsedMilliseconds
+    try { $png = Convert-PdfToPng $pdf 820 } finally { Remove-Item -LiteralPath $pdf -ErrorAction SilentlyContinue }
     $out = Join-Path $env:TEMP 'mahmail-selftest.png'
-    [IO.File]::WriteAllBytes($out, $r.Bytes)
+    [IO.File]::WriteAllBytes($out, $png)
     Flush-Log
-    Write-Host "Self-test OK in $($sw.ElapsedMilliseconds) ms: $out" -ForegroundColor Green
+    Write-Host ("Self-test OK in {0} ms (Word start {1} ms, render {2} ms, picture {3} ms{4}): {5}" -f $sw.ElapsedMilliseconds, $started, ($printed - $started), ($sw.ElapsedMilliseconds - $printed),
+      $(if ($script:BmpEncoder) { ', BMP pages' } else { ', PNG pages' }), $out) -ForegroundColor Green
     Start-Process $out
   } finally {
     Stop-WordEngine
@@ -957,6 +1412,12 @@ function Limit-Cache {
   }
 }
 
+function Send-Cached($Client, $Hit, [hashtable]$Cors) {
+  $h = $Hit.Headers.Clone(); $h['X-Outlook-Cache'] = 'hit'; $h['X-Outlook-Ms'] = '0'
+  foreach ($k in $Cors.Keys) { $h[$k] = $Cors[$k] }
+  [MahHttp]::Respond($Client, 200, $Hit.Type, $Hit.Bytes, $h)
+}
+
 $script:Seq = 0
 function Invoke-Connection($Client) {
   $req = $null
@@ -981,11 +1442,13 @@ function Invoke-Connection($Client) {
     return [MahHttp]::Respond($Client, 204, $null, $null, $h)
   }
   if ($req.Path -eq '/status' -and $req.Method -eq 'GET') {
+    $open = 0; foreach ($v in $Sync.SlotState.Values) { if ($v -gt 0) { $open++ } }
     return Send-Json $Client 200 @{
       ok = $true; app = 'mahmail-worker'; version = $Version
       engines = @{ word = $true; outlook = [bool]$HasOutlook }
-      slots = @{ word = $WordWorkers; outlook = $(if ($HasOutlook) { 1 } else { 0 }) }
-      queue = @{ word = $Sync.Queues.word.Count; outlook = $Sync.Queues.outlook.Count }
+      slots = @{ word = $WordWorkers; wordOpen = $open; raster = $RasterWorkers; outlook = $(if ($HasOutlook) { 1 } else { 0 }) }
+      queue = @{ word = $Sync.Queues.word.Count; raster = $Sync.Queues.raster.Count; outlook = $Sync.Queues.outlook.Count }
+      diskCache = ([MahCache]::Dir.Length -gt 0)
     } $cors
   }
   if ($req.Path -ne '/render') { return Send-Json $Client 404 @{ error = 'Not found.' } $cors }
@@ -1002,7 +1465,8 @@ function Invoke-Connection($Client) {
 
   $parts = New-Object 'System.Collections.Generic.List[MahPart]'
   $keyText = New-Object System.Text.StringBuilder
-  [void]$keyText.Append("$mode|$width|$dpi|$format|").Append([string]$body['html'])
+  # The worker's version is part of the key: a newer worker draws again.
+  [void]$keyText.Append("$Version|$mode|$width|$dpi|$format|").Append([string]$body['html'])
   foreach ($p in @($body['inline'])) {
     if (-not $p -or -not $p['cid'] -or -not $p['data']) { continue }
     try {
@@ -1015,20 +1479,30 @@ function Invoke-Connection($Client) {
   }
   $key = Get-Key $keyText.ToString()
 
-  $hit = $null
-  if (-not $body['fresh'] -and $Sync.Cache.TryGetValue($key, [ref]$hit)) {
-    $hit.At = [DateTime]::UtcNow
-    $h = $hit.Headers.Clone(); $h['X-Outlook-Cache'] = 'hit'; $h['X-Outlook-Ms'] = '0'
-    foreach ($k in $cors.Keys) { $h[$k] = $cors[$k] }
-    return [MahHttp]::Respond($Client, 200, $hit.Type, $hit.Bytes, $h)
+  if (-not $body['fresh']) {
+    $hit = $null
+    if ($Sync.Cache.TryGetValue($key, [ref]$hit)) {
+      $hit.At = [DateTime]::UtcNow
+      return Send-Cached $Client $hit $cors
+    }
+    if ($mode -eq 'word') {
+      $type = ''; $kept = $null
+      $bytes = [MahCache]::Get($key, [ref]$type, [ref]$kept)
+      if ($bytes) {
+        $hit = @{ Bytes = $bytes; Type = $type; Headers = $kept; At = [DateTime]::UtcNow }
+        $Sync.Cache[$key] = $hit
+        Limit-Cache
+        return Send-Cached $Client $hit $cors
+      }
+    }
   }
 
   $script:Seq++
   $id = '{0}{1}' -f [DateTime]::UtcNow.ToString('HHmmssfff'), $script:Seq
   $Sync.Queues[$mode].Add(@{
-    Id = $id; Key = $key; Client = $Client; Cors = $cors
+    Id = $id; Key = $key; Client = $Client; Cors = $cors; Mode = $mode
     Html = [string]$body['html']; Parts = $parts; Subject = "mahmail render $id"
-    Width = $width; Dpi = $dpi; Format = $format
+    Width = $width; Dpi = $dpi; Format = $format; Sw = [Diagnostics.Stopwatch]::StartNew(); Missing = 0
   })
   Limit-Cache
 }
@@ -1044,10 +1518,13 @@ $slots = @()
 for ($i = 1; $i -le $WordWorkers; $i++) { $slots += , @("w$i", 'word') }
 if ($HasOutlook) { $slots += , @('o1', 'outlook') }
 elseif (-not $NoOutlook) { Write-Host 'Outlook is not installed: only the Word engine runs.' -ForegroundColor Yellow }
+for ($i = 1; $i -le $RasterWorkers; $i++) { $slots += , @("p$i", 'raster') }
 
 Write-Host ''
-Write-Host "mahMail render worker  ->  http://127.0.0.1:$Port" -ForegroundColor Cyan
-Write-Host ("  {0} Word slot(s){1}   -   for {2}" -f $WordWorkers, $(if ($HasOutlook) { ' + Outlook' } else { '' }), (($Origins + 'this PC (localhost)') -join ', '))
+Write-Host "mahMail render worker $Version  ->  http://127.0.0.1:$Port" -ForegroundColor Cyan
+Write-Host ("  Up to {0} Word cop{1} (one open now, more while emails wait){2}, {3} picture thread(s)   -   {4} cores{5}" -f $WordWorkers, $(if ($WordWorkers -eq 1) { 'y' } else { 'ies' }),
+  $(if ($HasOutlook) { ' + Outlook' } else { '' }), $RasterWorkers, $Cores, $(if ($RamGB) { ", $RamGB GB" } else { '' }))
+Write-Host ("  For {0}.  Renders kept on disk: {1}" -f (($Origins + 'this PC (localhost)') -join ', '), $(if ([MahCache]::Dir) { [MahCache]::Dir } else { 'off' }))
 Write-Host '  In mahMail, preview Classic Outlook and pick Word or Outlook.   Ctrl+C stops.'
 Write-Host ''
 
@@ -1060,7 +1537,8 @@ try {
     $rs.Open()
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
-    [void]$ps.AddScript($SlotScript).AddArgument($Sync).AddArgument($Cfg).AddArgument($s[0]).AddArgument($s[1]).AddArgument($engineText)
+    if ($s[1] -eq 'raster') { [void]$ps.AddScript($RasterScript).AddArgument($Sync).AddArgument($Cfg).AddArgument($s[0]).AddArgument($engineText) }
+    else { [void]$ps.AddScript($SlotScript).AddArgument($Sync).AddArgument($Cfg).AddArgument($s[0]).AddArgument($s[1]).AddArgument($engineText) }
     $running += [pscustomobject]@{ Name = $s[0]; PS = $ps; RS = $rs; Handle = $ps.BeginInvoke(); Reported = $false }
   }
   while ($true) {
@@ -1077,7 +1555,8 @@ try {
       }
     }
     if (-not ($running | Where-Object { -not $_.Handle.IsCompleted })) { Write-Host 'Every slot stopped.' -ForegroundColor Red; break }
-    Start-Sleep -Milliseconds 20
+    # Wakes as soon as a browser connects (at most 20 ms idle between log flushes).
+    [void]$listener.Server.Poll(20000, [System.Net.Sockets.SelectMode]::SelectRead)
   }
 } finally {
   Write-Host 'Stopping...' -ForegroundColor DarkGray
@@ -1085,7 +1564,10 @@ try {
   try { $listener.Stop() } catch { }
   foreach ($q in $Sync.Queues.Values) {
     $job = $null
-    while ($q.TryTake([ref]$job)) { try { $job.Client.Close() } catch { } }
+    while ($q.TryTake([ref]$job)) {
+      try { $job.Client.Close() } catch { }
+      if ($job.Pdf) { Remove-Item -LiteralPath ([string]$job.Pdf) -ErrorAction SilentlyContinue }
+    }
   }
   $deadline = (Get-Date).AddSeconds(25)
   while ((Get-Date) -lt $deadline -and ($running | Where-Object { -not $_.Handle.IsCompleted })) { Flush-Log; Start-Sleep -Milliseconds 200 }

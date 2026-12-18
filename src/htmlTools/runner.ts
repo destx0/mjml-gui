@@ -1,8 +1,12 @@
 /**
  * Off-main-thread runner for `runTools()`: uses a dedicated Web Worker in the
- * browser (cancelling superseded heavy runs by terminating the busy worker)
- * and falls back cleanly to main-thread execution where Workers aren't
+ * browser and falls back cleanly to main-thread execution where Workers aren't
  * available (tests / older environments).
+ *
+ * A superseded run is dropped by its id. The worker itself is only killed when
+ * that run has already gone on for a while (a multi-second pass): starting a
+ * new one means loading and compiling the tools again, which costs more on a
+ * slow computer than letting a short run finish.
  */
 import { CharOptions, ToolProgress, ToolRun, ToolState, runTools } from './tools';
 import type { WorkerRunRequest, WorkerRunResponse } from './tools.worker';
@@ -18,6 +22,9 @@ export interface ToolsRunner {
   dispose: () => void;
 }
 
+/** A superseded run older than this gets its worker killed rather than waited for. */
+const KILL_AFTER_MS = 900;
+
 const canUseWorker = () =>
   typeof Worker === 'function' &&
   typeof navigator !== 'undefined' &&
@@ -26,13 +33,16 @@ const canUseWorker = () =>
 export function createToolsRunner(): ToolsRunner {
   let worker: Worker | null = null;
   let workerFailed = !canUseWorker();
-  let busy = false;
+  /** Runs posted to the worker and not answered yet (a superseded one may still be finishing). */
+  let queued = 0;
   let nextId = 0;
   let activeId = 0;
   let activeResolve: ((r: ToolRun | null) => void) | null = null;
   let activeProgress: ((p: ToolProgress) => void) | null = null;
   /** The run in flight, to redo on the main thread if the worker dies. */
   let activeArgs: [string, ToolState, CharOptions] | null = null;
+  /** When the worker started the run it is on. */
+  let busySince = 0;
 
   const dropWorker = () => {
     if (!worker) return;
@@ -42,7 +52,7 @@ export function createToolsRunner(): ToolsRunner {
       // already terminated
     }
     worker = null;
-    busy = false;
+    queued = 0;
   };
 
   const settle = (value: ToolRun | null) => {
@@ -50,7 +60,6 @@ export function createToolsRunner(): ToolsRunner {
     activeResolve = null;
     activeProgress = null;
     activeArgs = null;
-    busy = false;
     res?.(value);
   };
 
@@ -61,6 +70,10 @@ export function createToolsRunner(): ToolsRunner {
       const w = new Worker(new URL('./tools.worker.ts', import.meta.url), { type: 'module' });
       w.onmessage = (ev: MessageEvent<WorkerRunResponse>) => {
         const msg = ev.data;
+        if (msg && msg.type !== 'progress') {
+          queued = Math.max(0, queued - 1);
+          busySince = Date.now();
+        }
         if (!msg || msg.runId !== activeId) return;
         if (msg.type === 'progress') activeProgress?.(msg.progress);
         else if (msg.type === 'done') settle(msg.result);
@@ -85,10 +98,11 @@ export function createToolsRunner(): ToolsRunner {
 
   const cancel = () => {
     activeId++;
-    if (busy) {
-      // Terminating interrupts a multi-second pass immediately instead of queueing behind it.
+    if (queued > 1 || (queued > 0 && Date.now() - busySince > KILL_AFTER_MS)) {
+      // A long pass (or one already waiting behind it): terminating interrupts it now instead of queueing behind it.
       dropWorker();
     }
+    // A short run finishes in the warm worker; its answer is ignored (stale id).
     settle(null);
   };
 
@@ -106,17 +120,17 @@ export function createToolsRunner(): ToolsRunner {
       return Promise.resolve(runTools(html, state, chars, onProgress));
     }
     return new Promise<ToolRun | null>((resolve) => {
-      busy = true;
+      if (!queued) busySince = Date.now();
       activeResolve = resolve;
       activeProgress = onProgress || null;
       activeArgs = [html, state, chars];
       const req: WorkerRunRequest = { runId, html, state, chars };
       try {
         w.postMessage(req);
+        queued++;
       } catch {
         workerFailed = true;
         dropWorker();
-        busy = false;
         activeResolve = null;
         activeProgress = null;
         resolve(runTools(html, state, chars, onProgress));

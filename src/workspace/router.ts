@@ -90,20 +90,11 @@ export function routePath(route: Route): string {
     const base = route.project === LIBRARY_ID ? '/library' : `/projects/${enc(route.project)}`;
     return route.file ? `${base}/${FOLDER[route.file.kind]}/${enc(route.file.name)}` : base;
   }
-  return '/';
+  // The projects list has its own address: a bare `/` opens Studio.
+  return '/projects';
 }
 
 const here = () => routePath(parseRoute(location.pathname, location.search));
-
-/** First load of this tab (not a reload or Back): a bare `/` opens Studio (over the last project). */
-const freshVisit = () => {
-  try {
-    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    return !nav || nav.type === 'navigate';
-  } catch {
-    return true;
-  }
-};
 
 export function createRouter(editor: Editor, session: Session, home: Home) {
   /** >0 while following the address: changes then replace the entry instead of adding one. */
@@ -302,7 +293,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     follow(parseRoute(location.pathname, location.search));
   });
 
-  /** First load: open what the address names (Studio on a bare visit). */
+  /** First load: open what the address names (Studio on a bare `/`). */
   async function start() {
     const route = parseRoute(location.pathname, location.search);
     applying++;
@@ -319,8 +310,8 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdPngFixer);
       } else if (route.view === 'home') {
-        if (freshVisit() && location.pathname === '/') {
-          // Opening the app (a bare visit, not a reload or Back) lands on Studio, over the last project.
+        if (location.pathname === '/') {
+          // Opening the app at `/` lands on Studio, over the last project (Projects is /projects).
           await home.start({ kind: 'resume' });
           editor.runCommand(cmdStudio);
         } else await home.start({ kind: 'home' });

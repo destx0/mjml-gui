@@ -41,7 +41,7 @@
     try { & $node.Source update.js --from $From } finally { Pop-Location }
     Say 'mahMail already open? Close its window first (or use Check for updates in its menu).'
   } else {
-    # The office network: the PC's proxy and your Windows sign-in, TLS 1.2.
+    # The PC's own network settings (proxy, Windows sign-in) and TLS 1.2.
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch { }
     $web = New-Object Net.WebClient
     $web.Proxy = [Net.WebRequest]::GetSystemWebProxy()

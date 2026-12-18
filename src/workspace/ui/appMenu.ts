@@ -9,6 +9,7 @@
  * registered here when the menu opens, so the items always match the state.
  */
 import type { Editor } from 'grapesjs';
+import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guide';
 import { cmdCompatGuide } from '../../compat/monaco';
 import { cmdCodeDock } from '../../codeEditor/toggleCodeDock';
 import { cmdExportMenu } from '../../commands/exportMenu';
@@ -59,8 +60,16 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const project = ctx?.session.state.project;
   const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
   const dark = currentTheme() === 'dark';
+  // A full-screen page (Studio, PNG fixer, Send test, the guide) covers the projects list.
+  const pages = [cmdStudio, cmdPngFixer, cmdSendPanel].filter((c) => editor.Commands.isActive(c));
+  const covered = pages.length > 0 || isCompatGuideOpen();
+  const toProjects = () => {
+    pages.forEach((c) => editor.stopCommand(c));
+    leaveCompatGuide();
+    ctx?.goHome();
+  };
   const items: MenuItem[] = [
-    { label: 'Projects', icon: 'folder', checked: home, run: () => ctx?.goHome() },
+    { label: 'Projects', icon: 'folder', checked: home && !covered, run: toProjects },
     // Send test sends the open design (or .eml files) and sits over an open email.
     { label: 'Send test', icon: 'send', disabled: !project, run: run(cmdSendPanel) },
     { label: 'Studio', icon: 'compare', run: run(cmdStudio) },

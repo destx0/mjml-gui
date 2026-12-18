@@ -2,7 +2,7 @@ import { parseRoute, routePath, Route } from '../../src/workspace/router';
 
 describe('app routes', () => {
   const cases: [string, Route][] = [
-    ['/', { view: 'home' }],
+    ['/projects', { view: 'home' }],
     ['/projects/acme-news', { view: 'project', project: 'acme-news', file: undefined }],
     ['/projects/acme-news/emails/Spring%20sale%20v1.2', { view: 'project', project: 'acme-news', file: { kind: 'email', name: 'Spring sale v1.2' } }],
     ['/projects/acme-news/components/Footer', { view: 'project', project: 'acme-news', file: { kind: 'component', name: 'Footer' } }],
@@ -41,6 +41,10 @@ describe('app routes', () => {
     }
     expect(parseRoute('/minify')).toEqual({ view: 'studio', mode: 'split' });
     expect(routePath(parseRoute('/minify'))).toBe('/studio');
+  });
+
+  test('a bare / parses as home (the app opens Studio there on load)', () => {
+    expect(parseRoute('/')).toEqual({ view: 'home' });
   });
 
   test('unknown addresses and half paths fall back', () => {

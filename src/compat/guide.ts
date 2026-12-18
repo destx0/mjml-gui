@@ -242,6 +242,9 @@ export interface GuidePlace {
 
 /** Close the guide without announcing it (the app's router already moved on). */
 export const closeCompatGuide = () => closeOpen?.(true);
+/** Close the guide as the user would (the router follows), e.g. the app menu's Projects. */
+export const leaveCompatGuide = () => closeOpen?.(false);
+export const isCompatGuideOpen = () => closeOpen !== null;
 
 /** Features of the current email that may break, for "This email" and export checks. */
 export function emailIssues(editor: Editor): CompatIssue[] {

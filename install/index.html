@@ -70,16 +70,15 @@
     (<a href="https://nodejs.org" rel="noopener">nodejs.org</a>). Run the same line again to update.</p>
 
   <section class="way main">
-    <div class="way-head"><h2>PowerShell</h2><span class="tag">Best for office PCs</span></div>
+    <div class="way-head"><h2>PowerShell</h2><span class="tag">Recommended</span></div>
     <div class="cmd"><pre data-cmd="ps"></pre><button type="button" title="Copy the command">Copy</button></div>
-    <p class="note">Start → type <b>PowerShell</b> → paste → <kbd>Enter</kbd>. Goes through the PC’s proxy with your
-      Windows sign-in, puts mahMail in <code>%LOCALAPPDATA%\mahMail</code>, adds it to the Start menu and the
+    <p class="note">Start → type <b>PowerShell</b> → paste → <kbd>Enter</kbd>. Uses the PC’s own network settings, puts mahMail in <code>%LOCALAPPDATA%\mahMail</code>, adds it to the Start menu and the
       desktop, and opens it.</p>
   </section>
 
   <h2>Other ways</h2>
   <section class="way">
-    <div class="way-head"><h3>Command Prompt</h3><span class="where">When PowerShell scripts are blocked</span></div>
+    <div class="way-head"><h3>Command Prompt</h3><span class="where">If the PowerShell line is blocked</span></div>
     <div class="cmd"><pre data-cmd="cmd"></pre><button type="button" title="Copy the command">Copy</button></div>
     <p class="note">Uses the <code>curl</code> and <code>tar</code> built into Windows 10 and 11. Installs into a
       <code>mahmail</code> folder where you run it; no shortcuts, so start it with <code>mahmail\mahMail.cmd</code>.</p>
@@ -87,13 +86,12 @@
   <section class="way">
     <div class="way-head"><h3>Node.js</h3><span class="where">Any terminal, also Mac and Linux</span></div>
     <div class="cmd"><pre data-cmd="node"></pre><button type="button" title="Copy the command">Copy</button></div>
-    <p class="note">Same install as PowerShell. Node doesn’t use the office proxy for this first step: behind one, use
-      PowerShell.</p>
+    <p class="note">Same install as PowerShell. If it can’t connect, use the PowerShell line.</p>
   </section>
   <section class="way">
     <div class="way-head"><h3>npx</h3><span class="where">When npm works on the PC</span></div>
     <div class="cmd"><pre data-cmd="npx"></pre><button type="button" title="Copy the command">Copy</button></div>
-    <p class="note">Same install, through npm (and npm’s proxy settings, if the company set them).</p>
+    <p class="note">Same install, through npm.</p>
   </section>
 
   <h2>Open it next time</h2>
@@ -135,9 +133,11 @@ $env:MAHMAIL_NO_START = '1'</pre><button type="button" title="Copy">Copy</button
     <summary>Troubleshooting</summary>
     <ul>
       <li><b>“node is not recognized”</b>: install Node.js 18+ from nodejs.org, then open a new window.</li>
+      <li><b>Antivirus or a security policy</b> may block or warn about a line that downloads and runs a script
+        (PowerShell’s <code>iex</code> most often). Try another line, or allow it if your policy permits.</li>
       <li><b>The PowerShell line is blocked</b>: use the Command Prompt line.</li>
-      <li><b>fetch failed / ECONNREFUSED</b> with Node or npx: the office proxy; use the PowerShell line.</li>
-      <li><b>Word and Outlook previews</b> start with mahMail on PCs with Office; nothing else to run.</li>
+      <li><b>fetch failed / ECONNREFUSED</b> with Node or npx: the network needs its proxy; use the PowerShell line.</li>
+      <li><b>Word and Outlook previews</b> start with mahMail on PCs with Microsoft Office; nothing else to run.</li>
     </ul>
   </details>
 

@@ -19,7 +19,9 @@
   there it runs with `node serve.js`. Keep the app offline-ready: no CDN or
   other remote URL the app loads at runtime (bundle or self-host it instead).
 - After finishing and verifying code changes, always:
-  1. Commit the changes and push to `main`.
+  1. Bump the app version (`npm version patch --no-git-tag-version`; minor
+     for a bigger feature) in the same commit, so every shipped package has
+     its own number. Commit the changes and push to `main`.
   2. Rebuild the whole app and its package with `npm run package:app` (it runs
      `vite build`, so `dist-app/` and the hosted app update immediately; no
      service restart needed unless `tools/serve.js`, the APIs it loads,

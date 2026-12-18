@@ -6,9 +6,9 @@ Windows PowerShell 5.1, .NET 4.8, Office COM, Win32 and Windows' own PDF rendere
 
 The worker listens on `http://127.0.0.1:24818`, the loopback address, so other
 computers can't reach it. It answers only the mahMail app's pages (their
-`Origin`): `https://mahmail.pugg.in`, `https://mamail.pugg.in`, and a copy
-served on the same PC (`http://localhost` or `http://127.0.0.1`, any port, e.g.
-the packaged app's `node serve.js`). Your browser on the same PC sends it the
+`Origin`): any `https://….pugg.in` address (`https://mahmail.pugg.in`,
+`https://mamail.pugg.in`, …) and a copy served on the same PC (`localhost`,
+`127.0.0.1` or `[::1]`, any port, e.g. the packaged app's `node serve.js`). Your browser on the same PC sends it the
 email and gets the picture back.
 
 ## Engines

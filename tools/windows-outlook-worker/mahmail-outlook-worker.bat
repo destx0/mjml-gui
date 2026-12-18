@@ -23,10 +23,10 @@ exit /b %MAHMAIL_RC%
   .NET 4.8, Office 2016+ (COM), Win32 and Windows' own PDF renderer.
 
   It listens on the loopback address only (other computers can't reach it)
-  and answers only the mahMail app's own pages (the Origin header): by default
-  https://mahmail.pugg.in, https://mamail.pugg.in and a copy served on this PC
-  (http://localhost or http://127.0.0.1, any port). The browser on this PC
-  sends the email; the worker sends the picture back.
+  and answers only the mahMail app's own pages (the Origin header): any
+  https://*.pugg.in address (mahmail.pugg.in, mamail.pugg.in, ...) and a copy
+  served on this PC (localhost, 127.0.0.1 or [::1], any port). The browser on
+  this PC sends the email; the worker sends the picture back.
 
   Two engines:
     word     Hidden Word copies open the email (an .htm file with its images
@@ -67,7 +67,7 @@ Set-StrictMode -Off
 
 # The mahMail app's addresses: only their pages may use the worker.
 $DefaultOrigins = @('https://mahmail.pugg.in', 'https://mamail.pugg.in')
-$Version = '1.1'
+$Version = '1.2'
 
 # ---------------------------------------------------------------------------
 # Native helpers (compiled once, shared by every runspace in this process).
@@ -1375,8 +1375,10 @@ if ($SelfTest) {
 # ---------------------------------------------------------------------------
 $Origins = @($DefaultOrigins + $AllowOrigin | ForEach-Object { ([string]$_).TrimEnd('/').ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
 $HostsOk = @("127.0.0.1:$Port", "localhost:$Port")
-# The app served on this PC (node serve.js from the packaged copy), on any port.
-$LocalOrigin = '^http://(localhost|127\.0\.0\.1)(:\d+)?$'
+# The app served on this PC (node serve.js from the packaged copy), on any port, and any of
+# the app's own pugg.in addresses (mahmail.pugg.in, mamail.pugg.in, ...).
+$LocalOrigin = '^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$'
+$AppOrigin = '^https://([a-z0-9-]+\.)*pugg\.in$'
 $Json = New-Object System.Web.Script.Serialization.JavaScriptSerializer
 $Json.MaxJsonLength = [int]::MaxValue
 $HasOutlook = (-not $NoOutlook) -and (Test-Path -LiteralPath 'Registry::HKEY_CLASSES_ROOT\Outlook.Application')
@@ -1427,7 +1429,7 @@ function Invoke-Connection($Client) {
   # Only this PC's browser on the mahMail app's pages (and local tools, which send no Origin).
   if ($HostsOk -notcontains $req.Header('Host').ToLowerInvariant()) { return Send-Json $Client 403 @{ error = 'Wrong host.' } @{} }
   $origin = $req.Header('Origin').TrimEnd('/').ToLowerInvariant()
-  if ($origin -and $Origins -notcontains $origin -and $origin -notmatch $LocalOrigin) {
+  if ($origin -and $Origins -notcontains $origin -and $origin -notmatch $LocalOrigin -and $origin -notmatch $AppOrigin) {
     Write-Log "Refused a request from $origin (not a mahMail address; add it with -AllowOrigin)."
     return Send-Json $Client 403 @{ error = "$origin may not use this worker." } @{}
   }
@@ -1524,7 +1526,7 @@ Write-Host ''
 Write-Host "mahMail render worker $Version  ->  http://127.0.0.1:$Port" -ForegroundColor Cyan
 Write-Host ("  Up to {0} Word cop{1} (one open now, more while emails wait){2}, {3} picture thread(s)   -   {4} cores{5}" -f $WordWorkers, $(if ($WordWorkers -eq 1) { 'y' } else { 'ies' }),
   $(if ($HasOutlook) { ' + Outlook' } else { '' }), $RasterWorkers, $Cores, $(if ($RamGB) { ", $RamGB GB" } else { '' }))
-Write-Host ("  For {0}.  Renders kept on disk: {1}" -f (($Origins + 'this PC (localhost)') -join ', '), $(if ([MahCache]::Dir) { [MahCache]::Dir } else { 'off' }))
+Write-Host ("  For {0}.  Renders kept on disk: {1}" -f (($Origins + '*.pugg.in' + 'this PC (localhost, any port)') -join ', '), $(if ([MahCache]::Dir) { [MahCache]::Dir } else { 'off' }))
 Write-Host '  In mahMail, preview Classic Outlook and pick Word or Outlook.   Ctrl+C stops.'
 Write-Host ''
 

@@ -85,6 +85,33 @@ try {
   console.warn(`mahMail: real Outlook renders disabled (${err.message})`);
 }
 
+// Updates for the portable copy (`node update.js` on the office PC): the newest package
+// without .env, from this checkout's dist-pkg/ (written by `npm run package:app`).
+const UPDATES = path.resolve(process.env.MAHMAIL_UPDATES || path.join(__dirname, '..', 'dist-pkg'));
+const UPDATE_FILES = { 'latest.json': 'application/json; charset=utf-8', 'mahmail-update.zip': 'application/zip' };
+function serveUpdate(req, res) {
+  const m = /^\/api\/update\/([^/?#]+)(?:[?#]|$)/.exec(req.url || '');
+  if (!m) return false;
+  const type = UPDATE_FILES[m[1]];
+  const file = type && path.join(UPDATES, m[1]);
+  if (!file || (req.method !== 'GET' && req.method !== 'HEAD')) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not Found');
+    return true;
+  }
+  fs.stat(file, (err, stat) => {
+    if (err || !stat.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('No update here');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': stat.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  });
+  return true;
+}
+
 const HASHED_ASSET_RE = /\.[0-9a-f]{8,}\.(js|css|woff2?|png|svg|webp)$/i;
 
 function resolveFilePath(urlPath) {
@@ -117,6 +144,7 @@ const server = http.createServer((req, res) => {
   if (mailApi && mailApi(req, res)) return;
   if (outlookApi && outlookApi(req, res)) return;
   if (servePlaceholder && servePlaceholder(req, res)) return;
+  if (serveUpdate(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method Not Allowed');

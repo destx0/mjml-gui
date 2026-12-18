@@ -8,7 +8,8 @@
  *
  *   mahmail/
  *     serve.js        the one command (starts tools/serve.js)
- *     package.json    no dependencies (`npm start` works too)
+ *     update.js       `node update.js`: the newest build from the mahMail server
+ *     package.json    no dependencies (`npm start` works too); version, commit, build time
  *     README.txt
  *     .env            sender and recipient settings from the repo's .env, without
  *                     the Resend key (paste it in Settings → Sending on that PC)
@@ -18,7 +19,12 @@
  * The zip carries the commercial fonts this machine has (fonts/hurme): share
  * its link with care. It never carries RESEND_API_KEY. It is never committed
  * (dist-pkg/ is git-ignored).
+ *
+ * Also written: dist-pkg/mahmail-update.zip (the same without .env) and
+ * dist-pkg/latest.json. The hosted server (tools/serve.js) serves both at
+ * /api/update/, which is where `node update.js` on that PC gets them.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -28,6 +34,7 @@ const APP = path.join(ROOT, 'dist-app');
 const OUT = path.join(ROOT, 'dist-pkg');
 const STAGE = path.join(OUT, 'mahmail');
 const ZIP = path.join(OUT, 'mahmail-app.zip');
+const UPDATE_ZIP = path.join(OUT, 'mahmail-update.zip');
 
 /** The server's files: serve.js, what it requires, and what those require. */
 const TOOLS = ['serve.js', 'mail-api.js', 'placeholders.js', 'outlook-render-api.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js'];
@@ -45,18 +52,6 @@ for (const file of TOOLS) {
   fs.mkdirSync(path.dirname(path.join(STAGE, 'tools', file)), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'tools', file), path.join(STAGE, 'tools', file));
 }
-// The repo's .env without the Resend key: the key is pasted in Settings on the PC it runs on.
-const env = path.join(ROOT, '.env');
-if (fs.existsSync(env)) {
-  const { setEnvValues } = require('./mail-api.js');
-  // Commented-out keys go too: no line that names or holds a key.
-  const text = setEnvValues(fs.readFileSync(env, 'utf8'), { RESEND_API_KEY: '' })
-    .split('\n')
-    .filter((line) => !/RESEND_API_KEY|\bre_[A-Za-z0-9_-]{8,}/.test(line))
-    .join('\n');
-  fs.writeFileSync(path.join(STAGE, '.env'), text);
-}
-
 const version = require(path.join(ROOT, 'package.json')).version;
 let commit = '';
 try {
@@ -65,10 +60,12 @@ try {
   // not a git checkout
 }
 
+const builtAt = new Date().toISOString();
+fs.copyFileSync(path.join(ROOT, 'tools', 'update.js'), path.join(STAGE, 'update.js'));
 fs.writeFileSync(path.join(STAGE, 'serve.js'), "'use strict';\n// mahMail: `node serve.js` (options: --port 24817, --host 127.0.0.1).\nrequire('./tools/serve.js');\n");
 fs.writeFileSync(
   path.join(STAGE, 'package.json'),
-  JSON.stringify({ name: 'mahmail-app', version, private: true, type: 'commonjs', description: `mahMail ${version}${commit ? ` (${commit})` : ''}, packaged`, scripts: { start: 'node serve.js' } }, null, 2) + '\n'
+  JSON.stringify({ name: 'mahmail-app', version, commit, builtAt, private: true, type: 'commonjs', description: `mahMail ${version}${commit ? ` (${commit})` : ''}, packaged`, scripts: { start: 'node serve.js', update: 'node update.js' } }, null, 2) + '\n'
 );
 
 // Windows line endings: Notepad shows the readme either way, but this is for Windows.
@@ -95,8 +92,33 @@ Outlook preview. Already running the .bat? Start with --no-worker.
 Your emails and projects are kept in this browser's storage for this
 address (http://127.0.0.1:24817), not in this folder: use the same
 address and port every time.
+
+Update to the newest version (needs internet; keeps your .env):
+
+  node update.js            then restart node serve.js
+  node update.js --check    only say whether there is a newer one
 `;
 fs.writeFileSync(path.join(STAGE, 'README.txt'), readme.replace(/\n/g, '\r\n'));
+
+// The update (`node update.js` on the PC): everything but .env, and what it is.
+execFileSync('zip', ['-r', '-q', '-X', UPDATE_ZIP, 'mahmail'], { cwd: OUT, stdio: 'inherit' });
+const updateBytes = fs.readFileSync(UPDATE_ZIP);
+fs.writeFileSync(
+  path.join(OUT, 'latest.json'),
+  JSON.stringify({ app: 'mahmail', version, commit, builtAt, file: 'mahmail-update.zip', size: updateBytes.length, sha256: crypto.createHash('sha256').update(updateBytes).digest('hex') }, null, 2) + '\n'
+);
+
+// The repo's .env without the Resend key: the key is pasted in Settings on the PC it runs on.
+const env = path.join(ROOT, '.env');
+if (fs.existsSync(env)) {
+  const { setEnvValues } = require('./mail-api.js');
+  // Commented-out keys go too: no line that names or holds a key.
+  const text = setEnvValues(fs.readFileSync(env, 'utf8'), { RESEND_API_KEY: '' })
+    .split('\n')
+    .filter((line) => !/RESEND_API_KEY|\bre_[A-Za-z0-9_-]{8,}/.test(line))
+    .join('\n');
+  fs.writeFileSync(path.join(STAGE, '.env'), text);
+}
 
 execFileSync('zip', ['-r', '-q', '-X', ZIP, 'mahmail'], { cwd: OUT, stdio: 'inherit' });
 fs.rmSync(STAGE, { recursive: true, force: true });

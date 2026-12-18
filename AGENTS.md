@@ -24,6 +24,10 @@
      `vite build`, so `dist-app/` and the hosted app update immediately; no
      service restart needed unless `tools/serve.js`, the APIs it loads,
      `mahmail-serve` or `mahmail.service` changed).
+     The same build also writes `dist-pkg/mahmail-update.zip` (no `.env`) and
+     `latest.json`, which the hosted server serves at `/api/update/`: on the
+     office PC, `node update.js` installs it. `tools/serve.js` changed? Restart
+     `mahmail.service` so the hosted app serves the update route.
   3. Upload the package with the pugg CLI (`pugg-upload` skill):
      `pugg dist-pkg/mahmail-app.zip` and give the user the printed link.
      The zip carries the commercial Hurme fonts and the `.env` without the

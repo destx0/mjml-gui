@@ -7,9 +7,9 @@
  *   left:     sources (drop, paste or pick; several at once)
  *   centre:   the output at zoom on a checkerboard; drag the image to move
  *             it, its handles to resize, the knob above it to rotate
- *   right:    two tabs. Image: this image's size, rotation, flips and
- *             position. Canvas: output size, fit, background, clean up,
- *             export, for every source.
+ *   right:    one settings panel. Canvas (every source): output size, fit,
+ *             background. Image (this one): size, rotation, flips and
+ *             position. Export: file name, @2x, trim, crisp.
  *
  * The canvas settings and the alignment apply to every source; a resize,
  * turn or position set by hand belongs to one image until Reset.
@@ -327,24 +327,20 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
   dock.append(zoomOut, zoomVal, zoomIn, h('span', `${CLS}-dock-sep`), zoomFit, gridBtn);
   stage.append(world, empty, dock);
 
-  /* ================= settings: tabs ================= */
+  /* ================= settings: one panel (Canvas · Image · Export) ================= */
   const setSide = h('aside', `${CLS}-side ${CLS}-set`);
-  const tabs = h('div', `${CLS}-tabs`);
-  tabs.setAttribute('role', 'tablist');
-  const tabImage = button('', 'Image', 'This image: size, rotation and position', () => setTab('image'));
-  const tabCanvas = button('', 'Canvas', 'Every image: output size, fit, background and export', () => setTab('canvas'));
-  for (const t of [tabImage, tabCanvas]) t.setAttribute('role', 'tab');
-  tabs.append(tabImage, tabCanvas);
-  const imageBody = h('div', `${CLS}-set-body`);
-  const canvasBody = h('div', `${CLS}-set-body`);
-  imageBody.setAttribute('role', 'tabpanel');
-  canvasBody.setAttribute('role', 'tabpanel');
-  setSide.append(tabs, imageBody, canvasBody);
-  function setTab(t: FixSettings['tab']) {
-    S.tab = t;
-    saveSettings(S);
-    paintTabs();
-  }
+  const setBody = h('div', `${CLS}-set-body`);
+  const canvasBody = h('div');
+  const imageBody = h('div');
+  const exportBody = h('div');
+  setBody.append(canvasBody, imageBody, exportBody);
+  setSide.append(setBody);
+  /** A gap between groups inside one section (no heading of their own). */
+  const group = (...els: HTMLElement[]) => {
+    const g = h('div', `${CLS}-group`);
+    g.append(...els);
+    return g;
+  };
 
   const section = (parent: HTMLElement, name: string, extra?: HTMLElement) => {
     const sec = h('section', `${CLS}-sec`);
@@ -399,11 +395,8 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
   }
   const tool = (icon: string, tip: string, run: () => void) => button(`${CLS}-tool`, icon, tip, run);
 
-  /* ---------- Image tab ---------- */
-  const noImage = h('div', `${CLS}-none`, 'Add a PNG to resize, turn and place it.');
-  imageBody.append(noImage);
-  const imageSecs = h('div');
-  imageBody.append(imageSecs);
+  /* ---------- Image (the one shown; hidden until there is one) ---------- */
+  const imageSecs = imageBody;
 
   // Size and rotation
   const editImage = (fn: (s: Source, p: Placement) => void) => {
@@ -422,7 +415,7 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     }
     transform(s, { sx, sy });
   };
-  const sizeSec = section(imageSecs, 'Size');
+  const sizeSec = section(imageSecs, 'Image');
   const iwField = numField('W', 'Image width', () => (cur() ? placeOf(cur()!).dw : 0), (v) => editImage((s, p) => setImageSize(s, p, v, null)));
   const ihField = numField('H', 'Image height', () => (cur() ? placeOf(cur()!).dh : 0), (v) => editImage((s, p) => setImageSize(s, p, null, v)));
   const ratioBtn = button(`${CLS}-link`, uiIcon('link'), 'Keep proportions', () => {
@@ -454,22 +447,21 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     s.moved = null;
   };
   const fitImage = (cover: boolean) => editImage((s) => fitTo(s, cover ? 'fill' : 'fit'));
-  const fitBtn = button(`${CLS}-tool ${CLS}-tool-text`, `${ICON.fitIn}<span>Fit</span>`, 'Scale to fit inside the canvas', () => (fitImage(false), paintAll()));
-  const fillBtn = button(`${CLS}-tool ${CLS}-tool-text`, `${ICON.fill}<span>Fill</span>`, 'Scale to fill the canvas (the rest is cropped)', () => (fitImage(true), paintAll()));
+  // Fit and Fill: the two most used, big and first in the Image section.
+  const fitBtn = button(`${CLS}-ff`, `${ICON.fitIn}<span>Fit</span>`, 'Scale to fit inside the canvas (all of it shows)', () => (fitImage(false), paintAll()));
+  const fillBtn = button(`${CLS}-ff`, `${ICON.fill}<span>Fill</span>`, 'Scale to fill the canvas (the rest is cropped)', () => (fitImage(true), paintAll()));
+  const fitFill = h('div', `${CLS}-fitfill`);
+  fitFill.append(fitBtn, fillBtn);
   tools.append(
     tool(ICON.rotL, 'Rotate 90° left (Shift + R)', () => (turn(-90), paintAll())),
     tool(ICON.rotR, 'Rotate 90° right (R)', () => (turn(90), paintAll())),
     flipHBtn,
     flipVBtn,
-    h('span', `${CLS}-tools-sep`),
-    fitBtn,
-    fillBtn,
   );
   for (const b of [flipHBtn, flipVBtn]) b.addEventListener('click', () => paintAll());
-  sizeSec.append(isRow, srRow, tools);
+  sizeSec.append(fitFill, group(isRow, srRow, tools));
 
   // Position
-  const posSec = section(imageSecs, 'Position');
   const pad = h('div', `${CLS}-pad`);
   pad.setAttribute('role', 'group');
   pad.setAttribute('aria-label', 'Align (every image)');
@@ -497,7 +489,7 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
   xy.append(xField.wrap, yField.wrap);
   const pos = h('div', `${CLS}-pos`);
   pos.append(pad, xy);
-  posSec.append(pos);
+  sizeSec.append(group(pos));
 
   // Changed by hand: reset, or copy to every image
   const edited = h('div', `${CLS}-edited`);
@@ -523,10 +515,10 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     }),
   );
   edited.append(editedText, h('span', `${CLS}-edited-gap`), copyAllBtn, resetBtn);
-  imageSecs.append(edited);
+  sizeSec.append(edited);
 
-  /* ---------- Canvas tab ---------- */
-  const outSec = section(canvasBody, 'Output size');
+  /* ---------- Canvas (every image) ---------- */
+  const outSec = section(canvasBody, 'Canvas');
   const wField = numField('W', 'Output width', () => S.w, (v) => {
     S.w = clampSize(v);
     if (S.link) S.h = S.w;
@@ -559,7 +551,6 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
   presets.append(...presetBtns);
   outSec.append(sizeRow, presets);
 
-  const fitSec = section(canvasBody, 'Fit');
   const fitSeg = h('div', `${CLS}-seg`);
   const FITS: [FixSettings['fit'], string, string][] = [
     ['none', '1 : 1', 'Keep every pixel as it is and pad with transparency'],
@@ -575,9 +566,8 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     }),
   );
   fitSeg.append(...fitBtns);
-  fitSec.append(fitSeg);
+  outSec.append(group(fitSeg));
 
-  const bgSec = section(canvasBody, 'Background');
   const swatches = h('div', `${CLS}-swatches`);
   const swatch = (cls: string, value: string, tip: string, style = '') => {
     const b = button(`${CLS}-sw ${cls}`, '', tip, () => {
@@ -603,7 +593,8 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
   swPick.append(colorInput);
   const bgLabel = h('span', `${CLS}-sw-label`);
   swatches.append(swClear, swWhite, swBlack, swPick, bgLabel);
-  bgSec.append(swatches);
+  swatches.title = 'Background';
+  outSec.append(group(swatches));
 
   const switchRow = (label: string, tip: string, set: (v: boolean) => void) => {
     const row = h('label', `${CLS}-switch`);
@@ -617,16 +608,14 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     row.append(h('span', '', label), input);
     return { row, input };
   };
-  const cleanSec = section(canvasBody, 'Clean up');
   const trimSw = switchRow('Trim transparent edges', 'Cut fully transparent rows and columns off each source first, so sizes and alignment use the visible pixels', (v) => {
     S.trim = v;
     for (const s of sources) s.moved = null;
     zoom = 0;
   });
   const crispSw = switchRow('Crisp enlarging', 'Nearest-neighbour when enlarging, for pixel art and tiny icons (shrinking and free angles are always smooth)', (v) => (S.crisp = v));
-  cleanSec.append(trimSw.row, crispSw.row);
 
-  const exportSec = section(canvasBody, 'Export');
+  const exportSec = section(exportBody, 'Export');
   const nameWrap = h('div', `${CLS}-field ${CLS}-name`);
   nameWrap.title = '{name}, {w} and {h} are filled in for each file';
   const nameInput = h('input');
@@ -642,7 +631,7 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
   });
   nameWrap.append(nameInput, h('span', `${CLS}-unit`, '.png'));
   const x2Sw = switchRow('Also export @2x', '', (v) => (S.x2 = v));
-  exportSec.append(nameWrap, x2Sw.row);
+  exportSec.append(nameWrap, x2Sw.row, trimSw.row, crispSw.row);
 
   /* ================= status bar ================= */
   const status = h('footer', `${CLS}-status`);
@@ -751,7 +740,6 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     world.hidden = dock.hidden = !s;
     copyBtn.disabled = dlBtn.disabled = !s;
     allBtn.disabled = sources.length < 2;
-    noImage.hidden = !!s;
     imageSecs.hidden = !s;
     if (!s) {
       title.textContent = '';
@@ -811,7 +799,7 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
       (p.clipped ? `<span>·</span><span class="is-warn">cropped at the edges</span>` : '');
     statusR.textContent = `${kept.current + 1} of ${sources.length}`;
 
-    // Image tab
+    // Image
     setVal(iwField.input, String(p.dw));
     setVal(ihField.input, String(p.dh));
     pressed(ratioBtn, S.ratio);
@@ -820,6 +808,8 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     setVal(rotField.input, String(s.t.rot));
     pressed(flipHBtn, s.t.fx);
     pressed(flipVBtn, s.t.fy);
+    pressed(fitBtn, s.fitTo === 'fit');
+    pressed(fillBtn, s.fitTo === 'fill');
     setVal(xField.input, String(p.x));
     setVal(yField.input, String(p.y));
     const changed = [s.fitTo === 'fit' ? 'fitted' : s.fitTo === 'fill' ? 'filled' : (s.t.sx !== 1 || s.t.sy !== 1) && 'resized', s.t.rot && 'turned', (s.t.fx || s.t.fy) && 'flipped', s.moved && 'moved'].filter(Boolean) as string[];
@@ -830,17 +820,7 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     root.classList.toggle('is-moved', !!s.moved);
   }
 
-  function paintTabs() {
-    pressed(tabImage, S.tab === 'image');
-    pressed(tabCanvas, S.tab === 'canvas');
-    tabImage.setAttribute('aria-selected', String(S.tab === 'image'));
-    tabCanvas.setAttribute('aria-selected', String(S.tab === 'canvas'));
-    imageBody.hidden = S.tab !== 'image';
-    canvasBody.hidden = S.tab !== 'canvas';
-  }
-
   function paintSettings() {
-    paintTabs();
     setVal(wField.input, String(S.w));
     setVal(hField.input, String(S.h));
     pressed(linkBtn, S.link);

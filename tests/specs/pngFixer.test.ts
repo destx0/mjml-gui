@@ -121,8 +121,7 @@ describe('PNG fixer names and settings', () => {
   test('stored settings are checked field by field', () => {
     expect(readSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(readSettings({ w: 99999, h: -3, fit: 'zoom', ax: 2, ay: 7, bg: 'red', pattern: '  ' })).toEqual({ ...DEFAULT_SETTINGS, w: 4096, h: 1, ax: 2 });
-    expect(readSettings({ bg: '#AABBCC', trim: true, link: false, ratio: false, tab: 'image' })).toMatchObject({ bg: '#AABBCC', trim: true, link: false, ratio: false, tab: 'image' });
-    expect(readSettings({ tab: 'nope' }).tab).toBe('canvas');
+    expect(readSettings({ bg: '#AABBCC', trim: true, link: false, ratio: false })).toMatchObject({ bg: '#AABBCC', trim: true, link: false, ratio: false });
   });
 });
 
@@ -172,15 +171,13 @@ describe('PNG fixer page', () => {
     expect(root.getAttribute('aria-label')).toBe('PNG fixer');
     expect((root.querySelector('.mpf-empty') as HTMLElement).hidden).toBe(false);
     expect((root.querySelector('.mpf-btn-pri') as HTMLButtonElement).disabled).toBe(true);
-    expect(Array.from(root.querySelectorAll('.mpf-sec-h h3')).map((e) => e.textContent)).toEqual(['Size', 'Position', 'Output size', 'Fit', 'Background', 'Clean up', 'Export']);
-    // Two tabs: Canvas first; the Image tab asks for a PNG until there is one.
-    const [tabImage, tabCanvas] = Array.from(root.querySelectorAll('.mpf-tabs button')) as HTMLButtonElement[];
-    expect(tabCanvas.getAttribute('aria-pressed')).toBe('true');
-    tabImage.click();
-    const bodies = Array.from(root.querySelectorAll('.mpf-set-body')) as HTMLElement[];
-    expect(bodies.map((b) => b.hidden)).toEqual([false, true]);
-    expect((root.querySelector('.mpf-none') as HTMLElement).hidden).toBe(false);
-    tabCanvas.click();
+    // One panel, no tabs: Canvas, Image (only once there is a PNG), Export.
+    expect(root.querySelector('.mpf-tabs')).toBeNull();
+    expect(Array.from(root.querySelectorAll('.mpf-sec-h h3')).map((e) => e.textContent)).toEqual(['Canvas', 'Image', 'Export']);
+    const image = Array.from(root.querySelectorAll('.mpf-sec')).find((e) => e.querySelector('h3')!.textContent === 'Image')!.parentElement as HTMLElement;
+    expect(image.hidden).toBe(true);
+    // Fit and Fill come first in the Image section.
+    expect(Array.from(image.querySelectorAll('.mpf-fitfill .mpf-ff')).map((b) => b.textContent)).toEqual(['Fit', 'Fill']);
     // Running it again keeps the one page.
     editor.runCommand(cmdPngFixer);
     expect(document.querySelectorAll('.mpf').length).toBe(1);
@@ -191,14 +188,14 @@ describe('PNG fixer page', () => {
 
   test('settings changed on the page are remembered', () => {
     editor.runCommand(cmdPngFixer);
-    const w = document.querySelectorAll('.mpf-set-body')[1].querySelector('.mpf-field input') as HTMLInputElement;
+    const w = document.querySelector('.mpf-set-body .mpf-field input') as HTMLInputElement;
     w.value = '48';
     w.dispatchEvent(new Event('change'));
     // Linked: the height follows.
     expect(JSON.parse(localStorage.getItem('mah-png-fixer')!)).toMatchObject({ w: 48, h: 48 });
     editor.stopCommand(cmdPngFixer);
     editor.runCommand(cmdPngFixer);
-    expect((document.querySelectorAll('.mpf-set-body')[1].querySelector('.mpf-field input') as HTMLInputElement).value).toBe('48');
+    expect((document.querySelector('.mpf-set-body .mpf-field input') as HTMLInputElement).value).toBe('48');
     editor.stopCommand(cmdPngFixer);
     localStorage.removeItem('mah-png-fixer');
   });

@@ -36,8 +36,6 @@ export interface FixSettings {
   pattern: string;
   /** An image's width and height scale together (its W/H fields and handles; Shift flips it). */
   ratio: boolean;
-  /** The settings panel's tab. */
-  tab: 'image' | 'canvas';
 }
 
 /** One image's own resize, rotation and flips, on top of the shared fit. */
@@ -80,7 +78,6 @@ export const DEFAULT_SETTINGS: FixSettings = {
   x2: false,
   pattern: '{name}-{w}x{h}',
   ratio: true,
-  tab: 'canvas',
 };
 
 export const MAX_SIZE = 4096;
@@ -255,6 +252,5 @@ export function readSettings(raw: unknown): FixSettings {
   if (typeof r.x2 === 'boolean') s.x2 = r.x2;
   if (typeof r.pattern === 'string' && r.pattern.trim()) s.pattern = r.pattern.slice(0, 120);
   if (typeof r.ratio === 'boolean') s.ratio = r.ratio;
-  if (r.tab === 'image' || r.tab === 'canvas') s.tab = r.tab;
   return s;
 }

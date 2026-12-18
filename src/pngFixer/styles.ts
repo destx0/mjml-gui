@@ -142,12 +142,13 @@ const CSS = `
 .mpf-empty p { margin: 0 0 16px; font-size: 12px; line-height: 1.5; }
 
 /* ---------- settings ---------- */
-.mpf-tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 8px 12px 4px; padding: 2px; border-radius: 8px; background: var(--mj-input); }
-.mpf-tabs button { height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--mj-fg-2); font-size: 12px; font-weight: 500; cursor: pointer; transition: background .12s, color .12s; }
-.mpf-tabs button:hover { color: var(--mj-fg); }
-.mpf-tabs button[aria-pressed="true"] { background: var(--mj-thumb); color: var(--mj-fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 .mpf-set-body { flex: 1; overflow: auto; padding: 4px 14px 14px; }
-.mpf-none { padding: 18px 2px; color: var(--mj-fg-3); font-size: 12px; line-height: 1.5; }
+.mpf-group { margin-top: 12px; }
+.mpf-fitfill { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mpf-ff { height: 36px; border: 0; border-radius: 8px; background: var(--mj-accent-soft); box-shadow: inset 0 0 0 1px var(--mj-accent-soft-2); color: var(--mj-accent); font: 600 13px var(--mj-font, inherit); display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; transition: background .12s, color .12s; }
+.mpf-ff svg { width: 16px; height: 16px; }
+.mpf-ff:hover { background: var(--mj-accent-soft-2); }
+.mpf-ff[aria-pressed="true"] { background: var(--mj-accent); box-shadow: none; color: var(--mj-accent-fg); }
 .mpf-sec { padding: 14px 0 16px; border-top: 1px solid var(--mj-line); }
 .mpf-sec:first-child { border-top: 0; padding-top: 8px; }
 .mpf-sec-h { display: flex; align-items: center; justify-content: space-between; height: 18px; margin-bottom: 10px; }
@@ -186,7 +187,6 @@ const CSS = `
 .mpf-tool-text:hover { background: var(--mj-input-hover); }
 .mpf-tool svg { width: 15px; height: 15px; }
 .mpf-tool-text svg { width: 13px; height: 13px; color: var(--mj-fg-3); }
-.mpf-tools-sep { flex: 1; }
 .mpf-pos { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: stretch; }
 .mpf-pad { position: relative; display: grid; grid-template: repeat(3, 26px) / repeat(3, 26px); padding: 3px; border-radius: 9px; background: var(--mj-input); }
 .mpf-pad::before { content: ''; position: absolute; inset: 9px; border: 1px dashed var(--mj-line-2); border-radius: 4px; pointer-events: none; }

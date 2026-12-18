@@ -60,7 +60,7 @@ import {
   writeFolderFile,
 } from './folderSync';
 import { SessionRenderCache, SummaryInfo, hashString, renderCacheKey } from './renderCache';
-import { createToolsRunner } from './runner';
+import { ToolsRunner, createToolsRunner } from './runner';
 import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
 import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText, titleOf } from './tools';
 import { ensureStudioCss } from './studioCss';
@@ -1730,6 +1730,7 @@ ${FOLDER_ICON_CSS}
     d.text = value;
     if (d.kind === 'upload') persistUpload(d);
     if (wasDirty !== isDirty(d)) refreshTree();
+    cancelPrefetch();
     process(editDelay(value.length));
   };
 
@@ -2355,6 +2356,8 @@ ${FOLDER_ICON_CSS}
     const k = realKey(viewId(d), v.id, dark);
     const html = previewHtml();
     const hash = outHash();
+    // What you asked for comes first: background pre-renders stop (and start again once it shows).
+    cancelPrefetch();
     realBusy.get(k)?.abort();
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     realBusy.set(k, ac);
@@ -2380,6 +2383,7 @@ ${FOLDER_ICON_CSS}
       realSums.set(k, { level: line.level, changes: 0, issues: 0, html: esc(line.text), text: line.text, title: line.title });
       findingsBy.set(k, realFindings(v, dark));
       onShown(slot);
+      schedulePrefetch();
     })()
       .catch((err) => {
         if (isAbort(err) || stale()) return;
@@ -2410,6 +2414,7 @@ ${FOLDER_ICON_CSS}
     if (have && !fresh) {
       showSlot(have.slot);
       paintCenterBar();
+      schedulePrefetch();
       return;
     }
     if (realBusy.has(k) && !fresh) {
@@ -2428,6 +2433,132 @@ ${FOLDER_ICON_CSS}
     }
     showSlot(slot);
   };
+
+  /* --- background pre-renders: the cases and files next to this one --- */
+
+  /*
+   * Once a Word render shows, the next and previous cases of this file, then
+   * the next and previous files, are rendered too, one at a time, so moving
+   * to them shows Word at once. Only while the worker answers and nothing
+   * you asked for is waiting; any edit, switch or new render stops it (and
+   * the worker drops a job whose browser hung up before Word starts it).
+   */
+  const PREFETCH_DELAY = 1200;
+  /** Neighbour files run through the tools in their own Web Worker: the open file's runs are never cut short. */
+  let bgRunner: ToolsRunner | null = null;
+  let prefetchGen = 0;
+  let prefetchTimer = 0;
+  let prefetchAc: AbortController | null = null;
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  function cancelPrefetch() {
+    prefetchGen++;
+    clearTimeout(prefetchTimer);
+    prefetchAc?.abort();
+    prefetchAc = null;
+  }
+
+  function schedulePrefetch() {
+    cancelPrefetch();
+    if (closed || !olStatus?.online) return;
+    const gen = prefetchGen;
+    prefetchTimer = window.setTimeout(() => void runPrefetch(gen).catch(() => undefined), PREFETCH_DELAY);
+  }
+
+  /** A file's tools output (its own run when it has one, else one made in the background). */
+  const outputFor = async (d: Doc): Promise<string | null> => {
+    if (d === current) return output() || null;
+    if (d.text === null) await readDoc(d);
+    if (d.text === null || !d.text.trim()) return null;
+    const key = `${hashString(d.text)}|${toolsKey()}`;
+    const hit = runs.get(d.id);
+    if (hit && hit.key === key) return hit.run.html;
+    bgRunner ||= createToolsRunner();
+    const r = await bgRunner.run(d.text, settings.tools, settings.chars);
+    if (!r) return null;
+    if (d !== current) runs.set(d.id, { key, run: r });
+    return r.html;
+  };
+
+  /** One file and case as the preview draws it, with the id its renders are kept under (as `viewId`). */
+  const viewFor = (d: Doc, out: string, caseIdx: number | null): { id: string; html: string } | null => {
+    const dd = dataOf(d);
+    const set = setOf(d);
+    if (!(set && dd?.on && out && VELOCITY_SYNTAX_RE.test(out))) return caseIdx === null ? { id: d.id, html: out } : null;
+    const i = caseIdx ?? dd.active ?? 0;
+    if (i < 0 || i >= set.cases.length) return null;
+    try {
+      return { id: `${d.id}~${i}`, html: renderCase(out, set.cases[i], dd.prelude ?? '') };
+    } catch {
+      return null;
+    }
+  };
+
+  /** Next and previous cases of the open file (one more ahead), then the next and previous files. */
+  const prefetchTargets = (): Array<{ d: Doc; caseIdx: number | null }> => {
+    const d = current;
+    if (!d) return [];
+    const out: Array<{ d: Doc; caseIdx: number | null }> = [];
+    const set = setOf(d);
+    const dd = dataOf(d);
+    if (set && dd && caseShown()) {
+      const a = dd.active ?? 0;
+      for (const i of [a + 1, a - 1, a + 2]) if (i >= 0 && i < set.cases.length) out.push({ d, caseIdx: i });
+    }
+    const at = docs.indexOf(d);
+    for (const j of [at + 1, at - 1]) if (j >= 0 && docs[j]) out.push({ d: docs[j], caseIdx: null });
+    return out;
+  };
+
+  /** The Word clients on screen (Outlook itself renders one at a time and takes a window: never in the background). */
+  const prefetchClients = () =>
+    (settings.view === 'one' ? [settings.current] : shownIds())
+      .map((id) => variantOf(id))
+      .filter((v): v is ClientVariant => !!v && REAL_IDS[v.id]?.mode === 'word');
+
+  async function runPrefetch(gen: number) {
+    const live = () => gen === prefetchGen && !closed;
+    const clients = prefetchClients();
+    if (!clients.length) return;
+    const dark = settings.dark;
+    for (const t of prefetchTargets()) {
+      for (const v of clients) {
+        while (live() && realBusy.size) await pause(400);
+        if (!live()) return;
+        const out = await outputFor(t.d);
+        if (!live()) return;
+        if (!out) continue;
+        const view = viewFor(t.d, out, t.caseIdx);
+        if (!view) continue;
+        const k = realKey(view.id, v.id, dark);
+        const hash = hashString(view.html);
+        if (reals.get(k)?.hash === hash || realBusy.has(k)) continue;
+        const real = REAL_IDS[v.id];
+        const ac = new AbortController();
+        prefetchAc = ac;
+        let r: RealRender;
+        try {
+          r = await requestRealOutlook(await htmlPayload(resolveAssets(view.html, editor)), { mode: real.mode, backend: real.backend, width: v.width, dark }, ac.signal);
+        } catch {
+          return; // cancelled, or the worker went away: stop quietly
+        } finally {
+          if (prefetchAc === ac) prefetchAc = null;
+        }
+        if (!live() || realBusy.has(k)) return URL.revokeObjectURL(r.url);
+        const old = reals.get(k);
+        const slot = old?.slot ?? oneSlot(v).slot;
+        slot.dataset.base = `real|${k}`;
+        const shown = await showRender(slot.querySelector('.mjcp-sheet') as HTMLElement, r, v.width, () => closed);
+        if (!shown) return URL.revokeObjectURL(r.url);
+        if (old && old.render.url !== r.url) URL.revokeObjectURL(old.render.url);
+        reals.set(k, { hash, render: r, slot });
+        const line = realStatusLine({ ...r, backend: real.backend });
+        realSums.set(k, { level: line.level, changes: 0, issues: 0, html: esc(line.text), text: line.text, title: `${line.title} Rendered ahead, in the background.` });
+        findingsBy.set(k, realFindings(v, dark));
+        await pause(250);
+      }
+    }
+  }
 
   /* --- every ticked client --- */
 
@@ -2918,6 +3049,8 @@ ${FOLDER_ICON_CSS}
     tree.cleanUp();
     clearInterval(poll);
     runner.dispose();
+    cancelPrefetch();
+    bgRunner?.dispose();
     ro?.disconnect();
     realBusy.forEach((ac) => ac?.abort());
     reals.forEach((r) => URL.revokeObjectURL(r.render.url));

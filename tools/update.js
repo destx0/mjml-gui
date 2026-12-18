@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Updates the portable mahMail copy in place: `node update.js`
+ *
+ * Downloads the newest build from the mahMail server (https://mahmail.pugg.in)
+ * and replaces dist-app/, tools/, serve.js, update.js, package.json and
+ * README.txt in this folder. Your .env (Resend key, sender) is never touched,
+ * and your emails and projects live in the browser, not here.
+ *
+ *   node update.js            update when there is a newer build
+ *   node update.js --check    only say whether there is one
+ *   node update.js --force    download and install it again anyway
+ *   node update.js --from https://mamail.pugg.in    another mahMail address
+ *
+ * Then restart `node serve.js` (Ctrl+C, and start it again).
+ *
+ * Node built-ins only. Office PCs often reach the internet only through the
+ * system proxy, which Node doesn't use: on Windows the download then goes
+ * through PowerShell, which does.
+ *
+ * In the repo this is tools/update.js; `npm run package:app` puts it at the
+ * package's root, next to serve.js.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const zlib = require('zlib');
+const { execFileSync } = require('child_process');
+
+const HERE = __dirname;
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const option = (name) => {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const FROM = String(option('--from') || process.env.MAHMAIL_UPDATE_URL || 'https://mahmail.pugg.in').replace(/\/+$/, '');
+/** What an update replaces. Everything else in this folder (.env first of all) stays. */
+const REPLACED = new Set(['dist-app', 'tools', 'serve.js', 'update.js', 'package.json', 'README.txt']);
+
+function fail(message) {
+  console.error(`\nmahMail update: ${message}`);
+  process.exit(1);
+}
+
+function local() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8'));
+    return { version: String(pkg.version || ''), commit: String(pkg.commit || ''), builtAt: String(pkg.builtAt || '') };
+  } catch {
+    return { version: '', commit: '', builtAt: '' };
+  }
+}
+
+const label = (b) => `${b.version || '?'}${b.commit ? ` (${b.commit})` : ''}`;
+
+/** PowerShell's WebClient with the PC's proxy and your Windows sign-in (office networks). */
+function downloadWithPowerShell(url) {
+  const out = path.join(os.tmpdir(), `mahmail-update-${process.pid}-${Date.now()}.bin`);
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12',
+    '$wc = New-Object Net.WebClient',
+    '$wc.Proxy = [Net.WebRequest]::GetSystemWebProxy()',
+    '$wc.Proxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials',
+    '$wc.UseDefaultCredentials = $true',
+    "$wc.Headers.Add('User-Agent', 'mahmail-update')",
+    '$wc.DownloadFile($env:MAHMAIL_URL, $env:MAHMAIL_OUT)',
+  ].join('; ');
+  try {
+    execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+      env: { ...process.env, MAHMAIL_URL: url, MAHMAIL_OUT: out },
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    });
+    return fs.readFileSync(out);
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+}
+
+async function download(url) {
+  let first;
+  try {
+    if (typeof fetch !== 'function') throw new Error('this Node has no fetch');
+    const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { headers: { 'User-Agent': 'mahmail-update' } });
+    if (res.status === 404) throw Object.assign(new Error(`${url} isn't there (404)`), { final: true });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    return Buffer.from(await res.arrayBuffer());
+  } catch (err) {
+    first = err;
+  }
+  if (first.final || process.platform !== 'win32') throw first;
+  try {
+    return downloadWithPowerShell(url);
+  } catch (err) {
+    const why = String((err.stderr && err.stderr.toString()) || err.message).trim().split(/\r?\n/)[0];
+    throw new Error(`${first.message}; through PowerShell: ${why}`);
+  }
+}
+
+/** The files of a zip (stored or deflated; what `zip -r` writes). */
+function unzip(buf) {
+  let end = buf.length - 22;
+  const stop = Math.max(0, buf.length - 65557);
+  while (end >= stop && buf.readUInt32LE(end) !== 0x06054b50) end--;
+  if (end < stop) throw new Error('the download is not a zip');
+  const count = buf.readUInt16LE(end + 10);
+  let p = buf.readUInt32LE(end + 16);
+  const files = [];
+  for (let i = 0; i < count; i++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('the zip is damaged');
+    const method = buf.readUInt16LE(p + 10);
+    const csize = buf.readUInt32LE(p + 20);
+    const usize = buf.readUInt32LE(p + 24);
+    const nlen = buf.readUInt16LE(p + 28);
+    const xlen = buf.readUInt16LE(p + 30);
+    const clen = buf.readUInt16LE(p + 32);
+    const at = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + nlen);
+    p += 46 + nlen + xlen + clen;
+    if (name.endsWith('/')) continue;
+    const start = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28);
+    const raw = buf.subarray(start, start + csize);
+    const data = method === 0 ? raw : method === 8 ? zlib.inflateRawSync(raw) : null;
+    if (!data) throw new Error(`${name}: unsupported compression`);
+    if (data.length !== usize) throw new Error(`${name}: wrong size`);
+    files.push({ name, data });
+  }
+  return files;
+}
+
+/** `src` into `dest`: a rename when it can (one step), else a copy over the old one (a file in use on Windows). */
+function put(src, dest, old) {
+  if (fs.existsSync(dest)) {
+    try {
+      fs.renameSync(dest, old);
+    } catch {
+      fs.cpSync(src, dest, { recursive: true, force: true });
+      return;
+    }
+  }
+  try {
+    fs.renameSync(src, dest);
+  } catch {
+    fs.cpSync(src, dest, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const have = local();
+  console.log(`mahMail here: ${label(have)}`);
+  console.log(`Asking ${FROM} for the newest build...`);
+  let latest;
+  try {
+    latest = JSON.parse((await download(`${FROM}/api/update/latest.json`)).toString('utf8'));
+  } catch (err) {
+    fail(`couldn't reach ${FROM} (${err.message}).`);
+  }
+  if (!latest || latest.app !== 'mahmail' || !latest.sha256) fail(`${FROM} didn't answer like a mahMail server.`);
+  const same = have.commit && latest.commit === have.commit && (!latest.builtAt || latest.builtAt === have.builtAt);
+  console.log(`Newest: ${label(latest)}${latest.builtAt ? `, built ${latest.builtAt.replace('T', ' ').slice(0, 16)} UTC` : ''}`);
+  if (same && !flag('--force')) return console.log('\nUp to date.');
+  if (flag('--check')) return console.log('\nAn update is ready: run  node update.js');
+
+  console.log(`Downloading ${(latest.size / 1048576).toFixed(1)} MB...`);
+  let zip;
+  try {
+    zip = await download(`${FROM}/api/update/${latest.file || 'mahmail-update.zip'}`);
+  } catch (err) {
+    fail(`the download failed (${err.message}).`);
+  }
+  if (crypto.createHash('sha256').update(zip).digest('hex') !== latest.sha256) fail('the download is incomplete or changed on the way (checksum). Try again.');
+
+  const files = unzip(zip);
+  const fresh = path.join(HERE, '.update-new');
+  const old = path.join(HERE, '.update-old');
+  fs.rmSync(fresh, { recursive: true, force: true });
+  fs.rmSync(old, { recursive: true, force: true });
+  let written = 0;
+  for (const { name, data } of files) {
+    // Entries are mahmail/<path>; only what an update replaces, never .env.
+    const rel = name.replace(/\\/g, '/').split('/').slice(1).join('/');
+    const top = rel.split('/')[0];
+    if (!rel || !REPLACED.has(top) || rel.split('/').some((part) => part === '..' || part === '')) continue;
+    const dest = path.join(fresh, ...rel.split('/'));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, data);
+    written++;
+  }
+  if (!written || !fs.existsSync(path.join(fresh, 'dist-app', 'index.html'))) {
+    fs.rmSync(fresh, { recursive: true, force: true });
+    fail('the download has no app in it.');
+  }
+  fs.mkdirSync(old, { recursive: true });
+  for (const item of fs.readdirSync(fresh)) put(path.join(fresh, item), path.join(HERE, item), path.join(old, item));
+  for (const dir of [fresh, old]) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // a file still in use (Windows): removed by the next update
+    }
+  }
+
+  console.log(`\nUpdated to ${label(latest)} (${written} files). Your .env was left as it was.`);
+  console.log('Restart the app: Ctrl+C in the serve.js window, then  node serve.js');
+}
+
+main().catch((err) => fail(err && err.message ? err.message : String(err)));

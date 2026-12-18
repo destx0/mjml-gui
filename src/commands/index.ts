@@ -9,6 +9,7 @@ import exportEml from './exportEml';
 import exportMenu from './exportMenu';
 import sendPanel from '../sendPanel';
 import studio from '../htmlTools/studio';
+import pngFixer from '../pngFixer/page';
 
 export const cmdDeviceDesktop = 'set-device-desktop';
 export const cmdDeviceTablet = 'set-device-tablet';
@@ -43,6 +44,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   exportMenu(editor, opts);
   sendPanel(editor);
   studio(editor);
+  pngFixer(editor);
 
   // Device commands
   Commands.add(cmdDeviceDesktop, {

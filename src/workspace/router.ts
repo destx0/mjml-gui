@@ -11,6 +11,7 @@
  *   /send                               Send test, over the last project
  *   /studio                             Studio: any email HTML, code + previews + tools
  *                                       (/check, /tools, and /minify in Split: old addresses)
+ *   /png                                PNG fixer: resize PNGs onto a transparent canvas
  *   /can-i-email/…                        old name, still opens it
  *
  * Opening a project or another file adds a history entry; Back/Forward and
@@ -22,6 +23,7 @@ import { GuidePlace, closeCompatGuide, evCompatGuide } from '../compat/guide';
 import { cmdCompatGuide } from '../compat/monaco';
 import { cmdSendPanel, evSendPanel } from '../sendPanel';
 import { cmdStudio, evStudio } from '../htmlTools/studio';
+import { cmdPngFixer, evPngFixer } from '../pngFixer/page';
 import { Session, evRenamed, evState, OpenFile } from './session';
 import type { Home } from './ui/home';
 import { LIBRARY_ID } from './workspace';
@@ -32,7 +34,8 @@ export type Route =
   | ({ view: 'guide' } & GuidePlace)
   | { view: 'send' }
   /** `split`: the old /minify address (Studio with input and output side by side). */
-  | { view: 'studio'; mode?: 'split' };
+  | { view: 'studio'; mode?: 'split' }
+  | { view: 'png' };
 
 const GUIDE = 'compatibility';
 /** The page's old address: links to it still open it. */
@@ -40,6 +43,7 @@ const OLD_GUIDE = 'can-i-email';
 const THIS_EMAIL = 'this-email';
 const SEND = 'send';
 const STUDIO = 'studio';
+const PNG = 'png';
 /** Studio's old addresses (the Email checker and Minify pages it replaced). */
 const OLD_STUDIO = ['check', 'tools'];
 const OLD_MINIFY = 'minify';
@@ -68,6 +72,7 @@ export function parseRoute(pathname: string, search = ''): Route {
   if (a === SEND && !b) return { view: 'send' };
   if ((a === STUDIO || OLD_STUDIO.includes(a)) && !b) return { view: 'studio' };
   if (a === OLD_MINIFY && !b) return { view: 'studio', mode: 'split' };
+  if (a === PNG && !b) return { view: 'png' };
   if (a === 'library') return project(LIBRARY_ID, b, c);
   if (a === 'projects' && b) return project(b, c, d);
   return { view: 'home' };
@@ -76,6 +81,7 @@ export function parseRoute(pathname: string, search = ''): Route {
 export function routePath(route: Route): string {
   if (route.view === 'send') return `/${SEND}`;
   if (route.view === 'studio') return `/${STUDIO}`;
+  if (route.view === 'png') return `/${PNG}`;
   if (route.view === 'guide') {
     const parts = [GUIDE, route.tab === 'email' ? THIS_EMAIL : '', route.slug].filter(Boolean).map(enc);
     return `/${parts.join('/')}${route.query ? `?q=${enc(route.query)}` : ''}`;
@@ -110,6 +116,8 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   let sending = false;
   /** Whether Studio is open (it owns the address meanwhile). */
   let studio = false;
+  /** Whether the PNG fixer is open (it owns the address meanwhile). */
+  let png = false;
   /** Our own `history.back()` (closing the guide or Send test): nothing to follow. */
   let ownBack = false;
 
@@ -123,6 +131,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     if (guide) document.title = `Compatibility · ${APP}`;
     else if (sending) document.title = `Send test · ${APP}`;
     else if (studio) document.title = `Studio · ${APP}`;
+    else if (png) document.title = `PNG fixer · ${APP}`;
     else if (!session.state.workspace || !project) document.title = APP;
     else document.title = [file?.name, project.id === LIBRARY_ID ? 'Library' : projectName, APP].filter(Boolean).join(' · ');
   };
@@ -141,7 +150,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     if (!next) return;
     const prev = base;
     base = next;
-    if (guide || sending || studio) return; // an overlay owns the address until it closes
+    if (guide || sending || studio || png) return; // an overlay owns the address until it closes
     // Opening a project shows `/projects/x` for a moment, then its first file: one entry.
     const fillIn = prev?.view === 'project' && next.view === 'project' && prev.project === next.project && !prev.file;
     go(routePath(next), applying > 0 || !prev || fillIn);
@@ -194,6 +203,11 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   editor.on(evStudio, (open: boolean) => {
     if (open) {
       if (studio) return;
+      if (png) {
+        applying++;
+        editor.stopCommand(cmdPngFixer);
+        applying--;
+      }
       studio = true;
       title();
       go(routePath({ view: 'studio' }), applying > 0, applying ? {} : { studio: true });
@@ -211,22 +225,54 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     } else go(routePath(base || { view: 'home' }), true);
   });
 
+  editor.on(evPngFixer, (open: boolean) => {
+    if (open) {
+      if (png) return;
+      // One full-screen page at a time: opening this one (the app menu) closes Studio.
+      if (studio) {
+        applying++;
+        editor.stopCommand(cmdStudio);
+        applying--;
+      }
+      png = true;
+      title();
+      go(routePath({ view: 'png' }), applying > 0, applying ? {} : { png: true });
+      return;
+    }
+    if (!png) return;
+    png = false;
+    title();
+    if (applying) return;
+    if (history.state?.png) {
+      ownBack = true;
+      history.back();
+    } else go(routePath(base || { view: 'home' }), true);
+  });
+
   async function follow(route: Route) {
     applying++;
     try {
       if (route.view === 'send') {
         guide && (closeCompatGuide(), (guide = null));
         studio && editor.stopCommand(cmdStudio);
+        png && editor.stopCommand(cmdPngFixer);
         editor.runCommand(cmdSendPanel);
         return;
       }
       sending && editor.stopCommand(cmdSendPanel);
       if (route.view === 'studio') {
         guide && (closeCompatGuide(), (guide = null));
+        png && editor.stopCommand(cmdPngFixer);
         editor.runCommand(cmdStudio, { mode: route.mode });
         return;
       }
       studio && editor.stopCommand(cmdStudio);
+      if (route.view === 'png') {
+        guide && (closeCompatGuide(), (guide = null));
+        editor.runCommand(cmdPngFixer);
+        return;
+      }
+      png && editor.stopCommand(cmdPngFixer);
       if (route.view === 'guide') {
         editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });
         return;
@@ -269,6 +315,9 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       } else if (route.view === 'studio') {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdStudio, { mode: route.mode });
+      } else if (route.view === 'png') {
+        await home.start({ kind: 'resume' });
+        editor.runCommand(cmdPngFixer);
       } else if (route.view === 'home') await home.start(freshVisit() && location.pathname === '/' ? { kind: 'resume' } : { kind: 'home' });
       else {
         await home.start({ kind: 'resume' });

@@ -30,11 +30,13 @@ describe('app menu', () => {
     home = true;
     project = null;
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'Compatibility guide', expect.stringMatching(/theme$/), 'Settings…']);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', expect.stringMatching(/theme$/), 'Settings…']);
     expect(items.find((i) => i.label === 'Projects')!.checked).toBe(true);
     expect(items.find((i) => i.label === 'Send test')!.disabled).toBe(true);
     items.find((i) => i.label === 'Studio')!.run!();
     expect(commands).toEqual(['mah-studio']);
+    items.find((i) => i.label === 'PNG fixer')!.run!();
+    expect(commands).toEqual(['mah-studio', 'mah-png-fixer']);
   });
 
   test('editing an email: its places and shortcuts too, registered by home and top bar alike', () => {
@@ -42,7 +44,7 @@ describe('app menu', () => {
     project = {};
     active.add('mjml-code-dock');
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'Compatibility guide', 'Files…', 'Code view', 'Preview', 'Save version', 'Export…', expect.stringMatching(/theme$/)]);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Files…', 'Code view', 'Preview', 'Save version', 'Export…', expect.stringMatching(/theme$/)]);
     const code = items.find((i) => i.label === 'Code view')!;
     expect(code.checked).toBe(true);
     expect(code.hint).toMatch(/`$/);

@@ -1,6 +1,6 @@
 /**
  * The app menu: a chevron beside the mahMail wordmark (projects screen and
- * editor top bar) listing every page (Projects, Send test, Studio,
+ * editor top bar) listing every page (Projects, Send test, Studio, PNG fixer,
  * Compatibility guide), the open email's own places (Files, Code view,
  * Preview, Save version, Export) with their shortcuts, and the theme.
  *
@@ -12,6 +12,7 @@ import { cmdCompatGuide } from '../../compat/monaco';
 import { cmdCodeDock } from '../../codeEditor/toggleCodeDock';
 import { cmdExportMenu } from '../../commands/exportMenu';
 import { cmdStudio } from '../../htmlTools/studio';
+import { cmdPngFixer } from '../../pngFixer/page';
 import { cmdSendPanel } from '../../sendPanel';
 import { applyTheme, currentTheme } from '../../ui/theme';
 import type { Session } from '../session';
@@ -61,6 +62,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     // Send test sends the open design (or .eml files) and sits over an open email.
     { label: 'Send test', icon: 'send', disabled: !project, run: run(cmdSendPanel) },
     { label: 'Studio', icon: 'compare', run: run(cmdStudio) },
+    { label: 'PNG fixer', icon: 'tImage', run: run(cmdPngFixer) },
     { label: 'Compatibility guide', icon: 'mail', run: run(cmdCompatGuide) },
   ];
   if (project && !home) {

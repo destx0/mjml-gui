@@ -1,0 +1,157 @@
+/**
+ * PNG fixer: placement maths, names, stored settings, the zip writer, and
+ * the page opening and closing as a command.
+ */
+import grapesjs, { Editor } from 'grapesjs';
+import grapesJSMJML from '../../src';
+import { DEFAULT_SETTINGS, FixSettings, opaqueBounds, outputName, place, readSettings, snapCentre, uniqueNames } from '../../src/pngFixer/geometry';
+import { cmdPngFixer, evPngFixer } from '../../src/pngFixer/page';
+import { crc32, zipStore } from '../../src/pngFixer/zip';
+
+const S = (patch: Partial<FixSettings> = {}): FixSettings => ({ ...DEFAULT_SETTINGS, ...patch });
+const size = { w: 50, h: 60 };
+
+describe('PNG fixer placement', () => {
+  test('1:1 pads a 50×60 source into 60×60, centred by default', () => {
+    const p = place(S(), size, null, null);
+    expect(p).toMatchObject({ x: 5, y: 0, dw: 50, dh: 60, clipped: false, centredX: true, centredY: true });
+    expect(p.src).toEqual({ x: 0, y: 0, w: 50, h: 60 });
+  });
+
+  test('the 3×3 alignment: left, right, top and bottom', () => {
+    expect(place(S({ ax: 0 }), size, null, null).x).toBe(0);
+    expect(place(S({ ax: 2 }), size, null, null).x).toBe(10);
+    const small = { w: 36, h: 52 };
+    expect(place(S({ ay: 0 }), small, null, null).y).toBe(0);
+    expect(place(S({ ay: 1 }), small, null, null).y).toBe(4);
+    expect(place(S({ ay: 2 }), small, null, null).y).toBe(8);
+  });
+
+  test('a hand-moved position wins over the alignment', () => {
+    expect(place(S({ ax: 2 }), size, null, { x: 3, y: -2 })).toMatchObject({ x: 3, y: -2, clipped: true });
+  });
+
+  test('contain, cover and stretch scale the source', () => {
+    const wide = { w: 120, h: 40 };
+    expect(place(S({ fit: 'contain' }), wide, null, null)).toMatchObject({ dw: 60, dh: 20, x: 0, y: 20, clipped: false });
+    expect(place(S({ fit: 'cover' }), wide, null, null)).toMatchObject({ dw: 180, dh: 60, x: -60, y: 0, clipped: true });
+    expect(place(S({ fit: 'stretch' }), wide, null, null)).toMatchObject({ dw: 60, dh: 60, x: 0, y: 0 });
+  });
+
+  test('a source bigger than the output at 1:1 is clipped', () => {
+    expect(place(S(), { w: 96, h: 36 }, null, null)).toMatchObject({ x: -18, y: 12, clipped: true });
+  });
+
+  test('trim uses the opaque bounds', () => {
+    const bounds = { x: 10, y: 5, w: 30, h: 40 };
+    const p = place(S({ trim: true }), size, bounds, null);
+    expect(p.src).toEqual(bounds);
+    expect(p).toMatchObject({ x: 15, y: 10, dw: 30, dh: 40 });
+    expect(place(S({ trim: false }), size, bounds, null).src.w).toBe(50);
+  });
+
+  test('dragging snaps to the centre within a pixel', () => {
+    expect(snapCentre(6, 50, 60)).toBe(5);
+    expect(snapCentre(4, 50, 60)).toBe(5);
+    expect(snapCentre(7, 50, 60)).toBe(7);
+  });
+
+  test('opaque bounds, and the whole image when it is all transparent', () => {
+    const w = 4;
+    const h = 3;
+    const data = new Uint8ClampedArray(w * h * 4);
+    data[(1 * w + 1) * 4 + 3] = 255;
+    data[(2 * w + 2) * 4 + 3] = 10;
+    expect(opaqueBounds(data, w, h)).toEqual({ x: 1, y: 1, w: 2, h: 2 });
+    expect(opaqueBounds(new Uint8ClampedArray(w * h * 4), w, h)).toEqual({ x: 0, y: 0, w, h });
+  });
+});
+
+describe('PNG fixer names and settings', () => {
+  test('output names from the pattern', () => {
+    expect(outputName('{name}-{w}x{h}', 'icon-phone.png', 60, 60)).toBe('icon-phone-60x60.png');
+    expect(outputName('{name}-{w}x{h}', 'icon.png', 60, 40, 2)).toBe('icon-120x80@2x.png');
+    expect(outputName('', 'a.b.png', 24, 24)).toBe('a.b-24x24.png');
+    expect(outputName('out/{name}', 'x.png', 1, 1)).toBe('out-x.png');
+  });
+
+  test('names in one zip are made unique', () => {
+    expect(uniqueNames(['a.png', 'b.png', 'A.png', 'a.png'])).toEqual(['a.png', 'b.png', 'A (2).png', 'a (3).png']);
+  });
+
+  test('stored settings are checked field by field', () => {
+    expect(readSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(readSettings({ w: 99999, h: -3, fit: 'zoom', ax: 2, ay: 7, bg: 'red', pattern: '  ' })).toEqual({ ...DEFAULT_SETTINGS, w: 4096, h: 1, ax: 2 });
+    expect(readSettings({ bg: '#AABBCC', trim: true, link: false })).toMatchObject({ bg: '#AABBCC', trim: true, link: false });
+  });
+});
+
+describe('PNG fixer zip', () => {
+  test('crc32 matches the standard check value', () => {
+    expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926);
+  });
+
+  test('a stored zip with its entries and central directory', () => {
+    const a = new Uint8Array([1, 2, 3]);
+    const b = new Uint8Array([4, 5]);
+    const zip = zipStore([{ name: 'a.png', data: a }, { name: 'ü.png', data: b }]);
+    const v = new DataView(zip.buffer);
+    expect(v.getUint32(0, true)).toBe(0x04034b50);
+    const end = zip.length - 22;
+    expect(v.getUint32(end, true)).toBe(0x06054b50);
+    expect(v.getUint16(end + 10, true)).toBe(2);
+    const cdOffset = v.getUint32(end + 16, true);
+    expect(v.getUint32(cdOffset, true)).toBe(0x02014b50);
+    // First entry's data follows its 30-byte header and name.
+    expect(Array.from(zip.slice(30 + 5, 30 + 5 + 3))).toEqual([1, 2, 3]);
+    expect(v.getUint32(14, true)).toBe(crc32(a));
+    // UTF-8 names are flagged.
+    const second = 30 + 5 + 3;
+    expect(v.getUint16(second + 6, true) & 0x0800).toBe(0x0800);
+    expect(new TextDecoder().decode(zip.slice(second + 30, second + 30 + v.getUint16(second + 26, true)))).toBe('ü.png');
+  });
+});
+
+describe('PNG fixer page', () => {
+  let editor: Editor;
+
+  beforeEach(() => new Promise<void>((done) => {
+    editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
+    editor.getModel().loadOnStart();
+    editor.on('change:readyLoad', () => done());
+  }));
+
+  afterEach(() => editor.destroy());
+
+  test('opens as a full-screen page with its empty state, and closes', () => {
+    const events: boolean[] = [];
+    editor.on(evPngFixer, (open: boolean) => events.push(open));
+    editor.runCommand(cmdPngFixer);
+    const root = document.querySelector('.mpf') as HTMLElement;
+    expect(root).toBeTruthy();
+    expect(root.getAttribute('aria-label')).toBe('PNG fixer');
+    expect((root.querySelector('.mpf-empty') as HTMLElement).hidden).toBe(false);
+    expect((root.querySelector('.mpf-btn-pri') as HTMLButtonElement).disabled).toBe(true);
+    expect(Array.from(root.querySelectorAll('.mpf-sec-h h3')).map((e) => e.textContent)).toEqual(['Output size', 'Fit', 'Position', 'Clean up', 'Background', 'Export']);
+    // Running it again keeps the one page.
+    editor.runCommand(cmdPngFixer);
+    expect(document.querySelectorAll('.mpf').length).toBe(1);
+    editor.stopCommand(cmdPngFixer);
+    expect(document.querySelector('.mpf')).toBeNull();
+    expect(events).toEqual([true, false]);
+  });
+
+  test('settings changed on the page are remembered', () => {
+    editor.runCommand(cmdPngFixer);
+    const w = document.querySelector('.mpf-field input') as HTMLInputElement;
+    w.value = '48';
+    w.dispatchEvent(new Event('change'));
+    // Linked: the height follows.
+    expect(JSON.parse(localStorage.getItem('mah-png-fixer')!)).toMatchObject({ w: 48, h: 48 });
+    editor.stopCommand(cmdPngFixer);
+    editor.runCommand(cmdPngFixer);
+    expect((document.querySelector('.mpf-field input') as HTMLInputElement).value).toBe('48');
+    editor.stopCommand(cmdPngFixer);
+    localStorage.removeItem('mah-png-fixer');
+  });
+});

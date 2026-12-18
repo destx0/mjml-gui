@@ -3,6 +3,7 @@ import { RequiredPluginOptions } from '.';
 import { cmdExportMenu } from './commands/exportMenu';
 import { cmdCompatGuide } from './compat/monaco';
 import { cmdStudio } from './htmlTools/studio';
+import { cmdPngFixer } from './pngFixer/page';
 import { mountDeviceBar } from './deviceBar';
 import { Shell, evShellReady, getShell } from './ui/shell';
 import { UiIconName, uiIcon } from './icons';
@@ -92,6 +93,7 @@ function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
     ...extras,
     'sep',
     { label: 'Studio…', icon: 'compare', run: () => editor.runCommand(cmdStudio) },
+    { label: 'PNG fixer…', icon: 'tImage', run: () => editor.runCommand(cmdPngFixer) },
     { label: 'Compatibility…', icon: 'mail', run: () => editor.runCommand(cmdCompatGuide) },
   ]);
 }

@@ -610,6 +610,34 @@ describe('Studio', () => {
     expect(($('.mhw-fallback-input') as HTMLTextAreaElement).value).toBe(MOCK_TEMPLATE);
   });
 
+  test('a case exports as a .eml: that case’s values, its title as the subject, HTML and plain text', async () => {
+    const blobs: Blob[] = [];
+    (URL as any).createObjectURL = vi.fn((b: Blob) => (blobs.push(b), 'blob:test/eml'));
+    (URL as any).revokeObjectURL = vi.fn();
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('letter.vm', MOCK_TEMPLATE.replace('<body>', '<head><title>Hi $firstName</title></head><body>'))]);
+    await flush(10);
+    await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
+    await flush(10);
+    ($('.mhw-case-next') as HTMLButtonElement).click();
+    ($('.mhw-case-data') as HTMLButtonElement).click();
+    await flush(10);
+    const exportBtn = $$('.mhw-code-head-r .mhw-btn').find((b) => b.textContent === '.eml') as HTMLButtonElement;
+    expect(exportBtn.hidden).toBe(false);
+    exportBtn.click();
+    for (let i = 0; i < 6; i++) await flush(5);
+    expect(blobs).toHaveLength(1);
+    const eml = await blobs[0].text();
+    expect(eml).toContain('Subject: Hi Bo');
+    expect(eml).toContain('multipart/alternative');
+    const decode = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\r\n/g, '')), (ch) => ch.charCodeAt(0)));
+    const parts = Array.from(eml.matchAll(/base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/g)).map((m) => decode(m[1]));
+    expect(parts.some((t) => t.includes('Hello Bo,') && t.includes('<p>'))).toBe(true);
+    expect(parts.some((t) => t.includes('Hello Bo,') && !t.includes('<p>'))).toBe(true);
+    expect($('.mhw-st-note').textContent).toBe('Exported letter-A-Case2.eml');
+  });
+
   test('XML can be pasted: into an empty XML file in the editor, or ⌘V outside the code', async () => {
     page = openStudio(editor);
     await flush();

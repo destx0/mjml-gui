@@ -40,6 +40,8 @@ import {
   workerSummary,
 } from '../clientPreview/realOutlook';
 import { downloadFile } from '../exportFiles';
+import { buildEml, EML_DEFAULTS } from '../eml';
+import { zipStore } from '../pngFixer/zip';
 import { resolveAssets } from '../library/context';
 import { plainText } from '../production';
 import { forgetRecipient, isEmail, lastRecipients, postSend, recentRecipients, recipientNames, rememberRecipients, saveRecentRecipients, sendStatus } from '../sendTest';
@@ -520,7 +522,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       paintCaseView();
     }
   });
-  codeHeadR.append(caseFilter, addMissingBtn, wrapBtn);
+  const caseEmlBtn = btn(`${CLS}-btn ${CLS}-btn-xs`, `${uiIcon('export')}<span>.eml</span>`, 'Export this case as a .eml file (opens in Outlook, Apple Mail…)', () => {
+    const d = current;
+    const dd = dataOf(d);
+    if (d && dd) void exportCaseEml(d, dd.active);
+  });
+  caseEmlBtn.hidden = true;
+  codeHeadR.append(caseFilter, caseEmlBtn, addMissingBtn, wrapBtn);
   codeHead.append(codeHeadL, codeHeadR);
 
   const code = createCodePane({
@@ -999,6 +1007,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     caseView.hidden = !on;
     code.el.style.display = on ? 'none' : '';
     caseFilter.hidden = !on;
+    caseEmlBtn.hidden = !on;
     wrapBtn.hidden = on;
     if (!on) caseFilter.value = '';
   }
@@ -1072,6 +1081,65 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     caseFilter.title = `${shown.length} of ${plural(rows.length, 'value')} (name or value contains it) · Esc clears`;
   }
 
+  /* ---------- a case as a .eml file ---------- */
+
+  // Control characters can't be in a file name: they go too.
+  // eslint-disable-next-line no-control-regex
+  const safeName = (name: string) => name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, ' ').trim() || 'email';
+  const emlName = (d: Doc, label: string) => `${safeName(`${d.name.replace(/(\.vm)?\.html?$|\.vm$/i, '')}-${label}`)}.eml`;
+
+  /**
+   * Case `i` as a message: the output (tools applied) with that case's values
+   * and derived values, its images inside (cid parts, as for the worker) and
+   * a plain-text part. The subject is its <title>.
+   */
+  async function caseEml(d: Doc, i: number): Promise<{ name: string; eml: string }> {
+    const set = setOf(d);
+    const dd = dataOf(d);
+    const c = set?.cases[i];
+    if (!c || !dd) throw new Error('No such case');
+    const out = await outputFor(d);
+    if (!out) throw new Error(`${d.name} has no output yet`);
+    const rendered = VELOCITY_SYNTAX_RE.test(out) ? renderCase(out, c, dd.prelude ?? '') : out;
+    const { html, inline } = await htmlPayload(resolveAssets(rendered, editor));
+    const eml = buildEml(html, { from: fromAddr || EML_DEFAULTS.from, to: EML_DEFAULTS.to, subject: titleOf(html, d.name), text: plainText(html) }, new Date(), inline);
+    return { name: emlName(d, c.label), eml };
+  }
+
+  async function exportCaseEml(d: Doc, i: number) {
+    try {
+      const { name, eml } = await caseEml(d, i);
+      downloadFile(eml, name, 'message/rfc822');
+      say(`Exported ${name}`, 'ok');
+    } catch (err) {
+      say(`Couldn’t export the case: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
+  /** Every case of the email, one .eml each, in a zip. */
+  async function exportAllEml(d: Doc) {
+    const set = setOf(d);
+    if (!set) return;
+    say(`Exporting ${plural(set.cases.length, 'case')}…`);
+    try {
+      const enc = new TextEncoder();
+      const used = new Set<string>();
+      const entries = [];
+      for (let i = 0; i < set.cases.length; i++) {
+        const { name, eml } = await caseEml(d, i);
+        let unique = name;
+        for (let k = 2; used.has(unique.toLowerCase()); k++) unique = name.replace(/\.eml$/, ` (${k}).eml`);
+        used.add(unique.toLowerCase());
+        entries.push({ name: unique, data: enc.encode(eml) });
+      }
+      const zipName = `${safeName(d.name.replace(/(\.vm)?\.html?$|\.vm$/i, ''))}-cases.zip`;
+      downloadFile(new Blob([zipStore(entries)], { type: 'application/zip' }), zipName, 'application/zip');
+      say(`Exported ${plural(entries.length, 'case')} to ${zipName}`, 'ok');
+    } catch (err) {
+      say(`Couldn’t export the cases: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
   /* ---------- the files tree (@pierre/trees; see studioTree.ts) ---------- */
 
   const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
@@ -1138,11 +1206,13 @@ ${FOLDER_ICON_CSS}
         return [
           ...docItems(d).slice(0, 1),
           ...(setOf(d) && dataOf(d)?.on ? [{ label: 'Re-render all cases', icon: 'reset' as const, hint: 'Real renders skip their cache', run: () => rerenderAll(d) }] : []),
+          ...(setOf(d) ? [{ label: 'Export every case (.eml)', icon: 'export' as const, hint: 'One .eml each, in a zip', run: () => void exportAllEml(d) }] : []),
         ];
       case 'case':
         return [
           { label: 'Preview this case', icon: 'eye', run: () => pickCase(d, e.index) },
           { label: 'Show its data', icon: 'data', hint: 'Every value the template gets', run: () => showCaseData(d, e.index) },
+          { label: 'Export as .eml', icon: 'export', hint: 'Opens in Outlook, Apple Mail…', run: () => void exportCaseEml(d, e.index) },
           ...(dataOf(d)?.on ? [{ label: 'Preview without test data', icon: 'eye' as const, run: () => setDataOn(d, false) }] : []),
         ];
     }

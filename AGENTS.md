@@ -19,9 +19,8 @@
   there it runs with `node serve.js`. Keep the app offline-ready: no CDN or
   other remote URL the app loads at runtime (bundle or self-host it instead).
 - After finishing and verifying code changes, always:
-  1. Bump the app version (`npm version patch --no-git-tag-version`; minor
-     for a bigger feature) in the same commit, so every shipped package has
-     its own number. Commit the changes and push to `main`.
+  1. Commit the changes (every commit bumps the version: see below) and push
+     to `main`.
   2. Rebuild the whole app and its package with `npm run package:app` (it runs
      `vite build`, so `dist-app/` and the hosted app update immediately; no
      service restart needed unless `tools/serve.js`, the APIs it loads,
@@ -37,6 +36,10 @@
      only with the user, never commit `dist-pkg/`.
 
 ## Commits & pull requests
+- Every commit updates the app version, in the same commit:
+  `npm version patch --no-git-tag-version` (it changes `package.json` and
+  `package-lock.json`), or `minor` for a bigger feature. No commit ships
+  with the version of the one before it.
 - Don't add a `Co-Authored-By:` trailer for an AI agent or tool (Claude Code,
   Codex, Cursor, Copilot and the like) to a commit, a merge commit or a
   squash-merge message, even where the tool adds one by default.

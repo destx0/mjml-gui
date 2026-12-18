@@ -8,7 +8,10 @@
  * every leaf element by its tag name (`$fundVal`, `$memIRD`), the record's
  * attributes (`$transactionId`), and containers as objects
  * (`$recipient.address.postCode`). The first one in document order wins, then
- * values from the job around the records (`$channel`).
+ * values from the job around the records (`$channel`). Key/value entries
+ * (`<adhocData><value>20000</value><key>ditm_FVR</key></adhocData>`) are a
+ * Java map: each is a value by its key (`$ditm_FVR`), and their tag is the
+ * map (`$adhocData.get("ditm_FVR")`, also for keys with a dot).
  *
  * Values the template reads that the XML doesn't hold (flags and amounts the
  * Java code works out) come from "derived values": Velocity `#set` lines run
@@ -37,6 +40,23 @@ const isLeaf = (el: Element) => el.children.length === 0;
 const textOf = (el: Element) => (el.textContent || '').trim();
 const BAD_KEY = /^(__proto__|constructor|prototype)$/;
 
+/** `[key, value]` of a map entry: exactly a `<key>` and a `<value>` leaf. */
+function pairOf(el: Element): [string, string] | null {
+  const kids = elementKids(el);
+  if (kids.length !== 2 || !kids.every(isLeaf)) return null;
+  const k = kids.find((c) => c.tagName.toLowerCase() === 'key');
+  const v = kids.find((c) => c.tagName.toLowerCase() === 'value');
+  return k && v ? [textOf(k), textOf(v)] : null;
+}
+
+/** Puts an entry in the map at `into[tag]` (later keys win, like `Map.put`). */
+function putEntry(into: Record<string, unknown>, tag: string, [k, v]: [string, string]) {
+  if (BAD_KEY.test(tag) || !k || BAD_KEY.test(k)) return;
+  const map = into[tag];
+  if (map === undefined) into[tag] = { [k]: v };
+  else if (map && typeof map === 'object' && !Array.isArray(map)) (map as Record<string, unknown>)[k] = v;
+}
+
 /** Tags repeated under one parent at the shallowest depth: the records. */
 function findRecords(root: Element): Element[] {
   let level: Element[] = [root];
@@ -45,7 +65,8 @@ function findRecords(root: Element): Element[] {
     for (const el of level) {
       const groups = new Map<string, Element[]>();
       elementKids(el).forEach((c) => {
-        if (isLeaf(c)) return;
+        // Map entries are values, not records (a job with one letter).
+        if (isLeaf(c) || pairOf(c)) return;
         const g = groups.get(c.tagName) || [];
         g.push(c);
         groups.set(c.tagName, g);
@@ -66,6 +87,8 @@ function toObject(el: Element): Record<string, unknown> {
   elementKids(el).forEach((c) => {
     const tag = c.tagName;
     if (BAD_KEY.test(tag)) return;
+    const pair = pairOf(c);
+    if (pair) return putEntry(out, tag, pair);
     const v = isLeaf(c) ? textOf(c) : toObject(c);
     if (repeated.has(tag)) (out[tag] as unknown[]).push(v);
     else if (tag in out) {
@@ -76,11 +99,24 @@ function toObject(el: Element): Record<string, unknown> {
   return out;
 }
 
-/** Leaves first (document order, first wins), then containers by name. */
+/**
+ * Leaves first (document order, first wins), then map entries by key, then
+ * containers by name; the entries of one tag together as its map.
+ */
 function flatten(el: Element, into: Record<string, unknown>) {
   const all = Array.from(el.getElementsByTagName('*'));
-  all.forEach((c) => isLeaf(c) && !BAD_KEY.test(c.tagName) && !(c.tagName in into) && (into[c.tagName] = textOf(c)));
-  all.forEach((c) => !isLeaf(c) && !BAD_KEY.test(c.tagName) && !(c.tagName in into) && (into[c.tagName] = toObject(c)));
+  const pairs = new Map<Element, [string, string]>();
+  all.forEach((c) => {
+    const p = pairOf(c);
+    if (p) pairs.set(c, p);
+  });
+  const free = (c: Element) => !BAD_KEY.test(c.tagName) && !(c.tagName in into);
+  all.forEach((c) => isLeaf(c) && !pairs.has(c.parentElement!) && free(c) && (into[c.tagName] = textOf(c)));
+  pairs.forEach(([k, v]) => k && !BAD_KEY.test(k) && !(k in into) && (into[k] = v));
+  const maps: Record<string, unknown> = {};
+  pairs.forEach((p, c) => free(c) && putEntry(maps, c.tagName, p));
+  Object.assign(into, maps);
+  all.forEach((c) => !isLeaf(c) && !pairs.has(c) && free(c) && (into[c.tagName] = toObject(c)));
 }
 
 /** Parses XML text; throws with a readable message when it isn't XML. */
@@ -103,7 +139,7 @@ export function parseDataXml(text: string, name: string): DataSet {
     Array.from(root.attributes).forEach((a) => (outer[a.name] = a.value));
     Array.from(root.getElementsByTagName('*')).forEach((c) => {
       if (inRecord(c) || BAD_KEY.test(c.tagName) || c.tagName in outer) return;
-      if (isLeaf(c)) outer[c.tagName] = textOf(c);
+      if (isLeaf(c) && !(c.parentElement && pairOf(c.parentElement))) outer[c.tagName] = textOf(c);
     });
   }
   const cases = records.map((r, i) => {

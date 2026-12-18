@@ -68,6 +68,29 @@ describe('mock data (XML)', () => {
     expect(v.jobReferenceNo).toBe('J1');
   });
 
+  test('key/value entries (adhocData) are values by key and a map; never records', () => {
+    const entry = (k: string, v: string) => `<adhocData><value><![CDATA[ ${v} ]]></value><key><![CDATA[ ${k} ]]></key></adhocData>`;
+    const letter = (id: string, fvr: string) =>
+      `<letter transactionId="${id}"><title>Mr</title><AdhocLetter>${entry('ditm_FVR', fvr)}${entry('cond_ifMemInFad', 'Yes')}${entry('cond_age60Less69.6', 'No')}</AdhocLetter></letter>`;
+    const two = parseDataXml(`<job><dataSet>${letter('L1', '20000')}${letter('L2', '0')}</dataSet></job>`, 'job.xml');
+    expect(two.cases.map((c) => c.label)).toEqual(['L1', 'L2']);
+    const v = two.cases[0].values as any;
+    expect(v.ditm_FVR).toBe('20000');
+    expect(v.cond_ifMemInFad).toBe('Yes');
+    expect(v.adhocData).toEqual({ ditm_FVR: '20000', cond_ifMemInFad: 'Yes', 'cond_age60Less69.6': 'No' });
+    expect(v.AdhocLetter.adhocData.ditm_FVR).toBe('20000');
+    expect(v.value).toBeUndefined();
+    expect(v.key).toBeUndefined();
+    expect(two.cases[1].values.ditm_FVR).toBe('0');
+    const tpl = '$ditm_FVR|$adhocData.get("cond_age60Less69.6")|$adhocData.ditm_FVR|#if($cond_ifMemInFad.equalsIgnoreCase("yes"))fad#end';
+    expect(renderCase(tpl, two.cases[0], '')).toBe('20000|No|20000|fad');
+    // One letter: its entries aren't taken for the records.
+    const one = parseDataXml(`<job><dataSet>${letter('L1', '5')}</dataSet></job>`, 'job.xml');
+    expect(one.record).toBe('job');
+    expect(one.cases).toHaveLength(1);
+    expect(one.cases[0].values.ditm_FVR).toBe('5');
+  });
+
   test('missing names (not loop or #set locals) get drafted #set lines', () => {
     const missing = missingNames(MOCK_TEMPLATE, set, '');
     expect(missing).toEqual(['addresseeFirstName', 'fundVal50per']);

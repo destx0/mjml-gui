@@ -30,7 +30,6 @@ import {
   RealRender,
   WORKER_DOWNLOAD,
   fetchOutlookStatus,
-  htmlPayload,
   isAbort,
   offlineNotice,
   realFindings,
@@ -42,9 +41,25 @@ import {
 import { downloadFile } from '../exportFiles';
 import { buildEml, EML_DEFAULTS } from '../eml';
 import { zipStore } from '../pngFixer/zip';
+import { packImages } from '../clientPreview/packImages';
+import {
+  LibImage,
+  addImages,
+  clearAddedImages,
+  indexImages,
+  inlineParts,
+  isImageFile,
+  loadAddedImages,
+  markImages,
+  mimeOf,
+  missingCids,
+  previewImages,
+  removeImage,
+  unmarkImages,
+} from './imageLibrary';
 import { resolveAssets } from '../library/context';
 import { plainText } from '../production';
-import { forgetRecipient, isEmail, lastRecipients, postSend, recentRecipients, recipientNames, rememberRecipients, saveRecentRecipients, sendStatus } from '../sendTest';
+import { SendPart, forgetRecipient, isEmail, lastRecipients, postSend, recentRecipients, recipientNames, rememberRecipients, saveRecentRecipients, sendStatus } from '../sendTest';
 import { brandBar } from '../workspace/ui/appMenu';
 import { CodePaneMode, createCodePane } from './codePane';
 import { EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
@@ -58,6 +73,7 @@ import {
   readFolderFile,
   requestFolderPermission,
   scanFolder,
+  scanFolderImages,
   supportsFolderPicker,
   writeFolderFile,
 } from './folderSync';
@@ -326,6 +342,10 @@ export interface Studio {
   /** What the editor shows: the email, its XML, or its derived values. Test seam. */
   pane: () => 'doc' | 'xml' | 'derived' | 'case';
   setMode: (mode: CodePaneMode) => void;
+  /** Add images to the image library (picker or drop). Test seam. */
+  addImages: (files: File[]) => Promise<void>;
+  /** The message the shown email makes (send, .eml): HTML and inline parts. Test seam. */
+  message: () => Promise<{ html: string; inline: Array<{ cid: string; filename: string; contentType: string; data: string }> }>;
 }
 
 export interface StudioOptions {
@@ -450,6 +470,24 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   folderBtn.hidden = !supportsFolderPicker();
   drawerActs.append(newBtn, folderBtn);
   drawerHead.append(drawerTitle, drawerActs);
+  // The image library: pictures, or a whole folder of them.
+  const imageInput = h('input') as HTMLInputElement;
+  imageInput.type = 'file';
+  imageInput.accept = 'image/*,.png,.jpg,.jpeg,.gif,.webp,.svg';
+  imageInput.multiple = true;
+  imageInput.hidden = true;
+  const imageDirInput = h('input') as HTMLInputElement;
+  imageDirInput.type = 'file';
+  imageDirInput.multiple = true;
+  imageDirInput.setAttribute('webkitdirectory', '');
+  imageDirInput.hidden = true;
+  [imageInput, imageDirInput].forEach((input) =>
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files || []);
+      input.value = '';
+      if (files.length) void addToLibrary(files);
+    }),
+  );
   const xmlInput = h('input');
   xmlInput.type = 'file';
   xmlInput.accept = '.xml,application/xml,text/xml';
@@ -471,7 +509,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const reconnectSlot = h('div', `${CLS}-reconnect-slot`);
   const treeMount = h('div', `${CLS}-tree`);
   const drawerFoot = h('div', `${CLS}-drawer-foot`);
-  drawer.append(drawerHead, reconnectSlot, treeMount, drawerFoot, fileInput, xmlInput);
+  drawer.append(drawerHead, reconnectSlot, treeMount, drawerFoot, fileInput, xmlInput, imageInput, imageDirInput);
 
   const codeCol = h('div', `${CLS}-code-col`);
   const codeHead = h('div', `${CLS}-pane-head`);
@@ -775,8 +813,98 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
   const persistData = () => saveAllData(allData);
 
+  /* ---------- the image library (imageLibrary.ts) ---------- */
+
+  /** Images you added (kept in this browser) and those in the opened folder. */
+  let libAdded: LibImage[] = [];
+  let libFolder: LibImage[] = [];
+  let lib = indexImages([], []);
+  /** Changes when the library does: renders made with other images are redone. */
+  let libSig = '';
+  const libUrls = new Map<Blob, string>();
+  const libUrl = (img: LibImage) => {
+    let u = libUrls.get(img.blob);
+    if (!u) {
+      u = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(img.blob) : '';
+      libUrls.set(img.blob, u);
+    }
+    return u;
+  };
+  /** The library's folder opens once after you add to it. */
+  let revealImages = false;
+  const libChanged = () => {
+    lib = indexImages(libAdded, libFolder);
+    const live = new Set(lib.images.map((i) => i.blob));
+    libUrls.forEach((u, b) => {
+      if (live.has(b)) return;
+      u && URL.revokeObjectURL(u);
+      libUrls.delete(b);
+    });
+    libSig = lib.images.map((i) => `${i.name}:${i.blob.size}:${(i.blob as File).lastModified || 0}:${i.source}`).join('|');
+    pv = null;
+    refreshTree();
+    paintStatus();
+    renderPreview();
+  };
+  /** The preview's HTML: library images, then project assets and cid placeholders. */
+  const previewAssets = (html: string) => resolveAssets(previewImages(html, lib, libUrl), editor);
+  /**
+   * A message (send, .eml, the Windows worker): library images as inline
+   * parts under the template's own cid; other images this tab can read
+   * packed too, cid placeholders drawn.
+   */
+  const payloadOf = async (html: string) => {
+    const marked = markImages(html, lib);
+    return packImages(unmarkImages(resolveAssets(marked.html, editor)), await inlineParts(marked.used));
+  };
+
+  const addToLibrary = async (files: File[]) => {
+    const imgs = files.filter(isImageFile);
+    if (!imgs.length) {
+      say('No images there (.png, .jpg, .gif, .webp, .svg)', 'error');
+      return;
+    }
+    const n = await addImages(imgs);
+    libAdded = await loadAddedImages();
+    if (closed) return;
+    revealImages = true;
+    libChanged();
+    say(`${plural(n, 'image')} in the image library`, 'ok');
+  };
+  const dropImage = async (name: string) => {
+    await removeImage(name);
+    libAdded = await loadAddedImages();
+    if (closed) return;
+    libChanged();
+    say(`${name} removed from the image library`);
+  };
+  const clearLibrary = async () => {
+    const n = libAdded.length;
+    await clearAddedImages();
+    libAdded = [];
+    if (closed) return;
+    libChanged();
+    say(`${plural(n, 'added image')} removed${libFolder.length ? ' (the folder’s images stay)' : ''}`);
+  };
+  /** The opened folder's images join the library (read again on Sync). */
+  const loadFolderImages = async (handle: FileSystemDirectoryHandle | null) => {
+    let next: LibImage[] = [];
+    if (handle) {
+      try {
+        next = (await scanFolderImages(handle)).map((f) => ({ name: f.name, type: mimeOf(f.name, f.file.type), blob: f.file, source: 'folder' as const, path: f.path }));
+      } catch {
+        next = [];
+      }
+    }
+    if (closed) return;
+    const sig = (list: LibImage[]) => list.map((i) => `${i.path}:${i.blob.size}:${(i.blob as File).lastModified || 0}`).join('|');
+    if (sig(next) === sig(libFolder)) return;
+    libFolder = next;
+    libChanged();
+  };
+
   /** What the preview draws, kept while the output, case and derived values are the same. */
-  let pv: { out: string; set: DataSet | null; on: boolean; active: number; prelude: string; vm: boolean; html: string; hash: string; error: string } | null = null;
+  let pv: { out: string; set: DataSet | null; on: boolean; active: number; prelude: string; vm: boolean; lib: string; html: string; hash: string; error: string } | null = null;
   const preview = () => {
     const out = output();
     const dd = dataOf(current);
@@ -784,7 +912,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const on = !!(set && dd?.on);
     const active = dd?.active ?? 0;
     const prelude = dd?.prelude ?? '';
-    if (pv && pv.out === out && pv.set === set && pv.on === on && pv.active === active && pv.prelude === prelude) return pv;
+    if (pv && pv.out === out && pv.set === set && pv.on === on && pv.active === active && pv.prelude === prelude && pv.lib === libSig) return pv;
     const vm = pv && pv.out === out ? pv.vm : VELOCITY_SYNTAX_RE.test(out);
     let html = out;
     let error = '';
@@ -795,7 +923,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
         error = err instanceof Error ? err.message : String(err);
       }
     }
-    pv = { out, set, on, active, prelude, vm, html, hash: hashString(html), error };
+    // Other library images, another picture: the hash (and the renders kept by it) changes with them.
+    pv = { out, set, on, active, prelude, vm, lib: libSig, html, hash: hashString(libSig ? `${html}\u0000${libSig}` : html), error };
     return pv;
   };
   const previewHtml = () => preview().html;
@@ -1101,7 +1230,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const out = await outputFor(d);
     if (!out) throw new Error(`${d.name} has no output yet`);
     const rendered = VELOCITY_SYNTAX_RE.test(out) ? renderCase(out, c, dd.prelude ?? '') : out;
-    const { html, inline } = await htmlPayload(resolveAssets(rendered, editor));
+    const { html, inline } = await payloadOf(rendered);
     const eml = buildEml(html, { from: fromAddr || EML_DEFAULTS.from, to: EML_DEFAULTS.to, subject: titleOf(html, d.name), text: plainText(html) }, new Date(), inline);
     return { name: emlName(d, c.label), eml };
   }
@@ -1177,9 +1306,36 @@ ${FOLDER_ICON_CSS}
       { label: 'Remove test data', icon: 'trash', danger: true, run: () => removeData(d) },
     ];
   };
+  const libraryItems = (): MenuItem[] => [
+    { label: 'Add images…', icon: 'upload', hint: '.png .jpg .gif', run: () => imageInput.click() },
+    { label: 'Add a folder of images…', icon: 'folder', run: () => imageDirInput.click() },
+    ...(libAdded.length ? [{ separator: true, label: '' }, { label: `Remove the ${plural(libAdded.length, 'added image')}`, icon: 'trash' as const, danger: true, run: () => void clearLibrary() }] : []),
+  ];
   const menuFor = (path: string): MenuItem[] => {
     const e = entryAt(treeModel, path);
     if (!e || e.kind === 'dir' || e.kind === 'series') return [];
+    if (e.kind === 'images') return libraryItems();
+    if (e.kind === 'image') {
+      const img = lib.images.find((i) => i.name.toLowerCase() === e.name.toLowerCase());
+      if (!img) return [];
+      const ref = `cid:${img.name.replace(/\.[a-z0-9]+$/i, '')}`;
+      return [
+        {
+          label: `Copy ${ref}`,
+          icon: 'copy',
+          run: () => {
+            navigator.clipboard?.writeText(ref).then(
+              () => say(`Copied ${ref}`, 'ok'),
+              () => say('Couldn’t copy', 'error'),
+            );
+          },
+        },
+        { separator: true, label: '' },
+        img.source === 'added'
+          ? { label: 'Remove from the library', icon: 'trash', danger: true, run: () => void dropImage(img.name) }
+          : { label: 'In the opened folder', icon: 'folder', hint: img.path, disabled: true, run: () => undefined },
+      ];
+    }
     const d = docById(e.id);
     if (!d) return [];
     const remove: MenuItem[] = d.kind === 'upload' ? [{ separator: true, label: '' }, { label: 'Remove from list', icon: 'close', danger: true, run: () => removeUpload(d) }] : [];
@@ -1227,12 +1383,24 @@ ${FOLDER_ICON_CSS}
   const decorate = ({ item }: FileTreeRowDecorationContext): FileTreeRowDecoration | null => {
     const e = entryAt(treeModel, item.path);
     if (!e || e.kind === 'dir') return null;
+    const warn = 'var(--mj-warn, #dbbc7f)';
+    const bad = 'var(--mj-danger, #e67e80)';
     if (e.kind === 'series') return { text: String(e.count), title: `${plural(e.count, 'file')} named alike, numbered (grouped here)` };
+    if (e.kind === 'images') {
+      // The open email's cid: images that have no picture here.
+      const miss = current?.text ? missingCids(current.text, lib) : [];
+      if (miss.length) return { text: `${miss.length} missing`, title: `${current!.name} uses ${miss.map((m) => `cid:${m}`).join(', ')}: no image of that name here (add one: right-click)`, parts: [{ text: `${miss.length} missing`, color: warn }] };
+      return lib.images.length
+        ? { text: String(lib.images.length), title: `${plural(lib.images.length, 'image')}: cid:logo in an email takes logo.png (any case, .png .jpg .gif…); src="img/logo.png" takes logo.png` }
+        : { text: 'add', title: 'Add the images the emails use (right-click, or drop them on Studio)' };
+    }
+    if (e.kind === 'image') {
+      const img = lib.images.find((i) => i.name.toLowerCase() === e.name.toLowerCase());
+      return img?.source === 'folder' ? { text: 'folder', title: `In the opened folder: ${img.path}` } : null;
+    }
     const d = docById(e.id);
     const dd = d && dataOf(d);
     if (!d || !dd) return null;
-    const warn = 'var(--mj-warn, #dbbc7f)';
-    const bad = 'var(--mj-danger, #e67e80)';
     switch (e.kind) {
       case 'group':
         return dd.on ? null : { text: 'off', title: 'The preview shows the template as written (right-click to preview with the data)' };
@@ -1277,7 +1445,7 @@ ${FOLDER_ICON_CSS}
       const attrs: Record<string, string> = {};
       if (row.path === activePath || `${row.path}/` === activePath) attrs['data-active-file'] = 'true';
       // Folders keep their chevron; CSS draws the folder after it.
-      if (row.kind === 'directory') attrs['data-folder'] = !e || e.kind === 'dir' ? 'plain' : e.kind === 'group' ? 'mail' : e.kind === 'series' ? 'series' : 'cases';
+      if (row.kind === 'directory') attrs['data-folder'] = !e || e.kind === 'dir' ? 'plain' : e.kind === 'group' ? 'mail' : e.kind === 'series' ? 'series' : e.kind === 'images' ? 'images' : 'cases';
       // Cases are just names (no icon).
       if (e && e.kind === 'case') attrs['data-case-row'] = 'true';
       if (e && e.kind === 'case') {
@@ -1305,7 +1473,7 @@ ${FOLDER_ICON_CSS}
       // A click selects one row; ⇧/⌘-click adds: the row added is the one that counts.
       const path = paths.find((p) => p !== selectedFor) ?? paths[paths.length - 1];
       const e = entryAt(treeModel, path);
-      if (!e || e.kind === 'dir' || e.kind === 'series' || e.kind === 'group' || e.kind === 'cases') return;
+      if (!e || e.kind === 'dir' || e.kind === 'series' || e.kind === 'group' || e.kind === 'cases' || e.kind === 'images' || e.kind === 'image') return;
       const d = docById(e.id);
       if (!d) return;
       selectedFor = path;
@@ -1320,6 +1488,7 @@ ${FOLDER_ICON_CSS}
     t.docPath.forEach((p) => (byPath[p] = 'mhw-ico-mail'));
     t.xmlPath.forEach((p) => (byPath[p] = 'mhw-ico-xml'));
     t.derivedPath.forEach((p) => (byPath[p] = 'mhw-ico-derived'));
+    t.imagePaths.forEach((p) => (byPath[p] = 'mhw-ico-image'));
     return {
       set: 'complete' as const,
       colored: true,
@@ -1384,11 +1553,17 @@ ${FOLDER_ICON_CSS}
   };
 
   const refreshTree = () => {
-    treeModel = buildStudioTree(docs, (id) => {
-      const d = docById(id);
-      const dd = allData[id];
-      return d && dd ? { xmlName: dd.xmlName, cases: setOf(d)?.cases.map((c) => c.label) ?? [] } : null;
-    }, !!folder);
+    treeModel = buildStudioTree(
+      docs,
+      (id) => {
+        const d = docById(id);
+        const dd = allData[id];
+        return d && dd ? { xmlName: dd.xmlName, cases: setOf(d)?.cases.map((c) => c.label) ?? [] } : null;
+      },
+      !!folder,
+      // Shown once there are images, or an email uses cid: ones (to say which are missing).
+      { names: lib.images.map((i) => i.name), show: docs.some((d) => !!d.text && /\bcid:/i.test(d.text)) },
+    );
     sortFn = compareByRank(treeModel.rank);
     const sig = treeModel.paths.join('\n');
     if (treeSig === null) tree.render({ containerWrapper: treeMount });
@@ -1405,9 +1580,12 @@ ${FOLDER_ICON_CSS}
           (p) =>
             was.includes(p) ||
             newGroups.has((treeModel.entries.get(p) as { id?: string })?.id || '') ||
-            (!before.has(p) && (treeModel.entries.get(p)?.kind !== 'series' || curPath.startsWith(p))),
+            (revealImages && p === treeModel.imagesPath) ||
+            // The image library starts closed (it can hold many); adding to it opens it.
+            (!before.has(p) && treeModel.entries.get(p)?.kind !== 'images' && (treeModel.entries.get(p)?.kind !== 'series' || curPath.startsWith(p))),
         );
         newGroups.clear();
+        revealImages = false;
         treeSig = sig;
         tree.setIcons(iconsFor(treeModel));
         tree.resetPaths(treeModel.paths, { initialExpandedPaths: open });
@@ -1433,6 +1611,7 @@ ${FOLDER_ICON_CSS}
       { label: 'Add files…', icon: 'upload', hint: '.html .vm', run: () => fileInput.click() },
     ];
     if (supportsFolderPicker()) items.push({ label: 'Open folder…', icon: 'folder', run: () => openFolder() });
+    items.push({ label: 'Add images to the library…', icon: 'upload', hint: 'For cid: images', run: () => imageInput.click() });
     items.push({ separator: true, label: '' });
     if (d && dataOf(d)) {
       items.push(
@@ -1730,6 +1909,7 @@ ${FOLDER_ICON_CSS}
     if (!same) before.forEach((d) => (runs.delete(d.id), cache.invalidateFile(d.id)));
     const uploads = docs.filter((d) => d.kind === 'upload');
     docs = [...folderDocs, ...uploads];
+    void loadFolderImages(handle);
     say(entries.length ? `${plural(entries.length, 'file')} in ${handle.name}` : `No .html or .vm files in ${handle.name}`, entries.length ? 'ok' : 'error');
     const keep = current && docs.includes(current) ? current : null;
     if (keep) refreshTree();
@@ -1760,6 +1940,7 @@ ${FOLDER_ICON_CSS}
     folder = null;
     folderEntries = [];
     clearSavedFolderHandle();
+    void loadFolderImages(null);
     if (current && current.kind === 'folder') {
       current = null;
       select(docs[0] || null);
@@ -1777,6 +1958,7 @@ ${FOLDER_ICON_CSS}
     try {
       const entries = await scanFolder(folder);
       if (closed) return;
+      void loadFolderImages(folder);
       const byId = new Map(docs.map((d) => [d.id, d]));
       const dirtyIds = new Set(docs.filter(isDirty).map((d) => d.id));
       const known = new Map(docs.filter((d) => d.kind === 'folder' && d.text !== null).map((d) => [d.id, d.mtime]));
@@ -2509,7 +2691,7 @@ ${FOLDER_ICON_CSS}
     }
     setSummary(key, DRAWING);
     const stale = () => closed || latest.get(base) !== key || !slot.isConnected;
-    const job = drawInto(sheet, resolveAssets(html, editor), v, dark, stale)
+    const job = drawInto(sheet, previewAssets(html), v, dark, stale)
       .then((drawn) => {
         sheet.querySelector(`.${CLS}-busy-card`)?.remove();
         if (!drawn) {
@@ -2573,7 +2755,7 @@ ${FOLDER_ICON_CSS}
     slot.querySelector('.mjcp-notice')?.remove();
     (async () => {
       // What the canvas shows (project images, placeholders) goes along: the worker can't reach this app.
-      const r = await requestRealOutlook(await htmlPayload(resolveAssets(html, editor)), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh }, ac?.signal);
+      const r = await requestRealOutlook(await payloadOf(html), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh }, ac?.signal);
       if (!olStatus?.online) checkWorker();
       if (stale()) return URL.revokeObjectURL(r.url);
       const s = await showRender(sheet, r, v.width, stale);
@@ -2782,7 +2964,7 @@ ${FOLDER_ICON_CSS}
         prefetchAc = ac;
         let r: RealRender;
         try {
-          r = await requestRealOutlook(await htmlPayload(resolveAssets(view.html, editor)), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh: again }, ac.signal);
+          r = await requestRealOutlook(await payloadOf(view.html), { mode: real.mode, backend: real.backend, width: v.width, dark, fresh: again }, ac.signal);
         } catch {
           return; // cancelled, or the worker went away: stop quietly
         } finally {
@@ -2839,7 +3021,7 @@ ${FOLDER_ICON_CSS}
     slot.hidden = true;
     slotsHost.append(slot);
     const stale = () => closed || !slot.isConnected;
-    const preview = resolveAssets(html, editor);
+    const preview = previewAssets(html);
     const queue = VARIANTS.filter((v) => ids.includes(v.id)).map((v) => {
       const card = btn(`${CLS}-card`, '', `Open ${v.name}`, () => {
         settings.current = v.id;
@@ -3134,8 +3316,15 @@ ${FOLDER_ICON_CSS}
     sendErr.textContent = '';
     paintSend();
     // With data on, the mock for the picked case (raw Velocity is no use in an inbox).
-    const html = previewHtml();
-    const res = await postSend({ to, subject: titleOf(html, d.name), html, text: plainText(html) });
+    const shown = previewHtml();
+    // Its images go along (the library's under their own cid), as they will from the Java side.
+    let msg: { html: string; inline: SendPart[] };
+    try {
+      msg = await payloadOf(shown);
+    } catch {
+      msg = { html: shown, inline: [] };
+    }
+    const res = await postSend({ to, subject: titleOf(shown, d.name), html: msg.html, text: plainText(shown), ...(msg.inline.length ? { inline: msg.inline } : {}) });
     sending = false;
     paintSend();
     if (res.ok) {
@@ -3274,8 +3463,11 @@ ${FOLDER_ICON_CSS}
     const xml = files.find(isXmlFile);
     if (xml && current) loadXmlFile(xml, current);
     else if (xml) say('Open an email first: the XML becomes its test data', 'error');
-    const rest = files.filter((f) => !isXmlFile(f));
-    if (rest.length || !xml) addFiles(rest);
+    // Pictures go to the image library.
+    const imgs = files.filter((f) => !isXmlFile(f) && isImageFile(f));
+    if (imgs.length) void addToLibrary(imgs);
+    const rest = files.filter((f) => !isXmlFile(f) && !isImageFile(f));
+    if (rest.length || (!xml && !imgs.length)) addFiles(rest);
   };
   window.addEventListener('dragenter', onDragOver);
   window.addEventListener('dragover', onDragOver);
@@ -3307,6 +3499,7 @@ ${FOLDER_ICON_CSS}
     ro?.disconnect();
     realBusy.forEach((ac) => ac?.abort());
     reals.forEach((r) => URL.revokeObjectURL(r.render.url));
+    libUrls.forEach((u) => u && URL.revokeObjectURL(u));
     cache.clear();
     code.dispose();
     document.removeEventListener('keydown', onKey, true);
@@ -3329,6 +3522,12 @@ ${FOLDER_ICON_CSS}
   paintAll();
   renderPreview();
   wants('worker') && checkWorker();
+
+  loadAddedImages().then((list) => {
+    if (closed || !list.length) return;
+    libAdded = list;
+    libChanged();
+  });
 
   (async () => {
     const list = await loadFiles();
@@ -3365,6 +3564,8 @@ ${FOLDER_ICON_CSS}
     activePath: () => activePath,
     pane: () => pane,
     setMode: (m) => code.setMode(m),
+    addImages: (files) => addToLibrary(files),
+    message: () => payloadOf(previewHtml()),
   };
 }
 

@@ -3,6 +3,7 @@ import { buildSyncIndex, findInputForOutput, findOutputForInput } from '../../sr
 import { FolderFileEntry, diffFolderScan } from '../../src/htmlTools/folderSync';
 import { SessionRenderCache, hashString, renderCacheKey } from '../../src/htmlTools/renderCache';
 import { resetMemoryFiles } from '../../src/htmlTools/store';
+import { resetImageMemory } from '../../src/htmlTools/imageLibrary';
 import { openStudio } from '../../src/htmlTools/studio';
 import { drawEmail } from '../../src/clientPreview/draw';
 import { caseRows, missingNames, parseDataXml, renderCase, suggestDerived } from '../../src/htmlTools/dataSet';
@@ -226,6 +227,7 @@ describe('Studio', () => {
   beforeEach(() => {
     localStorage.clear();
     resetMemoryFiles();
+    resetImageMemory();
     fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ enabled: true, from: 'me@x.test' }) }));
     (global as any).fetch = fetchMock;
   });
@@ -636,6 +638,30 @@ describe('Studio', () => {
     expect(parts.some((t) => t.includes('Hello Bo,') && t.includes('<p>'))).toBe(true);
     expect(parts.some((t) => t.includes('Hello Bo,') && !t.includes('<p>'))).toBe(true);
     expect($('.mhw-st-note').textContent).toBe('Exported letter-A-Case2.eml');
+  });
+
+  test('image library: cid images take their pictures; a message carries them under the template’s cid', async () => {
+    (URL as any).createObjectURL = vi.fn((b: Blob) => `blob:test/${(b as File).name}`);
+    (URL as any).revokeObjectURL = vi.fn();
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('nest.html', '<title>T</title><p><img src="cid:logo" width="40" height="20"><img src="cid:Banner" width="60" height="20"><img src="img/pie.png"></p>')]);
+    await flush(10);
+    // An email with cid: images: the library shows (empty) so it can say what's missing.
+    expect(page.treePaths()).toEqual(['nest.html', 'Image library/']);
+    const pic = (name: string) => new File([`PNG:${name}`], name, { type: 'image/png' });
+    await page.addImages([pic('LOGO.png'), pic('banner.png'), pic('pie.png'), file('notes.txt', 'x', 'text/plain')]);
+    await flush(10);
+    expect(page.treePaths()).toEqual(['nest.html', 'Image library/', 'Image library/banner.png', 'Image library/LOGO.png', 'Image library/pie.png']);
+    const msg = await page.message();
+    expect(msg.html).toContain('src="cid:logo"');
+    expect(msg.html).toContain('src="cid:Banner"');
+    expect(msg.html).toContain('src="cid:pie.png"');
+    const byCid = new Map(msg.inline.map((p) => [p.cid, p]));
+    expect(byCid.get('logo')).toMatchObject({ filename: 'LOGO.png', contentType: 'image/png', data: btoa('PNG:LOGO.png') });
+    expect(byCid.get('Banner')?.data).toBe(btoa('PNG:banner.png'));
+    expect(byCid.get('pie.png')?.filename).toBe('pie.png');
+    expect($('.mhw-st-note').textContent).toBe('3 images in the image library');
   });
 
   test('XML can be pasted: into an empty XML file in the editor, or ⌘V outside the code', async () => {

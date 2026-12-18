@@ -44,8 +44,13 @@ const CARDS = `<rect x="3.6" y="1.5" width="11" height="9" rx="1.8" fill="${C.gr
 
 const STACK = `<rect x="3.6" y="1.4" width="11" height="8.2" rx="1.7" fill="${C.blueDeep}"/><rect x="1.2" y="4.6" width="12" height="9.4" rx="1.8" fill="${C.blue}"/><path d="M1.7 5.7c.3-.7.9-1.1 1.5-1.1h8.6c.6 0 1.2.4 1.5 1.1L7.2 10Z" fill="${C.blueLight}"/>`;
 
+/** An image: a picture with a hill and a sun. */
+const IMAGE = `<rect x="1" y="2.5" width="14" height="11" rx="2" fill="${C.green}"/><circle cx="10.8" cy="5.9" r="1.4" fill="${C.white}"/><path d="M1 11.2 5.3 7l3.4 3.3 1.5-1.4L15 12.4v-.1a1.6 1.6 0 0 1 0 .2A1.5 1.5 0 0 1 13.5 13.5h-11A1.5 1.5 0 0 1 1 12Z" fill="${C.greenDeep}"/>`;
+const PICTURE_BADGE = `<rect x="5" y="7.9" width="6.2" height="4.6" rx=".8" fill="${C.white}"/><path d="M5.4 12.1 7.3 10l1.3 1.2.7-.6 1.5 1.5Z" fill="${C.greenDeep}"/><circle cx="9.6" cy="9.2" r=".6" fill="${C.greenDeep}"/>`;
+
 const FILES: Record<string, string> = {
   'mhw-ico-mail': MAIL,
+  'mhw-ico-image': IMAGE,
   'mhw-ico-xml': XML,
   'mhw-ico-derived': DERIVED,
   'mhw-ico-eye': EYE,
@@ -57,7 +62,7 @@ export const TREE_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="displ
   .join('')}</svg>`;
 
 /** Folder kinds, set on the row as data-folder (see `getRowAttributes`). */
-export type FolderKind = 'plain' | 'mail' | 'cases' | 'series';
+export type FolderKind = 'plain' | 'mail' | 'cases' | 'series' | 'images';
 const FOLDERS: Record<FolderKind, { open: string; shut: string }> = {
   plain: { shut: folderShut(C.yellowDeep, C.yellow), open: folderOpen(C.yellowDeep, C.yellowLight) },
   // An email with its test data.
@@ -65,6 +70,8 @@ const FOLDERS: Record<FolderKind, { open: string; shut: string }> = {
   cases: { shut: CARDS, open: CARDS },
   // promo-1.vm, promo-2.vm…: a stack of emails.
   series: { shut: STACK, open: STACK },
+  // The image library.
+  images: { shut: folderShut(C.greenDeep, C.green) + PICTURE_BADGE, open: folderOpen(C.greenDeep, C.green) + PICTURE_BADGE },
 };
 const url = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(svg(body))}")`;
 

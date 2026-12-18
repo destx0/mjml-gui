@@ -40,6 +40,9 @@ export type TreeEntry =
   | { kind: 'case'; id: string; index: number }
   /** Files named alike with -1, -2… (a script's test cases), grouped. */
   | { kind: 'series'; count: number }
+  /** The image library (last in the tree) and its images. */
+  | { kind: 'images' }
+  | { kind: 'image'; name: string }
   | { kind: 'dir' };
 
 export interface StudioTree {
@@ -54,12 +57,16 @@ export interface StudioTree {
   xmlPath: Map<string, string>;
   derivedPath: Map<string, string>;
   casePaths: Map<string, string[]>;
+  /** The image library's folder (when shown) and each image's path by name (lower case). */
+  imagesPath: string | null;
+  imagePaths: Map<string, string>;
   /** Path → display rank, for the tree's sort. */
   rank: Map<string, number>;
 }
 
 export const UPLOADS_DIR = 'Added here';
 export const DERIVED_NAME = 'derived.vm';
+export const IMAGES_DIR = 'Image library';
 const CASES_DIR = 'cases';
 
 /** "promo-12.vm" → { stem: "promo", ext: ".vm" }: one of a numbered series (-1, _2, " 3"). */
@@ -74,7 +81,11 @@ export const stemOf = (name: string) => name.replace(/(\.(html?|vm|txt))+$/i, ''
 const seg = (s: string) => s.replace(/\//g, '∕').trim() || '—';
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
-export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDocData | null, hasFolder: boolean): StudioTree {
+/**
+ * `images`: the image library's names, shown last as "Image library/" when
+ * `show` (it has images, or an email uses cid: images).
+ */
+export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDocData | null, hasFolder: boolean, images: { names: string[]; show: boolean } = { names: [], show: false }): StudioTree {
   const paths: string[] = [];
   const entries = new Map<string, TreeEntry>();
   const docPath = new Map<string, string>();
@@ -204,11 +215,31 @@ export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDoc
     }
   });
 
-  // Display order: as built (uploads' folder last).
+  // The image library, after everything else.
+  let imagesPath: string | null = null;
+  const imagePaths = new Map<string, string>();
+  if (images.show || images.names.length) {
+    let dir = `${IMAGES_DIR}/`;
+    for (let n = 2; entries.has(dir); n++) dir = `${IMAGES_DIR} ${n}/`;
+    imagesPath = dir;
+    add(dir, { kind: 'images' });
+    images.names
+      .slice()
+      .sort(natural)
+      .forEach((name) => {
+        const p = `${dir}${seg(name)}`;
+        if (entries.has(p)) return;
+        add(p, { kind: 'image', name });
+        imagePaths.set(name.toLowerCase(), p);
+      });
+  }
+
+  // Display order: as built (uploads' folder, then the image library, last).
   const rank = new Map<string, number>();
   paths.forEach((p, i) => rank.set(p, i));
   if (hasFolder && rank.has(`${UPLOADS_DIR}/`)) rank.set(`${UPLOADS_DIR}/`, paths.length);
-  return { paths, entries, docPath, groupPath, xmlPath, derivedPath, casePaths, rank };
+  if (imagesPath) rank.set(imagesPath, paths.length + 1);
+  return { paths, entries, docPath, groupPath, xmlPath, derivedPath, casePaths, imagesPath, imagePaths, rank };
 }
 
 /** The tree's sort: the order `buildStudioTree` chose (folders may come without their "/"). */

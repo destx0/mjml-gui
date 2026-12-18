@@ -12,6 +12,7 @@
  *    whenever a file has both disk edits and unsaved local buffer edits.
  */
 import { isHtmlFile } from './store';
+import { isImageFile } from './imageLibrary';
 
 export interface FolderFileEntry {
   /** Stable id: `fs:<relativePath>`. */
@@ -298,4 +299,36 @@ export function diffFolderScan(
   }
 
   return { added, removed, updated, conflicts };
+}
+
+/**
+ * Image files under `root` (for the image library): name, path and the file.
+ * The same walk as `scanFolder` (no hidden folders, no node_modules…).
+ */
+export async function scanFolderImages(
+  root: FileSystemDirectoryHandle,
+  opts: { maxDepth?: number; maxFiles?: number } = {},
+): Promise<Array<{ name: string; path: string; file: File }>> {
+  const maxDepth = opts.maxDepth ?? 6;
+  const maxFiles = opts.maxFiles ?? 500;
+  const out: Array<{ name: string; path: string; file: File }> = [];
+  async function walk(dir: FileSystemDirectoryHandle, prefix: string, depth: number) {
+    if (depth > maxDepth || out.length >= maxFiles) return;
+    for await (const handle of (dir as any).values()) {
+      if (out.length >= maxFiles) return;
+      if (!handle?.name) continue;
+      const path = prefix ? `${prefix}/${handle.name}` : handle.name;
+      if (handle.kind === 'directory') {
+        if (!handle.name.startsWith('.') && !SKIP_DIRS.has(handle.name)) await walk(handle, path, depth + 1);
+      } else if (handle.kind === 'file' && isImageFile({ name: handle.name })) {
+        try {
+          out.push({ name: handle.name, path, file: await handle.getFile() });
+        } catch {
+          // Unreadable entry — skip cleanly.
+        }
+      }
+    }
+  }
+  await walk(root, '', 0);
+  return out;
 }

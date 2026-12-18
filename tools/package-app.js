@@ -11,16 +11,15 @@
  *     update.js       `node update.js`: the newest build from the mahMail server
  *     package.json    no dependencies (`npm start` works too); version, commit, build time
  *     README.txt
- *     .env            sender and recipient settings from the repo's .env, without
- *                     the Resend key (paste it in Settings → Sending on that PC)
  *     dist-app/       the built app, without source maps
  *     tools/          the server and its APIs (Node built-ins only)
  *
  * The zip carries the commercial fonts this machine has (fonts/hurme): share
- * its link with care. It never carries RESEND_API_KEY. It is never committed
- * (dist-pkg/ is git-ignored).
+ * its link with care. It never carries a .env: the Resend key, sender and
+ * recipients are set in Settings → Sending on the PC it runs on, which writes
+ * .env there. It is never committed (dist-pkg/ is git-ignored).
  *
- * Also written: dist-pkg/mahmail-update.zip (the same without .env) and
+ * Also written: dist-pkg/mahmail-update.zip (the same files) and
  * dist-pkg/latest.json, and dist-pkg/mahmail.tgz (the npx installer). The hosted server (tools/serve.js) serves both at
  * /api/update/, which is where `node update.js` on that PC gets them.
  */
@@ -103,8 +102,9 @@ Another port:  node serve.js --port 8080
 No worker:     node serve.js --no-worker
 
 Test sending (Send) needs a Resend key and internet. The package has no
-key: open Send test and click "Set up sending", or Settings on the
-Projects screen, and paste it (re_...). It is saved in .env in this folder.
+settings: open Send test and click "Set up sending", or Settings on the
+Projects screen, and fill in the key (re_...), the sender and who may
+receive tests. They are saved in .env in this folder.
 
 Real Classic Outlook previews (Word / Outlook): on Windows with Office,
 serve.js starts the render worker itself (Windows PowerShell, in this
@@ -134,18 +134,7 @@ fs.writeFileSync(
   JSON.stringify({ app: 'mahmail', version, commit, builtAt, file: 'mahmail-update.zip', size: updateBytes.length, sha256: crypto.createHash('sha256').update(updateBytes).digest('hex') }, null, 2) + '\n'
 );
 
-// The repo's .env without the Resend key: the key is pasted in Settings on the PC it runs on.
-const env = path.join(ROOT, '.env');
-if (fs.existsSync(env)) {
-  const { setEnvValues } = require('./mail-api.js');
-  // Commented-out keys go too: no line that names or holds a key.
-  const text = setEnvValues(fs.readFileSync(env, 'utf8'), { RESEND_API_KEY: '' })
-    .split('\n')
-    .filter((line) => !/RESEND_API_KEY|\bre_[A-Za-z0-9_-]{8,}/.test(line))
-    .join('\n');
-  fs.writeFileSync(path.join(STAGE, '.env'), text);
-}
-
+// No .env (the user's choice, 2026-12-18): the settings are made in the app on the PC it runs on.
 execFileSync('zip', ['-r', '-q', '-X', ZIP, 'mahmail'], { cwd: OUT, stdio: 'inherit' });
 fs.rmSync(STAGE, { recursive: true, force: true });
 

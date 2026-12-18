@@ -2,7 +2,8 @@
  * The app menu: a chevron beside the mahMail wordmark (projects screen and
  * editor top bar) listing every page (Projects, Send test, Studio, PNG fixer,
  * Compatibility guide), the open email's own places (Files, Code view,
- * Preview, Save version, Export) with their shortcuts, and the theme.
+ * Preview, Save version, Export) with their shortcuts, and the theme. In the
+ * portable copy on this PC, also Check for updates (../appUpdate.ts).
  *
  * Home and the top bar are built at different times; both read the context
  * registered here when the menu opens, so the items always match the state.
@@ -15,6 +16,7 @@ import { cmdStudio } from '../../htmlTools/studio';
 import { cmdPngFixer } from '../../pngFixer/page';
 import { cmdSendPanel } from '../../sendPanel';
 import { applyTheme, currentTheme } from '../../ui/theme';
+import { canUpdateApp, checkForAppUpdate, probeAppUpdate } from '../appUpdate';
 import type { Session } from '../session';
 import { el, icon, menu, MenuItem, W } from './kit';
 import { ensureWorkspaceStyles } from './styles';
@@ -77,6 +79,8 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   }
   items.push({ separator: true, label: '' }, { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) });
   home && ctx?.settings && items.push({ label: 'Settings…', icon: 'settings', run: () => ctx.settings?.() });
+  // The portable copy on this PC (node serve.js): update it in place.
+  canUpdateApp() && items.push({ label: 'Check for updates', icon: 'import', run: () => void checkForAppUpdate() });
   return items;
 }
 
@@ -98,8 +102,10 @@ export function brandBar(editor: Editor, leave: () => void = () => undefined): H
 /** The chevron that opens the app menu. */
 export function appMenuButton(editor: Editor): HTMLButtonElement {
   const btn = el('button', { type: 'button', class: `${W}-appmenu`, title: 'Pages and shortcuts', 'aria-label': 'Pages and shortcuts', 'aria-haspopup': 'menu' }, icon('chevron')) as HTMLButtonElement;
+  void probeAppUpdate();
   btn.addEventListener('click', () => {
     if (btn.getAttribute('aria-expanded') === 'true') return;
+    // The update probe (started with the button) has answered long before a click.
     menu(btn, appMenuItems(editor, btn));
   });
   return btn;

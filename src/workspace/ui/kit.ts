@@ -192,7 +192,14 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: { align?: 'lef
 }
 
 /* ---------------- toasts ---------------- */
-export function toast(message: string, opts: { action?: string; onAction?: () => void; kind?: 'info' | 'error'; ms?: number } = {}) {
+type ToastOptions = { action?: string; onAction?: () => void; kind?: 'info' | 'error'; ms?: number };
+
+export function toast(message: string, opts: ToastOptions = {}): void {
+  openToast(message, opts);
+}
+
+/** A toast that can be taken away early (a "working…" message): returns its remover. */
+export function openToast(message: string, opts: ToastOptions = {}): () => void {
   ensureWorkspaceStyles();
   let host = document.querySelector<HTMLElement>(`.${W}-toasts`);
   if (!host) {
@@ -210,4 +217,5 @@ export function toast(message: string, opts: { action?: string; onAction?: () =>
   }
   host.append(t);
   setTimeout(() => t.remove(), opts.ms ?? (opts.kind === 'error' ? 7000 : 3500));
+  return () => t.remove();
 }

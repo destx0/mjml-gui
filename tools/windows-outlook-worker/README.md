@@ -72,6 +72,10 @@ mahmail-outlook-worker.bat -Port 24819                            # another port
 Ctrl+C (or close the window). Only the Word processes the worker started are
 closed; your own Word and Outlook windows are left alone. It never sends mail.
 
+When the app updates itself (menu → Check for updates), `node serve.js` asks the
+worker to stop (`POST /quit`, accepted only from this PC with no web page
+behind it), then starts the new one.
+
 ## Batch renders
 
 The `mah` CLI can render a whole project through the worker, from any machine

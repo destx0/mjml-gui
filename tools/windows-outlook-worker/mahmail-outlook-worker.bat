@@ -67,7 +67,7 @@ Set-StrictMode -Off
 
 # The mahMail app's addresses: only their pages may use the worker.
 $DefaultOrigins = @('https://mahmail.pugg.in', 'https://mamail.pugg.in')
-$Version = '1.2'
+$Version = '1.3'
 
 # ---------------------------------------------------------------------------
 # Native helpers (compiled once, shared by every runspace in this process).
@@ -1435,6 +1435,14 @@ function Invoke-Connection($Client) {
   }
   $cors = Get-Cors $req.Header('Origin')
 
+  # The app's own server on this PC (no Origin: not a web page) stops the worker before it
+  # restarts after an update; the worker closes its Word copies on the way out.
+  if ($req.Path -eq '/quit' -and $req.Method -eq 'POST' -and -not $origin) {
+    Write-Log 'Stopping: the mahMail server restarts after an update.'
+    $script:Quit = $true
+    return Send-Json $Client 200 @{ ok = $true } @{}
+  }
+
   if ($req.Method -eq 'OPTIONS') {
     $h = $cors.Clone()
     $h['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
@@ -1543,7 +1551,8 @@ try {
     else { [void]$ps.AddScript($SlotScript).AddArgument($Sync).AddArgument($Cfg).AddArgument($s[0]).AddArgument($s[1]).AddArgument($engineText) }
     $running += [pscustomobject]@{ Name = $s[0]; PS = $ps; RS = $rs; Handle = $ps.BeginInvoke(); Reported = $false }
   }
-  while ($true) {
+  $script:Quit = $false
+  while (-not $script:Quit) {
     if ($listener.Pending()) {
       $client = $listener.AcceptTcpClient()
       try { Invoke-Connection $client } catch { Write-Log "Request failed: $($_.Exception.Message)"; try { $client.Close() } catch { } }

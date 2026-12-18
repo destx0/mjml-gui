@@ -112,6 +112,83 @@ function serveUpdate(req, res) {
   return true;
 }
 
+/**
+ * Updating this portable copy from the app (menu → Check for updates):
+ * GET /api/update/local, POST /api/update/check and /api/update/install. Only
+ * in the package (update.js beside serve.js; never on the hosted server) and
+ * only for this PC's own pages: a localhost Host, no other Origin, and a
+ * custom header (a cross-site form can't send it without a preflight, which
+ * is never allowed). After an update of the server's own code, it restarts
+ * when started by the package's serve.js (exit code 75 asks it to).
+ */
+const UPDATER = path.join(__dirname, '..', 'update.js');
+const RESTART_CODE = 75;
+let updating = false;
+function localPage(req) {
+  const host = String(req.headers.host || '').toLowerCase();
+  const hostOk = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+  const origin = String(req.headers.origin || '').toLowerCase();
+  const originOk = !origin || origin === `http://${host}` || origin === `https://${host}`;
+  return hostOk && originOk && req.headers['x-mahmail'] === 'update';
+}
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
+  res.end(body);
+}
+function serveLocalUpdate(req, res) {
+  const m = /^\/api\/update\/(local|check|install)(?:[?#]|$)/.exec(req.url || '');
+  if (!m || !fs.existsSync(UPDATER)) return false;
+  if (!localPage(req)) {
+    sendJson(res, 403, { error: 'Updates are only run from this PC’s own page.' });
+    return true;
+  }
+  let updater;
+  try {
+    updater = require(UPDATER);
+  } catch (err) {
+    sendJson(res, 500, { error: `update.js didn’t load (${err.message})` });
+    return true;
+  }
+  const supervised = process.env.MAHMAIL_SUPERVISED === '1';
+  if (m[1] === 'local') {
+    sendJson(res, 200, { can: true, supervised, here: updater.local(), updating });
+    return true;
+  }
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'POST only' });
+    return true;
+  }
+  if (updating) {
+    sendJson(res, 409, { error: 'An update is already running.' });
+    return true;
+  }
+  const from = process.env.MAHMAIL_UPDATE_URL || updater.DEFAULT_FROM;
+  if (m[1] === 'check') {
+    updater.check(from).then(
+      (c) => sendJson(res, 200, { here: c.here, latest: c.latest, available: c.available }),
+      (err) => sendJson(res, 502, { error: err.message }),
+    );
+    return true;
+  }
+  updating = true;
+  console.log('mahMail: updating from the app...');
+  updater
+    .install(from, { log: (msg) => console.log(`mahMail: ${msg}`) })
+    .then((r) => {
+      const restart = r.updated && (r.server || r.worker) ? (supervised ? 'auto' : 'manual') : 'none';
+      console.log(r.updated ? `mahMail: updated to ${r.latest.version} (${r.latest.commit}), ${r.files} files.` : 'mahMail: already up to date.');
+      sendJson(res, 200, { updated: r.updated, here: r.here, latest: r.latest, server: r.server, worker: r.worker, restart });
+      if (restart === 'auto') setTimeout(restartForUpdate, 300);
+    })
+    .catch((err) => {
+      console.warn(`mahMail: the update failed: ${err.message}`);
+      sendJson(res, 502, { error: err.message });
+    })
+    .finally(() => (updating = false));
+  return true;
+}
+
 const HASHED_ASSET_RE = /\.[0-9a-f]{8,}\.(js|css|woff2?|png|svg|webp)$/i;
 
 function resolveFilePath(urlPath) {
@@ -144,6 +221,7 @@ const server = http.createServer((req, res) => {
   if (mailApi && mailApi(req, res)) return;
   if (outlookApi && outlookApi(req, res)) return;
   if (servePlaceholder && servePlaceholder(req, res)) return;
+  if (serveLocalUpdate(req, res)) return;
   if (serveUpdate(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
@@ -299,6 +377,30 @@ server.listen(PORT, HOST, () => {
   console.log(`mahMail serving ${ROOT}\nOpen http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (Ctrl+C to stop)`);
   startOutlookWorker();
 });
+
+/**
+ * After an update from the app: stop the Outlook worker properly (it closes
+ * its Word copies), then exit with RESTART_CODE; the package's serve.js starts
+ * the new server, which starts the new worker.
+ */
+function restartForUpdate() {
+  if (stopping) return;
+  stopping = true;
+  console.log('mahMail: restarting with the new version...');
+  const done = () => process.exit(RESTART_CODE);
+  const pc = worker
+    ? new Promise((resolve) => {
+        worker.once('exit', resolve);
+        const req = http.request({ host: '127.0.0.1', port: 24818, path: '/quit', method: 'POST', headers: { 'Content-Length': 0 } }, (r) => r.resume());
+        req.on('error', () => resolve());
+        req.end();
+        setTimeout(resolve, 25000).unref();
+      })
+    : Promise.resolve();
+  server.close(() => pc.finally(done));
+  server.closeAllConnections?.();
+  setTimeout(done, 30000).unref();
+}
 
 let stopping = false;
 function shutdown() {

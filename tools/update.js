@@ -21,7 +21,8 @@
  * through PowerShell, which does.
  *
  * In the repo this is tools/update.js; `npm run package:app` puts it at the
- * package's root, next to serve.js.
+ * package's root, next to serve.js. The app's menu (Check for updates) runs
+ * the same code through the local server: `check()` and `install()`.
  */
 const fs = require('fs');
 const os = require('os');
@@ -31,19 +32,20 @@ const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 
 const HERE = __dirname;
+const DEFAULT_FROM = 'https://mahmail.pugg.in';
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
 const option = (name) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
-const FROM = String(option('--from') || process.env.MAHMAIL_UPDATE_URL || 'https://mahmail.pugg.in').replace(/\/+$/, '');
+const FROM = String(option('--from') || process.env.MAHMAIL_UPDATE_URL || DEFAULT_FROM).replace(/\/+$/, '');
 /** What an update replaces. Everything else in this folder (.env first of all) stays. */
 const REPLACED = new Set(['dist-app', 'tools', 'serve.js', 'update.js', 'package.json', 'README.txt']);
 
+class UpdateError extends Error {}
 function fail(message) {
-  console.error(`\nmahMail update: ${message}`);
-  process.exit(1);
+  throw new UpdateError(message);
 }
 
 function local() {
@@ -150,26 +152,43 @@ function put(src, dest, old) {
   }
 }
 
-async function main() {
-  const have = local();
-  console.log(`mahMail here: ${label(have)}`);
-  console.log(`Asking ${FROM} for the newest build...`);
+/** This copy, the newest build, and whether it is newer. */
+async function check(from = DEFAULT_FROM) {
+  from = String(from).replace(/\/+$/, '');
+  const here = local();
   let latest;
   try {
-    latest = JSON.parse((await download(`${FROM}/api/update/latest.json`)).toString('utf8'));
+    latest = JSON.parse((await download(`${from}/api/update/latest.json`)).toString('utf8'));
   } catch (err) {
-    fail(`couldn't reach ${FROM} (${err.message}).`);
+    fail(`couldn't reach ${from} (${err.message}).`);
   }
-  if (!latest || latest.app !== 'mahmail' || !latest.sha256) fail(`${FROM} didn't answer like a mahMail server.`);
-  const same = have.commit && latest.commit === have.commit && (!latest.builtAt || latest.builtAt === have.builtAt);
-  console.log(`Newest: ${label(latest)}${latest.builtAt ? `, built ${latest.builtAt.replace('T', ' ').slice(0, 16)} UTC` : ''}`);
-  if (same && !flag('--force')) return console.log('\nUp to date.');
-  if (flag('--check')) return console.log('\nAn update is ready: run  node update.js');
+  if (!latest || latest.app !== 'mahmail' || !latest.sha256) fail(`${from} didn't answer like a mahMail server.`);
+  const same = !!here.commit && latest.commit === here.commit && (!latest.builtAt || latest.builtAt === here.builtAt);
+  return { from, here, latest, available: !same };
+}
 
-  console.log(`Downloading ${(latest.size / 1048576).toFixed(1)} MB...`);
+const sameBytes = (file, data) => {
+  try {
+    return fs.readFileSync(file).equals(data);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Download the newest build and put it in place (`.env` and anything else
+ * not in REPLACED stays). `server`: the server's own code changed (a restart
+ * is needed); `worker`: the Outlook worker script changed.
+ */
+async function install(from = DEFAULT_FROM, opts = {}) {
+  const log = opts.log || (() => undefined);
+  const c = await check(from);
+  if (!c.available && !opts.force) return { ...c, updated: false, files: 0, server: false, worker: false };
+  const { latest } = c;
+  log(`Downloading ${(latest.size / 1048576).toFixed(1)} MB...`);
   let zip;
   try {
-    zip = await download(`${FROM}/api/update/${latest.file || 'mahmail-update.zip'}`);
+    zip = await download(`${c.from}/api/update/${latest.file || 'mahmail-update.zip'}`);
   } catch (err) {
     fail(`the download failed (${err.message}).`);
   }
@@ -181,12 +200,18 @@ async function main() {
   fs.rmSync(fresh, { recursive: true, force: true });
   fs.rmSync(old, { recursive: true, force: true });
   let written = 0;
+  let server = false;
+  let worker = false;
   for (const { name, data } of files) {
     // Entries are mahmail/<path>; only what an update replaces, never .env.
     const rel = name.replace(/\\/g, '/').split('/').slice(1).join('/');
     const top = rel.split('/')[0];
     if (!rel || !REPLACED.has(top) || rel.split('/').some((part) => part === '..' || part === '')) continue;
-    const dest = path.join(fresh, ...rel.split('/'));
+    const parts = rel.split('/');
+    const changed = !sameBytes(path.join(HERE, ...parts), data);
+    if (changed && (top === 'tools' || top === 'serve.js')) server = true;
+    if (changed && /^dist-app\/outlook-worker\/.+\.bat$/i.test(rel)) worker = true;
+    const dest = path.join(fresh, ...parts);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, data);
     written++;
@@ -204,9 +229,29 @@ async function main() {
       // a file still in use (Windows): removed by the next update
     }
   }
+  return { ...c, updated: true, files: written, server, worker };
+}
 
-  console.log(`\nUpdated to ${label(latest)} (${written} files). Your .env was left as it was.`);
+async function main() {
+  console.log(`mahMail here: ${label(local())}`);
+  console.log(`Asking ${FROM} for the newest build...`);
+  if (flag('--check')) {
+    const c = await check(FROM);
+    console.log(`Newest: ${label(c.latest)}${c.latest.builtAt ? `, built ${c.latest.builtAt.replace('T', ' ').slice(0, 16)} UTC` : ''}`);
+    return console.log(c.available ? '\nAn update is ready: run  node update.js' : '\nUp to date.');
+  }
+  const r = await install(FROM, { force: flag('--force'), log: (m) => console.log(m) });
+  console.log(`Newest: ${label(r.latest)}${r.latest.builtAt ? `, built ${r.latest.builtAt.replace('T', ' ').slice(0, 16)} UTC` : ''}`);
+  if (!r.updated) return console.log('\nUp to date.');
+  console.log(`\nUpdated to ${label(r.latest)} (${r.files} files). Your .env was left as it was.`);
   console.log('Restart the app: Ctrl+C in the serve.js window, then  node serve.js');
 }
 
-main().catch((err) => fail(err && err.message ? err.message : String(err)));
+module.exports = { check, install, local, DEFAULT_FROM };
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(`\nmahMail update: ${err && err.message ? err.message : String(err)}`);
+    process.exit(1);
+  });
+}

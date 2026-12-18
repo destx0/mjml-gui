@@ -62,7 +62,25 @@ try {
 
 const builtAt = new Date().toISOString();
 fs.copyFileSync(path.join(ROOT, 'tools', 'update.js'), path.join(STAGE, 'update.js'));
-fs.writeFileSync(path.join(STAGE, 'serve.js'), "'use strict';\n// mahMail: `node serve.js` (options: --port 24817, --host 127.0.0.1).\nrequire('./tools/serve.js');\n");
+// serve.js runs the server (tools/serve.js) and starts it again when an update from the app asks to (exit 75).
+fs.writeFileSync(
+  path.join(STAGE, 'serve.js'),
+  `'use strict';
+// mahMail: \`node serve.js\` (options: --port 24817, --host 127.0.0.1, --no-worker).
+// Runs the server and starts it again after an update from the app's menu.
+const { spawn } = require('child_process');
+const path = require('path');
+let child = null;
+const start = () => {
+  child = spawn(process.execPath, [path.join(__dirname, 'tools', 'serve.js'), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, MAHMAIL_SUPERVISED: '1' } });
+  child.on('exit', (code, signal) => (code === 75 ? start() : process.exit(code ?? (signal ? 1 : 0))));
+};
+// Ctrl+C reaches the server (same console): it stops, then this ends with it.
+process.on('SIGINT', () => undefined);
+process.on('SIGTERM', () => child && child.kill('SIGTERM'));
+start();
+`
+);
 fs.writeFileSync(
   path.join(STAGE, 'package.json'),
   JSON.stringify({ name: 'mahmail-app', version, commit, builtAt, private: true, type: 'commonjs', description: `mahMail ${version}${commit ? ` (${commit})` : ''}, packaged`, scripts: { start: 'node serve.js', update: 'node update.js' } }, null, 2) + '\n'

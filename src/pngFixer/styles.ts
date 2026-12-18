@@ -103,10 +103,17 @@ const CSS = `
 .mpf-grid { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s;
   background-image: linear-gradient(to right, rgba(30, 35, 38, .1) 1px, transparent 1px), linear-gradient(to bottom, rgba(30, 35, 38, .1) 1px, transparent 1px); }
 .mpf.has-grid .mpf-grid { opacity: 1; }
-.mpf-box { position: absolute; outline: 1px dashed var(--mj-measure); outline-offset: -.5px; cursor: grab; touch-action: none; }
+.mpf-box { position: absolute; outline: 1px solid var(--mj-accent); outline-offset: -.5px; cursor: grab; touch-action: none; transform-origin: 50% 50%; }
 .mpf.is-dragging .mpf-box { cursor: grabbing; }
-.mpf-box::after { content: attr(data-size); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 2px 5px; border-radius: 4px; background: var(--mj-measure); color: var(--mj-measure-fg); font-size: 10px; font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity .12s; pointer-events: none; }
-.mpf-box:hover::after, .mpf.is-dragging .mpf-box::after { opacity: 1; }
+.mpf-handle { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px var(--mj-accent), 0 1px 3px rgba(0, 0, 0, .35); touch-action: none; }
+.mpf-handle::before { content: ''; position: absolute; inset: -6px; }
+.mpf-handle:hover { background: var(--mj-accent); }
+.mpf-knob { position: absolute; left: 50%; top: -28px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--mj-accent), 0 1px 3px rgba(0, 0, 0, .35); cursor: grab; touch-action: none; }
+.mpf-knob::before { content: ''; position: absolute; left: 5.5px; top: 12px; width: 1px; height: 16px; background: var(--mj-accent); }
+.mpf-knob::after { content: ''; position: absolute; inset: -7px; }
+.mpf-knob:hover { background: var(--mj-accent); }
+.mpf-sizetag { position: absolute; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: var(--mj-accent); color: var(--mj-accent-fg); font-size: 10.5px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; }
+.mpf.is-dragging .mpf-sizetag, .mpf-box:hover ~ .mpf-sizetag { opacity: 1; }
 .mpf-guide { position: absolute; pointer-events: none; opacity: 0; transition: opacity .1s; }
 .mpf-guide-v { width: 0; border-left: 1px solid var(--mj-measure); }
 .mpf-guide-h { height: 0; border-top: 1px solid var(--mj-measure); }
@@ -135,18 +142,25 @@ const CSS = `
 .mpf-empty p { margin: 0 0 16px; font-size: 12px; line-height: 1.5; }
 
 /* ---------- settings ---------- */
-.mpf-set-body { flex: 1; overflow: auto; padding: 0 14px 14px; }
-.mpf-sec { padding: 12px 0 14px; border-top: 1px solid var(--mj-line); }
-.mpf-sec:first-child { border-top: 0; padding-top: 2px; }
-.mpf-sec-h { display: flex; align-items: center; justify-content: space-between; height: 20px; margin-bottom: 10px; }
+.mpf-tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 8px 12px 4px; padding: 2px; border-radius: 8px; background: var(--mj-input); }
+.mpf-tabs button { height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--mj-fg-2); font-size: 12px; font-weight: 500; cursor: pointer; transition: background .12s, color .12s; }
+.mpf-tabs button:hover { color: var(--mj-fg); }
+.mpf-tabs button[aria-pressed="true"] { background: var(--mj-thumb); color: var(--mj-fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.mpf-set-body { flex: 1; overflow: auto; padding: 4px 14px 14px; }
+.mpf-none { padding: 18px 2px; color: var(--mj-fg-3); font-size: 12px; line-height: 1.5; }
+.mpf-sec { padding: 14px 0 16px; border-top: 1px solid var(--mj-line); }
+.mpf-sec:first-child { border-top: 0; padding-top: 8px; }
+.mpf-sec-h { display: flex; align-items: center; justify-content: space-between; height: 18px; margin-bottom: 10px; }
 .mpf-sec-h h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: -.005em; }
 .mpf-row { display: flex; align-items: center; gap: 6px; }
 .mpf-field { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; height: 28px; border-radius: 7px; background: var(--mj-input); transition: background .12s, box-shadow .12s; }
 .mpf-field:hover { background: var(--mj-input-hover); }
 .mpf-field:focus-within { box-shadow: 0 0 0 1px var(--mj-accent), 0 0 0 4px var(--mj-accent-soft); }
-.mpf-field label { padding-left: 9px; width: 22px; flex: none; color: var(--mj-fg-3); font-size: 11px; font-weight: 500; cursor: ew-resize; user-select: none; touch-action: none; }
+.mpf-field label { display: flex; align-items: center; padding-left: 9px; width: 24px; flex: none; color: var(--mj-fg-3); font-size: 11px; font-weight: 500; cursor: ew-resize; user-select: none; touch-action: none; }
 .mpf-field input:disabled { color: var(--mj-fg-3); }
 .mpf-field input { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; background: none; color: var(--mj-fg); font: 500 12px var(--mj-font, inherit); font-variant-numeric: tabular-nums; padding: 0 6px 0 4px; outline: none; }
+.mpf-field label svg { width: 12px; height: 12px; }
+.mpf-field input::placeholder { color: var(--mj-fg-3); }
 .mpf-field .mpf-unit { padding-right: 9px; color: var(--mj-fg-3); font-size: 11px; }
 .mpf-field.is-moved input { color: var(--mj-override); }
 .mpf-name input { font-family: var(--mj-mono); font-size: 11.5px; padding-left: 10px; }
@@ -154,8 +168,8 @@ const CSS = `
 .mpf-link:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mpf-link[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
 
-.mpf-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.mpf-chip { height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--mj-line-2); color: var(--mj-fg-2); font-size: 11px; font-weight: 500; cursor: pointer; transition: background .12s, color .12s, box-shadow .12s; }
+.mpf-chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 8px; }
+.mpf-chip { height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--mj-line-2); color: var(--mj-fg-2); font-size: 11px; font-weight: 500; cursor: pointer; transition: background .12s, color .12s, box-shadow .12s; }
 .mpf-chip:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mpf-chip[aria-pressed="true"] { background: var(--mj-accent-soft); box-shadow: inset 0 0 0 1px var(--mj-accent-soft-2); color: var(--mj-accent); }
 
@@ -164,6 +178,15 @@ const CSS = `
 .mpf-seg button:hover { color: var(--mj-fg); }
 .mpf-seg button[aria-pressed="true"] { background: var(--mj-thumb); color: var(--mj-fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 
+.mpf-tools { display: flex; align-items: center; gap: 2px; margin-top: 8px; }
+.mpf-tool { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; min-width: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--mj-fg-2); font-size: 11.5px; font-weight: 500; cursor: pointer; transition: background .12s, color .12s; }
+.mpf-tool:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mpf-tool[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
+.mpf-tool-text { padding: 0 8px; margin-left: 2px; background: var(--mj-input); color: var(--mj-fg); }
+.mpf-tool-text:hover { background: var(--mj-input-hover); }
+.mpf-tool svg { width: 15px; height: 15px; }
+.mpf-tool-text svg { width: 13px; height: 13px; color: var(--mj-fg-3); }
+.mpf-tools-sep { flex: 1; }
 .mpf-pos { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: stretch; }
 .mpf-pad { position: relative; display: grid; grid-template: repeat(3, 26px) / repeat(3, 26px); padding: 3px; border-radius: 9px; background: var(--mj-input); }
 .mpf-pad::before { content: ''; position: absolute; inset: 9px; border: 1px dashed var(--mj-line-2); border-radius: 4px; pointer-events: none; }
@@ -174,14 +197,15 @@ const CSS = `
 .mpf-pad button[aria-pressed="true"]::after { width: 12px; height: 12px; border-radius: 3px; background: var(--mj-accent); opacity: 1; box-shadow: 0 0 0 3px var(--mj-accent-soft); }
 .mpf.is-moved .mpf-pad button[aria-pressed="true"]::after { background: transparent; box-shadow: inset 0 0 0 1.5px var(--mj-accent); }
 .mpf-xy { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
-.mpf-moved { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; height: 28px; padding: 0 4px 0 10px; border-radius: 7px; background: var(--mj-override-soft); color: var(--mj-override); font-size: 11px; font-weight: 500; }
-.mpf-moved button { height: 22px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--mj-override); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.mpf-moved button:hover { background: var(--mj-override-soft); }
-.mpf-moved svg { width: 12px; height: 12px; }
+.mpf-edited { display: flex; align-items: center; gap: 2px; margin-top: 2px; height: 30px; padding: 0 4px 0 10px; border-radius: 8px; background: var(--mj-override-soft); color: var(--mj-override); font-size: 11px; font-weight: 500; }
+.mpf-edited > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpf-edited-gap { flex: 1; }
+.mpf-edited button { height: 22px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--mj-override); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.mpf-edited button:hover { background: var(--mj-override-soft); }
+.mpf-edited svg { width: 12px; height: 12px; }
 
 .mpf-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; cursor: pointer; }
-.mpf-switch + .mpf-switch { margin-top: 8px; }
-.mpf-switch small { display: block; color: var(--mj-fg-3); font-size: 11px; margin-top: 1px; }
+.mpf-switch + .mpf-switch, .mpf-field + .mpf-switch { margin-top: 6px; }
 .mpf-switch input { appearance: none; flex: none; width: 28px; height: 16px; margin: 0; border-radius: 8px; background: var(--mj-bg-3); position: relative; cursor: pointer; transition: background .15s; }
 .mpf-switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--mj-fg-2); transition: transform .18s cubic-bezier(.2, .8, .2, 1), background .15s; }
 .mpf-switch input:checked { background: var(--mj-accent); }

@@ -4,7 +4,7 @@
  */
 import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
-import { DEFAULT_SETTINGS, FixSettings, opaqueBounds, outputName, place, readSettings, snapCentre, uniqueNames } from '../../src/pngFixer/geometry';
+import { DEFAULT_SETTINGS, FixSettings, IDENTITY, opaqueBounds, outputName, place, readSettings, resizeFrom, rotatedBox, snapCentre, uniqueNames } from '../../src/pngFixer/geometry';
 import { cmdPngFixer, evPngFixer } from '../../src/pngFixer/page';
 import { crc32, zipStore } from '../../src/pngFixer/zip';
 
@@ -50,6 +50,45 @@ describe('PNG fixer placement', () => {
     expect(place(S({ trim: false }), size, bounds, null).src.w).toBe(50);
   });
 
+  test('an image\'s own scale works on top of the fit', () => {
+    const p = place(S(), size, null, null, { ...IDENTITY, sx: 0.5, sy: 0.5 });
+    expect(p).toMatchObject({ baseW: 50, baseH: 60, dw: 25, dh: 30, x: 18, y: 15 });
+    // Contain fits first, then the image's scale.
+    expect(place(S({ fit: 'contain' }), { w: 120, h: 40 }, null, null, { ...IDENTITY, sx: 2, sy: 2 })).toMatchObject({ dw: 120, dh: 40, x: -30, clipped: true });
+  });
+
+  test('a quarter turn swaps the box and keeps whole pixels', () => {
+    const p = place(S(), size, null, null, { ...IDENTITY, rot: 90 });
+    expect(p).toMatchObject({ dw: 50, dh: 60, bw: 60, bh: 50, x: 0, y: 5, cx: 30, cy: 30, rot: 90, clipped: false });
+    // Contain fits the turned box: a 120×40 turned upright is 40×120, so 20×60.
+    expect(place(S({ fit: 'contain' }), { w: 120, h: 40 }, null, null, { ...IDENTITY, rot: 270 })).toMatchObject({ dw: 60, dh: 20, bw: 20, bh: 60 });
+    expect(place(S({ fit: 'stretch', w: 80 , h: 40 }), size, null, null, { ...IDENTITY, rot: 90 })).toMatchObject({ dw: 40, dh: 80, bw: 80, bh: 40 });
+  });
+
+  test('a free angle rounds its box up and is centred on it', () => {
+    const p = place(S(), { w: 40, h: 40 }, null, null, { ...IDENTITY, rot: 45 });
+    expect(p.bw).toBe(Math.ceil(40 * Math.SQRT2 - 1e-6));
+    expect(p.cx).toBe(p.x + p.bw / 2);
+    expect(p.clipped).toBe(false);
+    expect(place(S(), size, null, null, { ...IDENTITY, rot: -90 }).rot).toBe(270);
+    expect(rotatedBox(10, 20, 180)).toEqual({ w: 10, h: 20 });
+  });
+
+  test('resizing from a handle keeps the opposite side', () => {
+    const p = { dw: 50, dh: 60, cx: 30, cy: 30, rot: 0 };
+    // Right edge out by 10: wider, centre moves 5 right.
+    expect(resizeFrom(p, 1, 0, 10, 0, false)).toEqual({ dw: 60, dh: 60, cx: 35, cy: 30 });
+    // Top-left corner in, keeping proportions: smaller, centre moves towards the bottom right.
+    const r = resizeFrom(p, -1, -1, 10, 12, true);
+    expect(r.dw / r.dh).toBeCloseTo(50 / 60, 1);
+    expect(r.cx).toBeGreaterThan(30);
+    expect(r.cy).toBeGreaterThan(30);
+    // Turned a quarter, the image's right edge points down: dragging down widens it.
+    expect(resizeFrom({ ...p, rot: 90 }, 1, 0, 0, 10, false)).toMatchObject({ dw: 60, dh: 60 });
+    // Never below a pixel.
+    expect(resizeFrom(p, 1, 1, -500, -500, false)).toMatchObject({ dw: 1, dh: 1 });
+  });
+
   test('dragging snaps to the centre within a pixel', () => {
     expect(snapCentre(6, 50, 60)).toBe(5);
     expect(snapCentre(4, 50, 60)).toBe(5);
@@ -82,7 +121,8 @@ describe('PNG fixer names and settings', () => {
   test('stored settings are checked field by field', () => {
     expect(readSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(readSettings({ w: 99999, h: -3, fit: 'zoom', ax: 2, ay: 7, bg: 'red', pattern: '  ' })).toEqual({ ...DEFAULT_SETTINGS, w: 4096, h: 1, ax: 2 });
-    expect(readSettings({ bg: '#AABBCC', trim: true, link: false })).toMatchObject({ bg: '#AABBCC', trim: true, link: false });
+    expect(readSettings({ bg: '#AABBCC', trim: true, link: false, ratio: false, tab: 'image' })).toMatchObject({ bg: '#AABBCC', trim: true, link: false, ratio: false, tab: 'image' });
+    expect(readSettings({ tab: 'nope' }).tab).toBe('canvas');
   });
 });
 
@@ -132,7 +172,15 @@ describe('PNG fixer page', () => {
     expect(root.getAttribute('aria-label')).toBe('PNG fixer');
     expect((root.querySelector('.mpf-empty') as HTMLElement).hidden).toBe(false);
     expect((root.querySelector('.mpf-btn-pri') as HTMLButtonElement).disabled).toBe(true);
-    expect(Array.from(root.querySelectorAll('.mpf-sec-h h3')).map((e) => e.textContent)).toEqual(['Output size', 'Fit', 'Position', 'Clean up', 'Background', 'Export']);
+    expect(Array.from(root.querySelectorAll('.mpf-sec-h h3')).map((e) => e.textContent)).toEqual(['Size', 'Position', 'Output size', 'Fit', 'Background', 'Clean up', 'Export']);
+    // Two tabs: Canvas first; the Image tab asks for a PNG until there is one.
+    const [tabImage, tabCanvas] = Array.from(root.querySelectorAll('.mpf-tabs button')) as HTMLButtonElement[];
+    expect(tabCanvas.getAttribute('aria-pressed')).toBe('true');
+    tabImage.click();
+    const bodies = Array.from(root.querySelectorAll('.mpf-set-body')) as HTMLElement[];
+    expect(bodies.map((b) => b.hidden)).toEqual([false, true]);
+    expect((root.querySelector('.mpf-none') as HTMLElement).hidden).toBe(false);
+    tabCanvas.click();
     // Running it again keeps the one page.
     editor.runCommand(cmdPngFixer);
     expect(document.querySelectorAll('.mpf').length).toBe(1);
@@ -143,14 +191,14 @@ describe('PNG fixer page', () => {
 
   test('settings changed on the page are remembered', () => {
     editor.runCommand(cmdPngFixer);
-    const w = document.querySelector('.mpf-field input') as HTMLInputElement;
+    const w = document.querySelectorAll('.mpf-set-body')[1].querySelector('.mpf-field input') as HTMLInputElement;
     w.value = '48';
     w.dispatchEvent(new Event('change'));
     // Linked: the height follows.
     expect(JSON.parse(localStorage.getItem('mah-png-fixer')!)).toMatchObject({ w: 48, h: 48 });
     editor.stopCommand(cmdPngFixer);
     editor.runCommand(cmdPngFixer);
-    expect((document.querySelector('.mpf-field input') as HTMLInputElement).value).toBe('48');
+    expect((document.querySelectorAll('.mpf-set-body')[1].querySelector('.mpf-field input') as HTMLInputElement).value).toBe('48');
     editor.stopCommand(cmdPngFixer);
     localStorage.removeItem('mah-png-fixer');
   });

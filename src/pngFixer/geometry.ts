@@ -1,6 +1,7 @@
 /**
  * PNG fixer maths: where a source lands in the output (fit, alignment, a
- * hand-moved offset), its opaque bounds, and the file name it saves as.
+ * per-image transform and hand-moved offset), resizing from a handle, its
+ * opaque bounds, and the file name it saves as.
  * Pure functions, no DOM, so they are tested on their own.
  */
 
@@ -33,6 +34,37 @@ export interface FixSettings {
   x2: boolean;
   /** `{name}`, `{w}` and `{h}` are filled in; `.png` is added. */
   pattern: string;
+  /** An image's width and height scale together (its W/H fields and handles; Shift flips it). */
+  ratio: boolean;
+  /** The settings panel's tab. */
+  tab: 'image' | 'canvas';
+}
+
+/** One image's own resize, rotation and flips, on top of the shared fit. */
+export interface Transform {
+  /** Scale of the fitted size, per axis (1 = as the fit makes it). */
+  sx: number;
+  sy: number;
+  /** Degrees clockwise, 0–359. */
+  rot: number;
+  fx: boolean;
+  fy: boolean;
+}
+
+export const IDENTITY: Transform = { sx: 1, sy: 1, rot: 0, fx: false, fy: false };
+export const isIdentity = (t: Transform) => t.sx === 1 && t.sy === 1 && t.rot === 0 && !t.fx && !t.fy;
+export const normRot = (deg: number) => ((Math.round(deg) % 360) + 360) % 360;
+const quarter = (deg: number) => deg % 90 === 0;
+
+/** The axis-aligned box of a w × h rectangle turned by `deg` (exact for quarter turns). */
+export function rotatedBox(w: number, h: number, deg: number): { w: number; h: number } {
+  const r = normRot(deg);
+  if (r === 0 || r === 180) return { w, h };
+  if (r === 90 || r === 270) return { w: h, h: w };
+  const a = (r * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const s = Math.abs(Math.sin(a));
+  return { w: w * c + h * s, h: w * s + h * c };
 }
 
 export const DEFAULT_SETTINGS: FixSettings = {
@@ -47,6 +79,8 @@ export const DEFAULT_SETTINGS: FixSettings = {
   crisp: true,
   x2: false,
   pattern: '{name}-{w}x{h}',
+  ratio: true,
+  tab: 'canvas',
 };
 
 export const MAX_SIZE = 4096;
@@ -55,11 +89,23 @@ export const clampSize = (v: number) => Math.max(1, Math.min(MAX_SIZE, Math.roun
 export interface Placement {
   /** The part of the source drawn. */
   src: Rect;
-  /** Where it lands in the output, in output pixels. */
-  x: number;
-  y: number;
+  /** The size the shared fit gives it (before the image's own scale). */
+  baseW: number;
+  baseH: number;
+  /** The drawn size, before rotation, in output pixels. */
   dw: number;
   dh: number;
+  /** Its box once rotated: top left and size, in output pixels. */
+  x: number;
+  y: number;
+  bw: number;
+  bh: number;
+  /** Its centre (the rotation's pivot). */
+  cx: number;
+  cy: number;
+  rot: number;
+  fx: boolean;
+  fy: boolean;
   /** Part of it falls outside the output. */
   clipped: boolean;
   /** Centred on each axis (for the drag guides). */
@@ -67,31 +113,81 @@ export interface Placement {
   centredY: boolean;
 }
 
-/** Where a source of `size` (opaque `bounds`) lands; `moved` overrides the alignment. */
-export function place(s: FixSettings, size: { w: number; h: number }, bounds: Rect | null, moved: { x: number; y: number } | null): Placement {
+/**
+ * Where a source of `size` (opaque `bounds`) lands: the shared fit sizes it
+ * (its rotated box fits), the image's transform scales and turns it, and the
+ * alignment, or `moved` (its box's top left), places it.
+ */
+export function place(s: FixSettings, size: { w: number; h: number }, bounds: Rect | null, moved: { x: number; y: number } | null, t: Transform = IDENTITY): Placement {
   const src = s.trim && bounds ? bounds : { x: 0, y: 0, w: size.w, h: size.h };
-  let dw = src.w;
-  let dh = src.h;
+  const rot = normRot(t.rot);
+  let baseW = src.w;
+  let baseH = src.h;
   if (s.fit === 'contain' || s.fit === 'cover') {
-    const k = (s.fit === 'contain' ? Math.min : Math.max)(s.w / src.w, s.h / src.h);
-    dw = Math.max(1, Math.round(src.w * k));
-    dh = Math.max(1, Math.round(src.h * k));
+    const r = rotatedBox(src.w, src.h, rot);
+    const k = (s.fit === 'contain' ? Math.min : Math.max)(s.w / r.w, s.h / r.h);
+    baseW = Math.max(1, Math.round(src.w * k));
+    baseH = Math.max(1, Math.round(src.h * k));
   } else if (s.fit === 'stretch') {
-    dw = s.w;
-    dh = s.h;
+    const side = rot === 90 || rot === 270;
+    baseW = side ? s.h : s.w;
+    baseH = side ? s.w : s.h;
   }
-  const x = moved ? moved.x : Math.round(((s.w - dw) * s.ax) / 2);
-  const y = moved ? moved.y : Math.round(((s.h - dh) * s.ay) / 2);
+  const dw = Math.max(1, Math.round(baseW * t.sx));
+  const dh = Math.max(1, Math.round(baseH * t.sy));
+  const box = rotatedBox(dw, dh, rot);
+  // Quarter turns keep whole pixels; other angles round their box up.
+  const bw = quarter(rot) ? box.w : Math.ceil(box.w - 1e-6);
+  const bh = quarter(rot) ? box.h : Math.ceil(box.h - 1e-6);
+  const x = moved ? moved.x : Math.round(((s.w - bw) * s.ax) / 2);
+  const y = moved ? moved.y : Math.round(((s.h - bh) * s.ay) / 2);
   return {
     src,
-    x,
-    y,
+    baseW,
+    baseH,
     dw,
     dh,
-    clipped: x < 0 || y < 0 || x + dw > s.w || y + dh > s.h,
-    centredX: Math.abs(x * 2 + dw - s.w) <= 1,
-    centredY: Math.abs(y * 2 + dh - s.h) <= 1,
+    x,
+    y,
+    bw,
+    bh,
+    cx: x + bw / 2,
+    cy: y + bh / 2,
+    rot,
+    fx: t.fx,
+    fy: t.fy,
+    clipped: x < 0 || y < 0 || x + bw > s.w || y + bh > s.h,
+    centredX: Math.abs(x * 2 + bw - s.w) <= 1,
+    centredY: Math.abs(y * 2 + bh - s.h) <= 1,
   };
+}
+
+/**
+ * Drag a resize handle (`hx`, `hy` in -1/0/1: which side) by `dx`, `dy`
+ * output pixels. Returns the new drawn size and centre, the opposite side
+ * staying put. `keep` scales both axes together.
+ */
+export function resizeFrom(p: Pick<Placement, 'dw' | 'dh' | 'cx' | 'cy' | 'rot'>, hx: -1 | 0 | 1, hy: -1 | 0 | 1, dx: number, dy: number, keep: boolean): { dw: number; dh: number; cx: number; cy: number } {
+  const a = (p.rot * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  // The pointer's move along the image's own axes.
+  const ux = dx * cos + dy * sin;
+  const uy = -dx * sin + dy * cos;
+  let w = p.dw + hx * ux;
+  let h = p.dh + hy * uy;
+  if (keep) {
+    // Corners follow the diagonal; an edge scales the other side with it.
+    const k = hx && hy ? (hx * ux * p.dw + hy * uy * p.dh) / (p.dw * p.dw + p.dh * p.dh) + 1 : hx ? w / p.dw : h / p.dh;
+    w = p.dw * k;
+    h = p.dh * k;
+  }
+  w = Math.max(1, Math.round(w));
+  h = Math.max(1, Math.round(h));
+  // The opposite side stays: the centre moves half the growth, along the image's axes.
+  const lx = (hx * (w - p.dw)) / 2;
+  const ly = (hy * (h - p.dh)) / 2;
+  return { dw: w, dh: h, cx: p.cx + lx * cos - ly * sin, cy: p.cy + lx * sin + ly * cos };
 }
 
 /** Snap a dragged offset to the centre when it is within `within` px of it. */
@@ -158,5 +254,7 @@ export function readSettings(raw: unknown): FixSettings {
   if (typeof r.crisp === 'boolean') s.crisp = r.crisp;
   if (typeof r.x2 === 'boolean') s.x2 = r.x2;
   if (typeof r.pattern === 'string' && r.pattern.trim()) s.pattern = r.pattern.slice(0, 120);
+  if (typeof r.ratio === 'boolean') s.ratio = r.ratio;
+  if (r.tab === 'image' || r.tab === 'canvas') s.tab = r.tab;
   return s;
 }

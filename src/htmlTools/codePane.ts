@@ -20,6 +20,8 @@ export interface CodePaneOptions {
   onChange: (value: string) => void;
   onSave: () => void;
   onModeChange?: (mode: CodePaneMode) => void;
+  /** Shift+Alt+F (and Format in the editor's menu): the page formats the input. */
+  onFormat?: () => void;
 }
 
 export interface CodePaneHandle {
@@ -37,6 +39,11 @@ export interface CodePaneHandle {
   applySourceEdit: (start: number, end: number, text: string) => boolean;
   /** Several edits, each against the text the one before left, as one undo step. */
   applySourceEdits: (edits: Array<{ start: number; end: number; text: string }>) => boolean;
+  /**
+   * Replaces the whole input with `text` (whitespace changes only, as Format
+   * makes) as one undo step; the cursor stays on the same code.
+   */
+  replaceInputKeepingCursor: (text: string) => boolean;
   /** Scrolls the input to `start`…`end` and marks it for a moment (cleared by the next reveal or edit). */
   revealOffset: (start: number, end: number) => void;
   setMode: (mode: CodePaneMode) => void;
@@ -390,6 +397,19 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
 
         inputEd.onDidChangeModel?.(() => scheduleDiff());
         inputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
+        // Format is ours (Velocity-safe); Monaco's own HTML formatter (js-beautify) would reflow Velocity.
+        const htmlDefaults = monaco.languages?.html?.htmlDefaults;
+        htmlDefaults?.setModeConfiguration?.({ ...htmlDefaults.modeConfiguration, documentFormattingEdits: false, documentRangeFormattingEdits: false });
+        if (opts.onFormat) {
+          inputEd.addAction?.({
+            id: 'mahmail.format',
+            label: 'Format (Velocity-safe)',
+            keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF],
+            contextMenuGroupId: '1_modification',
+            contextMenuOrder: 1,
+            run: () => opts.onFormat?.(),
+          });
+        }
         outputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
 
         layout();
@@ -514,6 +534,30 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     getInputValue: () => currentInput,
     applySourceEdit: (start, end, text) => applySourceEdits([{ start, end, text }]),
     applySourceEdits,
+    replaceInputKeepingCursor(text) {
+      const model = inputEd?.getModel?.();
+      // The cursor's place counted in code (not whitespace), found again in the new text.
+      const nonWs = (s: string, end: number) => {
+        let n = 0;
+        for (let i = 0; i < end; i++) if (!/[ \t\n\r\f]/.test(s[i])) n++;
+        return n;
+      };
+      const atNonWs = (s: string, n: number) => {
+        let i = 0;
+        for (; i < s.length && n > 0; i++) if (!/[ \t\n\r\f]/.test(s[i])) n--;
+        while (i < s.length && /[ \t\n\r\f]/.test(s[i])) i++;
+        return i;
+      };
+      const pos = model && inputEd.getPosition?.();
+      const before = model && pos ? nonWs(model.getValue(), model.getOffsetAt(pos)) : 0;
+      if (!applySourceEdits([{ start: 0, end: currentInput.length, text }])) return false;
+      if (model && pos) {
+        const p = model.getPositionAt(atNonWs(model.getValue(), before));
+        inputEd.setPosition?.(p);
+        inputEd.revealPositionInCenterIfOutsideViewport?.(p);
+      }
+      return true;
+    },
     revealOffset(start, end) {
       if (disposed) return;
       const model = inputEd?.getModel?.();

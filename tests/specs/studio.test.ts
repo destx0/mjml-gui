@@ -363,6 +363,59 @@ describe('Studio', () => {
     expect($('.mhw-code-head-l').textContent).not.toMatch(/KB/);
   });
 
+  test('status bar: the code’s items under the code, the preview’s under the preview; right-click hides and moves them', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('a.html', INPUT)]);
+    await flush(10);
+    const ids = (zone: string) => $$(`.mhw-${zone} > .mhw-st-item`).map((n) => n.dataset.st);
+    expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'messages']);
+    expect(ids('st-lr')).toEqual(['size']);
+    expect(ids('st-pl')).toEqual(['case']);
+    expect(ids('st-c')).toEqual(['client', 'changes', 'problems']);
+    expect(ids('st-r')).toEqual(['inspect', 'zoom']);
+    expect($('.mhw-st-code').contains($('.mhw-st-size'))).toBe(true);
+    expect($('.mhw-st-view').contains($('.mhw-zoom'))).toBe(true);
+
+    $('.mhw-status').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 700 }));
+    const row = (id: string) => $(`.mhw-stmenu [data-st="${id}"]`);
+    expect($$('.mhw-stm-head')).toHaveLength(5);
+    row('size').click();
+    expect(($('.mhw-st-item[data-st="size"]') as HTMLElement).hidden).toBe(true);
+    expect(row('size').getAttribute('aria-checked')).toBe('false');
+    // Alt+↑ at the top of a section: to the end of the one before.
+    row('size').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }));
+    expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'messages', 'size']);
+    row('case').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+    expect(ids('st-c')).toEqual(['case', 'client', 'changes', 'problems']);
+    const saved = JSON.parse(localStorage.getItem('mahmail.studio.status')!);
+    expect(saved.hidden).toEqual(['size']);
+    expect(saved.zones.viewC[0]).toBe('case');
+    ($('.mhw-stm-reset') as HTMLButtonElement).click();
+    expect(ids('st-lr')).toEqual(['size']);
+    expect(($('.mhw-st-item[data-st="size"]') as HTMLElement).hidden).toBe(false);
+    await flush();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect($('.mhw-stmenu')).toBeNull();
+  });
+
+  test('Format lays the HTML out again as one edit; only whitespace changes', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('m.html', '<table><tr><td>#if($a)<p>A</p>#end</td></tr></table>')]);
+    await flush(10);
+    const formatBtn = $$('.mhw-code-head-r button').find((b) => b.textContent === 'Format') as HTMLButtonElement;
+    expect(formatBtn.hidden).toBe(false);
+    formatBtn.click();
+    await flush();
+    expect(($('.mhw-fallback-input') as HTMLTextAreaElement).value).toBe(
+      '<table>\n  <tr>\n    <td>\n      #if($a)\n        <p>A</p>\n      #end\n    </td>\n  </tr>\n</table>',
+    );
+    expect($('.mhw-st-note').textContent).toMatch(/^Formatted/);
+    formatBtn.click();
+    expect($('.mhw-st-note').textContent).toBe('Already formatted');
+  });
+
   test('switching files and back reuses the drawn preview (no second draw)', async () => {
     page = openStudio(editor);
     await flush();

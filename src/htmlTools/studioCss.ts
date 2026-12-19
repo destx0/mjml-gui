@@ -252,7 +252,6 @@ const CSS = `
   background-size: 16px 16px; background-position: 8px 8px;
 }
 /* The status bar's summary ("1 change") follows the client's name. */
-.mhw-st-c .mhw-center-sum:not(:empty)::before { content: "·"; margin-right: 7px; color: var(--mj-fg-3); }
 .mhw-center-sum[data-level="error"] { color: var(--mj-danger); }
 .mhw-st-size { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; color: var(--mj-fg-3); }
 .mhw-st-arrow { color: var(--mj-fg-3); }
@@ -614,16 +613,78 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-size-ok { color: var(--mj-success); font-weight: 600; }
 .mhw-size-warn { color: var(--mj-danger); font-weight: 600; }
 
-/* ---------- Bottom Status Bar ---------- */
+/* ---------- Bottom Status Bar ----------
+   Split along the panes above (statusBar.ts): the code's items under the code,
+   the preview's under the preview, centred on it. */
 .mhw-status {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  padding: 0 8px; background: var(--mj-bg);
-  border-top: 1px solid var(--mj-line);
+  position: relative; display: grid; grid-template-columns: var(--mhw-left-w) minmax(0, 1fr); align-items: stretch;
+  background: var(--mj-bg); border-top: 1px solid var(--mj-line);
   font-size: 11px; color: var(--mj-fg-3); font-variant-numeric: tabular-nums;
 }
-.mhw-st-l, .mhw-st-c, .mhw-st-r { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mhw.is-code-off:not(.is-left-off) .mhw-status { grid-template-columns: var(--mhw-drawer-w) minmax(0, 1fr); }
+.mhw.is-left-off .mhw-status { grid-template-columns: auto minmax(0, 1fr); }
+.mhw-st-code {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; min-width: 0;
+  padding: 0 8px; border-right: 1px solid var(--mj-line);
+}
+.mhw.is-left-off .mhw-st-code { border-right: 0; max-width: 40vw; }
+/* Too narrow (files only) for words: the folder and messages go rather than shrink to a sliver. */
+.mhw:not(.is-left-off) .mhw-st-code { container: mhw-stcode / inline-size; }
+@container mhw-stcode (max-width: 320px) {
+  .mhw-st-item[data-st="folder"], .mhw-st-item[data-st="messages"] { display: none; }
+}
+.mhw-st-view { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 7px; min-width: 0; padding: 0 8px; }
+.mhw-st-zone { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .mhw-st-c { justify-content: center; color: var(--mj-fg-2); }
-.mhw-st-r { justify-content: flex-end; }
+.mhw-st-lr, .mhw-st-r { justify-content: flex-end; }
+.mhw-st-item { display: flex; align-items: center; gap: 4px; min-width: 0; flex: none; }
+.mhw-st-item[data-st="folder"], .mhw-st-item[data-st="messages"], .mhw-st-item[data-st="client"], .mhw-st-item[data-st="changes"] { flex: 0 1 auto; }
+/* Hidden by you, or nothing in it right now. */
+.mhw-st-item[hidden], .mhw-st-item:not(:has(> :not([hidden]):not(:empty))) { display: none; }
+.mhw-st-insp { display: flex; align-items: center; gap: 2px; }
+.mhw-st-item[data-st="client"]:not([hidden]) + .mhw-st-item[data-st="changes"] .mhw-center-sum::before { content: "·"; margin-right: 7px; color: var(--mj-fg-3); }
+/* Arranging: empty sections take a drop; the caret marks where it lands. */
+.mhw-status.is-arranging .mhw-st-zone { min-width: 44px; min-height: 18px; align-self: center; border-radius: 4px; outline: 1px dashed var(--mj-line-2); outline-offset: -1px; }
+.mhw-st-item.is-dragging { opacity: .45; }
+.mhw-st-caret { position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--mj-accent); pointer-events: none; }
+.mhw-st-caret[hidden] { display: none; }
+
+/* The status bar's menu (right-click): show, hide and move its items. */
+.mhw-stmenu {
+  position: fixed; z-index: 1000; width: 250px; max-height: min(520px, 75vh); display: flex; flex-direction: column;
+  background: var(--mj-bg); color: var(--mj-fg); border-radius: 8px; font-size: 12px;
+  box-shadow: 0 0 0 1px var(--mj-line-2), 0 12px 32px rgba(0, 0, 0, .35);
+}
+.mhw-stm-list { overflow-y: auto; padding: 4px; }
+.mhw-stm-sec { padding-bottom: 2px; border-radius: 6px; }
+.mhw-stm-sec + .mhw-stm-sec { margin-top: 2px; }
+.mhw-stm-head { padding: 7px 8px 3px; color: var(--mj-fg-3); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+.mhw-stm-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px 0 2px;
+  border: 0; border-radius: 5px; background: none; color: var(--mj-fg); font: inherit; text-align: left; cursor: pointer;
+}
+.mhw-stm-row:hover, .mhw-stm-row:focus-visible { background: var(--mj-hover); outline: none; }
+.mhw-stm-row[aria-checked="false"] .mhw-stm-label { color: var(--mj-fg-3); }
+.mhw-stm-grip { display: inline-flex; color: var(--mj-fg-3); cursor: grab; opacity: .55; }
+.mhw-stm-row:hover .mhw-stm-grip { opacity: 1; }
+.mhw-stm-grip svg { width: 14px; height: 14px; }
+.mhw-stm-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mhw-stm-check { display: inline-flex; color: var(--mj-accent); }
+.mhw-stm-check svg { width: 13px; height: 13px; }
+.mhw-stm-row[aria-checked="false"] .mhw-stm-check { visibility: hidden; }
+.mhw-stm-empty { margin: 0 4px 2px; padding: 5px 8px; border-radius: 5px; color: var(--mj-fg-3); font-size: 11px; }
+.mhw-stmenu.is-arranging .mhw-stm-empty { outline: 1px dashed var(--mj-line-2); outline-offset: -1px; }
+.mhw-stm-row.is-drop { box-shadow: inset 0 2px 0 var(--mj-accent); }
+.mhw-stm-sec.is-drop-end { box-shadow: inset 0 -2px 0 var(--mj-accent); }
+.mhw-stm-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 8px 6px 10px; border-top: 1px solid var(--mj-line); color: var(--mj-fg-3); font-size: 11px;
+}
+.mhw-stm-reset {
+  height: 22px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent;
+  color: var(--mj-fg-2); font: inherit; cursor: pointer;
+}
+.mhw-stm-reset:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mhw-st-btn {
   display: inline-flex; align-items: center; gap: 4px;
   height: 20px; padding: 0 5px; border: 0; border-radius: 4px;

@@ -7,7 +7,8 @@
  *   left:     files (an opened folder, or uploads) + Monaco: Input | Output | Split
  *   center:   the email as the picked client draws it (one, or every ticked one)
  *   right:    clients (emulated, and real renders by the Windows worker) + the tools
- *   status:   panel toggles, folder, size, problems
+ *   status:   split along the panes: the code’s items under the code, the
+ *             preview’s under the preview; right-click to hide or move them
  *
  * A folder opened here stays linked: edit it in VS Code and press Sync (or
  * come back to the tab) to pull the changes in; ⌘S writes Monaco's edits back.
@@ -125,6 +126,8 @@ import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
 import { INSPECT_SANDBOX, Inspector, createInspector } from './devtools/panel';
 import { inspectableHtml } from './devtools/iframeBridge';
 import { SourceIndex, tagSourceForPreview } from './devtools/sourceTag';
+import { beautifyHtml } from './beautify';
+import { StatusItem, createStatusBar } from './statusBar';
 
 export const cmdStudio = 'mah-studio';
 /** `(open: boolean)`: for the address bar. */
@@ -662,7 +665,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (d && dd) void exportCaseEml(d, dd.active);
   });
   caseEmlBtn.hidden = true;
-  codeHeadR.append(caseFilter, caseEmlBtn, addMissingBtn, wrapBtn);
+  // Unminify: lays the HTML out again; only whitespace changes (see beautify.ts).
+  const formatBtn = btn(
+    `${CLS}-btn ${CLS}-btn-xs`,
+    'Format',
+    'Format the HTML: a tag a line, indented (Shift+Alt+F). Velocity and Outlook conditional comments stay intact; only whitespace changes',
+    () => formatInput(),
+  );
+  codeHeadR.append(caseFilter, caseEmlBtn, addMissingBtn, formatBtn, wrapBtn);
   codeHead.append(codeHeadL, codeHeadR);
 
   const code = createCodePane({
@@ -670,6 +680,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     initialWrap: prefs.wrap,
     onChange: (value) => onEdit(value),
     onSave: () => save(),
+    onFormat: () => formatInput(),
     onModeChange: (m) => {
       // Test data shows Input only; that isn't your choice of mode.
       if (pane === 'doc') {
@@ -824,8 +835,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   splitD.title = 'Drag to resize the files (double-click: default width)';
   body.append(left, center, splitL, splitD);
 
-  const status = h('footer', `${CLS}-status`);
-  const stL = h('div', `${CLS}-st-l`);
   const leftToggle = btn(`${CLS}-st-btn`, `${uiIcon('panelLeft')}<span>Code</span>`, 'Show or hide the code', () => {
     prefs.left = !prefs.left;
     persistPrefs();
@@ -839,8 +848,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
   const folderText = h('span', `${CLS}-st-msg`);
   const msgText = h('span', `${CLS}-st-msg ${CLS}-st-note`);
-  stL.append(leftToggle, drawerToggle, folderText, msgText);
-  const stC = h('div', `${CLS}-st-c`);
   const clientStat = h('span', `${CLS}-st-msg`);
   // The test-data case shown, in the status bar: ‹ case 3/22 › (pick any in the tree).
   const casePill = h('div', `${CLS}-case-pill`);
@@ -850,13 +857,26 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const caseNext = btn(`${CLS}-case-btn ${CLS}-case-next`, uiIcon('chevron'), 'Next case', () => stepCase(1));
   const caseDataBtn = btn(`${CLS}-case-btn ${CLS}-case-data`, uiIcon('data'), 'This case’s data: every value the template gets (again: back to the code)', () => current && toggleCaseData(current));
   casePill.append(casePrev, caseLabel, caseNext, caseDataBtn);
-  stC.append(casePill, clientStat, summaryEl);
-  const stR = h('div', `${CLS}-st-r`);
   const sizeStat = h('span', `${CLS}-st-size`);
   const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());
-  // Zoom lives in the status bar too.
-  stR.append(zoomBar, sizeStat, problemsStat);
-  status.append(stL, stC, stR);
+  // Inspect + DevTools (made with the Inspector, below).
+  const inspectHost = h('span', `${CLS}-st-insp`);
+  // Each item under the pane it belongs to; right-click the bar to hide or move them (statusBar.ts).
+  const statusItems: StatusItem[] = [
+    { id: 'code', label: 'Code toggle', el: leftToggle, zone: 'codeL' },
+    { id: 'files', label: 'Files toggle', el: drawerToggle, zone: 'codeL' },
+    { id: 'folder', label: 'Folder', el: folderText, zone: 'codeL' },
+    { id: 'messages', label: 'Messages', el: msgText, zone: 'codeL' },
+    { id: 'size', label: 'Size: input → output', el: sizeStat, zone: 'codeR' },
+    { id: 'case', label: 'Test data case', el: casePill, zone: 'viewL' },
+    { id: 'client', label: 'Client and width', el: clientStat, zone: 'viewC' },
+    { id: 'changes', label: 'What the client changed', el: summaryEl, zone: 'viewC' },
+    { id: 'problems', label: 'Problems', el: problemsStat, zone: 'viewC' },
+    { id: 'inspect', label: 'Inspect and DevTools', el: inspectHost, zone: 'viewR' },
+    { id: 'zoom', label: 'Zoom', el: zoomBar, zone: 'viewR' },
+  ];
+  const statusBar = createStatusBar(CLS, statusItems);
+  const status = statusBar.el;
 
   const quickBg = h('div', `${CLS}-quick-bg`);
   quickBg.hidden = true;
@@ -880,6 +900,16 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const toolsKey = () => JSON.stringify([settings.tools, settings.chars]);
 
   /* ================= test data (per email) ================= */
+
+  /** Format (Shift+Alt+F): the email's HTML laid out again, as one undo step. */
+  const formatInput = () => {
+    if (!current || pane !== 'doc') return say('Format works on the email’s HTML');
+    const r = beautifyHtml(code.getInputValue());
+    if (!r.ok) return say(r.error, 'error');
+    if (!r.changed) return say('Already formatted');
+    if (code.replaceInputKeepingCursor(r.text)) say('Formatted: only whitespace changed (Ctrl+Z undoes it)', 'ok');
+    else say('Couldn’t format: the code changed meanwhile, try again', 'error');
+  };
 
   const allData = loadAllData(prefs.last);
   /** Each email's XML parsed, redone when its text changes. */
@@ -3212,6 +3242,7 @@ ${FOLDER_ICON_CSS}
     }
     const missing = onCidMap ? (d?.text ? missingCids(d.text, lib).length : 0) : d && pane === 'derived' ? missingFor(d).length : 0;
     addMissingBtn.hidden = !missing;
+    formatBtn.hidden = onData || !d || code.getMode() === 'output';
     addMissingBtn.title = onCidMap
       ? `Add entries to ${CID_MAP_NAME} for each missing cid: image ID in ${d?.name || 'this email'}`
       : 'Add a #set line for each value the template reads that neither the XML nor these lines give (guessed from its name)';
@@ -4556,6 +4587,7 @@ ${FOLDER_ICON_CSS}
       void flushSaves();
     }
     closed = true;
+    statusBar.closeMenu();
     clearTimeout(editTimer);
     clearTimeout(uploadTimer);
     clearTimeout(msgTimer);
@@ -4647,8 +4679,7 @@ ${FOLDER_ICON_CSS}
     { open: false, height: prefs.inspectorH },
   );
   center.insertBefore(inspector.el, stage.nextSibling);
-  stR.insertBefore(inspector.buttons()[1], zoomBar);
-  stR.insertBefore(inspector.buttons()[0], inspector.buttons()[1]);
+  inspectHost.append(...inspector.buttons());
   if (prefs.inspectorOpen) inspector.open();
 
   /* ================= start ================= */

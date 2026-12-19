@@ -562,3 +562,283 @@ export function buildMonacoThemeData(id: string) {
     },
   };
 }
+
+/**
+ * Map an Omarchy theme to Chrome DevTools' (`chii`) CSS custom properties
+ * (`--sys-color-*`, `--color-*`, syntax tokens, scrollbars). Setting these on
+ * the DevTools iframe's `:root` pierces every ShadowRoot inside DevTools.
+ */
+export function buildDevToolsVars(id: string): Record<string, string> {
+  const t = getThemeTokens(id);
+  const dark = t.mode === 'dark';
+  const bg = t.vars['--mj-code-bg'];
+  const panel = t.vars['--mj-bg'];
+  const surface = t.vars['--mj-bg-2'];
+  const raised = t.vars['--mj-bg-3'];
+  const inputHover = t.vars['--mj-input-hover'];
+  const fg = t.vars['--mj-fg'];
+  const fg2 = t.vars['--mj-fg-2'];
+  const fg3 = t.vars['--mj-fg-3'];
+  const line = t.vars['--mj-line'];
+  const line2 = t.vars['--mj-line-2'];
+  const hover = t.vars['--mj-hover'];
+  const active = t.vars['--mj-active'];
+  const accent = t.vars['--mj-accent'];
+  const accentFg = t.vars['--mj-accent-fg'];
+  const accentSoft = t.vars['--mj-accent-soft'];
+  const accentSoft2 = t.vars['--mj-accent-soft-2'];
+  const danger = t.vars['--mj-danger'];
+  const warn = t.vars['--mj-warn'];
+  const success = t.vars['--mj-success'];
+  const red = t.vars['--mj-red'];
+  const yellow = t.vars['--mj-yellow'];
+  const orange = t.vars['--mj-orange'];
+  const green = t.vars['--mj-green'];
+  const cyan = t.vars['--mj-cyan'];
+  const blue = t.vars['--mj-blue'];
+  const magenta = t.vars['--mj-magenta'];
+  const scroll = t.vars['--mj-scroll'];
+
+  const tonalContainer = mixHex(bg, accent, dark ? 0.24 : 0.16);
+  const onTonalContainer = ensureContrast(fg, tonalContainer, 4.5);
+  const errorSurface = mixHex(bg, danger, dark ? 0.2 : 0.13);
+  const warnSurface = mixHex(bg, warn, dark ? 0.2 : 0.15);
+  const greenSurface = mixHex(bg, success, dark ? 0.2 : 0.14);
+  const onDanger = bestTextOn(danger, bg, '#ffffff');
+  const onWarn = bestTextOn(warn, bg, '#ffffff');
+  const onSuccess = bestTextOn(success, bg, '#ffffff');
+
+  return {
+    // Base & elevated surfaces
+    '--sys-color-cdt-base': bg,
+    '--sys-color-cdt-base-container': panel,
+    '--sys-color-base': bg,
+    '--sys-color-base-container': panel,
+    '--sys-color-base-container-elevated': surface,
+    '--sys-color-surface': bg,
+    '--sys-color-surface1': panel,
+    '--sys-color-surface2': surface,
+    '--sys-color-surface3': inputHover,
+    '--sys-color-surface4': raised,
+    '--sys-color-surface5': raised,
+    '--sys-color-surface-variant': surface,
+    '--sys-color-neutral-container': surface,
+    '--sys-color-omnibox-container': surface,
+    '--color-background': bg,
+    '--color-background-elevation-0': panel,
+    '--color-background-elevation-1': surface,
+    '--color-background-elevation-2': raised,
+    '--color-background-elevation-dark-only': dark ? surface : bg,
+    '--color-background-highlight': raised,
+    '--color-background-opacity-50': rgba(bg, 0.5),
+    '--color-background-opacity-80': rgba(bg, 0.8),
+    '--color-grid-default': bg,
+    '--color-grid-stripe': panel,
+    '--color-grid-selected': surface,
+    '--color-grid-focus-selected': tonalContainer,
+    '--color-grid-hovered': hover,
+
+    // Text & icons
+    '--sys-color-on-surface': fg,
+    '--sys-color-on-base': fg,
+    '--sys-color-on-surface-subtle': fg2,
+    '--sys-color-on-surface-secondary': fg2,
+    '--sys-color-on-surface-primary': accent,
+    '--sys-color-inverse-surface': fg,
+    '--sys-color-inverse-on-surface': bg,
+    '--sys-color-inverse-primary': accent,
+    '--color-on-surface': fg,
+    '--color-on-surface-variant': fg2,
+    '--color-text-primary': fg,
+    '--color-text-secondary': fg2,
+    '--color-text-secondary-selected': onTonalContainer,
+    '--color-text-disabled': fg3,
+    '--text-primary': fg,
+    '--text-secondary': fg2,
+    '--text-disabled': fg3,
+    '--ui-text': fg2,
+
+    // Accent, selection, hover, focus
+    '--sys-color-primary': accent,
+    '--sys-color-primary-bright': accent,
+    '--sys-color-on-primary': accentFg,
+    '--sys-color-secondary': accent,
+    '--sys-color-on-secondary': accentFg,
+    '--sys-color-tonal-container': tonalContainer,
+    '--sys-color-on-tonal-container': onTonalContainer,
+    '--sys-color-tonal-outline': accent,
+    '--sys-color-state-focus-ring': accent,
+    '--sys-color-state-focus-select': accent,
+    '--sys-color-state-focus-highlight': hover,
+    '--sys-color-state-hover-on-subtle': hover,
+    '--sys-color-state-hover-on-prominent': active,
+    '--sys-color-state-header-hover': active,
+    '--sys-color-state-on-header-hover': fg,
+    '--sys-color-state-ripple-primary': accentSoft2,
+    '--sys-color-state-ripple-neutral-on-subtle': active,
+    '--sys-color-state-disabled': fg3,
+    '--sys-color-state-disabled-container': hover,
+    '--color-primary': accent,
+    '--color-primary-bright': accent,
+    '--color-primary-old': accent,
+    '--color-primary-variant': accent,
+    '--color-on-primary': accentFg,
+    '--color-link': accent,
+    '--text-link': accent,
+    '--color-checkbox-accent-color': accent,
+    '--color-input-outline-active': accent,
+    '--color-button-outline-focus': accentSoft2,
+    '--color-button-primary-text': accentFg,
+    '--color-background-hover-overlay': hover,
+    '--color-selection-highlight': accentSoft2,
+    '--color-selection-highlight-border': accent,
+    '--color-match-highlight': accentSoft,
+    '--color-editor-selection': t.vars['--mj-code-sel'],
+    '--color-editor-selection-blurred': mixHex(t.vars['--mj-code-sel'], bg, 0.4),
+    '--color-selected-option': onTonalContainer,
+    '--color-selected-option-background': tonalContainer,
+    '--color-selected-option-outline': accent,
+    '--color-highlighted-line': accentSoft,
+    '--color-completion-hover': hover,
+    '--color-iconbutton-hover': hover,
+    '--color-iconbutton-pressed': active,
+    '--app-color-active-breadcrumb': accent,
+
+    // Dividers & borders
+    '--sys-color-divider': line,
+    '--sys-color-on-base-divider': line,
+    '--sys-color-divider-prominent': line2,
+    '--sys-color-outline': line2,
+    '--sys-color-neutral-outline': line2,
+    '--divider-line': line,
+    '--color-details-hairline': line2,
+    '--color-details-hairline-light': line,
+    '--color-input-outline': line2,
+    '--input-outline': line2,
+
+    // Semantic palette
+    '--sys-color-error': danger,
+    '--sys-color-error-bright': danger,
+    '--sys-color-on-error': onDanger,
+    '--sys-color-error-outline': danger,
+    '--sys-color-error-container': errorSurface,
+    '--sys-color-on-error-container': danger,
+    '--sys-color-surface-error': errorSurface,
+    '--sys-color-on-surface-error': danger,
+    '--color-error': danger,
+    '--color-error-bright': danger,
+    '--color-error-text': danger,
+    '--color-error-border': danger,
+    '--color-error-background': errorSurface,
+    '--color-accent-red': danger,
+    '--color-red': danger,
+    '--color-input-outline-error': danger,
+
+    '--sys-color-yellow': warn,
+    '--sys-color-yellow-bright': warn,
+    '--sys-color-on-yellow': onWarn,
+    '--sys-color-yellow-outline': warn,
+    '--sys-color-yellow-container': warnSurface,
+    '--sys-color-on-yellow-container': warn,
+    '--sys-color-surface-yellow': warnSurface,
+    '--sys-color-surface-yellow-high': mixHex(bg, warn, dark ? 0.28 : 0.22),
+    '--sys-color-on-surface-yellow': warn,
+    '--color-yellow': warn,
+    '--color-yellow-bright': warn,
+
+    '--sys-color-green': success,
+    '--sys-color-green-bright': success,
+    '--sys-color-on-green': onSuccess,
+    '--sys-color-tertiary': success,
+    '--sys-color-tertiary-bright': success,
+    '--sys-color-on-tertiary': onSuccess,
+    '--sys-color-tertiary-container': greenSurface,
+    '--sys-color-on-tertiary-container': success,
+    '--sys-color-surface-green': greenSurface,
+    '--sys-color-on-surface-green': success,
+    '--color-tertiary': success,
+    '--color-tertiary-bright': success,
+    '--color-accent-green': success,
+    '--color-accent-green-background': greenSurface,
+    '--color-green': success,
+
+    '--sys-color-orange': orange,
+    '--sys-color-orange-bright': orange,
+    '--sys-color-on-orange': bestTextOn(orange, bg, '#ffffff'),
+    '--color-orange': orange,
+    '--color-orange-bright': orange,
+    '--sys-color-blue': blue,
+    '--sys-color-blue-bright': blue,
+    '--sys-color-on-blue': bestTextOn(blue, bg, '#ffffff'),
+    '--sys-color-cyan': cyan,
+    '--sys-color-cyan-bright': cyan,
+    '--sys-color-on-cyan': bestTextOn(cyan, bg, '#ffffff'),
+    '--color-turqoise': cyan,
+    '--color-turqoise-bright': cyan,
+    '--sys-color-purple': magenta,
+    '--sys-color-purple-bright': magenta,
+    '--sys-color-on-purple': bestTextOn(magenta, bg, '#ffffff'),
+    '--sys-color-pink': magenta,
+    '--sys-color-pink-bright': magenta,
+    '--sys-color-on-pink': bestTextOn(magenta, bg, '#ffffff'),
+    '--color-purple': magenta,
+    '--color-purple-bright': magenta,
+    '--sys-color-neutral-bright': fg3,
+
+    // Syntax highlighting (Elements DOM tree, Styles pane, Console, Sources)
+    '--sys-color-token-tag': red,
+    '--color-token-tag': red,
+    '--sys-color-token-attribute': yellow,
+    '--color-token-attribute': yellow,
+    '--sys-color-token-attribute-value': green,
+    '--color-token-attribute-value': green,
+    '--sys-color-token-property': fg,
+    '--color-token-property': fg,
+    '--sys-color-token-property-special': cyan,
+    '--sys-color-token-string': green,
+    '--sys-color-token-string-special': green,
+    '--color-token-string': green,
+    '--color-token-string-special': green,
+    '--sys-color-token-keyword': magenta,
+    '--color-token-keyword': magenta,
+    '--sys-color-token-number': orange,
+    '--color-token-number': orange,
+    '--sys-color-token-atom': orange,
+    '--color-token-atom': orange,
+    '--sys-color-token-type': blue,
+    '--color-token-type': blue,
+    '--sys-color-token-definition': blue,
+    '--color-token-definition': blue,
+    '--sys-color-token-builtin': blue,
+    '--color-token-builtin': blue,
+    '--sys-color-token-variable': fg,
+    '--color-token-variable': fg,
+    '--sys-color-token-variable-special': cyan,
+    '--color-token-variable-special': cyan,
+    '--sys-color-token-comment': fg3,
+    '--color-token-comment': fg3,
+    '--sys-color-token-meta': fg3,
+    '--color-token-meta': fg3,
+    '--sys-color-token-subtle': fg2,
+    '--sys-color-token-pseudo-element': magenta,
+    '--sys-color-token-inserted': success,
+    '--color-token-inserted': success,
+    '--sys-color-token-deleted': danger,
+    '--color-token-deleted': danger,
+
+    // Legacy syntax & chrome tokens
+    '--color-syntax-1': red,
+    '--color-syntax-2': magenta,
+    '--color-syntax-3': blue,
+    '--color-syntax-4': orange,
+    '--color-syntax-5': cyan,
+    '--color-syntax-6': green,
+    '--color-syntax-7': fg,
+    '--color-syntax-8': fg2,
+    '--color-line-number': fg3,
+    '--color-scrollbar-mac': scroll,
+    '--color-scrollbar-mac-hover': fg3,
+    '--color-scrollbar-other': scroll,
+    '--color-scrollbar-other-hover': fg3,
+  };
+}

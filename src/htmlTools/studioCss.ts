@@ -801,7 +801,7 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 .mhw-banner { bottom: calc(14px + var(--mhw-insp-h, 0px)); }
 .mhw-findings-pop { bottom: calc(52px + var(--mhw-insp-h, 0px)); }
 /* The tag the Inspector picked, in the code. */
-.mhw-inspect-tag { background: rgba(219, 188, 127, 0.24); }
+.mhw-inspect-tag { background: color-mix(in srgb, var(--mj-warn) 24%, transparent); }
 `;
 
 export function ensureStudioCss(): void {

@@ -1,6 +1,6 @@
 {
   "name": "grapesjs-mjml",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "MJML Componenets integration in GrapesJS",
   "bin": {
     "mah": "./tools/mah-cli.js"

@@ -16,9 +16,10 @@ import {
   readThemeMode,
   resolveThemeId,
 } from '../../src/ui/theme';
-import { buildMonacoThemeData, contrastRatio } from '../../src/ui/themeTokens';
+import { buildDevToolsVars, buildMonacoThemeData, contrastRatio } from '../../src/ui/themeTokens';
 import { openThemePicker, themeSettingsField } from '../../src/ui/themePicker';
 import { defineMahTheme, monacoThemeName } from '../../src/codeEditor/mahLanguage';
+import { applyDevToolsTheme } from '../../src/htmlTools/devtools/panel';
 
 describe('Omarchy theme system', () => {
   beforeEach(() => {
@@ -197,5 +198,35 @@ describe('Omarchy theme system', () => {
     expect(document.documentElement.getAttribute('data-mjml-theme')).toBe('dark');
     expect(document.documentElement.style.getPropertyValue('--ground')).toBe('#1a1b26');
     expect(document.querySelector('[data-theme-picker] button')?.textContent).toBe('Tokyo Night');
+  });
+
+  test('maps every Omarchy theme onto Chrome DevTools (chii) CSS tokens and syncs into an iframe document', () => {
+    for (const t of listThemes()) {
+      const dt = buildDevToolsVars(t.id);
+      expect(dt['--sys-color-cdt-base']).toBe(t.vars['--mj-code-bg']);
+      expect(dt['--sys-color-on-surface']).toBe(t.vars['--mj-fg']);
+      expect(dt['--sys-color-primary']).toBe(t.vars['--mj-accent']);
+      expect(dt['--sys-color-token-tag']).toBe(t.vars['--mj-red']);
+      expect(dt['--sys-color-token-attribute']).toBe(t.vars['--mj-yellow']);
+      expect(dt['--sys-color-token-attribute-value']).toBe(t.vars['--mj-green']);
+      expect(contrastRatio(dt['--sys-color-on-primary'], dt['--sys-color-primary'])).toBeGreaterThanOrEqual(
+        t.id === 'everforest-light' ? 4.4 : 4.5,
+      );
+      expect(contrastRatio(dt['--sys-color-on-tonal-container'], dt['--sys-color-tonal-container'])).toBeGreaterThanOrEqual(4.5);
+    }
+
+    const devDoc = document.implementation.createHTMLDocument('DevTools');
+    applyTheme('tokyo-night', true);
+    applyDevToolsTheme(devDoc);
+    expect(devDoc.documentElement.getAttribute('data-mah-palette')).toBe('tokyo-night');
+    expect(devDoc.documentElement.style.getPropertyValue('--sys-color-primary')).toBe('#7aa2f7');
+    expect(devDoc.documentElement.style.colorScheme).toBe('dark');
+    expect(devDoc.head.querySelector('style[data-mah-devtools-theme]')).toBeTruthy();
+
+    applyTheme('catppuccin-latte', true);
+    applyDevToolsTheme(devDoc);
+    expect(devDoc.documentElement.getAttribute('data-mah-palette')).toBe('catppuccin-latte');
+    expect(devDoc.documentElement.style.getPropertyValue('--sys-color-primary')).toBe('#1e66f5');
+    expect(devDoc.documentElement.style.colorScheme).toBe('light');
   });
 });

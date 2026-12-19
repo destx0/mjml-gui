@@ -14,6 +14,8 @@ import { CdpBridge, createCdpBridge } from './cdpBridge';
 import { INSPECT_SANDBOX, loadChobitsu } from './iframeBridge';
 import { EL_PATH_ATTR, SourceIndex, SourceTagRecord } from './sourceTag';
 import { SourceEdit } from './sourcePatch';
+import { currentThemeId, currentThemeInfo } from '../../ui/theme';
+import { buildDevToolsVars } from '../../ui/themeTokens';
 
 /** chii's DevTools frontend, served by the app (dev server and dist-app/). */
 export const DEVTOOLS_URL = '/vendor/chii/front_end/chii_app.html';
@@ -97,6 +99,43 @@ function tagLabel(rec: SourceTagRecord): string {
 }
 
 const themeOf = () => (document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'default' : 'dark');
+const DEVTOOLS_STYLE_ATTR = 'data-mah-devtools-theme';
+
+/**
+ * Push mahMail's active Omarchy palette into the embedded chii DevTools
+ * document. Inline custom properties on `:root` outrank DevTools' own
+ * `:root` / `.-theme-with-dark-background` rules and inherit across every
+ * ShadowRoot inside the frontend.
+ */
+export function applyDevToolsTheme(doc?: Document | null, themeId: string = currentThemeId()): void {
+  if (!doc?.documentElement) return;
+  const info = currentThemeInfo();
+  const id = themeId || info.id;
+  const vars = buildDevToolsVars(id);
+  const mode = info.id === id ? info.mode : document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'light' : 'dark';
+  const root = doc.documentElement;
+  root.setAttribute('data-mah-palette', id);
+  root.style.colorScheme = mode;
+  root.style.background = vars['--sys-color-cdt-base'];
+  for (const [k, v] of Object.entries(vars)) {
+    root.style.setProperty(k, v);
+  }
+  if (doc.head) {
+    let style = doc.head.querySelector<HTMLStyleElement>(`style[${DEVTOOLS_STYLE_ATTR}]`);
+    if (!style) {
+      style = doc.createElement('style');
+      style.setAttribute(DEVTOOLS_STYLE_ATTR, '');
+      doc.head.appendChild(style);
+    }
+    style.textContent = `
+      html, body { background: var(--sys-color-cdt-base) !important; color: var(--sys-color-on-surface) !important; }
+      ::selection { background: var(--color-selection-highlight) !important; }
+      ::-webkit-scrollbar-thumb { background-color: var(--color-scrollbar-mac) !important; }
+      ::-webkit-scrollbar-thumb:hover { background-color: var(--color-scrollbar-mac-hover) !important; }
+      ::-webkit-scrollbar-track { background-color: transparent !important; }
+    `;
+  }
+}
 
 export function createInspector(host: InspectorHost, initial: { open: boolean; height: number }): Inspector {
   let open = false;
@@ -246,7 +285,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     if (inst) inst.clearPreferences = () => undefined;
   };
 
-  const applyTheme = async () => {
+  const syncDevToolsTheme = async () => {
     try {
       localStorage.setItem('uiTheme', JSON.stringify(themeOf()));
     } catch {
@@ -258,9 +297,19 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     } catch {
       // read at the next load
     }
+    applyDevToolsTheme(devFrame?.contentDocument, currentThemeId());
+    try {
+      const ThemeSupportMod = await legacy('ui/legacy/theme_support/theme_support.js');
+      const ts = ThemeSupportMod?.ThemeSupport?.hasInstance?.() ? ThemeSupportMod.ThemeSupport.instance() : null;
+      if (ts && ThemeSupportMod?.ThemeChangeEvent) {
+        ts.dispatchEvent(new ThemeSupportMod.ThemeChangeEvent());
+      }
+    } catch {
+      // optional notification for canvas-based DevTools widgets
+    }
   };
-  const themeObserver = new MutationObserver(() => void applyTheme());
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+  const themeObserver = new MutationObserver(() => void syncDevToolsTheme());
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
 
   const ensureFrontend = () => {
     if (devFrame) return;
@@ -276,8 +325,10 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     devFrame.src = `${DEVTOOLS_URL}#?embedded=${encodeURIComponent(location.origin)}`;
     devFrame.addEventListener('load', () => {
       devReady = true;
+      applyDevToolsTheme(devFrame?.contentDocument, currentThemeId());
       outbox.splice(0).forEach((raw) => devFrame?.contentWindow?.postMessage(raw, location.origin));
       void guardPreferences();
+      void syncDevToolsTheme();
     });
     body.append(devFrame);
   };

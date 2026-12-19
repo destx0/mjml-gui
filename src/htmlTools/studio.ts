@@ -132,6 +132,7 @@ import { OutlineNode, lineIndex, moveBlock } from './outline';
 import { outlineOf, setCssMatcher } from './monacoStudio';
 import { classAt, cssIndex, queryable, selectorAt } from './cssClasses';
 import { breakpointsOf, createWidthRuler } from './widthRuler';
+import { createPixelTools } from './pixelTools';
 import { createOutlinePanel } from './outlinePanel';
 import { createStickyHeader } from './stickyHeader';
 
@@ -3845,6 +3846,21 @@ ${FOLDER_ICON_CSS}
   };
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitVisible()) : null;
   ro?.observe(stage);
+  // Alt over the preview: loupe, sizes, colours; Alt+drag measures, Alt+click copies the colour (pixelTools.ts).
+  const pixelTools = createPixelTools({
+    cls: CLS,
+    stage,
+    target: () => {
+      const slot = visibleSlot();
+      if (!slot || slot.dataset.kind !== 'one') return null;
+      const el = slot.querySelector('.mjcp-layer:not(.is-pending) iframe:not([data-baseline]), .mjcp-layer:not(.is-pending) img') as HTMLIFrameElement | HTMLImageElement | null;
+      return el ? { el } : null;
+    },
+    onCopy: (hex, what) => {
+      void navigator.clipboard?.writeText(hex).catch(() => undefined);
+      say(`Copied ${hex}, the ${what}`);
+    },
+  });
 
   const oneSlot = (v: ClientVariant) => {
     const slot = h('div', `${CLS}-slot`);
@@ -4762,6 +4778,7 @@ ${FOLDER_ICON_CSS}
     cancelPrefetch();
     bgRunner?.dispose();
     ro?.disconnect();
+    pixelTools.dispose();
     realBusy.forEach((ac) => ac?.abort());
     reals.forEach((r) => URL.revokeObjectURL(r.render.url));
     libUrls.forEach((u) => u && URL.revokeObjectURL(u));

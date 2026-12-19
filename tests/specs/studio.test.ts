@@ -373,7 +373,7 @@ describe('Studio', () => {
     expect(ids('st-lr')).toEqual(['size']);
     expect(ids('st-pl')).toEqual(['case']);
     expect(ids('st-c')).toEqual(['client', 'changes', 'problems']);
-    expect(ids('st-r')).toEqual(['inspect', 'zoom']);
+    expect(ids('st-r')).toEqual(['sync', 'inspect', 'zoom']);
     expect($('.mhw-st-code').contains($('.mhw-st-size'))).toBe(true);
     expect($('.mhw-st-view').contains($('.mhw-zoom'))).toBe(true);
 

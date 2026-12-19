@@ -308,6 +308,51 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       // optional notification for canvas-based DevTools widgets
     }
   };
+  /**
+   * Elements only: the other panels (Console, Sources, Network, Application…) are of no use on an
+   * email, so their tabs, the » overflow, the screencast and device toggles and the ⋮ menu go; anything that opens
+   * another panel (a stylesheet link in Styles) comes back to Elements; Esc opens no console drawer.
+   */
+  const limitToElements = async (tries = 150): Promise<void> => {
+    const UI = await legacy('ui/legacy/legacy.js');
+    // Only the frontend's own view: instance() would make a new, detached one if it isn't up yet.
+    const iv = UI?.InspectorView?.InspectorView?.maybeGetInspectorViewInstance?.();
+    const pane = iv?.tabbedPane;
+    const header: HTMLElement | undefined = pane?.headerElement?.();
+    if (!pane || !header) {
+      if (tries > 0 && !disposed) window.setTimeout(() => void limitToElements(tries - 1), 200);
+      return;
+    }
+    const root = header.getRootNode() as ShadowRoot | Document;
+    if (!(root as ParentNode).querySelector?.('style[data-mah-elements-only]')) {
+      const style = document.createElement('style');
+      style.setAttribute('data-mah-elements-only', '');
+      style.textContent = `
+        .tabbed-pane-header-tab:not(#tab-elements),
+        .tabbed-pane-header-tabs-drop-down-container { display: none !important; }`;
+      ((root as ShadowRoot).host ? root : header).appendChild(style);
+    }
+    // The toolbars beside the tabs: keep Inspect and Settings, drop the screencast, device toggle and ⋮ menu.
+    header.parentElement?.querySelectorAll('devtools-toolbar, .toolbar').forEach((tb) => {
+      const sr = (tb as HTMLElement).shadowRoot;
+      const host = sr || tb;
+      if (host.querySelector?.('style[data-mah-elements-only]')) return;
+      const st = document.createElement('style');
+      st.setAttribute('data-mah-elements-only', '');
+      st.textContent = `[aria-label="Toggle device toolbar"], [aria-label="Toggle screencast"], [aria-label="Customize and control DevTools"], [aria-label^="Main menu"] { display: none !important; }`;
+      host.appendChild(st);
+    });
+    try {
+      if (pane.selectedTabId !== 'elements') pane.selectTab('elements');
+      pane.addEventListener?.('TabSelected', (e: any) => {
+        if (e?.data?.tabId && e.data.tabId !== 'elements') window.setTimeout(() => pane.selectTab('elements'), 0);
+      });
+      iv.closeDrawer?.();
+      iv.showDrawer = () => undefined;
+    } catch {
+      // another frontend version: the tabs stay hidden all the same
+    }
+  };
   const themeObserver = new MutationObserver(() => void syncDevToolsTheme());
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
 
@@ -315,7 +360,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     if (devFrame) return;
     try {
       localStorage.setItem('uiTheme', JSON.stringify(themeOf()));
-      if (!localStorage.getItem('panel-selectedTab')) localStorage.setItem('panel-selectedTab', JSON.stringify('elements'));
+      localStorage.setItem('panel-selectedTab', JSON.stringify('elements'));
     } catch {
       // private mode
     }
@@ -329,6 +374,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       outbox.splice(0).forEach((raw) => devFrame?.contentWindow?.postMessage(raw, location.origin));
       void guardPreferences();
       void syncDevToolsTheme();
+      void limitToElements();
     });
     body.append(devFrame);
   };

@@ -949,6 +949,14 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 .mhw-sticky-row[data-kind="mso"] .mhw-sticky-text { color: var(--mj-blue); }
 .mhw-sticky-row[data-kind="section"] .mhw-sticky-text, .mhw-sticky-row[data-kind="region"] .mhw-sticky-text { font-family: var(--mj-font); }
 .mhw-sticky-shadow { position: absolute; left: 0; right: 0; bottom: -7px; height: 6px; pointer-events: none; background: linear-gradient(rgba(0,0,0,.18), transparent); }
+/* Where a jump from the outline landed in the preview, for a moment. */
+.mhw-flash {
+  position: absolute; z-index: 4; pointer-events: none; border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--mj-accent); background: color-mix(in srgb, var(--mj-accent) 14%, transparent);
+  animation: mhw-flash 1.4s ease-out forwards;
+}
+@keyframes mhw-flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.mhw-st-scrollsync[aria-pressed="true"] { color: var(--mj-accent); }
 `;
 
 export function ensureStudioCss(): void {

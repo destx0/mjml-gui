@@ -125,10 +125,10 @@ import { FOLDER_ICON_CSS, TREE_SPRITE } from './studioIcons';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
 import { INSPECT_SANDBOX, Inspector, createInspector } from './devtools/panel';
 import { inspectableHtml } from './devtools/iframeBridge';
-import { SourceIndex, tagSourceForPreview } from './devtools/sourceTag';
+import { EL_PATH_ATTR, SourceIndex, tagSourceForPreview } from './devtools/sourceTag';
 import { beautifyHtml } from './beautify';
 import { StatusItem, createStatusBar } from './statusBar';
-import { OutlineNode, moveBlock } from './outline';
+import { OutlineNode, lineIndex, moveBlock } from './outline';
 import { outlineOf } from './monacoStudio';
 import { createOutlinePanel } from './outlinePanel';
 import { createStickyHeader } from './stickyHeader';
@@ -262,6 +262,8 @@ interface Prefs {
   inspectorH: number;
   /** What the drawer shows: the files, the open email's outline, or search across the folder. */
   drawerView: DrawerView;
+  /** The code and the preview scroll together. */
+  scrollSync: boolean;
 }
 type DrawerView = 'files' | 'outline' | 'search';
 function loadPrefs(): Prefs {
@@ -291,6 +293,7 @@ function loadPrefs(): Prefs {
     inspectorOpen: s.inspectorOpen === true,
     inspectorH: num(s.inspectorH, 320, 160, 1400),
     drawerView: s.drawerView === 'outline' || s.drawerView === 'search' ? s.drawerView : 'files',
+    scrollSync: s.scrollSync !== false,
   };
 }
 const savePrefs = (p: Prefs) => {
@@ -909,6 +912,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const problemsStat = btn(`${CLS}-st-btn`, '', 'Problems the client found', () => toggleFindings());
   // Inspect + DevTools (made with the Inspector, below).
   const inspectHost = h('span', `${CLS}-st-insp`);
+  const scrollSyncBtn = btn(`${CLS}-st-btn ${CLS}-st-scrollsync`, uiIcon('link'), 'Scroll sync: the code and the preview scroll together (click: on or off)', () => {
+    prefs.scrollSync = !prefs.scrollSync;
+    persistPrefs();
+    scrollSyncBtn.setAttribute('aria-pressed', String(prefs.scrollSync));
+    renderPreview();
+    if (prefs.scrollSync) onCodeScroll();
+  });
+  scrollSyncBtn.setAttribute('aria-pressed', String(prefs.scrollSync));
   // Each item under the pane it belongs to; right-click the bar to hide or move them (statusBar.ts).
   const statusItems: StatusItem[] = [
     { id: 'code', label: 'Code toggle', el: leftToggle, zone: 'codeL' },
@@ -920,6 +931,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     { id: 'client', label: 'Client and width', el: clientStat, zone: 'viewC' },
     { id: 'changes', label: 'What the client changed', el: summaryEl, zone: 'viewC' },
     { id: 'problems', label: 'Problems', el: problemsStat, zone: 'viewC' },
+    { id: 'sync', label: 'Scroll sync', el: scrollSyncBtn, zone: 'viewR' },
     { id: 'inspect', label: 'Inspect and DevTools', el: inspectHost, zone: 'viewR' },
     { id: 'zoom', label: 'Zoom', el: zoomBar, zone: 'viewR' },
   ];
@@ -1012,9 +1024,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     say(`Moved ${n.label} ${where} ${target.label} (Ctrl+Z undoes it)`, 'ok');
   };
   /** Set with the preview's sync (below); until then, nothing. */
-  // eslint-disable-next-line prefer-const
   let jumpPreviewTo: (offset: number) => void = () => {};
-  // eslint-disable-next-line prefer-const
   let onCodeScroll: () => void = () => {};
 
   const allData = loadAllData(prefs.last);
@@ -1422,8 +1432,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const slotIndex = new WeakMap<HTMLElement, SourceIndex>();
   /** Slots DevTools changed live: no longer what their key says (an undo back to that text redraws). */
   const editedSlots = new WeakSet<HTMLElement>();
-  /** One emulated client with the Inspector open: drawn from the tagged copy. Copy, Download, .eml, Send and real renders never are. */
-  const inspectedView = () => !!inspector?.isOpen() && settings.view === 'one' && !REAL_IDS[settings.current];
+  /**
+   * One emulated client with DevTools open or scroll sync on: drawn from the tagged copy (its elements name
+   * their source). Copy, Download, .eml, Send and real renders never are.
+   */
+  const inspectedView = () => (!!inspector?.isOpen() || prefs.scrollSync) && settings.view === 'one' && !REAL_IDS[settings.current];
   /** The tagged copy of `d` as it is now, run through the tools (started when `start` and not there yet). */
   const taggedFor = (d: Doc | null, start: boolean) => {
     if (!d || d.text === null) return null;
@@ -1451,7 +1464,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const t = taggedFor(current, start);
     if (!t) return null;
     ipv = previewOf(t.run!.html, ipv);
-    return { html: ipv.html, hash: ipv.hash, index: t.index };
+    // DevTools draws it in its own sandbox (scripts on): kept apart from the plain tagged copy.
+    return { html: ipv.html, hash: inspector?.isOpen() ? `${ipv.hash}|devtools` : ipv.hash, index: t.index };
   };
   const INSPECT_DRAW = { inspect: { sandbox: INSPECT_SANDBOX, prepare: (html: string) => inspectableHtml(html) } };
   /** A case is rendered into the preview (data on, and the file has Velocity). */
@@ -3876,7 +3890,7 @@ ${FOLDER_ICON_CSS}
     }
     setSummary(key, DRAWING);
     const stale = () => closed || latest.get(base) !== key || !slot.isConnected;
-    const job = drawInto(sheet, previewAssets(html), v, dark, stale, ip ? INSPECT_DRAW : undefined)
+    const job = drawInto(sheet, previewAssets(html), v, dark, stale, ip && inspector?.isOpen() ? INSPECT_DRAW : undefined)
       .then((drawn) => {
         sheet.querySelector(`.${CLS}-busy-card`)?.remove();
         if (!drawn) {
@@ -4789,6 +4803,156 @@ ${FOLDER_ICON_CSS}
   center.insertBefore(inspector.el, stage.nextSibling);
   inspectHost.append(...inspector.buttons());
   if (prefs.inspectorOpen) inspector.open();
+
+  /* ================= code ↔ preview scroll sync ================= */
+
+  /**
+   * Anchors: each element of the tagged preview, its source line and where it sits in the stage
+   * (lines rising, places never going back). Between two, both sides move in proportion.
+   */
+  /** The longest run of anchors whose places never go back (lines already rising): outliers left out. */
+  const risingRun = (list: Array<{ line: number; y: number }>) => {
+    const tails: number[] = [];
+    const prev = new Array<number>(list.length).fill(-1);
+    list.forEach((a, i) => {
+      let lo = 0;
+      let hi = tails.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[tails[mid]].y <= a.y) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo > 0) prev[i] = tails[lo - 1];
+      tails[lo] = i;
+    });
+    const out: Array<{ line: number; y: number }> = [];
+    for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) out.push(list[i]);
+    return out.reverse();
+  };
+  let anchors: { slot: HTMLElement; key: string; byLine: Array<{ line: number; y: number }>; byY: Array<{ line: number; y: number }> } | null = null;
+  const syncFrame = () => {
+    const slot = visibleSlot();
+    const index = slot ? slotIndex.get(slot) : undefined;
+    const frame = slot?.querySelector('.mjcp-layer:not(.is-pending) iframe:not([data-baseline])') as HTMLIFrameElement | null;
+    const doc = frame?.contentDocument;
+    return slot && index && frame && doc?.body ? { slot, index, frame, doc } : null;
+  };
+  /** Where the frame's top is in the stage's content, and its scale. */
+  const frameBox = (frame: HTMLIFrameElement) => {
+    const fr = frame.getBoundingClientRect();
+    const sr = stage.getBoundingClientRect();
+    const scale = frame.offsetHeight ? fr.height / frame.offsetHeight : 1;
+    return { top: fr.top - sr.top + stage.scrollTop, scale };
+  };
+  const anchorsNow = () => {
+    const f = syncFrame();
+    if (!f) return null;
+    const box = frameBox(f.frame);
+    const key = `${f.doc.documentElement.scrollHeight}|${box.scale.toFixed(4)}|${Math.round(box.top)}|${f.index.tags.length}`;
+    if (anchors && anchors.slot === f.slot && anchors.key === key) return anchors;
+    const first = new Map<string, Element>();
+    f.doc.querySelectorAll(`[${EL_PATH_ATTR}]`).forEach((el) => {
+      const id = el.getAttribute(EL_PATH_ATTR)!;
+      if (!first.has(id)) first.set(id, el);
+    });
+    // Each element's start tag at its top, its end tag at its bottom.
+    const lineOf = lineIndex(f.index.source);
+    const all: Array<{ line: number; y: number }> = [];
+    for (const rec of f.index.tags) {
+      const el = first.get(rec.id);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
+      all.push({ line: rec.line, y: box.top + r.top * box.scale });
+      if (rec.closeStart !== undefined) all.push({ line: lineOf(rec.closeStart) + 0.5, y: box.top + r.bottom * box.scale });
+    }
+    all.sort((a, b) => a.line - b.line || a.y - b.y);
+    const byLine = risingRun(all.filter((a, i) => i === 0 || a.line !== all[i - 1].line));
+    // Preview → code: one anchor per place (the first line drawn there).
+    const byY = byLine.filter((a, i) => i === 0 || a.y > byLine[i - 1].y);
+    anchors = { slot: f.slot, key, byLine, byY };
+    return anchors;
+  };
+  const lerp = (list: Array<{ line: number; y: number }>, v: number, from: 'line' | 'y', to: 'line' | 'y') => {
+    if (!list.length) return null;
+    if (v <= list[0][from]) return list[0][to] - (from === 'line' ? 0 : list[0][from] - v) * (to === 'line' ? 0 : 1);
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1];
+      const b = list[i];
+      if (v < b[from]) return a[to] + ((b[to] - a[to]) * (v - a[from])) / (b[from] - a[from] || 1);
+    }
+    return list[list.length - 1][to];
+  };
+  /** Who is scrolling: the other side follows and ignores its own echo for a moment. */
+  let driver: 'code' | 'preview' | null = null;
+  let driverUntil = 0;
+  const drive = (who: 'code' | 'preview') => {
+    driver = who;
+    driverUntil = performance.now() + 160;
+  };
+  const following = (who: 'code' | 'preview') => driver !== null && driver !== who && performance.now() < driverUntil;
+  /** Space kept above what lines up (the stage's padding). */
+  const SYNC_PAD = 14;
+  let syncRaf = 0;
+  onCodeScroll = () => {
+    if (!prefs.scrollSync || following('code') || pane !== 'doc') return;
+    drive('code');
+    cancelAnimationFrame(syncRaf);
+    syncRaf = requestAnimationFrame(() => {
+      const a = anchorsNow();
+      const top = code.getTopLine();
+      if (!a || !top) return;
+      const y = lerp(a.byLine, top, 'line', 'y');
+      if (y === null) return;
+      drive('code');
+      stage.scrollTop = Math.max(0, y - SYNC_PAD);
+    });
+  };
+  stage.addEventListener(
+    'scroll',
+    () => {
+      if (!prefs.scrollSync || following('preview') || pane !== 'doc' || !prefs.left) return;
+      drive('preview');
+      cancelAnimationFrame(syncRaf);
+      syncRaf = requestAnimationFrame(() => {
+        const a = anchorsNow();
+        if (!a) return;
+        const line = lerp(a.byY, stage.scrollTop + SYNC_PAD, 'y', 'line');
+        if (line === null) return;
+        drive('preview');
+        code.setTopLine(Math.max(1, line));
+      });
+    },
+    { passive: true },
+  );
+  /** Scrolls the preview to the element the source at `offset` makes, and marks it for a moment. */
+  jumpPreviewTo = (offset: number) => {
+    const f = syncFrame();
+    if (!f) return;
+    let rec: (typeof f.index.tags)[number] | null = null;
+    for (const t of f.index.tags) {
+      const end = t.closeEnd ?? t.openEnd;
+      if (t.openStart <= offset && offset < end && (!rec || t.openStart >= rec.openStart)) rec = t;
+    }
+    if (!rec) return;
+    const el = f.doc.querySelector(`[${EL_PATH_ATTR}="${rec.id}"]`);
+    if (!el) return;
+    const box = frameBox(f.frame);
+    const r = el.getBoundingClientRect();
+    drive('code');
+    stage.scrollTop = Math.max(0, box.top + r.top * box.scale - 40);
+    const fr = f.frame.getBoundingClientRect();
+    const sr = stage.getBoundingClientRect();
+    const flash = h('div', `${CLS}-flash`);
+    Object.assign(flash.style, {
+      left: `${fr.left - sr.left + stage.scrollLeft + r.left * box.scale}px`,
+      top: `${box.top + r.top * box.scale}px`,
+      width: `${r.width * box.scale}px`,
+      height: `${Math.max(4, r.height * box.scale)}px`,
+    });
+    stage.append(flash);
+    window.setTimeout(() => flash.remove(), 1400);
+  };
 
   /* ================= start ================= */
 

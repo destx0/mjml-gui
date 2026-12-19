@@ -17,7 +17,7 @@
  * still running when you switch away finishes in the background.
  */
 import type { Editor } from 'grapesjs';
-import { uiIcon } from '../icons';
+import { UiIconName, uiIcon } from '../icons';
 import { CLIENT_GROUPS, CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT } from '../clientPreview/clients';
 import { DrawOptions, Drawn, Findings, drawEmail } from '../clientPreview/draw';
 import { Models, loadModels } from '../clientPreview/models';
@@ -128,6 +128,10 @@ import { inspectableHtml } from './devtools/iframeBridge';
 import { SourceIndex, tagSourceForPreview } from './devtools/sourceTag';
 import { beautifyHtml } from './beautify';
 import { StatusItem, createStatusBar } from './statusBar';
+import { OutlineNode, moveBlock } from './outline';
+import { outlineOf } from './monacoStudio';
+import { createOutlinePanel } from './outlinePanel';
+import { createStickyHeader } from './stickyHeader';
 
 export const cmdStudio = 'mah-studio';
 /** `(open: boolean)`: for the address bar. */
@@ -256,7 +260,10 @@ interface Prefs {
   /** The Inspector (DevTools) drawer under the preview, and its height. */
   inspectorOpen: boolean;
   inspectorH: number;
+  /** What the drawer shows: the files, the open email's outline, or search across the folder. */
+  drawerView: DrawerView;
 }
+type DrawerView = 'files' | 'outline' | 'search';
 function loadPrefs(): Prefs {
   let s: Partial<Prefs> = {};
   try {
@@ -283,6 +290,7 @@ function loadPrefs(): Prefs {
     last: typeof s.last === 'string' ? s.last : '',
     inspectorOpen: s.inspectorOpen === true,
     inspectorH: num(s.inspectorH, 320, 160, 1400),
+    drawerView: s.drawerView === 'outline' || s.drawerView === 'search' ? s.drawerView : 'files',
   };
 }
 const savePrefs = (p: Prefs) => {
@@ -565,7 +573,21 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const folderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('folder'), 'Open a folder: edit it here or in VS Code, Sync pulls changes, Save writes back', () => openFolder());
   folderBtn.hidden = !supportsFolderPicker();
   drawerActs.append(newBtn, folderBtn);
-  drawerHead.append(drawerTitle, drawerActs);
+  // The drawer's views, VS Code style: icons on the left.
+  const viewTabs = h('div', `${CLS}-view-tabs`);
+  viewTabs.setAttribute('role', 'tablist');
+  const VIEWS: Array<[DrawerView, UiIconName, string]> = [
+    ['files', 'layers', 'Files'],
+    ['outline', 'outline', 'Outline: the email’s sections, #if and Outlook blocks (Ctrl+Shift+O in the code)'],
+  ];
+  const viewBtns = VIEWS.map(([view, icon, title]) => {
+    const b = btn(`${CLS}-view-tab`, uiIcon(icon), title, () => setDrawerView(view));
+    b.setAttribute('role', 'tab');
+    b.dataset.view = view;
+    viewTabs.append(b);
+    return b;
+  });
+  drawerHead.append(viewTabs, drawerTitle, drawerActs);
   // The image library: pictures, or a whole folder of them.
   const imageInput = h('input') as HTMLInputElement;
   imageInput.type = 'file';
@@ -605,7 +627,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const reconnectSlot = h('div', `${CLS}-reconnect-slot`);
   const treeMount = h('div', `${CLS}-tree`);
   const drawerFoot = h('div', `${CLS}-drawer-foot`);
-  drawer.append(drawerHead, reconnectSlot, treeMount, drawerFoot, fileInput, xmlInput, imageInput, imageDirInput);
+  const outlinePanel = createOutlinePanel({
+    cls: CLS,
+    outline: () => (current && pane === 'doc' && current.text !== null ? outlineOf(code.getInputValue()) : null),
+    reveal: (n) => revealBlock(n),
+    fold: (n) => code.toggleFoldAt(n.headStart),
+    move: (n, target, where) => moveSection(n, target, where),
+  });
+  drawer.append(drawerHead, reconnectSlot, treeMount, outlinePanel.el, drawerFoot, fileInput, xmlInput, imageInput, imageDirInput);
 
   const codeCol = h('div', `${CLS}-code-col`);
   const codeHead = h('div', `${CLS}-pane-head`);
@@ -681,6 +710,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onChange: (value) => onEdit(value),
     onSave: () => save(),
     onFormat: () => formatInput(),
+    onCursor: (offset) => pane === 'doc' && outlinePanel.setCursor(offset),
+    onScroll: () => {
+      paintStickySoon();
+      onCodeScroll();
+    },
     onModeChange: (m) => {
       // Test data shows Input only; that isn't your choice of mode.
       if (pane === 'doc') {
@@ -691,6 +725,20 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       paintLayout();
     },
   });
+  const sticky = createStickyHeader({
+    cls: CLS,
+    host: code.el.querySelector(`.${CLS}-input-box`) as HTMLElement,
+    outline: () => (current && pane === 'doc' && current.text !== null && code.getMode() !== 'output' ? outlineOf(code.getInputValue()) : null),
+    topLine: () => code.getTopLine(),
+    lineOf: (o) => code.lineOfOffset(o),
+    offsetOf: (l) => code.offsetOfLine(l),
+    reveal: (n) => revealBlock(n),
+  });
+  let stickyFrame = 0;
+  const paintStickySoon = () => {
+    cancelAnimationFrame(stickyFrame);
+    stickyFrame = requestAnimationFrame(() => sticky.paint());
+  };
   const caseView = h('div', `${CLS}-case-view`);
   caseView.hidden = true;
   codeCol.append(codeHead, code.el, caseView);
@@ -910,6 +958,64 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (code.replaceInputKeepingCursor(r.text)) say('Formatted: only whitespace changed (Ctrl+Z undoes it)', 'ok');
     else say('Couldn’t format: the code changed meanwhile, try again', 'error');
   };
+
+  /* --- the drawer's views (Files | Outline) and the outline's actions --- */
+  const setDrawerView = (view: DrawerView) => {
+    // Clicking the open view again hides the drawer (as in VS Code).
+    if (prefs.drawerView === view && drawerOn()) {
+      isSplit() ? (prefs.drawerSplit = false) : (prefs.drawer = false);
+    } else {
+      prefs.drawerView = view;
+      if (!drawerOn()) isSplit() ? (prefs.drawerSplit = true) : (prefs.drawer = true);
+    }
+    persistPrefs();
+    paintDrawerView();
+    paintLayout();
+    if (prefs.drawerView === 'outline' && drawerOn()) outlinePanel.refresh();
+  };
+  const paintDrawerTitle = () => {
+    const v = prefs.drawerView;
+    drawerTitle.textContent = v === 'outline' ? 'Outline' : v === 'search' ? 'Search' : folder ? folderName() : 'Files';
+    drawerTitle.title = v === 'files' && folder ? `${folderName()} · ${plural(docs.filter((x) => x.kind === 'folder').length, 'file')}` : '';
+    drawerActs.hidden = v !== 'files';
+  };
+  const paintDrawerView = () => {
+    const v = prefs.drawerView;
+    paintDrawerTitle();
+    viewBtns.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
+    root.dataset.drawer = v;
+    treeMount.hidden = v !== 'files';
+    outlinePanel.el.hidden = v !== 'outline';
+  };
+  let outlineTimer = 0;
+  const refreshOutlineSoon = () => {
+    clearTimeout(outlineTimer);
+    outlineTimer = window.setTimeout(() => prefs.drawerView === 'outline' && outlinePanel.refresh(), 250);
+  };
+  /** Goes to a block of the outline: the code marks it (and the preview scrolls to it when it can). */
+  const revealBlock = (n: OutlineNode) => {
+    if (!prefs.left) {
+      prefs.left = true;
+      persistPrefs();
+      paintLayout();
+    }
+    code.revealOffset(n.headStart, n.headEnd);
+    jumpPreviewTo(n.headStart);
+  };
+  /** Moves a whole block before or after another, as one undo step. */
+  const moveSection = (n: OutlineNode, target: OutlineNode, where: 'before' | 'after') => {
+    const text = code.getInputValue();
+    const r = moveBlock(text, n, target, where);
+    if (!r) return say('Only a whole block (its tags and #end inside it) can move, and not into itself', 'error');
+    if (!code.applySourceEdits([{ start: 0, end: text.length, text: r.text }])) return say('Couldn’t move it: the code changed meanwhile', 'error');
+    code.revealOffset(r.start, r.start);
+    say(`Moved ${n.label} ${where} ${target.label} (Ctrl+Z undoes it)`, 'ok');
+  };
+  /** Set with the preview's sync (below); until then, nothing. */
+  // eslint-disable-next-line prefer-const
+  let jumpPreviewTo: (offset: number) => void = () => {};
+  // eslint-disable-next-line prefer-const
+  let onCodeScroll: () => void = () => {};
 
   const allData = loadAllData(prefs.last);
   /** Each email's XML parsed, redone when its text changes. */
@@ -2241,10 +2347,8 @@ ${FOLDER_ICON_CSS}
   };
 
   const paintDrawer = () => {
-    const folderDocs = docs.filter((d) => d.kind === 'folder');
     const uploads = docs.filter((d) => d.kind === 'upload');
-    drawerTitle.textContent = folder ? folderName() : 'Files';
-    drawerTitle.title = folder ? `${folderName()} · ${plural(folderDocs.length, 'file')}` : '';
+    paintDrawerTitle();
     reconnectSlot.innerHTML = '';
     if (pendingFolder) {
       reconnectSlot.append(btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-reconnect`, `${uiIcon('folder')}<span>Reopen ${esc(pendingFolder.name)}</span>`, 'Allow access to the folder you had open', () => reconnect()));
@@ -3143,6 +3247,8 @@ ${FOLDER_ICON_CSS}
     if (!fromInspector) inspector?.release();
     const wasDirty = isDirty(d);
     d.text = value;
+    refreshOutlineSoon();
+    paintStickySoon();
     if (d.kind === 'upload') persistUpload(d);
     else if (d.kind === 'folder') scheduleAutoSave(d);
     if (wasDirty !== isDirty(d)) {
@@ -3319,6 +3425,8 @@ ${FOLDER_ICON_CSS}
   };
 
   const paintAll = () => {
+    if (prefs.drawerView === 'outline') refreshOutlineSoon();
+    sticky.reset();
     paintTop();
     paintCodeHead();
     paintTools();
@@ -4684,6 +4792,7 @@ ${FOLDER_ICON_CSS}
 
   /* ================= start ================= */
 
+  paintDrawerView();
   paintLayout();
   paintWorker();
   paintAll();

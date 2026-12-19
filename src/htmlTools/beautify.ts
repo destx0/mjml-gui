@@ -41,7 +41,7 @@ const BLOCK = new Set([
 const RAW = new Set(['script', 'style', 'pre', 'textarea']);
 
 type VtlKind = 'open' | 'mid' | 'end' | 'line' | 'lineComment' | 'comment';
-type Tok =
+type TokBody =
   | { t: 'open'; name: string; raw: string; ws: boolean; void: boolean; ib: boolean }
   | { t: 'close'; name: string; raw: string; ws: boolean }
   | { t: 'raw'; name: string; raw: string; ws: boolean }
@@ -51,6 +51,8 @@ type Tok =
   | { t: 'condClose'; raw: string; ws: boolean }
   | { t: 'decl'; raw: string; ws: boolean }
   | { t: 'vtl'; kind: VtlKind; raw: string; ws: boolean };
+/** A token, with where it is in the source (`end` exclusive). */
+export type Tok = TokBody & { start: number; end: number };
 
 const isBlockName = (name: string) => BLOCK.has(name) || name.includes(':');
 
@@ -194,19 +196,21 @@ function scanTag(s: string, i: number): number {
 const COND_OPEN = /^<!--\[if[^\]]*\]>(<!-->)?/i;
 const COND_CLOSE = /^(<!--)?<!\[endif\]-->/i;
 
-function tokenize(s: string): Tok[] {
+/** The source as tags, text words, comments, conditional comments and Velocity (offsets kept). */
+export function tokenize(s: string): Tok[] {
   const toks: Tok[] = [];
   let ws = false;
   let i = 0;
   let word = '';
   let wordWs = false;
+  let wordStart = 0;
   const flushWord = () => {
-    if (word) toks.push({ t: 'text', raw: word, ws: wordWs });
+    if (word) toks.push({ t: 'text', raw: word, ws: wordWs, start: wordStart, end: wordStart + word.length });
     word = '';
   };
-  const push = (tok: Tok) => {
+  const push = (tok: TokBody) => {
     flushWord();
-    toks.push(tok);
+    toks.push({ ...tok, start: i, end: i + tok.raw.length } as Tok);
     ws = false;
   };
   while (i < s.length) {
@@ -218,7 +222,10 @@ function tokenize(s: string): Tok[] {
       continue;
     }
     const startWord = () => {
-      if (!word) wordWs = ws;
+      if (!word) {
+        wordWs = ws;
+        wordStart = i;
+      }
       ws = false;
     };
     if (c === '<') {

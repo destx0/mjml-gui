@@ -11,6 +11,7 @@ import { defineMahTheme, monacoThemeName, registerMahLanguage } from '../codeEdi
 import { enableVmHighlight } from '../codeEditor/vmHighlight';
 import { SyncIndex, buildSyncIndex, findInputForOutput, findOutputForInput } from './lineSync';
 import { DiffRange, diffForSplit } from './splitDiff';
+import { registerStudioHtml } from './monacoStudio';
 
 export type CodePaneMode = 'input' | 'output' | 'split';
 
@@ -22,6 +23,10 @@ export interface CodePaneOptions {
   onModeChange?: (mode: CodePaneMode) => void;
   /** Shift+Alt+F (and Format in the editor's menu): the page formats the input. */
   onFormat?: () => void;
+  /** The input's cursor moved (its offset). */
+  onCursor?: (offset: number) => void;
+  /** The input scrolled (Monaco only). */
+  onScroll?: () => void;
 }
 
 export interface CodePaneHandle {
@@ -46,6 +51,17 @@ export interface CodePaneHandle {
   replaceInputKeepingCursor: (text: string) => boolean;
   /** Scrolls the input to `start`…`end` and marks it for a moment (cleared by the next reveal or edit). */
   revealOffset: (start: number, end: number) => void;
+  /** The input's cursor, as an offset. */
+  getCursorOffset: () => number;
+  /** Folds (or unfolds) the block that starts on `offset`'s line. */
+  toggleFoldAt: (offset: number) => void;
+  /** The input's top visible line, with the fraction of it scrolled past (1-based; 0 without Monaco). */
+  getTopLine: () => number;
+  /** Scrolls the input so `line` (fractional, 1-based) is at its top. */
+  setTopLine: (line: number) => void;
+  /** Line (1-based) of an offset in the input, and back. */
+  lineOfOffset: (offset: number) => number;
+  offsetOfLine: (line: number) => number;
   setMode: (mode: CodePaneMode) => void;
   getMode: () => CodePaneMode;
   setWrap: (wrap: boolean) => void;
@@ -339,6 +355,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
         monacoApi = monaco;
         registerMahLanguage(monaco);
         defineMahTheme(monaco);
+        registerStudioHtml(monaco);
 
         const commonOpts = {
           theme: monacoTheme(),
@@ -364,7 +381,12 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
           : monaco.editor.createModel(currentInput, LANGUAGE);
         outputModel = monaco.editor.createModel(currentOutput, LANGUAGE);
 
-        inputEd = monaco.editor.create(inputHost, { ...commonOpts, model: initialModel });
+        inputEd = monaco.editor.create(inputHost, {
+          ...commonOpts,
+          model: initialModel,
+          // Studio pins the blocks you're in itself (stickyHeader.ts): Monaco's shows only a wrapped line's first piece.
+          stickyScroll: { enabled: false },
+        });
         outputEd = monaco.editor.create(outputHost, {
           ...commonOpts,
           model: outputModel,
@@ -389,6 +411,12 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
 
         inputEd.onDidChangeCursorPosition(() => {
           if (inputEd.hasTextFocus?.()) syncFromInputCursor();
+          const m = inputEd.getModel?.();
+          const p = inputEd.getPosition?.();
+          if (m && p) opts.onCursor?.(m.getOffsetAt(p));
+        });
+        inputEd.onDidScrollChange?.((e: any) => {
+          if (e.scrollTopChanged) opts.onScroll?.();
         });
 
         outputEd.onDidChangeCursorPosition(() => {
@@ -397,9 +425,6 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
 
         inputEd.onDidChangeModel?.(() => scheduleDiff());
         inputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
-        // Format is ours (Velocity-safe); Monaco's own HTML formatter (js-beautify) would reflow Velocity.
-        const htmlDefaults = monaco.languages?.html?.htmlDefaults;
-        htmlDefaults?.setModeConfiguration?.({ ...htmlDefaults.modeConfiguration, documentFormattingEdits: false, documentRangeFormattingEdits: false });
         if (opts.onFormat) {
           inputEd.addAction?.({
             id: 'mahmail.format',
@@ -534,6 +559,53 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     getInputValue: () => currentInput,
     applySourceEdit: (start, end, text) => applySourceEdits([{ start, end, text }]),
     applySourceEdits,
+    getCursorOffset() {
+      const m = inputEd?.getModel?.();
+      const p = inputEd?.getPosition?.();
+      if (m && p) return m.getOffsetAt(p);
+      return fallbackInput.selectionStart || 0;
+    },
+    toggleFoldAt(offset) {
+      const m = inputEd?.getModel?.();
+      if (!m) return;
+      const p = m.getPositionAt(offset);
+      inputEd.setPosition({ lineNumber: p.lineNumber, column: m.getLineFirstNonWhitespaceColumn(p.lineNumber) || 1 });
+      inputEd.getAction?.('editor.toggleFold')?.run();
+      inputEd.revealLineInCenterIfOutsideViewport?.(p.lineNumber);
+    },
+    getTopLine() {
+      if (!inputEd?.getModel?.()) return 0;
+      const top = inputEd.getScrollTop();
+      const ranges = inputEd.getVisibleRanges?.() || [];
+      let line = ranges[0]?.startLineNumber || 1;
+      // Lines can wrap or fold: step to the one whose box holds the top.
+      while (line > 1 && inputEd.getTopForLineNumber(line) > top) line--;
+      const max = inputEd.getModel().getLineCount();
+      while (line < max && inputEd.getTopForLineNumber(line + 1) <= top) line++;
+      const a = inputEd.getTopForLineNumber(line);
+      const b = line < max ? inputEd.getTopForLineNumber(line + 1) : a + 18;
+      return line + (b > a ? Math.min(1, Math.max(0, (top - a) / (b - a))) : 0);
+    },
+    setTopLine(line) {
+      const m = inputEd?.getModel?.();
+      if (!m) return;
+      const max = m.getLineCount();
+      const n = Math.min(max, Math.max(1, Math.floor(line)));
+      const a = inputEd.getTopForLineNumber(n);
+      const b = n < max ? inputEd.getTopForLineNumber(n + 1) : a;
+      inputEd.setScrollTop(a + (b - a) * (line - n), 1 /* immediate */);
+    },
+    lineOfOffset(offset) {
+      const m = inputEd?.getModel?.();
+      if (m) return m.getPositionAt(offset).lineNumber;
+      return currentInput.slice(0, offset).split('\n').length;
+    },
+    offsetOfLine(line) {
+      const m = inputEd?.getModel?.();
+      if (m) return m.getOffsetAt({ lineNumber: Math.max(1, line), column: 1 });
+      const lines = currentInput.split('\n');
+      return lines.slice(0, Math.max(0, line - 1)).reduce((n, l) => n + l.length + 1, 0);
+    },
     replaceInputKeepingCursor(text) {
       const model = inputEd?.getModel?.();
       // The cursor's place counted in code (not whitespace), found again in the new text.

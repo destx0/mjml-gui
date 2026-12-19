@@ -19,7 +19,7 @@ import { DrawnFinding, Models, fontUrl } from './models';
 /** How long a preview may take to draw (ms). */
 const DEADLINE = 10_000;
 /** A client's window height while the frame loads and is measured. */
-const WINDOW = { desktop: 900, phone: 812 } as const;
+export const WINDOW = { desktop: 900, phone: 812 } as const;
 
 export type Missing = { kind: 'font' | 'substituted'; family: string } | { kind: 'author-font'; family: string; src: string } | { kind: 'image'; src: string };
 

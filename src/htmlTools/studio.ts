@@ -19,7 +19,7 @@
 import type { Editor } from 'grapesjs';
 import { UiIconName, uiIcon } from '../icons';
 import { CLIENT_GROUPS, CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT } from '../clientPreview/clients';
-import { DrawOptions, Drawn, Findings, drawEmail } from '../clientPreview/draw';
+import { DrawOptions, Drawn, Findings, WINDOW, drawEmail, grow } from '../clientPreview/draw';
 import { Models, loadModels } from '../clientPreview/models';
 import { clientGroupIcon, clientIcon } from '../clientPreview/clientIcons';
 import { ensureClientPreviewStyles, findingsList, fitScale } from '../clientPreview/ui';
@@ -131,6 +131,7 @@ import { StatusItem, createStatusBar } from './statusBar';
 import { OutlineNode, lineIndex, moveBlock } from './outline';
 import { outlineOf, setCssMatcher } from './monacoStudio';
 import { classAt, cssIndex, queryable, selectorAt } from './cssClasses';
+import { breakpointsOf, createWidthRuler } from './widthRuler';
 import { createOutlinePanel } from './outlinePanel';
 import { createStickyHeader } from './stickyHeader';
 
@@ -265,6 +266,8 @@ interface Prefs {
   drawerView: DrawerView;
   /** The code and the preview scroll together. */
   scrollSync: boolean;
+  /** The width scrubber over one emulated client. */
+  widthRuler: boolean;
 }
 type DrawerView = 'files' | 'outline' | 'search';
 function loadPrefs(): Prefs {
@@ -295,6 +298,7 @@ function loadPrefs(): Prefs {
     inspectorH: num(s.inspectorH, 320, 160, 1400),
     drawerView: s.drawerView === 'outline' || s.drawerView === 'search' ? s.drawerView : 'files',
     scrollSync: s.scrollSync !== false,
+    widthRuler: s.widthRuler !== false,
   };
 }
 const savePrefs = (p: Prefs) => {
@@ -786,6 +790,12 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   topR.insertBefore(cardToggle, sendBtn);
   const stage = h('div', `${CLS}-stage`);
   const slotsHost = h('div', `${CLS}-stage-slots`);
+  /** Another width than the client's own, from the scrubber (for that client only; null: its own). */
+  let widthOver: { id: string; width: number } | null = null;
+  const overWidth = () => (widthOver && widthOver.id === settings.current ? widthOver.width : null);
+  let setPreviewWidth: (w: number | null) => void = () => {};
+  const widthRuler = createWidthRuler({ cls: CLS, onInput: (w) => setPreviewWidth(w), onReset: () => setPreviewWidth(null) });
+  stage.append(widthRuler.el);
   const empty = h('div', `${CLS}-empty`);
   stage.append(slotsHost, empty);
   const findingsPop = h('div', `${CLS}-findings-pop`);
@@ -922,6 +932,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (prefs.scrollSync) onCodeScroll();
   });
   scrollSyncBtn.setAttribute('aria-pressed', String(prefs.scrollSync));
+  const widthBtn = btn(`${CLS}-st-btn ${CLS}-st-width`, uiIcon('ruler'), 'Width scrubber: try the email narrower or wider, its @media breakpoints marked (click: show or hide)', () => {
+    prefs.widthRuler = !prefs.widthRuler;
+    persistPrefs();
+    paintRuler();
+  });
   // Each item under the pane it belongs to; right-click the bar to hide or move them (statusBar.ts).
   const statusItems: StatusItem[] = [
     { id: 'code', label: 'Code toggle', el: leftToggle, zone: 'codeL' },
@@ -933,6 +948,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     { id: 'client', label: 'Client and width', el: clientStat, zone: 'viewC' },
     { id: 'changes', label: 'What the client changed', el: summaryEl, zone: 'viewC' },
     { id: 'problems', label: 'Problems', el: problemsStat, zone: 'viewC' },
+    { id: 'width', label: 'Width scrubber', el: widthBtn, zone: 'viewR' },
     { id: 'sync', label: 'Scroll sync', el: scrollSyncBtn, zone: 'viewR' },
     { id: 'inspect', label: 'Inspect and DevTools', el: inspectHost, zone: 'viewR' },
     { id: 'zoom', label: 'Zoom', el: zoomBar, zone: 'viewR' },
@@ -3406,7 +3422,8 @@ ${FOLDER_ICON_CSS}
   const paintStatus = () => {
     const r = run();
     const v = variantOf(settings.current)!;
-    clientStat.textContent = settings.view === 'one' ? `${v.name} · ${v.width}px` : `${shownIds().length} clients`;
+    clientStat.textContent = settings.view === 'one' ? `${v.name} · ${overWidth() ?? v.width}px` : `${shownIds().length} clients`;
+    paintRuler();
     // Input → output size; the output's colour warns before Gmail's 102 KB clip.
     const inBytes = current ? bytesOf(current.text ?? '') : 0;
     sizeStat.innerHTML = '';
@@ -3685,7 +3702,7 @@ ${FOLDER_ICON_CSS}
   };
   /** One client's scale: the chosen zoom, or fitted to the stage. */
   const oneScale = (w: number) => prefs.zoom ?? fitScale(w, stageWidth());
-  const shownWidth = () => variantOf(settings.current)?.width || 600;
+  const shownWidth = () => Math.max(overWidth() ?? 0, variantOf(settings.current)?.width || 600);
 
   const paintZoom = () => {
     stage.style.setProperty('--mhw-grid-zoom', String(prefs.gridZoom / GRID_SCALE));
@@ -3799,14 +3816,23 @@ ${FOLDER_ICON_CSS}
   /** Scale the shown one-client preview to the stage's width. */
   const fitSlot = (slot: HTMLElement) => {
     if (slot.dataset.kind !== 'one') return;
-    const w = Number(slot.dataset.width) || 600;
+    const own = Number(slot.dataset.clientWidth) || Number(slot.dataset.width) || 600;
     const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement | null;
     const layer = slot.querySelector('.mjcp-layer:not(.is-pending)') as HTMLElement | null;
     if (!sheet) return;
-    const s = oneScale(w);
+    const frame = layer?.querySelector('iframe:not([data-baseline]), img') as HTMLElement | null;
+    // The scrubber's width (a real client's picture keeps its own): the frame reflows, its @media switch.
+    const w = frame?.tagName === 'IFRAME' ? overWidth() ?? own : own;
+    if (layer && frame?.tagName === 'IFRAME' && frame.style.width !== `${w}px`) {
+      layer.style.width = `${w}px`;
+      frame.style.width = `${w}px`;
+      frame.style.height = `${WINDOW[variantOf(settings.current)?.device ?? 'desktop'] ?? 900}px`;
+      grow(frame as HTMLIFrameElement);
+    }
+    slot.dataset.width = String(w);
+    const s = oneScale(Math.max(w, own));
     sheet.style.width = `${Math.round(w * s)}px`;
     hookPinch(slot);
-    const frame = layer?.querySelector('iframe:not([data-baseline]), img') as HTMLElement | null;
     if (!layer || !frame) return;
     layer.style.transform = s === 1 ? '' : `scale(${s})`;
     sheet.style.height = `${Math.round(frame.offsetHeight * s)}px`;
@@ -3824,6 +3850,7 @@ ${FOLDER_ICON_CSS}
     const slot = h('div', `${CLS}-slot`);
     slot.dataset.kind = 'one';
     slot.dataset.width = String(v.width);
+    slot.dataset.clientWidth = String(v.width);
     const sheet = h('div', 'mjcp-sheet');
     sheet.style.width = `${Math.round(v.width * oneScale(v.width))}px`;
     slot.append(sheet);
@@ -4855,7 +4882,7 @@ ${FOLDER_ICON_CSS}
     const f = syncFrame();
     if (!f) return null;
     const box = frameBox(f.frame);
-    const key = `${f.doc.documentElement.scrollHeight}|${box.scale.toFixed(4)}|${Math.round(box.top)}|${f.index.tags.length}`;
+    const key = `${f.doc.documentElement.scrollHeight}|${f.frame.offsetWidth}|${box.scale.toFixed(4)}|${Math.round(box.top)}|${f.index.tags.length}`;
     if (anchors && anchors.slot === f.slot && anchors.key === key) return anchors;
     const first = new Map<string, Element>();
     f.doc.querySelectorAll(`[${EL_PATH_ATTR}]`).forEach((el) => {
@@ -4959,6 +4986,29 @@ ${FOLDER_ICON_CSS}
     });
     stage.append(flash);
     window.setTimeout(() => flash.remove(), 1400);
+  };
+
+  /* ================= width scrubber ================= */
+
+  /** The scrubber shows over one emulated client (a real client's picture has its width). */
+  function paintRuler() {
+    const v = variantOf(settings.current);
+    const on = !!current && !!v && settings.view === 'one' && !REAL_IDS[settings.current];
+    widthBtn.setAttribute('aria-pressed', String(prefs.widthRuler));
+    widthBtn.hidden = !on;
+    const shown = on && prefs.widthRuler;
+    widthRuler.el.hidden = !shown;
+    stage.toggleAttribute('data-ruler', shown);
+    if (!shown || !v) return;
+    widthRuler.paint({ width: overWidth() ?? v.width, clientWidth: v.width, breakpoints: breakpointsOf(cssIndex(current?.text ?? '')) });
+  }
+  setPreviewWidth = (w) => {
+    const v = variantOf(settings.current);
+    if (!v) return;
+    widthOver = w === null || w === v.width ? null : { id: v.id, width: w };
+    clearMatches();
+    fitVisible();
+    paintStatus();
   };
 
   /* ================= CSS selector matches ================= */

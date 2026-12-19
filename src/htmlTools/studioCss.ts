@@ -957,6 +957,12 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 }
 @keyframes mhw-flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 .mhw-st-scrollsync[aria-pressed="true"] { color: var(--mj-accent); }
+/* The elements a hovered selector or class matches. */
+.mhw-matches { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
+.mhw-match {
+  position: absolute; border-radius: 2px;
+  box-shadow: 0 0 0 1.5px var(--mj-accent); background: color-mix(in srgb, var(--mj-accent) 12%, transparent);
+}
 `;
 
 export function ensureStudioCss(): void {

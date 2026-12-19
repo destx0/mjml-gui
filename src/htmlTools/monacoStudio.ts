@@ -6,8 +6,20 @@
  *   `#if`/`#foreach` and Outlook conditionals (outline.ts), not every tag.
  * - Velocity branches, Outlook conditionals and comment regions fold, on
  *   top of the tags Monaco folds.
+ * - Classes link to their CSS: Ctrl+Click a class for its rules (a selector's
+ *   class for its elements), Shift+F12 for every use; hovering a class shows
+ *   its rules, hovering a selector how many elements it matches.
  */
+import { classAt, cssIndex, queryable, rulesOfClass, ruleSource, selectorAt } from './cssClasses';
 import { OutlineKind, OutlineNode, buildOutline, velocityFolds } from './outline';
+
+/** How many elements a selector matches (Studio answers from its preview); null: can't tell. */
+export type CssMatcher = (query: string) => { count: number; where: 'preview' | 'source' } | null;
+let matcher: CssMatcher | null = null;
+/** Studio sets it while it is open: selector hovers then say how many elements match. */
+export function setCssMatcher(fn: CssMatcher | null) {
+  matcher = fn;
+}
 
 let registered = false;
 let last: { text: string; nodes: OutlineNode[] } | null = null;
@@ -73,6 +85,77 @@ export function registerStudioHtml(monaco: any) {
         end: f.end,
         kind: f.kind === 'region' ? FK?.Region : f.kind === 'comment' ? FK?.Comment : undefined,
       }));
+    },
+  });
+  registerCssLinks(L);
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function registerCssLinks(L: any) {
+  const rangeOf = (model: any, a: number, b: number) => {
+    const s = model.getPositionAt(a);
+    const e = model.getPositionAt(b);
+    return { startLineNumber: s.lineNumber, startColumn: s.column, endLineNumber: e.lineNumber, endColumn: e.column };
+  };
+  const at = (model: any, position: any) => {
+    const text: string = model.getValue();
+    return { text, index: cssIndex(text), offset: model.getOffsetAt(position) };
+  };
+  L.registerDefinitionProvider?.('html', {
+    provideDefinition(model: any, position: any) {
+      const { index, offset } = at(model, position);
+      const c = classAt(index, offset);
+      if (!c) return null;
+      // A class in the markup goes to its rules; a class in a selector to the elements that have it.
+      const to = c.where === 'attr' ? index.selectorClasses.filter((s) => s.name === c.name) : index.uses.filter((u) => u.name === c.name);
+      return to.map((t) => ({ uri: model.uri, range: rangeOf(model, t.start, t.end) }));
+    },
+  });
+  L.registerReferenceProvider?.('html', {
+    provideReferences(model: any, position: any) {
+      const { index, offset } = at(model, position);
+      const c = classAt(index, offset);
+      if (!c) return null;
+      return [...index.selectorClasses, ...index.uses]
+        .filter((u) => u.name === c.name)
+        .sort((a, b) => a.start - b.start)
+        .map((u) => ({ uri: model.uri, range: rangeOf(model, u.start, u.end) }));
+    },
+  });
+  L.registerHoverProvider?.('html', {
+    provideHover(model: any, position: any) {
+      const { text, index, offset } = at(model, position);
+      const c = classAt(index, offset);
+      if (c?.where === 'attr') {
+        const rules = rulesOfClass(index, c.name);
+        const users = index.uses.filter((u) => u.name === c.name).length;
+        const head = `**.${c.name}** · ${rules.length ? plural(rules.length, 'rule') : 'no rule in this file’s `<style>`'} · used by ${plural(users, 'element')}`;
+        const shown = rules.slice(0, 4).map((r) => ruleSource(text, r));
+        const more = rules.length > 4 ? `\n/* +${rules.length - 4} more: Ctrl+Click */` : '';
+        const contents = [{ value: head }];
+        if (shown.length) contents.push({ value: '```css\n' + shown.join('\n') + more + '\n```' });
+        contents.push({ value: rules.length ? 'Ctrl+Click: go to the rule · Shift+F12: every use' : 'Shift+F12: every use' });
+        return { range: rangeOf(model, c.start, c.end), contents };
+      }
+      const hit = selectorAt(index, offset);
+      if (!hit) return null;
+      const { rule, part } = hit;
+      const q = queryable(part.text);
+      const lines: string[] = [];
+      const m = q ? matcher?.(q.query) : null;
+      if (!q) lines.push(`\`${part.text}\` matches no element of a static page`);
+      else if (m) {
+        const where = m.where === 'preview' ? ' in the preview' : ' in the source';
+        lines.push(m.count ? `\`${part.text}\` matches **${plural(m.count, 'element')}**${where}${m.where === 'preview' ? ' (outlined)' : ''}` : `No element matches \`${part.text}\``);
+        if (q.ignored.length) lines.push(`${q.ignored.map((x) => `\`${x}\``).join(', ')} left out: the elements it styles in that state`);
+      }
+      if (rule.media.length) lines.push(`Only inside \`${rule.media.join(' › ')}\``);
+      if (c) {
+        const users = index.uses.filter((u) => u.name === c.name).length;
+        lines.push(`.${c.name} is in ${plural(users, 'class attribute')} · Ctrl+Click: go to them · Shift+F12: every use`);
+      }
+      return lines.length ? { range: rangeOf(model, part.start, part.end), contents: lines.map((value) => ({ value })) } : null;
     },
   });
 }

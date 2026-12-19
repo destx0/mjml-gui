@@ -27,6 +27,8 @@ export interface CodePaneOptions {
   onCursor?: (offset: number) => void;
   /** The input scrolled (Monaco only). */
   onScroll?: () => void;
+  /** The mouse is over the input's text at this offset (null: off it). Monaco only. */
+  onHover?: (offset: number | null) => void;
 }
 
 export interface CodePaneHandle {
@@ -418,6 +420,15 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
         inputEd.onDidScrollChange?.((e: any) => {
           if (e.scrollTopChanged) opts.onScroll?.();
         });
+        if (opts.onHover) {
+          const TEXT = monaco.editor?.MouseTargetType?.CONTENT_TEXT ?? 6;
+          inputEd.onMouseMove?.((e: any) => {
+            const m = inputEd.getModel?.();
+            const p = e.target?.position;
+            opts.onHover!(m && p && e.target.type === TEXT ? m.getOffsetAt(p) : null);
+          });
+          inputEd.onMouseLeave?.(() => opts.onHover!(null));
+        }
 
         outputEd.onDidChangeCursorPosition(() => {
           if (outputEd.hasTextFocus?.()) syncFromOutputCursor();

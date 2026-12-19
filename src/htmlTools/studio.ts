@@ -129,7 +129,8 @@ import { EL_PATH_ATTR, SourceIndex, tagSourceForPreview } from './devtools/sourc
 import { beautifyHtml } from './beautify';
 import { StatusItem, createStatusBar } from './statusBar';
 import { OutlineNode, lineIndex, moveBlock } from './outline';
-import { outlineOf } from './monacoStudio';
+import { outlineOf, setCssMatcher } from './monacoStudio';
+import { classAt, cssIndex, queryable, selectorAt } from './cssClasses';
 import { createOutlinePanel } from './outlinePanel';
 import { createStickyHeader } from './stickyHeader';
 
@@ -718,6 +719,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       paintStickySoon();
       onCodeScroll();
     },
+    onHover: (offset) => onCodeHover(offset),
     onModeChange: (m) => {
       // Test data shows Input only; that isn't your choice of mode.
       if (pane === 'doc') {
@@ -1026,6 +1028,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   /** Set with the preview's sync (below); until then, nothing. */
   let jumpPreviewTo: (offset: number) => void = () => {};
   let onCodeScroll: () => void = () => {};
+  let onCodeHover: (offset: number | null) => void = () => {};
+  let clearMatches: () => void = () => {};
 
   const allData = loadAllData(prefs.last);
   /** Each email's XML parsed, redone when its text changes. */
@@ -3261,6 +3265,7 @@ ${FOLDER_ICON_CSS}
     if (!fromInspector) inspector?.release();
     const wasDirty = isDirty(d);
     d.text = value;
+    clearMatches();
     refreshOutlineSoon();
     paintStickySoon();
     if (d.kind === 'upload') persistUpload(d);
@@ -3441,6 +3446,7 @@ ${FOLDER_ICON_CSS}
   const paintAll = () => {
     if (prefs.drawerView === 'outline') refreshOutlineSoon();
     sticky.reset();
+    clearMatches();
     paintTop();
     paintCodeHead();
     paintTools();
@@ -4709,6 +4715,7 @@ ${FOLDER_ICON_CSS}
       void flushSaves();
     }
     closed = true;
+    setCssMatcher(null);
     statusBar.closeMenu();
     clearTimeout(editTimer);
     clearTimeout(uploadTimer);
@@ -4952,6 +4959,88 @@ ${FOLDER_ICON_CSS}
     });
     stage.append(flash);
     window.setTimeout(() => flash.remove(), 1400);
+  };
+
+  /* ================= CSS selector matches ================= */
+
+  /** The email's source as a DOM, its elements named like the preview's (`data-el-path`): selectors are asked here. */
+  let srcDom: { text: string; doc: Document } | null = null;
+  const sourceDom = () => {
+    const text = pane === 'doc' ? current?.text : null;
+    if (text == null) return null;
+    if (srcDom?.text !== text) srcDom = { text, doc: new DOMParser().parseFromString(tagSourceForPreview(text).taggedHtml, 'text/html') };
+    return srcDom.doc;
+  };
+  /**
+   * The elements `query` matches: those of the preview drawn from them when it can tell (rows a
+   * `#foreach` makes each count; a client's own class rewriting doesn't matter), else the source's.
+   */
+  const matchesOf = (query: string) => {
+    const doc = sourceDom();
+    if (!doc) return null;
+    let src: Element[];
+    try {
+      src = Array.from(doc.querySelectorAll(query));
+    } catch {
+      return null;
+    }
+    const f = syncFrame();
+    if (!f) return { count: src.length, where: 'source' as const, els: [] as Element[], f: null };
+    const ids = new Set(src.map((e) => e.getAttribute(EL_PATH_ATTR)).filter(Boolean));
+    const els = ids.size ? Array.from(f.doc.querySelectorAll(`[${EL_PATH_ATTR}]`)).filter((e) => ids.has(e.getAttribute(EL_PATH_ATTR)!)) : [];
+    return { count: els.length, where: 'preview' as const, els, f };
+  };
+  setCssMatcher((query) => {
+    const m = matchesOf(query);
+    return m && { count: m.count, where: m.where };
+  });
+  /** Outlines over the preview's elements the hovered selector (or class) matches. */
+  const matchLayer = h('div', `${CLS}-matches`);
+  let matchKey: string | null = null;
+  clearMatches = () => {
+    matchKey = null;
+    matchLayer.replaceChildren();
+    matchLayer.remove();
+  };
+  let hoverRaf = 0;
+  onCodeHover = (offset) => {
+    cancelAnimationFrame(hoverRaf);
+    hoverRaf = requestAnimationFrame(() => {
+      const text = pane === 'doc' ? current?.text : null;
+      let query: string | null = null;
+      if (offset !== null && text) {
+        const idx = cssIndex(text);
+        const hit = selectorAt(idx, offset);
+        if (hit) query = queryable(hit.part.text)?.query ?? null;
+        else {
+          const c = classAt(idx, offset);
+          if (c?.where === 'attr') query = `.${CSS.escape(c.name)}`;
+        }
+      }
+      if (query === matchKey) return;
+      clearMatches();
+      if (!query) return;
+      matchKey = query;
+      const m = matchesOf(query);
+      if (!m?.f || !m.els.length) return;
+      const box = frameBox(m.f.frame);
+      const fr = m.f.frame.getBoundingClientRect();
+      const sr = stage.getBoundingClientRect();
+      const left0 = fr.left - sr.left + stage.scrollLeft;
+      for (const el of m.els.slice(0, 400)) {
+        const r = el.getBoundingClientRect();
+        if (!r.width && !r.height) continue;
+        const o = h('div', `${CLS}-match`);
+        Object.assign(o.style, {
+          left: `${left0 + r.left * box.scale}px`,
+          top: `${box.top + r.top * box.scale}px`,
+          width: `${Math.max(2, r.width * box.scale)}px`,
+          height: `${Math.max(2, r.height * box.scale)}px`,
+        });
+        matchLayer.append(o);
+      }
+      stage.append(matchLayer);
+    });
   };
 
   /* ================= start ================= */

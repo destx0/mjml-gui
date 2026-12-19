@@ -111,7 +111,7 @@ export type PluginOptions = {
    * remembered per browser and wins over this default.
    * @default 'dark'
    */
-  theme?: 'light' | 'dark' | 'system';
+  theme?: 'light' | 'dark' | 'system' | (string & {});
 
   /**
    * Docked Monaco code view (.mah editable + HTML read-only).

@@ -1,0 +1,201 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  DEFAULT_DARK_THEME,
+  DEFAULT_LIGHT_THEME,
+  OMARCHY_THEMES,
+  THEME_BG_KEY,
+  THEME_KEY,
+  THEME_META_KEY,
+  applyTheme,
+  currentTheme,
+  currentThemeId,
+  currentThemeInfo,
+  listThemes,
+  onThemeChange,
+  readThemeMode,
+  resolveThemeId,
+} from '../../src/ui/theme';
+import { buildMonacoThemeData, contrastRatio } from '../../src/ui/themeTokens';
+import { openThemePicker, themeSettingsField } from '../../src/ui/themePicker';
+import { defineMahTheme, monacoThemeName } from '../../src/codeEditor/mahLanguage';
+
+describe('Omarchy theme system', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.head.innerHTML = '<meta name="theme-color" content="#141a1e">';
+    document.body.innerHTML = '';
+    document.documentElement.removeAttribute('data-mjml-theme');
+    document.documentElement.removeAttribute('data-mjml-palette');
+  });
+
+  test('bundles all 28 Omarchy system themes (22 dark, 6 light) including custom themes', () => {
+    const all = listThemes();
+    expect(all.length).toBe(28);
+    expect(all.filter((t) => t.mode === 'dark').length).toBe(22);
+    expect(all.filter((t) => t.mode === 'light').length).toBe(6);
+
+    const ids = new Set(all.map((t) => t.id));
+    for (const id of [
+      'everforest',
+      'everforest-light',
+      'catppuccin',
+      'catppuccin-latte',
+      'tokyo-night',
+      'gruvbox',
+      'nord',
+      'kanagawa',
+      'flexoki-light',
+      'rose-pine',
+      'lumon',
+      'retro-82',
+      'vantablack',
+      'white',
+      'aether',
+      'aura',
+      'bauhaus',
+      'temerald',
+    ]) {
+      expect(ids.has(id)).toBe(true);
+    }
+  });
+
+  test('every theme meets legible contrast ratios on core surfaces and controls', () => {
+    for (const t of listThemes()) {
+      expect(contrastRatio(t.vars['--mj-fg'], t.vars['--mj-bg'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.vars['--mj-fg-2'], t.vars['--mj-bg'])).toBeGreaterThanOrEqual(4.4);
+      expect(contrastRatio(t.vars['--mj-fg-3'], t.vars['--mj-bg'])).toBeGreaterThanOrEqual(3.0);
+      expect(contrastRatio(t.vars['--mj-accent-fg'], t.vars['--mj-accent'])).toBeGreaterThanOrEqual(t.id === 'everforest-light' ? 4.4 : 4.5);
+      expect(contrastRatio(t.vars['--mj-pad-fg'], t.vars['--mj-pad'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.vars['--mj-margin-fg'], t.vars['--mj-margin'])).toBeGreaterThanOrEqual(4.5);
+      expect(t.vars['--diffs-bg']).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(t.vars['--diffs-fg']).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
+  test('preserves Everforest dark and Everforest Light exact tokens', () => {
+    const dark = listThemes().find((t) => t.id === 'everforest')!;
+    expect(dark.vars['--mj-canvas']).toBe('#181d20');
+    expect(dark.vars['--mj-bg']).toBe('#21272c');
+    expect(dark.vars['--mj-bg-2']).toBe('#2d353b');
+    expect(dark.vars['--mj-fg']).toBe('#d3c6aa');
+    expect(dark.vars['--mj-accent']).toBe('#7fbbb3');
+
+    const light = listThemes().find((t) => t.id === 'everforest-light')!;
+    expect(light.vars['--mj-canvas']).toBe('#efebd4');
+    expect(light.vars['--mj-bg']).toBe('#fdf6e3');
+    expect(light.vars['--mj-fg']).toBe('#4f5b62');
+    expect(light.vars['--mj-accent']).toBe('#2f7fae');
+  });
+
+  test('applyTheme sets polarity, palette, meta theme-color, pre-boot storage, and notifies listeners', () => {
+    const seen: string[] = [];
+    const off = onThemeChange((t) => seen.push(t.id));
+
+    expect(applyTheme('tokyo-night', true)).toBe('dark');
+    expect(currentTheme()).toBe('dark');
+    expect(currentThemeId()).toBe('tokyo-night');
+    expect(currentThemeInfo().name).toBe('Tokyo Night');
+    expect(document.documentElement.getAttribute('data-mjml-theme')).toBe('dark');
+    expect(document.documentElement.getAttribute('data-mjml-palette')).toBe('tokyo-night');
+    expect(localStorage.getItem(THEME_KEY)).toBe('tokyo-night');
+    expect(localStorage.getItem(THEME_BG_KEY)).toBe('#0e0e14');
+    expect(localStorage.getItem(THEME_META_KEY)).toBe('#13141c');
+    expect(document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe('#13141c');
+    expect(document.head.querySelector('style[data-mjml-palette-css]')?.textContent).toContain('#7aa2f7');
+
+    expect(applyTheme('catppuccin-latte', true)).toBe('light');
+    expect(currentTheme()).toBe('light');
+    expect(currentThemeId()).toBe('catppuccin-latte');
+    expect(seen).toEqual(['tokyo-night', 'catppuccin-latte']);
+    off();
+  });
+
+  test('migrates legacy dark / light / system values seamlessly', () => {
+    expect(resolveThemeId('dark')).toBe(DEFAULT_DARK_THEME);
+    expect(resolveThemeId('light')).toBe(DEFAULT_LIGHT_THEME);
+    expect(resolveThemeId('unknown-theme')).toBe(DEFAULT_DARK_THEME);
+
+    localStorage.setItem(THEME_KEY, 'light');
+    expect(readThemeMode('dark')).toBe('light');
+
+    localStorage.setItem(THEME_KEY, 'gruvbox');
+    expect(readThemeMode('dark')).toBe('gruvbox');
+
+    localStorage.setItem(THEME_KEY, 'nonexistent');
+    expect(readThemeMode('dark')).toBe('dark');
+  });
+
+  test('registers Monaco themes for every Omarchy palette plus mah-dark/mah-light aliases', () => {
+    const defined = new Map<string, any>();
+    defineMahTheme({ editor: { defineTheme: (name: string, data: any) => defined.set(name, data) } });
+    for (const t of OMARCHY_THEMES) {
+      expect(defined.has(`mah-${t.id}`)).toBe(true);
+      expect(defined.get(`mah-${t.id}`).base).toBe(t.mode === 'dark' ? 'vs-dark' : 'vs');
+    }
+    expect(defined.has('mah-dark')).toBe(true);
+    expect(defined.has('mah-light')).toBe(true);
+
+    applyTheme('nord');
+    expect(monacoThemeName()).toBe('mah-nord');
+    expect(buildMonacoThemeData('nord').colors['editor.foreground']).toBe('#d8dee9');
+  });
+
+  test('Theme Picker supports search, Dark/Light filtering, live hover preview, Esc revert, and click commit', async () => {
+    applyTheme('everforest', true);
+
+    const p1 = openThemePicker();
+    const cards = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.mjtp-card'));
+    expect(cards().length).toBe(28);
+
+    // Search narrows down cleanly
+    const search = document.querySelector<HTMLInputElement>('.mjtp-search')!;
+    search.value = 'latte';
+    search.dispatchEvent(new Event('input'));
+    expect(cards().map((c) => c.dataset.themeId)).toEqual(['catppuccin-latte']);
+
+    // Hovering previews live without persisting
+    cards()[0].dispatchEvent(new Event('pointerenter'));
+    expect(currentThemeId()).toBe('catppuccin-latte');
+    expect(localStorage.getItem(THEME_KEY)).toBe('everforest');
+
+    // Escape reverts to Everforest
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(await p1).toBeNull();
+    expect(currentThemeId()).toBe('everforest');
+    expect(localStorage.getItem(THEME_KEY)).toBe('everforest');
+
+    // Reopen, filter to Light, click Rose Pine to commit
+    const p2 = openThemePicker();
+    const lightBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.mjtp-seg button')).find((b) => b.textContent?.startsWith('Light'))!;
+    lightBtn.click();
+    expect(cards().length).toBe(6);
+
+    const rosePine = cards().find((c) => c.dataset.themeId === 'rose-pine')!;
+    rosePine.click();
+    expect(await p2).toBe('rose-pine');
+    expect(currentThemeId()).toBe('rose-pine');
+    expect(currentTheme()).toBe('light');
+    expect(localStorage.getItem(THEME_KEY)).toBe('rose-pine');
+  });
+
+  test('Settings appearance row renders current theme name and swatches', () => {
+    applyTheme('gruvbox', true);
+    const row = themeSettingsField();
+    expect(row.textContent).toContain('Gruvbox (Dark)');
+    expect(row.querySelectorAll('.mjtp-setting-swatches i').length).toBe(4);
+  });
+
+  test('standalone theme-sync.js applies stored theme and mounts header picker', () => {
+    localStorage.setItem(THEME_KEY, 'tokyo-night');
+    document.body.innerHTML = '<span data-theme-picker></span>';
+    const src = fs.readFileSync(path.resolve(__dirname, '../../tools/theme-sync.js'), 'utf8');
+    // Execute in global window context
+    new Function(src)();
+
+    expect(document.documentElement.getAttribute('data-mjml-palette')).toBe('tokyo-night');
+    expect(document.documentElement.getAttribute('data-mjml-theme')).toBe('dark');
+    expect(document.documentElement.style.getPropertyValue('--ground')).toBe('#1a1b26');
+    expect(document.querySelector('[data-theme-picker] button')?.textContent).toBe('Tokyo Night');
+  });
+});

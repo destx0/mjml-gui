@@ -412,7 +412,7 @@ export default function loadShell(editor: Editor, opts: RequiredPluginOptions) {
   editor.on('canvas:frame:load', ({ window: win }: { window?: Window } = {}) => syncFrameAccent(win?.document));
   if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
     const themeObserver = new MutationObserver(syncAccent);
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
     // A destroyed editor has no Canvas left to sync.
     editor.on('destroy', () => themeObserver.disconnect());
   }

@@ -16,12 +16,20 @@
   <!-- GrapesJS fork JS + compiled SCSS are bundled from dev/main.ts (vite.config.mjs). -->
   <script type="module" src="/dev/main.ts"></script>
   <script>
-    // Paint the theme's canvas color before the app loads (no white flash on reload).
+    // Paint the theme's canvas color before the app loads (no flash on reload).
     (function () {
       try {
-        var t = localStorage.getItem('mjml-theme');
-        var light = t === 'light' || (t === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
-        document.documentElement.style.background = light ? '#efebd4' : '#181d20';
+        var bg = localStorage.getItem('mjml-theme-bg');
+        var meta = localStorage.getItem('mjml-theme-meta');
+        if (!bg) {
+          var t = localStorage.getItem('mjml-theme');
+          var light = t === 'light' || t === 'everforest-light' || (t === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+          bg = light ? '#efebd4' : '#181d20';
+          meta = light ? '#fdf6e3' : '#21272c';
+        }
+        document.documentElement.style.background = bg;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m && meta) m.setAttribute('content', meta);
       } catch (e) {}
     })();
   </script>

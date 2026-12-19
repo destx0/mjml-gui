@@ -132,9 +132,8 @@ const CSS = `
 .${T}-v { flex: 1; width: 0; text-overflow: ellipsis; }
 .${T}-v:hover { background: var(--mj-input, var(--mj-bg-2)); }
 .${T}-v:focus { background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px var(--mj-accent); text-overflow: clip; }
-.${T}-v.is-num { color: #e69875; font-family: var(--mj-mono, ui-monospace, monospace); font-size: 11px; }
+.${T}-v.is-num { color: var(--mj-orange, #e69875); font-family: var(--mj-mono, ui-monospace, monospace); font-size: 11px; }
 .${T}-v.is-empty::placeholder { color: var(--mj-fg-3); font-style: italic; }
-[data-mjml-theme="light"] .${T}-v.is-num { color: #c85f1a; }
 .${T}-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; color: var(--mj-fg-3); cursor: pointer; }
 .${T}-null { flex: 1; padding: 0 6px; color: var(--mj-fg-3); font-style: italic; }
 .${T}-sw { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 22px; margin-right: auto; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-2); font: inherit; cursor: pointer; }

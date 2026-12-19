@@ -1,7 +1,7 @@
 import type { Editor } from 'grapesjs';
 import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
-import { registerMahLanguage, defineMahTheme } from './mahLanguage';
+import { registerMahLanguage, defineMahTheme, monacoThemeName } from './mahLanguage';
 import { enableTagColorizer } from './tagColorizer';
 import { enableVmHighlight } from './vmHighlight';
 import { attachComponentLinks, ComponentRef } from './componentLinks';
@@ -468,8 +468,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     compatBtn.hidden = !compat;
   };
   const offCompatSettings = onCompatSettings(paintCompat);
-  const monacoTheme = () =>
-    typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'mah-light' : 'mah-dark';
+  const monacoTheme = () => monacoThemeName();
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
 
@@ -1452,10 +1451,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           const model = sourceEditor.getModel?.();
           model && deps.onCursorOffset?.(model.getOffsetAt(e.position));
         });
-        // Follow the editor theme (light / dark).
+        // Follow the active editor theme (light / dark + Omarchy palette).
         if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
           themeObserver = new MutationObserver(() => monaco.editor.setTheme?.(monacoTheme()));
-          themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+          themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
         }
         try {
           ensureCompatStyles();

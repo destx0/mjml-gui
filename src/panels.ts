@@ -8,7 +8,8 @@ import { mountDeviceBar } from './deviceBar';
 import { Shell, evShellReady, getShell } from './ui/shell';
 import { UiIconName, uiIcon } from './icons';
 import { ensureUiStyles } from './ui/styles';
-import { applyTheme, currentTheme } from './ui/theme';
+import { currentThemeInfo } from './ui/theme';
+import { openThemePicker } from './ui/themePicker';
 import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
 import { mountCanvasDesk } from './ui/canvasDesk';
 
@@ -83,13 +84,13 @@ export function registerMoreMenuItems(editor: Editor, provider: () => PopoverIte
 }
 
 function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
-  const dark = currentTheme() === 'dark';
+  const theme = currentThemeInfo();
   const extras = (moreMenuProviders.get(editor) || []).flatMap((fn) => fn());
   popoverMenu(anchor, [
     { label: 'Element outlines', icon: 'outline', checked: editor.Commands.isActive('sw-visibility'), run: () => (editor.Commands.isActive('sw-visibility') ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility')) },
     { label: 'Spacing guides', icon: 'sides', checked: isSpacingGuidesOn(), run: () => setSpacingGuides(editor, !isSpacingGuidesOn()) },
     { label: 'Fullscreen', icon: 'fullscreen', run: () => (editor.Commands.isActive('core:fullscreen') ? editor.stopCommand('core:fullscreen') : editor.runCommand('core:fullscreen')) },
-    { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) },
+    { label: `Theme (${theme.name})…`, icon: 'palette', run: () => void openThemePicker() },
     ...extras,
     'sep',
     { label: 'Studio…', icon: 'compare', run: () => editor.runCommand(cmdStudio) },

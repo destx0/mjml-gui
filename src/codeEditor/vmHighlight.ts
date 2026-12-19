@@ -22,12 +22,9 @@ const OWNER = 'vm';
 const HINT_MIN_LINES = 4;
 
 const CSS = `
-.mjml-vm-line { background: rgba(214, 153, 182, 0.07); }
-.mjml-vm-active { background: rgba(214, 153, 182, 0.24); border-radius: 3px; }
-.mjml-vm-hint::after { color: #7a8478; font-style: italic; white-space: pre; pointer-events: none; }
-[data-mjml-theme="light"] .mjml-vm-line { background: rgba(184, 71, 143, 0.06); }
-[data-mjml-theme="light"] .mjml-vm-active { background: rgba(184, 71, 143, 0.16); }
-[data-mjml-theme="light"] .mjml-vm-hint::after { color: #a6b0a0; }
+.mjml-vm-line { background: color-mix(in srgb, var(--mj-override, #d699b6) 8%, transparent); }
+.mjml-vm-active { background: color-mix(in srgb, var(--mj-override, #d699b6) 24%, transparent); border-radius: 3px; }
+.mjml-vm-hint::after { color: var(--mj-fg-3, #7a8478); font-style: italic; white-space: pre; pointer-events: none; }
 `;
 
 function ensureStyles() {

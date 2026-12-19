@@ -5,6 +5,8 @@
 
 import { formatMah } from '../mah/format';
 import { VOID_TAGS } from '../mah/ast';
+import { currentThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME } from '../ui/theme';
+import { OMARCHY_THEMES, buildMonacoThemeData } from '../ui/themeTokens';
 import { registerVmLanguageFeatures } from './vmHighlight';
 
 /** Monaco language id of the code view. */
@@ -220,106 +222,18 @@ export function registerMahLanguage(monaco: any) {
   registered.add(monaco);
 }
 
-/** Dark code view in the editor's palette (Everforest). */
+/** Monaco theme id matching the currently active Omarchy palette. */
+export function monacoThemeName(id: string = currentThemeId()): string {
+  return `mah-${id}`;
+}
+
+/** Register Monaco themes for every bundled Omarchy palette (plus `mah-dark` / `mah-light` aliases). */
 export function defineMahTheme(monaco: any) {
-  monaco.editor.defineTheme?.('mah-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
-      { token: 'comment', foreground: '859289', fontStyle: 'italic' },
-      { token: 'tag', foreground: 'e67e80' },
-      { token: 'metatag', foreground: 'e67e80' },
-      { token: 'attribute.name', foreground: 'dbbc7f' },
-      { token: 'attribute.value', foreground: 'a7c080' },
-      { token: 'string', foreground: 'a7c080' },
-      { token: 'delimiter', foreground: '7a8478' },
-      { token: 'keyword.vtl', foreground: 'd699b6', fontStyle: 'bold' },
-      { token: 'variable.vtl', foreground: '83c092' },
-      { token: 'comment.vtl', foreground: '859289', fontStyle: 'italic' },
-      { token: 'comment.vm', foreground: '9a8aa3', fontStyle: '' },
-      { token: 'comment.vm.keyword', foreground: 'd699b6', fontStyle: 'bold' },
-      { token: 'comment.vm.set', foreground: 'e69875', fontStyle: 'bold' },
-      { token: 'comment.vm.variable', foreground: '83c092', fontStyle: '' },
-      { token: 'comment.vm.string', foreground: 'dbbc7f', fontStyle: '' },
-      { token: 'comment.vm.number', foreground: 'e69875', fontStyle: '' },
-      { token: 'comment.vm.operator', foreground: '7fbbb3', fontStyle: '' },
-      { token: 'comment.vm.punct', foreground: '9da9a0', fontStyle: '' },
-      { token: 'comment.vm.ident', foreground: 'd3c6aa', fontStyle: '' },
-      { token: 'comment.vm.note', foreground: '859289', fontStyle: 'italic' },
-    ],
-    colors: {
-      'editor.background': '#1e2326',
-      'editor.foreground': '#d3c6aa',
-      'editorLineNumber.foreground': '#4f585e',
-      'editorLineNumber.activeForeground': '#9da9a0',
-      'editor.lineHighlightBackground': '#2d353b80',
-      'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': '#4b6a6e',
-      'editor.inactiveSelectionBackground': '#3a4f53',
-      'editor.selectionHighlightBackground': '#4b6a6e66',
-      'editor.wordHighlightBackground': '#475258aa',
-      'editorError.foreground': '#e67e80',
-      'editorWarning.foreground': '#dbbc7f',
-      'editorOverviewRuler.errorForeground': '#e67e80',
-      'editorOverviewRuler.warningForeground': '#dbbc7f',
-      'editorCursor.foreground': '#d3c6aa',
-      'editorIndentGuide.background1': '#2d353b',
-      'editorIndentGuide.activeBackground1': '#475258',
-      'editorWhitespace.foreground': '#3d484d',
-      'editorGutter.background': '#1e2326',
-      'scrollbarSlider.background': '#d3c6aa22',
-      'scrollbarSlider.hoverBackground': '#d3c6aa33',
-      'editorWidget.background': '#2d353b',
-      'editorWidget.border': '#3d484d',
-    },
-  });
-  // Everforest Light, the light theme's counterpart.
-  monaco.editor.defineTheme?.('mah-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [
-      { token: 'comment', foreground: '939f91', fontStyle: 'italic' },
-      { token: 'tag', foreground: 'd6494b' },
-      { token: 'metatag', foreground: 'd6494b' },
-      { token: 'attribute.name', foreground: 'a87a00' },
-      { token: 'attribute.value', foreground: '6f8a00' },
-      { token: 'string', foreground: '6f8a00' },
-      { token: 'delimiter', foreground: '939f91' },
-      { token: 'keyword.vtl', foreground: 'b8478f', fontStyle: 'bold' },
-      { token: 'variable.vtl', foreground: '2a8a64' },
-      { token: 'comment.vtl', foreground: '939f91', fontStyle: 'italic' },
-      { token: 'comment.vm', foreground: 'a58bab', fontStyle: '' },
-      { token: 'comment.vm.keyword', foreground: 'b8478f', fontStyle: 'bold' },
-      { token: 'comment.vm.set', foreground: 'c85f1a', fontStyle: 'bold' },
-      { token: 'comment.vm.variable', foreground: '2a8a64', fontStyle: '' },
-      { token: 'comment.vm.string', foreground: 'a87a00', fontStyle: '' },
-      { token: 'comment.vm.number', foreground: 'c85f1a', fontStyle: '' },
-      { token: 'comment.vm.operator', foreground: '3a94c5', fontStyle: '' },
-      { token: 'comment.vm.punct', foreground: '829181', fontStyle: '' },
-      { token: 'comment.vm.ident', foreground: '5c6a72', fontStyle: '' },
-      { token: 'comment.vm.note', foreground: '939f91', fontStyle: 'italic' },
-    ],
-    colors: {
-      'editor.background': '#fdf6e3',
-      'editor.foreground': '#4f5b62',
-      'editorLineNumber.foreground': '#b9bfa9',
-      'editorLineNumber.activeForeground': '#66736b',
-      'editor.lineHighlightBackground': '#f4f0d980',
-      'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': '#c6dccd',
-      'editor.inactiveSelectionBackground': '#dbe6d8',
-      'editor.selectionHighlightBackground': '#c6dccd88',
-      'editorError.foreground': '#d6494b',
-      'editorWarning.foreground': '#b58900',
-      'editorCursor.foreground': '#4f5b62',
-      'editorIndentGuide.background1': '#efebd4',
-      'editorIndentGuide.activeBackground1': '#e0dcc7',
-      'editorWhitespace.foreground': '#e0dcc7',
-      'editorGutter.background': '#fdf6e3',
-      'scrollbarSlider.background': '#5c6a7222',
-      'scrollbarSlider.hoverBackground': '#5c6a7233',
-      'editorWidget.background': '#f4f0d9',
-      'editorWidget.border': '#e0dcc7',
-    },
-  });
+  if (!monaco?.editor?.defineTheme) return;
+  for (const t of OMARCHY_THEMES) {
+    monaco.editor.defineTheme(`mah-${t.id}`, buildMonacoThemeData(t.id));
+  }
+  // Backward-compatible aliases.
+  monaco.editor.defineTheme('mah-dark', buildMonacoThemeData(DEFAULT_DARK_THEME));
+  monaco.editor.defineTheme('mah-light', buildMonacoThemeData(DEFAULT_LIGHT_THEME));
 }

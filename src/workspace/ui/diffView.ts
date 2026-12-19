@@ -3,7 +3,15 @@
  * theme, supporting Split / Unified diff views and `.mah` syntax
  * highlighting.
  */
-import { BaseDiffOptions, File as PierreFile, FileDiff, parseDiffFromFile, setCustomExtension } from '@pierre/diffs';
+import {
+  BaseDiffOptions,
+  File as PierreFile,
+  FileDiff,
+  createCSSVariablesTheme,
+  parseDiffFromFile,
+  registerCustomTheme,
+  setCustomExtension,
+} from '@pierre/diffs';
 import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker';
 import type { WorkerPoolManager } from '@pierre/diffs/worker';
 import { DiffStyleMode, readDiffStyle, storeDiffStyle } from './diffStyle';
@@ -16,9 +24,31 @@ const canUseWorkerPool = () =>
   typeof navigator !== 'undefined' &&
   !/happy-dom|jsdom/i.test(navigator.userAgent || '');
 
+const DIFF_THEMES = { dark: 'mah-diffs-dark', light: 'mah-diffs-light' } as const;
+
+let themesRegistered = false;
+function ensureDiffThemes() {
+  if (themesRegistered) return;
+  themesRegistered = true;
+  try {
+    const darkTheme = createCSSVariablesTheme({ name: DIFF_THEMES.dark, variablePrefix: '--diffs-', fontStyle: true });
+    const lightBase = createCSSVariablesTheme({ name: DIFF_THEMES.light, variablePrefix: '--diffs-', fontStyle: true });
+    const lightTheme = {
+      ...lightBase,
+      type: 'light' as const,
+      zed: lightBase.zed ? { ...lightBase.zed, appearance: 'light' as const } : undefined,
+    };
+    registerCustomTheme(DIFF_THEMES.dark, () => Promise.resolve(darkTheme), 'diffs');
+    registerCustomTheme(DIFF_THEMES.light, () => Promise.resolve(lightTheme), 'diffs');
+  } catch {
+    // non-fatal if already registered or unavailable in test stub
+  }
+}
+
 let workerPoolInitFailed = false;
 function getDiffWorkerPool(): WorkerPoolManager | undefined {
   if (workerPoolInitFailed || !canUseWorkerPool()) return undefined;
+  ensureDiffThemes();
   try {
     return getOrCreateWorkerPoolSingleton({
       poolOptions: {
@@ -30,7 +60,7 @@ function getDiffWorkerPool(): WorkerPoolManager | undefined {
       },
       highlighterOptions: {
         langs: ['html', 'css'],
-        theme: { dark: 'everforest-dark', light: 'everforest-light' },
+        theme: DIFF_THEMES,
       },
     });
   } catch {
@@ -76,6 +106,7 @@ export interface MountedDiffHandle {
  */
 export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): MountedDiffHandle {
   ensureExtensions();
+  ensureDiffThemes();
   host.innerHTML = '';
 
   if (input.binary) {
@@ -104,7 +135,7 @@ export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): Mount
 
   const buildOptions = () => ({
     diffStyle,
-    theme: { dark: 'everforest-dark', light: 'everforest-light' } as const,
+    theme: DIFF_THEMES,
     themeType: currentThemeType(),
     diffIndicators: 'bars' as const,
     hunkSeparators: 'line-info' as const,
@@ -124,7 +155,7 @@ export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): Mount
         // best-effort
       }
     });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
   }
 
   return {
@@ -169,6 +200,7 @@ export interface MountedEditorHandle {
  */
 export function mountPierreEditor(host: HTMLElement, input: MountEditorInput): MountedEditorHandle {
   ensureExtensions();
+  ensureDiffThemes();
   host.innerHTML = '';
   let closed = false;
   let view: PierreFile | null = null;
@@ -180,7 +212,7 @@ export function mountPierreEditor(host: HTMLElement, input: MountEditorInput): M
     .then(({ Editor }) => {
       if (closed) return false;
       view = new PierreFile({
-        theme: { dark: 'everforest-dark', light: 'everforest-light' },
+        theme: DIFF_THEMES,
         themeType: currentThemeType(),
         overflow: 'wrap',
         disableFileHeader: true,
@@ -200,7 +232,7 @@ export function mountPierreEditor(host: HTMLElement, input: MountEditorInput): M
             // best-effort
           }
         });
-        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
       }
       return true;
     })

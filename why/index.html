@@ -24,9 +24,12 @@
     --red: #e67e80;
     --yellow: #dbbc7f;
     --green: #a7c080;
+    --green-fg: #232a2e;
     --aqua: #83c092;
     --blue: #7fbbb3;
     --purple: #d699b6;
+    --accent: #7fbbb3;
+    --accent-fg: #232a2e;
     --email-pink: #f8e7e7;
     --email-navy: #28465f;
 
@@ -61,6 +64,7 @@
   .wordmark { font-weight: 800; letter-spacing: -0.02em; font-size: 19px; text-decoration: none; color: var(--ink-hi); }
   .top a.plain { color: var(--muted); text-decoration: none; }
   .top a.plain:hover { color: var(--ink-hi); }
+  .top-right { display: flex; align-items: center; gap: 16px; }
 
   /* ---------- hero ---------- */
   .hero {
@@ -114,11 +118,11 @@
     color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .frame.mso { border-style: dashed; border-color: #5b6a63; }
+  .frame.mso { border-style: dashed; border-color: var(--line); }
   .frame.mso > .tag { color: var(--muted); }
-  .layer-html .frame:not(.mso) { border-color: #6b5a4e; }
-  .layer-html .frame:not(.mso) > .tag { color: #c9a58b; }
-  .layer-mah .frame { border-color: #6f8a55; padding: 34px 20px 20px; }
+  .layer-html .frame:not(.mso) { border-color: color-mix(in srgb, var(--yellow) 45%, var(--line)); }
+  .layer-html .frame:not(.mso) > .tag { color: color-mix(in srgb, var(--yellow) 70%, var(--ink)); }
+  .layer-mah .frame { border-color: color-mix(in srgb, var(--green) 60%, var(--line)); padding: 34px 20px 20px; }
   .layer-mah .frame > .tag { color: var(--green); font-size: 13px; }
 
   .email-hero {
@@ -201,7 +205,7 @@
   .bar .clip { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 2px dashed var(--ink-hi); opacity: .55; }
   .fill.over { background: linear-gradient(90deg, var(--yellow) 0, var(--yellow) var(--clip), var(--red) var(--clip)); }
   .fill.at { background: var(--yellow); }
-  .fill.target { border: 2px dashed var(--green); background: rgba(167,192,128,.14); }
+  .fill.target { border: 2px dashed var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
   .fill.mah { background: var(--green); }
   .bar.pair { height: 22px; }
   .bar.pair + .bar.pair { margin-top: 8px; }
@@ -214,10 +218,10 @@
   .clip-key { display: flex; gap: 10px; align-items: center; margin-top: 18px; font-size: 15px; color: var(--muted); }
   .clip-key i { display: inline-block; width: 0; height: 18px; border-left: 2px dashed var(--ink-hi); opacity: .55; }
 
-  .fill.src { background: #56635f; }
+  .fill.src { background: var(--line); }
   .val.src { color: var(--ink); }
   .subhead { margin-top: 64px; font-size: 24px; font-weight: 700; letter-spacing: -0.015em; color: var(--ink-hi); }
-  .fill.recv { background: linear-gradient(90deg, var(--ink-hi) 0, var(--ink-hi) var(--w), #56635f var(--w)); }
+  .fill.recv { background: linear-gradient(90deg, var(--ink-hi) 0, var(--ink-hi) var(--w), var(--line) var(--w)); }
   .val.recv { color: var(--ink); }
   .recv-key { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 18px; font-size: 15px; color: var(--muted); }
   .recv-key span { display: inline-flex; align-items: center; gap: 8px; }
@@ -284,10 +288,10 @@
   .t-vtl { color: var(--purple); }
   .t-var { color: var(--blue); }
   .t-prop { color: var(--green); font-weight: 500; }
-  .t-com { color: #9aa69d; font-style: italic; }
+  .t-com { color: var(--muted); font-style: italic; }
   .t-at { color: var(--purple); }
-  .t-imp { color: var(--red); background: rgba(230,126,128,.12); border-radius: 2px; }
-  .t-text { color: var(--ink-hi); background: rgba(219,188,127,.16); border-radius: 2px; }
+  .t-imp { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); border-radius: 2px; }
+  .t-text { color: var(--ink-hi); background: color-mix(in srgb, var(--yellow) 18%, transparent); border-radius: 2px; }
 
   /* ---------- whole ---------- */
   .wstats { margin-top: 40px; width: 100%; max-width: 900px; border-collapse: collapse; font-size: 16px; }
@@ -348,10 +352,10 @@
   .wcode { padding: 10px 0 20px; }
   .whole:not(.wrapped) .wcode { width: max-content; min-width: 100%; }
   .ln { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 14px; padding-right: 18px; min-height: 1.6em; transition: background-color 300ms; }
-  .ln::before { content: attr(data-n); text-align: right; color: #7a8780; user-select: none; }
+  .ln::before { content: attr(data-n); text-align: right; color: var(--muted); opacity: .75; user-select: none; }
   .ln > span { white-space: pre; }
   .whole.wrapped .ln > span { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .ln.hit { background: rgba(219,188,127,.18); }
+  .ln.hit { background: color-mix(in srgb, var(--yellow) 20%, transparent); }
   .wscroll, .wscroll *, .wstats code, .look code, .jump-where { font-variant-ligatures: none; }
   /* ---------- /whole ---------- */
   /* ---------- matrix ---------- */
@@ -376,7 +380,7 @@
   .stack { display: flex; height: 44px; border-radius: 6px; overflow: hidden; }
   .stack span { display: flex; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 700; white-space: nowrap; }
   .stack .kept { background: var(--raised); color: var(--ink-hi); flex: 30856; border: 1px solid var(--line); border-right: 0; border-radius: 6px 0 0 6px; }
-  .stack .rewritten { background: rgba(219,188,127,.2); color: var(--yellow); flex: 7529; border: 1px solid #7a6a45; border-radius: 0 6px 6px 0; }
+  .stack .rewritten { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); flex: 7529; border: 1px solid color-mix(in srgb, var(--yellow) 55%, var(--line)); border-radius: 0 6px 6px 0; }
   .stack-legend { display: flex; justify-content: space-between; gap: 16px; margin-top: 12px; font-size: 15px; color: var(--muted); }
   .lists { margin-top: 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
   .lists h3 { font-size: 17px; font-weight: 700; color: var(--ink-hi); }
@@ -395,7 +399,7 @@
   .plan > li::before {
     content: counter(phase);
     font-size: 56px; line-height: .9; font-weight: 800; letter-spacing: -0.04em;
-    color: #7f8c84;
+    color: var(--muted);
     grid-row: span 3;
   }
   .plan > li.gate::before { color: var(--green); }
@@ -429,8 +433,8 @@
     color: var(--ink-hi);
   }
   .btn:hover { border-color: var(--ink); }
-  .btn.primary { background: var(--green); border-color: var(--green); color: #232a2e; }
-  .btn.primary:hover { background: #b9d193; border-color: #b9d193; }
+  .btn.primary { background: var(--green); border-color: var(--green); color: var(--green-fg, #232a2e); }
+  .btn.primary:hover { filter: brightness(1.08); }
 
   footer { padding-bottom: 40px; font-size: 14px; color: var(--muted); }
 
@@ -466,13 +470,17 @@
     .stack .kept span, .stack span { font-size: 13px; padding: 0 10px; }
   }
 </style>
+<script src="/theme-sync.js"></script>
 </head>
 <body>
 <script>document.documentElement.classList.add('js');</script>
 
 <header class="wrap top">
   <a class="wordmark" href="/">mahMail</a>
-  <a class="plain" href="/">Open the editor</a>
+  <div class="top-right">
+    <span data-theme-picker></span>
+    <a class="plain" href="/">Open the editor</a>
+  </div>
 </header>
 
 <main>
@@ -609,7 +617,7 @@
         </tr>
       </tbody>
     </table>
-    <p class="recv-key"><span><b style="background:var(--ink-hi)"></b>Words</span><span><b style="background:#56635f"></b>Markup and styles, today</span><span><b style="background:var(--green)"></b>Markup and styles, .mah</span><span><i style="display:inline-block;height:14px;border-left:2px dashed var(--ink-hi);opacity:.55"></i>Gmail clips at 102&nbsp;KB</span></p>
+    <p class="recv-key"><span><b style="background:var(--ink-hi)"></b>Words</span><span><b style="background:var(--line)"></b>Markup and styles, today</span><span><b style="background:var(--green)"></b>Markup and styles, .mah</span><span><i style="display:inline-block;height:14px;border-left:2px dashed var(--ink-hi);opacity:.55"></i>Gmail clips at 102&nbsp;KB</span></p>
     <p class="note" style="margin-top:10px">Rendered with each preview scenario’s data: the top bar in each row is mahMail’s export today, the bottom bar the .mah rebuild. Every new section or branch adds to these numbers; less markup per section leaves more room for content.</p>
   </section>
 

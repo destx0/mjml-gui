@@ -170,6 +170,11 @@ function devServerRoutes() {
     configureServer(server) {
       server.middlewares.use(serveDir('/why', path.resolve(ROOT, 'why')));
       server.middlewares.use(serveDir('/install', path.resolve(ROOT, 'install')));
+      server.middlewares.use((req, res, next) => {
+        if ((req.url || '').split('?')[0] !== '/theme-sync.js') return next();
+        res.setHeader('Content-Type', MIME['.js']);
+        fs.createReadStream(path.resolve(ROOT, 'tools', 'theme-sync.js')).pipe(res);
+      });
       server.middlewares.use(serveDir('/email-client-fonts', EMAIL_CLIENT_FONTS));
       server.middlewares.use(serveDir('/vendor/font-awesome', FONT_AWESOME));
       server.middlewares.use(serveDir('/vendor/chii/front_end', CHII_FRONT_END));
@@ -192,6 +197,7 @@ function buildExtras() {
     closeBundle() {
       const OUT = out;
       fs.copyFileSync(path.resolve(ROOT, 'favicon.svg'), path.resolve(OUT, 'favicon.svg'));
+      fs.copyFileSync(path.resolve(ROOT, 'tools', 'theme-sync.js'), path.resolve(OUT, 'theme-sync.js'));
       // Standalone presentation pages (e.g. /why).
       const why = path.resolve(ROOT, 'why');
       if (fs.existsSync(why)) fs.cpSync(why, path.resolve(OUT, 'why'), { recursive: true });

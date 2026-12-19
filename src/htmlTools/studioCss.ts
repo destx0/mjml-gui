@@ -61,7 +61,7 @@ const CSS = `
 .mhw-btn-subtle:hover:not(:disabled) { background: var(--mj-bg-3); }
 .mhw-btn-primary { background: var(--mj-accent); color: var(--mj-accent-fg); font-weight: 600; padding: 0 10px; }
 .mhw-btn-primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--mj-accent); color: var(--mj-accent-fg); }
-.mhw-btn-warn { background: rgba(219, 188, 127, 0.16); color: var(--mj-warn); font-weight: 600; }
+.mhw-btn-warn { background: color-mix(in srgb, var(--mj-warn) 16%, transparent); color: var(--mj-warn); font-weight: 600; }
 .mhw-btn-icon { width: 26px; padding: 0; }
 .mhw-btn-xs { height: 22px; padding: 0 6px; font-size: 11px; }
 .mhw-btn-xs.mhw-btn-icon { width: 22px; padding: 0; }

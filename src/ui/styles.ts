@@ -255,7 +255,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 .mjml-dock-body > .is-on { display: block; }
 .mjml-dock-body > textarea {
   width: 100%; height: 100%; box-sizing: border-box; padding: 8px; border: 0; resize: none;
-  background: #1e1e1e; color: #d4d4d4; font-family: monospace; font-size: 12px;
+  background: var(--mj-code-bg, var(--mj-canvas)); color: var(--mj-fg); font-family: var(--mj-mono, monospace); font-size: 12px;
 }
 /* Bottom bar: activity (sidebar views) on the left, file status on the right. */
 .mjml-code-dock { container-type: inline-size; }

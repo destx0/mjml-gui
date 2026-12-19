@@ -11,6 +11,7 @@ import { LIBRARY_ID, Project, ProjectInfo } from '../workspace';
 import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode, rememberFolderPath, vscodeSettingsField } from './vscode';
 import { sendingSettingsField } from '../../sendSettings';
+import { themeSettingsField } from '../../ui/themePicker';
 import { BRAND_MARK } from './topbar';
 import { appMenuButton, setAppMenuContext } from './appMenu';
 
@@ -306,6 +307,7 @@ export function createHome(editor: Editor, session: Session) {
       email,
       el('p', { class: `${W}-hint` }, 'Stored in this browser only; written into the commits you save.'),
     );
+    body.append(el('h3', { class: `${W}-settings-head` }, 'Appearance'), themeSettingsField());
     const vscode = await vscodeSettingsField(session);
     vscode && body.append(vscode.el);
     const sending = await sendingSettingsField();

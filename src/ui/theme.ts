@@ -1,118 +1,52 @@
 /**
- * Editor theme: Figma-like tokens (light + dark) and the restyle of every
- * core GrapesJS surface the plugin shows (top bar, layers, blocks, traits,
- * modal, asset manager, rich text toolbar, color picker, canvas overlays).
+ * Editor theme: Omarchy palette system (28 themes across dark + light) and
+ * the restyle of every core GrapesJS surface the plugin shows (top bar,
+ * layers, blocks, traits, modal, asset manager, rich text toolbar, color
+ * picker, canvas overlays).
  *
- * Tokens live on <html> (`data-mjml-theme`), so popovers mounted in <body>
- * (device bar menus, color picker) share them. Only `--mj-*` variables and
- * selectors scoped to the editor are added — nothing leaks to the host page.
+ * Tokens live on <html> (`data-mjml-theme` for polarity `dark` | `light`,
+ * `data-mjml-palette` for the active Omarchy theme id), so popovers mounted
+ * in <body> (device bar menus, color picker, dialogs) share them. Only
+ * `--mj-*` / `--diffs-*` variables and selectors scoped to the editor are
+ * added — nothing leaks to the host page.
  */
-export type ThemeMode = 'light' | 'dark' | 'system';
-export const THEME_KEY = 'mjml-theme';
-const STYLE_ATTR = 'data-mjml-theme-css';
+import {
+  OMARCHY_THEMES,
+  ResolvedThemeTokens,
+  allThemeTokens,
+  getThemePalette,
+  getThemeTokens,
+  themeCssDeclarations,
+} from './themeTokens';
 
-const LIGHT = `
+export { OMARCHY_THEMES, getThemePalette, getThemeTokens };
+export type { OmarchyThemePalette, ResolvedThemeTokens } from './themeTokens';
+
+export type ThemePolarity = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'system' | (string & {});
+
+export const THEME_KEY = 'mjml-theme';
+export const THEME_BG_KEY = 'mjml-theme-bg';
+export const THEME_META_KEY = 'mjml-theme-meta';
+export const DEFAULT_DARK_THEME = 'everforest';
+export const DEFAULT_LIGHT_THEME = 'everforest-light';
+
+const STYLE_ATTR = 'data-mjml-theme-css';
+const PALETTE_STYLE_ATTR = 'data-mjml-palette-css';
+
+const BASE_FONTS = `
   --mj-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mj-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Everforest Light, the counterpart of the dark palette. */
-  --mj-bg: #fdf6e3;
-  --mj-bg-2: #f4f0d9;
-  --mj-bg-3: #e9e5cf;
-  --mj-canvas: #efebd4;
-  --mj-fg: #4f5b62;
-  --mj-fg-2: #66736b;
-  --mj-fg-3: #7d8a7f;
-  --mj-line: rgba(92, 106, 114, 0.12);
-  --mj-line-2: rgba(92, 106, 114, 0.22);
-  --mj-hover: rgba(92, 106, 114, 0.06);
-  --mj-active: rgba(92, 106, 114, 0.11);
-  --mj-input: #f4f0d9;
-  --mj-input-hover: #efebd4;
-  --mj-accent: #2f7fae;
-  --mj-accent-2: #286f99;
-  --mj-accent-fg: #ffffff;
-  --mj-accent-soft: rgba(58, 148, 197, 0.13);
-  --mj-accent-soft-2: rgba(58, 148, 197, 0.28);
-  --mj-override: #b8478f;
-  --mj-override-soft: rgba(223, 105, 186, 0.14);
-  --mj-warn: #a36200;
-  --mj-danger: #c9393c;
-  --mj-success: #6f8a00;
-  --mj-shadow: 0 0 0 1px rgba(92, 106, 114, 0.1), 0 6px 16px rgba(92, 80, 50, 0.12), 0 18px 40px -12px rgba(92, 80, 50, 0.18);
-  --mj-frame-shadow: 0 0 0 1px rgba(92, 106, 114, 0.1), 0 4px 18px rgba(92, 80, 50, 0.1);
-  --mj-scroll: rgba(92, 106, 114, 0.25);
-  --mj-thumb: #fffbef;
-  --mj-dot: rgba(92, 106, 114, 0.08);
-  /* Canvas instruments: frame grips, box model, distance guides. */
-  --mj-grip: #fffbef;
-  --mj-grip-border: rgba(92, 106, 114, 0.5);
-  --mj-pad: #237a5a;
-  --mj-pad-fg: #ffffff;
-  --mj-pad-fill: rgba(53, 167, 124, 0.16);
-  --mj-pad-hatch: rgba(35, 122, 90, 0.16);
-  --mj-margin: #8f5b00;
-  --mj-margin-fg: #ffffff;
-  --mj-margin-fill: rgba(223, 160, 0, 0.16);
-  --mj-margin-hatch: rgba(143, 91, 0, 0.14);
-  --mj-measure: #c93a62;
-  --mj-measure-fg: #ffffff;
-  color-scheme: light;
 `;
 
-/**
- * Dark: the Everforest palette (Omarchy). Layered by elevation rather than
- * borders — desk < panels < controls < raised thumbs — so the white email
- * sheet is the only bright object in the room.
- */
-const DARK = `
-  --mj-bg: #21272c;
-  --mj-bg-2: #2d353b;
-  --mj-bg-3: #3d484d;
-  --mj-canvas: #181d20;
-  --mj-fg: #d3c6aa;
-  --mj-fg-2: #9da9a0;
-  --mj-fg-3: #7a8478;
-  --mj-line: rgba(211, 198, 170, 0.07);
-  --mj-line-2: rgba(211, 198, 170, 0.14);
-  --mj-hover: rgba(211, 198, 170, 0.05);
-  --mj-active: rgba(211, 198, 170, 0.09);
-  --mj-input: #2d353b;
-  --mj-input-hover: #343f44;
-  --mj-thumb: #475258;
-  --mj-accent: #7fbbb3;
-  --mj-accent-2: #93c9c1;
-  --mj-accent-fg: #1e2326;
-  --mj-accent-soft: rgba(127, 187, 179, 0.15);
-  --mj-accent-soft-2: rgba(127, 187, 179, 0.3);
-  --mj-override: #d699b6;
-  --mj-override-soft: rgba(214, 153, 182, 0.16);
-  --mj-warn: #dbbc7f;
-  --mj-danger: #e67e80;
-  --mj-success: #a7c080;
-  --mj-shadow: 0 0 0 1px rgba(211, 198, 170, 0.08), 0 8px 20px rgba(0, 0, 0, 0.4), 0 24px 48px -12px rgba(0, 0, 0, 0.55);
-  --mj-frame-shadow: 0 0 0 1px rgba(211, 198, 170, 0.06), 0 2px 6px rgba(0, 0, 0, 0.3), 0 30px 80px -20px rgba(0, 0, 0, 0.8);
-  --mj-dot: rgba(211, 198, 170, 0.06);
-  --mj-scroll: rgba(211, 198, 170, 0.16);
-  --mj-grip: #5d6a66;
-  --mj-grip-border: rgba(211, 198, 170, 0.22);
-  --mj-pad: #83c092;
-  --mj-pad-fg: #1e2326;
-  --mj-pad-fill: rgba(131, 192, 146, 0.2);
-  --mj-pad-hatch: rgba(131, 192, 146, 0.2);
-  --mj-margin: #dbbc7f;
-  --mj-margin-fg: #1e2326;
-  --mj-margin-fill: rgba(219, 188, 127, 0.2);
-  --mj-margin-hatch: rgba(219, 188, 127, 0.2);
-  --mj-measure: #c93a62;
-  --mj-measure-fg: #ffffff;
-  color-scheme: dark;
-`;
+const LIGHT_FALLBACK = `${BASE_FONTS}\n${themeCssDeclarations(getThemeTokens(DEFAULT_LIGHT_THEME))}\n`;
+const DARK_FALLBACK = `${BASE_FONTS}\n${themeCssDeclarations(getThemeTokens(DEFAULT_DARK_THEME))}\n`;
 
 const E = '.gjs-editor-cont';
 
 export const THEME_CSS = `
-html[data-mjml-theme] { ${LIGHT} }
-html[data-mjml-theme="dark"] { ${DARK} }
+html[data-mjml-theme] { ${LIGHT_FALLBACK} }
+html[data-mjml-theme="dark"] { ${DARK_FALLBACK} }
 /* Browser surfaces follow the theme too. */
 html[data-mjml-theme] { accent-color: var(--mj-accent); caret-color: var(--mj-accent); }
 html[data-mjml-theme] ::selection { background: var(--mj-accent-soft-2); }
@@ -349,40 +283,118 @@ export function syncFrameAccent(doc?: Document | null) {
   accent && doc.documentElement.style.setProperty('--mj-sel', accent);
 }
 
+const listeners = new Set<(tokens: ResolvedThemeTokens) => void>();
+let storageBound = false;
+
 function ensureThemeCss() {
-  if (typeof document === 'undefined' || document.head.querySelector(`style[${STYLE_ATTR}]`)) return;
-  const style = document.createElement('style');
-  style.setAttribute(STYLE_ATTR, '');
-  style.textContent = THEME_CSS;
-  document.head.appendChild(style);
+  if (typeof document === 'undefined') return;
+  if (!document.head.querySelector(`style[${STYLE_ATTR}]`)) {
+    const style = document.createElement('style');
+    style.setAttribute(STYLE_ATTR, '');
+    style.textContent = THEME_CSS;
+    document.head.appendChild(style);
+  }
+  if (!storageBound && typeof window !== 'undefined') {
+    storageBound = true;
+    window.addEventListener('storage', (e) => {
+      if (e.key === THEME_KEY && e.newValue) applyTheme(e.newValue, false);
+    });
+  }
+}
+
+function applyPaletteCss(tokens: ResolvedThemeTokens) {
+  if (typeof document === 'undefined') return;
+  let style = document.head.querySelector<HTMLStyleElement>(`style[${PALETTE_STYLE_ATTR}]`);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute(PALETTE_STYLE_ATTR, '');
+    document.head.appendChild(style);
+  }
+  style.textContent = `html[data-mjml-palette="${tokens.id}"] {\n${BASE_FONTS}${themeCssDeclarations(tokens)}\n}\n`;
 }
 
 const prefersDark = () => !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;
 
+export function isKnownThemeId(value: unknown): value is string {
+  return typeof value === 'string' && !!getThemePalette(value);
+}
+
+/** Resolve a mode (`dark`, `light`, `system`, or any Omarchy theme id) to a concrete theme id. */
+export function resolveThemeId(mode: ThemeMode): string {
+  if (mode === 'system') return prefersDark() ? DEFAULT_DARK_THEME : DEFAULT_LIGHT_THEME;
+  if (mode === 'dark') return DEFAULT_DARK_THEME;
+  if (mode === 'light') return DEFAULT_LIGHT_THEME;
+  return isKnownThemeId(mode) ? mode : DEFAULT_DARK_THEME;
+}
+
 export function readThemeMode(fallback: ThemeMode): ThemeMode {
   try {
     const stored = globalThis.localStorage?.getItem(THEME_KEY);
-    if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
+    if (stored === 'light' || stored === 'dark' || stored === 'system' || isKnownThemeId(stored)) return stored;
   } catch {
     // storage unavailable
   }
   return fallback;
 }
 
-/** Resolve and apply a theme mode. Returns the applied theme (`light` | `dark`). */
-export function applyTheme(mode: ThemeMode, persist = false): 'light' | 'dark' {
+/** Subscribe to theme changes. Returns an unsubscribe function. */
+export function onThemeChange(fn: (tokens: ResolvedThemeTokens) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** List every bundled theme with its resolved tokens and swatches. */
+export function listThemes(): ResolvedThemeTokens[] {
+  return allThemeTokens();
+}
+
+/**
+ * Resolve and apply a theme (mode or Omarchy theme id).
+ * Returns the applied polarity (`light` | `dark`).
+ */
+export function applyTheme(mode: ThemeMode, persist = false): ThemePolarity {
   ensureThemeCss();
-  const theme = mode === 'system' ? (prefersDark() ? 'dark' : 'light') : mode;
-  if (typeof document !== 'undefined') document.documentElement.setAttribute('data-mjml-theme', theme);
+  const id = resolveThemeId(mode);
+  const tokens = getThemeTokens(id);
+  applyPaletteCss(tokens);
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    root.setAttribute('data-mjml-theme', tokens.mode);
+    root.setAttribute('data-mjml-palette', tokens.id);
+    root.style.background = tokens.canvasBg;
+    const meta = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) meta.content = tokens.themeColor;
+  }
   if (persist) {
     try {
-      globalThis.localStorage?.setItem(THEME_KEY, mode);
+      globalThis.localStorage?.setItem(THEME_KEY, mode === 'system' ? 'system' : tokens.id);
+      globalThis.localStorage?.setItem(THEME_BG_KEY, tokens.canvasBg);
+      globalThis.localStorage?.setItem(THEME_META_KEY, tokens.themeColor);
     } catch {
       // storage unavailable
     }
   }
-  return theme;
+  listeners.forEach((fn) => {
+    try {
+      fn(tokens);
+    } catch {
+      // listener errors never break theme switching
+    }
+  });
+  return tokens.mode;
 }
 
-export const currentTheme = (): 'light' | 'dark' =>
-  typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'dark' ? 'dark' : 'light';
+/** Polarity of the currently active theme (`light` | `dark`). */
+export const currentTheme = (): ThemePolarity =>
+  typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'light' : 'dark';
+
+/** Active Omarchy theme id (e.g. `everforest`, `tokyo-night`, `catppuccin-latte`). */
+export const currentThemeId = (): string => {
+  if (typeof document === 'undefined') return DEFAULT_DARK_THEME;
+  const pal = document.documentElement.getAttribute('data-mjml-palette');
+  if (isKnownThemeId(pal)) return pal;
+  return document.documentElement.getAttribute('data-mjml-theme') === 'light' ? DEFAULT_LIGHT_THEME : DEFAULT_DARK_THEME;
+};
+
+/** Full resolved tokens & metadata for the currently active theme. */
+export const currentThemeInfo = (): ResolvedThemeTokens => getThemeTokens(currentThemeId());

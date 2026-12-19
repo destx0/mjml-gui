@@ -16,7 +16,8 @@ import { cmdExportMenu } from '../../commands/exportMenu';
 import { cmdStudio } from '../../htmlTools/studio';
 import { cmdPngFixer } from '../../pngFixer/page';
 import { cmdSendPanel } from '../../sendPanel';
-import { applyTheme, currentTheme } from '../../ui/theme';
+import { currentThemeInfo } from '../../ui/theme';
+import { openThemePicker } from '../../ui/themePicker';
 import { canUpdateApp, checkForAppUpdate, probeAppUpdate } from '../appUpdate';
 import type { Session } from '../session';
 import { el, icon, menu, MenuItem, W } from './kit';
@@ -59,7 +60,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const home = ctx?.isHome() ?? false;
   const project = ctx?.session.state.project;
   const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
-  const dark = currentTheme() === 'dark';
+  const theme = currentThemeInfo();
   // A full-screen page (Studio, PNG fixer, Send test, the guide) covers the projects list.
   const pages = [cmdStudio, cmdPngFixer, cmdSendPanel].filter((c) => editor.Commands.isActive(c));
   const covered = pages.length > 0 || isCompatGuideOpen();
@@ -86,7 +87,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
       { label: 'Export…', icon: 'export', run: run(cmdExportMenu) },
     );
   }
-  items.push({ separator: true, label: '' }, { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => applyTheme(dark ? 'light' : 'dark', true) });
+  items.push({ separator: true, label: '' }, { label: 'Theme…', icon: 'palette', hint: theme.name, run: () => void openThemePicker() });
   home && ctx?.settings && items.push({ label: 'Settings…', icon: 'settings', run: () => ctx.settings?.() });
   // The portable copy on this PC (node serve.js): update it in place.
   canUpdateApp() && items.push({ label: 'Check for updates', icon: 'import', run: () => void checkForAppUpdate() });

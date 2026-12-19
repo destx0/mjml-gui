@@ -7,7 +7,7 @@
  * (or in headless test environments where CDN scripts aren't loaded).
  */
 import { loadMonaco } from '../codeEditor/monacoLoader';
-import { defineMahTheme, registerMahLanguage } from '../codeEditor/mahLanguage';
+import { defineMahTheme, monacoThemeName, registerMahLanguage } from '../codeEditor/mahLanguage';
 import { enableVmHighlight } from '../codeEditor/vmHighlight';
 import { SyncIndex, buildSyncIndex, findInputForOutput, findOutputForInput } from './lineSync';
 import { DiffRange, diffForSplit } from './splitDiff';
@@ -54,10 +54,7 @@ const LANGUAGE = 'html';
 const isHeadlessTest = () =>
   typeof navigator !== 'undefined' && /happy-dom|jsdom/i.test(navigator.userAgent || '');
 
-const monacoTheme = () =>
-  typeof document !== 'undefined' && document.documentElement.getAttribute('data-mjml-theme') === 'light'
-    ? 'mah-light'
-    : 'mah-dark';
+const monacoTheme = () => monacoThemeName();
 
 export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   const el = document.createElement('div');
@@ -318,7 +315,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
         // ignore
       }
     });
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme'] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
   }
 
   let ro: ResizeObserver | null = null;

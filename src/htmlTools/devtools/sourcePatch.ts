@@ -282,12 +282,25 @@ function cut(text: string, start: number, end: number, block: boolean): string {
   return text.slice(0, start) + text.slice(b);
 }
 
+const PROP_ALIAS: Record<string, string> = { 'word-wrap': 'overflow-wrap', 'overflow-wrap': 'word-wrap' };
+
 /** One change applied to `text`; `skipped` says why it couldn't be. */
 function applyOne(text: string, change: DeclChange, opts: DeclOptions): { text: string; skipped?: string } {
   const decls = parseDecls(text);
-  const name = change.name.toLowerCase();
-  const active = decls.filter((d) => !d.opaque && !d.disabled && d.name === name);
-  const off = decls.filter((d) => !d.opaque && d.disabled && d.name === name);
+  let name = change.name.toLowerCase();
+  let active = decls.filter((d) => !d.opaque && !d.disabled && d.name === name);
+  let off = decls.filter((d) => !d.opaque && d.disabled && d.name === name);
+  // Clients like Outlook.com swap `overflow-wrap` → `word-wrap`; update the source's spelling if present.
+  const alias = PROP_ALIAS[name];
+  if (!active.length && !off.length && alias) {
+    const aliasActive = decls.filter((d) => !d.opaque && !d.disabled && d.name === alias);
+    const aliasOff = decls.filter((d) => !d.opaque && d.disabled && d.name === alias);
+    if (aliasActive.length || aliasOff.length) {
+      name = alias;
+      active = aliasActive;
+      off = aliasOff;
+    }
+  }
   const inVelocity = decls.some((d) => d.opaque && new RegExp(`(^|[^-\\w])${name.replace(/[-]/g, '\\-')}\\s*:`, 'i').test(text.slice(d.start, d.end)));
   const last = active[active.length - 1];
   const sep = separatorOf(text, decls);
@@ -406,33 +419,66 @@ export function patchInlineStyle(source: string, index: SourceIndex, tagId: stri
   return { edit: minimalEdit(source, attr.valueStart, attr.valueEnd, text), skipped: why };
 }
 
+/** Detects a webmail client's class/id prefix (`x_` in Outlook.com, `yiv…` in Yahoo/AOL). */
+function detectClientPrefix(previewValues: string[], sourceValues: string[], explicit?: string): string {
+  if (explicit) return explicit;
+  if (!previewValues.length) return '';
+  const srcSet = new Set(sourceValues);
+  const candidates: string[] = [];
+  if (previewValues.every((v) => v.startsWith('x_') && v.length > 2)) candidates.push('x_');
+  const yiv = /^(yiv\d+)/i.exec(previewValues[0])?.[1];
+  if (yiv && previewValues.every((v) => v.startsWith(yiv) && v.length > yiv.length)) candidates.push(yiv);
+  for (const prefix of candidates) {
+    if (previewValues.some((v) => !srcSet.has(v) && srcSet.has(v.slice(prefix.length)))) return prefix;
+  }
+  return '';
+}
+
+const stripPrefix = (tok: string, prefix: string) => (prefix && tok.startsWith(prefix) && tok.length > prefix.length ? tok.slice(prefix.length) : tok);
+
 /**
  * An attribute set to `value` (null: removed). `oldValue` is what the preview
  * had before: when the source's value reads the same, only the changed
  * characters are written (its entities stay); when it doesn't (Velocity, a
  * cid: image the preview swapped, a client's rewrite), nothing is.
+ * `clientPrefix` is the preview client's class/id prefix (`x_`, `yiv…`), if known.
  */
-export function patchAttribute(source: string, index: SourceIndex, tagId: string, name: string, value: string | null, oldValue?: string | null): PatchResult {
+export function patchAttribute(source: string, index: SourceIndex, tagId: string, name: string, value: string | null, oldValue?: string | null, clientPrefix?: string): PatchResult {
   const key = name.toLowerCase();
   if (key === EL_PATH_ATTR) return { edit: null };
   const rec = recordFor(index, tagId);
   if (!rec) return { edit: null, skipped: 'this element isn’t in your code' };
   const attr = rec.attrs[key];
-  if (key === 'class' && value !== null && oldValue != null && attr && !attr.bare) return patchClass(source, rec, oldValue, value);
+  if (key === 'class' && value !== null && oldValue != null && attr && !attr.bare) return patchClass(source, rec, oldValue, value, clientPrefix);
   if (value === null) {
     if (!attr) return { edit: null };
     if (hasVelocity(attr.rawValue)) return { edit: null, skipped: `${name} uses Velocity` };
     return { edit: { start: attrCutStart(source, attr.start), end: attr.end, text: '' } };
   }
   if (!attr) {
+    const cleanVal = key === 'class' && clientPrefix
+      ? value.split(/\s+/).filter(Boolean).map((c) => stripPrefix(c, clientPrefix)).join(' ')
+      : key === 'id' && clientPrefix
+        ? stripPrefix(value, clientPrefix)
+        : value;
     const at = attrInsertAt(source, rec);
-    return { edit: { start: at, end: at, text: ` ${name}="${escapeAttr(value, '"')}"` } };
+    return { edit: { start: at, end: at, text: ` ${name}="${escapeAttr(cleanVal, '"')}"` } };
   }
   if (attr.bare) return { edit: { start: attr.start, end: attr.end, text: `${source.slice(attr.start, attr.end)}="${escapeAttr(value, '"')}"` } };
   if (hasVelocity(attr.rawValue)) return { edit: null, skipped: `${name} uses Velocity (${attr.rawValue})` };
   const quote = attr.quote || '"';
   if (oldValue != null) {
-    const spliced = spliceDecoded(attr.rawValue, oldValue, value, (t) => escapeAttr(t, quote));
+    let effOld = oldValue;
+    let effNew = value;
+    if (key === 'id') {
+      const decoded = decodeWithMap(attr.rawValue).text;
+      const prefix = detectClientPrefix([oldValue], [decoded], clientPrefix);
+      if (prefix && oldValue.startsWith(prefix)) {
+        effOld = stripPrefix(oldValue, prefix);
+        effNew = stripPrefix(value, prefix);
+      }
+    }
+    const spliced = spliceDecoded(attr.rawValue, effOld, effNew, (t) => escapeAttr(t, quote));
     if (spliced === null) return { edit: null, skipped: `${name} in the preview isn’t what the code says (the client or the preview changed it)` };
     if (!attr.quote && /[\s"'=<>`]|^$/.test(spliced)) return { edit: minimalEdit(source, attr.valueStart, attr.valueEnd, `"${spliced.replace(/"/g, '&quot;')}"`) };
     return { edit: minimalEdit(source, attr.valueStart, attr.valueEnd, spliced) };
@@ -443,12 +489,14 @@ export function patchAttribute(source: string, index: SourceIndex, tagId: string
 }
 
 /** A class list changed: the classes added and removed, made to the source's list. */
-function patchClass(source: string, rec: SourceTagRecord, before: string, after: string): PatchResult {
+function patchClass(source: string, rec: SourceTagRecord, before: string, after: string, clientPrefix?: string): PatchResult {
   const attr = rec.attrs.class;
   const was = before.split(/\s+/).filter(Boolean);
   const now = after.split(/\s+/).filter(Boolean);
-  const added = now.filter((c) => was.indexOf(c) < 0);
-  const removed = was.filter((c) => now.indexOf(c) < 0);
+  const srcTokens = attr.rawValue.split(/\s+/).filter(Boolean);
+  const prefix = detectClientPrefix(was, srcTokens, clientPrefix);
+  const added = now.filter((c) => was.indexOf(c) < 0).map((c) => stripPrefix(c, prefix));
+  const removed = was.filter((c) => now.indexOf(c) < 0).map((c) => stripPrefix(c, prefix));
   let raw = attr.rawValue;
   const skipped: string[] = [];
   removed.forEach((c) => {
@@ -659,6 +707,67 @@ function cleanPrelude(text: string): string {
     .trim();
 }
 
+/** Splits a selector list at its top-level commas (ignoring quotes, parens, brackets). */
+export function splitSelectorList(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (c === ',' && depth === 0) {
+      out.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  out.push(text.slice(start).trim());
+  return out.filter(Boolean);
+}
+
+/**
+ * Reverses webmail selector scoping & class/id prefixing on one selector part:
+ * - Outlook.com: `.rps_oc .x_cta` → `.cta`, `.rps_oc > div.x_dark` → `body.dark`, `.rps_oc #x_hero` → `#hero`
+ * - Yahoo / AOL: `#yiv0123456789 .yiv0123456789cta` → `.cta`, `#yiv0123456789.yiv0123456789dark` → `body.dark`, `#yiv0123456789hero` → `#hero`
+ */
+export function unprefixSelectorPart(part: string): string {
+  const s = cleanPrelude(part).trim();
+  // Outlook.com scopes every rule with `.rps_<id>` and prefixes class/id names with `x_`.
+  const oc = /^\.rps_[a-z0-9_-]+(?:\s*>\s*div(?=$|[\s>+~.#:\[])|\s+)/i.exec(s);
+  if (oc) {
+    const isBody = /^\.rps_[a-z0-9_-]+\s*>\s*div/i.test(oc[0]);
+    const rest = (isBody ? `body${s.slice(oc[0].length)}` : s.slice(oc[0].length)).trim();
+    return rest.replace(/([.#])x_(?=[a-zA-Z_-])/gi, '$1');
+  }
+  // Yahoo / AOL scopes rules with `#yiv<digits>` and prefixes class/id names with `yiv<digits>`.
+  const yivScope = /^#(yiv\d+)(?:(\s+)|(?=[.:\[]))/i.exec(s);
+  if (yivScope) {
+    const scope = yivScope[1];
+    const rest = (yivScope[2] ? s.slice(yivScope[0].length) : `body${s.slice(yivScope[0].length)}`).trim();
+    const re = new RegExp(`([.#])${scope}(?=[a-zA-Z_-])`, 'gi');
+    return rest.replace(re, '$1');
+  }
+  // Yahoo / AOL also emits `#yiv<digits><id>` without a separate scope prefix when the selector starts with `#id`.
+  const yivId = /^#(yiv\d+)(?=[a-zA-Z_-])/i.exec(s);
+  if (yivId) {
+    const scope = yivId[1];
+    const re = new RegExp(`([.#])${scope}(?=[a-zA-Z_-])`, 'gi');
+    return s.replace(re, '$1');
+  }
+  return s;
+}
+
+/** Reverses Outlook.com / Yahoo / AOL selector scoping across a comma-separated selector list. */
+export function unprefixSelector(selector: string): string {
+  return splitSelectorList(selector).map(unprefixSelectorPart).join(', ');
+}
+
 /** A selector as both sides compare it: no extra spaces, no quotes in [attr=…], any case. */
 export function normSelector(selector: string): string {
   return cleanPrelude(selector)
@@ -669,8 +778,25 @@ export function normSelector(selector: string): string {
     .trim();
 }
 
+/** `html body` / `html>body` compared as `body` (Outlook.com maps both to `.rps_oc > div`). */
+const canonBody = (normPart: string) => normPart.replace(/^html(?:>|\s+)body(?=$|[\s>+~.#:\[])/, 'body');
+
 /** An at-rule prelude as both sides compare it. */
 export const normMedia = (prelude: string) => cleanPrelude(prelude).replace(/\s+/g, '').toLowerCase();
+
+/**
+ * Whether a preview at-rule prelude `preview` matches a source prelude `source`
+ * after browser canonicalization (`all and (…)`) or Gmail App stripping device conditions
+ * (`@media only screen and (max-width: 600px)` → `@media only screen`, `@media (min-width: 400px)` → `@media all`).
+ */
+function mediaMatchesRelaxed(previewNorm: string, sourceNorm: string): boolean {
+  if (previewNorm === sourceNorm) return true;
+  const stripAll = (m: string) => m.replace(/^@mediaalland(?=\()/, '@media');
+  if (stripAll(previewNorm) === stripAll(sourceNorm)) return true;
+  if (previewNorm === '@mediaall' && sourceNorm.startsWith('@media')) return true;
+  if ((previewNorm === '@mediaonlyscreen' || previewNorm === '@mediascreen') && (sourceNorm.startsWith(`${previewNorm}and`) || sourceNorm === previewNorm)) return true;
+  return false;
+}
 
 /** Which rule of the source's `<style>` blocks a rule of the preview is. */
 export interface RuleTarget {
@@ -679,6 +805,8 @@ export interface RuleTarget {
   media: string[];
   /** Among rules with the same selector and at-rules, the n-th (from 0). */
   occurrence: number;
+  /** The preview rule's initial body (`cssText`), to disambiguate unwrapped/reordered rules. */
+  initialText?: string;
 }
 
 /** Every style rule of the source's `<style>` blocks. */
@@ -688,11 +816,118 @@ export function sourceCssRules(index: SourceIndex): SourceCssRule[] {
   return out;
 }
 
+const normVal = (v: string) =>
+  v
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/\b0(?:px|em|rem|pt|%)\b/g, '0')
+    .replace(/#([0-9a-f]{3}|[0-9a-f]{6})\b/g, (_, hex: string) => {
+      const h = hex.length === 3 ? hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2] : hex;
+      return `rgb(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)})`;
+    });
+
+function declOverlapScore(index: SourceIndex, rule: SourceCssRule, targetDecls: Array<{ name: string; value: string }>): { exactVal: number; matched: number; extra: number } {
+  if (!targetDecls.length) return { exactVal: 0, matched: 0, extra: 0 };
+  const srcMap = new Map<string, string>();
+  parseDecls(index.source.slice(rule.declStart, rule.declEnd))
+    .filter((d) => !d.opaque && !d.disabled)
+    .forEach((d) => srcMap.set(d.name, normVal(d.value)));
+  let exactVal = 0;
+  let matched = 0;
+  for (const { name, value } of targetDecls) {
+    const alias = PROP_ALIAS[name];
+    const srcVal = srcMap.has(name) ? srcMap.get(name)! : alias && srcMap.has(alias) ? srcMap.get(alias)! : undefined;
+    if (srcVal !== undefined) {
+      matched++;
+      if (srcVal === value) exactVal++;
+    }
+  }
+  const extra = Math.max(0, srcMap.size - matched);
+  return { exactVal, matched, extra };
+}
+
 export function findSourceRule(index: SourceIndex, target: RuleTarget): SourceCssRule | null {
-  const sel = normSelector(target.selector);
-  const media = target.media.map(normMedia).join('|');
-  const same = sourceCssRules(index).filter((r) => normSelector(r.selector) === sel && r.media.map(normMedia).join('|') === media);
-  return same[target.occurrence] || null;
+  const unprefixed = unprefixSelector(target.selector);
+  const targetParts = splitSelectorList(unprefixed).map(normSelector);
+  if (!targetParts.length) return null;
+  const targetCanon = targetParts.map(canonBody);
+  const targetMedia = target.media.map(normMedia);
+  const targetMediaKey = targetMedia.join('|');
+  const targetDecls = target.initialText
+    ? parseDecls(target.initialText)
+        .filter((d) => !d.opaque && !d.disabled)
+        .map((d) => ({ name: d.name, value: normVal(d.value) }))
+    : [];
+  const allRules = sourceCssRules(index);
+
+  // Fast exact path (unchanged selector + media + occurrence).
+  const exactSel = normSelector(unprefixed);
+  const exactSame = allRules.filter((r) => normSelector(r.selector) === exactSel && r.media.map(normMedia).join('|') === targetMediaKey);
+  if (exactSame[target.occurrence]) {
+    if (!targetDecls.length) return exactSame[target.occurrence];
+    const score = declOverlapScore(index, exactSame[target.occurrence], targetDecls);
+    if (score.matched > 0) return exactSame[target.occurrence];
+  }
+
+  // Classify every source rule by selector tier (0 = exact, 1 = subset) and media tier (0 = exact, 1 = relaxed, 2 = unwrapped).
+  interface Candidate {
+    rule: SourceCssRule;
+    selTier: 0 | 1;
+    mediaTier: 0 | 1 | 2;
+    exactVal: number;
+    matched: number;
+    extra: number;
+    order: number;
+  }
+  const candidates: Candidate[] = [];
+  allRules.forEach((rule, order) => {
+    const srcParts = splitSelectorList(rule.selector).map(normSelector);
+    if (!srcParts.length) return;
+    const srcCanon = srcParts.map(canonBody);
+    const sameLen = targetParts.length === srcParts.length;
+    const exactOrder = sameLen && targetParts.every((p, i) => p === srcParts[i] || targetCanon[i] === srcCanon[i]);
+    const isSubset = !exactOrder && targetParts.length <= srcParts.length && targetParts.every((p, i) => srcParts.includes(p) || srcCanon.includes(targetCanon[i]));
+    if (!exactOrder && !isSubset) return;
+    const selTier: 0 | 1 = exactOrder ? 0 : 1;
+
+    const rMedia = rule.media.map(normMedia);
+    let mediaTier: 0 | 1 | 2 | null = null;
+    if (rMedia.join('|') === targetMediaKey) mediaTier = 0;
+    else if (rMedia.length === targetMedia.length && targetMedia.length > 0 && targetMedia.every((m, i) => mediaMatchesRelaxed(m, rMedia[i]))) mediaTier = 1;
+    else if (targetMedia.length === 0 && rMedia.length > 0) mediaTier = 2;
+    if (mediaTier === null) return;
+
+    const { exactVal, matched, extra } = declOverlapScore(index, rule, targetDecls);
+    candidates.push({ rule, selTier, mediaTier, exactVal, matched, extra, order });
+  });
+
+  if (!candidates.length) return null;
+
+  const hasUnwrapped = targetMedia.length === 0 && candidates.some((c) => c.mediaTier === 2);
+
+  candidates.sort((a, b) => {
+    if (targetDecls.length) {
+      if (a.exactVal !== b.exactVal) return b.exactVal - a.exactVal;
+      if (a.matched !== b.matched) return b.matched - a.matched;
+      if (a.extra !== b.extra) return a.extra - b.extra;
+    }
+    if (!hasUnwrapped && a.mediaTier !== b.mediaTier) return a.mediaTier - b.mediaTier;
+    if (a.mediaTier !== b.mediaTier && !targetDecls.length) return a.mediaTier - b.mediaTier;
+    if (a.selTier !== b.selTier) return a.selTier - b.selTier;
+    if (a.mediaTier !== b.mediaTier) return a.mediaTier - b.mediaTier;
+    return a.order - b.order;
+  });
+
+  const best = candidates[0];
+  const tied = candidates.filter(
+    (c) =>
+      (!targetDecls.length || (c.exactVal === best.exactVal && c.matched === best.matched && c.extra === best.extra)) &&
+      (hasUnwrapped || c.mediaTier === best.mediaTier) &&
+      c.selTier === best.selTier,
+  );
+  if (tied[target.occurrence]) return tied[target.occurrence].rule;
+  return tied.length === 1 ? tied[0].rule : tied[Math.min(target.occurrence, tied.length - 1)].rule;
 }
 
 /** A rule of the source's `<style>` blocks, its declarations changed by `changes`. */

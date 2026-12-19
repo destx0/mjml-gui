@@ -12,6 +12,7 @@ import {
   patchRemoveNode,
   patchStyleRule,
   patchTextContent,
+  unprefixSelector,
 } from '../../src/htmlTools/devtools/sourcePatch';
 
 /** The source after a patch (and that the patch changed only what it should). */
@@ -260,5 +261,98 @@ describe('Inspector write-back: several edits in a row', () => {
     apply(patchAttribute(src, index, 's2', 'align', null));
     expect(src).toBe('<table width="640">\n  <tr>\n    <td style="padding: 4px; color: red">One</td>\n    <td bgcolor="#000">Second</td>\n  </tr>\n</table>');
     expect(index.byId.s3.attrs.bgcolor.rawValue).toBe('#000');
+  });
+});
+
+describe('Inspector write-back: client-rewritten selectors, classes, ids, and @media', () => {
+  const src = [
+    '<html><head><style>',
+    '  body { margin: 0; background: #eee; }',
+    '  body.dark-bg { background: #111; }',
+    '  .cta, .unused { color: #c00; padding: 12px; }',
+    '  #hero td.title { font-size: 20px; overflow-wrap: break-word; }',
+    '  .a.b { color: red; }',
+    '  .foo, .bar, body { line-height: 1.4; }',
+    '  @media only screen and (max-width: 600px) {',
+    '    .cta { padding: 4px !important; }',
+    '  }',
+    '  @media (min-width: 400px) {',
+    '    .cta { padding: 20px; }',
+    '  }',
+    '</style></head>',
+    '<body class="dark-bg"><div id="hero" class="foo bar"><td class="cta title">Hi</td></div></body></html>',
+  ].join('\n');
+  const index = scanSource(src);
+
+  test('unprefixSelector reverses Outlook.com and Yahoo/AOL selector rewrites', () => {
+    expect(unprefixSelector('.rps_oc .x_cta')).toBe('.cta');
+    expect(unprefixSelector('.rps_oc #x_hero td.x_title')).toBe('#hero td.title');
+    expect(unprefixSelector('.rps_oc > div')).toBe('body');
+    expect(unprefixSelector('.rps_oc > div.x_dark-bg')).toBe('body.dark-bg');
+    expect(unprefixSelector('.rps_oc .x_a.b')).toBe('.a.b');
+    expect(unprefixSelector('#yiv0123456789 .yiv0123456789cta')).toBe('.cta');
+    expect(unprefixSelector('#yiv0123456789.yiv0123456789dark-bg')).toBe('body.dark-bg');
+    expect(unprefixSelector('#yiv0123456789hero td.yiv0123456789title')).toBe('#hero td.title');
+    // Unrelated prefix is untouched.
+    expect(unprefixSelector('.m_123cta')).toBe('.m_123cta');
+  });
+
+  test('Outlook.com scoped & x_-prefixed <style> rules write back cleanly', () => {
+    const r1 = patchStyleRule(src, index, { selector: '.rps_oc .x_cta', media: [], occurrence: 0, initialText: 'color: rgb(204, 0, 0); padding: 12px;' }, { before: 'color: rgb(204, 0, 0); padding: 12px;', after: 'color: rgb(204, 0, 0); padding: 16px;' });
+    expect(after(src, r1)).toContain('.cta, .unused { color: #c00; padding: 16px; }');
+
+    const r2 = patchStyleRule(src, index, { selector: '.rps_oc > div', media: [], occurrence: 0, initialText: 'margin: 0px; background: #eee;' }, { before: 'margin: 0px; background: #eee;', after: 'margin: 0px; background: #fafafa;' });
+    expect(after(src, r2)).toContain('body { margin: 0; background: #fafafa; }');
+
+    const r3 = patchStyleRule(src, index, { selector: '.rps_oc .x_a.b', media: [], occurrence: 0, initialText: 'color: red;' }, { before: 'color: red;', after: 'color: blue;' });
+    expect(after(src, r3)).toContain('.a.b { color: blue; }');
+
+    // Outlook.com swaps overflow-wrap → word-wrap: editing word-wrap updates overflow-wrap in source.
+    const r4 = patchStyleRule(src, index, { selector: '.rps_oc #x_hero td.x_title', media: [], occurrence: 0, initialText: 'font-size: 20px; word-wrap: break-word;' }, { before: 'font-size: 20px; word-wrap: break-word;', after: 'font-size: 20px; word-wrap: normal;' });
+    expect(after(src, r4)).toContain('#hero td.title { font-size: 20px; overflow-wrap: normal; }');
+  });
+
+  test('Yahoo / AOL scoped & yiv-prefixed <style> rules write back cleanly', () => {
+    const r1 = patchStyleRule(src, index, { selector: '#yiv0123456789 .yiv0123456789cta', media: [], occurrence: 0, initialText: 'color: #c00; padding: 12px;' }, { before: 'color: #c00; padding: 12px;', after: 'color: #00c; padding: 12px;' });
+    expect(after(src, r1)).toContain('.cta, .unused { color: #00c; padding: 12px; }');
+
+    const r2 = patchStyleRule(src, index, { selector: '#yiv0123456789hero td.yiv0123456789title', media: [], occurrence: 0, initialText: 'font-size: 20px;' }, { before: 'font-size: 20px;', after: 'font-size: 24px;' });
+    expect(after(src, r2)).toContain('#hero td.title { font-size: 24px; overflow-wrap: break-word; }');
+
+    const r3 = patchStyleRule(src, index, { selector: '#yiv0123456789.yiv0123456789dark-bg', media: [], occurrence: 0, initialText: 'background: #111;' }, { before: 'background: #111;', after: 'background: #222;' });
+    expect(after(src, r3)).toContain('body.dark-bg { background: #222; }');
+  });
+
+  test('unwrapped and rewritten @media rules map back to the right @media block', () => {
+    // Gmail Web / Outlook.com unwraps @media (min-width: 400px) to top-level (occurrence 1).
+    const rUnwrapped = patchStyleRule(src, index, { selector: '.rps_oc .x_cta', media: [], occurrence: 1, initialText: 'padding: 20px;' }, { before: 'padding: 20px;', after: 'padding: 28px;' });
+    const out1 = after(src, rUnwrapped);
+    expect(out1).toContain('@media (min-width: 400px) {\n    .cta { padding: 28px; }');
+    expect(out1).toContain('.cta, .unused { color: #c00; padding: 12px; }');
+
+    // Gmail App strips width conditions from @media.
+    const rGmailApp = patchStyleRule(src, index, { selector: '.cta', media: ['@media only screen'], occurrence: 0, initialText: 'padding: 4px !important;' }, { before: 'padding: 4px !important;', after: 'padding: 8px !important;' });
+    expect(after(src, rGmailApp)).toContain('@media only screen and (max-width: 600px) {\n    .cta { padding: 8px !important; }');
+
+    // Gmail App drops `body` from `.foo, .bar, body`.
+    const rSubset = patchStyleRule(src, index, { selector: '.foo, .bar', media: [], occurrence: 0, initialText: 'line-height: 1.4;' }, { before: 'line-height: 1.4;', after: 'line-height: 1.6;' });
+    expect(after(src, rSubset)).toContain('.foo, .bar, body { line-height: 1.6; }');
+  });
+
+  test('prefixed class and id attributes (Outlook.com x_ and Yahoo yiv…) patch cleanly', () => {
+    const divId = index.tags.find((t) => t.tagName === 'div')!.id;
+    const tdId = index.tags.find((t) => t.tagName === 'td')!.id;
+
+    // Outlook.com class edit: remove x_bar, add x_baz (or plain baz)
+    expect(after(src, patchAttribute(src, index, divId, 'class', 'x_foo x_baz', 'x_foo x_bar', 'x_'))).toContain('<div id="hero" class="foo baz">');
+    // Auto-detected prefix without explicit clientPrefix
+    expect(after(src, patchAttribute(src, index, tdId, 'class', 'x_cta big', 'x_cta x_title'))).toContain('<td class="cta big">');
+    // Yahoo class edit
+    expect(after(src, patchAttribute(src, index, tdId, 'class', 'yiv0123456789cta', 'yiv0123456789cta yiv0123456789title', 'yiv0123456789'))).toContain('<td class="cta">');
+
+    // Outlook.com & Yahoo id edits
+    expect(after(src, patchAttribute(src, index, divId, 'id', 'x_banner', 'x_hero', 'x_'))).toContain('<div id="banner" class="foo bar">');
+    expect(after(src, patchAttribute(src, index, divId, 'id', 'banner', 'x_hero', 'x_'))).toContain('<div id="banner" class="foo bar">');
+    expect(after(src, patchAttribute(src, index, divId, 'id', 'yiv0123456789banner', 'yiv0123456789hero', 'yiv0123456789'))).toContain('<div id="banner" class="foo bar">');
   });
 });

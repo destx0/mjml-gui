@@ -18,7 +18,7 @@
  * through postMessage.
  */
 import { Chobitsu, MutationCapture, taggedElement } from './iframeBridge';
-import { EL_PATH_ATTR, SourceIndex, SourceTagRecord, recordFor, reindex, stripElPaths } from './sourceTag';
+import { EL_PATH_ATTR, SourceIndex, SourceTagRecord, recordFor, reindex, scanSource, stripElPaths } from './sourceTag';
 import {
   DeclChange,
   PatchResult,
@@ -35,6 +35,8 @@ import {
   patchRemoveNode,
   patchStyleRule,
   patchTextContent,
+  splitSelectorList,
+  unprefixSelector,
 } from './sourcePatch';
 
 export interface BridgeTarget {
@@ -98,7 +100,16 @@ interface Pending {
 }
 
 /** Commands that change the page: one at a time, each watched for what it changed. */
-const MUTATING = new Set(['CSS.setStyleTexts', 'DOM.setAttributeValue', 'DOM.setAttributesAsText', 'DOM.removeAttribute', 'DOM.setNodeValue', 'DOM.removeNode', 'DOM.setOuterHTML']);
+const MUTATING = new Set([
+  'CSS.setStyleTexts',
+  'CSS.setEffectivePropertyValueForNode',
+  'DOM.setAttributeValue',
+  'DOM.setAttributesAsText',
+  'DOM.removeAttribute',
+  'DOM.setNodeValue',
+  'DOM.removeNode',
+  'DOM.setOuterHTML',
+]);
 const RULE_SHEET = 'mah-rule-';
 const HIGHLIGHT = {
   showInfo: true,
@@ -176,27 +187,33 @@ export function styleFromText(styleSheetId: string, text: string): Json {
 const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** Splits a selector list at its top-level commas. */
-export function splitSelectors(text: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let quote = '';
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote) {
-      if (c === quote) quote = '';
-      continue;
-    }
-    if (c === '"' || c === "'") quote = c;
-    else if (c === '(' || c === '[') depth++;
-    else if (c === ')' || c === ']') depth--;
-    else if (c === ',' && depth === 0) {
-      out.push(text.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  out.push(text.slice(start).trim());
-  return out.filter(Boolean);
+export const splitSelectors = splitSelectorList;
+
+/** Whether a stylesheet in the preview frame was injected by the email client model rather than authored in the email. */
+function isClientResetSheet(sheet: CSSStyleSheet): boolean {
+  const owner = sheet.ownerNode as Element | null;
+  const text = (owner?.textContent || '').trim();
+  if (!text) return false;
+  if (/\.gmail-message\b|\.outlook-message\b|\.yahoo-message\b|\.outlook-marker\b/.test(text)) return true;
+  if (/^html\s*\{[^}]*(?:font-family\s*:\s*(?:Helvetica|"Aptos Stand-in")|padding\s*:\s*8px\s*!important)/i.test(text)) return true;
+  if (/^html\s*\{\s*(?:color|font-family)\s*:[^}]+\}\s*$/i.test(text)) return true;
+  if (!text.replace(/@font-face\s*\{[^}]*\}/gi, '').trim()) return true;
+  return false;
+}
+
+const normEol = (s: string) => s.replace(/\r\n/g, '\n');
+
+/** Re-syncs `idx` to `actual` when Monaco normalized mixed line endings, keeping every tag's live `data-el-path` id. */
+function resyncEolIndex(idx: SourceIndex, actual: string): SourceIndex {
+  const fresh = scanSource(actual);
+  if (fresh.tags.length !== idx.tags.length) return idx;
+  const byId: Record<string, SourceTagRecord> = {};
+  fresh.tags.forEach((rec, i) => {
+    const old = idx.tags[i];
+    if (old && rec.tagName === old.tagName) rec.id = old.id;
+    byId[rec.id] = rec;
+  });
+  return { source: actual, tags: fresh.tags, byId, styles: fresh.styles, next: idx.next };
 }
 
 /** [ids, classes/attributes/pseudo-classes, types/pseudo-elements], comparable as one number. */
@@ -268,12 +285,26 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
 
   /* ---------- writing back ---------- */
 
-  /** Applies patch results in turn (reindexing after each) and hands the edits to the editor as one step. */
-  const write = (patches: Array<() => PatchResult>) => {
-    if (!index || !current) return;
-    if (host.source() !== index.source) {
-      host.notify('Not written to the code: it changed since this preview was drawn (it redraws in a moment)', 'warn');
-      return;
+  /** Client class/id prefix in the inspected frame (`x_` for Outlook.com, `yiv…` for Yahoo/AOL). */
+  const clientPrefix = (): string => {
+    const doc = current?.doc;
+    if (!doc) return '';
+    if (doc.querySelector('.outlook-message > .rps_oc, .rps_oc')) return 'x_';
+    const yiv = doc.querySelector('.yahoo-message > [id^="yiv"]');
+    if (yiv && /^yiv\d+$/i.test(yiv.id)) return yiv.id;
+    return '';
+  };
+
+  /** Applies patch results in turn (reindexing after each) and hands the edits to the editor as one step. Returns true if edits were written. */
+  const write = (patches: Array<() => PatchResult>): boolean => {
+    if (!index || !current) return false;
+    const liveSource = host.source();
+    if (liveSource !== index.source) {
+      if (normEol(liveSource) === normEol(index.source)) index = resyncEolIndex(index, liveSource);
+      else {
+        host.notify('Not written to the code: it changed since this preview was drawn (it redraws in a moment)', 'warn');
+        return false;
+      }
     }
     const original = index;
     let src = index.source;
@@ -291,15 +322,24 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       src = next;
       edits.push(r.edit);
     });
+    let wrote = false;
     if (edits.length) {
-      if (host.applyEdits(edits)) host.wrote?.(idx);
-      else {
+      if (host.applyEdits(edits)) {
+        const afterSource = host.source();
+        if (afterSource !== idx.source && normEol(afterSource) === normEol(idx.source)) {
+          idx = resyncEolIndex(idx, afterSource);
+          index = idx;
+        }
+        host.wrote?.(idx);
+        wrote = true;
+      } else {
         // The editor still has the text before: so does the index.
         index = original;
         host.notify('Not written to the code (open the email’s code to write edits back)', 'warn');
       }
     }
     if (skipped.length) host.notify(`Skipped code write-back: ${skipped[0]}`, 'info');
+    return wrote;
   };
 
   /** The rows a `#foreach` made from the same tag: the same change, live. */
@@ -347,6 +387,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     const patches: Array<() => PatchResult> = [];
     const echoes: Array<() => void> = [];
     let foreign = 0;
+    const prefix = clientPrefix();
     Array.from(attrs.entries()).forEach(([el, names]) => {
       const id = el.getAttribute(EL_PATH_ATTR);
       if (!id) {
@@ -362,7 +403,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
           patches.push(() => patchInlineStyle(index!.source, index!, id, changes));
           echoes.push(() => echoStyle(el, changes));
         } else {
-          patches.push(() => patchAttribute(index!.source, index!, id, name, after, before));
+          patches.push(() => patchAttribute(index!.source, index!, id, name, after, before, prefix));
           echoes.push(() => echoAttr(el, name, before, after));
         }
       });
@@ -402,9 +443,9 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     const t = current;
     if (!t) return [];
     const seen = new Map<string, number>();
-    const found: Array<{ rule: CSSStyleRule; target: RuleTarget; matching: number[]; parts: string[]; spec: number; order: number }> = [];
+    const found: Array<{ rule: CSSStyleRule; target: RuleTarget; matching: number[]; parts: string[]; spec: number; order: number; readOnly: boolean }> = [];
     let order = 0;
-    const walk = (list: CSSRuleList, active: boolean) => {
+    const walk = (list: CSSRuleList, active: boolean, readOnly: boolean) => {
       Array.from(list).forEach((rule) => {
         const media = (rule as CSSMediaRule).media;
         if (media && (rule as CSSMediaRule).cssRules) {
@@ -414,19 +455,22 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
           } catch {
             on = false;
           }
-          walk((rule as CSSMediaRule).cssRules, on);
+          walk((rule as CSSMediaRule).cssRules, on, readOnly);
           return;
         }
         if ((rule as CSSSupportsRule).conditionText !== undefined && (rule as CSSSupportsRule).cssRules) {
-          walk((rule as CSSSupportsRule).cssRules, active);
+          walk((rule as CSSSupportsRule).cssRules, active, readOnly);
           return;
         }
         const style = rule as CSSStyleRule;
         if (typeof style.selectorText !== 'string') return;
         const chain = mediaChain(rule);
-        const key = `${chain.map(normMedia).join('|')}\u0000${normSelector(style.selectorText)}`;
-        const occurrence = seen.get(key) ?? 0;
-        seen.set(key, occurrence + 1);
+        let occurrence = 0;
+        if (!readOnly) {
+          const key = `${chain.map(normMedia).join('|')}\u0000${normSelector(unprefixSelector(style.selectorText))}`;
+          occurrence = seen.get(key) ?? 0;
+          seen.set(key, occurrence + 1);
+        }
         order++;
         if (!active) return;
         const parts = splitSelectors(style.selectorText);
@@ -440,24 +484,44 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
         });
         if (!matching.length) return;
         const spec = Math.max(...matching.map((i) => specificity(parts[i])));
-        found.push({ rule: style, target: { selector: style.selectorText, media: chain, occurrence }, matching, parts, spec, order });
+        found.push({
+          rule: style,
+          target: { selector: style.selectorText, media: chain, occurrence, initialText: style.style.cssText },
+          matching,
+          parts,
+          spec,
+          order,
+          readOnly,
+        });
       });
     };
     Array.from(t.doc.styleSheets).forEach((sheet) => {
       try {
-        walk(sheet.cssRules, true);
+        walk(sheet.cssRules, true, isClientResetSheet(sheet));
       } catch {
         // not readable
       }
     });
     found.sort((a, b) => a.spec - b.spec || a.order - b.order);
     return found.map((f) => {
+      const media = f.target.media.map((m) => ({ text: m.replace(/^@\w+\s*/, ''), source: 'mediaRule' }));
+      if (f.readOnly) {
+        return {
+          rule: {
+            selectorList: { selectors: f.parts.map((text) => ({ text })), text: f.rule.selectorText },
+            origin: 'user-agent',
+            style: styleFromText('', f.rule.style.cssText),
+            ...(media.length ? { media } : {}),
+          },
+          matchingSelectors: f.matching,
+        };
+      }
       let id = ruleIds.get(f.rule);
       if (!id || !served.has(id)) {
         id = `${RULE_SHEET}${++ruleSeq}`;
         ruleIds.set(f.rule, id);
         const text = f.rule.style.cssText;
-        served.set(id, { rule: f.rule, text, target: f.target });
+        served.set(id, { rule: f.rule, text, target: { ...f.target, initialText: text } });
         send({
           method: 'CSS.styleSheetAdded',
           params: {
@@ -481,7 +545,6 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
         });
       }
       const entry = served.get(id)!;
-      const media = f.target.media.map((m) => ({ text: m.replace(/^@\w+\s*/, ''), source: 'mediaRule' }));
       return {
         rule: {
           styleSheetId: id,
@@ -508,7 +571,9 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       // the browser refused it: the code still gets it
     }
     const changes = diffDecls(before, after);
-    if (changes.length) write([() => patchStyleRule(index!.source, index!, entry.target, changes)]);
+    if (changes.length && write([() => patchStyleRule(index!.source, index!, entry.target, changes)])) {
+      entry.target = { ...entry.target, initialText: withoutComments(after) };
+    }
     return styleFromText(edit.styleSheetId, after);
   };
 
@@ -538,10 +603,28 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
         const records = capture?.stop() || [];
         if (answer.error) return send(answer);
         const got: Json[] = answer.result?.styles || [];
-        inline.forEach(({ i }, k) => (styles[i] = got[k]));
+        inline.forEach(({ i }, k) => {
+          const s = got[k];
+          styles[i] = s && typeof s.styleSheetId === 'string' && typeof s.cssText === 'string'
+            ? { ...styleFromText(s.styleSheetId, s.cssText), shorthandEntries: s.shorthandEntries || [] }
+            : s;
+        });
         writeRecords(records);
       }
       return reply(msg.id, { styles });
+    }
+    if (method === 'CSS.setEffectivePropertyValueForNode') {
+      // Box Model edits in DevTools (chobitsu doesn't implement this).
+      const el = nodeOf(params.nodeId) as HTMLElement | null;
+      if (!el || el.nodeType !== 1 || !el.style) return fail(msg.id, 'Could not find node with given id');
+      const prop = String(params.propertyName || '').trim();
+      const val = String(params.value ?? '').trim();
+      if (!prop) return fail(msg.id, 'Missing propertyName');
+      capture?.start();
+      if (val) el.style.setProperty(prop, val);
+      else el.style.removeProperty(prop);
+      writeRecords(capture?.stop() || []);
+      return reply(msg.id, {});
     }
     if (method === 'DOM.removeAttribute') {
       // chobitsu has no removeAttribute: done here.
@@ -636,12 +719,12 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       pending.delete(msg.id);
       if (p?.done) {
         hidePaths(msg.result);
-        if (p.method === 'CSS.getMatchedStylesForNode') addRules(p.params, msg);
+        if (p.method === 'CSS.getMatchedStylesForNode' || p.method === 'CSS.getInlineStylesForNode') enhanceStyles(p.method, p.params, msg);
         p.done(msg);
         return;
       }
       if (String(msg.id).startsWith('tmp') || String(msg.id).startsWith('mah-')) return;
-      if (p?.method === 'CSS.getMatchedStylesForNode') addRules(p.params, msg);
+      if (p && (p.method === 'CSS.getMatchedStylesForNode' || p.method === 'CSS.getInlineStylesForNode')) enhanceStyles(p.method, p.params, msg);
       hidePaths(msg.result);
       return send(msg);
     }
@@ -655,15 +738,23 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     send(msg);
   };
 
-  /** Our own rules in place of chobitsu's read-only ones. */
-  const addRules = (params: Json, msg: Json) => {
+  /** Our own rules (editable) and cleanly parsed inline styles in place of chobitsu's regex parser. */
+  const enhanceStyles = (method: string, params: Json, msg: Json) => {
     if (!msg.result) return;
     const node = nodeOf(params.nodeId);
     if (!node || node.nodeType !== 1) return;
-    try {
-      msg.result.matchedCSSRules = matchedRules(node as Element);
-    } catch {
-      // keep chobitsu's
+    const el = node as Element;
+    const inlineStyle = msg.result.inlineStyle;
+    if (inlineStyle && typeof inlineStyle.styleSheetId === 'string') {
+      const text = el.getAttribute('style') || '';
+      msg.result.inlineStyle = { ...styleFromText(inlineStyle.styleSheetId, text), shorthandEntries: inlineStyle.shorthandEntries || [] };
+    }
+    if (method === 'CSS.getMatchedStylesForNode') {
+      try {
+        msg.result.matchedCSSRules = matchedRules(el);
+      } catch {
+        // keep chobitsu's
+      }
     }
   };
 

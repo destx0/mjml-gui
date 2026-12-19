@@ -403,24 +403,47 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   applyModeDom();
   applyWrapDom();
 
+  const normEol = (s: string) => s.replace(/\r\n/g, '\n');
+
+  const offsetToLineCol = (text: string, offset: number): { lineNumber: number; column: number } => {
+    const end = Math.min(text.length, Math.max(0, offset));
+    let lineNumber = 1;
+    let column = 1;
+    for (let i = 0; i < end; i++) {
+      const c = text.charCodeAt(i);
+      if (c === 13 && text.charCodeAt(i + 1) === 10) continue;
+      if (c === 10 || c === 13) {
+        lineNumber++;
+        column = 1;
+      } else {
+        column++;
+      }
+    }
+    return { lineNumber, column };
+  };
+
   const applySourceEdits = (edits: Array<{ start: number; end: number; text: string }>): boolean => {
     if (disposed || !edits.length) return false;
     const model = inputEd?.getModel?.();
     if (model && monacoApi) {
-      if (model.getValue() !== currentInput) return false;
+      const modelVal = model.getValue();
+      const sameExact = modelVal === currentInput;
+      if (!sameExact && normEol(modelVal) !== normEol(currentInput)) return false;
+      let src = currentInput;
       inputEd.pushUndoStop?.();
       for (const e of edits) {
-        const a = model.getPositionAt(e.start);
-        const b = model.getPositionAt(e.end);
+        const a = sameExact ? model.getPositionAt(e.start) : offsetToLineCol(src, e.start);
+        const b = sameExact ? model.getPositionAt(e.end) : offsetToLineCol(src, e.end);
+        src = src.slice(0, e.start) + e.text + src.slice(e.end);
         // Fires onDidChangeModelContent → onChange, as typing does.
         inputEd.executeEdits('mahmail-inspector', [{ range: new monacoApi.Range(a.lineNumber, a.column, b.lineNumber, b.column), text: e.text, forceMoveMarkers: true }]);
       }
       inputEd.pushUndoStop?.();
       return true;
     }
-    // No Monaco (loading, or tests): the textarea.
-    let value = fallbackInput.value;
-    if (value !== currentInput) return false;
+    // No Monaco (loading, or tests): the textarea (which normalizes \r\n to \n).
+    if (normEol(fallbackInput.value) !== normEol(currentInput)) return false;
+    let value = currentInput;
     for (const e of edits) value = value.slice(0, e.start) + e.text + value.slice(e.end);
     fallbackInput.value = value;
     currentInput = value;

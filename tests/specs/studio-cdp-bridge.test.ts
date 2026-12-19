@@ -2,6 +2,7 @@ import { CdpBridge, BridgeHost, createCdpBridge } from '../../src/htmlTools/devt
 import { Chobitsu } from '../../src/htmlTools/devtools/iframeBridge';
 import { SourceEdit, applyEdit } from '../../src/htmlTools/devtools/sourcePatch';
 import { EL_PATH_ATTR, scanSource, tagSourceForPreview } from '../../src/htmlTools/devtools/sourceTag';
+import { createCodePane } from '../../src/htmlTools/codePane';
 
 /**
  * A stand-in for chobitsu: node ids for the document's nodes and the few
@@ -223,5 +224,117 @@ describe('Inspector CDP bridge', () => {
     bridge.fromFrontend(JSON.stringify({ id: 9, method: 'DOM.setAttributeValue', params: { nodeId: id, name: 'align', value: 'right' } }));
     await s.answered(9);
     expect(s.notes.some((n) => /changed since this preview/.test(n))).toBe(true);
+  });
+
+  test('Outlook.com renamed selectors, unwrapped @media, client reset sheets, and x_ class/id write back', async () => {
+    const src = [
+      '<html><head><style>',
+      '  body { background: #eee; }',
+      '  .cta, .unused { color: #c00; padding: 12px; }',
+      '  @media (min-width: 400px) {',
+      '    .cta { padding: 20px; }',
+      '  }',
+      '</style></head>',
+      '<body><div id="hero" class="wrap"><p class="cta title">Go</p></div></body></html>',
+    ].join('\n');
+    let code = src;
+    const tagged = tagSourceForPreview(code);
+    const bodyId = tagged.index.tags.find((t) => t.tagName === 'body')!.id;
+    const divId = tagged.index.tags.find((t) => t.tagName === 'div')!.id;
+    const pId = tagged.index.tags.find((t) => t.tagName === 'p')!.id;
+
+    // Emulate Outlook.com's exact transformed DOM & <style> (client reset sheet + scoped/x_-prefixed sheet).
+    document.documentElement.innerHTML = [
+      '<head>',
+      '<style>body { margin: 0; } .outlook-message { font-size: 15px; }</style>',
+      '<style>',
+      '  .rps_oc > div { background: #eee; }',
+      '  .rps_oc .x_cta { color: #c00; padding: 12px; }',
+      '  .rps_oc .x_cta { padding: 20px; }',
+      '</style>',
+      '</head>',
+      `<body><div class="outlook-message"><div class="rps_oc"><div data-el-path="${bodyId}">`,
+      `  <div id="x_hero" class="x_wrap" data-el-path="${divId}"><p class="x_cta x_title" data-el-path="${pId}">Go</p></div>`,
+      '</div></div></div></body>',
+    ].join('\n');
+
+    const chobitsu = mockChobitsu(document);
+    const toFrontend: any[] = [];
+    const notes: string[] = [];
+    const bridge = createCdpBridge(
+      {
+        source: () => code,
+        applyEdits(list) {
+          list.forEach((e) => (code = applyEdit(code, e)));
+          return true;
+        },
+        reveal: () => undefined,
+        notify: (t) => notes.push(t),
+      },
+      { toFrontend: (raw) => toFrontend.push(JSON.parse(raw)) },
+    );
+    bridge.attach({ win: window, doc: document, chobitsu, index: tagged.index });
+    const answered = async (id: number) => {
+      for (let i = 0; i < 50 && !toFrontend.some((m) => m.id === id); i++) await new Promise((r) => setTimeout(r, 5));
+      return toFrontend.find((m) => m.id === id);
+    };
+
+    const p = document.querySelector('p.x_cta') as HTMLElement;
+    const div = document.querySelector('#x_hero') as HTMLElement;
+    const pNodeId = chobitsu.idOf(p);
+    const divNodeId = chobitsu.idOf(div);
+
+    // Query matched rules for <p>: client reset rules must not block email rules.
+    bridge.fromFrontend(JSON.stringify({ id: 10, method: 'CSS.getMatchedStylesForNode', params: { nodeId: pNodeId } }));
+    const got = await answered(10);
+    const ctaRules = got.result.matchedCSSRules.filter((r: any) => r.rule.origin === 'regular' && r.rule.selectorList.text.includes('.x_cta'));
+    expect(ctaRules).toHaveLength(2);
+
+    // Edit top-level `.rps_oc .x_cta` rule (padding 12px → 16px).
+    const topRule = ctaRules.find((r: any) => r.rule.style.cssText.includes('12px'));
+    const topPad = topRule.rule.style.cssProperties.find((pr: any) => pr.name === 'padding');
+    bridge.fromFrontend(JSON.stringify({ id: 11, method: 'CSS.setStyleTexts', params: { edits: [{ styleSheetId: topRule.rule.styleSheetId, range: topPad.range, text: 'padding: 16px;' }] } }));
+    await answered(11);
+    expect(code).toContain('.cta, .unused { color: #c00; padding: 16px; }');
+
+    // Edit unwrapped `@media` `.rps_oc .x_cta` rule twice in a row (20px → 24px → 32px).
+    const mobRule = ctaRules.find((r: any) => r.rule.style.cssText.includes('20px'));
+    const mobPad = mobRule.rule.style.cssProperties.find((pr: any) => pr.name === 'padding');
+    bridge.fromFrontend(JSON.stringify({ id: 12, method: 'CSS.setStyleTexts', params: { edits: [{ styleSheetId: mobRule.rule.styleSheetId, range: mobPad.range, text: 'padding: 24px;' }] } }));
+    const r12 = await answered(12);
+    expect(code).toContain('@media (min-width: 400px) {\n    .cta { padding: 24px; }');
+    const mobPad2 = r12.result.styles[0].cssProperties.find((pr: any) => pr.name === 'padding');
+    bridge.fromFrontend(JSON.stringify({ id: 13, method: 'CSS.setStyleTexts', params: { edits: [{ styleSheetId: mobRule.rule.styleSheetId, range: mobPad2.range, text: 'padding: 32px;' }] } }));
+    await answered(13);
+    expect(code).toContain('@media (min-width: 400px) {\n    .cta { padding: 32px; }');
+
+    // Edit x_-prefixed class & id attributes.
+    bridge.fromFrontend(JSON.stringify({ id: 14, method: 'DOM.setAttributeValue', params: { nodeId: pNodeId, name: 'class', value: 'x_cta x_big' } }));
+    await answered(14);
+    expect(code).toContain('<p class="cta big">Go</p>');
+
+    bridge.fromFrontend(JSON.stringify({ id: 15, method: 'DOM.setAttributeValue', params: { nodeId: divNodeId, name: 'id', value: 'x_banner' } }));
+    await answered(15);
+    expect(code).toContain('<div id="banner" class="wrap">');
+    expect(notes).toEqual([]);
+  });
+
+  test('CSS.setEffectivePropertyValueForNode (Box Model) writes back inline style', async () => {
+    const s = setup();
+    const id = s.chobitsu.idOf(s.td);
+    s.bridge.fromFrontend(JSON.stringify({ id: 20, method: 'CSS.setEffectivePropertyValueForNode', params: { nodeId: id, propertyName: 'padding-top', value: '18px' } }));
+    await s.answered(20);
+    expect(s.code()).toContain('style="color: $brandColor; padding: 18px 12px 12px"');
+  });
+
+  test('codePane.applySourceEdits succeeds on CRLF (\\r\\n) files', () => {
+    const crlf = '<html>\r\n<body>\r\n<td style="padding: 12px">Hi</td>\r\n</body>\r\n</html>';
+    let latest = crlf;
+    const pane = createCodePane({ onChange: (v) => (latest = v), onSave: () => undefined });
+    pane.setFile('f1', crlf, '');
+    const start = crlf.indexOf('12px');
+    expect(pane.applySourceEdits([{ start, end: start + 4, text: '24px' }])).toBe(true);
+    expect(latest).toBe(crlf.replace('12px', '24px'));
+    pane.dispose();
   });
 });

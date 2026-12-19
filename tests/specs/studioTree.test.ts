@@ -82,6 +82,41 @@ describe('Studio files tree', () => {
     expect(seriesOf('2024.vm')).toBeNull();
   });
 
+  test('a folder email in its own dedicated subfolder collapses into a single group folder (no double nesting)', () => {
+    const t = buildStudioTree(
+      [
+        { id: 'a', name: 'bad-bps.vm.html', dir: 'bad-bps', kind: 'folder' },
+        { id: 'b', name: 'welcome.vm', dir: 'campaigns/welcome', kind: 'folder' },
+      ],
+      (id) => (id === 'a' ? data(['Case1'], 'APS-B001B.xml') : data(['C1'], 'job.xml')),
+      true,
+      { names: ['logo.png'], show: true, showMap: true },
+    );
+    expect(t.paths).toEqual([
+      'bad-bps/',
+      'bad-bps/bad-bps.vm.html',
+      'bad-bps/APS-B001B.xml',
+      `bad-bps/${DERIVED_NAME}`,
+      'bad-bps/cases/',
+      'bad-bps/cases/Case1',
+      'campaigns/',
+      'campaigns/welcome/',
+      'campaigns/welcome/welcome.vm',
+      'campaigns/welcome/job.xml',
+      `campaigns/welcome/${DERIVED_NAME}`,
+      'campaigns/welcome/cases/',
+      'campaigns/welcome/cases/C1',
+      'Image library/',
+      'Image library/cid-map.json',
+      'Image library/logo.png',
+    ]);
+    expect(t.groupPath.get('a')).toBe('bad-bps/');
+    expect(t.docPath.get('a')).toBe('bad-bps/bad-bps.vm.html');
+    expect(t.groupPath.get('b')).toBe('campaigns/welcome/');
+    expect(t.cidMapPath).toBe('Image library/cid-map.json');
+    expect(entryAt(t, 'Image library/cid-map.json')).toEqual({ kind: 'cidmap' });
+  });
+
   test('stem', () => {
     expect(stemOf('bad-bps.vm.html')).toBe('bad-bps');
     expect(stemOf('a.htm')).toBe('a');

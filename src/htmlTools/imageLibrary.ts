@@ -2,9 +2,12 @@
  * Studio's image library (2026-12-18): images that `cid:` references (and
  * plain file paths) in the emails stand for. `cid:logo` takes logo.png,
  * logo.jpg… from the library, in any case; `src="images/logo.png"` takes
- * logo.png. Two sources: images you add (kept in this browser, IndexedDB)
- * and images in the folder open in Studio (read again on Sync). Added ones
- * win when names clash.
+ * logo.png. When an email's `cid:` ID doesn't match the image filename, a
+ * CID map (`images/cid-map.json` in an opened folder, or browser storage
+ * otherwise) maps image IDs to filenames/paths. Two sources: images you add
+ * (saved to `images/` in an opened folder, or IndexedDB without a folder) and
+ * images already in the folder open in Studio (read again on Sync). Added
+ * ones win when names clash.
  *
  * The preview draws them from object URLs; a message (send, .eml, the
  * Windows worker) carries them as inline parts under the template's own
@@ -20,6 +23,68 @@ export interface LibImage {
   source: 'added' | 'folder';
   /** Where it is in the opened folder ("images/logo.png"). */
   path?: string;
+}
+
+/** Maps a template's `cid:` ID (without `cid:`) to an image filename or relative path. */
+export type CidMap = Record<string, string>;
+
+const BAD_KEY = /^(__proto__|constructor|prototype)$/;
+
+export const CID_MAP_NAME = 'cid-map.json';
+export const IMAGES_FOLDER = 'images';
+export const CID_MAP_PATH = `${IMAGES_FOLDER}/${CID_MAP_NAME}`;
+
+/** Strip optional `cid:` prefix and surrounding whitespace from a map key. */
+export const normalizeCidKey = (raw: string) => raw.trim().replace(/^cid:/i, '').trim();
+
+/** Parse JSON text into a `CidMap` without throwing. */
+export function parseCidMap(text: string): { map: CidMap; error: string } {
+  const trimmed = text.trim();
+  if (!trimmed) return { map: {}, error: '' };
+  try {
+    const raw = JSON.parse(trimmed);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { map: {}, error: 'Expected a JSON object mapping image IDs to filenames, e.g. { "headerLogo": "logo.png" }' };
+    }
+    const map: CidMap = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const key = normalizeCidKey(k);
+      if (!key || BAD_KEY.test(key) || typeof v !== 'string') continue;
+      map[key] = v.trim();
+    }
+    return { map, error: '' };
+  } catch (err) {
+    return { map: {}, error: err instanceof Error ? err.message : 'Invalid JSON' };
+  }
+}
+
+export function serializeCidMap(map: CidMap): string {
+  const entries = Object.entries(map)
+    .map(([k, v]) => [normalizeCidKey(k), typeof v === 'string' ? v.trim() : ''] as const)
+    .filter(([k]) => !!k && !BAD_KEY.test(k))
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  return `${JSON.stringify(Object.fromEntries(entries), null, 2)}\n`;
+}
+
+const CID_MAP_KEY = 'mahmail.imageLibrary.cidMap';
+
+export function loadCidMap(): CidMap {
+  try {
+    const raw = globalThis.localStorage?.getItem(CID_MAP_KEY);
+    return raw ? parseCidMap(raw).map : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveCidMap(map: CidMap): void {
+  try {
+    const keys = Object.keys(map);
+    if (!keys.length) globalThis.localStorage?.removeItem(CID_MAP_KEY);
+    else globalThis.localStorage?.setItem(CID_MAP_KEY, serializeCidMap(map));
+  } catch {
+    // private mode
+  }
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
@@ -44,12 +109,21 @@ export interface ImageIndex {
   find(ref: string): LibImage | null;
 }
 
-/** The library as one index: `find("logo")`, `find("Logo.PNG")`, `find("img/logo.png")`. */
-export function indexImages(added: LibImage[], folder: LibImage[]): ImageIndex {
+const normRelPath = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '').toLowerCase();
+
+/** The library as one index: `find("logo")`, `find("Logo.PNG")`, `find("img/logo.png")`, plus explicit `cid:` → filename mappings. */
+export function indexImages(added: LibImage[], folder: LibImage[], cidMap: CidMap = {}): ImageIndex {
   const byName = new Map<string, LibImage>();
+  const byPath = new Map<string, LibImage>();
   [...added, ...folder].forEach((img) => {
     const k = img.name.toLowerCase();
     if (!byName.has(k)) byName.set(k, img);
+    if (img.path) {
+      const p = normRelPath(img.path);
+      if (!byPath.has(p)) byPath.set(p, img);
+      const underImages = p.startsWith(`${IMAGES_FOLDER}/`) ? p.slice(IMAGES_FOLDER.length + 1) : '';
+      if (underImages && !byPath.has(underImages)) byPath.set(underImages, img);
+    }
   });
   const byStem = new Map<string, LibImage>();
   Array.from(byName.values())
@@ -58,21 +132,86 @@ export function indexImages(added: LibImage[], folder: LibImage[]): ImageIndex {
       const k = stem(img.name).toLowerCase();
       if (!byStem.has(k)) byStem.set(k, img);
     });
+
+  const mapped = new Map<string, string>();
+  for (const [k, v] of Object.entries(cidMap)) {
+    const key = normalizeCidKey(k).toLowerCase();
+    const target = typeof v === 'string' ? v.trim() : '';
+    if (key && target) mapped.set(key, target);
+  }
+
+  const lookupFile = (target: string): LibImage | null => {
+    let clean = target.replace(/[?#].*$/, '').trim();
+    try {
+      clean = decodeURIComponent(clean);
+    } catch {
+      // as written
+    }
+    const rel = normRelPath(clean);
+    if (!rel) return null;
+    const hit = byPath.get(rel);
+    if (hit) return hit;
+    const base = rel.slice(rel.lastIndexOf('/') + 1);
+    if (!base) return null;
+    return byName.get(base) || byStem.get(base) || byStem.get(stem(base)) || null;
+  };
+
   return {
     images: Array.from(byName.values()),
     find(ref: string) {
-      let base = ref.replace(/^cid:/i, '').replace(/[?#].*$/, '').replace(/@.*$/, '').trim();
-      base = base.slice(base.lastIndexOf('/') + 1);
+      let raw = ref.replace(/^cid:/i, '').replace(/[?#].*$/, '').trim();
       try {
-        base = decodeURIComponent(base);
+        raw = decodeURIComponent(raw);
       } catch {
         // as written
+      }
+      const noDomain = raw.replace(/@.*$/, '').trim();
+      const base = noDomain.slice(noDomain.lastIndexOf('/') + 1);
+      // Explicit CID map wins first (exact ID, or before @domain, or basename).
+      const target = mapped.get(raw.toLowerCase()) || mapped.get(noDomain.toLowerCase()) || mapped.get(base.toLowerCase());
+      if (target) {
+        const hit = lookupFile(target);
+        if (hit) return hit;
+      }
+      if (raw.includes('/')) {
+        const byP = byPath.get(normRelPath(raw));
+        if (byP) return byP;
       }
       const k = base.toLowerCase();
       if (!k) return null;
       return byName.get(k) || byStem.get(k) || byStem.get(stem(k)) || null;
     },
   };
+}
+
+/** Image IDs (`cid:` keys) explicitly mapped to `img`. */
+export function cidsForImage(img: LibImage, cidMap: CidMap, index: ImageIndex): string[] {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(cidMap)) {
+    const key = normalizeCidKey(k);
+    if (!key || !v?.trim()) continue;
+    const hit = index.find(`cid:${key}`);
+    if (hit && hit.name.toLowerCase() === img.name.toLowerCase() && (hit.path || '') === (img.path || '')) {
+      out.push(key);
+    }
+  }
+  return out;
+}
+
+/** Mapped `cid:` entries whose target filename isn't found in the library. */
+export function brokenCidMappings(cidMap: CidMap, index: ImageIndex): Array<{ cid: string; target: string }> {
+  const out: Array<{ cid: string; target: string }> = [];
+  const plain = indexImages(
+    index.images.filter((i) => i.source === 'added'),
+    index.images.filter((i) => i.source === 'folder'),
+  );
+  for (const [k, v] of Object.entries(cidMap)) {
+    const cid = normalizeCidKey(k);
+    const target = typeof v === 'string' ? v.trim() : '';
+    if (!cid || !target) continue;
+    if (!plain.find(target)) out.push({ cid, target });
+  }
+  return out;
 }
 
 /* ---------- references in the HTML ---------- */

@@ -40,8 +40,9 @@ export type TreeEntry =
   | { kind: 'case'; id: string; index: number }
   /** Files named alike with -1, -2… (a script's test cases), grouped. */
   | { kind: 'series'; count: number }
-  /** The image library (last in the tree) and its images. */
+  /** The image library (last in the tree), its CID map, and its images. */
   | { kind: 'images' }
+  | { kind: 'cidmap' }
   | { kind: 'image'; name: string }
   | { kind: 'dir' };
 
@@ -57,8 +58,9 @@ export interface StudioTree {
   xmlPath: Map<string, string>;
   derivedPath: Map<string, string>;
   casePaths: Map<string, string[]>;
-  /** The image library's folder (when shown) and each image's path by name (lower case). */
+  /** The image library's folder (when shown), optional cid-map.json, and each image's path by name (lower case). */
   imagesPath: string | null;
+  cidMapPath: string | null;
   imagePaths: Map<string, string>;
   /** Path → display rank, for the tree's sort. */
   rank: Map<string, number>;
@@ -67,6 +69,7 @@ export interface StudioTree {
 export const UPLOADS_DIR = 'Added here';
 export const DERIVED_NAME = 'derived.vm';
 export const IMAGES_DIR = 'Image library';
+export const CID_MAP_FILE = 'cid-map.json';
 const CASES_DIR = 'cases';
 
 /** "promo-12.vm" → { stem: "promo", ext: ".vm" }: one of a numbered series (-1, _2, " 3"). */
@@ -85,7 +88,12 @@ const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeri
  * `images`: the image library's names, shown last as "Image library/" when
  * `show` (it has images, or an email uses cid: images).
  */
-export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDocData | null, hasFolder: boolean, images: { names: string[]; show: boolean } = { names: [], show: false }): StudioTree {
+export function buildStudioTree(
+  docs: TreeDoc[],
+  dataOf: (id: string) => TreeDocData | null,
+  hasFolder: boolean,
+  images: { names: string[]; show: boolean; showMap?: boolean } = { names: [], show: false },
+): StudioTree {
   const paths: string[] = [];
   const entries = new Map<string, TreeEntry>();
   const docPath = new Map<string, string>();
@@ -163,32 +171,54 @@ export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDoc
     });
   }
 
+  // Folder docs that are the sole template in their own subfolder (e.g. bad-bps/bad-bps.vm.html):
+  // when they have test data, that folder itself becomes the email's group (no nested bad-bps/bad-bps/).
+  const isDedicatedDir = (d: TreeDoc) => {
+    if (d.kind !== 'folder' || !d.dir) return false;
+    const prefix = `${d.dir.replace(/\/+$/, '')}/`;
+    return !folderDocs.some((other) => other.id !== d.id && (other.dir === d.dir || `${other.dir.replace(/\/+$/, '')}/`.startsWith(prefix)));
+  };
+
   ordered.forEach((d) => {
     const k = seriesKey(d);
     const series = k ? seriesDir.get(k) : undefined;
     let base = baseOf(d);
-    addDirs(base);
-    if (series) {
-      if (!entries.has(series)) add(series, { kind: 'series', count: seriesCount.get(k!)! });
-      base = series;
-    }
     const data = dataOf(d.id);
     if (!data) {
+      addDirs(base);
+      if (series) {
+        if (!entries.has(series)) add(series, { kind: 'series', count: seriesCount.get(k!)! });
+        base = series;
+      }
       const p = `${base}${seg(d.name)}`;
       add(p, { kind: 'doc', id: d.id });
       docPath.set(d.id, p);
       return;
     }
-    // The data folder: the file's stem, or its whole name if the stem is taken.
-    const names = takenIn(base);
-    let folderName = seg(stemOf(d.name));
-    if (names.has(folderName.toLowerCase()) && folderName.toLowerCase() !== d.name.toLowerCase()) folderName = seg(d.name);
-    let n = 2;
-    const want = folderName;
-    while (entries.has(`${base}${folderName}/`)) folderName = `${want} ${n++}`;
-    names.add(folderName.toLowerCase());
-    const g = `${base}${folderName}/`;
-    add(g, { kind: 'group', id: d.id });
+    let g: string;
+    if (!series && isDedicatedDir(d)) {
+      // Parent dirs above d.dir stay plain folders; d.dir itself becomes the mail group.
+      const parent = d.dir.includes('/') ? `${d.dir.slice(0, d.dir.lastIndexOf('/') + 1)}` : '';
+      addDirs(parent);
+      g = base;
+      add(g, { kind: 'group', id: d.id });
+    } else {
+      addDirs(base);
+      if (series) {
+        if (!entries.has(series)) add(series, { kind: 'series', count: seriesCount.get(k!)! });
+        base = series;
+      }
+      // The data folder: the file's stem, or its whole name if the stem is taken.
+      const names = takenIn(base);
+      let folderName = seg(stemOf(d.name));
+      if (names.has(folderName.toLowerCase()) && folderName.toLowerCase() !== d.name.toLowerCase()) folderName = seg(d.name);
+      let n = 2;
+      const want = folderName;
+      while (entries.has(`${base}${folderName}/`)) folderName = `${want} ${n++}`;
+      names.add(folderName.toLowerCase());
+      g = `${base}${folderName}/`;
+      add(g, { kind: 'group', id: d.id });
+    }
     groupPath.set(d.id, g);
     const file = `${g}${seg(d.name)}`;
     add(file, { kind: 'doc', id: d.id });
@@ -217,12 +247,17 @@ export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDoc
 
   // The image library, after everything else.
   let imagesPath: string | null = null;
+  let cidMapPath: string | null = null;
   const imagePaths = new Map<string, string>();
-  if (images.show || images.names.length) {
+  if (images.show || images.names.length || images.showMap) {
     let dir = `${IMAGES_DIR}/`;
     for (let n = 2; entries.has(dir); n++) dir = `${IMAGES_DIR} ${n}/`;
     imagesPath = dir;
     add(dir, { kind: 'images' });
+    if (images.showMap) {
+      cidMapPath = `${dir}${CID_MAP_FILE}`;
+      add(cidMapPath, { kind: 'cidmap' });
+    }
     images.names
       .slice()
       .sort(natural)
@@ -239,7 +274,7 @@ export function buildStudioTree(docs: TreeDoc[], dataOf: (id: string) => TreeDoc
   paths.forEach((p, i) => rank.set(p, i));
   if (hasFolder && rank.has(`${UPLOADS_DIR}/`)) rank.set(`${UPLOADS_DIR}/`, paths.length);
   if (imagesPath) rank.set(imagesPath, paths.length + 1);
-  return { paths, entries, docPath, groupPath, xmlPath, derivedPath, casePaths, imagesPath, imagePaths, rank };
+  return { paths, entries, docPath, groupPath, xmlPath, derivedPath, casePaths, imagesPath, cidMapPath, imagePaths, rank };
 }
 
 /** The tree's sort: the order `buildStudioTree` chose (folders may come without their "/"). */

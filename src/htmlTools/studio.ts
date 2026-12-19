@@ -43,18 +43,29 @@ import { buildEml, EML_DEFAULTS } from '../eml';
 import { zipStore } from '../pngFixer/zip';
 import { packImages } from '../clientPreview/packImages';
 import {
+  CID_MAP_NAME,
+  CID_MAP_PATH,
+  CidMap,
+  IMAGES_FOLDER,
   LibImage,
   addImages,
+  brokenCidMappings,
+  cidsForImage,
   clearAddedImages,
   indexImages,
   inlineParts,
   isImageFile,
   loadAddedImages,
+  loadCidMap,
   markImages,
   mimeOf,
   missingCids,
+  normalizeCidKey,
+  parseCidMap,
   previewImages,
   removeImage,
+  saveCidMap,
+  serializeCidMap,
   unmarkImages,
 } from './imageLibrary';
 import { resolveAssets } from '../library/context';
@@ -80,12 +91,35 @@ import {
 import { SessionRenderCache, SummaryInfo, hashString, renderCacheKey } from './renderCache';
 import { ToolsRunner, createToolsRunner } from './runner';
 import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, loadSettings, saveFile, saveSettings } from './store';
-import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText, titleOf } from './tools';
+import { CHAR_GROUPS, DEFAULT_CHARS, DEFAULT_TOOLS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText, titleOf } from './tools';
 import { ensureStudioCss } from './studioCss';
 import { FileTree, type FileTreeRowAttributes, type FileTreeRowDecoration, type FileTreeRowDecorationContext } from '@pierre/trees';
-import { menu, type MenuItem } from '../workspace/ui/kit';
+import { confirm as confirmDialog, dialog, el as kitEl, menu, prompt as promptDialog, W as KIT_W, type MenuItem } from '../workspace/ui/kit';
 import { DataSet, caseRows, missingNames, parseDataXml, renderCase, suggestDerived } from './dataSet';
-import { DERIVED_NAME, StudioTree, buildStudioTree, compareByRank, entryAt } from './studioTree';
+import { CID_MAP_FILE, DERIVED_NAME, StudioTree, buildStudioTree, compareByRank, entryAt, stemOf } from './studioTree';
+import {
+  FolderEmailState,
+  StudioFolderConfig,
+  compactSettingsForConfig,
+  createEmailInFolder,
+  deleteEmailFromFolder,
+  importEmailToFolder,
+  joinRel,
+  loadEmailDataFromFolder,
+  readCidMapFromFolder,
+  readDiskText,
+  readStudioConfig,
+  removeEmailDataFromFolder,
+  removeImageFromFolder,
+  resolveEmailDataDir,
+  statDiskFile,
+  writeCasesToFolder,
+  writeCidMapToFolder,
+  writeEmailDerivedToFolder,
+  writeEmailXmlToFolder,
+  writeImageToFolder,
+  writeStudioConfig,
+} from './studioFolder';
 import { FOLDER_ICON_CSS, TREE_SPRITE } from './studioIcons';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
 
@@ -261,6 +295,12 @@ interface DocData {
   active: number;
   /** Off: the preview shows the template as written. */
   on: boolean;
+  /** Opened folder mode: subfolder holding XML, derived.vm, and optional cases/. */
+  dataDir?: string;
+  xmlMtime?: number;
+  derivedMtime?: number;
+  /** Opened folder mode: auto-write rendered cases (.eml + .html) to `<dataDir>/cases/`. */
+  autoSaveCases?: boolean;
 }
 function loadAllData(lastDocId: string): Record<string, DocData> {
   const norm = (d: any): DocData | null =>
@@ -339,13 +379,27 @@ export interface Studio {
   openPath: (path: string) => void;
   /** The row of what the editor shows. Test seam. */
   activePath: () => string | null;
-  /** What the editor shows: the email, its XML, or its derived values. Test seam. */
-  pane: () => 'doc' | 'xml' | 'derived' | 'case';
+  /** What the editor shows: the email, its XML, its derived values, a case table, or the image CID map. Test seam. */
+  pane: () => 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
   setMode: (mode: CodePaneMode) => void;
   /** Add images to the image library (picker or drop). Test seam. */
   addImages: (files: File[]) => Promise<void>;
   /** The message the shown email makes (send, .eml): HTML and inline parts. Test seam. */
   message: () => Promise<{ html: string; inline: Array<{ cid: string; filename: string; contentType: string; data: string }> }>;
+  /** Connect a local directory handle directly (for tests). */
+  connectFolder: (handle: FileSystemDirectoryHandle) => Promise<void>;
+  /** Create a new email file (writes into the opened folder when connected). Test seam. */
+  createEmail: (name: string, content?: string) => Promise<void>;
+  /** Set/edit the current open editor text (email, XML, derived.vm, or cid-map.json). Test seam. */
+  setCode: (text: string) => void;
+  /** Write every case of the open email to `<dataDir>/cases/` (.eml + .html). Test seam. */
+  saveCasesToDisk: () => Promise<number>;
+  /** Update the CID image map (persists to `images/cid-map.json` when a folder is open). Test seam. */
+  setCidMap: (map: CidMap) => Promise<void>;
+  /** Toggle auto-saving rendered cases (.eml + .html) for the open email. Test seam. */
+  setAutoSaveCases: (on: boolean) => Promise<void>;
+  /** Flush any debounced disk writes (templates, XML, derived.vm, cid-map.json, studio.json). Test seam. */
+  flushSaves: () => Promise<void>;
 }
 
 export interface StudioOptions {
@@ -368,6 +422,36 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   /** A remembered folder that needs a click to be allowed again. */
   let pendingFolder: FileSystemDirectoryHandle | null = null;
   let closed = false;
+  /** Opened folder persistence state (studio.json, auto-save timers, in-flight writes). */
+  let configMtime = 0;
+  let configTimer = 0;
+  let configDirty = false;
+  let applyingConfig = false;
+  let savingNow = 0;
+  const pendingWrites = new Set<Promise<unknown>>();
+  const autoSaveTimers = new Map<string, number>();
+  const casesTimers = new Map<string, number>();
+  const trackWrite = <T>(p: Promise<T>): Promise<T> => {
+    savingNow++;
+    paintTopSafe();
+    const wrapped = p.finally(() => {
+      pendingWrites.delete(wrapped);
+      savingNow = Math.max(0, savingNow - 1);
+      paintTopSafe();
+    });
+    pendingWrites.add(wrapped);
+    return wrapped;
+  };
+  let paintTopSafe = () => {};
+  let scheduleFolderConfig = () => {};
+  const persistSettings = () => {
+    if (folder) scheduleFolderConfig();
+    else saveSettings(settings);
+  };
+  const persistPrefs = () => {
+    if (folder) scheduleFolderConfig();
+    else savePrefs(prefs);
+  };
 
   /** Tool runs per file, reused while the file and the tools are unchanged. */
   const runs = new Map<string, { key: string; run: ToolRun }>();
@@ -535,7 +619,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const codeHeadR = h('div', `${CLS}-code-head-r`);
   const wrapBtn = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Wrap', 'Wrap long lines', () => {
     prefs.wrap = !prefs.wrap;
-    savePrefs(prefs);
+    persistPrefs();
     code.setWrap(prefs.wrap);
     paintCodeHead();
   });
@@ -543,7 +627,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     `${CLS}-btn ${CLS}-btn-xs`,
     '',
     'Add a #set line for each value the template reads that neither the XML nor these lines give (guessed from its name)',
-    () => current && addMissing(current),
+    () => {
+      if (pane === 'cidmap') addMissingCidsToMap();
+      else if (current) addMissing(current);
+    },
   );
   addMissingBtn.hidden = true;
   // One case's data (a table in the editor's place): filter by name or value.
@@ -578,7 +665,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       // Test data shows Input only; that isn't your choice of mode.
       if (pane === 'doc') {
         prefs.mode = m;
-        savePrefs(prefs);
+        persistPrefs();
       }
       paintCodeHead();
       paintLayout();
@@ -613,14 +700,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   );
   const darkBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon ${CLS}-dark-btn`, uiIcon('moon'), 'Dark mode, where the client’s dark mode is modeled', () => {
     settings.dark = !settings.dark;
-    saveSettings(settings);
+    persistSettings();
     paintCenterBar();
     paintClients();
     renderPreview();
   });
   const cardToggle = btn(`${CLS}-card-toggle`, `${uiIcon('mail')}<span>Clients</span>${uiIcon('chevron')}`, 'Show or hide clients and tools', () => {
     prefs.right = !prefs.right;
-    savePrefs(prefs);
+    persistPrefs();
     paintLayout();
   });
   topR.insertBefore(cardToggle, sendBtn);
@@ -662,7 +749,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const toolsHead = h('div', `${CLS}-tools-head`);
   const toolsFold = btn(`${CLS}-tools-fold`, `<span class="${CLS}-tools-head-l">${uiIcon('chevron')}<span>Tools</span></span><span class="${CLS}-tools-delta"></span>`, 'Show or hide the tools', () => {
     prefs.toolsOpen = !prefs.toolsOpen;
-    savePrefs(prefs);
+    persistPrefs();
     paintTools();
   });
   const allToolsSw = btn(`${CLS}-sw ${CLS}-sw-all`, '', 'Turn every tool on or off', () => toggleAllTools());
@@ -702,7 +789,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       opt.title = info.title;
       const sw = btn(`${CLS}-sw`, '', info.label, () => {
         settings.chars[info.id] = !settings.chars[info.id];
-        saveSettings(settings);
+        persistSettings();
         paintTools();
         process(0);
       });
@@ -732,13 +819,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const stL = h('div', `${CLS}-st-l`);
   const leftToggle = btn(`${CLS}-st-btn`, `${uiIcon('panelLeft')}<span>Code</span>`, 'Show or hide the code', () => {
     prefs.left = !prefs.left;
-    savePrefs(prefs);
+    persistPrefs();
     paintLayout();
   });
   const drawerToggle = btn(`${CLS}-st-btn`, `${uiIcon('layers')}<span>Files</span>`, 'Show or hide the files', () => {
     const on = !drawerOn();
     isSplit() ? (prefs.drawerSplit = on) : (prefs.drawer = on);
-    savePrefs(prefs);
+    persistPrefs();
     paintLayout();
   });
   const folderText = h('span', `${CLS}-st-msg`);
@@ -811,21 +898,128 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const set = parsedOf(d)?.set;
     return set && set.cases.length ? set : null;
   };
-  const persistData = () => saveAllData(allData);
 
-  /* ---------- the image library (imageLibrary.ts) ---------- */
+  /** Ensure `dd.dataDir` is set for a folder email. */
+  const ensureDataDir = (d: Doc, dd: DocData): string => {
+    if (!dd.dataDir && d.entry) dd.dataDir = resolveEmailDataDir(d.entry, folderEntries);
+    return dd.dataDir || stemOf(d.name);
+  };
 
-  /** Images you added (kept in this browser) and those in the opened folder. */
+  /** Write `studio.json` to the opened folder. */
+  const writeFolderConfigNow = async () => {
+    clearTimeout(configTimer);
+    configTimer = 0;
+    if (!folder || applyingConfig) return;
+    configDirty = false;
+    const rootHandle = folder;
+    const emails: Record<string, FolderEmailState> = {};
+    for (const d of docs) {
+      if (d.kind !== 'folder') continue;
+      const dd = allData[d.id];
+      if (!dd) continue;
+      emails[d.path] = {
+        dataDir: ensureDataDir(d, dd),
+        xmlFile: dd.xmlName,
+        active: dd.active,
+        on: dd.on,
+        ...(dd.autoSaveCases ? { autoSaveCases: true } : {}),
+      };
+    }
+    const cfg: StudioFolderConfig = {
+      version: 1,
+      settings: compactSettingsForConfig(settings),
+      prefs: {
+        mode: prefs.mode,
+        wrap: prefs.wrap,
+        drawer: prefs.drawer,
+        drawerSplit: prefs.drawerSplit,
+        left: prefs.left,
+        right: prefs.right,
+        leftW: prefs.leftW,
+        drawerW: prefs.drawerW,
+        splitW: prefs.splitW,
+        toolsOpen: prefs.toolsOpen,
+        zoom: prefs.zoom,
+        gridZoom: prefs.gridZoom,
+        lastPath: current?.kind === 'folder' ? current.path : '',
+        pane,
+      },
+      emails,
+    };
+    try {
+      const r = await trackWrite(writeStudioConfig(rootHandle, cfg));
+      if (folder === rootHandle) configMtime = r.mtime;
+    } catch {
+      // read-only mount or permission revoked: keep in memory for this session
+    }
+  };
+  scheduleFolderConfig = () => {
+    if (!folder || applyingConfig) return;
+    configDirty = true;
+    clearTimeout(configTimer);
+    configTimer = window.setTimeout(() => void writeFolderConfigNow(), 300);
+  };
+
+  /** Write a folder email's XML and/or `derived.vm` to disk; falls back to localStorage without a folder. */
+  const persistEmailFiles = (d: Doc, opts: { xml?: boolean; derived?: boolean; prevXmlName?: string } = {}) => {
+    if (!folder || d.kind !== 'folder') return;
+    const dd = allData[d.id];
+    if (!dd) return;
+    const rootHandle = folder;
+    const dir = ensureDataDir(d, dd);
+    if (opts.xml) {
+      const xmlName = dd.xmlName;
+      const xml = dd.xml;
+      void trackWrite(
+        writeEmailXmlToFolder(rootHandle, dir, xmlName, xml, opts.prevXmlName).then((r) => {
+          if (folder === rootHandle && allData[d.id] === dd) dd.xmlMtime = r.mtime;
+        }),
+      ).catch((err) => say(`Couldn’t save ${xmlName}: ${err instanceof Error ? err.message : String(err)}`, 'error'));
+    }
+    if (opts.derived) {
+      const prelude = dd.prelude;
+      void trackWrite(
+        writeEmailDerivedToFolder(rootHandle, dir, prelude).then((r) => {
+          if (folder === rootHandle && allData[d.id] === dd) dd.derivedMtime = r.mtime;
+        }),
+      ).catch((err) => say(`Couldn’t save ${DERIVED_NAME}: ${err instanceof Error ? err.message : String(err)}`, 'error'));
+    }
+  };
+
+  const persistData = (d?: Doc | null, opts: { xml?: boolean; derived?: boolean; prevXmlName?: string } = {}) => {
+    if (folder) {
+      if (d && d.kind === 'folder') persistEmailFiles(d, opts);
+      scheduleFolderConfig();
+      return;
+    }
+    saveAllData(allData);
+  };
+
+  /* ---------- the image library & CID map (imageLibrary.ts) ---------- */
+
+  /** Images you added (kept in this browser when no folder is open) and those in the opened folder. */
   let libAdded: LibImage[] = [];
   let libFolder: LibImage[] = [];
-  let lib = indexImages([], []);
+  /** Explicit image ID (`cid:`) -> filename map (persisted to `images/cid-map.json` when a folder is open). */
+  let cidMap: CidMap = loadCidMap();
+  let cidMapText = Object.keys(cidMap).length ? serializeCidMap(cidMap) : '{\n  \n}\n';
+  let cidMapError = '';
+  let cidMapMtime = 0;
+  let cidMapOnDisk = false;
+  let cidMapTimer = 0;
+  let cidMapDirty = false;
+  let lib = indexImages([], [], cidMap);
   /** Changes when the library does: renders made with other images are redone. */
   let libSig = '';
   const libUrls = new Map<Blob, string>();
   const libUrl = (img: LibImage) => {
     let u = libUrls.get(img.blob);
     if (!u) {
-      u = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(img.blob) : '';
+      try {
+        u = typeof URL.createObjectURL === 'function' && img.blob instanceof Blob ? URL.createObjectURL(img.blob) : '';
+      } catch {
+        u = '';
+      }
       libUrls.set(img.blob, u);
     }
     return u;
@@ -833,16 +1027,22 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   /** The library's folder opens once after you add to it. */
   let revealImages = false;
   const libChanged = () => {
-    lib = indexImages(libAdded, libFolder);
+    const activeAdded = folder ? [] : libAdded;
+    lib = indexImages(activeAdded, libFolder, cidMap);
     const live = new Set(lib.images.map((i) => i.blob));
     libUrls.forEach((u, b) => {
       if (live.has(b)) return;
       u && URL.revokeObjectURL(u);
       libUrls.delete(b);
     });
-    libSig = lib.images.map((i) => `${i.name}:${i.blob.size}:${(i.blob as File).lastModified || 0}:${i.source}`).join('|');
+    const mapSig = Object.entries(cidMap)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${v}`)
+      .join(',');
+    libSig = `${lib.images.map((i) => `${i.name}:${i.blob.size}:${(i.blob as File).lastModified || 0}:${i.source}`).join('|')}#${mapSig}`;
     pv = null;
     refreshTree();
+    paintCodeHead();
     paintStatus();
     renderPreview();
   };
@@ -858,10 +1058,141 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     return packImages(unmarkImages(resolveAssets(marked.html, editor)), await inlineParts(marked.used));
   };
 
+  const writeCidMapNow = async () => {
+    clearTimeout(cidMapTimer);
+    cidMapTimer = 0;
+    cidMapDirty = false;
+    if (folder) {
+      const rootHandle = folder;
+      const text = cidMapText;
+      try {
+        const r = await trackWrite(writeCidMapToFolder(rootHandle, text));
+        if (folder === rootHandle) {
+          cidMapMtime = r.mtime;
+          cidMapOnDisk = true;
+        }
+      } catch (err) {
+        say(`Couldn’t save ${CID_MAP_PATH}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    } else {
+      saveCidMap(cidMap);
+    }
+  };
+
+  const applyCidMapObject = async (next: CidMap) => {
+    cidMap = { ...next };
+    cidMapText = serializeCidMap(cidMap);
+    cidMapError = '';
+    if (pane === 'cidmap') code.setInputValue(cidMapText);
+    libChanged();
+    await writeCidMapNow();
+  };
+
+  const addMissingCidsToMap = () => {
+    const miss = current?.text ? missingCids(current.text, lib) : [];
+    if (!miss.length) return false;
+    const next: CidMap = { ...cidMap };
+    let added = 0;
+    for (const id of miss) {
+      const exists = Object.keys(next).some((k) => normalizeCidKey(k).toLowerCase() === id.toLowerCase());
+      if (!exists) {
+        next[id] = '';
+        added++;
+      }
+    }
+    if (!added) return false;
+    void applyCidMapObject(next);
+    revealImages = true;
+    openCidMap();
+    say(`Added ${plural(added, 'image ID')} to ${CID_MAP_NAME}: set each filename`, 'ok');
+    return true;
+  };
+
+  const promptMapCidToImage = async (img: LibImage) => {
+    const miss = current?.text ? missingCids(current.text, lib) : [];
+    const targetVal = img.path && img.path.toLowerCase().startsWith(`${IMAGES_FOLDER}/`) ? img.path.slice(IMAGES_FOLDER.length + 1) : img.path || img.name;
+    let picked = '';
+    if (miss.length) {
+      const selectEl = kitEl('select', { class: `${KIT_W}-input` }) as HTMLSelectElement;
+      miss.forEach((id) => selectEl.append(kitEl('option', { value: id }, `cid:${id}`)));
+      selectEl.append(kitEl('option', { value: '__custom__' }, 'Other ID…'));
+      const customInput = kitEl('input', { class: `${KIT_W}-input`, type: 'text', placeholder: 'e.g. headerLogo (without cid:)', hidden: true }) as HTMLInputElement;
+      selectEl.addEventListener('change', () => {
+        customInput.hidden = selectEl.value !== '__custom__';
+        if (!customInput.hidden) customInput.focus();
+      });
+      const body = kitEl(
+        'div',
+        { class: `${KIT_W}-field` },
+        kitEl('label', { class: `${KIT_W}-label` }, `Image ID (cid:) to map to ${targetVal}`),
+        selectEl,
+        customInput,
+        kitEl('p', { class: `${KIT_W}-hint` }, `Saved in ${folder ? CID_MAP_PATH : CID_MAP_NAME}.`),
+      );
+      const res = await dialog({
+        title: `Map image ID → ${img.name}`,
+        body,
+        buttons: [
+          { label: 'Cancel', value: '' },
+          { label: 'Map', value: 'ok', primary: true },
+        ],
+      });
+      if (res !== 'ok') return;
+      picked = selectEl.value === '__custom__' ? customInput.value : selectEl.value;
+    } else {
+      const res = await promptDialog(`Map image ID → ${img.name}`, {
+        label: 'Image ID (cid:)',
+        placeholder: 'e.g. headerLogo (without cid:)',
+        ok: 'Map',
+        hint: `Maps cid:<id> in your templates to ${targetVal} (saved in ${folder ? CID_MAP_PATH : CID_MAP_NAME}).`,
+      });
+      if (!res) return;
+      picked = res;
+    }
+    const key = normalizeCidKey(picked);
+    if (!key) return;
+    const next: CidMap = { ...cidMap };
+    // Replace any existing key differing only in case.
+    for (const k of Object.keys(next)) {
+      if (normalizeCidKey(k).toLowerCase() === key.toLowerCase()) delete next[k];
+    }
+    next[key] = targetVal;
+    await applyCidMapObject(next);
+    say(`Mapped cid:${key} → ${targetVal}`, 'ok');
+  };
+
+  const unmapCidKey = async (cidKey: string) => {
+    const next: CidMap = { ...cidMap };
+    delete next[cidKey];
+    await applyCidMapObject(next);
+    say(`Unmapped cid:${cidKey}`);
+  };
+
   const addToLibrary = async (files: File[]) => {
     const imgs = files.filter(isImageFile);
     if (!imgs.length) {
       say('No images there (.png, .jpg, .gif, .webp, .svg)', 'error');
+      return;
+    }
+    if (folder) {
+      const rootHandle = folder;
+      if (!(await requestFolderPermission(rootHandle, 'readwrite'))) {
+        say('Writing to the folder was not allowed', 'error');
+        return;
+      }
+      let written = 0;
+      for (const f of imgs) {
+        try {
+          await trackWrite(writeImageToFolder(rootHandle, f));
+          written++;
+        } catch (err) {
+          say(`Couldn’t save ${f.name}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        }
+      }
+      if (closed || folder !== rootHandle) return;
+      revealImages = true;
+      await loadFolderImages(rootHandle);
+      if (written) say(`${plural(written, 'image')} saved to ${IMAGES_FOLDER}/`, 'ok');
       return;
     }
     const n = await addImages(imgs);
@@ -871,12 +1202,19 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     libChanged();
     say(`${plural(n, 'image')} in the image library`, 'ok');
   };
-  const dropImage = async (name: string) => {
-    await removeImage(name);
+  const dropImage = async (img: LibImage) => {
+    if (folder && img.source === 'folder' && img.path) {
+      await trackWrite(removeImageFromFolder(folder, img.path));
+      if (closed) return;
+      await loadFolderImages(folder);
+      say(`${img.name} removed from ${IMAGES_FOLDER}/`);
+      return;
+    }
+    await removeImage(img.name);
     libAdded = await loadAddedImages();
     if (closed) return;
     libChanged();
-    say(`${name} removed from the image library`);
+    say(`${img.name} removed from the image library`);
   };
   const clearLibrary = async () => {
     const n = libAdded.length;
@@ -953,8 +1291,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const lines = suggestDerived(names, d.text || '', set);
     if (!lines.trim()) return false;
     dd.prelude = dd.prelude.trim() ? `${dd.prelude.replace(/\s+$/, '')}\n${lines}` : lines;
-    persistData();
+    persistData(d, { derived: true });
     if (d === current && pane === 'derived') code.setInputValue(dd.prelude);
+    if (dd.autoSaveCases) scheduleAutoSaveCases(d);
     return true;
   };
   /** New data on a template: draft its derived values once. */
@@ -972,13 +1311,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     renderPreview();
   };
 
-  /* ---------- the editor shows the email, its XML, or its derived values ---------- */
+  /* ---------- the editor shows the email, its XML, its derived values, or cid-map.json ---------- */
 
-  /** 'case': the shown case's values, as a table in the editor's place. */
-  type Pane = 'doc' | 'xml' | 'derived' | 'case';
+  /** 'case': the shown case's values, as a table in the editor's place. 'cidmap': images/cid-map.json. */
+  type Pane = 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
   let pane: Pane = 'doc';
-  /** The email's file name, its XML's, or derived.vm (as the tree shows them). */
+  /** The email's file name, its XML's, derived.vm, or cid-map.json (as the tree shows them). */
   const paneName = (d: Doc, p: Pane) => {
+    if (p === 'cidmap') return CID_MAP_FILE;
     if (p === 'case') {
       const c = setOf(d)?.cases[dataOf(d)?.active ?? 0];
       return c ? c.label : 'case';
@@ -986,7 +1326,21 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const path = p === 'xml' ? treeModel.xmlPath.get(d.id) : p === 'derived' ? treeModel.derivedPath.get(d.id) : null;
     return path ? path.slice(path.lastIndexOf('/') + 1) : p === 'xml' ? dataOf(d)?.xmlName || 'test-data.xml' : p === 'derived' ? DERIVED_NAME : d.name;
   };
+  const openCidMap = () => {
+    pane = 'cidmap';
+    showCaseView(false);
+    code.setFile('__cidmap__', cidMapText, '', 'json');
+    if (code.getMode() !== 'input') code.setMode('input');
+    if (!prefs.left) {
+      prefs.left = true;
+      paintLayout();
+    }
+    persistPrefs();
+    paintCodeHead();
+    syncTreeActive();
+  };
   const openPane = (d: Doc, p: Pane) => {
+    if (p === 'cidmap') return openCidMap();
     if (p !== 'doc' && !dataOf(d)) p = 'doc';
     if (d !== current) select(d);
     if (current !== d) return;
@@ -997,7 +1351,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       const dd = dataOf(d)!;
       if (!dd.on) {
         dd.on = true;
-        persistData();
+        persistData(d);
         dataChanged();
       }
       paintCaseView();
@@ -1012,36 +1366,70 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     }
     if (!prefs.left) {
       prefs.left = true;
-      savePrefs(prefs);
       paintLayout();
     }
+    persistPrefs();
     paintCodeHead();
     syncTreeActive();
   };
 
   let dataTimer = 0;
-  /** Typing in the XML or derived.vm. */
+  let pendingDataEdit: { doc: Doc; kind: 'xml' | 'derived'; prevXmlName?: string } | null = null;
+  const commitDataEdit = () => {
+    clearTimeout(dataTimer);
+    dataTimer = 0;
+    const job = pendingDataEdit;
+    pendingDataEdit = null;
+    if (!job || closed) return;
+    const { doc: d, kind: p } = job;
+    const dd = dataOf(d);
+    if (!dd) return;
+    let prevXmlName = job.prevXmlName;
+    // XML pasted into an empty file takes its name from its type.
+    if (p === 'xml' && dd.xmlName === DEFAULT_XML && dd.xml.trim()) {
+      const named = xmlNameFor(dd.xml);
+      if (named !== DEFAULT_XML && parsedOf(d)?.set) {
+        prevXmlName = dd.xmlName;
+        dd.xmlName = named;
+      }
+    }
+    persistData(d, p === 'xml' ? { xml: true, prevXmlName } : { derived: true });
+    const p2 = parsedOf(d);
+    if (p === 'xml' && p2?.set && autoDraft(d)) say(`${plural(p2.set.cases.length, 'case')} · derived values drafted in ${DERIVED_NAME}`, 'ok');
+    if (dd.autoSaveCases) scheduleAutoSaveCases(d);
+    dataChanged();
+  };
+
+  const commitCidMapEdit = () => {
+    clearTimeout(cidMapTimer);
+    cidMapTimer = 0;
+    if (closed || !cidMapDirty) return;
+    const parsed = parseCidMap(cidMapText);
+    cidMapError = parsed.error;
+    if (!parsed.error) cidMap = parsed.map;
+    libChanged();
+    void writeCidMapNow();
+  };
+
+  /** Typing in the XML, derived.vm, or cid-map.json. */
   const onDataEdit = (value: string) => {
+    if (pane === 'cidmap') {
+      cidMapText = value;
+      cidMapDirty = true;
+      clearTimeout(cidMapTimer);
+      cidMapTimer = window.setTimeout(commitCidMapEdit, 300);
+      return;
+    }
     const d = current;
     const dd = dataOf(d);
     if (!d || !dd) return;
     const p = pane;
-    if (p === 'case') return;
+    if (p === 'case' || p === 'doc') return;
     if (p === 'xml') dd.xml = value;
     else dd.prelude = value;
+    pendingDataEdit = { doc: d, kind: p, prevXmlName: pendingDataEdit?.doc === d && pendingDataEdit.kind === p ? pendingDataEdit.prevXmlName : undefined };
     clearTimeout(dataTimer);
-    dataTimer = window.setTimeout(() => {
-      if (closed) return;
-      // XML pasted into an empty file takes its name from its type.
-      if (p === 'xml' && dd.xmlName === DEFAULT_XML && value.trim()) {
-        const named = xmlNameFor(value);
-        if (named !== DEFAULT_XML && parsedOf(d)?.set) dd.xmlName = named;
-      }
-      persistData();
-      const p2 = parsedOf(d);
-      if (p === 'xml' && p2?.set && autoDraft(d)) say(`${plural(p2.set.cases.length, 'case')} · derived values drafted in ${DERIVED_NAME}`, 'ok');
-      dataChanged();
-    }, 300);
+    dataTimer = window.setTimeout(commitDataEdit, 300);
   };
 
   /** Attach XML to an email (replacing its XML; its derived values stay). Empty text: a file to paste into. */
@@ -1055,14 +1443,24 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       }
     }
     const was = allData[d.id];
-    allData[d.id] = { xmlName: name, xml: text, prelude: was?.prelude ?? '', active: was && was.xmlName === name ? was.active : 0, on: true };
-    persistData();
+    const dataDir = was?.dataDir || (folder && d.entry ? resolveEmailDataDir(d.entry, folderEntries) : undefined);
+    allData[d.id] = {
+      xmlName: name,
+      xml: text,
+      prelude: was?.prelude ?? '',
+      active: was && was.xmlName === name ? was.active : 0,
+      on: true,
+      ...(dataDir ? { dataDir } : {}),
+      ...(was?.autoSaveCases ? { autoSaveCases: true } : {}),
+    };
+    persistData(d, { xml: true, prevXmlName: was?.xmlName });
     if (d !== current) select(d);
     const set = setOf(d);
     if (set) say(`${plural(set.cases.length, 'case')} from ${name}`, 'ok');
     autoDraft(d);
     newGroups.add(d.id);
-    if (pane !== 'doc' && current === d) openPane(d, pane);
+    if (pane !== 'doc' && pane !== 'cidmap' && current === d) openPane(d, pane);
+    if (allData[d.id]?.autoSaveCases) scheduleAutoSaveCases(d);
     dataChanged();
     return true;
   };
@@ -1081,11 +1479,15 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     setTimeout(() => code.focus(), 30);
   };
   const removeData = (d: Doc) => {
-    if (!allData[d.id]) return;
+    const old = allData[d.id];
+    if (!old) return;
     delete allData[d.id];
     parsedBy.delete(d.id);
+    if (folder && d.kind === 'folder' && old.dataDir) {
+      void trackWrite(removeEmailDataFromFolder(folder, old.dataDir, old.xmlName));
+    }
     persistData();
-    if (d === current && pane !== 'doc') openPane(d, 'doc');
+    if (d === current && pane !== 'doc' && pane !== 'cidmap') openPane(d, 'doc');
     say(`Test data removed from ${d.name}`);
     dataChanged();
   };
@@ -1093,7 +1495,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const dd = dataOf(d);
     if (!dd) return;
     dd.on = on;
-    persistData();
+    persistData(d);
     if (d !== current) select(d);
     dataChanged();
   };
@@ -1103,7 +1505,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (!dd || !set) return;
     dd.active = Math.max(0, Math.min(i, set.cases.length - 1));
     dd.on = true;
-    persistData();
+    persistData(d);
     if (d !== current) select(d);
     dataChanged();
   };
@@ -1120,7 +1522,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (!d || !path) return;
     if (!drawerOn()) {
       isSplit() ? (prefs.drawerSplit = true) : (prefs.drawer = true);
-      savePrefs(prefs);
+      persistPrefs();
       paintLayout();
     }
     [treeModel.groupPath.get(d.id), path.slice(0, path.lastIndexOf('/') + 1)].forEach((dir) => {
@@ -1269,6 +1671,65 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     }
   }
 
+  /** Write every rendered case of `d` to `<dataDir>/cases/` as both `.eml` and `.html`. */
+  async function saveCasesForDoc(d: Doc, opts: { silent?: boolean } = {}): Promise<number> {
+    if (!folder || d.kind !== 'folder') {
+      if (!opts.silent) say('Open a folder first to save cases on disk', 'error');
+      return 0;
+    }
+    const set = setOf(d);
+    const dd = dataOf(d);
+    if (!set || !dd) return 0;
+    const rootHandle = folder;
+    if (!opts.silent) say(`Saving ${plural(set.cases.length, 'case')} (.eml + .html)…`);
+    try {
+      const out = await outputFor(d);
+      if (!out || closed || folder !== rootHandle) return 0;
+      const stem = d.name.replace(/(\.vm)?\.html?$|\.vm$/i, '');
+      const hasVm = VELOCITY_SYNTAX_RE.test(out);
+      const renderedCases = [];
+      for (let i = 0; i < set.cases.length; i++) {
+        const c = set.cases[i];
+        const rendered = hasVm ? renderCase(out, c, dd.prelude ?? '') : out;
+        const { html, inline } = await payloadOf(rendered);
+        const eml = buildEml(html, { from: fromAddr || EML_DEFAULTS.from, to: EML_DEFAULTS.to, subject: titleOf(html, d.name), text: plainText(html) }, new Date(), inline);
+        renderedCases.push({ baseName: safeName(`${stem}-${c.label}`), html: rendered, eml });
+      }
+      if (closed || folder !== rootHandle) return 0;
+      const dataDir = ensureDataDir(d, dd);
+      const res = await trackWrite(writeCasesToFolder(rootHandle, dataDir, renderedCases));
+      if (!opts.silent) say(`Saved ${plural(res.count, 'case')} (.eml + .html) to ${res.dir}/`, 'ok');
+      return res.count;
+    } catch (err) {
+      if (!opts.silent) say(`Couldn’t save cases: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return 0;
+    }
+  }
+
+  function scheduleAutoSaveCases(d: Doc) {
+    if (!folder || d.kind !== 'folder' || !allData[d.id]?.autoSaveCases) return;
+    const prev = casesTimers.get(d.id);
+    if (prev) clearTimeout(prev);
+    const t = window.setTimeout(() => {
+      casesTimers.delete(d.id);
+      if (!closed && folder && allData[d.id]?.autoSaveCases) void saveCasesForDoc(d, { silent: true });
+    }, 900);
+    casesTimers.set(d.id, t);
+  }
+
+  async function setAutoSaveCasesForDoc(d: Doc, on: boolean) {
+    const dd = dataOf(d);
+    if (!dd) return;
+    dd.autoSaveCases = on;
+    persistData(d);
+    refreshTree();
+    if (on) {
+      await saveCasesForDoc(d);
+    } else {
+      say(`Auto-save cases turned off for ${d.name}`);
+    }
+  }
+
   /* ---------- the files tree (@pierre/trees; see studioTree.ts) ---------- */
 
   const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
@@ -1306,19 +1767,34 @@ ${FOLDER_ICON_CSS}
       { label: 'Remove test data', icon: 'trash', danger: true, run: () => removeData(d) },
     ];
   };
-  const libraryItems = (): MenuItem[] => [
-    { label: 'Add images…', icon: 'upload', hint: '.png .jpg .gif', run: () => imageInput.click() },
-    { label: 'Add a folder of images…', icon: 'folder', run: () => imageDirInput.click() },
-    ...(libAdded.length ? [{ separator: true, label: '' }, { label: `Remove the ${plural(libAdded.length, 'added image')}`, icon: 'trash' as const, danger: true, run: () => void clearLibrary() }] : []),
-  ];
+  const libraryItems = (): MenuItem[] => {
+    const miss = current?.text ? missingCids(current.text, lib) : [];
+    return [
+      { label: 'Add images…', icon: 'upload', hint: folder ? `Saves to ${IMAGES_FOLDER}/` : '.png .jpg .gif', run: () => imageInput.click() },
+      { label: 'Add a folder of images…', icon: 'folder', run: () => imageDirInput.click() },
+      { separator: true, label: '' },
+      { label: `Open ${CID_MAP_NAME}`, icon: 'code', hint: 'Map cid: IDs → filenames', run: () => openCidMap() },
+      ...(miss.length ? [{ label: `Add ${miss.length} missing ID${miss.length === 1 ? '' : 's'} to ${CID_MAP_NAME}`, icon: 'plus' as const, run: () => addMissingCidsToMap() }] : []),
+      ...(!folder && libAdded.length ? [{ separator: true, label: '' }, { label: `Remove the ${plural(libAdded.length, 'added image')}`, icon: 'trash' as const, danger: true, run: () => void clearLibrary() }] : []),
+    ];
+  };
   const menuFor = (path: string): MenuItem[] => {
     const e = entryAt(treeModel, path);
     if (!e || e.kind === 'dir' || e.kind === 'series') return [];
     if (e.kind === 'images') return libraryItems();
+    if (e.kind === 'cidmap') {
+      const miss = current?.text ? missingCids(current.text, lib) : [];
+      return [
+        { label: `Open ${CID_MAP_NAME}`, icon: 'code', run: () => openCidMap() },
+        ...(miss.length ? [{ label: `Add ${miss.length} missing ID${miss.length === 1 ? '' : 's'}`, icon: 'plus' as const, run: () => addMissingCidsToMap() }] : []),
+      ];
+    }
     if (e.kind === 'image') {
       const img = lib.images.find((i) => i.name.toLowerCase() === e.name.toLowerCase());
       if (!img) return [];
-      const ref = `cid:${img.name.replace(/\.[a-z0-9]+$/i, '')}`;
+      const mappedIds = cidsForImage(img, cidMap, lib);
+      const ref = `cid:${mappedIds[0] || img.name.replace(/\.[a-z0-9]+$/i, '')}`;
+      const inImagesDir = !!(folder && img.source === 'folder' && img.path?.toLowerCase().startsWith(`${IMAGES_FOLDER}/`));
       return [
         {
           label: `Copy ${ref}`,
@@ -1330,15 +1806,24 @@ ${FOLDER_ICON_CSS}
             );
           },
         },
+        { label: 'Map image ID (cid:)…', icon: 'data', hint: 'When ID ≠ filename', run: () => void promptMapCidToImage(img) },
+        ...mappedIds.map((id) => ({ label: `Unmap cid:${id}`, icon: 'close' as const, run: () => void unmapCidKey(id) })),
         { separator: true, label: '' },
         img.source === 'added'
-          ? { label: 'Remove from the library', icon: 'trash', danger: true, run: () => void dropImage(img.name) }
-          : { label: 'In the opened folder', icon: 'folder', hint: img.path, disabled: true, run: () => undefined },
+          ? { label: 'Remove from the library', icon: 'trash', danger: true, run: () => void dropImage(img) }
+          : inImagesDir
+            ? { label: `Remove from ${IMAGES_FOLDER}/`, icon: 'trash', danger: true, run: () => void dropImage(img) }
+            : { label: 'In the opened folder', icon: 'folder', hint: img.path, disabled: true, run: () => undefined },
       ];
     }
     const d = docById(e.id);
     if (!d) return [];
-    const remove: MenuItem[] = d.kind === 'upload' ? [{ separator: true, label: '' }, { label: 'Remove from list', icon: 'close', danger: true, run: () => removeUpload(d) }] : [];
+    const remove: MenuItem[] =
+      d.kind === 'upload'
+        ? [{ separator: true, label: '' }, { label: 'Remove from list', icon: 'close', danger: true, run: () => removeUpload(d) }]
+        : folder
+          ? [{ separator: true, label: '' }, { label: 'Delete email', icon: 'trash', danger: true, run: () => void removeFolderEmail(d) }]
+          : [];
     switch (e.kind) {
       case 'doc':
         return [{ label: 'Open', icon: 'code', run: () => openPane(d, 'doc') }, { separator: true, label: '' }, ...docItems(d), ...remove];
@@ -1358,12 +1843,21 @@ ${FOLDER_ICON_CSS}
           ...(n ? [{ label: `Add ${n} missing`, icon: 'plus' as const, hint: 'Guessed from their names', run: () => addMissingNow(d) }] : []),
         ];
       }
-      case 'cases':
+      case 'cases': {
+        const dd = dataOf(d);
+        const dirHint = dd ? `${ensureDataDir(d, dd)}/cases/` : 'cases/';
         return [
           ...docItems(d).slice(0, 1),
-          ...(setOf(d) && dataOf(d)?.on ? [{ label: 'Re-render all cases', icon: 'reset' as const, hint: 'Real renders skip their cache', run: () => rerenderAll(d) }] : []),
+          ...(setOf(d) && dd?.on ? [{ label: 'Re-render all cases', icon: 'reset' as const, hint: 'Real renders skip their cache', run: () => rerenderAll(d) }] : []),
+          ...(setOf(d) && folder && d.kind === 'folder'
+            ? [
+                { label: 'Save cases to folder (.eml + .html)', icon: 'folder' as const, hint: dirHint, run: () => void saveCasesForDoc(d) },
+                { label: 'Auto-save cases to folder', icon: 'check' as const, hint: dd?.autoSaveCases ? 'On' : 'Off', run: () => void setAutoSaveCasesForDoc(d, !dd?.autoSaveCases) },
+              ]
+            : []),
           ...(setOf(d) ? [{ label: 'Export every case (.eml)', icon: 'export' as const, hint: 'One .eml each, in a zip', run: () => void exportAllEml(d) }] : []),
         ];
+      }
       case 'case':
         return [
           { label: 'Preview this case', icon: 'eye', run: () => pickCase(d, e.index) },
@@ -1389,14 +1883,33 @@ ${FOLDER_ICON_CSS}
     if (e.kind === 'images') {
       // The open email's cid: images that have no picture here.
       const miss = current?.text ? missingCids(current.text, lib) : [];
-      if (miss.length) return { text: `${miss.length} missing`, title: `${current!.name} uses ${miss.map((m) => `cid:${m}`).join(', ')}: no image of that name here (add one: right-click)`, parts: [{ text: `${miss.length} missing`, color: warn }] };
+      if (miss.length) return { text: `${miss.length} missing`, title: `${current!.name} uses ${miss.map((m) => `cid:${m}`).join(', ')}: no image of that name here (add images or map IDs in ${CID_MAP_NAME})`, parts: [{ text: `${miss.length} missing`, color: warn }] };
       return lib.images.length
-        ? { text: String(lib.images.length), title: `${plural(lib.images.length, 'image')}: cid:logo in an email takes logo.png (any case, .png .jpg .gif…); src="img/logo.png" takes logo.png` }
+        ? { text: String(lib.images.length), title: `${plural(lib.images.length, 'image')}: cid:logo in an email takes logo.png (any case, .png .jpg .gif…); use ${CID_MAP_NAME} when IDs don’t match filenames` }
         : { text: 'add', title: 'Add the images the emails use (right-click, or drop them on Studio)' };
+    }
+    if (e.kind === 'cidmap') {
+      if (cidMapError) return { text: 'invalid', title: cidMapError, parts: [{ text: 'invalid', color: bad }] };
+      const broken = brokenCidMappings(cidMap, lib);
+      if (broken.length) {
+        return {
+          text: `${broken.length} missing`,
+          title: `Mapped filenames not found: ${broken.map((b) => `cid:${b.cid} → ${b.target}`).join(', ')}`,
+          parts: [{ text: `${broken.length} missing`, color: warn }],
+        };
+      }
+      const n = Object.keys(cidMap).filter((k) => cidMap[k]?.trim()).length;
+      return n ? { text: String(n), title: `${plural(n, 'image ID mapping')} in ${folder ? CID_MAP_PATH : CID_MAP_NAME}` } : { text: 'map IDs', title: 'Map cid: image IDs to filenames when they don’t match' };
     }
     if (e.kind === 'image') {
       const img = lib.images.find((i) => i.name.toLowerCase() === e.name.toLowerCase());
-      return img?.source === 'folder' ? { text: 'folder', title: `In the opened folder: ${img.path}` } : null;
+      if (!img) return null;
+      const mappedIds = cidsForImage(img, cidMap, lib);
+      if (mappedIds.length) {
+        const label = mappedIds.length === 1 ? `cid:${mappedIds[0]}` : `${mappedIds.length} IDs`;
+        return { text: label, title: `Mapped: ${mappedIds.map((id) => `cid:${id}`).join(', ')} → ${img.path || img.name}` };
+      }
+      return img.source === 'folder' && !img.path?.toLowerCase().startsWith(`${IMAGES_FOLDER}/`) ? { text: 'folder', title: `In the opened folder: ${img.path}` } : null;
     }
     const d = docById(e.id);
     const dd = d && dataOf(d);
@@ -1419,6 +1932,8 @@ ${FOLDER_ICON_CSS}
         if (g) return { text: `${g} to check`, title: 'Lines marked ## guess or ## unknown: check them against the Java side' };
         return null;
       }
+      case 'cases':
+        return dd.autoSaveCases ? { text: 'auto', title: 'Rendered cases (.eml + .html) auto-save to cases/' } : null;
       case 'case':
         if (d === current && dd.on && dd.active === e.index && caseShown()) {
           const err = preview().error;
@@ -1474,6 +1989,11 @@ ${FOLDER_ICON_CSS}
       const path = paths.find((p) => p !== selectedFor) ?? paths[paths.length - 1];
       const e = entryAt(treeModel, path);
       if (!e || e.kind === 'dir' || e.kind === 'series' || e.kind === 'group' || e.kind === 'cases' || e.kind === 'images' || e.kind === 'image') return;
+      if (e.kind === 'cidmap') {
+        selectedFor = path;
+        openCidMap();
+        return;
+      }
       const d = docById(e.id);
       if (!d) return;
       selectedFor = path;
@@ -1488,6 +2008,7 @@ ${FOLDER_ICON_CSS}
     t.docPath.forEach((p) => (byPath[p] = 'mhw-ico-mail'));
     t.xmlPath.forEach((p) => (byPath[p] = 'mhw-ico-xml'));
     t.derivedPath.forEach((p) => (byPath[p] = 'mhw-ico-derived'));
+    if (t.cidMapPath) byPath[t.cidMapPath] = 'mhw-ico-map';
     t.imagePaths.forEach((p) => (byPath[p] = 'mhw-ico-image'));
     return {
       set: 'complete' as const,
@@ -1500,15 +2021,18 @@ ${FOLDER_ICON_CSS}
   /** Highlight (and select) the row of what the editor shows. */
   const syncTreeActive = () => {
     const d = current;
-    const next = !d
-      ? null
-      : pane === 'xml'
-        ? treeModel.xmlPath.get(d.id)
-        : pane === 'derived'
-          ? treeModel.derivedPath.get(d.id)
-          : pane === 'case'
-            ? treeModel.casePaths.get(d.id)?.[dataOf(d)?.active ?? 0]
-            : treeModel.docPath.get(d.id);
+    const next =
+      pane === 'cidmap'
+        ? treeModel.cidMapPath
+        : !d
+          ? null
+          : pane === 'xml'
+            ? treeModel.xmlPath.get(d.id)
+            : pane === 'derived'
+              ? treeModel.derivedPath.get(d.id)
+              : pane === 'case'
+                ? treeModel.casePaths.get(d.id)?.[dataOf(d)?.active ?? 0]
+                : treeModel.docPath.get(d.id);
     const moved = (next ?? null) !== activePath;
     activePath = next ?? null;
     if (!treeSig && treeSig !== '') return;
@@ -1561,8 +2085,12 @@ ${FOLDER_ICON_CSS}
         return d && dd ? { xmlName: dd.xmlName, cases: setOf(d)?.cases.map((c) => c.label) ?? [] } : null;
       },
       !!folder,
-      // Shown once there are images, or an email uses cid: ones (to say which are missing).
-      { names: lib.images.map((i) => i.name), show: docs.some((d) => !!d.text && /\bcid:/i.test(d.text)) },
+      // Shown once there are images, a folder is open, or an email uses cid: ones (to say which are missing).
+      {
+        names: lib.images.map((i) => i.name),
+        show: docs.some((d) => !!d.text && /\bcid:/i.test(d.text)),
+        showMap: !!(folder || Object.keys(cidMap).length || cidMapOnDisk || pane === 'cidmap'),
+      },
     );
     sortFn = compareByRank(treeModel.rank);
     const sig = treeModel.paths.join('\n');
@@ -1611,7 +2139,10 @@ ${FOLDER_ICON_CSS}
       { label: 'Add files…', icon: 'upload', hint: '.html .vm', run: () => fileInput.click() },
     ];
     if (supportsFolderPicker()) items.push({ label: 'Open folder…', icon: 'folder', run: () => openFolder() });
-    items.push({ label: 'Add images to the library…', icon: 'upload', hint: 'For cid: images', run: () => imageInput.click() });
+    items.push(
+      { label: 'Add images to the library…', icon: 'upload', hint: folder ? `Saves to ${IMAGES_FOLDER}/` : 'For cid: images', run: () => imageInput.click() },
+      { label: `Open ${CID_MAP_NAME}`, icon: 'code', hint: 'Map cid: IDs → filenames', run: () => openCidMap() },
+    );
     items.push({ separator: true, label: '' });
     if (d && dataOf(d)) {
       items.push(
@@ -1692,7 +2223,7 @@ ${FOLDER_ICON_CSS}
         el.removeEventListener('pointermove', move);
         el.removeEventListener('pointerup', up);
         el.removeEventListener('pointercancel', up);
-        savePrefs(prefs);
+        persistPrefs();
       };
       el.addEventListener('pointermove', move);
       el.addEventListener('pointerup', up);
@@ -1720,7 +2251,7 @@ ${FOLDER_ICON_CSS}
       splitD.removeEventListener('pointermove', move);
       splitD.removeEventListener('pointerup', up);
       splitD.removeEventListener('pointercancel', up);
-      savePrefs(prefs);
+      persistPrefs();
     };
     splitD.addEventListener('pointermove', move);
     splitD.addEventListener('pointerup', up);
@@ -1728,7 +2259,7 @@ ${FOLDER_ICON_CSS}
   });
   splitD.addEventListener('dblclick', () => {
     prefs.drawerW = 236;
-    savePrefs(prefs);
+    persistPrefs();
     paintLayout();
   });
 
@@ -1743,16 +2274,29 @@ ${FOLDER_ICON_CSS}
     else parts.push(`<span class="${CLS}-crumb-folder">No file open</span>`);
     crumb.innerHTML = parts.join('') + uiIcon('search');
     syncBtn.hidden = !folder;
-    saveBtn.hidden = current?.kind !== 'folder';
-    saveBtn.disabled = !current || !isDirty(current);
+    saveBtn.hidden = !folder;
+    const dirty = !!(current && isDirty(current)) || !!pendingDataEdit || cidMapDirty;
+    saveBtn.disabled = !dirty && !savingNow;
+    saveBtn.innerHTML = savingNow
+      ? `<span>Saving…</span>`
+      : dirty
+        ? `<span class="${CLS}-dot ${CLS}-dot-dirty"></span><span>Save</span>`
+        : `${uiIcon('check')}<span>Saved</span>`;
+    saveBtn.title = savingNow ? 'Writing changes to disk…' : dirty ? `Write changes to disk now (${mod('S')}; auto-saves automatically)` : `All changes saved to ${folderName()} (${mod('S')})`;
     const none = !current || !run();
     copyBtn.disabled = none;
     dlBtn.disabled = none;
     sendBtn.disabled = none;
   };
+  paintTopSafe = paintTop;
 
   const select = (d: Doc | null) => {
     if (d === current && d) return;
+    // Flush any pending auto-save for the previous file before switching away.
+    const prev = current;
+    if (prev && prev.kind === 'folder' && isDirty(prev)) void saveDoc(prev, { silent: true });
+    if (pendingDataEdit) commitDataEdit();
+    if (cidMapDirty) commitCidMapEdit();
     current = d;
     // Another email opens on its own code (with your mode).
     const wasData = pane !== 'doc';
@@ -1760,7 +2304,7 @@ ${FOLDER_ICON_CSS}
     showCaseView(false);
     if (wasData && code.getMode() !== prefs.mode) code.setMode(prefs.mode);
     prefs.last = d?.id || '';
-    savePrefs(prefs);
+    persistPrefs();
     refreshTree();
     closeFindings();
     if (!d) {
@@ -1806,11 +2350,48 @@ ${FOLDER_ICON_CSS}
   };
 
   const uploadDoc = (f: HtmlFile): Doc => ({ id: f.id, name: f.name, path: f.name, dir: '', kind: 'upload', upload: f, text: f.html, disk: null, mtime: 0 });
+  /** Browser-only uploads kept aside while a local folder is open, and restored if the folder is closed. */
+  let browserUploads: Doc[] = [];
 
   const addFiles = async (list: File[]) => {
     const html = list.filter(isHtmlFile);
     if (!html.length) {
       list.length && say('Only .html, .htm or .vm files', 'error');
+      return;
+    }
+    if (folder) {
+      const rootHandle = folder;
+      if (!(await requestFolderPermission(rootHandle, 'readwrite'))) {
+        say('Writing to the folder was not allowed', 'error');
+        return;
+      }
+      let first: Doc | null = null;
+      for (const file of html) {
+        const text = await file.text();
+        const { entry } = await trackWrite(importEmailToFolder(rootHandle, file.name, text, folderEntries));
+        if (closed || folder !== rootHandle) return;
+        folderEntries = [...folderEntries.filter((e) => e.id !== entry.id), entry];
+        const existing = docs.find((d) => d.id === entry.id);
+        if (existing) {
+          existing.entry = entry;
+          existing.text = existing.disk = text;
+          existing.mtime = entry.lastModified;
+          runs.delete(existing.id);
+          cache.invalidateFile(existing.id);
+          first = first || existing;
+          if (existing === current && pane === 'doc') code.setFile(existing.id, text, '');
+        } else {
+          const d: Doc = { id: entry.id, name: entry.name, path: entry.path, dir: entry.dir, kind: 'folder', entry, text, disk: text, mtime: entry.lastModified };
+          docs = [...docs, d];
+          first = first || d;
+        }
+      }
+      scheduleFolderConfig();
+      say(`${plural(html.length, 'file')} saved to ${folderName()}`, 'ok');
+      if (first === current) {
+        refreshTree();
+        process(0);
+      } else select(first);
       return;
     }
     let first: Doc | null = null;
@@ -1832,6 +2413,7 @@ ${FOLDER_ICON_CSS}
       await saveFile(rec);
       const d = uploadDoc(rec);
       docs = [...docs, d];
+      browserUploads = docs.filter((x) => x.kind === 'upload');
       first = first || d;
     }
     say(`${plural(html.length, 'file')} added`, 'ok');
@@ -1846,11 +2428,34 @@ ${FOLDER_ICON_CSS}
     addFiles(list);
   });
 
-  const newFile = async () => {
-    const rec: HtmlFile = { id: newId(), name: uniqueName('untitled.html'), html: '', addedAt: Date.now() };
+  const createEmail = async (rawName: string, content = '') => {
+    if (folder) {
+      const rootHandle = folder;
+      if (!(await requestFolderPermission(rootHandle, 'readwrite'))) {
+        say('Writing to the folder was not allowed', 'error');
+        return;
+      }
+      const entry = await trackWrite(createEmailInFolder(rootHandle, rawName, content, '.vm'));
+      if (closed || folder !== rootHandle) return;
+      folderEntries = [...folderEntries, entry];
+      const d: Doc = { id: entry.id, name: entry.name, path: entry.path, dir: entry.dir, kind: 'folder', entry, text: content, disk: content, mtime: entry.lastModified };
+      docs = [...docs, d];
+      select(d);
+      if (!prefs.left) {
+        prefs.left = true;
+        paintLayout();
+      }
+      if (code.getMode() === 'output') code.setMode('input');
+      scheduleFolderConfig();
+      say(`Created ${entry.path}`, 'ok');
+      setTimeout(() => code.focus(), 30);
+      return;
+    }
+    const rec: HtmlFile = { id: newId(), name: uniqueName(rawName || 'untitled.html'), html: content, addedAt: Date.now() };
     await saveFile(rec);
     const d = uploadDoc(rec);
     docs = [...docs, d];
+    browserUploads = docs.filter((x) => x.kind === 'upload');
     select(d);
     if (!prefs.left) {
       prefs.left = true;
@@ -1860,9 +2465,58 @@ ${FOLDER_ICON_CSS}
     setTimeout(() => code.focus(), 30);
   };
 
+  const newFile = async () => {
+    if (folder) {
+      const name = await promptDialog('New email template', {
+        value: 'new-email.vm',
+        label: 'File name',
+        placeholder: 'e.g. welcome.vm or newsletter.vm.html',
+        ok: 'Create',
+        hint: `Saved in its own folder (<name>/<file>) inside ${folderName()}.`,
+      });
+      if (!name) return;
+      await createEmail(name, '');
+      return;
+    }
+    await createEmail(uniqueName('untitled.html'), '');
+  };
+
+  const removeFolderEmail = async (d: Doc) => {
+    if (!folder || d.kind !== 'folder' || !d.entry) return;
+    const dd = dataOf(d);
+    const ok = await confirmDialog('Delete email?', `Delete ${d.path}${dd ? ' and its test data' : ''} from ${folderName()} on disk?`, 'Delete', true);
+    if (!ok || closed || !folder) return;
+    const i = docs.indexOf(d);
+    try {
+      await trackWrite(deleteEmailFromFolder(folder, d.entry, folderEntries, dd?.dataDir));
+    } catch (err) {
+      say(`Couldn’t delete ${d.name}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return;
+    }
+    const timer = autoSaveTimers.get(d.id);
+    if (timer) clearTimeout(timer);
+    autoSaveTimers.delete(d.id);
+    const cTimer = casesTimers.get(d.id);
+    if (cTimer) clearTimeout(cTimer);
+    casesTimers.delete(d.id);
+    folderEntries = folderEntries.filter((e) => e.id !== d.id);
+    docs = docs.filter((x) => x !== d);
+    delete allData[d.id];
+    parsedBy.delete(d.id);
+    runs.delete(d.id);
+    cache.invalidateFile(d.id);
+    scheduleFolderConfig();
+    say(`Deleted ${d.name}`);
+    if (current === d) {
+      current = null;
+      select(docs[Math.min(i, docs.length - 1)] || null);
+    } else refreshTree();
+  };
+
   const removeUpload = (d: Doc) => {
     const i = docs.indexOf(d);
     docs = docs.filter((x) => x !== d);
+    browserUploads = docs.filter((x) => x.kind === 'upload');
     deleteFile(d.id);
     runs.delete(d.id);
     cache.invalidateFile(d.id);
@@ -1890,6 +2544,46 @@ ${FOLDER_ICON_CSS}
       ? { ...was, entry: e, name: e.name, path: e.path, dir: e.dir }
       : { id: e.id, name: e.name, path: e.path, dir: e.dir, kind: 'folder', entry: e, text: null, disk: null, mtime: e.lastModified };
 
+  const applyFolderConfig = (cfg: StudioFolderConfig | null) => {
+    if (!cfg) return;
+    applyingConfig = true;
+    try {
+      if (cfg.settings) {
+        const s = cfg.settings;
+        settings.tools = { ...DEFAULT_TOOLS, ...(s.tools || {}) };
+        settings.chars = { ...DEFAULT_CHARS, ...(s.chars || {}) };
+        if (s.view === 'one' || s.view === 'all') settings.view = s.view;
+        if (typeof s.current === 'string' && variantOf(s.current)) settings.current = s.current;
+        if (Array.isArray(s.shown)) settings.shown = s.shown.filter((id) => variantOf(id));
+        if (typeof s.dark === 'boolean') settings.dark = s.dark;
+      }
+      if (cfg.prefs) {
+        const p = cfg.prefs;
+        if (!opts.mode && (p.mode === 'input' || p.mode === 'output' || p.mode === 'split')) prefs.mode = p.mode;
+        if (typeof p.wrap === 'boolean') prefs.wrap = p.wrap;
+        if (typeof p.drawer === 'boolean') prefs.drawer = p.drawer;
+        if (typeof p.drawerSplit === 'boolean') prefs.drawerSplit = p.drawerSplit;
+        if (typeof p.left === 'boolean') prefs.left = p.left;
+        if (typeof p.right === 'boolean') prefs.right = p.right;
+        if (typeof p.leftW === 'number') prefs.leftW = Math.min(1400, Math.max(320, p.leftW));
+        if (typeof p.drawerW === 'number') prefs.drawerW = Math.min(520, Math.max(160, p.drawerW));
+        if (typeof p.splitW === 'number') prefs.splitW = Math.min(1800, Math.max(480, p.splitW));
+        if (typeof p.toolsOpen === 'boolean') prefs.toolsOpen = p.toolsOpen;
+        if (p.zoom === null || (typeof p.zoom === 'number' && p.zoom >= ZOOM_STEPS[0] && p.zoom <= ZOOM_STEPS[ZOOM_STEPS.length - 1])) prefs.zoom = p.zoom;
+        if (typeof p.gridZoom === 'number' && p.gridZoom >= GRID_STEPS[0] && p.gridZoom <= GRID_STEPS[GRID_STEPS.length - 1]) prefs.gridZoom = p.gridZoom;
+      }
+      code.setWrap(prefs.wrap);
+      if (pane === 'doc' && code.getMode() !== prefs.mode) code.setMode(prefs.mode);
+      paintLayout();
+      paintTools();
+      paintClients();
+      paintCenterBar();
+      paintZoom();
+    } finally {
+      applyingConfig = false;
+    }
+  };
+
   const connect = async (handle: FileSystemDirectoryHandle) => {
     say(`Reading ${handle.name}…`);
     let entries: FolderFileEntry[];
@@ -1901,19 +2595,116 @@ ${FOLDER_ICON_CSS}
     }
     if (closed) return;
     const same = !!folder && (await folder.isSameEntry(handle).catch(() => false));
+    if (!same && folder) await flushSaves();
+    if (!folder) browserUploads = docs.filter((d) => d.kind === 'upload');
     const before = new Map(docs.filter((d) => d.kind === 'folder').map((d) => [d.id, d]));
     folder = handle;
     pendingFolder = null;
     folderEntries = entries;
+
+    // Read studio.json, images/cid-map.json, and folder images before painting.
+    const { config, mtime: cfgMtime } = await readStudioConfig(handle);
+    if (closed || folder !== handle) return;
+    configMtime = cfgMtime;
+    applyFolderConfig(config);
+
+    const diskCid = await readCidMapFromFolder(handle);
+    if (closed || folder !== handle) return;
+    cidMapOnDisk = diskCid.exists;
+    cidMapMtime = diskCid.mtime;
+    cidMap = diskCid.map;
+    cidMapError = diskCid.error;
+    cidMapText = diskCid.exists ? diskCid.text : '{\n  \n}\n';
+    cidMapDirty = false;
+
     const folderDocs = entries.map((e) => folderDoc(e, same ? before.get(e.id) : undefined));
-    if (!same) before.forEach((d) => (runs.delete(d.id), cache.invalidateFile(d.id)));
-    const uploads = docs.filter((d) => d.kind === 'upload');
-    docs = [...folderDocs, ...uploads];
-    void loadFolderImages(handle);
-    say(entries.length ? `${plural(entries.length, 'file')} in ${handle.name}` : `No .html or .vm files in ${handle.name}`, entries.length ? 'ok' : 'error');
-    const keep = current && docs.includes(current) ? current : null;
-    if (keep) refreshTree();
-    else select(docs.find((d) => d.id === prefs.last) || folderDocs[0] || uploads[0] || null);
+    if (!same) {
+      before.forEach((d) => (runs.delete(d.id), cache.invalidateFile(d.id)));
+      // Clear folder-scoped test data from any previous folder (keep upload-scoped data intact).
+      for (const id of Object.keys(allData)) {
+        if (id.startsWith('fs:')) {
+          delete allData[id];
+          parsedBy.delete(id);
+        }
+      }
+    }
+    // Discover XML + derived.vm from disk for every email (with one-time migration from legacy localStorage if absent on disk).
+    const legacyData = loadAllData('');
+    let migrated = 0;
+    for (const e of entries) {
+      const configured = config?.emails?.[e.path];
+      const disk = await loadEmailDataFromFolder(handle, e, entries, configured);
+      if (closed || folder !== handle) return;
+      if (disk) {
+        allData[e.id] = {
+          xmlName: disk.xmlName,
+          xml: disk.xml,
+          prelude: disk.prelude,
+          active: disk.active,
+          on: disk.on,
+          dataDir: disk.dataDir,
+          xmlMtime: disk.xmlMtime,
+          derivedMtime: disk.derivedMtime,
+          autoSaveCases: disk.autoSaveCases,
+        };
+        parsedBy.delete(e.id);
+      } else if (legacyData[e.id]) {
+        const leg = legacyData[e.id];
+        const dataDir = resolveEmailDataDir(e, entries, configured?.dataDir);
+        allData[e.id] = { ...leg, dataDir };
+        parsedBy.delete(e.id);
+        try {
+          if (leg.xml) {
+            const xr = await writeEmailXmlToFolder(handle, dataDir, leg.xmlName, leg.xml);
+            allData[e.id].xmlMtime = xr.mtime;
+          }
+          if (leg.prelude) {
+            const dr = await writeEmailDerivedToFolder(handle, dataDir, leg.prelude);
+            allData[e.id].derivedMtime = dr.mtime;
+          }
+          migrated++;
+        } catch {
+          // read-only folder: keep in memory
+        }
+      }
+    }
+
+    // While a folder is open, the folder is the workspace (no mixing browser-only uploads).
+    docs = folderDocs;
+    await loadFolderImages(handle);
+    if (closed || folder !== handle) return;
+    // Always re-index even if libFolder didn't change (cidMap or folder mode changed).
+    libChanged();
+
+    const targetPath = config?.prefs?.lastPath;
+    const targetDoc =
+      (same && current && docs.includes(current) ? current : null) ||
+      (targetPath ? docs.find((d) => d.path === targetPath) : null) ||
+      docs.find((d) => d.id === prefs.last) ||
+      folderDocs[0] ||
+      null;
+
+    applyingConfig = true;
+    try {
+      if (targetDoc && targetDoc === current) refreshTree();
+      else select(targetDoc);
+      const savedPane = config?.prefs?.pane;
+      if (savedPane === 'cidmap') {
+        openCidMap();
+      } else if (targetDoc && savedPane && savedPane !== 'doc' && dataOf(targetDoc)) {
+        openPane(targetDoc, savedPane);
+      }
+    } finally {
+      applyingConfig = false;
+    }
+
+    if (migrated) scheduleFolderConfig();
+    say(
+      entries.length
+        ? `${plural(entries.length, 'file')} in ${handle.name}${migrated ? ` · migrated ${plural(migrated, 'test data set')} to disk` : ''}`
+        : `Opened ${handle.name} · create a new .vm or drop files here`,
+      'ok',
+    );
   };
 
   const openFolder = async () => {
@@ -1932,19 +2723,31 @@ ${FOLDER_ICON_CSS}
     else say('Access to the folder was not allowed', 'error');
   };
 
-  const closeFolder = () => {
+  const closeFolder = async () => {
+    await flushSaves();
     const dirty = docs.filter((d) => d.kind === 'folder' && isDirty(d));
     if (dirty.length && !window.confirm(`${plural(dirty.length, 'file')} in ${folderName()} ${dirty.length === 1 ? 'has' : 'have'} unsaved edits. Close the folder anyway?`)) return;
     docs.filter((d) => d.kind === 'folder').forEach((d) => (runs.delete(d.id), cache.invalidateFile(d.id)));
-    docs = docs.filter((d) => d.kind === 'upload');
+    for (const id of Object.keys(allData)) {
+      if (id.startsWith('fs:')) {
+        delete allData[id];
+        parsedBy.delete(id);
+      }
+    }
+    docs = [...browserUploads];
     folder = null;
     folderEntries = [];
+    configMtime = 0;
+    cidMapOnDisk = false;
+    cidMapMtime = 0;
+    cidMap = loadCidMap();
+    cidMapText = Object.keys(cidMap).length ? serializeCidMap(cidMap) : '{\n  \n}\n';
+    cidMapError = '';
     clearSavedFolderHandle();
-    void loadFolderImages(null);
-    if (current && current.kind === 'folder') {
-      current = null;
-      select(docs[0] || null);
-    } else refreshTree();
+    await loadFolderImages(null);
+    libChanged();
+    current = null;
+    select(docs[0] || null);
   };
 
   /** Edits made outside, waiting for Reload or Keep mine. */
@@ -1953,12 +2756,40 @@ ${FOLDER_ICON_CSS}
 
   const syncFolder = async (manual = false) => {
     if (!folder || syncing || closed) return;
+    const rootHandle = folder;
     syncing = true;
     syncBtn.disabled = true;
     try {
-      const entries = await scanFolder(folder);
-      if (closed) return;
-      void loadFolderImages(folder);
+      const entries = await scanFolder(rootHandle);
+      if (closed || folder !== rootHandle) return;
+      await loadFolderImages(rootHandle);
+      if (closed || folder !== rootHandle) return;
+
+      // Reload images/cid-map.json if changed externally.
+      let dataReloaded = 0;
+      if (!cidMapDirty) {
+        const cidStat = await statDiskFile(rootHandle, CID_MAP_PATH);
+        if (cidStat.exists && cidStat.mtime !== cidMapMtime) {
+          const diskCid = await readCidMapFromFolder(rootHandle);
+          cidMapOnDisk = diskCid.exists;
+          cidMapMtime = diskCid.mtime;
+          cidMap = diskCid.map;
+          cidMapError = diskCid.error;
+          cidMapText = diskCid.text;
+          if (pane === 'cidmap') code.setInputValue(cidMapText);
+          libChanged();
+          dataReloaded++;
+        } else if (!cidStat.exists && cidMapOnDisk) {
+          cidMapOnDisk = false;
+          cidMapMtime = 0;
+          cidMap = {};
+          cidMapError = '';
+          cidMapText = '{\n  \n}\n';
+          if (pane === 'cidmap') code.setInputValue(cidMapText);
+          libChanged();
+        }
+      }
+
       const byId = new Map(docs.map((d) => [d.id, d]));
       const dirtyIds = new Set(docs.filter(isDirty).map((d) => d.id));
       const known = new Map(docs.filter((d) => d.kind === 'folder' && d.text !== null).map((d) => [d.id, d.mtime]));
@@ -2001,14 +2832,72 @@ ${FOLDER_ICON_CSS}
         return was ? Object.assign(was, { entry: e }) : folderDoc(e);
       });
       const orphans = docs.filter((d) => d.kind === 'folder' && !entries.some((e) => e.id === d.id) && !removed.has(d.id));
-      removed.forEach((id) => (runs.delete(id), cache.invalidateFile(id)));
-      docs = [...folderDocs, ...orphans, ...docs.filter((d) => d.kind === 'upload')];
+      removed.forEach((id) => {
+        runs.delete(id);
+        cache.invalidateFile(id);
+        delete allData[id];
+        parsedBy.delete(id);
+      });
+      docs = [...folderDocs, ...orphans];
+
+      // Sync XML & derived.vm edits made externally (e.g. in VS Code).
+      for (const d of folderDocs) {
+        if (!d.entry) continue;
+        const dd = allData[d.id];
+        if (!dd) {
+          const discovered = await loadEmailDataFromFolder(rootHandle, d.entry, entries);
+          if (discovered) {
+            allData[d.id] = {
+              xmlName: discovered.xmlName,
+              xml: discovered.xml,
+              prelude: discovered.prelude,
+              active: discovered.active,
+              on: discovered.on,
+              dataDir: discovered.dataDir,
+              xmlMtime: discovered.xmlMtime,
+              derivedMtime: discovered.derivedMtime,
+              autoSaveCases: discovered.autoSaveCases,
+            };
+            parsedBy.delete(d.id);
+            dataReloaded++;
+          }
+          continue;
+        }
+        if (pendingDataEdit?.doc === d) continue;
+        const dir = ensureDataDir(d, dd);
+        const xmlStat = await statDiskFile(rootHandle, joinRel(dir, dd.xmlName));
+        if (xmlStat.exists && xmlStat.mtime !== dd.xmlMtime) {
+          const r = await readDiskText(rootHandle, joinRel(dir, dd.xmlName));
+          dd.xmlMtime = r.mtime;
+          if (r.text !== dd.xml) {
+            dd.xml = r.text;
+            parsedBy.delete(d.id);
+            if (d === current && pane === 'xml') code.setInputValue(r.text);
+            dataReloaded++;
+          }
+        }
+        const derStat = await statDiskFile(rootHandle, joinRel(dir, DERIVED_NAME));
+        if (derStat.exists && derStat.mtime !== dd.derivedMtime) {
+          const r = await readDiskText(rootHandle, joinRel(dir, DERIVED_NAME));
+          dd.derivedMtime = r.mtime;
+          if (r.text !== dd.prelude) {
+            dd.prelude = r.text;
+            if (d === current && pane === 'derived') code.setInputValue(r.text);
+            dataReloaded++;
+          }
+        }
+      }
+
       if (current && removed.has(current.id)) {
         current = null;
         select(docs[0] || null);
-      } else refreshTree();
+      } else if (dataReloaded) {
+        dataChanged();
+      } else {
+        refreshTree();
+      }
       const parts = [
-        reloaded && `${reloaded} updated`,
+        (reloaded + dataReloaded) && `${reloaded + dataReloaded} updated`,
         diff.added.length && `${diff.added.length} new`,
         removed.size && `${removed.size} removed`,
       ].filter(Boolean);
@@ -2023,9 +2912,11 @@ ${FOLDER_ICON_CSS}
     }
   };
 
-  /** Back from VS Code (or another tab): pull what changed. */
+  /** Back from VS Code (or another tab): pull what changed; leaving the tab flushes pending auto-saves. */
   const onFocus = () => {
-    if (document.visibilityState === 'visible' && folder) syncFolder();
+    if (!folder) return;
+    if (document.visibilityState === 'hidden') void flushSaves();
+    else if (document.visibilityState === 'visible') void syncFolder();
   };
   window.addEventListener('focus', onFocus);
   document.addEventListener('visibilitychange', onFocus);
@@ -2058,13 +2949,68 @@ ${FOLDER_ICON_CSS}
         d.mtime = r.lastModified;
       }
       conflicts = conflicts.filter((x) => x !== d);
+      void saveDoc(d, { silent: false });
       refreshTree();
       paintBanner();
     });
     banner.append(text, reload, keep);
   };
 
+  const saveDoc = async (d: Doc, opts: { silent?: boolean } = {}) => {
+    const t = autoSaveTimers.get(d.id);
+    if (t) clearTimeout(t);
+    autoSaveTimers.delete(d.id);
+    if (!d.entry || d.text === null || !isDirty(d)) return;
+    if (conflicts.includes(d)) return;
+    const rootHandle = folder;
+    if (!rootHandle) return;
+    if (!opts.silent && !(await requestFolderPermission(rootHandle, 'readwrite'))) {
+      say('Writing to the folder was not allowed', 'error');
+      return;
+    }
+    try {
+      // Changed on disk since it was read: pause auto-save and ask before overwriting.
+      const onDisk = await d.entry.handle.getFile();
+      if (onDisk.lastModified !== d.mtime && (await onDisk.text()) !== d.disk) {
+        if (!conflicts.includes(d)) conflicts.unshift(d);
+        paintBanner();
+        say(`${d.name} changed on disk: choose Use disk or Keep mine`, 'error');
+        return;
+      }
+      const text = d.text;
+      const r = await trackWrite(writeFolderFile(d.entry, text));
+      d.disk = text;
+      d.mtime = r.lastModified;
+      d.entry.lastModified = r.lastModified;
+      d.entry.size = r.size;
+      if (!opts.silent) say(`Saved ${d.name}`, 'ok');
+      refreshTree();
+      paintTop();
+      if (allData[d.id]?.autoSaveCases) scheduleAutoSaveCases(d);
+    } catch (err) {
+      if (!opts.silent) say(`Couldn’t save: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const scheduleAutoSave = (d: Doc) => {
+    if (!folder || d.kind !== 'folder' || conflicts.includes(d)) return;
+    const prev = autoSaveTimers.get(d.id);
+    if (prev) clearTimeout(prev);
+    const t = window.setTimeout(() => {
+      autoSaveTimers.delete(d.id);
+      if (!closed && folder && isDirty(d)) void saveDoc(d, { silent: true });
+    }, 800);
+    autoSaveTimers.set(d.id, t);
+  };
+
   const save = async () => {
+    if (pendingDataEdit) commitDataEdit();
+    if (cidMapDirty) commitCidMapEdit();
+    if (pane === 'cidmap') {
+      await writeCidMapNow();
+      say(`Saved ${folder ? CID_MAP_PATH : CID_MAP_NAME}`, 'ok');
+      return;
+    }
     const d = current;
     if (!d) return;
     if (d.kind === 'upload') {
@@ -2075,30 +3021,33 @@ ${FOLDER_ICON_CSS}
       say('Saved in this browser', 'ok');
       return;
     }
-    if (!d.entry || d.text === null || !isDirty(d)) return;
-    if (!folder || !(await requestFolderPermission(folder, 'readwrite'))) {
-      say('Writing to the folder was not allowed', 'error');
+    if (pane === 'xml' || pane === 'derived') {
+      persistData(d, pane === 'xml' ? { xml: true } : { derived: true });
+      await writeFolderConfigNow();
+      say(`Saved ${paneName(d, pane)}`, 'ok');
       return;
     }
-    try {
-      // Changed on disk since it was read: ask before overwriting.
-      const onDisk = await d.entry.handle.getFile();
-      if (onDisk.lastModified !== d.mtime && (await onDisk.text()) !== d.disk) {
-        if (!conflicts.includes(d)) conflicts.unshift(d);
-        paintBanner();
-        say(`${d.name} changed on disk: choose Use disk or Keep mine, then save`, 'error');
-        return;
+    await saveDoc(d, { silent: false });
+    if (configDirty) await writeFolderConfigNow();
+  };
+
+  const flushSaves = async () => {
+    autoSaveTimers.forEach((t) => clearTimeout(t));
+    autoSaveTimers.clear();
+    casesTimers.forEach((t) => clearTimeout(t));
+    casesTimers.clear();
+    if (pendingDataEdit) commitDataEdit();
+    if (cidMapDirty) commitCidMapEdit();
+    if (folder) {
+      for (const d of docs) {
+        if (d.kind === 'folder' && isDirty(d) && !conflicts.includes(d)) {
+          await saveDoc(d, { silent: true });
+        }
       }
-      const text = d.text;
-      const r = await writeFolderFile(d.entry, text);
-      d.disk = text;
-      d.mtime = r.lastModified;
-      d.entry.lastModified = r.lastModified;
-      d.entry.size = r.size;
-      say(`Saved ${d.name}`, 'ok');
-      refreshTree();
-    } catch (err) {
-      say(`Couldn’t save: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      if (configDirty || configTimer) await writeFolderConfigNow();
+    }
+    while (pendingWrites.size) {
+      await Promise.all(Array.from(pendingWrites));
     }
   };
 
@@ -2112,7 +3061,11 @@ ${FOLDER_ICON_CSS}
     const wasDirty = isDirty(d);
     d.text = value;
     if (d.kind === 'upload') persistUpload(d);
-    if (wasDirty !== isDirty(d)) refreshTree();
+    else if (d.kind === 'folder') scheduleAutoSave(d);
+    if (wasDirty !== isDirty(d)) {
+      refreshTree();
+      paintTop();
+    }
     cancelPrefetch();
     process(editDelay(value.length));
   };
@@ -2156,7 +3109,7 @@ ${FOLDER_ICON_CSS}
 
   const toggleTool = (id: keyof PageSettings['tools']) => {
     settings.tools[id] = !settings.tools[id];
-    saveSettings(settings);
+    persistSettings();
     paintTools();
     process(0);
   };
@@ -2165,7 +3118,7 @@ ${FOLDER_ICON_CSS}
   const toggleAllTools = () => {
     const allOn = TOOLS.every((t) => settings.tools[t.id]);
     TOOLS.forEach((t) => (settings.tools[t.id] = !allOn));
-    saveSettings(settings);
+    persistSettings();
     paintTools();
     process(0);
   };
@@ -2175,15 +3128,25 @@ ${FOLDER_ICON_CSS}
   const paintCodeHead = () => {
     modeSeg.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === code.getMode())));
     wrapBtn.setAttribute('aria-pressed', String(prefs.wrap));
-    // Test data open: "email › derived.vm" (the email name goes back to it) instead of the modes.
+    // Test data or CID map open: breadcrumb instead of Input/Minify/Split modes.
     const d = current;
-    const onData = !!d && pane !== 'doc';
+    const onCidMap = pane === 'cidmap';
+    const onData = onCidMap || (!!d && pane !== 'doc');
     modeSeg.hidden = onData;
     dataCrumb.hidden = !onData;
     root.dataset.pane = onData ? pane : 'doc';
     caseDataBtn.setAttribute('aria-pressed', String(pane === 'case'));
     dataCrumb.innerHTML = '';
-    if (d && onData) {
+    if (onCidMap) {
+      if (d) {
+        dataCrumb.append(
+          btn(`${CLS}-data-crumb-doc`, esc(d.name), `Back to ${d.name}`, () => openPane(d, 'doc')),
+          h('span', `${CLS}-data-crumb-sep`, '›'),
+        );
+      }
+      dataCrumb.append(h('span', `${CLS}-data-crumb-file`, esc(folder ? CID_MAP_PATH : CID_MAP_NAME)));
+      if (cidMapError) dataCrumb.append(Object.assign(h('span', `${CLS}-data-crumb-err`, 'invalid'), { title: cidMapError }));
+    } else if (d && onData) {
       dataCrumb.append(
         btn(`${CLS}-data-crumb-doc`, esc(d.name), `Back to ${d.name}`, () => openPane(d, 'doc')),
         h('span', `${CLS}-data-crumb-sep`, '›'),
@@ -2192,8 +3155,11 @@ ${FOLDER_ICON_CSS}
       const p = parsedOf(d);
       if (pane === 'xml' && p?.error) dataCrumb.append(Object.assign(h('span', `${CLS}-data-crumb-err`, 'invalid'), { title: p.error }));
     }
-    const missing = d && pane === 'derived' ? missingFor(d).length : 0;
+    const missing = onCidMap ? (d?.text ? missingCids(d.text, lib).length : 0) : d && pane === 'derived' ? missingFor(d).length : 0;
     addMissingBtn.hidden = !missing;
+    addMissingBtn.title = onCidMap
+      ? `Add entries to ${CID_MAP_NAME} for each missing cid: image ID in ${d?.name || 'this email'}`
+      : 'Add a #set line for each value the template reads that neither the XML nor these lines give (guessed from its name)';
     addMissingBtn.innerHTML = missing ? `${uiIcon('plus')}<span>Add ${missing} missing</span>` : '';
   };
 
@@ -2371,7 +3337,7 @@ ${FOLDER_ICON_CSS}
   const pickClient = (id: string) => {
     settings.current = id;
     browseGroup = null;
-    saveSettings(settings);
+    persistSettings();
     closeFindings();
     paintClients();
     paintStatus();
@@ -2387,7 +3353,7 @@ ${FOLDER_ICON_CSS}
     } else now.add(id);
     settings.shown = VARIANTS.map((c) => c.id).filter((x) => now.has(x));
     if (settings.shown.length === DEFAULT_SHOWN.length && DEFAULT_SHOWN.every((x) => now.has(x))) settings.shown = [];
-    saveSettings(settings);
+    persistSettings();
     paintClients();
     paintStatus();
     renderPreview();
@@ -2396,7 +3362,7 @@ ${FOLDER_ICON_CSS}
   const setView = (view: 'one' | 'all') => {
     if (settings.view === view) return;
     settings.view = view;
-    saveSettings(settings);
+    persistSettings();
     closeFindings();
     paintCenterBar();
     paintClients();
@@ -2504,7 +3470,7 @@ ${FOLDER_ICON_CSS}
   };
   const setZoom = (apply: () => void) => {
     apply();
-    savePrefs(prefs);
+    persistPrefs();
     paintZoom();
     fitVisible();
   };
@@ -2545,7 +3511,7 @@ ${FOLDER_ICON_CSS}
     stage.scrollLeft = left;
     stage.scrollTop = top;
     clearTimeout(zoomSaveTimer);
-    zoomSaveTimer = window.setTimeout(() => savePrefs(prefs), 300);
+    zoomSaveTimer = window.setTimeout(() => persistPrefs(), 300);
   };
   const currentZoom = () => (settings.view === 'one' ? oneScale(shownWidth()) : prefs.gridZoom);
   const onPinchWheel = (ev: WheelEvent, clientX: number, clientY: number) => {
@@ -2885,7 +3851,6 @@ ${FOLDER_ICON_CSS}
 
   /** A file's tools output (its own run when it has one, else one made in the background). */
   const outputFor = async (d: Doc): Promise<string | null> => {
-    if (d === current) return output() || null;
     if (d.text === null) await readDoc(d);
     if (d.text === null || !d.text.trim()) return null;
     const key = `${hashString(d.text)}|${toolsKey()}`;
@@ -2894,7 +3859,7 @@ ${FOLDER_ICON_CSS}
     bgRunner ||= createToolsRunner();
     const r = await bgRunner.run(d.text, settings.tools, settings.chars);
     if (!r) return null;
-    if (d !== current) runs.set(d.id, { key, run: r });
+    runs.set(d.id, { key, run: r });
     return r.html;
   };
 
@@ -3104,12 +4069,27 @@ ${FOLDER_ICON_CSS}
     slotsHost.hidden = none;
     if (!none) return;
     empty.innerHTML = '';
-    empty.append(h('h2', '', docs.length ? 'Pick a file' : 'Open some email HTML'));
+    empty.append(h('h2', '', pendingFolder ? `Reopen ${pendingFolder.name}` : docs.length ? 'Pick a file' : 'Open some email HTML'));
+    if (pendingFolder) {
+      empty.append(h('p', '', 'Allow access to restore all your templates, test data, images, and Studio settings from this folder.'));
+    }
     const acts = h('div', `${CLS}-empty-acts`);
-    if (supportsFolderPicker()) acts.append(btn(`${CLS}-btn ${CLS}-btn-primary`, `${uiIcon('folder')}<span>Open folder</span>`, 'Open a folder: edit it here or in VS Code, Sync pulls changes, Save writes back', () => openFolder()));
+    if (pendingFolder) {
+      acts.append(btn(`${CLS}-btn ${CLS}-btn-primary`, `${uiIcon('folder')}<span>Reopen ${esc(pendingFolder.name)}</span>`, 'Allow access to the folder you had open', () => reconnect()));
+    }
+    if (supportsFolderPicker()) {
+      acts.append(
+        btn(
+          `${CLS}-btn ${pendingFolder ? `${CLS}-btn-subtle` : `${CLS}-btn-primary`}`,
+          `${uiIcon('folder')}<span>Open folder</span>`,
+          'Open a folder: everything you create or change auto-saves directly into it',
+          () => openFolder(),
+        ),
+      );
+    }
     acts.append(
       btn(`${CLS}-btn ${CLS}-btn-subtle`, `${uiIcon('upload')}<span>Add files</span>`, '.html, .htm or .vm (or drop them anywhere here)', () => fileInput.click()),
-      btn(`${CLS}-btn ${CLS}-btn-subtle`, `${uiIcon('plus')}<span>New</span>`, 'New file: paste or type HTML', () => newFile()),
+      btn(`${CLS}-btn ${CLS}-btn-subtle`, `${uiIcon('plus')}<span>New</span>`, 'New file: paste or type HTML or Velocity (.vm)', () => newFile()),
       btn(`${CLS}-btn`, `${uiIcon('code')}<span>Example</span>`, 'A small email with something for every tool to change, Velocity included', () => addFiles([new File([EXAMPLE_EMAIL], EXAMPLE_NAME, { type: 'text/html' })])),
     );
     empty.append(acts);
@@ -3474,7 +4454,10 @@ ${FOLDER_ICON_CSS}
   window.addEventListener('drop', onDrop);
 
   const onUnload = (ev: BeforeUnloadEvent) => {
-    if (docs.some(isDirty)) {
+    if (folder && (docs.some(isDirty) || pendingDataEdit || cidMapDirty || configDirty)) {
+      void flushSaves();
+    }
+    if (conflicts.length || savingNow > 0) {
       ev.preventDefault();
       ev.returnValue = '';
     }
@@ -3483,14 +4466,23 @@ ${FOLDER_ICON_CSS}
 
   const close = () => {
     if (closed) return;
-    const dirty = docs.filter(isDirty);
-    if (dirty.length && !window.confirm(`${plural(dirty.length, 'file')} ${dirty.length === 1 ? 'has' : 'have'} unsaved edits (${dirty.map((d) => d.name).slice(0, 3).join(', ')}). Close anyway?`)) return;
+    if (conflicts.length && !window.confirm(`${plural(conflicts.length, 'file')} ${conflicts.length === 1 ? 'has' : 'have'} an unresolved conflict (${conflicts.map((d) => d.name).slice(0, 3).join(', ')}). Close anyway?`)) return;
+    if (folder && (docs.some(isDirty) || pendingDataEdit || cidMapDirty || configDirty)) {
+      void flushSaves();
+    }
     closed = true;
     clearTimeout(editTimer);
     clearTimeout(uploadTimer);
     clearTimeout(msgTimer);
     clearTimeout(dragTimer);
     clearTimeout(dataTimer);
+    clearTimeout(cidMapTimer);
+    clearTimeout(configTimer);
+    clearTimeout(zoomSaveTimer);
+    autoSaveTimers.forEach((t) => clearTimeout(t));
+    autoSaveTimers.clear();
+    casesTimers.forEach((t) => clearTimeout(t));
+    casesTimers.clear();
     tree.cleanUp();
     clearInterval(poll);
     runner.dispose();
@@ -3526,7 +4518,7 @@ ${FOLDER_ICON_CSS}
   loadAddedImages().then((list) => {
     if (closed || !list.length) return;
     libAdded = list;
-    libChanged();
+    if (!folder) libChanged();
   });
 
   (async () => {
@@ -3534,7 +4526,9 @@ ${FOLDER_ICON_CSS}
     if (closed) return;
     // Oldest first, as they were added.
     const ids = new Set(docs.map((d) => d.id));
-    docs = [...docs, ...list.reverse().filter((f) => !ids.has(f.id)).map(uploadDoc)];
+    const loadedUploads = list.reverse().filter((f) => !ids.has(f.id)).map(uploadDoc);
+    browserUploads = [...browserUploads, ...loadedUploads];
+    if (!folder) docs = [...docs, ...loadedUploads];
     const saved = supportsFolderPicker() ? await loadSavedFolderHandle() : null;
     if (closed) return;
     if (saved && !folder) {
@@ -3545,7 +4539,10 @@ ${FOLDER_ICON_CSS}
       pendingFolder = saved;
     }
     if (current) refreshTree();
-    else select(docs.find((d) => d.id === prefs.last) || docs[0] || null);
+    else {
+      select(docs.find((d) => d.id === prefs.last) || docs[0] || null);
+      paintEmpty();
+    }
   })();
 
   return {
@@ -3566,6 +4563,16 @@ ${FOLDER_ICON_CSS}
     setMode: (m) => code.setMode(m),
     addImages: (files) => addToLibrary(files),
     message: () => payloadOf(previewHtml()),
+    connectFolder: (handle) => connect(handle),
+    createEmail,
+    setCode: (text) => {
+      code.setInputValue(text);
+      onEdit(text);
+    },
+    saveCasesToDisk: () => (current ? saveCasesForDoc(current) : Promise.resolve(0)),
+    setCidMap: (map) => applyCidMapObject(map),
+    setAutoSaveCases: (on) => (current ? setAutoSaveCasesForDoc(current, on) : Promise.resolve()),
+    flushSaves,
   };
 }
 

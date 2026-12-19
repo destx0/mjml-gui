@@ -13,6 +13,7 @@
  */
 import { isHtmlFile } from './store';
 import { isImageFile } from './imageLibrary';
+import { DERIVED_NAME } from './studioTree';
 
 export interface FolderFileEntry {
   /** Stable id: `fs:<relativePath>`. */
@@ -203,9 +204,9 @@ export async function scanFolder(
     for await (const handle of (dir as any).values()) {
       if (!handle?.name) continue;
       if (handle.kind === 'directory') {
-        if (handle.name.startsWith('.') || SKIP_DIRS.has(handle.name)) continue;
+        if (handle.name.startsWith('.') || SKIP_DIRS.has(handle.name) || handle.name.toLowerCase() === 'cases') continue;
         subdirs.push({ name: handle.name, handle });
-      } else if (handle.kind === 'file' && isHtmlFile({ name: handle.name })) {
+      } else if (handle.kind === 'file' && handle.name.toLowerCase() !== DERIVED_NAME.toLowerCase() && isHtmlFile({ name: handle.name })) {
         files.push({ name: handle.name, handle });
       }
     }
@@ -319,7 +320,7 @@ export async function scanFolderImages(
       if (!handle?.name) continue;
       const path = prefix ? `${prefix}/${handle.name}` : handle.name;
       if (handle.kind === 'directory') {
-        if (!handle.name.startsWith('.') && !SKIP_DIRS.has(handle.name)) await walk(handle, path, depth + 1);
+        if (!handle.name.startsWith('.') && !SKIP_DIRS.has(handle.name) && handle.name.toLowerCase() !== 'cases') await walk(handle, path, depth + 1);
       } else if (handle.kind === 'file' && isImageFile({ name: handle.name })) {
         try {
           out.push({ name: handle.name, path, file: await handle.getFile() });

@@ -48,9 +48,13 @@ const STACK = `<rect x="3.6" y="1.4" width="11" height="8.2" rx="1.7" fill="${C.
 const IMAGE = `<rect x="1" y="2.5" width="14" height="11" rx="2" fill="${C.green}"/><circle cx="10.8" cy="5.9" r="1.4" fill="${C.white}"/><path d="M1 11.2 5.3 7l3.4 3.3 1.5-1.4L15 12.4v-.1a1.6 1.6 0 0 1 0 .2A1.5 1.5 0 0 1 13.5 13.5h-11A1.5 1.5 0 0 1 1 12Z" fill="${C.greenDeep}"/>`;
 const PICTURE_BADGE = `<rect x="5" y="7.9" width="6.2" height="4.6" rx=".8" fill="${C.white}"/><path d="M5.4 12.1 7.3 10l1.3 1.2.7-.6 1.5 1.5Z" fill="${C.greenDeep}"/><circle cx="9.6" cy="9.2" r=".6" fill="${C.greenDeep}"/>`;
 
+/** Image ID map (cid-map.json): linked braces. */
+const MAP = `<rect x="1.5" y="1.5" width="13" height="13" rx="3.2" fill="${C.yellowDeep}"/>${glyph('M6.2 4.8c-.9 0-1.2.4-1.2 1.2v1.1c0 .5-.3.9-.8.9.5 0 .8.4.8.9V10c0 .8.3 1.2 1.2 1.2M9.8 4.8c.9 0 1.2.4 1.2 1.2v1.1c0 .5.3.9.8.9-.5 0-.8.4-.8.9V10c0 .8-.3 1.2-1.2 1.2')}`;
+
 const FILES: Record<string, string> = {
   'mhw-ico-mail': MAIL,
   'mhw-ico-image': IMAGE,
+  'mhw-ico-map': MAP,
   'mhw-ico-xml': XML,
   'mhw-ico-derived': DERIVED,
   'mhw-ico-eye': EYE,

@@ -14,6 +14,12 @@ class MemFile {
   constructor(public name: string) {}
   async getFile() {
     const bytes = this.data.slice();
+    if (typeof File !== 'undefined') {
+      const f = new File([bytes], this.name, { lastModified: this.lastModified });
+      Object.defineProperty(f, 'text', { value: async () => Buffer.from(bytes).toString('utf8') });
+      Object.defineProperty(f, 'arrayBuffer', { value: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
+      return f;
+    }
     return {
       name: this.name,
       size: bytes.length,

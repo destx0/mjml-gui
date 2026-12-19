@@ -1,4 +1,17 @@
-import { indexImages, inlineParts, isImageFile, markImages, missingCids, previewImages, unmarkImages, type LibImage } from '../../src/htmlTools/imageLibrary';
+import {
+  brokenCidMappings,
+  cidsForImage,
+  indexImages,
+  inlineParts,
+  isImageFile,
+  markImages,
+  missingCids,
+  parseCidMap,
+  previewImages,
+  serializeCidMap,
+  unmarkImages,
+  type LibImage,
+} from '../../src/htmlTools/imageLibrary';
 import { buildStudioTree } from '../../src/htmlTools/studioTree';
 
 const img = (name: string, source: LibImage['source'] = 'added', body = name): LibImage => ({ name, type: '', blob: new Blob([body]), source });
@@ -62,5 +75,37 @@ describe('image library', () => {
     expect(t.imagePaths.get('banner.jpg')).toBe('Image library/Banner.JPG');
     expect(buildStudioTree([], () => null, false, { names: [], show: true }).paths).toEqual(['Image library/']);
     expect(buildStudioTree([], () => null, false).paths).toEqual([]);
+  });
+
+  test('CID map resolves mismatched image IDs to filenames/paths in preview, messages, and missing check', async () => {
+    const folderImgs: LibImage[] = [
+      { ...img('company-logo-2026.png', 'folder', 'logo-bytes'), path: 'images/company-logo-2026.png' },
+      { ...img('nest-footer.png', 'folder', 'footer-bytes'), path: 'images/icons/nest-footer.png' },
+    ];
+    const cidMap = { headerLogo: 'company-logo-2026.png', 'cid:footer_icon': 'icons/nest-footer.png', brokenId: 'does-not-exist.png' };
+    const parsed = parseCidMap(serializeCidMap(cidMap));
+    expect(parsed.error).toBe('');
+    expect(parsed.map).toEqual({
+      brokenId: 'does-not-exist.png',
+      footer_icon: 'icons/nest-footer.png',
+      headerLogo: 'company-logo-2026.png',
+    });
+
+    const mappedLib = indexImages([], folderImgs, parsed.map);
+    const tpl = '<img src="cid:headerLogo"><img src="cid:FOOTER_ICON"><img src="cid:unmapped">';
+    expect(missingCids(tpl, mappedLib)).toEqual(['unmapped']);
+    expect(previewImages(tpl, mappedLib, (i) => `blob:${i.name}`)).toBe(
+      '<img src="blob:company-logo-2026.png"><img src="blob:nest-footer.png"><img src="cid:unmapped">',
+    );
+    const { html: marked, used } = markImages(tpl, mappedLib);
+    expect(unmarkImages(marked)).toContain('src="cid:headerLogo"');
+    expect(unmarkImages(marked)).toContain('src="cid:FOOTER_ICON"');
+    const parts = await inlineParts(used);
+    expect(parts.map((p) => [p.cid, p.filename])).toEqual([
+      ['headerLogo', 'company-logo-2026.png'],
+      ['FOOTER_ICON', 'nest-footer.png'],
+    ]);
+    expect(cidsForImage(folderImgs[0], parsed.map, mappedLib)).toEqual(['headerLogo']);
+    expect(brokenCidMappings(parsed.map, mappedLib)).toEqual([{ cid: 'brokenId', target: 'does-not-exist.png' }]);
   });
 });

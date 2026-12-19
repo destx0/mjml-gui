@@ -204,7 +204,7 @@ const decodeBody = (body: string, cte: string) =>
   cte === 'base64' ? b64decode(body) : cte === 'quoted-printable' ? qpDecode(body) : body;
 
 export function parseEml(raw: string): ParsedEml {
-  const top = splitEntity(raw.replace(/^﻿/, ''));
+  const top = splitEntity(raw.replace(/^\uFEFF/, ''));
   const out: ParsedEml = {
     headers: top.headers.map(([k, v]) => [k, headerText(v)]),
     subject: '',

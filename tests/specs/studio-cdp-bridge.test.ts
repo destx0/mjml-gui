@@ -1,0 +1,227 @@
+import { CdpBridge, BridgeHost, createCdpBridge } from '../../src/htmlTools/devtools/cdpBridge';
+import { Chobitsu } from '../../src/htmlTools/devtools/iframeBridge';
+import { SourceEdit, applyEdit } from '../../src/htmlTools/devtools/sourcePatch';
+import { EL_PATH_ATTR, scanSource, tagSourceForPreview } from '../../src/htmlTools/devtools/sourceTag';
+
+/**
+ * A stand-in for chobitsu: node ids for the document's nodes and the few
+ * commands the bridge forwards, changing the DOM the way chobitsu does.
+ */
+function mockChobitsu(doc: Document) {
+  const ids = new Map<Node, number>();
+  const nodes = new Map<number, Node>();
+  let seq = 0;
+  let onMessage: (m: string) => void = () => undefined;
+  const sent: any[] = [];
+  const idOf = (n: Node) => {
+    if (!ids.has(n)) {
+      ids.set(n, ++seq);
+      nodes.set(seq, n);
+    }
+    return ids.get(n)!;
+  };
+  const answer = (id: unknown, result: any) => setTimeout(() => onMessage(JSON.stringify({ id, result })), 0);
+  const chobitsu: Chobitsu = {
+    domain: (name: string) =>
+      name === 'DOM'
+        ? {
+            getNode: ({ nodeId }: { nodeId: number }) => ({ node: nodes.get(nodeId) }),
+            pushNodesToFrontend: (n: Node) => idOf(n),
+          }
+        : {},
+    sendRawMessage(raw: string) {
+      const msg = JSON.parse(raw);
+      sent.push(msg);
+      const p = msg.params || {};
+      const node = nodes.get(p.nodeId) as Element | undefined;
+      switch (msg.method) {
+        case 'CSS.setStyleTexts':
+          answer(
+            msg.id,
+            {
+              styles: p.edits.map((e: any) => {
+                const el = nodes.get(Number(String(e.styleSheetId).replace('inline-', ''))) as HTMLElement;
+                el.setAttribute('style', e.text);
+                return { styleSheetId: e.styleSheetId, cssText: e.text, cssProperties: [], shorthandEntries: [] };
+              }),
+            },
+          );
+          return;
+        case 'DOM.setAttributeValue':
+          node!.setAttribute(p.name, p.value);
+          return answer(msg.id, {});
+        case 'DOM.setNodeValue':
+          (nodes.get(p.nodeId) as Text).nodeValue = p.value;
+          return answer(msg.id, {});
+        case 'DOM.removeNode':
+          nodes.get(p.nodeId)!.parentNode!.removeChild(nodes.get(p.nodeId)!);
+          return answer(msg.id, {});
+        case 'DOM.getOuterHTML':
+          return answer(msg.id, { outerHTML: node!.outerHTML });
+        default:
+          return answer(msg.id, {});
+      }
+    },
+    setOnMessage(fn: (m: string) => void) {
+      onMessage = fn;
+    },
+    emit(msg: any) {
+      onMessage(JSON.stringify(msg));
+    },
+    sent,
+    idOf,
+  } as any;
+  return chobitsu as Chobitsu & { emit(msg: any): void; sent: any[]; idOf(n: Node): number };
+}
+
+const SOURCE = [
+  '<html><head><style>',
+  '  .cta { color: #c00; }',
+  '  @media (max-width: 9999px) {',
+  '    .cta { padding: 4px; }',
+  '  }',
+  '</style></head>',
+  '<body>',
+  '#if($vip)',
+  '<table><tr>',
+  '  <td class="cta" style="color: $brandColor; padding: 12px" align="left">Go now</td>',
+  '  <td>{{token}}</td>',
+  '</tr></table>',
+  '#end',
+  '<p>Bye</p>',
+  '</body></html>',
+].join('\n');
+
+function setup() {
+  let code = SOURCE;
+  const tagged = tagSourceForPreview(code);
+  const html = tagged.taggedHtml;
+  // The preview frame: the tagged copy (Velocity left as text, as it would be with no data).
+  document.documentElement.innerHTML = html.replace(/^<html>|<\/html>$/g, '');
+  const chobitsu = mockChobitsu(document);
+  const toFrontend: any[] = [];
+  const edits: SourceEdit[][] = [];
+  const revealed: Array<{ tagName: string; line: number }> = [];
+  const notes: string[] = [];
+  const host: BridgeHost = {
+    source: () => code,
+    applyEdits(list) {
+      edits.push(list);
+      list.forEach((e) => (code = applyEdit(code, e)));
+      return true;
+    },
+    reveal: (rec) => revealed.push({ tagName: rec.tagName, line: rec.line }),
+    notify: (text) => notes.push(text),
+  };
+  const bridge: CdpBridge = createCdpBridge(host, { toFrontend: (raw) => toFrontend.push(JSON.parse(raw)) });
+  bridge.attach({ win: window, doc: document, chobitsu, index: tagged.index });
+  const td = document.querySelector('td.cta') as HTMLElement;
+  const answered = async (id: number) => {
+    for (let i = 0; i < 50 && !toFrontend.some((m) => m.id === id); i++) await new Promise((r) => setTimeout(r, 5));
+    return toFrontend.find((m) => m.id === id);
+  };
+  return { code: () => code, chobitsu, bridge, toFrontend, edits, revealed, notes, td, answered };
+}
+
+describe('Inspector CDP bridge', () => {
+  test('CSS.setStyleTexts on an inline style patches only the changed value', async () => {
+    const s = setup();
+    const id = s.chobitsu.idOf(s.td);
+    const before = s.td.getAttribute('style');
+    expect(before).toBe('color: $brandColor; padding: 12px');
+    s.bridge.fromFrontend(
+      JSON.stringify({
+        id: 7,
+        method: 'CSS.setStyleTexts',
+        params: { edits: [{ styleSheetId: `inline-${id}`, range: { startLine: 0, startColumn: 0, endLine: 0, endColumn: before!.length }, text: 'color: $brandColor; padding: 20px' }] },
+      }),
+    );
+    expect((await s.answered(7)).result.styles).toHaveLength(1);
+    expect(s.edits).toHaveLength(1);
+    expect(s.code()).toBe(SOURCE.replace('padding: 12px', 'padding: 20px'));
+  });
+
+  test('DOM.setAttributeValue and DOM.removeAttribute write the attribute back', async () => {
+    const s = setup();
+    const id = s.chobitsu.idOf(s.td);
+    s.bridge.fromFrontend(JSON.stringify({ id: 1, method: 'DOM.setAttributeValue', params: { nodeId: id, name: 'align', value: 'center' } }));
+    await s.answered(1);
+    expect(s.code()).toContain('style="color: $brandColor; padding: 12px" align="center">Go now');
+    s.bridge.fromFrontend(JSON.stringify({ id: 2, method: 'DOM.removeAttribute', params: { nodeId: id, name: 'align' } }));
+    await s.answered(2);
+    expect(s.td.hasAttribute('align')).toBe(false);
+    expect(s.code()).toContain('<td class="cta" style="color: $brandColor; padding: 12px">Go now</td>');
+    // Velocity around it is untouched.
+    expect(s.code()).toContain('#if($vip)\n<table>');
+    expect(s.code()).toContain('<td>{{token}}</td>');
+  });
+
+  test('DOM.setNodeValue on plain text rewrites the text', async () => {
+    const s = setup();
+    const text = s.td.firstChild!;
+    const id = s.chobitsu.idOf(text);
+    s.bridge.fromFrontend(JSON.stringify({ id: 3, method: 'DOM.setNodeValue', params: { nodeId: id, value: 'Shop today' } }));
+    await s.answered(3);
+    expect(s.code()).toContain('align="left">Shop today</td>');
+    expect(s.code().replace('Shop today', 'Go now')).toBe(SOURCE);
+  });
+
+  test('DOM.removeNode removes the tag and its line', async () => {
+    const s = setup();
+    const p = document.querySelector('p')!;
+    s.bridge.fromFrontend(JSON.stringify({ id: 4, method: 'DOM.removeNode', params: { nodeId: s.chobitsu.idOf(p) } }));
+    await s.answered(4);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(s.code()).toBe(SOURCE.replace('<p>Bye</p>\n', ''));
+  });
+
+  test('Overlay.inspectNodeRequested reveals the tag in the code', async () => {
+    const s = setup();
+    s.chobitsu.emit({ method: 'Overlay.inspectNodeRequested', params: { backendNodeId: s.chobitsu.idOf(s.td) } });
+    expect(s.revealed).toEqual([{ tagName: 'td', line: 10 }]);
+    // DevTools still gets the event.
+    expect(s.toFrontend.some((m) => m.method === 'Overlay.inspectNodeRequested')).toBe(true);
+  });
+
+  test('a <style> rule in @media is served editable and written back', async () => {
+    const s = setup();
+    const nodeId = s.chobitsu.idOf(s.td);
+    s.bridge.fromFrontend(JSON.stringify({ id: 5, method: 'CSS.getMatchedStylesForNode', params: { nodeId } }));
+    const got = await s.answered(5);
+    const media = got.result.matchedCSSRules.find((r: any) => r.rule.media);
+    expect(media.rule.selectorList.text).toBe('.cta');
+    expect(media.rule.media[0].text).toBe('(max-width: 9999px)');
+    const sheet = media.rule.styleSheetId;
+    expect(s.toFrontend.some((m) => m.method === 'CSS.styleSheetAdded' && m.params.header.styleSheetId === sheet)).toBe(true);
+    const prop = media.rule.style.cssProperties.find((p: any) => p.name === 'padding');
+    s.bridge.fromFrontend(JSON.stringify({ id: 6, method: 'CSS.setStyleTexts', params: { edits: [{ styleSheetId: sheet, range: prop.range, text: 'padding: 8px;' }] } }));
+    await s.answered(6);
+    expect(s.code()).toBe(SOURCE.replace('.cta { padding: 4px; }', '.cta { padding: 8px; }'));
+  });
+
+  test('data-el-path never reaches DevTools', async () => {
+    const s = setup();
+    s.bridge.fromFrontend(JSON.stringify({ id: 8, method: 'DOM.getOuterHTML', params: { nodeId: s.chobitsu.idOf(s.td) } }));
+    const got = await s.answered(8);
+    expect(got.result.outerHTML).toContain('class="cta"');
+    expect(got.result.outerHTML).not.toContain(EL_PATH_ATTR);
+    s.chobitsu.emit({ method: 'DOM.setChildNodes', params: { parentId: 1, nodes: [{ nodeId: 9, nodeType: 1, attributes: ['class', 'cta', EL_PATH_ATTR, 's3'] }] } });
+    const last = s.toFrontend[s.toFrontend.length - 1];
+    expect(last.params.nodes[0].attributes).toEqual(['class', 'cta']);
+  });
+
+  test('a write is refused when the code changed since the preview was drawn', async () => {
+    const s = setup();
+    const id = s.chobitsu.idOf(s.td);
+    // Typed in the editor meanwhile.
+    (s as any).code = () => SOURCE + ' ';
+    const bridge = createCdpBridge(
+      { source: () => SOURCE + ' ', applyEdits: () => true, reveal: () => undefined, notify: (t) => s.notes.push(t) },
+      { toFrontend: (raw) => s.toFrontend.push(JSON.parse(raw)) },
+    );
+    bridge.attach({ win: window, doc: document, chobitsu: s.chobitsu, index: scanSource(SOURCE) });
+    bridge.fromFrontend(JSON.stringify({ id: 9, method: 'DOM.setAttributeValue', params: { nodeId: id, name: 'align', value: 'right' } }));
+    await s.answered(9);
+    expect(s.notes.some((n) => /changed since this preview/.test(n))).toBe(true);
+  });
+});

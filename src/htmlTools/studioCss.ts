@@ -750,6 +750,58 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
   background: rgba(24, 29, 32, 0.72); color: var(--mj-fg);
   font: 600 14px/1 inherit; pointer-events: none;
 }
+
+/* ---------- Inspector: DevTools in a drawer under the preview ---------- */
+.mhw-insp {
+  flex: none; position: relative; z-index: 13;
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--mj-bg); border-top: 1px solid var(--mj-line-2);
+}
+.mhw-insp[hidden] { display: none; }
+.mhw-insp-grip { position: absolute; top: -4px; left: 0; right: 0; height: 8px; z-index: 2; cursor: ns-resize; touch-action: none; }
+.mhw-insp-grip::after { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 2px; background: transparent; transition: background .12s; }
+.mhw-insp-grip:hover::after, .mhw-insp.is-resizing .mhw-insp-grip::after { background: var(--mj-accent); }
+/* While resizing, DevTools' frame mustn't swallow the pointer. */
+.mhw-insp.is-resizing .mhw-insp-frame { pointer-events: none; }
+.mhw-insp-head {
+  flex: none; display: flex; align-items: center; gap: 6px; min-width: 0;
+  height: 28px; padding: 0 6px; border-bottom: 1px solid var(--mj-line);
+  font-size: 11.5px; color: var(--mj-fg-2);
+}
+.mhw-insp-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--mj-fg-3); cursor: pointer;
+}
+.mhw-insp-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-insp-btn[aria-pressed="true"], .mhw-st-btn.mhw-insp-st[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
+.mhw-insp-client { color: var(--mj-fg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mhw-insp-badge { flex: none; padding: 1px 7px; border-radius: 9px; font-size: 10.5px; background: var(--mj-bg-2); color: var(--mj-fg-3); white-space: nowrap; }
+.mhw-insp-badge[data-state="ok"] { color: var(--mj-success); }
+.mhw-insp-badge[data-state="real"] { color: var(--mj-warn); }
+.mhw-insp-crumb {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 22px; padding: 0 6px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--mj-fg-3); font: inherit; cursor: pointer;
+}
+.mhw-insp-crumb[hidden] { display: none; }
+.mhw-insp-crumb:hover { background: var(--mj-hover); color: var(--mj-fg-2); }
+.mhw-insp-crumb code { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--mj-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mhw-insp-fill { flex: 1; }
+.mhw-insp-note {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-bottom: 1px solid var(--mj-line);
+  background: var(--mj-bg-2); color: var(--mj-fg-2); font-size: 11.5px;
+}
+.mhw-insp-note[hidden] { display: none; }
+.mhw-insp-note .mhw-btn { flex: none; }
+.mhw-insp-body { flex: 1; min-height: 0; position: relative; }
+.mhw-insp-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--mj-bg); }
+/* The drawer takes the bottom of the preview: what floats there moves up with it. */
+.mhw-right { max-height: calc(100% - 60px - var(--mhw-insp-h, 0px)); }
+.mhw-banner { bottom: calc(14px + var(--mhw-insp-h, 0px)); }
+.mhw-findings-pop { bottom: calc(52px + var(--mhw-insp-h, 0px)); }
+/* The tag the Inspector picked, in the code. */
+.mhw-inspect-tag { background: rgba(219, 188, 127, 0.24); }
 `;
 
 export function ensureStudioCss(): void {

@@ -51,9 +51,9 @@ function until<T>(promise: Promise<T>, deadline: number, fallback: T): Promise<T
   return Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), left))]);
 }
 
-async function frame(host: HTMLElement, html: string, width: number, height: number, title: string, deadline: number): Promise<HTMLIFrameElement> {
+async function frame(host: HTMLElement, html: string, width: number, height: number, title: string, deadline: number, sandbox = 'allow-same-origin'): Promise<HTMLIFrameElement> {
   const el = document.createElement('iframe');
-  el.setAttribute('sandbox', 'allow-same-origin');
+  el.setAttribute('sandbox', sandbox);
   el.setAttribute('title', title);
   el.setAttribute('tabindex', '-1');
   el.style.width = `${width}px`;
@@ -188,12 +188,22 @@ function usedFamilies(doc: Document): Set<string> {
   return out;
 }
 
+export interface DrawOptions {
+  /**
+   * The client's frame is inspected (Studio's DevTools): it gets this
+   * sandbox (scripts allowed) and its HTML goes through `prepare` (made safe,
+   * a Content-Security-Policy that lets only the inspector's own script run).
+   * The baseline frame never runs scripts.
+   */
+  inspect?: { sandbox: string; prepare: (html: string) => string };
+}
+
 /**
  * Draws `html` as `variant` shows it (its dark mode when `dark` and
  * measured), into `host`. The client's frame stays in `host`; the baseline is
  * removed once measured. `isStale` stops early when a newer draw started.
  */
-export async function drawEmail(models: Models, host: HTMLElement, html: string, variant: ClientVariant, dark: boolean, isStale: () => boolean = () => false): Promise<Drawn> {
+export async function drawEmail(models: Models, host: HTMLElement, html: string, variant: ClientVariant, dark: boolean, isStale: () => boolean = () => false, opts: DrawOptions = {}): Promise<Drawn> {
   const deadline = performance.now() + DEADLINE;
   const useDark = dark && variant.dark;
   const findings: Findings = {
@@ -223,7 +233,7 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
     );
     const faces = pkg.facesToLoad(model, computer).filter((face) => !skip.families.some((family) => face.endsWith(`"${family}"`)) && !isFallback(face.replace(/^.*"([^"]+)"$/, '$1')));
     const standInList = pkg.standIns(model, computer).filter((family) => !isFallback(family));
-    // HTML from the editor names no blocks: nothing to mark.
+    // HTML from the editor names no blocks: nothing to mark (Studio's Inspector ids, data-el-path, pass through as they are).
     const mark = (text: string) => text;
     const processed = browser.process(model, html, { mark, dark: useDark, fonts: fontSources, computer });
     findings.removed = Object.entries(processed.removed).map(([what, count]) => ({ what, count }));
@@ -231,8 +241,11 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
     // Outlook.com's version carries its web font from the model itself.
     const clientHtml = variant.client === 'outlook-com' ? processed.html : withCss(processed.html, fontCss);
     const height = WINDOW[variant.device];
+    const inspect = opts.inspect;
     [shown, baseline] = await Promise.all([
-      frame(host, clientHtml, variant.width, height, `${variant.name}: the email as it draws`, deadline),
+      inspect
+        ? frame(host, inspect.prepare(clientHtml), variant.width, height, `${variant.name}: the email as it draws`, deadline, inspect.sandbox)
+        : frame(host, clientHtml, variant.width, height, `${variant.name}: the email as it draws`, deadline),
       frame(host, withCss(html, fontCss), variant.width, height, 'The email as written', deadline),
     ]);
     baseline.setAttribute('data-baseline', '');

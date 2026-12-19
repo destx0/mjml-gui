@@ -29,6 +29,16 @@ export interface CodePaneHandle {
   setInputValue: (input: string, opts?: { preserveCursor?: boolean }) => void;
   setOutputValue: (output: string) => void;
   getInputValue: () => string;
+  /**
+   * Replaces `start`…`end` of the input with `text` as an edit (Ctrl+Z / ⌘Z
+   * undoes it), firing `onChange` like typing does. The Inspector's
+   * write-back.
+   */
+  applySourceEdit: (start: number, end: number, text: string) => boolean;
+  /** Several edits, each against the text the one before left, as one undo step. */
+  applySourceEdits: (edits: Array<{ start: number; end: number; text: string }>) => boolean;
+  /** Scrolls the input to `start`…`end` and marks it for a moment (cleared by the next reveal or edit). */
+  revealOffset: (start: number, end: number) => void;
   setMode: (mode: CodePaneMode) => void;
   getMode: () => CodePaneMode;
   setWrap: (wrap: boolean) => void;
@@ -106,6 +116,9 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   let diffInDecos: string[] = [];
   let diffOutDecos: string[] = [];
   let diffTimer = 0;
+  /** The Inspector's mark on the tag it picked. */
+  let revealDecos: string[] = [];
+  let revealTimer = 0;
   let suppressChange = false;
   let syncingCursor = false;
   /** Velocity tints follow the input's model (one per file). */
@@ -393,6 +406,32 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   applyModeDom();
   applyWrapDom();
 
+  const applySourceEdits = (edits: Array<{ start: number; end: number; text: string }>): boolean => {
+    if (disposed || !edits.length) return false;
+    const model = inputEd?.getModel?.();
+    if (model && monacoApi) {
+      if (model.getValue() !== currentInput) return false;
+      inputEd.pushUndoStop?.();
+      for (const e of edits) {
+        const a = model.getPositionAt(e.start);
+        const b = model.getPositionAt(e.end);
+        // Fires onDidChangeModelContent → onChange, as typing does.
+        inputEd.executeEdits('mahmail-inspector', [{ range: new monacoApi.Range(a.lineNumber, a.column, b.lineNumber, b.column), text: e.text, forceMoveMarkers: true }]);
+      }
+      inputEd.pushUndoStop?.();
+      return true;
+    }
+    // No Monaco (loading, or tests): the textarea.
+    let value = fallbackInput.value;
+    if (value !== currentInput) return false;
+    for (const e of edits) value = value.slice(0, e.start) + e.text + value.slice(e.end);
+    fallbackInput.value = value;
+    currentInput = value;
+    syncDirty = true;
+    opts.onChange(currentInput);
+    return true;
+  };
+
   return {
     el,
     setFile(fileId, input, output, language = LANGUAGE) {
@@ -453,6 +492,34 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       }
     },
     getInputValue: () => currentInput,
+    applySourceEdit: (start, end, text) => applySourceEdits([{ start, end, text }]),
+    applySourceEdits,
+    revealOffset(start, end) {
+      if (disposed) return;
+      const model = inputEd?.getModel?.();
+      if (!model || !monacoApi) {
+        try {
+          fallbackInput.setSelectionRange(start, end);
+          const line = fallbackInput.value.slice(0, start).split('\n').length;
+          fallbackInput.scrollTop = Math.max(0, (line - 4) * 18);
+        } catch {
+          // detached
+        }
+        return;
+      }
+      const a = model.getPositionAt(start);
+      const b = model.getPositionAt(end);
+      const range = new monacoApi.Range(a.lineNumber, a.column, b.lineNumber, b.column);
+      inputEd.revealRangeInCenterIfOutsideViewport?.(range, 0);
+      inputEd.setSelection?.(new monacoApi.Range(a.lineNumber, a.column, a.lineNumber, a.column));
+      revealDecos = inputEd.deltaDecorations(revealDecos, [
+        { range, options: { inlineClassName: 'mhw-inspect-tag', overviewRuler: { color: 'rgba(219, 188, 127, 0.9)', position: monacoApi.editor.OverviewRulerLane.Center } } },
+      ]);
+      clearTimeout(revealTimer);
+      revealTimer = window.setTimeout(() => {
+        if (!disposed && inputEd) revealDecos = inputEd.deltaDecorations(revealDecos, []);
+      }, 2400);
+    },
     setMode(next) {
       if (next === mode) return;
       mode = next;
@@ -477,6 +544,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       if (disposed) return;
       disposed = true;
       clearTimeout(diffTimer);
+      clearTimeout(revealTimer);
       ro?.disconnect();
       themeObserver?.disconnect();
       try {

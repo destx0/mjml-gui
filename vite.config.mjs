@@ -103,12 +103,31 @@ const MIME = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.otf': 'font/otf',
   '.txt': 'text/plain; charset=utf-8',
 };
+
+/** The DevTools frontend (chii) the Studio Inspector embeds, served from /vendor/chii/front_end. */
+const CHII_FRONT_END = path.join(path.dirname(require.resolve('chii/package.json')), 'public', 'front_end');
+/** Parts of it the embedded Inspector never loads: other DevTools apps, tests, Lighthouse, notes. */
+const CHII_UNUSED = new RegExp(
+  '^(' +
+    [
+      'Tests\\.js',
+      'legacy_test_runner',
+      '(devtools_app|inspector|integration_test_runner|js_app|ndb_app|node_app|worker_app|device_mode_emulation_frame)\\.html',
+      'entrypoints/(devtools_app|inspector|js_app|ndb_app|node_app|worker_app|lighthouse_worker|device_mode_emulation_frame)',
+      'panels/lighthouse',
+      'third_party/lighthouse',
+    ].join('|') +
+    ')(/|$)|\\.(md|map)$',
+);
+const chiiUsed = (rel) => !CHII_UNUSED.test(rel.split(path.sep).join('/'));
 
 /** Serves files under `dir` at `prefix` (`/why` → why/index.html). */
 function serveDir(prefix, dir) {
@@ -153,6 +172,7 @@ function devServerRoutes() {
       server.middlewares.use(serveDir('/install', path.resolve(ROOT, 'install')));
       server.middlewares.use(serveDir('/email-client-fonts', EMAIL_CLIENT_FONTS));
       server.middlewares.use(serveDir('/vendor/font-awesome', FONT_AWESOME));
+      server.middlewares.use(serveDir('/vendor/chii/front_end', CHII_FRONT_END));
       // Placeholder images, any size (`/placeholders/600x300-3b82f6.png`); the build ships a fixed set.
       server.middlewares.use(require('./tools/placeholders').placeholderMiddleware);
       server.middlewares.use(outlookRenderMiddleware());
@@ -186,6 +206,11 @@ function buildExtras() {
       // Font Awesome (GrapesJS's toolbar icons): the stylesheet, its fonts and licence notes.
       for (const dir of ['css', 'fonts']) fs.cpSync(path.join(FONT_AWESOME, dir), path.resolve(OUT, 'vendor', 'font-awesome', dir), { recursive: true, filter: (src) => !/\.(eot|svg|otf)$/i.test(src) });
       fs.copyFileSync(path.join(FONT_AWESOME, 'README.md'), path.resolve(OUT, 'vendor', 'font-awesome', 'README.md'));
+      // The Studio Inspector's DevTools frontend (chii, MIT), without the parts it never loads.
+      const chii = path.resolve(OUT, 'vendor', 'chii');
+      fs.rmSync(chii, { recursive: true, force: true });
+      fs.cpSync(CHII_FRONT_END, path.join(chii, 'front_end'), { recursive: true, filter: (src) => chiiUsed(path.relative(CHII_FRONT_END, src)) });
+      fs.copyFileSync(path.join(CHII_FRONT_END, '..', '..', 'LICENSE'), path.join(chii, 'LICENSE'));
       // The Windows render worker (real Classic Outlook previews): one file, batch + PowerShell.
       // Windows line endings: cmd.exe needs them in .bat files.
       const worker = fs.readFileSync(path.resolve(ROOT, 'tools', 'windows-outlook-worker', 'mahmail-outlook-worker.bat'), 'utf8');

@@ -18,7 +18,7 @@
 import type { Editor } from 'grapesjs';
 import { uiIcon } from '../icons';
 import { CLIENT_GROUPS, CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT } from '../clientPreview/clients';
-import { Drawn, Findings, drawEmail } from '../clientPreview/draw';
+import { DrawOptions, Drawn, Findings, drawEmail } from '../clientPreview/draw';
 import { Models, loadModels } from '../clientPreview/models';
 import { clientGroupIcon, clientIcon } from '../clientPreview/clientIcons';
 import { ensureClientPreviewStyles, findingsList, fitScale } from '../clientPreview/ui';
@@ -122,6 +122,9 @@ import {
 } from './studioFolder';
 import { FOLDER_ICON_CSS, TREE_SPRITE } from './studioIcons';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
+import { INSPECT_SANDBOX, Inspector, createInspector } from './devtools/panel';
+import { inspectableHtml } from './devtools/iframeBridge';
+import { SourceIndex, tagSourceForPreview } from './devtools/sourceTag';
 
 export const cmdStudio = 'mah-studio';
 /** `(open: boolean)`: for the address bar. */
@@ -247,6 +250,9 @@ interface Prefs {
   gridZoom: number;
   closedDirs: string[];
   last: string;
+  /** The Inspector (DevTools) drawer under the preview, and its height. */
+  inspectorOpen: boolean;
+  inspectorH: number;
 }
 function loadPrefs(): Prefs {
   let s: Partial<Prefs> = {};
@@ -272,6 +278,8 @@ function loadPrefs(): Prefs {
     gridZoom: typeof s.gridZoom === 'number' && s.gridZoom >= GRID_STEPS[0] && s.gridZoom <= GRID_STEPS[GRID_STEPS.length - 1] ? s.gridZoom : GRID_SCALE,
     closedDirs: Array.isArray(s.closedDirs) ? s.closedDirs.filter((x) => typeof x === 'string') : [],
     last: typeof s.last === 'string' ? s.last : '',
+    inspectorOpen: s.inspectorOpen === true,
+    inspectorH: num(s.inspectorH, 320, 160, 1400),
   };
 }
 const savePrefs = (p: Prefs) => {
@@ -422,8 +430,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   /** A remembered folder that needs a click to be allowed again. */
   let pendingFolder: FileSystemDirectoryHandle | null = null;
   let closed = false;
+  /** DevTools under the preview (made at the start, below). */
+  let inspector: Inspector | null = null;
   /** Opened folder persistence state (studio.json, auto-save timers, in-flight writes). */
-  let configMtime = 0;
   let configTimer = 0;
   let configDirty = false;
   let applyingConfig = false;
@@ -947,8 +956,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       emails,
     };
     try {
-      const r = await trackWrite(writeStudioConfig(rootHandle, cfg));
-      if (folder === rootHandle) configMtime = r.mtime;
+      await trackWrite(writeStudioConfig(rootHandle, cfg));
     } catch {
       // read-only mount or permission revoked: keep in memory for this session
     }
@@ -1242,9 +1250,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
 
   /** What the preview draws, kept while the output, case and derived values are the same. */
-  let pv: { out: string; set: DataSet | null; on: boolean; active: number; prelude: string; vm: boolean; lib: string; html: string; hash: string; error: string } | null = null;
-  const preview = () => {
-    const out = output();
+  type PreviewOf = { out: string; set: DataSet | null; on: boolean; active: number; prelude: string; vm: boolean; lib: string; html: string; hash: string; error: string };
+  let pv: PreviewOf | null = null;
+  const preview = () => (pv = previewOf(output(), pv));
+  /** `out` (an output of the tools) as the preview draws it: the case's values in, when data is on. */
+  const previewOf = (out: string, pv: PreviewOf | null): PreviewOf => {
     const dd = dataOf(current);
     const set = setOf(current);
     const on = !!(set && dd?.on);
@@ -1262,10 +1272,52 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       }
     }
     // Other library images, another picture: the hash (and the renders kept by it) changes with them.
-    pv = { out, set, on, active, prelude, vm, lib: libSig, html, hash: hashString(libSig ? `${html}\u0000${libSig}` : html), error };
-    return pv;
+    return { out, set, on, active, prelude, vm, lib: libSig, html, hash: hashString(libSig ? `${html}\u0000${libSig}` : html), error };
   };
   const previewHtml = () => preview().html;
+
+  /* --- the Inspector's copy: the email with its tags' ids, for the inspected preview only --- */
+
+  /** Per email: the tools' run of the tagged source (null while it runs), and the index of the ids. */
+  const tagged = new Map<string, { key: string; index: SourceIndex; run: ToolRun | null }>();
+  let inspRunner: ToolsRunner | null = null;
+  let ipv: PreviewOf | null = null;
+  /** The index each inspectable slot was drawn with. */
+  const slotIndex = new WeakMap<HTMLElement, SourceIndex>();
+  /** Slots DevTools changed live: no longer what their key says (an undo back to that text redraws). */
+  const editedSlots = new WeakSet<HTMLElement>();
+  /** One emulated client with the Inspector open: drawn from the tagged copy. Copy, Download, .eml, Send and real renders never are. */
+  const inspectedView = () => !!inspector?.isOpen() && settings.view === 'one' && !REAL_IDS[settings.current];
+  /** The tagged copy of `d` as it is now, run through the tools (started when `start` and not there yet). */
+  const taggedFor = (d: Doc | null, start: boolean) => {
+    if (!d || d.text === null) return null;
+    const key = `${hashString(d.text)}|${toolsKey()}`;
+    const have = tagged.get(d.id);
+    if (have && have.key === key) return have.run ? have : null;
+    if (!start) return null;
+    const { taggedHtml, index } = tagSourceForPreview(d.text);
+    const entry: { key: string; index: SourceIndex; run: ToolRun | null } = { key, index, run: null };
+    tagged.set(d.id, entry);
+    (inspRunner = inspRunner || createToolsRunner()).run(taggedHtml, settings.tools, settings.chars).then((r) => {
+      if (closed || tagged.get(d.id) !== entry) return;
+      if (!r) {
+        // Superseded by another email's run: asked again when needed.
+        tagged.delete(d.id);
+        return;
+      }
+      entry.run = r;
+      if (d === current && inspectedView()) renderPreview();
+    });
+    return null;
+  };
+  /** What the inspected preview draws (null while the tagged copy is on its way). */
+  const inspectedPreview = (start = true) => {
+    const t = taggedFor(current, start);
+    if (!t) return null;
+    ipv = previewOf(t.run!.html, ipv);
+    return { html: ipv.html, hash: ipv.hash, index: t.index };
+  };
+  const INSPECT_DRAW = { inspect: { sandbox: INSPECT_SANDBOX, prepare: (html: string) => inspectableHtml(html) } };
   /** A case is rendered into the preview (data on, and the file has Velocity). */
   const caseShown = () => {
     const p = preview();
@@ -2603,9 +2655,8 @@ ${FOLDER_ICON_CSS}
     folderEntries = entries;
 
     // Read studio.json, images/cid-map.json, and folder images before painting.
-    const { config, mtime: cfgMtime } = await readStudioConfig(handle);
+    const { config } = await readStudioConfig(handle);
     if (closed || folder !== handle) return;
-    configMtime = cfgMtime;
     applyFolderConfig(config);
 
     const diskCid = await readCidMapFromFolder(handle);
@@ -2737,7 +2788,6 @@ ${FOLDER_ICON_CSS}
     docs = [...browserUploads];
     folder = null;
     folderEntries = [];
-    configMtime = 0;
     cidMapOnDisk = false;
     cidMapMtime = 0;
     cidMap = loadCidMap();
@@ -3058,6 +3108,9 @@ ${FOLDER_ICON_CSS}
     if (pane !== 'doc') return onDataEdit(value);
     const d = current;
     if (!d) return;
+    // Typing in the code redraws as usual; a write from DevTools keeps the live frame (see renderOneEmulated).
+    const fromInspector = !!inspector?.writing();
+    if (!fromInspector) inspector?.release();
     const wasDirty = isDirty(d);
     d.text = value;
     if (d.kind === 'upload') persistUpload(d);
@@ -3068,6 +3121,8 @@ ${FOLDER_ICON_CSS}
     }
     cancelPrefetch();
     process(editDelay(value.length));
+    // Ready for when the edits settle.
+    if (fromInspector && inspectedView()) taggedFor(d, true);
   };
 
   let processGen = 0;
@@ -3249,7 +3304,11 @@ ${FOLDER_ICON_CSS}
     return ids.length ? ids : DEFAULT_SHOWN;
   };
   const outHash = () => preview().hash;
-  const keyFor = (clientId: string) => (current ? renderCacheKey(viewId(current), outHash(), clientId, settings.dark) : '');
+  const keyFor = (clientId: string) => {
+    if (!current) return '';
+    const hash = clientId === settings.current && inspectedView() ? inspectedPreview(false)?.hash ?? outHash() : outHash();
+    return renderCacheKey(viewId(current), hash, clientId, settings.dark);
+  };
   const currentSummary = (): SummaryInfo | undefined => {
     if (!current || !run() || settings.view !== 'one') return undefined;
     if (REAL_IDS[settings.current]) return realState(settings.current)?.summary;
@@ -3444,6 +3503,20 @@ ${FOLDER_ICON_CSS}
   const showSlot = (slot: HTMLElement | null) => {
     for (const child of Array.from(slotsHost.children) as HTMLElement[]) child.hidden = child !== slot;
     fitVisible();
+    syncInspector();
+  };
+  const visibleSlot = () => (Array.from(slotsHost.children) as HTMLElement[]).find((c) => !c.hidden) || null;
+  /** Tells the Inspector what is on screen: an inspectable frame (with its ids' index), or why there's none. */
+  const syncInspector = () => {
+    if (!inspector?.isOpen()) return;
+    if (!current) return inspector.show('none', null, null);
+    if (settings.view === 'all') return inspector.show('all', null, null);
+    if (REAL_IDS[settings.current]) return inspector.show('real', null, null);
+    const slot = visibleSlot();
+    const frame = slot?.querySelector('.mjcp-layer:not(.is-pending) iframe:not([data-baseline])') as HTMLIFrameElement | null;
+    const index = slot ? slotIndex.get(slot) : undefined;
+    if (frame && index && frame.getAttribute('sandbox') === INSPECT_SANDBOX) inspector.show('ok', frame, index);
+    else inspector.show('drawing', null, null);
   };
 
   /** The stage's width inside its padding (which makes room for the Clients card when it is open). */
@@ -3601,13 +3674,13 @@ ${FOLDER_ICON_CSS}
   };
 
   /** Draw an emulated client into a new layer of `sheet`. */
-  const drawInto = async (sheet: HTMLElement, html: string, v: ClientVariant, dark: boolean, stale: () => boolean): Promise<Drawn | null> => {
+  const drawInto = async (sheet: HTMLElement, html: string, v: ClientVariant, dark: boolean, stale: () => boolean, opts?: DrawOptions): Promise<Drawn | null> => {
     const m = await getModels();
     if (stale()) return null;
     const layer = h('div', 'mjcp-layer is-pending');
     layer.style.width = `${v.width}px`;
     sheet.append(layer);
-    const drawn = await drawEmail(m, layer, html, v, dark, stale);
+    const drawn = await drawEmail(m, layer, html, v, dark, stale, opts);
     if (stale()) {
       layer.remove();
       return null;
@@ -3628,17 +3701,24 @@ ${FOLDER_ICON_CSS}
 
   /** One emulated client for the open file: from the cache, or drawn (in the background if you move on). */
   const renderOneEmulated = (d: Doc, v: ClientVariant, fresh: boolean) => {
-    const html = previewHtml();
-    const hash = outHash();
+    const base = `${d.id}|${v.id}|${settings.dark}`;
+    const inspected = inspectedView();
+    const onScreen = visibleSlot()?.dataset.base === base;
+    // DevTools is editing the frame on screen: it stays (no flicker, DevTools keeps its place) until the edits settle.
+    if (inspected && onScreen && inspector?.holding()) return syncInspector();
+    const ip = inspected ? inspectedPreview() : null;
+    // The tagged copy is on its way (it draws when ready): keep what's shown rather than draw twice.
+    if (inspected && !ip && onScreen) return syncInspector();
+    const html = ip ? ip.html : previewHtml();
+    const hash = ip ? ip.hash : outHash();
     const fid = viewId(d);
     const key = renderCacheKey(fid, hash, v.id, settings.dark);
-    const base = `${d.id}|${v.id}|${settings.dark}`;
     if (fresh) {
       cache.delete(key);
       summaries.delete(key);
     }
     const hit = cache.get(key);
-    if (hit && hit.kind === 'emulated') {
+    if (hit && hit.kind === 'emulated' && !editedSlots.has(hit.slot)) {
       latest.set(base, key);
       showSlot(hit.slot);
       paintCenterBar();
@@ -3657,13 +3737,14 @@ ${FOLDER_ICON_CSS}
     }
     setSummary(key, DRAWING);
     const stale = () => closed || latest.get(base) !== key || !slot.isConnected;
-    const job = drawInto(sheet, previewAssets(html), v, dark, stale)
+    const job = drawInto(sheet, previewAssets(html), v, dark, stale, ip ? INSPECT_DRAW : undefined)
       .then((drawn) => {
         sheet.querySelector(`.${CLS}-busy-card`)?.remove();
         if (!drawn) {
           slot.remove();
           return null;
         }
+        if (ip) slotIndex.set(slot, ip.index);
         const sum = summarize(drawn.findings);
         const entry = { kind: 'emulated' as const, key, fileId: fid, clientId: v.id, dark, slot, frame: drawn.frame, findings: drawn.findings, summary: sum, usedAt: 0 };
         cache.set(entry);
@@ -3671,8 +3752,12 @@ ${FOLDER_ICON_CSS}
         cache.invalidateFile(fid, hash);
         setSummary(key, sum, drawn.findings);
         // Shown only if it is still what's asked for; otherwise it waits in the cache.
-        if (current === d && settings.view === 'one' && settings.current === v.id && settings.dark === dark && outHash() === hash) showSlot(slot);
-        else if (slot.hidden === false) fitSlot(slot);
+        const nowHash = inspectedView() ? inspectedPreview(false)?.hash : outHash();
+        if (current === d && settings.view === 'one' && settings.current === v.id && settings.dark === dark && nowHash === hash) showSlot(slot);
+        else if (slot.hidden === false) {
+          fitSlot(slot);
+          syncInspector();
+        }
         return entry;
       })
       .catch((err) => {
@@ -4493,6 +4578,8 @@ ${FOLDER_ICON_CSS}
     reals.forEach((r) => URL.revokeObjectURL(r.render.url));
     libUrls.forEach((u) => u && URL.revokeObjectURL(u));
     cache.clear();
+    inspector?.dispose();
+    inspRunner?.dispose();
     code.dispose();
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('paste', onPaste, true);
@@ -4506,6 +4593,63 @@ ${FOLDER_ICON_CSS}
     root.remove();
     onClose();
   };
+
+  /* ================= Inspector (DevTools) ================= */
+
+  let inspectorWasOpen = false;
+  inspector = createInspector(
+    {
+      source: () => (current && current.text !== null ? current.text : null),
+      applyEdits(edits) {
+        const d = current;
+        if (!d || d.text === null) return false;
+        // Data or the CID map in the editor: back to the email's code first.
+        if (pane !== 'doc') openPane(d, 'doc');
+        if (pane !== 'doc' || code.getInputValue() !== d.text) return false;
+        return code.applySourceEdits(edits);
+      },
+      reveal(start, end) {
+        const d = current;
+        if (!d) return;
+        if (pane !== 'doc') openPane(d, 'doc');
+        if (code.getMode() === 'output') code.setMode('input');
+        code.revealOffset(start, end);
+      },
+      say: (text, level) => say(text, level || ''),
+      changed() {
+        const open = !!inspector?.isOpen();
+        center.style.setProperty('--mhw-insp-h', open && inspector ? `${inspector.el.offsetHeight}px` : '0px');
+        fitVisible();
+        if (open !== inspectorWasOpen) {
+          inspectorWasOpen = open;
+          // Open: the preview comes from the tagged copy; closed: the plain one (kept, so it's back at once).
+          renderPreview();
+        }
+        syncInspector();
+      },
+      refresh: () => renderPreview(),
+      edited() {
+        const slot = visibleSlot();
+        if (slot) editedSlots.add(slot);
+      },
+      clientName: () => {
+        const v = variantOf(settings.current);
+        return v ? `${v.name}${settings.dark && v.dark ? ' · dark' : ''}` : '';
+      },
+      useEmulatedOutlook: () => pickClient('outlook'),
+      showOne: () => setView('one'),
+      persist(open, height) {
+        prefs.inspectorOpen = open;
+        prefs.inspectorH = height;
+        persistPrefs();
+      },
+    },
+    { open: false, height: prefs.inspectorH },
+  );
+  center.insertBefore(inspector.el, stage.nextSibling);
+  stR.insertBefore(inspector.buttons()[1], zoomBar);
+  stR.insertBefore(inspector.buttons()[0], inspector.buttons()[1]);
+  if (prefs.inspectorOpen) inspector.open();
 
   /* ================= start ================= */
 

@@ -901,11 +901,15 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 .mhw-insp-grip:hover::after, .mhw-insp.is-resizing .mhw-insp-grip::after { background: var(--mj-accent); }
 /* While resizing, DevTools' frame mustn't swallow the pointer. */
 .mhw-insp.is-resizing .mhw-insp-frame { pointer-events: none; }
+/* Over DevTools' own tab bar, between its Elements tab and its ⚙: one row, not two. */
 .mhw-insp-head {
-  flex: none; display: flex; align-items: center; gap: 6px; min-width: 0;
-  height: 28px; padding: 0 6px; border-bottom: 1px solid var(--mj-line);
-  font-size: 11.5px; color: var(--mj-fg-2);
+  position: absolute; z-index: 1; top: 0; left: 120px; right: var(--mhw-insp-gear, 30px); height: var(--mhw-insp-bar, 27px);
+  display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0;
+  font-size: 11.5px; color: var(--mj-fg-2); pointer-events: none;
 }
+.mhw-insp-head > * { pointer-events: auto; }
+.mhw-insp-head > .mhw-insp-fill { pointer-events: none; }
+.mhw-insp-badge[hidden] { display: none; }
 .mhw-insp-btn {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px;
@@ -913,7 +917,6 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 }
 .mhw-insp-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mhw-insp-btn[aria-pressed="true"], .mhw-st-btn.mhw-insp-st[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
-.mhw-insp-client { color: var(--mj-fg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mhw-insp-badge { flex: none; padding: 1px 7px; border-radius: 9px; font-size: 10.5px; background: var(--mj-bg-2); color: var(--mj-fg-3); white-space: nowrap; }
 .mhw-insp-badge[data-state="ok"] { color: var(--mj-success); }
 .mhw-insp-badge[data-state="real"] { color: var(--mj-warn); }

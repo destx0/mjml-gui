@@ -5296,10 +5296,6 @@ ${FOLDER_ICON_CSS}
         const slot = visibleSlot();
         if (slot) editedSlots.add(slot);
       },
-      clientName: () => {
-        const v = variantOf(settings.current);
-        return v ? `${v.name}${settings.dark && v.dark ? ' · dark' : ''}` : '';
-      },
       useEmulatedOutlook: () => pickClient('outlook'),
       showOne: () => setView('one'),
       persist(open, height) {

@@ -50,8 +50,6 @@ export interface InspectorHost {
   refresh(): void;
   /** DevTools changed the frame on screen: its render no longer matches its source (never shown again from a cache). */
   edited(): void;
-  /** The client shown, for the drawer's head. */
-  clientName(): string;
   /** To the emulated Classic Outlook (from a real render). */
   useEmulatedOutlook(): void;
   /** Make sure one client is shown (from the All grid). */
@@ -188,9 +186,6 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   };
   const inspectKey = isMac ? '⌘⇧C' : 'Ctrl+Shift+C';
   const drawerKey = isMac ? '⌥I' : 'Alt+I';
-  const headInspect = mkBtn('mhw-insp-btn', ICON_INSPECT, `Pick an element in the preview (${inspectKey})`, () => toggleInspect());
-  const clientEl = document.createElement('span');
-  clientEl.className = 'mhw-insp-client';
   const badge = document.createElement('span');
   badge.className = 'mhw-insp-badge';
   const crumb = mkBtn('mhw-insp-crumb', '', 'Show this tag in the code', () => {
@@ -200,13 +195,16 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   const spacer = document.createElement('span');
   spacer.className = 'mhw-insp-fill';
   const headClose = mkBtn('mhw-insp-btn', ICON_CLOSE, `Close the Inspector (${drawerKey})`, () => setOpen(false));
-  head.append(headInspect, clientEl, badge, crumb, spacer, headClose);
+  // Laid over DevTools' own tab bar (one row, not two): the picked tag and ✕ just left of its ⚙.
+  // DevTools' own Inspect arrow does what ours did; a status shows only while it isn't "synced".
+  head.append(spacer, badge, crumb, headClose);
   const note = document.createElement('div');
   note.className = 'mhw-insp-note';
   note.hidden = true;
   const body = document.createElement('div');
   body.className = 'mhw-insp-body';
-  el.append(grip, head, note, body);
+  body.append(head);
+  el.append(grip, note, body);
 
   // Status bar buttons.
   const inspectBtn = mkBtn('mhw-st-btn mhw-insp-st', ICON_INSPECT, `Inspect: pick an element in the preview, see its code (${inspectKey})`, () => toggleInspect());
@@ -569,7 +567,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   /* ---------- painting ---------- */
 
   const paintButtons = () => {
-    [headInspect, inspectBtn].forEach((b) => b.setAttribute('aria-pressed', String(open && inspecting)));
+    inspectBtn.setAttribute('aria-pressed', String(open && inspecting));
     drawerBtn.setAttribute('aria-pressed', String(open));
   };
   const paintCrumb = () => {
@@ -578,7 +576,6 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   };
   const paint = () => {
     el.style.height = `${height}px`;
-    clientEl.textContent = host.clientName();
     const labels: Record<InspectState, [string, string]> = {
       ok: ['Synced to code', 'Edits in Elements and Styles change the preview and are written into the code (⌘Z / Ctrl+Z in the code undoes them)'],
       drawing: ['Drawing…', 'Drawing the preview for the Inspector'],
@@ -590,6 +587,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     badge.textContent = text;
     badge.title = title;
     badge.dataset.state = state;
+    badge.hidden = state === 'ok';
     note.hidden = state !== 'real' && state !== 'all';
     if (note.dataset.state !== state) {
       note.dataset.state = state;

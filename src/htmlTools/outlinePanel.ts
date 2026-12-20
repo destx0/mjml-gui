@@ -1,11 +1,14 @@
 /**
- * The Outline (Studio's drawer, beside Files): the open email's sections,
- * `#if`/`#foreach` and Outlook blocks as a tree (outline.ts).
+ * The Outline, docked beside the code (not a view of its own): the open
+ * email's sections, `#if`/`#foreach` and Outlook blocks as a tree
+ * (outline.ts), your own sections (`<!-- #region x -->`) first among them.
  *
- * Click a row: the code (and the preview, when it can) goes there. The fold
- * button folds it in the code. Drag a row before or after another to move
- * the whole block (only blocks that are whole: tags and #end in place).
- * The section the cursor is in stays marked, so you keep your place.
+ * It follows the code both ways: the section the cursor is in is marked,
+ * the sections on screen are tinted (like a minimap's view box), and a click
+ * on a row takes the code (and the preview, when it can) there. + makes the
+ * selected lines a section of your own. The fold button folds it in the
+ * code. Drag a row before or after another to move the whole block (only
+ * blocks that are whole: tags and #end in place).
  */
 import { uiIcon, UiIconName } from '../icons';
 import { OutlineKind, OutlineNode, flatten, pathAt } from './outline';
@@ -20,6 +23,10 @@ export interface OutlinePanelOptions {
   fold: (node: OutlineNode) => void;
   /** Move `node` before or after `target`. */
   move: (node: OutlineNode, target: OutlineNode, where: 'before' | 'after') => void;
+  /** + : the selected lines (or the block at the cursor) become a section of your own. */
+  addSection: () => void;
+  /** Hides the outline (the code's head brings it back). */
+  hide: () => void;
 }
 
 export interface OutlinePanel {
@@ -28,6 +35,8 @@ export interface OutlinePanel {
   refresh: () => void;
   /** The code's cursor moved: mark the section it is in. */
   setCursor: (offset: number) => void;
+  /** The code scrolled: `start`…`end` (offsets) is on screen. */
+  setView: (start: number, end: number) => void;
   focusFilter: () => void;
 }
 
@@ -40,13 +49,27 @@ const ICON: Record<OutlineKind, UiIconName> = {
   loop: 'loop',
   velocity: 'logic',
   mso: 'mail',
-  region: 'pin',
+  region: 'component',
 };
 
 export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
   const { cls } = opts;
   const el = document.createElement('div');
   el.className = `${cls}-outline`;
+  const head = document.createElement('div');
+  head.className = `${cls}-outline-head`;
+  const mkBtn = (icon: UiIconName, title: string, onClick: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `${cls}-btn ${cls}-btn-xs ${cls}-btn-icon`;
+    b.innerHTML = uiIcon(icon);
+    b.title = title;
+    b.setAttribute('aria-label', title.replace(/\s*\(.*\)$/, ''));
+    b.addEventListener('click', onClick);
+    return b;
+  };
+  const addBtn = mkBtn('plus', 'Mark the selected lines as a section: start and end comments you name (Ctrl+Alt+R). Ctrl+Alt+PageDown / PageUp: next / previous section', () => opts.addSection());
+  const hideBtn = mkBtn('close', 'Hide the outline (the outline button above the code shows it)', () => opts.hide());
   const filter = document.createElement('input');
   filter.type = 'search';
   filter.className = `${cls}-outline-filter`;
@@ -58,13 +81,15 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
   list.setAttribute('aria-label', 'Sections');
   const empty = document.createElement('div');
   empty.className = `${cls}-outline-empty`;
-  el.append(filter, list, empty);
+  head.append(filter, addBtn, hideBtn);
+  el.append(head, list, empty);
 
   /** Folded in the list (not the code), by where they are: kind + label + depth. */
   const closed = new Set<string>();
   const keyOf = (n: OutlineNode, depth: number) => `${depth}|${n.kind}|${n.label}`;
   let nodes: OutlineNode[] = [];
   let cursor = -1;
+  let view: [number, number] = [-1, -1];
   let rows = new Map<OutlineNode, HTMLElement>();
   let dragNode: OutlineNode | null = null;
 
@@ -93,6 +118,7 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
         row.style.setProperty('--depth', String(depth));
         if (n.children.length) row.setAttribute('aria-expanded', String(open));
         if (active.has(n)) row.classList.add(active.size && Array.from(active).pop() === n ? 'is-here' : 'is-in');
+        if (n.start < view[1] && n.end > view[0]) row.classList.add('is-seen');
         row.tabIndex = -1;
         row.title = `${n.label}\n${n.detail}${n.whole ? '\nDrag to move it' : '\nIts tags or #end aren’t all inside it: it can’t be moved'}`;
         const twist = document.createElement('button');
@@ -115,6 +141,7 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
         const detail = document.createElement('span');
         detail.className = `${cls}-ol-detail`;
         detail.textContent = n.kind === 'section' || n.kind === 'mso' || n.kind === 'style' ? n.detail : '';
+        if (n.kind === 'region') row.title = `${n.label}\nYour section: from its #region comment to its #endregion${n.whole ? '\nDrag to move it' : '\nIt has no #endregion comment yet'}`;
         const fold = document.createElement('button');
         fold.type = 'button';
         fold.className = `${cls}-ol-fold`;
@@ -207,6 +234,22 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
     setCursor(offset) {
       cursor = offset;
       markCursor();
+    },
+    setView(start, end) {
+      view = [start, end];
+      let first: HTMLElement | null = null;
+      rows.forEach((row, n) => {
+        const seen = n.start < end && n.end > start;
+        row.classList.toggle('is-seen', seen);
+        if (seen && !first && n.headStart >= start) first = row;
+      });
+      // The rows on screen follow the code's scroll, unless you're working in the list.
+      const row = first as HTMLElement | null;
+      if (row && !el.matches(':hover') && el.offsetParent) {
+        const r = row.getBoundingClientRect();
+        const l = list.getBoundingClientRect();
+        if (r.top < l.top || r.bottom > l.bottom) list.scrollTop += r.top - l.top - 4;
+      }
     },
     focusFilter: () => filter.focus(),
   };

@@ -429,6 +429,92 @@ export function flatten(nodes: OutlineNode[]): OutlineNode[] {
 }
 
 /**
+ * Where "next / previous section" stops: your own sections (`<!-- #region x -->`)
+ * when the email has any, otherwise the top two levels of the outline.
+ */
+export function sectionStops(nodes: OutlineNode[]): OutlineNode[] {
+  const all = flatten(nodes);
+  const own = all.filter((n) => n.kind === 'region');
+  if (own.length) return own;
+  const out: OutlineNode[] = [];
+  for (const n of nodes) {
+    out.push(n);
+    out.push(...n.children);
+  }
+  return out.sort((a, b) => a.headStart - b.headStart);
+}
+
+/** The stop after (dir 1) or before (dir -1) `offset`, wrapping around. */
+export function stepSection(nodes: OutlineNode[], offset: number, dir: 1 | -1): OutlineNode | null {
+  const stops = sectionStops(nodes);
+  if (!stops.length) return null;
+  if (dir === 1) return stops.find((n) => n.headStart > offset) ?? stops[0];
+  for (let i = stops.length - 1; i >= 0; i--) if (stops[i].headStart < offset) return stops[i];
+  return stops[stops.length - 1];
+}
+
+/**
+ * Widens lines `startLine`…`endLine` until neither end cuts through a tag,
+ * a comment, a Velocity directive or a `<style>` (a comment there would break
+ * it): where a section's start and end comments can go.
+ */
+export function sectionLines(src: string, startLine: number, endLine: number): { start: number; end: number } {
+  const toks = tokenize(src).filter((t) => t.t !== 'text');
+  const starts = [0];
+  for (let i = 0; i < src.length; i++) if (src[i] === '\n') starts.push(i + 1);
+  const lineAt = (off: number) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= off) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+  const lineEnd = (line: number) => (line < starts.length ? starts[line] - 1 : src.length);
+  let a = Math.max(1, Math.min(starts.length, startLine));
+  let b = Math.max(a, Math.min(starts.length, endLine));
+  for (let k = 0; k < 8; k++) {
+    const from = starts[a - 1];
+    const to = lineEnd(b);
+    let na = a;
+    let nb = b;
+    for (const t of toks) {
+      if (t.start < from && from < t.end) na = Math.min(na, lineAt(t.start));
+      if (t.start < to && to < t.end) nb = Math.max(nb, lineAt(t.end - 1));
+    }
+    if (na === a && nb === b) break;
+    a = na;
+    b = nb;
+  }
+  return { start: a, end: b };
+}
+
+/**
+ * Wraps lines `startLine`…`endLine` (1-based, whole lines) of `src` in a
+ * section of your own: `<!-- #region name -->` above, `<!-- #endregion name -->`
+ * below, indented like the first line. Returns the new text and where the
+ * name sits in it (to select it).
+ */
+export function wrapSection(src: string, startLine: number, endLine: number, name: string): { text: string; nameStart: number; nameEnd: number } {
+  const eol = src.includes('\r\n') ? '\r\n' : '\n';
+  const starts = [0];
+  for (let i = 0; i < src.length; i++) if (src[i] === '\n') starts.push(i + 1);
+  const a = starts[Math.max(0, Math.min(starts.length - 1, startLine - 1))];
+  const lastStart = starts[Math.max(0, Math.min(starts.length - 1, endLine - 1))];
+  let b = src.indexOf('\n', lastStart);
+  if (b < 0) b = src.length;
+  else if (src[b - 1] === '\r') b--;
+  const indent = /^[ \t]*/.exec(src.slice(a))![0];
+  const open = `${indent}<!-- #region `;
+  const head = `${open}${name} -->${eol}`;
+  const tail = `${eol}${indent}<!-- #endregion ${name} -->`;
+  const text = src.slice(0, a) + head + src.slice(a, b) + tail + src.slice(b);
+  return { text, nameStart: a + open.length, nameEnd: a + open.length + name.length };
+}
+
+/**
  * Moves the whole block `node` before or after `target` (whole lines when
  * they stand on their own), indented like `target`. Null when it can't:
  * either isn't whole, or the target is inside the block.

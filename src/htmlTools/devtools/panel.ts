@@ -57,6 +57,8 @@ export interface InspectorHost {
   /** Make sure one client is shown (from the All grid). */
   showOne(): void;
   persist(open: boolean, height: number): void;
+  /** DevTools picked an element (in Elements or with Inspect): the preview's Alt tools measure from it. */
+  picked?(el: Element | null): void;
 }
 
 export interface Inspector {
@@ -77,6 +79,12 @@ export interface Inspector {
   writing(): boolean;
   /** Inspect / drawer buttons for the status bar. */
   buttons(): HTMLElement[];
+  /** Picks `el` of the inspected frame (an Alt+click in the preview): Elements selects it. */
+  pick(el: Element): void;
+  /** Alt is over `el` in the preview (null: nothing): DevTools' own box steps aside for the preview's. */
+  highlight(el: Element | null): void;
+  /** The picked element in the frame now inspected (null: none, or closed). */
+  pickedElement(): Element | null;
   paint(): void;
   dispose(): void;
 }
@@ -153,6 +161,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   /** What is picked: its tag's offset in the code (kept across edits and redraws). */
   let picked: { id: string; offset: number } | null = null;
   let pickedRec: SourceTagRecord | null = null;
+  /** The ids' index of the frame last shown (before chobitsu is in it). */
+  let shownIndex: SourceIndex | null = null;
   let devFrame: HTMLIFrameElement | null = null;
   let devReady = false;
   const outbox: string[] = [];
@@ -249,10 +259,20 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       reveal: (rec) => host.reveal(rec.openStart, rec.openEnd),
       userSelecting: () => !!devFrame && document.activeElement === devFrame,
       notify: (text, level) => host.say(text, level === 'warn' ? 'error' : ''),
-      selected(rec) {
+      selected(rec, el) {
+        // DevTools selects <body> by itself when a frame loads: keep what was picked and pick it again there.
+        const t = bridge.target();
+        if (picked && t && el && (el === t.doc.body || el === t.doc.documentElement) && !youInDevTools()) {
+          const node = t.doc.querySelector(`[${EL_PATH_ATTR}="${picked.id}"]`);
+          if (node && node !== el) {
+            setTimeout(() => !disposed && bridge.target() === t && bridge.select(node), 0);
+            return;
+          }
+        }
         pickedRec = rec;
         picked = rec ? { id: rec.id, offset: rec.openStart } : null;
         paintCrumb();
+        host.picked?.(el);
       },
       inspecting(on) {
         inspecting = on;
@@ -375,6 +395,12 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       void guardPreferences();
       void syncDevToolsTheme();
       void limitToElements();
+      // Your own clicks and keys in DevTools (it takes the focus by itself when it loads).
+      const d = devFrame?.contentDocument;
+      const mark = () => (lastDevInput = Date.now());
+      d?.addEventListener('pointerdown', mark, true);
+      // Alt (the preview's measuring) and other modifiers alone aren't working in DevTools.
+      d?.addEventListener('keydown', (e) => !['Alt', 'Control', 'Shift', 'Meta', 'AltGraph'].includes(e.key) && mark(), true);
     });
     body.append(devFrame);
   };
@@ -383,6 +409,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
 
   const show = (next: InspectState, f: HTMLIFrameElement | null, index: SourceIndex | null) => {
     state = next;
+    shownIndex = index;
     paint();
     if (!open) return;
     if (!f || !index || next !== 'ok') {
@@ -430,7 +457,27 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     picked = { id: rec.id, offset: rec.openStart };
     pickedRec = rec;
     paintCrumb();
-    if (node) setTimeout(() => !disposed && bridge.select(node), 60);
+    if (node) keepPicked(node);
+  };
+  /**
+   * Picks `node` in Elements and keeps at it for a few seconds: a frontend that is still loading
+   * selects <body> by itself once its document is in. Stops once Elements has it, or you click in DevTools.
+   */
+  let keepTimer = 0;
+  /** When you last clicked or typed in DevTools. */
+  let lastDevInput = 0;
+  const youInDevTools = () => Date.now() - lastDevInput < 1500;
+  const keepPicked = (node: Element) => {
+    clearTimeout(keepTimer);
+    const t = bridge.target();
+    let tries = 0;
+    const step = () => {
+      // Something else picked meanwhile (Inspect, an Alt+click): that wins.
+      if (disposed || bridge.target() !== t || !node.isConnected || youInDevTools() || picked?.id !== node.getAttribute(EL_PATH_ATTR)) return;
+      if (bridge.frontSelection() !== node) bridge.select(node);
+      if (++tries < 12) keepTimer = window.setTimeout(step, 400);
+    };
+    keepTimer = window.setTimeout(step, 60);
   };
 
   /* ---------- holding the preview while DevTools edits ---------- */
@@ -594,11 +641,34 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     release,
     writing: () => writingNow,
     buttons: () => [inspectBtn, drawerBtn],
+    pick(el) {
+      if (!open) return;
+      const index = bridge.index() || shownIndex;
+      const rec = index ? index.byId[el.getAttribute(EL_PATH_ATTR) || ''] || null : null;
+      if (!rec) return;
+      pickedRec = rec;
+      picked = { id: rec.id, offset: rec.openStart };
+      paintCrumb();
+      // Not attached yet: picked again once it is (reselect).
+      const t = bridge.target();
+      if (t && el.ownerDocument === t.doc) keepPicked(el);
+    },
+    highlight(el) {
+      const t = bridge.target();
+      if (!open || !t) return;
+      if (el && el.ownerDocument === t.doc) bridge.hideHighlight();
+    },
+    pickedElement() {
+      const t = bridge.target();
+      if (!open || !t || !picked) return null;
+      return t.doc.querySelector(`[${EL_PATH_ATTR}="${picked.id}"]`);
+    },
     paint,
     dispose() {
       if (disposed) return;
       disposed = true;
       clearTimeout(refreshTimer);
+      clearTimeout(keepTimer);
       document.removeEventListener('keydown', onKey, true);
       window.removeEventListener('message', onMessage);
       themeObserver.disconnect();

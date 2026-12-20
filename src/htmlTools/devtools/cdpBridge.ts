@@ -82,6 +82,10 @@ export interface CdpBridge {
   setInspectMode(on: boolean): void;
   /** Picks `el` in DevTools (no reveal in the code). */
   select(el: Element): void;
+  /** The preview draws its own box over an element: DevTools' box is hidden. */
+  hideHighlight(): void;
+  /** What Elements has selected now (its last DOM.setInspectedNode). */
+  frontSelection(): Node | null;
   dispose(): void;
 }
 
@@ -249,6 +253,8 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
   let ruleSeq = 0;
   /** A selection we made (after a redraw): not revealed in the code. */
   let quietSelect = false;
+  /** Elements' own selection, whoever made it. */
+  let frontSelected: Node | null = null;
   let disposed = false;
 
   const send = (msg: Json) => opts.toFrontend(JSON.stringify(msg));
@@ -701,7 +707,10 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       return fail(msg.id, 'Edit the selector in the code');
     }
     if (method === 'Overlay.setInspectMode') host.inspecting?.(params.mode && params.mode !== 'none');
-    if (method === 'DOM.setInspectedNode') reveal(nodeOf(params.nodeId), !host.userSelecting || host.userSelecting());
+    if (method === 'DOM.setInspectedNode') {
+      frontSelected = nodeOf(params.nodeId);
+      reveal(frontSelected, !host.userSelecting || host.userSelecting());
+    }
     pending.set(msg.id, { method, params });
     t.chobitsu.sendRawMessage(raw);
   };
@@ -795,6 +804,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     detach() {
       current?.chobitsu.setOnMessage(() => undefined);
       current = null;
+      frontSelected = null;
       capture = null;
       pending.clear();
     },
@@ -818,6 +828,10 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       } finally {
         setTimeout(() => (quietSelect = false), 300);
       }
+    },
+    frontSelection: () => frontSelected,
+    hideHighlight() {
+      if (current) void internal('Overlay.hideHighlight');
     },
     dispose() {
       disposed = true;

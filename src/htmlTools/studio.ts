@@ -73,7 +73,7 @@ import { resolveAssets } from '../library/context';
 import { plainText } from '../production';
 import { SendPart, forgetRecipient, isEmail, lastRecipients, postSend, recentRecipients, recipientNames, rememberRecipients, saveRecentRecipients, sendStatus } from '../sendTest';
 import { brandBar } from '../workspace/ui/appMenu';
-import { CodePaneMode, createCodePane } from './codePane';
+import { CodePaneMode, SectionLine, createCodePane } from './codePane';
 import { EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
 import {
   FolderFileEntry,
@@ -125,14 +125,14 @@ import { FOLDER_ICON_CSS, TREE_SPRITE } from './studioIcons';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
 import { INSPECT_SANDBOX, Inspector, createInspector } from './devtools/panel';
 import { inspectableHtml } from './devtools/iframeBridge';
-import { EL_PATH_ATTR, SourceIndex, tagSourceForPreview } from './devtools/sourceTag';
+import { EL_PATH_ATTR, SourceIndex, recordFor, tagSourceForPreview } from './devtools/sourceTag';
 import { beautifyHtml } from './beautify';
 import { StatusItem, createStatusBar } from './statusBar';
-import { OutlineNode, lineIndex, moveBlock } from './outline';
+import { OutlineNode, flatten, lineIndex, moveBlock, pathAt, sectionLines, stepSection, wrapSection } from './outline';
 import { outlineOf, setCssMatcher } from './monacoStudio';
 import { classAt, cssIndex, queryable, selectorAt } from './cssClasses';
-import { breakpointsOf, createWidthRuler } from './widthRuler';
-import { createPixelTools } from './pixelTools';
+import { applies, breakpointsOf, createWidthGrips } from './widthRuler';
+import { createMeasureTools } from './measureTools';
 import { Pin, createPinsList, pinText, reanchor, stepPin, togglePin } from './pins';
 import { replaceAll } from './folderSearch';
 import { createSearchPanel } from './searchPanel';
@@ -266,14 +266,17 @@ interface Prefs {
   /** The Inspector (DevTools) drawer under the preview, and its height. */
   inspectorOpen: boolean;
   inspectorH: number;
-  /** What the drawer shows: the files, the open email's outline, or search across the folder. */
+  /** What the drawer shows: the files, or search across the folder. */
   drawerView: DrawerView;
+  /** The outline docked beside the code, and its width. */
+  outline: boolean;
+  outlineW: number;
   /** The code and the preview scroll together. */
   scrollSync: boolean;
   /** The width scrubber over one emulated client. */
   widthRuler: boolean;
 }
-type DrawerView = 'files' | 'outline' | 'search';
+type DrawerView = 'files' | 'search';
 function loadPrefs(): Prefs {
   let s: Partial<Prefs> = {};
   try {
@@ -300,7 +303,10 @@ function loadPrefs(): Prefs {
     last: typeof s.last === 'string' ? s.last : '',
     inspectorOpen: s.inspectorOpen === true,
     inspectorH: num(s.inspectorH, 320, 160, 1400),
-    drawerView: s.drawerView === 'outline' || s.drawerView === 'search' ? s.drawerView : 'files',
+    // The outline used to be a drawer view: it sits beside the code now.
+    drawerView: s.drawerView === 'search' ? 'search' : 'files',
+    outline: s.outline !== false,
+    outlineW: num(s.outlineW, 210, 140, 420),
     scrollSync: s.scrollSync !== false,
     widthRuler: s.widthRuler !== false,
   };
@@ -590,7 +596,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   viewTabs.setAttribute('role', 'tablist');
   const VIEWS: Array<[DrawerView, UiIconName, string]> = [
     ['files', 'layers', 'Files'],
-    ['outline', 'outline', 'Outline: the email’s sections, #if and Outlook blocks (Ctrl+Shift+O in the code)'],
     ['search', 'search', 'Search and replace in every email (Ctrl+Shift+F); export them all in a zip'],
   ];
   const viewBtns = VIEWS.map(([view, icon, title]) => {
@@ -646,8 +651,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     reveal: (n) => revealBlock(n),
     fold: (n) => code.toggleFoldAt(n.headStart),
     move: (n, target, where) => moveSection(n, target, where),
+    addSection: () => addSection(),
+    hide: () => setOutline(false),
   });
-  drawer.append(drawerHead, reconnectSlot, treeMount, outlinePanel.el, drawerFoot, fileInput, xmlInput, imageInput, imageDirInput);
+  drawer.append(drawerHead, reconnectSlot, treeMount, drawerFoot, fileInput, xmlInput, imageInput, imageDirInput);
 
   const codeCol = h('div', `${CLS}-code-col`);
   const codeHead = h('div', `${CLS}-pane-head`);
@@ -671,6 +678,12 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   dataCrumb.hidden = true;
   codeHeadL.append(modeSeg, dataCrumb);
   const codeHeadR = h('div', `${CLS}-code-head-r`);
+  const outlineBtn = btn(
+    `${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`,
+    uiIcon('outline'),
+    'Outline beside the code: sections, #if and Outlook blocks, and your own sections (Ctrl+Alt+R marks one)',
+    () => setOutline(!prefs.outline),
+  );
   const wrapBtn = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Wrap', 'Wrap long lines', () => {
     prefs.wrap = !prefs.wrap;
     persistPrefs();
@@ -714,7 +727,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     'Format the HTML: a tag a line, indented (Shift+Alt+F). Velocity and Outlook conditional comments stay intact; only whitespace changes',
     () => formatInput(),
   );
-  codeHeadR.append(caseFilter, caseEmlBtn, addMissingBtn, formatBtn, wrapBtn);
+  codeHeadR.append(caseFilter, caseEmlBtn, addMissingBtn, formatBtn, wrapBtn, outlineBtn);
   codeHead.append(codeHeadL, codeHeadR);
 
   const code = createCodePane({
@@ -727,10 +740,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onScroll: () => {
       paintStickySoon();
       onCodeScroll();
+      syncOutlineSoon();
     },
     onHover: (offset) => onCodeHover(offset),
     onPinToggle: (line) => togglePinAt(line),
     onPinStep: (dir) => stepPins(dir),
+    onSectionWrap: () => addSection(),
+    onSectionStep: (dir) => stepSections(dir),
     onModeChange: (m) => {
       // Test data shows Input only; that isn't your choice of mode.
       if (pane === 'doc') {
@@ -954,6 +970,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     offsetOf: (l) => code.offsetOfLine(l),
     reveal: (n) => revealBlock(n),
   });
+  let outlineFrame = 0;
+  const syncOutlineSoon = () => {
+    cancelAnimationFrame(outlineFrame);
+    outlineFrame = requestAnimationFrame(() => syncOutlineView());
+  };
   let stickyFrame = 0;
   const paintStickySoon = () => {
     cancelAnimationFrame(stickyFrame);
@@ -961,7 +982,36 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
   const caseView = h('div', `${CLS}-case-view`);
   caseView.hidden = true;
-  codeCol.append(codeHead, code.el, caseView);
+  // The code and its outline, side by side (the outline's left edge resizes it).
+  const codeBody = h('div', `${CLS}-code-body`);
+  const outlineGrip = h('div', `${CLS}-outline-grip`);
+  outlineGrip.title = 'Drag to resize the outline (double-click: default width)';
+  codeBody.append(code.el, outlineGrip, outlinePanel.el);
+  codeCol.append(codeHead, codeBody, caseView);
+  outlineGrip.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    outlineGrip.setPointerCapture?.(ev.pointerId);
+    const startX = ev.clientX;
+    const start = prefs.outlineW;
+    root.dataset.resizing = '';
+    const move = (e: PointerEvent) => {
+      prefs.outlineW = Math.round(Math.min(420, Math.max(140, start - (e.clientX - startX))));
+      paintOutlineRail();
+    };
+    const up = () => {
+      delete root.dataset.resizing;
+      outlineGrip.removeEventListener('pointermove', move);
+      outlineGrip.removeEventListener('pointerup', up);
+      persistPrefs();
+    };
+    outlineGrip.addEventListener('pointermove', move);
+    outlineGrip.addEventListener('pointerup', up);
+  });
+  outlineGrip.addEventListener('dblclick', () => {
+    prefs.outlineW = 210;
+    persistPrefs();
+    paintOutlineRail();
+  });
   left.append(drawer, codeCol);
 
   /* ================= center: preview ================= */
@@ -1001,12 +1051,34 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   topR.insertBefore(cardToggle, sendBtn);
   const stage = h('div', `${CLS}-stage`);
   const slotsHost = h('div', `${CLS}-stage-slots`);
-  /** Another width than the client's own, from the scrubber (for that client only; null: its own). */
+  /** Another width than the client's own, from the side grips (for that client only; null: its own). */
   let widthOver: { id: string; width: number } | null = null;
   const overWidth = () => (widthOver && widthOver.id === settings.current ? widthOver.width : null);
   let setPreviewWidth: (w: number | null) => void = () => {};
-  const widthRuler = createWidthRuler({ cls: CLS, onInput: (w) => setPreviewWidth(w), onReset: () => setPreviewWidth(null) });
-  stage.append(widthRuler.el);
+  /** Whether the side grips can resize what's shown: one emulated client. */
+  const gripsOn = () => !!current && settings.view === 'one' && !REAL_IDS[settings.current] && !!variantOf(settings.current);
+  const widthGrips = createWidthGrips({
+    cls: CLS,
+    frame: () => {
+      if (!gripsOn()) return null;
+      const slot = visibleSlot();
+      const frame = slot?.dataset.kind === 'one' ? (slot.querySelector('.mjcp-layer:not(.is-pending) iframe:not([data-baseline])') as HTMLIFrameElement | null) : null;
+      if (!frame || !frame.offsetWidth) return null;
+      const rect = frame.getBoundingClientRect();
+      return { rect, scale: rect.width / frame.offsetWidth };
+    },
+    area: () => {
+      const r = stage.getBoundingClientRect();
+      return new DOMRect(r.left, r.top, stage.clientWidth, stage.clientHeight);
+    },
+    state: () => {
+      const v = variantOf(settings.current);
+      const own = v?.width ?? 600;
+      return { width: overWidth() ?? own, clientWidth: own, breakpoints: breakpointsOf(cssIndex(current?.text ?? '')) };
+    },
+    onInput: (w) => setPreviewWidth(w),
+    onReset: () => setPreviewWidth(null),
+  });
   const empty = h('div', `${CLS}-empty`);
   stage.append(slotsHost, empty);
   const findingsPop = h('div', `${CLS}-findings-pop`);
@@ -1020,7 +1092,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const zoomLabel = btn(`${CLS}-zoom-label`, '', '', () => resetZoom());
   const zoomIn = btn(`${CLS}-zoom-btn`, uiIcon('plus'), 'Zoom in', () => stepZoom(1));
   zoomBar.append(zoomOut, zoomLabel, zoomIn);
-  center.append(stage, findingsPop, banner);
+  center.append(stage, widthGrips.el, findingsPop, banner);
+  stage.addEventListener('scroll', () => requestAnimationFrame(() => widthGrips.paint()), { passive: true });
 
   /* ================= right: clients + tools ================= */
   const right = h('aside', `${CLS}-right`);
@@ -1143,7 +1216,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (prefs.scrollSync) onCodeScroll();
   });
   scrollSyncBtn.setAttribute('aria-pressed', String(prefs.scrollSync));
-  const widthBtn = btn(`${CLS}-st-btn ${CLS}-st-width`, uiIcon('ruler'), 'Width scrubber: try the email narrower or wider, its @media breakpoints marked (click: show or hide)', () => {
+  const widthBtn = btn(`${CLS}-st-btn ${CLS}-st-width`, uiIcon('ruler'), 'Width grips on the preview’s sides: drag to try the email narrower or wider, its @media breakpoints as guides (click: show or hide)', () => {
     prefs.widthRuler = !prefs.widthRuler;
     persistPrefs();
     paintRuler();
@@ -1200,7 +1273,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     else say('Couldn’t format: the code changed meanwhile, try again', 'error');
   };
 
-  /* --- the drawer's views (Files | Outline) and the outline's actions --- */
+  /* --- the drawer's views (Files | Search); the outline beside the code and its actions --- */
   const setDrawerView = (view: DrawerView) => {
     // Clicking the open view again hides the drawer (as in VS Code).
     if (prefs.drawerView === view && drawerOn()) {
@@ -1212,11 +1285,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     persistPrefs();
     paintDrawerView();
     paintLayout();
-    if (prefs.drawerView === 'outline' && drawerOn()) outlinePanel.refresh();
   };
   const paintDrawerTitle = () => {
     const v = prefs.drawerView;
-    drawerTitle.textContent = v === 'outline' ? 'Outline' : v === 'search' ? 'Search' : folder ? folderName() : 'Files';
+    drawerTitle.textContent = v === 'search' ? 'Search' : folder ? folderName() : 'Files';
     drawerTitle.title = v === 'files' && folder ? `${folderName()} · ${plural(docs.filter((x) => x.kind === 'folder').length, 'file')}` : '';
     drawerActs.hidden = v !== 'files';
   };
@@ -1226,14 +1298,104 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     viewBtns.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
     root.dataset.drawer = v;
     treeMount.hidden = v !== 'files';
-    outlinePanel.el.hidden = v !== 'outline';
     searchPanel.el.hidden = v !== 'search';
     if (v === 'search') searchPanel.refresh();
+  };
+  /** The outline shows beside the email's code (Input; not Minify, Split or test data). */
+  const outlineShown = () => prefs.outline && pane === 'doc' && !!current && current.text !== null && code.getMode() === 'input';
+  let outlineWasShown = false;
+  let outlineLaidW = 0;
+  function paintOutlineRail() {
+    const on = outlineShown();
+    outlinePanel.el.hidden = !on;
+    outlineGrip.hidden = !on;
+    codeBody.style.setProperty('--mhw-outline-w', `${prefs.outlineW}px`);
+    outlineBtn.setAttribute('aria-pressed', String(prefs.outline));
+    outlineBtn.hidden = pane !== 'doc' || !current || code.getMode() !== 'input';
+    if (on && !outlineWasShown) {
+      outlinePanel.refresh();
+      syncOutlineView();
+    }
+    const w = on ? prefs.outlineW : 0;
+    outlineWasShown = on;
+    if (w !== outlineLaidW) {
+      outlineLaidW = w;
+      paintLayout();
+    }
+  }
+  const setOutline = (on: boolean) => {
+    prefs.outline = on;
+    persistPrefs();
+    paintOutlineRail();
+  };
+  /** Your own sections' start and end lines, marked in the code. */
+  const paintSectionLines = () => {
+    if (pane !== 'doc' || !current || current.text === null) return code.setSectionLines([]);
+    const text = code.getInputValue();
+    const lineOf = lineIndex(text);
+    const marks: SectionLine[] = [];
+    for (const n of flatten(outlineOf(text))) {
+      if (n.kind !== 'region') continue;
+      marks.push({ line: lineOf(n.headStart), kind: 'open', label: n.label });
+      // The #endregion comment ends the block (when there is one).
+      if (n.whole) marks.push({ line: lineOf(Math.max(n.headStart, n.end - 1)), kind: 'close', label: n.label });
+    }
+    code.setSectionLines(marks);
+  };
+  /** The outline tints the sections on screen. */
+  const syncOutlineView = () => {
+    if (!outlineShown()) return;
+    const { first, last } = code.getVisibleLines();
+    if (!first) return;
+    outlinePanel.setView(code.offsetOfLine(first), code.offsetOfLine(last + 1));
   };
   let outlineTimer = 0;
   const refreshOutlineSoon = () => {
     clearTimeout(outlineTimer);
-    outlineTimer = window.setTimeout(() => prefs.drawerView === 'outline' && outlinePanel.refresh(), 250);
+    outlineTimer = window.setTimeout(() => {
+      paintSectionLines();
+      if (!outlineShown()) return;
+      outlinePanel.refresh();
+      syncOutlineView();
+    }, 250);
+  };
+  /**
+   * Ctrl+Alt+R or the outline's +: the selected lines (or, with nothing selected, the section the
+   * cursor is in) become a section of your own, its name selected to type over.
+   */
+  const addSection = () => {
+    if (!current || pane !== 'doc' || current.text === null) return say('Open an email to mark a section in it');
+    if (code.getMode() === 'output') code.setMode('input');
+    const text = code.getInputValue();
+    const sel = code.getSelectionLines();
+    let { start, end } = sel;
+    let name = 'Section';
+    if (sel.empty) {
+      const path = pathAt(outlineOf(text), code.getCursorOffset());
+      const n = [...path].reverse().find((x) => x.whole && (x.kind === 'section' || x.kind === 'mso' || x.kind === 'if' || x.kind === 'loop'));
+      if (n) {
+        const lineOf = lineIndex(text);
+        start = lineOf(n.start);
+        end = lineOf(Math.max(n.start, n.end - 1));
+        if (n.kind === 'section' && !/^<|^(table|tr|td|div)\b/i.test(n.label)) name = n.label.replace(/[^\w .:&'()-]/g, '').trim() || name;
+      }
+    }
+    // Never through a tag, a comment or a <style>: the lines widen to whole ones.
+    ({ start, end } = sectionLines(text, start, end));
+    if (!code.wrapLinesAsSection(start, end, name)) {
+      const r = wrapSection(text, start, end, name);
+      if (!code.applySourceEdits([{ start: 0, end: text.length, text: r.text }])) return say('Couldn’t mark it: the code changed meanwhile', 'error');
+      code.selectOffsets(r.nameStart, r.nameEnd);
+    }
+    if (!prefs.outline) setOutline(true);
+    say(`Section marked (lines ${start}–${end + 2}): type its name, Tab when done. Ctrl+Alt+PageDown / PageUp step through sections`, 'ok');
+  };
+  /** Ctrl+Alt+PageDown / PageUp: your own sections (or the outline's top levels). */
+  const stepSections = (dir: 1 | -1) => {
+    if (!current || pane !== 'doc' || current.text === null) return;
+    const n = stepSection(outlineOf(code.getInputValue()), code.getCursorOffset(), dir);
+    if (!n) return say('No sections here: Ctrl+Alt+R marks the selected lines as one');
+    revealBlock(n);
   };
   /** Goes to a block of the outline: the code marks it (and the preview scrolls to it when it can). */
   const revealBlock = (n: OutlineNode) => {
@@ -1977,7 +2139,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   function showCaseView(on: boolean) {
     caseView.hidden = !on;
-    code.el.style.display = on ? 'none' : '';
+    codeBody.style.display = on ? 'none' : '';
     caseFilter.hidden = !on;
     caseEmlBtn.hidden = !on;
     wrapBtn.hidden = on;
@@ -2624,7 +2786,9 @@ ${FOLDER_ICON_CSS}
   const isSplit = () => code.getMode() === 'split';
   const drawerOn = () => (isSplit() ? prefs.drawerSplit : prefs.drawer);
   const paintLayout = () => {
-    root.style.setProperty('--mhw-left-w', `${isSplit() ? prefs.splitW : prefs.leftW}px`);
+    // The outline beside the code adds its width: the code keeps its own.
+    const outlineExtra = prefs.left && outlineShown() ? prefs.outlineW : 0;
+    root.style.setProperty('--mhw-left-w', `${(isSplit() ? prefs.splitW : prefs.leftW) + outlineExtra}px`);
     root.style.setProperty('--mhw-drawer-w', `${prefs.drawerW}px`);
     // Code and files show and hide on their own; the sidebar goes when both are off.
     root.classList.toggle('is-code-off', !prefs.left);
@@ -3575,6 +3739,7 @@ ${FOLDER_ICON_CSS}
   /* ================= painting ================= */
 
   const paintCodeHead = () => {
+    paintOutlineRail();
     modeSeg.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === code.getMode())));
     wrapBtn.setAttribute('aria-pressed', String(prefs.wrap));
     // Test data or CID map open: breadcrumb instead of Input/Minify/Split modes.
@@ -3642,10 +3807,27 @@ ${FOLDER_ICON_CSS}
     total.title = r && input ? `${kb(input)} → ${kb(r.bytes)}` : '';
   };
 
+  /** The client and its width; another width than its own (the side grips) with the @media that apply, and ↺. */
+  const paintClientStat = (v: ClientVariant) => {
+    if (settings.view !== 'one') {
+      clientStat.textContent = `${shownIds().length} clients`;
+      clientStat.title = '';
+      return;
+    }
+    const w = overWidth();
+    clientStat.textContent = `${v.name} · ${w ?? v.width}px`;
+    clientStat.title = '';
+    if (w === null) return;
+    const on = breakpointsOf(cssIndex(current?.text ?? '')).filter((b) => applies(b, w));
+    const media = on.map((b) => `${b.kind === 'max' ? '≤' : '≥'}${b.px}`).join(' ');
+    if (on.length) clientStat.append(' ', h('span', `${CLS}-st-media`, esc(media)));
+    clientStat.title = `${w}px instead of the client’s ${v.width}px${on.length ? ` · @media ${media} apply` : ''} (the preview’s side grips; double-click one to go back)`;
+    clientStat.append(btn(`${CLS}-st-reset`, '↺', `Back to the client’s own width, ${v.width}px`, () => setPreviewWidth(null)));
+  };
   const paintStatus = () => {
     const r = run();
     const v = variantOf(settings.current)!;
-    clientStat.textContent = settings.view === 'one' ? `${v.name} · ${overWidth() ?? v.width}px` : `${shownIds().length} clients`;
+    paintClientStat(v);
     paintRuler();
     // Input → output size; the output's colour warns before Gmail's 102 KB clip.
     const inBytes = current ? bytesOf(current.text ?? '') : 0;
@@ -3684,7 +3866,7 @@ ${FOLDER_ICON_CSS}
   };
 
   const paintAll = () => {
-    if (prefs.drawerView === 'outline') refreshOutlineSoon();
+    refreshOutlineSoon();
     sticky.reset();
     clearMatches();
     paintTop();
@@ -3914,8 +4096,14 @@ ${FOLDER_ICON_CSS}
     const slot = visibleSlot();
     const frame = slot?.querySelector('.mjcp-layer:not(.is-pending) iframe:not([data-baseline])') as HTMLIFrameElement | null;
     const index = slot ? slotIndex.get(slot) : undefined;
-    if (frame && index && frame.getAttribute('sandbox') === INSPECT_SANDBOX) inspector.show('ok', frame, index);
-    else inspector.show('drawing', null, null);
+    if (frame && index && frame.getAttribute('sandbox') === INSPECT_SANDBOX) {
+      inspector.show('ok', frame, index);
+      // An element picked with Alt while DevTools was closed: DevTools picks it too.
+      if (measurePick && !inspector.pickedElement()) {
+        const el = measurePicked();
+        if (el && el.ownerDocument === frame.contentDocument) inspector.pick(el);
+      }
+    } else inspector.show('drawing', null, null);
   };
 
   /** The stage's width inside its padding (which makes room for the Clients card when it is open). */
@@ -4065,23 +4253,58 @@ ${FOLDER_ICON_CSS}
     slot && fitSlot(slot);
     if (slot?.dataset.kind) stage.dataset.view = slot.dataset.kind;
     paintZoom();
+    requestAnimationFrame(() => widthGrips.paint());
   };
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitVisible()) : null;
   ro?.observe(stage);
-  // Alt over the preview: loupe, sizes, colours; Alt+drag measures, Alt+click copies the colour (pixelTools.ts).
-  const pixelTools = createPixelTools({
+  // Alt over the preview: box model, padding, margin and distances; Alt+click picks (measureTools.ts).
+  const measureTarget = () => {
+    const slot = visibleSlot();
+    if (!slot || slot.dataset.kind !== 'one') return null;
+    const el = slot.querySelector('.mjcp-layer:not(.is-pending) iframe:not([data-baseline]), .mjcp-layer:not(.is-pending) img') as HTMLIFrameElement | HTMLImageElement | null;
+    return el ? { el } : null;
+  };
+  /**
+   * The element picked for measuring: DevTools' selection, the Inspect pick or an Alt+click, one
+   * selection for all of them. Its source id finds it again after a redraw (tagged preview only).
+   */
+  let measurePick: { el: Element; id: string | null } | null = null;
+  const measurePicked = (): Element | null => {
+    const fromDev = inspector?.pickedElement();
+    if (fromDev) return fromDev;
+    if (!measurePick) return null;
+    const t = measureTarget();
+    const doc = t && t.el instanceof HTMLIFrameElement ? t.el.contentDocument : null;
+    // Kept previews stay connected (the render cache): only the frame on screen counts.
+    if (measurePick.el.isConnected && measurePick.el.ownerDocument === doc) return measurePick.el;
+    const again = measurePick.id && doc ? doc.querySelector(`[${EL_PATH_ATTR}="${measurePick.id}"]`) : null;
+    if (again) measurePick.el = again;
+    return again;
+  };
+  /** Shows a preview element's tag in the code (when the preview names its source). */
+  const revealElement = (el: Element) => {
+    const slot = visibleSlot();
+    const index = slot ? slotIndex.get(slot) : undefined;
+    const rec = index ? recordFor(index, el.getAttribute(EL_PATH_ATTR)) : null;
+    if (!rec || !current) return false;
+    if (pane !== 'doc') openPane(current, 'doc');
+    if (code.getMode() === 'output') code.setMode('input');
+    code.revealOffset(rec.openStart, rec.openEnd);
+    return true;
+  };
+  const measureTools = createMeasureTools({
     cls: CLS,
     stage,
-    target: () => {
-      const slot = visibleSlot();
-      if (!slot || slot.dataset.kind !== 'one') return null;
-      const el = slot.querySelector('.mjcp-layer:not(.is-pending) iframe:not([data-baseline]), .mjcp-layer:not(.is-pending) img') as HTMLIFrameElement | HTMLImageElement | null;
-      return el ? { el } : null;
+    target: measureTarget,
+    selected: measurePicked,
+    onPick: (el) => {
+      measurePick = { el, id: el.getAttribute(EL_PATH_ATTR) };
+      if (inspector?.isOpen()) inspector.pick(el);
+      const tag = el.tagName.toLowerCase();
+      if (revealElement(el)) say(`Picked <${tag}>: Alt over another element shows the distances to it`);
+      else say(`Picked <${tag}>: Alt over another element shows the distances to it (turn on scroll sync or DevTools to see its code)`);
     },
-    onCopy: (hex, what) => {
-      void navigator.clipboard?.writeText(hex).catch(() => undefined);
-      say(`Copied ${hex}, the ${what}`);
-    },
+    onHover: (el) => inspector?.highlight(el),
   });
 
   const oneSlot = (v: ClientVariant) => {
@@ -4915,6 +5138,16 @@ ${FOLDER_ICON_CSS}
       ev.preventDefault();
       ev.stopPropagation();
       quickBg.hidden ? openQuick() : closeQuick();
+    } else if (
+      (ev.metaKey || ev.ctrlKey) && ev.altKey && !ev.shiftKey &&
+      (ev.code === 'KeyR' || ev.key === 'PageDown' || ev.key === 'PageUp') &&
+      // In the code, Monaco runs these itself.
+      !(ev.target instanceof Element && ev.target.closest('.monaco-editor'))
+    ) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.code === 'KeyR') addSection();
+      else stepSections(ev.key === 'PageDown' ? 1 : -1);
     } else if (ev.key === 'Escape') {
       if (!quickBg.hidden) closeQuick();
       else if (!sendBg.hidden) setSendPop(false);
@@ -5004,7 +5237,7 @@ ${FOLDER_ICON_CSS}
     cancelPrefetch();
     bgRunner?.dispose();
     ro?.disconnect();
-    pixelTools.dispose();
+    measureTools.dispose();
     realBusy.forEach((ac) => ac?.abort());
     reals.forEach((r) => URL.revokeObjectURL(r.render.url));
     libUrls.forEach((u) => u && URL.revokeObjectURL(u));
@@ -5073,6 +5306,12 @@ ${FOLDER_ICON_CSS}
         prefs.inspectorOpen = open;
         prefs.inspectorH = height;
         persistPrefs();
+      },
+      picked(el) {
+        // DevTools picks <body> by itself on each redraw: that isn't a choice.
+        if (!el || el === el.ownerDocument.body || el === el.ownerDocument.documentElement) return;
+        measurePick = { el, id: el.getAttribute(EL_PATH_ATTR) };
+        measureTools.repaint();
       },
     },
     { open: false, height: prefs.inspectorH },
@@ -5231,19 +5470,13 @@ ${FOLDER_ICON_CSS}
     window.setTimeout(() => flash.remove(), 1400);
   };
 
-  /* ================= width scrubber ================= */
+  /* ================= width grips ================= */
 
-  /** The scrubber shows over one emulated client (a real client's picture has its width). */
+  /** The grips sit on the sides of one emulated client (a real client's picture has its width). */
   function paintRuler() {
-    const v = variantOf(settings.current);
-    const on = !!current && !!v && settings.view === 'one' && !REAL_IDS[settings.current];
     widthBtn.setAttribute('aria-pressed', String(prefs.widthRuler));
-    widthBtn.hidden = !on;
-    const shown = on && prefs.widthRuler;
-    widthRuler.el.hidden = !shown;
-    stage.toggleAttribute('data-ruler', shown);
-    if (!shown || !v) return;
-    widthRuler.paint({ width: overWidth() ?? v.width, clientWidth: v.width, breakpoints: breakpointsOf(cssIndex(current?.text ?? '')) });
+    widthBtn.hidden = !gripsOn();
+    widthGrips.setShown(prefs.widthRuler);
   }
   setPreviewWidth = (w) => {
     const v = variantOf(settings.current);

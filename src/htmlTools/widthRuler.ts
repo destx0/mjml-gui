@@ -1,9 +1,12 @@
 /**
- * The width scrubber over Studio's preview: drag (or arrow keys) between
- * 320 and 900px and the emulated client's frame narrows or widens live, its
- * `@media` rules switching as they would. The email's breakpoints are marked
- * on the track (lit while they apply); click one to land on it. The client's
- * own width is marked too; double-click, or ↺, goes back to it.
+ * Width grips on the sides of Studio's preview, as in Chrome's device mode
+ * and the home editor's canvas: drag either edge (or focus it and use the
+ * arrow keys) between 320 and 900px and the emulated client's frame narrows
+ * or widens live, its `@media` rules switching as they would. While you drag,
+ * the email's breakpoints show as guides (lit while they apply) and the edge
+ * snaps to them and to the client's own width (Shift: 10px steps). Nothing
+ * floats over the email: the width and the @media that apply show in the
+ * status bar. Double-click a grip to go back to the client's own width.
  */
 import type { CssIndex } from './cssClasses';
 
@@ -36,153 +39,182 @@ export function breakpointsOf(index: CssIndex): Breakpoint[] {
 
 export const applies = (b: Breakpoint, width: number) => (b.kind === 'max' ? width <= b.px : width >= b.px);
 
-export interface WidthRulerState {
+export interface WidthGripsState {
   width: number;
   clientWidth: number;
   breakpoints: Breakpoint[];
 }
 
-export interface WidthRuler {
-  el: HTMLElement;
-  paint: (s: WidthRulerState) => void;
+export interface WidthGripsOptions {
+  cls: string;
+  /** The frame's box on screen (null: nothing to resize) and its scale (screen px per email px). */
+  frame: () => { rect: DOMRect; scale: number } | null;
+  /** The area the grips may sit in (the preview's visible part). */
+  area: () => DOMRect;
+  state: () => WidthGripsState;
+  onInput: (width: number) => void;
+  onReset: () => void;
 }
 
-const TRACK = 360;
+export interface WidthGrips {
+  el: HTMLElement;
+  /** Places the grips on the frame's edges again (after a redraw, a scroll or a resize). */
+  paint: () => void;
+  setShown: (on: boolean) => void;
+}
 
-export function createWidthRuler(opts: { cls: string; onInput: (width: number) => void; onReset: () => void }): WidthRuler {
-  const c = `${opts.cls}-wr`;
+/** Screen px within which the edge snaps to a breakpoint or the client's width. */
+const SNAP = 6;
+
+export function createWidthGrips(opts: WidthGripsOptions): WidthGrips {
+  const c = `${opts.cls}-wg`;
   const el = document.createElement('div');
   el.className = c;
-  const track = document.createElement('div');
-  track.className = `${c}-track`;
-  track.style.width = `${TRACK}px`;
-  const fill = document.createElement('div');
-  fill.className = `${c}-fill`;
-  const marks = document.createElement('div');
-  marks.className = `${c}-marks`;
-  const thumb = document.createElement('div');
-  thumb.className = `${c}-thumb`;
-  thumb.tabIndex = 0;
-  thumb.title = 'Drag or use the arrow keys (Shift: 10px) to change the width; double-click the track: the client’s own width';
-  thumb.setAttribute('role', 'slider');
-  thumb.setAttribute('aria-label', 'Preview width');
-  thumb.setAttribute('aria-valuemin', String(RULER_MIN));
-  thumb.setAttribute('aria-valuemax', String(RULER_MAX));
-  track.append(fill, marks, thumb);
-  const value = document.createElement('span');
-  value.className = `${c}-value`;
-  const reset = document.createElement('button');
-  reset.type = 'button';
-  reset.className = `${c}-reset`;
-  reset.textContent = '↺';
-  reset.title = 'Back to the client’s own width';
-  reset.addEventListener('click', () => opts.onReset());
-  el.append(track, value, reset);
+  const mk = (cls: string, tag = 'div') => {
+    const d = document.createElement(tag);
+    d.className = cls;
+    return d;
+  };
+  const guides = mk(`${c}-guides`);
+  const grip = (side: 'left' | 'right') => {
+    const g = mk(`${c}-grip is-${side}`);
+    g.tabIndex = 0;
+    g.setAttribute('role', 'slider');
+    g.setAttribute('aria-label', 'Preview width');
+    g.setAttribute('aria-valuemin', String(RULER_MIN));
+    g.setAttribute('aria-valuemax', String(RULER_MAX));
+    g.title = 'Drag to try the email narrower or wider (Shift: 10px steps); double-click: the client’s own width';
+    return g;
+  };
+  const left = grip('left');
+  const right = grip('right');
+  el.append(guides, left, right);
 
-  let state: WidthRulerState = { width: 600, clientWidth: 600, breakpoints: [] };
-  let marksKey = '';
-  const xOf = (w: number) => ((Math.min(RULER_MAX, Math.max(RULER_MIN, w)) - RULER_MIN) / (RULER_MAX - RULER_MIN)) * TRACK;
-  const widthAt = (clientX: number) => {
-    const r = track.getBoundingClientRect();
-    const x = Math.min(r.width, Math.max(0, clientX - r.left));
-    let w = Math.round(RULER_MIN + (x / (r.width || TRACK)) * (RULER_MAX - RULER_MIN));
-    // Close to a mark: on it (a breakpoint's edge is where it matters).
-    const snaps = [state.clientWidth, ...state.breakpoints.map((b) => b.px)];
-    const px = (RULER_MAX - RULER_MIN) / (r.width || TRACK);
-    for (const s of snaps) if (Math.abs(s - w) <= 4 * px) w = s;
-    return w;
+  let shown = true;
+  let dragging = false;
+
+  const clamp = (w: number) => Math.min(RULER_MAX, Math.max(RULER_MIN, Math.round(w)));
+  const bpLabel = (b: Breakpoint) => `${b.kind === 'max' ? '≤' : '≥'}${b.px}`;
+
+  /** The guides: where the frame's edges would be at each breakpoint and at the client's width. */
+  const paintGuides = (f: { rect: DOMRect; scale: number }, a: DOMRect, st: WidthGripsState) => {
+    guides.replaceChildren();
+    if (!dragging) return;
+    const cx = f.rect.left + f.rect.width / 2;
+    const add = (px: number, cls: string, label: string, on: boolean) => {
+      const half = (px * f.scale) / 2;
+      for (const x of [cx - half, cx + half]) {
+        if (x < a.left || x > a.right) continue;
+        const g = mk(`${c}-guide ${cls}${on ? ' is-on' : ''}`);
+        g.style.left = `${x - a.left}px`;
+        if (x > cx) {
+          const l = mk(`${c}-guide-label`, 'span');
+          l.textContent = label;
+          g.append(l);
+        }
+        guides.append(g);
+      }
+    };
+    add(st.clientWidth, 'is-client', `${st.clientWidth} · client`, st.width === st.clientWidth);
+    for (const b of st.breakpoints) add(b.px, 'is-bp', bpLabel(b), applies(b, st.width));
   };
 
-  const paintMarks = () => {
-    const key = `${state.clientWidth}|${state.breakpoints.map((b) => b.kind + b.px).join(',')}`;
-    if (key === marksKey) return;
-    marksKey = key;
-    marks.replaceChildren();
-    const add = (w: number, cls: string, label: string, title: string) => {
-      if (w < RULER_MIN || w > RULER_MAX) return null;
-      const m = document.createElement('button');
-      m.type = 'button';
-      m.className = `${c}-mark ${cls}`;
-      m.style.left = `${xOf(w)}px`;
-      m.dataset.px = String(w);
-      m.title = title;
-      const t = document.createElement('span');
-      t.className = `${c}-label`;
-      t.textContent = label;
-      m.append(t);
-      m.addEventListener('pointerdown', (e) => e.stopPropagation());
-      m.addEventListener('click', () => opts.onInput(w));
-      marks.append(m);
-      return m;
-    };
-    const own = add(state.clientWidth, `${c}-client`, String(state.clientWidth), `The client’s own width, ${state.clientWidth}px`);
-    // A breakpoint's label wins over the client's width when they would overlap.
-    if (own && state.breakpoints.some((b) => Math.abs(xOf(b.px) - xOf(state.clientWidth)) < 30)) own.classList.add(`${c}-nolabel`);
-    let lastX = -99;
-    for (const b of state.breakpoints) {
-      const m = add(b.px, `${c}-bp`, `${b.kind === 'max' ? '≤' : '≥'}${b.px}`, `@media (${b.kind}-width: ${b.px}px): applies ${b.kind === 'max' ? 'at this width and narrower' : 'at this width and wider'}`);
-      if (!m) continue;
-      m.dataset.kind = b.kind;
-      // Labels that would overlap keep their tick (and tooltip) only.
-      const x = xOf(b.px);
-      if (x - lastX < 30) m.classList.add(`${c}-nolabel`);
-      else lastX = x;
+  const paint = () => {
+    const f = shown ? opts.frame() : null;
+    el.hidden = !f;
+    if (!f) return;
+    const a = opts.area();
+    const st = opts.state();
+    Object.assign(el.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` });
+    // Each grip just outside its edge, as tall as the frame is on screen.
+    const top = Math.max(0, f.rect.top - a.top);
+    const bottom = Math.min(a.height, f.rect.bottom - a.top);
+    const h = Math.max(0, bottom - top);
+    left.style.left = `${f.rect.left - a.left - 18}px`;
+    right.style.left = `${f.rect.right - a.left}px`;
+    for (const g of [left, right]) {
+      g.style.top = `${top}px`;
+      g.style.height = `${h}px`;
+      g.setAttribute('aria-valuenow', String(st.width));
+      g.setAttribute('aria-valuetext', `${st.width} pixels`);
     }
+    el.classList.toggle('is-custom', st.width !== st.clientWidth);
+    el.classList.toggle('is-dragging', dragging);
+    paintGuides(f, a, st);
   };
 
-  const paint = (s: WidthRulerState) => {
-    state = s;
-    paintMarks();
-    const x = xOf(s.width);
-    thumb.style.left = `${x}px`;
-    fill.style.width = `${x}px`;
-    thumb.setAttribute('aria-valuenow', String(s.width));
-    value.textContent = `${s.width}px`;
-    const custom = s.width !== s.clientWidth;
-    el.classList.toggle('is-custom', custom);
-    reset.style.visibility = custom ? '' : 'hidden';
-    marks.querySelectorAll<HTMLElement>(`.${c}-bp`).forEach((m) => {
-      const px = Number(m.dataset.px);
-      m.classList.toggle('is-on', applies({ kind: m.dataset.kind as 'max' | 'min', px }, s.width));
+  /** The width that puts the frame's edge under the pointer (the frame stays centred). */
+  const widthAt = (clientX: number, shift: boolean) => {
+    const f = opts.frame();
+    if (!f) return null;
+    const st = opts.state();
+    const cx = f.rect.left + f.rect.width / 2;
+    let w = (2 * Math.abs(clientX - cx)) / (f.scale || 1);
+    if (shift) return clamp(Math.round(w / 10) * 10);
+    // Close to a breakpoint or the client's width: on it.
+    let best = SNAP / (f.scale || 1);
+    for (const px of [st.clientWidth, ...st.breakpoints.map((b) => b.px)]) {
+      if (Math.abs(px - w) <= best) {
+        best = Math.abs(px - w);
+        w = px;
+      }
+    }
+    return clamp(w);
+  };
+
+  for (const g of [left, right]) {
+    g.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      g.setPointerCapture?.(e.pointerId);
+      g.focus({ preventScroll: true });
+      dragging = true;
+      // No tooltip over the drag.
+      const tip = g.title;
+      g.title = '';
+      g.classList.add('is-active');
+      document.documentElement.classList.add('mhw-wg-dragging');
+      paint();
+      const move = (ev: PointerEvent) => {
+        const w = widthAt(ev.clientX, ev.shiftKey);
+        if (w !== null) opts.onInput(w);
+        paint();
+      };
+      const up = () => {
+        dragging = false;
+        g.title = tip;
+        g.classList.remove('is-active');
+        document.documentElement.classList.remove('mhw-wg-dragging');
+        g.removeEventListener('pointermove', move);
+        g.removeEventListener('pointerup', up);
+        g.removeEventListener('pointercancel', up);
+        paint();
+      };
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', up);
+      g.addEventListener('pointercancel', up);
     });
+    g.addEventListener('dblclick', () => opts.onReset());
+    g.addEventListener('keydown', (e) => {
+      const st = opts.state();
+      const step = e.shiftKey ? 10 : 1;
+      // The right grip widens with →, the left one with ←.
+      const out = g === right ? 1 : -1;
+      const to =
+        e.key === 'ArrowRight' ? st.width + step * out : e.key === 'ArrowLeft' ? st.width - step * out : e.key === 'Home' ? RULER_MIN : e.key === 'End' ? RULER_MAX : null;
+      if (to === null) return;
+      e.preventDefault();
+      opts.onInput(clamp(to));
+      paint();
+    });
+  }
+
+  return {
+    el,
+    paint,
+    setShown(on) {
+      shown = on;
+      paint();
+    },
   };
-
-  track.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    track.setPointerCapture?.(e.pointerId);
-    thumb.focus({ preventScroll: true });
-    el.classList.add('is-dragging');
-    opts.onInput(widthAt(e.clientX));
-    const move = (ev: PointerEvent) => opts.onInput(widthAt(ev.clientX));
-    const up = (ev: PointerEvent) => {
-      if (ev.type === 'pointerup') opts.onInput(widthAt(ev.clientX));
-      el.classList.remove('is-dragging');
-      track.removeEventListener('pointermove', move);
-      track.removeEventListener('pointerup', up);
-      track.removeEventListener('pointercancel', up);
-    };
-    track.addEventListener('pointermove', move);
-    track.addEventListener('pointerup', up);
-    track.addEventListener('pointercancel', up);
-  });
-  track.addEventListener('dblclick', () => opts.onReset());
-  thumb.addEventListener('keydown', (e) => {
-    const step = e.shiftKey ? 10 : 1;
-    const to =
-      e.key === 'ArrowLeft' || e.key === 'ArrowDown'
-        ? state.width - step
-        : e.key === 'ArrowRight' || e.key === 'ArrowUp'
-          ? state.width + step
-          : e.key === 'Home'
-            ? RULER_MIN
-            : e.key === 'End'
-              ? RULER_MAX
-              : null;
-    if (to === null) return;
-    e.preventDefault();
-    opts.onInput(Math.min(RULER_MAX, Math.max(RULER_MIN, to)));
-  });
-
-  return { el, paint };
 }

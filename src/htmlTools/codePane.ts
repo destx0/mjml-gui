@@ -33,6 +33,17 @@ export interface CodePaneOptions {
   onPinToggle?: (line: number) => void;
   /** Ctrl+Alt+L / Ctrl+Alt+J: the next / previous pin. */
   onPinStep?: (dir: 1 | -1) => void;
+  /** Ctrl+Alt+R: make the selected lines (or the block at the cursor) a section of your own. */
+  onSectionWrap?: () => void;
+  /** Ctrl+Alt+PageDown / PageUp: the next / previous section. */
+  onSectionStep?: (dir: 1 | -1) => void;
+}
+
+/** A line where a section of your own starts or ends (marked in the code). */
+export interface SectionLine {
+  line: number;
+  kind: 'open' | 'close';
+  label: string;
 }
 
 export interface CodePaneHandle {
@@ -63,6 +74,20 @@ export interface CodePaneHandle {
   getPins: () => number[];
   /** The input's cursor line (1-based). */
   getCursorLine: () => number;
+  /** The selected lines (1-based; the cursor's line when nothing is selected). */
+  getSelectionLines: () => { start: number; end: number; empty: boolean };
+  /**
+   * Wraps whole lines `start`…`end` in `<!-- #region name -->` …
+   * `<!-- #endregion name -->` as one undo step, with the name selected (typing
+   * renames both). False without Monaco's snippets: the page does it itself.
+   */
+  wrapLinesAsSection: (start: number, end: number, name: string) => boolean;
+  /** Marks the lines where your own sections start and end. */
+  setSectionLines: (lines: SectionLine[]) => void;
+  /** The first and last line on screen (1-based; 0 without Monaco). */
+  getVisibleLines: () => { first: number; last: number };
+  /** Selects `start`…`end` of the input and focuses it. */
+  selectOffsets: (start: number, end: number) => void;
   /** What is selected in the input ('' when nothing). */
   getSelectionText: () => string;
   /** A line of the input (1-based), as text. */
@@ -481,11 +506,26 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
           inputEd.addAction?.({ id: 'mahmail.pin.next', label: 'Next Bookmark', keybindings: [K.CtrlCmd | K.Alt | C.KeyL], run: () => opts.onPinStep?.(1) });
           inputEd.addAction?.({ id: 'mahmail.pin.prev', label: 'Previous Bookmark', keybindings: [K.CtrlCmd | K.Alt | C.KeyJ], run: () => opts.onPinStep?.(-1) });
         }
+        if (opts.onSectionWrap) {
+          const K = monaco.KeyMod;
+          const C = monaco.KeyCode;
+          inputEd.addAction?.({
+            id: 'mahmail.section.wrap',
+            label: 'Mark as Section (start and end comments)',
+            keybindings: [K.CtrlCmd | K.Alt | C.KeyR],
+            contextMenuGroupId: 'navigation',
+            contextMenuOrder: 10,
+            run: () => opts.onSectionWrap?.(),
+          });
+          inputEd.addAction?.({ id: 'mahmail.section.next', label: 'Next Section', keybindings: [K.CtrlCmd | K.Alt | C.PageDown], run: () => opts.onSectionStep?.(1) });
+          inputEd.addAction?.({ id: 'mahmail.section.prev', label: 'Previous Section', keybindings: [K.CtrlCmd | K.Alt | C.PageUp], run: () => opts.onSectionStep?.(-1) });
+        }
         outputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
 
         layout();
         scheduleDiff();
         if (pendingPins) setPins(pendingPins);
+        if (pendingSections) setSectionLines(pendingSections);
       })
       .catch(() => {
         // Offline / CDN blocked: fallback textarea & pre stay active.
@@ -536,6 +576,30 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       },
     }));
     pinIds.set(m, m.deltaDecorations(pinIds.get(m) || [], decos));
+  };
+  /** Your own sections' start and end lines, by input model. */
+  const sectionIds = new WeakMap<object, string[]>();
+  let pendingSections: SectionLine[] | null = null;
+  const setSectionLines = (lines: SectionLine[]) => {
+    const m = inputEd?.getModel?.();
+    if (!m || !monacoApi) {
+      pendingSections = lines;
+      return;
+    }
+    pendingSections = null;
+    const n = m.getLineCount();
+    const decos = lines
+      .filter((l) => l.line >= 1 && l.line <= n)
+      .map((l) => ({
+        range: new monacoApi.Range(l.line, 1, l.line, 1),
+        options: {
+          isWholeLine: true,
+          className: l.kind === 'open' ? 'mhw-section-open' : 'mhw-section-close',
+          stickiness: monacoApi.editor.TrackedRangeStickiness?.NeverGrowsWhenTypingAtEdges ?? 1,
+          overviewRuler: l.kind === 'open' ? { color: 'rgba(127, 187, 179, 0.9)', position: monacoApi.editor.OverviewRulerLane?.Right ?? 4 } : undefined,
+        },
+      }));
+    sectionIds.set(m, m.deltaDecorations(sectionIds.get(m) || [], decos));
   };
   const getPins = (): number[] => {
     const m = inputEd?.getModel?.();
@@ -639,6 +703,62 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     setPins,
     getPins,
     getCursorLine: () => inputEd?.getPosition?.()?.lineNumber ?? 1,
+    getSelectionLines() {
+      const sel = inputEd?.getSelection?.();
+      if (!sel) {
+        const at = currentInput.slice(0, fallbackInput.selectionStart || 0).split('\n').length;
+        const to = currentInput.slice(0, fallbackInput.selectionEnd || 0).split('\n').length;
+        return { start: at, end: to, empty: at === to && fallbackInput.selectionStart === fallbackInput.selectionEnd };
+      }
+      let end = sel.endLineNumber;
+      // A selection ending at the very start of a line doesn't take that line.
+      if (end > sel.startLineNumber && sel.endColumn === 1) end--;
+      return { start: sel.startLineNumber, end, empty: !!sel.isEmpty?.() };
+    },
+    wrapLinesAsSection(start, end, name) {
+      const m = inputEd?.getModel?.();
+      const snippets = inputEd?.getContribution?.('snippetController2');
+      if (!m || !monacoApi || !snippets?.insert || inputEd.getOption?.(monacoApi.editor.EditorOption?.readOnly)) return false;
+      const n = m.getLineCount();
+      const a = Math.max(1, Math.min(n, start));
+      const b = Math.max(a, Math.min(n, end));
+      const body = m.getValueInRange(new monacoApi.Range(a, 1, b, m.getLineMaxColumn(b)));
+      const indent = /^[ \t]*/.exec(m.getLineContent(a))![0];
+      const esc = (t: string) => t.replace(/[\\$}]/g, '\\$&');
+      const eol = m.getEOL?.() || '\n';
+      const safe = esc(name);
+      // The name once, mirrored at the end: typing renames both.
+      const snippet = `${esc(indent)}<!-- #region \${1:${safe}} -->${eol}${esc(body)}${eol}${esc(indent)}<!-- #endregion \${1:${safe}} -->`;
+      inputEd.focus?.();
+      inputEd.setSelection?.(new monacoApi.Range(a, 1, b, m.getLineMaxColumn(b)));
+      inputEd.pushUndoStop?.();
+      snippets.insert(snippet, { undoStopBefore: true, undoStopAfter: true, adjustWhitespace: false });
+      inputEd.revealLineInCenterIfOutsideViewport?.(a);
+      return true;
+    },
+    setSectionLines,
+    getVisibleLines() {
+      const ranges = inputEd?.getVisibleRanges?.() || [];
+      if (!ranges.length) return { first: 0, last: 0 };
+      return { first: ranges[0].startLineNumber, last: ranges[ranges.length - 1].endLineNumber };
+    },
+    selectOffsets(start, end) {
+      const m = inputEd?.getModel?.();
+      if (!m || !monacoApi) {
+        try {
+          fallbackInput.focus();
+          fallbackInput.setSelectionRange(start, end);
+        } catch {
+          // detached
+        }
+        return;
+      }
+      const a = m.getPositionAt(start);
+      const b = m.getPositionAt(end);
+      inputEd.focus?.();
+      inputEd.setSelection?.(new monacoApi.Range(a.lineNumber, a.column, b.lineNumber, b.column));
+      inputEd.revealRangeInCenterIfOutsideViewport?.(new monacoApi.Range(a.lineNumber, a.column, b.lineNumber, b.column), 0);
+    },
     getSelectionText: () => {
       const sel = inputEd?.getSelection?.();
       return sel && !sel.isEmpty?.() ? (inputEd.getModel?.()?.getValueInRange(sel) ?? '') : '';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OutlineNode, buildOutline, moveBlock, pathAt, velocityFolds } from '../../src/htmlTools/outline';
+import { OutlineNode, buildOutline, moveBlock, pathAt, sectionLines, stepSection, velocityFolds, wrapSection } from '../../src/htmlTools/outline';
 
 const tree = (nodes: OutlineNode[]): any[] => nodes.map((n) => (n.children.length ? [n.label, tree(n.children)] : n.label));
 
@@ -85,5 +85,35 @@ describe('moveBlock', () => {
     const nodes = buildOutline(EMAIL);
     const main = nodes[2];
     expect(moveBlock(EMAIL, main, main.children[0], 'after')).toBeNull();
+  });
+
+  it('wraps lines in a section of your own, and steps through those sections', () => {
+    const src = '<body>\n  <table class="a"><tr><td>A</td></tr></table>\n  <table class="b"><tr><td>B</td></tr></table>\n</body>';
+    const r = wrapSection(src, 2, 2, 'Hero');
+    expect(r.text).toBe('<body>\n  <!-- #region Hero -->\n  <table class="a"><tr><td>A</td></tr></table>\n  <!-- #endregion Hero -->\n  <table class="b"><tr><td>B</td></tr></table>\n</body>');
+    expect(r.text.slice(r.nameStart, r.nameEnd)).toBe('Hero');
+    const two = wrapSection(r.text, 5, 5, 'Footer').text;
+    const nodes = buildOutline(two);
+    const regions = nodes.flatMap(function all(n: OutlineNode): OutlineNode[] {
+      return [n, ...n.children.flatMap(all)];
+    }).filter((n) => n.kind === 'region');
+    expect(regions.map((n) => [n.label, n.whole])).toEqual([['Hero', true], ['Footer', true]]);
+    // Only your own sections are stops once there are any; wraps around at the ends.
+    expect(stepSection(nodes, 0, 1)?.label).toBe('Hero');
+    expect(stepSection(nodes, regions[0].headStart, 1)?.label).toBe('Footer');
+    expect(stepSection(nodes, regions[1].headStart, 1)?.label).toBe('Hero');
+    expect(stepSection(nodes, regions[0].headStart, -1)?.label).toBe('Footer');
+  });
+
+  it('keeps CRLF line ends when wrapping a section', () => {
+    const r = wrapSection('<p>a</p>\r\n<p>b</p>', 1, 1, 'S');
+    expect(r.text).toBe('<!-- #region S -->\r\n<p>a</p>\r\n<!-- #endregion S -->\r\n<p>b</p>');
+  });
+
+  it('never puts a section comment inside a tag or a <style>', () => {
+    const src = '<head>\n<meta\n  name="viewport">\n<style>\n.a { color: red }\n</style>\n</head>';
+    expect(sectionLines(src, 3, 3)).toEqual({ start: 2, end: 3 });
+    expect(sectionLines(src, 5, 5)).toEqual({ start: 4, end: 6 });
+    expect(sectionLines(src, 1, 1)).toEqual({ start: 1, end: 1 });
   });
 });

@@ -152,7 +152,7 @@ const CSS = `
 .mhw-drawer-acts[hidden] { display: none; }
 .mhw-drawer-title { flex: 1; min-width: 0; }
 
-/* The drawer's views: Files, Outline, Search (icons on the left). */
+/* The drawer's views: Files, Search (icons on the left). */
 .mhw-view-tabs { display: flex; align-items: center; gap: 1px; flex: none; margin-left: -4px; }
 .mhw-view-tab {
   display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
@@ -161,15 +161,22 @@ const CSS = `
 .mhw-view-tab svg { width: 14px; height: 14px; }
 .mhw-view-tab:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mhw-view-tab[aria-selected="true"] { color: var(--mj-fg); background: var(--mj-hover); }
-.mhw[data-drawer="outline"] .mhw-reconnect-slot, .mhw[data-drawer="outline"] .mhw-drawer-foot,
 .mhw[data-drawer="search"] .mhw-reconnect-slot, .mhw[data-drawer="search"] .mhw-drawer-foot { display: none; }
 .mhw-tree[hidden] { display: none; }
 
+/* The code and its outline side by side; the outline's left edge resizes it. */
+.mhw-code-body { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: row; }
+.mhw-code-body > .mhw-code-split { flex: 1; }
+.mhw-outline-grip { flex: none; width: 5px; margin: 0 -2px; position: relative; z-index: 2; cursor: col-resize; }
+.mhw-outline-grip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--mj-line); }
+.mhw-outline-grip:hover::after { background: var(--mj-accent); }
+.mhw-outline-grip[hidden] { display: none; }
 /* Outline: the email's sections. */
-.mhw-outline { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mhw-outline { flex: none; width: var(--mhw-outline-w, 210px); min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--mj-bg); }
 .mhw-outline[hidden] { display: none; }
+.mhw-outline-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 6px 4px 8px; }
 .mhw-outline-filter {
-  margin: 8px 8px 4px; height: 26px; padding: 0 8px; flex: none;
+  flex: 1; min-width: 0; height: 24px; padding: 0 8px;
   border: 1px solid var(--mj-line); border-radius: 6px; background: var(--mj-bg);
   color: var(--mj-fg); font: 11.5px var(--mj-font); outline: none;
 }
@@ -183,7 +190,10 @@ const CSS = `
   font-size: 11.5px; color: var(--mj-fg-2); cursor: pointer; white-space: nowrap;
 }
 .mhw-ol-row:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-ol-row.is-seen { background: color-mix(in srgb, var(--mj-fg) 5%, transparent); }
 .mhw-ol-row.is-here { background: var(--mj-accent-soft); color: var(--mj-fg); }
+.mhw-ol-row[data-kind="region"] .mhw-ol-icon { color: var(--mj-accent); }
+.mhw-ol-row[data-kind="region"] .mhw-ol-label { color: var(--mj-fg); font-weight: 600; }
 .mhw-ol-row.is-in .mhw-ol-label { color: var(--mj-fg); }
 .mhw-ol-row.is-dragging { opacity: .45; }
 .mhw-ol-row.is-drop-before { box-shadow: inset 0 2px 0 var(--mj-accent); }
@@ -758,6 +768,9 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-st-btn[aria-pressed="true"] { color: var(--mj-fg); }
 .mhw-st-btn svg { width: 13px; height: 13px; }
 .mhw-st-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mhw-st-media { color: var(--mj-accent); }
+.mhw-st-reset { margin-left: 4px; border: 0; background: none; color: var(--mj-fg-3); font-size: 12px; width: 18px; height: 18px; border-radius: 4px; cursor: pointer; padding: 0; vertical-align: middle; }
+.mhw-st-reset:hover { background: var(--mj-hover); color: var(--mj-fg); }
 
 /* ---------- Quick Switcher (Cmd+P) & Send Popover ---------- */
 .mhw-quick-bg {
@@ -957,77 +970,79 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 }
 @keyframes mhw-flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 .mhw-st-scrollsync[aria-pressed="true"] { color: var(--mj-accent); }
-/* Width scrubber: a pill over the top of the preview; the email's breakpoints are ticks, lit while they apply. */
-.mhw-stage[data-ruler] { padding-top: 0; }
-.mhw-wr {
-  position: sticky; top: 0; left: 0; z-index: 5; width: max-content; margin: 6px auto 8px;
-  display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px 0 14px; box-sizing: border-box;
-  background: var(--mj-bg); border: 1px solid var(--mj-line); border-radius: 9px; box-shadow: var(--mj-shadow);
-  font: 11px var(--mj-font); color: var(--mj-fg-2); user-select: none;
+/* Width grips on the preview's sides (as in the home editor): a pill beside each edge, a guide per breakpoint while dragging. */
+.mhw-wg { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; }
+.mhw-wg[hidden] { display: none; }
+.mhw-wg-grip {
+  position: absolute; width: 18px; pointer-events: auto; cursor: ew-resize; outline: none; touch-action: none;
 }
-.mhw-wr[hidden] { display: none; }
-.mhw-wr-track { position: relative; height: 4px; margin-top: 10px; border-radius: 2px; background: var(--mj-bg-3); cursor: ew-resize; touch-action: none; }
-.mhw-wr-track::before { content: ""; position: absolute; inset: -12px 0 -8px; }
-.mhw-wr-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: color-mix(in srgb, var(--mj-accent) 45%, transparent); pointer-events: none; }
-.mhw-wr-thumb {
-  position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; transform: translate(-50%, -50%);
-  background: var(--mj-accent); box-shadow: 0 0 0 2px var(--mj-bg); outline: none; cursor: ew-resize;
+/* The resting pill: always there, so the frame reads as resizable. */
+.mhw-wg-grip::before {
+  content: ''; position: absolute; top: 50%; left: 50%; width: 5px; height: 44px; box-sizing: border-box;
+  transform: translate(-50%, -50%); border-radius: 999px;
+  background: var(--mj-grip, #6b7670); border: 1px solid rgba(0, 0, 0, .2); box-shadow: 0 1px 2px rgba(0, 0, 0, .18);
+  transition: width .14s ease-out, height .14s ease-out, background-color .14s, border-color .14s;
 }
-.mhw-wr-thumb:focus-visible { box-shadow: 0 0 0 2px var(--mj-bg), 0 0 0 4px var(--mj-accent); }
-.mhw-wr.is-dragging .mhw-wr-thumb { transform: translate(-50%, -50%) scale(1.15); }
-.mhw-wr-mark {
-  position: absolute; top: -4px; width: 9px; height: 12px; padding: 0; margin: 0; border: 0; background: none;
-  transform: translateX(-50%); cursor: pointer;
+/* The edge itself, lit on hover and while dragging. */
+.mhw-wg-grip::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: transparent; transition: background-color .14s; }
+.mhw-wg-grip.is-left::after { right: 0; }
+.mhw-wg-grip.is-right::after { left: 0; }
+.mhw-wg-grip:hover::before, .mhw-wg-grip:focus-visible::before, .mhw-wg-grip.is-active::before {
+  width: 6px; height: 56px; background: var(--mj-accent); border-color: transparent;
 }
-.mhw-wr-mark::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--mj-fg-3); }
-.mhw-wr-label {
-  position: absolute; bottom: calc(100% + 1px); left: 50%; transform: translateX(-50%);
-  font: 9.5px/1 var(--mj-font); white-space: nowrap; color: var(--mj-fg-3); font-variant-numeric: tabular-nums;
+.mhw-wg-grip:hover::after, .mhw-wg-grip:focus-visible::after, .mhw-wg.is-dragging .mhw-wg-grip::after { background: var(--mj-accent); }
+.mhw-wg.is-custom .mhw-wg-grip::before { background: color-mix(in srgb, var(--mj-accent) 70%, var(--mj-grip, #6b7670)); }
+html.mhw-wg-dragging, html.mhw-wg-dragging * { cursor: ew-resize !important; }
+html.mhw-wg-dragging iframe { pointer-events: none; }
+.mhw-wg-guides { position: absolute; inset: 0; }
+.mhw-wg-guide { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in srgb, var(--mj-fg) 28%, transparent); }
+.mhw-wg-guide.is-client { border-left-style: solid; border-left-color: color-mix(in srgb, var(--mj-fg) 22%, transparent); }
+.mhw-wg-guide.is-on { border-left-color: var(--mj-accent); }
+.mhw-wg-guide-label {
+  position: absolute; bottom: 10px; left: 4px; padding: 0 5px; border-radius: 3px; white-space: nowrap;
+  background: var(--mj-bg); color: var(--mj-fg-3); font: 600 10px/16px var(--mj-font); font-variant-numeric: tabular-nums;
 }
-.mhw-wr-bp::before { background: var(--mj-blue); }
-.mhw-wr-bp .mhw-wr-label { color: var(--mj-fg-2); }
-.mhw-wr-bp.is-on::before { background: var(--mj-accent); width: 2px; left: 3.5px; }
-.mhw-wr-bp.is-on .mhw-wr-label { color: var(--mj-accent); }
-.mhw-wr-nolabel .mhw-wr-label { display: none; }
-.mhw-wr-mark:hover .mhw-wr-label { display: block; color: var(--mj-fg); }
-.mhw-wr-value { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; color: var(--mj-fg); }
-.mhw-wr.is-custom .mhw-wr-value { color: var(--mj-accent); }
-.mhw-wr-reset { border: 0; background: none; color: var(--mj-fg-3); font-size: 13px; width: 20px; height: 20px; border-radius: 5px; cursor: pointer; padding: 0; }
-.mhw-wr-reset:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-wg-guide.is-on .mhw-wg-guide-label { color: var(--mj-accent); }
 .mhw-st-width[aria-pressed="true"] { color: var(--mj-accent); }
-/* Pixel tools (Alt over the preview): loupe, element box, measure, colours. Fixed to the window. */
-.mhw-px { position: fixed; inset: 0; z-index: 60; pointer-events: none; font: 11px var(--mj-font); }
-.mhw-px > * { position: fixed; }
-.mhw-px-catch { pointer-events: auto; cursor: crosshair; }
-.mhw-px.is-off > :not(.mhw-px-catch) { display: none; }
-.mhw-px-box { box-shadow: 0 0 0 1px var(--mj-blue); background: color-mix(in srgb, var(--mj-blue) 10%, transparent); }
-.mhw-px-boxlabel {
-  padding: 1px 5px; border-radius: 3px; background: var(--mj-blue); color: var(--mj-bg);
+/* Measuring (Alt over the preview): box model, padding/margin numbers, distances. Fixed to the window. */
+.mhw-ms { position: fixed; inset: 0; z-index: 60; pointer-events: none; font: 10.5px var(--mj-font); }
+.mhw-ms > *, .mhw-ms-marks > * { position: fixed; box-sizing: border-box; }
+.mhw-ms-marks { position: fixed; inset: 0; }
+.mhw-ms-catch { pointer-events: auto; cursor: crosshair; }
+.mhw-ms.is-off > :not(.mhw-ms-catch) { display: none; }
+/* DevTools' own box-model colours, so both read the same. */
+.mhw-ms-ring { border-style: solid; }
+.mhw-ms-ring.is-margin { border-color: rgba(246, 178, 107, .5); }
+.mhw-ms-ring.is-border { border-color: rgba(255, 229, 153, .6); }
+.mhw-ms-ring.is-padding { border-color: rgba(147, 196, 125, .5); }
+.mhw-ms-content { background: rgba(111, 168, 220, .35); box-shadow: 0 0 0 1px rgba(111, 168, 220, .9); }
+.mhw-ms-num {
+  transform: translate(-50%, -50%); padding: 0 4px; border-radius: 3px;
+  font: 600 10px/14px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.mhw-ms-num.is-padding { background: #93c47d; color: #1d2a17; }
+.mhw-ms-num.is-margin { background: #f6b26b; color: #2e1d0b; }
+.mhw-ms-num.is-gap { background: #e67e80; color: #fff; }
+.mhw-ms-tag {
+  display: flex; gap: 6px; padding: 1px 6px; border-radius: 3px; background: #2b3339; color: #d3c6aa;
   font: 10.5px/16px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.mhw-px-box[hidden], .mhw-px-boxlabel[hidden], .mhw-px-measure[hidden] { display: none; }
-.mhw-px-measure { box-shadow: 0 0 0 1px var(--mj-accent); background: color-mix(in srgb, var(--mj-accent) 14%, transparent); }
-.mhw-px-measure::after {
+.mhw-ms-tag b { color: #7fbbb3; font-weight: 600; }
+.mhw-ms-ref { border: 1px dashed #e67e80; }
+.mhw-ms-ref.is-picked { border-style: solid; }
+.mhw-ms-gap.is-h { height: 1px !important; background: #e67e80; }
+.mhw-ms-gap.is-v { width: 1px !important; background: #e67e80; }
+.mhw-ms-measure[hidden] { display: none; }
+.mhw-ms-measure { box-shadow: 0 0 0 1px var(--mj-accent); background: color-mix(in srgb, var(--mj-accent) 14%, transparent); }
+.mhw-ms-measure::after {
   content: attr(data-size); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   padding: 1px 6px; border-radius: 3px; background: var(--mj-accent); color: var(--mj-accent-fg);
   font: 600 11px/16px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.mhw-px-loupe {
-  overflow: hidden; border-radius: 50%; background: #fff;
-  box-shadow: 0 0 0 2px var(--mj-bg), 0 0 0 3px var(--mj-line-2), var(--mj-shadow);
-}
-.mhw-px-lens { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; image-rendering: pixelated; }
-.mhw-px-cross { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px #fff, 0 0 0 2px #000; }
-.mhw-px-info {
-  min-width: 132px; box-sizing: border-box; padding: 6px 8px; border-radius: 7px;
-  background: var(--mj-bg); border: 1px solid var(--mj-line); box-shadow: var(--mj-shadow); color: var(--mj-fg-2);
-}
-.mhw-px-xy { color: var(--mj-fg-3); font-variant-numeric: tabular-nums; margin-bottom: 3px; }
-.mhw-px-row { display: flex; align-items: center; gap: 6px; line-height: 18px; }
-.mhw-px-row i { width: 11px; height: 11px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.5); flex: none; }
-.mhw-px-row b { color: var(--mj-fg); font-weight: 500; font-variant-numeric: tabular-nums; }
-.mhw-px-row span { color: var(--mj-fg-3); }
-/* Pins (bookmarks): a bookmark in the gutter; a list at the top of the Outline view. */
+/* Your own sections in the code: where each starts and ends. */
+.mhw .monaco-editor .mhw-section-open { background: color-mix(in srgb, var(--mj-accent) 9%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mj-accent) 55%, transparent); }
+.mhw .monaco-editor .mhw-section-close { background: color-mix(in srgb, var(--mj-accent) 6%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mj-accent) 40%, transparent); }
+/* Pins (bookmarks): a bookmark in the gutter; a list at the top of the outline beside the code. */
 .mhw-pin-glyph {
   background: var(--mj-accent);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 2.5h7v11L8 10.8l-3.5 2.7z'/%3E%3C/svg%3E") center / 12px 12px no-repeat;

@@ -23,7 +23,7 @@ export { OMARCHY_THEMES, getThemePalette, getThemeTokens };
 export type { OmarchyThemePalette, ResolvedThemeTokens } from './themeTokens';
 
 export type ThemePolarity = 'light' | 'dark';
-export type ThemeMode = 'light' | 'dark' | 'system' | (string & {});
+export type ThemeMode = 'light' | 'dark' | 'system' | (string & Record<never, never>);
 
 export const THEME_KEY = 'mjml-theme';
 export const THEME_BG_KEY = 'mjml-theme-bg';

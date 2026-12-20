@@ -739,14 +739,14 @@ export function splitSelectorList(text: string): string[] {
 export function unprefixSelectorPart(part: string): string {
   const s = cleanPrelude(part).trim();
   // Outlook.com scopes every rule with `.rps_<id>` and prefixes class/id names with `x_`.
-  const oc = /^\.rps_[a-z0-9_-]+(?:\s*>\s*div(?=$|[\s>+~.#:\[])|\s+)/i.exec(s);
+  const oc = /^\.rps_[a-z0-9_-]+(?:\s*>\s*div(?=$|[\s>+~.#:\x5b])|\s+)/i.exec(s);
   if (oc) {
     const isBody = /^\.rps_[a-z0-9_-]+\s*>\s*div/i.test(oc[0]);
     const rest = (isBody ? `body${s.slice(oc[0].length)}` : s.slice(oc[0].length)).trim();
     return rest.replace(/([.#])x_(?=[a-zA-Z_-])/gi, '$1');
   }
   // Yahoo / AOL scopes rules with `#yiv<digits>` and prefixes class/id names with `yiv<digits>`.
-  const yivScope = /^#(yiv\d+)(?:(\s+)|(?=[.:\[]))/i.exec(s);
+  const yivScope = /^#(yiv\d+)(?:(\s+)|(?=[.:[]))/i.exec(s);
   if (yivScope) {
     const scope = yivScope[1];
     const rest = (yivScope[2] ? s.slice(yivScope[0].length) : `body${s.slice(yivScope[0].length)}`).trim();
@@ -779,7 +779,7 @@ export function normSelector(selector: string): string {
 }
 
 /** `html body` / `html>body` compared as `body` (Outlook.com maps both to `.rps_oc > div`). */
-const canonBody = (normPart: string) => normPart.replace(/^html(?:>|\s+)body(?=$|[\s>+~.#:\[])/, 'body');
+const canonBody = (normPart: string) => normPart.replace(/^html(?:>|\s+)body(?=$|[\s>+~.#:\x5b])/, 'body');
 
 /** An at-rule prelude as both sides compare it. */
 export const normMedia = (prelude: string) => cleanPrelude(prelude).replace(/\s+/g, '').toLowerCase();

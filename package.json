@@ -1,6 +1,6 @@
 {
   "name": "mahmail",
-  "version": "1.14.2",
+  "version": "1.14.3",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {
@@ -9,6 +9,9 @@
   "scripts": {
     "lint": "eslint --ext .ts,.tsx,.js src dev",
     "lint:fix": "eslint --ext .ts,.tsx,.js src dev --fix",
+    "typecheck": "tsc --noEmit",
+    "check:arch": "node tools/check-arch.js",
+    "check": "npm run typecheck && npm run lint && npm test",
     "v:patch": "npm version patch -m \"Release v%s\"",
     "build:app": "vite build",
     "package:app": "vite build && node tools/package-app.js",

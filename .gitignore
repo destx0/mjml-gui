@@ -24,3 +24,4 @@ _index.html
 
 # Claude Code local state (worktrees, settings)
 /.claude/
+/tests/tmp/

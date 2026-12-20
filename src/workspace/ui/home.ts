@@ -8,10 +8,9 @@ import { ensureSass } from '../../mah/editor';
 import { kvDel, kvGet, kvSet } from '../idb';
 import { OpenFile, Session } from '../session';
 import { LIBRARY_ID, Project, ProjectInfo } from '../workspace';
-import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
-import { openInVsCode, rememberFolderPath, vscodeSettingsField } from './vscode';
-import { sendingSettingsField } from '../../sendSettings';
-import { themeSettingsField } from '../../ui/themePicker';
+import { ago, confirm, el, esc, icon, menu, prompt, toast, W } from './kit';
+import { openInVsCode, rememberFolderPath } from './vscode';
+import { cmdSettings } from '../../core/contracts';
 import { BRAND_MARK } from './topbar';
 import { appMenuButton, setAppMenuContext } from './appMenu';
 
@@ -296,26 +295,7 @@ export function createHome(editor: Editor, session: Session) {
   }
 
   async function settings() {
-    const author = session.getAuthor();
-    const body = el('div', { class: `${W}-form` });
-    const name = el('input', { class: `${W}-input`, value: author.name, placeholder: 'Your name' });
-    const email = el('input', { class: `${W}-input`, value: author.email, placeholder: 'you@example.com', type: 'email' });
-    body.append(
-      el('label', { class: `${W}-label` }, 'Name on versions'),
-      name,
-      el('label', { class: `${W}-label` }, 'Email on versions'),
-      email,
-      el('p', { class: `${W}-hint` }, 'Stored in this browser only; written into the commits you save.'),
-    );
-    body.append(el('h3', { class: `${W}-settings-head` }, 'Appearance'), themeSettingsField());
-    const vscode = await vscodeSettingsField(session);
-    vscode && body.append(vscode.el);
-    const sending = await sendingSettingsField();
-    sending && body.append(el('h3', { class: `${W}-settings-head` }, 'Sending'), sending.el);
-    if ((await dialog({ title: 'Settings', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Save', value: 'ok', primary: true }] })) !== 'ok') return;
-    await session.setAuthor({ name: name.value.trim(), email: email.value.trim() });
-    await vscode?.save();
-    await sending?.save();
+    editor.runCommand(cmdSettings);
   }
 
   /** Open a project (and file) by address; unknown ones fall back to Projects / the project's first file. */

@@ -12,6 +12,7 @@ import { enableVmHighlight } from '../codeEditor/vmHighlight';
 import { SyncIndex, buildSyncIndex, findInputForOutput, findOutputForInput } from './lineSync';
 import { DiffRange, diffForSplit } from './splitDiff';
 import { registerStudioHtml } from './monacoStudio';
+import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
 
 export type CodePaneMode = 'input' | 'output' | 'split';
 
@@ -398,12 +399,11 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
         defineMahTheme(monaco);
         registerStudioHtml(monaco);
 
+        const prefOpts = monacoPrefsOptions();
         const commonOpts = {
           theme: monacoTheme(),
-          fontSize: 12,
-          lineHeight: 20,
+          ...prefOpts,
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-          minimap: { enabled: false },
           scrollBeyondLastLine: false,
           renderLineHighlight: 'line' as const,
           folding: true,
@@ -411,7 +411,6 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
           lineNumbersMinChars: 3,
           lineDecorationsWidth: 8,
           wordWrap: wrap ? ('on' as const) : ('off' as const),
-          tabSize: 2,
           automaticLayout: false,
           padding: { top: 8, bottom: 12 },
           scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
@@ -637,6 +636,12 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     opts.onChange(currentInput);
     return true;
   };
+
+  const unsubPrefs = appPreferences.subscribe((p) => {
+    const next = monacoPrefsOptions(p);
+    inputEd?.updateOptions?.(next);
+    outputEd?.updateOptions?.(next);
+  });
 
   return {
     el,
@@ -892,6 +897,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       clearTimeout(revealTimer);
       ro?.disconnect();
       themeObserver?.disconnect();
+      unsubPrefs();
       try {
         vmOff();
         vmOutOff();

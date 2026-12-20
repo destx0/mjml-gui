@@ -44,6 +44,7 @@ import { buildEml, EML_DEFAULTS } from '../eml';
 import { cmdStudio, evStudio } from '../core/contracts';
 import { esc, kb, keyHint as mod, plural } from '../core/dom';
 import { zipStore } from '../core/zip';
+import { appPreferences } from '../settings/preferences';
 import { packImages } from '../clientPreview/packImages';
 import {
   CID_MAP_NAME,
@@ -144,8 +145,8 @@ import { createStickyHeader } from './stickyHeader';
 export { cmdStudio, evStudio };
 
 const CLS = 'mhw';
-/** Gmail clips messages over this. */
-const CLIP_BYTES = 102 * 1024;
+/** Gmail clips messages over this (configurable in Settings). */
+const clipBytes = () => appPreferences.get().studioClipWarningKb * 1024;
 /** Show all: every client at one scale, so widths compare honestly. */
 const GRID_SCALE = 0.3;
 /** Zoom steps for one client, and for the All thumbnails (GRID_SCALE is their default). */
@@ -3453,7 +3454,7 @@ ${FOLDER_ICON_CSS}
   const onFocus = () => {
     if (!folder) return;
     if (document.visibilityState === 'hidden') void flushSaves();
-    else if (document.visibilityState === 'visible') void syncFolder();
+    else if (document.visibilityState === 'visible' && appPreferences.get().studioAutoSyncOnFocus) void syncFolder();
   };
   window.addEventListener('focus', onFocus);
   document.addEventListener('visibilitychange', onFocus);
@@ -3769,13 +3770,13 @@ ${FOLDER_ICON_CSS}
       sizeStat.append(h('span', `${CLS}-st-in`, esc(kb(inBytes))));
       if (r) {
         const out = h('span', `${CLS}-st-out`, esc(kb(r.bytes)));
-        out.dataset.level = r.bytes > CLIP_BYTES ? 'error' : r.bytes > 85 * 1024 ? 'warn' : 'ok';
+        out.dataset.level = r.bytes > clipBytes() ? 'error' : r.bytes > 85 * 1024 ? 'warn' : 'ok';
         sizeStat.append(h('span', `${CLS}-st-arrow`, '→'), out);
       }
     }
     sizeStat.title = !r
       ? 'Input size'
-      : r.bytes > CLIP_BYTES
+      : r.bytes > clipBytes()
         ? 'Input → output · over 102 KB: Gmail clips this email behind “View entire message”'
         : 'Input → output size · Gmail clips at 102 KB';
     // The case under the preview: ‹ label · 3/22 ›
@@ -4509,7 +4510,7 @@ ${FOLDER_ICON_CSS}
 
   function schedulePrefetch() {
     cancelPrefetch();
-    if (closed || !olStatus?.online) return;
+    if (closed || !olStatus?.online || !appPreferences.get().studioPrefetchNeighbours) return;
     const gen = prefetchGen;
     prefetchTimer = window.setTimeout(() => void runPrefetch(gen).catch(() => undefined), PREFETCH_DELAY);
   }

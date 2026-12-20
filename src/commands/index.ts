@@ -18,6 +18,7 @@ import exportMenu from './exportMenu';
 import sendPanel from '../sendPanel';
 import studio from '../htmlTools/studio';
 import pngFixer from '../pngFixer/page';
+import settings from '../settings/page';
 
 export { cmdDeviceCustom, cmdDeviceDesktop, cmdDeviceMobile, cmdDeviceTablet, cmdGetHtml, cmdGetSource };
 
@@ -46,6 +47,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   sendPanel(editor);
   studio(editor);
   pngFixer(editor);
+  settings(editor);
 
   // Device commands
   Commands.add(cmdDeviceDesktop, {

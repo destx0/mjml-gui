@@ -15,6 +15,9 @@ describe('app routes', () => {
     ['/send', { view: 'send' }],
     ['/studio', { view: 'studio' }],
     ['/png', { view: 'png' }],
+    ['/settings', { view: 'settings' }],
+    ['/settings/editor', { view: 'settings', section: 'editor' }],
+    ['/settings/appearance', { view: 'settings', section: 'appearance' }],
   ];
 
   test.each(cases)('%s round-trips', (path, route) => {

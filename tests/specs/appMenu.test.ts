@@ -44,7 +44,7 @@ describe('app menu', () => {
     project = {};
     active.add('mjml-code-dock');
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Files…', 'Code view', 'Preview', 'Save version', 'Export…', 'Theme…', 'Install on a PC…']);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Files…', 'Code view', 'Preview', 'Save version', 'Export…', 'Theme…', 'Settings…', 'Install on a PC…']);
     const code = items.find((i) => i.label === 'Code view')!;
     expect(code.checked).toBe(true);
     expect(code.hint).toMatch(/`$/);

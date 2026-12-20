@@ -10,7 +10,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guide';
-import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdSendPanel, cmdStudio } from '../../core/contracts';
+import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { keyHint } from '../../core/dom';
 import { currentThemeInfo } from '../../ui/theme';
 import { openThemePicker } from '../../ui/themePicker';
@@ -56,7 +56,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
   const theme = currentThemeInfo();
   // A full-screen page (Studio, PNG fixer, Send test, the guide) covers the projects list.
-  const pages = [cmdStudio, cmdPngFixer, cmdSendPanel].filter((c) => editor.Commands.isActive(c));
+  const pages = [cmdStudio, cmdPngFixer, cmdSendPanel, cmdSettings].filter((c) => editor.Commands.isActive(c));
   const covered = pages.length > 0 || isCompatGuideOpen();
   const toProjects = () => {
     pages.forEach((c) => editor.stopCommand(c));
@@ -82,7 +82,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     );
   }
   items.push({ separator: true, label: '' }, { label: 'Theme…', icon: 'palette', hint: theme.name, run: () => void openThemePicker() });
-  home && ctx?.settings && items.push({ label: 'Settings…', icon: 'settings', run: () => ctx.settings?.() });
+  items.push({ label: 'Settings…', icon: 'settings', checked: editor.Commands.isActive(cmdSettings), run: run(cmdSettings) });
   // The portable copy on this PC (node serve.js): update it in place.
   canUpdateApp() && items.push({ label: 'Check for updates', icon: 'import', run: () => void checkForAppUpdate() });
   // How to put mahMail on a Windows PC (the one-line installs; a static page beside the app).

@@ -24,12 +24,16 @@ import {
   cmdCompatGuide,
   cmdPngFixer,
   cmdSendPanel,
+  cmdSettings,
   cmdStudio,
   evCompatGuide,
   evPngFixer,
   evSendPanel,
+  evSettings,
   evStudio,
 } from '../core/contracts';
+import { appPreferences } from '../settings/preferences';
+import { SettingsSectionId, isSettingsSection } from '../settings/sections';
 import { Session, evRenamed, evState, OpenFile } from './session';
 import type { Home } from './ui/home';
 import { LIBRARY_ID } from './workspace';
@@ -41,7 +45,8 @@ export type Route =
   | { view: 'send' }
   /** `split`: the old /minify address (Studio with input and output side by side). */
   | { view: 'studio'; mode?: 'split' }
-  | { view: 'png' };
+  | { view: 'png' }
+  | { view: 'settings'; section?: SettingsSectionId };
 
 const GUIDE = 'compatibility';
 /** The page's old address: links to it still open it. */
@@ -50,6 +55,7 @@ const THIS_EMAIL = 'this-email';
 const SEND = 'send';
 const STUDIO = 'studio';
 const PNG = 'png';
+const SETTINGS = 'settings';
 /** Studio's old addresses (the Email checker and Minify pages it replaced). */
 const OLD_STUDIO = ['check', 'tools'];
 const OLD_MINIFY = 'minify';
@@ -79,6 +85,10 @@ export function parseRoute(pathname: string, search = ''): Route {
   if ((a === STUDIO || OLD_STUDIO.includes(a)) && !b) return { view: 'studio' };
   if (a === OLD_MINIFY && !b) return { view: 'studio', mode: 'split' };
   if (a === PNG && !b) return { view: 'png' };
+  if (a === SETTINGS && !c) {
+    if (!b) return { view: 'settings' };
+    if (isSettingsSection(b)) return { view: 'settings', section: b === 'general' ? undefined : b };
+  }
   if (a === 'library') return project(LIBRARY_ID, b, c);
   if (a === 'projects' && b) return project(b, c, d);
   return { view: 'home' };
@@ -88,6 +98,7 @@ export function routePath(route: Route): string {
   if (route.view === 'send') return `/${SEND}`;
   if (route.view === 'studio') return `/${STUDIO}`;
   if (route.view === 'png') return `/${PNG}`;
+  if (route.view === 'settings') return route.section && route.section !== 'general' ? `/${SETTINGS}/${enc(route.section)}` : `/${SETTINGS}`;
   if (route.view === 'guide') {
     const parts = [GUIDE, route.tab === 'email' ? THIS_EMAIL : '', route.slug].filter(Boolean).map(enc);
     return `/${parts.join('/')}${route.query ? `?q=${enc(route.query)}` : ''}`;
@@ -115,6 +126,8 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   let studio = false;
   /** Whether the PNG fixer is open (it owns the address meanwhile). */
   let png = false;
+  /** Active Settings section while Settings is open (null when closed). */
+  let settingsSection: SettingsSectionId | null = null;
   /** Our own `history.back()` (closing the guide or Send test): nothing to follow. */
   let ownBack = false;
 
@@ -129,6 +142,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     else if (sending) document.title = `Send test · ${APP}`;
     else if (studio) document.title = `Studio · ${APP}`;
     else if (png) document.title = `PNG fixer · ${APP}`;
+    else if (settingsSection) document.title = `Settings · ${APP}`;
     else if (!session.state.workspace || !project) document.title = APP;
     else document.title = [file?.name, project.id === LIBRARY_ID ? 'Library' : projectName, APP].filter(Boolean).join(' · ');
   };
@@ -147,7 +161,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     if (!next) return;
     const prev = base;
     base = next;
-    if (guide || sending || studio || png) return; // an overlay owns the address until it closes
+    if (guide || sending || studio || png || settingsSection) return; // an overlay owns the address until it closes
     // Opening a project shows `/projects/x` for a moment, then its first file: one entry.
     const fillIn = prev?.view === 'project' && next.view === 'project' && prev.project === next.project && !prev.file;
     go(routePath(next), applying > 0 || !prev || fillIn);
@@ -205,6 +219,11 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
         editor.stopCommand(cmdPngFixer);
         applying--;
       }
+      if (settingsSection) {
+        applying++;
+        editor.stopCommand(cmdSettings);
+        applying--;
+      }
       studio = true;
       title();
       go(routePath({ view: 'studio' }), applying > 0, applying ? {} : { studio: true });
@@ -231,6 +250,11 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
         editor.stopCommand(cmdStudio);
         applying--;
       }
+      if (settingsSection) {
+        applying++;
+        editor.stopCommand(cmdSettings);
+        applying--;
+      }
       png = true;
       title();
       go(routePath({ view: 'png' }), applying > 0, applying ? {} : { png: true });
@@ -246,6 +270,36 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     } else go(routePath(base || { view: 'home' }), true);
   });
 
+  editor.on(evSettings, (section: SettingsSectionId | null) => {
+    if (section) {
+      const opening = !settingsSection;
+      if (opening) {
+        if (studio) {
+          applying++;
+          editor.stopCommand(cmdStudio);
+          applying--;
+        }
+        if (png) {
+          applying++;
+          editor.stopCommand(cmdPngFixer);
+          applying--;
+        }
+      }
+      settingsSection = section;
+      title();
+      go(routePath({ view: 'settings', section }), applying > 0 || !opening, opening && !applying ? { settings: true } : {});
+      return;
+    }
+    if (!settingsSection) return;
+    settingsSection = null;
+    title();
+    if (applying) return;
+    if (history.state?.settings) {
+      ownBack = true;
+      history.back();
+    } else go(routePath(base || { view: 'home' }), true);
+  });
+
   async function follow(route: Route) {
     applying++;
     try {
@@ -253,6 +307,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
         guide && (closeCompatGuide(), (guide = null));
         studio && editor.stopCommand(cmdStudio);
         png && editor.stopCommand(cmdPngFixer);
+        settingsSection && editor.stopCommand(cmdSettings);
         editor.runCommand(cmdSendPanel);
         return;
       }
@@ -260,16 +315,24 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       if (route.view === 'studio') {
         guide && (closeCompatGuide(), (guide = null));
         png && editor.stopCommand(cmdPngFixer);
+        settingsSection && editor.stopCommand(cmdSettings);
         editor.runCommand(cmdStudio, { mode: route.mode });
         return;
       }
       studio && editor.stopCommand(cmdStudio);
       if (route.view === 'png') {
         guide && (closeCompatGuide(), (guide = null));
+        settingsSection && editor.stopCommand(cmdSettings);
         editor.runCommand(cmdPngFixer);
         return;
       }
       png && editor.stopCommand(cmdPngFixer);
+      if (route.view === 'settings') {
+        guide && (closeCompatGuide(), (guide = null));
+        editor.runCommand(cmdSettings, { section: route.section });
+        return;
+      }
+      settingsSection && editor.stopCommand(cmdSettings);
       if (route.view === 'guide') {
         editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });
         return;
@@ -315,9 +378,12 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       } else if (route.view === 'png') {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdPngFixer);
+      } else if (route.view === 'settings') {
+        await home.start({ kind: 'resume' });
+        editor.runCommand(cmdSettings, { section: route.section });
       } else if (route.view === 'home') {
-        if (location.pathname === '/') {
-          // Opening the app at `/` lands on Studio, over the last project (Projects is /projects).
+        if (location.pathname === '/' && appPreferences.get().startupPage !== 'projects') {
+          // Opening the app at `/` lands on Studio by default (configurable in Settings).
           await home.start({ kind: 'resume' });
           editor.runCommand(cmdStudio);
         } else await home.start({ kind: 'home' });

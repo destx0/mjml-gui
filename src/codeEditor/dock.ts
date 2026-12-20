@@ -12,6 +12,7 @@ import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/mona
 import { CompatIssue } from '../compat/diagnose';
 import { onCompatSettings } from '../compat/settings';
 import { ensureCompatStyles, issueCounts, openCompatPopover } from '../compat/ui';
+import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
 
 export interface CodeDockLayoutState {
   open: boolean;
@@ -571,13 +572,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         value: fallbackStyle.value,
         language: styleLangFor(styleTarget.path),
         theme: monacoTheme(),
-        tabSize: 2,
+        ...monacoPrefsOptions(),
         insertSpaces: true,
         autoIndent: 'full',
         trimAutoWhitespace: true,
         automaticLayout: true,
-        minimap: { enabled: false },
-        wordWrap: 'on',
         scrollBeyondLastLine: false,
         fixedOverflowWidgets: true,
         stickyScroll: { enabled: false },
@@ -1170,6 +1169,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
     destroy: () => {
       destroyed = true;
+      unsubAppPrefs();
       styleCheckTimer && clearTimeout(styleCheckTimer);
       closeProblemsList();
       detachGrip();
@@ -1404,17 +1404,16 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         defineMahTheme(monaco);
         // Read before the Monaco editor exists: getSource() prefers it.
         const initialSource = fallbackSource.value;
+        const dockPrefOpts = monacoPrefsOptions();
         sourceEditor = monaco.editor.create(monacoSourceEl, {
           value: initialSource,
           language: 'mah',
           theme: monacoTheme(),
-          tabSize: 2,
+          ...dockPrefOpts,
           insertSpaces: true,
           autoIndent: 'full',
           trimAutoWhitespace: true,
           automaticLayout: true,
-          minimap: { enabled: false },
-          wordWrap: 'on',
           scrollBeyondLastLine: false,
           // Error Lens icons; hovers/suggestions may overflow the narrow panel.
           glyphMargin: true,
@@ -1427,11 +1426,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           value: fallbackHtml.value,
           language: 'html',
           theme: monacoTheme(),
+          ...dockPrefOpts,
           readOnly: true,
           automaticLayout: true,
           stickyScroll: { enabled: false },
-          minimap: { enabled: false },
-          wordWrap: 'on',
           scrollBeyondLastLine: false,
         });
         sourceEditor.onDidChangeModelContent?.(() => {
@@ -1516,6 +1514,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       useFallback = true;
       paintTabs();
     });
+
+  const unsubAppPrefs = appPreferences.subscribe((p) => {
+    const next = monacoPrefsOptions(p);
+    sourceEditor?.updateOptions?.(next);
+    htmlEditor?.updateOptions?.(next);
+    styleEditor?.updateOptions?.(next);
+  });
 
   // Until Monaco resolves, fallbacks are visible so the dock is usable
   // from the first paint (and stay if the CDN load fails).

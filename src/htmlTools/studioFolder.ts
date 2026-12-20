@@ -21,6 +21,7 @@
  * folder or a git repo opened for the first time): XML and derived.vm files
  * sitting beside a template are auto-discovered even without `studio.json`.
  */
+import { Pin, parsePins } from './pins';
 import * as fsa from '../workspace/fsa';
 import { CodePaneMode } from './codePane';
 import { FolderFileEntry, folderFileId } from './folderSync';
@@ -47,6 +48,8 @@ export interface FolderEmailState {
   on?: boolean;
   /** Auto-save rendered cases (.eml + .html) into `<dataDir>/cases/`. */
   autoSaveCases?: boolean;
+  /** Pinned lines (Ctrl+Alt+B), each with its text to find it again after outside edits. */
+  bookmarks?: Pin[];
 }
 
 export interface StudioFolderPrefs {
@@ -222,6 +225,8 @@ export function parseStudioConfig(text: string): StudioFolderConfig | null {
         if (typeof e.active === 'number' && isFinite(e.active)) state.active = Math.max(0, Math.floor(e.active));
         if (typeof e.on === 'boolean') state.on = e.on;
         if (typeof e.autoSaveCases === 'boolean') state.autoSaveCases = e.autoSaveCases;
+        const pins = parsePins(e.bookmarks);
+        if (pins.length) state.bookmarks = pins;
         emails[joinRel(k)] = state;
       }
       out.emails = emails;

@@ -29,6 +29,10 @@ export interface CodePaneOptions {
   onScroll?: () => void;
   /** The mouse is over the input's text at this offset (null: off it). Monaco only. */
   onHover?: (offset: number | null) => void;
+  /** Ctrl+Alt+B: pin (or unpin) this line of the input. */
+  onPinToggle?: (line: number) => void;
+  /** Ctrl+Alt+L / Ctrl+Alt+J: the next / previous pin. */
+  onPinStep?: (dir: 1 | -1) => void;
 }
 
 export interface CodePaneHandle {
@@ -53,6 +57,14 @@ export interface CodePaneHandle {
   replaceInputKeepingCursor: (text: string) => boolean;
   /** Scrolls the input to `start`…`end` and marks it for a moment (cleared by the next reveal or edit). */
   revealOffset: (start: number, end: number) => void;
+  /** The input's pinned lines (marked in the gutter and the scrollbar); they move with edits. */
+  setPins: (lines: number[]) => void;
+  /** Where the pins are now (after edits moved them). */
+  getPins: () => number[];
+  /** The input's cursor line (1-based). */
+  getCursorLine: () => number;
+  /** A line of the input (1-based), as text. */
+  lineText: (line: number) => string;
   /** The input's cursor, as an offset. */
   getCursorOffset: () => number;
   /** Folds (or unfolds) the block that starts on `offset`'s line. */
@@ -388,6 +400,8 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
           model: initialModel,
           // Studio pins the blocks you're in itself (stickyHeader.ts): Monaco's shows only a wrapped line's first piece.
           stickyScroll: { enabled: false },
+          // Bookmarks (pins) show in the glyph margin.
+          glyphMargin: true,
         });
         outputEd = monaco.editor.create(outputHost, {
           ...commonOpts,
@@ -446,10 +460,30 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
             run: () => opts.onFormat?.(),
           });
         }
+        if (opts.onPinToggle) {
+          const K = monaco.KeyMod;
+          const C = monaco.KeyCode;
+          inputEd.addAction?.({
+            id: 'mahmail.pin',
+            label: 'Toggle Bookmark (pin this line)',
+            keybindings: [K.CtrlCmd | K.Alt | C.KeyB],
+            contextMenuGroupId: 'navigation',
+            contextMenuOrder: 9,
+            run: () => opts.onPinToggle?.(inputEd.getPosition?.()?.lineNumber ?? 1),
+          });
+          // A click in the gutter's pin column pins (or unpins) that line.
+          const GLYPH = monaco.editor?.MouseTargetType?.GUTTER_GLYPH_MARGIN ?? 2;
+          inputEd.onMouseDown?.((e: any) => {
+            if (e.target?.type === GLYPH && e.target.position && e.event?.leftButton !== false) opts.onPinToggle?.(e.target.position.lineNumber);
+          });
+          inputEd.addAction?.({ id: 'mahmail.pin.next', label: 'Next Bookmark', keybindings: [K.CtrlCmd | K.Alt | C.KeyL], run: () => opts.onPinStep?.(1) });
+          inputEd.addAction?.({ id: 'mahmail.pin.prev', label: 'Previous Bookmark', keybindings: [K.CtrlCmd | K.Alt | C.KeyJ], run: () => opts.onPinStep?.(-1) });
+        }
         outputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
 
         layout();
         scheduleDiff();
+        if (pendingPins) setPins(pendingPins);
       })
       .catch(() => {
         // Offline / CDN blocked: fallback textarea & pre stay active.
@@ -476,6 +510,36 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       }
     }
     return { lineNumber, column };
+  };
+
+  /** Pin decorations, by input model (each file keeps its own). */
+  const pinIds = new WeakMap<object, string[]>();
+  let pendingPins: number[] | null = null;
+  const setPins = (lines: number[]) => {
+    const m = inputEd?.getModel?.();
+    if (!m || !monacoApi) {
+      pendingPins = lines;
+      return;
+    }
+    pendingPins = null;
+    const n = m.getLineCount();
+    const decos = Array.from(new Set(lines.filter((l) => l >= 1 && l <= n))).map((l) => ({
+      range: new monacoApi.Range(l, 1, l, 1),
+      options: {
+        isWholeLine: true,
+        stickiness: monacoApi.editor.TrackedRangeStickiness?.NeverGrowsWhenTypingAtEdges ?? 1,
+        glyphMarginClassName: 'mhw-pin-glyph',
+        glyphMarginHoverMessage: { value: 'Bookmark · Ctrl+Alt+B removes it · Ctrl+Alt+L / J: next / previous' },
+        overviewRuler: { color: 'rgba(167, 192, 128, 0.9)', position: monacoApi.editor.OverviewRulerLane?.Left ?? 1 },
+      },
+    }));
+    pinIds.set(m, m.deltaDecorations(pinIds.get(m) || [], decos));
+  };
+  const getPins = (): number[] => {
+    const m = inputEd?.getModel?.();
+    if (!m) return [];
+    const out = (pinIds.get(m) || []).map((id) => m.getDecorationRange(id)?.startLineNumber).filter((l: number | undefined): l is number => !!l);
+    return Array.from(new Set(out)).sort((a, b) => a - b);
   };
 
   const applySourceEdits = (edits: Array<{ start: number; end: number; text: string }>): boolean => {
@@ -570,6 +634,14 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     getInputValue: () => currentInput,
     applySourceEdit: (start, end, text) => applySourceEdits([{ start, end, text }]),
     applySourceEdits,
+    setPins,
+    getPins,
+    getCursorLine: () => inputEd?.getPosition?.()?.lineNumber ?? 1,
+    lineText: (line) => {
+      const m = inputEd?.getModel?.();
+      if (m) return line >= 1 && line <= m.getLineCount() ? m.getLineContent(line) : '';
+      return currentInput.split(/\r?\n/)[line - 1] ?? '';
+    },
     getCursorOffset() {
       const m = inputEd?.getModel?.();
       const p = inputEd?.getPosition?.();

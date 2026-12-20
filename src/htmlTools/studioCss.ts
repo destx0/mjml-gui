@@ -1027,6 +1027,27 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 .mhw-px-row i { width: 11px; height: 11px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.5); flex: none; }
 .mhw-px-row b { color: var(--mj-fg); font-weight: 500; font-variant-numeric: tabular-nums; }
 .mhw-px-row span { color: var(--mj-fg-3); }
+/* Pins (bookmarks): a bookmark in the gutter; a list at the top of the Outline view. */
+.mhw-pin-glyph {
+  background: var(--mj-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 2.5h7v11L8 10.8l-3.5 2.7z'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 2.5h7v11L8 10.8l-3.5 2.7z'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+}
+.mhw-pins { flex: none; max-height: 40%; display: flex; flex-direction: column; border-bottom: 1px solid var(--mj-line); padding-bottom: 4px; }
+.mhw-pins[hidden] { display: none; }
+.mhw-pins-head { padding: 6px 10px 2px; font-size: 10.5px; color: var(--mj-fg-3); text-transform: uppercase; letter-spacing: .04em; }
+.mhw-pins-list { overflow: auto; padding: 0 4px; }
+.mhw-pins-file { padding: 6px 6px 2px; font-size: 10.5px; color: var(--mj-fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mhw-pins-row {
+  display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 4px 0 6px; border-radius: 5px;
+  font-size: 11.5px; color: var(--mj-fg-2); cursor: pointer; white-space: nowrap; outline: none;
+}
+.mhw-pins-row:hover, .mhw-pins-row:focus-visible { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-pins-line { flex: none; min-width: 26px; text-align: right; color: var(--mj-accent); font-variant-numeric: tabular-nums; font-size: 10.5px; }
+.mhw-pins-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 11px var(--mj-mono, ui-monospace, monospace); }
+.mhw-pins-x { display: none; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-3); cursor: pointer; }
+.mhw-pins-row:hover .mhw-pins-x, .mhw-pins-row:focus-visible .mhw-pins-x { display: inline-block; }
+.mhw-pins-x:hover { background: var(--mj-hover); color: var(--mj-fg); }
 /* The elements a hovered selector or class matches. */
 .mhw-matches { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
 .mhw-match {

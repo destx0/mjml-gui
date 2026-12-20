@@ -133,6 +133,7 @@ import { outlineOf, setCssMatcher } from './monacoStudio';
 import { classAt, cssIndex, queryable, selectorAt } from './cssClasses';
 import { breakpointsOf, createWidthRuler } from './widthRuler';
 import { createPixelTools } from './pixelTools';
+import { Pin, createPinsList, pinText, reanchor, stepPin, togglePin } from './pins';
 import { createOutlinePanel } from './outlinePanel';
 import { createStickyHeader } from './stickyHeader';
 
@@ -725,6 +726,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       onCodeScroll();
     },
     onHover: (offset) => onCodeHover(offset),
+    onPinToggle: (line) => togglePinAt(line),
+    onPinStep: (dir) => stepPins(dir),
     onModeChange: (m) => {
       // Test data shows Input only; that isn't your choice of mode.
       if (pane === 'doc') {
@@ -735,6 +738,112 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       paintLayout();
     },
   });
+
+  /* ---------- pins (bookmarks): Ctrl+Alt+B, listed in the Outline view ---------- */
+
+  const PINS_KEY = 'mahmail.studio.pins';
+  /** By email: `f:<path>` in a folder (kept in studio.json), `u:<id>` for an added file (kept in this browser). */
+  const pinsBy = new Map<string, Pin[]>();
+  const pinKey = (d: Doc) => (d.kind === 'folder' ? `f:${d.path}` : `u:${d.id}`);
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(PINS_KEY) || '{}');
+    for (const [k, v] of Object.entries(raw || {})) if (Array.isArray(v) && v.length) pinsBy.set(`u:${k}`, v as Pin[]);
+  } catch {
+    // none kept
+  }
+  const pinsOf = (d: Doc | null) => (d ? pinsBy.get(pinKey(d)) ?? [] : []);
+  let pinsSaveTimer = 0;
+  const savePins = () => {
+    if (folder) scheduleFolderConfig();
+    clearTimeout(pinsSaveTimer);
+    pinsSaveTimer = window.setTimeout(() => {
+      const up: Record<string, Pin[]> = {};
+      pinsBy.forEach((v, k) => k.startsWith('u:') && v.length && (up[k.slice(2)] = v));
+      try {
+        globalThis.localStorage?.setItem(PINS_KEY, JSON.stringify(up));
+      } catch {
+        // private mode
+      }
+    }, 300);
+  };
+  const setPinsOf = (d: Doc, pins: Pin[]) => {
+    if (pins.length) pinsBy.set(pinKey(d), pins);
+    else pinsBy.delete(pinKey(d));
+    savePins();
+    paintPins();
+  };
+  /** The open email's pins into the editor, found again in its text as it is now. */
+  const applyPins = () => {
+    if (pane !== 'doc' || !current || current.text === null) return;
+    const pins = pinsOf(current);
+    if (!pins.length) return code.setPins([]);
+    const fixed = reanchor(pins, current.text.split(/\r?\n/));
+    if (JSON.stringify(fixed) !== JSON.stringify(pins)) setPinsOf(current, fixed);
+    code.setPins(fixed.map((p) => p.line));
+  };
+  const togglePinAt = (line: number) => {
+    if (pane !== 'doc' || !current) return;
+    const pins = togglePin(pinsOf(current), line, code.lineText(line));
+    setPinsOf(current, pins);
+    code.setPins(pins.map((p) => p.line));
+    say(pins.some((p) => p.line === line) ? `Pinned line ${line} (Ctrl+Alt+L / J: next / previous)` : `Unpinned line ${line}`);
+  };
+  const goToLine = (line: number) => {
+    const at = code.offsetOfLine(line);
+    if (at !== null && at !== undefined) code.revealOffset(at, at);
+  };
+  const stepPins = (dir: 1 | -1) => {
+    if (pane !== 'doc' || !current) return;
+    const p = stepPin(pinsOf(current), code.getCursorLine(), dir);
+    if (!p) return say('No pins in this file: Ctrl+Alt+B pins the cursor’s line');
+    goToLine(p.line);
+  };
+  /** After an edit: the pins went where their lines went. */
+  const followPins = () => {
+    if (!current || pane !== 'doc' || !pinsBy.has(pinKey(current))) return;
+    const pins = code.getPins().map((line) => ({ line, text: pinText(code.lineText(line)) }));
+    const was = pinsOf(current);
+    if (JSON.stringify(pins) !== JSON.stringify(was)) setPinsOf(current, pins);
+  };
+  const pinsList = createPinsList({
+    cls: CLS,
+    open: (key, pin) => {
+      const d = docs.find((x) => pinKey(x) === key);
+      if (!d) return;
+      if (d !== current) select(d);
+      if (pane !== 'doc') openPane(d, 'doc');
+      // The file may still be reading: go once its text is in.
+      const go = (tries = 40) => (current === d && d.text !== null ? goToLine(pin.line) : tries > 0 && window.setTimeout(() => go(tries - 1), 50));
+      go();
+    },
+    remove: (key, pin) => {
+      const d = docs.find((x) => pinKey(x) === key);
+      if (!d) return;
+      setPinsOf(d, pinsOf(d).filter((p) => p.line !== pin.line));
+      if (d === current) applyPins();
+    },
+  });
+  outlinePanel.el.insertBefore(pinsList.el, outlinePanel.el.querySelector(`.${CLS}-outline-list`));
+  function paintPins() {
+    pinsList.paint(
+      docs
+        .filter((d) => pinsBy.has(pinKey(d)))
+        .sort((a, b) => (a === current ? -1 : b === current ? 1 : 0))
+        .map((d) => ({ key: pinKey(d), name: d.kind === 'folder' ? d.path : d.name, current: d === current, pins: pinsOf(d) })),
+    );
+  }
+  // Whenever an email's text is loaded into the editor, its pins go with it.
+  for (const k of ['setFile', 'setInputValue'] as const) {
+    const raw = code[k] as (...a: any[]) => void;
+    (code as any)[k] = (...a: any[]) => {
+      raw(...a);
+      queueMicrotask(() => {
+        applyPins();
+        paintPins();
+      });
+    };
+  }
+
   const sticky = createStickyHeader({
     cls: CLS,
     host: code.el.querySelector(`.${CLS}-input-box`) as HTMLElement,
@@ -1092,13 +1201,19 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     for (const d of docs) {
       if (d.kind !== 'folder') continue;
       const dd = allData[d.id];
-      if (!dd) continue;
+      const pins = pinsBy.get(`f:${d.path}`);
+      if (!dd && !pins?.length) continue;
       emails[d.path] = {
-        dataDir: ensureDataDir(d, dd),
-        xmlFile: dd.xmlName,
-        active: dd.active,
-        on: dd.on,
-        ...(dd.autoSaveCases ? { autoSaveCases: true } : {}),
+        ...(dd
+          ? {
+              dataDir: ensureDataDir(d, dd),
+              xmlFile: dd.xmlName,
+              active: dd.active,
+              on: dd.on,
+              ...(dd.autoSaveCases ? { autoSaveCases: true } : {}),
+            }
+          : {}),
+        ...(pins?.length ? { bookmarks: pins } : {}),
       };
     }
     const cfg: StudioFolderConfig = {
@@ -2827,6 +2942,8 @@ ${FOLDER_ICON_CSS}
     const { config } = await readStudioConfig(handle);
     if (closed || folder !== handle) return;
     applyFolderConfig(config);
+    Array.from(pinsBy.keys()).forEach((k) => k.startsWith('f:') && pinsBy.delete(k));
+    for (const [path, st] of Object.entries(config?.emails ?? {})) if (st.bookmarks?.length) pinsBy.set(`f:${path}`, st.bookmarks);
 
     const diskCid = await readCidMapFromFolder(handle);
     if (closed || folder !== handle) return;
@@ -3283,6 +3400,7 @@ ${FOLDER_ICON_CSS}
     const wasDirty = isDirty(d);
     d.text = value;
     clearMatches();
+    followPins();
     refreshOutlineSoon();
     paintStickySoon();
     if (d.kind === 'upload') persistUpload(d);

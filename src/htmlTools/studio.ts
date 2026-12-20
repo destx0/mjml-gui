@@ -134,6 +134,8 @@ import { classAt, cssIndex, queryable, selectorAt } from './cssClasses';
 import { breakpointsOf, createWidthRuler } from './widthRuler';
 import { createPixelTools } from './pixelTools';
 import { Pin, createPinsList, pinText, reanchor, stepPin, togglePin } from './pins';
+import { replaceAll } from './folderSearch';
+import { createSearchPanel } from './searchPanel';
 import { createOutlinePanel } from './outlinePanel';
 import { createStickyHeader } from './stickyHeader';
 
@@ -589,6 +591,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const VIEWS: Array<[DrawerView, UiIconName, string]> = [
     ['files', 'layers', 'Files'],
     ['outline', 'outline', 'Outline: the email’s sections, #if and Outlook blocks (Ctrl+Shift+O in the code)'],
+    ['search', 'search', 'Search and replace in every email (Ctrl+Shift+F); export them all in a zip'],
   ];
   const viewBtns = VIEWS.map(([view, icon, title]) => {
     const b = btn(`${CLS}-view-tab`, uiIcon(icon), title, () => setDrawerView(view));
@@ -843,6 +846,104 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       });
     };
   }
+
+  /* ---------- search & replace in every email, and the batch zip (the drawer's Search view) ---------- */
+
+  const ensureRead = async (list: Doc[]) => {
+    await Promise.all(list.filter((d) => d.text === null).map((d) => readDoc(d)));
+  };
+  const showCode = () => {
+    if (!prefs.left) {
+      prefs.left = true;
+      persistPrefs();
+      paintLayout();
+    }
+  };
+  const searchPanel = createSearchPanel({
+    cls: CLS,
+    count: () => docs.length,
+    files: async () => {
+      await ensureRead(docs);
+      return docs.map((d) => {
+        const path = d.kind === 'folder' ? d.path : d.name;
+        const cut = path.lastIndexOf('/');
+        return { key: d.id, name: d.name, dir: cut > 0 ? path.slice(0, cut) : '', text: d.text ?? '' };
+      });
+    },
+    open: (key, start, end) => {
+      const d = docs.find((x) => x.id === key);
+      if (!d) return;
+      showCode();
+      if (d !== current) select(d);
+      if (pane !== 'doc') openPane(d, 'doc');
+      const go = (tries = 40) => (current === d && d.text !== null ? code.revealOffset(start, end) : tries > 0 && window.setTimeout(() => go(tries - 1), 50));
+      go();
+    },
+    replaceIn: async (key, re, replacement, regex) => {
+      const d = docs.find((x) => x.id === key);
+      if (!d) return 0;
+      await ensureRead([d]);
+      const r = replaceAll(d.text ?? '', re, replacement, regex);
+      if (!r.count) return 0;
+      if (d === current && pane === 'doc') {
+        // The open email: one edit, Ctrl+Z undoes it.
+        code.applySourceEdits([{ start: 0, end: code.getInputValue().length, text: r.text }]);
+      } else {
+        d.text = r.text;
+        runs.delete(d.id);
+        cache.invalidateFile(d.id);
+        if (d.kind === 'folder') scheduleAutoSave(d);
+        else persistUpload(d);
+      }
+      refreshTree();
+      return r.count;
+    },
+    exportZip: (keys, minify) => void exportBatch(keys, minify),
+    replaced: (n, files) => say(`Replaced ${n} in ${plural(files, 'file')} (the open email: Ctrl+Z undoes it)`, 'ok'),
+  });
+  drawer.insertBefore(searchPanel.el, drawerFoot);
+  /** Every email (or those named) through the tools, minified or as set, in one zip. */
+  async function exportBatch(keys: string[] | null, minify: boolean) {
+    const list = keys ? docs.filter((d) => keys.includes(d.id)) : docs.slice();
+    if (!list.length) return;
+    say(`${minify ? 'Minifying' : 'Exporting'} ${plural(list.length, 'email')}…`);
+    await ensureRead(list);
+    const runner = createToolsRunner();
+    const enc = new TextEncoder();
+    const used = new Set<string>();
+    const entries = [];
+    try {
+      for (const d of list) {
+        const r = await runner.run(d.text ?? '', minify ? { ...settings.tools, minify: true } : settings.tools, settings.chars);
+        let name = d.kind === 'folder' ? d.path : d.name;
+        for (let k = 2; used.has(name.toLowerCase()); k++) name = name.replace(/(\.[^./]+)?$/, ` (${k})$1`);
+        used.add(name.toLowerCase());
+        entries.push({ name, data: enc.encode(r?.html ?? d.text ?? '') });
+      }
+      const zipName = `${safeName(folderName() || 'emails')}-${minify ? 'minified' : 'export'}.zip`;
+      downloadFile(new Blob([zipStore(entries)], { type: 'application/zip' }), zipName, 'application/zip');
+      say(`${minify ? 'Minified' : 'Exported'} ${plural(entries.length, 'email')} to ${zipName}`, 'ok');
+    } catch (err) {
+      say(`Couldn’t export: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      runner.dispose();
+    }
+  }
+  let searchTimer = 0;
+  const refreshSearchSoon = () => {
+    if (prefs.drawerView !== 'search' || !drawerOn()) return;
+    clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => searchPanel.refresh(), 600);
+  };
+  /** Ctrl+Shift+F: the Search view, with what's selected in the code. */
+  const openSearch = () => {
+    prefs.drawerView = 'search';
+    if (!drawerOn()) isSplit() ? (prefs.drawerSplit = true) : (prefs.drawer = true);
+    persistPrefs();
+    paintDrawerView();
+    paintLayout();
+    searchPanel.focus(code.getSelectionText());
+  };
 
   const sticky = createStickyHeader({
     cls: CLS,
@@ -1126,6 +1227,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     root.dataset.drawer = v;
     treeMount.hidden = v !== 'files';
     outlinePanel.el.hidden = v !== 'outline';
+    searchPanel.el.hidden = v !== 'search';
+    if (v === 'search') searchPanel.refresh();
   };
   let outlineTimer = 0;
   const refreshOutlineSoon = () => {
@@ -3401,6 +3504,7 @@ ${FOLDER_ICON_CSS}
     d.text = value;
     clearMatches();
     followPins();
+    refreshSearchSoon();
     refreshOutlineSoon();
     paintStickySoon();
     if (d.kind === 'upload') persistUpload(d);
@@ -4803,6 +4907,10 @@ ${FOLDER_ICON_CSS}
       ev.preventDefault();
       ev.stopPropagation();
       save();
+    } else if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && !ev.altKey && k === 'f') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openSearch();
     } else if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && k === 'p') {
       ev.preventDefault();
       ev.stopPropagation();

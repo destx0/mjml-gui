@@ -63,6 +63,8 @@ export interface CodePaneHandle {
   getPins: () => number[];
   /** The input's cursor line (1-based). */
   getCursorLine: () => number;
+  /** What is selected in the input ('' when nothing). */
+  getSelectionText: () => string;
   /** A line of the input (1-based), as text. */
   lineText: (line: number) => string;
   /** The input's cursor, as an offset. */
@@ -637,6 +639,10 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     setPins,
     getPins,
     getCursorLine: () => inputEd?.getPosition?.()?.lineNumber ?? 1,
+    getSelectionText: () => {
+      const sel = inputEd?.getSelection?.();
+      return sel && !sel.isEmpty?.() ? (inputEd.getModel?.()?.getValueInRange(sel) ?? '') : '';
+    },
     lineText: (line) => {
       const m = inputEd?.getModel?.();
       if (m) return line >= 1 && line <= m.getLineCount() ? m.getLineContent(line) : '';

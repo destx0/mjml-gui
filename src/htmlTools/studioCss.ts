@@ -1048,6 +1048,66 @@ html[data-mjml-theme="light"] .mhw-send-bg { background: rgba(60, 56, 40, 0.32);
 .mhw-pins-x { display: none; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-3); cursor: pointer; }
 .mhw-pins-row:hover .mhw-pins-x, .mhw-pins-row:focus-visible .mhw-pins-x { display: inline-block; }
 .mhw-pins-x:hover { background: var(--mj-hover); color: var(--mj-fg); }
+/* Search view: find and replace in every email; the batch zip at its foot. */
+.mhw-search { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mhw-search[hidden] { display: none; }
+.mhw-search-row { display: flex; align-items: center; gap: 2px; margin: 6px 8px 0 4px; flex: none; }
+.mhw-search-row[hidden] { display: none; }
+.mhw-search-twist, .mhw-search-twist-gap { flex: none; width: 18px; height: 26px; }
+.mhw-search-twist { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-3); cursor: pointer; }
+.mhw-search-twist:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-search-twist svg { transition: transform .12s ease-out; }
+.mhw-search-twist[aria-expanded="true"] svg { transform: rotate(90deg); }
+.mhw-search-box {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 1px; height: 26px; padding: 0 3px 0 0;
+  border: 1px solid var(--mj-line); border-radius: 6px; background: var(--mj-bg);
+}
+.mhw-search-box:focus-within { border-color: var(--mj-accent); }
+.mhw-search-input { flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; background: none; color: var(--mj-fg); font: 11.5px var(--mj-font); outline: none; }
+.mhw-search-opt {
+  flex: none; height: 20px; min-width: 22px; padding: 0 4px; border: 0; border-radius: 4px; background: none;
+  color: var(--mj-fg-3); font: 600 10.5px var(--mj-mono, ui-monospace, monospace); cursor: pointer;
+}
+.mhw-search-opt:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-search-opt[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
+.mhw-search-replall {
+  flex: none; height: 26px; margin-left: 4px; padding: 0 8px; border: 1px solid var(--mj-line); border-radius: 6px;
+  background: var(--mj-bg); color: var(--mj-fg-2); font: 11px var(--mj-font); cursor: pointer; white-space: nowrap;
+}
+.mhw-search-replall:hover { color: var(--mj-fg); background: var(--mj-hover); }
+.mhw-search-replall.is-armed { border-color: var(--mj-warn); color: var(--mj-warn); }
+.mhw-search-summary { flex: none; padding: 6px 12px 4px 26px; font-size: 10.5px; color: var(--mj-fg-3); min-height: 14px; }
+.mhw-search-summary.is-error { color: var(--mj-danger); }
+.mhw-search-list { flex: 1; min-height: 0; overflow: auto; padding: 0 4px 8px; }
+.mhw-search-file {
+  display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px; border-radius: 5px;
+  font-size: 11.5px; color: var(--mj-fg); cursor: pointer; white-space: nowrap;
+}
+.mhw-search-file:hover { background: var(--mj-hover); }
+.mhw-search-ftwist { flex: none; color: var(--mj-fg-3); transition: transform .12s ease-out; }
+.mhw-search-file[aria-expanded="true"] .mhw-search-ftwist { transform: rotate(90deg); }
+.mhw-search-fname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mhw-search-fdir { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mj-fg-3); font-size: 10.5px; }
+.mhw-search-fcount { margin-left: auto; flex: none; padding: 0 6px; border-radius: 8px; background: var(--mj-bg-3); color: var(--mj-fg-2); font-size: 10px; line-height: 15px; font-variant-numeric: tabular-nums; }
+.mhw-search-frepl { display: none; flex: none; height: 18px; padding: 0 6px; border: 0; border-radius: 4px; background: var(--mj-bg-3); color: var(--mj-fg-2); font: 10.5px var(--mj-font); cursor: pointer; }
+.mhw-search-file:hover .mhw-search-frepl { display: inline-block; }
+.mhw-search-frepl:hover { color: var(--mj-fg); }
+.mhw-search-hit {
+  display: flex; align-items: baseline; gap: 6px; padding: 2px 4px 2px 20px; border-radius: 5px; cursor: pointer;
+  font: 11px/16px var(--mj-mono, ui-monospace, monospace); color: var(--mj-fg-2); white-space: nowrap; outline: none;
+}
+.mhw-search-hit:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-search-ln { flex: none; min-width: 26px; text-align: right; color: var(--mj-fg-3); font-size: 10px; font-variant-numeric: tabular-nums; }
+.mhw-search-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mhw-search-text mark { background: color-mix(in srgb, var(--mj-warn) 30%, transparent); color: var(--mj-fg); border-radius: 2px; }
+.mhw-search-more { padding: 2px 4px 4px 52px; font-size: 10.5px; color: var(--mj-fg-3); }
+.mhw-search-foot { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-top: 1px solid var(--mj-line); }
+.mhw-search-batch {
+  height: 26px; padding: 0 8px; border: 1px solid var(--mj-line); border-radius: 6px; background: var(--mj-bg);
+  color: var(--mj-fg-2); font: 11px var(--mj-font); cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mhw-search-batch:hover:not(:disabled) { color: var(--mj-fg); background: var(--mj-hover); }
+.mhw-search-batch:disabled { opacity: .5; cursor: default; }
 /* The elements a hovered selector or class matches. */
 .mhw-matches { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
 .mhw-match {

@@ -152,7 +152,7 @@ const CSS = `
 .mhw-drawer-acts[hidden] { display: none; }
 .mhw-drawer-title { flex: 1; min-width: 0; }
 
-/* The drawer's views: Files, Search (icons on the left). */
+/* The drawer's views: Files, Layers, Search (icons on the left). */
 .mhw-view-tabs { display: flex; align-items: center; gap: 1px; flex: none; margin-left: -4px; }
 .mhw-view-tab {
   display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
@@ -160,19 +160,15 @@ const CSS = `
 }
 .mhw-view-tab svg { width: 14px; height: 14px; }
 .mhw-view-tab:hover { background: var(--mj-hover); color: var(--mj-fg); }
-.mhw-view-tab[aria-selected="true"] { color: var(--mj-fg); background: var(--mj-hover); }
+.mhw-view-tab[aria-selected="true"] { color: var(--mj-accent); background: var(--mj-hover); }
+.mhw[data-drawer="outline"] .mhw-reconnect-slot, .mhw[data-drawer="outline"] .mhw-drawer-foot,
 .mhw[data-drawer="search"] .mhw-reconnect-slot, .mhw[data-drawer="search"] .mhw-drawer-foot { display: none; }
 .mhw-tree[hidden] { display: none; }
 
-/* The code and its outline side by side; the outline's left edge resizes it. */
 .mhw-code-body { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: row; }
 .mhw-code-body > .mhw-code-split { flex: 1; }
-.mhw-outline-grip { flex: none; width: 5px; margin: 0 -2px; position: relative; z-index: 2; cursor: col-resize; }
-.mhw-outline-grip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--mj-line); }
-.mhw-outline-grip:hover::after { background: var(--mj-accent); }
-.mhw-outline-grip[hidden] { display: none; }
-/* Outline: the email's sections. */
-.mhw-outline { flex: none; width: var(--mhw-outline-w, 210px); min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--mj-bg); }
+/* Layers (the outline): the email's sections. */
+.mhw-outline { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .mhw-outline[hidden] { display: none; }
 .mhw-outline-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 6px 4px 8px; }
 .mhw-outline-filter {

@@ -1,5 +1,5 @@
 /**
- * The Outline, docked beside the code (not a view of its own): the open
+ * Layers, the drawer's view beside Files and Search (the outline): the open
  * email's sections, `#if`/`#foreach` and Outlook blocks as a tree
  * (outline.ts), your own sections (`<!-- #region x -->`) first among them.
  *
@@ -25,8 +25,6 @@ export interface OutlinePanelOptions {
   move: (node: OutlineNode, target: OutlineNode, where: 'before' | 'after') => void;
   /** + : the selected lines (or the block at the cursor) become a section of your own. */
   addSection: () => void;
-  /** Hides the outline (the code's head brings it back). */
-  hide: () => void;
 }
 
 export interface OutlinePanel {
@@ -69,7 +67,6 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
     return b;
   };
   const addBtn = mkBtn('plus', 'Mark the selected lines as a section: start and end comments you name (Ctrl+Alt+R). Ctrl+Alt+PageDown / PageUp: next / previous section', () => opts.addSection());
-  const hideBtn = mkBtn('close', 'Hide the outline (the outline button above the code shows it)', () => opts.hide());
   const filter = document.createElement('input');
   filter.type = 'search';
   filter.className = `${cls}-outline-filter`;
@@ -81,7 +78,7 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
   list.setAttribute('aria-label', 'Sections');
   const empty = document.createElement('div');
   empty.className = `${cls}-outline-empty`;
-  head.append(filter, addBtn, hideBtn);
+  head.append(filter, addBtn);
   el.append(head, list, empty);
 
   /** Folded in the list (not the code), by where they are: kind + label + depth. */

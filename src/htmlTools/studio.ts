@@ -266,17 +266,14 @@ interface Prefs {
   /** The Inspector (DevTools) drawer under the preview, and its height. */
   inspectorOpen: boolean;
   inspectorH: number;
-  /** What the drawer shows: the files, or search across the folder. */
+  /** What the drawer shows: the files, the open email's layers (outline), or search across the folder. */
   drawerView: DrawerView;
-  /** The outline docked beside the code, and its width. */
-  outline: boolean;
-  outlineW: number;
   /** The code and the preview scroll together. */
   scrollSync: boolean;
   /** The width scrubber over one emulated client. */
   widthRuler: boolean;
 }
-type DrawerView = 'files' | 'search';
+type DrawerView = 'files' | 'outline' | 'search';
 function loadPrefs(): Prefs {
   let s: Partial<Prefs> = {};
   try {
@@ -303,10 +300,7 @@ function loadPrefs(): Prefs {
     last: typeof s.last === 'string' ? s.last : '',
     inspectorOpen: s.inspectorOpen === true,
     inspectorH: num(s.inspectorH, 320, 160, 1400),
-    // The outline used to be a drawer view: it sits beside the code now.
-    drawerView: s.drawerView === 'search' ? 'search' : 'files',
-    outline: s.outline !== false,
-    outlineW: num(s.outlineW, 210, 140, 420),
+    drawerView: s.drawerView === 'outline' || s.drawerView === 'search' ? s.drawerView : 'files',
     scrollSync: s.scrollSync !== false,
     widthRuler: s.widthRuler !== false,
   };
@@ -588,14 +582,15 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   // + : new or added emails, and test data for the open one.
   const newBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('plus'), 'New email, add files, or add test data', (ev) => openAddMenu(ev.currentTarget as HTMLElement));
   newBtn.setAttribute('aria-haspopup', 'menu');
-  const folderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('folder'), 'Open a folder: edit it here or in VS Code, Sync pulls changes, Save writes back', () => openFolder());
+  const folderBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('import'), 'Open a folder: edit it here or in VS Code, Sync pulls changes, Save writes back', () => openFolder());
   folderBtn.hidden = !supportsFolderPicker();
   drawerActs.append(newBtn, folderBtn);
-  // The drawer's views, VS Code style: icons on the left.
+  // The drawer's views, VS Code style: Files, Layers (the email's outline), Search and replace.
   const viewTabs = h('div', `${CLS}-view-tabs`);
   viewTabs.setAttribute('role', 'tablist');
   const VIEWS: Array<[DrawerView, UiIconName, string]> = [
-    ['files', 'layers', 'Files'],
+    ['files', 'folder', 'Files'],
+    ['outline', 'layers', 'Layers: the email’s sections, your own #region sections, #if and Outlook blocks; follows the code'],
     ['search', 'search', 'Search and replace in every email (Ctrl+Shift+F); export them all in a zip'],
   ];
   const viewBtns = VIEWS.map(([view, icon, title]) => {
@@ -652,9 +647,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     fold: (n) => code.toggleFoldAt(n.headStart),
     move: (n, target, where) => moveSection(n, target, where),
     addSection: () => addSection(),
-    hide: () => setOutline(false),
   });
-  drawer.append(drawerHead, reconnectSlot, treeMount, drawerFoot, fileInput, xmlInput, imageInput, imageDirInput);
+  drawer.append(drawerHead, reconnectSlot, treeMount, outlinePanel.el, drawerFoot, fileInput, xmlInput, imageInput, imageDirInput);
 
   const codeCol = h('div', `${CLS}-code-col`);
   const codeHead = h('div', `${CLS}-pane-head`);
@@ -678,12 +672,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   dataCrumb.hidden = true;
   codeHeadL.append(modeSeg, dataCrumb);
   const codeHeadR = h('div', `${CLS}-code-head-r`);
-  const outlineBtn = btn(
-    `${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`,
-    uiIcon('outline'),
-    'Outline beside the code: sections, #if and Outlook blocks, and your own sections (Ctrl+Alt+R marks one)',
-    () => setOutline(!prefs.outline),
-  );
   const wrapBtn = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Wrap', 'Wrap long lines', () => {
     prefs.wrap = !prefs.wrap;
     persistPrefs();
@@ -727,7 +715,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     'Format the HTML: a tag a line, indented (Shift+Alt+F). Velocity and Outlook conditional comments stay intact; only whitespace changes',
     () => formatInput(),
   );
-  codeHeadR.append(caseFilter, caseEmlBtn, addMissingBtn, formatBtn, wrapBtn, outlineBtn);
+  codeHeadR.append(caseFilter, caseEmlBtn, addMissingBtn, formatBtn, wrapBtn);
   codeHead.append(codeHeadL, codeHeadR);
 
   const code = createCodePane({
@@ -982,36 +970,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
   const caseView = h('div', `${CLS}-case-view`);
   caseView.hidden = true;
-  // The code and its outline, side by side (the outline's left edge resizes it).
   const codeBody = h('div', `${CLS}-code-body`);
-  const outlineGrip = h('div', `${CLS}-outline-grip`);
-  outlineGrip.title = 'Drag to resize the outline (double-click: default width)';
-  codeBody.append(code.el, outlineGrip, outlinePanel.el);
+  codeBody.append(code.el);
   codeCol.append(codeHead, codeBody, caseView);
-  outlineGrip.addEventListener('pointerdown', (ev) => {
-    ev.preventDefault();
-    outlineGrip.setPointerCapture?.(ev.pointerId);
-    const startX = ev.clientX;
-    const start = prefs.outlineW;
-    root.dataset.resizing = '';
-    const move = (e: PointerEvent) => {
-      prefs.outlineW = Math.round(Math.min(420, Math.max(140, start - (e.clientX - startX))));
-      paintOutlineRail();
-    };
-    const up = () => {
-      delete root.dataset.resizing;
-      outlineGrip.removeEventListener('pointermove', move);
-      outlineGrip.removeEventListener('pointerup', up);
-      persistPrefs();
-    };
-    outlineGrip.addEventListener('pointermove', move);
-    outlineGrip.addEventListener('pointerup', up);
-  });
-  outlineGrip.addEventListener('dblclick', () => {
-    prefs.outlineW = 210;
-    persistPrefs();
-    paintOutlineRail();
-  });
   left.append(drawer, codeCol);
 
   /* ================= center: preview ================= */
@@ -1273,7 +1234,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     else say('Couldn’t format: the code changed meanwhile, try again', 'error');
   };
 
-  /* --- the drawer's views (Files | Search); the outline beside the code and its actions --- */
+  /* --- the drawer's views (Files | Layers | Search) and the outline's actions --- */
   const setDrawerView = (view: DrawerView) => {
     // Clicking the open view again hides the drawer (as in VS Code).
     if (prefs.drawerView === view && drawerOn()) {
@@ -1288,7 +1249,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
   const paintDrawerTitle = () => {
     const v = prefs.drawerView;
-    drawerTitle.textContent = v === 'search' ? 'Search' : folder ? folderName() : 'Files';
+    drawerTitle.textContent = v === 'outline' ? 'Layers' : v === 'search' ? 'Search' : folder ? folderName() : 'Files';
     drawerTitle.title = v === 'files' && folder ? `${folderName()} · ${plural(docs.filter((x) => x.kind === 'folder').length, 'file')}` : '';
     drawerActs.hidden = v !== 'files';
   };
@@ -1298,36 +1259,17 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     viewBtns.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
     root.dataset.drawer = v;
     treeMount.hidden = v !== 'files';
+    outlinePanel.el.hidden = v !== 'outline';
     searchPanel.el.hidden = v !== 'search';
     if (v === 'search') searchPanel.refresh();
-  };
-  /** The outline shows beside the email's code (Input; not Minify, Split or test data). */
-  const outlineShown = () => prefs.outline && pane === 'doc' && !!current && current.text !== null && code.getMode() === 'input';
-  let outlineWasShown = false;
-  let outlineLaidW = 0;
-  function paintOutlineRail() {
-    const on = outlineShown();
-    outlinePanel.el.hidden = !on;
-    outlineGrip.hidden = !on;
-    codeBody.style.setProperty('--mhw-outline-w', `${prefs.outlineW}px`);
-    outlineBtn.setAttribute('aria-pressed', String(prefs.outline));
-    outlineBtn.hidden = pane !== 'doc' || !current || code.getMode() !== 'input';
-    if (on && !outlineWasShown) {
+    if (outlineShown()) {
       outlinePanel.refresh();
+      outlinePanel.setCursor(code.getCursorOffset());
       syncOutlineView();
     }
-    const w = on ? prefs.outlineW : 0;
-    outlineWasShown = on;
-    if (w !== outlineLaidW) {
-      outlineLaidW = w;
-      paintLayout();
-    }
-  }
-  const setOutline = (on: boolean) => {
-    prefs.outline = on;
-    persistPrefs();
-    paintOutlineRail();
   };
+  /** The Layers view is on screen (the drawer open on it). */
+  const outlineShown = () => drawerOn() && prefs.drawerView === 'outline';
   /** Your own sections' start and end lines, marked in the code. */
   const paintSectionLines = () => {
     if (pane !== 'doc' || !current || current.text === null) return code.setSectionLines([]);
@@ -1387,7 +1329,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       if (!code.applySourceEdits([{ start: 0, end: text.length, text: r.text }])) return say('Couldn’t mark it: the code changed meanwhile', 'error');
       code.selectOffsets(r.nameStart, r.nameEnd);
     }
-    if (!prefs.outline) setOutline(true);
     say(`Section marked (lines ${start}–${end + 2}): type its name, Tab when done. Ctrl+Alt+PageDown / PageUp step through sections`, 'ok');
   };
   /** Ctrl+Alt+PageDown / PageUp: your own sections (or the outline's top levels). */
@@ -2786,9 +2727,7 @@ ${FOLDER_ICON_CSS}
   const isSplit = () => code.getMode() === 'split';
   const drawerOn = () => (isSplit() ? prefs.drawerSplit : prefs.drawer);
   const paintLayout = () => {
-    // The outline beside the code adds its width: the code keeps its own.
-    const outlineExtra = prefs.left && outlineShown() ? prefs.outlineW : 0;
-    root.style.setProperty('--mhw-left-w', `${(isSplit() ? prefs.splitW : prefs.leftW) + outlineExtra}px`);
+    root.style.setProperty('--mhw-left-w', `${isSplit() ? prefs.splitW : prefs.leftW}px`);
     root.style.setProperty('--mhw-drawer-w', `${prefs.drawerW}px`);
     // Code and files show and hide on their own; the sidebar goes when both are off.
     root.classList.toggle('is-code-off', !prefs.left);
@@ -3739,7 +3678,6 @@ ${FOLDER_ICON_CSS}
   /* ================= painting ================= */
 
   const paintCodeHead = () => {
-    paintOutlineRail();
     modeSeg.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === code.getMode())));
     wrapBtn.setAttribute('aria-pressed', String(prefs.wrap));
     // Test data or CID map open: breadcrumb instead of Input/Minify/Split modes.

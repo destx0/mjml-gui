@@ -7,7 +7,7 @@ import type { Editor } from 'grapesjs';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import { parseScenarios } from './scenarios';
 import { uiIcon } from '../icons';
-import { popoverMenu, PopoverItem } from '../panels';
+import { popoverMenu, PopoverItem } from '../ui/popover';
 
 const LEAD_FIELDS: [string, string][] = [
   ['First Name', 'there'],

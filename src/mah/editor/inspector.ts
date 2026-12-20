@@ -22,7 +22,9 @@ import {
   textField,
   toggleField,
 } from '../../inspector/fields';
-import { MahElement, MahNode, el as mkEl, getAttr, text } from '../ast';
+import { MahElement, el as mkEl, getAttr, text } from '../ast';
+import { headOf, headValue } from './head';
+export { headValue };
 import { componentPropSpecs } from '../include';
 import { createMahBinding, getAttrs, readAttr, setAttrs } from './binding';
 import { applyCanvasCss } from './canvas';
@@ -759,22 +761,6 @@ export function mahSections(editor: Editor, cmp: Component): Built {
 }
 
 /* ---------------- email settings (nothing selected) ---------------- */
-
-const headOf = (prefix: MahNode[]): MahElement | undefined =>
-  prefix.find((n): n is MahElement => n.type === 'element' && n.name === 'head');
-
-export function headValue(editor: Editor, kind: 'title' | 'preheader'): string {
-  const head = headOf(getMahState(editor)?.prefix || []);
-  if (!head) return '';
-  if (kind === 'title') {
-    const t = head.children.find((n): n is MahElement => n.type === 'element' && n.name === 'title');
-    return t ? t.children.map((c) => (c.type === 'text' ? c.value : '')).join('') : '';
-  }
-  const meta = head.children.find(
-    (n): n is MahElement => n.type === 'element' && n.name === 'meta' && getAttr(n, 'name') === 'preheader',
-  );
-  return meta ? String(getAttr(meta, 'content') || '') : '';
-}
 
 /** Write the title / preview text into `<head>` (created when missing) and save. */
 function setHeadValue(editor: Editor, kind: 'title' | 'preheader', value: string): void {

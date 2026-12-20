@@ -19,14 +19,12 @@ import loadTokenPicker from './templating/tokens';
 import loadRichText from './richText';
 import loadClientPreview from './clientPreview';
 import { syncDarkPreview } from './darkMode';
-import { PluginOptions } from './types';
+import { PluginOptions, RequiredPluginOptions } from './types';
 import loadMahEditor from './mah/editor';
 import loadPlaceholderSync from './placeholderSync';
 
 export * from './types';
 export type { WebFont, WebFontFace } from './webFonts';
-
-export type RequiredPluginOptions = Required<PluginOptions>;
 
 /** The .mah email editor: canvas, Design panel, code view, export and previews. */
 const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {

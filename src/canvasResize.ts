@@ -1,6 +1,6 @@
 import type { Editor } from 'grapesjs';
-import { RequiredPluginOptions } from '.';
-import { cmdDeviceCustom, cmdDeviceDesktop } from './commands';
+import type { RequiredPluginOptions } from './types';
+import { cmdDeviceCustom, cmdDeviceDesktop } from './core/contracts';
 import { DEFAULT_BREAKPOINTS, getResponsive, tierForWidth } from './responsive';
 import type { Breakpoints, Tier } from './responsive';
 import { attachSplitter } from './ui/splitter';

@@ -3,7 +3,7 @@
  * values on the current tier (see `mah/editor/binding.ts`).
  */
 import type { Component, Editor } from 'grapesjs';
-import type { Tier } from '../responsive';
+import type { Tier } from '../responsive/breakpoints';
 
 export interface FieldValue {
   /** Effective value (override, inherited or base). */

@@ -39,11 +39,10 @@ import {
   uniqueNames,
 } from './geometry';
 import { ensurePngFixerCss } from './styles';
-import { zipStore } from './zip';
+import { cmdPngFixer, evPngFixer } from '../core/contracts';
+import { zipStore } from '../core/zip';
 
-export const cmdPngFixer = 'mah-png-fixer';
-/** Triggered with `true` when the page opens and `false` when it closes (the address bar follows). */
-export const evPngFixer = 'mah:png-fixer';
+export { cmdPngFixer, evPngFixer };
 
 const CLS = 'mpf';
 const STORE_KEY = 'mah-png-fixer';

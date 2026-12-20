@@ -16,6 +16,7 @@ import {
   sendPayload,
   sendStatus,
 } from './sendTest';
+import { cmdSendPanel, evSendPanel } from './core/contracts';
 import { openSendingSettings } from './sendSettings';
 
 /**
@@ -35,9 +36,7 @@ import { openSendingSettings } from './sendSettings';
  * from its verified address. The file's own To/Cc never receive the test;
  * they are one-click suggestions and are kept as `X-Original-To`.
  */
-export const cmdSendPanel = 'mjml-send-panel';
-/** Fired with `true` when the panel opens and `false` when it closes (the app's router puts it at /send). */
-export const evSendPanel = 'mjml:send-panel';
+export { cmdSendPanel, evSendPanel };
 
 const MAX_FILE = 10 * 1024 * 1024;
 const DESIGN_ID = 'design';

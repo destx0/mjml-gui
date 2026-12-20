@@ -1,8 +1,7 @@
 import type { Component, Editor } from 'grapesjs';
-import { RequiredPluginOptions } from '..';
-import { cmdGetSource, cmdGetHtml } from '.';
-import { cmdExportEml } from './exportEml';
-import { readAttr } from '../mah/editor/binding';
+import type { RequiredPluginOptions } from '../types';
+import { cmdCompatGuide, cmdExportEml, cmdExportMenu, cmdGetHtml, cmdGetSource, cmdSendPanel } from '../core/contracts';
+import { readAttr } from '../mah/editor/attrs';
 import { downloadFile, getExportName } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
@@ -15,13 +14,11 @@ import { hasTemplates, loadRenderData, renderTemplateOutput, renderWithData, ren
 import { compatData, familyName } from '../compat/data';
 import { groupIssues } from '../compat/diagnose';
 import { emailIssues } from '../compat/guide';
-import { cmdCompatGuide } from '../compat/monaco';
 import { compatSettings } from '../compat/settings';
 import { sendStatus } from '../sendTest';
 import { OutputMode, outputMode, productionHtml, setOutputMode } from '../production';
-import { cmdSendPanel } from '../sendPanel';
 
-export const cmdExportMenu = 'mjml-export-menu';
+export { cmdExportMenu };
 /** The open file's `.mah` source. */
 export const cmdDownloadSource = 'mah-download-source';
 export const cmdDownloadHtml = 'mjml-download-html';

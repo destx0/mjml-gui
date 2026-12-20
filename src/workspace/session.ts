@@ -4,7 +4,7 @@
  * the app (VS Code…).
  */
 import type { Editor } from 'grapesjs';
-import { cmdGetSource } from '../commands';
+import { cmdGetSource } from '../core/contracts';
 import { setLibraryContext, setLibraryActions, LibraryContext } from '../library/context';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';

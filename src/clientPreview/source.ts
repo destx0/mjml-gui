@@ -5,7 +5,7 @@
  * labelled placeholder of its size.
  */
 import type { Editor } from 'grapesjs';
-import { cmdGetHtml } from '../commands';
+import { cmdGetHtml } from '../core/contracts';
 import { resolveAssets } from '../library/context';
 import { renderTemplateOutput } from '../templating/renderExport';
 

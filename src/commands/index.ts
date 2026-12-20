@@ -1,5 +1,13 @@
 import type { Editor } from 'grapesjs';
-import { RequiredPluginOptions } from '..';
+import type { RequiredPluginOptions } from '../types';
+import {
+  cmdDeviceCustom,
+  cmdDeviceDesktop,
+  cmdDeviceMobile,
+  cmdDeviceTablet,
+  cmdGetHtml,
+  cmdGetSource,
+} from '../core/contracts';
 import { setCustomWidth, readStoredCanvasWidth } from '../canvasResize';
 import { FontMode, embedEditorFonts } from '../webFonts';
 import { darkMetaTags, parseDarkCss } from '../darkMode';
@@ -11,14 +19,7 @@ import sendPanel from '../sendPanel';
 import studio from '../htmlTools/studio';
 import pngFixer from '../pngFixer/page';
 
-export const cmdDeviceDesktop = 'set-device-desktop';
-export const cmdDeviceTablet = 'set-device-tablet';
-export const cmdDeviceMobile = 'set-device-mobile';
-export const cmdDeviceCustom = 'set-device-custom';
-/** The open file's `.mah` source (canonically formatted). */
-export const cmdGetSource = 'mah-source';
-/** Compile the open file (or `{ source }`) to email HTML: `{ html, errors, warnings, stats }`. */
-export const cmdGetHtml = 'mah-html';
+export { cmdDeviceCustom, cmdDeviceDesktop, cmdDeviceMobile, cmdDeviceTablet, cmdGetHtml, cmdGetSource };
 
 export interface GetHtmlOptions {
   /** Source to compile instead of the canvas (the code view's draft). */

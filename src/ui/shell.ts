@@ -23,9 +23,9 @@
  * top bar buttons; the old right-hand views panel is hidden.
  */
 import type { Component, Editor } from 'grapesjs';
-import { RequiredPluginOptions } from '..';
+import type { RequiredPluginOptions } from '../types';
 import { uiIcon, UiIconName } from '../icons';
-import { cmdCodeDock } from '../codeEditor/toggleCodeDock';
+import { cmdCodeDock } from '../core/contracts';
 import { createDesignPanel, typeMeta } from '../inspector';
 import { CLS, h } from '../inspector/fields';
 import { getLayout } from './layout';

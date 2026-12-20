@@ -8,7 +8,7 @@
 // (typed, picked from presets or dragged with the canvas grips) lights up
 // the tier it falls into.
 import type { Component, Editor } from 'grapesjs';
-import { RequiredPluginOptions } from '.';
+import type { RequiredPluginOptions } from './types';
 import { uiIcon } from './icons';
 import { Tier, TIERS, tierForWidth, tierRange } from './responsive/breakpoints';
 import { evResponsiveUpdate } from './responsive/props';

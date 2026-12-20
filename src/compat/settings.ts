@@ -2,6 +2,7 @@
  * Which inboxes the compatibility checks care about, and how loud they are.
  * Kept per browser (localStorage); every view listens for changes.
  */
+import { createPrefStore } from '../core/storage';
 import { KEY_FAMILIES } from './data';
 
 export type CompatLevel = 'all' | 'errors' | 'off';
@@ -14,34 +15,22 @@ export interface CompatSettings {
 }
 
 const KEY = 'mahmail-compat-settings';
-const DEFAULTS: CompatSettings = { families: KEY_FAMILIES.slice(), level: 'all' };
-const listeners = new Set<(s: CompatSettings) => void>();
-let current: CompatSettings | null = null;
+const LEVELS: CompatLevel[] = ['all', 'errors', 'off'];
 
-export function compatSettings(): CompatSettings {
-  if (current) return current;
-  let stored: Partial<CompatSettings> = {};
-  try {
-    stored = JSON.parse(globalThis.localStorage?.getItem(KEY) || '{}') || {};
-  } catch {
-    // storage unavailable or corrupt: defaults
-  }
-  const families = Array.isArray(stored.families) ? stored.families.filter((f) => typeof f === 'string') : DEFAULTS.families;
-  const level = (['all', 'errors', 'off'] as CompatLevel[]).includes(stored.level as CompatLevel) ? (stored.level as CompatLevel) : DEFAULTS.level;
-  current = { families: families.length ? families : DEFAULTS.families.slice(), level };
-  return current;
-}
+const store = createPrefStore<CompatSettings>(
+  KEY,
+  () => ({ families: KEY_FAMILIES.slice(), level: 'all' }),
+  (raw, base) => {
+    const families = Array.isArray(raw.families) ? raw.families.filter((f) => typeof f === 'string') : base.families;
+    const level = LEVELS.includes(raw.level as CompatLevel) ? (raw.level as CompatLevel) : base.level;
+    return { families: families.length ? families : KEY_FAMILIES.slice(), level };
+  },
+);
+
+export const compatSettings = (): CompatSettings => store.get();
 
 export function setCompatSettings(patch: Partial<CompatSettings>) {
-  const next = { ...compatSettings(), ...patch };
-  if (!next.families.length) next.families = DEFAULTS.families.slice();
-  current = next;
-  try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // in memory only
-  }
-  listeners.forEach((fn) => fn(next));
+  store.set(patch);
 }
 
 /** Toggle one client family on or off (at least one stays on). */
@@ -52,17 +41,9 @@ export function toggleCompatFamily(family: string) {
   setCompatSettings({ families: on ? families.filter((f) => f !== family) : [...families, family] });
 }
 
-export function onCompatSettings(fn: (s: CompatSettings) => void) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
+export const onCompatSettings = (fn: (s: CompatSettings) => void) => store.subscribe(fn);
 
 /** Test seam. */
 export function resetCompatSettings() {
-  current = null;
-  try {
-    globalThis.localStorage?.removeItem(KEY);
-  } catch {
-    // ignore
-  }
+  store.reset();
 }

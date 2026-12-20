@@ -18,7 +18,9 @@ import { isMahActive } from '../mah/editor/state';
 import { ignoreRules } from '../codeEditor/ignore';
 import { COMPAT_NAME, MARK_SVG, MarkKind, TIER_MARK } from './ui';
 
-export const cmdCompatGuide = 'mjml-compat-guide';
+import { cmdCompatGuide } from '../core/contracts';
+
+export { cmdCompatGuide };
 const OWNER = 'email-compat';
 export const GUIDE_COMMAND = 'mahmail.compatGuide';
 

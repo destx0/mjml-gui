@@ -3,33 +3,17 @@
  * menus and toasts — themed with the editor tokens.
  */
 import { uiIcon, UiIconName } from '../../icons';
+import { el, esc } from '../../core/dom';
 import { ensureWorkspaceStyles } from './styles';
 
+export { el, esc };
 export const W = 'mjws';
-
-export function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | boolean | undefined> = {},
-  ...children: (Node | string | null | undefined | false)[]
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  Object.keys(attrs).forEach((key) => {
-    const value = attrs[key];
-    if (value === undefined || value === false) return;
-    if (key === 'html') node.innerHTML = String(value);
-    else node.setAttribute(key, value === true ? '' : String(value));
-  });
-  children.forEach((child) => child && node.append(child));
-  return node;
-}
 
 export const icon = (name: UiIconName) => {
   const span = el('span', { class: `${W}-ico` });
   span.innerHTML = uiIcon(name);
   return span;
 };
-
-export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /* ---------------- relative time ---------------- */
 export function ago(ms: number, now = Date.now()) {

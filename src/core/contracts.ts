@@ -1,0 +1,43 @@
+/**
+ * Shared command IDs and event names across the app.
+ *
+ * Leaf module (zero imports from features or UI) so pages, menus, router and
+ * commands can coordinate without circular dependencies.
+ */
+
+// Full-screen pages & overlays
+export const cmdStudio = 'mah-studio';
+export const evStudio = 'mah:studio';
+
+export const cmdPngFixer = 'mah-png-fixer';
+export const evPngFixer = 'mah:png-fixer';
+
+export const cmdSendPanel = 'mjml-send-panel';
+export const evSendPanel = 'mjml:send-panel';
+
+export const cmdSettings = 'mah-settings';
+export const evSettings = 'mah:settings';
+
+export const cmdCompatGuide = 'mjml-compat-guide';
+export const evCompatGuide = 'compat:guide';
+
+// Code view dock
+export const cmdCodeDock = 'mjml-code-dock';
+export const evCodeDock = 'mjml:code-dock';
+
+// Export & compile commands
+export const cmdGetSource = 'mah-source';
+export const cmdGetHtml = 'mah-html';
+export const cmdExportEml = 'mjml-export-eml';
+export const cmdExportMenu = 'mjml-export-menu';
+
+// Device & viewport commands
+export const cmdDeviceDesktop = 'set-device-desktop';
+export const cmdDeviceTablet = 'set-device-tablet';
+export const cmdDeviceMobile = 'set-device-mobile';
+export const cmdDeviceCustom = 'set-device-custom';
+
+// Client preview commands & events
+export const cmdClientPreview = 'mjml-client-preview';
+export const evClientPreview = 'mjml:client-preview';
+export const evClientFindings = 'mjml:client-preview:findings';

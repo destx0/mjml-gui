@@ -31,12 +31,8 @@ export { CLIENT_VARIANTS, CLIENT_GROUPS, variantById } from './clients';
 export { capturedChecks, fitScale } from './ui';
 export type { ClientVariant } from './clients';
 
-/** The canvas preview turned on or off, or switched client. */
-export const evClientPreview = 'mjml:client-preview';
-/** A canvas preview finished drawing (its findings changed). */
-export const evClientFindings = 'mjml:client-preview:findings';
-/** Full-screen previews: `{ layout?: 'one' | 'grid', id?: string }`. */
-export const cmdClientPreview = 'mjml-client-preview';
+import { cmdClientPreview, evClientFindings, evClientPreview } from '../core/contracts';
+export { cmdClientPreview, evClientFindings, evClientPreview };
 
 const LAST_KEY = 'mah-client-preview';
 const REDRAW_MS = 700;

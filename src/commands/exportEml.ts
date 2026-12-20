@@ -1,6 +1,6 @@
 import type { Editor } from 'grapesjs';
-import { RequiredPluginOptions } from '..';
-import { cmdGetHtml } from '.';
+import type { RequiredPluginOptions } from '../types';
+import { cmdExportEml, cmdGetHtml } from '../core/contracts';
 import { buildEml, downloadEml, EML_DEFAULTS } from '../eml';
 import { emailWithImages } from '../exportImages';
 import { getExportName } from '../exportFiles';
@@ -8,7 +8,7 @@ import { headText } from '../inspector/emailSettings';
 import { hasTemplates, renderTemplateOutput } from '../templating/renderExport';
 import { plainText, productionHtml } from '../production';
 
-export const cmdExportEml = 'mjml-export-eml';
+export { cmdExportEml };
 
 /**
  * Compile the canvas to HTML and download it as a `.eml` file: the HTML as

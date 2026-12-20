@@ -1,6 +1,6 @@
 import type { Editor } from 'grapesjs';
-import { RequiredPluginOptions } from '..';
-import { cmdGetSource } from '../commands';
+import type { RequiredPluginOptions } from '../types';
+import { cmdCodeDock, cmdGetSource } from '../core/contracts';
 import { getLayout } from '../ui/layout';
 import { getShell } from '../ui/shell';
 import { createCodeDock, CodeDockHandle } from './dock';
@@ -10,7 +10,7 @@ import { compileOpenMahAsync, formatMah, getMahState, loadMahSource, mahErrors }
 import { evEditComponent, hostOf } from '../mah/editor/state';
 import { componentTarget } from '../mah/include';
 
-export const cmdCodeDock = 'mjml-code-dock';
+export { cmdCodeDock };
 
 /** Fired whenever a stylesheet is opened or closed inside the code dock. */
 export const evCodeStylesheet = 'mjml:code:stylesheet';

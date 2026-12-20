@@ -41,7 +41,9 @@ import {
 } from '../clientPreview/realOutlook';
 import { downloadFile } from '../exportFiles';
 import { buildEml, EML_DEFAULTS } from '../eml';
-import { zipStore } from '../pngFixer/zip';
+import { cmdStudio, evStudio } from '../core/contracts';
+import { esc, kb, keyHint as mod, plural } from '../core/dom';
+import { zipStore } from '../core/zip';
 import { packImages } from '../clientPreview/packImages';
 import {
   CID_MAP_NAME,
@@ -139,9 +141,7 @@ import { createSearchPanel } from './searchPanel';
 import { createOutlinePanel } from './outlinePanel';
 import { createStickyHeader } from './stickyHeader';
 
-export const cmdStudio = 'mah-studio';
-/** `(open: boolean)`: for the address bar. */
-export const evStudio = 'mah:studio';
+export { cmdStudio, evStudio };
 
 const CLS = 'mhw';
 /** Gmail clips messages over this. */
@@ -186,12 +186,7 @@ const variantTitle = (v: ClientVariant) =>
     ? `${v.name}, ${v.width}px · drawn by ${REAL_IDS[v.id].mode === 'word' ? 'Word' : 'Classic Outlook'} on this Windows PC (mahMail worker). Rendered when picked or on Re-render, not on every edit.`
     : `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
 
-const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const kb = (bytes: number) => `${(bytes / 1000).toFixed(bytes < 10000 ? 1 : 0)} KB`;
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
-const mod = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
 
 const DRAWING: SummaryInfo = { level: 'busy', changes: 0, issues: 0, html: 'Drawing…', text: 'Drawing…', title: 'Drawing the email as this client shows it' };
 const failed = (error: string): SummaryInfo => ({ level: 'error', changes: 0, issues: 0, html: 'Couldn’t draw', text: 'Couldn’t draw', title: error });

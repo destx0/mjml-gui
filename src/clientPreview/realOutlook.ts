@@ -14,7 +14,7 @@
  * answer, no Windows PC needed. Its backend is `wine`; the PC's is `worker`.
  */
 import type { Editor } from 'grapesjs';
-import { cmdGetHtml } from '../commands';
+import { cmdGetHtml } from '../core/contracts';
 import type { ClientVariant } from './clients';
 import type { Findings } from './draw';
 import { inlineParts, InlinePart, resolveCidRefs, toCidImages } from '../exportImages';

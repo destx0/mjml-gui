@@ -4,7 +4,7 @@
  * in once the email compiles.
  */
 import type { Editor } from 'grapesjs';
-import { cmdGetHtml } from '../commands';
+import { cmdGetHtml } from '../core/contracts';
 import { resolveCidRefs, toCidImages } from '../exportImages';
 import { uiIcon } from '../icons';
 import { CLS, h } from '../inspector/fields';

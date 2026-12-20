@@ -7,7 +7,7 @@
  * the email (`tokens.scss` `$bp-mobile` / `$bp-tablet`, or `<body stack-at>`).
  */
 import type { Editor } from 'grapesjs';
-import type { RequiredPluginOptions } from '..';
+import type { RequiredPluginOptions } from '../types';
 import {
   Breakpoints,
   DESKTOP_FIRST_BREAKPOINTS,

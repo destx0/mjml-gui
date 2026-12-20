@@ -7,7 +7,7 @@ import { uiIcon } from '../icons';
 import { CLS, colorField, h, segmentedField } from './fields';
 import type { Binding } from './binding';
 import { DarkSettings, getDarkSettings, setDarkSettings } from '../darkMode';
-import { headValue } from '../mah/editor/inspector';
+import { headValue } from '../mah/editor/head';
 import { isMahActive } from '../mah/editor/state';
 
 /** The open email's title (subject) or preview text. */

@@ -1,5 +1,5 @@
 import type { Editor } from 'grapesjs';
-import { cmdGetHtml } from './commands';
+import { cmdGetHtml } from './core/contracts';
 import { emailWithImages } from './exportImages';
 import { getExportName } from './exportFiles';
 import { headText } from './inspector/emailSettings';

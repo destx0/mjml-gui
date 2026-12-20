@@ -150,3 +150,5 @@ export type PluginOptions = {
    */
   templateLanguage?: string | false;
 };
+
+export type RequiredPluginOptions = Required<PluginOptions>;

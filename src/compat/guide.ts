@@ -10,6 +10,7 @@
  */
 import { templateSource } from '../mah/editor';
 import type { Editor } from 'grapesjs';
+import { evCompatGuide } from '../core/contracts';
 import { uiIcon } from '../icons';
 import { getWebFonts } from '../webFonts';
 import {
@@ -230,8 +231,7 @@ const memory: { query: string; category: Category; tier: Tier | ''; breaks: stri
 
 let closeOpen: ((silent?: boolean) => void) | null = null;
 
-/** Fired with the guide's place (for the address bar) while it's open, `null` when the user closes it. */
-export const evCompatGuide = 'compat:guide';
+export { evCompatGuide };
 
 export interface GuidePlace {
   /** Feature the user picked or opened ('' while showing the first result). */

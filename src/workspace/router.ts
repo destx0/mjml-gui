@@ -19,11 +19,17 @@
  * closing them goes back to the email they were opened from.
  */
 import type { Editor } from 'grapesjs';
-import { GuidePlace, closeCompatGuide, evCompatGuide } from '../compat/guide';
-import { cmdCompatGuide } from '../compat/monaco';
-import { cmdSendPanel, evSendPanel } from '../sendPanel';
-import { cmdStudio, evStudio } from '../htmlTools/studio';
-import { cmdPngFixer, evPngFixer } from '../pngFixer/page';
+import { GuidePlace, closeCompatGuide } from '../compat/guide';
+import {
+  cmdCompatGuide,
+  cmdPngFixer,
+  cmdSendPanel,
+  cmdStudio,
+  evCompatGuide,
+  evPngFixer,
+  evSendPanel,
+  evStudio,
+} from '../core/contracts';
 import { Session, evRenamed, evState, OpenFile } from './session';
 import type { Home } from './ui/home';
 import { LIBRARY_ID } from './workspace';

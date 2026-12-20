@@ -20,7 +20,7 @@ import {
 import { evResponsiveUpdate } from '../../responsive/props';
 import { MahElement, MahNode, el as mkEl, text as mkText } from '../ast';
 import { CssAtRule, CssItem, CssRule, parseCss, printCss } from '../css';
-import { readAttr, setAttrs } from './binding';
+import { readAttr, setAttrs } from './attrs';
 import { applyCanvasCss, documentCss } from './canvas';
 import { MahDocState, getMahState } from './state';
 import { mahTokens } from './tokens';

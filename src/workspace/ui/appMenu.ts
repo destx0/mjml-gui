@@ -10,18 +10,16 @@
  */
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guide';
-import { cmdCompatGuide } from '../../compat/monaco';
-import { cmdCodeDock } from '../../codeEditor/toggleCodeDock';
-import { cmdExportMenu } from '../../commands/exportMenu';
-import { cmdStudio } from '../../htmlTools/studio';
-import { cmdPngFixer } from '../../pngFixer/page';
-import { cmdSendPanel } from '../../sendPanel';
+import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdSendPanel, cmdStudio } from '../../core/contracts';
+import { keyHint } from '../../core/dom';
 import { currentThemeInfo } from '../../ui/theme';
 import { openThemePicker } from '../../ui/themePicker';
 import { canUpdateApp, checkForAppUpdate, probeAppUpdate } from '../appUpdate';
 import type { Session } from '../session';
 import { el, icon, menu, MenuItem, W } from './kit';
 import { ensureWorkspaceStyles } from './styles';
+
+export { keyHint };
 
 export interface AppMenuContext {
   session: Session;
@@ -49,10 +47,6 @@ export function setAppMenuContext(editor: Editor, ctx: Partial<AppMenuContext> &
   const was = contexts.get(editor);
   contexts.set(editor, { isHome: () => false, goHome: () => undefined, ...was, ...ctx } as AppMenuContext);
 }
-
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
-/** "⌘S" on a Mac, "Ctrl+S" elsewhere. */
-export const keyHint = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
 
 /** The menu's items for the current state. */
 export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {

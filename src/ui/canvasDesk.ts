@@ -5,7 +5,7 @@
  * below (`html[data-mj-desk-color]`), one shade per theme.
  */
 import type { Editor } from 'grapesjs';
-import type { PopoverItem } from '../panels';
+import type { PopoverItem } from './popover';
 
 type OpenMenu = (at: { x: number; y: number }, items: PopoverItem[]) => unknown;
 

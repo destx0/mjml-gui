@@ -1,78 +1,18 @@
 import type { Editor } from 'grapesjs';
-import { RequiredPluginOptions } from '.';
-import { cmdExportMenu } from './commands/exportMenu';
-import { cmdCompatGuide } from './compat/monaco';
-import { cmdStudio } from './htmlTools/studio';
-import { cmdPngFixer } from './pngFixer/page';
+import type { RequiredPluginOptions } from './types';
+import { cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdStudio } from './core/contracts';
 import { mountDeviceBar } from './deviceBar';
 import { Shell, evShellReady, getShell } from './ui/shell';
-import { UiIconName, uiIcon } from './icons';
+import { uiIcon } from './icons';
 import { ensureUiStyles } from './ui/styles';
 import { currentThemeInfo } from './ui/theme';
 import { openThemePicker } from './ui/themePicker';
 import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
 import { mountCanvasDesk } from './ui/canvasDesk';
+import { PopoverItem, popoverMenu } from './ui/popover';
 
-/** A small popover menu under `anchor`; closes on outside click, Esc or pick. */
-export type PopoverItem =
-  | { label: string; icon?: UiIconName; /** A color dot in place of the icon. */ swatch?: string; checked?: boolean; key?: string; mono?: boolean; run: () => void }
-  | { heading: string }
-  | 'sep';
-
-/** A menu under `anchor`, or at a point (a right-click). */
-export function popoverMenu(anchor: HTMLElement | { x: number; y: number } | undefined, items: PopoverItem[]) {
-  document.querySelector('.mjml-menu')?.remove();
-  const menu = document.createElement('div');
-  menu.className = 'mjml-menu';
-  menu.setAttribute('role', 'menu');
-  items.forEach((item) => {
-    if (item === 'sep') return menu.appendChild(document.createElement('hr'));
-    if ('heading' in item) {
-      const head = document.createElement('div');
-      head.className = 'mjml-menu-heading';
-      head.textContent = item.heading;
-      return menu.appendChild(head);
-    }
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
-    item.checked !== undefined && b.setAttribute('aria-checked', String(item.checked));
-    b.innerHTML = `${item.icon ? uiIcon(item.icon) : item.swatch ? '<i class="mjml-menu-swatch"></i>' : ''}<span></span>${item.checked ? `<span class="mjml-menu-check">${uiIcon('check')}</span>` : item.key ? `<span class="mjml-menu-key">${item.key}</span>` : ''}`;
-    (b.querySelector('span') as HTMLElement).textContent = item.label;
-    item.swatch && ((b.querySelector('.mjml-menu-swatch') as HTMLElement).style.background = item.swatch);
-    item.mono && b.classList.add('mjml-menu-mono');
-    b.addEventListener('click', () => {
-      close();
-      item.run();
-    });
-    menu.appendChild(b);
-  });
-  document.body.appendChild(menu);
-  const w = menu.offsetWidth;
-  if (anchor && !(anchor instanceof HTMLElement)) {
-    const hgt = menu.offsetHeight;
-    menu.style.top = `${Math.max(8, Math.min(anchor.y, innerHeight - hgt - 8))}px`;
-    menu.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - w - 8))}px`;
-  } else {
-    const rect = anchor?.getBoundingClientRect();
-    menu.style.top = `${(rect?.bottom ?? 44) + 6}px`;
-    menu.style.left = `${Math.max(8, Math.min((rect?.right ?? w) - w, innerWidth - w - 8))}px`;
-  }
-  const el = anchor instanceof HTMLElement ? anchor : undefined;
-  const onDown = (e: Event) => !menu.contains(e.target as Node) && !el?.contains(e.target as Node) && close();
-  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close());
-  function close() {
-    menu.remove();
-    document.removeEventListener('pointerdown', onDown, true);
-    document.removeEventListener('keydown', onKey, true);
-  }
-  setTimeout(() => {
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey, true);
-  });
-  (menu.querySelector('button') as HTMLElement | null)?.focus();
-  return close;
-}
+export { popoverMenu };
+export type { PopoverItem };
 
 const moreMenuProviders = new WeakMap<Editor, Array<() => PopoverItem[]>>();
 

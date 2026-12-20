@@ -1,0 +1,194 @@
+/**
+ * Studio preview zoom, pinch-to-zoom (stage + preview iframes), and slot scaling controller.
+ */
+import { WINDOW, grow } from '../../clientPreview/draw';
+import { fitScale } from '../../clientPreview/ui';
+import { PageSettings } from '../store';
+import { StudioDom } from './domBuilder';
+import { Doc, GRID_SCALE, GRID_STEPS, Prefs, ZOOM_STEPS, variantOf } from './types';
+
+export interface ZoomControllerDeps {
+  dom: StudioDom;
+  settings: PageSettings;
+  prefs: Prefs;
+  getCurrent: () => Doc | null;
+  overWidth: () => number | null;
+  persistPrefs: () => void;
+  paintWidthGrips: () => void;
+}
+
+export function createZoomController(deps: ZoomControllerDeps) {
+  const { dom, settings, prefs, getCurrent, overWidth, persistPrefs, paintWidthGrips } = deps;
+  const { stage, slotsHost, zoomBar, zoomLabel, zoomOut, zoomIn } = dom;
+
+  const stageWidth = () => {
+    const cs = getComputedStyle(stage);
+    return stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+  };
+
+  const oneScale = (w: number) => prefs.zoom ?? fitScale(w, stageWidth());
+  const shownWidth = () => Math.max(overWidth() ?? 0, variantOf(settings.current)?.width || 600);
+  const currentZoom = () => (settings.view === 'one' ? oneScale(shownWidth()) : prefs.gridZoom);
+
+  const paintZoom = () => {
+    stage.style.setProperty('--mhw-grid-zoom', String(prefs.gridZoom / GRID_SCALE));
+    const one = settings.view === 'one';
+    const scale = one ? oneScale(shownWidth()) : prefs.gridZoom;
+    const steps = one ? ZOOM_STEPS : GRID_STEPS;
+    zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    zoomLabel.title = one
+      ? prefs.zoom === null
+        ? 'Fitted to the width · click for actual size'
+        : 'Click to fit the width'
+      : 'Thumbnail size · click to reset';
+    if (one && prefs.zoom === null) zoomLabel.dataset.fit = '';
+    else delete zoomLabel.dataset.fit;
+    zoomBar.hidden = !getCurrent();
+    zoomOut.disabled = scale <= steps[0] + 1e-6;
+    zoomIn.disabled = scale >= steps[steps.length - 1] - 1e-6;
+  };
+
+  const pinchFrames = new WeakSet<HTMLIFrameElement>();
+  const pinchDocs = new WeakSet<Document>();
+
+  let zoomSaveTimer = 0;
+  const zoomTo = (target: number, clientX: number, clientY: number) => {
+    const one = settings.view === 'one';
+    const steps = one ? ZOOM_STEPS : GRID_STEPS;
+    const old = one ? oneScale(shownWidth()) : prefs.gridZoom;
+    const next = Math.min(steps[steps.length - 1], Math.max(steps[0], target));
+    if (Math.abs(next - old) < 1e-4) return;
+    const r = stage.getBoundingClientRect();
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+    const f = next / old;
+    const left = (stage.scrollLeft + x) * f - x;
+    const top = (stage.scrollTop + y) * f - y;
+    if (one) prefs.zoom = next;
+    else prefs.gridZoom = next;
+    fitVisible();
+    stage.scrollLeft = left;
+    stage.scrollTop = top;
+    clearTimeout(zoomSaveTimer);
+    zoomSaveTimer = window.setTimeout(() => persistPrefs(), 300);
+  };
+
+  const onPinchWheel = (ev: WheelEvent, clientX: number, clientY: number) => {
+    if (!ev.ctrlKey || !getCurrent()) return;
+    ev.preventDefault();
+    const dy = Math.max(-25, Math.min(25, ev.deltaY));
+    zoomTo(currentZoom() * Math.exp(-dy * 0.01), clientX, clientY);
+  };
+
+  stage.addEventListener('wheel', (ev) => onPinchWheel(ev, ev.clientX, ev.clientY), { passive: false });
+  let gestureFrom = 1;
+  stage.addEventListener('gesturestart', (ev) => {
+    ev.preventDefault();
+    gestureFrom = currentZoom();
+  });
+  stage.addEventListener('gesturechange', (ev) => {
+    ev.preventDefault();
+    const g = ev as Event & { scale?: number; clientX?: number; clientY?: number };
+    const r = stage.getBoundingClientRect();
+    getCurrent() && zoomTo(gestureFrom * (g.scale || 1), g.clientX ?? r.left + r.width / 2, g.clientY ?? r.top + r.height / 2);
+  });
+
+  const hookPinch = (root: HTMLElement) => {
+    root.querySelectorAll('iframe').forEach((f) => {
+      if (pinchFrames.has(f)) return;
+      pinchFrames.add(f);
+      const attach = () => {
+        try {
+          const doc = f.contentDocument;
+          if (!doc || pinchDocs.has(doc)) return;
+          pinchDocs.add(doc);
+          doc.addEventListener(
+            'wheel',
+            (ev: WheelEvent) => {
+              const r = f.getBoundingClientRect();
+              const k = f.offsetWidth ? r.width / f.offsetWidth : 1;
+              onPinchWheel(ev, r.left + ev.clientX * k, r.top + ev.clientY * k);
+            },
+            { passive: false },
+          );
+        } catch {
+          // not reachable: the stage's own listener still works around it
+        }
+      };
+      attach();
+      f.addEventListener('load', attach);
+    });
+  };
+
+  const fitSlot = (slot: HTMLElement) => {
+    if (slot.dataset.kind !== 'one') return;
+    const own = Number(slot.dataset.clientWidth) || Number(slot.dataset.width) || 600;
+    const sheet = slot.querySelector('.mjcp-sheet') as HTMLElement | null;
+    const layer = slot.querySelector('.mjcp-layer:not(.is-pending)') as HTMLElement | null;
+    if (!sheet) return;
+    const frame = layer?.querySelector('iframe:not([data-baseline]), img') as HTMLElement | null;
+    const w = frame?.tagName === 'IFRAME' ? overWidth() ?? own : own;
+    if (layer && frame?.tagName === 'IFRAME' && frame.style.width !== `${w}px`) {
+      layer.style.width = `${w}px`;
+      frame.style.width = `${w}px`;
+      frame.style.height = `${WINDOW[variantOf(settings.current)?.device ?? 'desktop'] ?? 900}px`;
+      grow(frame as HTMLIFrameElement);
+    }
+    slot.dataset.width = String(w);
+    const s = oneScale(Math.max(w, own));
+    sheet.style.width = `${Math.round(w * s)}px`;
+    hookPinch(slot);
+    if (!layer || !frame) return;
+    layer.style.transform = s === 1 ? '' : `scale(${s})`;
+    sheet.style.height = `${Math.round(frame.offsetHeight * s)}px`;
+  };
+
+  const fitVisible = () => {
+    const slot = (Array.from(slotsHost.children) as HTMLElement[]).find((c) => !c.hidden);
+    slot && fitSlot(slot);
+    if (slot?.dataset.kind) stage.dataset.view = slot.dataset.kind;
+    paintZoom();
+    requestAnimationFrame(() => paintWidthGrips());
+  };
+
+  const setZoom = (apply: () => void) => {
+    apply();
+    persistPrefs();
+    paintZoom();
+    fitVisible();
+  };
+
+  const stepZoom = (dir: 1 | -1) =>
+    setZoom(() => {
+      const one = settings.view === 'one';
+      const steps = one ? ZOOM_STEPS : GRID_STEPS;
+      const now = one ? oneScale(shownWidth()) : prefs.gridZoom;
+      const next = dir > 0 ? steps.find((z) => z > now + 1e-6) : steps.slice().reverse().find((z) => z < now - 1e-6);
+      if (next === undefined) return;
+      if (one) prefs.zoom = next;
+      else prefs.gridZoom = next;
+    });
+
+  const resetZoom = () =>
+    setZoom(() => {
+      if (settings.view === 'one') prefs.zoom = prefs.zoom === null ? 1 : null;
+      else prefs.gridZoom = GRID_SCALE;
+    });
+
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitVisible()) : null;
+  ro?.observe(stage);
+
+  return {
+    oneScale,
+    paintZoom,
+    stepZoom,
+    resetZoom,
+    hookPinch,
+    fitSlot,
+    fitVisible,
+    dispose: () => {
+      clearTimeout(zoomSaveTimer);
+      ro?.disconnect();
+    },
+  };
+}

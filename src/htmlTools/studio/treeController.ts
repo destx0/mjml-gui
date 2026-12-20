@@ -1,0 +1,615 @@
+/**
+ * Studio files tree controller (`@pierre/trees` adapter, row decorators,
+ * icon mapping, context menus, active row sync, `+ Add` menu, and drawer footer).
+ */
+import { FileTree, type FileTreeRowAttributes, type FileTreeRowDecoration, type FileTreeRowDecorationContext } from '@pierre/trees';
+import { esc, keyHint as mod, plural } from '../../core/dom';
+import { uiIcon } from '../../icons';
+import { menu, type MenuItem } from '../../workspace/ui/kit';
+import { DataSet } from '../dataSet';
+import { supportsFolderPicker } from '../folderSync';
+import { CID_MAP_NAME, CID_MAP_PATH, IMAGES_FOLDER, ImageIndex, LibImage, CidMap, brokenCidMappings, cidsForImage, missingCids } from '../imageLibrary';
+import { FOLDER_ICON_CSS, TREE_SPRITE } from '../studioIcons';
+import { StudioTree, buildStudioTree, compareByRank, entryAt } from '../studioTree';
+import { StudioDom } from './domBuilder';
+import { CLS, Doc, DocData, btn, h, isDirty } from './types';
+
+export const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
+
+const TREE_CSS = `
+[data-type="item"][data-active-file="true"] { color: var(--trees-accent-override, #7fbbb3); font-weight: 600; }
+[data-type="item"][data-case-on="true"] { color: var(--trees-fg-override); font-weight: 600; }
+[data-type="item"][data-data-off="true"] { opacity: .55; }
+[data-type="item"][data-case-row="true"] [data-item-section="icon"] { display: none; }
+[data-file-tree-search-container] { display: flex; padding: 7px 8px 5px; box-sizing: border-box; }
+[data-file-tree-search-input] { flex: 1; min-width: 0; width: auto; margin: 0; box-sizing: border-box; }
+${FOLDER_ICON_CSS}
+`;
+
+export interface TreeControllerDeps {
+  dom: StudioDom;
+  allData: Record<string, DocData>;
+  getDocs: () => Doc[];
+  getCurrent: () => Doc | null;
+  getPane: () => 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
+  getFolder: () => FileSystemDirectoryHandle | null;
+  getPendingFolder: () => FileSystemDirectoryHandle | null;
+  folderName: () => string;
+  getImgLib: () => {
+    lib: ImageIndex;
+    libAdded: LibImage[];
+    cidMap: CidMap;
+    cidMapError: string;
+    cidMapOnDisk: boolean;
+    revealImages: boolean;
+  };
+  setRevealImages: (v: boolean) => void;
+  dataOf: (d: Doc | null) => DocData | null;
+  setOf: (d: Doc | null) => DataSet | null;
+  parsedOf: (d: Doc | null) => { set: DataSet | null; error: string } | null;
+  missingFor: (d: Doc) => string[];
+  guessesIn: (prelude: string) => number;
+  caseShown: () => boolean;
+  previewError: () => string;
+  paneName: (d: Doc, p: 'doc' | 'xml' | 'derived' | 'case' | 'cidmap') => string;
+  ensureDataDir: (d: Doc, dd: DocData) => string;
+  openPane: (d: Doc, p: 'doc' | 'xml' | 'derived' | 'case') => void;
+  openCidMap: () => void;
+  pickCase: (d: Doc, i: number) => void;
+  showCaseData: (d: Doc, i: number) => void;
+  pickXml: (d: Doc) => void;
+  pasteXml: (d: Doc) => void;
+  setDataOn: (d: Doc, on: boolean) => void;
+  removeData: (d: Doc) => void;
+  addMissingNow: (d: Doc) => void;
+  addMissingCidsToMap: () => boolean;
+  clearLibrary: () => Promise<void>;
+  promptMapCidToImage: (img: LibImage) => Promise<void>;
+  unmapCidKey: (id: string) => Promise<void>;
+  dropImage: (img: LibImage) => Promise<void>;
+  removeUpload: (d: Doc) => void;
+  removeFolderEmail: (d: Doc) => Promise<void>;
+  rerenderAll: (d: Doc) => void;
+  saveCasesForDoc: (d: Doc) => Promise<number>;
+  setAutoSaveCasesForDoc: (d: Doc, on: boolean) => Promise<void>;
+  exportAllEml: (d: Doc) => Promise<void>;
+  exportCaseEml: (d: Doc, i: number) => Promise<void>;
+  newFile: () => Promise<void>;
+  openFolder: () => Promise<void>;
+  reconnect: () => Promise<void>;
+  closeFolder: () => Promise<void>;
+  paintDrawerTitle: () => void;
+  say: (msg: string, level?: '' | 'ok' | 'error') => void;
+}
+
+export function createTreeController(deps: TreeControllerDeps) {
+  const {
+    dom,
+    allData,
+    getDocs,
+    getCurrent,
+    getPane,
+    getFolder,
+    getPendingFolder,
+    folderName,
+    getImgLib,
+    setRevealImages,
+    dataOf,
+    setOf,
+    parsedOf,
+    missingFor,
+    guessesIn,
+    caseShown,
+    previewError,
+    paneName,
+    ensureDataDir,
+    openPane,
+    openCidMap,
+    pickCase,
+    showCaseData,
+    pickXml,
+    pasteXml,
+    setDataOn,
+    removeData,
+    addMissingNow,
+    addMissingCidsToMap,
+    clearLibrary,
+    promptMapCidToImage,
+    unmapCidKey,
+    dropImage,
+    removeUpload,
+    removeFolderEmail,
+    rerenderAll,
+    saveCasesForDoc,
+    setAutoSaveCasesForDoc,
+    exportAllEml,
+    exportCaseEml,
+    newFile,
+    openFolder,
+    reconnect,
+    closeFolder,
+    paintDrawerTitle,
+    say,
+  } = deps;
+  const { treeMount, reconnectSlot, drawerFoot, folderText, fileInput, imageInput, imageDirInput } = dom;
+
+  let treeModel: StudioTree = buildStudioTree([], () => null, false);
+  let sortFn = compareByRank(treeModel.rank);
+  let treeSig: string | null = null;
+  let syncingSel = false;
+  let activePath: string | null = null;
+  let selectedFor: string | null = null;
+  const newGroups = new Set<string>();
+
+  const docById = (id: string) => getDocs().find((x) => x.id === id) || null;
+
+  const docItems = (d: Doc): MenuItem[] => {
+    const dd = dataOf(d);
+    if (!dd) {
+      return [
+        { label: 'Add test data (XML)…', icon: 'upload', run: () => pickXml(d) },
+        { label: 'Paste test data', icon: 'copy', hint: mod('V'), run: () => pasteXml(d) },
+      ];
+    }
+    return [
+      { label: dd.on ? 'Preview without test data' : 'Preview with test data', icon: 'eye', run: () => setDataOn(d, !dd.on) },
+      { label: 'Replace XML…', icon: 'upload', hint: 'Derived values stay', run: () => pickXml(d) },
+      { label: 'Remove test data', icon: 'trash', danger: true, run: () => removeData(d) },
+    ];
+  };
+
+  const libraryItems = (): MenuItem[] => {
+    const current = getCurrent();
+    const folder = getFolder();
+    const imgLib = getImgLib();
+    const miss = current?.text ? missingCids(current.text, imgLib.lib) : [];
+    return [
+      { label: 'Add images…', icon: 'upload', hint: folder ? `Saves to ${IMAGES_FOLDER}/` : '.png .jpg .gif', run: () => imageInput.click() },
+      { label: 'Add a folder of images…', icon: 'folder', run: () => imageDirInput.click() },
+      { separator: true, label: '' },
+      { label: `Open ${CID_MAP_NAME}`, icon: 'code', hint: 'Map cid: IDs → filenames', run: () => openCidMap() },
+      ...(miss.length ? [{ label: `Add ${miss.length} missing ID${miss.length === 1 ? '' : 's'} to ${CID_MAP_NAME}`, icon: 'plus' as const, run: () => addMissingCidsToMap() }] : []),
+      ...(!folder && imgLib.libAdded.length
+        ? [{ separator: true, label: '' }, { label: `Remove the ${plural(imgLib.libAdded.length, 'added image')}`, icon: 'trash' as const, danger: true, run: () => void clearLibrary() }]
+        : []),
+    ];
+  };
+
+  const menuFor = (path: string): MenuItem[] => {
+    const e = entryAt(treeModel, path);
+    if (!e || e.kind === 'dir' || e.kind === 'series') return [];
+    const current = getCurrent();
+    const folder = getFolder();
+    const imgLib = getImgLib();
+    if (e.kind === 'images') return libraryItems();
+    if (e.kind === 'cidmap') {
+      const miss = current?.text ? missingCids(current.text, imgLib.lib) : [];
+      return [
+        { label: `Open ${CID_MAP_NAME}`, icon: 'code', run: () => openCidMap() },
+        ...(miss.length ? [{ label: `Add ${miss.length} missing ID${miss.length === 1 ? '' : 's'}`, icon: 'plus' as const, run: () => addMissingCidsToMap() }] : []),
+      ];
+    }
+    if (e.kind === 'image') {
+      const img = imgLib.lib.images.find((i) => i.name.toLowerCase() === e.name.toLowerCase());
+      if (!img) return [];
+      const mappedIds = cidsForImage(img, imgLib.cidMap, imgLib.lib);
+      const ref = `cid:${mappedIds[0] || img.name.replace(/\.[a-z0-9]+$/i, '')}`;
+      const inImagesDir = !!(folder && img.source === 'folder' && img.path?.toLowerCase().startsWith(`${IMAGES_FOLDER}/`));
+      return [
+        {
+          label: `Copy ${ref}`,
+          icon: 'copy',
+          run: () => {
+            navigator.clipboard?.writeText(ref).then(
+              () => say(`Copied ${ref}`, 'ok'),
+              () => say('Couldn’t copy', 'error'),
+            );
+          },
+        },
+        { label: 'Map image ID (cid:)…', icon: 'data', hint: 'When ID ≠ filename', run: () => void promptMapCidToImage(img) },
+        ...mappedIds.map((id) => ({ label: `Unmap cid:${id}`, icon: 'close' as const, run: () => void unmapCidKey(id) })),
+        { separator: true, label: '' },
+        img.source === 'added'
+          ? { label: 'Remove from the library', icon: 'trash', danger: true, run: () => void dropImage(img) }
+          : inImagesDir
+            ? { label: `Remove from ${IMAGES_FOLDER}/`, icon: 'trash', danger: true, run: () => void dropImage(img) }
+            : { label: 'In the opened folder', icon: 'folder', hint: img.path, disabled: true, run: () => undefined },
+      ];
+    }
+    const d = docById(e.id);
+    if (!d) return [];
+    const remove: MenuItem[] =
+      d.kind === 'upload'
+        ? [{ separator: true, label: '' }, { label: 'Remove from list', icon: 'close', danger: true, run: () => removeUpload(d) }]
+        : folder
+          ? [{ separator: true, label: '' }, { label: 'Delete email', icon: 'trash', danger: true, run: () => void removeFolderEmail(d) }]
+          : [];
+    switch (e.kind) {
+      case 'doc':
+        return [{ label: 'Open', icon: 'code', run: () => openPane(d, 'doc') }, { separator: true, label: '' }, ...docItems(d), ...remove];
+      case 'group':
+        return [{ label: `Open ${d.name}`, icon: 'code', run: () => openPane(d, 'doc') }, { separator: true, label: '' }, ...docItems(d), ...remove];
+      case 'xml':
+        return [
+          { label: 'Open', icon: 'code', run: () => openPane(d, 'xml') },
+          { label: 'Replace with a file…', icon: 'upload', hint: 'Derived values stay', run: () => pickXml(d) },
+          { separator: true, label: '' },
+          { label: 'Remove test data', icon: 'trash', danger: true, run: () => removeData(d) },
+        ];
+      case 'derived': {
+        const n = missingFor(d).length;
+        return [
+          { label: 'Open', icon: 'code', run: () => openPane(d, 'derived') },
+          ...(n ? [{ label: `Add ${n} missing`, icon: 'plus' as const, hint: 'Guessed from their names', run: () => addMissingNow(d) }] : []),
+        ];
+      }
+      case 'cases': {
+        const dd = dataOf(d);
+        const dirHint = dd ? `${ensureDataDir(d, dd)}/cases/` : 'cases/';
+        return [
+          ...docItems(d).slice(0, 1),
+          ...(setOf(d) && dd?.on ? [{ label: 'Re-render all cases', icon: 'reset' as const, hint: 'Real renders skip their cache', run: () => rerenderAll(d) }] : []),
+          ...(setOf(d) && folder && d.kind === 'folder'
+            ? [
+                { label: 'Save cases to folder (.eml + .html)', icon: 'folder' as const, hint: dirHint, run: () => void saveCasesForDoc(d) },
+                { label: 'Auto-save cases to folder', icon: 'check' as const, hint: dd?.autoSaveCases ? 'On' : 'Off', run: () => void setAutoSaveCasesForDoc(d, !dd?.autoSaveCases) },
+              ]
+            : []),
+          ...(setOf(d) ? [{ label: 'Export every case (.eml)', icon: 'export' as const, hint: 'One .eml each, in a zip', run: () => void exportAllEml(d) }] : []),
+        ];
+      }
+      case 'case':
+        return [
+          { label: 'Preview this case', icon: 'eye', run: () => pickCase(d, e.index) },
+          { label: 'Show its data', icon: 'data', hint: 'Every value the template gets', run: () => showCaseData(d, e.index) },
+          { label: 'Export as .eml', icon: 'export', hint: 'Opens in Outlook, Apple Mail…', run: () => void exportCaseEml(d, e.index) },
+          ...(dataOf(d)?.on ? [{ label: 'Preview without test data', icon: 'eye' as const, run: () => setDataOn(d, false) }] : []),
+        ];
+    }
+    return [];
+  };
+
+  const decorate = ({ item }: FileTreeRowDecorationContext): FileTreeRowDecoration | null => {
+    const e = entryAt(treeModel, item.path);
+    if (!e || e.kind === 'dir') return null;
+    const warn = 'var(--mj-warn, #dbbc7f)';
+    const bad = 'var(--mj-danger, #e67e80)';
+    const current = getCurrent();
+    const folder = getFolder();
+    const imgLib = getImgLib();
+    if (e.kind === 'series') return { text: String(e.count), title: `${plural(e.count, 'file')} named alike, numbered (grouped here)` };
+    if (e.kind === 'images') {
+      const miss = current?.text ? missingCids(current.text, imgLib.lib) : [];
+      if (miss.length) {
+        return {
+          text: `${miss.length} missing`,
+          title: `${current!.name} uses ${miss.map((m) => `cid:${m}`).join(', ')}: no image of that name here (add images or map IDs in ${CID_MAP_NAME})`,
+          parts: [{ text: `${miss.length} missing`, color: warn }],
+        };
+      }
+      return imgLib.lib.images.length
+        ? { text: String(imgLib.lib.images.length), title: `${plural(imgLib.lib.images.length, 'image')}: cid:logo in an email takes logo.png (any case, .png .jpg .gif…); use ${CID_MAP_NAME} when IDs don’t match filenames` }
+        : { text: 'add', title: 'Add the images the emails use (right-click, or drop them on Studio)' };
+    }
+    if (e.kind === 'cidmap') {
+      if (imgLib.cidMapError) return { text: 'invalid', title: imgLib.cidMapError, parts: [{ text: 'invalid', color: bad }] };
+      const broken = brokenCidMappings(imgLib.cidMap, imgLib.lib);
+      if (broken.length) {
+        return {
+          text: `${broken.length} missing`,
+          title: `Mapped filenames not found: ${broken.map((b) => `cid:${b.cid} → ${b.target}`).join(', ')}`,
+          parts: [{ text: `${broken.length} missing`, color: warn }],
+        };
+      }
+      const n = Object.keys(imgLib.cidMap).filter((k) => imgLib.cidMap[k]?.trim()).length;
+      return n ? { text: String(n), title: `${plural(n, 'image ID mapping')} in ${folder ? CID_MAP_PATH : CID_MAP_NAME}` } : { text: 'map IDs', title: 'Map cid: image IDs to filenames when they don’t match' };
+    }
+    if (e.kind === 'image') {
+      const img = imgLib.lib.images.find((i) => i.name.toLowerCase() === e.name.toLowerCase());
+      if (!img) return null;
+      const mappedIds = cidsForImage(img, imgLib.cidMap, imgLib.lib);
+      if (mappedIds.length) {
+        const label = mappedIds.length === 1 ? `cid:${mappedIds[0]}` : `${mappedIds.length} IDs`;
+        return { text: label, title: `Mapped: ${mappedIds.map((id) => `cid:${id}`).join(', ')} → ${img.path || img.name}` };
+      }
+      return img.source === 'folder' && !img.path?.toLowerCase().startsWith(`${IMAGES_FOLDER}/`) ? { text: 'folder', title: `In the opened folder: ${img.path}` } : null;
+    }
+    const d = docById(e.id);
+    const dd = d && dataOf(d);
+    if (!d || !dd) return null;
+    switch (e.kind) {
+      case 'group':
+        return dd.on ? null : { text: 'off', title: 'The preview shows the template as written (right-click to preview with the data)' };
+      case 'xml': {
+        const p = parsedOf(d);
+        if (!dd.xml.trim()) return { text: 'paste XML', title: `Paste the XML into this file (${mod('V')})`, parts: [{ text: 'paste XML', color: warn }] };
+        if (p?.error) return { text: 'invalid', title: p.error, parts: [{ text: 'invalid', color: bad }] };
+        const set = p?.set;
+        if (!set || !set.cases.length) return { text: 'no records', title: 'No repeated record found (one per case, like <letter>)', parts: [{ text: 'no records', color: warn }] };
+        return { text: String(set.cases.length), title: `${plural(set.cases.length, 'case')}, one per <${set.record}>` };
+      }
+      case 'derived': {
+        const n = missingFor(d).length;
+        if (n) return { text: `${n} missing`, title: `Not set: ${missingFor(d).join(', ')}`, parts: [{ text: `${n} missing`, color: warn }] };
+        const g = guessesIn(dd.prelude);
+        if (g) return { text: `${g} to check`, title: 'Lines marked ## guess or ## unknown: check them against the Java side' };
+        return null;
+      }
+      case 'cases':
+        return dd.autoSaveCases ? { text: 'auto', title: 'Rendered cases (.eml + .html) auto-save to cases/' } : null;
+      case 'case':
+        if (d === current && dd.on && dd.active === e.index && caseShown()) {
+          const err = previewError();
+          return err ? { text: 'error', title: err, parts: [{ text: 'error', color: bad }] } : { icon: 'mhw-ico-eye', title: 'The preview shows this case' };
+        }
+        return null;
+    }
+    return null;
+  };
+
+  const tree = new FileTree({
+    paths: [],
+    flattenEmptyDirectories: false,
+    sort: (a, b) => sortFn(a, b),
+    density: 'compact',
+    search: true,
+    fileTreeSearchMode: 'hide-non-matches',
+    searchBlurBehavior: 'keep',
+    labels: TREE_LABELS,
+    icons: { set: 'complete', colored: true, spriteSheet: TREE_SPRITE },
+    unsafeCSS: TREE_CSS,
+    getRowAttributes: (row) => {
+      const e = entryAt(treeModel, row.path);
+      const attrs: Record<string, string> = {};
+      if (row.path === activePath || `${row.path}/` === activePath) attrs['data-active-file'] = 'true';
+      if (row.kind === 'directory') attrs['data-folder'] = !e || e.kind === 'dir' ? 'plain' : e.kind === 'group' ? 'mail' : e.kind === 'series' ? 'series' : e.kind === 'images' ? 'images' : 'cases';
+      if (e && e.kind === 'case') attrs['data-case-row'] = 'true';
+      if (e && e.kind === 'case') {
+        const dd = allData[e.id];
+        if (dd && dd.on && dd.active === e.index && getCurrent()?.id === e.id) attrs['data-case-on'] = 'true';
+      }
+      if (e && e.kind === 'group' && allData[e.id] && !allData[e.id].on) attrs['data-data-off'] = 'true';
+      return attrs as unknown as FileTreeRowAttributes;
+    },
+    renderRowDecoration: decorate,
+    composition: {
+      contextMenu: {
+        enabled: true,
+        triggerMode: 'both',
+        buttonVisibility: 'when-needed',
+        onOpen: (item, ctx) => {
+          const items = menuFor(item.path);
+          if (!items.length) return ctx.close({ restoreFocus: false });
+          menu(ctx.anchorRect, items, { align: 'left', onClose: () => ctx.close({ restoreFocus: false }) });
+        },
+      },
+    },
+    onSelectionChange: (paths) => {
+      if (syncingSel || !paths.length) return;
+      const path = paths.find((p) => p !== selectedFor) ?? paths[paths.length - 1];
+      const e = entryAt(treeModel, path);
+      if (!e || e.kind === 'dir' || e.kind === 'series' || e.kind === 'group' || e.kind === 'cases' || e.kind === 'images' || e.kind === 'image') return;
+      if (e.kind === 'cidmap') {
+        selectedFor = path;
+        openCidMap();
+        return;
+      }
+      const d = docById(e.id);
+      if (!d) return;
+      selectedFor = path;
+      if (e.kind === 'case') pickCase(d, e.index);
+      else openPane(d, e.kind === 'doc' ? 'doc' : e.kind);
+    },
+  });
+
+  const iconsFor = (t: StudioTree) => {
+    const byPath: Record<string, string> = {};
+    t.docPath.forEach((p) => (byPath[p] = 'mhw-ico-mail'));
+    t.xmlPath.forEach((p) => (byPath[p] = 'mhw-ico-xml'));
+    t.derivedPath.forEach((p) => (byPath[p] = 'mhw-ico-derived'));
+    if (t.cidMapPath) byPath[t.cidMapPath] = 'mhw-ico-map';
+    t.imagePaths.forEach((p) => (byPath[p] = 'mhw-ico-image'));
+    return { set: 'complete' as const, colored: true, spriteSheet: TREE_SPRITE, byPath };
+  };
+
+  const selectOnly = (path: string) => {
+    const was = syncingSel;
+    syncingSel = true;
+    try {
+      tree.getSelectedPaths().forEach((p) => p !== path && tree.getItem(p)?.deselect());
+    } finally {
+      syncingSel = was;
+    }
+    tree.getItem(path)?.select();
+  };
+
+  const syncTreeActive = () => {
+    const d = getCurrent();
+    const pane = getPane();
+    const next =
+      pane === 'cidmap'
+        ? treeModel.cidMapPath
+        : !d
+          ? null
+          : pane === 'xml'
+            ? treeModel.xmlPath.get(d.id)
+            : pane === 'derived'
+              ? treeModel.derivedPath.get(d.id)
+              : pane === 'case'
+                ? treeModel.casePaths.get(d.id)?.[dataOf(d)?.active ?? 0]
+                : treeModel.docPath.get(d.id);
+    const moved = (next ?? null) !== activePath;
+    activePath = next ?? null;
+    if (!treeSig && treeSig !== '') return;
+    if (moved && activePath) {
+      let acc = '';
+      activePath
+        .split('/')
+        .slice(0, -1)
+        .forEach((part) => {
+          acc += `${part}/`;
+          const item = tree.getItem(acc) || tree.getItem(acc.slice(0, -1));
+          if (item && 'expand' in item && !item.isExpanded()) item.expand();
+        });
+    }
+    const sel = selectedFor && entryAt(treeModel, selectedFor);
+    if (sel && sel.kind === 'case' && d && sel.id === d.id) {
+      tree.setLabels(TREE_LABELS);
+      return;
+    }
+    syncingSel = true;
+    try {
+      const item = activePath ? tree.getItem(activePath) : null;
+      if (item && !(item.isSelected() && tree.getSelectedPaths().length === 1)) selectOnly(activePath!);
+      else tree.setLabels(TREE_LABELS);
+    } finally {
+      syncingSel = false;
+    }
+    selectedFor = activePath;
+  };
+
+  const paintDrawer = () => {
+    const docs = getDocs();
+    const folder = getFolder();
+    const pendingFolder = getPendingFolder();
+    const uploads = docs.filter((d) => d.kind === 'upload');
+    paintDrawerTitle();
+    reconnectSlot.innerHTML = '';
+    if (pendingFolder) {
+      reconnectSlot.append(
+        btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-reconnect`, `${uiIcon('folder')}<span>Reopen ${esc(pendingFolder.name)}</span>`, 'Allow access to the folder you had open', () => void reconnect()),
+      );
+    }
+    reconnectSlot.hidden = !pendingFolder;
+    treeMount.dataset.empty = docs.length ? '' : 'true';
+    const dirty = docs.filter(isDirty).length;
+    drawerFoot.hidden = !folder && !uploads.length;
+    drawerFoot.innerHTML = '';
+    const footText = h('span', `${CLS}-st-msg`);
+    footText.textContent = [plural(docs.length, 'file'), dirty ? `${dirty} unsaved` : ''].filter(Boolean).join(' · ');
+    drawerFoot.append(footText);
+    if (folder) drawerFoot.append(btn(`${CLS}-btn ${CLS}-btn-xs`, 'Close folder', 'Unlink the folder (files on disk stay as they are)', () => void closeFolder()));
+    folderText.textContent = folder ? folderName() : '';
+    folderText.title = folder ? `Folder: ${folderName()}` : '';
+  };
+
+  const refreshTree = () => {
+    const docs = getDocs();
+    const current = getCurrent();
+    const folder = getFolder();
+    const imgLib = getImgLib();
+    const pane = getPane();
+    treeModel = buildStudioTree(
+      docs,
+      (id) => {
+        const d = docById(id);
+        const dd = allData[id];
+        return d && dd ? { xmlName: dd.xmlName, cases: setOf(d)?.cases.map((c) => c.label) ?? [] } : null;
+      },
+      !!folder,
+      {
+        names: imgLib.lib.images.map((i) => i.name),
+        show: docs.some((d) => !!d.text && /\bcid:/i.test(d.text)),
+        showMap: !!(folder || Object.keys(imgLib.cidMap).length || imgLib.cidMapOnDisk || pane === 'cidmap'),
+      },
+    );
+    sortFn = compareByRank(treeModel.rank);
+    const sig = treeModel.paths.join('\n');
+    if (treeSig === null) tree.render({ containerWrapper: treeMount });
+    syncingSel = true;
+    try {
+      if (sig !== treeSig) {
+        const dirs = treeModel.paths.filter((p) => p.endsWith('/'));
+        const was = treeSig === null ? [] : tree.getExpandedPaths().map((p) => (p.endsWith('/') ? p : `${p}/`));
+        const before = new Set(treeSig === null ? [] : treeSig.split('\n'));
+        const curPath = current ? treeModel.docPath.get(current.id) || '' : '';
+        const open = dirs.filter(
+          (p) =>
+            was.includes(p) ||
+            newGroups.has((treeModel.entries.get(p) as { id?: string })?.id || '') ||
+            (imgLib.revealImages && p === treeModel.imagesPath) ||
+            (!before.has(p) && treeModel.entries.get(p)?.kind !== 'images' && (treeModel.entries.get(p)?.kind !== 'series' || curPath.startsWith(p))),
+        );
+        newGroups.clear();
+        setRevealImages(false);
+        treeSig = sig;
+        tree.setIcons(iconsFor(treeModel));
+        tree.resetPaths(treeModel.paths, { initialExpandedPaths: open });
+        selectedFor = null;
+      }
+      tree.setGitStatus(
+        docs.filter(isDirty).flatMap((d) => {
+          const p = treeModel.docPath.get(d.id);
+          return p ? [{ path: p, status: 'modified' as const }] : [];
+        }),
+      );
+    } finally {
+      syncingSel = false;
+    }
+    syncTreeActive();
+    paintDrawer();
+  };
+
+  const openAddMenu = (anchor: HTMLElement) => {
+    const d = getCurrent();
+    const folder = getFolder();
+    const items: MenuItem[] = [
+      { label: 'New email', icon: 'plus', run: () => void newFile() },
+      { label: 'Add files…', icon: 'upload', hint: '.html .vm', run: () => fileInput.click() },
+    ];
+    if (supportsFolderPicker()) items.push({ label: 'Open folder…', icon: 'folder', run: () => void openFolder() });
+    items.push(
+      { label: 'Add images to the library…', icon: 'upload', hint: folder ? `Saves to ${IMAGES_FOLDER}/` : 'For cid: images', run: () => imageInput.click() },
+      { label: `Open ${CID_MAP_NAME}`, icon: 'code', hint: 'Map cid: IDs → filenames', run: () => openCidMap() },
+    );
+    items.push({ separator: true, label: '' });
+    if (d && dataOf(d)) {
+      items.push(
+        { label: 'Replace test data…', icon: 'data', hint: d.name, run: () => pickXml(d) },
+        { label: `Open ${paneName(d, 'xml')}`, icon: 'code', run: () => openPane(d, 'xml') },
+      );
+    } else {
+      items.push(
+        { label: 'Add test data (XML)…', icon: 'data', hint: d ? d.name : 'Open an email first', disabled: !d, run: () => d && pickXml(d) },
+        { label: 'Paste test data', icon: 'copy', hint: d ? mod('V') : '', disabled: !d, run: () => d && pasteXml(d) },
+      );
+    }
+    menu(anchor, items, { align: 'left' });
+  };
+
+  const revealCasePath = (d: Doc, activeIdx: number) => {
+    const path = treeModel.casePaths.get(d.id)?.[activeIdx];
+    if (!path) return;
+    let acc = '';
+    path
+      .split('/')
+      .slice(0, -1)
+      .forEach((part) => {
+        acc += `${part}/`;
+        const item = tree.getItem(acc) || tree.getItem(acc.slice(0, -1));
+        if (item && 'expand' in item) item.expand();
+      });
+    requestAnimationFrame(() => tree.scrollToPath(path, { focus: true, offset: 'nearest' }));
+  };
+
+  return {
+    newGroups,
+    get treeModel() {
+      return treeModel;
+    },
+    get activePath() {
+      return activePath;
+    },
+    refreshLabels: () => {
+      if (treeSig !== null) tree.setLabels(TREE_LABELS);
+    },
+    syncTreeActive,
+    selectOnly,
+    openPath: (path: string) => selectOnly(tree.getItem(path) ? path : path.replace(/\/$/, '')),
+    refreshTree,
+    openAddMenu,
+    paintDrawer,
+    revealCasePath,
+    dispose: () => tree.cleanUp(),
+  };
+}

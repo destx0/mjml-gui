@@ -1,0 +1,508 @@
+/**
+ * Studio folder connect, external sync, config hydration, close-folder,
+ * and conflict-resolution banner operations.
+ */
+import { plural } from '../../core/dom';
+import { CodePaneHandle } from '../codePane';
+import {
+  FolderFileEntry,
+  clearSavedFolderHandle,
+  diffFolderScan,
+  readFolderFile,
+  scanFolder,
+} from '../folderSync';
+import { CidMap } from '../imageLibrary';
+import { Pin } from '../pins';
+import { SessionRenderCache } from '../renderCache';
+import { PageSettings } from '../store';
+import {
+  StudioFolderConfig,
+  joinRel,
+  loadEmailDataFromFolder,
+  readCidMapFromFolder,
+  readDiskText,
+  readStudioConfig,
+  resolveEmailDataDir,
+  statDiskFile,
+  writeEmailDerivedToFolder,
+  writeEmailXmlToFolder,
+} from '../studioFolder';
+import { DERIVED_NAME } from '../studioTree';
+import { DEFAULT_CHARS, DEFAULT_TOOLS, ToolRun } from '../tools';
+import { Pane } from './dataController';
+import {
+  CLS,
+  Doc,
+  DocData,
+  GRID_STEPS,
+  Prefs,
+  StudioOptions,
+  ZOOM_STEPS,
+  btn,
+  h,
+  isDirty,
+  loadAllData,
+  variantOf,
+} from './types';
+
+export interface FolderSyncState {
+  docs: Doc[];
+  current: Doc | null;
+  folder: FileSystemDirectoryHandle | null;
+  folderEntries: FolderFileEntry[];
+  pendingFolder: FileSystemDirectoryHandle | null;
+  browserUploads: Doc[];
+  conflicts: Doc[];
+  applyingConfig: boolean;
+}
+
+export interface FolderSyncOpsDeps {
+  state: FolderSyncState;
+  opts: StudioOptions;
+  settings: PageSettings;
+  prefs: Prefs;
+  syncBtn: HTMLButtonElement;
+  banner: HTMLElement;
+  runs: Map<string, { key: string; run: ToolRun }>;
+  cache: SessionRenderCache;
+  getCode: () => CodePaneHandle;
+  getAllData: () => Record<string, DocData>;
+  getParsedBy: () => Map<string, unknown>;
+  getPinsBy: () => Map<string, Pin[]>;
+  getPane: () => Pane;
+  getPendingDataEdit: () => { doc: Doc; kind: 'xml' | 'derived'; prevXmlName?: string } | null;
+  getImgLib: () => {
+    applyDiskCidMap: (disk: { exists: boolean; text: string; map: CidMap; error: string; mtime: number }) => void;
+    resetToBrowserCidMap: () => void;
+    syncCidMapFromDisk: (handle: FileSystemDirectoryHandle) => Promise<boolean>;
+    loadFolderImages: (handle: FileSystemDirectoryHandle | null) => Promise<void>;
+    libChanged: () => void;
+  };
+  isClosed: () => boolean;
+  folderName: () => string;
+  folderDoc: (e: FolderFileEntry, was?: Doc) => Doc;
+  dataOf: (d: Doc | null) => DocData | null;
+  ensureDataDir: (d: Doc, dd: DocData) => string;
+  openPane: (d: Doc, p: Pane) => void;
+  openCidMap: () => void;
+  dataChanged: () => void;
+  select: (d: Doc | null) => void;
+  saveDoc: (d: Doc, opts?: { silent?: boolean }) => Promise<void>;
+  flushSaves: () => Promise<void>;
+  scheduleFolderConfig: () => void;
+  refreshTree: () => void;
+  paintLayout: () => void;
+  paintTools: () => void;
+  paintClients: () => void;
+  paintCenterBar: () => void;
+  paintZoom: () => void;
+  process: (delay: number) => void;
+  say: (msg: string, level?: '' | 'ok' | 'error') => void;
+}
+
+export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
+  const {
+    state,
+    opts,
+    settings,
+    prefs,
+    syncBtn,
+    banner,
+    runs,
+    cache,
+    getCode,
+    getAllData,
+    getParsedBy,
+    getPinsBy,
+    getPane,
+    getPendingDataEdit,
+    getImgLib,
+    isClosed,
+    folderName,
+    folderDoc,
+    dataOf,
+    ensureDataDir,
+    openPane,
+    openCidMap,
+    dataChanged,
+    select,
+    saveDoc,
+    flushSaves,
+    scheduleFolderConfig,
+    refreshTree,
+    paintLayout,
+    paintTools,
+    paintClients,
+    paintCenterBar,
+    paintZoom,
+    process,
+    say,
+  } = deps;
+
+  let syncing = false;
+
+  const applyFolderConfig = (cfg: StudioFolderConfig | null) => {
+    if (!cfg) return;
+    state.applyingConfig = true;
+    try {
+      if (cfg.settings) {
+        const s = cfg.settings;
+        settings.tools = { ...DEFAULT_TOOLS, ...(s.tools || {}) };
+        settings.chars = { ...DEFAULT_CHARS, ...(s.chars || {}) };
+        if (s.view === 'one' || s.view === 'all') settings.view = s.view;
+        if (typeof s.current === 'string' && variantOf(s.current)) settings.current = s.current;
+        if (Array.isArray(s.shown)) settings.shown = s.shown.filter((id) => variantOf(id));
+        if (typeof s.dark === 'boolean') settings.dark = s.dark;
+      }
+      if (cfg.prefs) {
+        const p = cfg.prefs;
+        if (!opts.mode && (p.mode === 'input' || p.mode === 'output' || p.mode === 'split')) prefs.mode = p.mode;
+        if (typeof p.wrap === 'boolean') prefs.wrap = p.wrap;
+        if (typeof p.drawer === 'boolean') prefs.drawer = p.drawer;
+        if (typeof p.drawerSplit === 'boolean') prefs.drawerSplit = p.drawerSplit;
+        if (typeof p.left === 'boolean') prefs.left = p.left;
+        if (typeof p.right === 'boolean') prefs.right = p.right;
+        if (typeof p.leftW === 'number') prefs.leftW = Math.min(1400, Math.max(320, p.leftW));
+        if (typeof p.drawerW === 'number') prefs.drawerW = Math.min(520, Math.max(160, p.drawerW));
+        if (typeof p.splitW === 'number') prefs.splitW = Math.min(1800, Math.max(480, p.splitW));
+        if (typeof p.toolsOpen === 'boolean') prefs.toolsOpen = p.toolsOpen;
+        if (p.zoom === null || (typeof p.zoom === 'number' && p.zoom >= ZOOM_STEPS[0] && p.zoom <= ZOOM_STEPS[ZOOM_STEPS.length - 1])) prefs.zoom = p.zoom;
+        if (typeof p.gridZoom === 'number' && p.gridZoom >= GRID_STEPS[0] && p.gridZoom <= GRID_STEPS[GRID_STEPS.length - 1]) prefs.gridZoom = p.gridZoom;
+      }
+      const code = getCode();
+      code.setWrap(prefs.wrap);
+      if (getPane() === 'doc' && code.getMode() !== prefs.mode) code.setMode(prefs.mode);
+      paintLayout();
+      paintTools();
+      paintClients();
+      paintCenterBar();
+      paintZoom();
+    } finally {
+      state.applyingConfig = false;
+    }
+  };
+
+  const paintBanner = () => {
+    state.conflicts = state.conflicts.filter((d) => state.docs.includes(d) && isDirty(d));
+    const d = state.conflicts[0];
+    banner.hidden = !d;
+    banner.innerHTML = '';
+    if (!d) return;
+    const text = h('span', `${CLS}-banner-msg`);
+    text.textContent = `${d.path} changed on disk, and you have unsaved edits${state.conflicts.length > 1 ? ` (+${state.conflicts.length - 1} more)` : ''}`;
+    const reload = btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-btn-xs`, 'Use disk', 'Drop your edits and load the file from disk', async () => {
+      if (!d.entry) return;
+      const r = await readFolderFile(d.entry);
+      d.text = d.disk = r.text;
+      d.mtime = r.lastModified;
+      state.conflicts = state.conflicts.filter((x) => x !== d);
+      if (d === state.current && getPane() === 'doc') {
+        getCode().setInputValue(r.text, { preserveCursor: true });
+        process(0);
+      }
+      refreshTree();
+      paintBanner();
+    });
+    const keep = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Keep mine', 'Keep your edits (Save overwrites the file on disk)', async () => {
+      if (d.entry) {
+        const r = await readFolderFile(d.entry);
+        d.disk = r.text;
+        d.mtime = r.lastModified;
+      }
+      state.conflicts = state.conflicts.filter((x) => x !== d);
+      void saveDoc(d, { silent: false });
+      refreshTree();
+      paintBanner();
+    });
+    banner.append(text, reload, keep);
+  };
+
+  const connect = async (handle: FileSystemDirectoryHandle) => {
+    say(`Reading ${handle.name}…`);
+    let entries: FolderFileEntry[];
+    try {
+      entries = await scanFolder(handle);
+    } catch (err) {
+      say(`Couldn’t read the folder: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return;
+    }
+    if (isClosed()) return;
+    const same = !!state.folder && (await state.folder.isSameEntry(handle).catch(() => false));
+    if (!same && state.folder) await flushSaves();
+    if (!state.folder) state.browserUploads = state.docs.filter((d) => d.kind === 'upload');
+    const before = new Map(state.docs.filter((d) => d.kind === 'folder').map((d) => [d.id, d]));
+    state.folder = handle;
+    state.pendingFolder = null;
+    state.folderEntries = entries;
+
+    const { config } = await readStudioConfig(handle);
+    if (isClosed() || state.folder !== handle) return;
+    applyFolderConfig(config);
+    const pinsBy = getPinsBy();
+    Array.from(pinsBy.keys()).forEach((k) => k.startsWith('f:') && pinsBy.delete(k));
+    for (const [path, st] of Object.entries(config?.emails ?? {})) if (st.bookmarks?.length) pinsBy.set(`f:${path}`, st.bookmarks);
+
+    const diskCid = await readCidMapFromFolder(handle);
+    if (isClosed() || state.folder !== handle) return;
+    const imgLib = getImgLib();
+    imgLib.applyDiskCidMap(diskCid);
+
+    const allData = getAllData();
+    const parsedBy = getParsedBy();
+    const folderDocs = entries.map((e) => folderDoc(e, same ? before.get(e.id) : undefined));
+    if (!same) {
+      before.forEach((d) => (runs.delete(d.id), cache.invalidateFile(d.id)));
+      for (const id of Object.keys(allData)) {
+        if (id.startsWith('fs:')) {
+          delete allData[id];
+          parsedBy.delete(id);
+        }
+      }
+    }
+    const legacyData = loadAllData('');
+    let migrated = 0;
+    for (const e of entries) {
+      const configured = config?.emails?.[e.path];
+      const disk = await loadEmailDataFromFolder(handle, e, entries, configured);
+      if (isClosed() || state.folder !== handle) return;
+      if (disk) {
+        allData[e.id] = {
+          xmlName: disk.xmlName,
+          xml: disk.xml,
+          prelude: disk.prelude,
+          active: disk.active,
+          on: disk.on,
+          dataDir: disk.dataDir,
+          xmlMtime: disk.xmlMtime,
+          derivedMtime: disk.derivedMtime,
+          autoSaveCases: disk.autoSaveCases,
+        };
+        parsedBy.delete(e.id);
+      } else if (legacyData[e.id]) {
+        const leg = legacyData[e.id];
+        const dataDir = resolveEmailDataDir(e, entries, configured?.dataDir);
+        allData[e.id] = { ...leg, dataDir };
+        parsedBy.delete(e.id);
+        try {
+          if (leg.xml) {
+            const xr = await writeEmailXmlToFolder(handle, dataDir, leg.xmlName, leg.xml);
+            allData[e.id].xmlMtime = xr.mtime;
+          }
+          if (leg.prelude) {
+            const dr = await writeEmailDerivedToFolder(handle, dataDir, leg.prelude);
+            allData[e.id].derivedMtime = dr.mtime;
+          }
+          migrated++;
+        } catch {
+          // read-only folder
+        }
+      }
+    }
+
+    state.docs = folderDocs;
+    await imgLib.loadFolderImages(handle);
+    if (isClosed() || state.folder !== handle) return;
+    imgLib.libChanged();
+
+    const targetPath = config?.prefs?.lastPath;
+    const targetDoc =
+      (same && state.current && state.docs.includes(state.current) ? state.current : null) ||
+      (targetPath ? state.docs.find((d) => d.path === targetPath) : null) ||
+      state.docs.find((d) => d.id === prefs.last) ||
+      folderDocs[0] ||
+      null;
+
+    state.applyingConfig = true;
+    try {
+      if (targetDoc && targetDoc === state.current) refreshTree();
+      else select(targetDoc);
+      const savedPane = config?.prefs?.pane;
+      if (savedPane === 'cidmap') {
+        openCidMap();
+      } else if (targetDoc && savedPane && savedPane !== 'doc' && dataOf(targetDoc)) {
+        openPane(targetDoc, savedPane);
+      }
+    } finally {
+      state.applyingConfig = false;
+    }
+
+    if (migrated) scheduleFolderConfig();
+    say(
+      entries.length
+        ? `${plural(entries.length, 'file')} in ${handle.name}${migrated ? ` · migrated ${plural(migrated, 'test data set')} to disk` : ''}`
+        : `Opened ${handle.name} · create a new .vm or drop files here`,
+      'ok',
+    );
+  };
+
+  const closeFolder = async () => {
+    await flushSaves();
+    const dirty = state.docs.filter((d) => d.kind === 'folder' && isDirty(d));
+    if (dirty.length && !window.confirm(`${plural(dirty.length, 'file')} in ${folderName()} ${dirty.length === 1 ? 'has' : 'have'} unsaved edits. Close the folder anyway?`)) return;
+    state.docs.filter((d) => d.kind === 'folder').forEach((d) => (runs.delete(d.id), cache.invalidateFile(d.id)));
+    const allData = getAllData();
+    const parsedBy = getParsedBy();
+    for (const id of Object.keys(allData)) {
+      if (id.startsWith('fs:')) {
+        delete allData[id];
+        parsedBy.delete(id);
+      }
+    }
+    state.docs = [...state.browserUploads];
+    state.folder = null;
+    state.folderEntries = [];
+    const imgLib = getImgLib();
+    imgLib.resetToBrowserCidMap();
+    clearSavedFolderHandle();
+    await imgLib.loadFolderImages(null);
+    imgLib.libChanged();
+    state.current = null;
+    select(state.docs[0] || null);
+  };
+
+  const syncFolder = async (manual = false) => {
+    if (!state.folder || syncing || isClosed()) return;
+    const rootHandle = state.folder;
+    syncing = true;
+    syncBtn.disabled = true;
+    const imgLib = getImgLib();
+    const code = getCode();
+    const allData = getAllData();
+    const parsedBy = getParsedBy();
+    try {
+      const entries = await scanFolder(rootHandle);
+      if (isClosed() || state.folder !== rootHandle) return;
+      await imgLib.loadFolderImages(rootHandle);
+      if (isClosed() || state.folder !== rootHandle) return;
+
+      let dataReloaded = 0;
+      if (await imgLib.syncCidMapFromDisk(rootHandle)) dataReloaded++;
+
+      const byId = new Map(state.docs.map((d) => [d.id, d]));
+      const dirtyIds = new Set(state.docs.filter(isDirty).map((d) => d.id));
+      const known = new Map(state.docs.filter((d) => d.kind === 'folder' && d.text !== null).map((d) => [d.id, d.mtime]));
+      const diff = diffFolderScan(state.folderEntries, entries, dirtyIds, known);
+      state.folderEntries = entries;
+      let reloaded = 0;
+      for (const e of diff.updated) {
+        const d = byId.get(e.id);
+        if (!d) continue;
+        d.entry = e;
+        if (d.text === null) {
+          d.mtime = e.lastModified;
+          continue;
+        }
+        const r = await readFolderFile(e);
+        d.mtime = r.lastModified;
+        if (r.text === d.disk) continue;
+        d.text = d.disk = r.text;
+        reloaded++;
+        if (d === state.current && getPane() === 'doc') {
+          code.setInputValue(r.text);
+          process(0);
+        }
+      }
+      for (const e of diff.conflicts) {
+        const d = byId.get(e.id);
+        if (!d) continue;
+        d.entry = e;
+        const r = await readFolderFile(e);
+        if (r.text === d.disk) {
+          d.mtime = r.lastModified;
+          continue;
+        }
+        if (!state.conflicts.includes(d)) state.conflicts.push(d);
+      }
+      const removed = new Set(diff.removed.filter((id) => !dirtyIds.has(id)));
+      const folderDocs = entries.map((e) => {
+        const was = byId.get(e.id);
+        return was ? Object.assign(was, { entry: e }) : folderDoc(e);
+      });
+      const orphans = state.docs.filter((d) => d.kind === 'folder' && !entries.some((e) => e.id === d.id) && !removed.has(d.id));
+      removed.forEach((id) => {
+        runs.delete(id);
+        cache.invalidateFile(id);
+        delete allData[id];
+        parsedBy.delete(id);
+      });
+      state.docs = [...folderDocs, ...orphans];
+
+      const pendingDataEdit = getPendingDataEdit();
+      for (const d of folderDocs) {
+        if (!d.entry) continue;
+        const dd = allData[d.id];
+        if (!dd) {
+          const discovered = await loadEmailDataFromFolder(rootHandle, d.entry, entries);
+          if (discovered) {
+            allData[d.id] = {
+              xmlName: discovered.xmlName,
+              xml: discovered.xml,
+              prelude: discovered.prelude,
+              active: discovered.active,
+              on: discovered.on,
+              dataDir: discovered.dataDir,
+              xmlMtime: discovered.xmlMtime,
+              derivedMtime: discovered.derivedMtime,
+              autoSaveCases: discovered.autoSaveCases,
+            };
+            parsedBy.delete(d.id);
+            dataReloaded++;
+          }
+          continue;
+        }
+        if (pendingDataEdit?.doc === d) continue;
+        const dir = ensureDataDir(d, dd);
+        const xmlStat = await statDiskFile(rootHandle, joinRel(dir, dd.xmlName));
+        if (xmlStat.exists && xmlStat.mtime !== dd.xmlMtime) {
+          const r = await readDiskText(rootHandle, joinRel(dir, dd.xmlName));
+          dd.xmlMtime = r.mtime;
+          if (r.text !== dd.xml) {
+            dd.xml = r.text;
+            parsedBy.delete(d.id);
+            if (d === state.current && getPane() === 'xml') code.setInputValue(r.text);
+            dataReloaded++;
+          }
+        }
+        const derStat = await statDiskFile(rootHandle, joinRel(dir, DERIVED_NAME));
+        if (derStat.exists && derStat.mtime !== dd.derivedMtime) {
+          const r = await readDiskText(rootHandle, joinRel(dir, DERIVED_NAME));
+          dd.derivedMtime = r.mtime;
+          if (r.text !== dd.prelude) {
+            dd.prelude = r.text;
+            if (d === state.current && getPane() === 'derived') code.setInputValue(r.text);
+            dataReloaded++;
+          }
+        }
+      }
+
+      if (state.current && removed.has(state.current.id)) {
+        state.current = null;
+        select(state.docs[0] || null);
+      } else if (dataReloaded) {
+        dataChanged();
+      } else {
+        refreshTree();
+      }
+      const parts = [
+        (reloaded + dataReloaded) && `${reloaded + dataReloaded} updated`,
+        diff.added.length && `${diff.added.length} new`,
+        removed.size && `${removed.size} removed`,
+      ].filter(Boolean);
+      if (parts.length) say(`Synced · ${parts.join(' · ')}`, 'ok');
+      else if (manual) say('Up to date', 'ok');
+      paintBanner();
+    } catch (err) {
+      say(`Couldn’t sync: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      syncing = false;
+      syncBtn.disabled = false;
+    }
+  };
+
+  return {
+    connect,
+    closeFolder,
+    syncFolder,
+    paintBanner,
+  };
+}

@@ -68,6 +68,12 @@ export async function openInVsCode(session: Session, opts: { scope: 'file' | 'pr
   window.location.href = vscodeUrl(target);
 }
 
+/** The folder path for Settings (null for browser storage): its saved value and how to save a new one. */
+export async function vscodeFolderSetting(session: Session): Promise<{ value: string; save: (path: string) => Promise<void> } | null> {
+  if (!session.state.workspace || (await isBrowserStorage(session))) return null;
+  return { value: (await kvGet<string>(key(session))) || '', save: (path: string) => kvSet(key(session), clean(path)) };
+}
+
 /** Settings row: the folder path (for the Settings dialog). */
 export async function vscodeSettingsField(session: Session) {
   if (!session.state.workspace || (await isBrowserStorage(session))) return null;

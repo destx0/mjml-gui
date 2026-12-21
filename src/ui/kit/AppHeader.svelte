@@ -1,0 +1,73 @@
+<!--
+  The header every page shares (44px): wordmark + app menu, "/ Page", an
+  optional centred slot (search, file), the page's actions, then close.
+-->
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import Icon from './Icon.svelte';
+  import IconButton from './IconButton.svelte';
+  import Wordmark from './Wordmark.svelte';
+
+  type Props = {
+    /** The page's name, after the slash. */
+    title: string;
+    /** The wordmark: to Projects (in the app) … */
+    onHome?: () => void;
+    /** … or a plain link (standalone pages). */
+    homeHref?: string;
+    homeLabel?: string;
+    /** The chevron's menu, opened under `anchor`. */
+    onMenu?: (anchor: HTMLElement) => void;
+    onClose?: () => void;
+    closeLabel?: string;
+    /** After the title: a file name, a count. */
+    crumb?: Snippet;
+    center?: Snippet;
+    actions?: Snippet;
+  };
+  let { title, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, actions }: Props = $props();
+
+  let menuBtn = $state<HTMLButtonElement>();
+</script>
+
+<header
+  class="relative z-10 grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-4 border-b border-line-2 bg-chrome pl-2.5 pr-2">
+  <div class="flex min-w-0 items-center">
+    {#if homeHref}
+      <a href={homeHref} title={homeLabel} aria-label={homeLabel} class="inline-flex h-7 items-center rounded-md px-1.5 no-underline! hover:bg-hover">
+        <Wordmark />
+      </a>
+    {:else}
+      <button type="button" title={homeLabel} aria-label={homeLabel} class="inline-flex h-7 items-center rounded-md px-1.5 hover:bg-hover" onclick={() => onHome?.()}>
+        <Wordmark />
+      </button>
+    {/if}
+    {#if onMenu}
+      <button
+        bind:this={menuBtn}
+        type="button"
+        title="Pages and shortcuts"
+        aria-label="Pages and shortcuts"
+        aria-haspopup="menu"
+        class="-ml-0.5 inline-grid h-7 w-5 place-items-center rounded-md text-fg-3 hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg"
+        onclick={() => menuBtn && menuBtn.getAttribute('aria-expanded') !== 'true' && onMenu?.(menuBtn)}>
+        <Icon name="chevron" size={14} />
+      </button>
+    {/if}
+    <span class="mx-2 select-none text-fg-3 opacity-60" aria-hidden="true">/</span>
+    <h1 class="truncate-1 text-base font-semibold tracking-tight text-fg">{title}</h1>
+    {#if crumb}<div class="ml-2 flex min-w-0 items-center gap-2">{@render crumb()}</div>{/if}
+  </div>
+
+  <div class="flex min-w-0 items-center justify-center">
+    {#if center}{@render center()}{/if}
+  </div>
+
+  <div class="flex min-w-0 items-center justify-end gap-1">
+    {#if actions}{@render actions()}{/if}
+    {#if onClose}
+      {#if actions}<span class="mx-1 h-4 w-px bg-line-2" aria-hidden="true"></span>{/if}
+      <IconButton icon="close" label={closeLabel} onclick={() => onClose?.()} />
+    {/if}
+  </div>
+</header>

@@ -1,0 +1,304 @@
+<!--
+  /compatibility: search every HTML / CSS feature caniemail tracks, filter by
+  verdict, type, or what fails in one inbox (click its letter), and read the
+  verdict for your inboxes. "This email" lists what the open email uses that
+  may break.
+-->
+<script lang="ts">
+  import { tick, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
+  import AppHeader from '../../ui/kit/AppHeader.svelte';
+  import Button from '../../ui/kit/Button.svelte';
+  import Icon from '../../ui/kit/Icon.svelte';
+  import SearchField from '../../ui/kit/SearchField.svelte';
+  import Segmented from '../../ui/kit/Segmented.svelte';
+  import Select from '../../ui/kit/Select.svelte';
+  import Switch from '../../ui/kit/Switch.svelte';
+  import * as Popover from '$lib/components/ui/popover';
+  import { floatingLayerOpen } from '../../ui/kit/layers';
+  import { fromStore } from '../../ui/kit/store';
+  import type { CompatData, CompatFeature, Tier } from '../data';
+  import { KEY_FAMILIES, TIERS, breaksIn, compatData, familyName, loadCompat, searchFeatures, targetsFor, verdict } from '../data';
+  import type { IssueGroup } from '../diagnose';
+  import { compatSettings, onCompatSettings, toggleCompatFamily } from '../settings';
+  import FamilyMarks from './FamilyMarks.svelte';
+  import FeatureDetail from './FeatureDetail.svelte';
+  import { CATEGORY_LABEL, type Category, type GuideOpen, type GuideState, type GuideTab, sortKey } from './order';
+
+  type Props = {
+    /** Where the page starts (remembered filters, plus the route's place). */
+    start: GuideState & { slug: string };
+    /** The open email's issues (recomputed when the inboxes change). */
+    issues: () => IssueGroup[];
+    onPlace: (place: { slug: string; tab: GuideTab; query: string }) => void;
+    onRemember: (state: GuideState) => void;
+    onClose: () => void;
+    onMenu?: (anchor: HTMLElement) => void;
+    onHome?: () => void;
+  };
+  let { start, issues, onPlace, onRemember, onClose, onMenu, onHome }: Props = $props();
+
+  const init = untrack(() => start);
+  let input = $state(init.query);
+  let query = $state(init.query);
+  let category = $state<Category>(init.category);
+  let tier = $state<Tier | ''>(init.tier);
+  let breaks = $state(init.breaks);
+  let tab = $state<GuideTab>(init.tab);
+  let slug = $state(init.slug);
+  /** A feature the user chose (not the first result shown by default). */
+  let picked = $state(!!init.slug);
+  /** Narrow screens show the list or one feature. */
+  let showDetail = $state(!!init.slug);
+  let inboxesOpen = $state(false);
+
+  let data = $state.raw<CompatData | null>(compatData());
+  let failed = $state(false);
+  const settings = fromStore(compatSettings, onCompatSettings);
+  const families = $derived(settings.current.families);
+  const targets = $derived(targetsFor(families));
+  const narrow = new MediaQuery('max-width: 760px', false);
+
+  let searchEl = $state<HTMLInputElement>();
+  let listEl = $state<HTMLElement>();
+  let detailEl = $state<HTMLElement>();
+
+  if (!compatData())
+    loadCompat()
+      .then((d) => (data = d))
+      .catch(() => (failed = true));
+
+  // Typing settles for 120ms before the list follows.
+  $effect(() => {
+    const q = input;
+    if (q === untrack(() => query)) return;
+    const t = setTimeout(() => {
+      query = q;
+      slug = '';
+      picked = false;
+      listEl?.scrollTo?.({ top: 0 });
+    }, 120);
+    return () => clearTimeout(t);
+  });
+
+  const groups = $derived.by(() => {
+    void families;
+    return data ? issues() : [];
+  });
+  const hitCount = (f: CompatFeature) => (tab === 'email' ? shownGroups.find((x) => x.feature.slug === f.slug)?.hits.length || 0 : 0);
+  const emailCount = $derived(groups.filter((g) => g.severity !== 'hint').length);
+
+  const matches = (f: CompatFeature) => {
+    if (category !== 'all' && f.category !== category) return false;
+    if (tier && verdict(f, targets).tier !== tier) return false;
+    if (breaks && !breaksIn(f, breaks, targetsFor([breaks]))) return false;
+    return true;
+  };
+  const sorted = $derived(data ? data.features.slice().sort((a, b) => sortKey(a).localeCompare(sortKey(b))) : []);
+  const shownGroups = $derived.by(() => {
+    if (tab !== 'email') return [];
+    const q = query.trim();
+    const pool = q ? new Set(searchFeatures(q).map((f) => f.slug)) : null;
+    return groups.filter((g) => (!pool || pool.has(g.feature.slug)) && matches(g.feature));
+  });
+  const shown = $derived(tab === 'email' ? shownGroups.map((g) => g.feature) : (query.trim() ? searchFeatures(query) : sorted).filter(matches));
+  const current = $derived(shown.find((f) => f.slug === slug) ?? (narrow.current ? undefined : shown[0]));
+  const filtered = $derived(category !== 'all' || !!tier || !!breaks);
+
+  const countText = $derived.by(() => {
+    if (!data) return '';
+    if (tab === 'email') return shown.length ? `${shown.length} feature${shown.length === 1 ? '' : 's'} to look at` : '';
+    return shown.length === data.features.length ? `${shown.length} features` : `${shown.length} of ${data.features.length}`;
+  });
+
+  // The route follows the page; filters outlive it.
+  $effect(() => {
+    const place = { slug: picked && current?.slug === slug ? slug : '', tab, query: query.trim() };
+    untrack(() => onPlace(place));
+  });
+  $effect(() => {
+    const s = { query, category, tier, breaks, tab };
+    untrack(() => onRemember(s));
+  });
+  $effect(() => {
+    void current?.slug;
+    detailEl?.scrollTo?.({ top: 0 });
+  });
+
+  /** The app's router moved within the page (back / forward). */
+  export function go(opts: GuideOpen) {
+    if (opts.query !== undefined && opts.query !== query) input = query = opts.query;
+    tab = opts.tab ?? (opts.slug ? 'features' : tab);
+    slug = opts.slug || '';
+    picked = showDetail = !!opts.slug;
+  }
+
+  function pick(f: CompatFeature, focus = false) {
+    slug = f.slug;
+    picked = true;
+    showDetail = true;
+    void tick().then(() => {
+      const row = listEl?.querySelector<HTMLElement>(`[data-slug="${CSS.escape(f.slug)}"]`);
+      row?.scrollIntoView?.({ block: 'nearest' });
+      focus && row?.focus();
+    });
+  }
+
+  function setTab(next: GuideTab) {
+    tab = next;
+    slug = '';
+    picked = false;
+    listEl?.scrollTo?.({ top: 0 });
+  }
+
+  const move = (dir: number, focus: boolean) => {
+    if (!shown.length) return;
+    const i = current ? shown.indexOf(current) : -1;
+    pick(shown[Math.max(0, Math.min(shown.length - 1, i + dir))], focus);
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (e.key === 'Escape') {
+      if (inboxesOpen || floatingLayerOpen()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (narrow.current && showDetail) showDetail = false;
+      else onClose();
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (target === searchEl || (target && listEl?.contains(target)))) {
+      e.preventDefault();
+      move(e.key === 'ArrowDown' ? 1 : -1, target !== searchEl);
+    } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !target?.closest?.('input, textarea, select, [contenteditable]')) {
+      e.preventDefault();
+      searchEl?.focus();
+    }
+  };
+
+  $effect(() => {
+    searchEl?.focus();
+  });
+  // A route that opens on a feature shows it in the list.
+  $effect(() => {
+    if (!data || !init.slug) return;
+    untrack(() => void tick().then(() => listEl?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'center' })));
+  });
+
+  const inboxesLabel = $derived(families.length === KEY_FAMILIES.length ? 'Main inboxes' : families.map(familyName).join(', '));
+  const tierOptions = [{ value: '' as Tier | '', label: 'Any verdict' }, ...TIERS.filter((t) => t.key !== 'unknown').map((t) => ({ value: t.key as Tier | '', label: t.short }))];
+  const categoryOptions = (Object.keys(CATEGORY_LABEL) as Category[]).map((c) => ({ value: c, label: CATEGORY_LABEL[c] }));
+</script>
+
+<svelte:document onkeydowncapture={onKey} />
+
+<div class="ui page-overlay" data-page="compat" role="dialog" aria-label="Compatibility" data-detail-open={showDetail || undefined}>
+  <AppHeader title="Compatibility" {onHome} {onMenu} {onClose}>
+    {#snippet center()}
+      <SearchField bind:el={searchEl} bind:value={input} hint="/" aria-label="Search features" placeholder="Search a property, tag or unit: gap, <video>, rem, :hover" />
+    {/snippet}
+    {#snippet actions()}
+      <Popover.Root bind:open={inboxesOpen}>
+        <Popover.Trigger>
+          {#snippet child({ props })}
+            <Button {...props} variant="ghost" title="Which inboxes the verdicts are for">
+              <Icon name="inbox" size={15} />
+              <span class="max-w-[220px] truncate-1">{inboxesLabel}</span>
+              <Icon name="chevron" size={13} class="text-fg-3" />
+            </Button>
+          {/snippet}
+        </Popover.Trigger>
+        <Popover.Content align="end" class="w-64 gap-0 p-1.5" aria-label="Your inboxes">
+          <p class="px-2 pb-1.5 pt-1 text-xs text-fg-3">Verdicts and code markers count these inboxes.</p>
+          {#each KEY_FAMILIES as fam (fam)}
+            <div class="flex h-8 items-center justify-between rounded-md px-2 hover:bg-hover">
+              <span class={families.includes(fam) ? 'text-fg' : 'text-fg-2'}>{familyName(fam)}</span>
+              <Switch checked={families.includes(fam)} disabled={families.includes(fam) && families.length === 1} label={familyName(fam)} onchange={() => toggleCompatFamily(fam)} />
+            </div>
+          {/each}
+        </Popover.Content>
+      </Popover.Root>
+    {/snippet}
+  </AppHeader>
+
+  <div class="grid min-h-0 grid-cols-[minmax(300px,360px)_minmax(0,1fr)] max-[760px]:grid-cols-1">
+    <aside class="flex min-h-0 flex-col border-r border-line-2 bg-chrome max-[760px]:border-r-0 {showDetail ? 'max-[760px]:hidden' : ''}">
+      <div class="grid gap-2 px-3 pb-2 pt-3">
+        <Segmented
+          stretch
+          label="Show"
+          value={tab}
+          onchange={setTab}
+          options={[
+            { value: 'features', label: 'All features' },
+            { value: 'email', label: `This email${data ? ` (${emailCount})` : ''}`, title: 'What this email uses that may break in your inboxes' },
+          ]} />
+        <div class="grid grid-cols-2 gap-1.5">
+          <Select label="Verdict" value={tier} options={tierOptions} onchange={(v) => (tier = v)} class="w-full" />
+          <Select label="Type" value={category} options={categoryOptions} onchange={(v) => (category = v)} class="w-full" />
+        </div>
+      </div>
+
+      <div class="flex h-7 items-center justify-between gap-2 pl-[18px] pr-[19px] text-xs text-fg-3 tabular">
+        <span class="flex min-w-0 items-center gap-1.5">
+          <span class="truncate-1">{countText}</span>
+          {#if breaks}
+            <button type="button" class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--mj-danger)_16%,transparent)] pl-2 pr-1.5 font-medium text-danger" title="Show every inbox again" onclick={() => (breaks = '')}>
+              fail in {familyName(breaks)}<Icon name="close" size={11} />
+            </button>
+          {:else if filtered}
+            <button type="button" class="shrink-0 text-primary hover:underline" onclick={() => ((tier = ''), (category = 'all'))}>Clear</button>
+          {/if}
+        </span>
+        {#if data}
+          <span class="inline-flex gap-[3px]" role="group" aria-label="Only features that fail in">
+            {#each families as fam (fam)}
+              <button
+                type="button"
+                class="grid size-[15px] place-items-center rounded-[3px] text-[9px] font-semibold leading-none text-fg-3 hover:bg-hover hover:text-fg aria-pressed:bg-danger aria-pressed:text-chrome"
+                aria-pressed={breaks === fam}
+                title={breaks === fam ? 'Show every inbox again' : `Only features that fail in ${familyName(fam)}`}
+                onclick={() => (breaks = breaks === fam ? '' : fam)}>{familyName(fam).charAt(0)}</button>
+            {/each}
+          </span>
+        {/if}
+      </div>
+
+      <div bind:this={listEl} class="min-h-0 flex-1 overflow-auto px-1.5 pb-4" role="listbox" aria-label="Features">
+        {#if failed}
+          <p class="px-3 py-5 text-fg-3">Couldn’t load the support data. Check the connection and open the page again.</p>
+        {:else if !data}
+          <p class="px-3 py-5 text-fg-3">Loading…</p>
+        {:else}
+          {#each shown as f (f.slug)}
+            <button
+              type="button"
+              role="option"
+              aria-selected={f === current}
+              data-slug={f.slug}
+              tabindex={f === current ? 0 : -1}
+              class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2.5 py-1.5 text-left hover:bg-hover aria-selected:bg-active"
+              onclick={() => pick(f)}>
+              <span class="min-w-0">
+                <span class="truncate-1 block text-fg">{f.title}{#if hitCount(f) > 1}<span class="text-fg-3 tabular"> · {hitCount(f)}×</span>{/if}</span>
+                <span class="truncate-1 block text-xs text-fg-3">{(f.description || CATEGORY_LABEL[f.category] || '').replace(/`/g, '')}</span>
+              </span>
+              <FamilyMarks feature={f} {families} />
+            </button>
+          {:else}
+            <p class="px-3 py-5 text-fg-3">
+              {tab === 'email' && !query.trim() && !filtered ? 'Nothing in this email breaks in your inboxes.' : 'Nothing matches. Try another word or fewer filters.'}
+            </p>
+          {/each}
+        {/if}
+      </div>
+    </aside>
+
+    <main bind:this={detailEl} data-detail class="min-w-0 overflow-auto bg-ground px-11 pb-16 pt-8 max-[760px]:px-4 max-[760px]:pt-4 {showDetail ? '' : 'max-[760px]:hidden'}">
+      {#if current}
+        {#if narrow.current}
+          <Button variant="ghost" icon="arrowLeft" class="-ml-2 mb-3" onclick={() => (showDetail = false)}>All results</Button>
+        {/if}
+        <FeatureDetail feature={current} {families} {targets} group={groups.find((g) => g.feature.slug === current.slug)} />
+      {/if}
+    </main>
+  </div>
+</div>

@@ -1,0 +1,247 @@
+/*
+ * The Svelte pages' design tokens and base (Tailwind v4, no Preflight).
+ *
+ * Every colour is the active theme's own `--mj-*` token (src/ui/theme.ts), so
+ * all Omarchy themes, dark and light, keep working. Tailwind's default palette,
+ * type scale, radii and shadows are cleared: only these names exist, which keeps
+ * every page on one vocabulary.
+ *
+ * Preflight is left out on purpose: the vanilla UI and GrapesJS share the page.
+ * The base below applies only inside `.ui` (the root of each Svelte page).
+ */
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@import 'tw-animate-css';
+
+/* shadcn-svelte's `dark:` follows the app theme's polarity, not the OS. */
+@custom-variant dark (&:where([data-mjml-theme='dark'], [data-mjml-theme='dark'] *));
+
+/* shadcn-svelte's state variants, on the attributes bits-ui sets. */
+@custom-variant data-open (&:where([data-state='open']));
+@custom-variant data-closed (&:where([data-state='closed']));
+@custom-variant data-checked (&:where([data-state='checked']));
+@custom-variant data-unchecked (&:where([data-state='unchecked']));
+@custom-variant data-horizontal (&:where([data-orientation='horizontal']));
+@custom-variant data-vertical (&:where([data-orientation='vertical']));
+
+@source '../../**/*.svelte';
+@source '../../../install/**/*.svelte';
+@source '../../lib/**/*.svelte';
+
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --tracking-*: initial;
+}
+
+@theme inline {
+  /* Surfaces: chrome (header, rails) and the ground the work sits on. */
+  --color-chrome: var(--mj-bg);
+  --color-ground: color-mix(in srgb, var(--mj-bg) 55%, var(--mj-canvas));
+  --color-canvas: var(--mj-canvas);
+  --color-raised: var(--mj-bg-2);
+  --color-raised-2: var(--mj-bg-3);
+  --color-field: var(--mj-input);
+  --color-field-hover: var(--mj-input-hover);
+  --color-code: var(--mj-code-bg);
+  --color-hover: var(--mj-hover);
+  --color-active: var(--mj-active);
+  --color-line: var(--mj-line);
+  --color-line-2: var(--mj-line-2);
+
+  /* Ink. */
+  --color-fg: var(--mj-fg);
+  --color-fg-2: var(--mj-fg-2);
+  --color-fg-3: var(--mj-fg-3);
+
+  /* One brand colour (shadcn's "primary"): selection, primary action, focus. */
+  --color-primary: var(--mj-accent);
+  --color-primary-2: var(--mj-accent-2);
+  --color-primary-foreground: var(--mj-accent-fg);
+  --color-primary-soft: var(--mj-accent-soft);
+  --color-primary-soft-2: var(--mj-accent-soft-2);
+
+  /* shadcn-svelte's names (src/lib/components/ui), on the same theme tokens.
+     Its "accent" is the highlighted item in a list, not the brand colour. */
+  --color-background: var(--mj-bg);
+  --color-foreground: var(--mj-fg);
+  --color-card: var(--mj-bg-2);
+  --color-card-foreground: var(--mj-fg);
+  --color-popover: var(--mj-bg);
+  --color-popover-foreground: var(--mj-fg);
+  --color-secondary: var(--mj-bg-2);
+  --color-secondary-foreground: var(--mj-fg);
+  --color-muted: var(--mj-bg-3);
+  --color-muted-foreground: var(--mj-fg-3);
+  --color-accent: var(--mj-active);
+  --color-accent-foreground: var(--mj-fg);
+  --color-destructive: var(--mj-danger);
+  --color-border: var(--mj-line-2);
+  --color-input: color-mix(in srgb, var(--mj-fg) 16%, transparent);
+  --color-ring: var(--mj-accent);
+  --color-black: #000;
+  --color-white: #fff;
+
+  /* State, only where it means something. */
+  --color-success: var(--mj-success);
+  --color-warn: var(--mj-warn);
+  --color-danger: var(--mj-danger);
+  --color-override: var(--mj-override);
+
+  --font-sans: var(--mj-font, ui-sans-serif, system-ui, sans-serif);
+  --font-mono: var(--mj-mono, ui-monospace, monospace);
+
+  /* 13px base, ~1.15 steps: product UI, not a poster. */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 12px;
+  --text-xs--line-height: 18px;
+  --text-sm: 12px;
+  --text-sm--line-height: 18px;
+  --text-base: 13px;
+  --text-base--line-height: 20px;
+  --text-md: 14px;
+  --text-md--line-height: 21px;
+  --text-lg: 16px;
+  --text-lg--line-height: 22px;
+  --text-xl: 19px;
+  --text-xl--line-height: 26px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 30px;
+
+  --tracking-tight: -0.015em;
+  --tracking-tighter: -0.025em;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.12);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.16);
+  --shadow-md: var(--mj-shadow);
+  --shadow-lg: var(--mj-shadow);
+  --shadow-pop: var(--mj-shadow);
+  --shadow-frame: var(--mj-frame-shadow);
+}
+
+@layer base {
+  .ui,
+  .ui *,
+  .ui *::before,
+  .ui *::after {
+    box-sizing: border-box;
+    border-color: var(--mj-line-2);
+  }
+  .ui {
+    color: var(--mj-fg);
+    font-family: var(--mj-font, ui-sans-serif, system-ui, sans-serif);
+    font-size: 13px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  .ui :where(button, input, select, textarea) {
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+  }
+  .ui :where(input, select, textarea) {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .ui :where(button) {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    text-align: inherit;
+  }
+  .ui :where(button:disabled) {
+    cursor: default;
+  }
+  .ui :where(h1, h2, h3, h4, h5, p, figure, blockquote, dl, dd, pre) {
+    margin: 0;
+  }
+  .ui :where(h1, h2, h3, h4, h5) {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  .ui :where(ul, ol) {
+    margin: 0;
+    padding: 0;
+  }
+  .ui :where(img, svg, canvas, video) {
+    display: block;
+    max-width: none;
+  }
+  .ui :where(a) {
+    color: var(--mj-accent);
+    text-decoration: none;
+  }
+  .ui :where(a:hover) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ui :where(code, kbd, pre, samp) {
+    font-family: var(--mj-mono, ui-monospace, monospace);
+    font-variant-ligatures: none;
+  }
+  .ui ::selection {
+    background: var(--mj-accent-soft-2);
+    color: inherit;
+  }
+  .ui ::placeholder {
+    color: var(--mj-fg-3);
+    opacity: 1;
+  }
+  .ui :focus {
+    outline: none;
+  }
+  .ui :focus-visible {
+    outline: 2px solid var(--mj-accent);
+    outline-offset: 1px;
+  }
+  .ui :where(input[type='search'])::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+  /* Thin themed scrollbars (browser default would ignore the theme). */
+  .ui,
+  .ui * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--mj-scroll) transparent;
+  }
+  .ui :where([hidden]) {
+    display: none !important;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility truncate-1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A full-screen page over the editor (Settings, Compatibility, PNG fixer, Send). */
+@utility page-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--mj-bg);
+}

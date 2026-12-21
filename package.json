@@ -1,6 +1,6 @@
 {
   "name": "mahmail",
-  "version": "1.15.2",
+  "version": "1.16.0",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {
@@ -11,7 +11,7 @@
     "lint:fix": "eslint --ext .ts,.tsx,.js src dev --fix",
     "typecheck": "tsc --noEmit",
     "check:arch": "node tools/check-arch.js --fail-cycles",
-    "check": "npm run check:arch && npm run typecheck && npm run lint && npm test",
+    "check": "npm run check:arch && npm run typecheck && npm run check:svelte && npm run lint && npm test",
     "v:patch": "npm version patch -m \"Release v%s\"",
     "build:app": "vite build",
     "package:app": "vite build && node tools/package-app.js",
@@ -19,7 +19,8 @@
     "mah": "node tools/mah-cli.js",
     "start": "vite",
     "test": "vitest run",
-    "test:java": "sh tools/java-velocity/fetch.sh && vitest run tests/specs/mah-java.test.ts"
+    "test:java": "sh tools/java-velocity/fetch.sh && vitest run tests/specs/mah-java.test.ts",
+    "check:svelte": "node tools/check-svelte.js"
   },
   "repository": {
     "type": "git",
@@ -55,6 +56,7 @@
     "html-crush": "^6.3.6",
     "html-entities-not-email-friendly": "^0.10.1",
     "isomorphic-git": "^1.45.14",
+    "konva": "^10.14.0",
     "monaco-editor": "0.55.1",
     "promise-polyfill": "^8.1.3",
     "regex-empty-conditional-comments": "^3.2.3",
@@ -62,16 +64,28 @@
     "string-fix-broken-named-entities": "^7.2.6",
     "string-remove-widows": "^4.2.11",
     "string-strip-html": "^13.7.8",
+    "svelte": "^5.63.0",
     "underscore": "^1.13.8",
     "velocityjs": "^2.1.7"
   },
   "devDependencies": {
+    "@internationalized/date": "^3.12.0",
+    "@lucide/svelte": "^1.94.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.8",
     "@typescript-eslint/eslint-plugin": "^6.21.0",
     "@typescript-eslint/parser": "^6.21.0",
+    "bits-ui": "^2.20.0",
+    "clsx": "^2.1.1",
     "eslint": "^8.57.1",
     "happy-dom": "^21.0.4",
-    "typescript": "~4.9.5",
+    "svelte-check": "^4.8.1",
+    "tailwind-merge": "^3.7.3",
+    "tailwind-variants": "^3.3.1",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0",
+    "typescript": "~5.3.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },

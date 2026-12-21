@@ -11,6 +11,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import tailwindcss from '@tailwindcss/vite';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(ROOT, 'dist-app');
@@ -32,12 +34,16 @@ const FONT_AWESOME = path.dirname(require.resolve('font-awesome/package.json'));
 function typescriptEs5() {
   const { options } = ts.parseJsonConfigFileContent(ts.readConfigFile(path.resolve(ROOT, 'tsconfig.json'), ts.sys.readFile).config, ts.sys, ROOT);
   const compilerOptions = { ...options, module: ts.ModuleKind.ESNext, noEmit: false, declaration: false, sourceMap: true, inlineSourceMap: false, inlineSources: true };
+  // Svelte modules (`*.svelte.ts`): types stripped only, modern output, real class
+  // fields (`count = $state(0)` must stay a field) for vite-plugin-svelte to compile.
+  const svelteModuleOptions = { ...compilerOptions, target: ts.ScriptTarget.ES2022, useDefineForClassFields: true, verbatimModuleSyntax: false, preserveValueImports: false };
   return {
     name: 'mahmail:typescript-es5',
     enforce: 'pre',
     transform(code, id) {
       if (!/\.tsx?$/.test(id) || id.includes('/node_modules/') || id.endsWith('.d.ts')) return null;
-      const out = ts.transpileModule(code, { fileName: id, compilerOptions });
+      const svelteModule = /\.svelte\.ts$/.test(id);
+      const out = ts.transpileModule(code, { fileName: id, compilerOptions: svelteModule ? svelteModuleOptions : compilerOptions });
       return { code: out.outputText.replace(/\/\/# sourceMappingURL=.*$/m, ''), map: out.sourceMapText };
     },
   };
@@ -169,7 +175,13 @@ function devServerRoutes() {
     apply: (_config, env) => env.command === 'serve' && !process.env.VITEST,
     configureServer(server) {
       server.middlewares.use(serveDir('/why', path.resolve(ROOT, 'why')));
-      server.middlewares.use(serveDir('/install', path.resolve(ROOT, 'install')));
+      // /install is its own Vite page (install/index.html, Svelte): `/install` → `/install/`.
+      server.middlewares.use((req, res, next) => {
+        if ((req.url || '').split('?')[0] !== '/install') return next();
+        res.statusCode = 302;
+        res.setHeader('Location', '/install/');
+        res.end();
+      });
       server.middlewares.use((req, res, next) => {
         if ((req.url || '').split('?')[0] !== '/theme-sync.js') return next();
         res.setHeader('Content-Type', MIME['.js']);
@@ -201,8 +213,7 @@ function buildExtras() {
       // Standalone presentation pages (e.g. /why).
       const why = path.resolve(ROOT, 'why');
       if (fs.existsSync(why)) fs.cpSync(why, path.resolve(OUT, 'why'), { recursive: true });
-      // How to install the Windows copy (/install; PowerShell gets the installer there instead).
-      fs.cpSync(path.resolve(ROOT, 'install'), path.resolve(OUT, 'install'), { recursive: true });
+      // How to install the Windows copy (/install) is a page of the build itself (install/index.html).
       // Placeholder images for the editor's default assets (drawn here, no image host).
       require('./tools/placeholders').writePlaceholders(path.resolve(OUT, 'placeholders'));
       // Email client previews: the open stand-in fonts the client models draw with (SIL OFL 1.1).
@@ -235,7 +246,11 @@ export default defineConfig({
   appType: 'spa',
   define: { __GJS_VERSION__: JSON.stringify('0.21.2-fork') },
   resolve: {
+    // Vitest mounts Svelte components in happy-dom: the browser build of svelte, not its SSR one.
+    ...(process.env.VITEST ? { conditions: ['browser'] } : {}),
     alias: [
+      // shadcn-svelte components (src/lib/components/ui) and their utils.
+      { find: /^\$lib(?=\/|$)/, replacement: path.resolve(ROOT, 'src/lib') },
       { find: /^grapesjs$/, replacement: path.resolve(ROOT, 'libs/grapesjs-core/src/index.ts') },
       { find: /^grapesjs-styles\//, replacement: path.resolve(ROOT, 'libs/grapesjs-core/src/styles/scss') + '/' },
       // Same as upstream's build: Backbone probes for jQuery, core ships cash-dom.
@@ -246,7 +261,15 @@ export default defineConfig({
   },
   // Our .ts goes through typescriptEs5() instead.
   oxc: false,
-  plugins: [typescriptEs5(), scssAsString(), devServerRoutes(), buildExtras()],
+  plugins: [
+    typescriptEs5(),
+    scssAsString(),
+    // Svelte 5 + Tailwind v4, page by page beside the vanilla UI (src/ui/kit).
+    svelte({ compilerOptions: { runes: true } }),
+    tailwindcss(),
+    devServerRoutes(),
+    buildExtras(),
+  ],
   worker: {
     format: 'es',
     plugins: () => [typescriptEs5()],
@@ -266,10 +289,12 @@ export default defineConfig({
     // Dart Sass (for .mah styles) alone is ~3 MB, loaded on demand.
     chunkSizeWarningLimit: 4096,
     rolldownOptions: {
+      // The app, and the standalone /install page (no app code, works offline in the portable copy).
+      input: { main: path.resolve(ROOT, 'index.html'), install: path.resolve(ROOT, 'install', 'index.html') },
       output: {
         // Hex hashes after a dot: mahmail-serve caches `name.<hex>.ext` files as immutable.
         hashCharacters: 'hex',
-        entryFileNames: 'assets/app.[hash].js',
+        entryFileNames: (chunk) => (chunk.name === 'install' ? 'assets/install.[hash].js' : 'assets/app.[hash].js'),
         chunkFileNames: 'assets/[name].[hash].js',
         assetFileNames: 'assets/[name].[hash][extname]',
       },

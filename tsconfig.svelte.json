@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src",
+    "tests",
+    "dev"
+  ],
+  "exclude": [
+    "tests/tmp"
+  ],
+  "compilerOptions": {
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "target": "es2022",
+    "moduleResolution": "bundler",
+    "module": "esnext"
+  }
+}

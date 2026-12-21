@@ -176,6 +176,13 @@ export function saveRecentRecipients(entries: { address: string; name?: string }
   if (changed) writeNames(map);
 }
 
+/** Forget every remembered recipient (and the last send's list). */
+export function forgetAllRecipients() {
+  writeList(SEND_RECENT_KEY, []);
+  writeList(SEND_LAST_KEY, []);
+  writeNames({});
+}
+
 export function forgetRecipient(addr: string) {
   const key = addr.toLowerCase();
   writeList(SEND_RECENT_KEY, recentRecipients().filter((v) => v.toLowerCase() !== key));

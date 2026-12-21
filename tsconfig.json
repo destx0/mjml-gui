@@ -1,6 +1,6 @@
 {
   "include": ["src", "tests", "dev"],
-  "exclude": ["tests/tmp"],
+  "exclude": ["tests/tmp", "src/lib", "src/**/*.svelte.ts"],
   "compilerOptions": {
     "target": "es5",
     "lib": ["dom", "dom.iterable", "esnext"],
@@ -19,7 +19,9 @@
     "noEmit": false,
     "baseUrl": ".",
     "paths": {
-      "grapesjs": ["./libs/grapesjs-core/src/index.ts"]
+      "grapesjs": ["./libs/grapesjs-core/src/index.ts"],
+      "$lib": ["./src/lib"],
+      "$lib/*": ["./src/lib/*"]
     }
   }
 }

@@ -9,7 +9,7 @@
  * registered here when the menu opens, so the items always match the state.
  */
 import type { Editor } from 'grapesjs';
-import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guide';
+import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guideState';
 import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { keyHint } from '../../core/dom';
 import { currentThemeInfo } from '../../ui/theme';
@@ -103,6 +103,21 @@ export function brandBar(editor: Editor, leave: () => void = () => undefined): H
     contexts.get(editor)?.goHome();
   });
   return el('div', { class: `${W}-brandbar` }, logo, appMenuButton(editor));
+}
+
+/**
+ * The shared header's wordmark and chevron (src/ui/kit/AppHeader.svelte), wired
+ * to Projects and the app menu. `leave` closes the page first.
+ */
+export function appHeaderLinks(editor: Editor, leave: () => void = () => undefined) {
+  void probeAppUpdate();
+  return {
+    onHome: () => {
+      leave();
+      contexts.get(editor)?.goHome();
+    },
+    onMenu: (anchor: HTMLElement) => menu(anchor, appMenuItems(editor, anchor)),
+  };
 }
 
 /** The chevron that opens the app menu. */

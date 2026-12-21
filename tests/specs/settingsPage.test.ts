@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { flushSync } from 'svelte';
 import { appPreferences, monacoPrefsOptions } from '../../src/settings/preferences';
 import { openSettings } from '../../src/settings/page';
 import { SETTINGS_SECTIONS } from '../../src/settings/sections';
@@ -6,7 +7,7 @@ import { compatSettings, resetCompatSettings } from '../../src/compat/settings';
 import { outputMode, setOutputMode } from '../../src/production';
 import { cidMode, setCidMode } from '../../src/exportImages';
 import { fontMode, setFontMode } from '../../src/webFonts';
-import { recentRecipients, saveRecentRecipients } from '../../src/sendTest';
+import { forgetAllRecipients, recentRecipients } from '../../src/sendTest';
 
 function mockEditor() {
   const commands = new Map<string, any>();
@@ -29,13 +30,15 @@ function mockEditor() {
 
 describe('settings page (/settings)', () => {
   beforeEach(() => {
+    // No mahMail server in the tests: the Sending section's status checks get a 404.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
     document.body.innerHTML = '';
     appPreferences.reset();
     resetCompatSettings();
     setOutputMode('minified');
     setCidMode('clean');
     setFontMode('link');
-    saveRecentRecipients([]);
+    forgetAllRecipients();
   });
 
   test('renders all 8 categories, switches sections, and supports cross-section search', () => {
@@ -43,27 +46,34 @@ describe('settings page (/settings)', () => {
     const sectionChanges: string[] = [];
     const handle = openSettings(editor, { section: 'general' }, () => undefined, (s) => sectionChanges.push(s));
 
-    const navBtns = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('.mst-nav-btn'));
+    const navBtns = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('nav [data-section]'));
     expect(navBtns).toHaveLength(SETTINGS_SECTIONS.length);
-    expect(handle.el.querySelector('.mst-sec-title')?.textContent).toBe('General');
+    expect(handle.el.querySelector('[data-section-title]')?.textContent).toBe('General');
+    // The shared header: wordmark, "/ Settings", close.
+    expect(handle.el.querySelector('header h1')?.textContent).toBe('Settings');
 
-    // Switch to Code Editor section
+    // Switch to the code editor section
     handle.el.querySelector<HTMLButtonElement>('[data-section="editor"]')?.click();
+    flushSync();
     expect(sectionChanges).toEqual(['editor']);
-    expect(handle.el.querySelector('.mst-sec-title')?.textContent).toBe('Code Editor');
+    expect(handle.el.querySelector('[data-section-title]')?.textContent).toBe('Code editor');
 
-    // Cross-section search finds Minimap + Resend
-    const search = handle.el.querySelector<HTMLInputElement>('.mst-search')!;
+    // Cross-section search finds Minimap, from any section
+    const search = handle.el.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!;
     search.value = 'minimap';
-    search.dispatchEvent(new Event('input'));
-    expect(handle.el.textContent).toContain('Minimap');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    const visible = Array.from(handle.el.querySelectorAll<HTMLElement>('[data-setting]')).filter((r) => !r.hidden && !r.closest('[hidden]'));
+    expect(visible.map((r) => r.dataset.setting)).toEqual(['Minimap']);
 
     search.value = 'xyznonexistentterm';
-    search.dispatchEvent(new Event('input'));
-    expect(handle.el.querySelector('.mst-empty')).toBeTruthy();
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(handle.el.querySelector('[data-empty]')).toBeTruthy();
 
     handle.close();
-    expect(document.body.querySelector('.mst')).toBeNull();
+    flushSync();
+    expect(document.body.querySelector('[data-page="settings"]')).toBeNull();
   });
 
   test('editor preferences persist and update monacoPrefsOptions live', () => {
@@ -72,10 +82,13 @@ describe('settings page (/settings)', () => {
 
     const fontInput = handle.el.querySelector<HTMLInputElement>('input[aria-label="Editor font size"]')!;
     fontInput.value = '15';
-    fontInput.dispatchEvent(new Event('change'));
+    fontInput.dispatchEvent(new Event('input', { bubbles: true }));
+    fontInput.dispatchEvent(new Event('change', { bubbles: true }));
 
     const minimapSwitch = handle.el.querySelector<HTMLButtonElement>('button[aria-label="Minimap"]')!;
     minimapSwitch.click();
+    flushSync();
+    expect(minimapSwitch.getAttribute('aria-checked')).toBe('true');
 
     expect(appPreferences.get().editorFontSize).toBe(15);
     expect(appPreferences.get().editorMinimap).toBe(true);
@@ -89,31 +102,39 @@ describe('settings page (/settings)', () => {
     const handle = openSettings(editor, { section: 'compatibility' });
 
     // Switch diagnostic level to Errors only
-    const errBtn = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('.mst-seg button')).find((b) => b.textContent === 'Errors only')!;
-    errBtn.click();
+    const radio = (label: string) => Array.from(handle.el.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((b) => b.textContent === label)!;
+    radio('Errors only').click();
     expect(compatSettings().level).toBe('errors');
 
-    // Switch to Export & EML
+    // Inboxes: switching one off updates the compatibility targets; the last one stays on.
+    const gmail = handle.el.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Gmail"]')!;
+    gmail.click();
+    flushSync();
+    expect(compatSettings().families).not.toContain('gmail');
+    expect(gmail.getAttribute('aria-checked')).toBe('false');
+
+    // Switch to Export
     handle.select('export');
-    const readableBtn = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('.mst-seg button')).find((b) => b.textContent === 'Readable')!;
-    readableBtn.click();
+    flushSync();
+    radio('Readable').click();
     expect(outputMode()).toBe('readable');
-
-    const rfcBtn = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('.mst-seg button')).find((b) => b.textContent === 'cid:file@mahmail')!;
-    rfcBtn.click();
+    radio('cid:file@mahmail').click();
     expect(cidMode()).toBe('rfc');
-
-    const inlineFontBtn = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('.mst-seg button')).find((b) => b.textContent === 'Inline base64')!;
-    inlineFontBtn.click();
+    radio('Embed').click();
     expect(fontMode()).toBe('inline');
 
-    // Switch to Sending & Recipients
+    // Switch to Sending: add a test recipient, then forget it
     handle.select('sending');
+    flushSync();
     const recInput = handle.el.querySelector<HTMLInputElement>('input[aria-label="Add test recipient"]')!;
     recInput.value = 'qa@example.com';
-    const addBtn = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('.mst-btn')).find((b) => b.textContent === 'Add')!;
+    recInput.dispatchEvent(new Event('input', { bubbles: true }));
+    const addBtn = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'Add')!;
     addBtn.click();
+    flushSync();
     expect(recentRecipients()).toContain('qa@example.com');
+    handle.el.querySelector<HTMLButtonElement>('button[aria-label="Forget qa@example.com"]')!.click();
+    expect(recentRecipients()).not.toContain('qa@example.com');
 
     handle.close();
   });
@@ -122,10 +143,11 @@ describe('settings page (/settings)', () => {
     const editor = mockEditor();
     const onClose = vi.fn();
     openSettings(editor, {}, onClose);
-    expect(document.body.querySelector('.mst')).toBeTruthy();
+    expect(document.body.querySelector('[data-page="settings"]')).toBeTruthy();
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    flushSync();
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('.mst')).toBeNull();
+    expect(document.body.querySelector('[data-page="settings"]')).toBeNull();
   });
 });

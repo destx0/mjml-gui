@@ -9,6 +9,7 @@ import { hoverMarkdown } from '../../src/compat/monaco';
 import { compatSettings, resetCompatSettings, setCompatSettings, toggleCompatFamily } from '../../src/compat/settings';
 import { exportChecks } from '../../src/commands/exportMenu';
 import { cmdCompatGuide } from '../../src/compat';
+import { closeCompatGuide } from '../../src/compat/guide';
 
 beforeAll(() => setCompatData(data as any));
 beforeEach(() => resetCompatSettings());
@@ -150,7 +151,7 @@ describe('compat in the editor', () => {
   }));
   const open = (src: string) => loadMahSource(editor, { path: 'emails/T.mah', src, files: {} });
   afterEach(async () => {
-    document.querySelector('.mjc-guide')?.remove();
+    closeCompatGuide();
     await new Promise((resolve) => setTimeout(resolve));
     editor.destroy();
   });
@@ -168,11 +169,12 @@ describe('compat in the editor', () => {
     open('<body>\n  <p style="gap: 8px">Hi</p>\n</body>\n');
     editor.runCommand(cmdCompatGuide, { slug: 'css-gap' });
     await new Promise((resolve) => setTimeout(resolve));
-    const guide = document.querySelector('.mjc-guide')!;
+    const guide = document.querySelector('[data-page="compat"]')!;
     expect(guide).toBeTruthy();
-    expect(guide.querySelector('.mjc-g-row.is-active')!.getAttribute('data-slug')).toBe('css-gap');
-    expect(guide.querySelector('.mjc-g-detail')!.textContent).toMatch(/In this email \(1\)/);
-    expect(guide.querySelector('.mjc-seg')!.textContent).toMatch(/This email \(1\)/);
+    expect(guide.querySelector('[role="option"][aria-selected="true"]')!.getAttribute('data-slug')).toBe('css-gap');
+    expect(guide.querySelector('[data-detail]')!.textContent).toMatch(/In this email \(1\)/);
+    expect(guide.querySelector('[role="radiogroup"], [role="group"][aria-label="Show"]')!.textContent).toMatch(/This email \(1\)/);
     expect(guide.getAttribute('aria-label')).toBe('Compatibility');
+    expect(guide.querySelector('header h1')!.textContent).toBe('Compatibility');
   });
 });

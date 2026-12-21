@@ -3,7 +3,8 @@
   "include": [
     "src",
     "tests",
-    "dev"
+    "dev",
+    "install"
   ],
   "exclude": [
     "tests/tmp"

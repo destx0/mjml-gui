@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte';
 /**
  * PNG fixer: placement maths, names, stored settings, the zip writer, and
  * the page opening and closing as a command.
@@ -166,36 +167,35 @@ describe('PNG fixer page', () => {
     const events: boolean[] = [];
     editor.on(evPngFixer, (open: boolean) => events.push(open));
     editor.runCommand(cmdPngFixer);
-    const root = document.querySelector('.mpf') as HTMLElement;
+    const root = document.querySelector('[data-page="png"]') as HTMLElement;
     expect(root).toBeTruthy();
     expect(root.getAttribute('aria-label')).toBe('PNG fixer');
-    expect((root.querySelector('.mpf-empty') as HTMLElement).hidden).toBe(false);
-    expect((root.querySelector('.mpf-btn-pri') as HTMLButtonElement).disabled).toBe(true);
-    // One panel, no tabs: Canvas, Image (only once there is a PNG), Export.
-    expect(root.querySelector('.mpf-tabs')).toBeNull();
-    expect(Array.from(root.querySelectorAll('.mpf-sec-h h3')).map((e) => e.textContent)).toEqual(['Canvas', 'Image', 'Export']);
-    const image = Array.from(root.querySelectorAll('.mpf-sec')).find((e) => e.querySelector('h3')!.textContent === 'Image')!.parentElement as HTMLElement;
-    expect(image.hidden).toBe(true);
-    // Fit and Fill come first in the Image section.
-    expect(Array.from(image.querySelectorAll('.mpf-fitfill .mpf-ff')).map((b) => b.textContent)).toEqual(['Fit', 'Fill']);
+    // The shared header.
+    expect(root.querySelector('header h1')!.textContent).toBe('PNG fixer');
+    expect(root.querySelector('[data-empty]')).toBeTruthy();
+    expect((root.querySelector('[data-download]') as HTMLButtonElement).disabled).toBe(true);
+    // One panel: Canvas, Image (only once there is a PNG), Export.
+    expect(Array.from(root.querySelectorAll('[data-settings] [data-section]')).map((e) => e.getAttribute('data-section'))).toEqual(['Canvas', 'Export']);
     // Running it again keeps the one page.
     editor.runCommand(cmdPngFixer);
-    expect(document.querySelectorAll('.mpf').length).toBe(1);
+    expect(document.querySelectorAll('[data-page="png"]').length).toBe(1);
     editor.stopCommand(cmdPngFixer);
-    expect(document.querySelector('.mpf')).toBeNull();
+    expect(document.querySelector('[data-page="png"]')).toBeNull();
     expect(events).toEqual([true, false]);
   });
 
   test('settings changed on the page are remembered', () => {
     editor.runCommand(cmdPngFixer);
-    const w = document.querySelector('.mpf-set-body .mpf-field input') as HTMLInputElement;
+    const w = document.querySelector('input[aria-label="Output width"]') as HTMLInputElement;
     w.value = '48';
-    w.dispatchEvent(new Event('change'));
+    w.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
     // Linked: the height follows.
     expect(JSON.parse(localStorage.getItem('mah-png-fixer')!)).toMatchObject({ w: 48, h: 48 });
+    expect((document.querySelector('input[aria-label="Output height"]') as HTMLInputElement).value).toBe('48');
     editor.stopCommand(cmdPngFixer);
     editor.runCommand(cmdPngFixer);
-    expect((document.querySelector('.mpf-set-body .mpf-field input') as HTMLInputElement).value).toBe('48');
+    expect((document.querySelector('input[aria-label="Output width"]') as HTMLInputElement).value).toBe('48');
     editor.stopCommand(cmdPngFixer);
     localStorage.removeItem('mah-png-fixer');
   });

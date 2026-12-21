@@ -1,0 +1,214 @@
+<!--
+  How to install the Windows copy: one line (PowerShell), three other ways,
+  then opening, first run, updating and the rest. The commands point at this
+  mahMail server; inside the offline copy, at the hosted one.
+-->
+<script lang="ts">
+  import AppHeader from '../src/ui/kit/AppHeader.svelte';
+  import Kbd from '../src/ui/kit/Kbd.svelte';
+  import Select from '../src/ui/kit/Select.svelte';
+  import { applyTheme, currentThemeId, listThemes } from '../src/ui/theme';
+  import CopyCommand from './CopyCommand.svelte';
+
+  const origin = /(^|\.)pugg\.in$/.test(location.hostname) ? location.origin : 'https://mahmail.pugg.in';
+  const CMD = {
+    ps: `irm ${origin}/install | iex`,
+    cmd: `curl.exe -L ${origin}/get -o mahmail.zip && tar -xf mahmail.zip && mahmail\\mahMail.cmd`,
+    node: `node -e "fetch('${origin}/install.js').then(r=>r.text()).then(eval)"`,
+    npx: `npx -y ${origin}/mahmail.tgz`,
+  };
+  const OTHER = [
+    { title: 'Command Prompt', when: 'If the PowerShell line is blocked', cmd: CMD.cmd, note: 'cmd' },
+    { title: 'Node.js', when: 'Any terminal, also Mac and Linux', cmd: CMD.node, note: 'node' },
+    { title: 'npx', when: 'When npm works on the PC', cmd: CMD.npx, note: 'npx' },
+  ] as const;
+
+  const themes = listThemes().map((t) => ({ value: t.id, label: t.name }));
+  let theme = $state(currentThemeId());
+  const setTheme = (id: string) => {
+    theme = id;
+    applyTheme(id, true);
+  };
+</script>
+
+<div class="ui min-h-screen bg-ground">
+  <div class="sticky top-0 z-10">
+    <AppHeader title="Install" homeHref="/" homeLabel="Open mahMail" onClose={() => (location.href = '/')} closeLabel="Back to mahMail">
+      {#snippet actions()}
+        <Select label="Theme" value={theme} options={themes} onchange={setTheme} class="w-44" />
+      {/snippet}
+    </AppHeader>
+  </div>
+
+  <main class="mx-auto max-w-[720px] px-6 pb-20 pt-12 text-base text-fg-2">
+    <h1 class="text-2xl font-semibold tracking-tight text-fg">Install mahMail</h1>
+    <p class="mt-1 text-sm text-fg-3">Windows · no administrator · no .exe</p>
+    <p class="mt-4 max-w-[62ch]">
+      One line puts mahMail on your PC. All it needs is Node.js 18 or newer (<a href="https://nodejs.org" rel="noopener">nodejs.org</a>). Run the same line
+      again to update.
+    </p>
+
+    <section class="mt-8" aria-labelledby="ps">
+      <div class="mb-2 flex items-baseline gap-3">
+        <h2 id="ps" class="text-md font-semibold text-fg">PowerShell</h2>
+        <span class="text-xs font-medium text-primary">Recommended</span>
+      </div>
+      <CopyCommand command={CMD.ps} large />
+      <p class="mt-3 max-w-[66ch] text-sm">
+        Start → type <b class="font-medium text-fg">PowerShell</b> → paste → <Kbd>Enter</Kbd>. Uses the PC’s own network settings, puts mahMail in
+        <code>%LOCALAPPDATA%\mahMail</code>, adds it to the Start menu and the desktop, and opens it.
+      </p>
+    </section>
+
+    <h2 class="mb-1 mt-12 text-md font-semibold text-fg">Other ways</h2>
+    <div class="border-b border-border">
+      {#each OTHER as way (way.title)}
+        <section class="border-t border-border py-4">
+          <div class="mb-2 flex items-baseline justify-between gap-4">
+            <h3 class="font-medium text-fg">{way.title}</h3>
+            <span class="text-xs text-fg-3">{way.when}</span>
+          </div>
+          <CopyCommand command={way.cmd} />
+          <p class="mt-2 max-w-[66ch] text-sm">
+            {#if way.note === 'cmd'}
+              Uses the <code>curl</code> and <code>tar</code> built into Windows 10 and 11. Installs into a <code>mahmail</code> folder where you run it; no
+              shortcuts, so start it with <code>mahmail\mahMail.cmd</code>.
+            {:else if way.note === 'node'}
+              Same install as PowerShell. If it can’t connect, use the PowerShell line.
+            {:else}
+              Same install, through npm.
+            {/if}
+          </p>
+        </section>
+      {/each}
+    </div>
+
+    <h2 class="mb-3 mt-12 text-md font-semibold text-fg">Open it next time</h2>
+    <ol class="steps grid gap-3">
+      <li>
+        <b class="font-medium text-fg">Start menu</b> (or the desktop) → <b class="font-medium text-fg">mahMail</b>. A small black window opens and the
+        browser shows <code>http://127.0.0.1:24817/</code>.
+      </li>
+      <li>Keep that window open while you work: closing it stops mahMail. Already running? The shortcut just opens the browser again.</li>
+      <li>Your emails and projects are kept in the browser for that address, so always open the same one (bookmark it).</li>
+    </ol>
+
+    <h2 class="mb-3 mt-12 text-md font-semibold text-fg">First run</h2>
+    <p class="max-w-[66ch]">
+      To send test emails, open <b class="font-medium text-fg">Settings</b> on the Projects screen and paste the Resend key, the sender and who may receive
+      tests. They’re saved in <code>.env</code> in the mahMail folder and kept through updates.
+    </p>
+
+    <h2 class="mb-3 mt-12 text-md font-semibold text-fg">Update</h2>
+    <ul class="grid gap-2 pl-5 [list-style:disc] marker:text-fg-3">
+      <li>
+        In the app: the menu next to the mahMail name → <b class="font-medium text-fg">Check for updates</b> → <b class="font-medium text-fg">Update now</b>.
+        It restarts by itself.
+      </li>
+      <li>Or run the install line again, or <code>node update.js</code> in the mahMail folder.</li>
+    </ul>
+
+    <h2 class="mb-1 mt-12 text-md font-semibold text-fg">More</h2>
+    <div class="border-b border-border">
+      <details class="more">
+        <summary>Install somewhere else, or don’t start it yet</summary>
+        <p class="mb-2">Set these in PowerShell before the line (the Node and npx lines read them too):</p>
+        <CopyCommand command={"$env:MAHMAIL_DIR = 'D:\\mahMail'\n$env:MAHMAIL_NO_START = '1'"} />
+      </details>
+      <details class="more">
+        <summary>Another port</summary>
+        <p><code>mahMail.cmd --port 8080</code>. Emails saved on one port don’t show on another.</p>
+      </details>
+      <details class="more">
+        <summary>Uninstall</summary>
+        <p>
+          Close the mahMail window, delete <code>%LOCALAPPDATA%\mahMail</code> and the two <b class="font-medium text-fg">mahMail</b> shortcuts. Nothing else
+          was changed: no registry, no system folders.
+        </p>
+      </details>
+      <details class="more">
+        <summary>Troubleshooting</summary>
+        <ul class="grid gap-2 pl-5 [list-style:disc] marker:text-fg-3">
+          <li><b class="font-medium text-fg">“node is not recognized”</b>: install Node.js 18+ from nodejs.org, then open a new window.</li>
+          <li>
+            <b class="font-medium text-fg">Antivirus or a security policy</b> may block or warn about a line that downloads and runs a script (PowerShell’s
+            <code>iex</code> most often). Try another line, or allow it if your policy permits.
+          </li>
+          <li><b class="font-medium text-fg">The PowerShell line is blocked</b>: use the Command Prompt line.</li>
+          <li><b class="font-medium text-fg">fetch failed / ECONNREFUSED</b> with Node or npx: the network needs its proxy; use the PowerShell line.</li>
+          <li><b class="font-medium text-fg">Word and Outlook previews</b> start with mahMail on PCs with Microsoft Office; nothing else to run.</li>
+        </ul>
+      </details>
+    </div>
+
+    <p class="mt-12 text-sm text-fg-3">
+      Every download is checked against its checksum before anything is replaced. mahMail never asks for administrator rights.
+    </p>
+  </main>
+</div>
+
+<style>
+  main :global(code) {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--mj-code-bg);
+    color: var(--mj-fg);
+    font-size: 0.9em;
+  }
+  /* Numbered steps: the number in the accent, hanging. */
+  .steps {
+    counter-reset: step;
+  }
+  .steps li {
+    position: relative;
+    padding-left: 32px;
+    counter-increment: step;
+  }
+  .steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 1px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--mj-accent-soft);
+    color: var(--mj-accent);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .more {
+    border-top: 1px solid var(--mj-line-2);
+  }
+  .more summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    color: var(--mj-fg);
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+  }
+  .more summary::-webkit-details-marker {
+    display: none;
+  }
+  .more summary::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    margin-right: 4px;
+    border-right: 1.5px solid var(--mj-fg-3);
+    border-bottom: 1.5px solid var(--mj-fg-3);
+    transform: rotate(45deg);
+    transition: transform 0.15s;
+  }
+  .more[open] summary::after {
+    transform: rotate(225deg);
+  }
+  .more > :not(summary) {
+    margin-bottom: 16px;
+  }
+</style>

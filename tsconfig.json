@@ -1,5 +1,5 @@
 {
-  "include": ["src", "tests", "dev"],
+  "include": ["src", "tests", "dev", "install"],
   "exclude": ["tests/tmp", "src/lib", "src/**/*.svelte.ts"],
   "compilerOptions": {
     "target": "es5",

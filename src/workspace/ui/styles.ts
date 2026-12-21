@@ -6,7 +6,7 @@ export const WORKSPACE_CSS = `
 .${W}-ico svg { width: 16px; height: 16px; }
 /* Resets at zero specificity, so component rules always win. */
 :where([class^="${W}-"], [class^="${W}-"] *, [class^="${W}-"] *::before, [class^="${W}-"] *::after) { box-sizing: border-box; }
-:where([class^="${W}-"] button, [class^="${W}-"] input, [class^="${W}-"] select) { font: inherit; color: inherit; }
+:where([class^="${W}-"] button, [class^="${W}-"] input, [class^="${W}-"] select):not(:where(.ui, .ui *)) { font: inherit; color: inherit; }
 [class*="${W}-"] [hidden], [class*="${W}-"][hidden] { display: none !important; }
 
 /* ---------- buttons, inputs ---------- */

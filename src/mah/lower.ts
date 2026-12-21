@@ -13,6 +13,7 @@
  */
 import { MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, cloneNode, el, getAttr, hasAttr, isBlankText, isComponentTag, isElement, lineCol, removeAttr, text } from './ast';
 import { CssItem, Decl, GENERATED_STYLE_ATTR, parseDecls, printStyle } from './css';
+import { isBlockContent } from './format';
 
 export interface LowerContext {
   file: string;
@@ -46,6 +47,8 @@ export interface LoweredDocument {
   head: MahNode[];
   /** `<body>` class/style, for the email's root element. */
   rootAttrs: MahAttr[];
+  /** `<body link-color>`: the colour of links that don't set their own. */
+  linkColor?: string;
   body: MahNode[];
   generatedCss: CssItem[];
 }
@@ -136,6 +139,22 @@ export interface MediaRule {
   decls: Record<string, string>;
 }
 
+const HOVER_ATTRS = ['hover-bg', 'hover-color', 'hover-border'];
+const DATA_TABLE_ATTRS = ['stripe', 'cell-padding', 'lines'];
+
+/** A short, stable class suffix for a string. */
+function hashKey(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return h.toString(36).slice(0, 6);
+}
+
+function setStyleAttr(n: MahElement, value: string): void {
+  const a = n.attrs.find((x) => x.name === 'style');
+  if (a) a.value = value;
+  else n.attrs.push({ name: 'style', value });
+}
+
 const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id', 'fluid']);
 
 /** How an element shows when a phone reveals it (`hide-on="desktop"`): its own display. */
@@ -213,6 +232,8 @@ export function colCell(colAttrs: MahAttr[], index: number, row: RowInfo): { att
 
 class Lowerer {
   private media = new Map<number, Map<string, Decl[]>>();
+  /** Rules outside `@media` (button hover colours), in the order they were made. */
+  private plain = new Map<string, Decl[]>();
 
   constructor(private ctx: LowerContext) {}
 
@@ -231,15 +252,24 @@ class Lowerer {
     if (!at.has(selector)) at.set(selector, Object.entries(decls).map(([prop, value]) => ({ prop, value, important: true })));
   }
 
+  /** A rule for every client (not behind a breakpoint). */
+  plainRule(selector: string, decls: Record<string, string>): void {
+    if (!this.plain.has(selector)) this.plain.set(selector, Object.entries(decls).map(([prop, value]) => ({ prop, value, important: true })));
+  }
+
   generatedCss(): CssItem[] {
-    return Array.from(this.media.keys())
-      .sort((a, b) => b - a)
-      .map((bp) => ({
-        type: 'at' as const,
-        name: 'media',
-        prelude: `(max-width: ${bp}px)`,
-        rules: Array.from(this.media.get(bp)!).map(([selector, decls]) => ({ type: 'rule' as const, selector, decls })),
-      }));
+    const plain: CssItem[] = Array.from(this.plain).map(([selector, decls]) => ({ type: 'rule' as const, selector, decls }));
+    return [
+      ...plain,
+      ...Array.from(this.media.keys())
+        .sort((a, b) => b - a)
+        .map((bp) => ({
+          type: 'at' as const,
+          name: 'media',
+          prelude: `(max-width: ${bp}px)`,
+          rules: Array.from(this.media.get(bp)!).map(([selector, decls]) => ({ type: 'rule' as const, selector, decls })),
+        })),
+    ];
   }
 
   nodes(list: MahNode[]): MahNode[] {
@@ -311,6 +341,14 @@ class Lowerer {
         return [{ ...n, name: 'div', children: this.nodes(n.children) }];
       case 'btn':
         return [this.btn(n)];
+      case 'raw':
+        // An escape hatch: its HTML goes out exactly as written (no inlining, no Outlook passes).
+        return n.children.length ? [{ type: 'comment', value: n.children.map((c) => ('value' in c ? c.value : '')).join('') }] : [];
+      case 'blockquote':
+        return [this.quote(n)];
+      case 'table':
+        if (DATA_TABLE_ATTRS.some((a) => hasAttr(n, a))) return [this.dataTable(n)];
+        return [{ ...n, children: this.nodes(n.children) }];
       case 'content':
         // In a component file it shows its fallback (what callers see when they fill nothing).
         if (!isComponentPath(this.ctx.file)) this.warn('mah/content-outside-component', '<content> only has a meaning inside a component file.', n);
@@ -430,12 +468,35 @@ class Lowerer {
       this.rule(fullAt, `.mah-full-${fullAt}`, { width: '100%' });
       this.rule(fullAt, `.mah-full-${fullAt} a`, { display: 'block' });
     }
-    const aAttrs = n.attrs.filter((a) => !['width', 'align', 'full-at'].includes(a.name));
+    const hover = this.hoverClass(getAttr(n, 'hover-bg'), getAttr(n, 'hover-color'), getAttr(n, 'hover-border'));
+    if (hover) addClass(tclass, hover);
+    const aAttrs = n.attrs.filter((a) => !['width', 'align', 'full-at', ...HOVER_ATTRS].includes(a.name));
     if (!hasAttr(n, 'href')) this.warn('mah/btn-href', '<btn> has no href.', n);
     const a = el('a', aAttrs, this.nodes(n.children));
     gen(a, `display:${width ? 'block' : 'inline-block'};text-decoration:none;text-align:center`);
     const td = el('td', [{ name: 'align', value: 'center' }], [a]);
     return el('table', [...tableAttrs, ...tclass, { name: MARK.btn, value: width ? String(width) : null }], [el('tr', [], [td])]);
+  }
+
+  /**
+   * Hover colours (`hover-bg`, `hover-color`, `hover-border`): a class on the
+   * button's table and a rule in `<style>` (Apple Mail, Gmail web, Outlook.com;
+   * the others keep the button as it is).
+   */
+  hoverClass(bg?: string | null, color?: string | null, border?: string | null): string | undefined {
+    const clean = (v?: string | null) => (v && v.trim() && !/[;{}<>]/.test(v) ? v.trim() : undefined);
+    const b = clean(bg);
+    const c = clean(color);
+    const bc = clean(border);
+    if (!b && !c && !bc) return undefined;
+    const key = hashKey(`${b}|${c}|${bc}`);
+    const cls = `mah-bh${key}`;
+    const cell: Record<string, string> = {};
+    if (b) cell['background-color'] = b;
+    if (bc) cell['border-color'] = bc;
+    if (Object.keys(cell).length) this.plainRule(`.${cls}:hover td`, cell);
+    if (c) this.plainRule(`.${cls}:hover a`, { color: c });
+    return cls;
   }
 
   /**
@@ -504,7 +565,16 @@ class Lowerer {
     const [top, , bottom] = sides(pad);
     const separator = getAttr(n, 'separator') ?? '';
     const sepColor = getAttr(n, 'separator-color');
+    const linkColor = getAttr(n, 'link-color');
     const items = n.children.filter((c) => !isBlankText(c) && c.type !== 'comment');
+    // The menu's link colour, unless a link has its own.
+    if (linkColor) {
+      for (const c of items) {
+        if (!isElement(c) || c.name !== 'a') continue;
+        const own = parseDecls(getAttr(c, 'style') || '');
+        if (!own.some((d) => d.prop === 'color')) setStyleAttr(c, printStyle([...own, { prop: 'color', value: linkColor, important: false }]));
+      }
+    }
     const own = n.attrs.filter((a) => ['class', 'style', 'id'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-'));
     addClass(own, 'mah-menu');
     const lowered = (c: MahNode) => (c.type === 'element' ? this.nodes([c]) : [c]);
@@ -612,13 +682,115 @@ class Lowerer {
     return [el('div', [{ name: 'class', value: 'mah-video' }], [el('a', linkAttrs, [el('img', imgAttrs)])])];
   }
 
-  img(n: MahElement): MahElement {
+  img(n: MahElement): MahNode {
     const src = getAttr(n, 'src') || '';
     if (/\.svg(?:[?#]|$)/i.test(src)) this.warn('mah/img-svg', 'Classic Outlook shows an SVG image as broken and Gmail drops it: use a PNG.', n);
-    const attrs = n.attrs.map((a) => (a.name === 'width' || a.name === 'height') && px(a.value) !== undefined ? { name: a.name, value: String(px(a.value)) } : { ...a });
-    return { ...n, attrs };
+    const align = (getAttr(n, 'align') || '').toLowerCase();
+    const block = ['left', 'center', 'right'].includes(align);
+    const attrs = n.attrs
+      .filter((a) => !(block && a.name === 'align'))
+      .map((a) => ((a.name === 'width' || a.name === 'height') && px(a.value) !== undefined ? { name: a.name, value: String(px(a.value)) } : { ...a }))
+      // A bare `alt` (a decorative picture) goes out as alt="".
+      .map((a) => (a.name === 'alt' && a.value === null ? { name: 'alt', value: '' } : a));
+    const img: MahElement = { ...n, attrs };
+    // `align` on an image is a float in HTML: as a block, it sits in a cell aligned that way (Word too).
+    if (!block) return img;
+    return el('table', TABLE_ATTRS('100%'), [el('tr', [], [el('td', [{ name: 'align', value: align }], [img])])]);
+  }
+
+  /** `<blockquote>`: a box (Word ignores a blockquote's margins and indents it its own way). */
+  quote(n: MahElement): MahElement {
+    const table = this.box({ ...n, name: 'box', attrs: n.attrs.filter((a) => a.name !== 'cite') });
+    const td = (table.children[0] as MahElement).children[0] as MahElement;
+    addClass(td.attrs, 'mah-quote');
+    return table;
+  }
+
+  /**
+   * A data table (`<table stripe cell-padding lines>`): the cells get the
+   * padding, a line under each row and every other body row the stripe
+   * colour (on the cells, where Outlook keeps it). Header cells (`<th>`)
+   * line up left. Anything the author styles wins.
+   */
+  dataTable(n: MahElement): MahElement {
+    const stripe = getAttr(n, 'stripe');
+    const pad = getAttr(n, 'cell-padding');
+    const lines = getAttr(n, 'lines');
+    const attrs = n.attrs.filter((a) => !DATA_TABLE_ATTRS.includes(a.name)).map((a) => ({ ...a }));
+    for (const [name, value] of [['cellpadding', '0'], ['cellspacing', '0'], ['border', '0'], ['width', '100%']]) {
+      if (!attrs.some((a) => a.name === name)) attrs.push({ name, value });
+    }
+    const table = el('table', attrs, this.nodes(n.children));
+    gen(table, 'border-collapse:collapse');
+    let loop = false;
+    let bodyRow = 0;
+    const rows = (list: MahNode[], head: boolean) => {
+      for (const c of list) {
+        if (c.type === 'directive') loop = true;
+        if (!isElement(c)) continue;
+        if (c.name === 'thead') rows(c.children, true);
+        else if (c.name === 'tbody' || c.name === 'tfoot') rows(c.children, false);
+        else if (c.name === 'tr') {
+          const cells = c.children.filter(isElement).filter((x) => x.name === 'td' || x.name === 'th');
+          const isHead = head || (cells.length > 0 && cells.every((x) => x.name === 'th'));
+          const striped = !isHead && stripe && bodyRow++ % 2 === 1;
+          for (const cell of cells) {
+            const decls: string[] = [];
+            if (pad) decls.push(`padding:${pad}`);
+            if (lines) decls.push(`border-bottom:${lines}`);
+            if (cell.name === 'th') decls.push('text-align:left');
+            if (striped) decls.push(`background-color:${stripe}`);
+            gen(cell, decls.join(';'));
+          }
+        }
+      }
+    };
+    rows(table.children, false);
+    if (loop && stripe) this.warn('mah/table-velocity', 'Rows a Velocity loop makes all get the same stripe: the compiler only sees the loop once.', n);
+    return table;
   }
 }
+
+/** Every `href="#name"` in the nodes (links to a place in the email). */
+export function anchorLinks(nodes: MahNode[], out = new Set<string>()): Set<string> {
+  for (const n of nodes) {
+    if (!isElement(n)) continue;
+    const href = getAttr(n, 'href');
+    if (href && /^#[^\s#]+$/.test(href.trim())) out.add(href.trim().slice(1));
+    anchorLinks(n.children, out);
+  }
+  return out;
+}
+
+/**
+ * Places a link in the email points to (`<a href="#prices">` → the element
+ * with `id="prices"`) also get `<a name="prices"></a>`: Word (classic Outlook)
+ * jumps to a named anchor, not to an id.
+ */
+function addAnchors(nodes: MahNode[]): void {
+  const links = anchorLinks(nodes);
+  if (!links.size) return;
+  const named = (id: string) => el('a', [{ name: 'name', value: id }], []);
+  // A block of its own that takes no room (Word would give an empty paragraph a line).
+  const holder = (id: string) => el('div', [{ name: 'style', value: 'font-size:0;line-height:0;mso-line-height-rule:exactly' }], [named(id)]);
+  const walk = (list: MahNode[]) => {
+    for (let k = 0; k < list.length; k++) {
+      const n = list[k];
+      if (!isElement(n)) continue;
+      const id = getAttr(n, 'id');
+      if (id && links.has(id) && !(n.name === 'a' && getAttr(n, 'name') === id)) {
+        links.delete(id);
+        if (VOID_ANCHOR.has(n.name) || !n.children.some((c) => !isBlankText(c))) list.splice(k++, 0, holder(id));
+        else if (isBlockContent(n)) n.children.unshift(holder(id));
+        else n.children.unshift(named(id));
+      }
+      walk(n.children);
+    }
+  };
+  walk(nodes);
+}
+
+const VOID_ANCHOR = new Set(['img', 'hr', 'br', 'grid', 'menu', 'social', 'video', 'table', 'row', 'btn', 'ul', 'ol']);
 
 /** Split the expanded document into head settings and lowered body content. */
 export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt'>): LoweredDocument {
@@ -686,6 +858,10 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
     out.width = px(getAttr(bodyEl, 'width')) ?? out.width;
     out.stackAt = px(getAttr(bodyEl, 'stack-at')) ?? out.stackAt;
     out.rootAttrs = bodyEl.attrs.filter((a) => a.name === 'class' || a.name === 'style');
+    // The email's language and direction may sit on <body> (the file has no <html>).
+    out.lang = getAttr(bodyEl, 'lang') || out.lang;
+    out.dir = getAttr(bodyEl, 'dir') || out.dir;
+    out.linkColor = getAttr(bodyEl, 'link-color') || undefined;
     const before = list.slice(0, list.indexOf(bodyEl));
     out.leading = before.filter((n) => n.type === 'directive');
     content = bodyEl.children;
@@ -698,6 +874,7 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
   }
   content = content.filter((n) => n.type !== 'declaration');
 
+  addAnchors(content);
   const lowerer = new Lowerer({ ...ctx, stackAt: out.stackAt, width: out.width });
   out.body = lowerer.nodes(content);
   out.generatedCss = lowerer.generatedCss();

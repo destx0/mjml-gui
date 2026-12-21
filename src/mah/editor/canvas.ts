@@ -18,6 +18,27 @@ import { docStackAt } from './types';
 
 const STYLE_ID = 'mah-canvas-css';
 
+/** Show blocks hidden on the device being previewed (dimmed), or hide them as the email would. */
+const showHidden = new WeakMap<object, boolean>();
+export const isShowingHidden = (editor: Editor) => showHidden.get(editor) ?? true;
+export function setShowHidden(editor: Editor, on: boolean): void {
+  showHidden.set(editor, on);
+  applyCanvasCss(editor);
+}
+
+/**
+ * `hide-on`: on Desktop, desktop-hidden blocks; below the stack width,
+ * mobile-hidden ones. Shown dimmed with a dashed outline, or not at all.
+ */
+function hiddenCss(editor: Editor): string {
+  const stackAt = docStackAt(editor);
+  const look = isShowingHidden(editor)
+    ? 'opacity: .45 !important; outline: 1px dashed rgba(127, 140, 132, .9) !important; outline-offset: -1px;'
+    : 'display: none !important;';
+  return `@media (min-width: ${stackAt + 1}px) { [data-mah-hide="desktop"] { ${look} } }
+@media (max-width: ${stackAt}px) { [data-mah-hide="mobile"] { ${look} } }`;
+}
+
 const CHROME_CSS = `
 body { margin: 0; }
 [data-mah-root] { min-height: 100vh; }
@@ -34,6 +55,13 @@ body { margin: 0; }
   font: 500 11px/1.4 ui-sans-serif, system-ui, sans-serif; color: #7a8478;
 }
 .mahl-slot[data-mah-empty]:empty::after { content: "Drop content here (" attr(data-mah-slot) ")"; }
+/* As the compiler draws them: a divider is a 1px #ccc line, a quote a box, an image's align is not a float. */
+hr { border: 0; border-top: 1px solid #cccccc; height: 0; margin: 8px 0; }
+blockquote { margin: 0; }
+img[data-mah-align] { display: block; float: none; }
+img[data-mah-align="center"] { margin-left: auto; margin-right: auto; }
+img[data-mah-align="right"] { margin-left: auto; }
+raw { display: block; }
 `;
 
 /** Stylesheets the document uses: `<link rel=stylesheet>` and `<style>` in its head. */
@@ -154,10 +182,32 @@ function rootCss(state: MahDocState): string {
 [data-mah-root] > [data-mah-wide] { margin-left: auto !important; margin-right: auto !important; }`;
 }
 
+/** `<body link-color>`: before the stylesheets, which win over it (as in the compiled email). */
+function linkCss(state: MahDocState): string {
+  const color = (state.body || []).find((a) => a.name === 'link-color')?.value;
+  return color && !/[;{}<>]/.test(color) ? `a { color: ${color}; }` : '';
+}
+
+/** Button hover colours (`hover-bg`, `hover-color`), as the compiler's rules do. */
+function hoverRules(editor: Editor): string {
+  const out: string[] = [];
+  editor.getWrapper()?.onAll((c) => {
+    if (c.get('type') !== T.btn) return;
+    const attrs = (c.get('mahAttrs') as any[]) || [];
+    const v = (n: string) => attrs.find((a: any) => a.name === n)?.value;
+    const bg = v('hover-bg');
+    const color = v('hover-color');
+    const border = v('hover-border');
+    const decls = [bg && `background-color: ${bg} !important`, color && `color: ${color} !important`, border && `border-color: ${border} !important`].filter(Boolean);
+    decls.length && !decls.some((d) => /[{}<>]/.test(String(d))) && out.push(`[data-mah-hover="${c.cid}"]:hover { ${decls.join('; ')}; }`);
+  });
+  return out.join('\n');
+}
+
 export function canvasCss(editor: Editor): string {
   const state = getMahState(editor);
   if (!state) return '';
-  return [CHROME_CSS, BASE_CSS, documentCss(state), rootCss(state), layoutRules(editor)].join('\n');
+  return [CHROME_CSS, BASE_CSS, linkCss(state), documentCss(state), rootCss(state), layoutRules(editor), hoverRules(editor), hiddenCss(editor)].join('\n');
 }
 
 /** The wrapper stands in for `<body>`: its class and style, and the column rules' anchor. */
@@ -176,6 +226,8 @@ export function paintRoot(editor: Editor): void {
   el.setAttribute('data-mah-class-applied', cls);
   const style = body.find((a) => a.name === 'style')?.value;
   if (style) el.setAttribute('style', `${el.getAttribute('style') || ''};${style}`);
+  const dir = body.find((a) => a.name === 'dir')?.value;
+  dir ? el.setAttribute('dir', dir) : el.removeAttribute('dir');
 }
 
 /** Write (or clear) the canvas stylesheet in the frame. */

@@ -1,12 +1,17 @@
 import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
 import { cmdCompatGuide, cmdExportEml, cmdExportMenu, cmdGetHtml, cmdGetSource, cmdSendPanel } from '../core/contracts';
-import { readAttr } from '../mah/editor/attrs';
 import { downloadFile, getExportName } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
 import { cidName } from '../placeholder';
 import { auditCompiledHtml } from '../compat/htmlAudit';
+import { qualityIssues } from '../compat/quality';
+import { isRuleOff, lintConfig, runCustomRules, setRuleOff, visibleText } from '../compat/lintConfig';
+import { openLintRules } from '../compat/lintRules';
+import { BLOCK_RULES, BlockIssue, blockIssues } from '../mah/editor/issues';
+import { getLibraryContext } from '../library/context';
+import { assetForCid } from '../cidAssets';
 import { FontMode, fontMode, getWebFonts, inlineFontBytes, setFontMode, usedFaces } from '../webFonts';
 import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
@@ -46,6 +51,10 @@ export interface ExportCheck {
   target?: Component;
   /** Button instead of "Show". */
   action?: { label: string; run: () => void };
+  /** Lint rule id: "Dismiss" turns it off for the project. */
+  rule?: string;
+  /** A one-click fix (next to "Show"). */
+  fix?: { label: string; run: () => void };
 }
 
 /** Things worth fixing before an email goes out. */
@@ -69,26 +78,21 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
     checks.push({ level: 'warn', text: `${list.length} Marketo token${list.length === 1 ? '' : 's'} without a default`, detail: `${list.join('\n')}\nAn empty field prints nothing. Add :default=…` });
   }
 
-  let noAlt = 0;
-  let firstNoAlt: Component | undefined;
-  let emptyLinks = 0;
-  let firstEmptyLink: Component | undefined;
-  wrapper.onAll((cmp) => {
-    const tag = String(cmp.get('mahTag') || '');
-    if (!tag) return;
-    const attr = (name: string) => readAttr(cmp, name);
-    if (tag === 'img' && !String(attr('alt') ?? '').trim()) {
-      noAlt++;
-      firstNoAlt = firstNoAlt || cmp;
-    }
-    if ((tag === 'btn' || tag === 'a') && /^\s*#?\s*$/.test(String(attr('href') ?? ''))) {
-      emptyLinks++;
-      firstEmptyLink = firstEmptyLink || cmp;
-    }
+  // Blocks on the canvas: grouped by rule, the first one to show.
+  const byRule = new Map<string, BlockIssue[]>();
+  blockIssues(editor).forEach((i) => byRule.set(i.rule, [...(byRule.get(i.rule) || []), i]));
+  byRule.forEach((list, rule) => {
+    const first = list[0];
+    checks.push({
+      level: list.some((i) => i.level === 'warn') ? 'warn' : 'info',
+      text: list.length === 1 ? first.text : `${list.length}× ${BLOCK_RULES[rule] || first.text}`,
+      detail: list.slice(0, 6).map((i) => i.text).join('\n'),
+      target: first.cmp,
+      rule,
+      fix: first.fix && list.every((i) => i.fix) ? { label: list.length > 1 ? `${first.fix.label} all` : first.fix.label, run: () => list.forEach((i) => i.fix!.run()) } : undefined,
+    });
   });
-  emptyLinks && checks.push({ level: 'warn', text: `${emptyLinks} link${emptyLinks === 1 ? '' : 's'} to nowhere`, detail: 'Buttons or linked images with an empty or “#” link.', target: firstEmptyLink });
-  noAlt && checks.push({ level: 'info', text: `${noAlt} image${noAlt === 1 ? '' : 's'} without alt text`, detail: 'Many inboxes show alt text while images are blocked.', target: firstNoAlt });
-  !headText(editor, 'preheader') && checks.push({ level: 'info', text: 'No preview text', detail: 'Inboxes show the first words of the email instead. Set it in Design with nothing selected.' });
+  !headText(editor, 'preheader') && checks.push({ rule: 'preheader', level: 'info', text: 'No preview text', detail: 'Inboxes show the first words of the email instead. Set it in Design with nothing selected.' });
 
   if (compatData() && compatSettings().level !== 'off') {
     const groups = groupIssues(emailIssues(editor).filter((i) => i.severity !== 'hint'));
@@ -108,7 +112,62 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
 
   checks.push(...imageChecks(editor, html));
   checks.push(...deliveryChecks(html, await renderedScenarios(editor, html).catch(() => [])));
-  return checks;
+  checks.push(...qualityChecks(editor, html, source));
+  checks.push(...(await bigImageChecks(editor, html)));
+  // A rule the project turned off, and the same rule reported twice (canvas and compiled HTML): once.
+  const seen = new Set<string>();
+  return checks.filter((c) => {
+    if (c.rule && isRuleOff(editor, c.rule)) return false;
+    if (!c.rule) return true;
+    if (seen.has(c.rule)) return false;
+    seen.add(c.rule);
+    return true;
+  });
+}
+
+/** Accessibility, link and deliverability checks of the compiled email, and the project's own rules. */
+export function qualityChecks(editor: Editor, html: string, source = ''): ExportCheck[] {
+  const out: ExportCheck[] = qualityIssues(html).map((i) => ({ level: i.level, text: i.text, detail: i.detail, rule: i.rule }));
+  const custom = lintConfig(editor).custom;
+  if (custom.length) {
+    const hits = runCustomRules(custom, { text: visibleText(html), html, source });
+    hits.forEach((hit) =>
+      out.push({
+        level: hit.rule.level,
+        text: `${hit.rule.message}${hit.count > 1 ? ` (${hit.count}×)` : ''}`,
+        detail: `${hit.rule.detail ? `${hit.rule.detail}\n` : ''}Project rule “${hit.rule.id}”: /${hit.rule.pattern}/\n${hit.samples.join('\n')}`,
+        rule: `custom:${hit.rule.id}`,
+      }),
+    );
+  }
+  return out;
+}
+
+/** Project images over 1 MB (slow on phones; some inboxes refuse big messages). */
+async function bigImageChecks(editor: Editor, html: string): Promise<ExportCheck[]> {
+  const { assetUrl } = getLibraryContext(editor);
+  if (!assetUrl || typeof fetch === 'undefined') return [];
+  const paths = new Set<string>();
+  html.replace(/(?:src|background)=["'](?:\.\/)?(assets\/[^"']+)["']/gi, (m, p) => (paths.add(p), m));
+  html.replace(/cid:([^"')\s]+)/gi, (m, ref) => {
+    const path = assetForCid(`cid:${ref}`, (p) => !!assetUrl(p));
+    path && paths.add(path);
+    return m;
+  });
+  const big: string[] = [];
+  for (const path of Array.from(paths)) {
+    const url = assetUrl(path);
+    if (!url) continue;
+    try {
+      const size = (await (await fetch(url)).blob()).size;
+      if (size > 1024 * 1024) big.push(`${path} (${(size / 1024 / 1024).toFixed(1)} MB)`);
+    } catch {
+      // unreadable: skip
+    }
+  }
+  return big.length
+    ? [{ level: 'warn', rule: 'image-size', text: `${big.length} image${big.length === 1 ? '' : 's'} over 1 MB`, detail: `Big images load slowly on phones and make the message heavy. Resize them (PNG fixer).\n${big.join('\n')}` }]
+    : [];
 }
 
 /**
@@ -120,7 +179,7 @@ export function deliveryChecks(html: string, rendered?: { name: string; html: st
   const out = (h: string) => toCidImages(productionHtml(h)).html;
   return auditCompiledHtml(out(html), { rendered: rendered?.map((r) => ({ name: r.name, html: out(r.html) })) })
     .filter((issue) => issue.id !== 'svg' && issue.id !== 'cid')
-    .map((issue) => ({ level: issue.level === 'info' ? 'info' : 'warn', text: issue.text, detail: issue.detail }));
+    .map((issue) => ({ level: issue.level === 'info' ? 'info' : 'warn', text: issue.text, detail: issue.detail, rule: issue.rule || issue.id }));
 }
 
 /** The first component whose image source matches. */
@@ -195,6 +254,12 @@ const MENU_CSS = `
 .mjml-export { font: 12px/18px var(--mj-font, sans-serif); color: var(--mj-fg); }
 .mjml-export-checks { display: grid; gap: 6px; margin: 0 0 12px; }
 .mjml-export-check { display: grid; grid-template-columns: 16px 1fr auto; align-items: start; gap: 8px; cursor: default; padding: 8px 10px; border-radius: 6px; background: var(--mj-bg-2); color: var(--mj-fg-2); }
+.mjml-export-check-acts { display: inline-flex; align-items: center; gap: 10px; }
+.mjml-export-check .mjml-export-dismiss { color: var(--mj-fg-3); opacity: .6; display: inline-flex; }
+.mjml-export-check .mjml-export-dismiss:hover { opacity: 1; color: var(--mj-fg); }
+.mjml-export-check .mjml-export-dismiss svg { width: 12px; height: 12px; margin: 0; }
+.mjml-export-rules { display: block; margin: -4px 0 12px auto; border: 0; background: none; padding: 0; color: var(--mj-fg-3); font: 11px var(--mj-font, sans-serif); cursor: pointer; }
+.mjml-export-rules:hover { color: var(--mj-fg); }
 .mjml-export-check svg { width: 15px; height: 15px; margin-top: 1px; }
 .mjml-export-check[data-level="warn"] svg { color: var(--mj-override, #e69875); }
 .mjml-export-check[data-level="info"] svg { color: var(--mj-fg-3); }
@@ -363,6 +428,20 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           item.innerHTML = `${uiIcon(check.level === 'warn' ? 'alert' : 'info')}<span></span>`;
           const text = item.lastChild as HTMLElement;
           text.textContent = check.text;
+          const buttons = document.createElement('span');
+          buttons.className = 'mjml-export-check-acts';
+          item.appendChild(buttons);
+          if (check.fix) {
+            const fix = document.createElement('button');
+            fix.type = 'button';
+            fix.textContent = check.fix.label;
+            fix.title = 'Fix it';
+            fix.addEventListener('click', () => {
+              check.fix!.run();
+              item.remove();
+            });
+            buttons.appendChild(fix);
+          }
           if (check.action) {
             const act = document.createElement('button');
             act.type = 'button';
@@ -371,7 +450,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
               editor.Modal.close();
               check.action!.run();
             });
-            item.appendChild(act);
+            buttons.appendChild(act);
           } else if (check.target) {
             const show = document.createElement('button');
             show.type = 'button';
@@ -381,7 +460,20 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
               editor.select(check.target!);
               check.target!.view?.el?.scrollIntoView?.({ block: 'center' });
             });
-            item.appendChild(show);
+            buttons.appendChild(show);
+          }
+          if (check.rule) {
+            const dismiss = document.createElement('button');
+            dismiss.type = 'button';
+            dismiss.className = 'mjml-export-dismiss';
+            dismiss.innerHTML = uiIcon('close');
+            dismiss.title = `Don’t check this in this project (${check.rule}). Turn it back on under Rules.`;
+            dismiss.setAttribute('aria-label', 'Dismiss');
+            dismiss.addEventListener('click', () => {
+              setRuleOff(editor, check.rule!);
+              item.remove();
+            });
+            buttons.appendChild(dismiss);
           }
           list.appendChild(item);
         });
@@ -392,6 +484,13 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         ok.innerHTML = `${uiIcon('check')}<span>No issues found.</span>`;
         wrap.appendChild(ok);
       }
+      const rules = document.createElement('button');
+      rules.type = 'button';
+      rules.className = 'mjml-export-rules';
+      rules.textContent = `Rules${lintConfig(editor).off.length ? ` · ${lintConfig(editor).off.length} off` : ''}${lintConfig(editor).custom.length ? ` · ${lintConfig(editor).custom.length} custom` : ''}`;
+      rules.title = 'Which checks run in this project, and its own rules';
+      rules.addEventListener('click', () => openLintRules(editor));
+      wrap.appendChild(rules);
 
       let rawHtml = '';
       try {

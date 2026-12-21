@@ -48,6 +48,13 @@ const row = (cols: any[], gap = '16px') => ({
   mahAttrs: [{ name: 'gap', value: gap }],
   components: cols,
 });
+const tr = (cells: string[], tag = 'td') => ({
+  type: T.el,
+  tagName: 'tr',
+  mahTag: 'tr',
+  mahAttrs: [],
+  components: cells.map((c) => text(tag, c)),
+});
 const directive = (code: string) => ({ type: T.directive, mahValue: code });
 /** A built-in block: its source (`mahInner`) is what's saved; the canvas draws what it compiles to. */
 const prim = (tag: string, attrs: { name: string; value: string | null }[], inner: MahNode[]) => ({
@@ -65,7 +72,14 @@ export const isBlockForFormat = (editor: Editor, id: string) => isMahActive(edit
 export default function loadMahBlocks(editor: Editor) {
   const Blocks = editor.Blocks as any;
   const add = (id: string, label: string, name: UiIconName, category: any, content: any) =>
-    Blocks.add(`${MAH_BLOCK_PREFIX}${id}`, { label, media: icon(name), category, select: true, content });
+    Blocks.add(`${MAH_BLOCK_PREFIX}${id}`, {
+      label,
+      media: icon(name),
+      category,
+      select: true,
+      content,
+      attributes: { 'data-mah-block': `${MAH_BLOCK_PREFIX}${id}`, title: `${label}: drag onto the email, or click to insert after the selection` },
+    });
 
   add('section', 'Section', 'tSection', CAT.layout, {
     type: T.box,
@@ -83,6 +97,9 @@ export default function loadMahBlocks(editor: Editor) {
   });
   add('row-2', '2 columns', 'rowCols', CAT.layout, row([col('Left'), col('Right')]));
   add('row-3', '3 columns', 'rowCols', CAT.layout, row([col('One'), col('Two'), col('Three')]));
+  add('row-4', '4 columns', 'rowCols', CAT.layout, row([col('One'), col('Two'), col('Three'), col('Four')], '12px'));
+  add('row-1-2', '1 : 2 columns', 'rowCols', CAT.layout, row([col('Narrow', '33%'), col('Wide', '67%')]));
+  add('row-2-1', '2 : 1 columns', 'rowCols', CAT.layout, row([col('Wide', '67%'), col('Narrow', '33%')]));
   add('row-icon', 'Icon + text', 'iconLeft', CAT.layout, {
     ...row(
       [
@@ -130,6 +147,36 @@ export default function loadMahBlocks(editor: Editor) {
       { name: 'width', value: '600' },
       { name: 'alt', value: '' },
     ],
+  });
+  add('quote', 'Quote', 'tQuote', CAT.content, {
+    type: T.box,
+    tagName: 'div',
+    mahTag: 'blockquote',
+    mahAttrs: [{ name: 'style', value: 'margin:0 0 16px;padding:16px 20px;background-color:#f4f4f4;font-style:italic' }],
+    components: [text('p', 'A quote worth reading.')],
+  });
+  add('table', 'Data table', 'tTable', CAT.content, {
+    type: T.el,
+    tagName: 'table',
+    mahTag: 'table',
+    mahAttrs: [
+      { name: 'stripe', value: '#f6f6f6' },
+      { name: 'lines', value: '1px solid #e2e2e2' },
+      { name: 'cell-padding', value: '8px 12px' },
+    ],
+    components: [
+      tr(['Item', 'Qty', 'Price'], 'th'),
+      tr(['First', '1', '€10']),
+      tr(['Second', '2', '€20']),
+    ],
+  });
+  add('raw', 'Raw HTML', 'tRaw', CAT.content, {
+    type: T.el,
+    tagName: 'raw',
+    mahTag: 'raw',
+    mahAttrs: [],
+    mahInline: true,
+    content: '<!-- Written to the email as is -->',
   });
   add('hr', 'Divider', 'tDivider', CAT.content, { type: T.el, tagName: 'hr', mahTag: 'hr', mahAttrs: [] });
   add('list', 'List', 'rowStack', CAT.content, {
@@ -242,7 +289,7 @@ export default function loadMahBlocks(editor: Editor) {
         media: preview || icon('component'),
         category: CAT.components,
         select: true,
-        attributes: { ...(preview ? { class: COMPONENT_BLOCK_CLASS } : {}), ...(tipBits.length ? { title: tipBits.join(' · ') } : {}) },
+        attributes: { 'data-mah-block': `${INCLUDE_PREFIX}${name}`, ...(preview ? { class: COMPONENT_BLOCK_CLASS } : {}), ...(tipBits.length ? { title: tipBits.join(' · ') } : {}) },
         content: {
           type: T.include,
           tagName: 'div',

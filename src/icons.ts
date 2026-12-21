@@ -105,6 +105,8 @@ export const uiIconBodies = {
   tSocial: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
   tTable: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M10 4.5v15"/>',
   tRaw: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>',
+  tQuote: '<path d="M5 18c2.5-1 4-3 4-6V7H4v5h5M15 18c2.5-1 4-3 4-6V7h-5v5h5"/>',
+  tPlay: '<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="m10 9 5 3-5 3Z"/>',
   tWrapper: '<rect x="2.5" y="3.5" width="19" height="17" rx="2"/><rect x="6" y="7" width="12" height="10" rx="1"/>',
   tBody: '<rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
   tHero: '<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="M7 11h10M9 14.5h6"/>',

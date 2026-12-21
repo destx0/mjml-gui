@@ -91,3 +91,22 @@ export function toHex(value: string | null | undefined): string | undefined {
   if ([h, s, l].some(Number.isNaN)) return undefined;
   return `#${hslToRgb(((h % 360) + 360) % 360, s, l).map(hex2).join('')}`;
 }
+
+/** WCAG relative luminance of an opaque colour (0 black … 1 white), or undefined. */
+export function luminance(value: string | null | undefined): number | undefined {
+  const hex = toHex(value);
+  if (!hex) return undefined;
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio of two opaque colours (1 … 21), or undefined. */
+export function contrastRatio(a: string | null | undefined, b: string | null | undefined): number | undefined {
+  const la = luminance(a);
+  const lb = luminance(b);
+  if (la === undefined || lb === undefined) return undefined;
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}

@@ -93,7 +93,8 @@ export function createComponentBlocks(editor: Editor, session: Session) {
             },
             attributes: {
               ...(preview ? { class: COMPONENT_BLOCK_CLASS } : {}),
-              title: 'From the shared library — copied into this project when you drop it',
+              'data-mah-block': `${MAH_LIB_PREFIX}${name}`,
+              title: 'From the shared library — copied into this project when you drop or click it',
             },
           } as any);
         });

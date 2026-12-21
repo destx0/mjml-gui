@@ -19,6 +19,8 @@ import { MahDocState, evMahState, getMahState, hostOf, isMahActive, setMahState 
 import { evResponsiveUpdate } from '../../responsive/props';
 import loadMahTypes from './types';
 import loadMahBlocks from './blocks';
+import loadMahOverlay from './overlay';
+import loadMahKeys from './keys';
 
 export { isMahActive, getMahState } from './state';
 
@@ -215,6 +217,8 @@ export default function loadMahEditor(editor: Editor) {
   });
 
   loadMahBlocks(editor);
+  loadMahOverlay(editor);
+  loadMahKeys(editor);
 
   // Keep the canvas stylesheet and layout in step with edits and frame reloads.
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -238,6 +242,16 @@ export default function loadMahEditor(editor: Editor) {
     }
   });
   editor.on('canvas:frame:load frame:load', () => applyCanvasCss(editor));
+
+  // A data table's look (stripes follow the rows): redraw its cells when it or its rows change.
+  const redrawCells = (table: any) =>
+    table?.onAll?.((c: any) => ['td', 'th'].includes(c.get('mahTag')) && c.view?.renderAttributes?.());
+  editor.on('component:update:mahAttrs', (c: any) => c.get('mahTag') === 'table' && redrawCells(c));
+  editor.on('component:add component:remove', (c: any) => {
+    if (!['tr', 'td', 'th', 'tbody', 'thead'].includes(c?.get?.('mahTag'))) return;
+    // After the move settles (the removed one has no parent any more).
+    setTimeout(() => editor.getWrapper()?.onAll((t: any) => t.get('mahTag') === 'table' && redrawCells(t)));
+  });
 }
 
 export { formatMah };

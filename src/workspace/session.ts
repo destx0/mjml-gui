@@ -6,6 +6,8 @@
 import type { Editor } from 'grapesjs';
 import { cmdGetSource } from '../core/contracts';
 import { setLibraryContext, setLibraryActions, LibraryContext } from '../library/context';
+import { setLintConfig } from '../compat/lintConfig';
+import { setSavedLinks } from '../inspector/links';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
 import { createWorkspace, isMahName, Project, Workspace } from './workspace';
@@ -207,7 +209,10 @@ export function createSession(editor: Editor) {
       state.project?.releaseAssets();
       const project = state.workspace.project(id);
       state.project = project;
-      state.projectName = (await project.meta()).name;
+      const meta = await project.meta();
+      state.projectName = meta.name;
+      setLintConfig(editor, meta.lint);
+      setSavedLinks(editor, meta.links);
       state.file = null;
       state.trail = [];
       // Heal projects whose initial repo init failed (e.g. before the `.git` fallback).
@@ -235,6 +240,8 @@ export function createSession(editor: Editor) {
       state.file = null;
       state.trail = [];
       setLibraryContext({}, editor);
+      setLintConfig(editor, null);
+      setSavedLinks(editor, null);
       emit();
     },
 
@@ -345,6 +352,18 @@ export function createSession(editor: Editor) {
       filesChanged();
       refreshStatus();
       return finalName;
+    },
+    async addAsset(file: File) {
+      if (!state.project) throw new Error('Open a project first');
+      const path = await state.project.addAsset(file);
+      editor.trigger('workspace:asset-added', path);
+      refreshStatus();
+      return path;
+    },
+    async saveProjectSettings(patch: Record<string, unknown>) {
+      if (!state.project) return;
+      await state.project.setMeta(patch as any);
+      refreshStatus();
     },
   }, editor);
 

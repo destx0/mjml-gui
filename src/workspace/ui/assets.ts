@@ -46,6 +46,15 @@ export function bindProjectAssets(editor: Editor, session: Session) {
     });
   }
 
+  // Images added by the editor (dropped on the canvas, composited posters).
+  editor.on('workspace:asset-added', (path: string) => {
+    const url = session.state.project?.assetUrl(path);
+    if (!url || paths.has(url)) return;
+    paths.set(url, path);
+    am.add({ type: 'image', src: url, name: path.split('/').pop(), mjwsPath: path });
+    refreshCidImages(editor);
+  });
+
   // Uploads go into the project folder.
   const config = am.getConfig?.() || am.config || {};
   const previousUpload = config.uploadFile;

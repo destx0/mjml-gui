@@ -25,6 +25,8 @@ export interface AuditIssue {
   level: AuditLevel;
   text: string;
   detail?: string;
+  /** Lint rule id (link problems: `link-http`, `link-empty`…). */
+  rule?: string;
 }
 
 export const GMAIL_CLIP_BYTES = 102 * 1024;
@@ -189,6 +191,7 @@ export function auditCompiledHtml(html: string, opts: AuditOptions = {}): AuditI
     const t = LINK_TEXT[kind];
     issues.push({
       id: 'link',
+      rule: `link-${kind}`,
       level: t.level,
       text: `${hrefs.length} ${hrefs.length === 1 ? t.one : t.many}`,
       detail: `${t.detail}\n${hrefs.slice(0, 3).map((h) => h || '(empty)').join('\n').slice(0, 300)}`,

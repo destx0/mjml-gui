@@ -31,7 +31,12 @@ export interface IncludeContext {
 }
 
 const MAX_DEPTH = 12;
-const PROP_RE = /\{\{\s*([A-Za-z_][\w-]*)\s*(?:\|([^}]*))?\}\}/g;
+/**
+ * `{{name}}`, `{{name|default}}`, and with a type for the Design panel:
+ * `{{name:boolean|true}}`, `{{size:select(small,large)|small}}`,
+ * `{{count:number}}`, `{{note:textarea}}` (also color, image, url, text).
+ */
+const PROP_RE = /\{\{\s*([A-Za-z_][\w-]*)\s*(?::\s*([a-z]+(?:\([^)}]*\))?)\s*)?(?:\|([^}]*))?\}\}/g;
 
 /** POSIX dirname + join with `.`/`..` handling. */
 export function resolvePath(from: string, rel: string): string {
@@ -95,7 +100,7 @@ export function propsOf(node: MahElement): Record<string, string> {
 
 /** Replace `{{prop}}` placeholders in a string. */
 export function substituteProps(value: string, props: Record<string, string>, missing: (name: string) => void): string {
-  return value.replace(PROP_RE, (_m, name: string, def: string | undefined) => {
+  return value.replace(PROP_RE, (_m, name: string, _type: string | undefined, def: string | undefined) => {
     if (Object.prototype.hasOwnProperty.call(props, name)) return props[name];
     if (def !== undefined) return def.trim();
     missing(name);
@@ -103,12 +108,15 @@ export function substituteProps(value: string, props: Record<string, string>, mi
   });
 }
 
-export type PropKind = 'color' | 'image' | 'url' | 'text';
+export type PropKind = 'color' | 'image' | 'url' | 'text' | 'boolean' | 'number' | 'textarea' | 'select';
+const PROP_KINDS = new Set<PropKind>(['color', 'image', 'url', 'text', 'boolean', 'number', 'textarea', 'select']);
 
 export interface ComponentPropSpec {
   name: string;
   default?: string;
   kind: PropKind;
+  /** A `select(a,b,c)` prop's choices. */
+  options?: string[];
 }
 
 export interface ContentAreaSpec {
@@ -118,21 +126,29 @@ export interface ContentAreaSpec {
 }
 
 /** Every prop a component reads, with its default (the inspector builds fields from these). */
-export function componentProps(src: string): { name: string; default?: string }[] {
+export function componentProps(src: string): { name: string; default?: string; type?: string }[] {
   const seen = new Map<string, string | undefined>();
-  src.replace(PROP_RE, (_m, name: string, def: string | undefined) => {
+  const types = new Map<string, string>();
+  src.replace(PROP_RE, (_m, name: string, type: string | undefined, def: string | undefined) => {
     if (!seen.has(name) || (seen.get(name) === undefined && def !== undefined)) seen.set(name, def?.trim());
+    if (type && !types.has(name)) types.set(name, type);
     return '';
   });
-  return Array.from(seen).map(([name, d]) => (d === undefined ? { name } : { name, default: d }));
+  return Array.from(seen).map(([name, d]) => ({ name, ...(d === undefined ? {} : { default: d }), ...(types.has(name) ? { type: types.get(name) } : {}) }));
 }
 
 /** Infer the kind of each prop from how `{{name}}` is used in the component source. */
 export function componentPropSpecs(src: string): ComponentPropSpec[] {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return componentProps(src).map((p) => {
+  return componentProps(src).map(({ type, ...p }) => {
+    const declared = /^([a-z]+)(?:\(([^)]*)\))?$/.exec(type || '');
+    if (declared && PROP_KINDS.has(declared[1] as PropKind)) {
+      const kind = declared[1] as PropKind;
+      const options = kind === 'select' ? (declared[2] || '').split(',').map((o) => o.trim()).filter(Boolean) : undefined;
+      return { ...p, kind, ...(options ? { options } : {}) };
+    }
     const n = esc(p.name);
-    const placeholder = `\\{\\{\\s*${n}(?:\\s*\\|[^}]*)?\\s*\\}\\}`;
+    const placeholder = `\\{\\{\\s*${n}\\s*(?::[^|}]*)?(?:\\|[^}]*)?\\}\\}`;
     let kind: PropKind = 'text';
     if (
       new RegExp(`<img\\b[^>]*\\bsrc\\s*=\\s*["']?${placeholder}`, 'i').test(src) ||
@@ -312,7 +328,16 @@ export function expandIncludes(nodes: MahNode[], ctx: IncludeContext, src?: stri
   return out;
 }
 
-function expandOne(node: MahElement, ctx: IncludeContext, src?: string): MahNode[] {
+/**
+ * One component use replaced by the component's own content (props filled
+ * in, `<content>` areas filled from the use's children): what Detach puts
+ * in the document. Components it uses stay component uses.
+ */
+export function expandComponentUse(node: MahElement, ctx: IncludeContext): MahNode[] {
+  return expandOne(node, ctx, undefined, false);
+}
+
+function expandOne(node: MahElement, ctx: IncludeContext, src?: string, deep = true): MahNode[] {
   const chain = ctx.chain || [ctx.file];
   const target = componentTarget(node, ctx.file, ctx.host);
   const ref = target.label;
@@ -363,7 +388,7 @@ function expandOne(node: MahElement, ctx: IncludeContext, src?: string): MahNode
 
   // The component's own includes resolve relative to the component file.
   const inner: IncludeContext = { ...ctx, file: path, chain: [...chain, path] };
-  return trimEdges(expandIncludes(filled, inner, text));
+  return trimEdges(deep ? expandIncludes(filled, inner, text) : filled);
 }
 
 /** Drop leading/trailing whitespace-only text of an expanded component. */

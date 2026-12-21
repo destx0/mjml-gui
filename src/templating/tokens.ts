@@ -56,6 +56,40 @@ export async function scenarioPaths(editor?: Editor): Promise<string[]> {
   return Array.from(seen);
 }
 
+/** The token menu's items: what the email uses, test data, Marketo lead and system tokens. */
+export async function tokenMenuItems(editor: Editor, insert: (token: string) => void): Promise<PopoverItem[]> {
+  let src = '';
+  try {
+    src = String(editor.getHtml());
+  } catch {
+    // empty editor
+  }
+  const items: PopoverItem[] = [];
+  const used = usedTokens(src, editor);
+  if (used.length) {
+    items.push({ heading: 'In this email' });
+    used.forEach((token) => items.push({ label: token, mono: true, run: () => insert(token) }));
+  }
+  const known = new Set(used);
+  const fromData = (await scenarioPaths(editor)).map((p) => `$${p}`).filter((t) => !known.has(t));
+  if (fromData.length) {
+    items.push({ heading: 'Test data' });
+    fromData.slice(0, 30).forEach((token) => items.push({ label: token, mono: true, run: () => insert(token) }));
+  }
+  items.push({ heading: 'Marketo lead' });
+  LEAD_FIELDS.forEach(([field, fallback]) =>
+    items.push({ label: field, key: fallback ? `default “${fallback}”` : 'empty default', run: () => insert(`{{lead.${field}:default=${fallback}}}`) }),
+  );
+  items.push({ heading: 'Marketo system' });
+  SYSTEM.forEach((name) => items.push({ label: `{{system.${name}}}`, mono: true, run: () => insert(`{{system.${name}}}`) }));
+  return items;
+}
+
+/** The token menu under `anchor`; `insert` gets the picked token. */
+export async function openTokenMenu(editor: Editor, anchor: HTMLElement, insert: (token: string) => void) {
+  popoverMenu(anchor, await tokenMenuItems(editor, insert));
+}
+
 export default function loadTokenPicker(editor: Editor) {
   const rteModule = editor.RichTextEditor as any;
   if (!getTemplateLanguage(editor) || !rteModule?.add) return;
@@ -77,32 +111,8 @@ export default function loadTokenPicker(editor: Editor) {
         }
         doc.execCommand('insertText', false, text);
       };
-      let src = '';
-      try {
-        src = String(editor.getHtml());
-      } catch {
-        // empty editor
-      }
-      const items: PopoverItem[] = [];
-      const used = usedTokens(src, editor);
-      if (used.length) {
-        items.push({ heading: 'In this email' });
-        used.forEach((token) => items.push({ label: token, mono: true, run: () => insert(token) }));
-      }
-      const known = new Set(used);
-      const fromData = (await scenarioPaths(editor)).map((p) => `$${p}`).filter((t) => !known.has(t));
-      if (fromData.length) {
-        items.push({ heading: 'Test data' });
-        fromData.slice(0, 30).forEach((token) => items.push({ label: token, mono: true, run: () => insert(token) }));
-      }
-      items.push({ heading: 'Marketo lead' });
-      LEAD_FIELDS.forEach(([field, fallback]) =>
-        items.push({ label: field, key: fallback ? `default “${fallback}”` : 'empty default', run: () => insert(`{{lead.${field}:default=${fallback}}}`) }),
-      );
-      items.push({ heading: 'Marketo system' });
-      SYSTEM.forEach((name) => items.push({ label: `{{system.${name}}}`, mono: true, run: () => insert(`{{system.${name}}}`) }));
       const anchor = (rte.actionbar?.querySelector('[title="Insert token"], [data-mj-tip="Insert token"]') || rte.actionbar) as HTMLElement | undefined;
-      popoverMenu(anchor, items);
+      popoverMenu(anchor, await tokenMenuItems(editor, insert));
     },
   };
 

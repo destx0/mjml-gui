@@ -54,6 +54,10 @@ export const mahIncludesIn = (src: string) => {
 export interface ProjectMeta {
   name: string;
   createdAt: number;
+  /** Lint settings: checks turned off and the project's own rules (compat/lintConfig.ts). */
+  lint?: unknown;
+  /** Saved special links (Unsubscribe, View in browser…) the link editor offers. */
+  links?: unknown;
 }
 
 /** What a new project starts with. */

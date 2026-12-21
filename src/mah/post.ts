@@ -14,7 +14,7 @@
  */
 import { selectAll } from 'css-select';
 import { MahAttr, MahElement, MahNode, el, getAttr, hasAttr, isElement } from './ast';
-import { toHex } from './color';
+import { luminance, toHex } from './color';
 import { CssItem, CssRule, Decl, makeAdapter, parseDecls, printStyle, setStyle } from './css';
 import { printInline } from './format';
 import { MARK } from './lower';
@@ -152,6 +152,16 @@ function verticalMargins(list: Decl[]): Decl[] {
   ];
 }
 
+/**
+ * Pure black fills: Apple Mail and iOS dark mode turn `#000000` into their
+ * own dark grey; `#010101` looks the same and is left alone.
+ */
+export function darkSafeFill(d: Decl): Decl {
+  if (!/^background(-color)?$/.test(d.prop)) return d;
+  const next = d.value.replace(/(^|\s)(#000000|#000|black)(?=\s|$)/i, '$1#010101');
+  return next === d.value ? d : { ...d, value: next };
+}
+
 function button(table: MahElement): MahNode[] {
   const tr = table.children.find(isElement);
   const td = tr?.children.find(isElement);
@@ -160,7 +170,7 @@ function button(table: MahElement): MahNode[] {
   const ad = decls(a);
   // Fill and border belong to the cell: Word draws neither on a link.
   const toCell = (p: string) => /^background(-color|-image)?$/.test(p) || /^border(-(top|right|bottom|left))?(-(width|style|color))?$/.test(p);
-  const moved = ad.filter((d) => toCell(d.prop));
+  const moved = ad.filter((d) => toCell(d.prop)).map(darkSafeFill);
   const radius = lastValue(ad, 'border-radius');
   const keep = ad.filter((d) => !toCell(d.prop));
   // Vertical spacing written on the button: padding on a cell around it
@@ -174,6 +184,14 @@ function button(table: MahElement): MahNode[] {
   }
   // A label's words stay whole (the email breaks long words elsewhere).
   if (!keep.some((d) => d.prop === 'word-break')) keep.push({ prop: 'word-break', value: 'normal', important: false });
+  // A light label on a darker button: iOS and Apple Mail dark mode can't darken it into the fill.
+  const labelColor = lastValue(keep, 'color');
+  const fillColor = plainColor(lastValue(moved, 'background-color')) || plainColor(lastValue(moved, 'background'));
+  const lLabel = luminance(labelColor);
+  const lFill = luminance(fillColor);
+  if (labelColor && lLabel !== undefined && lFill !== undefined && lLabel > lFill && !keep.some((d) => d.prop === '-webkit-text-fill-color')) {
+    keep.push({ prop: '-webkit-text-fill-color', value: labelColor, important: false });
+  }
   const pad = paddingBox(ad);
   const tdDecls: Decl[] = [...moved];
   if (radius) tdDecls.push({ prop: 'border-radius', value: radius, important: false });

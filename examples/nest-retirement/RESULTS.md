@@ -9,7 +9,7 @@ last MJML export of the same email (the old demo project, frozen in `out/today/`
 
 | | Today (MJML) | .mah | Change |
 |---|---:|---:|---|
-| Size | 100.1 KB | 84.9 KB | 15% less |
+| Size | 100.1 KB | 85.0 KB | 15% less |
 | Lines | 160 | 1175 | indented, not compacted |
 | Longest line | 9,311 chars | 1,430 chars | 85% less |
 | Tables | 187 | 65 | 65% less |
@@ -37,7 +37,7 @@ in the repo. `MAHMAIL_BENCHMARK_HTML=<file> npx vitest run mah-benchmark` re-mea
 
 | Scenario | Production | .mah | Whitespace collapsed: production / .mah | Tables | Same text | Same links |
 |---|---:|---:|---:|---:|---:|---:|
-| Registered + FAD | 254.2 KB | 50.7 KB | 83.8 KB / 37.1 KB | 173 / 42 | 100.0% of 1161 words | all 9 |
+| Registered + FAD | 254.2 KB | 50.7 KB | 83.8 KB / 37.2 KB | 173 / 42 | 100.0% of 1161 words | all 9 |
 | Registered + Standard | 264.2 KB | 54.5 KB | 89.3 KB / 39.9 KB | 185 / 44 | 100.0% of 1417 words | all 10 |
 | Unregistered + Standard | 226.4 KB | 59.1 KB | 83.4 KB / 40.1 KB | 170 / 52 | 100.0% of 1418 words | all 10 |
 | Unregistered + Zero Pot | 181.6 KB | 43.0 KB | 68.8 KB / 30.9 KB | 137 / 36 | 100.0% of 1100 words | all 8 |

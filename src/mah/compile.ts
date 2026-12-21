@@ -66,6 +66,11 @@ const byteLength = (s: string) => {
   return n;
 };
 
+/** Whether any element under `root` is one of `names`. */
+function hasTag(root: MahElement, names: string[]): boolean {
+  return root.children.some((c) => c.type === 'element' && (names.includes(c.name) || hasTag(c, names)));
+}
+
 export function statsOf(html: string): CompileStats {
   const lines = html.split('\n');
   const style = (html.match(/<style[^>]*>[\s\S]*?<\/style>/gi) || []).join('');
@@ -106,9 +111,13 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     // <style media="…">: its rules only apply there, so they stay in a media block (never inlined).
     if (sheet) css += (s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) + '\n';
   }
+  // The email's link colour first: any stylesheet rule for links wins over it.
+  if (doc.linkColor && !/[;{}<>]/.test(doc.linkColor)) css = `a { color: ${doc.linkColor}; }\n${css}`;
+  // No title: the preview text (screen readers and "View in browser" pages show the title).
+  if (!doc.title && doc.preheader) doc.title = doc.preheader.replace(/&quot;/g, '"');
   const items = parseCss(css);
   // Rules for the built-in blocks' tags follow them to what they compile to.
-  rewriteSelectors(items, { grid: '.mah-grid', menu: '.mah-menu', social: '.mah-social', video: '.mah-video' });
+  rewriteSelectors(items, { grid: '.mah-grid', menu: '.mah-menu', social: '.mah-social', video: '.mah-video', blockquote: '.mah-quote' });
 
   // The email tree: root div (body class/style) > Outlook ghost table > container.
   // Content column(s): consecutive nodes share one; a <section max-width> gets its own, wider one.
@@ -183,7 +192,11 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     (g.node as { value: string }).value = `<!--[if mso]><table role="presentation" align="center" width="${g.width ? doc.width : '100%'}" cellpadding="0" cellspacing="0" border="0"${bgHex ? ` bgcolor="${bgHex}"` : ''}><tr><td><![endif]-->`;
   }
 
-  const styleText = [BASE_CSS, printCss([...doc.generatedCss, ...kept])].filter(Boolean).join('\n');
+  // Lists that stay lists (a numbered list with Velocity in it): dark mode recolours their text, not their markers.
+  const darkMarkers: CssItem[] = hasTag(body, ['ul', 'ol'])
+    ? [{ type: 'at', name: 'media', prelude: '(prefers-color-scheme: dark)', rules: [{ type: 'rule', selector: 'li::marker', decls: [{ prop: 'color', value: '#c4c4c4', important: true }] }] }]
+    : [];
+  const styleText = [BASE_CSS, printCss([...doc.generatedCss, ...kept, ...darkMarkers])].filter(Boolean).join('\n');
   // The compiler's metas, unless the author wrote their own.
   const authorMeta = (test: (m: MahElement) => boolean) => doc.head.some((h) => h.type === 'element' && h.name === 'meta' && test(h));
   const metaName = (n: string) => (m: MahElement) => (getAttr(m, 'name') || '').toLowerCase() === n;

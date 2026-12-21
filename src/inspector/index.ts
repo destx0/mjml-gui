@@ -9,6 +9,8 @@
  */
 import { evMahState, isMahActive } from '../mah/editor/state';
 import { MAH_PANEL_CSS, mahEmailSections, mahSections } from '../mah/editor/inspector';
+import { LINK_CSS } from './links';
+import { DESIGN_ROWS_CSS } from '../mah/editor/designRows';
 import { clearMahTierOverrides, getMahOverrides, isMahOverrideTier, targetClassOf, tierMaxWidth } from '../mah/editor/responsive';
 import { T as MAH_T } from '../mah/editor/convert';
 import type { Component, Editor } from 'grapesjs';
@@ -48,7 +50,7 @@ function ensureCss() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjf]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjf', '');
-  style.textContent = INSPECTOR_CSS + LOGIC_PANEL_CSS + MAH_PANEL_CSS;
+  style.textContent = INSPECTOR_CSS + LOGIC_PANEL_CSS + MAH_PANEL_CSS + LINK_CSS + DESIGN_ROWS_CSS;
   document.head.appendChild(style);
 }
 

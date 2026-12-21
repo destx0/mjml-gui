@@ -60,16 +60,67 @@ function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, strin
     if (a.name === 'id') return;
     out[a.name] = a.value === null ? '' : decodeEntities(a.value);
   });
+  // Visibility shows through the canvas stylesheet (hiddenCss), not a raw attribute.
+  if (out['hide-on'] !== undefined) {
+    out['data-mah-hide'] = out['hide-on'].trim().toLowerCase();
+    delete out['hide-on'];
+  }
   if (m.get('mahTag') === 'img') {
     out.src = canvasSrc(out.src || '', resolve, out.width, out.height);
+    // An image's align is a block alignment in .mah (the compiler wraps it), not a float.
+    if (['left', 'center', 'right'].includes((out.align || '').toLowerCase())) {
+      out['data-mah-align'] = out.align.toLowerCase();
+      delete out.align;
+    }
   }
   return out;
+}
+
+/** The data table a cell belongs to (`<table stripe cell-padding lines>`), and whether its row is striped. */
+export function dataCellStyle(cell: Component): string {
+  const row = cell.parent();
+  if (!row || row.get('mahTag') !== 'tr') return '';
+  let table: Component | undefined = row.parent();
+  while (table && table.get('mahTag') !== 'table') table = table.parent();
+  if (!table) return '';
+  const stripe = attr(table, 'stripe');
+  const pad = attr(table, 'cell-padding');
+  const lines = attr(table, 'lines');
+  if (!stripe && !pad && !lines) return '';
+  const decls: string[] = [];
+  if (pad) decls.push(`padding:${pad}`);
+  if (lines) decls.push(`border-bottom:${lines}`);
+  if (cell.get('mahTag') === 'th') decls.push('text-align:left');
+  if (stripe) {
+    // Body rows (not in <thead>, not all <th>), counted in order: every second one.
+    let n = 0;
+    let striped = false;
+    const visit = (list: Component[], head: boolean): void =>
+      list.forEach((c) => {
+        const tag = c.get('mahTag');
+        if (tag === 'thead') return visit(c.components().models, true);
+        if (tag === 'tbody' || tag === 'tfoot') return visit(c.components().models, false);
+        if (tag !== 'tr') return;
+        const cells = c.components().models;
+        const isHead = head || (cells.length > 0 && cells.every((x: Component) => x.get('mahTag') === 'th'));
+        if (isHead) return;
+        if (c === row) striped = n % 2 === 1;
+        n++;
+      });
+    visit(table.components().models, false);
+    if (striped) decls.push(`background-color:${stripe}`);
+  }
+  return decls.join(';');
 }
 
 /** Extra attributes and style the layout adds on the canvas (never saved). */
 function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>; style: string; classes: string[] } {
   const type = m.get('type');
   const tag = m.get('mahTag');
+  if (tag === 'td' || tag === 'th') return { attrs: {}, style: dataCellStyle(m), classes: [] };
+  if (tag === 'table' && (attr(m, 'stripe') || attr(m, 'cell-padding') || attr(m, 'lines'))) {
+    return { attrs: { cellpadding: '0', cellspacing: '0', border: '0', ...(attr(m, 'width') ? {} : { width: '100%' }) }, style: 'border-collapse:collapse', classes: [] };
+  }
   if (type === T.col) {
     const row = m.parent();
     if (!row || row.get('type') !== T.row) return { attrs: {}, style: '', classes: [] };
@@ -123,7 +174,9 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     else if (align === 'right') decls.push('margin-left:auto', 'margin-right:0');
     else decls.push('margin-left:0', 'margin-right:auto');
     const fullAt = px(attr(m, 'full-at'));
-    return { attrs: fullAt ? { 'data-mah-full': String(fullAt) } : {}, style: decls.join(';'), classes: [] };
+    const out: Record<string, string> = fullAt ? { 'data-mah-full': String(fullAt) } : {};
+    if (attr(m, 'hover-bg') || attr(m, 'hover-color') || attr(m, 'hover-border')) out['data-mah-hover'] = (m as any).cid;
+    return { attrs: out, style: decls.join(';'), classes: [] };
   }
   return { attrs: {}, style: '', classes: [] };
 }

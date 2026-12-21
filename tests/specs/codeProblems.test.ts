@@ -160,11 +160,36 @@ describe('.mah layer names', () => {
     };
     walk(editor.getWrapper());
     expect(Array.from(names)).toEqual(
-      expect.arrayContaining(['mah-section', 'mah-box', 'mah-row', 'mah-col', 'mah-btn', 'mah-img', 'mah-h2', 'mah-p', 'mah-div', 'IconStat', 'FeatureCard']),
+      expect.arrayContaining(['mah-row', 'mah-col', 'mah-btn', 'mah-img', 'mah-h2', 'mah-p', 'mah-li', 'IconStat', 'FeatureCard']),
     );
     // Components keep their proper name; every other element is mah-<tag>.
-    expect(Array.from(names).filter((n) => !n.startsWith('mah-')).sort()).toEqual(['FeatureCard', 'Footer', 'IconCard', 'IconStat', 'LegendItem']);
+    expect(Array.from(names).filter((n) => !n.startsWith('mah-')).sort()).toEqual([
+      'BulletList',
+      'Callout',
+      'CardList',
+      'ContentSection',
+      'DetailsSection',
+      'FeatureCard',
+      'Footer',
+      'HelpBox',
+      'Hero',
+      'IconCard',
+      'IconStat',
+      'LegendItem',
+      'LogoHeader',
+      'Notes',
+      'PieChart',
+    ]);
     expect(editor.getWrapper()!.getName()).toBe('mah-body');
+    // Sections and boxes now live in the components: the footer has both.
+    loadMahSource(editor, { path: 'components/Footer.mah', src: files['components/Footer.mah'], files });
+    const inFooter = new Set<string>();
+    const walkFooter = (c: any) => {
+      if (c.get('mahTag') && !c.get('mahFrozen')) inFooter.add(c.getName());
+      c.components().forEach(walkFooter);
+    };
+    walkFooter(editor.getWrapper());
+    expect(Array.from(inFooter)).toEqual(expect.arrayContaining(['mah-section', 'mah-box']));
     // A component file opens without warnings about its own <content>.
     loadMahSource(editor, { path: 'components/FeatureCard.mah', src: files['components/FeatureCard.mah'], files });
     expect(compileOpenMah(editor).warnings).toEqual([]);

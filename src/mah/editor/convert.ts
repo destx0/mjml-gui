@@ -151,7 +151,9 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
     case SLOT_SENTINEL: {
       const slotName = String(n.attrs.find((a) => a.name === 'name')?.value || '');
       const isFallback = n.attrs.some((a) => a.name === 'data-fallback');
-      const kids = componentDefs(n.children, ctx);
+      // Content with an inline element (an image beside paragraphs) keeps its whitespace, as a <box> does,
+      // so the include saves back exactly as written.
+      const kids = componentDefs(n.children, ctx, hasContent(n) && !isBlockContent(n));
       return {
         type: T.slot,
         tagName: 'div',

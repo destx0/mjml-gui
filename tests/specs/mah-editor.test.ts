@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'fs';
 import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { cmdGetSource, cmdGetHtml } from '../../src/commands';
-import { compileMah, registerSass } from '../../src/mah';
+import { compileMah, compileMahSource, registerSass } from '../../src/mah';
 import { closeMah, compileOpenMah, isMahActive, loadMahSource, readMah, templateSource } from '../../src/mah/editor';
 import { createMahBinding } from '../../src/mah/editor/binding';
 import { mahEmailSections, mahSections } from '../../src/mah/editor/inspector';
@@ -54,6 +54,13 @@ const render = (model: any): HTMLElement => {
 };
 
 describe('round trip', () => {
+  test("a component's content with an image beside paragraphs saves back as written", () => {
+    const path = 'emails/Help.mah';
+    const src = `<body>\n  <ContentSection>\n    <HelpBox title="Help">\n      <p>One</p>\n      <img class="pw-logo" src="cid:x" width="200" height="91" alt="Logo">\n      <p>Two</p>\n    </HelpBox>\n  </ContentSection>\n</body>\n`;
+    loadMahSource(editor, { path, src, files: { ...files, [path]: src } });
+    expect(readMah(editor)).toBe(src);
+  });
+
   test.each(Object.keys(files).filter((p) => p.endsWith('.mah')))('%s opens and saves unchanged', (path) => {
     open(path);
     expect(isMahActive(editor)).toBe(true);
@@ -535,6 +542,28 @@ describe('phase 3 — connect the panels', () => {
     expect(freshBlock.get('attributes').class).toBe('mah-cmp-block');
     expect(freshBlock.get('content').mahTag).toBe('Fresh');
   });
+  test('every demo component drops in from Elements with its preview, and compiles cleanly', () => {
+    const src = '<head>\n  <link rel="stylesheet" href="../styles/system.scss">\n</head>\n<body class="email">\n  <p>Start</p>\n</body>\n';
+    open('emails/Built.mah', src);
+    const names = Object.keys(files)
+      .filter((p) => p.startsWith('components/'))
+      .map((p) => p.slice('components/'.length, -'.mah'.length));
+    expect(names).toEqual(expect.arrayContaining(['LogoHeader', 'Hero', 'ContentSection', 'Callout', 'HelpBox', 'Footer']));
+    names.forEach((name) => {
+      const block = editor.Blocks.get(`mahb-inc-${name}`) as any;
+      expect(block).toBeTruthy();
+      expect(block.get('media')).toContain('class="mah-cmp-preview"');
+      editor.getWrapper()!.append(block.get('content'));
+    });
+    const saved = readMah(editor);
+    names.forEach((name) => expect(saved).toMatch(new RegExp(`<${name}[\\s/>]`)));
+    const res = compileMahSource(saved, { path: 'emails/Built.mah', host: { readFile: (p: string) => files[p] } });
+    expect(res.diagnostics.filter((d) => d.level === 'error')).toEqual([]);
+    // Fallback content stands in until something is dropped into the component.
+    expect(res.html).toContain('Your headline');
+    expect(res.html).toContain('Write your message here.');
+  });
+
   test('create component (⌥⌘K) turns a .mah box into components/<Name>.mah and a <Name /> tag', async () => {
     const { setLibraryActions } = await import('../../src/library/context');
     const { canExtractMah, createMahComponentFrom, includeSrcFor } = await import('../../src/mah/editor/extract');

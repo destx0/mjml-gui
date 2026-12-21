@@ -1,0 +1,9 @@
+<!-- A spaced bullet list in body type, before a boxed block. -->
+<div class="fs-18 section-end">
+  <ul class="list list-spaced">
+    <content>
+      <li>First point</li>
+      <li>Second point</li>
+    </content>
+  </ul>
+</div>

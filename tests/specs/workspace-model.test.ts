@@ -28,7 +28,26 @@ describe('workspace', () => {
     const project = await ws.createProject('Acme Newsletters');
     expect(project.id).toBe('acme-newsletters');
     expect(await project.emails()).toEqual(['Welcome.mah']);
-    expect(await project.components()).toEqual(['FeatureCard.mah', 'Footer.mah', 'IconCard.mah', 'IconStat.mah', 'LegendItem.mah']);
+    expect(await project.components()).toEqual([
+      'BulletList.mah',
+      'Callout.mah',
+      'CardList.mah',
+      'ContentSection.mah',
+      'DetailsSection.mah',
+      'FeatureCard.mah',
+      'Footer.mah',
+      'HelpBox.mah',
+      'Hero.mah',
+      'IconCard.mah',
+      'IconStat.mah',
+      'LegendItem.mah',
+      'LogoHeader.mah',
+      'Notes.mah',
+      'PieChart.mah',
+    ]);
+    // The demo email is built from them: the header and hero are components too.
+    expect(await project.readEmail('Welcome.mah')).toContain('<LogoHeader />');
+    expect(await project.readEmail('Welcome.mah')).toContain('<Hero title=');
     expect(Object.keys(await project.mahFiles())).toEqual(expect.arrayContaining(['styles/system.scss', 'styles/tokens.scss']));
     expect(await project.readEmail('Welcome.mah')).toContain('ifMemberInFad.equalsIgnoreCase("true")');
     expect(await project.readEmail('Welcome.mah')).toContain('<IconStat');
@@ -41,6 +60,17 @@ describe('workspace', () => {
     expect(info).toMatchObject({ id: 'acme-newsletters', name: 'Acme Newsletters', emails: ['Welcome.mah'] });
     await ws.createProject('Acme Newsletters');
     expect((await ws.listProjects()).map((p) => p.id).sort()).toEqual(['acme-newsletters', 'acme-newsletters-2']);
+  });
+
+  test('an empty project: no emails, components or styles, still a first version', async () => {
+    const ws = createWorkspace(memRoot());
+    const project = await ws.createProject('Blank slate', { start: 'empty' });
+    expect(project.id).toBe('blank-slate');
+    expect(await project.emails()).toEqual([]);
+    expect(await project.components()).toEqual([]);
+    expect(await project.stylesheets()).toEqual([]);
+    expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
+    expect((await ws.listProjects()).map((p) => p.id)).toEqual(['blank-slate']);
   });
 
   test('the demo email: its data, existing files kept', async () => {

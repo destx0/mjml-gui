@@ -1,0 +1,10 @@
+<!-- The top banner: a headline beside an illustration (stacked and centred on desktop), then a gap. -->
+<section class="hero" max-width="1280px">
+  <div class="hero-split">
+    <div class="hero-text">
+      <h1 class="fs-32">{{title | Your headline}}</h1>
+    </div>
+    <div class="hero-img"><img src="{{image | cid:Banner}}" width="212" height="200" alt=""></div>
+  </div>
+</section>
+<div class="hero-gap">&nbsp;</div>

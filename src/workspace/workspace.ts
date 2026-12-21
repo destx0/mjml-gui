@@ -56,6 +56,9 @@ export interface ProjectMeta {
   createdAt: number;
 }
 
+/** What a new project starts with. */
+export type ProjectStart = 'demo' | 'empty';
+
 export interface ProjectInfo {
   id: string;
   name: string;
@@ -501,16 +504,24 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       return !!((await exists(root, `${id}/${META_FILE}`)) || (await exists(root, `${id}/${EMAILS}`)));
     },
 
-    async createProject(name: string) {
+    /**
+     * A new project folder. `demo` (the default) starts with the demo email built
+     * from components, its components and stylesheets; `empty` with no files.
+     */
+    async createProject(name: string, opts: { start?: ProjectStart } = {}) {
       const taken = (await list(root)).map((e) => e.name);
       const id = uniqueName(slug(name), taken, '-');
       const project = open(id);
       await project.setMeta({ name: safeName(name), createdAt: Date.now() });
-      // New projects start in .mah: the Nest email, its components and stylesheets.
-      await project.createMahDemo('Welcome');
+      if ((opts.start ?? 'demo') === 'demo') await project.createMahDemo('Welcome');
       // OS clutter (and fallback history dir when `.git` is blocked) never becomes a "change" to save.
       await writeFile(root, `/${id}/.gitignore`, `.DS_Store\nThumbs.db\ndesktop.ini\n${FALLBACK_GIT_DIR}/\n`);
-      await project.repo.init('Create project');
+      // History is a bonus: a folder that refuses it still makes a project (opening it tries again).
+      try {
+        await project.repo.init('Create project');
+      } catch (err) {
+        console.warn('[mahMail] project history could not be started', err);
+      }
       return project;
     },
 

@@ -239,7 +239,19 @@ function layout(n: MahElement, w: number, ctx: Ctx): Laid {
       const bw = Math.min(w, 56);
       return { h: 10, w: bw, draw: (x, y) => rect(x, y, bw, 10, ACCENT, ' rx="5"') + rect(x + bw * 0.25, y + 4, bw * 0.5, 2, 'fill:var(--mj-bg, #fff);fill-opacity:0.8', ' rx="1"') };
     }
-    case 'content':
+    case 'content': {
+      // Fallback content: drawn inside the dashed drop area.
+      if (n.children.some((c) => c.type === 'element' || (c.type === 'text' && !isBlankText(c)))) {
+        const inner = stack(n.children, w - 6, ctx);
+        if (inner.h) {
+          return {
+            h: inner.h + 6,
+            draw: (x, y) =>
+              rect(x + 0.3, y + 0.3, w - 0.6, inner.h + 5.4, 'fill:none;stroke:var(--mj-accent, #a7c080);stroke-width:0.7;stroke-dasharray:2.5 2', ' rx="2"') +
+              inner.draw(x + 3, y + 3),
+          };
+        }
+      }
       return {
         h: 12,
         draw: (x, y) =>
@@ -247,9 +259,13 @@ function layout(n: MahElement, w: number, ctx: Ctx): Laid {
           rect(x + w / 2 - 3, y + 5.6, 6, 0.8, ACCENT) +
           rect(x + w / 2 - 0.4, y + 3, 0.8, 6, ACCENT),
       };
+    }
     case 'ul':
     case 'ol': {
-      const items = elementsOf(n.children).slice(0, MAX_LINES);
+      // Items may come through a `<content>` area (its fallback `<li>`s).
+      const items = elementsOf(n.children)
+        .flatMap((c) => (c.name === 'content' ? elementsOf(c.children) : [c]))
+        .slice(0, MAX_LINES);
       const lines = items.map((li) => textBlock(li, w - 5, ctx));
       const h = lines.reduce((s, l) => s + l.h, 0) + GAP * Math.max(0, lines.length - 1);
       return {

@@ -83,8 +83,8 @@
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
             <td class="logo-row" align="center" style="padding:40px 24px 32px">
-    <img class="logo" src="cid:logo" width="120" height="120" alt="Nest" border="0" style="display:block;border:0">
-  </td>
+  <img class="logo" src="cid:logo" width="120" height="120" alt="Nest" border="0" style="display:block;border:0">
+</td>
           </tr>
         </table>
       </div>
@@ -837,12 +837,14 @@
                 style="margin:0 0 24px">
                 <tr>
                   <td width="150" valign="top" align="center" style="vertical-align:top;width:150px">
-        <img class="pie" src="cid:pieChart" width="104" height="104" alt="" border="0" style="display:block;margin:0 auto 10px;border:0">
-        #if($ifMemberInFad.equalsIgnoreCase("true"))
-        <p class="fs-18 m-0 center" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0;text-align:center"><b>£${savingsPot}</b><br>Savings pot total</p>
-        #else
-        <p class="fs-18 m-0 center" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0;text-align:center"><b>£${fundVal}</b><br>Total</p>
-        #end
+        
+<img class="pie" src="cid:pieChart" width="104" height="104" alt="" border="0" style="display:block;margin:0 auto 10px;border:0">
+
+          #if($ifMemberInFad.equalsIgnoreCase("true"))
+          <p class="fs-18 m-0 center" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0;text-align:center"><b>£${savingsPot}</b><br>Savings pot total</p>
+          #else
+          <p class="fs-18 m-0 center" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0;text-align:center"><b>£${fundVal}</b><br>Total</p>
+          #end
       </td>
                   <td valign="top" class="tax-keys" style="vertical-align:top;padding-left:16px">
                     <table
@@ -923,12 +925,14 @@
                     class="help-box"
                     style="background-color:#f4f6f7;border-radius:8px;padding:24px 32px 0 16px"
                     bgcolor="#f4f6f7">
-      <h2 class="fs-24" style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:0;margin-bottom:32px">Get help from independent experts</h2>
+  <h2 class="fs-24" style="font-family:Arial, Helvetica, sans-serif;font-size:24px;line-height:32px;font-weight:bold;color:#28465f;margin:0 0 24px;padding-top:0;margin-bottom:32px">Get help from independent experts</h2>
+  
       <p class="fs-18" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</p>
       <p class="fs-18 m-0" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0">You can book a 60 minute phone appointment on the <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers" style="color:#035ea5;font-weight:bold;text-decoration:underline">Pension Wise website</a> or by calling <b>0800 138 3944</b>. If you have a question, you can also ask their pension specialists by webchat on their website.</p>
       <img class="pw-logo" src="cid:PensionWiseLogo" width="200" height="91" alt="Pension Wise" border="0" style="display:block;margin:16px 0 24px;border:0">
       <p class="fs-18" style="font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:28px;font-weight:normal;color:#303940;margin:0 0 28px">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</p>
-    </td>
+    
+</td>
                 </tr>
               </table>
             </td>

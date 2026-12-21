@@ -1,0 +1,4 @@
+<!-- The brand logo, centred at the top of the email. -->
+<section class="logo-row" align="center">
+  <img class="logo" src="{{logo | cid:logo}}" width="120" height="120" alt="{{alt | Nest}}">
+</section>

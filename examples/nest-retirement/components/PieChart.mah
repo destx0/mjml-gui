@@ -1,0 +1,5 @@
+<!-- A pie chart image, centred over its caption (the caller's content). -->
+<img class="pie" src="{{chart | cid:pieChart}}" width="104" height="104" alt="">
+<content>
+  <p class="fs-18 m-0 center"><b>£0</b><br>Total</p>
+</content>

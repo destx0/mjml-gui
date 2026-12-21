@@ -10,13 +10,13 @@ last MJML export of the same email (the old demo project, frozen in `out/today/`
 | | Today (MJML) | .mah | Change |
 |---|---:|---:|---|
 | Size | 100.1 KB | 74.5 KB | 26% less |
-| Lines | 160 | 1037 | indented, not compacted |
+| Lines | 160 | 1041 | indented, not compacted |
 | Longest line | 9,311 chars | 1,430 chars | 85% less |
 | Tables | 187 | 50 | 73% less |
 | Outlook conditional blocks | 38 | 10 | 74% less |
 | `<style>` size | 4.1 KB | 3.6 KB | |
 
-Source edited by people: 8 files, 31.8 KB, 523 lines
+Source edited by people: 8 files, 31.2 KB, 509 lines
 (today: `DEMO_EMAIL` MJML, 30.7 KB, 303 lines, plus responsive JSON in a CSS comment).
 
 ## What each recipient receives

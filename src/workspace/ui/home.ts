@@ -7,8 +7,8 @@ import { compileMah } from '../../mah';
 import { ensureSass } from '../../mah/editor';
 import { kvDel, kvGet, kvSet } from '../idb';
 import { OpenFile, Session } from '../session';
-import { LIBRARY_ID, Project, ProjectInfo } from '../workspace';
-import { ago, confirm, el, esc, icon, menu, prompt, toast, W } from './kit';
+import { LIBRARY_ID, Project, ProjectInfo, ProjectStart } from '../workspace';
+import { ago, confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode, rememberFolderPath } from './vscode';
 import { cmdSettings } from '../../core/contracts';
 import { BRAND_MARK } from './topbar';
@@ -165,15 +165,23 @@ export function createHome(editor: Editor, session: Session) {
     if (!ws) return renderWelcome();
     const page = el('main', { class: `${W}-projects` });
     const top = el('div', { class: `${W}-projects-top` }, el('h1', {}, 'Projects'));
-    const create = el('button', { type: 'button', class: `${W}-btn ${W}-btn-primary` }, icon('plus'), 'New project');
+    const create = el('button', { type: 'button', class: `${W}-btn ${W}-btn-primary` }, icon('plus'), 'New project') as HTMLButtonElement;
     create.addEventListener('click', async () => {
-      const name = await prompt('New project', { label: 'Name', placeholder: 'Acme newsletters', ok: 'Create' });
-      if (!name) return;
+      if (create.disabled) return;
+      const choice = await newProjectDialog();
+      if (!choice) return;
+      // Writing the demo and its first version takes a moment on a disk folder: no double clicks.
+      create.disabled = true;
+      create.setAttribute('aria-busy', 'true');
       try {
-        const project = await ws.createProject(name);
+        const project = await ws.createProject(choice.name, { start: choice.start });
         await openProject(project.id);
       } catch (err: any) {
+        console.error('[mahMail] new project failed', err);
         toast(`Couldn't create project: ${err?.message || err}`, { kind: 'error', ms: 6000 });
+      } finally {
+        create.disabled = false;
+        create.removeAttribute('aria-busy');
       }
     });
     top.append(create);
@@ -214,6 +222,36 @@ export function createHome(editor: Editor, session: Session) {
       await openProject('_library');
     });
     grid.append(libCard);
+  }
+
+  /** Name the project and pick what it starts with (the demo email or nothing). */
+  async function newProjectDialog(): Promise<{ name: string; start: ProjectStart } | null> {
+    let start: ProjectStart = 'demo';
+    const input = el('input', { class: `${W}-input`, type: 'text', placeholder: 'Acme newsletters', 'aria-label': 'Name' }) as HTMLInputElement;
+    const seg = el('div', { class: `${W}-seg`, role: 'radiogroup', 'aria-label': 'Start with' });
+    const options: { value: ProjectStart; label: string; title: string }[] = [
+      { value: 'demo', label: 'Demo email', title: 'A sample email built from components (logo header, hero, cards, footer…), ready to change' },
+      { value: 'empty', label: 'Empty', title: 'No emails, components or styles: start from scratch' },
+    ];
+    options.forEach((o) => {
+      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(o.value === start), title: o.title, 'data-start': o.value }, o.label);
+      b.addEventListener('click', () => {
+        start = o.value;
+        seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      });
+      seg.append(b);
+    });
+    const body = el(
+      'div',
+      { class: `${W}-form` },
+      el('label', { class: `${W}-label` }, 'Name'),
+      input,
+      el('label', { class: `${W}-label` }, 'Start with'),
+      el('div', {}, seg),
+    );
+    const result = await dialog({ title: 'New project', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Create', value: 'ok', primary: true }] });
+    const name = input.value.trim();
+    return result === 'ok' && name ? { name, start } : null;
   }
 
   function card(info: ProjectInfo) {

@@ -1,0 +1,8 @@
+<!-- A spaced group of FeatureCards. -->
+<div class="cards">
+  <content>
+    <FeatureCard icon="cid:TakeAllMoney" title="An option">
+      <p class="fs-18 feature-text">Describe this option.</p>
+    </FeatureCard>
+  </content>
+</div>

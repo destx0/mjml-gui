@@ -1,0 +1,7 @@
+<!-- A tinted box with a heading, then the caller's content. -->
+<box class="why-box">
+  <h2 class="fs-24">{{title | Heading}}</h2>
+  <content>
+    <p class="fs-18">Write your message here.</p>
+  </content>
+</box>

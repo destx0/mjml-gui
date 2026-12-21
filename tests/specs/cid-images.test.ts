@@ -46,7 +46,7 @@ describe('cid images', () => {
       .join('\n');
     expect(all).not.toMatch(SVG_URI);
     expect(cidRefs(all).length).toBeGreaterThan(0);
-    (all.match(/<img\b[^>]*\ssrc="[^"]*"/g) || []).forEach((tag) => expect(tag).toMatch(/\ssrc="(cid:[\w-]+|\$[^"]+|\{\{\w+\}\})"/));
+    (all.match(/<img\b[^>]*\ssrc="[^"]*"/g) || []).forEach((tag) => expect(tag).toMatch(/\ssrc="(cid:[\w-]+|\$[^"]+|\{\{\s*\w+\s*(\|\s*cid:[\w-]+\s*)?\}\})"/));
   });
 
   test('exports keep cid: links: no SVG, no Gmail failures', async () => {

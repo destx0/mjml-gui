@@ -1,0 +1,7 @@
+<!-- A section that opens with a heading, for account details (IconStat rows). -->
+<section class="content details">
+  <h2 class="fs-24 first">{{title | Your details}}</h2>
+  <content>
+    <IconStat icon="cid:calendar" label="Label:" value="Value" />
+  </content>
+</section>

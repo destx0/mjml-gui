@@ -6,23 +6,12 @@
   <link rel="stylesheet" href="../styles/system.scss">
 </head>
 <body class="email" width="808" stack-at="767px">
-  <section class="logo-row" align="center">
-    <img class="logo" src="cid:logo" width="120" height="120" alt="Nest">
-  </section>
+  <LogoHeader />
 
-  <section class="hero" max-width="1280px">
-    <div class="hero-split">
-      <div class="hero-text">
-        <h1 class="fs-32">Are you ready to start taking your money?</h1>
-      </div>
-      <div class="hero-img"><img src="cid:Banner" width="212" height="200" alt=""></div>
-    </div>
-  </section>
-  <div class="hero-gap">&nbsp;</div>
+  <Hero title="Are you ready to start taking your money?" />
 
   #if($ifMemRegistered.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
-  <section class="content details">
-    <h2 class="fs-24 first">Your pension details</h2>
+  <DetailsSection title="Your pension details">
     <IconStat
       icon="cid:potValue"
       label="How much is in your pot:"
@@ -45,10 +34,10 @@
       icon="cid:FundInvested"
       label="Your money is invested in:"
       value="${currentFundName}" />
-  </section>
+  </DetailsSection>
   #end
 
-  <section class="content">
+  <ContentSection>
     <h2 class="fs-24 first">Hello ${addresseeFirstName},</h2>
     #if($ifMemberInFad.equalsIgnoreCase("FALSE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
     <p class="fs-18">You have 6 weeks left until your Nest retirement date, when you’re due to start taking your money.</p>
@@ -93,8 +82,7 @@
     <p class="fs-18">You can also see how much is in your pot and download a letter in your mailbox with all the details of your options and next steps.</p>
     #end
     #if($ifMemRegistered.equalsIgnoreCase("FALSE"))
-    <box class="why-box">
-      <h2 class="fs-24">Why set up your online account?</h2>
+    <Callout title="Why set up your online account?">
       <IconCard
         icon="cid:Trackyouremployerpayin"
         text="Choose how you’d like to take your money and set up your payments" />
@@ -112,7 +100,7 @@
         width="270"
         align="center"
         full-at="767px">Set up your online account</btn>
-    </box>
+    </Callout>
     #else
     <btn
       class="btn btn-login"
@@ -141,7 +129,7 @@
     <p class="fs-18">Below are the retirement options available to you once you have funds in your pension pot.</p>
     <p class="fs-18">There’s more detail in the ‘Taking your money out of Nest’ booklet which you can download at <a href="https://www.nestpensions.org.uk/taking-money-out">Taking your money out of nest</a></p>
     #end
-    <div class="cards">
+    <CardList>
       #if(($ifMemberInFad.equalsIgnoreCase("true") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true")) || ($ifMemberInFad.equalsIgnoreCase("false") && ($potValLs5k.equalsIgnoreCase("true") || $ifSavingsPotGreaterThanZero.equalsIgnoreCase("false"))))
       <FeatureCard icon="cid:TakeSomeMoney" title="Take some of your money">
         #if($ifMemberInFad.equalsIgnoreCase("true"))
@@ -178,7 +166,7 @@
       <FeatureCard icon="cid:transferMoney" title="Transfer money out of Nest">
         <p class="fs-18 feature-text">Other providers may offer different features, charges, rates of payment and tax implications. You can transfer money to another provider if you wish. We won’t charge you for this, but your other provider might.</p>
       </FeatureCard>
-    </div>
+    </CardList>
     <p class="fs-18 m-0">You can see the full details for every option on our website.</p>
     <btn
       class="btn btn-outline"
@@ -199,12 +187,13 @@
     #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("true"))
     <row class="tax-row" gap="16px" no-stack>
       <col width="150px" align="center">
-        <img class="pie" src="cid:pieChart" width="104" height="104" alt="">
-        #if($ifMemberInFad.equalsIgnoreCase("true"))
-        <p class="fs-18 m-0 center"><b>£${savingsPot}</b><br>Savings pot total</p>
-        #else
-        <p class="fs-18 m-0 center"><b>£${fundVal}</b><br>Total</p>
-        #end
+        <PieChart>
+          #if($ifMemberInFad.equalsIgnoreCase("true"))
+          <p class="fs-18 m-0 center"><b>£${savingsPot}</b><br>Savings pot total</p>
+          #else
+          <p class="fs-18 m-0 center"><b>£${fundVal}</b><br>Total</p>
+          #end
+        </PieChart>
       </col>
       <col class="tax-keys">
         <LegendItem color="#295a76" class="mb-24">
@@ -226,28 +215,25 @@
     #end
     <p class="fs-18">We’ll deduct the tax and pay it straight to HM Revenue and Customs (HMRC). However, you should check whether you’ve paid too much or too little based on your total income and personal tax allowance at <a href="https://www.gov.uk/estimate-income-tax">gov.uk/estimate-income-tax</a></p>
     <h2 class="fs-24">What are the risks?</h2>
-    <div class="fs-18 section-end">
-      <ul class="list list-spaced">
-        <li>Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li>
-        <li>If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li>
-        <li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li>
-      </ul>
-    </div>
-    <box class="help-box">
-      <h2 class="fs-24">Get help from independent experts</h2>
+    <BulletList>
+      <li>Like any investment, the total in your pension pot can go up or down depending on how the financial markets are performing.</li>
+      <li>If you’re taking a lot of money at once, it’s worth thinking about whether you’ll have to pay a higher rate of income tax than usual.</li>
+      <li>If you have any debt or receive means-tested benefits, then taking money out of your pension might impact these. For more information about this, speak to the <a href="https://www.citizensadvice.org.uk/">citizensadvice.org.uk</a> or to Pension Wise.</li>
+    </BulletList>
+    <HelpBox title="Get help from independent experts">
       <p class="fs-18">We recommend you book a free appointment with Pension Wise as early as possible. It’s an impartial service that offers guidance on pensions and tax, including the different ways you can take your money. We’ll ask you whether you’ve spoken to them when you’re setting up your payments.</p>
       <p class="fs-18 m-0">You can book a 60 minute phone appointment on the <a href="https://www.moneyhelper.org.uk/en/pensions-and-retirement/pension-wise/pension-wise-customers">Pension Wise website</a> or by calling <b>0800 138 3944</b>. If you have a question, you can also ask their pension specialists by webchat on their website.</p>
       <img class="pw-logo" src="cid:PensionWiseLogo" width="200" height="91" alt="Pension Wise">
       <p class="fs-18">If you’re looking for personalised advice, talk to an independent, regulated financial adviser.</p>
-    </box>
-  </section>
+    </HelpBox>
+  </ContentSection>
 
-  <section class="content notes">
+  <Notes>
     #if($ifMemRegistered.equalsIgnoreCase("TRUE") && $ifSavingsPotGreaterThanZero.equalsIgnoreCase("TRUE"))
     <p class="fs-18">*This value isn’t guaranteed. It can go up and down based on fund performance</p>
     #end
     <p class="fs-18">** How we calculated your forecasts<br>All pension providers use the same assumption guidelines to estimate the amount you might get when you take your money out. This year, these assumptions changed. You can find out more at <a href="https://www.nestpensions.org.uk/smpi-assumptions">nestpensions.org.uk/smpi-assumptions</a><br>The amount of retirement income you’ll receive depends on a lot of things, so you shouldn’t make decisions about your pension arrangements based only on this illustration. Future investment growth, inflation, interest rates and the cost and type of retirement income you buy at the time you retire can all affect how much you’ll actually get. These may all be different from the assumptions we’ve made here. The projected value of your pot may not include the final contribution paid before you take your money out of Nest. This is because of the assumptions we make about the timing of contributions. Different employers pay on different dates, so in some cases, the value shown in your statement may not include the very last payment.</p>
-  </section>
+  </Notes>
 
   <Footer />
 </body>

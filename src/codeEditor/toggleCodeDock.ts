@@ -59,11 +59,13 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
             open: (path) => editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }),
           },
           readSource: () => Commands.run(cmdGetSource),
+          // No file open (an empty project): nothing to compile or check.
           compile: async (src: string) => {
+            if (!getMahState(editor)) return { html: '', errors: [] };
             const res = await compileOpenMahAsync(editor, src);
             return { html: res.html, errors: res.errors };
           },
-          validate: async (src: string) => mahErrors((await compileOpenMahAsync(editor, src)).diagnostics),
+          validate: async (src: string) => (getMahState(editor) ? mahErrors((await compileOpenMahAsync(editor, src)).diagnostics) : []),
           format: (src: string) => formatMah(src),
           writeSource: (src: string) => {
             const mah = getMahState(editor);

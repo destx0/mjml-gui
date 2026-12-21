@@ -1,12 +1,15 @@
 /**
  * Width grips on the sides of Studio's preview, as in Chrome's device mode
  * and the home editor's canvas: drag either edge (or focus it and use the
- * arrow keys) between 320 and 900px and the emulated client's frame narrows
+ * arrow keys) between 320 and 1920px and the emulated client's frame narrows
  * or widens live, its `@media` rules switching as they would. While you drag,
  * the email's breakpoints show as guides (lit while they apply) and the edge
  * snaps to them and to the client's own width (Shift: 10px steps). Nothing
  * floats over the email: the width and the @media that apply show in the
  * status bar. Double-click a grip to go back to the client's own width.
+ * Wider than the pane, the frame is scaled down to fit (at fitted zoom): a
+ * drag measures from where it started, at the scale it started with, so the
+ * width follows the pointer instead of running away as the scale changes.
  */
 import type { CssIndex } from './cssClasses';
 
@@ -17,7 +20,7 @@ export interface Breakpoint {
 }
 
 export const RULER_MIN = 320;
-export const RULER_MAX = 900;
+export const RULER_MAX = 1920;
 
 /** The width conditions of the email's `@media` rules, each once, narrowest first. */
 export function breakpointsOf(index: CssIndex): Breakpoint[] {
@@ -143,16 +146,18 @@ export function createWidthGrips(opts: WidthGripsOptions): WidthGrips {
     paintGuides(f, a, st);
   };
 
-  /** The width that puts the frame's edge under the pointer (the frame stays centred). */
+  /** Where the current drag started: pointer x, width, scale and which edge (+1 right, -1 left). */
+  let drag: { x: number; width: number; scale: number; dir: 1 | -1 } | null = null;
+
+  /** The width that moves the dragged edge with the pointer (the frame stays centred). */
   const widthAt = (clientX: number, shift: boolean) => {
-    const f = opts.frame();
-    if (!f) return null;
+    if (!drag) return null;
     const st = opts.state();
-    const cx = f.rect.left + f.rect.width / 2;
-    let w = (2 * Math.abs(clientX - cx)) / (f.scale || 1);
+    const scale = drag.scale || 1;
+    let w = drag.width + (2 * (clientX - drag.x) * drag.dir) / scale;
     if (shift) return clamp(Math.round(w / 10) * 10);
     // Close to a breakpoint or the client's width: on it.
-    let best = SNAP / (f.scale || 1);
+    let best = SNAP / scale;
     for (const px of [st.clientWidth, ...st.breakpoints.map((b) => b.px)]) {
       if (Math.abs(px - w) <= best) {
         best = Math.abs(px - w);
@@ -168,6 +173,9 @@ export function createWidthGrips(opts: WidthGripsOptions): WidthGrips {
       e.preventDefault();
       g.setPointerCapture?.(e.pointerId);
       g.focus({ preventScroll: true });
+      const f = opts.frame();
+      if (!f) return;
+      drag = { x: e.clientX, width: opts.state().width, scale: f.scale, dir: g === right ? 1 : -1 };
       dragging = true;
       // No tooltip over the drag.
       const tip = g.title;
@@ -182,6 +190,7 @@ export function createWidthGrips(opts: WidthGripsOptions): WidthGrips {
       };
       const up = () => {
         dragging = false;
+        drag = null;
         g.title = tip;
         g.classList.remove('is-active');
         document.documentElement.classList.remove('mhw-wg-dragging');

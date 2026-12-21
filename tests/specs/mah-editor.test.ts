@@ -111,6 +111,30 @@ describe('canvas', () => {
     expect(include.components().at(0).get('selectable')).toBe(false);
   });
 
+  test('built-in blocks (grid, menu, social, video) draw what they compile to, locked, and save as written', () => {
+    const src =
+      '<body width="600">\n  <grid cols="2" gap="16px">\n    <p>One</p>\n    <p>Two</p>\n  </grid>\n  <menu separator="|">\n    <a href="/a">A</a>\n    <a href="/b">B</a>\n  </menu>\n  <social size="24">\n    <a href="https://f" icon="cid:fb" title="Facebook"></a>\n  </social>\n  <video src="https://youtu.be/dQw4w9WgXcQ" alt="Watch"></video>\n</body>\n';
+    open('emails/T.mah', src);
+    expect(readMah(editor)).toBe(src);
+    const prims = editor.getWrapper()!.components().filter((c) => c.get('type') === 'mahl-prim');
+    expect(prims.map((c) => c.get('mahTag'))).toEqual(['grid', 'menu', 'social', 'video']);
+    const grid = prims[0];
+    expect(grid.components().at(0).get('tagName')).toBe('table');
+    expect(grid.components().at(0).get('selectable')).toBe(false);
+    expect(render(grid).getAttribute('cols')).toBeNull();
+    // An attribute edit redraws it and saves through the formatter.
+    grid.set('mahAttrs', [{ name: 'cols', value: '1' }]);
+    expect(grid.find('td[width="100%"]').length).toBeGreaterThan(0);
+    expect(readMah(editor)).toContain('<grid cols="1">\n    <p>One</p>');
+    const video = prims[3];
+    expect(render(video).querySelector('img')?.getAttribute('src')).toContain('img.youtube.com/vi/dQw4w9WgXcQ');
+    prims.forEach((c) => {
+      const built = mahSections(editor, c);
+      expect(built.el.textContent).toContain('Visibility');
+      built.update();
+    });
+  });
+
   test('attribute edits serialize through the formatter', () => {
     open('emails/T.mah', '<body>\n  <box class="card">\n    <p>x</p>\n  </box>\n</body>\n');
     const box = editor.getWrapper()!.components().at(0);

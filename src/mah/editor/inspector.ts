@@ -447,6 +447,50 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
       }),
     );
     add('Align', segmentedField(b, { attr: 'align', segments: ALIGN, toggle: true, title: 'Content alignment' }));
+    add(
+      'Full bleed',
+      toggleField(b, {
+        attr: 'full-bleed',
+        label: 'Background across the window',
+        read: () => readAttr(cmp, 'full-bleed') !== undefined,
+        write: (on) => setAttrs(cmp, { 'full-bleed': on ? null : '' }),
+      }),
+    );
+  } else if (type === T.prim && tag === 'grid') {
+    add('Columns', numberField(b, { attr: 'cols', label: '#', title: 'Cells a row', placeholder: '2' }));
+    add(
+      'Gap',
+      numberField(b, { attr: 'gap', label: 'G', title: 'Space between cells (px)', placeholder: '0' }),
+      numberField(b, { attr: 'row-gap', label: 'R', title: 'Space between rows (px; default: the gap)', placeholder: 'gap' }),
+    );
+    add('Cells', segmentedField(b, { attr: 'valign', segments: VALIGN, fallback: 'top', title: 'Vertical alignment of the cells' }));
+  } else if (type === T.prim && tag === 'menu') {
+    add('Separator', textField(b, { attr: 'separator', placeholder: 'none', title: 'Between the links on desktop ("|", "·")' }));
+    add('Link padding', textField(b, { attr: 'item-padding', placeholder: '5px 15px', mono: true }));
+    add('Align', segmentedField(b, { attr: 'align', segments: ALIGN, fallback: 'center', title: 'Where the links sit' }));
+    add(
+      'Layout',
+      segmentedField(b, {
+        attr: 'layout',
+        segments: [
+          { value: 'horizontal', label: 'Line', title: 'On a line, wrapping' },
+          { value: 'vertical', label: 'Column', title: 'One link a row' },
+        ],
+        fallback: 'horizontal',
+      }),
+    );
+  } else if (type === T.prim && tag === 'social') {
+    add(
+      'Icons',
+      numberField(b, { attr: 'size', label: 'px', title: 'Icon width and height', placeholder: '32' }),
+      numberField(b, { attr: 'gap', label: 'G', title: 'Space between icons (px)', placeholder: '8' }),
+    );
+    add('Align', segmentedField(b, { attr: 'align', segments: ALIGN, fallback: 'center', title: 'Where the icons sit' }));
+  } else if (type === T.prim && tag === 'video') {
+    add('Video', textField(b, { attr: 'src', placeholder: 'https://youtu.be/…', title: 'The page the poster links to', mono: true }));
+    add('Poster', textField(b, { attr: 'poster', placeholder: 'YouTube’s own thumbnail', mono: true }));
+    add('Alt text', textField(b, { attr: 'alt', placeholder: 'Play video' }));
+    add('Width', numberField(b, { attr: 'width', label: 'W', placeholder: 'email' }));
   } else if (type === T.box) {
     add(
       'Width',
@@ -489,6 +533,15 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
         label: 'px',
         title: 'Columns stack below this width',
         placeholder: String(docStackAt(editor)),
+      }),
+    );
+    add(
+      'Fluid',
+      toggleField(b, {
+        attr: 'fluid',
+        label: 'Stack without media queries (Gmail apps)',
+        read: () => readAttr(cmp, 'fluid') !== undefined,
+        write: (on) => setAttrs(cmp, { fluid: on ? null : '' }),
       }),
     );
     add(
@@ -577,6 +630,28 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
   } else if (tag === 'a') {
     add('Link', textField(b, { attr: 'href', placeholder: 'https://', mono: true }));
   } else return null;
+  return sec.el;
+}
+
+/** Hidden on phones or on desktop (`hide-on`); desktop-hidden content never reaches classic Outlook. */
+function visibilitySection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement {
+  const b = createMahBinding(editor, cmp);
+  const sec = section('Visibility', 'eye');
+  sec.content.appendChild(
+    rowOf(
+      'Hide on',
+      fields,
+      segmentedField(b, {
+        attr: 'hide-on',
+        segments: [
+          { value: 'mobile', icon: 'mobile' as UiIconName, title: 'Hidden on phones' },
+          { value: 'desktop', icon: 'desktop' as UiIconName, title: 'Hidden on desktop and in Outlook' },
+        ],
+        toggle: true,
+        title: 'Where it is hidden',
+      }),
+    ),
+  );
   return sec.el;
 }
 
@@ -756,6 +831,7 @@ export function mahSections(editor: Editor, cmp: Component): Built {
   const layout = layoutSection(editor, cmp, fields);
   layout && el.appendChild(layout);
   if (type !== T.include) el.appendChild(styleSection(editor, cmp, fields));
+  if (type !== T.include) el.appendChild(visibilitySection(editor, cmp, fields));
   el.appendChild(attributesSection(cmp, fields));
   return { el, update: () => fields.forEach((f) => f.update()) };
 }

@@ -214,9 +214,11 @@ describe('compileMahSource', () => {
     expect(html).not.toContain('mah-s600');
   });
 
-  test('boxes: author styles on the cell, margin on the table, bgcolor, media !important', () => {
+  test('boxes: author styles on the cell, margin as padding around it, bgcolor, media !important', () => {
     const { html } = compile('<box class="card"><p>x</p></box>');
-    expect(html).toContain('style="margin:0 0 16px;border-collapse:separate"');
+    expect(html).toContain('<td style="padding-bottom:16px">');
+    expect(html).toContain('style="border-collapse:separate"');
+    expect(html).not.toMatch(/<table[^>]*margin/);
     expect(html).toContain('<td class="card" bgcolor="#f4f6f7" style="background:#f4f6f7;border-radius:8px">');
     expect(html).toContain('.card { padding: 8px !important; }');
   });
@@ -225,7 +227,10 @@ describe('compileMahSource', () => {
     const sized = compile('<btn class="btn" href="https://x" width="200" align="center">Go</btn>').html;
     expect(sized).toContain('<v:roundrect');
     expect(sized).toContain('style="height:44px;v-text-anchor:middle;width:200px;" arcsize="18%" fillcolor="#295a76" stroke="f"');
-    expect(sized).toContain('style="margin-top:0;margin-bottom:24px"');
+    // Spacing on a cell around it, aligned as the button is (the VML too).
+    expect(sized).toContain('<td align="center" style="padding-bottom:24px">');
+    expect(sized).not.toMatch(/<table[^>]*margin/);
+    expect(sized).toContain('word-break:normal');
     expect(sized).toContain('bgcolor="#295a76"');
     const fluid = compile('<btn class="btn" href="https://x">Go</btn>').html;
     expect(fluid).not.toContain('<v:roundrect');
@@ -261,23 +266,23 @@ describe('compileMahSource', () => {
     expect(diagnostics.map((d) => d.code)).toEqual(['mah/style-missing']);
   });
 
-  test('Outlook: a box keeps its margin and its background on different elements', () => {
-    // Outlook paints a background into the margin of the same element.
+  test('Outlook: a box keeps its spacing and its background on different elements', () => {
+    // Outlook paints a background into the margin of the same element; it drops a table's margins.
     const { html } = compile('<box class="card"><p>x</p></box>');
-    const table = /<table[^>]*style="margin:0 0 16px;border-collapse:separate"[^>]*>/.exec(html)?.[0] || '';
-    expect(table).not.toMatch(/background|bgcolor/);
+    const spacer = /<td style="padding-bottom:16px">/.exec(html)?.[0] || '';
+    expect(spacer).not.toMatch(/background|bgcolor/);
     expect(html).toMatch(/<td class="card" bgcolor="#f4f6f7" style="[^"]*background[^"]*"/);
     expect(html).not.toMatch(/<td class="card"[^>]*margin/);
   });
 
-  test('@media margins on a box class follow the margin to its table', () => {
+  test('@media margins on a box class follow the margin to the cell around it, as padding', () => {
     const host = memHost({ 'styles/m.css': '.card { background: #eee; margin: 0 0 24px; } @media (max-width: 600px) { .card { margin-bottom: 8px; padding: 4px; } }' });
     const { html } = compileMahSource('<head><link rel="stylesheet" href="../styles/m.css"></head><box class="card">a</box><box class="card">b</box><p class="card">c</p>', {
       path: 'emails/e.mah',
       host,
     });
-    expect(html.match(/<table[^>]*class="mah-m0"/g)).toHaveLength(2);
-    expect(html).toMatch(/\.card \{ margin-bottom: 8px !important; padding: 4px !important; \}\s*\.mah-m0 \{ margin-bottom: 8px !important; \}/);
+    expect(html.match(/<td class="mah-m0" style="padding-bottom:24px">/g)).toHaveLength(2);
+    expect(html).toMatch(/\.card \{ margin-bottom: 8px !important; padding: 4px !important; \}\s*\.mah-m0 \{ padding-bottom: 8px !important; \}/);
   });
 
   test('mso-line-height-rule only where Outlook would grow the line', () => {
@@ -325,6 +330,170 @@ describe('compileMahSource', () => {
     expect(html).toMatch(/@media print \{\s*\.p \{ color: red !important; \}\s*\}/);
     expect(html).toContain('<p class="p s" style="color:blue">');
     expect(html).not.toContain('<script');
+  });
+});
+
+describe('classic Outlook', () => {
+  const build = (body: string, css = '', bodyAttrs = '') =>
+    compileMahSource(`<head><title>T</title><style>${css}</style></head><body width="600"${bodyAttrs}>${body}</body>`, { path: 'emails/e.mah', host: memHost({}) });
+
+  test('text that inherits across a table gets its styles again, in an Outlook-only class', () => {
+    const { html } = build('<box><row><col><p>a</p></col></row></box><h1>h</h1>', '.email { font-family: Georgia; color: #333; font-size: 16px; line-height: 1.5; } @media (max-width: 600px) { .email { font-size: 14px; } }', ' class="email"');
+    expect(html).toContain('<!--[if mso]><style>\n.mah-o0 { font-family: Georgia; font-size: 16px; color: #333; line-height: 24px; mso-line-height-rule: exactly; }');
+    expect(html).toContain('<p class="mah-o0">a</p>');
+    // A heading keeps its own size and weight (a browser's), so neither is copied onto it.
+    expect(html).toMatch(/\.mah-o1 \{ font-family: Georgia; color: #333; \}/);
+    expect(html).toContain('<h1 class="mah-o1">h</h1>');
+    // Other clients keep inheriting, so the @media rule still applies there.
+    expect(html).not.toMatch(/<p[^>]*style="[^"]*font-size/);
+  });
+
+  test('unitless line heights get mso-line-height-alt in px', () => {
+    const { html } = build('<p class="t">x</p>', '.t { font-size: 20px; line-height: 1.4; }');
+    expect(html).toContain('mso-line-height-alt:28px');
+  });
+
+  test('lists are tables: marker cells as wide as the indent, item spacing as padding, numbering', () => {
+    const { html } = build('<ul class="l"><li>a</li><li class="x">b</li></ul><ol type="i" start="2"><li>c</li><li>d</li></ol>', '.l { padding: 0 0 0 30px; margin: 0 0 12px; } .l li { margin-bottom: 8px; } @media (max-width: 600px) { .l li { margin-bottom: 2px; } }');
+    expect(html).not.toMatch(/<(ul|ol|li)\b/);
+    expect(html).toMatch(/<table width="100%" cellpadding="0" cellspacing="0" border="0" role="list" class="l mah-ul" style="[^"]*">|role="list" class="l mah-ul"/);
+    expect(html).toMatch(/<td style="padding-bottom:12px">/);
+    expect(html).toMatch(/width="30"[^>]*style="width:30px;padding-right:8px;text-align:right;box-sizing:border-box;padding-bottom:8px"[^>]*>&bull;<\/td>/);
+    expect(html).toContain('class="x mah-li"');
+    expect(html).toContain('>ii.</td>');
+    expect(html).toContain('>iii.</td>');
+    // Rules left in <style> follow the items, margins as padding.
+    expect(html).toContain('.l .mah-li { padding-bottom: 2px !important; }');
+  });
+
+  test('a list with a Velocity loop keeps its rows around the loop; a numbered one stays a list', () => {
+    const loop = build('<ul>\n#foreach($i in $items)\n<li>$i</li>\n#end\n</ul>');
+    expect(loop.html).toMatch(/#foreach\(\$i in \$items\)\s*<tr role="listitem">/);
+    const numbered = build('<ol>\n#foreach($i in $items)\n<li>$i</li>\n#end\n</ol>');
+    expect(numbered.html).toContain('<ol>');
+    expect(numbered.diagnostics.map((d) => d.code)).toEqual(['mah/list-velocity']);
+  });
+
+  test('dividers are tables with a top border on an empty cell', () => {
+    const { html } = build('<hr><hr style="width:50%;border-top:2px dashed #f00;margin:24px auto">');
+    expect(html).not.toContain('<hr');
+    expect(html).toContain('<td style="border-top:1px solid #cccccc;font-size:0;line-height:0;mso-line-height-rule:exactly">&nbsp;</td>');
+    expect(html).toContain('<td style="padding-top:24px;padding-bottom:24px">');
+    expect(html).toMatch(/width="50%"[^>]*align="center"[^>]*class="mah-hr"/);
+  });
+
+  test('background images get VML for Word, its padding inside the rectangle', () => {
+    const { html } = build('<box style="background:#123456 url(\'https://x.y/a b.png\') center / cover no-repeat;padding:24px">t</box>');
+    expect(html).toContain('background="https://x.y/a b.png"');
+    expect(html).toContain('url(https://x.y/a%20b.png)');
+    expect(html).toContain('mso-padding-alt:0');
+    expect(html).toContain('<v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:600px;">');
+    expect(html).toContain('<v:fill type="frame" src="https://x.y/a b.png" color="#123456" aspect="atleast" origin="0.5,0.5" position="0.5,0.5" />');
+    expect(html).toContain('<td style="padding:24px"><![endif]-->');
+    expect(html).toContain('</td></tr></table></v:textbox></v:rect><![endif]-->');
+  });
+
+  test('bgcolor is hex only', () => {
+    const { html } = build('<box style="background-color:rgb(255, 0, 0)">a</box><box style="background-color:navy">b</box><box style="background-color:rgba(0,0,0,.5)">c</box>');
+    expect(html).toContain('bgcolor="#ff0000"');
+    expect(html).toContain('bgcolor="#000080"');
+    expect(html.match(/bgcolor=/g)).toHaveLength(2);
+  });
+
+  test('images: fluid, and scaled to fit a column narrower than them', () => {
+    const { html, diagnostics } = build('<row gap="20px"><col width="50%"><img src="a.png" width="600" height="300" alt=""></col><col>b</col></row>');
+    // The first column is 300px; the second's gap is its own.
+    expect(html).toContain('<img src="a.png" width="300" height="150" alt="" border="0" style="display:block;border:0;max-width:100%;height:auto">');
+    expect(diagnostics.map((d) => d.code)).toEqual(['mah/img-too-wide']);
+    const second = build('<row gap="20px"><col>a</col><col width="50%"><img src="b.png" width="600" height="300" alt=""></col></row>');
+    expect(second.html).toContain('<img src="b.png" width="280" height="140"');
+  });
+
+  test('a px cell with padding: the width attribute is its whole width (Word counts padding in it)', () => {
+    const { html, diagnostics } = build('<row><col width="60px" style="padding-left:16px"><img src="i.png" width="60" alt=""></col><col>t</col></row>');
+    expect(html).toMatch(/<td\s+width="76"/);
+    expect(diagnostics).toEqual([]);
+  });
+
+  test('buttons: the border is on the cell', () => {
+    const { html } = build('<btn href="https://x" style="background:#fff;border:2px solid #295a76;padding:12px 24px;color:#295a76">Go</btn>');
+    expect(html).toMatch(/<td\s+align="center"\s+style="background:#fff;border:2px solid #295a76;mso-padding-alt:12px 24px 12px 24px"\s+bgcolor="#ffffff">/);
+    expect(html).toMatch(/<a href="https:\/\/x" style="[^"]*padding:12px 24px;color:#295a76;word-break:normal">/);
+    expect(html).not.toMatch(/<a [^>]*border:/);
+    expect(html).toContain('border-collapse:separate');
+  });
+
+  test('hide-on: phones by a class; desktop inline, away from Outlook, shown on phones', () => {
+    const { html } = build('<p hide-on="mobile">m</p><p hide-on="desktop">d</p><btn href="x" width="200" hide-on="desktop" style="background:#000;border-radius:4px;padding:10px;line-height:20px">B</btn><p hide-on="phone">x</p>');
+    expect(html).toContain('<p class="mah-hm600">m</p>');
+    expect(html).toContain('<!--[if !mso]><!-->\n        <p class="mah-hd600" style="display:none;mso-hide:all;max-height:0;overflow:hidden">d</p>\n        <!--<![endif]-->');
+    expect(html).toContain('.mah-hm600 { display: none !important; }');
+    expect(html).toContain('.mah-hd600 { display: block !important; max-height: none !important; overflow: visible !important; }');
+    expect(html).toContain('.mah-hdt600 { display: table !important;');
+    // Hidden on desktop: no VML button for Outlook.
+    expect(html).not.toContain('v:roundrect');
+    expect(build('<p hide-on="phone">x</p>').diagnostics.map((d) => d.code)).toEqual(['mah/hide-on']);
+  });
+
+  test('fluid rows: inline-block columns with Outlook-only cells of the same widths', () => {
+    const { html } = build('<row fluid gap="20px"><col width="200px"><p>a</p></col><col><p>b</p></col></row>');
+    expect(html).toContain('<!--[if mso]><td width="200" valign="top" style="width:200px"><![endif]--><div class="mah-s600" style="display:inline-block;vertical-align:top;width:100%;max-width:200px;box-sizing:border-box">');
+    expect(html).toContain('<!--[if mso]><td width="400" valign="top" style="width:400px;padding-left:20px"><![endif]--><div class="mah-s600 mah-g20" style="display:inline-block;vertical-align:top;width:100%;max-width:400px;box-sizing:border-box;padding-left:20px">');
+    // Nothing between the columns: a space would wrap the last one.
+    expect(html).toMatch(/<\/div><!--\[if mso\]><\/td><!\[endif\]--><!--\[if mso\]><td/);
+  });
+
+  test('full-bleed sections: the band spans the window, the content keeps the email width', () => {
+    const { html } = build('<section full-bleed style="background:#eee"><p>x</p></section><p>after</p>');
+    expect(html).toContain('<!--[if mso]><table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->\n      <div>');
+    expect(html).toMatch(/<td style="background:#eee" bgcolor="#eeeeee">\s*<!--\[if mso\]><table role="presentation" align="center" width="600"[^>]*><tr><td><!\[endif\]-->\s*<div style="max-width:600px;margin:0 auto">/);
+    expect(html.match(/max-width:600px;margin:0 auto/g)).toHaveLength(2);
+  });
+
+  test('grid: rows of equal cells, row gap as padding, the last row padded with cells hidden on phones', () => {
+    const { html } = build('<grid cols="3" gap="16px" class="g"><p>1</p><p>2</p><p>3</p><p>4</p></grid>', '.g p { color: red; }');
+    expect(html).toContain('class="g mah-grid"');
+    expect(html.match(/width="33.3333%"/g)).toHaveLength(6);
+    expect(html).toContain('<td style="padding-top:16px">');
+    expect(html.match(/mah-hm600/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain('<p style="color:red">1</p>');
+  });
+
+  test('menu: inline-block links, Outlook cells, separators hidden on phones', () => {
+    const { html } = build('<menu separator="|" class="m"><a href="/a">A</a><a href="/b">B</a></menu>', '.m a { color: #0068a5; }');
+    expect(html).toContain('<a href="/a" style="color:#0068a5;display:inline-block;padding:5px 15px">A</a>');
+    expect(html).toContain('<!--[if mso]><td style="padding:5px 15px"><![endif]-->');
+    expect(html).toContain('<span class="mah-menu-sep mah-hm600" aria-hidden="true" style="display:inline-block;padding:5px 0 5px">|</span>');
+    const vertical = build('<menu layout="vertical"><a href="/a">A</a><a href="/b">B</a></menu>').html;
+    expect(vertical.match(/<td align="center" style="padding:5px 15px">/g)).toHaveLength(2);
+  });
+
+  test('social: linked icons in one row of cells, sized', () => {
+    const { html } = build('<social size="24" gap="10px"><a href="https://f" icon="cid:fb" title="Facebook"></a><a href="https://y"><img src="cid:yt" alt="YouTube"></a></social>');
+    expect(html).toContain('align="center" class="mah-social"');
+    expect(html).toContain('<img src="cid:fb" width="24" height="24" alt="Facebook"');
+    expect(html).toContain('<img src="cid:yt" alt="YouTube" width="24" height="24"');
+    expect(html).toContain('<td valign="middle" style="padding-left:10px">');
+  });
+
+  test('video: a linked poster (YouTube’s own thumbnail), else a link', () => {
+    const yt = build('<video src="https://youtu.be/dQw4w9WgXcQ" title="Watch"></video>');
+    expect(yt.html).toContain('<div class="mah-video"><a href="https://youtu.be/dQw4w9WgXcQ" title="Watch"><img src="https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg" width="600" alt="Watch"');
+    const vimeo = build('<video src="https://vimeo.com/1" title="Clip"></video>');
+    expect(vimeo.html).toContain('<a href="https://vimeo.com/1" title="Clip">Clip</a>');
+    expect(vimeo.diagnostics.map((d) => d.code)).toEqual(['mah/video-poster']);
+  });
+
+  test('svg: warned', () => {
+    expect(build('<svg></svg><img src="a.svg" alt="">').diagnostics.map((d) => d.code)).toEqual(['mah/svg', 'mah/img-svg']);
+  });
+
+  test('document: AllowPNG, X-UA-Compatible, long words break, quiet preheader', () => {
+    const { html } = compileMahSource('<head><meta name="preheader" content="P"></head><p>x</p>', { path: 'e.mah', host: memHost({}) });
+    expect(html).toContain('<o:AllowPNG/>');
+    expect(html).toContain('<!--[if !mso]><!--><meta http-equiv="X-UA-Compatible" content="IE=edge"><!--<![endif]-->');
+    expect(html).toContain('style="overflow-wrap:break-word;word-break:break-word"');
+    expect(html).toMatch(/<div\s+aria-hidden="true"\s+style="display:none;[^"]*mso-hide:all">P &#847;/);
   });
 });
 

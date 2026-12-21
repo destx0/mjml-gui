@@ -11,8 +11,8 @@
  * Everything else passes through. Compiler declarations go in a temporary
  * attribute so the inliner can rank them below the author's own `style`.
  */
-import { MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, el, getAttr, hasAttr, isBlankText, isComponentTag, lineCol } from './ast';
-import { CssItem, Decl, GENERATED_STYLE_ATTR } from './css';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, cloneNode, el, getAttr, hasAttr, isBlankText, isComponentTag, isElement, lineCol, removeAttr, text } from './ast';
+import { CssItem, Decl, GENERATED_STYLE_ATTR, parseDecls, printStyle } from './css';
 
 export interface LowerContext {
   file: string;
@@ -20,6 +20,8 @@ export interface LowerContext {
   diagnostics: MahDiagnostic[];
   /** Default stack width for rows, px. */
   stackAt: number;
+  /** The email's content width, px (default 600). */
+  width?: number;
 }
 
 export interface StylesheetRef {
@@ -53,9 +55,32 @@ export { px };
 export const MARK = {
   box: 'data-mah-box',
   btn: 'data-mah-btn',
-  /** A `<section max-width>` that sits outside the content column (value: px). */
+  /** A `<section max-width>` that sits outside the content column (value: px, or `full` for `full-bleed`). */
   wide: 'data-mah-wide',
+  /** A `<row fluid>`: drawn fluid-hybrid once its columns' widths are known (post.ts). */
+  fluid: 'data-mah-fluid',
+  /** Hidden on desktop (`hide-on="desktop"`): Outlook never sees it, so no VML for it either. */
+  hidden: 'data-mah-hidden',
+  /** An Outlook-only table around content (the ghost table), for the text-style pass. */
+  ghost: 'data-mah-ghost',
 };
+
+/** An Outlook-only comment (`<!--[if mso]>…<![endif]-->`). */
+export const mso = (html: string): MahNode => ({ type: 'comment', value: `<!--[if mso]>${html}<![endif]-->` });
+/** What only clients other than classic Outlook see. */
+export const notMso = (nodes: MahNode[]): MahNode[] => [{ type: 'comment', value: '<!--[if !mso]><!-->' }, ...nodes, { type: 'comment', value: '<!--<![endif]-->' }];
+
+/** `padding` shorthand → [top, right, bottom, left] as written. */
+export function sides(value: string): string[] {
+  const v = value.trim().split(/\s+/);
+  return [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]];
+}
+
+/** A YouTube video's id from its URL (watch, youtu.be, embed, shorts). */
+export function youtubeId(url: string): string | undefined {
+  const m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/.exec(url);
+  return m?.[1];
+}
 
 /** `<!--[if …]>` and the `<!--<![endif]-->` half of a revealed conditional. */
 export const isConditional = (comment: string) => /^<!--\s*(\[|<!)/.test(comment);
@@ -111,7 +136,22 @@ export interface MediaRule {
   decls: Record<string, string>;
 }
 
-const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id']);
+const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id', 'fluid']);
+
+/** How an element shows when a phone reveals it (`hide-on="desktop"`): its own display. */
+function displayOf(name: string): { display: string; key: string } {
+  if (name === 'table') return { display: 'table', key: 't' };
+  if (name === 'tr') return { display: 'table-row', key: 'r' };
+  if (name === 'td' || name === 'th') return { display: 'table-cell', key: 'c' };
+  if (name === 'img') return { display: 'block', key: '' };
+  if (['a', 'span', 'b', 'strong', 'em', 'i', 'u', 'small', 'sup', 'sub', 'font'].includes(name)) return { display: 'inline', key: 'i' };
+  return { display: 'block', key: '' };
+}
+
+export interface Hide {
+  on: 'mobile' | 'desktop';
+  bp: number;
+}
 
 const attrOf = (attrs: MahAttr[], name: string) => attrs.find((a) => a.name === name)?.value;
 
@@ -211,9 +251,52 @@ class Lowerer {
         out.push(n);
         continue;
       }
-      out.push(...this.element(n));
+      const hide = this.takeHide(n);
+      const lowered = this.element(n);
+      out.push(...(hide ? this.hidden(lowered, hide) : lowered));
     }
     return out;
+  }
+
+  /** `hide-on="mobile|desktop"` (and `hide-at="Npx"`), taken off the element. */
+  takeHide(n: MahElement): Hide | undefined {
+    const on = getAttr(n, 'hide-on');
+    const at = px(getAttr(n, 'hide-at'));
+    removeAttr(n, 'hide-on');
+    removeAttr(n, 'hide-at');
+    if (on === undefined) return undefined;
+    const v = (on || '').trim().toLowerCase();
+    if (v !== 'mobile' && v !== 'desktop') {
+      this.warn('mah/hide-on', `hide-on takes "mobile" or "desktop", not "${on}".`, n);
+      return undefined;
+    }
+    return { on: v, bp: at ?? this.ctx.stackAt };
+  }
+
+  /**
+   * Hidden on phones: a class that hides it below the breakpoint. Hidden on
+   * desktop: hidden inline (and from Outlook, which never sees it: it's in a
+   * non-Outlook comment), shown on phones by a class.
+   */
+  hidden(nodes: MahNode[], hide: Hide): MahNode[] {
+    const target = nodes.find(isElement);
+    if (!target) return nodes;
+    if (hide.on === 'mobile') {
+      const cls = `mah-hm${hide.bp}`;
+      this.rule(hide.bp, `.${cls}`, { display: 'none' });
+      addClass(target.attrs, cls);
+      return nodes;
+    }
+    const { display, key } = displayOf(target.name);
+    const cls = `mah-hd${key}${hide.bp}`;
+    this.rule(hide.bp, `.${cls}`, { display, 'max-height': 'none', overflow: 'visible' });
+    addClass(target.attrs, cls);
+    const own = target.attrs.find((a) => a.name === 'style');
+    const decls = 'display:none;mso-hide:all;max-height:0;overflow:hidden';
+    if (own) own.value = [own.value, decls].filter(Boolean).join(';');
+    else target.attrs.push({ name: 'style', value: decls });
+    target.attrs.push({ name: MARK.hidden, value: null });
+    return notMso(nodes);
   }
 
   element(n: MahElement): MahNode[] {
@@ -236,6 +319,17 @@ class Lowerer {
         return [];
       case 'img':
         return [this.img(n)];
+      case 'grid':
+        return [this.grid(n)];
+      case 'menu':
+        return [this.menu(n)];
+      case 'social':
+        return [this.social(n)];
+      case 'video':
+        return this.video(n);
+      case 'svg':
+        this.warn('mah/svg', 'Gmail and classic Outlook don’t show inline <svg>: export it as a PNG (PNG fixer) and use an <img>.', n);
+        return [{ ...n, children: this.nodes(n.children) }];
       case 'script':
         this.warn('mah/script', 'Email clients never run <script>; it was left out of the output.', n);
         return [];
@@ -257,11 +351,28 @@ class Lowerer {
     const id = getAttr(n, 'id');
     if (id) tableAttrs.push({ name: 'id', value: id });
     const tdAttrs = n.attrs.filter((a) => !['width', 'id', 'max-width'].includes(a.name) && !(n.name === 'box' && width && a.name === 'align'));
-    const td = el('td', tdAttrs, this.nodes(n.children));
+    const bleed = n.name === 'section' && hasAttr(n, 'full-bleed');
+    const content = this.nodes(n.children);
+    const emailWidth = this.ctx.width ?? 600;
+    // A full-bleed band: its background across the window, its content at the email's width.
+    const inner = bleed
+      ? [
+          mso(`<table role="presentation" align="center" width="${emailWidth}" cellpadding="0" cellspacing="0" border="0"><tr><td>`),
+          el('div', [{ name: GENERATED_STYLE_ATTR, value: `max-width:${emailWidth}px;margin:0 auto` }, { name: MARK.ghost, value: null }], content),
+          mso('</td></tr></table>'),
+        ]
+      : content;
+    const td = el(
+      'td',
+      tdAttrs.filter((a) => a.name !== 'full-bleed'),
+      inner,
+    );
     const table = el('table', [...tableAttrs, { name: MARK.box, value: null }], [el('tr', [], [td])]);
     const wide = px(getAttr(n, 'max-width'));
-    if (n.name === 'section' && wide !== undefined) table.attrs.push({ name: MARK.wide, value: String(wide) });
+    if (bleed) table.attrs.push({ name: MARK.wide, value: 'full' });
+    else if (n.name === 'section' && wide !== undefined) table.attrs.push({ name: MARK.wide, value: String(wide) });
     else if (getAttr(n, 'max-width') !== undefined) this.warn('mah/max-width', 'max-width (px) only applies to a top-level <section>.', n);
+    if (hasAttr(n, 'full-bleed') && n.name !== 'section') this.warn('mah/full-bleed', 'full-bleed only applies to a top-level <section>.', n);
     if (n.name === 'box' && width && px(width) !== undefined) gen(table, `width:${px(width)}px;max-width:100%`);
     return table;
   }
@@ -283,18 +394,28 @@ class Lowerer {
         this.warn('mah/row-child', `<row> holds <col> elements; <${c.name}> was put in a column of its own.`, c);
       }
       const col = c.name === 'col' ? c : el('col', [], [c]);
-      cells.push(this.col(col, index++, info));
+      const cell = this.col(col, index++, info);
+      if (isElement(cell) && cell.name === 'mah-cells') cells.push(...cell.children);
+      else cells.push(cell);
     }
     const table = el('table', [...tableAttrs, ...own], [el('tr', [], cells)]);
+    if (hasAttr(n, 'fluid')) {
+      if (info.noStack) this.warn('mah/fluid', 'A fluid row stacks by itself; with no-stack it stays a table.', n);
+      else table.attrs.push({ name: MARK.fluid, value: String(info.gap) });
+    }
     return table;
   }
 
-  col(c: MahElement, index: number, row: RowInfo): MahElement {
+  col(c: MahElement, index: number, row: RowInfo): MahNode {
+    const hide = this.takeHide(c);
     const cell = colCell(c.attrs, index, row);
     cell.rules.forEach((r) => this.rule(r.bp, r.selector, r.decls));
     const td = el('td', cell.attrs, this.nodes(c.children));
     gen(td, cell.style);
-    return td;
+    if (!hide) return td;
+    const out = this.hidden([td], hide);
+    // One node in the row: a desktop-hidden cell travels with its comments.
+    return out.length === 1 ? out[0] : el('mah-cells', [], out);
   }
 
   btn(n: MahElement): MahElement {
@@ -317,7 +438,183 @@ class Lowerer {
     return el('table', [...tableAttrs, ...tclass, { name: MARK.btn, value: width ? String(width) : null }], [el('tr', [], [td])]);
   }
 
+  /**
+   * `<grid cols="3" gap row-gap>`: its children, `cols` to a row, in equal
+   * columns (the last row's empty cells keep the widths, and hide on phones
+   * where the columns stack). Rows are `row-gap` apart: cell padding, never
+   * margins.
+   */
+  grid(n: MahElement): MahElement {
+    const cols = Math.max(1, Math.min(12, Math.floor(Number(getAttr(n, 'cols') ?? 2)) || 2));
+    const gap = getAttr(n, 'gap') ?? '0';
+    const rowGap = px(getAttr(n, 'row-gap') ?? gap) ?? 0;
+    const noStack = hasAttr(n, 'no-stack');
+    if (n.children.some((c) => c.type === 'directive')) {
+      this.warn('mah/grid-velocity', 'Velocity lines inside a <grid> are kept, but a loop can’t make more cells: put the loop around rows instead.', n);
+    }
+    const items: MahNode[] = [];
+    const between: MahNode[][] = [];
+    let pending: MahNode[] = [];
+    for (const c of n.children) {
+      if (isBlankText(c) || c.type === 'comment') continue;
+      if (c.type === 'directive') {
+        pending.push(c);
+        continue;
+      }
+      between.push(pending);
+      pending = [];
+      items.push(c.type === 'element' ? c : el('div', [], [c]));
+    }
+    const width = `${Number((100 / cols).toFixed(4))}%`;
+    const rowAttrs: MahAttr[] = [{ name: 'gap', value: gap }];
+    for (const name of ['valign', 'stack-at', 'dir']) {
+      const v = getAttr(n, name);
+      if (v !== undefined) rowAttrs.push({ name, value: v });
+    }
+    if (noStack) rowAttrs.push({ name: 'no-stack', value: null });
+    if (hasAttr(n, 'fluid')) rowAttrs.push({ name: 'fluid', value: null });
+    const trs: MahNode[] = [];
+    for (let start = 0, r = 0; start < items.length; start += cols, r++) {
+      const cells: MahNode[] = [];
+      for (let k = 0; k < cols; k++) {
+        const item = items[start + k];
+        if (item) cells.push(...(between[start + k] ?? []), el('col', [{ name: 'width', value: width }], [item]));
+        else cells.push(el('col', [{ name: 'width', value: width }, ...(noStack ? [] : [{ name: 'hide-on', value: 'mobile' }])], []));
+      }
+      const td = el('td', [], [this.row(el('row', rowAttrs.map((a) => ({ ...a })), cells))]);
+      if (r > 0 && rowGap) gen(td, `padding-top:${rowGap}px`);
+      trs.push(el('tr', [], [td]));
+    }
+    trs.push(...pending);
+    const own = n.attrs.filter((a) => ['class', 'style', 'id'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-'));
+    addClass(own, 'mah-grid');
+    return el('table', [...TABLE_ATTRS('100%'), ...own], trs);
+  }
+
+  /**
+   * `<menu separator="|" item-padding="5px 15px" align="center">` of links:
+   * on one line, onto more where they don't fit (inline-blocks), with the
+   * separator between them on desktop. Classic Outlook, which has no padding
+   * on inline elements, gets a table of the same cells. `layout="vertical"`:
+   * one link a row.
+   */
+  menu(n: MahElement): MahElement {
+    const align = (getAttr(n, 'align') || 'center').toLowerCase();
+    const pad = getAttr(n, 'item-padding') || '5px 15px';
+    const [top, , bottom] = sides(pad);
+    const separator = getAttr(n, 'separator') ?? '';
+    const sepColor = getAttr(n, 'separator-color');
+    const items = n.children.filter((c) => !isBlankText(c) && c.type !== 'comment');
+    const own = n.attrs.filter((a) => ['class', 'style', 'id'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-'));
+    addClass(own, 'mah-menu');
+    const lowered = (c: MahNode) => (c.type === 'element' ? this.nodes([c]) : [c]);
+    if ((getAttr(n, 'layout') || '').toLowerCase() === 'vertical') {
+      const rows = items.map((c) => {
+        if (c.type === 'directive') return c;
+        const td = el('td', [{ name: 'align', value: align }], lowered(c));
+        gen(td, `padding:${pad}`);
+        return el('tr', [], [td]);
+      });
+      return el('table', [...TABLE_ATTRS('100%'), ...own], rows);
+    }
+    const cellOpen = (padding: string) => mso(`<td style="padding:${padding}">`);
+    const sepBp = this.ctx.stackAt;
+    const line: MahNode[] = [mso(`<table role="presentation" align="${align}" cellpadding="0" cellspacing="0" border="0"><tr>`)];
+    let index = 0;
+    for (const c of items) {
+      if (c.type === 'directive') {
+        line.push(c);
+        continue;
+      }
+      if (index++ > 0 && separator) {
+        const span = el('span', [{ name: 'class', value: `mah-menu-sep mah-hm${sepBp}` }, { name: 'aria-hidden', value: 'true' }], [text(separator)]);
+        gen(span, `display:inline-block;padding:${top} 0 ${bottom}${sepColor ? `;color:${sepColor}` : ''}`);
+        line.push(cellOpen(`${top} 0 ${bottom}`), span, mso('</td>'));
+      }
+      const nodes = lowered(c);
+      const item = nodes.find(isElement);
+      if (item) gen(item, `display:inline-block;padding:${pad}`);
+      line.push(cellOpen(pad), ...nodes, mso('</td>'));
+    }
+    if (separator) this.rule(sepBp, `.mah-hm${sepBp}`, { display: 'none' });
+    line.push(mso('</tr></table>'));
+    const td = el('td', [{ name: 'align', value: align }], line);
+    return el('table', [...TABLE_ATTRS('100%'), ...own], [el('tr', [], [td])]);
+  }
+
+  /**
+   * `<social size="32" gap="8px" align="center">` of linked icons
+   * (`<a href><img></a>`, or `<a href icon="…">`): one table row of
+   * cells, side by side on phones too.
+   */
+  social(n: MahElement): MahElement {
+    const size = px(getAttr(n, 'size')) ?? 32;
+    const gap = px(getAttr(n, 'gap')) ?? 8;
+    const align = getAttr(n, 'align') || 'center';
+    const own = n.attrs.filter((a) => ['class', 'style', 'id'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-'));
+    addClass(own, 'mah-social');
+    const cells: MahNode[] = [];
+    let index = 0;
+    for (const c of n.children) {
+      if (isBlankText(c) || c.type === 'comment') continue;
+      if (c.type !== 'element') {
+        cells.push(c);
+        continue;
+      }
+      const icon = getAttr(c, 'icon');
+      if (icon !== undefined && c.name === 'a' && !c.children.some(isElement)) {
+        const label = getAttr(c, 'title') || getAttr(c, 'aria-label') || '';
+        removeAttr(c, 'icon');
+        c.children = [el('img', [{ name: 'src', value: icon }, { name: 'width', value: String(size) }, { name: 'height', value: String(size) }, { name: 'alt', value: label }])];
+      }
+      const sizeImg = (x: MahElement) => {
+        if (x.name === 'img') {
+          if (!hasAttr(x, 'width')) x.attrs.push({ name: 'width', value: String(size) });
+          if (!hasAttr(x, 'height')) x.attrs.push({ name: 'height', value: String(size) });
+        }
+        x.children.forEach((k) => isElement(k) && sizeImg(k));
+      };
+      sizeImg(c);
+      const td = el('td', [{ name: 'valign', value: 'middle' }], this.nodes([c]));
+      if (index++ > 0 && gap) gen(td, `padding-left:${gap}px`);
+      cells.push(td);
+    }
+    return el('table', [...TABLE_ATTRS(null), { name: 'align', value: align }, ...own], [el('tr', [], cells)]);
+  }
+
+  /**
+   * `<video src poster width alt>`: email can't play a video, so it's its
+   * poster linked to it (a YouTube video's own thumbnail when there's no
+   * poster). Without either, a link with its title.
+   */
+  video(n: MahElement): MahNode[] {
+    const src = getAttr(n, 'src') || getAttr(n, 'href') || '';
+    const id = youtubeId(src);
+    const poster = getAttr(n, 'poster') || getAttr(n, 'thumbnail') || (id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : '');
+    const title = getAttr(n, 'title') || getAttr(n, 'alt') || '';
+    if (!src) this.warn('mah/video-src', '<video> has no src (the page the poster links to).', n);
+    const linkAttrs: MahAttr[] = [{ name: 'href', value: src }];
+    if (title) linkAttrs.push({ name: 'title', value: title });
+    const target = getAttr(n, 'target');
+    if (target) linkAttrs.push({ name: 'target', value: target });
+    if (!poster) {
+      this.warn('mah/video-poster', 'This video has no poster and isn’t on YouTube: email shows a link. Give it poster="…".', n);
+      return [el('a', linkAttrs, [text(title || src)])];
+    }
+    const width = getAttr(n, 'width') ?? String(this.ctx.width ?? 600);
+    const imgAttrs: MahAttr[] = [
+      { name: 'src', value: poster },
+      { name: 'width', value: String(px(width) ?? width) },
+      ...(getAttr(n, 'height') ? [{ name: 'height', value: String(px(getAttr(n, 'height')) ?? getAttr(n, 'height')) }] : []),
+      { name: 'alt', value: getAttr(n, 'alt') ?? (title || 'Play video') },
+      ...n.attrs.filter((a) => ['class', 'style', 'id'].includes(a.name)),
+    ];
+    return [el('div', [{ name: 'class', value: 'mah-video' }], [el('a', linkAttrs, [el('img', imgAttrs)])])];
+  }
+
   img(n: MahElement): MahElement {
+    const src = getAttr(n, 'src') || '';
+    if (/\.svg(?:[?#]|$)/i.test(src)) this.warn('mah/img-svg', 'Classic Outlook shows an SVG image as broken and Gmail drops it: use a PNG.', n);
     const attrs = n.attrs.map((a) => (a.name === 'width' || a.name === 'height') && px(a.value) !== undefined ? { name: a.name, value: String(px(a.value)) } : { ...a });
     return { ...n, attrs };
   }
@@ -401,8 +698,30 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
   }
   content = content.filter((n) => n.type !== 'declaration');
 
-  const lowerer = new Lowerer({ ...ctx, stackAt: out.stackAt });
+  const lowerer = new Lowerer({ ...ctx, stackAt: out.stackAt, width: out.width });
   out.body = lowerer.nodes(content);
   out.generatedCss = lowerer.generatedCss();
   return out;
+}
+
+/**
+ * What a built-in block (`<grid>`, `<menu>`, `<social>`, `<video>`) compiles
+ * to, for the canvas: its lowered markup with the compiler's styles inline
+ * and Outlook's comments left out.
+ */
+export function primitivePreview(node: MahElement, opts: { width?: number; stackAt?: number; file?: string } = {}): MahNode[] {
+  const lowerer = new Lowerer({ file: opts.file || '', diagnostics: [], stackAt: opts.stackAt ?? 600, width: opts.width ?? 600 });
+  const out = lowerer.nodes([cloneNode(node)]);
+  const clean = (list: MahNode[]): MahNode[] =>
+    list.flatMap((n): MahNode[] => {
+      if (n.type === 'comment') return [];
+      if (n.type !== 'element') return [n];
+      const gen = getAttr(n, GENERATED_STYLE_ATTR);
+      const own = getAttr(n, 'style');
+      const attrs = n.attrs.filter((a) => a.name !== GENERATED_STYLE_ATTR && a.name !== 'style' && !a.name.startsWith('data-mah-'));
+      const style = printStyle([...parseDecls(gen || ''), ...parseDecls(own || '')]);
+      if (style) attrs.push({ name: 'style', value: style });
+      return [{ ...n, attrs, children: clean(n.children) }];
+    });
+  return clean(out);
 }

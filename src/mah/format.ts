@@ -52,9 +52,15 @@ export function printInline(nodes: MahNode[]): string {
   return out;
 }
 
+/**
+ * Compiled elements printed with nothing between their children (a fluid
+ * row's inline-block columns, which whitespace would push apart).
+ */
+export const printTight = new WeakSet<MahElement>();
+
 /** True when an element's children can be laid out one per line. */
 export function isBlockContent(node: MahElement): boolean {
-  if (RAW_TEXT_TAGS.has(node.name)) return false;
+  if (RAW_TEXT_TAGS.has(node.name) || printTight.has(node)) return false;
   return node.children.every((c) => {
     if (c.type === 'text') return !c.value.trim();
     if (c.type === 'element') return !INLINE_TAGS.has(c.name);

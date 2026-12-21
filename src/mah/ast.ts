@@ -78,7 +78,14 @@ export const INLINE_TAGS = new Set([
 ]);
 
 /** The .mah layout and composition tags. */
-export const MAH_TAGS = new Set(['box', 'row', 'col', 'btn', 'include', 'content']);
+export const MAH_TAGS = new Set(['box', 'row', 'col', 'btn', 'include', 'content', 'grid', 'menu', 'social']);
+
+/**
+ * Built-in blocks the compiler draws from their attributes and children
+ * (`<grid>`, `<menu>`, `<social>`, `<video>`): the canvas shows what they
+ * compile to.
+ */
+export const PRIMITIVE_TAGS = new Set(['grid', 'menu', 'social', 'video']);
 
 /**
  * A component tag: a proper name (`<IconCard>`, `<IconStat>`), PascalCase

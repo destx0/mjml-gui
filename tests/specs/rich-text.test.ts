@@ -45,7 +45,12 @@ describe('rich text', () => {
     expect(mjml).toContain(inner);
     const { html, errors } = (await editor.runCommand(cmdGetHtml)) as any;
     expect(errors || []).toEqual([]);
-    expect(html).toContain(inner.replace(/;"/g, '"'));
+    // The email: lists are tables (Word ignores a list's padding), the item's spacing its cells' padding.
+    expect(html).toContain('105<sup>th</sup> H<sub>2</sub>O');
+    expect(html).not.toMatch(/<(ul|ol|li)\b/);
+    expect(html).toMatch(/<table[^>]*role="list" class="mah-ul">/);
+    expect(html).toMatch(/width="24"[^>]*style="width:24px;[^"]*padding-bottom:16px"[^>]*>&bull;<\/td>\s*<td valign="top" class="mah-li" style="padding-bottom:16px">one<\/td>/);
+    expect(html).toContain('>1.</td>');
   });
 
   test('pastes into an edited text go in cleaned, before the core paste handler', () => {

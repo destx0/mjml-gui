@@ -7,7 +7,7 @@
 import type { Component, Editor } from 'grapesjs';
 import type { MahAttr } from '../ast';
 import { colCell, px, rowInfo } from '../lower';
-import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude } from './convert';
+import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude, refreshPrimitive } from './convert';
 import { getMahState } from './state';
 import { cidPlaceholder, isPlaceholderImage, placeholderImage } from '../../placeholder';
 
@@ -54,6 +54,8 @@ function fixImages(root: HTMLElement, resolve: AssetResolver): void {
 
 function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, string> {
   const out: Record<string, string> = {};
+  // A built-in block's attributes are drawn by what it compiles to, inside it.
+  if (m.get('type') === T.prim) return out;
   attrsOf(m).forEach((a) => {
     if (a.name === 'id') return;
     out[a.name] = a.value === null ? '' : decodeEntities(a.value);
@@ -286,6 +288,24 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
           updateName();
           const st = getMahState(editor);
           if (st) refreshInclude(this, st, editor);
+        });
+      },
+    },
+    view: { ...mahView(defaultProto) },
+  });
+
+  Components.addType(T.prim, {
+    isComponent: never,
+    model: {
+      defaults: { ...common, name: 'mah-grid', droppable: false, editable: false },
+      init(this: any) {
+        this.set('name', mahName(this));
+        const state = getMahState(editor);
+        // Dropped from Elements: draw what it compiles to.
+        if (state && !this.components().length) refreshPrimitive(this, state, editor);
+        this.listenTo(this, 'change:mahAttrs', () => {
+          const st = getMahState(editor);
+          if (st) refreshPrimitive(this, st, editor);
         });
       },
     },

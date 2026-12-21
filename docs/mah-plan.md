@@ -78,10 +78,10 @@ Each line is settled unless marked *open*.
 
 | # | Decision | Why |
 |---|---|---|
-| C1 | `<section>` and `<box>` become one table each: `table > tr > td`. The author's `class` and `style` go on the `td`; `margin` moves to the table. Backgrounds also become `bgcolor`. | Outlook-safe padding, borders and fills with one table. |
+| C1 | `<section>` and `<box>` become one table each: `table > tr > td`. The author's `class` and `style` go on the `td`. A `margin` becomes the padding of a wrapper cell around it (auto sides centre it). Backgrounds also become a hex `bgcolor`. | Outlook-safe padding, borders and fills; Word ignores margins on tables (changed 2026-12-21, see C14). |
 | C2 | `<row>` becomes one table with one `td` per `<col>`. Gap is padding on all but the first cell. Stacking uses generated classes (`mah-s767`, `mah-g24`) and one shared media rule per breakpoint and gap. No `tbody`. | About 50 tables per email instead of 187; Outlook keeps desktop columns. |
 | C3 | `dir="rtl"` on `<row>` swaps the visual column order (classic `dir` technique); stacking follows source order. | Image-left on desktop, text-first on mobile. |
-| C4 | `<btn>` becomes a one-cell table with the link inside. Background and radius sit on the cell (`bgcolor`, `mso-padding-alt`), typography and padding on the link. With a px `width` and a radius it also gets a VML `v:roundrect` for Outlook. | Bulletproof buttons; rounded in Outlook when sized. |
+| C4 | `<btn>` becomes a one-cell table with the link inside. Background, border and radius sit on the cell (`bgcolor`, `mso-padding-alt`), typography and padding on the link; margins become a wrapper cell's padding. With a px `width` and a radius it also gets a VML `v:roundrect` for Outlook. | Bulletproof buttons; rounded in Outlook when sized. |
 | C5 | CSS rules without pseudo-classes are inlined onto matching elements and removed from `<style>`. `@media`, `@font-face`, `:hover` and the like stay in `<style>`. Class names stay on elements. | Gmail-safe, readable, media queries still apply. |
 | C6 | Cascade when inlining: matched rules by specificity then source order, then compiler-generated declarations, then the element's own `style`, then `!important` declarations. | Same result as a browser. |
 | C7 | Output is pretty-printed with the same formatter rules, Velocity directives on their own lines. Never minified by default. | Engineers can read and hotfix it. |
@@ -92,12 +92,20 @@ Each line is settled unless marked *open*.
 | C12 | Ordinary HTML comments are author notes: kept in the source, dropped from the output. Conditional comments are kept. | Component docs don't bloat every email. |
 | C13 | `<section max-width="1280px">` breaks out of the email width (full-bleed heroes). Content is split into column segments: each run of normal blocks shares one `max-width` div, each wide section gets its own, and each segment has one Outlook ghost table. | Added during phase 1: the Nest hero is wider than the 600px body in today's export. Costs one MSO pair per segment (10 blocks in the Nest email, down from 38). |
 
+| C14 | Spacing is padding: margins on boxes, buttons, lists and rules become the padding of a wrapper `td` (and `@media` margins follow as padding). | Word ignores margins on tables and links. Closes O2. |
+| C15 | Lists (`ul`, `ol`) become `role="list"` tables, one row per item with the marker in its own cell as wide as the indent. `<hr>` becomes a table with a top border on a zero-height cell. A numbered list with Velocity lines inside stays HTML (warning `mah/list-velocity`). | Word indents and spaces lists its own way and draws `<hr>` as a grey rule. |
+| C16 | Text styles that cross a table are repeated for Word through classes in an Outlook-only `<!--[if mso]><style>` block (`mah-o0`, …); unitless line heights also get `mso-line-height-alt`. Other clients and their `@media` rules are untouched. | Word doesn't inherit font, size, colour or line height into tables. |
+| C17 | Layout pass: each cell's width as Word computes it. Images wider than their place are scaled (warning `mah/img-too-wide`); a cell's `width` attribute includes its padding. Colours in `bgcolor` are always `#rrggbb`. | Word widens columns for wide images and ignores non-hex `bgcolor`. |
+| C18 | A `td` with a `background-image` gets a VML `v:rect` + `v:fill` + `v:textbox` (frame for `cover`, tile otherwise); its padding moves to an inner Outlook-only cell. | Word shows no CSS or `background` images. |
+| C19 | New tags: `<grid cols gap row-gap>`, `<menu separator item-padding layout>`, `<social size gap>` (`<a icon title>` items), `<video src poster>` (a linked poster image; YouTube thumbnails found from the URL). New attributes: `hide-on="mobile|desktop"` (with `hide-at`), `<row fluid>` (fluid-hybrid: inline-block columns plus Outlook ghost cells; closes O1 per row), `<section full-bleed>`. In the editor these are locked previews edited from the inspector. | Parity with Hyper Elements' primitives, built Outlook-first. |
+| C20 | Inline `url()` is written unquoted; the preheader is `aria-hidden` with 30 fillers; the head gets `X-UA-Compatible` and `<o:AllowPNG/>`; generated tables reset `font-size`/`line-height` to `inherit` in `<style>` (quirks mode resets them). `<svg>` and `.svg` images warn (`mah/svg`, `mah/img-svg`). | Gmail and Outlook.com drop a whole `style` with a quoted `url()`; no SVG in Outlook or Gmail. |
+
 ### Open questions (decide at the phase 1 review)
 
 - O1: Is `display:table-cell` stacking (C2) enough, or do we also need the
-  fluid-hybrid pattern for Gmail apps that ignore `<style>`? Decide after
-  real test sends.
-- O2: `margin` on tables for vertical spacing (C1): confirm in Outlook desktop.
+  fluid-hybrid pattern for Gmail apps that ignore `<style>`? Built as an
+  option (`<row fluid>`, C19); the default stays C2 until real test sends.
+- O2 (closed 2026-12-21 by C14: spacing is wrapper padding). Was: `margin` on tables for vertical spacing (C1): confirm in Outlook desktop.
   Can I email lists margin as supported in Outlook for Windows, except that
   a background on the same element paints into it; a box puts its margin
   on the table and its background on the cell (tested). `@media` margins on

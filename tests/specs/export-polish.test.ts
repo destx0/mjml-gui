@@ -70,7 +70,7 @@ describe('export polish (M7)', () => {
       files: {},
     });
     const { html } = (await editor.runCommand(cmdGetHtml)) as { html: string };
-    expect(html).toMatch(/<div style="display:none;[^"]*mso-hide:all">Read me (&#847;&zwnj;&nbsp;){12}<\/div>/);
+    expect(html).toMatch(/<div\s+aria-hidden="true"\s+style="display:none;[^"]*mso-hide:all">Read me (&#847;&zwnj;&nbsp;){30}<\/div>/);
     expect(html).toContain('<meta name="x-apple-disable-message-reformatting">');
   });
 });

@@ -9,7 +9,8 @@
  * (rich-text edits, blocks) are serialized through their HTML.
  */
 import type { Component, Editor } from 'grapesjs';
-import { MahAttr, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, cloneNode, el, isBlankText, isComponentTag, text } from '../ast';
+import { MahAttr, MahElement, MahNode, PRIMITIVE_TAGS, RAW_TEXT_TAGS, VOID_TAGS, cloneNode, el, isBlankText, isComponentTag, text } from '../ast';
+import { primitivePreview, px } from '../lower';
 import { isBlockContent, printInline } from '../format';
 import { SLOT_SENTINEL, expandIncludeForCanvas } from '../include';
 import { parseMah } from '../parse';
@@ -23,6 +24,8 @@ export const T = {
   col: 'mahl-col',
   btn: 'mahl-btn',
   include: 'mahl-include',
+  /** A built-in block (`<grid>`, `<menu>`, `<social>`, `<video>`): shows what it compiles to. */
+  prim: 'mahl-prim',
   slot: 'mahl-slot',
   directive: 'mahl-directive',
   comment: 'mahl-comment',
@@ -124,6 +127,9 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
     mahAttrs: n.attrs.map((a) => ({ ...a })),
     ...(n.selfClosing ? { mahSelfClosing: true } : {}),
   };
+  if (PRIMITIVE_TAGS.has(n.name)) {
+    return { ...base, type: T.prim, tagName: 'div', mahInner: n.children.map(cloneNode), components: primitiveDefs(n, ctx) };
+  }
   const inline = hasContent(n) && !isBlockContent(n) ? printInline(n.children) : undefined;
   // `<IconCard>` and `<include src>` are both component uses.
   switch (isComponentTag(n.name) ? 'include' : n.name) {
@@ -186,6 +192,25 @@ function includeExpansion(n: MahElement, ctx: FromAstContext): { components: any
     unused: res.unused,
     hasSlots: res.hasSlots,
   };
+}
+
+/** A built-in block's canvas: what it compiles to, frozen (its source is edited in the code view and its attributes). */
+export function primitiveDefs(n: MahElement, ctx: FromAstContext): any[] {
+  const body = ctx.state.body || [];
+  const width = px(body.find((a) => a.name === 'width')?.value) ?? 600;
+  const stackAt = px(body.find((a) => a.name === 'stack-at')?.value) ?? 600;
+  return componentDefs(primitivePreview(n, { width, stackAt, file: ctx.file }), ctx).map(frozen);
+}
+
+/** Re-draw a built-in block after its attributes changed. */
+export function refreshPrimitive(c: Component, state: MahDocState, editor?: Editor): void {
+  const run = () => {
+    const node = el(String(c.get('mahTag') || 'grid'), attrsOf(c), ((c.get('mahInner') as MahNode[]) || []).map(cloneNode));
+    c.components().reset(primitiveDefs(node, { state, file: state.path }) as any, { avoidStore: true } as any);
+  };
+  const um: any = editor?.UndoManager;
+  if (um?.skip) um.skip(run);
+  else run();
 }
 
 /** All live `<content>` slot components owned by an `<include>` (never crossing into nested includes). */
@@ -283,6 +308,7 @@ function nodeOf(c: Component, editor: Editor): MahNode[] {
     const node = el(tag, attrsOf(c));
     if (c.get('mahSelfClosing')) node.selfClosing = true;
     if (type === T.include) node.children = includeChildrenOf(c, editor);
+    else if (type === T.prim) node.children = ((c.get('mahInner') as MahNode[]) || []).map(cloneNode);
     else if (type === T.slot) return astOf(c.components().models, editor);
     else if (type === T.text || type === T.btn || c.get('mahInline')) {
       const inner = inlineSource(c, editor);

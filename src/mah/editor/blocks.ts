@@ -7,6 +7,7 @@
 import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
 import { componentContentAreas, componentProps, componentTarget } from '../include';
+import { MahNode, el as mkEl, text as mkText } from '../ast';
 import { T } from './convert';
 import { componentUse } from './extract';
 import { componentPreviewSvg } from './preview';
@@ -48,6 +49,15 @@ const row = (cols: any[], gap = '16px') => ({
   components: cols,
 });
 const directive = (code: string) => ({ type: T.directive, mahValue: code });
+/** A built-in block: its source (`mahInner`) is what's saved; the canvas draws what it compiles to. */
+const prim = (tag: string, attrs: { name: string; value: string | null }[], inner: MahNode[]) => ({
+  type: T.prim,
+  tagName: 'div',
+  mahTag: tag,
+  mahAttrs: attrs,
+  mahInner: inner,
+});
+const p = (value: string) => mkEl('p', [], [mkText(value)]);
 
 /** Is this block shown? (.mah blocks, while a .mah file is open.) */
 export const isBlockForFormat = (editor: Editor, id: string) => isMahActive(editor) && String(id).startsWith(MAH_BLOCK_PREFIX);
@@ -122,6 +132,53 @@ export default function loadMahBlocks(editor: Editor) {
     ],
   });
   add('hr', 'Divider', 'tDivider', CAT.content, { type: T.el, tagName: 'hr', mahTag: 'hr', mahAttrs: [] });
+  add('list', 'List', 'rowStack', CAT.content, {
+    type: T.el,
+    tagName: 'ul',
+    mahTag: 'ul',
+    mahAttrs: [],
+    components: [text('li', 'First point'), text('li', 'Second point')],
+  });
+  add('bg-box', 'Text on image', 'tHero', CAT.layout, {
+    type: T.box,
+    tagName: 'div',
+    mahTag: 'section',
+    mahAttrs: [
+      {
+        name: 'style',
+        value: 'background-color:#1f2d3d;background-image:url(cid:background);background-size:cover;background-position:center;padding:48px 24px;color:#ffffff;text-align:center',
+      },
+    ],
+    components: [text('h2', 'A headline over a picture'), text('p', 'Outlook gets the picture too (VML).')],
+  });
+  add('grid', 'Grid', 'grid', CAT.layout, prim('grid', [{ name: 'cols', value: '3' }, { name: 'gap', value: '16px' }], [p('One'), p('Two'), p('Three')]));
+  add(
+    'menu',
+    'Menu',
+    'tNav',
+    CAT.content,
+    prim('menu', [{ name: 'separator', value: '|' }], ['Home', 'Offers', 'Contact'].map((label) => mkEl('a', [{ name: 'href', value: 'https://' }], [mkText(label)]))),
+  );
+  add(
+    'social',
+    'Social icons',
+    'tSocial',
+    CAT.content,
+    prim(
+      'social',
+      [{ name: 'size', value: '32' }, { name: 'gap', value: '12px' }],
+      ['Facebook', 'Instagram', 'LinkedIn'].map((name) =>
+        mkEl('a', [{ name: 'href', value: 'https://' }, { name: 'icon', value: `cid:${name.toLowerCase()}` }, { name: 'title', value: name }], []),
+      ),
+    ),
+  );
+  add(
+    'video',
+    'Video',
+    'tCarousel',
+    CAT.content,
+    prim('video', [{ name: 'src', value: 'https://www.youtube.com/watch?v=' }, { name: 'poster', value: 'cid:videoPoster' }, { name: 'alt', value: 'Play the video' }], []),
+  );
   add(
     'spacer',
     'Spacer',

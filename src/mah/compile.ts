@@ -6,12 +6,14 @@
  *
  * The host's `readFile` is the only I/O.
  */
-import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, text } from './ast';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
 import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, parseCss, printCss } from './css';
 import { printMah } from './format';
 import { MahHost, expandIncludes, resolvePath } from './include';
+import { toHex } from './color';
 import { MARK, lowerDocument } from './lower';
 import { parseMah } from './parse';
+import { finish, layoutPass, lowerDividers, lowerLists, rewriteSelectors } from './outlook';
 import { boxMediaMargins, plainColor, postProcess } from './post';
 import { compileStylesheet } from './styles';
 
@@ -36,14 +38,19 @@ export interface CompileResult {
   stats: CompileStats;
 }
 
-/** Resets that stay in `<style>` (never inlined). */
+/**
+ * Resets that stay in `<style>` (never inlined). The tables the compiler makes
+ * (lists, grids, menus, social rows) take the text styles around them back:
+ * a page without a doctype first (quirks mode) resets them on every table.
+ */
 export const BASE_CSS = `body { margin: 0; padding: 0; word-spacing: normal; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
 table, td { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
 img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
 #outlook a { padding: 0; }
-a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }`;
+a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+.mah-ul, .mah-ol, .mah-grid, .mah-menu, .mah-social { font-size: inherit; font-weight: inherit; font-style: inherit; line-height: inherit; }`;
 
-const PREHEADER_FILL = '&#847;&zwnj;&nbsp;'.repeat(12);
+const PREHEADER_FILL = '&#847;&zwnj;&nbsp;'.repeat(30);
 
 const byteLength = (s: string) => {
   let n = 0;
@@ -100,24 +107,32 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     if (sheet) css += (s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) + '\n';
   }
   const items = parseCss(css);
+  // Rules for the built-in blocks' tags follow them to what they compile to.
+  rewriteSelectors(items, { grid: '.mah-grid', menu: '.mah-menu', social: '.mah-social', video: '.mah-video' });
 
   // The email tree: root div (body class/style) > Outlook ghost table > container.
   // Content column(s): consecutive nodes share one; a <section max-width> gets its own, wider one.
+  // A full-bleed section (width 0) spans the window: its own column, as wide as the window.
   const segments: { width: number; wide: boolean; nodes: MahNode[] }[] = [];
   for (const n of doc.body) {
     const wide = n.type === 'element' ? n.attrs.find((a) => a.name === MARK.wide)?.value : undefined;
     const last = segments[segments.length - 1];
-    if (wide) segments.push({ width: Number(wide), wide: true, nodes: [n] });
+    // Whitespace goes with the column before it; it never starts one.
+    if (isBlankText(n)) {
+      last?.nodes.push(n);
+      continue;
+    }
+    if (wide) segments.push({ width: wide === 'full' ? 0 : Number(wide), wide: true, nodes: [n] });
     else if (last && !last.wide) last.nodes.push(n);
     else segments.push({ width: doc.width, wide: false, nodes: [n] });
   }
-  const ghosts: MahNode[] = [];
+  const ghosts: { node: MahNode; width: number }[] = [];
   const columns: MahNode[] = segments.flatMap((seg) => {
     const ghost: MahNode = { type: 'comment', value: '' };
-    ghosts.push(ghost);
+    ghosts.push({ node: ghost, width: seg.width });
     return [
       ghost,
-      el('div', [{ name: GENERATED_STYLE_ATTR, value: `max-width:${seg.width}px;margin:0 auto` }], seg.nodes),
+      el('div', [...(seg.width ? [{ name: GENERATED_STYLE_ATTR, value: `max-width:${seg.width}px;margin:0 auto` }] : []), { name: MARK.ghost, value: null }], seg.nodes),
       { type: 'comment', value: '<!--[if mso]></td></tr></table><![endif]-->' } as MahNode,
     ];
   });
@@ -128,6 +143,8 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     { name: 'lang', value: doc.lang },
     ...(doc.dir ? [{ name: 'dir', value: doc.dir }] : []),
     ...doc.rootAttrs.map((a) => ({ ...a })),
+    // A word too long for its line (a long link) breaks rather than widening the email on a phone.
+    { name: GENERATED_STYLE_ATTR, value: 'overflow-wrap:break-word;word-break:break-word' },
   ];
   const root = el('div', rootAttrs, columns);
   const bodyChildren: MahNode[] = [];
@@ -135,7 +152,10 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     bodyChildren.push(
       el(
         'div',
-        [{ name: 'style', value: 'display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all' }],
+        [
+          { name: 'style', value: 'display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all' },
+          { name: 'aria-hidden', value: 'true' },
+        ],
         [text(doc.preheader + ' ' + PREHEADER_FILL)],
       ),
     );
@@ -146,13 +166,22 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   const kept: CssItem[] = inlineCss([body], items);
   importantInMedia(kept);
   boxMediaMargins([body], kept);
+  // Lists and dividers become tables once their CSS is inline; rules left in <style> follow them.
+  const pass = { diagnostics, file: path };
+  body.children = lowerDividers(lowerLists(body.children, pass));
+  rewriteSelectors(kept, { ul: '.mah-ul', ol: '.mah-ol', li: '.mah-li', hr: '.mah-hr' });
   body.children = postProcess(body.children, body);
+  const { msoCss } = layoutPass([body], pass);
+  finish([body]);
 
   // Email background: on <body> and the Outlook table too.
   const rootStyle = root.attrs.find((a) => a.name === 'style')?.value || '';
   const bg = plainColor(/(?:^|;)background(?:-color)?:([^;]+)/.exec(rootStyle)?.[1]);
   body.attrs = [{ name: 'style', value: `margin:0;padding:0;word-spacing:normal${bg ? `;background-color:${bg}` : ''}` }];
-  for (const g of ghosts) (g as { value: string }).value = `<!--[if mso]><table role="presentation" align="center" width="${doc.width}" cellpadding="0" cellspacing="0" border="0"${bg ? ` bgcolor="${bg}"` : ''}><tr><td><![endif]-->`;
+  const bgHex = toHex(bg);
+  for (const g of ghosts) {
+    (g.node as { value: string }).value = `<!--[if mso]><table role="presentation" align="center" width="${g.width ? doc.width : '100%'}" cellpadding="0" cellspacing="0" border="0"${bgHex ? ` bgcolor="${bgHex}"` : ''}><tr><td><![endif]-->`;
+  }
 
   const styleText = [BASE_CSS, printCss([...doc.generatedCss, ...kept])].filter(Boolean).join('\n');
   // The compiler's metas, unless the author wrote their own.
@@ -162,9 +191,13 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   if (!authorMeta((m) => hasAttr(m, 'charset') || (getAttr(m, 'http-equiv') || '').toLowerCase() === 'content-type')) defaults.push(el('meta', [{ name: 'charset', value: 'utf-8' }]));
   if (!authorMeta(metaName('viewport'))) defaults.push(el('meta', [{ name: 'name', value: 'viewport' }, { name: 'content', value: 'width=device-width, initial-scale=1' }]));
   if (!authorMeta(metaName('x-apple-disable-message-reformatting'))) defaults.push(el('meta', [{ name: 'name', value: 'x-apple-disable-message-reformatting' }]));
-  if (!authorMeta(metaName('format-detection'))) defaults.push(el('meta', [{ name: 'name', value: 'format-detection' }, { name: 'content', value: 'telephone=no, date=no, address=no, email=no' }]));
+  if (!authorMeta(metaName('format-detection'))) defaults.push(el('meta', [{ name: 'name', value: 'format-detection' }, { name: 'content', value: 'telephone=no, date=no, address=no, email=no, url=no' }]));
+  const xua: MahNode[] = authorMeta((m) => (getAttr(m, 'http-equiv') || '').toLowerCase() === 'x-ua-compatible')
+    ? []
+    : [{ type: 'comment', value: '<!--[if !mso]><!--><meta http-equiv="X-UA-Compatible" content="IE=edge"><!--<![endif]-->' }];
   const head = el('head', [], [
     ...defaults,
+    ...xua,
     ...doc.head,
     el('title', [], [text(doc.title)]),
     ...(doc.head.some((h) => h.type === 'comment' && h.value.includes('OfficeDocumentSettings'))
@@ -172,10 +205,12 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
       : [
           {
             type: 'comment',
-            value: '<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->',
+            value: '<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->',
           } as MahNode,
         ]),
     el('style', [], [text('\n' + styleText.split('\n').map((l) => '      ' + l).join('\n') + '\n    ')]),
+    // Text styles Word doesn't carry into tables: Outlook only, so other clients' @media rules are untouched.
+    ...(msoCss ? [{ type: 'comment', value: `<!--[if mso]><style>\n${msoCss}\n</style><![endif]-->` } as MahNode] : []),
   ]);
   const html: MahElement = el(
     'html',

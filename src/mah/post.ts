@@ -13,7 +13,8 @@
  * - Temporary `data-mah-*` markers are removed.
  */
 import { selectAll } from 'css-select';
-import { MahElement, MahNode, getAttr, hasAttr, isElement } from './ast';
+import { MahAttr, MahElement, MahNode, el, getAttr, hasAttr, isElement } from './ast';
+import { toHex } from './color';
 import { CssItem, CssRule, Decl, makeAdapter, parseDecls, printStyle, setStyle } from './css';
 import { printInline } from './format';
 import { MARK } from './lower';
@@ -36,11 +37,65 @@ const lastValue = (list: Decl[], prop: string) => {
   return undefined;
 };
 
+/** `bgcolor` for Word, which reads `#rrggbb` only (an rgb(), hsl() or named colour is converted; a see-through one left out). */
 function bgcolor(n: MahElement): void {
   if (hasAttr(n, 'bgcolor')) return;
   const list = decls(n);
-  const color = plainColor(lastValue(list, 'background-color')) || plainColor(lastValue(list, 'background'));
+  const color = toHex(plainColor(lastValue(list, 'background-color')) || plainColor(lastValue(list, 'background')));
   if (color) n.attrs.push({ name: 'bgcolor', value: color });
+}
+
+const TABLE_ATTRS: MahAttr[] = [
+  { name: 'role', value: 'presentation' },
+  { name: 'width', value: '100%' },
+  { name: 'cellpadding', value: '0' },
+  { name: 'cellspacing', value: '0' },
+  { name: 'border', value: '0' },
+];
+
+/** A px length as written (`24px`, `0`), or undefined (auto, %, Velocity). */
+const pxLen = (v: string | undefined) => {
+  if (v === undefined) return undefined;
+  if (/^\s*0\s*$/.test(v)) return 0;
+  const m = /^\s*(\d+(?:\.\d+)?)px\s*$/.exec(v);
+  return m ? Number(m[1]) : undefined;
+};
+
+/** Margins → [top, right, bottom, left] as written (shorthand and longhands, in order). */
+export function marginBox(list: Decl[]): (string | undefined)[] {
+  const box: (string | undefined)[] = [undefined, undefined, undefined, undefined];
+  for (const d of list) {
+    if (d.prop === 'margin') {
+      const v = d.value.trim().split(/\s+/);
+      box[0] = v[0];
+      box[1] = v[1] ?? v[0];
+      box[2] = v[2] ?? v[0];
+      box[3] = v[3] ?? v[1] ?? v[0];
+    } else if (/^margin-(top|right|bottom|left)$/.test(d.prop)) box[['top', 'right', 'bottom', 'left'].indexOf(d.prop.slice(7))] = d.value;
+  }
+  return box;
+}
+
+/**
+ * Space around a block as Word keeps it: padding on a cell around it, never
+ * margins (classic Outlook drops or misplaces a table's margins). Horizontal
+ * `auto` margins centre it. `classes` go on the cell (`@media` twins target them).
+ */
+export function spaced(nodes: MahNode[], margin: (string | undefined)[], classes: string[] = [], align?: string): MahNode[] {
+  const [top, right, bottom, left] = margin.map(pxLen);
+  const centre = margin[1]?.trim() === 'auto' && margin[3]?.trim() === 'auto';
+  const pads: Decl[] = [];
+  const add = (side: string, v: number | undefined) => v && v > 0 && pads.push({ prop: `padding-${side}`, value: `${v}px`, important: false });
+  add('top', top);
+  add('right', right);
+  add('bottom', bottom);
+  add('left', left);
+  if (!pads.length && !classes.length && !centre) return nodes;
+  const tdAttrs: MahAttr[] = [];
+  if (align || centre) tdAttrs.push({ name: 'align', value: align || 'center' });
+  if (classes.length) tdAttrs.push({ name: 'class', value: classes.join(' ') });
+  if (pads.length) tdAttrs.push({ name: 'style', value: printStyle(pads) });
+  return [el('table', TABLE_ATTRS.map((a) => ({ ...a })), [el('tr', [], [el('td', tdAttrs, nodes)])])];
 }
 
 const pxNum = (v: string | undefined) => {
@@ -103,16 +158,22 @@ function button(table: MahElement): MahNode[] {
   const a = td?.children.find(isElement);
   if (!td || !a) return [table];
   const ad = decls(a);
-  const moved = ad.filter((d) => /^background(-color|-image)?$/.test(d.prop));
+  // Fill and border belong to the cell: Word draws neither on a link.
+  const toCell = (p: string) => /^background(-color|-image)?$/.test(p) || /^border(-(top|right|bottom|left))?(-(width|style|color))?$/.test(p);
+  const moved = ad.filter((d) => toCell(d.prop));
   const radius = lastValue(ad, 'border-radius');
-  const keep = ad.filter((d) => !/^background(-color|-image)?$/.test(d.prop));
-  // Vertical spacing written on the button belongs to its table (horizontal
-  // margins would undo align="center").
+  const keep = ad.filter((d) => !toCell(d.prop));
+  // Vertical spacing written on the button: padding on a cell around it
+  // (horizontal margins would undo align="center").
   const margin = keep.filter((d) => /^margin(-|$)/.test(d.prop));
+  let around: (string | undefined)[] | undefined;
   if (margin.length) {
     keep.splice(0, keep.length, ...keep.filter((d) => !margin.includes(d)));
-    setStyle(table, [...decls(table), ...verticalMargins(margin)]);
+    const box = marginBox(verticalMargins(margin));
+    around = [box[0], undefined, box[2], undefined];
   }
+  // A label's words stay whole (the email breaks long words elsewhere).
+  if (!keep.some((d) => d.prop === 'word-break')) keep.push({ prop: 'word-break', value: 'normal', important: false });
   const pad = paddingBox(ad);
   const tdDecls: Decl[] = [...moved];
   if (radius) tdDecls.push({ prop: 'border-radius', value: radius, important: false });
@@ -120,21 +181,26 @@ function button(table: MahElement): MahNode[] {
   setStyle(a, keep);
   setStyle(td, [...decls(td), ...tdDecls]);
   bgcolor(td);
+  if (radius || moved.some((d) => d.prop.startsWith('border'))) setStyle(table, [...decls(table), { prop: 'border-collapse', value: 'separate', important: false }]);
+  const align = getAttr(table, 'align') || undefined;
+  const wrap = (nodes: MahNode[]) => (around ? spaced(nodes, around, [], align) : nodes);
+  // Hidden on desktop: Outlook never sees it, so no VML for it either.
+  if (hasAttr(table, MARK.hidden)) return wrap([table]);
 
   // VML for Outlook desktop: needs a px width, a radius and a computable height.
   const width = pxNum(getAttr(table, MARK.btn) || undefined);
   const r = pxNum(radius?.split(/\s+/)[0]);
-  const fill = plainColor(lastValue(moved, 'background-color')) || plainColor(lastValue(moved, 'background'));
+  const fill = toHex(plainColor(lastValue(moved, 'background-color')) || plainColor(lastValue(moved, 'background')));
   const fontSize = pxNum(lastValue(keep, 'font-size'));
   const lhRaw = lastValue(keep, 'line-height');
   const lh = pxNum(lhRaw) ?? (lhRaw && /^\d+(\.\d+)?$/.test(lhRaw) && fontSize ? Number(lhRaw) * fontSize : undefined);
-  const bw = borderWidth(keep);
+  const bw = borderWidth(ad);
   const top = pxNum(pad?.[0]);
   const bottom = pxNum(pad?.[2]);
-  if (!width || !r || !fill || lh === undefined || top === undefined || bottom === undefined) return [table];
+  if (!width || !r || !fill || lh === undefined || top === undefined || bottom === undefined) return wrap([table]);
   const height = Math.round(top + bottom + lh + 2 * bw);
   const arc = Math.min(50, Math.round((r / height) * 100));
-  const stroke = bw ? `strokecolor="${borderColor(keep) || fill}" strokeweight="${bw}px"` : 'stroke="f"';
+  const stroke = bw ? `strokecolor="${toHex(borderColor(ad)) || fill}" strokeweight="${bw}px"` : 'stroke="f"';
   const font = ['color', 'font-family', 'font-size', 'font-weight', 'letter-spacing']
     .map((p) => [p, lastValue(keep, p)])
     .filter(([, v]) => v)
@@ -146,22 +212,37 @@ function button(table: MahElement): MahNode[] {
     `<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" ` +
     `style="height:${height}px;v-text-anchor:middle;width:${width}px;" arcsize="${arc}%" fillcolor="${fill}" ${stroke}>` +
     `<w:anchorlock/><center style="${font}">${label}</center></v:roundrect><![endif]-->`;
-  return [{ type: 'comment', value: vml }, { type: 'comment', value: '<!--[if !mso]><!-->' }, table, { type: 'comment', value: '<!--<![endif]-->' }];
+  return wrap([{ type: 'comment', value: vml }, { type: 'comment', value: '<!--[if !mso]><!-->' }, table, { type: 'comment', value: '<!--<![endif]-->' }]);
 }
 
-function box(table: MahElement): void {
+/**
+ * A box: its margins become padding on a cell around it (Word drops a
+ * table's margins or paints its background into them); `@media` margin
+ * twins (`mah-mN`) move there with them. Rounded or bordered cells keep
+ * their borders apart.
+ */
+function box(table: MahElement): MahNode[] {
   const tr = table.children.find(isElement);
   const td = tr?.children.find(isElement);
-  if (!td) return;
+  if (!td) return [table];
   const list = decls(td);
   const margin = list.filter((d) => /^margin(-|$)/.test(d.prop));
   const tableDecls = decls(table);
-  if (margin.length) {
-    setStyle(td, list.filter((d) => !margin.includes(d)));
-    tableDecls.push(...margin);
+  if (margin.length) setStyle(td, list.filter((d) => !margin.includes(d)));
+  if (lastValue(list, 'border-radius') || list.some((d) => /^border(-|$)/.test(d.prop) && !/^border-(radius|collapse)/.test(d.prop))) {
+    tableDecls.push({ prop: 'border-collapse', value: 'separate', important: false });
+    setStyle(table, tableDecls);
   }
-  if (lastValue(list, 'border-radius')) tableDecls.push({ prop: 'border-collapse', value: 'separate', important: false });
-  if (margin.length || lastValue(list, 'border-radius')) setStyle(table, tableDecls);
+  const cls = table.attrs.find((a) => a.name === 'class');
+  const twins = (cls?.value || '').split(/\s+/).filter((c) => /^mah-m\d+$/.test(c));
+  if (twins.length) {
+    const rest = (cls!.value || '').split(/\s+/).filter((c) => c && !twins.includes(c));
+    if (rest.length) cls!.value = rest.join(' ');
+    else table.attrs = table.attrs.filter((a) => a !== cls);
+  }
+  const box = marginBox(margin);
+  if (box[1]?.trim() === 'auto' && box[3]?.trim() === 'auto' && !hasAttr(table, 'align')) table.attrs.push({ name: 'align', value: 'center' });
+  return spaced([table], [box[0], box[1]?.trim() === 'auto' ? undefined : box[1], box[2], box[3]?.trim() === 'auto' ? undefined : box[3]], twins);
 }
 
 /**
@@ -198,7 +279,8 @@ export function boxMediaMargins(roots: MahNode[], items: CssItem[]): void {
         if (at) at.value = `${at.value} ${cls}`;
         else t.attrs.push({ name: 'class', value: cls });
       }
-      const twin: CssRule = { type: 'rule', selector: `.${cls}`, decls: margin.map((d) => ({ ...d })) };
+      // The twin sets the padding of the cell around the box (see box()).
+      const twin: CssRule = { type: 'rule', selector: `.${cls}`, decls: margin.map((d) => ({ ...d, prop: d.prop.replace('margin', 'padding'), value: d.value.replace(/\bauto\b/g, '0') })) };
       list.splice(++k, 0, twin);
     }
   };
@@ -248,6 +330,10 @@ function image(img: MahElement, parent: MahElement | null): void {
   const block = parent && ['td', 'div', 'th', 'center'].includes(parent.name);
   if (block && !list.some((d) => d.prop === 'display')) list.unshift({ prop: 'display', value: 'block', important: false });
   if (!list.some((d) => d.prop === 'border')) list.push({ prop: 'border', value: '0', important: false });
+  // Fluid: never wider than its place (phones), its height in proportion to the width it gets.
+  // Word sizes it by its width and height attributes.
+  if (!list.some((d) => d.prop === 'max-width')) list.push({ prop: 'max-width', value: '100%', important: false });
+  if (/^\d+$/.test(getAttr(img, 'width') || '') && !list.some((d) => d.prop === 'height')) list.push({ prop: 'height', value: 'auto', important: false });
   img.attrs = img.attrs.filter((a) => a.name !== 'style');
   img.attrs.push({ name: 'style', value: printStyle(list) });
 }
@@ -261,12 +347,11 @@ export function postProcess(nodes: MahNode[], parent: MahElement | null = null):
     }
     n.children = postProcess(n.children, n);
     let replaced: MahNode[] = [n];
-    if (n.name === 'table' && hasAttr(n, MARK.box)) box(n);
+    if (n.name === 'table' || n.name === 'td' || n.name === 'th') bgcolor(n);
+    if (n.name === 'table' && hasAttr(n, MARK.box)) replaced = box(n);
     if (n.name === 'table' && hasAttr(n, MARK.btn)) replaced = button(n);
-    if (n.name === 'table' || n.name === 'td') bgcolor(n);
     if (n.name === 'img') image(n, parent);
     lineHeightRule(n);
-    n.attrs = n.attrs.filter((a) => !a.name.startsWith('data-mah-'));
     out.push(...replaced);
   }
   return out;

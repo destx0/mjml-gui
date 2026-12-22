@@ -9,42 +9,43 @@
 const fs = require('fs');
 const Module = require('module');
 const path = require('path');
-const ts = require('typescript');
-const sass = require('sass');
+const { rolldown } = require('rolldown');
 
-// Lightweight on-the-fly TypeScript loader for src/mah/* (no build step required).
-const origResolve = Module._resolveFilename;
-Module._resolveFilename = function (request, parent, isMain, options) {
-  try {
-    return origResolve.call(this, request, parent, isMain, options);
-  } catch (err) {
-    if (parent && parent.filename && request.startsWith('.')) {
-      const base = path.resolve(path.dirname(parent.filename), request);
-      for (const cand of [`${base}.ts`, path.join(base, 'index.ts')]) {
-        if (fs.existsSync(cand)) return cand;
-      }
-    }
-    throw err;
-  }
-};
-require.extensions['.ts'] = function (mod, filename) {
-  const source = fs.readFileSync(filename, 'utf8');
-  const { outputText } = ts.transpileModule(source, {
-    fileName: filename,
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+const SRC = path.resolve(__dirname, '../src');
+
+/** `src/mah` and what the CLI needs with it, bundled in memory (no build step required). */
+async function loadMah() {
+  const entry = 'mah-cli-entry';
+  const bundle = await rolldown({
+    input: entry,
+    platform: 'node',
+    external: ['sass'],
+    plugins: [
+      {
+        name: entry,
+        resolveId: (id) => (id === entry ? id : null),
+        load: (id) =>
+          id === entry
+            ? ['mah/styles', 'mah/cli', 'mah/compile', 'darkMode'].map((f) => `export * from ${JSON.stringify(path.join(SRC, `${f}.ts`))};`).join('\n')
+            : null,
+      },
+    ],
   });
-  mod._compile(outputText, filename);
-};
+  const { output } = await bundle.generate({ format: 'cjs', codeSplitting: false });
+  await bundle.close();
+  const mod = new Module(path.join(__dirname, 'mah-cli.bundle.cjs'), module);
+  mod.filename = mod.id;
+  mod.paths = module.paths;
+  mod._compile(output[0].code, mod.filename);
+  return mod.exports;
+}
 
-const { registerSass } = require('../src/mah/styles.ts');
-const { runMahCli, fsHost } = require('../src/mah/cli.ts');
-
-registerSass(sass);
-const argv = process.argv.slice(2);
-if (argv[0] === 'outlook-render') {
-  // Real Classic Outlook renders from the Windows worker (async).
-  const { compileMah } = require('../src/mah/compile.ts');
-  const { darkMetaTags, parseDarkCss } = require('../src/darkMode.ts');
+async function main() {
+  const { registerSass, runMahCli, fsHost, compileMah, darkMetaTags, parseDarkCss } = await loadMah();
+  registerSass(require('sass'));
+  const argv = process.argv.slice(2);
+  if (argv[0] !== 'outlook-render') return runMahCli(argv);
+  // Real Classic Outlook renders from the Windows worker.
   const compile = (root, rel) => {
     const host = fsHost(root);
     const res = compileMah(rel, host);
@@ -53,9 +54,13 @@ if (argv[0] === 'outlook-render') {
       errors: res.diagnostics.filter((d) => d.level === 'error').map((d) => `${d.file || rel}${d.line ? `:${d.line}` : ''}: ${d.message}`),
     };
   };
-  require('./outlook-render-cli.js')
-    .runOutlookRender(argv.slice(1), { compile })
-    .then((code) => (process.exitCode = code), (err) => ((process.exitCode = 1), console.error(err)));
-} else {
-  process.exitCode = runMahCli(argv);
+  return require('./outlook-render-cli.js').runOutlookRender(argv.slice(1), { compile });
 }
+
+main().then(
+  (code) => (process.exitCode = code),
+  (err) => {
+    process.exitCode = 1;
+    console.error(err);
+  },
+);

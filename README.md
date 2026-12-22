@@ -110,7 +110,7 @@ workspace folder (or use browser storage).
 | `npm run serve` | Serve `dist-app/` and its APIs on :24817 (`tools/serve.js`, Node built-ins only) |
 | `npm run package:app` | Build, then zip a portable, offline copy in `dist-pkg/mahmail-app.zip` |
 | `npm test` | Vitest test suite (happy-dom) |
-| `npm run lint` | ESLint on `src` and `dev` |
+| `npm run lint` | Oxlint on `src` and `dev` |
 
 ## Hosting
 

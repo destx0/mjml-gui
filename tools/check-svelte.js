@@ -28,6 +28,11 @@ const findings = out
   .filter((f) => /\.svelte(\.ts)?$/.test(f.file));
 
 for (const f of findings) console.log(`${f.level === 'ERROR' ? 'error' : 'warn '} ${f.file}:${f.at}  ${f.message.split('\n')[0]}`);
+if (!/ COMPLETED /.test(out)) {
+  console.error(out);
+  console.error('svelte-check did not finish');
+  process.exit(1);
+}
 const errors = findings.filter((f) => f.level === 'ERROR').length;
 const warnings = findings.length - errors;
 console.log(`svelte-check: ${errors} error(s), ${warnings} warning(s) in Svelte files`);

@@ -423,7 +423,7 @@ export default function loadShell(editor: Editor, opts: RequiredPluginOptions) {
     syncAccent();
     try {
       mountShell(editor, opts);
-    } catch (err) {
+    } catch {
       // Headless editors (tests) have no panels to mount into.
     }
   });

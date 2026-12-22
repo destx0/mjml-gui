@@ -112,7 +112,7 @@ async function settleImages(doc: Document, deadline: number): Promise<string[]> 
   return missing;
 }
 
-function* fontFaces(doc: Document): Generator<{ family: string; style: CSSStyleDeclaration }> {
+function* fontFaces(doc: Document): Generator<{ family: string; style: CSSFontFaceRule['style'] }> {
   for (const sheet of Array.from(doc.styleSheets)) {
     let list: CSSRuleList;
     try {

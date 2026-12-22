@@ -32,7 +32,7 @@ export interface ZipEntry {
 }
 
 /** The zip file's bytes. */
-export function zipStore(entries: ZipEntry[], when = new Date()): Uint8Array {
+export function zipStore(entries: ZipEntry[], when = new Date()): Uint8Array<ArrayBuffer> {
   const enc = new TextEncoder();
   const { time, date } = dosTime(when);
   const locals: Uint8Array[] = [];

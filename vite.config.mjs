@@ -17,36 +17,12 @@ import tailwindcss from '@tailwindcss/vite';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(ROOT, 'dist-app');
 const require = createRequire(import.meta.url);
-const ts = require('typescript');
 const sass = require('sass');
 
 /** The open stand-in fonts the email client previews draw with (served at /email-client-fonts/). */
 const EMAIL_CLIENT_FONTS = path.dirname(require.resolve('@hyper-elements/email-clients/package.json')) + '/fonts';
 /** Font Awesome 4.7 (GrapesJS's toolbar icons), served at /vendor/font-awesome/ instead of from a CDN. */
 const FONT_AWESOME = path.dirname(require.resolve('font-awesome/package.json'));
-
-/**
- * Our TypeScript, per file, no type check, to native classes. Fields are
- * assigned, not defined: `declare`-style ones (`em!: Editor`) must not reset
- * what Backbone's `initialize` set inside `super()`.
- */
-function typescript() {
-  const { options } = ts.parseJsonConfigFileContent(ts.readConfigFile(path.resolve(ROOT, 'tsconfig.json'), ts.sys.readFile).config, ts.sys, ROOT);
-  const compilerOptions = { ...options, target: ts.ScriptTarget.ES2022, useDefineForClassFields: false, module: ts.ModuleKind.ESNext, noEmit: false, declaration: false, sourceMap: true, inlineSourceMap: false, inlineSources: true };
-  // Svelte modules (`*.svelte.ts`): types stripped only, modern output, real class
-  // fields (`count = $state(0)` must stay a field) for vite-plugin-svelte to compile.
-  const svelteModuleOptions = { ...compilerOptions, target: ts.ScriptTarget.ES2022, useDefineForClassFields: true, verbatimModuleSyntax: false, preserveValueImports: false };
-  return {
-    name: 'mahmail:typescript',
-    enforce: 'pre',
-    transform(code, id) {
-      if (!/\.tsx?$/.test(id) || id.includes('/node_modules/') || id.endsWith('.d.ts')) return null;
-      const svelteModule = /\.svelte\.ts$/.test(id);
-      const out = ts.transpileModule(code, { fileName: id, compilerOptions: svelteModule ? svelteModuleOptions : compilerOptions });
-      return { code: out.outputText.replace(/\/\/# sourceMappingURL=.*$/m, ''), map: out.sourceMapText };
-    },
-  };
-}
 
 /**
  * `import css from '….scss'` in our own code: the fork's SCSS compiled with
@@ -258,10 +234,7 @@ export default defineConfig({
       { find: /^buffer$/, replacement: require.resolve('buffer/') },
     ],
   },
-  // Our .ts goes through typescript() instead.
-  oxc: false,
   plugins: [
-    typescript(),
     scssAsString(),
     // Svelte 5 + Tailwind v4, page by page beside the vanilla UI (src/ui/kit).
     svelte({ compilerOptions: { runes: true } }),
@@ -271,7 +244,6 @@ export default defineConfig({
   ],
   worker: {
     format: 'es',
-    plugins: () => [typescript()],
   },
   server: { port: 8080, open: true },
   // Vitest: the same pipeline as the app (aliases, TypeScript, SCSS), in happy-dom.
@@ -297,8 +269,6 @@ export default defineConfig({
         chunkFileNames: 'assets/[name].[hash].js',
         assetFileNames: 'assets/[name].[hash][extname]',
       },
-      // Most of the build is typescript() by design; no timing report each build.
-      checks: { pluginTimings: false },
       onLog(level, log, handler) {
         // Modules both imported and lazy-loaded stay in the main chunk, as they did with webpack.
         if (log.code === 'INEFFECTIVE_DYNAMIC_IMPORT') return;

@@ -1,27 +1,27 @@
 {
-  "include": ["src", "tests", "dev", "install"],
+  "include": ["src", "tests", "dev", "install", "libs/grapesjs-core/src"],
   "exclude": ["tests/tmp", "src/lib", "src/**/*.svelte.ts"],
   "compilerOptions": {
-    "target": "es5",
+    "target": "es2022",
+    // Vite reads this too: GrapesJS's fields must be assigned, not defined (libs/grapesjs-core/FORK.md).
+    "useDefineForClassFields": false,
     "lib": ["dom", "dom.iterable", "esnext"],
+    "types": ["node", "vitest/globals"],
     "allowJs": true,
-    "sourceMap": true,
     "skipLibCheck": true,
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
     "strict": true,
-    "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "noEmit": false,
-    "baseUrl": ".",
+    "noEmit": true,
     "paths": {
       "grapesjs": ["./libs/grapesjs-core/src/index.ts"],
       "$lib": ["./src/lib"],
-      "$lib/*": ["./src/lib/*"]
+      "$lib/*": ["./src/lib/*"],
+      // Its `.d.mts` lacks the types @types/backbone uses, which would turn models into `any`.
+      "underscore": ["./node_modules/@types/underscore/index.d.ts"]
     }
   }
 }

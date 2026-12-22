@@ -1,19 +1,10 @@
 {
   "extends": "./tsconfig.json",
-  "include": [
-    "src",
-    "tests",
-    "dev",
-    "install"
-  ],
-  "exclude": [
-    "tests/tmp"
-  ],
+  "include": ["src", "tests", "dev", "install"],
+  "exclude": ["tests/tmp"],
+  // svelte-check turns Svelte files into TypeScript with this.
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"], "include": ["src/**/*", "install/**/*"] }],
   "compilerOptions": {
-    "noEmit": true,
-    "verbatimModuleSyntax": true,
-    "target": "es2022",
-    "moduleResolution": "bundler",
-    "module": "esnext"
+    "verbatimModuleSyntax": true
   }
 }

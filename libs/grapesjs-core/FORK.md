@@ -33,7 +33,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `editor/model/Editor.ts`, `commands/view/SelectComponent.ts` | No errors when an editor is destroyed while loading, or has no container |
 | `index.ts` | Exports the `Plugin` type |
 | `common/index.ts`, `domain_abstract/model/TypeableCollection.ts` | Native classes: own `extend()` and `modelId()` (Backbone's need ES5 classes), and a `model` function that can be called with `new` |
-| `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes for our TypeScript 5.3 |
+| `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes |
 
 ## Rules
 
@@ -42,6 +42,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
   from there, not Backbone's own.
 - Class fields are assigned, not defined (`useDefineForClassFields: false`):
   a field with only a type must not reset what `initialize` set in `super()`.
+  Vite reads it from `tsconfig.json`, which must include this folder.
 - No CDN or other remote URL loaded at runtime (the app works offline).
 - `npm run check` must stay green. The specs have no layout (happy-dom): check
   drag and drop, resizing and the toolbar in a real browser.

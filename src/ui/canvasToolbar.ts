@@ -67,7 +67,8 @@ export function decorateToolbar(cmp: Component | undefined | null, icons: Record
       attributes: { ...attrs, class: classes.join(' '), title: spec.title, 'aria-label': spec.title, role: 'button' },
     };
   });
-  changed && cmp!.set('toolbar', next);
+  // Done on select: not an edit, so not an undo step.
+  changed && cmp!.set('toolbar', next, { noUndo: true } as any);
   return changed;
 }
 

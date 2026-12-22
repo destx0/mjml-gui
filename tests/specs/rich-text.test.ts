@@ -21,6 +21,32 @@ describe('rich text', () => {
   const wrap = (inner: string) => `<body>\n  <div>${inner}</div>\n</body>\n`;
   const open = (src: string) => loadMahSource(editor, { path: 'emails/T.mah', src, files: {} });
 
+  test('selecting is not an undo step: one undo reverts a text edit, and redo survives a click', async () => {
+    const um = editor.UndoManager;
+    open('<body>\n  <h2>Alpha</h2>\n  <p>Bravo</p>\n</body>\n');
+    const before = editor.runCommand(cmdGetSource);
+    const [alpha, bravo] = editor.getWrapper()!.components().models;
+    const tick = () => new Promise((r) => setTimeout(r));
+    um.clear();
+    for (const c of [alpha, bravo, alpha]) {
+      editor.select(c);
+      await tick();
+    }
+    expect(um.hasUndo()).toBe(false);
+
+    bravo.components().resetFromString('Zulu');
+    await tick();
+    editor.select(bravo);
+    await tick();
+    expect(editor.runCommand(cmdGetSource)).toContain('Zulu');
+    um.undo();
+    expect(editor.runCommand(cmdGetSource)).toBe(before);
+    editor.select(alpha);
+    await tick();
+    um.redo();
+    expect(editor.runCommand(cmdGetSource)).toContain('Zulu');
+  });
+
   test('inline styles on links and spans survive export, compile and re-import', async () => {
     open(
       wrap('Hi <a href="https://x.test" style="color:#035ea5;font-weight:bold;">link <b>bold</b></a> <span style="color:#e66e00;">orange</span> <a id="top" href="#top">anchor</a>'),

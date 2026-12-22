@@ -28,6 +28,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `canvas/index.ts` | `getTargetToElementFixed`: `gap` option, and the target stays inside the visible canvas |
 | `commands/view/SelectComponent.ts` | Toolbar and badge use that gap; the toolbar hides while resizing, measuring, editing text or scrolled out |
 | `canvas/view/FrameWrapView.ts` | Live frame resize while `html.mjml-dragging` (no 350 ms animation) |
+| `undo_manager/config.ts` | `trackSelection` off by default: selecting isn't an undo step |
 | `utils/keymaster.ts` | Shortcuts ignore contenteditable and Monaco |
 | `editor/model/Editor.ts`, `commands/view/SelectComponent.ts` | No errors when an editor is destroyed while loading, or has no container |
 | `index.ts` | Exports the `Plugin` type |

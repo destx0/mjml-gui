@@ -6,14 +6,15 @@ export interface UndoManagerConfig {
   maximumStackLength?: number;
   /**
    * Track component selection.
-   * @default true
+   * mahMail: off (upstream: on). Each click was an undo step, and clicking after an undo dropped the redo history.
+   * @default false
    */
   trackSelection?: boolean;
 }
 
 const config: () => UndoManagerConfig = () => ({
   maximumStackLength: 500,
-  trackSelection: true,
+  trackSelection: false,
 });
 
 export default config;

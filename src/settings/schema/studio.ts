@@ -6,7 +6,7 @@ import { WORKER_DEFAULTS, WorkerOptions, lastWorkerHost, setWorkerOptions, worke
 import { STATUS_ITEMS, hiddenStatusItems, setStatusItem } from '../../htmlTools/statusBar';
 import { PageSettings, loadSettings, saveSettings } from '../../htmlTools/store';
 import { GRID_SCALE, GRID_STEPS, Prefs, VARIANTS, ZOOM_STEPS, loadPrefs, savePrefs } from '../../htmlTools/studio/types';
-import { CHAR_GROUPS, DEFAULT_CHARS, DEFAULT_TOOLS, TOOLS } from '../../htmlTools/tools';
+import { CHAR_GROUPS, DEFAULT_CHARS, DEFAULT_TOOLS, TOOLS } from '../../htmlTools/toolsInfo';
 import { DEFAULT_SETTINGS, FixSettings, MAX_SIZE } from '../../pngFixer/geometry';
 import { loadPngSettings, savePngSettings } from '../../pngFixer/settings';
 import { Setting, SettingControl, SettingOption, SettingValue, fromPref as p, section } from './types';

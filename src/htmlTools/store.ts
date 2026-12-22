@@ -3,7 +3,7 @@
  * files in IndexedDB (memory only where it's missing), settings in
  * localStorage.
  */
-import { CharOptions, DEFAULT_CHARS, DEFAULT_TOOLS, ToolState } from './tools';
+import { CharOptions, DEFAULT_CHARS, DEFAULT_TOOLS, ToolState } from './toolsInfo';
 
 export interface HtmlFile {
   id: string;

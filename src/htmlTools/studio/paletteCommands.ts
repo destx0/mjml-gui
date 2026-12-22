@@ -16,7 +16,7 @@ import { cssIndex } from '../cssClasses';
 import { outlineOf } from '../monacoStudio';
 import type { OutlineNode } from '../outline';
 import type { PageSettings } from '../store';
-import { CHAR_GROUPS, TOOLS, ToolId } from '../tools';
+import { CHAR_GROUPS, TOOLS, ToolId } from '../toolsInfo';
 import type { createCaseExport } from './caseExport';
 import type { createClientsController } from './clientsController';
 import type { createDataController } from './dataController';

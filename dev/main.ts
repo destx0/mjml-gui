@@ -8,8 +8,19 @@ import './styles';
 import grapesjs from 'grapesjs';
 import plugin from '../src';
 import workspace from '../src/workspace';
+import { registerServiceWorker, reportMissingParts } from '../src/workspace/serviceWorker';
+
+declare global {
+  interface ImportMeta {
+    /** Vite fills it in. */
+    readonly env: { readonly PROD: boolean };
+  }
+}
 
 (window as any).grapesjs = grapesjs;
 // `plugins: ['<id>']` looks ids up on `window`.
 (window as any).mahmail = plugin;
 (window as any)['mahmail-workspace'] = workspace;
+
+reportMissingParts();
+if (import.meta.env.PROD) registerServiceWorker();

@@ -28,7 +28,7 @@ import { FolderFileEntry, folderFileId } from './folderSync';
 import { CID_MAP_PATH, CidMap, IMAGES_FOLDER, parseCidMap } from './imageLibrary';
 import { PageSettings } from './store';
 import { DERIVED_NAME, stemOf } from './studioTree';
-import { CharOptions, DEFAULT_CHARS, DEFAULT_TOOLS, ToolState } from './tools';
+import { CharOptions, DEFAULT_CHARS, DEFAULT_TOOLS, ToolState } from './toolsInfo';
 
 export const STUDIO_CONFIG_FILE = 'studio.json';
 export const STUDIO_CONFIG_VERSION = 1;

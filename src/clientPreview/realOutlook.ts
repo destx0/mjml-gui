@@ -19,7 +19,7 @@ import type { ClientVariant } from './clients';
 import type { Findings } from './draw';
 import { inlineParts, InlinePart, resolveCidRefs, toCidImages } from '../exportImages';
 import { uiIcon } from '../icons';
-import { productionHtml } from '../production';
+import { loadProduction } from '../loadProduction';
 import { missingCidRefs, packImages, placeholderSize } from './packImages';
 import { renderTemplateOutput } from '../templating/renderExport';
 
@@ -364,7 +364,7 @@ export async function outlookPayload(editor: Editor): Promise<{ html: string; in
   } catch {
     // Template errors: render the code as written.
   }
-  html = productionHtml(html);
+  html = (await loadProduction()).productionHtml(html);
   // Always as parts (whatever the export setting): the worker can't reach the project folder.
   const cidHtml = toCidImages(html, 'clean');
   const own = cidHtml.images.length ? await inlineParts(cidHtml.images, editor, cidHtml.cids) : { parts: [], missing: [] };

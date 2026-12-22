@@ -250,7 +250,7 @@ function serveLocalUpdate(req, res) {
   return true;
 }
 
-const HASHED_ASSET_RE = /\.[0-9a-f]{8,}\.(js|css|woff2?|png|svg|webp)$/i;
+const HASHED_ASSET_RE = /\.[0-9a-f]{8,}\.(js|css|woff2?|ttf|png|svg|webp)$/i;
 
 function resolveFilePath(urlPath) {
   let pathname;
@@ -366,43 +366,51 @@ function sendFile(req, res, filePath, stat) {
     return;
   }
 
-  const acceptEncoding = String(req.headers['accept-encoding'] || '');
-  const useGzip = COMPRESSIBLE.has(ext) && stat.size > 1024 && /\bgzip\b/i.test(acceptEncoding);
+  if (!COMPRESSIBLE.has(ext)) return sendBody(req, res, filePath, stat.size, headers);
+  headers.Vary = 'Accept-Encoding';
+  const accepts = String(req.headers['accept-encoding'] || '');
+  const plainOrGzip = () => {
+    if (stat.size <= 1024 || !acceptsCoding(accepts, 'gzip')) return sendBody(req, res, filePath, stat.size, headers);
+    headers['Content-Encoding'] = 'gzip';
+    return sendBody(req, res, filePath, null, headers, zlib.createGzip());
+  };
+  if (!acceptsCoding(accepts, 'br')) return plainOrGzip();
+  // The build's Brotli copy (tools/vite-offline.mjs), unless the file was changed since.
+  fs.stat(`${filePath}.br`, (err, packed) => {
+    if (err || !packed.isFile() || packed.mtimeMs < stat.mtimeMs) return plainOrGzip();
+    headers['Content-Encoding'] = 'br';
+    sendBody(req, res, `${filePath}.br`, packed.size, headers);
+  });
+}
 
-  if (COMPRESSIBLE.has(ext)) {
-    headers.Vary = 'Accept-Encoding';
-  }
+/** `br` in an Accept-Encoding header, and not refused with q=0. */
+function acceptsCoding(accepts, coding) {
+  return accepts.split(',').some((part) => {
+    const [name, ...params] = part.trim().toLowerCase().split(/\s*;\s*/);
+    return name === coding && !params.some((p) => /^q=0(\.0*)?$/.test(p));
+  });
+}
 
+/** A file as the answer, through `transform` (live gzip: its size isn't known) when given. */
+function sendBody(req, res, filePath, size, headers, transform) {
+  if (size !== null) headers['Content-Length'] = size;
   if (req.method === 'HEAD') {
-    if (useGzip) {
-      headers['Content-Encoding'] = 'gzip';
-    } else {
-      headers['Content-Length'] = stat.size;
-    }
     res.writeHead(200, headers);
     res.end();
     return;
   }
-
   const stream = fs.createReadStream(filePath);
   stream.on('error', () => {
-    if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-    }
+    if (res.headersSent) return res.destroy();
+    res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Internal Server Error');
   });
-
-  if (useGzip) {
-    headers['Content-Encoding'] = 'gzip';
+  stream.once('open', () => {
     res.writeHead(200, headers);
-    const gzip = zlib.createGzip();
-    gzip.on('error', () => res.destroy());
-    stream.pipe(gzip).pipe(res);
-  } else {
-    headers['Content-Length'] = stat.size;
-    res.writeHead(200, headers);
-    stream.pipe(res);
-  }
+    if (!transform) return stream.pipe(res);
+    transform.on('error', () => res.destroy());
+    stream.pipe(transform).pipe(res);
+  });
 }
 
 /** `--open` (mahMail.cmd): open the app in the default browser, once (not after an update's restart). */

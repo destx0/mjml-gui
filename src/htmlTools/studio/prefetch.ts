@@ -20,7 +20,7 @@ import { DataSet, renderCase } from '../dataSet';
 import { SummaryInfo, hashString } from '../renderCache';
 import { ToolsRunner, createToolsRunner } from '../runner';
 import { PageSettings } from '../store';
-import { ToolRun } from '../tools';
+import { ToolRun } from '../toolsInfo';
 import { Doc, DocData, REAL_IDS, variantOf } from './types';
 
 export interface PrefetchDeps {

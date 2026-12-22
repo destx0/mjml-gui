@@ -128,6 +128,14 @@ returns their status, never their content.
 `dist-app/` is static files. Any server works, as long as it serves
 `index.html` for app routes (`/projects/…`, `/library…`, `/compatibility…`).
 
+**In the browser.** After the first visit a service worker (`tools/sw.js`,
+filled in by the build) opens the app from the browser's own copy, offline
+too. Pages still ask the server first, so an update shows on the next load.
+The build also writes a Brotli copy (`.br`) beside each text file, which
+`tools/serve.js` sends to browsers that take it. The portable copy leaves
+those out. Server addresses that aren't the app's (`/api/…`, `/install`,
+downloads) are listed in `tools/sw.js`: add new ones there.
+
 **Test sends** go through `tools/mail-api.js` (`GET`/`POST /api/send`), which
 the hosting server mounts. It uses the [Resend](https://resend.com) API:
 

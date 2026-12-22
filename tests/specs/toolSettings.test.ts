@@ -1,5 +1,6 @@
-import { fixCharacters, DEFAULT_CHARS, runTools, DEFAULT_TOOLS, TOOLS } from '../../src/htmlTools/tools';
-import type { CharOptionId } from '../../src/htmlTools/tools';
+import { fixCharacters, runTools } from '../../src/htmlTools/tools';
+import { DEFAULT_CHARS, DEFAULT_TOOLS, TOOLS } from '../../src/htmlTools/toolsInfo';
+import type { CharOptionId } from '../../src/htmlTools/toolsInfo';
 import { EXAMPLE_EMAIL } from '../../src/htmlTools/example';
 import { lexVelocity } from '../../src/templating/velocity';
 import { removeUnusedCss } from '../../src/production';

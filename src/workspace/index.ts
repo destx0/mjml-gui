@@ -8,7 +8,6 @@
 import { ensureCodeDock } from '../codeEditor/toggleCodeDock';
 import { setExportName } from '../exportFiles';
 import type { Editor } from 'grapesjs';
-import './buffer';
 import { evEditComponent } from '../mah/editor/state';
 import { Shell, evShellReady, getShell } from '../ui/shell';
 import { setTemplateDataStore } from '../templating';

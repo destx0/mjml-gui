@@ -1,4 +1,4 @@
-import { describe, expect, test, vi, beforeEach } from 'vitest';
+import { describe, expect, test, vi, beforeAll, beforeEach } from 'vitest';
 import * as fsa from '../../src/workspace/fsa';
 import { memRoot } from '../helpers/memoryFsa';
 import { scanFolder } from '../../src/htmlTools/folderSync';
@@ -15,6 +15,11 @@ vi.mock('../../src/clientPreview/draw', () => ({
     return { frame, findings: { ready: 'ok', approximate: false, diagnostics: [], removed: [], missing: [], fonts: [], error: null } };
   }),
 }));
+
+// With no Worker here the tools run on this thread, loaded on first use: have them ready.
+beforeAll(async () => {
+  await Promise.all([import('../../src/htmlTools/tools'), import('../../src/production')]);
+});
 
 const MOCK_XML = `<job><dataSet type="APS-B001B">
   <letter transactionId="Case1">

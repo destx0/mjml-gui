@@ -15,7 +15,7 @@ import { ToolsRunner, createToolsRunner } from '../runner';
 import { PageSettings } from '../store';
 import { removeEmailDataFromFolder, resolveEmailDataDir } from '../studioFolder';
 import { CID_MAP_FILE, DERIVED_NAME, stemOf } from '../studioTree';
-import { ToolRun } from '../tools';
+import { ToolRun } from '../toolsInfo';
 import { FolderFileEntry } from '../folderSync';
 import { DEFAULT_XML, Doc, DocData, Prefs, REAL_IDS, loadAllData, xmlNameFor } from './types';
 

@@ -8,12 +8,15 @@
  * (Compatibility) share the inline lens (lineLens.ts).
  */
 import { cssShadow, Diagnostic, keepCssMessage, mapErrors, ValidationError } from './diagnostics';
-import { entityDiagnostics } from './entities';
+import { lazy } from '../core/lazy';
 import { attachLineLens } from './lineLens';
 import { cssLinter } from './cssLint';
 import { pace } from './pace';
 import { MAH_LANGUAGE } from './mahLanguage';
 import { IgnoreCheck, ignoreNextLineComment, ignoreRules, ruleOfMarker } from './ignore';
+
+/** The entity checks, with their tables of every named entity. */
+const loadEntities = lazy(() => import('./entities'));
 
 export const OWNER_MAH = 'mah';
 export const OWNER_CSS = 'mah-css';
@@ -254,7 +257,9 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       if (disposed || thisRun !== runSeq) return [];
       mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: '.mah' }];
     }
-    mapped.push(...entityDiagnostics(src), ...(opts.extra?.(src) ?? []));
+    const entities = await loadEntities().catch(() => null); // didn't load: the other checks still show
+    if (disposed || thisRun !== runSeq) return [];
+    mapped.push(...(entities?.entityDiagnostics(src) ?? []), ...(opts.extra?.(src) ?? []));
     const diags = mapped.filter(
       (d) => d.severity === 'error' || !ignored(model.getPositionAt(d.start).lineNumber, ruleOfMarker({ owner: OWNER_MAH, code: d.code })),
     );

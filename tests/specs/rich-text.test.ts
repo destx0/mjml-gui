@@ -79,7 +79,7 @@ describe('rich text', () => {
     expect(html).toContain('>1.</td>');
   });
 
-  test('pastes into an edited text go in cleaned, before the core paste handler', () => {
+  test('pastes into an edited text go in cleaned, before the core paste handler', async () => {
     const doc = document;
     listenForPaste(editor, doc);
     const box = doc.createElement('div');
@@ -98,7 +98,11 @@ describe('rich text', () => {
     };
     const ev = paste({ 'text/html': '<p style="font-family:Calibri"><b>Hi</b> it\'s "here"</p>', 'text/plain': 'Hi' }, box);
     expect(ev.defaultPrevented).toBe(true);
-    expect(inserted).toEqual(['<b>Hi</b> it&rsquo;s &ldquo;here&rdquo;']);
+    // The first paste may have to wait for pasteClean.ts to load; later ones go in at once.
+    const clean = '<b>Hi</b> it&rsquo;s &ldquo;here&rdquo;';
+    await vi.waitFor(() => expect(inserted).toEqual([clean]), 5000);
+    paste({ 'text/html': '<b>Hi</b> it\'s "here"' }, box);
+    expect(inserted).toEqual([clean, clean]);
     expect(later).not.toHaveBeenCalled();
     // Outside an editable text: untouched.
     const plain = paste({ 'text/plain': 'x' }, doc.body);

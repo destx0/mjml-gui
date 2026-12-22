@@ -3,7 +3,8 @@
  * thread so 10k-line inputs never freeze the UI or stall loading animations,
  * posting per-step progress as each pass starts.
  */
-import { CharOptions, ToolProgress, ToolRun, ToolState, runTools } from './tools';
+import { runTools } from './tools';
+import type { CharOptions, ToolProgress, ToolRun, ToolState } from './toolsInfo';
 
 export interface WorkerRunRequest {
   runId: number;

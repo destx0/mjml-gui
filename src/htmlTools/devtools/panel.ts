@@ -333,6 +333,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
    */
   const limitToElements = async (tries = 150): Promise<void> => {
     const UI = await legacy('ui/legacy/legacy.js');
+    // Needs the Sources panel, which the build leaves out (tools/vite-slim.mjs).
+    UI?.ViewManager?.maybeRemoveViewExtension?.('elements.domBreakpoints');
     // Only the frontend's own view: instance() would make a new, detached one if it isn't up yet.
     const iv = UI?.InspectorView?.InspectorView?.maybeGetInspectorViewInstance?.();
     const pane = iv?.tabbedPane;

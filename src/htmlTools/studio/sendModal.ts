@@ -4,7 +4,7 @@
  */
 import { esc } from '../../core/dom';
 import { uiIcon } from '../../icons';
-import { plainText } from '../../production';
+import { loadProduction } from '../../loadProduction';
 import {
   SendPart,
   forgetRecipient,
@@ -19,7 +19,7 @@ import {
 } from '../../sendTest';
 import { pref } from '../../settings/preferences';
 import { confirm } from '../../workspace/ui/kit';
-import { titleOf } from '../tools';
+import { titleOf } from '../toolsInfo';
 import { StudioDom } from './domBuilder';
 import { CLS, Doc, btn, h } from './types';
 
@@ -194,11 +194,13 @@ export function createSendModal(deps: SendModalDeps) {
     } catch {
       msg = { html: shown, inline: [] };
     }
+    // Without it (the module didn't load) the email goes out as HTML only.
+    const text = await loadProduction().then(({ plainText }) => plainText(shown), () => undefined);
     const res = await postSend({
       to,
       subject: titleOf(shown, d.name),
       html: msg.html,
-      text: plainText(shown),
+      text,
       ...(msg.inline.length ? { inline: msg.inline } : {}),
     });
     sending = false;

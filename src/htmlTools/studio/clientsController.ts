@@ -10,7 +10,7 @@ import { esc, kb, plural } from '../../core/dom';
 import { uiIcon } from '../../icons';
 import { SummaryInfo } from '../renderCache';
 import { PageSettings } from '../store';
-import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText } from '../tools';
+import { CHAR_GROUPS, TOOLS, ToolRun, bytesOf, charOptionLive, deltaText } from '../toolsInfo';
 import { StudioDom } from './domBuilder';
 import { CLS, DEFAULT_SHOWN, Doc, Prefs, REAL_IDS, VARIANTS, btn, h, variantOf, variantTitle } from './types';
 

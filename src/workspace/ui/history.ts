@@ -4,10 +4,12 @@
  * Renders a multi-branch Git Graph (colored swimlanes, branch/merge curves,
  * branch ref badges, uncommitted working-tree node) and integrates
  * `@pierre/diffs` for syntax-highlighted split/unified diffs across working
- * changes, individual commits, and version-vs-now comparisons.
+ * changes, individual commits, and version-vs-now comparisons (loaded with
+ * the first diff opened).
  */
 import type { Editor } from 'grapesjs';
 import { resolveAssets } from '../../library/context';
+import { lazy } from '../../core/lazy';
 import { compileMah } from '../../mah';
 import { ensureSass } from '../../mah/editor';
 import { placeholderTemplateImages } from '../../templating/templateImages';
@@ -15,7 +17,8 @@ import type { Shell } from '../../ui/shell';
 import { CommitFileDiff, GraphVersion } from '../git';
 import { evState, OpenFile, Session } from '../session';
 import { COMPONENTS } from '../workspace';
-import { DiffStyleMode, MountedDiffHandle, mountPierreDiff, readDiffStyle } from './diffView';
+import { DiffStyleMode, readDiffStyle } from './diffStyle';
+import type { MountedDiffHandle } from './diffView';
 import {
   computeGitGraph,
   GitGraphRow,
@@ -27,6 +30,7 @@ import {
 } from './gitGraph';
 import { ago, confirm, el, icon, toast, W } from './kit';
 
+const loadDiffView = lazy(() => import('./diffView'));
 const isVisualFile = (path: string) => path.endsWith('.mah');
 
 /** Compile a `.mah` file as it was at `oid` (`null` = current working tree). */
@@ -455,7 +459,10 @@ export function createHistoryView(editor: Editor, session: Session, host: Histor
     let diffStyle: DiffStyleMode = readDiffStyle();
     let viewMode: 'code' | 'visual' = 'code';
     let mountedDiff: MountedDiffHandle | null = null;
-    o.cleanup.push(() => mountedDiff?.cleanUp());
+    o.cleanup.push(() => {
+      renderSeq++;
+      mountedDiff?.cleanUp();
+    });
 
     // Split | Unified toggle
     const styleSeg = el('div', { class: `${W}-seg`, role: 'radiogroup', 'aria-label': 'Diff layout' });
@@ -542,7 +549,13 @@ export function createHistoryView(editor: Editor, session: Session, host: Histor
 
       const diffHost = el('div', { class: `${W}-pierre-diff` });
       pane.append(diffHost);
-      mountedDiff = mountPierreDiff(diffHost, {
+      const view = await loadDiffView().catch(() => null);
+      if (seq !== renderSeq) return;
+      if (!view) {
+        diffHost.append(el('p', { class: `${W}-diff-empty` }, 'The diff view didn’t load. Reload the page and try again.'));
+        return;
+      }
+      mountedDiff = view.mountPierreDiff(diffHost, {
         path: active.path,
         before: active.before,
         after: active.after,

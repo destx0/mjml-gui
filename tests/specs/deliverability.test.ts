@@ -124,11 +124,11 @@ describe('deliverability', () => {
       ]);
     });
 
-    test('export checks warn about the size the recipient gets', () => {
+    test('export checks warn about the size the recipient gets', async () => {
       const big = PAGE(`<p>${'x'.repeat(95 * 1024)}</p>`);
-      expect(deliveryChecks(big)[0]).toMatchObject({ level: 'warn', text: expect.stringMatching(/^Email is 95/) });
+      expect((await deliveryChecks(big))[0]).toMatchObject({ level: 'warn', text: expect.stringMatching(/^Email is 95/) });
       // A template: measured per scenario (the largest one).
-      const checks = deliveryChecks(big, [
+      const checks = await deliveryChecks(big, [
         { name: 'Short', html: PAGE('<p>x</p>') },
         { name: 'Long', html: PAGE(`<p>${'x'.repeat(88 * 1024)}</p>`) },
       ]);

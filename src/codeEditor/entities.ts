@@ -12,7 +12,7 @@
  */
 import { fixEnt } from 'string-fix-broken-named-entities';
 import { notEmailFriendly, notEmailFriendlySetOnly } from 'html-entities-not-email-friendly';
-import { templateRanges } from '../production';
+import { templateRanges } from '../outputMode';
 import type { Diagnostic } from './diagnostics';
 
 export const RULE_BROKEN = 'mah/broken-entity';

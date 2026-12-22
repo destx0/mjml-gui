@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
+import { writeBrotli, writeServiceWorker } from './tools/vite-offline.mjs';
+import { copyDevtools, slimDeps } from './tools/vite-slim.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(ROOT, 'dist-app');
@@ -95,20 +97,6 @@ const MIME = {
 
 /** The DevTools frontend (chii) the Studio Inspector embeds, served from /vendor/chii/front_end. */
 const CHII_FRONT_END = path.join(path.dirname(require.resolve('chii/package.json')), 'public', 'front_end');
-/** Parts of it the embedded Inspector never loads: other DevTools apps, tests, Lighthouse, notes. */
-const CHII_UNUSED = new RegExp(
-  '^(' +
-    [
-      'Tests\\.js',
-      'legacy_test_runner',
-      '(devtools_app|inspector|integration_test_runner|js_app|ndb_app|node_app|worker_app|device_mode_emulation_frame)\\.html',
-      'entrypoints/(devtools_app|inspector|js_app|ndb_app|node_app|worker_app|lighthouse_worker|device_mode_emulation_frame)',
-      'panels/lighthouse',
-      'third_party/lighthouse',
-    ].join('|') +
-    ')(/|$)|\\.(md|map)$',
-);
-const chiiUsed = (rel) => !CHII_UNUSED.test(rel.split(path.sep).join('/'));
 
 /** Serves files under `dir` at `prefix` (`/why` → why/index.html). */
 function serveDir(prefix, dir) {
@@ -183,7 +171,7 @@ function buildExtras() {
     configResolved(config) {
       out = config.build.outDir;
     },
-    closeBundle() {
+    async closeBundle() {
       const OUT = out;
       fs.copyFileSync(path.resolve(ROOT, 'favicon.svg'), path.resolve(OUT, 'favicon.svg'));
       fs.copyFileSync(path.resolve(ROOT, 'tools', 'theme-sync.js'), path.resolve(OUT, 'theme-sync.js'));
@@ -200,10 +188,10 @@ function buildExtras() {
       // Font Awesome (GrapesJS's toolbar icons): the stylesheet, its fonts and licence notes.
       for (const dir of ['css', 'fonts']) fs.cpSync(path.join(FONT_AWESOME, dir), path.resolve(OUT, 'vendor', 'font-awesome', dir), { recursive: true, filter: (src) => !/\.(eot|svg|otf)$/i.test(src) });
       fs.copyFileSync(path.join(FONT_AWESOME, 'README.md'), path.resolve(OUT, 'vendor', 'font-awesome', 'README.md'));
-      // The Studio Inspector's DevTools frontend (chii, MIT), without the parts it never loads.
+      // The Studio Inspector's DevTools frontend (chii, MIT): the Elements panel and what it needs.
       const chii = path.resolve(OUT, 'vendor', 'chii');
       fs.rmSync(chii, { recursive: true, force: true });
-      fs.cpSync(CHII_FRONT_END, path.join(chii, 'front_end'), { recursive: true, filter: (src) => chiiUsed(path.relative(CHII_FRONT_END, src)) });
+      copyDevtools(CHII_FRONT_END, path.join(chii, 'front_end'));
       fs.copyFileSync(path.join(CHII_FRONT_END, '..', '..', 'LICENSE'), path.join(chii, 'LICENSE'));
       // The Windows render worker (real Classic Outlook previews): one file, batch + PowerShell.
       // Windows line endings: cmd.exe needs them in .bat files.
@@ -213,9 +201,20 @@ function buildExtras() {
       // Web fonts (incl. the git-ignored commercial ones present on this machine).
       const fonts = path.resolve(ROOT, 'fonts');
       if (fs.existsSync(fonts)) fs.cpSync(fonts, path.resolve(OUT, 'fonts'), { recursive: true, filter: (src) => !/\.(md|txt)$/i.test(src) || /OFL/.test(src) });
+      // Last, over everything above: the compressed copies, then the offline copy's file list.
+      await writeBrotli(OUT);
+      writeServiceWorker(OUT, path.resolve(ROOT, 'tools', 'sw.js'));
     },
   };
 }
+
+/** Hex hashes after a dot: tools/serve.js and the service worker keep `name.<hex>.ext` files for good. */
+const HASHED_NAMES = {
+  hashCharacters: 'hex',
+  entryFileNames: 'assets/[name].[hash].js',
+  chunkFileNames: 'assets/[name].[hash].js',
+  assetFileNames: 'assets/[name].[hash][extname]',
+};
 
 export default defineConfig({
   root: ROOT,
@@ -237,6 +236,7 @@ export default defineConfig({
     ],
   },
   plugins: [
+    slimDeps({ root: ROOT }),
     scssAsString(),
     // Svelte 5 + Tailwind v4, page by page beside the vanilla UI (src/ui/kit).
     svelte({ compilerOptions: { runes: true } }),
@@ -246,6 +246,8 @@ export default defineConfig({
   ],
   worker: {
     format: 'es',
+    plugins: () => [slimDeps({ root: ROOT, worker: true })],
+    rolldownOptions: { output: HASHED_NAMES },
   },
   server: { port: 8080, open: true },
   // Vitest: the same pipeline as the app (aliases, TypeScript, SCSS), in happy-dom.
@@ -265,11 +267,8 @@ export default defineConfig({
       // The app, and the standalone /install page (no app code, works offline in the portable copy).
       input: { main: path.resolve(ROOT, 'index.html'), install: path.resolve(ROOT, 'install', 'index.html') },
       output: {
-        // Hex hashes after a dot: mahmail-serve caches `name.<hex>.ext` files as immutable.
-        hashCharacters: 'hex',
+        ...HASHED_NAMES,
         entryFileNames: (chunk) => (chunk.name === 'install' ? 'assets/install.[hash].js' : 'assets/app.[hash].js'),
-        chunkFileNames: 'assets/[name].[hash].js',
-        assetFileNames: 'assets/[name].[hash][extname]',
       },
       onLog(level, log, handler) {
         // Modules both imported and lazy-loaded stay in the main chunk, as they did with webpack.

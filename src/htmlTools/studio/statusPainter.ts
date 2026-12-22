@@ -10,7 +10,7 @@ import { DataSet } from '../dataSet';
 import { CID_MAP_NAME, CID_MAP_PATH, ImageIndex, missingCids } from '../imageLibrary';
 import { SummaryInfo } from '../renderCache';
 import { PageSettings } from '../store';
-import { ToolRun, bytesOf } from '../tools';
+import { ToolRun, bytesOf } from '../toolsInfo';
 import { applies, breakpointsOf, createWidthGrips } from '../widthRuler';
 import { StudioDom } from './domBuilder';
 import { Pane } from './dataController';

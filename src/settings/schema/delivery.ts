@@ -2,7 +2,7 @@
 import { KEY_FAMILIES, familyName } from '../../compat/data';
 import { CompatLevel, compatSettings, setCompatSettings, toggleCompatFamily } from '../../compat/settings';
 import { CidMode, cidMode, setCidMode } from '../../exportImages';
-import { OutputMode, outputMode, setOutputMode } from '../../production';
+import { OutputMode, outputMode, setOutputMode } from '../../outputMode';
 import { FontMode, fontMode, setFontMode } from '../../webFonts';
 import { Setting, fromPref as p, section } from './types';
 

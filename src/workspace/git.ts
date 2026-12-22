@@ -7,10 +7,16 @@
  * into files: conflicts are found first (dry run) and resolved per file by
  * keeping one side.
  */
-import './buffer';
-import git from 'isomorphic-git';
+import type Git from 'isomorphic-git';
 import diff3Merge from 'diff3';
+import { lazy } from '../core/lazy';
 import { createGitFs, DirHandle, exists, joinPath, remove } from './fsa';
+
+const loadGit = lazy(() => import('./gitLib'));
+/** isomorphic-git, loaded on the first call: every function of it used here takes one object and returns a promise. */
+const git = new Proxy({} as typeof Git, {
+  get: (_target, name) => async (args: unknown) => ((await loadGit()).default as any)[name](args),
+});
 
 const GIT_DIR = '.git';
 /** Fallback git metadata folder when the browser's FSA blocklist rejects `.git`. */

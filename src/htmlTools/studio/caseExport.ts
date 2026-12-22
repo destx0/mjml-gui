@@ -6,7 +6,7 @@ import { esc, plural } from '../../core/dom';
 import { zipStore } from '../../core/zip';
 import { buildEml, EML_DEFAULTS } from '../../eml';
 import { downloadFile } from '../../exportFiles';
-import { plainText } from '../../production';
+import { loadProduction } from '../../loadProduction';
 import { InlinePart } from '../../exportImages';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
 import { DataSet, caseRows, renderCase } from '../dataSet';
@@ -14,7 +14,7 @@ import { createToolsRunner } from '../runner';
 import { PageSettings } from '../store';
 import { writeCasesToFolder } from '../studioFolder';
 import { DERIVED_NAME } from '../studioTree';
-import { titleOf } from '../tools';
+import { titleOf } from '../toolsInfo';
 import { StudioDom } from './domBuilder';
 import { CLS, Doc, DocData, btn, h, safeName } from './types';
 
@@ -152,6 +152,7 @@ export function createCaseExport(deps: CaseExportDeps) {
     if (!out) throw new Error(`${d.name} has no output yet`);
     const rendered = VELOCITY_SYNTAX_RE.test(out) ? renderCase(out, c, dd.prelude ?? '') : out;
     const { html, inline } = await payloadOf(rendered);
+    const { plainText } = await loadProduction();
     const eml = buildEml(html, { from: fromAddr() || EML_DEFAULTS.from, to: EML_DEFAULTS.to, subject: titleOf(html, d.name), text: plainText(html) }, new Date(), inline);
     return { name: emlName(d, c.label), eml };
   }
@@ -205,6 +206,7 @@ export function createCaseExport(deps: CaseExportDeps) {
       if (!out || isClosed() || getFolder() !== rootHandle) return 0;
       const stem = d.name.replace(/(\.vm)?\.html?$|\.vm$/i, '');
       const hasVm = VELOCITY_SYNTAX_RE.test(out);
+      const { plainText } = await loadProduction();
       const renderedCases = [];
       for (let i = 0; i < set.cases.length; i++) {
         const c = set.cases[i];

@@ -8,7 +8,8 @@
  * new one means loading and compiling the tools again, which costs more on a
  * slow computer than letting a short run finish.
  */
-import { CharOptions, ToolProgress, ToolRun, ToolState, runTools } from './tools';
+import { lazy } from '../core/lazy';
+import type { CharOptions, ToolProgress, ToolRun, ToolState } from './toolsInfo';
 import type { WorkerRunRequest, WorkerRunResponse } from './tools.worker';
 
 export interface ToolsRunner {
@@ -24,6 +25,12 @@ export interface ToolsRunner {
 
 /** A superseded run older than this gets its worker killed rather than waited for. */
 const KILL_AFTER_MS = 900;
+
+/** The tools on this thread, where there is no worker: loaded on the first run, called directly after it. */
+let tools: typeof import('./tools') | null = null;
+const loadTools = lazy(() => import('./tools').then((mod) => (tools = mod)));
+const runHere = (...args: Parameters<typeof import('./tools').runTools>): Promise<ToolRun | null> =>
+  tools ? Promise.resolve(tools.runTools(...args)) : loadTools().then((mod) => mod.runTools(...args));
 
 const canUseWorker = () =>
   typeof Worker === 'function' &&
@@ -86,7 +93,10 @@ export function createToolsRunner(): ToolsRunner {
         const args = activeArgs;
         const progress = activeProgress;
         dropWorker();
-        settle(args ? runTools(args[0], args[1], args[2], progress || undefined) : null);
+        if (!args) return settle(null);
+        const runId = activeId;
+        const done = (run: ToolRun | null) => runId === activeId && settle(run);
+        runHere(args[0], args[1], args[2], progress || undefined).then(done, () => done(null));
       };
       worker = w;
       return w;
@@ -117,7 +127,7 @@ export function createToolsRunner(): ToolsRunner {
     activeId = runId;
     const w = ensureWorker();
     if (!w) {
-      return Promise.resolve(runTools(html, state, chars, onProgress));
+      return runHere(html, state, chars, onProgress);
     }
     return new Promise<ToolRun | null>((resolve) => {
       if (!queued) busySince = Date.now();
@@ -133,7 +143,7 @@ export function createToolsRunner(): ToolsRunner {
         dropWorker();
         activeResolve = null;
         activeProgress = null;
-        resolve(runTools(html, state, chars, onProgress));
+        runHere(html, state, chars, onProgress).then(resolve, () => resolve(null));
       }
     });
   };

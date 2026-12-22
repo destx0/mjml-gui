@@ -12,145 +12,20 @@
  * queries, `:hover` and other selectors that can't stay in `<style>`.
  * The other two are production.ts's passes, so the page and the editor's
  * export clean up the same way. Velocity and Marketo code is never rewritten.
+ *
+ * Runs in tools.worker.ts. What the page needs to list the tools and show
+ * their results is in toolsInfo.ts, without the libraries this brings in.
  */
 import { MahElement, MahNode, getAttr } from '../mah/ast';
 import { inlineCss, parseCss, printCss } from '../mah/css';
 import { printMah } from '../mah/format';
 import { parseMah } from '../mah/parse';
 import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
-import { headingWidows, minifyHtml, removeEmptyConditionals, removeUnusedCss, templateRanges } from '../production';
+import { templateRanges } from '../outputMode';
+import { headingWidows, minifyHtml, removeEmptyConditionals, removeUnusedCss } from '../production';
 import { fixEntities } from '../codeEditor/entities';
 import { DetergentOverrides, detergeText } from '../pasteClean';
-
-export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'minify';
-
-export interface ToolInfo {
-  id: ToolId;
-  label: string;
-  title: string;
-}
-
-export const TOOLS: readonly ToolInfo[] = [
-  {
-    id: 'chars',
-    label: 'Fix characters',
-    title: 'Repair broken entities (&nbsp without “;”, &Nbsp), swap entities some inboxes don’t know for numeric ones, write quotes, dashes, accents and emoji as &#x…; so no charset can garble them, and drop invisible control characters. Velocity, <style> and <script> are left as written.',
-  },
-  {
-    id: 'widows',
-    label: 'No lone last word',
-    title: 'Join the last two words of each heading with &nbsp; so a heading never ends with one word alone on its last line.',
-  },
-  {
-    id: 'inline',
-    label: 'Inline CSS',
-    title: 'Copy <style> rules into each element’s style="" (for clients that drop <style>). Media queries and :hover stay in <style>.',
-  },
-  {
-    id: 'unused',
-    label: 'Remove unused CSS',
-    title: 'Remove CSS rules no element uses, and class / id names no rule uses. Velocity in class="" is kept as written.',
-  },
-  {
-    id: 'minify',
-    label: 'Minify',
-    title: 'Remove indentation and line breaks (kept around Velocity directives). Gmail clips emails over 102 KB.',
-  },
-];
-
-export type ToolState = Record<ToolId, boolean>;
-
-/**
- * Fix characters' settings (detergent's options, as Studio's Tools show them). The
- * defaults are what Fix characters has always done.
- */
-export interface CharOptions {
-  dashes: boolean;
-  apostrophes: boolean;
-  ellipsis: boolean;
-  widows: boolean;
-  fixEntities: boolean;
-  missingSpaces: boolean;
-  removeLineBreaks: boolean;
-  replaceLineBreaks: boolean;
-  xhtml: boolean;
-  encode: boolean;
-  exceptNonLatin: boolean;
-}
-export type CharOptionId = keyof CharOptions;
-
-export const DEFAULT_CHARS: CharOptions = {
-  dashes: true,
-  apostrophes: true,
-  ellipsis: true,
-  widows: false,
-  fixEntities: true,
-  missingSpaces: false,
-  removeLineBreaks: false,
-  replaceLineBreaks: false,
-  xhtml: false,
-  encode: true,
-  exceptNonLatin: false,
-};
-
-export interface CharOptionInfo {
-  id: CharOptionId;
-  label: string;
-  title: string;
-  /** Shown under this one, and only does something while it's on. */
-  under?: CharOptionId;
-  /** Does nothing while this one is on. */
-  overridden?: CharOptionId;
-}
-
-/** In groups, in the order shown. */
-export const CHAR_GROUPS: readonly { label: string; items: readonly CharOptionInfo[] }[] = [
-  {
-    label: 'Typography',
-    items: [
-      { id: 'dashes', label: 'Dashes', title: 'Hyphens between numbers become en dashes (1–5), spaced hyphens become em dashes ( — ).' },
-      { id: 'apostrophes', label: 'Apostrophes', title: 'Straight quotes and apostrophes become curly ones: “quoted”, it’s.' },
-      { id: 'ellipsis', label: 'Ellipsis', title: 'Three dots become one ellipsis character (…).' },
-      { id: 'widows', label: 'Widow words', title: 'Join the last two words of every paragraph with &nbsp; (No lone last word does it for headings only).' },
-    ],
-  },
-  {
-    label: 'Against errors',
-    items: [
-      { id: 'fixEntities', label: 'Fix broken entities', title: 'Repair entities missing their “;” or written in the wrong case (&nbsp, &Nbsp) and swap ones some inboxes don’t know for numeric ones.' },
-      { id: 'missingSpaces', label: 'Add missing spaces', title: 'Add the space missing after a full stop or comma between words (“end.Next” → “end. Next”).' },
-    ],
-  },
-  {
-    label: 'Line breaks',
-    items: [
-      { id: 'removeLineBreaks', label: 'Remove them', title: 'Line breaks inside text become spaces. Breaks between tags are Minify’s to remove.' },
-      { id: 'replaceLineBreaks', label: 'Replace with <br>', title: 'Line breaks inside text become <br> tags, so the text breaks where the source does.', overridden: 'removeLineBreaks' },
-      { id: 'xhtml', label: 'Use XHTML', title: 'Write those as <br/> instead of <br>.', under: 'replaceLineBreaks' },
-    ],
-  },
-  {
-    label: 'Encoding',
-    items: [
-      { id: 'encode', label: 'Encode special characters', title: 'Write quotes, dashes, accents and emoji as entities (&#x2019;) so no charset can garble them. Invisible control characters are dropped either way.' },
-      { id: 'exceptNonLatin', label: 'Except non-Latin', title: 'Leave Cyrillic, Greek, Arabic, Chinese and other non-Latin letters as they are (only Latin accents, punctuation and symbols are encoded).', under: 'encode' },
-    ],
-  },
-];
-
-/** Whether an option does anything with the others as they are. */
-export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.under || o[info.under]) && (!info.overridden || !o[info.overridden]);
-
-/**
- * On unless they cost more than they give, matching the editor's export
- * (production.ts): characters fixed, no lone heading word, unused CSS out,
- * minified. Inline CSS stays off: .mah output is inlined already, and
- * inlining again adds ~20% for clients that read <style> anyway.
- */
-export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, minify: true };
-
-const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
-export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);
+import { CharOptions, DEFAULT_CHARS, ToolId, ToolProgress, ToolRun, ToolState, ToolStep, bytesOf } from './toolsInfo';
 
 /**
  * `<style>` rules inlined into the elements they match. A `<style>` with a
@@ -281,27 +156,6 @@ const cssOf = (style: MahElement) =>
     .map((c) => (c as { value: string }).value)
     .join('');
 
-export interface ToolStep {
-  id: ToolId;
-  /** Bytes before and after this tool. */
-  before: number;
-  after: number;
-  /** The email after this tool (the one before is the previous step's, or the input). */
-  html: string;
-}
-
-export interface ToolRun {
-  html: string;
-  bytes: number;
-  steps: ToolStep[];
-}
-
-export interface ToolProgress {
-  id: ToolId;
-  index: number;
-  total: number;
-}
-
 /** Run the tools that are on, in order, reporting each step before it runs. */
 export function runTools(
   html: string,
@@ -330,22 +184,4 @@ export function runTools(
     steps.push({ id, before, after: bytesOf(out), html: out });
   });
   return { html: out, bytes: bytesOf(out), steps };
-}
-
-/** "−4.1 KB", "+6.8 KB", "+24 B", "0 B". */
-export function deltaText(step: Pick<ToolStep, 'before' | 'after'> & Partial<ToolStep>): string {
-  const d = step.after - step.before;
-  if (d === 0) return '0 B';
-  const sign = d < 0 ? '−' : '+';
-  const abs = Math.abs(d);
-  if (abs < 1000) return `${sign}${abs} B`;
-  const kb = abs / 1000;
-  return `${sign}${kb >= 10 ? kb.toFixed(0) : kb.toFixed(1)} KB`;
-}
-
-/** The email's subject for a send: its `<title>`, else the file name. */
-export function titleOf(html: string, fallback: string): string {
-  const m = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html);
-  const t = (m?.[1] || '').replace(/\s+/g, ' ').trim();
-  return t || fallback.replace(/\.(html?|vm)$/i, '');
 }

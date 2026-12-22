@@ -29,7 +29,7 @@ import {
   writeEmailXmlToFolder,
 } from '../studioFolder';
 import { DERIVED_NAME } from '../studioTree';
-import { DEFAULT_CHARS, DEFAULT_TOOLS, ToolRun } from '../tools';
+import { DEFAULT_CHARS, DEFAULT_TOOLS, ToolRun } from '../toolsInfo';
 import { Pane } from './dataController';
 import {
   CLS,

@@ -4,7 +4,7 @@ import { emailWithImages } from './exportImages';
 import { getExportName } from './exportFiles';
 import { headText } from './inspector/emailSettings';
 import { renderTemplateOutput } from './templating/renderExport';
-import { plainText, productionHtml } from './production';
+import { loadProduction } from './loadProduction';
 import { appPreferences, pref } from './settings/preferences';
 
 /**
@@ -46,6 +46,7 @@ export async function sendPayload(editor: Editor, to: string[]) {
   const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   const rawSubject = headText(editor, 'title') || getExportName(editor);
   const rendered = await renderTemplateOutput(editor, rawHtml, rawSubject);
+  const { plainText, productionHtml } = await loadProduction();
   const { html, parts } = await emailWithImages(productionHtml(rendered.html), editor);
   return { to, subject: rendered.subject, html, text: plainText(html), inline: parts };
 }

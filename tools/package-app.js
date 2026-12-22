@@ -11,7 +11,7 @@
  *     update.js       `node update.js`: the newest build from the mahMail server
  *     package.json    no dependencies (`npm start` works too); version, commit, build time
  *     README.txt
- *     dist-app/       the built app, without source maps
+ *     dist-app/       the built app, without source maps and Brotli copies
  *     tools/          the server and its APIs (Node built-ins only)
  *
  * The zip carries the commercial fonts this machine has (fonts/hurme): share
@@ -46,7 +46,7 @@ if (!fs.existsSync(path.join(APP, 'index.html'))) {
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(STAGE, 'tools'), { recursive: true });
 
-fs.cpSync(APP, path.join(STAGE, 'dist-app'), { recursive: true, filter: (src) => !src.endsWith('.map') });
+fs.cpSync(APP, path.join(STAGE, 'dist-app'), { recursive: true, filter: (src) => !/\.(map|br)$/.test(src) });
 for (const file of TOOLS) {
   fs.mkdirSync(path.dirname(path.join(STAGE, 'tools', file)), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'tools', file), path.join(STAGE, 'tools', file));

@@ -12,48 +12,19 @@
  * rewritten, and line breaks stay when the email has directives (`##` comments
  * run to the end of the line, `#else` needs a break before the next word).
  * The compiler's own output stays indented: the code view and preview show it.
+ *
+ * Its libraries are big, so the app loads this module when an email goes out:
+ * `loadProduction()` in outputMode.ts. Import it directly only from a module
+ * that is itself loaded on demand (Studio's tools worker, tests).
  */
 import { comb } from 'email-comb';
 import { crush } from 'html-crush';
 import { removeWidows } from 'string-remove-widows';
 import { emptyCondCommentRegex } from 'regex-empty-conditional-comments';
 import { stripHtml } from 'string-strip-html';
-import { VELOCITY_SYNTAX_RE, lexVelocity } from './templating/velocity';
+import { OutputMode, hasTemplateLines, outputMode, templateRanges } from './outputMode';
 import { appPreferences } from './settings/preferences';
-
-export type OutputMode = 'minified' | 'readable';
-
-const MODE_KEY = 'mahmail.outputMode';
-
-export function outputMode(): OutputMode {
-  try {
-    return globalThis.localStorage?.getItem(MODE_KEY) === 'readable' ? 'readable' : 'minified';
-  } catch {
-    return 'minified';
-  }
-}
-
-export function setOutputMode(mode: OutputMode) {
-  try {
-    globalThis.localStorage?.setItem(MODE_KEY, mode);
-  } catch {
-    // in memory only: the next export uses the default
-  }
-}
-
-/** Template code (Velocity directives, comments, references; Marketo tokens) as `[start, end]`. */
-export function templateRanges(src: string): [number, number][] {
-  if (!VELOCITY_SYNTAX_RE.test(src)) return [];
-  return lexVelocity(src)
-    .filter((t) => t.kind !== 'text')
-    .map((t) => [t.start, t.end] as [number, number]);
-}
-
-/** Directives or comments: code whose meaning depends on line breaks. */
-export function hasTemplateLines(src: string): boolean {
-  if (!VELOCITY_SYNTAX_RE.test(src)) return false;
-  return lexVelocity(src).some((t) => t.kind === 'directive' || t.kind === 'comment' || t.kind === 'literal');
-}
+import { VELOCITY_SYNTAX_RE } from './templating/velocity';
 
 /* ---------- headings: no lone last word ---------- */
 

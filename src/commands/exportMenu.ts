@@ -5,7 +5,7 @@ import { downloadFile, downloadName, fileText } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
 import { cidName } from '../placeholder';
-import { auditCompiledHtml } from '../compat/htmlAudit';
+import { loadHtmlAudit } from '../compat/loadAudit';
 import { qualityIssues } from '../compat/quality';
 import { isRuleOff, lintConfig, runCustomRules, setRuleOff, visibleText } from '../compat/lintConfig';
 import { openLintRules } from '../compat/lintRules';
@@ -23,7 +23,8 @@ import { compatSettings } from '../compat/settings';
 import { checkEmailUrls, emailUrls, urlFindings } from '../compat/urlCheck';
 import { readAttr } from '../mah/editor/attrs';
 import { sendStatus } from '../sendTest';
-import { OutputMode, outputMode, productionHtml, setOutputMode } from '../production';
+import { loadProduction } from '../loadProduction';
+import { OutputMode, outputMode, setOutputMode } from '../outputMode';
 
 export { cmdExportMenu };
 /** The open file's `.mah` source. */
@@ -33,15 +34,17 @@ export const cmdDownloadHtml = 'mjml-download-html';
 export const cmdDownloadVm = 'mjml-download-vm';
 export const cmdCopyHtml = 'mjml-copy-html';
 
+const asExported = async (html: string) => toCidImages((await loadProduction()).productionHtml(html)).html;
+
 /** The compiled HTML as exported: cleaned up and minified (see production.ts), project images as `cid:` references. */
 export const exportHtml = async (editor: Editor): Promise<string> =>
-  toCidImages(productionHtml(((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '')).html;
+  asExported(((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '');
 
 /** Compiled HTML with VM/template syntax rendered using active sample data or placeholder values. */
 export async function exportHtmlRendered(editor: Editor, preloadedData?: Record<string, any>): Promise<string> {
   const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   const { html } = await renderTemplateOutput(editor, rawHtml, undefined, preloadedData);
-  return toCidImages(productionHtml(html)).html;
+  return asExported(html);
 }
 
 export interface ExportCheck {
@@ -113,7 +116,7 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
   }
 
   checks.push(...imageChecks(editor, html));
-  checks.push(...deliveryChecks(html, await renderedScenarios(editor, html).catch(() => [])));
+  checks.push(...await deliveryChecks(html, await renderedScenarios(editor, html).catch(() => [])));
   checks.push(...qualityChecks(editor, html, source));
   checks.push(...(await bigImageChecks(editor, html)));
   // A rule the project turned off, and the same rule reported twice (canvas and compiled HTML): once.
@@ -176,7 +179,8 @@ async function bigImageChecks(editor: Editor, html: string): Promise<ExportCheck
  * The compiled email against Gmail's and Outlook's limits (size, <style>
  * size, bgcolor, VML widths). Images are covered by `imageChecks`.
  */
-export function deliveryChecks(html: string, rendered?: { name: string; html: string }[]): ExportCheck[] {
+export async function deliveryChecks(html: string, rendered?: { name: string; html: string }[]): Promise<ExportCheck[]> {
+  const [{ productionHtml }, { auditCompiledHtml }] = await Promise.all([loadProduction(), loadHtmlAudit()]);
   // Measured as it goes out: cleaned up and minified.
   const out = (h: string) => toCidImages(productionHtml(h)).html;
   return auditCompiledHtml(out(html), { rendered: rendered?.map((r) => ({ name: r.name, html: out(r.html) })) })
@@ -563,7 +567,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         if (withScript || !hasVm) return exportHtml(editor);
         if (cachedData) {
           const cur = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
-          return toCidImages(productionHtml(renderWithData(editor, cur, cachedData))).html;
+          return asExported(renderWithData(editor, cur, cachedData));
         }
         return exportHtmlRendered(editor);
       };

@@ -4,7 +4,7 @@ import { appPreferences, monacoPrefsOptions } from '../../src/settings/preferenc
 import { openSettings } from '../../src/settings/page';
 import { SETTINGS_SECTIONS } from '../../src/settings/sections';
 import { compatSettings, resetCompatSettings } from '../../src/compat/settings';
-import { outputMode, setOutputMode } from '../../src/production';
+import { outputMode, setOutputMode } from '../../src/outputMode';
 import { cidMode, setCidMode } from '../../src/exportImages';
 import { fontMode, setFontMode } from '../../src/webFonts';
 import { forgetAllRecipients, recentRecipients } from '../../src/sendTest';

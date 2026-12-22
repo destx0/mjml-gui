@@ -12,7 +12,7 @@ import { CodePaneMode } from '../codePane';
 import { supportsFolderPicker } from '../folderSync';
 import { StatusItem, createStatusBar } from '../statusBar';
 import { PageSettings } from '../store';
-import { CHAR_GROUPS, TOOLS } from '../tools';
+import { CHAR_GROUPS, TOOLS } from '../toolsInfo';
 import { CLS, DrawerView, Prefs, btn, h, newId } from './types';
 
 export interface StudioDomCallbacks {

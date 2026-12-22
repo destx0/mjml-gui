@@ -17,6 +17,11 @@ vi.mock('../../src/clientPreview/draw', () => ({
   }),
 }));
 
+// With no Worker here the tools run on this thread, loaded on first use: have them ready.
+beforeAll(async () => {
+  await Promise.all([import('../../src/htmlTools/tools'), import('../../src/production')]);
+});
+
 const INPUT = `<!doctype html>
 <html>
   <body>

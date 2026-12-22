@@ -8,9 +8,9 @@ import { cmdGetHtml } from '../core/contracts';
 import { resolveCidRefs, toCidImages } from '../exportImages';
 import { uiIcon } from '../icons';
 import { CLS, h } from '../inspector/fields';
-import { auditCompiledHtml, sizeSummary } from './htmlAudit';
+import { loadHtmlAudit } from './loadAudit';
 import { renderedScenarios } from '../templating/renderExport';
-import { productionHtml } from '../production';
+import { loadProduction } from '../loadProduction';
 
 export function deliverySection(editor: Editor): HTMLElement {
   const sec = h('section', { class: `${CLS}-sec ${CLS}-sec-delivery` });
@@ -23,6 +23,7 @@ export function deliverySection(editor: Editor): HTMLElement {
     .then(async (res: any) => {
       const raw = String(res?.html || '');
       if (!raw) return;
+      const [{ productionHtml }, { auditCompiledHtml, sizeSummary }] = await Promise.all([loadProduction(), loadHtmlAudit()]);
       // Measured as it goes out: cleaned up and minified.
       const html = toCidImages(productionHtml(raw)).html;
       const rendered = (await renderedScenarios(editor, raw).catch(() => [])).map((r) => ({ name: r.name, html: toCidImages(productionHtml(r.html)).html }));

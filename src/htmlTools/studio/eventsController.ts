@@ -11,7 +11,7 @@ import { isImageFile } from '../imageLibrary';
 import { SessionRenderCache } from '../renderCache';
 import { createSearchPanel } from '../searchPanel';
 import { PageSettings } from '../store';
-import { ToolRun } from '../tools';
+import { ToolRun } from '../toolsInfo';
 import { StudioDom } from './domBuilder';
 import { Pane } from './dataController';
 import { CLS, Doc, Prefs, REAL_IDS, isXmlFile, xmlNameFor } from './types';

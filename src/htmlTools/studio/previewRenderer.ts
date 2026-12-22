@@ -31,7 +31,7 @@ import { supportsFolderPicker } from '../folderSync';
 import { createMeasureTools } from '../measureTools';
 import { SessionRenderCache, SummaryInfo, renderCacheKey } from '../renderCache';
 import { PageSettings } from '../store';
-import { ToolRun } from '../tools';
+import { ToolRun } from '../toolsInfo';
 import {
   CLS,
   DRAWING,

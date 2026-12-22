@@ -6,7 +6,8 @@ import { flushSync } from 'svelte';
 import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
 import { DEFAULT_SETTINGS, FixSettings, IDENTITY, opaqueBounds, outputName, place, readSettings, resizeFrom, rotatedBox, snapCentre, uniqueNames } from '../../src/pngFixer/geometry';
-import { cmdPngFixer, evPngFixer } from '../../src/pngFixer/page';
+import { cmdPngFixer, evPngFixer, openPngFixer } from '../../src/pngFixer/page';
+import type { PngFixer } from '../../src/pngFixer/page';
 import { crc32, zipStore } from '../../src/pngFixer/zip';
 
 const S = (patch: Partial<FixSettings> = {}): FixSettings => ({ ...DEFAULT_SETTINGS, ...patch });
@@ -153,6 +154,13 @@ describe('PNG fixer zip', () => {
 });
 
 describe('PNG fixer page', () => {
+  test('closed before it has loaded: nothing opens afterwards', async () => {
+    const page = openPngFixer(editor);
+    page.close();
+    await page.ready;
+    expect(document.querySelector('[data-page="png"], .page-overlay')).toBeNull();
+  });
+
   let editor: Editor;
 
   beforeEach(() => new Promise<void>((done) => {
@@ -163,10 +171,10 @@ describe('PNG fixer page', () => {
 
   afterEach(() => editor.destroy());
 
-  test('opens as a full-screen page with its empty state, and closes', () => {
+  test('opens as a full-screen page with its empty state, and closes', async () => {
     const events: boolean[] = [];
     editor.on(evPngFixer, (open: boolean) => events.push(open));
-    editor.runCommand(cmdPngFixer);
+    await (editor.runCommand(cmdPngFixer) as PngFixer).ready;
     const root = document.querySelector('[data-page="png"]') as HTMLElement;
     expect(root).toBeTruthy();
     expect(root.getAttribute('aria-label')).toBe('PNG fixer');
@@ -184,8 +192,8 @@ describe('PNG fixer page', () => {
     expect(events).toEqual([true, false]);
   });
 
-  test('settings changed on the page are remembered', () => {
-    editor.runCommand(cmdPngFixer);
+  test('settings changed on the page are remembered', async () => {
+    await (editor.runCommand(cmdPngFixer) as PngFixer).ready;
     const w = document.querySelector('input[aria-label="Output width"]') as HTMLInputElement;
     w.value = '48';
     w.dispatchEvent(new Event('change', { bubbles: true }));
@@ -194,7 +202,7 @@ describe('PNG fixer page', () => {
     expect(JSON.parse(localStorage.getItem('mah-png-fixer')!)).toMatchObject({ w: 48, h: 48 });
     expect((document.querySelector('input[aria-label="Output height"]') as HTMLInputElement).value).toBe('48');
     editor.stopCommand(cmdPngFixer);
-    editor.runCommand(cmdPngFixer);
+    await (editor.runCommand(cmdPngFixer) as PngFixer).ready;
     expect((document.querySelector('input[aria-label="Output width"]') as HTMLInputElement).value).toBe('48');
     editor.stopCommand(cmdPngFixer);
     localStorage.removeItem('mah-png-fixer');

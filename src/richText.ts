@@ -13,7 +13,7 @@ import { recentColors, rememberColor } from './inspector/recentColors';
 import { readAttr, setAttrs } from './mah/editor/attrs';
 import { isMahActive } from './mah/editor/state';
 import { mahTokens } from './mah/editor/tokens';
-import { cleanPaste } from './pasteClean';
+import { lazy } from './core/lazy';
 
 // ---------------------------------------------------------------------------
 // Toolbar actions
@@ -458,6 +458,10 @@ export function richTextActions(editor: Editor) {
 
 const pasteDocs = new WeakSet<Document>();
 
+/** pasteClean.ts: loaded when a text is first edited, so it is there by the time something is pasted. */
+let paste: typeof import('./pasteClean') | null = null;
+const loadPaste = lazy(() => import('./pasteClean').then((mod) => (paste = mod)));
+
 /**
  * Pastes into a text being edited on the canvas go in cleaned. Capture
  * phase on the frame's document: runs before (and replaces) the core
@@ -466,6 +470,7 @@ const pasteDocs = new WeakSet<Document>();
 export function listenForPaste(editor: Editor, doc: Document | null | undefined = editor.Canvas.getDocument?.()) {
   if (!doc || pasteDocs.has(doc)) return;
   pasteDocs.add(doc);
+  loadPaste().catch(() => undefined);
   doc.addEventListener(
     'paste',
     (ev: ClipboardEvent) => {
@@ -473,10 +478,15 @@ export function listenForPaste(editor: Editor, doc: Document | null | undefined 
       const el = (target && (target.nodeType === 1 ? (target as HTMLElement) : target.parentElement)) || null;
       const editable = el && (el.isContentEditable || !!el.closest('[contenteditable]:not([contenteditable="false"])'));
       if (!editable || !ev.clipboardData) return;
-      const html = cleanPaste({ html: ev.clipboardData.getData('text/html'), text: ev.clipboardData.getData('text/plain') });
+      const input = { html: ev.clipboardData.getData('text/html'), text: ev.clipboardData.getData('text/plain') };
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      if (html) doc.execCommand('insertHTML', false, html);
+      const insert = ({ cleanPaste }: typeof import('./pasteClean')) => {
+        const html = cleanPaste(input);
+        if (html) doc.execCommand('insertHTML', false, html);
+      };
+      if (paste) insert(paste);
+      else loadPaste().then(insert, () => doc.execCommand('insertText', false, input.text));
     },
     true,
   );

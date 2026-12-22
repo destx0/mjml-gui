@@ -5,9 +5,11 @@
  * is fixed by detergent: curly quotes and apostrophes, en dashes in ranges,
  * an ellipsis for "...", broken entities repaired, invisible characters out.
  * Velocity and Marketo code is masked first, so it pastes exactly as typed.
+ *
+ * Loaded on demand (richText.ts, Studio's tools): detergent is big.
  */
 import { det } from 'detergent';
-import { templateRanges } from './production';
+import { templateRanges } from './outputMode';
 import { pref } from './settings/preferences';
 
 const BREAK_TWICE = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'TABLE']);

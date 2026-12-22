@@ -8,7 +8,7 @@ import { Inspector } from '../devtools/panel';
 import { hashString } from '../renderCache';
 import { createToolsRunner } from '../runner';
 import { PageSettings } from '../store';
-import { TOOLS, ToolRun } from '../tools';
+import { TOOLS, ToolRun } from '../toolsInfo';
 import { Pane } from './dataController';
 import { Doc, editDelay, isDirty } from './types';
 

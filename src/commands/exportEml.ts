@@ -7,7 +7,7 @@ import { downloadName } from '../exportFiles';
 import { appPreferences } from '../settings/preferences';
 import { headText } from '../inspector/emailSettings';
 import { hasTemplates, renderTemplateOutput } from '../templating/renderExport';
-import { plainText, productionHtml } from '../production';
+import { loadProduction } from '../loadProduction';
 
 export { cmdExportEml };
 
@@ -51,6 +51,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       return eml;
     };
     const build = async (renderedHtml: string, subject: string) => {
+      const { plainText, productionHtml } = await loadProduction();
       const { html, parts } = await emailWithImages(productionHtml(renderedHtml), editor);
       const headers = {
         from: emlOpts.from ?? (prefs.exportDefaultFrom || EML_DEFAULTS.from),

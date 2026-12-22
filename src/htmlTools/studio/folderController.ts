@@ -32,7 +32,7 @@ import {
   writeStudioConfig,
 } from '../studioFolder';
 import { DERIVED_NAME } from '../studioTree';
-import { ToolRun } from '../tools';
+import { ToolRun } from '../toolsInfo';
 import { Pane } from './dataController';
 import { FolderSyncState, createFolderSyncOps } from './folderSyncOps';
 import { Doc, DocData, Prefs, StudioOptions, isDirty, newId, saveAllData, savePrefs } from './types';

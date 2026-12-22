@@ -1,6 +1,7 @@
 import * as modelsPkg from '@hyper-elements/email-client-models';
 import { renderCase } from '../../src/htmlTools/dataSet';
-import { DEFAULT_CHARS, runTools } from '../../src/htmlTools/tools';
+import { runTools } from '../../src/htmlTools/tools';
+import { DEFAULT_CHARS } from '../../src/htmlTools/toolsInfo';
 import { EL_PATH_ATTR, reindex, scanSource, stripElPaths, tagSourceForPreview } from '../../src/htmlTools/devtools/sourceTag';
 
 const ids = (html: string) => (html.match(/data-el-path="(s\d+)"/g) || []).map((m) => m.slice(14, -1));

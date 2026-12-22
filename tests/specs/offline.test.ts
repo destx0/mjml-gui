@@ -55,10 +55,11 @@ function browser() {
       return undefined;
     },
   };
-  const net = { up: true, delay: 0, status: 200, asked: [] as string[] };
+  const net = { up: true, delay: 0, status: 200, asked: [] as string[], queries: [] as string[] };
   const fetch = async (r: any) => {
     const { pathname } = urlOf(r);
     net.asked.push(pathname);
+    net.queries.push(pathname + urlOf(r).search);
     if (net.delay) await new Promise((resolve) => setTimeout(resolve, net.delay));
     if (!net.up) throw new TypeError('Failed to fetch');
     if (net.status !== 200) return new Response('no', { status: net.status });
@@ -167,6 +168,9 @@ describe('service worker', () => {
     expect(first).not.toMatch(/__(VERSION|PRECACHE)__|\.map"|"\/vendor\/chii/);
     const get = await b.start();
     await get('/vendor/chii/front_end/x.js?v=1');
+    // Past a proxy's copy of the last build; hashed names need no version.
+    const version = /VERSION = "([0-9a-f]{16})"/.exec(first)![1];
+    expect(b.net.queries).toEqual(expect.arrayContaining([`/vendor/chii/front_end/x.js?v=${version}`, `/index.html?v=${version}`, '/assets/app.0123abcd.js']));
     b.net.up = false;
     expect(await get('/vendor/chii/front_end/x.js')).toBe('x');
     b.build();
@@ -215,6 +219,11 @@ describe('Brotli', () => {
     expect(head.headers['content-encoding']).toBe('br');
     expect(head.body.length).toBe(0);
     expect((await get(url, 'br', 'GET', { 'if-none-match': String(br.headers.etag) })).status).toBe(304);
+  });
+
+  test('the service worker is never kept by a proxy', async () => {
+    writeServiceWorker(dir, TEMPLATE);
+    expect((await get('/sw.js', 'br')).headers['cache-control']).toBe('no-store');
   });
 
   test('a file changed after the build is not served from its old copy', async () => {

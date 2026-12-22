@@ -33,6 +33,18 @@ const NOT_THE_APP = /^\/(api|install|install\.ps1|install\.js|get|mahmail\.tgz|w
 const APP_PAGE = /^\/(projects|library|can-i-email)(\/|$)|\/[^./]*$/;
 const MATCH = { ignoreVary: true };
 
+/**
+ * A file from the server. Without a hash in its name, a proxy (Cloudflare)
+ * may still hold the last build's copy: this build's version in the address
+ * asks past it. The answer is remade so the page sees the address it asked for.
+ */
+async function fromServer(url) {
+  const { pathname } = new URL(url, self.location.origin);
+  if (HASHED.test(pathname)) return fetch(url);
+  const res = await fetch(`${pathname}?v=${VERSION}`);
+  return res.status === 200 ? new Response(res.body, { status: 200, headers: res.headers }) : res;
+}
+
 const appCaches = async () => (await caches.keys()).filter((name) => name.startsWith(PREFIX));
 
 async function fill() {
@@ -52,7 +64,7 @@ async function fill() {
   // A few at a time: this runs behind the open app.
   const next = async () => {
     for (let url = missing.shift(); url; url = missing.shift()) {
-      const res = await fetch(url, HASHED.test(url) ? {} : { cache: 'no-cache' });
+      const res = await fromServer(url);
       if (!res.ok) throw new Error(`${url}: ${res.status}`);
       await cache.put(url, res);
     }
@@ -102,7 +114,7 @@ async function file(request, pathname) {
   // A tab still open on the build before: its files are in that build's cache.
   const hit = (await cache.match(request, options)) || (hashed ? await caches.match(request, options) : undefined);
   if (hit) return hit;
-  const res = await fetch(request);
+  const res = await fromServer(request.url);
   // Another build's file (this worker is about to be replaced) isn't this cache's to keep.
   if (res.status === 200 && (!hashed || PRECACHE.includes(pathname))) {
     const copy = res.clone();

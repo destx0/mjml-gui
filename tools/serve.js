@@ -350,7 +350,9 @@ function sendFile(req, res, filePath, stat) {
   const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
   const cacheControl = HASHED_ASSET_RE.test(path.basename(filePath))
     ? 'public, max-age=31536000, immutable'
-    : 'no-cache';
+    : path.basename(filePath) === 'sw.js'
+      ? 'no-store' // Cloudflare keeps a `no-cache` .js for hours, and updates start here
+      : 'no-cache';
 
   const headers = {
     'Content-Type': contentType,

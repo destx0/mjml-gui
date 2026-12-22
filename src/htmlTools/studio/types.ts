@@ -141,7 +141,6 @@ export interface Prefs {
   dataOpen: boolean;
   zoom: number | null;
   gridZoom: number;
-  closedDirs: string[];
   last: string;
   inspectorOpen: boolean;
   inspectorH: number;
@@ -176,7 +175,6 @@ export function loadPrefs(): Prefs {
       typeof s.gridZoom === 'number' && s.gridZoom >= GRID_STEPS[0] && s.gridZoom <= GRID_STEPS[GRID_STEPS.length - 1]
         ? s.gridZoom
         : GRID_SCALE,
-    closedDirs: Array.isArray(s.closedDirs) ? s.closedDirs.filter((x) => typeof x === 'string') : [],
     last: typeof s.last === 'string' ? s.last : '',
     inspectorOpen: s.inspectorOpen === true,
     inspectorH: num(s.inspectorH, 320, 160, 1400),

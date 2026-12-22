@@ -12,6 +12,7 @@ import { CID_MAP_NAME, CID_MAP_PATH, IMAGES_FOLDER, ImageIndex, LibImage, CidMap
 import { FOLDER_ICON_CSS, TREE_SPRITE } from '../studioIcons';
 import { StudioTree, buildStudioTree, compareByRank, entryAt } from '../studioTree';
 import { StudioDom } from './domBuilder';
+import { createTreeOpenState } from './treeOpenState';
 import { CLS, Doc, DocData, btn, h, isDirty } from './types';
 
 export const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
@@ -35,6 +36,7 @@ export interface TreeControllerDeps {
   getFolder: () => FileSystemDirectoryHandle | null;
   getPendingFolder: () => FileSystemDirectoryHandle | null;
   folderName: () => string;
+  isRestoring: () => boolean;
   getImgLib: () => {
     lib: ImageIndex;
     libAdded: LibImage[];
@@ -92,6 +94,7 @@ export function createTreeController(deps: TreeControllerDeps) {
     getFolder,
     getPendingFolder,
     folderName,
+    isRestoring,
     getImgLib,
     setRevealImages,
     dataOf,
@@ -140,6 +143,14 @@ export function createTreeController(deps: TreeControllerDeps) {
   let activePath: string | null = null;
   let selectedFor: string | null = null;
   const newGroups = new Set<string>();
+  const openState = createTreeOpenState();
+  /** The opened folder the painted tree belongs to ('' without one). */
+  let scope = '';
+
+  const recordOpen = () => {
+    const open = new Set(tree.getExpandedPaths().map((p) => (p.endsWith('/') ? p : `${p}/`)));
+    openState.record(scope, treeModel.paths.filter((p) => p.endsWith('/')), (p) => open.has(p));
+  };
 
   const docById = (id: string) => getDocs().find((x) => x.id === id) || null;
 
@@ -384,6 +395,7 @@ export function createTreeController(deps: TreeControllerDeps) {
         },
       },
     },
+    onExpandedChange: () => recordOpen(),
     onSelectionChange: (paths) => {
       if (syncingSel || !paths.length) return;
       const path = paths.find((p) => p !== selectedFor) ?? paths[paths.length - 1];
@@ -448,6 +460,8 @@ export function createTreeController(deps: TreeControllerDeps) {
         .slice(0, -1)
         .forEach((part) => {
           acc += `${part}/`;
+          // After a reload, a folder the user had closed stays closed.
+          if (isRestoring() && openState.get(scope, acc) === false) return;
           const item = tree.getItem(acc) || tree.getItem(acc.slice(0, -1));
           if (item && 'expand' in item && !item.isExpanded()) item.expand();
         });
@@ -515,26 +529,26 @@ export function createTreeController(deps: TreeControllerDeps) {
     );
     sortFn = compareByRank(treeModel.rank);
     const sig = treeModel.paths.join('\n');
+    scope = folder ? folderName() : '';
     if (treeSig === null) tree.render({ containerWrapper: treeMount });
     syncingSel = true;
     try {
       if (sig !== treeSig) {
         const dirs = treeModel.paths.filter((p) => p.endsWith('/'));
-        const was = treeSig === null ? [] : tree.getExpandedPaths().map((p) => (p.endsWith('/') ? p : `${p}/`));
-        const before = new Set(treeSig === null ? [] : treeSig.split('\n'));
         const curPath = current ? treeModel.docPath.get(current.id) || '' : '';
         const open = dirs.filter(
           (p) =>
-            was.includes(p) ||
             newGroups.has((treeModel.entries.get(p) as { id?: string })?.id || '') ||
             (imgLib.revealImages && p === treeModel.imagesPath) ||
-            (!before.has(p) && treeModel.entries.get(p)?.kind !== 'images' && (treeModel.entries.get(p)?.kind !== 'series' || curPath.startsWith(p))),
+            (openState.get(scope, p) ?? (treeModel.entries.get(p)?.kind !== 'images' && (treeModel.entries.get(p)?.kind !== 'series' || curPath.startsWith(p)))),
         );
         newGroups.clear();
         setRevealImages(false);
         treeSig = sig;
         tree.setIcons(iconsFor(treeModel));
         tree.resetPaths(treeModel.paths, { initialExpandedPaths: open });
+        // resetPaths also opens the parents of an open folder: close those again.
+        tree.setExpandedPaths(open);
         selectedFor = null;
       }
       tree.setGitStatus(
@@ -547,6 +561,7 @@ export function createTreeController(deps: TreeControllerDeps) {
       syncingSel = false;
     }
     syncTreeActive();
+    recordOpen();
     paintDrawer();
   };
 

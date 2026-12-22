@@ -696,7 +696,12 @@ export function createFolderController(deps: FolderControllerDeps) {
     }
     if (state.current) refreshTree();
     else {
-      select((appPreferences.get().studioReopenLast && state.docs.find((d) => d.id === prefs.last)) || state.docs[0] || null);
+      state.applyingConfig = true;
+      try {
+        select((appPreferences.get().studioReopenLast && state.docs.find((d) => d.id === prefs.last)) || state.docs[0] || null);
+      } finally {
+        state.applyingConfig = false;
+      }
       paintEmpty();
     }
   };
@@ -712,6 +717,8 @@ export function createFolderController(deps: FolderControllerDeps) {
     getPendingFolder: () => state.pendingFolder,
     getConflicts: () => state.conflicts,
     getSavingNow: () => savingNow,
+    /** Reopening the last session's email, not one the user just picked. */
+    isRestoring: () => state.applyingConfig,
     folderName,
     trackWrite,
     persistSettings,

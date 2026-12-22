@@ -559,6 +559,36 @@ describe('Studio', () => {
 
   const stored = () => Object.values(JSON.parse(localStorage.getItem('mahmail.studio.data')!).byDoc) as Array<{ xmlName: string; prelude: string; xml: string }>;
 
+  test('the file tree’s open and closed folders come back after a reload, even around the open email', async () => {
+    const row = (dir: string) => $('.mhw-tree file-tree-container').shadowRoot!.querySelector<HTMLElement>(`[data-item-path="${dir}"]`);
+    const open = (dir: string) => row(dir)?.getAttribute('aria-expanded');
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('letter.vm', MOCK_TEMPLATE), file('promo-1.html', '<p>1</p>'), file('promo-2.html', '<p>2</p>')]);
+    await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
+    await flush(30);
+    expect([open('letter/'), open('letter/cases/'), open('promo/')]).toEqual(['true', 'true', 'false']);
+    row('letter/cases/')!.click();
+    row('promo/')!.click();
+    await flush(30);
+    page.close();
+    page = openStudio(editor);
+    await flush(30);
+    expect([open('letter/'), open('letter/cases/'), open('promo/')]).toEqual(['true', 'false', 'true']);
+    // The folder of the email that reopens stays closed too…
+    row('letter/')!.click();
+    await flush(30);
+    page.close();
+    page = openStudio(editor);
+    await flush(30);
+    expect($('.mhw').textContent).toContain('letter.vm');
+    expect(open('letter/')).toBe('false');
+    // …until a file in it is picked.
+    page.openPath('letter/derived.vm');
+    await flush(30);
+    expect(open('letter/')).toBe('true');
+  });
+
   test('XML test data: the email becomes a folder (email, XML, derived.vm, cases); each case previews as a mock', async () => {
     page = openStudio(editor);
     await flush();

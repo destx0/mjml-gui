@@ -182,4 +182,36 @@ describe('Studio local folder persistence', () => {
 
     page.close();
   });
+
+  test('open and closed folders of the tree come back with the folder, whatever pane was open', async () => {
+    const root = memRoot();
+    await fsa.writeFile(root, 'promo/promo.vm', '<p>Hi $firstName</p>');
+    await fsa.writeFile(root, 'promo/job.xml', MOCK_XML);
+    await fsa.writeFile(root, 'news/june/june.html', '<p>June</p>');
+    await fsa.writeFile(root, 'images/star.png', 'STAR');
+    const wait = () => new Promise((r) => setTimeout(r, 40));
+    const row = (dir: string) =>
+      document.querySelector('.mhw-tree file-tree-container')!.shadowRoot!.querySelector<HTMLElement>(`[data-item-path="${dir}"]`);
+    const states = () => ['promo/', 'news/', 'news/june/', 'Image library/'].map((d) => row(d)?.getAttribute('aria-expanded'));
+
+    const page = openStudio(mockEditor());
+    await page.connectFolder(root);
+    await wait();
+    expect(states()).toEqual(['true', 'true', 'true', 'false']);
+    page.openPath('promo/derived.vm');
+    await wait();
+    row('promo/')!.click();
+    row('news/june/')!.click();
+    row('Image library/')!.click();
+    await wait();
+    await page.flushSaves();
+    page.close();
+
+    const again = openStudio(mockEditor());
+    await wait();
+    await again.connectFolder(root);
+    await wait();
+    expect(states()).toEqual(['false', 'true', 'false', 'true']);
+    again.close();
+  });
 });

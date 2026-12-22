@@ -405,6 +405,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     getFolder: () => folderCtrl.getFolder(),
     getPendingFolder: () => folderCtrl.getPendingFolder(),
     folderName: () => folderCtrl.folderName(),
+    isRestoring: () => folderCtrl.isRestoring(),
     getImgLib: () => imgLib,
     setRevealImages: (v) => (imgLib.revealImages = v),
     dataOf: dataCtrl.dataOf,

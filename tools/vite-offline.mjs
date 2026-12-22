@@ -26,6 +26,28 @@ function served(dir) {
     .sort();
 }
 
+const KEEP_DAYS = 7;
+
+/**
+ * Before the build empties `out`: its hashed files go to `<out>-old/`, where
+ * tools/serve.js finds them for tabs still open on that build. Dropped a week
+ * after they were replaced.
+ */
+export function keepReplacedAssets(out, now = Date.now()) {
+  const from = path.join(out, 'assets');
+  const to = path.join(`${out}-old`, 'assets');
+  if (!fs.existsSync(from)) return;
+  fs.mkdirSync(to, { recursive: true });
+  for (const name of fs.readdirSync(from)) {
+    if (name.endsWith('.map')) continue;
+    fs.copyFileSync(path.join(from, name), path.join(to, name));
+    fs.utimesSync(path.join(to, name), now / 1000, now / 1000); // when it was replaced
+  }
+  for (const name of fs.readdirSync(to)) {
+    if (fs.statSync(path.join(to, name)).mtimeMs < now - KEEP_DAYS * 864e5) fs.rmSync(path.join(to, name));
+  }
+}
+
 /** Writes `out/sw.js`. Its version changes when any served file does. */
 export function writeServiceWorker(out, template) {
   const files = served(out).filter((file) => file !== 'sw.js');

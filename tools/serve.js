@@ -316,8 +316,16 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (statErr) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      // A tab still open on a build since replaced (tools/vite-offline.mjs keeps its files a week).
+      const rel = path.relative(ROOT, filePath);
+      const old = path.join(`${ROOT}-old`, rel);
+      const missing = () => {
+        // no-store: a file missing for a moment must not stay missing in a cache.
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('Not Found');
+      };
+      if (!rel.startsWith(`assets${path.sep}`) || !HASHED_ASSET_RE.test(rel)) return missing();
+      fs.stat(old, (oldErr, oldStat) => (oldErr || !oldStat.isFile() ? missing() : sendFile(req, res, old, oldStat)));
       return;
     }
 

@@ -7,7 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
 // @ts-ignore — a build script, plain JS
-import { writeBrotli, writeServiceWorker } from '../../tools/vite-offline.mjs';
+import { keepReplacedAssets, writeBrotli, writeServiceWorker } from '../../tools/vite-offline.mjs';
 
 const TEMPLATE = path.resolve('tools/sw.js');
 const APP_JS = `console.log(${JSON.stringify('mahmail '.repeat(400))});`;
@@ -24,7 +24,7 @@ beforeEach(() => {
   write('assets/app.0123abcd.js.map', '{}');
   write('vendor/chii/front_end/x.js', 'x');
 });
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => [dir, `${dir}-old`].forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 
 /** The built worker in a small stand-in for the browser: caches, fetch and its events. */
 function browser() {
@@ -219,6 +219,22 @@ describe('Brotli', () => {
     expect(head.headers['content-encoding']).toBe('br');
     expect(head.body.length).toBe(0);
     expect((await get(url, 'br', 'GET', { 'if-none-match': String(br.headers.etag) })).status).toBe(304);
+  });
+
+  test('a tab open on a replaced build still gets its files, for a week', async () => {
+    const url = '/assets/app.0123abcd.js';
+    keepReplacedAssets(dir);
+    fs.rmSync(path.join(dir, 'assets'), { recursive: true });
+    const old = await get(url, 'br');
+    expect(old.status).toBe(200);
+    expect(zlib.brotliDecompressSync(old.body).toString()).toBe(APP_JS);
+    expect((await get(`${url}.map`, 'br')).status).toBe(404);
+    write('assets/next.89abcdef.js', 'next');
+    keepReplacedAssets(dir, Date.now() + 8 * 864e5);
+    const gone = await get(url, 'br');
+    expect(gone.status).toBe(404);
+    expect(gone.headers['cache-control']).toBe('no-store');
+    expect(fs.readdirSync(`${dir}-old/assets`)).toEqual(['next.89abcdef.js']);
   });
 
   test('the service worker is never kept by a proxy', async () => {

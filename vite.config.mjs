@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
-import { writeBrotli, writeServiceWorker } from './tools/vite-offline.mjs';
+import { keepReplacedAssets, writeBrotli, writeServiceWorker } from './tools/vite-offline.mjs';
 import { copyDevtools, slimDeps } from './tools/vite-slim.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -170,6 +170,9 @@ function buildExtras() {
     apply: 'build',
     configResolved(config) {
       out = config.build.outDir;
+    },
+    buildStart() {
+      keepReplacedAssets(out);
     },
     async closeBundle() {
       const OUT = out;

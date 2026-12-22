@@ -133,7 +133,8 @@ filled in by the build) opens the app from the browser's own copy, offline
 too. Pages still ask the server first, so an update shows on the next load.
 The build also writes a Brotli copy (`.br`) beside each text file, which
 `tools/serve.js` sends to browsers that take it. The portable copy leaves
-those out. Server addresses that aren't the app's (`/api/…`, `/install`,
+those out. Files a build replaces stay in `dist-app-old/` for a week, for tabs
+still open on it. Server addresses that aren't the app's (`/api/…`, `/install`,
 downloads) are listed in `tools/sw.js`: add new ones there.
 
 **Test sends** go through `tools/mail-api.js` (`GET`/`POST /api/send`), which

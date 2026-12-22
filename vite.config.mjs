@@ -26,19 +26,18 @@ const EMAIL_CLIENT_FONTS = path.dirname(require.resolve('@hyper-elements/email-c
 const FONT_AWESOME = path.dirname(require.resolve('font-awesome/package.json'));
 
 /**
- * Our TypeScript, compiled as ts-loader did (repo tsconfig, `target: es5`,
- * per file, no type check). ES5 classes are load-bearing: the GrapesJS fork
- * extends its TS classes Backbone-style (`Collection.extend()`, `addType`),
- * and Backbone's `parent.apply(this)` can't call a native `class`.
+ * Our TypeScript, per file, no type check, to native classes. Fields are
+ * assigned, not defined: `declare`-style ones (`em!: Editor`) must not reset
+ * what Backbone's `initialize` set inside `super()`.
  */
-function typescriptEs5() {
+function typescript() {
   const { options } = ts.parseJsonConfigFileContent(ts.readConfigFile(path.resolve(ROOT, 'tsconfig.json'), ts.sys.readFile).config, ts.sys, ROOT);
-  const compilerOptions = { ...options, module: ts.ModuleKind.ESNext, noEmit: false, declaration: false, sourceMap: true, inlineSourceMap: false, inlineSources: true };
+  const compilerOptions = { ...options, target: ts.ScriptTarget.ES2022, useDefineForClassFields: false, module: ts.ModuleKind.ESNext, noEmit: false, declaration: false, sourceMap: true, inlineSourceMap: false, inlineSources: true };
   // Svelte modules (`*.svelte.ts`): types stripped only, modern output, real class
   // fields (`count = $state(0)` must stay a field) for vite-plugin-svelte to compile.
   const svelteModuleOptions = { ...compilerOptions, target: ts.ScriptTarget.ES2022, useDefineForClassFields: true, verbatimModuleSyntax: false, preserveValueImports: false };
   return {
-    name: 'mahmail:typescript-es5',
+    name: 'mahmail:typescript',
     enforce: 'pre',
     transform(code, id) {
       if (!/\.tsx?$/.test(id) || id.includes('/node_modules/') || id.endsWith('.d.ts')) return null;
@@ -259,10 +258,10 @@ export default defineConfig({
       { find: /^buffer$/, replacement: require.resolve('buffer/') },
     ],
   },
-  // Our .ts goes through typescriptEs5() instead.
+  // Our .ts goes through typescript() instead.
   oxc: false,
   plugins: [
-    typescriptEs5(),
+    typescript(),
     scssAsString(),
     // Svelte 5 + Tailwind v4, page by page beside the vanilla UI (src/ui/kit).
     svelte({ compilerOptions: { runes: true } }),
@@ -272,10 +271,10 @@ export default defineConfig({
   ],
   worker: {
     format: 'es',
-    plugins: () => [typescriptEs5()],
+    plugins: () => [typescript()],
   },
   server: { port: 8080, open: true },
-  // Vitest: the same pipeline as the app (aliases, ES5 TypeScript, SCSS), in happy-dom.
+  // Vitest: the same pipeline as the app (aliases, TypeScript, SCSS), in happy-dom.
   test: {
     include: ['tests/specs/**/*.test.{ts,js}'],
     environment: 'happy-dom',
@@ -298,7 +297,7 @@ export default defineConfig({
         chunkFileNames: 'assets/[name].[hash].js',
         assetFileNames: 'assets/[name].[hash][extname]',
       },
-      // Most of the build is typescriptEs5() by design; no timing report each build.
+      // Most of the build is typescript() by design; no timing report each build.
       checks: { pluginTimings: false },
       onLog(level, log, handler) {
         // Modules both imported and lazy-loaded stay in the main chunk, as they did with webpack.

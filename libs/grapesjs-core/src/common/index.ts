@@ -80,9 +80,38 @@ export interface ViewOptions<TModel extends Model | undefined = Model, TElement 
 
 export class Model<T extends ObjectHash = any, S = SetOptions, E = any> extends Backbone.Model<T, S, E> {}
 
-export class Collection<T extends Model = Model> extends Backbone.Collection<T> {}
+export class Collection<T extends Model = Model> extends Backbone.Collection<T> {
+  /** mahMail: `model` can be a method or arrow (picks the class per item): those have no `prototype`. */
+  modelId(attrs: any, idAttribute?: string) {
+    return attrs[idAttribute || (this.model as any)?.prototype?.idAttribute || 'id'];
+  }
+}
 
 export class View<T extends Model | undefined = Model, E extends Element = HTMLElement> extends Backbone.View<T, E> {}
+
+/**
+ * mahMail: Backbone's `extend()` for native classes: its own calls the parent without
+ * `new`, which a `class` refuses. A definition with its own `constructor`
+ * keeps Backbone's way.
+ */
+const backboneExtend = (Backbone.Model as any).extend;
+
+function extendClass(this: any, protoProps?: any, staticProps?: any) {
+  if (protoProps && Object.prototype.hasOwnProperty.call(protoProps, 'constructor')) {
+    return backboneExtend.call(this, protoProps, staticProps);
+  }
+  const parent = this;
+  const child = class extends parent {} as any;
+  for (const [target, props] of [[child.prototype, protoProps], [child, staticProps]]) {
+    for (const key of Object.keys(props || {})) {
+      Object.defineProperty(target, key, { value: props[key], writable: true, enumerable: true, configurable: true });
+    }
+  }
+  child.__super__ = parent.prototype;
+  return child;
+}
+
+[Model, Collection, View].forEach((base) => ((base as any).extend = extendClass));
 
 export type PickMatching<T, V> = { [K in keyof T as T[K] extends V ? K : never]: T[K] };
 

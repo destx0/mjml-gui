@@ -9,16 +9,18 @@ const TypeableCollection = {
     const { em } = opts;
     this.em = em;
     this.opts = opts;
-    this.model = (attrs = {}, options = {}) => {
+    const self = this;
+    // mahMail: not an arrow: Backbone calls it with `new` and reads its `prototype`.
+    this.model = function (attrs = {}, options = {}) {
       let Model, View, type;
 
       if (attrs && attrs.type) {
-        const baseType = this.getBaseType();
-        type = this.getType(attrs.type);
+        const baseType = self.getBaseType();
+        type = self.getType(attrs.type);
         Model = type ? type.model : baseType.model;
         View = type ? type.view : baseType.view;
       } else {
-        const typeFound = this.recognizeType(attrs);
+        const typeFound = self.recognizeType(attrs);
         type = typeFound.type;
         Model = type.model;
         View = type.view;
@@ -29,7 +31,7 @@ const TypeableCollection = {
       model.typeView = View;
       // As we're using a dynamic model function, backbone collection is unable to
       // get `model.prototype.idAttribute`
-      this.model.prototype = Model.prototype;
+      self.model.prototype = Model.prototype;
       return model;
     };
     const init = this.init && this.init.bind(this);

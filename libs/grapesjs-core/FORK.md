@@ -37,6 +37,9 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `state/`, `common/index.ts` | Backbone removed: `Model`, `Collection`, `View` and events are ours, with the same API and event order (`tests/specs/state-layer.test.ts`). Not kept: `sync`, `fetch`, `save`, `url`, routers |
 | `domain_abstract/model/TypeableCollection.ts` | A `model` function that can be called with `new` |
 | `dom_components/model/Component.ts` | Children and classes aren't registered with undo one by one: they come with their root's node |
+| `dom_components/view/draw.ts`, `ComponentsView.ts`, `ComponentView.ts`, `Component.move`, `utils/sorter/ComponentSorter.ts` | `batch()`: a move, drop, undo step or `group()` draws the canvas once, at its end, and moved components keep their element. Inside one, new components have no element yet: don't measure |
+| `dom_components/view/ComponentsView.ts` | A component left without children shows its plain `content` again (undoing new text left the canvas blank) |
+| `dom_components/model/Components.ts` | Components don't hold on to the ones they replaced (`previousModels`, `keepIds` in their options): memory grew with every reload, and reloading got slower |
 | `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes |
 
 ## Rules

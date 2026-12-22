@@ -7,6 +7,7 @@
  * is everything in a `group`.
  */
 import { isEmpty } from 'underscore';
+import { batch } from '../dom_components/view/draw';
 import type { Store } from '../state';
 import { DocSnapshot, EmailDocument, Op, Props, PropsOp, compareSnapshots, ownerId } from './document';
 
@@ -91,6 +92,8 @@ export default class History implements Store {
   constructor(
     private maxLength: number,
     private onReplay: (type: 'undo' | 'redo') => void,
+    /** Models taken out of the email that nothing can bring back any more. */
+    private onForget: (models: any[]) => void,
   ) {}
 
   setMaxLength(length: number) {
@@ -232,10 +235,11 @@ export default class History implements Store {
       if (version?.session === this.session) versions.push(version);
       else this.versions.delete(ref);
     });
-    this.doc.prune(
+    const gone = this.doc.prune(
       [...this.stack.map((item) => item.attributes.op), ...this.waiting.values()],
       versions.map((v) => v.doc),
     );
+    gone.length && this.onForget(gone);
   }
 
   /* ---------- going back and forth ---------- */
@@ -248,7 +252,7 @@ export default class History implements Store {
   private replay(ops: Op[], back: boolean) {
     this.replaying = true;
     try {
-      this.doc.replay(ops, back);
+      batch(() => this.doc.replay(ops, back));
     } finally {
       this.replaying = false;
     }
@@ -310,7 +314,7 @@ export default class History implements Store {
     }
     this.depth++;
     try {
-      return fn();
+      return batch(fn);
     } finally {
       this.depth--;
     }
@@ -358,7 +362,7 @@ export default class History implements Store {
     let ops: Op[] = [];
     this.replaying = true;
     try {
-      ops = this.doc.restore(version.doc);
+      ops = batch(() => this.doc.restore(version.doc));
     } finally {
       this.replaying = false;
     }

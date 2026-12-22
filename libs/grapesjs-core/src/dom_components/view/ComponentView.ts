@@ -14,6 +14,10 @@ import Components from '../model/Components';
 import { ComponentOptions, UpdateComponentsOptions } from '../model/types';
 import ComponentsView from './ComponentsView';
 import { ComponentsEvents } from '../types';
+import { drawViewLater, isBatching, isDrawn } from './draw';
+
+/** mahMail: views being removed because the one around them is: its element takes theirs along. */
+let removing: HTMLElement | undefined;
 
 type ClbObj = ReturnType<ComponentView['_clbObj']>;
 
@@ -49,6 +53,10 @@ TComp> {
   getTemplate?: Function;
   scriptContainer?: HTMLElement;
   rendered = false;
+  /** mahMail: what's on the canvas instead of `el`, which couldn't be drawn. */
+  standIn?: Node;
+  /** mahMail: moved out of a text: needs more than new attributes. */
+  redraw?: boolean;
 
   preinitialize(opt: any = {}) {
     this.opts = opt;
@@ -143,16 +151,29 @@ TComp> {
    */
   onDisable(opts?: DisableOptions) {}
 
+  /** mahMail */
+  _removeElement() {
+    // Moved into it in the same batch, it isn't there yet.
+    removing?.contains(this.el) ? this.$el.off() : super._removeElement();
+  }
+
   remove() {
     super.remove();
+    isDrawn(this);
     const { model, $el } = this;
     const { views } = model;
     const frame = this.frameView || {};
-    model.components().forEach((comp) => {
-      const view = comp.getView(frame.model);
-      view?.remove();
-    });
-    this.childrenView?.remove();
+    const outer = removing;
+    removing = outer?.contains(this.el) ? outer : this.el;
+    try {
+      model.components().forEach((comp) => {
+        const view = comp.getView(frame.model);
+        view?.remove();
+      });
+      this.childrenView?.remove();
+    } finally {
+      removing = outer;
+    }
     views.splice(views.indexOf(this), 1);
     this.removed(this._clbObj());
     $el.data({ model: '', collection: '', view: '' });
@@ -556,6 +577,13 @@ TComp> {
 
   renderAttributes(m?: any, v?: any, opts: UpdateComponentsOptions = {}) {
     if (opts.skipViewUpdate) return;
+    // mahMail: once, at the end of a batch.
+    if (isBatching() && this.frameView) drawViewLater(this);
+    else this.drawAttributes();
+  }
+
+  /** mahMail */
+  drawAttributes() {
     this.updateAttributes();
     this.updateClasses();
   }
@@ -564,6 +592,8 @@ TComp> {
 
   render() {
     this.renderAttributes();
+    // mahMail: asked for in the middle of a batch: don't wait.
+    isDrawn(this) && this.drawAttributes();
     if (this.modelOpt.temporary) return this;
     this.renderChildren();
     this.updateScript();

@@ -43,6 +43,7 @@ import {
 import { DomComponentsConfig } from '../config/config';
 import { ActionLabelComponents, ComponentsEvents } from '../types';
 import ComponentView from '../view/ComponentView';
+import { batch } from '../view/draw';
 import Components from './Components';
 import { DataWatchersOptions } from './ModelResolverWatcher';
 import {
@@ -1930,8 +1931,11 @@ export default class Component extends StyleableModel<ComponentProperties> {
           opts.at = at - 1;
         }
         const action = ActionLabelComponents.move;
-        this.remove({ action, temporary: 1 });
-        component.append(this, { action, ...opts });
+        // mahMail: drawn once: its element moves along.
+        batch(() => {
+          this.remove({ action, temporary: 1 });
+          component.append(this, { action, ...opts });
+        });
         this.emitUpdate();
       }
     }

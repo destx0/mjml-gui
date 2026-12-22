@@ -56,10 +56,21 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
       this.config.maximumStackLength = 0;
     }
 
-    this.um = new History(this.config.maximumStackLength!, (type) => {
-      em.getSelectedAll().map((c) => c.trigger('rerender:layer'));
-      em.trigger(type === 'undo' ? EditorEvents.undo : EditorEvents.redo);
-    });
+    this.um = new History(
+      this.config.maximumStackLength!,
+      (type) => {
+        em.getSelectedAll().map((c) => c.trigger('rerender:layer'));
+        em.trigger(type === 'undo' ? EditorEvents.undo : EditorEvents.redo);
+      },
+      (models) => {
+        // Undone components stay listed by id, for redo.
+        const byId = em.Components?.allById() || {};
+        models.forEach((model) => {
+          const id = model.getId?.();
+          if (byId[id] === model) delete byId[id];
+        });
+      },
+    );
   }
 
   get isDisabled() {

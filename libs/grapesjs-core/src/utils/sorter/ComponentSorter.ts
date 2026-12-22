@@ -1,3 +1,4 @@
+import { batch } from '../../dom_components/view/draw';
 import { bindAll } from 'underscore';
 import { CanvasSpotBuiltInTypes } from '../../canvas/model/CanvasSpot';
 import Component from '../../dom_components/model/Component';
@@ -109,7 +110,8 @@ export default class ComponentSorter<NodeType extends BaseComponentNode> extends
   private onDrop = (targetNode: NodeType | undefined, sourceNodes: NodeType[], index: number | undefined): void => {
     const at = typeof index === 'number' ? index : -1;
     if (targetNode && sourceNodes.length > 0) {
-      const addedNodes = this.handleNodeAddition(targetNode, sourceNodes, at);
+      // mahMail: drawn once, however many are dropped.
+      const addedNodes = batch(() => this.handleNodeAddition(targetNode, sourceNodes, at));
       if (addedNodes.length === 0) this.triggerNullOnEndMove(false);
     } else {
       this.triggerNullOnEndMove(true);

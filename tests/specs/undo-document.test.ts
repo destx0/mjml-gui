@@ -168,6 +168,35 @@ describe('versions', () => {
     expect(sections()[0]).toBe(a);
     expect(a.getClasses()).toEqual([]);
   });
+
+  test('takes a block out of a removed one it had moved into', async () => {
+    const um = editor.UndoManager;
+    const before = source();
+    const start = um.getVersion();
+    const [a, b] = sections();
+    const box = b.clone();
+    a.append(box);
+    await tick();
+    b.move(box, { at: 0 });
+    await tick();
+    um.restoreVersion(start);
+    expect(source()).toBe(before);
+    expect(b.parent()).toBe(editor.getWrapper());
+    expect(box.components().includes(b)).toBe(false);
+    um.undo();
+    expect(b.parent()).toBe(box);
+  });
+});
+
+test('an email that was closed is let go', async () => {
+  const um = editor.UndoManager;
+  const [old] = sections();
+  // Opened again as the code view's Apply does, without history kept.
+  um.skip(() => loadMahSource(editor, { path: 'emails/T.mah', src: SRC, files: {} }));
+  um.clear();
+  expect(Object.values(editor.Components.allById())).not.toContain(old);
+  const holds = (c: any): boolean => 'previousModels' in c.opt || 'keepIds' in c.opt || c.components().models.some(holds);
+  expect(sections().some(holds)).toBe(false);
 });
 
 test('a class and a CSS rule change are steps too', async () => {

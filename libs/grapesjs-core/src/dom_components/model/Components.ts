@@ -155,8 +155,8 @@ Component> {
     const coll = this;
     const prev = opts.previousModels || [];
     const toRemove = prev.filter((prev) => !models.get(prev.cid));
-    const newIds = getComponentIds(models);
-    const idsToKeep = getComponentIds(prev).filter((pr) => newIds.indexOf(pr) >= 0);
+    const newIds = new Set(getComponentIds(models));
+    const idsToKeep = getComponentIds(prev).filter((pr) => newIds.has(pr));
     opts.keepIds = (opts.keepIds || []).concat(idsToKeep);
     toRemove.forEach((md) => this.removeChildren(md, coll, opts));
     models.each((model) => this.onAdd(model));
@@ -258,6 +258,9 @@ Component> {
     options.config = opt.config;
     options.componentTypes = df;
     options.domc = opt.domc;
+    // mahMail: a component keeps its options: with these, every email opened before would stay in memory.
+    delete options.previousModels;
+    delete options.keepIds;
 
     for (let it = 0; it < df.length; it++) {
       const dfId = df[it].id;
@@ -324,7 +327,7 @@ Component> {
   add(models: unknown, opt: AddComponentOptions = {}): unknown {
     if (models == undefined) return;
 
-    opt.keepIds = [...(opt.keepIds || []), ...getComponentIds(opt.previousModels)];
+    if (opt.previousModels) opt.keepIds = [...(opt.keepIds || []), ...getComponentIds(opt.previousModels)];
 
     if (isString(models)) {
       models = this.parseString(models, opt)!;

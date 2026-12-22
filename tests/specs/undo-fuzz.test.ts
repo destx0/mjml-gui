@@ -1,6 +1,7 @@
 /**
  * Hundreds of random edits: undo and redo must bring back the email (source, classes and CSS rules) step
- * by step, versions too, and the document must hold exactly what the models do after each of them.
+ * by step, versions too. After each edit the document must hold exactly what the models do, and the
+ * canvas must look like one drawn from scratch.
  */
 import grapesjs, { Component, Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
@@ -38,6 +39,20 @@ beforeAll(async () => {
 });
 afterAll(() => editor.destroy());
 
+/** happy-dom doesn't load the canvas's iframe: draw the email in the page itself, as a frame would. */
+function drawCanvas() {
+  const wrapper = editor.getWrapper() as any;
+  if (wrapper.view) return;
+  const frame = editor.Canvas.getFrames()[0] as any;
+  const frameView = frame.view || { model: frame, getDoc: () => document, el: document.createElement('div') };
+  frame.view = frameView;
+  const { config } = editor.Components as any;
+  const View = editor.Components.getType('wrapper')!.view as any;
+  const view = new View({ model: wrapper, config: { ...config, em: editor.getModel(), frameView }, componentTypes: editor.Components.getTypes() });
+  view.render();
+  document.body.appendChild(view.el);
+}
+
 const root = () => editor.getWrapper()!;
 const walkAll = (c: Component, fn: (c: Component) => void) => {
   fn(c);
@@ -59,6 +74,7 @@ function expectInSync() {
   const same = (what: string, a: any, b: any) => !isEqual(a, b) && off.push(`${what}: ${JSON.stringify(a)?.slice(0, 200)} ≠ ${JSON.stringify(b)?.slice(0, 200)}`);
   const visit = (c: any, node: any) => {
     if (!node) return off.push(`${c.cid} missing`);
+    c.components().models.forEach((x: any) => x.parent() !== c && off.push(`${x.cid} has another parent`));
     same(`${c.cid} children`, node.children.map((n: any) => n.id), c.components().models.map((m: any) => m.cid));
     same(`${c.cid} classes`, node.classes, c.classes.models.map((m: any) => m.cid));
     same(`${c.cid} settings`, node.props.data, (doc as any).readProps(c));
@@ -82,6 +98,16 @@ function editable() {
   return out;
 }
 
+/** The canvas has every component in its place, as a full redraw would have it. */
+function expectDrawn() {
+  const view = (root() as any).view;
+  const html = () => view.el.outerHTML.replace(/></g, '>\n<');
+  const now = html();
+  expect(now.length).toBeGreaterThan(200);
+  view.render();
+  expect(now).toBe(html());
+}
+
 const PATHS = ['emails/Retirement.mah', 'plain'];
 const PLAIN = `<body width="600">\n  <section class="a">\n    <h2>One</h2>\n    <p>Two <b>bold</b> text</p>\n    <row gap="16px">\n      <col width="50%"><p>Left</p></col>\n      <col width="50%"><img src="a.png" width="60" height="60" alt=""></col>\n    </row>\n  </section>\n  <section class="b">\n    <btn href="#">Go</btn>\n    <p>Last</p>\n  </section>\n</body>\n`;
 
@@ -91,6 +117,7 @@ describe.each(PATHS)('random edits on %s', (path) => {
     const pick = <T,>(list: T[]) => list[Math.floor(rnd() * list.length)];
     const um = editor.UndoManager;
     um.skip(() => loadMahSource(editor, { path: path === 'plain' ? 'emails/P.mah' : path, src: files[path] || PLAIN, files }));
+    drawCanvas();
     await tick();
     um.clear();
 
@@ -164,6 +191,7 @@ describe.each(PATHS)('random edits on %s', (path) => {
       const now = source();
       if (now !== states[states.length - 1]) states.push(now);
       expectInSync();
+      if (n % 4 === 0) expectDrawn();
       if (n === 20) kept = { version: um.getVersion(), now };
     }
     expect(states.length).toBeGreaterThan(30);
@@ -176,6 +204,7 @@ describe.each(PATHS)('random edits on %s', (path) => {
       const now = source();
       if (now !== back[back.length - 1]) back.push(now);
       expectInSync();
+      if (back.length % 5 === 0) expectDrawn();
     }
     expect(back).toEqual(states.slice().reverse());
     const forth = [source()];
@@ -191,8 +220,13 @@ describe.each(PATHS)('random edits on %s', (path) => {
     um.restoreVersion(kept.version);
     expect(source()).toBe(kept.now);
     expectInSync();
-    um.undo();
-    expect(source()).toBe(states[states.length - 1]);
-    expectInSync();
+    expectDrawn();
+    // Else: the next email is opened right after it.
+    if (seed % 2) {
+      um.undo();
+      expect(source()).toBe(states[states.length - 1]);
+      expectInSync();
+      expectDrawn();
+    }
   }, 60000);
 });

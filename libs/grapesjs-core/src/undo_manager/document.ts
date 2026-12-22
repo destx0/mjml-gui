@@ -506,6 +506,15 @@ export class EmailDocument {
       const gone = list.models.filter((m: any) => !wanted.has(m.cid));
       if (gone.length && (gone.length < list.length || gone.some((m: any) => incoming.has(m.cid)))) this.write(list, () => list.remove(gone, { ...opts }));
     });
+    // Also when it's still in a component that left the email itself (a version from before it moved there).
+    const known = new Set(todo.map((t) => t.list));
+    incoming.forEach((cid) => {
+      const model = this.models.get(cid);
+      const holder = model?.collection;
+      if (!holder?.parent || known.has(holder)) return;
+      this.write(holder, () => holder.remove(model, { ...opts }));
+      this.misses++;
+    });
     todo.forEach(({ id, list }) => {
       const target = this.listOf(id);
       this.write(list, () => {
@@ -589,8 +598,8 @@ export class EmailDocument {
     return ops;
   }
 
-  /** Forget removed models nothing can bring back any more: no change in `keep`, no version. */
-  prune(keep: Op[], versions: DocSnapshot[]) {
+  /** Forget removed models nothing can bring back any more: no change in `keep`, no version. Returns them. */
+  prune(keep: Op[], versions: DocSnapshot[]): any[] {
     const wanted = new Set<string>();
     const seen = new Set<NodeSnapshot>();
     const walk = (n: NodeSnapshot) => {
@@ -612,8 +621,14 @@ export class EmailDocument {
       Object.values(v.lists).forEach(ids);
     });
     this.nodes.forEach((node) => ids(node.classes));
-    this.models.forEach((_m, id) => !this.nodes.has(id) && !wanted.has(id) && this.models.delete(id));
+    const gone: any[] = [];
+    this.models.forEach((model, id) => {
+      if (this.nodes.has(id) || wanted.has(id)) return;
+      this.models.delete(id);
+      gone.push(model);
+    });
     this.parked.forEach((_n, id) => !wanted.has(id) && this.parked.delete(id));
+    return gone;
   }
 
   clear() {

@@ -5,7 +5,7 @@ import data from '../../src/compat/caniemail-data.json';
 import { analyzeSource, resolveName } from '../../src/compat/analyze';
 import { breaksIn, featureBySlug, searchFeatures, setCompatData, targetsFor, verdict } from '../../src/compat/data';
 import { countIssues, diagnose, groupIssues, visibleIssues } from '../../src/compat/diagnose';
-import { hoverMarkdown } from '../../src/compat/monaco';
+import { attachCompat, hoverMarkdown } from '../../src/compat/monaco';
 import { compatSettings, resetCompatSettings, setCompatSettings, toggleCompatFamily } from '../../src/compat/settings';
 import { exportChecks } from '../../src/commands/exportMenu';
 import { cmdCompatGuide } from '../../src/compat';
@@ -87,6 +87,98 @@ test('CSS typed by hand into the generated block is checked', () => {
   const hits = analyzeSource(src, MAH);
   expect(hits.map((h) => h.slug)).toEqual(['css-display-flex']);
   expect(src.slice(hits[0].start, hits[0].end)).toBe('display:inline-flex');
+});
+
+test('CSS around Velocity, unclosed rules and nested rules is read', () => {
+  const flex = (src: string) => analyzeSource(src).filter((h) => h.slug === 'css-display-flex').map((h) => src.slice(h.start, h.end));
+  const one = ['display:flex'];
+  expect(flex('<style>.a { color: ${c}; display:flex }</style>')).toEqual(one);
+  expect(flex('<style>.a { color: $!{c}; display:flex }</style>')).toEqual(one);
+  expect(flex('<style>#if($a.b("x")) .a { display:flex } #end</style>')).toEqual(one);
+  // Still being typed.
+  expect(flex('<style>.a { display:flex')).toEqual(one);
+  expect(flex('<style>.a { .b { color: red } display:flex; }</style>')).toEqual(one);
+  expect(flex(`<td style="#if($x == 'a')display:flex;#end">x</td>`)).toEqual(one);
+  // A `;` in a data URI doesn't end the declaration; hex colors aren't directives.
+  expect(flex('<style>.a { background: url(data:image/png;base64,AA==); color: #eee; display:flex }</style>')).toEqual(one);
+  expect(flex('<style>/* .a { display:flex } */</style>')).toEqual([]);
+});
+
+describe('project stylesheets (.scss)', () => {
+  const loud = (src: string) => diagnose(src, { stylesheet: true }).filter((i) => i.severity !== 'hint').map((i) => `${i.severity} ${i.feature.slug} ${src.slice(i.hit.start, i.hit.end)}`);
+
+  test('what breaks is flagged, nested too, at its place', () => {
+    expect(loud('$gap: 8px;\n.a {\n  color: red;\n  &:hover { color: blue; }\n  .b { display: flex; gap: $gap; }\n}')).toEqual([
+      'warning css-pseudo-class-hover :hover',
+      'warning css-display-flex display: flex',
+      'error css-gap gap',
+    ]);
+  });
+
+  test('comments, and selectors the compiler resolves, are not', () => {
+    expect(loud('// .a { display: flex; }\n.a > b:first-child { color: red; } // gap: 4px')).toEqual([]);
+    // `//` in a URL is no comment.
+    expect(loud('.c { background: url(https://x.com/a.png); display: flex; }')).toContain('warning css-display-flex display: flex');
+  });
+
+  test('radius and @media overrides are one step quieter', () => {
+    expect(loud('.a { border-radius: 8px; }\n@media (max-width: 600px) { .a { display: flex; gap: 4px; } }')).toEqual(['warning css-gap gap']);
+  });
+});
+
+test('<body> is no problem in plain HTML', () => {
+  expect(diagnose('<html><body><p>x</p></body></html>').filter((i) => i.severity !== 'hint')).toEqual([]);
+});
+
+describe('checks on a code editor', () => {
+  /** The little of Monaco the checks use. */
+  const fake = () => {
+    const markers = new Map<any, any[]>();
+    const subs: Record<string, (() => void)[]> = { content: [], model: [] };
+    const on = (key: string) => (fn: () => void) => (subs[key].push(fn), { dispose: () => undefined });
+    const mk = (text: string, lang: string) => ({
+      text,
+      getValue: () => text,
+      getLanguageId: () => lang,
+      getPositionAt: (o: number) => ({ lineNumber: text.slice(0, o).split('\n').length, column: o - text.lastIndexOf('\n', o - 1) }),
+    });
+    let model = mk('', 'html');
+    const monaco = {
+      MarkerSeverity: { Error: 8, Warning: 4, Hint: 1 },
+      Uri: { parse: (s: string) => s },
+      languages: { registerHoverProvider: vi.fn() },
+      editor: { setModelMarkers: (m: any, _o: string, list: any[]) => markers.set(m, list) },
+    };
+    const ed = { getModel: () => model, onDidChangeModelContent: on('content'), onDidChangeModel: on('model') };
+    const show = (text: string, lang = 'html') => {
+      model = mk(text, lang);
+      subs.model.forEach((fn) => fn());
+    };
+    return { monaco, ed, show, shown: () => (markers.get(model) || []).map((m) => `${m.startLineNumber}: ${m.message}`) };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+
+  test('follow the file on screen; test data is not checked; Off hides them', async () => {
+    const { monaco, ed, show, shown } = fake();
+    const stub = { runCommand: () => undefined, getModel: () => ({ get: () => undefined }) } as unknown as Editor;
+    const checks = attachCompat(stub, monaco, ed, { format: (m) => (m.getLanguageId() === 'html' ? 'html' : null) });
+    show('<p>a</p>\n<div style="display:flex">b</div>');
+    await settle();
+    expect(shown()).toEqual(['2: Fails in Outlook Windows']);
+    show('<a style="display:flex">b</a>', 'xml');
+    await settle();
+    expect(shown()).toEqual([]);
+    expect(checks.issues()).toEqual([]);
+    show('<div style="display:flex">b</div>');
+    await settle();
+    expect(shown()).toHaveLength(1);
+    setCompatSettings({ level: 'off' });
+    await settle();
+    expect(shown()).toEqual([]);
+    checks.dispose();
+    // Hovers for .mah, HTML and stylesheets.
+    expect(monaco.languages.registerHoverProvider.mock.calls.map((c: any[]) => c[0])).toEqual(['mah', 'html', 'css', 'scss']);
+  });
 });
 
 describe('compat diagnostics', () => {

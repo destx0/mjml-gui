@@ -7,8 +7,9 @@
  *   partial              → hint (hover only, unless "All" shows hints)
  *   safe, unknown        → nothing
  *
- * Found on a layout-tag attribute: one step quieter (the compiler turns
- * those into the usual table fallbacks; what's left is a cosmetic difference).
+ * Found on a layout-tag attribute, or `soft` in a project stylesheet: one
+ * step quieter (the compiler turns those into the usual table fallbacks;
+ * what's left is a cosmetic difference).
  */
 import { analyzeSource, CompatHit } from './analyze';
 import { CompatFeature, Target, Tier, TIER_RANK, Verdict, featureBySlug, shortClients, targetsFor, verdict } from './data';
@@ -31,11 +32,13 @@ const QUIETER: Record<Severity, Severity | null> = { error: 'warning', warning: 
 /**
  * Features that are enhancements by design: a media query is ignored by
  * classic Outlook (desktop needs none), a web font falls back to its stack.
- * They are never errors; on layout attributes, hover only.
+ * They are never errors; on layout attributes, hover only. `<body>` is in
+ * every HTML email: that some inboxes make it a `<div>` is for the hover.
  */
 const CAPS: Record<string, [css: Severity, attr: Severity]> = {
   'css-at-media': ['hint', 'hint'],
   'css-at-font-face': ['warning', 'hint'],
+  'html-body': ['hint', 'hint'],
 };
 
 function capSeverity(hit: CompatHit, severity: Severity | null): Severity | null {
@@ -66,6 +69,8 @@ export interface DiagnoseOptions {
   hits?: CompatHit[];
   /** `src` is .mah (see AnalyzeOptions.mah). */
   mah?: boolean;
+  /** `src` is a project stylesheet (see AnalyzeOptions.stylesheet). */
+  stylesheet?: boolean;
 }
 
 /** Every feature found with a verdict worth mentioning (hints included). */
@@ -73,12 +78,12 @@ export function diagnose(src: string, opts: DiagnoseOptions = {}): CompatIssue[]
   const targets = targetsFor(opts.families);
   const cache = new Map<string, Verdict>();
   const out: CompatIssue[] = [];
-  (opts.hits || analyzeSource(src, { webFonts: opts.webFonts, mah: opts.mah })).forEach((hit) => {
+  (opts.hits || analyzeSource(src, { webFonts: opts.webFonts, mah: opts.mah, stylesheet: opts.stylesheet })).forEach((hit) => {
     const feature = featureBySlug(hit.slug);
     if (!feature) return;
     const v = cache.get(hit.slug) || verdict(feature, targets);
     cache.set(hit.slug, v);
-    const severity = capSeverity(hit, severityOf(v.tier, hit.onAttr));
+    const severity = capSeverity(hit, severityOf(v.tier, hit.onAttr || hit.soft));
     if (!severity) return;
     out.push({ hit, feature, verdict: v, severity, message: issueMessage(v, targets) });
   });

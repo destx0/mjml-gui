@@ -370,7 +370,7 @@ describe('Studio', () => {
     await flush(10);
     const ids = (zone: string) => $$(`.mhw-${zone} > .mhw-st-item`).map((n) => n.dataset.st);
     expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'messages']);
-    expect(ids('st-lr')).toEqual(['size']);
+    expect(ids('st-lr')).toEqual(['size', 'compat']);
     expect(ids('st-pl')).toEqual(['case']);
     expect(ids('st-c')).toEqual(['client', 'changes', 'problems']);
     expect(ids('st-r')).toEqual(['width', 'sync', 'inspect', 'zoom']);
@@ -392,7 +392,7 @@ describe('Studio', () => {
     expect(saved.hidden).toEqual(['size']);
     expect(saved.zones.viewC[0]).toBe('case');
     ($('.mhw-stm-reset') as HTMLButtonElement).click();
-    expect(ids('st-lr')).toEqual(['size']);
+    expect(ids('st-lr')).toEqual(['size', 'compat']);
     expect(($('.mhw-st-item[data-st="size"]') as HTMLElement).hidden).toBe(false);
     await flush();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

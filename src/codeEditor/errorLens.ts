@@ -5,10 +5,11 @@
  *
  * Sources: the .mah compiler and the entity checks (owner `mah`) and Monaco's CSS linter over
  * `<style>` / inline `style=""` (owner `mah-css`). Other owners' markers
- * (Compatibility) share the inline lens.
+ * (Compatibility) share the inline lens (lineLens.ts).
  */
-import { cssShadow, Diagnostic, keepCssMessage, mapErrors, ValidationError, summarizeLine } from './diagnostics';
+import { cssShadow, Diagnostic, keepCssMessage, mapErrors, ValidationError } from './diagnostics';
 import { entityDiagnostics } from './entities';
+import { attachLineLens } from './lineLens';
 import { MAH_LANGUAGE } from './mahLanguage';
 import { IgnoreCheck, ignoreNextLineComment, ignoreRules, ruleOfMarker } from './ignore';
 
@@ -158,16 +159,14 @@ function ignoreEdit(model: any, p: Problem, scope: 'line' | 'file', monaco: any)
 }
 
 let seq = 0;
-const MAX_MSG = 160;
-
-const cssString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ')}"`;
 
 let cssDefaultsSet = false;
-function configureCssLint(monaco: any) {
+/** Monaco's CSS and SCSS linters, set for email. */
+export function configureCssLint(monaco: any) {
   if (cssDefaultsSet) return;
   cssDefaultsSet = true;
   try {
-    monaco.languages.css?.cssDefaults?.setOptions?.({
+    const options = {
       validate: true,
       lint: {
         compatibleVendorPrefixes: 'ignore',
@@ -189,7 +188,9 @@ function configureCssLint(monaco: any) {
         float: 'ignore',
         idSelector: 'ignore',
       },
-    });
+    };
+    monaco.languages.css?.cssDefaults?.setOptions?.(options);
+    monaco.languages.css?.scssDefaults?.setOptions?.(options);
   } catch {
     // CSS language not bundled — .mah checks still run
   }
@@ -208,12 +209,6 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     cssModel = null;
   }
 
-  // Inline messages are CSS ::after content: they never wrap or shift the code.
-  const sheet = document.createElement('style');
-  sheet.setAttribute('data-mjml-lens', String(id));
-  document.head.appendChild(sheet);
-
-  let decorations: string[] = [];
   let fixes: Diagnostic[] = [];
   let counts: LensCounts = { errors: 0, warnings: 0 };
   let ignored: IgnoreCheck = () => false;
@@ -235,53 +230,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     };
   };
 
-  const render = () => {
-    if (disposed) return;
-    const all = monaco.editor.getModelMarkers({ resource: model.uri }).filter((m: any) => m.severity >= Sev.Warning);
-    const byLine = new Map<number, any[]>();
-    all.forEach((m: any) => {
-      const list = byLine.get(m.startLineNumber) || [];
-      list.push(m);
-      byLine.set(m.startLineNumber, list);
-    });
-    const rules: string[] = [];
-    const decos: any[] = [];
-    let n = 0;
-    byLine.forEach((markers, line) => {
-      if (line > model.getLineCount()) return;
-      const top = summarizeLine(markers)!;
-      const kind = top.severity >= Sev.Error ? 'error' : 'warning';
-      // No source label: the tint, the squiggle and the hover say which check it is.
-      let text = top.message;
-      if (text.length > MAX_MSG) text = `${text.slice(0, MAX_MSG - 1)}…`;
-      if (top.count > 1) text += `  (+${top.count - 1})`;
-      const cls = `mjml-lens-m${id}-${n++}`;
-      rules.push(`.${cls}::after { content: ${cssString(text)}; }`);
-      decos.push({
-        range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
-        options: {
-          isWholeLine: true,
-          className: `mjml-lens-line mjml-lens-line--${kind}`,
-          stickiness: 1,
-        },
-      });
-      // Icon on the first row only (a whole-line range repeats it on wrapped rows).
-      decos.push({
-        range: new monaco.Range(line, 1, line, 1),
-        options: {
-          glyphMarginClassName: `mjml-lens-glyph mjml-lens-glyph--${kind}`,
-          glyphMarginHoverMessage: { value: markers.map((m: any) => m.message).join('\n\n') },
-        },
-      });
-      const end = model.getLineMaxColumn(line);
-      decos.push({
-        range: new monaco.Range(line, end, line, end),
-        options: { afterContentClassName: `mjml-lens-msg mjml-lens-msg--${kind} ${cls}`, showIfCollapsed: true },
-      });
-    });
-    sheet.textContent = rules.join('\n');
-    decorations = codeEditor.deltaDecorations(decorations, decos);
-
+  const count = (all: any[]) => {
     const own = all.filter((m: any) => m.owner === OWNER_MAH || m.owner === OWNER_CSS);
     const next = {
       errors: own.filter((m: any) => m.severity >= Sev.Error).length,
@@ -344,9 +293,9 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     monaco.editor.onDidChangeMarkers((uris: any[]) => {
       const keys = uris.map((u) => String(u));
       if (cssModel && keys.includes(String(cssModel.uri))) mirrorCss();
-      if (keys.includes(String(model.uri))) render();
     }),
   ];
+  const lines = attachLineLens(monaco, codeEditor, { onRender: count });
   run();
 
   const handle: ErrorLensHandle = {
@@ -382,14 +331,13 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       timer && clearTimeout(timer);
       subs.forEach((s) => s?.dispose?.());
       try {
-        codeEditor.deltaDecorations(decorations, []);
         monaco.editor.setModelMarkers(model, OWNER_MAH, []);
         monaco.editor.setModelMarkers(model, OWNER_CSS, []);
         cssModel?.dispose();
       } catch {
         // editor already gone
       }
-      sheet.remove();
+      lines.dispose();
     },
   };
   lensByModel.set(model, { handle, canIgnore: opts.canIgnore ?? (() => true), fixes: () => fixes });

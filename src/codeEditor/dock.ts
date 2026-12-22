@@ -5,11 +5,12 @@ import { registerMahLanguage, defineMahTheme, monacoThemeName } from './mahLangu
 import { enableTagColorizer } from './tagColorizer';
 import { enableVmHighlight } from './vmHighlight';
 import { attachComponentLinks, ComponentRef } from './componentLinks';
-import { attachErrorLens, ErrorLensHandle, LensCounts } from './errorLens';
+import { attachErrorLens, configureCssLint, ErrorLensHandle, LensCounts } from './errorLens';
+import { attachLineLens } from './lineLens';
 import { closeProblemsList, isProblemsListOpen, openProblemsList } from './problemsList';
+import { keepCssMessage } from './diagnostics';
 import type { Diagnostic, ValidationError } from './diagnostics';
 import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/monaco';
-import { CompatIssue } from '../compat/diagnose';
 import { onCompatSettings } from '../compat/settings';
 import { ensureCompatStyles, issueCounts, openCompatPopover } from '../compat/ui';
 import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
@@ -462,11 +463,15 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     problemsBtn.append(part(c.errors, 'error'), part(c.warnings, 'warning'));
     problemsBtn.setAttribute('aria-label', `${c.errors} errors, ${c.warnings} warnings`);
   };
-  let compatIssues: CompatIssue[] = [];
+  /** The stylesheet tab has its own checks. */
+  let styleCompat: CompatEditorHandle | null = null;
+  let styleLens: { dispose: () => void } | null = null;
+  const shownCompat = () => (activeTab === 'style' && styleTarget ? styleCompat : compat);
   const paintCompat = () => {
+    const shown = shownCompat();
     compatBtn.textContent = '';
-    compatBtn.appendChild(issueCounts(compatIssues));
-    compatBtn.hidden = !compat;
+    compatBtn.appendChild(issueCounts(shown?.issues() ?? []));
+    compatBtn.hidden = !shown;
   };
   const offCompatSettings = onCompatSettings(paintCompat);
   const monacoTheme = () => monacoThemeName();
@@ -579,6 +584,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         automaticLayout: true,
         scrollBeyondLastLine: false,
         fixedOverflowWidgets: true,
+        glyphMargin: true,
         stickyScroll: { enabled: false },
         renderValidationDecorations: 'on',
       });
@@ -595,6 +601,14 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       styleEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
     } catch {
       styleEditor = null;
+      return;
+    }
+    try {
+      configureCssLint(monaco);
+      styleLens = attachLineLens(monaco, styleEditor, { keep: (m) => keepCssMessage(m.message) });
+      styleCompat = attachCompat(editor, monaco, styleEditor, { format: () => 'stylesheet', onUpdate: paintCompat });
+    } catch {
+      // checks are optional
     }
   };
 
@@ -722,7 +736,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     refreshBtn.hidden = showStyle;
     formatBtn.hidden = showStyle;
     problemsBtn.hidden = !lens || !showSource;
-    compatBtn.hidden = !compat || showStyle;
+    paintCompat();
     if (showStyle) {
       applyBtn.hidden = false;
       applyBtn.textContent = 'Save';
@@ -1193,6 +1207,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       lens = null;
       compat?.dispose();
       compat = null;
+      styleCompat?.dispose();
+      styleCompat = null;
+      styleLens?.dispose();
+      styleLens = null;
       try {
         themeObserver?.disconnect();
         sourceEditor?.dispose?.();
@@ -1290,12 +1308,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
   compatBtn.onclick = () =>
     openCompatPopover(compatBtn, {
-      issues: () => compat?.issues() ?? [],
+      issues: () => shownCompat()?.issues() ?? [],
       reveal: (issue) => {
-        activeTab = 'source';
+        if (activeTab === 'html') activeTab = 'source';
         paintTabs();
         paintStatus();
-        compat?.reveal(issue);
+        shownCompat()?.reveal(issue);
       },
       openGuide: (slug) => editor.runCommand(cmdCompatGuide, { slug }),
     });
@@ -1456,10 +1474,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         }
         try {
           ensureCompatStyles();
-          compat = attachCompat(editor, monaco, sourceEditor, (issues) => {
-            compatIssues = issues;
-            paintCompat();
-          });
+          compat = attachCompat(editor, monaco, sourceEditor, { onUpdate: paintCompat });
           paintCompat();
         } catch {
           compat = null; // checks are optional

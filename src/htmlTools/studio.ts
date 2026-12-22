@@ -18,6 +18,7 @@ import { PageSettings, loadSettings } from './store';
 import { ensureStudioCss } from './studioCss';
 import { createCaseExport } from './studio/caseExport';
 import { createClientsController } from './studio/clientsController';
+import { createCompatChecks } from './studio/compatChecks';
 import { createDataController } from './studio/dataController';
 import { buildStudioDom } from './studio/domBuilder';
 import { createEditPipeline } from './studio/editPipeline';
@@ -61,7 +62,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const latest = new Map<string, string>();
   const reals = new Map<string, { hash: string; render: RealRender; slot: HTMLElement }>();
 
-  const dom = buildStudioDom(editor, prefs, {
+  const compatChecks = createCompatChecks({ editor, getCode: () => code });
+  const dom = buildStudioDom(editor, prefs, compatChecks.button, {
     onClose: () => close(),
     onQuickOpen: () => quickOpen.open(),
     onSync: () => void folderCtrl.syncFolder(true),
@@ -231,6 +233,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onPinStep: (dir) => pinsCtrl.stepPins(dir),
     onSectionWrap: () => outlineCtrl.addSection(),
     onSectionStep: (dir) => outlineCtrl.stepSections(dir),
+    onEditor: compatChecks.attach,
     onModeChange: (m) => {
       if (dataCtrl.getPane() === 'doc') {
         prefs.mode = m;
@@ -717,6 +720,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     imgLib.dispose();
     cache.clear();
     code.dispose();
+    compatChecks.dispose();
     dom.root.remove();
     onClose();
   };

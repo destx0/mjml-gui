@@ -60,7 +60,7 @@ export interface StudioDomCallbacks {
   onStageScrollForGrips: () => void;
 }
 
-export function buildStudioDom(editor: Editor, prefs: Prefs, cb: StudioDomCallbacks) {
+export function buildStudioDom(editor: Editor, prefs: Prefs, compatBtn: HTMLElement, cb: StudioDomCallbacks) {
   const root = h('div', CLS);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Studio');
@@ -401,6 +401,7 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, cb: StudioDomCallba
     { id: 'folder', label: 'Folder', el: folderText, zone: 'codeL' },
     { id: 'messages', label: 'Messages', el: msgText, zone: 'codeL' },
     { id: 'size', label: 'Size: input → output', el: sizeStat, zone: 'codeR' },
+    { id: 'compat', label: 'Compatibility', el: compatBtn, zone: 'codeR' },
     { id: 'case', label: 'Test data case', el: casePill, zone: 'viewL' },
     { id: 'client', label: 'Client and width', el: clientStat, zone: 'viewC' },
     { id: 'changes', label: 'What the client changed', el: summaryEl, zone: 'viewC' },

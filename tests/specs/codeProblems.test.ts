@@ -53,6 +53,13 @@ describe('Compatibility on .mah', () => {
       expect(diagnose(src, { mah: true }).filter((i) => i.severity !== 'hint').map((i) => `${i.feature.slug}: ${i.hit.evidence}`)).toEqual([]);
     },
   );
+
+  test.each([...Object.entries(MAH_DEMO_FILES), ['styles/basic.scss', STARTER_BASIC]].filter(([p]) => p.endsWith('.scss')))(
+    'default %s: no Compatibility problems',
+    (_path, src) => {
+      expect(diagnose(src, { stylesheet: true }).filter((i) => i.severity !== 'hint').map((i) => `${i.feature.slug}: ${i.hit.evidence}`)).toEqual([]);
+    },
+  );
 });
 
 describe('default .mah files compile without warnings', () => {

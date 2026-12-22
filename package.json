@@ -1,6 +1,6 @@
 {
   "name": "mahmail",
-  "version": "1.21.2",
+  "version": "1.21.3",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {

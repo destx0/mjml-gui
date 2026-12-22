@@ -302,29 +302,29 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 .mjml-dock-problems .is-zero { opacity: .45; }
 
 /* Error Lens: tinted line, gutter icon, message after the code */
-.mjml-code-dock .mjml-lens-line--error { background: color-mix(in srgb, var(--mj-danger, #e67e80) 11%, transparent); }
-.mjml-code-dock .mjml-lens-line--warning { background: color-mix(in srgb, var(--mj-warn, #dbbc7f) 9%, transparent); }
-.mjml-code-dock .mjml-lens-glyph { display: flex; align-items: center; justify-content: center; }
-.mjml-code-dock .mjml-lens-glyph::before { content: ''; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; }
-.mjml-code-dock .mjml-lens-glyph--error::before { background: var(--mj-danger, #e67e80); }
-.mjml-code-dock .mjml-lens-glyph--warning::before { background: var(--mj-warn, #dbbc7f); border-radius: 1px; transform: rotate(45deg) scale(.85); }
-.mjml-code-dock .mjml-lens-msg::after {
+:is(.mjml-code-dock, .mhw) .mjml-lens-line--error { background: color-mix(in srgb, var(--mj-danger, #e67e80) 11%, transparent); }
+:is(.mjml-code-dock, .mhw) .mjml-lens-line--warning { background: color-mix(in srgb, var(--mj-warn, #dbbc7f) 9%, transparent); }
+:is(.mjml-code-dock, .mhw) .mjml-lens-glyph { display: flex; align-items: center; justify-content: center; }
+:is(.mjml-code-dock, .mhw) .mjml-lens-glyph::before { content: ''; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; }
+:is(.mjml-code-dock, .mhw) .mjml-lens-glyph--error::before { background: var(--mj-danger, #e67e80); }
+:is(.mjml-code-dock, .mhw) .mjml-lens-glyph--warning::before { background: var(--mj-warn, #dbbc7f); border-radius: 1px; transform: rotate(45deg) scale(.85); }
+:is(.mjml-code-dock, .mhw) .mjml-lens-msg::after {
   margin-left: 2.5ch; font-style: italic; white-space: pre; pointer-events: none;
 }
-.mjml-code-dock .mjml-lens-msg--error::after { color: var(--mj-danger, #e67e80); }
-.mjml-code-dock .mjml-lens-msg--warning::after { color: var(--mj-warn, #dbbc7f); }
+:is(.mjml-code-dock, .mhw) .mjml-lens-msg--error::after { color: var(--mj-danger, #e67e80); }
+:is(.mjml-code-dock, .mhw) .mjml-lens-msg--warning::after { color: var(--mj-warn, #dbbc7f); }
 
 /* Hover: no "View Problem / No quick fixes" bar; the Compatibility hover
    replaces Monaco's row for its own markers (they link to the guide command). */
-.mjml-code-dock .monaco-hover .hover-row.status-bar { display: none; }
-.mjml-code-dock .monaco-hover .hover-row:has(a.code-link[href^="command:mahmail.compatGuide"]) { display: none; }
-.mjml-code-dock .monaco-hover .hover-row:has(a.code-link[href^="command:mahmail.compatGuide"]) + .hover-row { border-top: 0; }
-.mjml-code-dock .monaco-hover table { border-collapse: collapse; margin: 6px 0 0; }
-.mjml-code-dock .monaco-hover td { padding: 2px 8px 2px 0; vertical-align: top; border: 0; }
-.mjml-code-dock .monaco-hover td:first-child { padding-right: 6px; }
-.mjml-code-dock .monaco-hover img[src^="data:image/svg"] { vertical-align: -2px; }
-.mjml-code-dock .monaco-hover .markdown-hover a { color: var(--mj-accent); text-decoration: none; }
-.mjml-code-dock .monaco-hover .markdown-hover a:hover { text-decoration: underline; text-underline-offset: 3px; }
+:is(.mjml-code-dock, .mhw) .monaco-hover .hover-row.status-bar { display: none; }
+:is(.mjml-code-dock, .mhw) .monaco-hover .hover-row:has(a.code-link[href^="command:mahmail.compatGuide"]) { display: none; }
+:is(.mjml-code-dock, .mhw) .monaco-hover .hover-row:has(a.code-link[href^="command:mahmail.compatGuide"]) + .hover-row { border-top: 0; }
+:is(.mjml-code-dock, .mhw) .monaco-hover table { border-collapse: collapse; margin: 6px 0 0; }
+:is(.mjml-code-dock, .mhw) .monaco-hover td { padding: 2px 8px 2px 0; vertical-align: top; border: 0; }
+:is(.mjml-code-dock, .mhw) .monaco-hover td:first-child { padding-right: 6px; }
+:is(.mjml-code-dock, .mhw) .monaco-hover img[src^="data:image/svg"] { vertical-align: -2px; }
+:is(.mjml-code-dock, .mhw) .monaco-hover .markdown-hover a { color: var(--mj-accent); text-decoration: none; }
+:is(.mjml-code-dock, .mhw) .monaco-hover .markdown-hover a:hover { text-decoration: underline; text-underline-offset: 3px; }
 `;
 
 /** Inject the plugin chrome stylesheet once per document. */

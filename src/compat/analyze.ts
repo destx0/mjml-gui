@@ -9,6 +9,9 @@
  * comments, and the CSS the editor generates itself (responsive overrides,
  * text styles), which is built with the right fallbacks.
  *
+ * Velocity is read around, not as CSS: `${x}` is part of a value, `#if(…)` /
+ * `#end` only separate declarations and rules.
+ *
  * Pattern matching, not a full parser: a hit means "this feature is used
  * here".
  */
@@ -23,6 +26,8 @@ export interface CompatHit {
   evidence: string;
   /** Found on a layout tag's attribute (`<box>`, `<btn>`…: the compiler may already handle part of it). */
   onAttr?: boolean;
+  /** In a project stylesheet, and only the look differs there (or an inlined base rule stands behind it). */
+  soft?: boolean;
 }
 
 export interface AnalyzeOptions {
@@ -34,6 +39,11 @@ export interface AnalyzeOptions {
    * features the inbox ever sees.
    */
   mah?: boolean;
+  /**
+   * The source is a project stylesheet (`.scss`, `.css`) the .mah compiler
+   * inlines: selectors it resolves itself aren't features the inbox sees.
+   */
+  stylesheet?: boolean;
 }
 
 /** .mah tags the compiler replaces (tables, divs), and `<body>` / `<html>` settings. */
@@ -269,93 +279,175 @@ function maskSource(src: string) {
 
 class Collector {
   hits: CompatHit[] = [];
+  /** Hits found now are `soft`. */
+  soft = false;
   private seen = new Set<string>();
   add(slug: string | null | undefined, start: number, end: number, evidence: string, onAttr = false) {
     if (!slug || !featureBySlug(slug)) return;
     const key = `${slug}:${start}:${end}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
-    this.hits.push({ slug, start, end, evidence: evidence.trim().slice(0, 80), ...(onAttr ? { onAttr } : {}) });
+    this.hits.push({ slug, start, end, evidence: evidence.trim().slice(0, 80), ...(onAttr ? { onAttr } : {}), ...(this.soft ? { soft: true } : {}) });
   }
 }
 
-/** Declarations in one `{…}` block (or a style attribute), `at` = offset of `text` in the source. */
-function scanDeclarations(text: string, at: number, out: Collector, idx: Map<string, string>) {
-  const re = /(-{0,2}[a-zA-Z][\w-]*)\s*:\s*([^;]*)/g;
+/** Velocity directives, same length: `;` (they separate declarations and rules), then blanks. */
+function maskDirectives(text: string) {
+  if (!text.includes('#')) return text;
+  const re = /#(?:\{(?:else|end|stop|break)\}|(?:else|end|stop|break)\b|\{?(?:if|elseif|foreach|set|parse|include|macro|define)\}?\s*\()/g;
+  let out = '';
+  let from = 0;
   let m: RegExpExecArray | null;
-  // Walk declaration by declaration (split on `;`, keeping offsets).
-  let pos = 0;
-  for (const part of text.split(';')) {
-    re.lastIndex = 0;
-    m = re.exec(part);
-    const partAt = at + pos;
-    pos += part.length + 1;
-    if (!m || part.slice(0, m.index).trim()) continue;
-    const prop = m[1].toLowerCase();
-    const rawVal = m[2].replace(/\s+$/, '');
-    const val = rawVal.toLowerCase();
-    const propStart = partAt + m.index;
-    const propEnd = propStart + m[1].length;
-    const valStart = partAt + m.index + m[0].length - m[2].length;
-    const valEnd = valStart + rawVal.length;
-    const ev = `${m[1]}: ${rawVal}`;
-    if (prop.startsWith('--')) {
-      out.add('css-variables', propStart, propEnd, ev);
-      continue;
+  while ((m = re.exec(text))) {
+    let end = re.lastIndex;
+    if (m[0].endsWith('(')) {
+      let quote = '';
+      for (let depth = 1; end < text.length && depth; end++) {
+        const c = text[end];
+        if (quote) c === quote && (quote = '');
+        else if (c === '"' || c === "'") quote = c;
+        else if (c === '(') depth++;
+        else if (c === ')') depth--;
+      }
     }
-    if (/!important/.test(val)) {
-      const i = val.indexOf('!important');
-      out.add('css-important', valStart + i, valStart + i + 10, '!important');
-    }
-    const bare = prop.replace(/^-(webkit|moz|ms|o)-/, '');
-    if (bare === 'display') {
-      const first = val.trim().split(/\s+/)[0];
-      out.add(DISPLAY_MAP[first] || 'css-display', propStart, valEnd, ev);
-    } else if (bare === 'flex-direction') {
-      /column/.test(val) && out.add('css-flex-direction', propStart, valEnd, ev);
-    } else if (bare === 'flex-wrap') {
-      /wrap/.test(val) && out.add('css-flex-wrap', propStart, valEnd, ev);
-    } else if (idx.get(bare)?.startsWith('css-')) {
-      out.add(idx.get(bare), propStart, propEnd, ev);
-    } else {
-      const pre = PREFIX_MAP.find(([p]) => bare.startsWith(p));
-      pre?.[1] && out.add(pre[1], propStart, propEnd, ev);
-    }
-    if (/background/.test(bare) && /url\(/.test(val)) {
-      const i = val.indexOf('url(');
-      out.add('css-background-image', valStart + i, valEnd, ev);
-      const ext = /\.(\w{2,4})(?:[?#'")\s]|$)/.exec(val.slice(i));
-      ext && IMG_EXT[ext[1]] && out.add(IMG_EXT[ext[1]], valStart + i, valEnd, ev);
-    }
-    let fm: RegExpExecArray | null;
-    const fre = /([a-z-]+)\(/g;
-    while ((fm = fre.exec(val))) FUNC_MAP[fm[1]] && out.add(FUNC_MAP[fm[1]], valStart + fm.index, valStart + fm.index + fm[1].length, ev);
-    const ure = /(^|[^\w#.-])(-?\d*\.?\d+)(px|r?em|%|pt|vh|vw|vmin|vmax|ch|ex|cm|mm|in|pc)(?![\w-])/g;
-    let um: RegExpExecArray | null;
-    while ((um = ure.exec(val))) {
-      const s = valStart + um.index + um[1].length;
-      out.add(UNIT_MAP[um[3]], s, s + um[2].length + um[3].length, ev);
-    }
-    for (const [kw, slug] of [
-      ['fit-content', 'css-intrinsic-size'],
-      ['min-content', 'css-intrinsic-size'],
-      ['max-content', 'css-intrinsic-size'],
-      ['system-ui', 'css-sytem-ui'],
-      ['ui-sans-serif', 'css-sytem-ui'],
-      ['ui-serif', 'css-sytem-ui'],
-      ['ui-monospace', 'css-sytem-ui'],
-    ]) {
-      const i = val.indexOf(kw);
-      i >= 0 && out.add(slug, valStart + i, valStart + i + kw.length, ev);
-    }
-    const init = /\binitial\b/.exec(val);
-    init && out.add('css-unit-initial', valStart + init.index, valStart + init.index + 7, ev);
+    out += `${text.slice(from, m.index)};${blank(text.slice(m.index + 1, end))}`;
+    from = re.lastIndex = end;
   }
+  return out + text.slice(from);
 }
 
-/** A stylesheet (`<style>`), `at` = offset of `css` in the source. */
-function scanStylesheet(raw: string, at: number, out: Collector, idx: Map<string, string>) {
+interface CssVisitor {
+  /** A declaration's offsets, and the selectors / at-rules it is in (outermost first). */
+  decl?: (from: number, to: number, inside: string[]) => void;
+  selector?: (from: number, to: number, inside: string[]) => void;
+}
+
+/**
+ * Every declaration and selector of `css`, nested (SCSS) and still being
+ * typed (an unclosed block) too. `;` in quotes and parentheses, and the
+ * braces of `${x}` / `#{$x}`, are part of the value.
+ */
+function walkCss(css: string, visit: CssVisitor, inBlock = false) {
+  const stack: string[] = inBlock ? [''] : [];
+  let from = 0;
+  let paren = 0;
+  let quote = '';
+  const decl = (to: number) => {
+    stack.length && to > from && visit.decl?.(from, to, stack);
+    from = to + 1;
+    paren = 0;
+  };
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote || c === '\n') quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') paren++;
+    else if (c === ')') paren = Math.max(0, paren - 1);
+    else if (c === '{' && /(?:[$#]|\$!)$/.test(css.slice(Math.max(0, i - 2), i))) {
+      const end = css.indexOf('}', i);
+      if (end < 0) break;
+      i = end;
+    } else if (c === '{') {
+      visit.selector?.(from, i, stack);
+      stack.push(css.slice(from, i).trim());
+      from = i + 1;
+      paren = 0;
+    } else if (c === '}') {
+      decl(i);
+      stack.pop();
+    } else if (c === ';' && !paren) decl(i);
+  }
+  decl(css.length);
+}
+
+/** One declaration (`color: red`), `at` = offset of `text` in the source. */
+function scanDeclaration(text: string, at: number, out: Collector, idx: Map<string, string>) {
+  const m = /(-{0,2}[a-zA-Z][\w-]*)\s*:\s*([\s\S]*)/.exec(text);
+  if (!m || text.slice(0, m.index).trim()) return;
+  const prop = m[1].toLowerCase();
+  const rawVal = m[2].replace(/\s+$/, '');
+  const val = rawVal.toLowerCase();
+  const propStart = at + m.index;
+  const propEnd = propStart + m[1].length;
+  const valStart = at + m.index + m[0].length - m[2].length;
+  const valEnd = valStart + rawVal.length;
+  const ev = `${m[1]}: ${rawVal}`;
+  if (prop.startsWith('--')) {
+    out.add('css-variables', propStart, propEnd, ev);
+    return;
+  }
+  if (/!important/.test(val)) {
+    const i = val.indexOf('!important');
+    out.add('css-important', valStart + i, valStart + i + 10, '!important');
+  }
+  const bare = prop.replace(/^-(webkit|moz|ms|o)-/, '');
+  if (bare === 'display') {
+    const first = val.trim().split(/\s+/)[0];
+    out.add(DISPLAY_MAP[first] || 'css-display', propStart, valEnd, ev);
+  } else if (bare === 'flex-direction') {
+    /column/.test(val) && out.add('css-flex-direction', propStart, valEnd, ev);
+  } else if (bare === 'flex-wrap') {
+    /wrap/.test(val) && out.add('css-flex-wrap', propStart, valEnd, ev);
+  } else if (idx.get(bare)?.startsWith('css-')) {
+    out.add(idx.get(bare), propStart, propEnd, ev);
+  } else {
+    const pre = PREFIX_MAP.find(([p]) => bare.startsWith(p));
+    pre?.[1] && out.add(pre[1], propStart, propEnd, ev);
+  }
+  if (/background/.test(bare) && /url\(/.test(val)) {
+    const i = val.indexOf('url(');
+    out.add('css-background-image', valStart + i, valEnd, ev);
+    const ext = /\.(\w{2,4})(?:[?#'")\s]|$)/.exec(val.slice(i));
+    ext && IMG_EXT[ext[1]] && out.add(IMG_EXT[ext[1]], valStart + i, valEnd, ev);
+  }
+  let fm: RegExpExecArray | null;
+  const fre = /([a-z-]+)\(/g;
+  while ((fm = fre.exec(val))) FUNC_MAP[fm[1]] && out.add(FUNC_MAP[fm[1]], valStart + fm.index, valStart + fm.index + fm[1].length, ev);
+  const ure = /(^|[^\w#.-])(-?\d*\.?\d+)(px|r?em|%|pt|vh|vw|vmin|vmax|ch|ex|cm|mm|in|pc)(?![\w-])/g;
+  let um: RegExpExecArray | null;
+  while ((um = ure.exec(val))) {
+    const s = valStart + um.index + um[1].length;
+    out.add(UNIT_MAP[um[3]], s, s + um[2].length + um[3].length, ev);
+  }
+  for (const [kw, slug] of [
+    ['fit-content', 'css-intrinsic-size'],
+    ['min-content', 'css-intrinsic-size'],
+    ['max-content', 'css-intrinsic-size'],
+    ['system-ui', 'css-sytem-ui'],
+    ['ui-sans-serif', 'css-sytem-ui'],
+    ['ui-serif', 'css-sytem-ui'],
+    ['ui-monospace', 'css-sytem-ui'],
+  ]) {
+    const i = val.indexOf(kw);
+    i >= 0 && out.add(slug, valStart + i, valStart + i + kw.length, ev);
+  }
+  const init = /\binitial\b/.exec(val);
+  init && out.add('css-unit-initial', valStart + init.index, valStart + init.index + 7, ev);
+}
+
+/** A `style` attribute's declarations, `at` = offset of `text` in the source. */
+function scanStyleAttr(text: string, at: number, out: Collector, idx: Map<string, string>) {
+  const css = maskDirectives(text);
+  walkCss(css, { decl: (from, to) => scanDeclaration(css.slice(from, to), at + from, out, idx) }, true);
+}
+
+/** Same length, comments and Velocity directives out of the way (`//` comments too in SCSS). */
+const maskCss = (raw: string, scss = false) => {
   const css = raw.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank);
+  return maskDirectives(scss ? css.replace(/(^|[^:])(\/\/[^\n]*)/g, (_m, before: string, comment: string) => before + blank(comment)) : css);
+};
+
+/** State or the client decides these: the compiler can't inline them (css.ts there). */
+const KEPT_PSEUDO = /^(hover|focus|active|visited|link|focus-within|focus-visible|target|checked|any-link)$/;
+/** In a project stylesheet the layout holds without these; only the look differs. */
+const LOOK_ONLY = /^-?(?:webkit-)?(?:border-(?:\w+-)*radius|height)$/;
+const isMedia = (prelude: string) => /^@media\b/i.test(prelude);
+
+/** A stylesheet (`<style>`, or a project file: `linked`), `at` = offset of `css` in the source. */
+function scanStylesheet(raw: string, at: number, out: Collector, idx: Map<string, string>, linked = false) {
+  const css = maskCss(raw, linked);
   let m: RegExpExecArray | null;
   const atRe = /@([\w-]+)/g;
   while ((m = atRe.exec(css))) out.add(`css-at-${m[1].toLowerCase()}`, at + m.index, at + m.index + m[0].length, m[0]);
@@ -370,20 +462,23 @@ function scanStylesheet(raw: string, at: number, out: Collector, idx: Map<string
       }
     });
   }
-  // Selectors: the text before each `{` that isn't an at-rule or keyframe step.
-  const selRe = /([^{};]+)\{/g;
-  while ((m = selRe.exec(css))) {
-    const sel = m[1];
+  // Selectors that aren't an at-rule or keyframe step.
+  const selector = (from: number, to: number, inside: string[]) => {
+    const sel = css.slice(from, to);
     const t = sel.trim();
-    if (!t || t.startsWith('@') || /^(from|to|\d+%)(\s*,\s*(from|to|\d+%))*$/.test(t)) continue;
-    const base = at + m.index;
+    if (!t || t.startsWith('@') || /^(from|to|\d+%)(\s*,\s*(from|to|\d+%))*$/.test(t)) return;
+    const base = at + from;
+    // The compiler resolves a project stylesheet's selectors, except in @media.
+    const resolved = linked && !inside.some(isMedia);
     let pm: RegExpExecArray | null;
     const pre = /(::?)([\w-]+)/g;
     while ((pm = pre.exec(sel))) {
       const name = pm[2].toLowerCase();
       const element = pm[1] === '::' || ['before', 'after', 'first-letter', 'first-line'].includes(name);
+      if (resolved && !element && !KEPT_PSEUDO.test(name)) continue;
       out.add(`${element ? 'css-pseudo-element-' : 'css-pseudo-class-'}${name}`, base + pm.index, base + pm.index + pm[0].length, t);
     }
+    if (resolved) return;
     const ops: [RegExp, string][] = [
       [/\[/, 'css-selector-attribute'],
       [/\S\s*(>)\s*\S/, 'css-selector-child'],
@@ -398,10 +493,15 @@ function scanStylesheet(raw: string, at: number, out: Collector, idx: Map<string
       const i = om.index + (om[1] ? om[0].indexOf(om[1]) : 0);
       out.add(slug, base + i, base + i + 1, t);
     });
-  }
-  // Declarations: the innermost `{…}` blocks.
-  const blockRe = /\{([^{}]*)\}/g;
-  while ((m = blockRe.exec(css))) scanDeclarations(m[1], at + m.index + 1, out, idx);
+  };
+  const decl = (from: number, to: number, inside: string[]) => {
+    const text = css.slice(from, to);
+    // In @media the inlined desktop rule stands behind it.
+    out.soft = linked && (inside.some(isMedia) || LOOK_ONLY.test(text.split(':')[0].trim().toLowerCase()));
+    scanDeclaration(text, at + from, out, idx);
+    out.soft = false;
+  };
+  walkCss(css, { selector, decl });
 }
 
 /**
@@ -410,16 +510,13 @@ function scanStylesheet(raw: string, at: number, out: Collector, idx: Map<string
  * are checked like any other CSS.
  */
 function scanHandWritten(raw: string, at: number, out: Collector, idx: Map<string, string>) {
-  const css = raw.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank);
-  const blockRe = /\{([^{}]*)\}/g;
-  let m: RegExpExecArray | null;
-  while ((m = blockRe.exec(css))) {
-    let pos = at + m.index + 1;
-    for (const part of m[1].split(';')) {
-      if (part.trim() && !/!important\s*$/i.test(part)) scanDeclarations(part, pos, out, idx);
-      pos += part.length + 1;
-    }
-  }
+  const css = maskCss(raw);
+  walkCss(css, {
+    decl: (from, to) => {
+      const text = css.slice(from, to);
+      if (text.trim() && !/!important\s*$/i.test(text)) scanDeclaration(text, at + from, out, idx);
+    },
+  });
 }
 
 const attrRe = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
@@ -502,11 +599,16 @@ function scanHtmlTag(tag: string, nameAt: number, attrs: Attr[], out: Collector,
   });
 }
 
-/** Features used in a .mah / HTML source, in source order. */
+/** Features used in a .mah / HTML source or a stylesheet, in source order. */
 export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit[] {
   const out = new Collector();
   if (!compatData() || !src) return out.hits;
   const idx = nameIndex();
+  const inOrder = () => out.hits.sort((a, b) => a.start - b.start || a.end - b.end);
+  if (opts.stylesheet) {
+    scanStylesheet(src, 0, out, idx, true);
+    return inOrder();
+  }
   const text = maskSource(src);
   const tagRe = /<([a-zA-Z][\w:-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/g;
   let m: RegExpExecArray | null;
@@ -534,7 +636,7 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
     if (opts.mah && MAH_LOWERED.has(tag)) scanLayoutAttrs(tag, attrs, out, opts);
     else scanHtmlTag(tag, nameAt, attrs, out, idx);
     // Inline styles anywhere.
-    attrs.forEach((a) => a.name === 'style' && a.value && scanDeclarations(a.value, a.valueAt, out, idx));
+    attrs.forEach((a) => a.name === 'style' && a.value && scanStyleAttr(a.value, a.valueAt, out, idx));
   }
-  return out.hits.sort((a, b) => a.start - b.start || a.end - b.end);
+  return inOrder();
 }

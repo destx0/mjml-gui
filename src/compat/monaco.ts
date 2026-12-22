@@ -1,5 +1,5 @@
 /**
- * Compatibility in the .mah code view: squiggles for features that break
+ * Compatibility in the code editors (.mah, its stylesheets, Studio's HTML): squiggles for features that break
  * in the chosen inboxes (the line says where: "Fails in Outlook Windows"),
  * and a hover on every detected feature (safe ones too): the verdict, one
  * line per outcome (fails / partly / works, with the catch), what to use
@@ -29,6 +29,9 @@ interface ModelState {
   issues: CompatIssue[];
   editor: Editor;
 }
+/** What the editor holds: .mah, plain email HTML, or a project stylesheet. */
+export type CompatFormat = 'mah' | 'html' | 'stylesheet';
+const LANGUAGES = ['mah', 'html', 'css', 'scss'];
 const models = new WeakMap<object, ModelState>();
 const registered = new WeakSet<object>();
 let lastEditor: Editor | null = null;
@@ -112,7 +115,7 @@ function registerOnce(monaco: any) {
   } catch {
     // older Monaco: no command links; the hover still explains
   }
-  monaco.languages.registerHoverProvider('mah', {
+  const hover = {
     provideHover(model: any, position: any) {
       const state = models.get(model);
       if (!state || !compatData()) return null;
@@ -134,7 +137,8 @@ function registerOnce(monaco: any) {
       const b = model.getPositionAt(h0.end);
       return { range: new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column), contents };
     },
-  });
+  };
+  LANGUAGES.forEach((language) => monaco.languages.registerHoverProvider(language, hover));
 }
 
 export interface CompatEditorHandle {
@@ -146,8 +150,14 @@ export interface CompatEditorHandle {
   dispose: () => void;
 }
 
-/** Attach checks to a Monaco editor holding .mah. */
-export function attachCompat(editor: Editor, monaco: any, codeEditor: any, onUpdate?: (issues: CompatIssue[]) => void): CompatEditorHandle {
+export interface CompatAttachOptions {
+  onUpdate?: (issues: CompatIssue[]) => void;
+  /** What the model on screen holds; null: nothing to check (test data). Default: .mah, or HTML with no .mah open. */
+  format?: (model: any) => CompatFormat | null;
+}
+
+/** Attach checks to a Monaco editor; they follow its model. */
+export function attachCompat(editor: Editor, monaco: any, codeEditor: any, { onUpdate, format }: CompatAttachOptions = {}): CompatEditorHandle {
   registerOnce(monaco);
   lastEditor = editor;
   let timer: any = null;
@@ -165,7 +175,8 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, onUpd
         const src = model.getValue();
         const { families, level } = compatSettings();
         const webFonts = getWebFonts(editor).map((f) => f.family);
-        const hits = analyzeSource(src, { webFonts, mah: isMahActive(editor) });
+        const kind = format ? format(model) : isMahActive(editor) ? 'mah' : 'html';
+        const hits = kind ? analyzeSource(src, { webFonts, mah: kind === 'mah', stylesheet: kind === 'stylesheet' }) : [];
         // Ignore comments (`<!-- mah-ignore-next-line html-semantics -->`) silence a feature.
         const ignored = ignoreRules(src);
         issues = diagnose(src, { families, webFonts, hits }).filter(
@@ -201,6 +212,7 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, onUpd
   };
 
   const sub = codeEditor.onDidChangeModelContent?.(() => schedule());
+  const modelSub = codeEditor.onDidChangeModel?.(() => schedule(0));
   const focusSub = codeEditor.onDidFocusEditorText?.(() => (lastEditor = editor));
   const offSettings = onCompatSettings(() => schedule(0));
   schedule(0);
@@ -221,6 +233,7 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, onUpd
       disposed = true;
       timer && clearTimeout(timer);
       sub?.dispose?.();
+      modelSub?.dispose?.();
       focusSub?.dispose?.();
       offSettings();
       try {

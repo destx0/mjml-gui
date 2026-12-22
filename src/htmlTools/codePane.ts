@@ -38,6 +38,8 @@ export interface CodePaneOptions {
   onSectionWrap?: () => void;
   /** Ctrl+Alt+PageDown / PageUp: the next / previous section. */
   onSectionStep?: (dir: 1 | -1) => void;
+  /** Monaco is ready: extras for the input editor. What it returns runs when the pane goes. */
+  onEditor?: (monaco: any, inputEditor: any) => () => void;
 }
 
 /** A line where a section of your own starts or ends (marked in the code). */
@@ -186,6 +188,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   /** Velocity tints follow the input's model (one per file). */
   let vmOff: () => void = () => undefined;
   let vmOutOff: () => void = () => undefined;
+  let extrasOff: () => void = () => undefined;
   const vmOn = () => {
     vmOff();
     vmOff = monacoApi && inputEd ? enableVmHighlight(monacoApi, inputEd) : () => undefined;
@@ -525,6 +528,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
         scheduleDiff();
         if (pendingPins) setPins(pendingPins);
         if (pendingSections) setSectionLines(pendingSections);
+        if (opts.onEditor) extrasOff = opts.onEditor(monaco, inputEd);
       })
       .catch(() => {
         // Offline / CDN blocked: fallback textarea & pre stay active.
@@ -901,6 +905,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       try {
         vmOff();
         vmOutOff();
+        extrasOff();
         inputEd?.dispose?.();
         outputEd?.dispose?.();
         outputModel?.dispose?.();

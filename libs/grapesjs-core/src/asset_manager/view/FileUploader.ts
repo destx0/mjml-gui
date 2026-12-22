@@ -226,18 +226,18 @@ export default class FileUploaderView extends View {
 
     if (!this.uploadForm) {
       this.uploadForm = this.$el.find('form').get(0)!;
-      const formEl = this.uploadForm;
+      const formEl = this.uploadForm as any;
 
       if ('draggable' in formEl) {
-        this.uploadForm.ondragover = function () {
+        formEl.ondragover = function () {
           formEl.className = that.pfx + 'hover';
           return false;
         };
-        this.uploadForm.ondragleave = function () {
+        formEl.ondragleave = function () {
           formEl.className = '';
           return false;
         };
-        this.uploadForm.ondrop = function (ev) {
+        formEl.ondrop = function (ev: any) {
           formEl.className = '';
           ev.preventDefault();
           that.uploadFile(ev);

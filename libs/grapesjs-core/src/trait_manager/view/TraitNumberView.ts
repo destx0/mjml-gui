@@ -26,7 +26,7 @@ export default class TraitNumberView extends TraitView {
         ppfx,
       });
       inputNumber.render();
-      this.$input = inputNumber.inputEl as JQuery<HTMLInputElement>;
+      this.$input = inputNumber.inputEl as any;
       this.$unit = inputNumber.unitEl as HTMLElement;
       // @ts-ignore
       model.set('value', value, { fromTarget: true });

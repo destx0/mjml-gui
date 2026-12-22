@@ -1,4 +1,4 @@
-import Backbone from 'backbone';
+import * as State from '../state';
 import { HTMLParserOptions } from '../parser/config/config';
 export { default as $ } from '../utils/cash-dom';
 
@@ -8,13 +8,13 @@ export const collectionEvents = 'add remove reset change';
 
 export type Debounced = Function & { cancel(): void };
 
-export type SetOptions = Backbone.ModelSetOptions & {
+export type SetOptions = State.ModelSetOptions & {
   avoidStore?: boolean;
   avoidTransformers?: boolean;
   partial?: boolean;
 };
 
-export type AddOptions = Backbone.AddOptions & { temporary?: boolean; action?: string };
+export type AddOptions = State.AddOptions & { temporary?: boolean; action?: string };
 
 export type DisableOptions = { fromMove?: boolean };
 
@@ -24,11 +24,11 @@ export type UndoOptions = { fromUndo?: boolean };
 
 export type WithHTMLParserOptions = { parserOptions?: HTMLParserOptions };
 
-export type RemoveOptions = Backbone.Silenceable & UndoOptions & { dangerously?: boolean; temporary?: boolean };
+export type RemoveOptions = State.Silenceable & UndoOptions & { dangerously?: boolean; temporary?: boolean };
 
-export type EventHandler = Backbone.EventHandler;
+export type EventHandler = State.EventHandler;
 
-export type ObjectHash = Backbone.ObjectHash;
+export type ObjectHash = State.ObjectHash;
 
 export type ObjectAny = Record<string, any>;
 
@@ -73,45 +73,17 @@ export type ElementRect = {
 export type CombinedModelConstructorOptions<
   E,
   M extends Model<any, any, E> = Model,
-> = Backbone.ModelConstructorOptions<M> & E;
+> = State.ModelConstructorOptions<M> & E;
 
 export interface ViewOptions<TModel extends Model | undefined = Model, TElement extends Element = HTMLElement>
-  extends Backbone.ViewOptions<TModel, TElement> {}
+  extends State.ViewOptions<TModel, TElement> {}
 
-export class Model<T extends ObjectHash = any, S = SetOptions, E = any> extends Backbone.Model<T, S, E> {}
+/** mahMail: ours, not Backbone's (`state/`). */
+export class Model<T extends ObjectHash = any, S = SetOptions, E = any> extends State.Model<T, S, E> {}
 
-export class Collection<T extends Model = Model> extends Backbone.Collection<T> {
-  /** mahMail: `model` can be a method or arrow (picks the class per item): those have no `prototype`. */
-  modelId(attrs: any, idAttribute?: string) {
-    return attrs[idAttribute || (this.model as any)?.prototype?.idAttribute || 'id'];
-  }
-}
+export class Collection<T extends Model = Model> extends State.Collection<T> {}
 
-export class View<T extends Model | undefined = Model, E extends Element = HTMLElement> extends Backbone.View<T, E> {}
-
-/**
- * mahMail: Backbone's `extend()` for native classes: its own calls the parent without
- * `new`, which a `class` refuses. A definition with its own `constructor`
- * keeps Backbone's way.
- */
-const backboneExtend = (Backbone.Model as any).extend;
-
-function extendClass(this: any, protoProps?: any, staticProps?: any) {
-  if (protoProps && Object.prototype.hasOwnProperty.call(protoProps, 'constructor')) {
-    return backboneExtend.call(this, protoProps, staticProps);
-  }
-  const parent = this;
-  const child = class extends parent {} as any;
-  for (const [target, props] of [[child.prototype, protoProps], [child, staticProps]]) {
-    for (const key of Object.keys(props || {})) {
-      Object.defineProperty(target, key, { value: props[key], writable: true, enumerable: true, configurable: true });
-    }
-  }
-  child.__super__ = parent.prototype;
-  return child;
-}
-
-[Model, Collection, View].forEach((base) => ((base as any).extend = extendClass));
+export class View<T extends Model | undefined = Model, E extends Element = HTMLElement> extends State.View<T, E> {}
 
 export type PickMatching<T, V> = { [K in keyof T as T[K] extends V ? K : never]: T[K] };
 

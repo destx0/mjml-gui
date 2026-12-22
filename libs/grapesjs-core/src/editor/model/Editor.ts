@@ -1,5 +1,4 @@
 import { isUndefined, isArray, contains, toArray, keys, bindAll } from 'underscore';
-import Backbone from 'backbone';
 import $ from '../../utils/cash-dom';
 import Extender from '../../utils/extender';
 import { hasWin, isEmptyObj, wait } from '../../utils/mixins';
@@ -49,7 +48,6 @@ import { InitEditorConfig } from '../..';
 import { EditorEvents, SelectComponentOptions } from '../types';
 import type { EditorEvent, EditorEventCallbacks, EditorEventHandler } from '../types';
 
-Backbone.$ = $;
 
 const deps: (new (em: EditorModel) => IModule)[] = [
   UtilsModule,
@@ -1138,7 +1136,7 @@ export default class EditorModel extends Model {
     view?.remove && view.remove();
     this.clear({ silent: true });
     this.destroyed = true;
-    ['_config', 'view', '_previousAttributes', '_events', '_listeners'].forEach(
+    ['_config', 'view', '_events'].forEach(
       //@ts-ignore
       (i) => (this[i] = {}),
     );

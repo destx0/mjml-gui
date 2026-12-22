@@ -118,7 +118,7 @@ export default class ItemView extends View {
   clsEdit: string;
   clsNoEdit: string;
   _rendered?: boolean;
-  caret?: JQuery<HTMLElement>;
+  caret?: any;
   inputName?: HTMLElement;
 
   constructor(opt: ItemViewProps) {

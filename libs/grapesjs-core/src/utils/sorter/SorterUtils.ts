@@ -204,7 +204,7 @@ function isFlowElementTag(el: HTMLElement): boolean {
  * @return {boolean} Returns `true` if the display style represents a flow element.
  * @private
  */
-function isFlowElementDisplay($el: JQuery): boolean {
+function isFlowElementDisplay($el: any): boolean {
   const display = $el.css('display');
   const flowDisplays = ['block', 'list-item', 'table', 'flex', 'grid'];
   return flowDisplays.includes(display);

@@ -1,7 +1,11 @@
-/** Undo and redo over hundreds of random edits: the email's source must match, step by step, both ways. */
+/**
+ * Hundreds of random edits: undo and redo must bring back the email (source, classes and CSS rules) step
+ * by step, versions too, and the document must hold exactly what the models do after each of them.
+ */
 import grapesjs, { Component, Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
 import * as sass from 'sass';
+import { isEqual } from 'underscore';
 import mahmail from '../../src';
 import { cmdGetSource } from '../../src/commands';
 import { registerSass } from '../../src/mah';
@@ -34,7 +38,36 @@ beforeAll(async () => {
 });
 afterAll(() => editor.destroy());
 
-const source = () => String(editor.runCommand(cmdGetSource));
+const root = () => editor.getWrapper()!;
+const walkAll = (c: Component, fn: (c: Component) => void) => {
+  fn(c);
+  c.components().forEach((x: Component) => walkAll(x, fn));
+};
+const rules = () => editor.Css.getAll().models.map((r: any) => `${r.selectorsToString()}{${JSON.stringify(r.getStyle())}}`);
+/** Classes by component, only of those that have some: drawn previews are made anew. */
+const source = () => {
+  const classes: string[] = [];
+  editable().forEach((c, i) => c.classes.length && classes.push(`${i}:${c.getClasses().join('.')}`));
+  return [String(editor.runCommand(cmdGetSource)), classes.join('\n'), rules().join('\n')].join('\n---\n');
+};
+
+/** The document and the models hold the same. */
+function expectInSync() {
+  const { doc } = editor.UndoManager.getInstance();
+  const snap = doc.snapshot();
+  const off: string[] = [];
+  const same = (what: string, a: any, b: any) => !isEqual(a, b) && off.push(`${what}: ${JSON.stringify(a)?.slice(0, 200)} ≠ ${JSON.stringify(b)?.slice(0, 200)}`);
+  const visit = (c: any, node: any) => {
+    if (!node) return off.push(`${c.cid} missing`);
+    same(`${c.cid} children`, node.children.map((n: any) => n.id), c.components().models.map((m: any) => m.cid));
+    same(`${c.cid} classes`, node.classes, c.classes.models.map((m: any) => m.cid));
+    same(`${c.cid} settings`, node.props.data, (doc as any).readProps(c));
+    c.components().models.forEach((x: any, i: number) => visit(x, node.children[i]));
+  };
+  visit(root(), snap.trees[(root() as any).cid]);
+  editor.Css.getAll().models.forEach((r: any) => same(`rule ${r.cid}`, snap.records[r.cid].props.data, r.toJSON({ fromUndo: true })));
+  expect(off).toEqual([]);
+}
 
 /** Components an author can edit (not the drawn insides of includes and built-in blocks). */
 function editable() {
@@ -62,19 +95,64 @@ describe.each(PATHS)('random edits on %s', (path) => {
     um.clear();
 
     const states = [source()];
+    let kept: any;
     for (let n = 0; n < 60; n++) {
       const all = editable();
       const c = pick(all);
       const holders = all.filter((x) => /^(section|col|box|div)$/.test(String(x.get('mahTag'))) && x.components().length);
-      const kind = pick(['attr', 'attr', 'style', 'clone', 'remove', 'move', 'move', 'text', 'many', 'slider']);
+      const spare = all.filter((x) => x !== c && !c.contains(x)).length > 5;
+      const kind = pick(['attr', 'attr', 'style', 'clone', 'remove', 'move', 'move', 'text', 'many', 'slider', 'class', 'class', 'rule', 'rule', 'fresh', 'grouped', 'trial', 'trial']);
       if (kind === 'attr') setAttrs(c, { title: `t${n}` });
       if (kind === 'style') setAttrs(c, { style: `color:#${100 + n}` });
       if (kind === 'slider') {
         for (let i = 0; i < 4; i++) setAttrs(c, { width: `${i}${n}` }, { avoidStore: true });
         setAttrs(c, { width: `9${n}` });
       }
+      if (kind === 'class') (c.classes.length && rnd() > 0.5 ? c.removeClass(c.getClasses()[0]) : c.addClass(`k${Math.floor(rnd() * 6)}`));
+      if (kind === 'rule') {
+        const rule = pick(editor.Css.getAll().models as any[]);
+        if (rule && rnd() > 0.7) editor.Css.remove(rule);
+        else if (rule && rnd() > 0.5) {
+          for (let i = 0; i < 3; i++) rule.addStyle({ width: `${i}${n}px` }, { avoidStore: true });
+          rule.addStyle({ width: `7${n}px` });
+        } else editor.Css.setRule(`.r${Math.floor(rnd() * 9)}`, { color: `#${200 + n}` });
+      }
+      if (kind === 'fresh') {
+        const copy = c.clone();
+        c.parent()!.append(copy, { at: c.index() });
+        setAttrs(copy, { title: `fresh${n}` });
+        copy.addClass('fresh');
+        c.get('mahTag') === 'p' && copy.components('In one <b>go</b>');
+        rnd() > 0.5 && copy.move(root(), { at: 0 });
+      }
+      if (kind === 'grouped') {
+        um.group(() => {
+          setAttrs(c, { title: `g${n}` });
+          const x = c.clone();
+          c.parent()!.append(x, { at: c.index() });
+          setAttrs(x, { width: `g${n}` });
+          if (spare) c.remove();
+        });
+      }
+      if (kind === 'trial') {
+        const before = source();
+        const trial = um.tryOut(() => {
+          setAttrs(c, { title: `try${n}` });
+          const to = pick(holders) || root();
+          if (c !== to && !c.contains(to)) c.move(to, { at: 0 });
+          c.addClass('try');
+          const copy = c.clone();
+          root().append(copy, { at: 0 });
+          copy.replaceWith('<p>Tried</p>');
+          editor.Css.setRule('.try', { color: 'red' });
+        });
+        expect(source()).not.toBe(before);
+        expectInSync();
+        trial.cancel();
+        expect(source()).toBe(before);
+      }
       if (kind === 'clone') c.parent()!.append(c.clone(), { at: c.index() + 1 });
-      if (kind === 'remove' && all.length > 6) c.remove();
+      if (kind === 'remove' && spare) c.remove();
       if (kind === 'text') c.get('mahTag') === 'p' && c.components(`Text ${n} <i>new</i>`);
       if (kind === 'many') all.filter(() => rnd() > 0.8).forEach((x) => setAttrs(x, { id: `m${n}` }));
       if (kind === 'move' && holders.length) {
@@ -85,6 +163,8 @@ describe.each(PATHS)('random edits on %s', (path) => {
       await tick();
       const now = source();
       if (now !== states[states.length - 1]) states.push(now);
+      expectInSync();
+      if (n === 20) kept = { version: um.getVersion(), now };
     }
     expect(states.length).toBeGreaterThan(30);
 
@@ -95,6 +175,7 @@ describe.each(PATHS)('random edits on %s', (path) => {
       await tick();
       const now = source();
       if (now !== back[back.length - 1]) back.push(now);
+      expectInSync();
     }
     expect(back).toEqual(states.slice().reverse());
     const forth = [source()];
@@ -105,5 +186,13 @@ describe.each(PATHS)('random edits on %s', (path) => {
       if (now !== forth[forth.length - 1]) forth.push(now);
     }
     expect(forth).toEqual(states);
+    expectInSync();
+
+    um.restoreVersion(kept.version);
+    expect(source()).toBe(kept.now);
+    expectInSync();
+    um.undo();
+    expect(source()).toBe(states[states.length - 1]);
+    expectInSync();
   }, 60000);
 });

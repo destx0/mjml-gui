@@ -21,7 +21,7 @@
  * @module DataSources
  */
 
-import { Events } from 'backbone';
+import { mixinEvents } from '../state';
 import { isEmpty } from 'underscore';
 import { ItemManagerModule, ModuleConfig } from '../abstract/Module';
 import { AddOptions, collectionEvents, ObjectAny, RemoveOptions } from '../common';
@@ -65,7 +65,7 @@ export default class DataSourceManager extends ItemManagerModule<DataSourcesConf
 
   constructor(em: EditorModel) {
     super(em, 'DataSources', new DataSources([], em), DataSourcesEvents, defConfig());
-    Object.assign(this, Events); // Mixin Backbone.Events
+    mixinEvents(this);
   }
 
   /**

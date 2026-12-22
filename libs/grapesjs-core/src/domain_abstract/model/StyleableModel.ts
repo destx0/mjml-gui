@@ -12,7 +12,7 @@ import { ModelDataResolverWatchers } from '../../dom_components/model/ModelDataR
 import { DataCollectionStateMap } from '../../data_sources/model/data_collection/types';
 import { DataWatchersOptions } from '../../dom_components/model/ModelResolverWatcher';
 import { DataResolverProps } from '../../data_sources/types';
-import { _StringKey } from 'backbone';
+import type { StringKey } from '../../state';
 
 export type StyleProps = Record<string, string | string[] | DataResolverProps | ObjectAny>;
 
@@ -63,7 +63,7 @@ export default class StyleableModel<T extends StyleableModelProperties = any> ex
     this.opt = options;
   }
 
-  get<A extends _StringKey<T>>(attributeName: A, opts?: { skipResolve?: boolean }): T[A] | undefined {
+  get<A extends StringKey<T>>(attributeName: A, opts?: { skipResolve?: boolean }): T[A] | undefined {
     if (opts?.skipResolve) return this.dataResolverWatchers.getValueOrResolver('props')[attributeName];
 
     return super.get(attributeName);

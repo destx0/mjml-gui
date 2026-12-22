@@ -14,7 +14,7 @@ code in the repo.
 
 - `src/`: the TypeScript and SCSS source (locales in `src/i18n/locale`).
 - `package.json`, `README.upstream.md`: upstream's, for reference. This folder
-  isn't installed; its runtime dependencies (`backbone`, `underscore`) are in
+  isn't installed; its runtime dependencies (`mobx-keystone`, `underscore`) are in
   the root `package.json`.
 
 ## Our changes
@@ -29,19 +29,21 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `commands/view/SelectComponent.ts` | Toolbar and badge use that gap; the toolbar hides while resizing, measuring, editing text or scrolled out |
 | `canvas/view/FrameWrapView.ts` | Live frame resize while `html.mjml-dragging` (no 350 ms animation) |
 | `undo_manager/config.ts` | `trackSelection` off by default: selecting isn't an undo step |
-| `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | Undo runs on a mobx-keystone document of the tracked models (Backbone.UndoManager copy deleted). New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()`. Models keep their Backbone API |
+| `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | The email is a mobx-keystone document: components (settings, classes, children), CSS rules, selectors, pages. Models write to it, and undo, previews and versions change it and bring the models up to date. New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()` |
 | `utils/keymaster.ts` | Shortcuts ignore contenteditable and Monaco |
 | `editor/model/Editor.ts`, `commands/view/SelectComponent.ts` | No errors when an editor is destroyed while loading, or has no container |
 | `editor/model/Editor.ts` | No storage (`storageManager: false`): a change no longer serializes the whole project just to drop it (`settleChanges`) |
 | `index.ts` | Exports the `Plugin` type |
-| `common/index.ts`, `domain_abstract/model/TypeableCollection.ts` | Native classes: own `extend()` and `modelId()` (Backbone's need ES5 classes), and a `model` function that can be called with `new` |
+| `state/`, `common/index.ts` | Backbone removed: `Model`, `Collection`, `View` and events are ours, with the same API and event order (`tests/specs/state-layer.test.ts`). Not kept: `sync`, `fetch`, `save`, `url`, routers |
+| `domain_abstract/model/TypeableCollection.ts` | A `model` function that can be called with `new` |
+| `dom_components/model/Component.ts` | Children and classes aren't registered with undo one by one: they come with their root's node |
 | `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes |
 
 ## Rules
 
-- Classes are native. Backbone-style `.extend()` works on them through
-  `extendClass` in `common/index.ts`: extend `Model`, `Collection` and `View`
-  from there, not Backbone's own.
+- Classes are native, and `.extend({ … })` works on them (`state/extend.ts`).
+- `package.json` has `sideEffects`: the bundler skips a file whose exports are
+  only passed on. Don't put setup code in an `index.ts` that isn't listed there.
 - Class fields are assigned, not defined (`useDefineForClassFields: false`):
   a field with only a type must not reset what `initialize` set in `super()`.
   Vite reads it from `tsconfig.json`, which must include this folder.

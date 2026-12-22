@@ -50,12 +50,12 @@ export default class ClassTagsView extends View<Selector> {
     };
   }
 
-  $input?: JQuery<HTMLElement>;
-  $addBtn?: JQuery<HTMLElement>;
-  $classes?: JQuery<HTMLElement>;
-  $btnSyncEl?: JQuery<HTMLElement>;
-  $states?: JQuery<HTMLElement>;
-  $statesC?: JQuery<HTMLElement>;
+  $input?: any;
+  $addBtn?: any;
+  $classes?: any;
+  $btnSyncEl?: any;
+  $states?: any;
+  $statesC?: any;
   em: EditorModel;
   target: EditorModel;
   module: SelectorManager;

@@ -1,4 +1,4 @@
-import { ModelDestroyOptions } from 'backbone';
+import { ModelDestroyOptions } from '../../state';
 import { ObjectAny } from '../../common';
 import Component from '../../dom_components/model/Component';
 import { DataResolver, DataResolverProps, ResolverFromProps } from '../types';
@@ -67,7 +67,7 @@ export abstract class ComponentWithDataResolver<T extends DataResolverProps> ext
     this.off(`change:${this.collectionsStateMap}`);
   }
 
-  destroy(options?: ModelDestroyOptions | undefined): false | JQueryXHR {
+  destroy(options?: ModelDestroyOptions | undefined): any {
     this.removePropsListeners();
     return super.destroy(options);
   }

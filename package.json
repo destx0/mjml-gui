@@ -1,6 +1,6 @@
 {
   "name": "mahmail",
-  "version": "1.26.0",
+  "version": "1.27.0",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {
@@ -41,8 +41,7 @@
     "@monaco-editor/loader": "^1.7.0",
     "@pierre/diffs": "^1.7.3",
     "@pierre/trees": "^1.4.0",
-    "@types/backbone": "1.4.15",
-    "backbone": "1.4.1",
+    "@types/underscore": "1.11.5",
     "buffer": "^6.0.3",
     "chii": "^1.15.5",
     "chobitsu": "^1.8.6",

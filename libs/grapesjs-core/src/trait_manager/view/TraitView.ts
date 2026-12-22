@@ -12,7 +12,7 @@ export default class TraitView extends View<Trait> {
   clsField: string;
   elInput!: HTMLInputElement;
   input?: HTMLInputElement;
-  $input?: JQuery<HTMLInputElement>;
+  $input?: any;
   eventCapture!: string[];
   noLabel?: boolean;
   em: EditorModel;
@@ -183,7 +183,7 @@ export default class TraitView extends View<Trait> {
       const min = md.get('min');
       const max = md.get('max');
       const value = this.getModelValue();
-      const input: JQuery<HTMLInputElement> = $(`<input type="${type}">`);
+      const input: any = $(`<input type="${type}">`);
       const i18nAttr = em.t(`traitManager.traits.attributes.${name}`) || {};
       input.attr({
         placeholder,

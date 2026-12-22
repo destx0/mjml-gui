@@ -1,16 +1,16 @@
 /**
- * mahMail: the tracked state as a mobx-keystone document.
+ * mahMail: the email as a mobx-keystone document.
  *
- * Blocks keep their Backbone-style API (`get`, `set`, `components()`…): the
- * views, panels and plugins talk to those models. This document is the record
- * of what they hold, and what undo, previews and versions work on:
+ * The models everyone talks to (`get`, `set`, `components()`…) write here
+ * first and tell their listeners after (`state/`):
  *
- *   models ──events──▶ document          (`syncProps`, `syncList`)
- *   models ◀─project── document          (undo, redo, cancel, restore)
+ *   model.set() / list.add() ──▶ document ──▶ events
+ *   undo, cancel, restore    ──▶ document ──▶ the models that must catch up
  *
- * - `records`: one node per tracked model. A component is a tree: its node
- *   owns its children's. Every other model (CSS rule, page, selector…) is one.
- * - `lists`: the order of the other tracked collections, as ids.
+ * - `records`: one node per model. A component is a tree: its node owns its
+ *   children's, and lists its classes. Every other model (CSS rule, page,
+ *   selector, data source…) is one.
+ * - `lists`: the order of the other lists, as ids.
  *
  * Nodes are found by the model's `cid`, never by position: the app also
  * changes the tree outside undo (drawn previews, includes), which moves them.
@@ -30,6 +30,7 @@ import {
   runUnprotected,
   setGlobalConfig,
 } from 'mobx-keystone';
+import type { Store } from '../state';
 
 setGlobalConfig({ modelAutoTypeChecking: ModelAutoTypeCheckingMode.AlwaysOff });
 
@@ -45,6 +46,7 @@ const wrap = (props: Props): Frozen<Props> => frozen(props, FrozenCheckMode.Off)
 export interface DocNode {
   id: string;
   props: Frozen<Props>;
+  classes: string[];
   children: DocNode[];
 }
 
@@ -52,13 +54,22 @@ export interface DocNode {
 export interface NodeSnapshot {
   id: string;
   props: { data: Props };
+  classes: string[];
   children: NodeSnapshot[];
+}
+
+/** Everything in the document at one moment: component trees, the other records, and the other lists. */
+export interface DocSnapshot {
+  trees: Record<string, NodeSnapshot>;
+  records: Record<string, NodeSnapshot>;
+  lists: Record<string, string[]>;
 }
 
 const NodeModel = keystoneModel('mah/Node')(
   class extends KeystoneModel({
     id: prop<string>(),
     props: prop<Frozen<Props>>(),
+    classes: prop<string[]>(() => []),
     children: prop<DocNode[]>(() => []),
   }) {},
 );
@@ -86,22 +97,33 @@ export interface PropsOp {
 /** Items added to, removed from or moved within a list. */
 export interface ListOp {
   kind: 'list';
+  /** A component's `cid` (its children), `cid/classes`, or another list's id. */
   id: string;
   before: string[];
   after: string[];
-  /** Components that came or went, whole. */
+  /** Components that came or went, whole, as they were last seen. */
   nodes: Record<string, NodeSnapshot>;
+  /**
+   * Going to a version: the components of `after`, as they were then (`nodes`: those of `before`, as
+   * they are now). Their models are from another time, and catch up whole.
+   */
+  later?: Record<string, NodeSnapshot>;
 }
 
 export type Op = PropsOp | ListOp;
 
-/** State of the view, not of the email; `components` and `classes` are tracked as lists. */
+const CLASSES = '/classes';
+const isClasses = (id: string) => id.endsWith(CLASSES);
+/** The component a list belongs to. */
+export const ownerId = (id: string) => (isClasses(id) ? id.slice(0, -CLASSES.length) : id);
+
+/** State of the view, not of the email; `components` and `classes` are lists of the node. */
 const NOT_TRACKED = new Set(['components', 'classes', 'traits', 'toolbar', 'status', 'open', 'delegate', 'dataResolverWatchers', '_undo', '_undoexc']);
 
 const isComponent = (model: any): boolean => isFunction(model?.components) && !!model.ccid;
-/** The component a `components()` collection belongs to (undefined: any other collection). */
-const ownerOf = (coll: any): any => (coll?.parent && isComponent(coll.parent) ? coll.parent : undefined);
+const isList = (obj: any): boolean => Array.isArray(obj?.models);
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+const idsIn = (coll: any): string[] => coll.models.map((m: any) => m.cid);
 
 /** Turn `current` into `target` with few inserts and removals (a moved item is taken out and put back). */
 function reorder(current: () => string[], target: string[], insert: (id: string, at: number) => void, remove: (id: string) => void) {
@@ -126,24 +148,39 @@ function reorder(current: () => string[], target: string[], insert: (id: string,
   });
 }
 
-export class TrackedDocument {
+export class EmailDocument {
   readonly root = new RootModel({});
   /** Nodes in the document, by id. */
   private nodes = new Map<string, DocNode>();
   /** Models by id: also the removed ones, which undo puts back as they were. */
   private models = new Map<string, any>();
-  private collections = new Map<string, any>();
+  private lists = new Map<string, any>();
+  private listIds = new WeakMap<object, string>();
   /** Nodes taken out, to put back as they are: rebuilding a large tree from its snapshot takes longer. */
-  private parked = new Map<string, DocNode>();
+  private parked = new Map<string, { node: DocNode; misses: number }>();
+  /** Writes from models that weren't in the document: a parked node may be out of date after one. */
+  private misses = 0;
   private defaults = new WeakMap<Function, Props>();
-  /** Being written from the document: its own events are not edits. */
+  /** Being written from the document: that isn't an edit. */
   private projecting: any = null;
+  /** Settings changed here that the models don't have yet: what they hold is old. */
+  private due = new Map<string, Set<string>>();
+  /** The keys set meanwhile. */
+  private touched = new Set<string>();
+  /** Components the last list change brought in that were never here before. */
+  newcomers: string[] = [];
+
+  constructor(private store: Store) {}
 
   isProjecting(obj: any) {
     return this.projecting === obj;
   }
 
-  /* ---------- models → document ---------- */
+  touch(keys: string[]) {
+    keys.forEach((key) => this.touched.add(key));
+  }
+
+  /* ---------- what is in it ---------- */
 
   private defaultsOf(model: any): Props {
     const type = model.constructor;
@@ -160,21 +197,54 @@ export class TrackedDocument {
   private readProps(model: any): Props {
     if (!isComponent(model)) return model.toJSON({ fromUndo: true });
     const defaults = this.defaultsOf(model);
+    const { attributes } = model;
     const out: Props = {};
-    for (const key in model.attributes) {
+    for (const key in attributes) {
       if (NOT_TRACKED.has(key)) continue;
-      const value = model.attributes[key];
+      const value = attributes[key];
       if (value !== defaults[key] || (value === undefined && !(key in defaults))) out[key] = value;
     }
     return out;
   }
 
-  /** The snapshot of a model, with everything in it, registered under its id. */
+  private bind(list: any, id: string) {
+    this.listIds.set(list, id);
+    list._store = this.store;
+  }
+
+  private classIds(model: any): string[] {
+    const list = model.attributes.classes;
+    if (!isList(list)) return [];
+    list.models.forEach((m: any) => this.models.set(m.cid, m));
+    return idsIn(list);
+  }
+
+  /** The node of a model, with everything in it. From here on the models write to it. */
   private build(model: any): DocNode {
-    this.models.set(model.cid, model);
-    const children = isComponent(model) ? model.components().models.map((c: any) => this.build(c)) : [];
-    const node = createNode({ id: model.cid, props: wrap(this.readProps(model)), children });
-    this.nodes.set(model.cid, node);
+    const { cid } = model;
+    const parked = this.parked.get(cid);
+    this.parked.delete(cid);
+    // Moved: nothing about it changed on the way.
+    if (parked && parked.misses === this.misses) {
+      this.learn(parked.node);
+      return parked.node;
+    }
+    model._store = this.store;
+    if (!this.models.has(cid)) {
+      this.models.set(cid, model);
+      this.newcomers.push(cid);
+    }
+    const data: DocNode = { id: cid, props: wrap(this.readProps(model)), classes: [], children: [] };
+    if (isComponent(model)) {
+      const children = model.components();
+      this.bind(children, cid);
+      data.children = children.models.map((c: any) => this.build(c));
+      const { classes } = model.attributes;
+      if (isList(classes)) this.bind(classes, cid + CLASSES);
+      data.classes = this.classIds(model);
+    }
+    const node = createNode(data);
+    this.nodes.set(cid, node);
     return node;
   }
 
@@ -189,77 +259,118 @@ export class TrackedDocument {
     if (isComponent(head)) this.trackModel(head);
   }
 
-  trackCollection(coll: any, id: string) {
-    // A component's children come with its node.
-    if (ownerOf(coll)) return;
-    this.collections.set(id, coll);
-    // Empty ones are written on their first change: there is one per component.
-    if (coll.length) {
-      coll.models.forEach((m: any) => this.trackModel(m));
-      runUnprotected(() => {
-        this.root.lists[id] = coll.models.map((m: any) => m.cid);
-      });
-    }
+  trackList(list: any, id: string) {
+    // A component's own lists come with its node.
+    if (this.listIds.has(list) || isComponent(list.parent)) return;
+    this.bind(list, id);
+    this.lists.set(id, list);
+    list.models.forEach((m: any) => this.trackModel(m));
+    runUnprotected(() => {
+      this.root.lists[id] = idsIn(list);
+    });
   }
 
-  untrackCollection(id: string) {
-    this.collections.delete(id);
-    if (this.root.lists[id]) runUnprotected(() => delete this.root.lists[id]);
+  untrackList(list: any) {
+    const id = this.listIds.get(list);
+    if (!id || !this.lists.has(id)) return;
+    this.listIds.delete(list);
+    this.lists.delete(id);
+    runUnprotected(() => delete this.root.lists[id]);
   }
 
-  /** The model's settings, now, into the document. `only`: just these keys. */
-  syncProps(model: any, only?: string[]): PropsOp | undefined {
+  has(id: string) {
+    return this.nodes.has(id);
+  }
+
+  /** The current value of `keys` (without those that have their default). */
+  valuesOf(id: string, keys: string[]): Props {
+    const data = this.nodes.get(id)!.props.data;
+    const out: Props = {};
+    keys.forEach((key) => key in data && (out[key] = data[key]));
+    return out;
+  }
+
+  listOf(id: string): string[] {
+    if (isClasses(id)) return this.nodes.get(ownerId(id))?.classes.slice() || [];
+    const node = this.lists.has(id) ? undefined : this.nodes.get(id);
+    return node ? node.children.map((n) => n.id) : (this.root.lists[id] || []).slice();
+  }
+
+  /* ---------- models write to it ---------- */
+
+  /** `keys` of a model were set. Undefined: nothing new, or the model isn't in the document. */
+  writeProps(model: any, keys: string[]): PropsOp | undefined {
     const node = this.nodes.get(model.cid);
-    if (!node) return;
-    const before = node.props.data;
-    const now = this.readProps(model);
-    const keys = (only || Array.from(new Set([...Object.keys(before), ...Object.keys(now)]))).filter(
-      (key) => key in before !== key in now || (before[key] !== now[key] && !isEqual(before[key], now[key])),
-    );
-    if (!keys.length) return;
-    let after = now;
-    if (only) {
-      after = { ...before };
-      keys.forEach((key) => (key in now ? (after[key] = now[key]) : delete after[key]));
-    }
-    runUnprotected(() => (node.props = wrap(after)));
-    return { kind: 'props', id: model.cid, keys, before, after };
+    if (!node) return void this.misses++;
+    const data = node.props.data;
+    const tree = isComponent(model);
+    const now: Props = tree ? model.attributes : this.readProps(model);
+    const defaults = tree ? this.defaultsOf(model) : {};
+    // Other models may store it under another name, or not at all.
+    const candidates = tree ? keys : Array.from(new Set([...Object.keys(data), ...Object.keys(now)]));
+    const due = this.due.get(model.cid);
+    const op: PropsOp = { kind: 'props', id: model.cid, keys: [], before: {}, after: {} };
+    const next = { ...data };
+    candidates.forEach((key) => {
+      if ((tree && NOT_TRACKED.has(key)) || due?.has(key)) return;
+      const value = now[key];
+      const own = key in now && (value !== defaults[key] || (value === undefined && !(key in defaults)));
+      const had = key in data;
+      if (own === had && (!own || data[key] === value || isEqual(data[key], value))) return;
+      op.keys.push(key);
+      if (had) op.before[key] = data[key];
+      if (own) op.after[key] = next[key] = value;
+      else delete next[key];
+    });
+    if (!op.keys.length) return;
+    runUnprotected(() => (node.props = wrap(next)));
+    return op;
   }
 
-  /** The collection's items and their order, now, into the document. */
-  syncList(coll: any, id: string): ListOp | undefined {
-    const owner = ownerOf(coll);
-    const listId = owner ? owner.cid : id;
-    if (owner && !this.nodes.has(owner.cid)) return;
-    const before = this.idsOf(listId, !!owner);
-    const after = coll.models.map((m: any) => m.cid);
+  /** A component got another list of classes or children: follow that one. */
+  rebind(model: any, key: 'classes' | 'components'): any {
+    const list = model.attributes[key];
+    if (!this.nodes.has(model.cid) || !isList(list)) return;
+    const id = key === 'classes' ? model.cid + CLASSES : model.cid;
+    if (this.listIds.get(list) === id) return;
+    this.bind(list, id);
+    return list;
+  }
+
+  /** A list changed. Undefined: same items in the same order, or it isn't in the document. */
+  writeList(list: any): ListOp | undefined {
+    const id = this.listIds.get(list);
+    if (!id) return;
+    const own = !this.lists.has(id);
+    if (own && !this.nodes.has(ownerId(id))) return void this.misses++;
+    const before = this.listOf(id);
+    const after = idsIn(list);
     if (sameIds(before, after)) return;
+    this.newcomers = [];
     const nodes: Record<string, NodeSnapshot> = {};
-    const byId = new Map<string, any>(coll.models.map((m: any) => [m.cid, m]));
-    if (!owner) coll.models.forEach((m: any) => this.trackModel(m));
-    this.writeList(listId, !!owner, after, nodes, (cid) => this.build(byId.get(cid)));
-    return { kind: 'list', id: listId, before, after, nodes };
+    if (!own) list.models.forEach((m: any) => this.trackModel(m));
+    else if (isClasses(id)) list.models.forEach((m: any) => this.models.set(m.cid, m));
+    const byId = new Map<string, any>(list.models.map((m: any) => [m.cid, m]));
+    this.putList(id, after, nodes, (cid) => this.build(byId.get(cid)));
+    return { kind: 'list', id, before, after, nodes };
   }
 
-  /* ---------- the document ---------- */
+  /* ---------- the document itself ---------- */
 
-  private idsOf(id: string, tree: boolean): string[] {
-    if (!tree) return (this.root.lists[id] || []).slice();
-    return this.nodes.get(id)?.children.map((n) => n.id) || [];
-  }
-
-  private forget(node: NodeSnapshot) {
-    this.nodes.delete(node.id);
+  private forget(node: DocNode) {
+    if (this.nodes.get(node.id) === node) this.nodes.delete(node.id);
     node.children.forEach((c) => this.forget(c));
   }
 
-  /** Out of the component it is in: it's about to go into another one. */
-  private detach(id: string) {
+  /** Out of the component each is in: this node, and all in it, is about to go somewhere else. */
+  private detach({ id, children }: NodeSnapshot) {
     const node = this.nodes.get(id);
     const list = node && (getParent(node as any) as DocNode[] | undefined);
-    if (!node || !Array.isArray(list)) return;
-    this.forget(snapshotOf(node));
-    list.splice(list.indexOf(node), 1);
+    if (node && Array.isArray(list)) {
+      this.forget(node);
+      list.splice(list.indexOf(node), 1);
+    }
+    children.forEach((c) => this.detach(c));
   }
 
   private learn(node: DocNode) {
@@ -267,18 +378,23 @@ export class TrackedDocument {
     node.children.forEach((c) => this.learn(c));
   }
 
-  private writeList(id: string, tree: boolean, target: string[], nodes: Record<string, NodeSnapshot>, make: (id: string, taken?: NodeSnapshot) => DocNode | undefined) {
+  private putList(id: string, target: string[], nodes: Record<string, NodeSnapshot>, make: (id: string, taken?: NodeSnapshot) => DocNode | undefined) {
     runUnprotected(() => {
-      if (!tree) {
+      if (isClasses(id)) {
+        this.nodes.get(ownerId(id))!.classes = target.slice();
+        return;
+      }
+      if (this.lists.has(id)) {
         this.root.lists[id] = target.slice();
         return;
       }
       const list = this.nodes.get(id)!.children;
+      const taken = new Set<string>();
       reorder(
         () => list.map((n) => n.id),
         target,
         (cid, at) => {
-          const node = make(cid, nodes[cid]);
+          const node = make(cid, taken.has(cid) ? nodes[cid] : undefined);
           if (!node) return;
           list.splice(at, 0, node);
           nodes[cid] = snapshotOf(node);
@@ -287,60 +403,78 @@ export class TrackedDocument {
           const at = list.findIndex((n) => n.id === cid);
           const node = list[at];
           nodes[cid] = snapshotOf(node);
-          this.forget(nodes[cid]);
+          taken.add(cid);
+          this.forget(node);
           list.splice(at, 1);
-          this.parked.set(cid, node);
+          this.parked.set(cid, { node, misses: this.misses });
         },
       );
     });
   }
 
-  /** Apply one change to the document, back or forth. Returns what the models must catch up with. */
-  private apply(op: Op, back: boolean): Op | undefined {
+  /** Apply one change to the document, back or forth. False: what it's about is gone. */
+  private apply(op: Op, back: boolean): boolean {
     if (op.kind === 'props') {
       const node = this.nodes.get(op.id);
-      if (!node) return;
+      if (!node) return false;
       const to = back ? op.before : op.after;
       const props = { ...node.props.data };
       op.keys.forEach((key) => (key in to ? (props[key] = to[key]) : delete props[key]));
       runUnprotected(() => (node.props = wrap(props)));
-      return op;
+      return true;
     }
-    const tree = this.nodes.has(op.id);
-    if (!tree && !this.collections.has(op.id)) return;
+    if (!this.lists.has(op.id) && !this.nodes.has(ownerId(op.id))) return false;
     const [from, to] = back ? [op.after, op.before] : [op.before, op.after];
-    const current = this.idsOf(op.id, tree);
+    const current = this.listOf(op.id);
     let target = to;
-    if (!sameIds(current, from)) {
+    if (!op.later && !sameIds(current, from)) {
       // Changed outside undo since: take only this change's items in and out.
       target = current.filter((id) => to.includes(id) || !from.includes(id));
       to.forEach((id, i) => !from.includes(id) && !target.includes(id) && target.splice(Math.min(i, target.length), 0, id));
     }
-    this.writeList(op.id, tree, target, {}, (cid, taken) => {
-      this.detach(cid);
-      const snap = taken || op.nodes[cid];
+    const nodes = (!back && op.later) || op.nodes;
+    // What goes out is remembered as it is now: that's how it comes back.
+    this.putList(op.id, target, op.later ? {} : nodes, (cid, taken) => {
+      const snap = taken || nodes[cid];
       if (!snap) return;
-      const parked = this.parked.get(cid);
+      this.detach(snap);
+      const parked = this.parked.get(cid)?.node;
       this.parked.delete(cid);
       const node = parked && snapshotOf(parked) === snap ? parked : nodeFrom(snap);
       this.learn(node);
       return node;
     });
-    return op;
+    return true;
   }
 
-  /* ---------- document → models ---------- */
+  /* ---------- models catch up with it ---------- */
 
   /** Undo (`back`) or redo changes: all of them in the document, then each model once. */
   replay(ops: Op[], back: boolean) {
-    const props = new Map<string, Set<string>>();
+    const props = (this.due = new Map<string, Set<string>>());
     const lists = new Set<string>();
+    const dated: string[] = [];
     (back ? ops.slice().reverse() : ops).forEach((op) => {
       if (!this.apply(op, back)) return;
-      if (op.kind === 'list') lists.add(op.id);
-      else op.keys.forEach((key) => (props.get(op.id) || props.set(op.id, new Set()).get(op.id)!).add(key));
+      if (op.kind === 'list') {
+        lists.add(op.id);
+        if (op.later && !isClasses(op.id) && !this.lists.has(op.id)) dated.push(...(back ? op.before : op.after));
+      } else op.keys.forEach((key) => (props.get(op.id) || props.set(op.id, new Set()).get(op.id)!).add(key));
     });
+    const inside = new Set<DocNode>();
+    const collect = (node?: DocNode) => {
+      if (!node || inside.has(node)) return;
+      inside.add(node);
+      lists.add(node.id).add(node.id + CLASSES);
+      node.children.forEach(collect);
+    };
+    dated.forEach((id) => collect(this.nodes.get(id)));
     this.projectLists(lists);
+    inside.forEach(({ id, props: { data } }) => {
+      const now = this.readProps(this.models.get(id));
+      const keys = Object.keys({ ...data, ...now }).filter((key) => key in data !== key in now || !isEqual(data[key], now[key]));
+      if (keys.length) props.set(id, new Set([...(props.get(id) || []), ...keys]));
+    });
     props.forEach((keys, id) => this.projectProps(id, keys));
   }
 
@@ -354,37 +488,44 @@ export class TrackedDocument {
     }
   }
 
+  private listFor(id: string) {
+    if (this.lists.has(id)) return this.lists.get(id);
+    if (!this.nodes.has(ownerId(id))) return;
+    const owner = this.models.get(ownerId(id));
+    return isClasses(id) ? owner?.get('classes') : owner?.components();
+  }
+
   private projectLists(ids: Set<string>) {
-    const todo = Array.from(ids, (id) => {
-      const coll = this.nodes.has(id) ? this.models.get(id)?.components() : this.collections.get(id);
-      return { id, coll, tree: !!ownerOf(coll) };
-    }).filter((t) => t.coll);
+    const todo = Array.from(ids, (id) => ({ id, list: this.listFor(id) })).filter((t) => t.list);
     const opts = { fromUndo: true } as any;
     // Out of every list first: a moved component can't be in two.
-    todo.forEach(({ id, coll, tree }) => {
-      const wanted = new Set(this.idsOf(id, tree));
-      const gone = coll.models.filter((m: any) => !wanted.has(m.cid));
-      if (gone.length && gone.length < coll.length) this.write(coll, () => coll.remove(gone, { ...opts }));
+    const incoming = new Set<string>();
+    todo.forEach(({ id, list }) => !isClasses(id) && this.listOf(id).forEach((cid) => !list.get(cid) && incoming.add(cid)));
+    todo.forEach(({ id, list }) => {
+      const wanted = new Set(this.listOf(id));
+      const gone = list.models.filter((m: any) => !wanted.has(m.cid));
+      if (gone.length && (gone.length < list.length || gone.some((m: any) => incoming.has(m.cid)))) this.write(list, () => list.remove(gone, { ...opts }));
     });
-    todo.forEach(({ id, coll, tree }) => {
-      const target = this.idsOf(id, tree);
-      this.write(coll, () => {
+    todo.forEach(({ id, list }) => {
+      const target = this.listOf(id);
+      this.write(list, () => {
         // Nothing stays (retyped text): replace it all at once.
-        if (!coll.models.some((m: any) => target.includes(m.cid))) {
-          if (coll.length || target.length) coll.reset(target.map((cid) => this.models.get(cid)).filter(Boolean), { ...opts });
+        if (!list.models.some((m: any) => target.includes(m.cid))) {
+          if (list.length || target.length) list.reset(target.map((cid) => this.models.get(cid)).filter(Boolean), { ...opts });
           return;
         }
         reorder(
-          () => coll.models.map((m: any) => m.cid),
+          () => idsIn(list),
           target,
-          (cid, at) => coll.add(this.models.get(cid), { ...opts, at }),
-          (cid) => coll.remove(this.models.get(cid), { ...opts, temporary: true }),
+          (cid, at) => list.add(this.models.get(cid), { ...opts, at }),
+          (cid) => list.remove(this.models.get(cid), { ...opts, temporary: true }),
         );
       });
     });
   }
 
   private projectProps(id: string, keys: Set<string>) {
+    this.due.delete(id);
     const node = this.nodes.get(id);
     const model = this.models.get(id);
     if (!node || !model) return;
@@ -397,63 +538,80 @@ export class TrackedDocument {
       else if (key in defaults) values[key] = defaults[key];
       else unset[key] = undefined;
     });
+    const outer = this.touched;
+    const touched = (this.touched = new Set());
     this.write(model, () => {
       if (Object.keys(unset).length) model.set(unset, { unset: true });
       if (Object.keys(values).length) model.set(values);
     });
+    this.touched = outer;
     // What its listeners set in turn isn't a step of its own.
-    this.syncProps(model);
+    this.writeProps(model, Array.from(touched));
   }
 
   /* ---------- versions ---------- */
 
-  /** The component trees, now. Cheap: unchanged parts are shared with earlier snapshots. */
-  snapshot(): Record<string, NodeSnapshot> {
-    const out: Record<string, NodeSnapshot> = {};
+  /** Everything, now. Cheap: unchanged parts are shared with earlier snapshots. */
+  snapshot(): DocSnapshot {
+    const out: DocSnapshot = { trees: {}, records: {}, lists: { ...(getSnapshot(this.root.lists) as any) } };
     Object.keys(this.root.records).forEach((id) => {
-      if (isComponent(this.models.get(id))) out[id] = snapshotOf(this.root.records[id]);
+      (isComponent(this.models.get(id)) ? out.trees : out.records)[id] = snapshotOf(this.root.records[id]);
     });
     return out;
   }
 
-  /** The changes that take the document to `target`, already applied to it (`replay` shows them). */
-  restore(target: Record<string, NodeSnapshot>): Op[] {
+  /** Take the document and the models to `target`. Returns the changes that did it. */
+  restore(target: DocSnapshot): Op[] {
     const ops: Op[] = [];
+    const byId = (list: NodeSnapshot[]) => Object.fromEntries(list.map((n) => [n.id, n]));
+    const list = (id: string, before: string[], after: string[], from: NodeSnapshot[] = [], to: NodeSnapshot[] = []) => {
+      if (!sameIds(before, after)) ops.push({ kind: 'list', id, before: before.slice(), after: after.slice(), nodes: byId(from), later: byId(to) });
+    };
     const visit = (snap: NodeSnapshot) => {
       const node = this.nodes.get(snap.id);
       if (!node) return;
       const now = snapshotOf(node);
       if (now === snap) return;
-      const [before, after] = [now.props.data as Props, snap.props.data as Props];
+      const [before, after] = [now.props.data, snap.props.data];
       const keys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)])).filter(
         (key) => key in before !== key in after || !isEqual(before[key], after[key]),
       );
       if (keys.length) ops.push({ kind: 'props', id: snap.id, keys, before, after });
-      const [from, to] = [now.children.map((c) => c.id), snap.children.map((c) => c.id)];
-      if (!sameIds(from, to)) {
-        const nodes: Record<string, NodeSnapshot> = {};
-        [...now.children, ...snap.children].forEach((c) => (nodes[c.id] = c));
-        ops.push({ kind: 'list', id: snap.id, before: from, after: to, nodes });
-      }
+      list(snap.id + CLASSES, now.classes, snap.classes);
+      const from = now.children.map((c) => c.id);
+      list(snap.id, from, snap.children.map((c) => c.id), now.children, snap.children);
       snap.children.forEach((c) => from.includes(c.id) && visit(c));
     };
-    Object.values(target).forEach(visit);
+    Object.keys(target.lists).forEach((id) => this.lists.has(id) && list(id, this.listOf(id), target.lists[id]));
+    Object.values(target.records).forEach(visit);
+    Object.values(target.trees).forEach(visit);
     this.replay(ops, false);
     return ops;
   }
 
-  /** Forget removed models nothing can bring back any more. */
-  prune(keep: Op[]) {
+  /** Forget removed models nothing can bring back any more: no change in `keep`, no version. */
+  prune(keep: Op[], versions: DocSnapshot[]) {
     const wanted = new Set<string>();
+    const seen = new Set<NodeSnapshot>();
     const walk = (n: NodeSnapshot) => {
+      if (seen.has(n)) return;
+      seen.add(n);
       wanted.add(n.id);
+      n.classes.forEach((id) => wanted.add(id));
       n.children.forEach(walk);
     };
+    const ids = (list: string[]) => list.forEach((id) => wanted.add(id));
     keep.forEach((op) => {
       if (op.kind !== 'list') return;
       Object.values(op.nodes).forEach(walk);
-      op.before.forEach((id) => wanted.add(id));
+      ids(op.before);
+      ids(op.after);
     });
+    versions.forEach((v) => {
+      Object.values(v.trees).forEach(walk);
+      Object.values(v.lists).forEach(ids);
+    });
+    this.nodes.forEach((node) => ids(node.classes));
     this.models.forEach((_m, id) => !this.nodes.has(id) && !wanted.has(id) && this.models.delete(id));
     this.parked.forEach((_n, id) => !wanted.has(id) && this.parked.delete(id));
   }
@@ -463,12 +621,13 @@ export class TrackedDocument {
       Object.keys(this.root.records).forEach((id) => delete this.root.records[id]);
       Object.keys(this.root.lists).forEach((id) => delete this.root.lists[id]);
     });
-    [this.nodes, this.models, this.collections, this.parked].forEach((m) => m.clear());
+    this.listIds = new WeakMap();
+    [this.nodes, this.models, this.lists, this.parked].forEach((m) => m.clear());
   }
 }
 
-/** What differs between two snapshots: ids of components added, removed, and changed (settings or order). */
-export function compareSnapshots(a: Record<string, NodeSnapshot>, b: Record<string, NodeSnapshot>) {
+/** What differs between two snapshots: ids of components added, removed, and changed (settings, classes or order). */
+export function compareSnapshots(a: DocSnapshot, b: DocSnapshot) {
   const out = { added: [] as string[], removed: [] as string[], changed: [] as string[] };
   const index = (trees: Record<string, NodeSnapshot>, other: Record<string, NodeSnapshot>) => {
     const map = new Map<string, NodeSnapshot>();
@@ -480,11 +639,14 @@ export function compareSnapshots(a: Record<string, NodeSnapshot>, b: Record<stri
     Object.values(trees).forEach((n) => !same.has(n) && walk(n));
     return map;
   };
-  const [from, to] = [index(a, b), index(b, a)];
+  const [from, to] = [index(a.trees, b.trees), index(b.trees, a.trees)];
+  const childIds = (n: NodeSnapshot) => n.children.map((c) => c.id);
   to.forEach((n, id) => {
     const old = from.get(id);
     if (!old) out.added.push(id);
-    else if (old !== n && (!isEqual(old.props.data, n.props.data) || !sameIds(old.children.map((c) => c.id), n.children.map((c) => c.id)))) out.changed.push(id);
+    else if (old !== n && (!isEqual(old.props.data, n.props.data) || !sameIds(old.classes, n.classes) || !sameIds(childIds(old), childIds(n)))) {
+      out.changed.push(id);
+    }
   });
   from.forEach((_n, id) => !to.has(id) && out.removed.push(id));
   return out;

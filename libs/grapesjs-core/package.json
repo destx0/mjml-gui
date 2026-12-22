@@ -30,8 +30,6 @@
     "url": "https://github.com/GrapesJS/grapesjs.git"
   },
   "dependencies": {
-    "@types/backbone": "1.4.15",
-    "backbone": "1.4.1",
     "codemirror": "5.63.0",
     "codemirror-formatting": "1.0.0",
     "underscore": "1.13.8"

@@ -149,4 +149,43 @@ describe('versions', () => {
     um.clear();
     expect(um.restoreVersion(start)).toBe(false);
   });
+
+  test('a version still works after its steps fell off the end of undo', async () => {
+    const um = editor.UndoManager;
+    um.getInstance().setMaxLength(5);
+    const before = source();
+    const start = um.getVersion();
+    const [a] = sections();
+    a.addClass('gone');
+    a.remove();
+    for (let i = 0; i < 230; i++) {
+      setAttrs(sections()[0], { title: `${i}` });
+      um.getInstance().runGroup(() => {});
+    }
+    expect(um.getStack().length).toBe(5);
+    expect(um.restoreVersion(start)).toBe(true);
+    expect(source()).toBe(before);
+    expect(sections()[0]).toBe(a);
+    expect(a.getClasses()).toEqual([]);
+  });
+});
+
+test('a class and a CSS rule change are steps too', async () => {
+  const um = editor.UndoManager;
+  const [a] = sections();
+  a.addClass('x');
+  await tick();
+  const rule = editor.Css.setRule('.x', { color: 'red' });
+  await tick();
+  rule.addStyle({ color: 'blue' });
+  await tick();
+  um.undo();
+  expect(rule.getStyle()).toEqual({ color: 'red' });
+  um.undo();
+  expect(editor.Css.getRule('.x')).toBeFalsy();
+  um.undo();
+  expect(a.getClasses()).toEqual([]);
+  um.redo();
+  um.redo();
+  expect([a.getClasses(), editor.Css.getRule('.x')!.getStyle()]).toEqual([['x'], { color: 'red' }]);
 });

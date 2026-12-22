@@ -27,9 +27,9 @@ export default class ModalView extends ModuleView<Modal> {
 
   private ignoreBackdropClick = false;
 
-  $title?: JQuery<HTMLElement>;
-  $content?: JQuery<HTMLElement>;
-  $collector?: JQuery<HTMLElement>;
+  $title?: any;
+  $content?: any;
+  $collector?: any;
 
   constructor(o: any) {
     super(o);

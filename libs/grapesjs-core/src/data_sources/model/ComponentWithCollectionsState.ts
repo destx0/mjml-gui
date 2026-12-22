@@ -118,7 +118,7 @@ export default class ComponentWithCollectionsState<DataResolverType> extends Com
     this.dataSourceWatcher = undefined;
   }
 
-  destroy(options?: ObjectAny): false | JQueryXHR {
+  destroy(options?: ObjectAny): any {
     this.removePropsListeners();
     return super.destroy(options);
   }

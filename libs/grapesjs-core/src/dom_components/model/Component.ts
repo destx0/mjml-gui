@@ -1,4 +1,4 @@
-import { Model, ModelDestroyOptions } from 'backbone';
+import { Model, type ModelDestroyOptions } from '../../state';
 import {
   bindAll,
   forEach,
@@ -418,27 +418,13 @@ export default class Component extends StyleableModel<ComponentProperties> {
   }
 
   __postAdd(opts: { recursive?: boolean } = {}) {
-    const { em } = this;
-    const um = em?.UndoManager;
-    const comps = this.components();
-
-    if (!this.__hasUm && um) {
-      um.add(comps);
-      um.add(this.getSelectors());
-      this.__hasUm = true;
-    }
-
-    opts.recursive && comps.map((c) => c.__postAdd(opts));
+    // mahMail: children and classes come with their root's node in the document (undo_manager/document.ts).
+    if (this.em?.UndoManager) this.__hasUm = true;
+    opts.recursive && this.components().map((c) => c.__postAdd(opts));
   }
 
   __postRemove() {
-    const { em } = this;
-    const um = em?.UndoManager;
-    if (um) {
-      um.remove(this.components());
-      um.remove(this.getSelectors());
-      delete this.__hasUm;
-    }
+    delete this.__hasUm;
   }
 
   __onChange(m: any, opts: any) {
@@ -606,7 +592,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
   find(query: string) {
     const result: Component[] = [];
     const $els = this.view?.$el.find(query);
-    $els?.each((i) => {
+    $els?.each((i: number) => {
       const $el = $els.eq(i);
       const model = $el.data('model');
       model && result.push(model);
@@ -1915,7 +1901,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
     return this;
   }
 
-  destroy(options?: ModelDestroyOptions | undefined): false | JQueryXHR {
+  destroy(options?: ModelDestroyOptions | undefined): any {
     this.stopListening(this.components(), 'add remove reset', this.syncOnComponentChange);
     this.dataResolverWatchers.destroy();
     this.__onDestroy();

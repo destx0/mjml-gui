@@ -12,7 +12,7 @@ export default class DevicesView extends View {
   em: EditorModel;
   config: DevicesViewConfig;
   ppfx: string;
-  devicesEl?: JQuery<HTMLElement>;
+  devicesEl?: any;
 
   template({ ppfx, label }: { ppfx: string; label: string }) {
     return html`

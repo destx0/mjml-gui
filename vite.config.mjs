@@ -232,8 +232,6 @@ export default defineConfig({
       { find: /^\$lib(?=\/|$)/, replacement: path.resolve(ROOT, 'src/lib') },
       { find: /^grapesjs$/, replacement: path.resolve(ROOT, 'libs/grapesjs-core/src/index.ts') },
       { find: /^grapesjs-styles\//, replacement: path.resolve(ROOT, 'libs/grapesjs-core/src/styles/scss') + '/' },
-      // Same as upstream's build: Backbone probes for jQuery, core ships cash-dom.
-      { find: /^jquery$/, replacement: path.resolve(ROOT, 'libs/grapesjs-core/src/utils/cash-dom.ts') },
       // isomorphic-git (workspace versioning) needs Node's Buffer in the browser.
       { find: /^buffer$/, replacement: require.resolve('buffer/') },
     ],

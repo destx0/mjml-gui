@@ -71,7 +71,7 @@ export default abstract class Module<T extends ModuleConfig = ModuleConfig> impl
     return this._config;
   }
 
-  render(opts?: any): HTMLElement | JQuery<HTMLElement> | void {}
+  render(opts?: any): any {}
   postLoad(key: any): void {}
   onInit(): void {}
 

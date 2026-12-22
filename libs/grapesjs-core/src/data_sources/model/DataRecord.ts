@@ -29,7 +29,7 @@ import { DataRecordProps, DataSourcesEvents, DeepPartialDot } from '../types';
 import DataRecords from './DataRecords';
 import DataSource from './DataSource';
 import EditorModel from '../../editor/model/Editor';
-import { _StringKey } from 'backbone';
+import type { StringKey } from '../../state';
 
 export default class DataRecord<T extends DataRecordProps = DataRecordProps> extends Model<T> {
   public mutable: boolean;
@@ -143,7 +143,7 @@ export default class DataRecord<T extends DataRecordProps = DataRecordProps> ext
    * record.set('name', 'newValue');
    * // Sets 'name' property to 'newValue'
    */
-  set<A extends _StringKey<T>>(
+  set<A extends StringKey<T>>(
     attributeName: DeepPartialDot<T> | A,
     value?: SetOptions | T[A] | undefined,
     options?: SetOptions | undefined,

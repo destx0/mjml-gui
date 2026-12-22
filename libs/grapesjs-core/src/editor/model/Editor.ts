@@ -445,8 +445,16 @@ export default class EditorModel extends Model {
     }
 
     if (stm.isAutosave() && changes >= stm.getStepsBeforeSave()) {
-      this.store().catch((err) => this.logError(err));
+      // mahMail: with no storage to write to, don't serialize the whole project on every change just to drop it.
+      if (stm.getCurrentStorage()) this.store().catch((err) => this.logError(err));
+      else this.settleChanges();
     }
+  }
+
+  /** mahMail: what `store()` does besides storing: text being typed goes to its component, and the count of unsaved changes restarts. */
+  private settleChanges() {
+    setTimeout(() => this.clearDirtyCount(), 1);
+    this.getEditing()?.trigger('sync:content', { noCount: true });
   }
 
   /**

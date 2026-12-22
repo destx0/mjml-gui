@@ -31,6 +31,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `undo_manager/config.ts` | `trackSelection` off by default: selecting isn't an undo step |
 | `utils/keymaster.ts` | Shortcuts ignore contenteditable and Monaco |
 | `editor/model/Editor.ts`, `commands/view/SelectComponent.ts` | No errors when an editor is destroyed while loading, or has no container |
+| `editor/model/Editor.ts` | No storage (`storageManager: false`): a change no longer serializes the whole project just to drop it (`settleChanges`) |
 | `index.ts` | Exports the `Plugin` type |
 | `common/index.ts`, `domain_abstract/model/TypeableCollection.ts` | Native classes: own `extend()` and `modelId()` (Backbone's need ES5 classes), and a `model` function that can be called with `new` |
 | `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes |

@@ -20,6 +20,8 @@ import { compatData, familyName } from '../compat/data';
 import { groupIssues } from '../compat/diagnose';
 import { emailIssues } from '../compat/guide';
 import { compatSettings } from '../compat/settings';
+import { checkEmailUrls, emailUrls, urlFindings } from '../compat/urlCheck';
+import { readAttr } from '../mah/editor/attrs';
 import { sendStatus } from '../sendTest';
 import { OutputMode, outputMode, productionHtml, setOutputMode } from '../production';
 
@@ -182,6 +184,31 @@ export function deliveryChecks(html: string, rendered?: { name: string; html: st
     .map((issue) => ({ level: issue.level === 'info' ? 'info' : 'warn', text: issue.text, detail: issue.detail, rule: issue.rule || issue.id }));
 }
 
+/** The block that has this address, as a link or an image. */
+function componentWithUrl(editor: Editor, url: string): Component | undefined {
+  let found: Component | undefined;
+  editor.getWrapper()?.onAll((cmp) => {
+    if (found) return;
+    const own = ['href', 'src', 'background-url', 'bg-image', 'link'].some((name) => String(readAttr(cmp, name) ?? cmp.getAttributes()[name] ?? '').replace(/&amp;/g, '&') === url);
+    if (own) found = cmp;
+  });
+  return found;
+}
+
+/** Open every link and image of the email (needs internet): what's dead, and one line on the rest. */
+export async function urlChecks(editor: Editor, html: string, onProgress?: (done: number, all: number) => void): Promise<{ checks: ExportCheck[]; summary: string }> {
+  const { urls, templated, acts } = emailUrls(html);
+  const left = [templated && `${templated} with template code`, acts && `${acts} unsubscribe or confirm`].filter(Boolean).join(', ');
+  if (!urls.length) return { checks: [], summary: `Nothing to open${left ? ` (left out: ${left})` : ''}.` };
+  const results = await checkEmailUrls(urls, (done) => onProgress?.(done, urls.length));
+  if (results.every((r) => r.offline)) throw new Error('No internet: nothing could be opened.');
+  const found = urlFindings(urls, results);
+  return {
+    checks: found.map((f) => ({ level: f.level === 'info' ? 'info' : 'warn', text: f.text, detail: f.detail, target: componentWithUrl(editor, f.url) })),
+    summary: `${urls.length - found.filter((f) => f.level !== 'info').length} of ${urls.length} fine${left ? `. Left out: ${left}` : ''}`,
+  };
+}
+
 /** The first component whose image source matches. */
 function imageComponent(editor: Editor, test: (src: string) => boolean): Component | undefined {
   let found: Component | undefined;
@@ -260,6 +287,7 @@ const MENU_CSS = `
 .mjml-export-check .mjml-export-dismiss svg { width: 12px; height: 12px; margin: 0; }
 .mjml-export-rules { display: block; margin: -4px 0 12px auto; border: 0; background: none; padding: 0; color: var(--mj-fg-3); font: 11px var(--mj-font, sans-serif); cursor: pointer; }
 .mjml-export-rules:hover { color: var(--mj-fg); }
+.mjml-export-check > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
 .mjml-export-check svg { width: 15px; height: 15px; margin-top: 1px; }
 .mjml-export-check[data-level="warn"] svg { color: var(--mj-override, #e69875); }
 .mjml-export-check[data-level="info"] svg { color: var(--mj-fg-3); }
@@ -411,13 +439,12 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   };
 
   Commands.add(cmdExportMenu, {
-    async run(_ed: unknown, sender: any = {}) {
+    async run(_ed: unknown, sender: any = {}, opts: { checkUrls?: boolean } = {}) {
       ensureCss();
       const wrap = document.createElement('div');
       wrap.className = 'mjml-export';
 
-      const checks = await exportChecks(editor);
-      if (checks.length) {
+      const checkList = (checks: ExportCheck[]) => {
         const list = document.createElement('div');
         list.className = 'mjml-export-checks';
         checks.forEach((check) => {
@@ -477,8 +504,11 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           }
           list.appendChild(item);
         });
-        wrap.appendChild(list);
-      } else {
+        return list;
+      };
+      const checks = await exportChecks(editor);
+      if (checks.length) wrap.appendChild(checkList(checks));
+      else {
         const ok = document.createElement('div');
         ok.className = 'mjml-export-ok';
         ok.innerHTML = `${uiIcon('check')}<span>No issues found.</span>`;
@@ -498,6 +528,32 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
       } catch {
         // empty editor
       }
+      // Dead links and images: opened only when asked.
+      const urlCount = emailUrls(rawHtml).urls.length;
+      const urlRow = row('Links and images', `${urlCount} web address${urlCount === 1 ? '' : 'es'}`);
+      urlRow.classList.add('mjml-export-urls');
+      urlRow.title = 'Opens every link and image once, from the mahMail server, and lists the dead ones. Needs internet. Unsubscribe links and links with template code are left out.';
+      const urlDesc = urlRow.querySelector('.mjml-export-desc') as HTMLElement;
+      const urlBtn = button('Check', 'link', false, async () => {
+        urlBtn.disabled = true;
+        urlDesc.removeAttribute('data-state');
+        urlDesc.textContent = 'Opening them…';
+        urlRow.nextElementSibling?.matches('.mjml-export-checks') && urlRow.nextElementSibling.remove();
+        try {
+          const { checks: dead, summary } = await urlChecks(editor, rawHtml, (done, all) => (urlDesc.textContent = `Opening them… ${done} of ${all}`));
+          urlDesc.textContent = summary;
+          urlDesc.dataset.state = dead.some((c) => c.level === 'warn') ? 'error' : 'ok';
+          dead.length && urlRow.after(checkList(dead));
+        } catch (err: any) {
+          urlDesc.dataset.state = 'error';
+          urlDesc.textContent = String(err?.message || err);
+        }
+        urlBtn.disabled = false;
+      });
+      urlRow.appendChild(urlBtn);
+      urlCount && wrap.appendChild(urlRow);
+      opts?.checkUrls && urlCount && urlBtn.click();
+
       const hasVm = hasTemplates(editor, rawHtml, headText(editor, 'title'));
       let cachedData: Record<string, any> | undefined;
       if (hasVm) loadRenderData(editor, rawHtml).then((d) => (cachedData = d));

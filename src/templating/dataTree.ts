@@ -526,7 +526,7 @@ export function createDataTree(opts: DataTreeOptions) {
     node.dataset.path = pk(path);
     node.style.setProperty('--d', String(depth));
     const container = t === 'object' || t === 'array';
-    const isOpen = container && open.has(pk(path));
+    const isOpen = container && (!!words.length || open.has(pk(path)));
     if (container) {
       node.classList.add('is-group');
       node.setAttribute('aria-expanded', String(isOpen));
@@ -584,6 +584,14 @@ export function createDataTree(opts: DataTreeOptions) {
     return b;
   }
 
+  /** Search words: only keys and values with all of them (and the groups they're in) show. */
+  let words: string[] = [];
+  const says = (path: Path, v: any) => {
+    const text = `${normPath(path)} ${v !== null && typeof v === 'object' ? '' : v}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  };
+  const found = (path: Path, v: any): boolean => says(path, v) || (v !== null && typeof v === 'object' && Object.keys(v).some((k) => found([...path, Array.isArray(v) ? Number(k) : k], v[k])));
+
   function walk(out: HTMLElement[], parent: any, parentPath: Path, depth: number, used: Set<string> | null) {
     const entries: [string | number, any][] = Array.isArray(parent) ? parent.map((v, i) => [i, v]) : Object.entries(parent);
     entries.forEach(([k, v]) => {
@@ -594,10 +602,11 @@ export function createDataTree(opts: DataTreeOptions) {
         seen.add(key);
         depth === 0 && (typeOf(v) === 'object' || typeOf(v) === 'array') && open.add(key);
       }
+      if (words.length && !found(path, v)) return;
       out.push(row(path, v, depth, used));
-      if ((typeOf(v) === 'object' || typeOf(v) === 'array') && open.has(key)) walk(out, v, path, depth + 1, used);
+      if ((typeOf(v) === 'object' || typeOf(v) === 'array') && (words.length || open.has(key))) walk(out, v, path, depth + 1, used);
     });
-    out.push(Array.isArray(parent) ? addButton('item', depth, () => addItem(parentPath)) : addButton('key', depth, () => addKey(parentPath)));
+    words.length || out.push(Array.isArray(parent) ? addButton('item', depth, () => addItem(parentPath)) : addButton('key', depth, () => addKey(parentPath)));
   }
 
   function render() {
@@ -609,6 +618,7 @@ export function createDataTree(opts: DataTreeOptions) {
     root.textContent = '';
     root.append(...rows);
     if (!Object.keys(data).length) root.prepend(h('div', `${T}-empty`, 'No data yet. Add a key, or “Add missing” to start from the variables this email uses.'));
+    else if (!rows.length) root.prepend(h('div', `${T}-empty`, 'No key or value with that.'));
     root.scrollTop = y;
     if (pendingFocus) {
       const target = root.querySelector<HTMLElement>(`[data-path='${CSS_ESC(pk(pendingFocus.path))}']`);
@@ -636,6 +646,11 @@ export function createDataTree(opts: DataTreeOptions) {
       render();
     },
     get: () => clone(data),
+    /** Show only the keys and values with these words ('' = everything). */
+    filter(query: string) {
+      words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      render();
+    },
     /** Re-dim after the email changed (variables used). */
     refresh: () => !root.contains(document.activeElement) && render(),
   };

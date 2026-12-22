@@ -144,6 +144,7 @@ export const uiIconBodies = {
   subscript: '<path d="m4 6 8 10M12 6l-8 10M16 15.5c0-1.2 1-2 2-2s2 .7 2 1.8c0 1.6-4 2.4-4 4.2h4"/>',
   'clear-format': '<path d="M6 5h12M12 5l-3 14"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/>',
   'list-gap': '<path d="M9.5 6H20M9.5 12H20M9.5 18H20"/><path d="M4.5 4v4M4.5 16v4M3 9.5h3M3 14.5h3"/>',
+  highlight: '<path d="m14.5 4.5 5 5-8 8H7.5l-1-1v-4z"/><path d="m11.5 7.5 5 5"/><path d="M4 21h16" stroke-width="2.4"/>',
   'text-color': '<path d="M6.5 16 12 4l5.5 12M8.4 12h7.2"/><path d="M4 20h16" stroke-width="3"/>',
 };
 

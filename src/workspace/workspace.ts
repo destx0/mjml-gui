@@ -59,6 +59,9 @@ export interface ProjectMeta {
   lint?: unknown;
   /** Saved special links (Unsubscribe, View in browser…) the link editor offers. */
   links?: unknown;
+  /** Named show/hide conditions, and how new blocks look (library/projectSettings.ts). */
+  conditions?: unknown;
+  defaults?: unknown;
 }
 
 /** What a new project starts with. */
@@ -449,6 +452,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       await project.loadAssetUrls();
       return {
         assetUrl: (path) => assetUrls.get(path),
+        assets: () => Array.from(assetUrls.keys()),
         webFonts: await project.webFonts(),
       };
     },

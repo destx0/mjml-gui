@@ -13,7 +13,7 @@
  * Each issue has a `rule` id: a project can turn rules off (see lintConfig.ts).
  */
 import { TEMPLATE_CODE, hasTemplate, hostOf, isBadContact, isBadWebAddress, isLocalHost, isRelative, isShortener, plainHref } from './hrefs';
-import { MahElement, MahNode, getAttr, isElement } from '../mah/ast';
+import { MahDocument, MahElement, MahNode, getAttr, isElement } from '../mah/ast';
 import { contrastRatio, toHex } from '../mah/color';
 import { parseDecls } from '../mah/css';
 import { parseMah } from '../mah/parse';
@@ -77,15 +77,38 @@ const visible = (s: string) => decode(s.replace(TEMPLATE_CODE, 'x')).replace(/(?
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export interface QualityOptions {
-  /** Only these rules (default: all). */
-  rules?: string[];
+/** One place with a problem: what's wrong there, in a line. */
+export interface QualitySpot {
+  rule: string;
+  level: QualityLevel;
+  text: string;
+  /** The element it's about, and those around it (outermost first). */
+  path: MahElement[];
 }
 
-export function qualityIssues(html: string, _opts: QualityOptions = {}): QualityIssue[] {
+export interface QualityOptions {
+  /** Called for every single place (the issues group them). */
+  onSpot?: (spot: QualitySpot) => void;
+  /** The parsed document, when the caller has it (its styles inline). */
+  doc?: MahDocument;
+}
+
+/** A colour that can't be told (from data, a gradient): nothing is compared with it. */
+const UNKNOWN = '$';
+
+export function qualityIssues(html: string, opts: QualityOptions = {}): QualityIssue[] {
   const issues: QualityIssue[] = [];
   if (!html) return issues;
-  const { doc } = parseMah(html);
+  const doc = opts.doc ?? parseMah(html).doc;
+  const parents = new Map<MahElement, MahElement>();
+  const climb = (list: MahNode[], parent?: MahElement): void => list.forEach((n) => isElement(n) && (parent && parents.set(n, parent), climb(n.children, n)));
+  opts.onSpot && climb(doc.children);
+  const spot = (rule: string, level: QualityLevel, text: string, node: MahElement | undefined) => {
+    if (!opts.onSpot || !node) return;
+    const path: MahElement[] = [];
+    for (let n: MahElement | undefined = node; n; n = parents.get(n)) path.unshift(n);
+    opts.onSpot({ rule, level, text, path });
+  };
   const all: MahElement[] = [];
   const collect = (list: MahNode[]): void => list.forEach((n) => isElement(n) && (all.push(n), collect(n.children)));
   collect(doc.children);
@@ -97,7 +120,8 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
   const small = new Map<string, string>();
   let words = 0;
   const headings: number[] = [];
-  const walk = (list: MahNode[], ctx: Ctx) => {
+  const headingEls: MahElement[] = [];
+  const walk = (list: MahNode[], ctx: Ctx, holder?: MahElement) => {
     for (const n of list) {
       if (n.type === 'text') {
         if (ctx.hidden) continue;
@@ -109,10 +133,12 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
         const large = (ctx.size ?? 16) >= 24 || ((ctx.size ?? 16) >= 18.66 && ctx.bold);
         const ratio = ctx.image ? undefined : contrastRatio(color, bg);
         if (ratio !== undefined && ratio < (large ? 3 : 4.5)) {
+          spot('contrast', 'warn', `Contrast ${ratio.toFixed(1)}:1, needs ${large ? 3 : 4.5}:1 (${toHex(color)} on ${toHex(bg)})`, holder);
           const key = `${toHex(color)} on ${toHex(bg)} (${ratio.toFixed(1)}:1)`;
           lowContrast.has(key) || lowContrast.set(key, t.slice(0, 40));
         }
         if (ctx.size !== undefined && ctx.size > 2 && ctx.size < 14) {
+          spot('small-text', 'info', `${ctx.size}px text is hard to read on phones`, holder);
           const key = `${ctx.size}px`;
           small.has(key) || small.set(key, t.slice(0, 40));
         }
@@ -129,8 +155,7 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
       const display = val('display');
       if (display === 'none' || val('mso-hide') === 'all' || val('max-height') === '0' || val('opacity') === '0') next.hidden = true;
       const color = val('color');
-      if (color && !hasTemplate(color)) next.color = color;
-      else if (color) next.color = undefined;
+      if (color && !/^(inherit|unset|currentcolor)$/i.test(color)) next.color = hasTemplate(color) ? UNKNOWN : color;
       const bgAttr = getAttr(n, 'bgcolor');
       const background = val('background-color') ?? val('background');
       if (background && /url\(/i.test(background)) next.image = true;
@@ -140,24 +165,29 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
         next.bg = plain || bgAttr || next.bg;
         next.image = /url\(/i.test(background || '') || !!getAttr(n, 'background');
       } else if (getAttr(n, 'background')) next.image = true;
+      else if (background && !/^(transparent|none|inherit|initial|unset|0)\b/i.test(background)) next.image = true;
+      if (n.name === 'td' && ctx.image && (getAttr(n, 'background') || /url\(/i.test(`${background || ''}${val('background-image') || ''}`)))
+        spot('nested-vml', 'warn', 'Background image inside another: Outlook breaks it', n);
       const size = /^(\d+(?:\.\d+)?)px$/.exec(val('font-size') || '')?.[1];
       if (size) next.size = Number(size);
+      // Grows to the email's phone text size there (`phone-text`).
+      if (/\bmah-pt\d*\b/.test(getAttr(n, 'class') || '')) next.size = Math.max(next.size ?? 16, 16);
       const weight = val('font-weight');
       if (weight) next.bold = /bold|[6-9]00/.test(weight);
       if (/^h[1-6]$/.test(n.name)) {
         next.bold = next.bold || !weight;
-        if (!next.hidden) headings.push(Number(n.name[1]));
+        if (!next.hidden) headings.push(Number(n.name[1])), headingEls.push(n);
       }
       if (n.name === 'strong' || n.name === 'b' || n.name === 'th') next.bold = true;
       if (n.name === 'img') continue;
-      walk(n.children, next);
+      walk(n.children, next, n);
     }
   };
   if (body) {
     const bd = parseDecls(getAttr(body, 'style') || '');
     const bg = bd.reverse().find((d) => d.prop === 'background-color')?.value;
-    walk(body.children, { bg, image: false, bold: false, hidden: false });
-  }
+    walk(body.children, { bg, image: false, bold: false, hidden: false }, body);
+  } else if (opts.doc) walk(doc.children, { image: false, bold: false, hidden: false });
   if (lowContrast.size) {
     const list = Array.from(lowContrast);
     issues.push({
@@ -188,7 +218,11 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
   const skips: string[] = [];
   headings.forEach((h, i) => {
     const prev = i ? headings[i - 1] : undefined;
-    if (prev !== undefined && h > prev + 1) skips.push(`h${prev} → h${h}`);
+    if (prev !== undefined && h > prev + 1) {
+      skips.push(`h${prev} → h${h}`);
+      spot('headings', 'info', `Skips a heading level (h${prev} → h${h})`, headingEls[i]);
+    }
+    if (h === 1 && headings.indexOf(1) !== i) spot('headings', 'info', 'Another h1: screen readers expect one', headingEls[i]);
   });
   if (h1s > 1 || skips.length) {
     issues.push({
@@ -201,9 +235,9 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
 
   /* ---------------- images ---------------- */
   const imgs = all.filter((n) => n.name === 'img' && !(Number(getAttr(n, 'width')) <= 2 && Number(getAttr(n, 'height')) <= 2));
-  const fileAlts = imgs
-    .map((n) => getAttr(n, 'alt') || '')
-    .filter((alt) => /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(alt.trim()) || /^(img|image|dsc|pxl|photo|screenshot|untitled)[-_ ]?\d+/i.test(alt.trim()));
+  const isFileAlt = (alt: string) => /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(alt.trim()) || /^(img|image|dsc|pxl|photo|screenshot|untitled)[-_ ]?\d+/i.test(alt.trim());
+  const fileAlts = imgs.map((n) => getAttr(n, 'alt') || '').filter(isFileAlt);
+  imgs.forEach((n) => isFileAlt(getAttr(n, 'alt') || '') && spot('alt-filename', 'warn', 'Alt text is a file name: say what the image shows', n));
   fileAlts.length &&
     issues.push({
       rule: 'alt-filename',
@@ -229,8 +263,14 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
   }
 
   /* ---------------- buttons ---------------- */
-  const shortButtons = all.filter((n) => n.name === 'table' && /\bmah-btn\b/.test(getAttr(n, 'class') || '')).filter((t) => {
-    let link: MahElement | undefined;
+  // Ours are tables; in hand-written HTML, a padded link shown as a block.
+  const isHandButton = (n: MahElement) => {
+    if (!opts.doc || n.name !== 'a') return false;
+    const d = parseDecls(getAttr(n, 'style') || '');
+    return d.some((x) => x.prop === 'display' && /block/.test(x.value)) && d.some((x) => /^padding(-top|-bottom)?$/.test(x.prop) && /[1-9]/.test(x.value));
+  };
+  const shortButtons = all.filter((n) => (n.name === 'table' && /\bmah-btn\b/.test(getAttr(n, 'class') || '')) || isHandButton(n)).filter((t) => {
+    let link: MahElement | undefined = t.name === 'a' ? t : undefined;
     const find = (list: MahNode[]): void => list.forEach((c) => isElement(c) && (c.name === 'a' && !link ? (link = c) : find(c.children)));
     find(t.children);
     if (!link) return false;
@@ -243,7 +283,9 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
     const fs = px(v('font-size')) ?? 16;
     const lhRaw = v('line-height');
     const lh = px(lhRaw?.endsWith('px') ? lhRaw : undefined) ?? (lhRaw && /^\d+(\.\d+)?$/.test(lhRaw) ? Number(lhRaw) * fs : fs * 1.2);
-    return top + bottom + lh < 44;
+    const tall = Math.round(top + bottom + lh);
+    tall < 44 && spot('touch-target', 'info', `${tall}px tall: fingers need about 44px`, link);
+    return tall < 44;
   });
   shortButtons.length &&
     issues.push({
@@ -282,7 +324,7 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
       isBadContact(plain) && bad.mailto.push(href);
     } else if (/^#/.test(href)) {
       const id = href.slice(1);
-      if (id && !ids.has(id)) bad.anchor.push(href);
+      if (id && !ids.has(id)) bad.anchor.push(href), spot('link-anchor', 'warn', `Nothing here has the id “${id}”`, a);
     } else if (isBadWebAddress(plain)) {
       bad.syntax.push(href);
     } else if (isRelative(href, plain)) {
@@ -294,11 +336,12 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
       const shown = /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/?#]\S*)?$/i.exec(text)?.[1]?.toLowerCase();
       if (shown && host && !hasTemplate(href) && shown.replace(/^www\./, '') !== host.replace(/^www\./, '') && !host.endsWith(`.${shown.replace(/^www\./, '')}`)) {
         bad.mismatch.push(`${text} → ${host}`);
+        spot('link-mismatch', 'warn', `Shows ${shown} but goes to ${host}: looks like phishing`, a);
       }
     }
     if (getAttr(a, 'target') === '_blank' && !/noopener|noreferrer/i.test(getAttr(a, 'rel') || '')) bad.noopener++;
     const hasImage = a.children.some((c) => isElement(c) && (c.name === 'img' || c.children.some((d) => isElement(d) && d.name === 'img')));
-    if (!hasImage && VAGUE.has(text.toLowerCase().replace(/[.!…→>»]+$/, '').trim())) bad.vague.push(text);
+    if (!hasImage && VAGUE.has(text.toLowerCase().replace(/[.!…→>»]+$/, '').trim())) bad.vague.push(text), spot('vague-link', 'info', `“${text}” doesn’t say where it goes`, a);
   }
   bad.vague.length &&
     issues.push({

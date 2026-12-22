@@ -48,6 +48,9 @@ export interface AnalyzeOptions {
 
 /** .mah tags the compiler replaces (tables, divs), and `<body>` / `<html>` settings. */
 const MAH_LOWERED = new Set(['section', 'box', 'row', 'col', 'btn', 'include', 'content', 'body', 'html', 'main', 'header', 'footer', 'article', 'aside', 'nav', 'figure', 'figcaption', 'hgroup', 'address']);
+const BACKGROUNDS = new Set(['css-background-image', 'css-background-size', 'css-background-position', 'css-background-repeat', 'css-background-origin']);
+/** Inline styles the compiler draws for classic Outlook too (VML): it says so itself where it can't (`mah/btn-square`). */
+const COMPILED: Record<string, Set<string>> = { btn: new Set(['css-border-radius']), section: BACKGROUNDS, box: BACKGROUNDS, col: BACKGROUNDS };
 /** `https://…`, `//…`: a stylesheet the inbox would fetch (the compiler keeps it). */
 const REMOTE_URL = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 
@@ -281,6 +284,8 @@ class Collector {
   hits: CompatHit[] = [];
   /** Hits found now are `soft`. */
   soft = false;
+  /** Features not worth a hit in the declarations read now. */
+  skip?: Set<string>;
   add(slug: string | null | undefined, start: number, end: number, evidence: string, onAttr = false) {
     if (!slug || !featureBySlug(slug)) return;
     const hit: CompatHit = { slug, start, end, evidence: evidence.trim().slice(0, 80) };
@@ -388,7 +393,7 @@ function scanDeclaration(text: string, at: number, out: Collector, idx: Map<stri
     readDeclaration(text, 0, own, idx);
     declarations.set(text, (found = own.hits));
   }
-  for (const h of found) out.hits.push({ slug: h.slug, start: h.start + at, end: h.end + at, evidence: h.evidence, ...(out.soft ? { soft: true } : null) });
+  for (const h of found) if (!out.skip?.has(h.slug)) out.hits.push({ slug: h.slug, start: h.start + at, end: h.end + at, evidence: h.evidence, ...(out.soft ? { soft: true } : null) });
 }
 
 function readDeclaration(text: string, at: number, out: Collector, idx: Map<string, string>) {
@@ -663,7 +668,9 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
     if (opts.mah && MAH_LOWERED.has(tag)) scanLayoutAttrs(tag, attrs, out, opts);
     else scanHtmlTag(tag, nameAt, attrs, out, idx);
     // Inline styles anywhere.
+    out.skip = opts.mah ? COMPILED[tag] : undefined;
     attrs.forEach((a) => a.name === 'style' && a.value && scanStyleAttr(a.value, a.valueAt, out, idx));
+    out.skip = undefined;
   }
   return out.inOrder();
 }

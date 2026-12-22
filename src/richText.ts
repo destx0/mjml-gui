@@ -1,6 +1,6 @@
 /**
  * Rich text for emails: extra text-toolbar actions (bulleted / numbered
- * lists, superscript, subscript, text color) and a link popover that writes
+ * lists, superscript, subscript, text color, highlight, alignment) and a link popover that writes
  * email-safe inline styles on `<a>` (URL, color, bold, underline, new tab),
  * and clean pastes (pasteClean.ts: bold, italic, links and breaks kept,
  * typography fixed, Word / Docs styling gone).
@@ -9,6 +9,8 @@
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from './icons';
+import { recentColors, rememberColor } from './inspector/recentColors';
+import { readAttr, setAttrs } from './mah/editor/attrs';
 import { isMahActive } from './mah/editor/state';
 import { mahTokens } from './mah/editor/tokens';
 import { cleanPaste } from './pasteClean';
@@ -146,6 +148,8 @@ function popover(anchor: HTMLElement | undefined, build: (panel: HTMLElement, cl
   };
   const onDown = (e: Event) => !panel.contains(e.target as Node) && !anchor?.contains(e.target as Node) && close();
   const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close());
+  // A press outside the canvas ends text editing: not in here.
+  panel.addEventListener('mousedown', (e) => e.stopPropagation());
   build(panel, close);
   document.body.appendChild(panel);
   const rect = anchor?.getBoundingClientRect();
@@ -159,10 +163,17 @@ function popover(anchor: HTMLElement | undefined, build: (panel: HTMLElement, cl
   return close;
 }
 
-const swatchRow = (editor: Editor | undefined, current: string, pick: (color: string) => void) => {
+const swatchRow = (editor: Editor | undefined, current: string, use: (color: string) => void, colors?: string[]) => {
+  const pick = (color: string) => {
+    rememberColor(color);
+    use(color);
+  };
   const row = document.createElement('div');
   row.className = 'mahrt-swatches';
-  textSwatches(editor).forEach((color) => {
+  const brand = colors || textSwatches(editor);
+  const known = new Set(brand.map((c) => c.toLowerCase()));
+  // The email's colors, then the last ones picked.
+  [...brand, ...recentColors().filter((c) => /^#[0-9a-f]{6}$/.test(c) && !known.has(c)).slice(0, 6)].forEach((color) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'mahrt-swatch';
@@ -280,29 +291,34 @@ function openLinkPopover(editor: Editor, rte: any) {
   });
 }
 
-function openColorPopover(editor: Editor, rte: any) {
+/** Marker colors dark text stays readable on. */
+export const HIGHLIGHTS = ['#fff3a3', '#d3f2c2', '#cfe8ff', '#ffd9e6', '#ffe0b8', '#e6dcff'];
+
+/** Color (or highlight: `background-color`) of the selected text, as an inline style on a `<span>`. */
+function openColorPopover(editor: Editor, rte: any, prop: 'color' | 'backgroundColor' = 'color') {
   const range = saveRange(rte);
   const span = closestInSelection(rte, 'SPAN');
-  popover(anchorOf(rte, 'Text color'), (panel, close) => {
+  const highlight = prop === 'backgroundColor';
+  popover(anchorOf(rte, highlight ? 'Highlight' : 'Text color'), (panel, close) => {
     const pick = (color: string) => {
       restoreRange(rte, range);
       const target = span && range && span.textContent === range.toString() ? span : wrapSelection(rte, range, 'span');
       if (target) {
-        target.style.color = color;
+        target.style[prop] = color;
         target.removeAttribute('data-selectme');
         changed(rte);
       }
       close();
     };
-    panel.appendChild(swatchRow(editor, toHex(span?.style.color || ''), pick));
+    panel.appendChild(swatchRow(editor, toHex(span?.style[prop] || ''), pick, highlight ? HIGHLIGHTS : undefined));
     const clear = document.createElement('button');
     clear.type = 'button';
     clear.className = 'mahrt-clear';
-    clear.textContent = 'No color';
-    clear.disabled = !span?.style.color;
+    clear.textContent = highlight ? 'No highlight' : 'No color';
+    clear.disabled = !span?.style[prop];
     clear.addEventListener('click', () => {
       if (span) {
-        span.style.color = '';
+        span.style[prop] = '';
         if (!span.getAttribute('style')) span.replaceWith(...Array.from(span.childNodes));
         changed(rte);
       }
@@ -310,6 +326,37 @@ function openColorPopover(editor: Editor, rte: any) {
     });
     panel.appendChild(clear);
   });
+}
+
+type Align = 'left' | 'center' | 'right';
+const ALIGN_TAGS = new Set(['P', 'DIV', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TD', 'BLOCKQUOTE']);
+
+/** The paragraphs, list items… inside the edited text that the selection touches; none = the text is one paragraph. */
+function selectedBlocks(rte: any): HTMLElement[] {
+  const range = saveRange(rte);
+  if (!range || !rte.el) return [];
+  const all = (Array.from(rte.el.querySelectorAll('*')) as HTMLElement[]).filter((el) => ALIGN_TAGS.has(el.tagName) && range.intersectsNode(el));
+  return all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
+}
+
+const alignOf = (editor: Editor, rte: any): string => {
+  const block = selectedBlocks(rte)[0];
+  if (block) return block.style.textAlign;
+  const cmp = editor.getEditing?.() || editor.getSelected();
+  return cmp ? String(readAttr(cmp, 'style:text-align') || '') : '';
+};
+
+/** Align the selected paragraphs (the same button again: back to how the text was). */
+export function alignSelection(editor: Editor, rte: any, align: Align) {
+  const next = alignOf(editor, rte) === align ? '' : align;
+  const blocks = selectedBlocks(rte);
+  blocks.forEach((el) => {
+    el.style.textAlign = next;
+    if (!el.getAttribute('style')) el.removeAttribute('style');
+  });
+  const cmp = editor.getEditing?.() || editor.getSelected();
+  if (!blocks.length && cmp) setAttrs(cmp, { 'style:text-align': next });
+  changed(rte);
 }
 
 function openListGapPopover(rte: any) {
@@ -384,13 +431,8 @@ export const RICH_TEXT_CSS = `
 /** The extra toolbar actions, in toolbar order. */
 export function richTextActions(editor: Editor) {
   return [
-    { name: 'mah-ul', icon: icon('list-bullet'), attributes: { title: 'Bulleted list' }, result: (rte: any) => toggleList(rte, 'insertUnorderedList', 'UL'), state: (rte: any) => state(rte, 'insertUnorderedList') },
-    { name: 'mah-ol', icon: icon('list-number'), attributes: { title: 'Numbered list' }, result: (rte: any) => toggleList(rte, 'insertOrderedList', 'OL'), state: (rte: any) => state(rte, 'insertOrderedList') },
-    { name: 'mah-sup', icon: icon('superscript'), attributes: { title: 'Superscript' }, result: (rte: any) => (rte.exec('superscript'), changed(rte)), state: (rte: any) => state(rte, 'superscript') },
-    { name: 'mah-sub', icon: icon('subscript'), attributes: { title: 'Subscript' }, result: (rte: any) => (rte.exec('subscript'), changed(rte)), state: (rte: any) => state(rte, 'subscript') },
-    { name: 'mah-list-gap', icon: icon('list-gap'), attributes: { title: 'List item spacing' }, result: (rte: any) => openListGapPopover(rte) },
     { name: 'mah-color', icon: icon('text-color'), attributes: { title: 'Text color' }, result: (rte: any) => openColorPopover(editor, rte) },
-    { name: 'mah-clear', icon: icon('clear-format'), attributes: { title: 'Clear formatting' }, result: (rte: any) => clearSelectionFormatting(rte) },
+    { name: 'mah-highlight', icon: icon('highlight'), attributes: { title: 'Highlight' }, result: (rte: any) => openColorPopover(editor, rte, 'backgroundColor'), state: (rte: any) => (closestInSelection(rte, 'SPAN')?.style.backgroundColor ? 1 : 0) },
     {
       name: 'link',
       icon: icon('link'),
@@ -398,6 +440,19 @@ export function richTextActions(editor: Editor) {
       result: (rte: any) => openLinkPopover(editor, rte),
       state: (rte: any) => (closestInSelection(rte, 'A') ? 1 : 0),
     },
+    { name: 'mah-sup', icon: icon('superscript'), attributes: { title: 'Superscript' }, result: (rte: any) => (rte.exec('superscript'), changed(rte)), state: (rte: any) => state(rte, 'superscript') },
+    { name: 'mah-sub', icon: icon('subscript'), attributes: { title: 'Subscript' }, result: (rte: any) => (rte.exec('subscript'), changed(rte)), state: (rte: any) => state(rte, 'subscript') },
+    ...(['left', 'center', 'right'] as const).map((align) => ({
+      name: `mah-align-${align}`,
+      icon: icon(({ left: 'textLeft', center: 'textCenter', right: 'textRight' } as const)[align]),
+      attributes: { title: `Align ${align}` },
+      result: (rte: any) => alignSelection(editor, rte, align),
+      state: (rte: any) => (alignOf(editor, rte) === align ? 1 : 0),
+    })),
+    { name: 'mah-ul', icon: icon('list-bullet'), attributes: { title: 'Bulleted list' }, result: (rte: any) => toggleList(rte, 'insertUnorderedList', 'UL'), state: (rte: any) => state(rte, 'insertUnorderedList') },
+    { name: 'mah-ol', icon: icon('list-number'), attributes: { title: 'Numbered list' }, result: (rte: any) => toggleList(rte, 'insertOrderedList', 'OL'), state: (rte: any) => state(rte, 'insertOrderedList') },
+    { name: 'mah-list-gap', icon: icon('list-gap'), attributes: { title: 'List item spacing' }, result: (rte: any) => openListGapPopover(rte) },
+    { name: 'mah-clear', icon: icon('clear-format'), attributes: { title: 'Clear formatting' }, result: (rte: any) => clearSelectionFormatting(rte) },
   ];
 }
 

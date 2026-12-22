@@ -19,6 +19,8 @@ export interface MahElement {
   selfClosing?: boolean;
   /** Source offset of `<`, for diagnostics. */
   start?: number;
+  /** From a component file: `start` is an offset there, not in the document. */
+  foreign?: boolean;
 }
 
 export interface MahText {
@@ -78,7 +80,7 @@ export const INLINE_TAGS = new Set([
 ]);
 
 /** The .mah layout and composition tags. */
-export const MAH_TAGS = new Set(['box', 'row', 'col', 'btn', 'include', 'content', 'grid', 'menu', 'social']);
+export const MAH_TAGS = new Set(['box', 'row', 'col', 'btn', 'include', 'content', 'each', 'item', 'grid', 'menu', 'social']);
 
 /**
  * Built-in blocks the compiler draws from their attributes and children

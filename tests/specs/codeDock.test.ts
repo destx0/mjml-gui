@@ -4,7 +4,7 @@ import { cmdCodeDock } from '../../src/codeEditor/toggleCodeDock';
 import { mountDeviceBar } from '../../src/deviceBar';
 import { getLayout } from '../../src/ui/layout';
 import { createCodeDock, CodeDockDeps, readStoredWidth } from '../../src/codeEditor/dock';
-import { registerMahLanguage, MAH_TAG_DOCS } from '../../src/codeEditor/mahLanguage';
+import { registerMahLanguage, setCompletionContext } from '../../src/codeEditor/mahLanguage';
 import { formatMah } from '../../src/mah/format';
 import type { Mock } from 'vitest';
 
@@ -435,16 +435,20 @@ describe('registerMahLanguage', () => {
     expect(monaco.languages.register).toHaveBeenCalledTimes(1);
   });
 
-  test('completion provider suggests .mah tags with closing snippet', () => {
+  test('completions come from the model’s own project', async () => {
     const monaco = fakeMonaco();
     registerMahLanguage(monaco);
     const provider = (monaco.languages.registerCompletionItemProvider as Mock).mock.calls[0][1];
-    const { suggestions } = provider.provideCompletionItems();
-    const names = suggestions.map((s: any) => s.label);
-    expect(names).toEqual(expect.arrayContaining(['box', 'row', 'col', 'btn', 'img']));
-    expect(names.length).toBe(MAH_TAG_DOCS.length);
-    expect(suggestions[0].insertText).toContain('</');
-    expect(suggestions.find((x: any) => x.label === 'img').insertText).toContain('/>');
+    const model = (value: string) => ({ getValue: () => value, getOffsetAt: (p: number) => p, getPositionAt: (o: number) => ({ lineNumber: 1, column: o + 1 }) });
+    const src = '<p>a</p><>';
+    const m = model(src);
+    setCompletionContext(m, async () => ({ components: [{ name: 'Card', props: [], lists: [], areas: [''] }] }));
+    const { suggestions } = await provider.provideCompletionItems(m, 9);
+    const byName = (n: string) => suggestions.find((x: any) => (x.label.label ?? x.label) === n);
+    expect(byName('box')).toMatchObject({ insertText: 'box>$0</box>', insertTextRules: 1, range: { startColumn: 10, endColumn: 11 } });
+    expect(byName('img').insertText).toContain('/>');
+    expect(byName('Card').insertText).toBe('Card>$0</Card>');
+    expect((await provider.provideCompletionItems(model('<p>plain text</p>'), 8)).suggestions).toEqual([]);
   });
 
   test('<style> opens a CSS tokenizer state closed by </style>', () => {

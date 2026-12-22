@@ -6,7 +6,8 @@
  * Everything here is pure (no Monaco): offsets in, offsets out.
  */
 
-export type DiagSeverity = 'error' | 'warning';
+/** `info`: worth knowing, not a fault (small text, a short button). */
+export type DiagSeverity = 'error' | 'warning' | 'info';
 
 export interface Diagnostic {
   severity: DiagSeverity;
@@ -28,7 +29,10 @@ export interface ValidationError {
   tagName?: string;
   formattedMessage?: string;
   /** A warning never blocks Apply. */
-  level?: 'error' | 'warning';
+  level?: 'error' | 'warning' | 'info';
+  /** Exact offsets (default: the whole line). */
+  start?: number;
+  end?: number;
   /** Rule id (`mah/unknown-tag`). */
   code?: string;
   /** Checker name shown with the problem (default `.mah`). */
@@ -57,11 +61,11 @@ export function mapErrors(src: string, errors: ValidationError[]): Diagnostic[] 
     const lineEnd = src.indexOf('\n', from);
     const to = lineEnd < 0 ? src.length : lineEnd;
     const lead = /^\s*/.exec(src.slice(from, to))![0].length;
-    const range = { start: from + lead, end: Math.max(to, from + lead + 1) };
+    const range = e?.start !== undefined && e.end !== undefined ? { start: e.start, end: e.end } : { start: from + lead, end: Math.max(to, from + lead + 1) };
     const key = `${range.start}:${message}`;
     if (seen.has(key)) return;
     seen.add(key);
-    const severity: DiagSeverity = e?.level === 'warning' ? 'warning' : 'error';
+    const severity: DiagSeverity = e?.level === 'warning' || e?.level === 'info' ? e.level : 'error';
     out.push({ severity, message, start: range.start, end: range.end, source: e?.source || '.mah', ...(e?.code ? { code: e.code } : {}) });
   });
   return out;

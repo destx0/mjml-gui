@@ -6,18 +6,20 @@
  *   `border-collapse:separate` so the radius shows. `@media` margins on a
  *   box's class follow it there through a generated class on the table.
  * - Buttons: fill and radius move to the cell (`bgcolor`, `mso-padding-alt`),
- *   type and padding stay on the link; with a px width and a radius, a VML
- *   `v:roundrect` gives Outlook desktop a rounded button.
+ *   type and padding stay on the link; one with a radius gets a VML
+ *   `v:roundrect`, so Outlook desktop draws it rounded (as wide as its
+ *   `width`, or as its label's estimated width).
  * - Images: `border="0"`, `display:block` when they sit directly in a cell.
  * - `mso-line-height-rule:exactly` where Outlook would otherwise grow a line.
  * - Temporary `data-mah-*` markers are removed.
  */
 import { selectAll } from 'css-select';
-import { MahAttr, MahElement, MahNode, el, getAttr, hasAttr, isElement } from './ast';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isElement, lineCol } from './ast';
 import { luminance, toHex } from './color';
 import { CssItem, CssRule, Decl, makeAdapter, parseDecls, printStyle, setStyle } from './css';
 import { printInline } from './format';
 import { MARK } from './lower';
+import { textWidth } from './textWidth';
 
 const NON_COLORS = /^(transparent|none|inherit|initial|unset|currentcolor)$/i;
 
@@ -162,7 +164,46 @@ export function darkSafeFill(d: Decl): Decl {
   return next === d.value ? d : { ...d, value: next };
 }
 
-function button(table: MahElement): MahNode[] {
+/** Text styles a button's label takes from around it (Word gives a VML shape's text none). */
+const LABEL_PROPS = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-transform', 'text-align'];
+type Inherited = Record<string, string>;
+
+export interface PostContext {
+  diagnostics: MahDiagnostic[];
+  file?: string;
+  src?: string;
+}
+
+const ENTITIES: Record<string, string> = { nbsp: '\u00a0', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rarr: '→', raquo: '»', rsaquo: '›', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', eacute: 'é', copy: '©', reg: '®', trade: '™', zwnj: '', shy: '' };
+
+/** A label's lines as they read, or undefined where its width can't be known (Velocity, tokens, an unsized image). */
+function labelLines(nodes: MahNode[]): { text: string; extra: number }[] | undefined {
+  const lines = [{ text: '', extra: 0 }];
+  let known = true;
+  const walk = (list: MahNode[]) =>
+    list.forEach((n) => {
+      const line = lines[lines.length - 1];
+      if (n.type === 'text') {
+        if (/\$!?[{a-zA-Z_]|\{\{|#\{?(if|foreach|else|end|set)\b/.test(n.value)) known = false;
+        line.text += n.value
+          .replace(/\s+/g, ' ')
+          .replace(/&#(x?)([0-9a-f]+);/gi, (_m, x: string, v: string) => String.fromCodePoint(Math.min(0x10ffff, parseInt(v, x ? 16 : 10) || 32)))
+          .replace(/&([a-z]+);/gi, (_m, name: string) => ENTITIES[name.toLowerCase()] ?? 'm');
+      } else if (n.type === 'directive') known = false;
+      else if (isElement(n)) {
+        if (n.name === 'br') lines.push({ text: '', extra: 0 });
+        else if (n.name === 'img') {
+          const w = pxNum(getAttr(n, 'width') || undefined);
+          if (w === undefined) known = false;
+          else line.extra += w;
+        } else walk(n.children);
+      }
+    });
+  walk(nodes);
+  return known ? lines.map((l) => ({ ...l, text: l.text.trim() })) : undefined;
+}
+
+function button(table: MahElement, inherited: Inherited, ctx?: PostContext): MahNode[] {
   const tr = table.children.find(isElement);
   const td = tr?.children.find(isElement);
   const a = td?.children.find(isElement);
@@ -205,31 +246,67 @@ function button(table: MahElement): MahNode[] {
   // Hidden on desktop: Outlook never sees it, so no VML for it either.
   if (hasAttr(table, MARK.hidden)) return wrap([table]);
 
-  // VML for Outlook desktop: needs a px width, a radius and a computable height.
-  const width = pxNum(getAttr(table, MARK.btn) || undefined);
+  // VML for Outlook desktop: needs a radius, a width and a computable height.
   const r = pxNum(radius?.split(/\s+/)[0]);
+  if (!r) return wrap([table]);
+  const look = (p: string) => lastValue(keep, p) ?? inherited[p];
   const fill = toHex(plainColor(lastValue(moved, 'background-color')) || plainColor(lastValue(moved, 'background')));
-  const fontSize = pxNum(lastValue(keep, 'font-size'));
-  const lhRaw = lastValue(keep, 'line-height');
-  const lh = pxNum(lhRaw) ?? (lhRaw && /^\d+(\.\d+)?$/.test(lhRaw) && fontSize ? Number(lhRaw) * fontSize : undefined);
+  const fontSize = pxNum(look('font-size') ?? '16');
+  const lhRaw = look('line-height');
+  // (A unitless "24" would be 24×: only what has px or is a small factor.)
+  const factor = !lhRaw || lhRaw === 'normal' ? 1.2 : /^\d*\.?\d+$/.test(lhRaw) && Number(lhRaw) < 6 ? Number(lhRaw) : /^\d+(\.\d+)?%$/.test(lhRaw) ? parseFloat(lhRaw) / 100 : undefined;
+  const lh = factor !== undefined ? (fontSize === undefined ? undefined : factor * fontSize) : pxNum(lhRaw);
   const bw = borderWidth(ad);
-  const top = pxNum(pad?.[0]);
-  const bottom = pxNum(pad?.[2]);
-  if (!width || !r || !fill || lh === undefined || top === undefined || bottom === undefined) return wrap([table]);
-  const height = Math.round(top + bottom + lh + 2 * bw);
+  const [top, right, bottom, left] = pad ? pad.map(pxNum) : [0, 0, 0, 0];
+  const lines = labelLines(a.children);
+  let width = pxNum(getAttr(table, MARK.btn) || undefined);
+  if (!width && lines && fontSize && left !== undefined && right !== undefined) {
+    const weight = look('font-weight') || '';
+    const bold = /bold|[6-9]00/.test(weight) || (a.children.length === 1 && isElement(a.children[0]) && ['b', 'strong'].includes(a.children[0].name));
+    const upper = look('text-transform') === 'uppercase';
+    const wide = Math.max(...lines.map((l) => l.extra + textWidth(upper ? l.text.toUpperCase() : l.text, { size: fontSize, bold, family: look('font-family'), spacing: pxNum(look('letter-spacing')) })));
+    // A little room to spare: text that doesn't fit would wrap onto a second line.
+    if (wide) width = Math.ceil(wide * 1.03 + left + right + 2 * bw + 4);
+  }
+  // Outlined buttons have no fill; a picture or a colour Word can't read can't be drawn as one.
+  const outline = !fill && bw > 0 && !moved.some((d) => /^background/.test(d.prop) && !/^\s*(transparent|none)\s*$/i.test(d.value));
+  if (!width || (!fill && !outline) || lh === undefined || top === undefined || bottom === undefined) {
+    const at = Number(getAttr(a, MARK.at));
+    const why = !width
+      ? lines
+        ? 'its side padding isn’t in px'
+        : 'its label comes from data, so its width isn’t known'
+      : !fill
+        ? 'its fill isn’t a plain colour'
+        : 'its height isn’t in px';
+    if (fill || bw)
+      ctx?.diagnostics.push({
+        level: 'warning',
+        code: 'mah/btn-square',
+        message: `Classic Outlook draws this button with square corners: ${why}.${!width ? ' Give it a width.' : ''}`,
+        ...(ctx.file ? { file: ctx.file } : {}),
+        ...(ctx.src !== undefined && Number.isFinite(at) ? lineCol(ctx.src, at) : {}),
+      });
+    return wrap([table]);
+  }
+  const height = Math.round(top + bottom + lh * Math.max(1, lines?.length ?? 1) + 2 * bw);
   const arc = Math.min(50, Math.round((r / height) * 100));
-  const stroke = bw ? `strokecolor="${toHex(borderColor(ad)) || fill}" strokeweight="${bw}px"` : 'stroke="f"';
-  const font = ['color', 'font-family', 'font-size', 'font-weight', 'letter-spacing']
-    .map((p) => [p, lastValue(keep, p)])
+  const stroke = bw ? `strokecolor="${toHex(borderColor(ad)) || fill || '#000000'}" strokeweight="${bw}px"` : 'stroke="f"';
+  const font = ['color', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'text-transform']
+    .map((p) => [p, look(p)])
     .filter(([, v]) => v)
     .map(([p, v]) => `${p}:${v}`)
     .join(';');
-  const label = printInline(a.children).replace(/\s+/g, ' ').trim();
+  const label = printInline(a.children).replace(new RegExp(` ${MARK.at}="\\d+"`, 'g'), '').replace(/\s+/g, ' ').trim();
   const href = getAttr(a, 'href') || '';
+  // The shape sits on the line like text; a table is placed by its align alone. (Spacing around the button aligns it already.)
+  const spacing = !!around?.some((m) => pxLen(m));
+  const place = spacing ? undefined : align || (/^(center|right)$/.test(inherited['text-align'] || '') ? 'left' : undefined);
+  const [open, close] = place ? [`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="${place}">`, '</td></tr></table>'] : ['', ''];
   const vml =
-    `<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" ` +
-    `style="height:${height}px;v-text-anchor:middle;width:${width}px;" arcsize="${arc}%" fillcolor="${fill}" ${stroke}>` +
-    `<w:anchorlock/><center style="${font}">${label}</center></v:roundrect><![endif]-->`;
+    `<!--[if mso]>${open}<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" ` +
+    `style="height:${height}px;v-text-anchor:middle;width:${width}px;" arcsize="${arc}%" ${fill ? `fillcolor="${fill}"` : 'filled="f"'} ${stroke}>` +
+    `<w:anchorlock/><center style="${font}">${label}</center></v:roundrect>${close}<![endif]-->`;
   return wrap([{ type: 'comment', value: vml }, { type: 'comment', value: '<!--[if !mso]><!-->' }, table, { type: 'comment', value: '<!--<![endif]-->' }]);
 }
 
@@ -356,18 +433,20 @@ function image(img: MahElement, parent: MahElement | null): void {
   img.attrs.push({ name: 'style', value: printStyle(list) });
 }
 
-export function postProcess(nodes: MahNode[], parent: MahElement | null = null): MahNode[] {
+export function postProcess(nodes: MahNode[], parent: MahElement | null = null, ctx?: PostContext, inh: Inherited = {}): MahNode[] {
   const out: MahNode[] = [];
   for (const n of nodes) {
     if (n.type !== 'element') {
       out.push(n);
       continue;
     }
-    n.children = postProcess(n.children, n);
+    let own = inh;
+    for (const d of decls(n)) if (LABEL_PROPS.includes(d.prop) && d.value !== 'inherit') own = { ...own, [d.prop]: d.value };
+    n.children = postProcess(n.children, n, ctx, own);
     let replaced: MahNode[] = [n];
     if (n.name === 'table' || n.name === 'td' || n.name === 'th') bgcolor(n);
     if (n.name === 'table' && hasAttr(n, MARK.box)) replaced = box(n);
-    if (n.name === 'table' && hasAttr(n, MARK.btn)) replaced = button(n);
+    if (n.name === 'table' && hasAttr(n, MARK.btn)) replaced = button(n, inh, ctx);
     if (n.name === 'img') image(n, parent);
     lineHeightRule(n);
     out.push(...replaced);

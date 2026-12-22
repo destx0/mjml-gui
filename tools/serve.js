@@ -86,6 +86,14 @@ try {
   console.warn(`mahMail: real Outlook renders disabled (${err.message})`);
 }
 
+// Dead links and images of an email (/api/check-urls): tools/url-check-api.js.
+let urlCheckApi = null;
+try {
+  urlCheckApi = require('./url-check-api.js').createUrlCheckApi();
+} catch (err) {
+  console.warn(`mahMail: link checks disabled (${err.message})`);
+}
+
 // Updates for the portable copy (`node update.js` on the office PC): the newest package
 // without .env, from this checkout's dist-pkg/ (written by `npm run package:app`).
 const UPDATES = path.resolve(process.env.MAHMAIL_UPDATES || path.join(__dirname, '..', 'dist-pkg'));
@@ -273,6 +281,7 @@ function isAppRoute(urlPath) {
 const server = http.createServer((req, res) => {
   if (mailApi && mailApi(req, res)) return;
   if (outlookApi && outlookApi(req, res)) return;
+  if (urlCheckApi && urlCheckApi(req, res)) return;
   if (workerHost.handle(req, res)) return;
   if (servePlaceholder && servePlaceholder(req, res)) return;
   if (serveLocalUpdate(req, res)) return;

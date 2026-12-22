@@ -49,6 +49,12 @@ export interface LoweredDocument {
   rootAttrs: MahAttr[];
   /** `<body link-color>`: the colour of links that don't set their own. */
   linkColor?: string;
+  /** `<body link-underline>`: `none`, or `hover` (only under the pointer). */
+  linkUnderline?: 'none' | 'hover';
+  /** `<body link-hover>`: the colour of text links under the pointer. */
+  linkHover?: string;
+  /** `<body phone-text>`: body text a little smaller than this (px) grows to it on phones. */
+  phoneText?: number;
   body: MahNode[];
   generatedCss: CssItem[];
 }
@@ -66,7 +72,18 @@ export const MARK = {
   hidden: 'data-mah-hidden',
   /** An Outlook-only table around content (the ghost table), for the text-style pass. */
   ghost: 'data-mah-ghost',
+  /** Where the element is written in the document (offset), for problems found after compiling. */
+  at: 'data-mah-at',
 };
+
+/** `data-mah-at` on every element that has a source offset. */
+function markPositions(nodes: MahNode[]): void {
+  for (const n of nodes) {
+    if (n.type !== 'element') continue;
+    if (n.start !== undefined) n.attrs.push({ name: MARK.at, value: String(n.start) });
+    if (n.name !== 'svg') markPositions(n.children);
+  }
+}
 
 /** An Outlook-only comment (`<!--[if mso]>…<![endif]-->`). */
 export const mso = (html: string): MahNode => ({ type: 'comment', value: `<!--[if mso]>${html}<![endif]-->` });
@@ -353,6 +370,13 @@ class Lowerer {
         // In a component file it shows its fallback (what callers see when they fill nothing).
         if (!isComponentPath(this.ctx.file)) this.warn('mah/content-outside-component', '<content> only has a meaning inside a component file.', n);
         return this.nodes(n.children);
+      case 'each':
+        // In a component file its body shows once, as one item would.
+        if (!isComponentPath(this.ctx.file)) this.warn('mah/each-outside-component', '<each> only has a meaning inside a component file (use #foreach for data).', n);
+        return this.nodes(n.children);
+      case 'item':
+        this.warn('mah/item-outside-component', '<item> belongs directly inside a component use with an <each> list.', n);
+        return this.nodes(n.children);
       case 'include':
         return [];
       case 'img':
@@ -389,6 +413,8 @@ class Lowerer {
     const id = getAttr(n, 'id');
     if (id) tableAttrs.push({ name: 'id', value: id });
     const tdAttrs = n.attrs.filter((a) => !['width', 'id', 'max-width'].includes(a.name) && !(n.name === 'box' && width && a.name === 'align'));
+    // `height`: at least this tall, `valign` places the content (the middle when it isn't set). The px count the padding, as in Word.
+    const height = px(getAttr(n, 'height'));
     const bleed = n.name === 'section' && hasAttr(n, 'full-bleed');
     const content = this.nodes(n.children);
     const emailWidth = this.ctx.width ?? 600;
@@ -405,6 +431,11 @@ class Lowerer {
       tdAttrs.filter((a) => a.name !== 'full-bleed'),
       inner,
     );
+    if (height !== undefined) {
+      td.attrs.find((a) => a.name === 'height')!.value = String(height);
+      hasAttr(td, 'valign') || td.attrs.push({ name: 'valign', value: 'middle' });
+      gen(td, `height:${height}px;box-sizing:border-box`);
+    }
     const table = el('table', [...tableAttrs, { name: MARK.box, value: null }], [el('tr', [], [td])]);
     const wide = px(getAttr(n, 'max-width'));
     if (bleed) table.attrs.push({ name: MARK.wide, value: 'full' });
@@ -862,6 +893,10 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
     out.lang = getAttr(bodyEl, 'lang') || out.lang;
     out.dir = getAttr(bodyEl, 'dir') || out.dir;
     out.linkColor = getAttr(bodyEl, 'link-color') || undefined;
+    out.linkHover = getAttr(bodyEl, 'link-hover') || undefined;
+    const underline = (getAttr(bodyEl, 'link-underline') || '').trim().toLowerCase();
+    if (underline === 'none' || underline === 'hover') out.linkUnderline = underline;
+    if (hasAttr(bodyEl, 'phone-text')) out.phoneText = px(getAttr(bodyEl, 'phone-text')) ?? 16;
     const before = list.slice(0, list.indexOf(bodyEl));
     out.leading = before.filter((n) => n.type === 'directive');
     content = bodyEl.children;
@@ -875,6 +910,7 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
   content = content.filter((n) => n.type !== 'declaration');
 
   addAnchors(content);
+  markPositions(content);
   const lowerer = new Lowerer({ ...ctx, stackAt: out.stackAt, width: out.width });
   out.body = lowerer.nodes(content);
   out.generatedCss = lowerer.generatedCss();

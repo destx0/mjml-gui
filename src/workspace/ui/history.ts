@@ -103,6 +103,35 @@ export function createHistory(editor: Editor, session: Session, shell: Shell): H
 export function createHistoryView(editor: Editor, session: Session, host: HistoryHost): HistoryView {
   const panel = el('div', { class: `mjf-tabpanel ${W}-history` });
   const isActive = () => host.isActive();
+  // Stays while the graph repaints, so typing isn't interrupted.
+  const find = el('div', { class: 'mjf-search', style: 'position: static;' });
+  const findInput = el('input', { type: 'search', placeholder: 'Search versions', 'aria-label': 'Search versions', spellcheck: 'false' }) as HTMLInputElement;
+  const noHits = el('p', { class: `${W}-hist-note`, style: 'padding: 12px 16px;' });
+  find.append(el('label', { class: 'mjf-input' }, el('span', { class: 'mjf-lab mjf-lab-static' }, icon('search')), findInput));
+  /** Hide the versions without every word typed. */
+  const applyFind = () => {
+    const words = findInput.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    panel.querySelectorAll<HTMLElement>(`.${W}-gnode`).forEach((li) => {
+      const hit = words.every((w) => (li.dataset.find || '').includes(w));
+      li.style.display = hit ? '' : 'none';
+      hit && shown++;
+    });
+    noHits.textContent = `No version with “${findInput.value.trim()}”`;
+    words.length && !shown ? panel.append(noHits) : noHits.remove();
+  };
+  findInput.addEventListener('input', applyFind);
+  findInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      if (!findInput.value) return findInput.blur();
+      findInput.value = '';
+      applyFind();
+    } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      Array.from(panel.querySelectorAll<HTMLElement>(`.${W}-gnode-row`)).find((b) => b.offsetParent)?.focus();
+    }
+  });
 
   /* ---------------- state ---------------- */
   let commits: GraphVersion[] = [];
@@ -160,10 +189,12 @@ export function createHistoryView(editor: Editor, session: Session, host: Histor
   const currentFile = (): OpenFile | null => session.state.file;
 
   function paint() {
-    panel.innerHTML = '';
+    Array.from(panel.children).forEach((c) => c === find || c.remove());
     const project = session.state.project;
     host.onProject?.(!!project);
+    find.hidden = !project;
     if (!project) return;
+    find.parentElement || panel.append(find);
     const { changes, branch } = session.state;
 
     // Header: Git Graph title + All/Current scope toggle + branch pill.
@@ -181,7 +212,7 @@ export function createHistoryView(editor: Editor, session: Session, host: Histor
     };
     scopeSeg.append(mkScope(true, 'All'), mkScope(false, 'Branch'));
     topBar.append(branchBadge, scopeSeg);
-    panel.append(topBar);
+    panel.prepend(topBar);
 
     const layout = computeGitGraph(commits, { headOid, hasWorkingChanges: changes.length > 0 });
     const railW = graphWidthFor(layout.laneCount);
@@ -200,12 +231,13 @@ export function createHistoryView(editor: Editor, session: Session, host: Histor
       list.append(el('li', { class: `${W}-hist-note`, style: 'padding: 12px 16px;' }, 'No versions yet. Save a version (⌘S) to start the git history.'));
     }
     panel.append(list);
+    applyFind();
   }
 
   function renderWorkingTreeRow(row: GitGraphRow, laneCount: number, railW: number) {
     const changes = session.state.changes;
     const isOpen = selected === WORKING_TREE_OID || selected === null;
-    const li = el('li', { class: `${W}-gnode ${W}-gnode-wip${isOpen ? ` ${W}-gnode-open` : ''}` });
+    const li = el('li', { class: `${W}-gnode ${W}-gnode-wip${isOpen ? ` ${W}-gnode-open` : ''}`, 'data-find': `uncommitted changes ${changes.map((c) => c.path).join(' ')}`.toLowerCase() });
 
     const btn = el('button', { type: 'button', class: `${W}-gnode-row`, 'aria-expanded': String(isOpen) });
     const rail = el('span', { class: `${W}-graph-rail`, style: `width:${railW}px`, html: renderGraphCellHtml(row, laneCount) + renderContinuationRailHtml(row, laneCount) });
@@ -266,6 +298,8 @@ export function createHistoryView(editor: Editor, session: Session, host: Histor
     const isOpen = selected === v.oid;
     const isCurrentHead = v.oid === headOid;
     const li = el('li', { class: `${W}-gnode${isOpen ? ` ${W}-gnode-open` : ''}${isCurrentHead ? ` ${W}-gnode-head` : ''}` });
+    const files = commitDiffCache.get(v.oid)?.map((d) => d.path) || [];
+    li.dataset.find = [v.message, v.author, v.oid, new Date(v.timestamp).toLocaleString(), ago(v.timestamp), ...v.refs.map((r) => r.name), ...files].join(' ').toLowerCase();
 
     const btn = el('button', { type: 'button', class: `${W}-gnode-row`, 'aria-expanded': String(isOpen), title: `${v.message}\n${v.oid}\n${new Date(v.timestamp).toLocaleString()}` });
     const rail = el('span', { class: `${W}-graph-rail`, style: `width:${railW}px`, html: renderGraphCellHtml(row, laneCount) + renderContinuationRailHtml(row, laneCount) });

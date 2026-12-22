@@ -5,17 +5,20 @@
  * preview and the compatibility audit.
  */
 import type { Editor } from 'grapesjs';
-import { MahAttr, MahDiagnostic, MahElement, MahNode, el, isBlankText, text } from '../ast';
-import { compileMahSource } from '../compile';
-import { formatMah, printMah } from '../format';
+import { MahDiagnostic, MahElement, MahNode } from '../ast';
+import { CompileOptions, compileMahSource } from '../compile';
+import type { ValidationError } from '../../codeEditor/diagnostics';
+import { isRuleOff } from '../../compat/lintConfig';
+import { mahQuality } from '../../compat/sourceQuality';
+import { formatMah } from '../format';
 import { parseMah } from '../parse';
-import { expandIncludes } from '../include';
 import { hasSass, registerSass } from '../styles';
 import { resolveAssets } from '../../library/context';
-import { applyCanvasCss, documentCss, setSassRequester, stylesCached } from './canvas';
-import { astOf, componentDefs, refreshInclude, T } from './convert';
+import { applyCanvasCss, setSassRequester, stylesCached } from './canvas';
+import { componentDefs, refreshInclude, T } from './convert';
 import { MAH_STYLE_PROP, readEmailStyleText, writeEmailStyleToHead } from './responsive';
 import { MahDocState, evMahState, getMahState, hostOf, isMahActive, setMahState } from './state';
+import { readMah } from './source';
 import { evResponsiveUpdate } from '../../responsive/props';
 import loadMahTypes from './types';
 import loadMahBlocks from './blocks';
@@ -23,6 +26,7 @@ import loadMahOverlay from './overlay';
 import loadMahKeys from './keys';
 
 export { isMahActive, getMahState } from './state';
+export { mahAuditSource, readMah, templateSource } from './source';
 
 /** Load Dart Sass on demand (its own chunk in the app build). */
 export async function ensureSass(): Promise<void> {
@@ -145,28 +149,6 @@ export function updateMahFiles(editor: Editor, files: Record<string, string>): v
   editor.trigger(evMahState, state);
 }
 
-/** The canvas as .mah source, canonically formatted. */
-export function readMah(editor: Editor): string {
-  const state = getMahState(editor);
-  if (!state) return '';
-  const content = astOf(editor.getWrapper()?.components().models || [], editor);
-  const nodes: MahNode[] = [];
-  const trimEnd = (list: MahNode[]) => {
-    const out = list.slice();
-    while (out.length && isBlankText(out[out.length - 1])) out.pop();
-    return out;
-  };
-  if (state.body) {
-    nodes.push(...trimEnd(state.prefix));
-    if (state.bodyBlank && nodes.length) nodes.push(text('\n\n'));
-    nodes.push(el('body', state.body.map((a: MahAttr) => ({ ...a })), content), ...state.suffix);
-  } else {
-    const prefix = trimEnd(state.prefix);
-    nodes.push(...prefix, ...(prefix.length && content.length ? [text('\n')] : []), ...content);
-  }
-  return printMah(nodes);
-}
-
 /** Diagnostics in the code view's shape. */
 export const mahErrors = (diagnostics: MahDiagnostic[]) =>
   diagnostics.map((d) => ({
@@ -180,29 +162,31 @@ export const mahErrors = (diagnostics: MahDiagnostic[]) =>
   }));
 
 /** Compile .mah source as the open file (its includes and stylesheets from the project). */
-export function compileOpenMah(editor: Editor, src?: string) {
+export function compileOpenMah(editor: Editor, src?: string, opts: CompileOptions = {}) {
   const state = getMahState(editor)!;
   const source = src ?? readMah(editor);
   const host = hostOf({ ...state, files: { ...state.files, [state.path]: source } });
-  const res = compileMahSource(source, { path: state.path, host });
+  const res = compileMahSource(source, { ...opts, path: state.path, host });
   return { ...res, errors: mahErrors(res.diagnostics.filter((d) => d.level === 'error')), warnings: mahErrors(res.diagnostics.filter((d) => d.level === 'warning')) };
 }
 
 /** `compileOpenMah`, loading Sass first only when a stylesheet isn't cached. */
-export async function compileOpenMahAsync(editor: Editor, src?: string) {
+export async function compileOpenMahAsync(editor: Editor, src?: string, opts: CompileOptions = {}) {
   await ensureSassFor(getMahState(editor));
-  let res = compileOpenMah(editor, src);
+  let res = compileOpenMah(editor, src, opts);
   if (!hasSass() && res.diagnostics.some((d) => d.code === 'mah/sass-unavailable')) {
     await ensureSass();
-    res = compileOpenMah(editor, src);
+    res = compileOpenMah(editor, src, opts);
   }
   return res;
 }
 
-/** Diagnostics for the code view (parse + compile), with source line numbers. */
-export function validateMah(editor: Editor, src: string) {
-  const res = compileOpenMah(editor, src);
-  return mahErrors(res.diagnostics);
+/** Everything the code view reports about the open file but links and entities: compile problems, and contrast, headings, sizes… on their lines. */
+export async function validateMah(editor: Editor, src: string): Promise<ValidationError[]> {
+  const res = await compileOpenMahAsync(editor, src, { positions: true });
+  const found: ValidationError[] = mahErrors(res.diagnostics);
+  if (!res.errors.length) found.push(...mahQuality(src, res.html, (rule) => isRuleOff(editor, rule)).map((d) => ({ ...d, level: d.severity })));
+  return found;
 }
 
 export default function loadMahEditor(editor: Editor) {
@@ -250,43 +234,8 @@ export default function loadMahEditor(editor: Editor) {
   editor.on('component:add component:remove', (c: any) => {
     if (!['tr', 'td', 'th', 'tbody', 'thead'].includes(c?.get?.('mahTag'))) return;
     // After the move settles (the removed one has no parent any more).
-    setTimeout(() => editor.getWrapper()?.onAll((t: any) => t.get('mahTag') === 'table' && redrawCells(t)));
+    setTimeout(() => (editor as any).Components && editor.getWrapper()?.onAll((t: any) => t.get('mahTag') === 'table' && redrawCells(t)));
   });
 }
 
 export { formatMah };
-
-let auditCache: { src: string; files: Record<string, string>; out: string } | null = null;
-
-/**
- * The open .mah email with its includes expanded and its stylesheets
- * compiled into a `<style>` block: what the compatibility audit and the
- * template-variable scans should read (components and SCSS included).
- */
-export function mahAuditSource(editor: Editor): string {
-  const state = getMahState(editor);
-  if (!state) return '';
-  const src = readMah(editor);
-  if (auditCache && auditCache.src === src && auditCache.files === state.files) return auditCache.out;
-  let out = src;
-  try {
-    const files = { ...state.files, [state.path]: src };
-    const nodes = expandIncludes(parseMah(src).doc.children, { host: hostOf({ ...state, files }), file: state.path, diagnostics: [] }, src);
-    let css = '';
-    try {
-      css = hasSass() || stylesCached(state) ? documentCss(state) : '';
-    } catch {
-      // stylesheet errors show in the code view
-    }
-    out = (css ? `<style>\n${css}\n</style>\n` : '') + printMah(nodes);
-  } catch {
-    // unparseable mid-edit: the raw source
-  }
-  auditCache = { src, files: state.files, out };
-  return out;
-}
-
-/** Source for template-variable scans and audits: the open email, includes expanded. */
-export function templateSource(editor: Editor): string {
-  return isMahActive(editor) ? mahAuditSource(editor) : '';
-}

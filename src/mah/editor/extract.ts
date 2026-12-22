@@ -22,9 +22,35 @@ export function canExtractMah(cmp: Component | undefined | null): cmp is Compone
   return !(type === T.el && cmp.get('mahInline'));
 }
 
+/** What can be part of several blocks made into one component: Velocity lines and components too. */
+const RANGE_TYPES = new Set<string>([...EXTRACTABLE, T.prim, T.include, T.directive, T.comment]);
+
+/**
+ * Several selected blocks as one run of siblings, from the first to the last
+ * with everything between (so an `#if` never loses its `#end`); undefined
+ * when they don't share a parent or a condition would be cut in two.
+ */
+export function extractRange(list: Component[]): Component[] | undefined {
+  const parent = list[0]?.parent();
+  if (list.length < 2 || !parent || list.some((c) => c.parent() !== parent)) return undefined;
+  const siblings = parent.components().models as Component[];
+  const at = list.map((c) => siblings.indexOf(c));
+  const range = siblings.slice(Math.min(...at), Math.max(...at) + 1);
+  let depth = 0;
+  for (const c of range) {
+    if (c.get('mahFrozen') || !RANGE_TYPES.has(String(c.get('type') || '')) || c.get('mahInline') || c.get('mahTag') === 'tr') return undefined;
+    if (c.get('type') !== T.directive) continue;
+    const code = String(c.get('mahValue') || '').trim();
+    if (/^#\{?(if|foreach|macro|define)\b/.test(code)) depth++;
+    else if (/^#\{?end\b/.test(code) && --depth < 0) return undefined;
+    else if (/^#\{?else/.test(code) && !depth) return undefined;
+  }
+  return depth ? undefined : range;
+}
+
 /** The selection as canonical .mah source (what the component file holds). */
-export function mahSourceOf(editor: Editor, cmp: Component): string {
-  const nodes = astOf([cmp], editor);
+export function mahSourceOf(editor: Editor, cmp: Component | Component[]): string {
+  const nodes = astOf(Array.isArray(cmp) ? cmp : [cmp], editor);
   return printMah(nodes);
 }
 
@@ -55,13 +81,16 @@ export function componentTargetOf(cmp: Component, state: MahDocState): Component
 }
 
 /**
- * Make `cmp` a component. `name` skips the prompt (tests, scripts).
+ * Make `cmp` (or several blocks: see `extractRange`) a component. `name`
+ * skips the prompt (tests, scripts).
  * Resolves with the include that replaced it, or null.
  */
-export async function createMahComponentFrom(editor: Editor, cmp: Component, name?: string): Promise<Component | null> {
+export async function createMahComponentFrom(editor: Editor, from: Component | Component[], name?: string): Promise<Component | null> {
   const actions = getLibraryActions(editor);
   const state = getMahState(editor);
-  if (!actions?.createMahComponent || !state || !canExtractMah(cmp)) return null;
+  const list = Array.isArray(from) ? extractRange(from) : canExtractMah(from) ? [from] : undefined;
+  if (!actions?.createMahComponent || !state || !list) return null;
+  const [cmp] = list;
   let wanted = name;
   if (!wanted) {
     const { prompt } = await import('../../workspace/ui/kit');
@@ -73,7 +102,7 @@ export async function createMahComponentFrom(editor: Editor, cmp: Component, nam
     })) || undefined;
   }
   if (!wanted?.trim()) return null;
-  const src = mahSourceOf(editor, cmp);
+  const src = mahSourceOf(editor, list);
   const file = await actions.createMahComponent(wanted.trim(), src);
   // The action refreshed the project files; the include can expand now.
   const parent = cmp.parent();
@@ -92,7 +121,7 @@ export async function createMahComponentFrom(editor: Editor, cmp: Component, nam
   ) as unknown as Component | Component[];
   const include = Array.isArray(added) ? added[0] : added;
   editor.select(undefined as any);
-  cmp.remove();
+  list.forEach((c) => c.remove());
   include && editor.select(include);
   if (!name) {
     const { toast } = await import('../../workspace/ui/kit');

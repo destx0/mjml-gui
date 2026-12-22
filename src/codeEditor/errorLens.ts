@@ -38,7 +38,7 @@ export interface ErrorLensOptions {
 
 /** One problem in the code view, any checker (Error Lens, CSS, Compatibility, Velocity). */
 export interface Problem {
-  severity: 'error' | 'warning';
+  severity: 'error' | 'warning' | 'info';
   message: string;
   /** Checker name (`.mah`, `CSS`, `Compatibility`…). */
   source: string;
@@ -126,7 +126,7 @@ function registerQuickFixes(monaco: any) {
 function toProblem(m: any, monaco: any): Problem {
   const ignorable = ignorableMarker(m, monaco.MarkerSeverity);
   return {
-    severity: m.severity >= monaco.MarkerSeverity.Error ? 'error' : 'warning',
+    severity: m.severity >= monaco.MarkerSeverity.Error ? 'error' : m.severity >= monaco.MarkerSeverity.Warning ? 'warning' : 'info',
     message: String(m.message || ''),
     source: String(m.source || m.owner || ''),
     ...(ignorable ? { rule: ruleOfMarker(m).rule } : {}),
@@ -189,7 +189,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     const a = model.getPositionAt(d.start);
     const b = model.getPositionAt(Math.max(d.end, d.start + 1));
     return {
-      severity: d.severity === 'error' ? Sev.Error : Sev.Warning,
+      severity: d.severity === 'error' ? Sev.Error : d.severity === 'info' ? Sev.Info ?? Sev.Hint : Sev.Warning,
       message: d.message,
       source: d.source,
       ...(d.code ? { code: d.code } : {}),
@@ -204,7 +204,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     const own = all.filter((m: any) => m.owner === OWNER_MAH || m.owner === OWNER_CSS);
     const next = {
       errors: own.filter((m: any) => m.severity >= Sev.Error).length,
-      warnings: own.filter((m: any) => m.severity < Sev.Error).length,
+      warnings: own.filter((m: any) => m.severity < Sev.Error && m.severity >= Sev.Warning).length,
     };
     if (next.errors !== counts.errors || next.warnings !== counts.warnings) {
       counts = next;
@@ -289,7 +289,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     problems: () =>
       monaco.editor
         .getModelMarkers({ resource: model.uri })
-        .filter((m: any) => m.severity >= Sev.Warning)
+        .filter((m: any) => m.severity >= Sev.Warning || (m.severity === Sev.Info && m.owner === OWNER_MAH))
         .map((m: any) => toProblem(m, monaco))
         .sort((a: Problem, b: Problem) => a.line - b.line || a.column - b.column),
     reveal: (p) => {

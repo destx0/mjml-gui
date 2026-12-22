@@ -41,6 +41,7 @@ export const PROBLEMS_CSS = `
 .${P}-row.is-active { background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
 .${P}-row::before { content: ''; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--mj-danger, #e67e80); }
 .${P}-row--warning::before { background: var(--mj-warn, #dbbc7f); border-radius: 1px; transform: rotate(45deg) scale(.85); }
+.${P}-row--info::before { background: var(--mj-fg-3); }
 .${P}-msg { overflow-wrap: anywhere; }
 .${P}-meta { display: block; color: var(--mj-fg-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 .${P}-acts { display: flex; gap: 2px; visibility: hidden; }
@@ -104,8 +105,8 @@ export function openProblemsList(anchor: HTMLElement, opts: ProblemsListOptions)
     const prevKey = items[active] ? key(items[active]) : '';
     items = opts.problems();
     active = prevKey ? items.findIndex((p) => key(p) === prevKey) : -1;
-    const errors = items.filter((p) => p.severity === 'error').length;
-    count.textContent = `${plural(errors, 'error')} · ${plural(items.length - errors, 'warning')}`;
+    const of = (s: Problem['severity']) => items.filter((p) => p.severity === s).length;
+    count.textContent = [plural(of('error'), 'error'), plural(of('warning'), 'warning'), of('info') ? plural(of('info'), 'note') : ''].filter(Boolean).join(' · ');
     list.textContent = '';
     if (!items.length) {
       list.appendChild(h('div', `${P}-empty`, 'No problems in this file.'));

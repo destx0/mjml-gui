@@ -7,7 +7,7 @@
  * On Tablet/Mobile, edits become `@media` rules for that tier (the strip at
  * the top says so); Desktop edits the base styles Outlook shows.
  */
-import { evMahState, isMahActive } from '../mah/editor/state';
+import { evMahState, getMahState, isMahActive } from '../mah/editor/state';
 import { MAH_PANEL_CSS, mahEmailSections, mahSections } from '../mah/editor/inspector';
 import { LINK_CSS } from './links';
 import { DESIGN_ROWS_CSS } from '../mah/editor/designRows';
@@ -18,6 +18,13 @@ import { UiIconName, uiIcon } from '../icons';
 import { Tier, getResponsive, evResponsiveUpdate } from '../responsive';
 import { CLS, escapeHtml, h } from './fields';
 import { INSPECTOR_CSS } from './styles';
+import { evProjectSettings } from '../library/projectSettings';
+import { PANEL_SEARCH_CSS, createPanelSearch } from './panelSearch';
+import type { Binding } from './binding';
+import { createMahBinding } from '../mah/editor/binding';
+import { bodyBinding } from '../mah/editor/inspector';
+import { createMahComponentFrom, extractRange } from '../mah/editor/extract';
+import { getLibraryActions } from '../library/context';
 import { addLibraryKeymaps, libraryHeaderActions } from './library';
 import { LOGIC_PANEL_CSS } from './logicSection';
 import { darkModeSection } from './emailSettings';
@@ -50,7 +57,7 @@ function ensureCss() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjf]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjf', '');
-  style.textContent = INSPECTOR_CSS + LOGIC_PANEL_CSS + MAH_PANEL_CSS + LINK_CSS + DESIGN_ROWS_CSS;
+  style.textContent = INSPECTOR_CSS + LOGIC_PANEL_CSS + MAH_PANEL_CSS + LINK_CSS + DESIGN_ROWS_CSS + PANEL_SEARCH_CSS;
   document.head.appendChild(style);
 }
 
@@ -62,6 +69,8 @@ export interface DesignPanel {
   el: HTMLElement;
   render(): void;
   update(): void;
+  /** Put the cursor in the search. */
+  search(): void;
   destroy(): void;
 }
 
@@ -74,6 +83,10 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
 
   let built: Built | null = null;
   let raf = 0;
+  const search = createPanelSearch(() => find());
+  /** What the search's own CSS fields edit. */
+  let cssBinding: Binding | null = null;
+  const find = () => search.apply(el.querySelector<HTMLElement>(`.${CLS}-scroll`), cssBinding);
 
   const header = (cmp: Component) => {
     const type = String(cmp.get('type'));
@@ -113,15 +126,47 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     return head;
   };
 
+  /** Several blocks selected: what they are, and what can be done with them together. */
+  const renderSeveral = (list: Component[]) => {
+    const head = h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('layers')}</span><span class="${CLS}-head-name">${list.length} blocks</span></div>`);
+    const actions = h('div', { class: `${CLS}-head-actions` });
+    const act = (icon: UiIconName, label: string, fn: () => void, disabled = false) => {
+      const btn = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: label, 'aria-label': label }, uiIcon(icon));
+      btn.disabled = disabled;
+      btn.addEventListener('click', fn);
+      actions.appendChild(btn);
+    };
+    if (getLibraryActions(editor)?.createMahComponent) {
+      const ok = !!extractRange(list);
+      act('component', ok ? 'Create one component from these (⌥⌘K)' : 'Blocks of one column or section can become a component together', () => createMahComponentFrom(editor, list), !ok);
+    }
+    act('trash', 'Delete (⌫)', () => editor.runCommand('core:component-delete'));
+    head.appendChild(actions);
+    const items = h('div', { class: `${CLS}-scroll ${CLS}-several` });
+    list.forEach((c) => {
+      const btn = h('button', { type: 'button', class: `${CLS}-btn`, title: 'Select only this one' }, `<span>${escapeHtml(c.getName())}</span>`);
+      btn.addEventListener('click', () => editor.select(c));
+      items.appendChild(btn);
+    });
+    el.append(head, items);
+    lastCmp = undefined;
+  };
+
   const render = () => {
     raf = 0;
     if (destroyed) return;
     const cmp = editor.getSelected() as Component | undefined;
     const scroll = el.querySelector(`.${CLS}-scroll`)?.scrollTop || 0;
+    const searching = search.el.contains(document.activeElement);
     el.innerHTML = '';
     built = null;
     if (!isMahActive(editor)) {
       el.appendChild(h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('tBody')}</span><span class="${CLS}-head-name">Email</span></div><div class="${CLS}-head-type">No email open</div>`));
+      return;
+    }
+    const all = editor.getSelectedAll() as Component[];
+    if (all.length > 1) {
+      renderSeveral(all);
       return;
     }
     if (!cmp) el.appendChild(h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('tBody')}</span><span class="${CLS}-head-name">Email</span></div><div class="${CLS}-head-type">Nothing selected</div>`));
@@ -168,6 +213,8 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       }
       el.appendChild(strip);
     }
+    el.appendChild(search.el);
+    searching && search.el.querySelector('input')?.focus();
     const scroller = h('div', { class: `${CLS}-scroll` });
     const client = cmp ? null : clientPreviewSection(editor);
     client && scroller.appendChild(client);
@@ -177,7 +224,9 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     dark && scroller.appendChild(dark.el);
     if (!cmp) scroller.appendChild(deliverySection(editor));
     el.appendChild(scroller);
-    built = { update: () => (mah.update(), dark?.update()) } as any;
+    built = { update: () => (mah.update(), dark?.update(), search.update(), find()) };
+    cssBinding = !cmp ? (getMahState(editor)?.body ? bodyBinding(editor) : null) : hasStyle ? createMahBinding(editor, cmp) : null;
+    find();
     if (lastCmp === cmp) scroller.scrollTop = scroll;
     lastCmp = cmp;
   };
@@ -217,6 +266,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   };
 
   editor.on('component:toggled', schedule);
+  editor.on(evProjectSettings, update);
   editor.on(evMahState, schedule);
   editor.on('component:update:mahAttrs', (cmp: Component) => cmp === editor.getSelected() && update());
   const offCompat = onCompatSettings(schedule);
@@ -233,6 +283,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     el,
     render: schedule,
     update,
+    search: () => search.focus(),
     destroy() {
       destroyed = true;
       editor.off('component:toggled', schedule);

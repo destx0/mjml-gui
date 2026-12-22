@@ -7,7 +7,7 @@
 import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
-import { BASE_CSS } from '../compile';
+import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH } from '../compile';
 import { CssItem, importantInMedia, parseCss, printCss } from '../css';
 import { resolvePath } from '../include';
 import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
@@ -182,10 +182,51 @@ function rootCss(state: MahDocState): string {
 [data-mah-root] > [data-mah-wide] { margin-left: auto !important; margin-right: auto !important; }`;
 }
 
-/** `<body link-color>`: before the stylesheets, which win over it (as in the compiled email). */
+const bodyAttr = (state: MahDocState, name: string) => (state.body || []).find((a) => a.name === name)?.value?.trim() || '';
+const cssValue = (v: string) => (v && !/[;{}<>]/.test(v) ? v : '');
+
+/** `<body link-color link-underline>`: before the stylesheets, which win over it (as in the compiled email). */
 function linkCss(state: MahDocState): string {
-  const color = (state.body || []).find((a) => a.name === 'link-color')?.value;
-  return color && !/[;{}<>]/.test(color) ? `a { color: ${color}; }` : '';
+  const color = cssValue(bodyAttr(state, 'link-color'));
+  const plain = /^(none|hover)$/i.test(bodyAttr(state, 'link-underline'));
+  return [plain && 'a { text-decoration: none; }', color && `a { color: ${color}; }`].filter(Boolean).join('\n');
+}
+
+/** `<body link-hover link-underline="hover">`: text links under the pointer, not buttons and block menus. */
+function linkHoverCss(state: MahDocState): string {
+  const color = cssValue(bodyAttr(state, 'link-hover'));
+  const decls = [color && `color: ${color} !important`, /^hover$/i.test(bodyAttr(state, 'link-underline')) && 'text-decoration: underline !important'].filter(Boolean);
+  return decls.length ? `a:not([data-gjs-type="${T.btn}"], [data-gjs-type="${T.prim}"] *):not(:has(img)):hover { ${decls.join('; ')}; }` : '';
+}
+
+/**
+ * `<body phone-text>` on a phone-wide canvas: each rule (and inline style)
+ * that sets a size a little too small shows at the phone size, its px line
+ * height in proportion. Before the stylesheets: their own phone rules win.
+ */
+export function phoneTextCss(state: MahDocState, css: string): string {
+  if (!(state.body || []).some((a) => a.name === 'phone-text')) return '';
+  const size = px(bodyAttr(state, 'phone-text')) ?? 16;
+  const skip = `:not([data-gjs-type="${T.btn}"])`;
+  const small = (v: string | undefined) => {
+    const n = Number(/^(\d+(?:\.\d+)?)px$/.exec(v || '')?.[1] ?? NaN);
+    return n >= BODY_TEXT_MIN && n < size ? n : undefined;
+  };
+  const rules: CssItem[] = [];
+  parseCss(css).forEach((it) => {
+    if (it.type !== 'rule' || it.selector.includes(':')) return;
+    const last = (prop: string) => it.decls.filter((d) => d.prop === prop).pop()?.value;
+    const from = small(last('font-size'));
+    if (from === undefined) return;
+    const lh = /^(\d+(?:\.\d+)?)px$/.exec(last('line-height') || '');
+    const decls = [{ prop: 'font-size', value: `${size}px`, important: true }];
+    lh && decls.push({ prop: 'line-height', value: `${Math.round((Number(lh[1]) * size) / from)}px`, important: true });
+    rules.push({ type: 'rule', selector: it.selector.split(',').map((s) => s.trim() + skip).join(', '), decls });
+  });
+  const inline: string[] = [];
+  for (let n = BODY_TEXT_MIN; n < size; n++) inline.push(`[style*="font-size: ${n}px"]${skip}`, `[style*="font-size:${n}px"]${skip}`);
+  inline.length && rules.push({ type: 'rule', selector: inline.join(', '), decls: [{ prop: 'font-size', value: `${size}px`, important: true }] });
+  return printCss([{ type: 'at', name: 'media', prelude: `(max-width: ${PHONE_WIDTH}px)`, rules }]);
 }
 
 /** Button hover colours (`hover-bg`, `hover-color`), as the compiler's rules do. */
@@ -207,7 +248,8 @@ function hoverRules(editor: Editor): string {
 export function canvasCss(editor: Editor): string {
   const state = getMahState(editor);
   if (!state) return '';
-  return [CHROME_CSS, BASE_CSS, linkCss(state), documentCss(state), rootCss(state), layoutRules(editor), hoverRules(editor), hiddenCss(editor)].join('\n');
+  const css = documentCss(state);
+  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), css, linkHoverCss(state), rootCss(state), layoutRules(editor), hoverRules(editor), hiddenCss(editor)].join('\n');
 }
 
 /** The wrapper stands in for `<body>`: its class and style, and the column rules' anchor. */

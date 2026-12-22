@@ -28,7 +28,7 @@ import { linkField, tokenButton } from '../../inspector/links';
 import { getLibraryActions, getLibraryContext } from '../../library/context';
 import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, isElement, text as mkText } from '../ast';
 import { createMahBinding, readAttr, setAttrs } from './binding';
-import { T, astOf, componentDefs, refreshPrimitive } from './convert';
+import { T, astOf, componentDefs } from './convert';
 import { getMahState, hostOf } from './state';
 import { expandComponentUse } from '../include';
 import { assetForCid } from '../../cidAssets';
@@ -412,9 +412,8 @@ export function rowLayoutRow(cmp: Component, b: Binding, add: AddRow): void {
 const innerOf = (cmp: Component): MahNode[] => ((cmp.get('mahInner') as MahNode[]) || []).map(cloneNode);
 
 function setInner(editor: Editor, cmp: Component, inner: MahNode[]): void {
+  // Its view follows (types.ts).
   cmp.set('mahInner', inner);
-  const state = getMahState(editor);
-  state && refreshPrimitive(cmp, state, editor);
   editor.trigger('update');
 }
 

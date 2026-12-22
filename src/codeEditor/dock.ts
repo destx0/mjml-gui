@@ -1,7 +1,8 @@
 import type { Editor } from 'grapesjs';
 import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
-import { registerMahLanguage, defineMahTheme, monacoThemeName } from './mahLanguage';
+import { registerMahLanguage, defineMahTheme, monacoThemeName, setCompletionContext } from './mahLanguage';
+import type { CompletionContext } from './completions';
 import { enableTagColorizer } from './tagColorizer';
 import { enableVmHighlight } from './vmHighlight';
 import { attachComponentLinks, ComponentRef } from './componentLinks';
@@ -26,6 +27,8 @@ export interface CodeDockLayoutState {
 }
 
 export interface CodeDockDeps {
+  /** What the source's completions know of the open project. */
+  completions?: () => CompletionContext | Promise<CompletionContext>;
   loadMonaco: () => Promise<any>;
   /** Ctrl/⌘-click a component use (.mah) to open its file. */
   componentLinks?: { resolve(ref: ComponentRef): string | undefined; open(path: string): void };
@@ -1462,6 +1465,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           stickyScroll: { enabled: false },
           renderValidationDecorations: 'on',
         });
+        deps.completions && setCompletionContext(sourceEditor.getModel?.(), deps.completions);
         htmlEditor = monaco.editor.create(monacoHtmlEl, {
           value: fallbackHtml.value,
           language: 'html',

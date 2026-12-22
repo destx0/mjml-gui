@@ -6,7 +6,8 @@ import { getShell } from '../ui/shell';
 import { createCodeDock, CodeDockHandle } from './dock';
 import { loadMonaco } from './monacoLoader';
 import { syncSelection } from './selectionSync';
-import { compileOpenMahAsync, formatMah, getMahState, loadMahSource, mahErrors } from '../mah/editor';
+import { compileOpenMahAsync, formatMah, getMahState, loadMahSource, validateMah } from '../mah/editor';
+import { completionContext } from '../mah/editor/completionContext';
 import { evEditComponent, hostOf } from '../mah/editor/state';
 import { componentTarget } from '../mah/include';
 
@@ -65,7 +66,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
             const res = await compileOpenMahAsync(editor, src);
             return { html: res.html, errors: res.errors };
           },
-          validate: async (src: string) => (getMahState(editor) ? mahErrors((await compileOpenMahAsync(editor, src)).diagnostics) : []),
+          validate: async (src: string) => (getMahState(editor) ? await validateMah(editor, src) : []),
+          completions: () => completionContext(editor),
           format: (src: string) => formatMah(src),
           writeSource: (src: string) => {
             const mah = getMahState(editor);

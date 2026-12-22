@@ -223,7 +223,7 @@ describe('compileMahSource', () => {
     expect(html).toContain('.card { padding: 8px !important; }');
   });
 
-  test('buttons: fill on the cell, VML only with a px width', () => {
+  test('buttons: fill on the cell, VML as wide as the button or its label', () => {
     const sized = compile('<btn class="btn" href="https://x" width="200" align="center">Go</btn>').html;
     expect(sized).toContain('<v:roundrect');
     expect(sized).toContain('style="height:44px;v-text-anchor:middle;width:200px;" arcsize="18%" fillcolor="#295a76" stroke="f"');
@@ -233,8 +233,16 @@ describe('compileMahSource', () => {
     expect(sized).toContain('word-break:normal');
     expect(sized).toContain('bgcolor="#295a76"');
     const fluid = compile('<btn class="btn" href="https://x">Go</btn>').html;
-    expect(fluid).not.toContain('<v:roundrect');
+    // "Go" at 16px bold is about 24px, with a little to spare.
+    expect(fluid).toMatch(/<v:roundrect[^>]*width:(2[4-9]|3\d)px/);
     expect(fluid).toContain('mso-padding-alt:10px 0 10px 0');
+    // A label from data: its width can't be known, and the compiler says so.
+    const data = compile('<btn class="btn" href="https://x">Hi $name</btn>');
+    expect(data.html).not.toContain('<v:roundrect');
+    expect(data.diagnostics.map((d) => [d.code, d.line])).toContainEqual(['mah/btn-square', 1]);
+    // Outlined: no fill, its border as the stroke. Aligned in Outlook too.
+    const outline = compile('<btn href="https://x" align="center" style="border:2px solid #295a76;border-radius:6px;padding:10px 20px">Go</btn>').html;
+    expect(outline).toMatch(/<td align="center"><v:roundrect[^>]*filled="f" strokecolor="#295a76" strokeweight="2px"/);
   });
 
   test('Velocity lines stay on their own lines; author comments are dropped', () => {

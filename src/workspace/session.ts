@@ -8,6 +8,7 @@ import { cmdGetSource } from '../core/contracts';
 import { setLibraryContext, setLibraryActions, LibraryContext } from '../library/context';
 import { pref } from '../settings/preferences';
 import { setLintConfig } from '../compat/lintConfig';
+import { setProjectSettings } from '../library/projectSettings';
 import { setSavedLinks } from '../inspector/links';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
@@ -213,6 +214,7 @@ export function createSession(editor: Editor) {
       state.projectName = meta.name;
       setLintConfig(editor, meta.lint);
       setSavedLinks(editor, meta.links);
+      setProjectSettings(editor, meta);
       state.file = null;
       state.trail = [];
       // Heal projects whose initial repo init failed (e.g. before the `.git` fallback).
@@ -242,6 +244,7 @@ export function createSession(editor: Editor) {
       setLibraryContext({}, editor);
       setLintConfig(editor, null);
       setSavedLinks(editor, null);
+      setProjectSettings(editor, null);
       emit();
     },
 

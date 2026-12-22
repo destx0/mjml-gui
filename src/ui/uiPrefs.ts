@@ -24,7 +24,7 @@ export function uiPrefsCss(p: AppPreferences): string {
     out.push(`html .ui, html .ui *, html .mhw *, html .gjs-editor-cont *, html .mjws-home { scrollbar-width: ${p.uiScrollbars === 'hidden' ? 'none' : 'auto'} !important; }`);
   if (p.uiFocusRings) out.push(':is(button, a, input, textarea, select, [tabindex], [role="button"]):focus { outline: 2px solid var(--mj-accent) !important; outline-offset: 1px; }');
   if (p.editorProblemsInline === 'off') out.push('.mjml-lens-msg::after { display: none !important; } .mjml-lens-line { background: none !important; }');
-  if (p.editorProblemsInline === 'errors') out.push('.mjml-lens-msg--warning::after { display: none !important; } .mjml-lens-line--warning { background: none !important; }');
+  if (p.editorProblemsInline === 'errors') out.push(':is(.mjml-lens-msg--warning, .mjml-lens-msg--info)::after { display: none !important; } .mjml-lens-line--warning { background: none !important; }');
   return out.join('\n');
 }
 

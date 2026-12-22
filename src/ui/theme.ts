@@ -227,6 +227,7 @@ ${E} .gjs-block {
 }
 ${E} .gjs-block:hover { border-color: var(--mj-accent); background: var(--mj-accent-soft); color: var(--mj-fg); box-shadow: none; }
 ${E} .gjs-block__media { margin: 0; color: var(--mj-fg-2); }
+${E} .gjs-block .mj-block-icon { display: block; width: 24px; height: 24px; }
 ${E} .gjs-block-label { font-size: 11px; }
 /* .mah components: a wireframe preview across the whole row. */
 ${E} .gjs-block.mah-cmp-block { grid-column: 1 / -1; padding: 8px 8px 7px; }
@@ -250,7 +251,8 @@ ${E} .mah-cmp-preview { display: block; width: 100%; height: 56px; }
 
 /* ---------- rich text toolbar ---------- */
 ${E} .gjs-rte-toolbar { background: var(--mj-bg) !important; border: 0; border-radius: 8px; box-shadow: var(--mj-shadow); padding: 2px; }
-${E} .gjs-rte-actionbar { display: flex; }
+/* Two rows: one is wider than a narrow canvas. */
+${E} .gjs-rte-actionbar { display: flex; flex-wrap: wrap; width: 252px; }
 ${E} .gjs-rte-action { color: var(--mj-fg); border: 0; border-radius: 5px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
 ${E} .gjs-rte-action:hover { background: var(--mj-hover); }
 ${E} .gjs-rte-active { background: var(--mj-accent-soft); color: var(--mj-accent); }

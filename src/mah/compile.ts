@@ -7,7 +7,7 @@
  * The host's `readFile` is the only I/O.
  */
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
-import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, parseCss, printCss } from './css';
+import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, parseCss, parseDecls, printCss } from './css';
 import { printMah } from './format';
 import { MahHost, expandIncludes, resolvePath } from './include';
 import { toHex } from './color';
@@ -20,6 +20,8 @@ import { compileStylesheet } from './styles';
 export interface CompileOptions {
   /** Output tags wider than this break one attribute per line. Default 120. */
   lineWidth?: number;
+  /** Keep `data-mah-at` (each element's offset in the source), for checks that point at a line. Never for an email that goes out. */
+  positions?: boolean;
 }
 
 export interface CompileStats {
@@ -84,6 +86,74 @@ export function statsOf(html: string): CompileStats {
   };
 }
 
+/** Phones, where iOS and Gmail enlarge small text themselves (and break the layout doing it). */
+export const PHONE_WIDTH = 480;
+/** Smaller than this is fine print: left as it is. */
+export const BODY_TEXT_MIN = 13;
+
+const lastDecl = (n: MahElement, prop: string) =>
+  parseDecls(getAttr(n, 'style') || '')
+    .filter((d) => d.prop === prop)
+    .pop()?.value;
+
+const pushClass = (n: MahElement, name: string) => {
+  const cls = n.attrs.find((a) => a.name === 'class');
+  if (cls) cls.value = `${cls.value} ${name}`.trim();
+  else n.attrs.push({ name: 'class', value: name });
+};
+
+/**
+ * `<body phone-text="16">`: body text from 13px up to `size` shows at `size`
+ * on phones, its px line height in proportion. Buttons keep theirs, and so
+ * does any rule of the author's for phones (it comes later in the sheet).
+ */
+function phoneText(body: MahElement, size: number, css: CssItem[]): void {
+  const rules = new Map<string, Record<string, string>>();
+  const walk = (list: MahNode[]) =>
+    list.forEach((n) => {
+      if (n.type !== 'element' || hasAttr(n, MARK.btn)) return;
+      const px = /^(\d+(?:\.\d+)?)px$/.exec(lastDecl(n, 'font-size') || '');
+      const from = px ? Number(px[1]) : undefined;
+      if (from !== undefined && from >= BODY_TEXT_MIN && from < size) {
+        const lh = /^(\d+(?:\.\d+)?)px$/.exec(lastDecl(n, 'line-height') || '');
+        const grown = lh ? Math.round((Number(lh[1]) * size) / from) : undefined;
+        const name = grown ? `mah-pt${grown}` : 'mah-pt';
+        rules.set(name, { 'font-size': `${size}px`, ...(grown ? { 'line-height': `${grown}px` } : {}) });
+        pushClass(n, name);
+      }
+      walk(n.children);
+    });
+  walk(body.children);
+  if (!rules.size) return;
+  css.push({
+    type: 'at',
+    name: 'media',
+    prelude: `(max-width: ${PHONE_WIDTH}px)`,
+    rules: Array.from(rules).map(([name, decls]) => ({ type: 'rule', selector: `.${name}`, decls: Object.entries(decls).map(([prop, value]) => ({ prop, value, important: true })) })),
+  });
+}
+
+/** `<body link-hover link-underline="hover">`: text links under the pointer. Buttons, menus and linked images keep theirs. */
+function linkHover(body: MahElement, color: string | undefined, underline: boolean, css: CssItem[]): void {
+  const decls = [
+    ...(color && !/[;{}<>]/.test(color) ? [{ prop: 'color', value: color, important: true }] : []),
+    ...(underline ? [{ prop: 'text-decoration', value: 'underline', important: true }] : []),
+  ];
+  if (!decls.length) return;
+  let any = false;
+  const walk = (list: MahNode[]) =>
+    list.forEach((n) => {
+      if (n.type !== 'element' || hasAttr(n, MARK.btn) || /\bmah-(menu|social|video)\b/.test(getAttr(n, 'class') || '')) return;
+      if (n.name === 'a' && hasAttr(n, 'href') && !hasTag(n, ['img'])) {
+        pushClass(n, 'mah-link');
+        any = true;
+      }
+      walk(n.children);
+    });
+  walk(body.children);
+  if (any) css.push({ type: 'rule', selector: '.mah-link:hover', decls });
+}
+
 /** Compile a .mah file read through `host`. */
 export function compileMah(path: string, host: MahHost, opts: CompileOptions = {}): CompileResult {
   const src = host.readFile(path);
@@ -113,6 +183,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   }
   // The email's link colour first: any stylesheet rule for links wins over it.
   if (doc.linkColor && !/[;{}<>]/.test(doc.linkColor)) css = `a { color: ${doc.linkColor}; }\n${css}`;
+  if (doc.linkUnderline) css = `a { text-decoration: none; }\n${css}`;
   // No title: the preview text (screen readers and "View in browser" pages show the title).
   if (!doc.title && doc.preheader) doc.title = doc.preheader.replace(/&quot;/g, '"');
   const items = parseCss(css);
@@ -179,9 +250,11 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   const pass = { diagnostics, file: path };
   body.children = lowerDividers(lowerLists(body.children, pass));
   rewriteSelectors(kept, { ul: '.mah-ul', ol: '.mah-ol', li: '.mah-li', hr: '.mah-hr' });
-  body.children = postProcess(body.children, body);
-  const { msoCss } = layoutPass([body], pass);
-  finish([body]);
+  if (doc.phoneText) phoneText(body, doc.phoneText, doc.generatedCss);
+  if (doc.linkHover || doc.linkUnderline === 'hover') linkHover(body, doc.linkHover, doc.linkUnderline === 'hover', doc.generatedCss);
+  body.children = postProcess(body.children, body, { diagnostics, file: path, src });
+  const { msoCss } = layoutPass([body], { ...pass, src });
+  finish([body], opts.positions);
 
   // Email background: on <body> and the Outlook table too.
   const rootStyle = root.attrs.find((a) => a.name === 'style')?.value || '';

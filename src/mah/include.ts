@@ -11,6 +11,10 @@
  * - Children with `into="x"` fill `<content name="x" />`; the others fill
  *   the default `<content />`. A `<content>` with nothing provided keeps its
  *   own children as the fallback.
+ * - `<each>…</each>` in the component repeats once per `<item …>` child of the
+ *   use; inside it `{{name}}` takes the item's attributes first, and
+ *   `<content />` the item's own children. Several lists: `<each name="x">`
+ *   takes `<item into="x">`.
  * - Includes nest (a component may include others), up to a depth limit.
  */
 import { MahDiagnostic, MahElement, MahNode, cloneNode, getAttr, isBlankText, isComponentTag, isComponentUse, lineCol } from './ast';
@@ -125,8 +129,33 @@ export interface ContentAreaSpec {
   hasFallback: boolean;
 }
 
-/** Every prop a component reads, with its default (the inspector builds fields from these). */
+const EACH_RE = /<each\b([^>]*)>([\s\S]*?)<\/each\s*>/g;
+
+export interface ComponentListSpec {
+  /** Empty for the plain `<each>`, or its `name`. */
+  name: string;
+  /** What each `<item>` sets. */
+  props: ComponentPropSpec[];
+}
+
+/** The lists a component repeats (`<each>`), with the props of their items (a prop also used outside `<each>` is the component's). */
+export function componentLists(src: string): ComponentListSpec[] {
+  const own = new Set(componentProps(src).map((p) => p.name));
+  const lists = new Map<string, string>();
+  src.replace(EACH_RE, (_m, attrs: string, body: string) => {
+    const name = /\bname\s*=\s*["']([^"']*)["']/.exec(attrs)?.[1] || '';
+    lists.set(name, (lists.get(name) || '') + body);
+    return '';
+  });
+  return Array.from(lists).map(([name, body]) => ({ name, props: propSpecs(body).filter((p) => !own.has(p.name)) }));
+}
+
+/** Every prop a component reads, with its default (the inspector builds fields from these). What only its `<each>` lists read is the items'. */
 export function componentProps(src: string): { name: string; default?: string; type?: string }[] {
+  return propsIn(src.replace(EACH_RE, ''));
+}
+
+function propsIn(src: string): { name: string; default?: string; type?: string }[] {
   const seen = new Map<string, string | undefined>();
   const types = new Map<string, string>();
   src.replace(PROP_RE, (_m, name: string, type: string | undefined, def: string | undefined) => {
@@ -139,8 +168,12 @@ export function componentProps(src: string): { name: string; default?: string; t
 
 /** Infer the kind of each prop from how `{{name}}` is used in the component source. */
 export function componentPropSpecs(src: string): ComponentPropSpec[] {
+  return propSpecs(src.replace(EACH_RE, ''));
+}
+
+function propSpecs(src: string): ComponentPropSpec[] {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return componentProps(src).map(({ type, ...p }) => {
+  return propsIn(src).map(({ type, ...p }) => {
     const declared = /^([a-z]+)(?:\(([^)]*)\))?$/.exec(type || '');
     if (declared && PROP_KINDS.has(declared[1] as PropKind)) {
       const kind = declared[1] as PropKind;
@@ -176,7 +209,8 @@ export function componentContentAreas(src: string): ContentAreaSpec[] {
   const seen = new Map<string, ContentAreaSpec>();
   const walk = (nodes: MahNode[]) => {
     for (const n of nodes) {
-      if (n.type !== 'element') continue;
+      // What's inside an <each> is filled by its items.
+      if (n.type !== 'element' || n.name === 'each') continue;
       if (n.name === 'content') {
         const name = String(getAttr(n, 'name') || '');
         const hasFallback = n.children.some((c) => !isBlankText(c));
@@ -212,7 +246,8 @@ export function expandIncludeForCanvas(
 
   const areas = new Map<string, MahNode[]>();
   const area = (name: string) => areas.get(name) || (areas.set(name, []), areas.get(name)!);
-  for (const c of node.children.map(cloneNode)) {
+  const { items, rest } = splitItems(node.children.map(cloneNode));
+  for (const c of rest) {
     const into = c.type === 'element' ? getAttr(c, 'into') : undefined;
     if (c.type === 'element' && into) {
       c.attrs = c.attrs.filter((a) => a.name !== 'into');
@@ -223,7 +258,7 @@ export function expandIncludeForCanvas(
   }
 
   const parsed = parseMah(text, { file: path });
-  const tree = parsed.doc.children.map(cloneNode);
+  const tree = expandEach(parsed.doc.children.map(cloneNode), items, props, () => {}, new Set());
   applyProps(tree, props, () => {});
 
   const used = new Set<string>();
@@ -272,6 +307,65 @@ export function expandIncludeForCanvas(
     }
   });
   return { nodes, unused, hasSlots };
+}
+
+/** A use's `<item>` children by list, and its other children. */
+function splitItems(children: MahNode[]): { items: Map<string, MahElement[]>; rest: MahNode[] } {
+  const items = new Map<string, MahElement[]>();
+  const rest: MahNode[] = [];
+  for (const c of children) {
+    if (c.type === 'element' && c.name === 'item') {
+      const list = getAttr(c, 'into') || '';
+      items.has(list) || items.set(list, []);
+      items.get(list)!.push(c);
+    } else rest.push(c);
+  }
+  return { items, rest };
+}
+
+/**
+ * Each `<each>` of a component tree, once per item: the item's attributes
+ * fill the props (the component's own where it sets none), its children the
+ * `<content />` inside. `used` collects the lists that were drawn.
+ */
+function expandEach(nodes: MahNode[], items: Map<string, MahElement[]>, props: Record<string, string>, missing: (name: string, item: MahElement) => void, used: Set<string>): MahNode[] {
+  return nodes.flatMap((n): MahNode[] => {
+    if (n.type !== 'element') return [n];
+    if (n.name !== 'each') {
+      n.children = expandEach(n.children, items, props, missing, used);
+      return [n];
+    }
+    const list = getAttr(n, 'name') || '';
+    used.add(list);
+    return (items.get(list) || []).flatMap((item) => {
+      const body = n.children.map(cloneNode);
+      const own = propsOf(item);
+      delete own.into;
+      // Props first: the item's own children are the author's text, not placeholders.
+      applyProps(body, { ...props, ...own }, (name) => missing(name, item));
+      return fillContent(body, new Map([['', item.children.map(cloneNode)]]), new Set());
+    });
+  });
+}
+
+/** Nodes of a component file report problems where the document uses it. */
+function rebase(nodes: MahNode[], at: number | undefined): void {
+  for (const n of nodes) {
+    if (n.type !== 'element') continue;
+    if (n.foreign) {
+      n.start = at;
+      delete n.foreign;
+    }
+    rebase(n.children, n.start ?? at);
+  }
+}
+
+function markForeign(nodes: MahNode[]): void {
+  for (const n of nodes) {
+    if (n.type !== 'element') continue;
+    n.foreign = true;
+    markForeign(n.children);
+  }
 }
 
 function applyProps(nodes: MahNode[], props: Record<string, string>, missing: (name: string) => void): void {
@@ -360,7 +454,8 @@ function expandOne(node: MahElement, ctx: IncludeContext, src?: string, deep = t
   // Areas from the include's children: into="x" goes to <content name="x">.
   const areas = new Map<string, MahNode[]>();
   const area = (name: string) => areas.get(name) || (areas.set(name, []), areas.get(name)!);
-  for (const c of node.children) {
+  const { items, rest } = splitItems(node.children);
+  for (const c of rest) {
     const into = c.type === 'element' ? getAttr(c, 'into') : undefined;
     if (c.type === 'element' && into) {
       c.attrs = c.attrs.filter((a) => a.name !== 'into');
@@ -372,8 +467,18 @@ function expandOne(node: MahElement, ctx: IncludeContext, src?: string, deep = t
 
   const parsed = parseMah(text, { file: path });
   parsed.diagnostics.forEach((d) => ctx.diagnostics.push(d));
-  const tree = parsed.doc.children.map(cloneNode);
+  let tree = parsed.doc.children.map(cloneNode);
+  markForeign(tree);
   const missing = new Set<string>();
+  const lists = new Set<string>();
+  const lacking = new Map<string, MahElement>();
+  tree = expandEach(tree, items, props, (name, item) => lacking.has(name) || lacking.set(name, item), lists);
+  lacking.forEach((item, name) =>
+    report(ctx, 'warning', 'mah/missing-prop', `${ref} uses {{${name}}} for each item, but this <item> doesn't set ${name} and it has no default.`, src, item.start),
+  );
+  items.forEach((list, name) => {
+    if (!lists.has(name)) report(ctx, 'warning', 'mah/unused-item', `${ref} has no <each${name ? ` name="${name}"` : ''}>; ${list.length === 1 ? 'this item is' : 'these items are'} dropped.`, src, list[0].start);
+  });
   applyProps(tree, props, (name) => missing.add(name));
   missing.forEach((name) =>
     report(ctx, 'warning', 'mah/missing-prop', `${ref} uses {{${name}}} but this use doesn't set ${name} and it has no default.`, src, node.start),
@@ -388,7 +493,9 @@ function expandOne(node: MahElement, ctx: IncludeContext, src?: string, deep = t
 
   // The component's own includes resolve relative to the component file.
   const inner: IncludeContext = { ...ctx, file: path, chain: [...chain, path] };
-  return trimEdges(deep ? expandIncludes(filled, inner, text) : filled);
+  const out = trimEdges(deep ? expandIncludes(filled, inner, text) : filled);
+  if (!ctx.chain) rebase(out, node.start);
+  return out;
 }
 
 /** Drop leading/trailing whitespace-only text of an expanded component. */

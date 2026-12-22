@@ -168,6 +168,8 @@ function devServerRoutes() {
       // Placeholder images, any size (`/placeholders/600x300-3b82f6.png`); the build ships a fixed set.
       server.middlewares.use(require('./tools/placeholders').placeholderMiddleware);
       server.middlewares.use(outlookRenderMiddleware());
+      const checkUrls = require('./tools/url-check-api').createUrlCheckApi();
+      server.middlewares.use((req, res, next) => checkUrls(req, res) || next());
     },
   };
 }

@@ -865,3 +865,35 @@ your money?"), rebuilt with mahMail components only. One commit per milestone.
   radius / padding (export only); other locales keep their tier tooltips.
 - Pre-existing lint error in `src/emlParse.ts` (irregular whitespace) and
   `prefer-const` in `tests/specs/mahRow.test.ts` left untouched.
+
+# Run 16 (2026-12-22): 14 missing features + search in every right panel (v1.23.0)
+
+Asked for: the first 14 of the prioritised gaps against react-email,
+Templatical and Unlayer, then a search in each right-side panel.
+
+## Done
+- [x] **Code**: autocomplete for tags, attributes, values, components, props,
+      classes, CSS and `$variables` (`src/codeEditor/completions.ts`, `src/mah/schema.ts`).
+- [x] **Checks**: `mah check` runs all of the app's; contrast, sizes, headings
+      and the rest show on their line, in Studio too; dead links and images
+      (`tools/url-check-api.js`, Export → *Links and images*, `mah check --urls`).
+- [x] **Outlook**: rounded buttons without a width (measured text → VML);
+      "Text on image" height and position.
+- [x] **Email-wide**: `phone-text`, `link-underline`, `link-hover`, on the canvas too.
+- [x] **Design panel**: named conditions, looks for new blocks, list props
+      (`<each>`), recent colors, several blocks → one component.
+- [x] **Text toolbar**: highlight, alignment; two rows; picking a color no
+      longer ends editing. Colors are saved as hex.
+- [x] **Search**: Design (any CSS property, with a field under "More CSS" when
+      the panel has none), Elements (by purpose and tag), History, Data.
+- [x] Fixed on the way: element icons were invisible (no size).
+
+## Decisions (review these)
+- Only *named* conditions get a badge: the canvas prints the others' code already.
+- The link check leaves out unsubscribe / confirm links (opening one could act)
+  and links with template code; 401/403/429… are a note, not an error.
+- It answers from the server, so it refuses private addresses on every hop.
+
+## Caveats
+- Not rendered in real Classic Outlook this time (no Office under Wine here):
+  the VML is checked by structure.

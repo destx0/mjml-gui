@@ -63,6 +63,10 @@ System Access API.
   - hovers
   - folding
   - `vm-*` snippets
+- **Autocomplete** in `.mah` code: tags, attributes and their values,
+  components and their props, CSS classes and properties, `$variables`.
+- **Named conditions:** *Show when* on any block picks one of the project's
+  conditions ("VIP customers"), and the canvas shows its name on the block.
 - **Preview with data:** sample data is edited as a tree (or as JSON),
   with several test scenarios. Variables the email reads but the data lacks
   are listed.
@@ -90,6 +94,9 @@ System Access API.
   - links to nowhere
   - missing alt text
   - missing preview text
+  - dead links and images: *Check* opens each address once (needs internet)
+- `mah check <project>` runs every check in a terminal or CI, and `--urls`
+  opens the links and images too.
 - Export formats: HTML, Copy HTML, `.eml` with project images embedded as
   `cid:`. **Send a test** when the server has a mail key (see below).
 
@@ -113,6 +120,10 @@ workspace folder (or use browser storage).
 | `npm run lint` | Oxlint on `src` and `dev` |
 
 ## Hosting
+
+"Check links and images" needs `tools/serve.js` (`POST /api/check-urls`,
+`tools/url-check-api.js`): it opens public http(s) addresses only, and
+returns their status, never their content.
 
 `dist-app/` is static files. Any server works, as long as it serves
 `index.html` for app routes (`/projects/…`, `/library…`, `/compatibility…`).

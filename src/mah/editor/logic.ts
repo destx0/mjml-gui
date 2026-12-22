@@ -15,7 +15,7 @@ import { scenarioPaths } from '../../templating/tokens';
 import type { ConditionOp, ConditionRow, LoopSpec } from '../../templating/types';
 import { velocityGrammar } from '../../templating/velocityGrammar';
 import { T } from './convert';
-import { templateSource } from './index';
+import { templateSource } from './source';
 
 export type DirectiveKind = 'if' | 'elseif' | 'else' | 'foreach' | 'end' | 'set' | 'comment' | 'other';
 

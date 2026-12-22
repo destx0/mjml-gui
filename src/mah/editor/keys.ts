@@ -13,11 +13,13 @@ import type { Component, Editor } from 'grapesjs';
 import { CaretItem, CaretMenu, caretMenu } from '../../ui/caretMenu';
 import { tokenMenuItems } from '../../templating/tokens';
 import { T } from './convert';
+import { applyBlockDefaults } from './blockDefaults';
 import { MAH_BLOCK_PREFIX } from './blocks';
 import { getMahState, isMahActive } from './state';
 import { readAttr, setAttrs } from './attrs';
 import { projectStyleClasses } from './tokens';
 import { getLibraryActions } from '../../library/context';
+import { projectSettings } from '../../library/projectSettings';
 
 const live = (list: Component[]) => list.filter((c) => !c.get('mahFrozen'));
 
@@ -61,7 +63,7 @@ export function insertBlock(editor: Editor, blockId: string, place = insertionPo
   const list = Array.isArray(added) ? added : [added];
   const first = list[0];
   if (first) {
-    editor.trigger('block:drag:stop', first, block);
+    editor.trigger('block:drag:stop', (list.length > 1 ? list : first) as Component, block);
     editor.select(first);
     (first.getEl?.() as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' });
   }
@@ -180,9 +182,11 @@ const SLASH_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div']);
 
 export default function loadMahKeys(editor: Editor): void {
   loadImageDrop(editor);
-  editor.on('block:drag:stop', (cmp: Component | undefined, block: any) => {
+  editor.on('block:drag:stop', (cmp: Component | Component[] | undefined, block: any) => {
     const id = String(block?.id || '');
-    if (cmp && isMahActive(editor) && id.startsWith(MAH_BLOCK_PREFIX)) smartDefaults(editor, cmp, id);
+    if (!cmp || !isMahActive(editor) || !id.startsWith(MAH_BLOCK_PREFIX)) return;
+    applyBlockDefaults(editor, cmp, id);
+    Array.isArray(cmp) || projectSettings(editor).defaults[String(cmp.get('mahTag'))] || smartDefaults(editor, cmp, id);
   });
   editor.Keymaps.add('mah:move-up', 'alt+up', () => moveSelected(editor, -1), { prevent: true } as any);
   editor.Keymaps.add('mah:move-down', 'alt+down', () => moveSelected(editor, 1), { prevent: true } as any);

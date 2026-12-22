@@ -21,9 +21,9 @@ export function addLibraryKeymaps(editor: Editor) {
     'mah:create-component',
     '⌘+alt+k, ctrl+alt+k',
     () => {
-      const cmp = editor.getSelected();
-      if (!cmp || !isMahActive(editor)) return;
-      getLibraryActions(editor)?.createMahComponent && createMahComponentFrom(editor, cmp);
+      const list = editor.getSelectedAll();
+      if (!list.length || !isMahActive(editor)) return;
+      getLibraryActions(editor)?.createMahComponent && createMahComponentFrom(editor, list.length > 1 ? list : list[0]);
     },
     { prevent: true } as any,
   );

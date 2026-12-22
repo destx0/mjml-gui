@@ -19,6 +19,7 @@ import { ignoreRules } from '../codeEditor/ignore';
 import { pace } from '../codeEditor/pace';
 import { isRuleOff } from './lintConfig';
 import { linkDiagnostics } from './linkChecks';
+import { htmlQuality } from './sourceQuality';
 import { COMPAT_NAME, MARK_SVG, MarkKind, TIER_MARK } from './ui';
 
 import { cmdCompatGuide } from '../core/contracts';
@@ -216,7 +217,8 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, { onU
           };
         });
         monaco.editor.setModelMarkers(model, OWNER, markers);
-        const links = withLinks && kind === 'html' && level !== 'off' ? linkDiagnostics(src, (rule) => isRuleOff(editor, rule)) : [];
+        const off = (rule: string) => isRuleOff(editor, rule);
+        const links = withLinks && kind === 'html' && level !== 'off' ? [...linkDiagnostics(src, off), ...htmlQuality(src, off)] : [];
         withLinks && monaco.editor.setModelMarkers(
           model,
           LINKS_OWNER,
@@ -224,7 +226,7 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, { onU
             .map((d) => ({ d, a: model.getPositionAt(d.start), b: model.getPositionAt(d.end) }))
             .filter(({ d, a }) => !ignored(a.lineNumber, { rule: d.code!, group: 'mah' }))
             .map(({ d, a, b }) => ({
-              severity: monaco.MarkerSeverity.Warning,
+              severity: d.severity === 'info' ? monaco.MarkerSeverity.Info ?? monaco.MarkerSeverity.Hint : monaco.MarkerSeverity.Warning,
               message: d.message,
               source: d.source,
               code: d.code,

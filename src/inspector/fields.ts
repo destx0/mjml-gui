@@ -3,6 +3,7 @@
  * to element values through a `Binding` and can `update()` itself in place
  * (values change from the canvas, undo, the code dock…) without losing focus.
  */
+import { recentColors, rememberColor } from './recentColors';
 import { UiIconName, uiIcon } from '../icons';
 import { Binding, FieldValue } from './binding';
 import { isMahActive } from '../mah/editor/state';
@@ -361,11 +362,11 @@ export function colorField(
   const clear = h('button', { type: 'button', class: `${CLS}-clear`, title: clearTitle, 'aria-label': clearTitle }, uiIcon('minus'));
   el.append(swatch, input);
   lab && el.append(lab);
-  const brand = h('button', { type: 'button', class: `${CLS}-brand`, title: 'Brand colors', 'aria-label': 'Brand colors', 'aria-haspopup': 'true' }, uiIcon('palette'));
+  const brand = h('button', { type: 'button', class: `${CLS}-brand`, title: 'Brand and recent colors', 'aria-label': 'Brand and recent colors', 'aria-haspopup': 'true' }, uiIcon('palette'));
   el.append(brand, clear, resetButton(binding, [o.attr]));
   brand.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    openBrandColors(binding.editor, brand, binding.get(o.attr).value, (color) => set(color));
+    openBrandColors(binding.editor, brand, binding.get(o.attr).value, (color) => pick(color));
   });
 
   const update = () => {
@@ -381,6 +382,11 @@ export function colorField(
   };
   const set = (value: string, transient = false) => binding.set({ [o.attr]: value }, { transient });
 
+  const pick = (value: string) => {
+    set(value);
+    rememberColor(value);
+  };
+
   let before: string | null = null;
   picker.addEventListener('focus', () => (before = binding.get(o.attr).inherited ? '' : binding.get(o.attr).value));
   picker.addEventListener('click', () => (before = binding.get(o.attr).inherited ? '' : binding.get(o.attr).value));
@@ -391,13 +397,14 @@ export function colorField(
   });
   picker.addEventListener('change', () => {
     binding.commit({ [o.attr]: picker.value }, { [o.attr]: before ?? '' });
+    rememberColor(picker.value);
     before = null;
     update();
   });
   input.addEventListener('change', () => {
     let next = input.value.trim();
     if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(next)) next = `#${next}`;
-    set(next);
+    pick(next);
     update();
   });
   input.addEventListener('keydown', (ev) => ev.key === 'Enter' && input.blur());
@@ -407,13 +414,13 @@ export function colorField(
 }
 
 /**
- * The email's color tokens under a color field (`$name: #hex` in
- * `styles/tokens.scss`): click one to use it.
+ * Under a color field: the last colors picked, then the email's color tokens
+ * (`$name: #hex` in `styles/tokens.scss`). Click one to use it.
  */
 export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, current: string, use: (color: string) => void) {
   document.querySelector(`.${CLS}-brand-pop`)?.remove();
   const doc = anchor.ownerDocument || document;
-  const pop = h('div', { class: `${CLS}-brand-pop mah-token-pop`, role: 'dialog', 'aria-label': 'Color tokens' });
+  const pop = h('div', { class: `${CLS}-brand-pop mah-token-pop`, role: 'dialog', 'aria-label': 'Colors' });
   const close = () => {
     pop.remove();
     doc.removeEventListener('mousedown', outside, true);
@@ -424,6 +431,26 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
   const paint = () => {
     pop.innerHTML = '';
     const tokens = isMahActive(editor) ? mahTokens(editor).colors : [];
+    const recent = recentColors();
+    if (recent.length) {
+      const row = h('div', { class: `${CLS}-recent`, role: 'group', 'aria-label': 'Recent colors' });
+      recent.forEach((color) => {
+        const chip = h('button', {
+          type: 'button',
+          class: `${CLS}-brand-chip`,
+          title: `${color.toUpperCase()} (recent)`,
+          'aria-label': color,
+          'aria-pressed': String(color === String(current).toLowerCase()),
+        });
+        chip.style.setProperty('--sw', color);
+        chip.addEventListener('click', () => {
+          use(color);
+          close();
+        });
+        row.appendChild(chip);
+      });
+      pop.appendChild(row);
+    }
     tokens.forEach((tok) => {
       const item = h(
         'button',
@@ -442,12 +469,12 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
       });
       pop.appendChild(item);
     });
-    if (!tokens.length) pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, 'Define color $variables in styles/tokens.scss'));
+    if (!tokens.length && !recent.length) pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, 'Define color $variables in styles/tokens.scss'));
   };
   paint();
   const r = anchor.getBoundingClientRect();
   pop.style.top = `${Math.round(r.bottom + 4)}px`;
-  pop.style.left = `${Math.max(8, Math.round(r.right - 180))}px`;
+  pop.style.left = `${Math.max(8, Math.min(Math.round(r.right - 180), window.innerWidth - 208))}px`;
   doc.body.appendChild(pop);
   doc.addEventListener('mousedown', outside, true);
   doc.addEventListener('keydown', esc, true);
@@ -812,11 +839,21 @@ export function borderField(binding: Binding, o: { attr: string }): Field {
   const hex = h('input', { type: 'text', spellcheck: 'false', 'aria-label': 'Border color', placeholder: 'Color' });
   color.append(swatch, hex);
   picker.addEventListener('input', () => write({ ...read().parts, color: picker.value }, { transient: true }));
-  picker.addEventListener('change', () => write({ ...read().parts, color: picker.value }));
+  picker.addEventListener('change', () => {
+    write({ ...read().parts, color: picker.value });
+    rememberColor(picker.value);
+  });
+  const brand = h('button', { type: 'button', class: `${CLS}-brand`, title: 'Brand and recent colors', 'aria-label': 'Brand and recent colors', 'aria-haspopup': 'true' }, uiIcon('palette'));
+  brand.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    openBrandColors(binding.editor, brand, read().parts.color, (value) => (write({ ...read().parts, color: value }), rememberColor(value)));
+  });
+  color.appendChild(brand);
   hex.addEventListener('change', () => {
     let next = hex.value.trim();
     if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(next)) next = `#${next}`;
     write({ ...read().parts, color: next });
+    rememberColor(next);
   });
 
   const row = h('div', { class: `${CLS}-row2` });

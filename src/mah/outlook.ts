@@ -19,7 +19,7 @@
  * - `url()` in inline styles is written unquoted: Gmail and Outlook.com drop
  *   a whole `style` attribute with a quoted one.
  */
-import { MahAttr, MahDiagnostic, MahElement, MahNode, INLINE_TAGS, el, getAttr, hasAttr, isElement, text } from './ast';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, INLINE_TAGS, el, getAttr, hasAttr, isElement, lineCol, text } from './ast';
 import { toHex } from './color';
 import { CssItem, Decl, parseDecls, printStyle, setStyle } from './css';
 import { printTight } from './format';
@@ -56,6 +56,7 @@ const tableAttrs = (extra: MahAttr[] = []) => [...TABLE.map((a) => ({ ...a })), 
 export interface PassContext {
   diagnostics: MahDiagnostic[];
   file: string;
+  src?: string;
 }
 
 /* ------------------------------------------------------------------ lists */
@@ -481,9 +482,14 @@ function vmlBackground(td: MahElement, fill: VmlFill, width: number | undefined)
     .filter(Boolean)
     .join(' ');
   const textbox = `<v:textbox inset="0,0,0,0"${height === undefined ? ' style="mso-fit-shape-to-text:true"' : ''}>`;
-  const inner = pad.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="${printStyle(pad)}">` : '';
+  // With a height, the content's place in it too: a VML text box has no vertical alignment of its own for tables.
+  const valign = getAttr(td, 'valign') || 'middle';
+  const inner =
+    pad.length || height !== undefined
+      ? `<table role="presentation" width="100%"${height !== undefined ? ` height="${height}"` : ''} cellpadding="0" cellspacing="0" border="0"><tr><td${height !== undefined ? ` height="${height}" valign="${valign}"` : ''}${pad.length ? ` style="${printStyle(pad)}"` : ''}>`
+      : '';
   const open = `<!--[if gte mso 9]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="${style}"><v:fill ${fillAttrs} />${textbox}${inner}<![endif]-->`;
-  const close = `<!--[if gte mso 9]>${pad.length ? '</td></tr></table>' : ''}</v:textbox></v:rect><![endif]-->`;
+  const close = `<!--[if gte mso 9]>${inner ? '</td></tr></table>' : ''}</v:textbox></v:rect><![endif]-->`;
   if (pad.length) setStyle(td, [...list, { prop: 'mso-padding-alt', value: '0', important: false }]);
   td.children = [{ type: 'comment', value: open }, ...td.children, { type: 'comment', value: close }];
   td.attrs.push({ name: MARK.ghost, value: null });
@@ -600,6 +606,7 @@ export function layoutPass(roots: MahNode[], ctx: PassContext): LayoutResult {
           code: 'mah/img-too-wide',
           message: `Image ${getAttr(n, 'src') || ''} is ${w}px wide in a ${fit}px place; Outlook would widen the column, so it was scaled to ${fit}px.`,
           file: ctx.file,
+          ...(ctx.src !== undefined && hasAttr(n, MARK.at) ? lineCol(ctx.src, Number(getAttr(n, MARK.at))) : {}),
         });
       }
       return;
@@ -640,13 +647,13 @@ export function layoutPass(roots: MahNode[], ctx: PassContext): LayoutResult {
   return { msoCss: rules.join('\n') };
 }
 
-/** Temporary `data-mah-*` markers out; `url()` unquoted in every style. */
-export function finish(nodes: MahNode[]): void {
+/** Temporary `data-mah-*` markers out (`positions` keeps `data-mah-at`); `url()` unquoted in every style. */
+export function finish(nodes: MahNode[], positions = false): void {
   for (const n of nodes) {
     if (!isElement(n)) continue;
-    n.attrs = n.attrs.filter((a) => !a.name.startsWith('data-mah-'));
+    n.attrs = n.attrs.filter((a) => !a.name.startsWith('data-mah-') || (positions && a.name === MARK.at));
     const style = n.attrs.find((a) => a.name === 'style');
     if (style?.value && /url\(\s*["']/i.test(style.value)) style.value = unquoteUrls(style.value);
-    finish(n.children);
+    finish(n.children, positions);
   }
 }

@@ -26,6 +26,9 @@ import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
 import { uiIcon, UiIconName } from '../icons';
 import { cmdCodeDock } from '../core/contracts';
+import { matchesWords, searchWords } from '../inspector/panelSearch';
+import { blockWords } from '../mah/editor/blocks';
+import { insertBlock } from '../mah/editor/keys';
 import { createDesignPanel, typeMeta } from '../inspector';
 import { CLS, h } from '../inspector/fields';
 import { getLayout } from './layout';
@@ -152,6 +155,8 @@ export interface Shell {
   setRightOpen(open: boolean): void;
   isRightOpen(): boolean;
   setRightTab(id: string): void;
+  /** Put the cursor in the Design panel's search. */
+  searchDesign(): void;
   getRightTab(): string;
   /** Add a tab to the right panel (Design | Elements | History | Data). */
   addRightTab(id: string, label: string, panel: HTMLElement, onShow?: () => void, opts?: RightTabOptions): void;
@@ -231,7 +236,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   search.appendChild(searchBox);
   elementsPanel.appendChild(search);
   const blocksHost = h('div', { class: 'mjf-blocks' });
-  const noMatch = h('div', { class: 'mjf-empty-search', hidden: '' }, 'No elements match.');
+  const noMatch = h('div', { class: 'mjf-empty-search', hidden: '' }, 'No elements match');
   elementsPanel.append(blocksHost, noMatch);
   const Blocks = editor.Blocks as any;
   try {
@@ -242,9 +247,9 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   }
   // Elements for the open file, filtered by the search.
   const paintBlocks = () => {
-    const q = searchInput.value.trim().toLowerCase();
+    const words = searchWords(searchInput.value);
     const all = Blocks.getAll().models.filter((b: any) => isBlockForFormat(editor, b.id));
-    const matches = q ? all.filter((b: any) => `${b.get('label')} ${b.id}`.toLowerCase().includes(q)) : all;
+    const matches = words.length ? all.filter((b: any) => matchesWords(blockWords(b), words)) : all;
     try {
       Blocks.render(matches);
     } catch {
@@ -253,6 +258,18 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     noMatch.hidden = matches.length > 0;
   };
   searchInput.addEventListener('input', paintBlocks);
+  searchInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      if (!searchInput.value) return searchInput.blur();
+      searchInput.value = '';
+      paintBlocks();
+    } else if (e.key === 'Enter' && searchInput.value.trim()) {
+      // The first one that matches goes in after the selection.
+      const first = blocksHost.querySelector<HTMLElement>('[data-mah-block]');
+      first && insertBlock(editor, first.dataset.mahBlock!);
+    }
+  });
   editor.on(evMahState, () => setTimeout(paintBlocks));
   Blocks.getAll().on?.('add remove reset', () => setTimeout(paintBlocks));
   setTimeout(paintBlocks);
@@ -294,7 +311,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   layout.root.classList.add('mjf-has-status');
 
   editorEl.append(left, right, statusEl);
-  createDesignPanel(editor, designHost);
+  const design = createDesignPanel(editor, designHost);
   // Selecting something on the canvas (or dropping an element) means designing.
   editor.on('component:toggled', () => editor.getSelected() && rightTabs.active() !== 'design' && setRightTab('design'));
 
@@ -391,6 +408,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     setRightOpen,
     isRightOpen: () => rightOpen,
     setRightTab,
+    searchDesign: () => design.search(),
     getRightTab: () => rightTabs.active(),
     addRightTab: (id, label, panel, onShow, opts) => {
       rightTabs.add(id, label, panel, onShow, opts);

@@ -16,7 +16,8 @@ import { getMahState, isMahActive } from '../../mah/editor/state';
 import { readAttr, setAttrs } from '../../mah/editor/attrs';
 import { MAH_BLOCK_PREFIX } from '../../mah/editor/blocks';
 import { T } from '../../mah/editor/convert';
-import { canExtractMah, createMahComponentFrom } from '../../mah/editor/extract';
+import { openConditions } from '../../mah/editor/conditions';
+import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
 import { insertBlock, moveSelected } from '../../mah/editor/keys';
 import { addMahBranch, directiveBlock, unwrapMahBlock, variablePaths, wrapMahBlock } from '../../mah/editor/logic';
 import { projectStyleClasses } from '../../mah/editor/tokens';
@@ -297,12 +298,14 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       shell?.setCodeOpen(true);
       return fn();
     };
+    const several = editor.getSelectedAll() as Component[];
     const outlines = editor.Commands.isActive('sw-visibility');
     const dataOn = shell?.getRightTab() === 'data' && shell.isRightOpen();
     const parent = el?.parent();
     const sibling = el && parent ? parent.components().models[el.index() + 1] : null;
     return bind({
       'export.menu': run(cmdExportMenu),
+      'export.urls': () => editor.runCommand(cmdExportMenu, { checkUrls: true, force: true }),
       'export.copy': run(cmdCopyHtml),
       'export.html': run(cmdDownloadHtml),
       'export.vm': run(cmdDownloadVm),
@@ -321,16 +324,22 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.down': !!el && { detail: name, run: () => moveSelected(editor, 1) },
       'edit.parent': !!parent && { detail: parent.getName(), run: () => reveal(editor, parent) },
       'edit.next': !!sibling && { detail: sibling.getName(), run: () => reveal(editor, sibling) },
-      'edit.component': canExtractMah(el) && { detail: name, run: () => createMahComponentFrom(editor, el) },
+      'edit.component':
+        several.length > 1
+          ? !!extractRange(several) && { detail: `${several.length} blocks`, run: () => createMahComponentFrom(editor, several) }
+          : canExtractMah(el) && { detail: name, run: () => createMahComponentFrom(editor, el) },
       'edit.if': !!el && !block && { detail: name, step: wrapStep('if') },
       'edit.each': !!el && !block && { detail: name, step: wrapStep('each') },
       'edit.elseif': block?.kind === 'if' && (() => addMahBranch(editor, el!, 'elseif')),
       'edit.else': block?.kind === 'if' && !block.branches.some((b) => /^#\{?else\}?\b/i.test(String(b.get('mahValue') || '').trim())) && (() => addMahBranch(editor, el!, 'else')),
+      'edit.conditions': () => openConditions(editor),
       'edit.unwrap': !!block && block.branches.length < 2 && (() => unwrapMahBlock(editor, el!)),
       'view.code': !!shell && flip(shell.isCodeOpen(), () => shell.setCodeOpen(!shell.isCodeOpen())),
       'view.design': !!shell && flip(shell.isRightOpen(), () => shell.setRightOpen(!shell.isRightOpen())),
       'view.tab.design': !!shell && tab('design'),
       'view.tab.elements': !!shell && tab('elements'),
+      'view.find.design': !!shell && (() => (tab('design')(), shell.searchDesign())),
+      'view.find.elements': !!shell && tab('elements'),
       'view.tab.data': !!shell && tab('data'),
       'view.preview': run('preview'),
       'view.outlines': flip(outlines, () => (outlines ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility'))),

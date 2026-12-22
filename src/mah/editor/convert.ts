@@ -248,6 +248,10 @@ export function includeChildrenOf(c: Component, editor: Editor): MahNode[] {
     }
     out.push(...nodes);
   });
+  // The items of its lists aren't live on the canvas: they stay as written, before or after the content.
+  const inner = ((c.get('mahInner') as MahNode[]) || []).filter((n) => !isBlankText(n));
+  const items = inner.filter((n) => n.type === 'element' && n.name === 'item').map(cloneNode);
+  if (items.length) inner[0].type === 'element' && inner[0].name === 'item' ? out.unshift(...items) : out.push(...items);
   const unused = (c.get('mahUnused') as MahNode[]) || [];
   if (unused.length) out.push(...unused.map(cloneNode));
   return out;
@@ -285,12 +289,16 @@ export function astOf(components: Component[], editor: Editor): MahNode[] {
 
 const attrsOf = (c: Component): MahAttr[] => ((c.get('mahAttrs') as MahAttr[]) || []).map((a) => ({ ...a }));
 
+/** Browsers write inline colors back as `rgb(…)`: hex, as people write them. */
+const hexColors = (html: string) =>
+  html.replace(/\sstyle="[^"]*"/g, (attr) => attr.replace(/\brgb\((\d+), ?(\d+), ?(\d+)\)/g, (_m, ...rgb) => `#${rgb.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`));
+
 /** Inner source of an inline element: its own content, or (after rich-text edits) its children's HTML. */
 function inlineSource(c: Component, editor: Editor): string {
   const children = c.components();
   if (!children.length) return String(c.get('content') ?? '');
   const html = children.map((x: Component) => x.toHTML()).join('');
-  return restoreImageSources(restoreTemplates(html, getTemplateLanguage(editor)));
+  return restoreImageSources(restoreTemplates(hexColors(html), getTemplateLanguage(editor)));
 }
 
 function nodeOf(c: Component, editor: Editor): MahNode[] {

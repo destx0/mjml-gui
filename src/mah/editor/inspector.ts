@@ -24,7 +24,7 @@ import {
   toggleField,
 } from '../../inspector/fields';
 import { MahElement, el as mkEl, getAttr, text } from '../ast';
-import { linkField, tokenButton } from '../../inspector/links';
+import { linkField } from '../../inspector/links';
 import {
   backgroundRows,
   borderRows,
@@ -44,7 +44,10 @@ import {
 } from './designRows';
 import { headOf, headValue } from './head';
 export { headValue };
-import { componentPropSpecs } from '../include';
+import { componentLists, componentPropSpecs } from '../include';
+import { listField, pickAssetInto, propField } from './propFields';
+import { blockDefaultsField, blockKindLabel, hasBlockDefaults } from './blockDefaults';
+import { showWhenField } from './conditions';
 import { createMahBinding, getAttrs, readAttr, setAttrs, withValues } from './binding';
 import type { Binding } from '../../inspector/binding';
 import { parseDecls } from '../css';
@@ -294,19 +297,6 @@ function withSpacingTokens(editor: Editor, field: Field, readCurrent: () => stri
   return { el: wrap, update: () => field.update() };
 }
 
-/** Open the project asset manager to pick an image URL into a callback. */
-function pickAssetInto(editor: Editor, onPick: (src: string) => void): void {
-  editor.runCommand('core:open-assets', {
-    types: ['image'],
-    accept: 'image/*',
-    select(asset: any, complete: boolean) {
-      const src = asset?.getSrc?.() ?? asset?.get?.('src') ?? asset;
-      if (src) onPick(String(src));
-      complete && editor.Modal.close();
-    },
-  });
-}
-
 /** Classes as chips (× removes), a quick input, and a visual Style picker from `system.scss`. */
 function classField(editor: Editor, cmp: Component): Field {
   const el = h('div', { class: `${CLS}-full mah-classes` });
@@ -451,6 +441,15 @@ function attributesSection(cmp: Component, fields: Field[]): HTMLElement {
   return sec.el;
 }
 
+/** `height` and where the content sits in it, for every client (Outlook draws its picture at that height too). */
+function heightRows(b: Binding, add: (label: string, ...items: Field[]) => unknown): void {
+  add(
+    'Height',
+    numberField(b, { attr: 'height', label: 'H', title: 'At least this tall (px, padding included), in Outlook too', placeholder: 'content', unit: '' }),
+    segmentedField(b, { attr: 'valign', segments: VALIGN, toggle: true, fallback: b.get('height').value ? 'middle' : undefined, title: 'Where the content sits when a height is set' }),
+  );
+}
+
 /** Layout settings of the tag (the attributes the compiler reads). */
 function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement | null {
   const b = createMahBinding(editor, cmp);
@@ -478,6 +477,7 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
         write: (on) => setAttrs(cmp, { 'full-bleed': on ? null : '' }),
       }),
     );
+    heightRows(b, add);
   } else if (type === T.prim && tag === 'grid') {
     add('Columns', numberField(b, { attr: 'cols', label: '#', title: 'Cells a row', placeholder: '2' }));
     add(
@@ -532,6 +532,7 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
       'Align',
       segmentedField(b, { attr: 'align', segments: ALIGN, toggle: true, title: 'Box alignment (with a width)' }),
     );
+    tag === 'box' && heightRows(b, add);
   } else if (type === T.row) {
     rowLayoutRow(cmp, b, add);
     const gap = numberField(b, { attr: 'gap', label: 'G', title: 'Space between columns (px)', placeholder: '0' });
@@ -673,9 +674,11 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
 }
 
 /** Hidden on phones or on desktop (`hide-on`); desktop-hidden content never reaches classic Outlook. */
-function visibilitySection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement {
+function visibilitySection(editor: Editor, cmp: Component, fields: Field[], canHide = true): HTMLElement {
   const b = createMahBinding(editor, cmp);
   const sec = section('Visibility', 'eye');
+  sec.content.appendChild(rowOf('Show when', fields, showWhenField(editor, cmp)));
+  if (!canHide) return sec.el;
   sec.content.appendChild(
     rowOf(
       'Hide on',
@@ -745,6 +748,11 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
     readAttr(cmp, 'style:background-image') && bg.el.setAttribute('data-open', '');
     sec.content.appendChild(bg.el);
   }
+  if (hasBlockDefaults(cmp)) {
+    const row = rowOf('For new', fields, blockDefaultsField(editor, cmp));
+    row.title = `How new ${blockKindLabel(cmp)} from Elements look`;
+    sec.content.appendChild(row);
+  }
   return sec.el;
 }
 
@@ -783,55 +791,14 @@ function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEl
   }
   const b = createMahBinding(editor, cmp);
   componentPropSpecs(source).forEach((p) => {
-    const placeholder = p.default ?? 'required';
-    let field: Field;
-    if (p.kind === 'color') {
-      field = colorField(b, { attr: p.name, title: p.name, placeholder });
-    } else if (p.kind === 'image') {
-      const tf = textField(b, { attr: p.name, placeholder: p.default ?? 'assets/… or cid:…', mono: true });
-      const wrap = h('div', { class: 'mah-field-wrap' });
-      const pick = h(
-        'button',
-        { type: 'button', class: `${CLS}-icon-btn`, title: `Choose image for ${p.name}`, 'aria-label': `Choose image for ${p.name}` },
-        uiIcon('upload'),
-      );
-      pick.addEventListener('click', () =>
-        pickAssetInto(editor, (val) => {
-          b.set({ [p.name]: val });
-          tf.update();
-        }),
-      );
-      wrap.append(tf.el, pick);
-      field = { el: wrap, update: () => tf.update() };
-    } else if (p.kind === 'url') {
-      field = withToken(editor, textField(b, { attr: p.name, placeholder: p.default ?? 'https://', mono: true }));
-    } else if (p.kind === 'boolean') {
-      const on = (v: string) => /^(true|yes|1|on)$/i.test(v.trim());
-      field = toggleField(b, {
-        attr: p.name,
-        label: p.name,
-        read: () => on(String(readAttr(cmp, p.name) ?? p.default ?? '')),
-        write: (v) => b.set({ [p.name]: v ? 'true' : 'false' }),
-      });
-    } else if (p.kind === 'number') {
-      field = numberField(b, { attr: p.name, unit: '', placeholder, title: p.name, full: true });
-    } else if (p.kind === 'select') {
-      field = selectField(b, {
-        attr: p.name,
-        options: (p.options || []).map((o) => ({ value: o, label: o })),
-        allowEmpty: p.default !== undefined ? `Default (${p.default})` : undefined,
-        title: p.name,
-        full: true,
-      });
-    } else if (p.kind === 'textarea') {
-      field = propTextarea(editor, b, p.name, placeholder);
-    } else {
-      field = withToken(editor, textField(b, { attr: p.name, placeholder }));
-    }
+    const field = propField(editor, b, p);
     const label = p.default === undefined ? `${p.name} *` : p.name;
     const row = rowOf(p.kind === 'boolean' ? '' : label, fields, field);
     if (p.default === undefined) row.title = `${p.name} is required: the component has no default for it`;
     sec.content.appendChild(row);
+  });
+  componentLists(source).forEach((list) => {
+    sec.content.appendChild(rowOf(list.name || 'Items', fields, listField(editor, cmp, list)));
   });
 
   const slots = includeSlotsOf(cmp);
@@ -855,29 +822,6 @@ function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEl
     sec.content.appendChild(rowOf('Content', fields, slotList));
   }
   return sec.el;
-}
-
-/** A text field with the variables-and-tokens button beside it. */
-function withToken(editor: Editor, field: Field): Field {
-  const input = field.el.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
-  if (!input) return field;
-  const wrap = h('div', { class: 'mah-field-wrap' });
-  wrap.append(field.el, tokenButton(editor, input));
-  return { el: wrap, update: () => field.update() };
-}
-
-/** A multi-line prop (`{{note:textarea}}`). */
-function propTextarea(editor: Editor, b: Binding, attr: string, placeholder: string): Field {
-  const area = h('textarea', { class: `${CLS}-mono`, rows: '3', placeholder, 'aria-label': attr }) as HTMLTextAreaElement;
-  const wrap = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full ${CLS}-area` });
-  wrap.appendChild(area);
-  const update = () => {
-    if (document.activeElement !== area) area.value = String(b.get(attr).value ?? '');
-  };
-  area.addEventListener('change', () => b.set({ [attr]: area.value }));
-  area.addEventListener('keydown', (e) => e.stopPropagation());
-  update();
-  return withToken(editor, { el: wrap, update });
 }
 
 /** Inspector for a live `<content>` drop-target area inside an `<include>`. */
@@ -951,7 +895,7 @@ export function mahSections(editor: Editor, cmp: Component): Built {
   const layout = layoutSection(editor, cmp, fields);
   layout && el.appendChild(layout);
   if (type !== T.include) el.appendChild(styleSection(editor, cmp, fields));
-  if (type !== T.include) el.appendChild(visibilitySection(editor, cmp, fields));
+  el.appendChild(visibilitySection(editor, cmp, fields, type !== T.include));
   el.appendChild(attributesSection(cmp, fields));
   return { el, update: () => fields.forEach((f) => f.update()) };
 }
@@ -1004,7 +948,7 @@ function setBodyAttr(editor: Editor, name: string, value: string): void {
 }
 
 /** The Design panel's binding over `<body>`: its attributes, and `style:prop` in its style. */
-function bodyBinding(editor: Editor): Binding {
+export function bodyBinding(editor: Editor): Binding {
   const state = () => getMahState(editor);
   const attr = (name: string) => String(state()?.body?.find((a) => a.name === name)?.value ?? '');
   const read = (name: string) => {
@@ -1093,6 +1037,30 @@ export function mahEmailSections(editor: Editor): Built {
     add('Background', colorField(bb, { attr: 'style:background-color', title: 'The email’s background', placeholder: 'Class' }));
     add('Text', colorField(bb, { attr: 'style:color', title: 'Text colour', placeholder: 'Class' }));
     add('Links', colorField(bb, { attr: 'link-color', title: 'Links that don’t set their own colour', placeholder: 'Stylesheet' }));
+    add('Link hover', colorField(bb, { attr: 'link-hover', title: 'Text links under the pointer (Apple Mail, Gmail web, Outlook.com)', placeholder: 'None' }));
+    add(
+      'Underline',
+      segmentedField(bb, {
+        attr: 'link-underline',
+        segments: [
+          { value: 'always', label: 'Always', title: 'Text links are underlined' },
+          { value: 'hover', label: 'On hover', title: 'Only under the pointer; never in Outlook' },
+          { value: 'none', label: 'Never', title: 'Give links a colour that stands out' },
+        ],
+        read: () => ({ value: bb.get('link-underline').value || 'always', inherited: false, overridden: false, baseOnly: true }),
+        write: (v) => bb.set({ 'link-underline': v === 'always' ? '' : v }),
+        title: 'Underline text links',
+      }),
+    );
+    add(
+      'Phones',
+      toggleField(bb, {
+        attr: 'phone-text',
+        label: 'Text at least 16px',
+        read: () => !!state.body?.some((a) => a.name === 'phone-text'),
+        write: (on) => bb.set({ 'phone-text': on ? '16' : '' }),
+      }),
+    );
     add('Font', selectField(bb, { attr: 'style:font-family', options: fontOptions(editor), allowEmpty: 'Class', full: true, title: 'The email’s font' }));
     add('Language', textField(bb, { attr: 'lang', placeholder: 'en', title: 'Screen readers read the email in this language (en, en-GB, cy…)', mono: true }));
     add(

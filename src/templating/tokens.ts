@@ -9,7 +9,7 @@ import { parseScenarios } from './scenarios';
 import { uiIcon } from '../icons';
 import { popoverMenu, PopoverItem } from '../ui/popover';
 
-const LEAD_FIELDS: [string, string][] = [
+export const LEAD_FIELDS: [string, string][] = [
   ['First Name', 'there'],
   ['Last Name', ''],
   ['Email Address', ''],
@@ -18,7 +18,7 @@ const LEAD_FIELDS: [string, string][] = [
   ['City', ''],
   ['Country', ''],
 ];
-const SYSTEM = ['unsubscribeLink', 'viewAsWebpageLink', 'date'];
+export const SYSTEM_TOKENS = ['unsubscribeLink', 'viewAsWebpageLink', 'date'];
 
 /** Tokens and references the email already uses, most used first. */
 export function usedTokens(src: string, editor?: Editor): string[] {
@@ -81,7 +81,7 @@ export async function tokenMenuItems(editor: Editor, insert: (token: string) => 
     items.push({ label: field, key: fallback ? `default “${fallback}”` : 'empty default', run: () => insert(`{{lead.${field}:default=${fallback}}}`) }),
   );
   items.push({ heading: 'Marketo system' });
-  SYSTEM.forEach((name) => items.push({ label: `{{system.${name}}}`, mono: true, run: () => insert(`{{system.${name}}}`) }));
+  SYSTEM_TOKENS.forEach((name) => items.push({ label: `{{system.${name}}}`, mono: true, run: () => insert(`{{system.${name}}}`) }));
   return items;
 }
 

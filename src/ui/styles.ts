@@ -312,6 +312,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
   margin-left: 2.5ch; font-style: italic; white-space: pre; pointer-events: none;
 }
 :is(.mjml-code-dock, .mhw) .mjml-lens-msg--error::after { color: var(--mj-danger, #e67e80); }
+:is(.mjml-code-dock, .mhw) .mjml-lens-msg--info::after { color: var(--mj-fg-3); }
 :is(.mjml-code-dock, .mhw) .mjml-lens-msg--warning::after { color: var(--mj-warn, #dbbc7f); }
 
 /* Hover: no "View Problem / No quick fixes" bar; the Compatibility hover

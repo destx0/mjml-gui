@@ -47,7 +47,7 @@ export function attachLineLens(monaco: any, codeEditor: any, opts: LineLensOptio
   const render = () => {
     const model = codeEditor.getModel?.();
     if (disposed || !model) return;
-    const all = monaco.editor.getModelMarkers({ resource: model.uri }).filter((m: any) => m.severity >= Sev.Warning && (opts.keep?.(m) ?? true));
+    const all = monaco.editor.getModelMarkers({ resource: model.uri }).filter((m: any) => m.severity >= (Sev.Info ?? Sev.Warning) && (opts.keep?.(m) ?? true));
     const byLine = new Map<number, any[]>();
     all.forEach((m: any) => {
       const list = byLine.get(m.startLineNumber) || [];
@@ -63,7 +63,7 @@ export function attachLineLens(monaco: any, codeEditor: any, opts: LineLensOptio
     byLine.forEach((markers, line) => {
       if (line > model.getLineCount()) return;
       const top = summarizeLine(markers)!;
-      const kind = top.severity >= Sev.Error ? 'error' : 'warning';
+      const kind = top.severity >= Sev.Error ? 'error' : top.severity >= Sev.Warning ? 'warning' : 'info';
       // No source label: the tint, the squiggle and the hover say which check it is.
       let text = top.message;
       if (text.length > MAX_MSG) text = `${text.slice(0, MAX_MSG - 1)}…`;
@@ -80,7 +80,7 @@ export function attachLineLens(monaco: any, codeEditor: any, opts: LineLensOptio
         },
       });
       // Icon on the first row only (a whole-line range repeats it on wrapped rows).
-      if (opts.glyphs !== false) {
+      if (opts.glyphs !== false && kind !== 'info') {
         decos.push({
           range: new monaco.Range(line, 1, line, 1),
           options: {

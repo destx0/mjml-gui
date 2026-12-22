@@ -103,6 +103,7 @@ export default function mountDataPreview(editor: Editor) {
       </span>
     </div>
     <div class="${P}-scns" role="tablist" aria-label="Scenarios"></div>
+    <div class="mjf-search ${P}-find"><label class="mjf-input"><span class="mjf-lab mjf-lab-static">${uiIcon('search')}</span><input type="search" placeholder="Search data" aria-label="Search data" spellcheck="false"></label></div>
     <textarea class="${P}-json" spellcheck="false" aria-label="Sample data (JSON)" hidden></textarea>
     <div class="${P}-missing" hidden>
       <span class="${P}-missing-text"></span>
@@ -173,6 +174,20 @@ export default function mountDataPreview(editor: Editor) {
     used: () => usedPathSet(vars()),
   });
   area.before(tree.el);
+  const find = panel.querySelector(`.${P}-find`) as HTMLElement;
+  const findInput = find.querySelector('input')!;
+  findInput.addEventListener('input', () => tree.filter(findInput.value));
+  findInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      if (!findInput.value) return findInput.blur();
+      findInput.value = '';
+      tree.filter('');
+    } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      tree.el.querySelector<HTMLElement>('input')?.focus();
+    }
+  });
 
   const isPreviewVisible = () => tabOpen && previewOn;
   const syncOverlay = () => {
@@ -207,6 +222,7 @@ export default function mountDataPreview(editor: Editor) {
   }
   const paintMode = () => {
     tree.el.hidden = mode !== 'tree';
+    find.hidden = mode !== 'tree';
     area.hidden = mode !== 'json';
     modeToggle.setAttribute('aria-pressed', String(mode === 'json'));
     modeToggle.title = mode === 'json' ? 'Back to the tree' : 'Edit as JSON';

@@ -15,6 +15,8 @@ import { cidPlaceholder } from '../placeholder';
 export interface LibraryContext {
   /** Resolve a project-relative asset path to a URL the canvas can load. */
   assetUrl?: (path: string) => string | undefined;
+  /** Every image of the project (`assets/…`). */
+  assets?: () => string[];
   /** The project's self-hosted web fonts (`fonts.json`): font pickers, canvas and exports. */
   webFonts?: WebFont[];
 }

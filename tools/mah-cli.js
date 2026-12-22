@@ -26,7 +26,7 @@ async function loadMah() {
         resolveId: (id) => (id === entry ? id : null),
         load: (id) =>
           id === entry
-            ? ['mah/styles', 'mah/cli', 'mah/compile', 'darkMode'].map((f) => `export * from ${JSON.stringify(path.join(SRC, `${f}.ts`))};`).join('\n')
+            ? ['mah/styles', 'mah/cli', 'mah/compile', 'darkMode', 'compat/data'].map((f) => `export * from ${JSON.stringify(path.join(SRC, `${f}.ts`))};`).join('\n')
             : null,
       },
     ],
@@ -41,10 +41,11 @@ async function loadMah() {
 }
 
 async function main() {
-  const { registerSass, runMahCli, fsHost, compileMah, darkMetaTags, parseDarkCss } = await loadMah();
+  const { registerSass, runMahCli, checkCliUrls, fsHost, compileMah, darkMetaTags, parseDarkCss, loadCompat } = await loadMah();
   registerSass(require('sass'));
   const argv = process.argv.slice(2);
-  if (argv[0] !== 'outlook-render') return runMahCli(argv);
+  if (argv[0] === 'check') await loadCompat();
+  if (argv[0] !== 'outlook-render') return runMahCli(argv, undefined, argv.includes('--urls') ? await checkCliUrls(argv, require('./url-check-api.js').checkUrls) : []);
   // Real Classic Outlook renders from the Windows worker.
   const compile = (root, rel) => {
     const host = fsHost(root);

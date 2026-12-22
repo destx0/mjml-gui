@@ -6,11 +6,12 @@
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
-import { componentContentAreas, componentProps, componentTarget } from '../include';
+import { componentContentAreas, componentLists, componentProps, componentTarget } from '../include';
 import { MahNode, el as mkEl, text as mkText } from '../ast';
 import { T } from './convert';
 import { componentUse } from './extract';
 import { componentPreviewSvg } from './preview';
+import { starterItems } from './propFields';
 import { evMahState, getMahState, hostOf, isMahActive } from './state';
 
 export const MAH_BLOCK_PREFIX = 'mahb-';
@@ -65,6 +66,54 @@ const prim = (tag: string, attrs: { name: string; value: string | null }[], inne
   mahInner: inner,
 });
 const p = (value: string) => mkEl('p', [], [mkText(value)]);
+
+/** Other words people look for, by block. */
+const BLOCK_WORDS: Record<string, string> = {
+  section: 'band wrapper container full width background',
+  box: 'container card wrapper div panel border',
+  'row-2': 'two row side by side layout split',
+  'row-3': 'three row layout',
+  'row-4': 'four row layout',
+  'row-1-2': 'two row sidebar layout',
+  'row-2-1': 'two row sidebar layout',
+  'row-icon': 'feature list media row',
+  h2: 'title h1 h3 heading headline',
+  p: 'paragraph copy body',
+  btn: 'cta link call to action',
+  img: 'picture photo logo banner',
+  quote: 'blockquote testimonial',
+  table: 'rows cells price order',
+  raw: 'code html custom',
+  hr: 'line separator rule',
+  list: 'ul ol bullets numbered li',
+  'bg-box': 'hero banner background image overlay cover',
+  grid: 'gallery cards products columns',
+  menu: 'navigation links nav bar',
+  social: 'facebook instagram linkedin twitter x youtube follow',
+  video: 'youtube play poster',
+  spacer: 'space gap margin height blank',
+  if: 'condition show hide personalise velocity',
+  'if-else': 'condition show hide personalise velocity',
+  foreach: 'loop repeat list velocity',
+  set: 'variable assign velocity',
+};
+
+/** What the Elements search looks in: name, kind, category, other words, a component's props. */
+export function blockWords(block: any): string {
+  const id = String(block.id).replace(/^mahb-(?:inc-|lib-)?/, '');
+  const category = block.get('category');
+  const content = [block.get('content')].flat()[0];
+  return [
+    // "IconCard" is found by "card" too.
+    String(block.get('label')).replace(/([a-z])([A-Z])/g, '$1 $2'),
+    block.get('label'),
+    id,
+    category?.get?.('label') ?? category?.label ?? '',
+    content?.mahTag ?? '',
+    BLOCK_WORDS[id] ?? '',
+    String(block.get('attributes')?.title ?? '').replace(/:? drag onto.*$/, ''),
+  ].join(' ');
+}
 
 /** Is this block shown? (.mah blocks, while a .mah file is open.) */
 export const isBlockForFormat = (editor: Editor, id: string) => isMahActive(editor) && String(id).startsWith(MAH_BLOCK_PREFIX);
@@ -191,6 +240,8 @@ export default function loadMahBlocks(editor: Editor) {
     tagName: 'div',
     mahTag: 'section',
     mahAttrs: [
+      { name: 'height', value: '320' },
+      { name: 'valign', value: 'middle' },
       {
         name: 'style',
         value: 'background-color:#1f2d3d;background-image:url(cid:background);background-size:cover;background-position:center;padding:48px 24px;color:#ffffff;text-align:center',
@@ -273,9 +324,11 @@ export default function loadMahBlocks(editor: Editor) {
       const allProps = componentProps(src);
       const required = allProps.filter((p) => p.default === undefined);
       const areas = componentContentAreas(src);
+      const lists = componentLists(src);
       const hasContent = areas.length > 0;
       const tipBits = [
         allProps.length ? `Props: ${allProps.map((p) => p.name).join(', ')}` : '',
+        ...lists.map((l) => `${l.name || 'Items'}: ${l.props.map((p) => p.name).join(', ')}`),
         hasContent ? `Content: ${areas.map((a) => a.name || 'default').join(', ')}` : '',
       ].filter(Boolean);
       const preview = componentPreviewSvg(src, {
@@ -294,8 +347,8 @@ export default function loadMahBlocks(editor: Editor) {
           type: T.include,
           tagName: 'div',
           ...componentUse(state!.path, path.slice('components/'.length), required.map((p) => ({ name: p.name, value: p.name }))),
-          mahSelfClosing: !hasContent,
-          mahInner: [],
+          mahSelfClosing: !hasContent && !lists.length,
+          mahInner: starterItems(lists),
         },
       });
     });

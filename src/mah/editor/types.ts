@@ -162,6 +162,11 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
       attrs['data-mah-wide'] = String(wide);
     }
     if (tag === 'section' && !attr(m, 'align')) decls.push('text-align:inherit');
+    const height = px(attr(m, 'height'));
+    if (height !== undefined) {
+      const at = attr(m, 'valign');
+      decls.push(`min-height:${height}px`, 'box-sizing:border-box', `align-content:${at === 'top' ? 'start' : at === 'bottom' ? 'end' : 'center'}`);
+    }
     return { attrs, style: decls.join(';'), classes: [] };
   }
   if (type === T.btn) {
@@ -337,7 +342,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         const state = getMahState(editor);
         if (state && !this.components().length) refreshInclude(this, state, editor);
         // Prop edits (including Undo/Redo and Attributes panel) re-render chrome, keeping slot content.
-        this.listenTo(this, 'change:mahAttrs', () => {
+        this.listenTo(this, 'change:mahAttrs change:mahInner', () => {
           updateName();
           const st = getMahState(editor);
           if (st) refreshInclude(this, st, editor);
@@ -356,7 +361,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         const state = getMahState(editor);
         // Dropped from Elements: draw what it compiles to.
         if (state && !this.components().length) refreshPrimitive(this, state, editor);
-        this.listenTo(this, 'change:mahAttrs', () => {
+        this.listenTo(this, 'change:mahAttrs change:mahInner', () => {
           const st = getMahState(editor);
           if (st) refreshPrimitive(this, st, editor);
         });

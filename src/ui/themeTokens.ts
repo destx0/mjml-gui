@@ -194,13 +194,15 @@ const EVERFOREST_LIGHT_VARS: Record<string, string> = {
 /* ---------------- derivation ---------------- */
 
 function diffVars(vars: Record<string, string>, p: OmarchyThemePalette): Record<string, string> {
-  const red = ensureContrast(p.red, vars['--mj-code-bg'], 3.2);
-  const yellow = ensureContrast(p.yellow, vars['--mj-code-bg'], 3.2);
-  const orange = ensureContrast(p.orange, vars['--mj-code-bg'], 3.2);
-  const green = ensureContrast(p.green, vars['--mj-code-bg'], 3.2);
-  const cyan = ensureContrast(p.cyan, vars['--mj-code-bg'], 3.2);
-  const blue = ensureContrast(p.blue, vars['--mj-code-bg'], 3.2);
-  const magenta = ensureContrast(p.magenta, vars['--mj-code-bg'], 3.2);
+  // Code is small text: every syntax color reads at 4.5:1, whatever the palette (light ones are pale).
+  const onCode = (hex: string) => ensureContrast(hex, vars['--mj-code-bg'], 4.5);
+  const red = onCode(p.red);
+  const yellow = onCode(p.yellow);
+  const orange = onCode(p.orange);
+  const green = onCode(p.green);
+  const cyan = onCode(p.cyan);
+  const blue = onCode(p.blue);
+  const magenta = onCode(p.magenta);
   return {
     '--mj-red': red,
     '--mj-yellow': yellow,
@@ -512,15 +514,44 @@ export function buildMonacoThemeData(id: string) {
 
   return {
     base: dark ? ('vs-dark' as const) : ('vs' as const),
-    inherit: true,
+    // Never inherit: VS Code's own rules are more specific than ours (`attribute.value.html`,
+    // `metatag.html`, `attribute.value.number.css`…) and would win over the palette.
+    inherit: false,
     rules: [
+      { token: '', foreground: strip(fg), background: strip(bg) },
       { token: 'comment', foreground: strip(fg3), fontStyle: 'italic' },
+      { token: 'invalid', foreground: strip(t.vars['--mj-danger']) },
+      { token: 'emphasis', fontStyle: 'italic' },
+      { token: 'strong', fontStyle: 'bold' },
+      // Markup
       { token: 'tag', foreground: strip(red) },
-      { token: 'metatag', foreground: strip(red) },
+      { token: 'metatag', foreground: strip(magenta) },
+      { token: 'metatag.content', foreground: strip(yellow) },
       { token: 'attribute.name', foreground: strip(yellow) },
       { token: 'attribute.value', foreground: strip(green) },
-      { token: 'string', foreground: strip(green) },
       { token: 'delimiter', foreground: strip(fg3) },
+      // CSS / SCSS
+      { token: 'attribute.value.number', foreground: strip(orange) },
+      { token: 'attribute.value.unit', foreground: strip(orange) },
+      { token: 'attribute.value.hex', foreground: strip(cyan) },
+      { token: 'meta', foreground: strip(magenta) },
+      // Scripts, JSON, `.mah` styles
+      { token: 'string', foreground: strip(green) },
+      { token: 'string.escape', foreground: strip(cyan) },
+      { token: 'string.key', foreground: strip(yellow) },
+      { token: 'keyword', foreground: strip(magenta) },
+      { token: 'keyword.json', foreground: strip(orange) },
+      { token: 'number', foreground: strip(orange) },
+      { token: 'number.hex', foreground: strip(cyan) },
+      { token: 'constant', foreground: strip(orange) },
+      { token: 'regexp', foreground: strip(cyan) },
+      { token: 'type', foreground: strip(blue) },
+      { token: 'variable', foreground: strip(cyan) },
+      { token: 'predefined', foreground: strip(blue) },
+      { token: 'annotation', foreground: strip(blue) },
+      { token: 'operator', foreground: strip(fg2) },
+      { token: 'key', foreground: strip(yellow) },
+      // Velocity
       { token: 'keyword.vtl', foreground: strip(magenta), fontStyle: 'bold' },
       { token: 'variable.vtl', foreground: strip(cyan) },
       { token: 'comment.vtl', foreground: strip(fg3), fontStyle: 'italic' },
@@ -538,6 +569,12 @@ export function buildMonacoThemeData(id: string) {
     colors: {
       'editor.background': bg,
       'editor.foreground': fg,
+      // Bracket pairs, by depth (Monaco's defaults are gold / pink / blue).
+      'editorBracketHighlight.foreground1': yellow,
+      'editorBracketHighlight.foreground2': magenta,
+      'editorBracketHighlight.foreground3': blue,
+      'editorBracketHighlight.unexpectedBracket.foreground': t.vars['--mj-danger'],
+      'editorLink.activeForeground': t.vars['--mj-accent'],
       'editorLineNumber.foreground': dark ? mixHex(bg, fg, 0.3) : mixHex(bg, fg, 0.32),
       'editorLineNumber.activeForeground': fg2,
       'editor.lineHighlightBackground': hexAlpha(t.vars['--mj-bg-2'], 0.5),

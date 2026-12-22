@@ -142,6 +142,23 @@ describe('Omarchy theme system', () => {
     expect(buildMonacoThemeData('nord').colors['editor.foreground']).toBe('#d8dee9');
   });
 
+  test('code colors come only from the palette and are readable in every theme', () => {
+    for (const t of listThemes()) {
+      const data = buildMonacoThemeData(t.id);
+      // Inherited VS Code rules (`attribute.value.html`…) are more specific and would win.
+      expect(data.inherit).toBe(false);
+      const palette = new Set(Object.values(t.vars).map((v) => v.replace(/^#/, '')));
+      for (const r of data.rules) {
+        const { token, foreground } = r as { token: string; foreground?: string };
+        if (foreground && token !== 'comment.vm') expect(palette.has(foreground)).toBe(true);
+      }
+      for (const n of [1, 2, 3] as const) expect(palette.has(data.colors[`editorBracketHighlight.foreground${n}`].slice(1))).toBe(true);
+      for (const c of ['red', 'yellow', 'orange', 'green', 'cyan', 'blue', 'magenta']) {
+        expect(contrastRatio(t.vars[`--mj-${c}`], t.vars['--mj-code-bg'])).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   test('Theme Picker supports search, Dark/Light filtering, live hover preview, Esc revert, and click commit', async () => {
     applyTheme('everforest', true);
 

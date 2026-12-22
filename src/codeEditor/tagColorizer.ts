@@ -3,8 +3,8 @@
  *
  * Goal: the same tag name always gets the same highlighted color, so a
  * matching `<box> … </box>` pair is instantly recognizable.
- * Different tag names cycle through a fixed high-contrast palette
- * (dark-theme friendly).
+ * Different tag names cycle through the active theme's syntax colors (CSS
+ * variables, so a theme switch recolors them without repainting).
  *
  * Two layers:
  *  1. Per-tag-name colors via Monaco `deltaDecorations` / decorations
@@ -17,18 +17,18 @@
  */
 
 export const TAG_COLOR_PALETTE = [
-  '#4ec9b0', // teal
-  '#c586c0', // purple
-  '#dcdcaa', // yellow
-  '#9cdcfe', // light blue
-  '#ce9178', // orange/salmon
-  '#b5cea8', // green
-  '#d16969', // red
-  '#6796e6', // blue
-  '#f78c6c', // coral
-  '#c3e88d', // lime
-  '#89ddff', // cyan
-  '#f07178', // pink-red
+  'var(--mj-cyan)',
+  'var(--mj-magenta)',
+  'var(--mj-yellow)',
+  'var(--mj-blue)',
+  'var(--mj-orange)',
+  'var(--mj-green)',
+  'var(--mj-red)',
+  'color-mix(in srgb, var(--mj-blue), var(--mj-magenta))',
+  'color-mix(in srgb, var(--mj-red), var(--mj-orange))',
+  'color-mix(in srgb, var(--mj-green), var(--mj-yellow))',
+  'color-mix(in srgb, var(--mj-cyan), var(--mj-blue))',
+  'color-mix(in srgb, var(--mj-red), var(--mj-magenta))',
 ] as const;
 
 export const TAG_COLOR_CSS_PREFIX = 'mjml-tag-color-';
@@ -166,11 +166,7 @@ function ensureStyleElement(palette: readonly string[], pairHighlight: string): 
     style.id = STYLE_ELEMENT_ID;
     document.head.appendChild(style);
   }
-  const rules = palette.flatMap((color, i) => [
-    `.${TAG_COLOR_CSS_PREFIX}${i} { color: ${color} !important; font-weight: 600; }`,
-    // The palette is tuned for dark backgrounds — deepen it on the light theme.
-    `html[data-mjml-theme="light"] .${TAG_COLOR_CSS_PREFIX}${i} { color: color-mix(in srgb, ${color} 55%, #000) !important; }`,
-  ]);
+  const rules = palette.map((color, i) => `.${TAG_COLOR_CSS_PREFIX}${i} { color: ${color} !important; font-weight: 600; }`);
   rules.push(
     `.${TAG_PAIR_ACTIVE_CLASS} { background: ${pairHighlight}; border-radius: 3px; }`,
   );
@@ -187,7 +183,7 @@ export function enableTagColorizer(
   opts: TagColorizerOptions = {},
 ): () => void {
   const palette = opts.palette ?? TAG_COLOR_PALETTE;
-  const pairHighlight = opts.pairHighlight ?? 'rgba(244, 94, 67, 0.28)';
+  const pairHighlight = opts.pairHighlight ?? 'var(--mj-accent-soft-2)';
   ensureStyleElement(palette, pairHighlight);
 
   const model = (() => {

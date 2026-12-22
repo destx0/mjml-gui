@@ -23,12 +23,14 @@
  *
  * @module UndoManager
  */
-import UndoManager from '../utils/backbone-undo';
-import { isArray, isBoolean, isEmpty, unique, times } from 'underscore';
+import { unique, times } from 'underscore';
 import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
 import defConfig, { UndoManagerConfig } from './config';
 import { EditorEvents } from '../editor/types';
+import History, { Trial, Version } from './history';
+
+export type { Trial, Version } from './history';
 
 export enum UndoManagerEvents {
   addBefore = 'um:add:before',
@@ -42,15 +44,9 @@ export interface UndoGroup {
   labels: string[];
 }
 
-const hasSkip = (opts: any) => opts.avoidStore || opts.noUndo || opts.partial;
-
-const getChanged = (obj: any) => Object.keys(obj.changedAttributes());
-
-const changedMap = new WeakMap();
-
 export default class UndoManagerModule extends Module<UndoManagerConfig & { name?: string; _disable?: boolean }> {
   beforeCache?: any;
-  um: any;
+  um: History;
   events = UndoManagerEvents;
 
   constructor(em: EditorModel) {
@@ -60,98 +56,10 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
       this.config.maximumStackLength = 0;
     }
 
-    const fromUndo = true;
-    this.um = new UndoManager({ track: true, register: [], ...this.config });
-    this.um.changeUndoType('change', {
-      condition: (object: any) => {
-        const hasUndo = object.get('_undo');
-        if (hasUndo) {
-          const undoExc = object.get('_undoexc');
-          if (isArray(undoExc)) {
-            if (getChanged(object).some((chn) => undoExc.indexOf(chn) >= 0)) return false;
-          }
-          if (isBoolean(hasUndo)) return true;
-          if (isArray(hasUndo)) {
-            if (getChanged(object).some((chn) => hasUndo.indexOf(chn) >= 0)) return true;
-          }
-        }
-        return false;
-      },
-      on(object: any, v: any, opts: any) {
-        let before = changedMap.get(object);
-        if (!before) {
-          before = object.previousAttributes();
-          changedMap.set(object, before);
-        }
-        const opt = opts || v || {};
-
-        if (opt.noUndo) {
-          setTimeout(() => {
-            changedMap.delete(object);
-          });
-        }
-
-        if (hasSkip(opt)) {
-          return;
-        } else {
-          const after = object.toJSON({ fromUndo });
-          const result = {
-            object,
-            before,
-            after,
-          };
-          changedMap.delete(object);
-          // Skip undo in case of empty changes
-          if (isEmpty(after)) return;
-
-          return result;
-        }
-      },
-    });
-    this.um.changeUndoType('add', {
-      on: (model: any, collection: any, options = {}) => {
-        if (hasSkip(options) || !this.isRegistered(collection)) return;
-        return {
-          object: collection,
-          before: undefined,
-          after: model,
-          options: { ...options, fromUndo },
-        };
-      },
-    });
-    this.um.changeUndoType('remove', {
-      on: (model: any, collection: any, options = {}) => {
-        if (hasSkip(options) || !this.isRegistered(collection)) return;
-        return {
-          object: collection,
-          before: model,
-          after: undefined,
-          options: { ...options, fromUndo },
-        };
-      },
-    });
-    this.um.changeUndoType('reset', {
-      undo: (collection: any, before: any) => {
-        collection.reset(before, { fromUndo });
-      },
-      redo: (collection: any, b: any, after: any) => {
-        collection.reset(after, { fromUndo });
-      },
-      on: (collection: any, options: any = {}) => {
-        if (hasSkip(options) || !this.isRegistered(collection)) return;
-        return {
-          object: collection,
-          before: options.previousModels,
-          after: [...collection.models],
-          options: { ...options, fromUndo },
-        };
-      },
-    });
-
-    this.um.on('undo redo', () => {
+    this.um = new History(this.config.maximumStackLength!, (type) => {
       em.getSelectedAll().map((c) => c.trigger('rerender:layer'));
+      em.trigger(type === 'undo' ? EditorEvents.undo : EditorEvents.redo);
     });
-    [EditorEvents.undo, EditorEvents.redo].forEach((ev) => this.um.on(ev, () => em.trigger(ev)));
   }
 
   get isDisabled() {
@@ -307,7 +215,7 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
    * @returns {Boolean}
    */
   isRegistered(obj: any) {
-    return !!this.getInstance().objectRegistry.isRegistered(obj);
+    return this.um.isRegistered(obj);
   }
 
   /**
@@ -363,6 +271,40 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
     isTracking && this.start();
   }
 
+  /**
+   * mahMail: make everything the callback changes a single undo step, even over
+   * several components.
+   * @param clb The callback
+   * @return What the callback returns
+   */
+  group<T>(clb: () => T): T {
+    return this.um.runGroup(clb);
+  }
+
+  /**
+   * mahMail: make a change now and decide later: `keep()` leaves it as one undo
+   * step, `cancel()` takes it back without a trace.
+   * @param clb The callback that makes the change
+   */
+  tryOut(clb: () => void): Trial {
+    return this.um.tryOut(clb);
+  }
+
+  /** mahMail: the email as it is now, for `compareVersions` and `restoreVersion`. Cheap to keep. */
+  getVersion(): Version {
+    return this.um.version();
+  }
+
+  /** mahMail: ids (`cid`) of the components added, removed and changed from one version to another. */
+  compareVersions(from: Version, to: Version) {
+    return this.um.compare(from, to);
+  }
+
+  /** mahMail: back to a version, as one undo step. False when it's from an email opened before. */
+  restoreVersion(version: Version): boolean {
+    return this.um.restore(version);
+  }
+
   getGroupedStack(): UndoGroup[] {
     const result: Record<string, any> = {};
     const stack = this.getStack();
@@ -407,8 +349,7 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
   }
 
   getPointer(): number {
-    // @ts-ignore
-    return this.getStack().pointer;
+    return this.um.stack.pointer;
   }
 
   /**

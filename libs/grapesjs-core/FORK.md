@@ -29,6 +29,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `commands/view/SelectComponent.ts` | Toolbar and badge use that gap; the toolbar hides while resizing, measuring, editing text or scrolled out |
 | `canvas/view/FrameWrapView.ts` | Live frame resize while `html.mjml-dragging` (no 350 ms animation) |
 | `undo_manager/config.ts` | `trackSelection` off by default: selecting isn't an undo step |
+| `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | Undo runs on a mobx-keystone document of the tracked models (Backbone.UndoManager copy deleted). New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()`. Models keep their Backbone API |
 | `utils/keymaster.ts` | Shortcuts ignore contenteditable and Monaco |
 | `editor/model/Editor.ts`, `commands/view/SelectComponent.ts` | No errors when an editor is destroyed while loading, or has no container |
 | `editor/model/Editor.ts` | No storage (`storageManager: false`): a change no longer serializes the whole project just to drop it (`settleChanges`) |

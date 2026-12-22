@@ -90,7 +90,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   onLibraryContext((ctx) => setProjectFonts(editor, ctx.webFonts || []), editor);
 
   // How far back undo goes (Settings; 0: the whole session).
-  const limitUndo = () => (editor.UndoManager as any).um?.set?.('maximumStackLength', pref('undoSteps') || Infinity);
+  const limitUndo = () => editor.UndoManager.getInstance().setMaxLength(pref('undoSteps') || Infinity);
   limitUndo();
   editor.on('destroy', onPref(['undoSteps'], limitUndo));
 

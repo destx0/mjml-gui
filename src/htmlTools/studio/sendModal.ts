@@ -17,6 +17,8 @@ import {
   saveRecentRecipients,
   sendStatus,
 } from '../../sendTest';
+import { pref } from '../../settings/preferences';
+import { confirm } from '../../workspace/ui/kit';
 import { titleOf } from '../tools';
 import { StudioDom } from './domBuilder';
 import { CLS, Doc, btn, h } from './types';
@@ -180,6 +182,8 @@ export function createSendModal(deps: SendModalDeps) {
       sendErr.textContent = 'Tick at least one address';
       return;
     }
+    const over = pref('sendAskOver');
+    if (over && to.length > over && !(await confirm('Send it to them all?', `This email to ${to.length} addresses.`, 'Send'))) return;
     sending = true;
     sendErr.textContent = '';
     paintSend();

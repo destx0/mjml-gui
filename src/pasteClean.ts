@@ -8,6 +8,7 @@
  */
 import { det } from 'detergent';
 import { templateRanges } from './production';
+import { pref } from './settings/preferences';
 
 const BREAK_TWICE = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'TABLE']);
 const BREAK_ONCE = new Set(['DIV', 'LI', 'TR', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER']);
@@ -100,7 +101,8 @@ function mask(src: string): { masked: string; restore: (s: string) => string } {
  * (formatting kept), otherwise `text`.
  */
 export function cleanPaste(input: { html?: string; text?: string }): string {
-  const shaped = input.html && /<[a-z!]/i.test(input.html) ? simplifyPastedHtml(input.html) : fromText(input.text || '');
+  const plain = pref('pasteStyle') === 'plain' && !!input.text;
+  const shaped = !plain && input.html && /<[a-z!]/i.test(input.html) ? simplifyPastedHtml(input.html) : fromText(input.text || '');
   if (!shaped) return '';
   const { masked, restore } = mask(shaped);
   let res = masked;

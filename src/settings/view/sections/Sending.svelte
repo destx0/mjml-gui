@@ -7,8 +7,9 @@
   import { toast } from '../../../workspace/ui/kit';
   import Group from '../Group.svelte';
   import Row from '../Row.svelte';
+  import Settings from '../Settings.svelte';
 
-  let { ctx: _ctx }: { ctx: SectionContext } = $props();
+  let { ctx }: { ctx: SectionContext } = $props();
 
   type Status = { state: 'checking' | 'ok' | 'warn'; text: string };
   let status = $state<Status>({ state: 'checking', text: 'Checking…' });
@@ -67,7 +68,7 @@
 <Group title="Resend">
   {#snippet aside()}
     <span class="inline-flex items-center gap-1.5 text-xs {status.state === 'ok' ? 'text-success' : status.state === 'warn' ? 'text-warn' : 'text-fg-3'}">
-      <span class="size-1.5 rounded-full bg-current"></span>{status.text}
+      {status.text}
     </span>
   {/snippet}
   {#if server === undefined}
@@ -78,6 +79,7 @@
     </Row>
   {:else}
     <Row
+      id="resendKey"
       label="API key"
       hint={server.keyFromEnv ? 'Set in the server’s environment.' : server.key ? `Saved (${server.keyHint}). Paste a new one to replace it.` : 'A Resend key with Sending access.'}
       keywords="resend api key secret env">
@@ -91,10 +93,10 @@
         disabled={!server.writable || server.keyFromEnv}
         aria-label="Resend key" />
     </Row>
-    <Row label="Sender" hint="An address on a domain verified in Resend." keywords="resend sender from address domain">
+    <Row id="resendSender" label="Sender" hint="An address on a domain verified in Resend." keywords="resend sender from address domain">
       <TextInput class="w-72" bind:value={from} placeholder="mahMail Test <test@your-domain.com>" disabled={!server.writable} aria-label="Sender" />
     </Row>
-    <Row label="Who may receive tests" hint="Addresses, @domains, or * for anyone." keywords="resend allowed recipients rules">
+    <Row id="resendAllowed" label="Who may receive tests" hint="Addresses, @domains, or * for anyone." keywords="resend allowed recipients rules">
       <TextInput class="w-72" mono bind:value={allowed} placeholder="* (anyone)" disabled={!server.writable} aria-label="Allowed recipients" />
     </Row>
     <Row label={server.writable ? 'Saved in .env on this computer' : 'Read-only from here'} hint={server.writable ? 'Never committed or exported.' : 'Change these on the computer running mahMail.'} keywords="resend save env">
@@ -102,6 +104,8 @@
     </Row>
   {/if}
 </Group>
+
+<Settings section="sending" {ctx} />
 
 <Group title="Test recipients">
   {#snippet aside()}
@@ -116,7 +120,7 @@
         }}>Forget all</Button>
     {/if}
   {/snippet}
-  <Row label="Add someone" hint="Offered in Studio and Send test." keywords="recipients email test address add qa">
+  <Row id="addRecipient" label="Add someone" hint="Offered in Studio and Send test." keywords="recipients email test address add qa">
     <div class="flex flex-col items-end gap-1">
       <div class="flex gap-2">
         <TextInput

@@ -41,7 +41,7 @@ describe('settings page (/settings)', () => {
     forgetAllRecipients();
   });
 
-  test('renders all 8 categories, switches sections, and supports cross-section search', () => {
+  test('renders every category, switches sections, and supports cross-section search', () => {
     const editor = mockEditor();
     const sectionChanges: string[] = [];
     const handle = openSettings(editor, { section: 'general' }, () => undefined, (s) => sectionChanges.push(s));

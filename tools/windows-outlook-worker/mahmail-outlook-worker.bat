@@ -8,9 +8,11 @@ rem   mahmail-outlook-worker.bat -SelfTest      (render a sample with Word and o
 rem It runs the PowerShell script below this header with Windows PowerShell 5.1.
 setlocal
 set "MAHMAIL_WORKER_FILE=%~f0"
+rem Started from PowerShell 7 its module path leaks in, and Windows PowerShell can't load those modules.
+set "PSModulePath="
 powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -STA -Command "& ([scriptblock]::Create([IO.File]::ReadAllText($env:MAHMAIL_WORKER_FILE))) %*"
 set "MAHMAIL_RC=%errorlevel%"
-if not "%MAHMAIL_RC%"=="0" pause
+if not "%MAHMAIL_RC%"=="0" if not defined MAHMAIL_NO_PAUSE pause
 exit /b %MAHMAIL_RC%
 : end of batch part #>
 <#
@@ -67,7 +69,7 @@ Set-StrictMode -Off
 
 # The mahMail app's addresses: only their pages may use the worker.
 $DefaultOrigins = @('https://mahmail.pugg.in', 'https://mamail.pugg.in')
-$Version = '1.4'
+$Version = '1.5'
 
 # ---------------------------------------------------------------------------
 # Native helpers (compiled once, shared by every runspace in this process).
@@ -1215,9 +1217,19 @@ $SlotScript = {
       if ($Engine -eq 'word' -and -not $script:Word) {
         Set-State 0
         if (-not $keepWarm -and ($queue.Count -eq 0 -or (Get-FreeWords) -gt 0)) { Start-Sleep -Milliseconds 150; continue }
-        try { Start-WordEngine } catch {
-          Write-Log "Word didn't start: $($_.Exception.GetBaseException().Message)"
+        $why = $null
+        $Sync.Starting = [DateTime]::UtcNow
+        try { Start-WordEngine; if ([string]$Sync.Errors['word'] -like "Word didn't start*") { $Sync.Errors['word'] = '' } } catch {
+          $why = "Word didn't start: $($_.Exception.GetBaseException().Message)"
+          $Sync.Errors['word'] = $why
+          Write-Log $why
           Stop-WordEngine
+        } finally { $Sync.Starting = [DateTime]::MinValue }
+        if ($why) {
+          # No other Word either: say so to whoever waits (they used to wait forever).
+          $open = 0; foreach ($v in $Sync.SlotState.Values) { if ($v -gt 0) { $open++ } }
+          $job = $null
+          while ($open -eq 0 -and $queue.TryTake([ref]$job)) { Send-Failure $job $why }
           Start-Sleep -Seconds 5
         }
         continue
@@ -1250,6 +1262,7 @@ $SlotScript = {
             # A picture slot turns the PDF into the PNG: Word takes the next email now.
             $job.Pdf = $pdf
             $Sync.Queues.raster.Add($job)
+            $Sync.Errors['word'] = ''
           } else {
             Complete-WordPng $job $pdf
           }
@@ -1260,8 +1273,10 @@ $SlotScript = {
           $prep = $null
           $r = Invoke-OutlookJob $job
           Send-Render $job $r.Bytes $r.Type $r.Headers
+          $Sync.Errors['outlook'] = ''
         }
       } catch {
+        $Sync.Errors[$Engine] = [string]$_.Exception.GetBaseException().Message
         Send-Failure $job $_.Exception.GetBaseException().Message
         if ($job.Dir) { Remove-Item -LiteralPath ([string]$job.Dir) -Recurse -Force -ErrorAction SilentlyContinue }
         if ($Engine -eq 'word') { Stop-WordEngine }   # a fresh Word for the next job
@@ -1331,6 +1346,8 @@ $Sync = [hashtable]::Synchronized(@{
   CreateLock = New-Object Object
   WordPids   = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[int,int]'
   SlotState  = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,int]'
+  Errors     = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,string]'   # engine -> why it last failed
+  Starting   = [DateTime]::MinValue   # since when Word is starting (MinValue: it isn't)
   Cache      = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,object]'
   Queues     = @{
     word    = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
@@ -1338,6 +1355,7 @@ $Sync = [hashtable]::Synchronized(@{
     raster  = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
   }
 })
+$Sync.Errors['word'] = ''; $Sync.Errors['outlook'] = ''
 $Cfg = @{ MaxHeightPx = $MaxHeightPx; IdleMinutes = $IdleMinutes; RasterSlots = $RasterWorkers }
 
 # Word renders kept on disk: the same email opens instantly after a restart.
@@ -1461,12 +1479,12 @@ function Invoke-Connection($Client) {
   }
   $cors = Get-Cors $req.Header('Origin')
 
-  # The app's own server on this PC (no Origin: not a web page) stops the worker before it
-  # restarts after an update; the worker closes its Word copies on the way out.
-  if ($req.Path -eq '/quit' -and $req.Method -eq 'POST' -and -not $origin) {
-    Write-Log 'Stopping: the mahMail server restarts after an update.'
+  # mahMail stops the worker: its server on this PC before a restart, or Settings > Emulators
+  # (an allowed page, checked above). The worker closes its Word copies on the way out.
+  if ($req.Path -eq '/quit' -and $req.Method -eq 'POST') {
+    Write-Log 'Stopping: mahMail asked for it.'
     $script:Quit = $true
-    return Send-Json $Client 200 @{ ok = $true } @{}
+    return Send-Json $Client 200 @{ ok = $true } $cors
   }
 
   if ($req.Method -eq 'OPTIONS') {
@@ -1479,12 +1497,19 @@ function Invoke-Connection($Client) {
   }
   if ($req.Path -eq '/status' -and $req.Method -eq 'GET') {
     $open = 0; foreach ($v in $Sync.SlotState.Values) { if ($v -gt 0) { $open++ } }
+    $errors = @{}
+    foreach ($e in $Sync.Errors.GetEnumerator()) { if ($e.Value) { $errors[$e.Key] = $e.Value } }
+    $since = $Sync.Starting
+    if ($open -eq 0 -and $since -ne [DateTime]::MinValue -and ([DateTime]::UtcNow - $since).TotalSeconds -gt 25) {
+      $errors['word'] = "Word is still starting after $([int]([DateTime]::UtcNow - $since).TotalSeconds) s: look for a Word window that asks something."
+    }
     return Send-Json $Client 200 @{
       ok = $true; app = 'mahmail-worker'; version = $Version
       engines = @{ word = $true; outlook = [bool]$HasOutlook }
       slots = @{ word = $WordWorkers; wordOpen = $open; raster = $RasterWorkers; outlook = $(if ($HasOutlook) { 1 } else { 0 }) }
       queue = @{ word = $Sync.Queues.word.Count; raster = $Sync.Queues.raster.Count; outlook = $Sync.Queues.outlook.Count }
       diskCache = ([MahCache]::Dir.Length -gt 0)
+      errors = $errors; port = $Port; pid = $PID; canStop = $true
     } $cors
   }
   if ($req.Path -ne '/render') { return Send-Json $Client 404 @{ error = 'Not found.' } $cors }
@@ -1547,7 +1572,11 @@ function Invoke-Connection($Client) {
 # Run
 # ---------------------------------------------------------------------------
 $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
-try { $listener.Start() } catch { throw "Port $Port is taken: is the worker already running? ($($_.Exception.Message))" }
+try { $listener.Start() } catch {
+  $socket = $_.Exception.GetBaseException()
+  if ([string]$socket.SocketErrorCode -eq 'AccessDenied') { throw "Port $Port is blocked by Windows (reserved, often by Hyper-V, WSL or Docker): use another one, -Port 24917." }
+  throw "Port $Port is taken: is the worker already running? ($($socket.Message))"
+}
 
 $engineText = $EngineCode.ToString()
 $slots = @()

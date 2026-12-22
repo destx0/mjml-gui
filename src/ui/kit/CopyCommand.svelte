@@ -1,6 +1,6 @@
-<!-- A command to paste, with its Copy button (works on http too: the offline copy). -->
+<!-- A command to paste, with its Copy button (works on http too: the offline copy). `large`: the one to use. -->
 <script lang="ts">
-  import Button from '../src/ui/kit/Button.svelte';
+  import Button from './Button.svelte';
 
   let { command, large = false }: { command: string; large?: boolean } = $props();
   let done = $state(false);

@@ -14,11 +14,17 @@ export { cmdSettings, evSettings };
 
 export interface SettingsOptions {
   section?: SettingsSectionId;
+  /** Scrolls to one setting of it, by id. */
+  setting?: string;
+  /** Only what isn't at its default. */
+  changed?: boolean;
 }
 
 export interface SettingsHandle {
   el: HTMLElement;
   select: (section: SettingsSectionId) => void;
+  reveal: (setting: string) => void;
+  showChanged: () => void;
   close: () => void;
 }
 
@@ -40,7 +46,7 @@ export function openSettings(
   const links = appHeaderLinks(editor, close);
   const page = mountComponent(SettingsPage, { ctx: { editor, session, close }, section, onMenu: links.onMenu, onHome: links.onHome, onSectionChange });
   const el = document.body.querySelector<HTMLElement>('[data-page="settings"]')!;
-  return { el, select: (s) => page.exports.select(s, true), close };
+  return { el, select: (s) => page.exports.select(s, true), reveal: (id) => void page.exports.reveal(id), showChanged: () => page.exports.showChanged(), close };
 }
 
 export default function registerSettingsCommand(editor: Editor) {
@@ -49,6 +55,8 @@ export default function registerSettingsCommand(editor: Editor) {
     run(ed, _sender, opts?: SettingsOptions) {
       if (active) {
         if (opts?.section) active.select(opts.section);
+        opts?.setting && active.reveal(opts.setting);
+        opts?.changed && active.showChanged();
         return active;
       }
       const initialSection = opts?.section && isSettingsSection(opts.section) ? opts.section : 'general';
@@ -63,6 +71,8 @@ export default function registerSettingsCommand(editor: Editor) {
         (sec) => ed.trigger(evSettings, sec),
       );
       ed.trigger(evSettings, initialSection);
+      opts?.setting && active.reveal(opts.setting);
+      opts?.changed && active.showChanged();
       return active;
     },
     stop() {

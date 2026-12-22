@@ -53,6 +53,38 @@ function load(): Saved {
   }
 }
 
+/** What the bar can show, in order (domBuilder.ts makes them). */
+export const STATUS_ITEMS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'code', label: 'Code toggle' },
+  { id: 'files', label: 'Files toggle' },
+  { id: 'folder', label: 'Folder' },
+  { id: 'messages', label: 'Messages' },
+  { id: 'size', label: 'Size: input → output' },
+  { id: 'compat', label: 'Compatibility' },
+  { id: 'case', label: 'Test data case' },
+  { id: 'client', label: 'Client and width' },
+  { id: 'changes', label: 'What the client changed' },
+  { id: 'problems', label: 'Problems' },
+  { id: 'width', label: 'Width scrubber' },
+  { id: 'sync', label: 'Scroll sync' },
+  { id: 'inspect', label: 'Inspect and DevTools' },
+  { id: 'zoom', label: 'Zoom' },
+];
+
+export const hiddenStatusItems = () => load().hidden;
+
+/** Shows or hides one item, for the next time Studio opens. */
+export function setStatusItem(id: string, on: boolean) {
+  const saved = load();
+  saved.hidden = saved.hidden.filter((x) => x !== id);
+  if (!on) saved.hidden.push(id);
+  try {
+    globalThis.localStorage?.setItem(KEY, JSON.stringify(saved));
+  } catch {
+    // private mode
+  }
+}
+
 export function createStatusBar(cls: string, items: StatusItem[]): StatusBar {
   const mk = (tag: string, className: string) => {
     const n = document.createElement(tag);

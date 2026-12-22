@@ -9,7 +9,9 @@ import { DEFAULT_VARIANT } from '../clientPreview/clients';
 import { Findings } from '../clientPreview/draw';
 import { RealRender } from '../clientPreview/realOutlook';
 import { ensureClientPreviewStyles } from '../clientPreview/ui';
-import { cmdStudio, evStudio } from '../core/contracts';
+import { onEmulators, shownId } from '../clientPreview/emulators';
+import { cmdSettings, cmdStudio, evStudio } from '../core/contracts';
+import { pref } from '../settings/preferences';
 import { plural } from '../core/dom';
 import { createCodePane } from './codePane';
 import { loadAddedImages } from './imageLibrary';
@@ -31,11 +33,11 @@ import { createPinsController } from './studio/pinsController';
 import { createPrefetcher } from './studio/prefetch';
 import { createPreviewRenderer } from './studio/previewRenderer';
 import { createPreviewSync } from './studio/previewSync';
-import { createQuickOpen } from './studio/quickOpen';
+import { provideStudioPlace } from './studio/paletteCommands';
 import { createSendModal } from './studio/sendModal';
 import { createStatusPainter } from './studio/statusPainter';
 import { createTreeController } from './studio/treeController';
-import { Doc, LOW_POWER, Studio, StudioOptions, loadPrefs, variantOf, xmlNameFor } from './studio/types';
+import { Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor } from './studio/types';
 import { createWorkerStatus } from './studio/workerStatus';
 import { createZoomController } from './studio/zoomController';
 
@@ -48,6 +50,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   const settings: PageSettings = loadSettings(DEFAULT_VARIANT);
   if (!variantOf(settings.current)) settings.current = DEFAULT_VARIANT;
+  settings.current = shownId(VARIANTS, settings.current);
   const prefs = loadPrefs();
   if (opts.mode) prefs.mode = opts.mode;
 
@@ -55,6 +58,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   let charsOpen = false;
   let xmlTarget: Doc | null = null;
   let msgTimer = 0;
+  let place = null as ReturnType<typeof provideStudioPlace> | null;
 
   const cache = new SessionRenderCache({ maxEmulatedSlots: LOW_POWER ? 8 : 24 });
   const summaries = new Map<string, SummaryInfo>();
@@ -62,12 +66,12 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const latest = new Map<string, string>();
   const reals = new Map<string, { hash: string; render: RealRender; slot: HTMLElement }>();
 
+  const openEmulators = (setting?: string) => void editor.runCommand(cmdSettings, { section: 'emulators', setting });
   const compatChecks = createCompatChecks({ editor, getCode: () => code });
   const dom = buildStudioDom(editor, prefs, compatChecks.button, {
     onClose: () => close(),
-    onQuickOpen: () => quickOpen.open(),
     onSync: () => void folderCtrl.syncFolder(true),
-    onSave: () => void folderCtrl.save(),
+    onSave: () => void save(),
     onToggleSend: () => sendModal.setOpen(dom.sendBg.hidden),
     onCloseSend: () => sendModal.setOpen(false),
     onSendAddTyped: () => sendModal.addTyped(),
@@ -85,12 +89,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     },
     onAddFiles: (files) => void folderCtrl.addFiles(files),
     onSetCodeMode: (mode) => code.setMode(mode),
-    onToggleWrap: () => {
-      prefs.wrap = !prefs.wrap;
-      folderCtrl.persistPrefs();
-      code.setWrap(prefs.wrap);
-      statusPainter.paintCodeHead();
-    },
+    onToggleWrap: () => toggleWrap(),
     onAddMissing: () => {
       const d = folderCtrl.getCurrent();
       if (dataCtrl.getPane() === 'cidmap') imgLib.addMissingCidsToMap();
@@ -110,6 +109,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onStepZoom: (dir) => zoomCtrl.stepZoom(dir),
     onResetZoom: () => zoomCtrl.resetZoom(),
     onCheckWorker: () => void workerCtrl.checkWorker(),
+    onSetUpWorker: () => openEmulators('outlookWorker'),
     onToggleToolsFold: () => clientsCtrl.toggleToolsFold(),
     onToggleAllTools: () => editPipe.toggleAllTools(),
     onToggleTool: (id) => editPipe.toggleTool(id),
@@ -127,20 +127,34 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       if (d) dataCtrl.toggleCaseData(d);
     },
     onToggleFindings: () => clientsCtrl.toggleFindings(),
-    onToggleScrollSync: () => {
-      prefs.scrollSync = !prefs.scrollSync;
-      folderCtrl.persistPrefs();
-      dom.scrollSyncBtn.setAttribute('aria-pressed', String(prefs.scrollSync));
-      previewRen.renderPreview();
-      if (prefs.scrollSync) previewSync.onCodeScroll();
-    },
-    onToggleWidthRuler: () => {
-      prefs.widthRuler = !prefs.widthRuler;
-      folderCtrl.persistPrefs();
-      statusPainter.paintRuler();
-    },
+    onToggleScrollSync: () => toggleScrollSync(),
+    onToggleWidthRuler: () => toggleRuler(),
     onStageScrollForGrips: () => statusPainter.widthGrips.paint(),
   });
+
+  /** Ctrl+S: tidied first where Settings asks for it (the email's own code only). */
+  const save = () => {
+    if (pref('studioFormatOnSave') && dataCtrl.getPane() === 'doc' && folderCtrl.getCurrent()) outlineCtrl.formatInput();
+    return folderCtrl.save();
+  };
+  const toggleWrap = () => {
+    prefs.wrap = !prefs.wrap;
+    folderCtrl.persistPrefs();
+    code.setWrap(prefs.wrap);
+    statusPainter.paintCodeHead();
+  };
+  const toggleScrollSync = () => {
+    prefs.scrollSync = !prefs.scrollSync;
+    folderCtrl.persistPrefs();
+    dom.scrollSyncBtn.setAttribute('aria-pressed', String(prefs.scrollSync));
+    previewRen.renderPreview();
+    if (prefs.scrollSync) previewSync.onCodeScroll();
+  };
+  const toggleRuler = () => {
+    prefs.widthRuler = !prefs.widthRuler;
+    folderCtrl.persistPrefs();
+    statusPainter.paintRuler();
+  };
 
   const say = (text: string, state: '' | 'ok' | 'error' = '') => {
     dom.msgText.textContent = text;
@@ -156,6 +170,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     eventsCtrl.syncInspector();
   };
   const paintAll = () => {
+    place?.note();
     outlineCtrl.refreshOutlineSoon();
     outlineCtrl.resetSticky();
     previewSync.clearMatches();
@@ -220,7 +235,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     initialMode: prefs.mode,
     initialWrap: prefs.wrap,
     onChange: (value) => editPipe.onEdit(value),
-    onSave: () => void folderCtrl.save(),
+    onSave: () => void save(),
     onFormat: () => outlineCtrl.formatInput(),
     onCursor: (offset) => dataCtrl.getPane() === 'doc' && outlineCtrl.outlinePanel.setCursor(offset),
     onScroll: () => {
@@ -464,7 +479,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     persistPrefs: () => folderCtrl.persistPrefs(),
     paintStatus: () => statusPainter.paintStatus(),
     renderPreview: () => previewRen.renderPreview(),
+    openEmulators,
   });
+  const offEmulators = onEmulators(clientsCtrl.followEmulators);
 
   const statusPainter = createStatusPainter({
     dom,
@@ -538,6 +555,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     getOlStatus: () => workerCtrl.getStatus(),
     checkWorker: workerCtrl.checkWorker,
     markWorkerOffline: () => workerCtrl.markOffline(),
+    openEmulators,
     viewId: dataCtrl.viewId,
     outHash,
     keyFor,
@@ -604,15 +622,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     say,
   });
 
-  const quickOpen = createQuickOpen({
-    quickBg: dom.quickBg,
-    getDocs: () => folderCtrl.getDocs(),
-    onPick: (d) => {
-      folderCtrl.select(d);
-      code.focus();
-    },
-  });
-
   const previewSync = createPreviewSync({
     stage: dom.stage,
     code,
@@ -641,9 +650,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     hasDirtyOrPending: folderCtrl.hasDirtyOrPending,
     drawerOn: layoutCtrl.drawerOn,
     isSplit: layoutCtrl.isSplit,
-    isQuickOpen: quickOpen.isOpen,
-    toggleQuickOpen: quickOpen.toggle,
-    closeQuickOpen: quickOpen.close,
     isSendOpen: sendModal.isOpen,
     closeSend: () => sendModal.setOpen(false),
     closeFindings: clientsCtrl.closeFindings,
@@ -657,7 +663,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     scheduleAutoSave: folderCtrl.scheduleAutoSave,
     persistUpload: folderCtrl.persistUpload,
     persistPrefs: folderCtrl.persistPrefs,
-    save: folderCtrl.save,
+    save,
     flushSaves: folderCtrl.flushSaves,
     addFiles: folderCtrl.addFiles,
     addToLibrary: imgLib.addToLibrary,
@@ -691,7 +697,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   );
   dom.codeBody.append(code.el);
   dom.center.append(dom.stage, statusPainter.widthGrips.el, dom.findingsPop, dom.banner, dom.right);
-  dom.root.append(dom.top, dom.body, dom.statusBar.el, dom.quickBg, dom.sendBg);
+  dom.root.append(dom.top, dom.body, dom.statusBar.el, dom.sendBg);
   document.body.appendChild(dom.root);
   eventsCtrl.mountInspector();
 
@@ -703,6 +709,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     closed = true;
     clearTimeout(msgTimer);
     editPipe.dispose();
+    offEmulators();
+    place?.off();
     eventsCtrl.dispose();
     previewSync.dispose();
     pinsCtrl.dispose();
@@ -724,6 +732,55 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     dom.root.remove();
     onClose();
   };
+
+  /** Opens a file by id, at a line; waits for the folder still being read when Studio has just opened. */
+  const openDoc = async (id: string, line = 0): Promise<boolean> => {
+    const until = Date.now() + 8000;
+    let d = folderCtrl.getDocs().find((x) => x.id === id);
+    while (!d && !closed && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 80));
+      d = folderCtrl.getDocs().find((x) => x.id === id);
+    }
+    if (!d || closed) return false;
+    folderCtrl.select(d);
+    if (dataCtrl.getPane() !== 'doc') dataCtrl.openPane(d, 'doc');
+    if (line) {
+      await folderCtrl.ensureRead([d]);
+      if (code.getMode() === 'output') code.setMode('input');
+      if (!prefs.left) layoutCtrl.toggleLeft();
+      const at = code.offsetOfLine(line);
+      code.selectOffsets(at, at);
+      code.revealOffset(at, at + code.lineText(line).length);
+    }
+    code.focus();
+    return true;
+  };
+  place = provideStudioPlace({
+    dom,
+    prefs,
+    settings,
+    code,
+    folder: folderCtrl,
+    data: dataCtrl,
+    clients: clientsCtrl,
+    layout: layoutCtrl,
+    outline: outlineCtrl,
+    pins: pinsCtrl,
+    zoom: zoomCtrl,
+    edit: editPipe,
+    cases: caseExp,
+    send: sendModal,
+    prefetch: prefetcher,
+    worker: workerCtrl,
+    events: eventsCtrl,
+    images: imgLib,
+    toggleWrap,
+    toggleScrollSync,
+    toggleRuler,
+    save,
+    openDoc,
+    close,
+  });
 
   outlineCtrl.paintDrawerView();
   layoutCtrl.paintLayout();
@@ -754,6 +811,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     },
     treePaths: () => treeCtrl.treeModel.paths.slice(),
     openPath: (path: string) => treeCtrl.openPath(path),
+    openDoc,
     activePath: () => treeCtrl.activePath,
     pane: () => dataCtrl.getPane(),
     setMode: (m) => code.setMode(m),

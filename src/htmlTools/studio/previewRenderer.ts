@@ -4,6 +4,7 @@
  */
 import { ClientVariant } from '../../clientPreview/clients';
 import { clientIcon } from '../../clientPreview/clientIcons';
+import { arrange } from '../../clientPreview/emulators';
 import { DrawOptions, Drawn, Findings, drawEmail } from '../../clientPreview/draw';
 import { Models, loadModels } from '../../clientPreview/models';
 import {
@@ -72,6 +73,7 @@ export interface PreviewRendererDeps {
   getOlStatus: () => OutlookStatus | null;
   checkWorker: () => Promise<void>;
   markWorkerOffline: () => void;
+  openEmulators: (setting?: string) => void;
   viewId: (d: Doc) => string;
   outHash: () => string;
   keyFor: (clientId: string) => string;
@@ -129,6 +131,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     getOlStatus,
     checkWorker,
     markWorkerOffline,
+    openEmulators,
     viewId,
     outHash,
     keyFor,
@@ -400,7 +403,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
         realSums.set(k, failed(offline ? 'The Outlook worker isn’t running on this PC (see Windows in the clients list)' : err instanceof Error ? err.message : String(err)));
         sheet.querySelector(`.${CLS}-busy-card`)?.remove();
         if (offline) {
-          slot.prepend(offlineNotice('The Outlook worker isn’t running on this PC.', () => pickClient('outlook'), 'Use emulated'));
+          slot.prepend(offlineNotice('The Outlook worker isn’t running on this PC.', () => pickClient('outlook'), 'Use emulated', 'worker', () => openEmulators('outlookWorker')));
           markWorkerOffline();
         }
       })
@@ -468,7 +471,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     slotsHost.append(slot);
     const stale = () => isClosed() || !slot.isConnected;
     const preview = previewAssets(html);
-    const queue = VARIANTS.filter((v) => ids.includes(v.id)).map((v) => {
+    const queue = arrange(VARIANTS).filter((v) => ids.includes(v.id)).map((v) => {
       const card = btn(`${CLS}-card`, '', `Open ${v.name}`, () => {
         settings.current = v.id;
         setView('one');

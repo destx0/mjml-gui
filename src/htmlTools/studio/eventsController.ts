@@ -34,9 +34,6 @@ export interface EventsControllerDeps {
   hasDirtyOrPending: () => boolean;
   drawerOn: () => boolean;
   isSplit: () => boolean;
-  isQuickOpen: () => boolean;
-  toggleQuickOpen: () => void;
-  closeQuickOpen: () => void;
   isSendOpen: () => boolean;
   closeSend: () => void;
   closeFindings: () => void;
@@ -88,9 +85,6 @@ export function createEventsController(deps: EventsControllerDeps) {
     hasDirtyOrPending,
     drawerOn,
     isSplit,
-    isQuickOpen,
-    toggleQuickOpen,
-    closeQuickOpen,
     isSendOpen,
     closeSend,
     closeFindings,
@@ -292,10 +286,6 @@ export function createEventsController(deps: EventsControllerDeps) {
       ev.preventDefault();
       ev.stopPropagation();
       openSearch();
-    } else if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && k === 'p') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      toggleQuickOpen();
     } else if (
       (ev.metaKey || ev.ctrlKey) && ev.altKey && !ev.shiftKey &&
       (ev.code === 'KeyR' || ev.key === 'PageDown' || ev.key === 'PageUp') &&
@@ -306,8 +296,7 @@ export function createEventsController(deps: EventsControllerDeps) {
       if (ev.code === 'KeyR') addSection();
       else stepSections(ev.key === 'PageDown' ? 1 : -1);
     } else if (ev.key === 'Escape') {
-      if (isQuickOpen()) closeQuickOpen();
-      else if (isSendOpen()) closeSend();
+      if (isSendOpen()) closeSend();
       else if (!findingsPop.hidden) closeFindings();
       else return;
       ev.preventDefault();
@@ -367,6 +356,7 @@ export function createEventsController(deps: EventsControllerDeps) {
 
   return {
     searchPanel,
+    openSearch,
     refreshSearchSoon,
     mountInspector,
     syncInspector,

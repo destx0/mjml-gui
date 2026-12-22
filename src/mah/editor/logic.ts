@@ -151,6 +151,18 @@ export function removeMahBranch(editor: Editor, cmp: Component): void {
   editor.select(block.opener as any);
 }
 
+/** Put `cmp` inside `#if(…)` or `#foreach(…)`: a line before it and `#end` after. */
+export function wrapMahBlock(editor: Editor, cmp: Component, code: string): Component | null {
+  const parent = cmp.parent();
+  if (!parent || cmp.get('mahFrozen')) return null;
+  const at = cmp.index();
+  parent.components().add({ type: T.directive, mahValue: '#end' } as any, { at: at + 1 });
+  const added = parent.components().add({ type: T.directive, mahValue: code } as any, { at });
+  const opener = (Array.isArray(added) ? added[0] : added) as Component | undefined;
+  opener && editor.select(opener as any);
+  return opener || null;
+}
+
 /** Remove `#if`/`#foreach` and its matching `#end`, keeping the body content inside. */
 export function unwrapMahBlock(editor: Editor, cmp: Component): void {
   const block = directiveBlock(cmp);
@@ -175,7 +187,7 @@ function parseSet(code: string): { name: string; expr: string } | null {
 let preferCode = false;
 let listSeq = 0;
 
-async function variablePaths(editor: Editor): Promise<string[]> {
+export async function variablePaths(editor: Editor): Promise<string[]> {
   const seen = new Set<string>(await scenarioPaths(editor).catch(() => [] as string[]));
   const lang = getTemplateLanguage(editor);
   try {

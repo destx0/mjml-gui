@@ -14,15 +14,38 @@
     keywords = '',
     stack = false,
     bare = false,
+    changed = false,
+    dim = false,
+    dense = false,
+    lead,
+    id: anchor = '',
     children,
-  }: { label: string; hint?: string; tip?: string; keywords?: string; stack?: boolean; bare?: boolean; children: Snippet } = $props();
+  }: {
+    label: string;
+    hint?: string;
+    tip?: string;
+    keywords?: string;
+    stack?: boolean;
+    bare?: boolean;
+    /** Not its default (the page's Changed filter). */
+    changed?: boolean;
+    /** Has no effect with the others as they are. */
+    dim?: boolean;
+    /** For long lists: a tighter row. */
+    dense?: boolean;
+    /** Before the label: a grip, an icon. */
+    lead?: Snippet;
+    /** What the palette jumps to. */
+    id?: string;
+    children: Snippet;
+  } = $props();
 
   const search = useSearch();
   const section = useSection();
   const group = useGroup();
   const id = Symbol('setting');
 
-  const hit = $derived(search.matches(`${label} ${hint} ${keywords} ${section?.text || ''}`.toLowerCase()));
+  const hit = $derived((!search.changedOnly || changed) && search.matches(`${label} ${hint} ${keywords} ${section?.text || ''}`.toLowerCase()));
 
   $effect(() => {
     search.report(id, hit);
@@ -39,10 +62,12 @@
 <div
   hidden={!hit}
   data-setting={label}
-  class="border-t border-line py-3 first:border-t-0 {stack ? 'flex flex-col gap-2.5' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8'}">
+  data-setting-id={anchor || undefined}
+  class="border-t border-line first:border-t-0 {dense ? 'py-1.5' : 'py-3'} {stack ? 'flex flex-col gap-2.5' : lead ? 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8'}">
+  {@render lead?.()}
   {#if !bare}
-    <div class="min-w-0" title={tip}>
-      <div class="text-base font-medium text-fg">{label}</div>
+    <div class="min-w-0 {dim ? 'opacity-55' : ''}" title={tip}>
+      <div class="text-base text-fg {dense ? '' : 'font-medium'}">{label}</div>
       {#if hint}<div class="mt-0.5 text-sm text-fg-3">{hint}</div>{/if}
     </div>
   {/if}

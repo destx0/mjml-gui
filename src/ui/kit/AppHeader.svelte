@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { paletteButton } from '../paletteButton';
   import Icon from './Icon.svelte';
   import IconButton from './IconButton.svelte';
   import Wordmark from './Wordmark.svelte';
@@ -28,6 +29,11 @@
   let { title, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, actions }: Props = $props();
 
   let menuBtn = $state<HTMLButtonElement>();
+  const search = (host: HTMLElement) => {
+    const b = paletteButton();
+    host.append(b);
+    return () => b.remove();
+  };
 </script>
 
 <header
@@ -64,6 +70,7 @@
   </div>
 
   <div class="flex min-w-0 items-center justify-end gap-1">
+    <span class="mr-1 flex shrink-0" {@attach search}></span>
     {#if actions}{@render actions()}{/if}
     {#if onClose}
       {#if actions}<span class="mx-1 h-4 w-px bg-line-2" aria-hidden="true"></span>{/if}

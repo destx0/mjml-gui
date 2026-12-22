@@ -20,6 +20,8 @@ export interface EmlOptions {
   filename?: string;
   /** Plain-text part: with it the message is multipart/alternative (text, then HTML). */
   text?: string;
+  /** `X-Unsent: 1`: Outlook opens it as a message to finish and send. */
+  draft?: boolean;
 }
 
 export const EML_DEFAULTS = {
@@ -74,6 +76,7 @@ export function buildEml(html: string, opts: EmlOptions = {}, date = new Date(),
   const subject = sanitizeHeader(opts.subject ?? EML_DEFAULTS.subject);
   const messageId = `<${date.getTime()}.${Math.random().toString(36).slice(2)}@mahmail>`;
   const headers = [`From: ${from}`, `To: ${to}`, `Subject: ${encodeSubject(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${messageId}`, 'MIME-Version: 1.0'];
+  if (opts.draft) headers.push('X-Unsent: 1');
 
   // The HTML, alone or with its images: [content-type header, body] as one part.
   let htmlPart = textPart(html, 'text/html');

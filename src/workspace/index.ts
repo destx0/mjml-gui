@@ -16,8 +16,11 @@ import { Session, createSession, evState } from './session';
 import { bindProjectAssets } from './ui/assets';
 import { createComponentBlocks } from './ui/blocks';
 import { createHistory } from './ui/history';
-import { createRouter } from './router';
-import { createHome } from './ui/home';
+import { Route, createRouter } from './router';
+import { mountAppPalette } from '../palette/mount';
+import { cmdCompatGuide, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../core/contracts';
+import { leaveCompatGuide } from '../compat/guideState';
+import { Home, createHome } from './ui/home';
 import { confirm, toast } from './ui/kit';
 import { createPages } from './ui/pages';
 import { mountCodeViews } from './ui/codeViews';
@@ -25,6 +28,7 @@ import { LIBRARY_ID } from './workspace';
 import { openFromHere } from './trail';
 import { ensureWorkspaceStyles } from './ui/styles';
 import { createTopbar } from './ui/topbar';
+import { pref } from '../settings/preferences';
 
 export interface WorkspacePluginOptions {
   /** Start on the projects screen (default true). */
@@ -66,6 +70,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
 
   editor.onReady(() => {
     const home = createHome(editor, session);
+    const router = booting && opts.routing !== false ? createRouter(editor, session, home) : null;
     const mount = (shell: Shell) => {
       const pages = createPages(editor, session, () => (pages.close(), home.show()));
       // The code view's sidebar: Files (what the open file uses + the tree), Changes, Graph.
@@ -77,9 +82,11 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
         });
       editor.on('destroy', () => codeViews?.destroy());
       createHistory(editor, session, shell);
-      createTopbar(editor, session, () => home.show(), (anchor) => pages.toggle(anchor));
+      const topbar = createTopbar(editor, session, () => home.show(), (anchor) => pages.toggle(anchor));
       createComponentBlocks(editor, session);
       bindProjectAssets(editor, session);
+      const offPalette = mountAppPalette(editor, { session, home, topbar, go: router?.open ?? plainGo(editor, home) });
+      editor.on('destroy', offPalette);
     };
     const shell = getShell(editor);
     shell ? mount(shell) : editor.once(evShellReady, mount);
@@ -88,18 +95,33 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     watchExternalEdits(session);
     followComponentEdits(editor, session);
     if (!booting) return;
-    const started = opts.routing === false ? home.start() : createRouter(editor, session, home).start();
+    const started = router ? router.start() : home.start();
     Promise.resolve(started).finally(unveil);
     // Never stay hidden (a stuck folder permission, a slow disk…).
     setTimeout(unveil, 8000);
   });
 }
 
+/** Goes to a place of an app that keeps no addresses. */
+function plainGo(editor: Editor, home: Home) {
+  const pages: Partial<Record<Route['view'], string>> = { studio: cmdStudio, png: cmdPngFixer, send: cmdSendPanel, settings: cmdSettings, guide: cmdCompatGuide };
+  return (route: Route): unknown => {
+    leaveCompatGuide();
+    Object.keys(pages).forEach((view) => {
+      const cmd = pages[view as Route['view']]!;
+      view !== route.view && editor.Commands.isActive(cmd) && editor.stopCommand(cmd);
+    });
+    const cmd = pages[route.view];
+    if (cmd) return editor.runCommand(cmd, { ...route, force: true });
+    return route.view === 'project' ? home.open(route.project, route.file) : home.show();
+  };
+}
+
 /** Files edited elsewhere (VS Code, git pull…): pick the change up on focus. */
 function watchExternalEdits(session: Session) {
   let busy = false;
   const check = async () => {
-    if (busy || !session.state.project || document.visibilityState === 'hidden') return;
+    if (busy || !pref('projectWatch') || !session.state.project || document.visibilityState === 'hidden') return;
     busy = true;
     try {
       if (await session.checkExternal()) {

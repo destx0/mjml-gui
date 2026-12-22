@@ -14,6 +14,7 @@
 import { isHtmlFile } from './store';
 import { isImageFile } from './imageLibrary';
 import { DERIVED_NAME } from './studioTree';
+import { pref } from '../settings/preferences';
 
 export interface FolderFileEntry {
   /** Stable id: `fs:<relativePath>`. */
@@ -51,6 +52,15 @@ const SKIP_DIRS = new Set([
   'build',
   'coverage',
 ]);
+
+/** Folders never listed: the ones above, and Settings' own (comma separated). */
+const isSkippedDir = (name: string) =>
+  name.startsWith('.') ||
+  SKIP_DIRS.has(name) ||
+  name.toLowerCase() === 'cases' ||
+  pref('studioSkipFolders')
+    .split(',')
+    .some((x) => !!x.trim() && x.trim().toLowerCase() === name.toLowerCase());
 
 const IDB_NAME = 'mahmail-html-workspace-fs';
 const IDB_STORE = 'handles';
@@ -192,8 +202,8 @@ export async function scanFolder(
   root: FileSystemDirectoryHandle,
   opts: { maxDepth?: number; maxFiles?: number } = {},
 ): Promise<FolderFileEntry[]> {
-  const maxDepth = opts.maxDepth ?? 6;
-  const maxFiles = opts.maxFiles ?? 500;
+  const maxDepth = opts.maxDepth ?? pref('studioMaxDepth');
+  const maxFiles = opts.maxFiles ?? pref('studioMaxFiles');
   const entries: FolderFileEntry[] = [];
 
   async function walk(dir: FileSystemDirectoryHandle, prefix: string, depth: number) {
@@ -204,7 +214,7 @@ export async function scanFolder(
     for await (const handle of (dir as any).values()) {
       if (!handle?.name) continue;
       if (handle.kind === 'directory') {
-        if (handle.name.startsWith('.') || SKIP_DIRS.has(handle.name) || handle.name.toLowerCase() === 'cases') continue;
+        if (isSkippedDir(handle.name)) continue;
         subdirs.push({ name: handle.name, handle });
       } else if (handle.kind === 'file' && handle.name.toLowerCase() !== DERIVED_NAME.toLowerCase() && isHtmlFile({ name: handle.name })) {
         files.push({ name: handle.name, handle });
@@ -320,7 +330,7 @@ export async function scanFolderImages(
       if (!handle?.name) continue;
       const path = prefix ? `${prefix}/${handle.name}` : handle.name;
       if (handle.kind === 'directory') {
-        if (!handle.name.startsWith('.') && !SKIP_DIRS.has(handle.name) && handle.name.toLowerCase() !== 'cases') await walk(handle, path, depth + 1);
+        if (!isSkippedDir(handle.name)) await walk(handle, path, depth + 1);
       } else if (handle.kind === 'file' && isImageFile({ name: handle.name })) {
         try {
           out.push({ name: handle.name, path, file: await handle.getFile() });

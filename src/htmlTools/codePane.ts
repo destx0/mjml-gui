@@ -122,6 +122,8 @@ const isHeadlessTest = () =>
   typeof navigator !== 'undefined' && /happy-dom|jsdom/i.test(navigator.userAgent || '');
 
 const monacoTheme = () => monacoThemeName();
+/** The output is read, not written: no current line, a thin cursor. */
+const OUTPUT_ONLY = { renderLineHighlight: 'none' as const, cursorStyle: 'line-thin' as const, occurrencesHighlight: 'off' as const };
 
 export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   const el = document.createElement('div');
@@ -406,17 +408,12 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
         const commonOpts = {
           theme: monacoTheme(),
           ...prefOpts,
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-          scrollBeyondLastLine: false,
-          renderLineHighlight: 'line' as const,
-          folding: true,
           glyphMargin: false,
           lineNumbersMinChars: 3,
           lineDecorationsWidth: 8,
           wordWrap: wrap ? ('on' as const) : ('off' as const),
           automaticLayout: false,
           padding: { top: 8, bottom: 12 },
-          scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
         };
 
         const initialModel = currentFileId
@@ -437,9 +434,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
           model: outputModel,
           readOnly: true,
           domReadOnly: true,
-          renderLineHighlight: 'none',
-          cursorStyle: 'line-thin',
-          occurrencesHighlight: 'off',
+          ...OUTPUT_ONLY,
         });
 
         fallbackInput.hidden = true;
@@ -643,8 +638,9 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
 
   const unsubPrefs = appPreferences.subscribe((p) => {
     const next = monacoPrefsOptions(p);
-    inputEd?.updateOptions?.(next);
-    outputEd?.updateOptions?.(next);
+    // Wrapping is the pane's own (its Wrap button); Settings changes it for the panes opened after.
+    inputEd?.updateOptions?.({ ...next, wordWrap: wrap ? 'on' : 'off' });
+    outputEd?.updateOptions?.({ ...next, wordWrap: wrap ? 'on' : 'off', ...OUTPUT_ONLY });
   });
 
   return {

@@ -29,14 +29,37 @@ const WORKER_KEY = 'mah-outlook-worker';
 /** The worker, one .bat file, as the app build ships it (tools/build-app.js). */
 export const WORKER_DOWNLOAD = '/outlook-worker/mahmail-outlook-worker.bat';
 
-export function workerUrl(): string {
+/** Where this PC's own server found it, when that isn't the usual port (see workerHost.ts). */
+let found = '';
+export const setFoundWorker = (url: string) => {
+  if (found !== url) statusCache = null;
+  found = url;
+};
+
+/** The address set in Settings, or ''. */
+export function ownWorkerUrl(): string {
   try {
-    const v = globalThis.localStorage?.getItem(WORKER_KEY);
-    if (v && /^https?:\/\/[^/]+$/i.test(v.trim().replace(/\/+$/, ''))) return v.trim().replace(/\/+$/, '');
+    const v = (globalThis.localStorage?.getItem(WORKER_KEY) || '').trim().replace(/\/+$/, '');
+    if (/^https?:\/\/[^/]+$/i.test(v)) return v;
   } catch {
     // storage unavailable
   }
-  return DEFAULT_WORKER_URL;
+  return '';
+}
+
+export function workerUrl(): string {
+  return ownWorkerUrl() || found || DEFAULT_WORKER_URL;
+}
+
+/** Where the worker listens; empty (or the default) for the default. */
+export function setWorkerUrl(url: string) {
+  const v = url.trim().replace(/\/+$/, '');
+  try {
+    if (!v || v === DEFAULT_WORKER_URL) globalThis.localStorage?.removeItem(WORKER_KEY);
+    else if (/^https?:\/\/[^/]+$/i.test(v)) globalThis.localStorage?.setItem(WORKER_KEY, v);
+  } catch {
+    // storage unavailable
+  }
 }
 
 /** `model`: the Hyper Elements model (instant). `word` / `outlook`: a real render from the worker. */
@@ -66,7 +89,7 @@ export function setOutlookEngine(engine: OutlookEngine) {
 }
 
 /** What starts the worker (tooltips). */
-export const WORKER_HINT = 'Real renders come from the mahMail worker on this Windows PC (Office needed): download mahmail-outlook-worker.bat and run it.';
+export const WORKER_HINT = 'Real renders come from the mahMail worker on this Windows PC (Office needed). Settings → Emulators starts it, or says how.';
 
 export interface OutlookStatus {
   online: boolean;
@@ -74,6 +97,14 @@ export interface OutlookStatus {
   /** The worker's version and how many Word instances it runs (when online). */
   version?: string;
   wordSlots?: number;
+  /** Word copies open now. */
+  wordOpen?: number;
+  /** Emails waiting. */
+  waiting?: number;
+  /** Why an engine last failed (worker 1.5 and later). */
+  errors?: { word?: string; outlook?: string };
+  /** A page of the app may stop it (worker 1.5 and later). */
+  canStop?: boolean;
 }
 
 const OFF: OutlookStatus = { online: false, engines: { word: false, outlook: false } };
@@ -83,26 +114,42 @@ let statusCache: { at: number; value: Promise<OutlookStatus> } | null = null;
 /** The worker's status, cached for 15 s (`refresh` asks again). */
 export function fetchOutlookStatus(refresh = false, now = Date.now()): Promise<OutlookStatus> {
   if (!refresh && statusCache && now - statusCache.at < STATUS_TTL) return statusCache.value;
-  const value = (async (): Promise<OutlookStatus> => {
+  /** Not on the usual port: this PC's server may know where it is. */
+  const elsewhere = async (again: boolean): Promise<OutlookStatus> => {
+    if (!again || !finder) return OFF;
+    const before = workerUrl();
+    await finder();
+    return workerUrl() === before ? OFF : ask(false);
+  };
+  const ask = async (again: boolean): Promise<OutlookStatus> => {
     try {
       if (typeof fetch !== 'function') return OFF;
       const res = await fetch(`${workerUrl()}/status`, { headers: { Accept: 'application/json' } });
-      if (!res.ok) return OFF;
+      if (!res.ok) return elsewhere(again);
       const d = await res.json();
-      if (d?.app !== 'mahmail-worker') return OFF;
+      if (d?.app !== 'mahmail-worker') return elsewhere(again);
       return {
         online: true,
         engines: { word: Boolean(d?.engines?.word), outlook: Boolean(d?.engines?.outlook) },
         version: typeof d?.version === 'string' ? d.version : undefined,
         wordSlots: Number(d?.slots?.word) || undefined,
+        wordOpen: Number(d?.slots?.wordOpen) || undefined,
+        waiting: (Number(d?.queue?.word) || 0) + (Number(d?.queue?.outlook) || 0) || undefined,
+        errors: d?.errors && typeof d.errors === 'object' ? d.errors : undefined,
+        canStop: d?.canStop ? true : undefined,
       };
     } catch {
-      return OFF;
+      return elsewhere(again);
     }
-  })();
+  };
+  const value = ask(true);
   statusCache = { at: now, value };
   return value;
 }
+
+/** Asks this PC's server where the worker is (set by workerHost.ts). */
+let finder: (() => Promise<unknown>) | null = null;
+export const setWorkerFinder = (fn: () => Promise<unknown>) => (finder = fn);
 
 export function resetOutlookStatus() {
   statusCache = null;
@@ -443,17 +490,21 @@ export function engineControl(opts: { onPick(engine: OutlookEngine): void; onRef
 }
 
 /** The notice shown in place of the render when the worker isn't running. */
-export function offlineNotice(message: string, onModel: () => void, modelLabel = 'Use model', backend: RealBackend = 'worker'): HTMLElement {
+export function offlineNotice(message: string, onModel: () => void, modelLabel = 'Use model', backend: RealBackend = 'worker', onSetup?: () => void): HTMLElement {
   const box = document.createElement('div');
   box.className = 'mjcp-notice';
   box.title = backend === 'wine' ? WINE_HINT : WORKER_HINT;
   const download =
     backend === 'wine'
       ? ''
-      : `<a class="mjcp-btn" href="${WORKER_DOWNLOAD}" download title="The worker for Windows: one file, nothing to install. Run mahmail-outlook-worker.bat.">${uiIcon('import')}<span>Worker</span></a>`;
+      : onSetup
+        ? `<button type="button" class="mjcp-btn mjcp-btn-text" data-setup title="Start it, or see why it doesn’t (Settings → Emulators)">Set up</button>`
+        : `<a class="mjcp-btn" href="${WORKER_DOWNLOAD}" download title="The worker for Windows: one file, nothing to install. Run mahmail-outlook-worker.bat.">${uiIcon('import')}<span>Worker</span></a>`;
   box.innerHTML = `${uiIcon('alert')}<span></span>${download}<button type="button" class="mjcp-btn mjcp-btn-text">Use model</button>`;
   (box.children[1] as HTMLElement).textContent = message;
-  box.querySelector('button')!.textContent = modelLabel;
-  box.querySelector('button')!.addEventListener('click', onModel);
+  const model = box.lastElementChild as HTMLElement;
+  model.textContent = modelLabel;
+  model.addEventListener('click', onModel);
+  box.querySelector('[data-setup]')?.addEventListener('click', () => onSetup?.());
   return box;
 }

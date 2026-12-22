@@ -858,7 +858,9 @@ describe('Studio', () => {
       expect(shown('.mjcp-notice')!.textContent).toContain('isn’t running');
       expect(lineText(0)).toBe('Windows · Not running');
       online = true;
-      ($$('.mhw-worker-line')[0].querySelector('button') as HTMLButtonElement).click();
+      Array.from($$('.mhw-worker-line')[0].querySelectorAll('button'))
+        .find((b) => b.title.startsWith('Check'))!
+        .click();
       await settle();
       expect(lineText(0)).toBe('Windows · Running · Word + Outlook');
       expect(shown('img.mjcp-img')).toBeTruthy();

@@ -10,6 +10,7 @@
  * `--mj-*` / `--diffs-*` variables and selectors scoped to the editor are
  * added — nothing leaks to the host page.
  */
+import { onPref, pref } from '../settings/preferences';
 import {
   OMARCHY_THEMES,
   ResolvedThemeTokens,
@@ -321,7 +322,11 @@ export function isKnownThemeId(value: unknown): value is string {
 
 /** Resolve a mode (`dark`, `light`, `system`, or any Omarchy theme id) to a concrete theme id. */
 export function resolveThemeId(mode: ThemeMode): string {
-  if (mode === 'system') return prefersDark() ? DEFAULT_DARK_THEME : DEFAULT_LIGHT_THEME;
+  if (mode === 'system') {
+    const dark = prefersDark();
+    const own = pref(dark ? 'themeDark' : 'themeLight');
+    return isKnownThemeId(own) ? own : dark ? DEFAULT_DARK_THEME : DEFAULT_LIGHT_THEME;
+  }
   if (mode === 'dark') return DEFAULT_DARK_THEME;
   if (mode === 'light') return DEFAULT_LIGHT_THEME;
   return isKnownThemeId(mode) ? mode : DEFAULT_DARK_THEME;
@@ -335,6 +340,19 @@ export function readThemeMode(fallback: ThemeMode): ThemeMode {
     // storage unavailable
   }
   return fallback;
+}
+
+/** The theme goes with the computer's light or dark setting (which two themes: Settings). */
+export const followsSystem = () => readThemeMode('dark') === 'system';
+
+let watching = false;
+/** Follow the computer's light/dark switch, and the two themes picked for it, while the theme is "system". */
+export function watchSystemTheme() {
+  if (watching || typeof globalThis.matchMedia !== 'function') return;
+  watching = true;
+  const again = () => followsSystem() && applyTheme('system', true);
+  globalThis.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', again);
+  onPref(['themeDark', 'themeLight'], again);
 }
 
 /** Subscribe to theme changes. Returns an unsubscribe function. */

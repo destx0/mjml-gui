@@ -71,12 +71,21 @@ a { color: $primary; text-decoration: underline; }
 }
 `;
 
-export const starterEmail = (title = 'New email') => `<head>
+const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+export interface StarterOptions {
+  width?: number;
+  stackAt?: number;
+  lang?: string;
+  preheader?: string;
+}
+
+export const starterEmail = (title = 'New email', o: StarterOptions = {}) => `<head>
   <title>${title.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</title>
-  <meta name="preheader" content="">
+  <meta name="preheader" content="${attr(o.preheader || '')}">
   <link rel="stylesheet" href="../styles/basic.scss">
 </head>
-<body class="email" width="600" stack-at="600px">
+<body class="email" width="${o.width || 600}" stack-at="${o.stackAt || 600}px"${o.lang ? ` lang="${attr(o.lang)}"` : ''}>
   <section>
     <h1>Hello \${firstName}</h1>
     <p>Write your message here. Select any text on the canvas to edit it.</p>

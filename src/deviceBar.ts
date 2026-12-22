@@ -23,6 +23,7 @@ import {
   setCanvasScale,
   setCustomWidth,
 } from './canvasResize';
+import { cmdSettings } from './core/contracts';
 import { cmdClientPreview, evClientPreview, evClientFindings, getClientPreview, lastClientId, setClientPreview } from './clientPreview';
 import { clientList, markCurrent } from './clientPreview/ui';
 import { evDarkChange, getDarkSettings, isDarkPreview, setDarkPreview } from './darkMode';
@@ -474,6 +475,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       editor.runCommand(cmdClientPreview, { layout: 'one', id: getClientPreview(editor)?.id || lastClientId() }),
     ),
     menuItem('grid', 'Compare all clients', 'Every client side by side', () => editor.runCommand(cmdClientPreview, { layout: 'grid' })),
+    menuItem('settings', 'Order and hide…', 'Which clients are listed, and how Classic Outlook is drawn', () => editor.runCommand(cmdSettings, { section: 'emulators' })),
   );
 
   const popovers: [HTMLElement, HTMLButtonElement][] = [

@@ -1,4 +1,5 @@
 import type { Editor } from 'grapesjs';
+import { pref } from './settings/preferences';
 
 /**
  * Trigger a same-origin file download via a Blob URL.
@@ -20,7 +21,7 @@ export function downloadFile(content: string | Blob, filename: string, mime: str
 let defaultExportName = 'template';
 const exportNames = new WeakMap<Editor, string>();
 
-/** Base name for downloads (the open email's name in the app). */
+/** The open email's name (a download's default name). */
 export const getExportName = (editor?: Editor) => (editor ? exportNames.get(editor) ?? defaultExportName : defaultExportName);
 
 export function setExportName(name: string | null | undefined, editor?: Editor) {
@@ -28,3 +29,21 @@ export function setExportName(name: string | null | undefined, editor?: Editor) 
   if (editor) exportNames.set(editor, clean);
   else defaultExportName = clean;
 }
+
+const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim();
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** A download's name, without its extension: Settings' pattern (`{name}`, `{project}`, `{date}`, `{time}`) filled in. */
+export function downloadName(editor?: Editor, now = new Date()) {
+  const name = getExportName(editor);
+  const project = (editor as any)?.workspace?.state?.projectName || '';
+  const filled = pref('exportFileName')
+    .replace(/\{name\}/g, name)
+    .replace(/\{project\}/g, project)
+    .replace(/\{date\}/g, `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`)
+    .replace(/\{time\}/g, `${two(now.getHours())}${two(now.getMinutes())}`);
+  return clean(filled) || name;
+}
+
+/** Text as it is saved: line breaks as Settings says. */
+export const fileText = (text: string) => (pref('exportEol') === 'crlf' ? text.replace(/\r?\n/g, '\r\n') : text);

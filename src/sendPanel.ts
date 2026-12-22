@@ -13,11 +13,17 @@ import {
   recipientNames,
   rememberRecipients,
   saveRecentRecipients,
+  sendPause,
   sendPayload,
   sendStatus,
 } from './sendTest';
 import { cmdSendPanel, evSendPanel } from './core/contracts';
 import { openSendingSettings } from './sendSettings';
+import { plural } from './core/dom';
+import { pref } from './settings/preferences';
+import { confirm } from './workspace/ui/kit';
+import { paletteButton } from './ui/paletteButton';
+import { provideSendPlace } from './sendPalette';
 
 /**
  * Send test: a small mail client, full screen over the editor. Left, the emails you can send — the open
@@ -701,7 +707,7 @@ export default (editor: Editor) => {
       const reset = iconButton('reset', 'Back to the original subject', `${CLS}-reset`);
       const go = el('button', `${CLS}-go`);
       go.type = 'button';
-      subjRow.append(subj, reset, closeBtn);
+      subjRow.append(subj, reset, paletteButton(), closeBtn);
       head.appendChild(subjRow);
 
       const toRow = el('div', `${CLS}-to-row`);
@@ -1467,8 +1473,14 @@ export default (editor: Editor) => {
         const emails = batch();
         if (emails.includes(design)) await compileDesign();
         const ready = emails.filter(sendable);
-        if (!ready.length) return renderGo();
+        if (!ready.length || busy) return renderGo();
         busy = true;
+        const total = ready.length * to.length;
+        const over = pref('sendAskOver');
+        if (over && total > over && !(await confirm('Send them all?', `${plural(ready.length, 'email')} to ${plural(to.length, 'address', 'addresses')}: ${total} messages.`, 'Send'))) {
+          busy = false;
+          return renderGo();
+        }
         go.disabled = true;
         setStatus();
         const id = ready.length > 1 ? `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` : '';
@@ -1478,6 +1490,7 @@ export default (editor: Editor) => {
         let delivered: string[] = to;
         for (let n = 0; n < ready.length; n++) {
           const item = ready[n];
+          if (n) await sendPause();
           go.innerHTML = `${uiIcon('reset', 'is-spin')}<span>${ready.length > 1 ? `Sending ${n + 1} of ${ready.length}…` : 'Sending…'}</span>`;
           const res = await postSend(payloadFor(item, item.compiled!), id);
           if (res.ok) {
@@ -1563,12 +1576,38 @@ export default (editor: Editor) => {
         closeOpen = null;
         document.removeEventListener('keydown', onKey);
         window.removeEventListener('focus', onFocus);
+        offPalette();
         root.remove();
         editor.stopCommand(cmdSendPanel);
         editor.trigger(evSendPanel, false);
       };
       closeBtn.addEventListener('click', close);
       document.addEventListener('keydown', onKey);
+      const offPalette = provideSendPlace({
+        emails: () =>
+          items.map((it) => ({ id: it.id, name: it.name, detail: it === design ? subjectOf(it) : it.subject ?? it.compiled?.subject, open: it === selected, ticked: checked.has(it), show: () => select(it), toggle: () => toggleCheck(it) })),
+        ready: () => !go.disabled && !busy,
+        send: () => go.click(),
+        add: () => fileInput.click(),
+        folder: { pick: () => pickFolder(), rescan: () => rescan(true), close: () => closeFolder(), name: () => folder?.name || null },
+        people: () => recentRecipients().map((address) => ({ address, name: nameOf(address) })),
+        to: () => to,
+        addTo: (typed) => {
+          const found = parseTyped(typed).filter((a) => isEmail(a.address));
+          learn(found);
+          saveRecentRecipients(found);
+          to = [...to, ...found.map((a) => a.address).filter((a) => !to.some((x) => sameAddr(x, a)))];
+          sync();
+        },
+        removeTo: (address) => {
+          to = to.filter((a) => !sameAddr(a, address));
+          sync();
+        },
+        tickAll: () => (items.forEach((it) => setChecked(it, true)), sync()),
+        tickNone: () => (checked.clear(), sync()),
+        view: { now: () => view, set: (v) => ((view = v), renderView()) },
+        close,
+      });
       document.body.appendChild(root);
       closeOpen = close;
       editor.trigger(evSendPanel, true);

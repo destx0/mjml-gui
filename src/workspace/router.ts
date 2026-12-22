@@ -316,7 +316,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
         guide && (closeCompatGuide(), (guide = null));
         png && editor.stopCommand(cmdPngFixer);
         settingsSection && editor.stopCommand(cmdSettings);
-        editor.runCommand(cmdStudio, { mode: route.mode });
+        editor.runCommand(cmdStudio, { mode: route.mode, force: true });
         return;
       }
       studio && editor.stopCommand(cmdStudio);
@@ -329,7 +329,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       png && editor.stopCommand(cmdPngFixer);
       if (route.view === 'settings') {
         guide && (closeCompatGuide(), (guide = null));
-        editor.runCommand(cmdSettings, { section: route.section });
+        editor.runCommand(cmdSettings, { section: route.section || 'general', force: true });
         return;
       }
       settingsSection && editor.stopCommand(cmdSettings);
@@ -353,6 +353,12 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   addEventListener('popstate', () => {
     if (ownBack) {
       ownBack = false;
+      // A page opened over another one (Settings from Studio): that one again.
+      const under = parseRoute(location.pathname, location.search);
+      if (under.view === 'studio' || under.view === 'png') {
+        void follow(under);
+        return;
+      }
       // Settle on what's open (it may have changed while the guide showed).
       applying++;
       sync();
@@ -382,11 +388,15 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdSettings, { section: route.section });
       } else if (route.view === 'home') {
-        if (location.pathname === '/' && appPreferences.get().startupPage !== 'projects') {
-          // Opening the app at `/` lands on Studio by default (configurable in Settings).
+        // Opening the app at `/` lands on Studio by default (Settings → General).
+        const first = location.pathname === '/' ? appPreferences.get().startupPage : 'projects';
+        if (first === 'projects') await home.start({ kind: 'home' });
+        else {
           await home.start({ kind: 'resume' });
-          editor.runCommand(cmdStudio);
-        } else await home.start({ kind: 'home' });
+          if (first === 'studio') editor.runCommand(cmdStudio);
+          else if (first === 'png') editor.runCommand(cmdPngFixer);
+          else if (first === 'compatibility') editor.runCommand(cmdCompatGuide, { tab: 'features' });
+        }
       }
       else {
         await home.start({ kind: 'resume' });
@@ -398,5 +408,14 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     }
   }
 
-  return { start, go: follow };
+  /** Goes to a place and puts it in the address (the palette). */
+  function open(route: Route) {
+    const path = routePath(route);
+    if (path !== here()) history.pushState({}, '', path);
+    return follow(route);
+  }
+
+  return { start, go: follow, open };
 }
+
+export type Router = ReturnType<typeof createRouter>;

@@ -166,6 +166,10 @@ export interface CodeDockHandle {
   showTab: (tab: 'source' | 'html') => void;
   /** The tab on screen: the source, its HTML output or a stylesheet. */
   getActiveTab: () => 'source' | 'html' | 'style';
+  /** Tidy the open tab. */
+  format: () => void;
+  /** The list of problems in the source. */
+  showProblems: () => void;
   destroy: () => void;
 }
 
@@ -599,11 +603,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         language: styleLangFor(styleTarget.path),
         theme: monacoTheme(),
         ...monacoPrefsOptions(),
-        insertSpaces: true,
-        autoIndent: 'full',
         trimAutoWhitespace: true,
         automaticLayout: true,
-        scrollBeyondLastLine: false,
         fixedOverflowWidgets: true,
         glyphMargin: true,
         stickyScroll: { enabled: false },
@@ -1200,6 +1201,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     showTab: (tab: 'source' | 'html') => (tab === 'html' ? htmlTab : sourceTab).click(),
 
     getActiveTab: () => (activeTab),
+    format: () => (activeTab === 'style' ? void styleEditor?.getAction?.('editor.action.formatDocument')?.run?.() : formatBtn.click()),
+    showProblems: () => {
+      if (!isProblemsListOpen()) problemsBtn.click();
+    },
 
     destroy: () => {
       destroyed = true;
@@ -1448,11 +1453,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           language: 'mah',
           theme: monacoTheme(),
           ...dockPrefOpts,
-          insertSpaces: true,
-          autoIndent: 'full',
           trimAutoWhitespace: true,
           automaticLayout: true,
-          scrollBeyondLastLine: false,
           // Error Lens icons; hovers/suggestions may overflow the narrow panel.
           glyphMargin: true,
           fixedOverflowWidgets: true,
@@ -1468,7 +1470,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           readOnly: true,
           automaticLayout: true,
           stickyScroll: { enabled: false },
-          scrollBeyondLastLine: false,
         });
         sourceEditor.onDidChangeModelContent?.(() => {
           paintTabs();

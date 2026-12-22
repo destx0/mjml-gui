@@ -4,6 +4,7 @@
  */
 import { uiIcon, UiIconName } from '../../icons';
 import { el, esc } from '../../core/dom';
+import { pref } from '../../settings/preferences';
 import { ensureWorkspaceStyles } from './styles';
 
 export { el, esc };
@@ -16,8 +17,17 @@ export const icon = (name: UiIconName) => {
 };
 
 /* ---------------- relative time ---------------- */
+const clockOpts = () => (pref('clock') === 'auto' ? {} : { hour12: pref('clock') === '12' });
+/** The day and time; only the time today. */
+export function exactTime(ms: number, now = Date.now()) {
+  const at = new Date(ms);
+  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', ...clockOpts() });
+  if (at.toDateString() === new Date(now).toDateString()) return time;
+  return `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: now - ms > 300 * 864e5 ? 'numeric' : undefined })}, ${time}`;
+}
 export function ago(ms: number, now = Date.now()) {
   if (!ms) return '';
+  if (pref('timeStyle') === 'exact') return exactTime(ms, now);
   const s = Math.round((now - ms) / 1000);
   if (s < 45) return 'just now';
   const m = Math.round(s / 60);
@@ -190,6 +200,7 @@ export function openToast(message: string, opts: ToastOptions = {}): () => void 
     host = el('div', { class: `${W}-toasts`, role: 'status', 'aria-live': 'polite' });
     document.body.append(host);
   }
+  host.dataset.place = pref('toastPlace');
   const t = el('div', { class: `${W}-toast${opts.kind === 'error' ? ` ${W}-toast-error` : ''}` }, el('span', {}, message));
   if (opts.action) {
     const b = el('button', { type: 'button', class: `${W}-toast-action` }, opts.action);
@@ -200,6 +211,7 @@ export function openToast(message: string, opts: ToastOptions = {}): () => void 
     t.append(b);
   }
   host.append(t);
-  setTimeout(() => t.remove(), opts.ms ?? (opts.kind === 'error' ? 7000 : 3500));
+  const pace = { short: 0.6, normal: 1, long: 2.5 }[pref('toastTime')];
+  setTimeout(() => t.remove(), (opts.ms ?? (opts.kind === 'error' ? 7000 : 3500)) * pace);
   return () => t.remove();
 }

@@ -11,7 +11,9 @@ import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
 import loadShell from './ui/shell';
 import mountTooltips from './ui/tooltip';
-import { applyTheme, readThemeMode } from './ui/theme';
+import { applyTheme, readThemeMode, watchSystemTheme } from './ui/theme';
+import { applyUiPrefs } from './ui/uiPrefs';
+import { onPref, pref } from './settings/preferences';
 import { setTemplateLanguage } from './templating';
 import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/highlight';
 import mountDataPreview from './templating/preview';
@@ -73,6 +75,8 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
   if (opts.useCustomTheme && typeof window !== 'undefined') {
     applyTheme(readThemeMode(opts.theme || 'dark'));
+    watchSystemTheme();
+    applyUiPrefs();
   }
 
   // @ts-ignore Load i18n files
@@ -84,6 +88,11 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   // Fonts before the panels: font pickers list them. The open project adds its own.
   loadWebFonts(editor, opts.webFonts);
   onLibraryContext((ctx) => setProjectFonts(editor, ctx.webFonts || []), editor);
+
+  // How far back undo goes (Settings; 0: the whole session).
+  const limitUndo = () => (editor.UndoManager as any).um?.set?.('maximumStackLength', pref('undoSteps') || Infinity);
+  limitUndo();
+  editor.on('destroy', onPref(['undoSteps'], limitUndo));
 
   // Responsive first: the panels read its controller.
   [loadResponsive, loadCommands, loadCompat, loadCodeDock, loadPanels, loadPanelsResize, loadCanvasResize, loadShell].forEach((module) =>

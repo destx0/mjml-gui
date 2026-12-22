@@ -1,7 +1,7 @@
 import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
 import { cmdCompatGuide, cmdExportEml, cmdExportMenu, cmdGetHtml, cmdGetSource, cmdSendPanel } from '../core/contracts';
-import { downloadFile, getExportName } from '../exportFiles';
+import { downloadFile, downloadName, fileText } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
 import { cidName } from '../placeholder';
@@ -305,7 +305,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   Commands.add(cmdDownloadSource, () => {
     const src = Commands.run(cmdGetSource);
     try {
-      downloadFile(src, `${getExportName(editor)}.mah`, 'text/plain');
+      downloadFile(fileText(src), `${downloadName(editor)}.mah`, 'text/plain');
     } catch {
       // No download API (jsdom, blocked popup) — caller still gets the content.
     }
@@ -315,7 +315,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   Commands.add(cmdDownloadHtml, async (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
     const html = opts?.withScript === false ? await exportHtmlRendered(editor, opts.data) : await exportHtml(editor);
     try {
-      downloadFile(html, `${getExportName(editor)}.html`, 'text/html');
+      downloadFile(fileText(html), `${downloadName(editor)}.html`, 'text/html');
     } catch {
       // No download API — caller still gets the content.
     }
@@ -326,7 +326,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   Commands.add(cmdDownloadVm, async () => {
     const vm = await exportHtml(editor);
     try {
-      downloadFile(vm, `${getExportName(editor)}.vm`, 'text/plain');
+      downloadFile(fileText(vm), `${downloadName(editor)}.vm`, 'text/plain');
     } catch {
       // No download API — caller still gets the content.
     }

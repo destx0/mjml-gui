@@ -23,4 +23,4 @@ Object.defineProperty(globalThis, "localStorage", { value: localStorage, configu
 
 // Monaco comes from a CDN; tests never load it (the code views keep their
 // textarea fallback), as under a DOM that loads no scripts.
-vi.mock("../src/codeEditor/monacoLoader", () => ({ loadMonaco: () => new Promise(() => {}) }));
+vi.mock("../src/codeEditor/monacoLoader", () => ({ loadMonaco: () => new Promise(() => {}), whenMonaco: () => {} }));

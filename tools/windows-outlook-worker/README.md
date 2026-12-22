@@ -54,6 +54,36 @@ Check that Word works first: `mahmail-outlook-worker.bat -SelfTest` renders a
 sample with two images to `%TEMP%\mahmail-selftest.png`, opens it, and says
 how long Word took to start, render and make the picture.
 
+## From mahMail's own Settings
+
+The packaged app (`node serve.js` on the Windows PC) starts the worker itself.
+**Settings → Emulators → Classic Outlook** shows what it is doing and why it
+failed, with the lines it printed, and has:
+
+- **Start / Stop / Restart**. Stop also ends one you started by hand.
+- **In its own window**: starts the worker apart from the server, so its
+  messages stay on screen and it keeps running when mahMail closes.
+- **Try it** for Word and for Outlook: draws a sample with that engine alone.
+- Port, Outlook on or off, Word copies, idle minutes, disk cache and tallest
+  capture. Restart the worker to use them.
+
+They are kept in `outlook-worker.json` beside `serve.js`.
+
+## When it doesn't start
+
+Any of these gives mahMail a worker; it doesn't matter who started it.
+
+1. **Paste the command** from Settings → Emulators → *Run it yourself* in
+   PowerShell. It needs no downloaded file, so Windows has nothing to block.
+2. **Double-click `outlook-worker.cmd`** in mahMail's folder (or the
+   downloaded `mahmail-outlook-worker.bat`).
+3. **Free the port first** if an old worker hangs, in PowerShell:
+   `Get-NetTCPConnection -LocalPort 24818 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`
+4. **`mahmail-outlook-worker.bat -SelfTest`** checks Word without mahMail.
+5. **Another PC with Office**: run the worker there and bring its port here
+   with `ssh -N -L 24818:127.0.0.1:24818 you@that-pc`.
+6. **`node serve.js --no-worker`** when you always start it yourself.
+
 ## Options
 
 ```
@@ -64,7 +94,7 @@ mahmail-outlook-worker.bat -CacheMB 0                             # keep no rend
 mahmail-outlook-worker.bat -NoOutlook                             # Word engine only
 mahmail-outlook-worker.bat -MaxHeightPx 20000                     # taller Outlook captures
 mahmail-outlook-worker.bat -AllowOrigin https://staging.example   # another mahMail address
-mahmail-outlook-worker.bat -Port 24819                            # another port (set mah-outlook-worker in the app's localStorage)
+mahmail-outlook-worker.bat -Port 24819                            # another port (set the same address in Settings, Emulators, Worker address)
 ```
 
 ## Stopping

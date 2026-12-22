@@ -5,6 +5,7 @@ import { DEFAULT_BREAKPOINTS, getResponsive, tierForWidth } from './responsive';
 import type { Breakpoints, Tier } from './responsive';
 import { attachSplitter } from './ui/splitter';
 import { ensureUiStyles } from './ui/styles';
+import { pref } from './settings/preferences';
 
 export const CANVAS_WIDTH_KEY = 'mjml-canvas-width';
 /** Last selected device id, restored on load. */
@@ -544,6 +545,13 @@ export function trackDevice(editor: Editor) {
   }) as any);
 }
 
+const START_WIDTHS: Record<string, RegExp> = { desktop: /desktop/i, tablet: /tablet/i, mobile: /mobile portrait|mobile/i };
+/** The device Settings opens the canvas on. */
+const deviceIdFor = (editor: Editor, wanted: string): string | null => {
+  const found = editor.Devices.getDevices().filter((d: any) => START_WIDTHS[wanted]?.test(`${d.get('id')} ${d.get('name')}`));
+  return found.length ? String(found[0].get('id')) : null;
+};
+
 /**
  * Restore the device the user last worked in (not always Custom). Best-effort.
  * `presets: false` restores only a Custom width — used when the responsive
@@ -551,7 +559,8 @@ export function trackDevice(editor: Editor) {
  */
 export function restoreDevice(editor: Editor, opts: ResizableCanvasOptions = {}, { presets = true } = {}) {
   try {
-    const lastDevice = readStorage(CANVAS_DEVICE_KEY);
+    const wanted = pref('canvasDevice');
+    const lastDevice = wanted === 'last' ? readStorage(CANVAS_DEVICE_KEY) : deviceIdFor(editor, wanted);
     if (lastDevice === CUSTOM_DEVICE_ID) {
       const stored = readStoredCanvasWidth(opts.storageKey);
       if (stored) setCustomWidth(editor, stored, opts);

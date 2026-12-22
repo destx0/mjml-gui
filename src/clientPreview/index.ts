@@ -17,6 +17,8 @@ import type { Editor } from 'grapesjs';
 import { evDarkChange, isDarkPreview } from '../darkMode';
 import { uiIcon } from '../icons';
 import { CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT, variantById } from './clients';
+import { arrange, shownId } from './emulators';
+import './workerHost';
 import { Findings, drawEmail } from './draw';
 import { CapturedCheck, loadModels } from './models';
 import { openClientPreviewPage } from './page';
@@ -31,7 +33,7 @@ export { CLIENT_VARIANTS, CLIENT_GROUPS, variantById } from './clients';
 export { capturedChecks, fitScale } from './ui';
 export type { ClientVariant } from './clients';
 
-import { cmdClientPreview, evClientFindings, evClientPreview } from '../core/contracts';
+import { cmdClientPreview, cmdSettings, evClientFindings, evClientPreview } from '../core/contracts';
 export { cmdClientPreview, evClientFindings, evClientPreview };
 
 const LAST_KEY = 'mah-client-preview';
@@ -63,11 +65,11 @@ export const getClientPreviewState = (editor: Editor): Readonly<Omit<State, 'sta
 export function lastClientId(): string {
   try {
     const id = globalThis.localStorage?.getItem(LAST_KEY);
-    if (id && variantById(id)) return id;
+    if (id && variantById(id)) return shownId(CLIENT_VARIANTS, id);
   } catch {
     // storage unavailable
   }
-  return DEFAULT_VARIANT;
+  return shownId(CLIENT_VARIANTS, DEFAULT_VARIANT);
 }
 
 function storeLast(id: string) {
@@ -112,8 +114,8 @@ export function setClientPreview(editor: Editor, id: string | null) {
 function stepClient(editor: Editor, step: number) {
   const cur = getClientPreview(editor);
   if (!cur) return;
-  const i = CLIENT_VARIANTS.indexOf(cur);
-  setClientPreview(editor, CLIENT_VARIANTS[(i + step + CLIENT_VARIANTS.length) % CLIENT_VARIANTS.length].id);
+  const shown = arrange(CLIENT_VARIANTS);
+  setClientPreview(editor, shown[(Math.max(0, shown.indexOf(cur)) + step + shown.length) % shown.length].id);
 }
 
 interface Stage {
@@ -294,7 +296,7 @@ function mountStage(editor: Editor, state: State): Stage {
         outlookStatus = await fetchOutlookStatus(true);
         if (stale()) return;
         notice?.remove();
-        notice = offlineNotice('The Outlook worker isn’t running on this PC.', () => engine.el.querySelector<HTMLElement>('[data-engine="model"]')?.click());
+        notice = offlineNotice('The Outlook worker isn’t running on this PC.', () => engine.el.querySelector<HTMLElement>('[data-engine="model"]')?.click(), undefined, undefined, () => void editor.runCommand(cmdSettings, { section: 'emulators', setting: 'outlookWorker' }));
         scroll.prepend(notice);
       }
     } finally {

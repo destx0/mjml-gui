@@ -13,6 +13,7 @@ import { openInVsCode, rememberFolderPath } from './vscode';
 import { cmdSettings } from '../../core/contracts';
 import { BRAND_MARK } from './topbar';
 import { appMenuButton, setAppMenuContext } from './appMenu';
+import { paletteButton } from '../../ui/paletteButton';
 
 const ROOT_KEY = 'root';
 
@@ -82,7 +83,8 @@ export function createHome(editor: Editor, session: Session) {
     const brand = el('div', { class: `${W}-home-brand` });
     brand.innerHTML = BRAND_MARK;
     brand.append(appMenuButton(editor));
-    head.append(brand);
+    const right = el('div', { class: `${W}-home-right` }, paletteButton());
+    head.append(brand, right);
     if (session.state.workspace) {
       const where = el('button', { type: 'button', class: `${W}-home-folder`, title: 'Workspace folder' }, icon('folder'), el('span', {}, sub || session.state.workspace.name));
       where.addEventListener('click', () =>
@@ -93,7 +95,7 @@ export function createHome(editor: Editor, session: Session) {
           { label: 'Switch folder…', icon: 'folder', run: () => pickFolder() },
         ]),
       );
-      head.append(where);
+      right.append(where);
     }
     root.append(head, content);
   };
@@ -166,23 +168,13 @@ export function createHome(editor: Editor, session: Session) {
     const page = el('main', { class: `${W}-projects` });
     const top = el('div', { class: `${W}-projects-top` }, el('h1', {}, 'Projects'));
     const create = el('button', { type: 'button', class: `${W}-btn ${W}-btn-primary` }, icon('plus'), 'New project') as HTMLButtonElement;
-    create.addEventListener('click', async () => {
+    create.addEventListener('click', () => {
       if (create.disabled) return;
-      const choice = await newProjectDialog();
-      if (!choice) return;
       // Writing the demo and its first version takes a moment on a disk folder: no double clicks.
-      create.disabled = true;
-      create.setAttribute('aria-busy', 'true');
-      try {
-        const project = await ws.createProject(choice.name, { start: choice.start });
-        await openProject(project.id);
-      } catch (err: any) {
-        console.error('[mahMail] new project failed', err);
-        toast(`Couldn't create project: ${err?.message || err}`, { kind: 'error', ms: 6000 });
-      } finally {
-        create.disabled = false;
-        create.removeAttribute('aria-busy');
-      }
+      void newProject((busy) => {
+        create.disabled = busy;
+        busy ? create.setAttribute('aria-busy', 'true') : create.removeAttribute('aria-busy');
+      });
     });
     top.append(create);
     page.append(top);
@@ -223,6 +215,28 @@ export function createHome(editor: Editor, session: Session) {
     });
     grid.append(libCard);
   }
+
+  /** Asks for a name, makes the project and opens it. */
+  async function newProject(onBusy: (busy: boolean) => void = () => undefined) {
+    const ws = session.state.workspace;
+    const choice = ws && (await newProjectDialog());
+    if (!ws || !choice) return;
+    onBusy(true);
+    try {
+      const project = await ws.createProject(choice.name, { start: choice.start });
+      await openProject(project.id);
+    } catch (err: any) {
+      console.error('[mahMail] new project failed', err);
+      toast(`Couldn't create project: ${err?.message || err}`, { kind: 'error', ms: 6000 });
+    } finally {
+      onBusy(false);
+    }
+  }
+
+  /** The projects screen again, where it shows (the palette acts from anywhere). */
+  const repaint = async () => {
+    if (!root.hidden) await renderProjects();
+  };
 
   /** Name the project and pick what it starts with (the demo email or nothing). */
   async function newProjectDialog(): Promise<{ name: string; start: ProjectStart } | null> {
@@ -305,21 +319,24 @@ export function createHome(editor: Editor, session: Session) {
     const name = await prompt('Rename project', { value: info.name, label: 'Name', ok: 'Rename', hint: 'The folder keeps its name; only the display name changes.' });
     if (!name || !session.state.workspace) return;
     await session.state.workspace.project(info.id).setMeta({ name });
-    await renderProjects();
+    if (session.state.project?.id === info.id) session.state.projectName = name;
+    await repaint();
   }
 
   async function duplicateProject(info: ProjectInfo) {
     await session.state.workspace?.duplicateProject(info.id);
     toast(`Duplicated “${info.name}”`);
-    await renderProjects();
+    await repaint();
   }
 
   async function deleteProject(info: ProjectInfo) {
     const ok = await confirm('Delete project?', `“${info.name}” and its whole version history will be deleted from the folder. This can't be undone.`, 'Delete', true);
     if (!ok || !session.state.workspace) return;
+    // The open one: leave it first.
+    if (session.state.project?.id === info.id) await goHome();
     await session.state.workspace.deleteProject(info.id);
     toast(`Deleted “${info.name}”`);
-    await renderProjects();
+    await repaint();
   }
 
   async function openProject(id: string, file?: OpenFile) {
@@ -414,6 +431,11 @@ export function createHome(editor: Editor, session: Session) {
     /** Projects (or the welcome screen) is showing. */
     isShown: () => !root.hidden,
     settings,
+    newProject: () => newProject(),
+    pickFolder: hasPicker() ? pickFolder : null,
+    renameProject,
+    duplicateProject,
+    deleteProject,
   };
 }
 

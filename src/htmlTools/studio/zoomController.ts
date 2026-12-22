@@ -175,6 +175,13 @@ export function createZoomController(deps: ZoomControllerDeps) {
       else prefs.gridZoom = GRID_SCALE;
     });
 
+  /** This zoom (null: fit) for what is shown. */
+  const setZoomTo = (z: number | null) =>
+    setZoom(() => {
+      if (settings.view === 'one') prefs.zoom = z;
+      else prefs.gridZoom = z ?? GRID_SCALE;
+    });
+
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitVisible()) : null;
   ro?.observe(stage);
 
@@ -183,6 +190,7 @@ export function createZoomController(deps: ZoomControllerDeps) {
     paintZoom,
     stepZoom,
     resetZoom,
+    setZoomTo,
     hookPinch,
     fitSlot,
     fitVisible,

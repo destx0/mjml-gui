@@ -12,6 +12,9 @@ import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guideState';
 import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { keyHint } from '../../core/dom';
+import { hasPalette, openPalette } from '../../core/palette';
+import { commandInfo } from '../../palette/catalog';
+import { chordText, keysFor } from '../../palette/keys';
 import { currentThemeInfo } from '../../ui/theme';
 import { openThemePicker } from '../../ui/themePicker';
 import { canUpdateApp, checkForAppUpdate, probeAppUpdate } from '../appUpdate';
@@ -48,6 +51,9 @@ export function setAppMenuContext(editor: Editor, ctx: Partial<AppMenuContext> &
   contexts.set(editor, { isHome: () => false, goHome: () => undefined, ...was, ...ctx } as AppMenuContext);
 }
 
+/** A palette command's shortcut now (Settings → Keyboard shortcuts can change it). */
+const keyOf = (id: string) => chordText(keysFor(id, commandInfo(id)?.keys)[0] || '');
+
 /** The menu's items for the current state. */
 export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const ctx = contexts.get(editor);
@@ -71,6 +77,12 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     { label: 'PNG fixer', icon: 'tImage', run: run(cmdPngFixer) },
     { label: 'Compatibility guide', icon: 'mail', run: run(cmdCompatGuide) },
   ];
+  hasPalette() &&
+    items.unshift(
+      { label: 'Search…', icon: 'search', hint: keyOf('palette.files'), run: () => openPalette('') },
+      { label: 'All commands…', icon: 'more', hint: keyOf('palette.commands'), run: () => openPalette('>') },
+      { separator: true, label: '' },
+    );
   if (project && !home) {
     items.push(
       { separator: true, label: '' },

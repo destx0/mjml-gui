@@ -3,7 +3,8 @@
  * findings list (Design panel and full screen) and the client list.
  */
 import { uiIcon } from '../icons';
-import { CLIENT_GROUPS, CLIENT_VARIANTS, ClientVariant } from './clients';
+import { CLIENT_VARIANTS, ClientVariant } from './clients';
+import { arrange, onEmulators, shownGroups } from './emulators';
 import { Findings, missingLabel } from './draw';
 import { CapturedCheck, loadModels } from './models';
 
@@ -115,24 +116,38 @@ export function clientList(opts: { className?: string; current?: string | null; 
   const list = document.createElement('div');
   list.className = `mjcp-clients ${opts.className || ''}`;
   list.setAttribute('role', 'menu');
-  for (const group of CLIENT_GROUPS) {
-    const head = document.createElement('div');
-    head.className = 'mjcp-group';
-    head.textContent = group;
-    list.appendChild(head);
-    for (const v of CLIENT_VARIANTS.filter((c) => c.group === group)) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'mjcp-client';
-      btn.dataset.id = v.id;
-      btn.setAttribute('role', 'menuitemradio');
-      btn.setAttribute('aria-checked', String(v.id === opts.current));
-      btn.title = `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
-      btn.innerHTML = `${uiIcon(v.device === 'phone' ? 'mobile' : 'desktop')}<span class="mjcp-client-name">${esc(v.short)}</span>${v.dark ? `<span class="mjcp-client-dark" aria-label="Dark mode modeled">${uiIcon('moon')}</span>` : '<span></span>'}`;
-      btn.addEventListener('click', () => opts.onPick(v));
-      list.appendChild(btn);
+  let current = opts.current ?? null;
+  const paint = () => {
+    const shown = arrange(CLIENT_VARIANTS);
+    list.innerHTML = '';
+    for (const group of shownGroups(CLIENT_VARIANTS)) {
+      const head = document.createElement('div');
+      head.className = 'mjcp-group';
+      head.textContent = group;
+      list.appendChild(head);
+      for (const v of shown.filter((c) => c.group === group)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mjcp-client';
+        btn.dataset.id = v.id;
+        btn.setAttribute('role', 'menuitemradio');
+        btn.setAttribute('aria-checked', String(v.id === current));
+        btn.title = `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
+        btn.innerHTML = `${uiIcon(v.device === 'phone' ? 'mobile' : 'desktop')}<span class="mjcp-client-name">${esc(v.short)}</span>${v.dark ? `<span class="mjcp-client-dark" aria-label="Dark mode modeled">${uiIcon('moon')}</span>` : '<span></span>'}`;
+        btn.addEventListener('click', () => opts.onPick(v));
+        list.appendChild(btn);
+      }
     }
-  }
+  };
+  paint();
+  // Reordered or hidden in Settings: the open list follows.
+  let seen = false;
+  const off = onEmulators(() => {
+    if (seen && !list.isConnected) return off();
+    seen = seen || list.isConnected;
+    current = list.querySelector<HTMLElement>('[aria-checked="true"]')?.dataset.id ?? current;
+    paint();
+  });
   return list;
 }
 

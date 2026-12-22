@@ -15,6 +15,7 @@
  */
 import type { LibraryContext } from '../library/context';
 import { componentTagFor } from '../mah/ast';
+import { pref } from '../settings/preferences';
 import { DEMO_DATA, DEMO_FONTS } from '../mah/editor/demoData';
 import { WebFont, fontsFile, parseFontsFile } from '../webFonts';
 import { Author, createRepo, FALLBACK_GIT_DIR, Repo } from './git';
@@ -253,7 +254,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       if (src === undefined && !(await exists(root, p('styles/basic.scss')))) await writeFile(root, p('styles/basic.scss'), STARTER_BASIC);
       const base = uniqueName(safeName(baseName(name)), (await project.emails()).map(baseName));
       const finalName = `${base}${MAH_EXT}`;
-      await project.writeEmail(finalName, src ?? starterEmail(base));
+      await project.writeEmail(finalName, src ?? starterEmail(base, { width: pref('newEmailWidth'), stackAt: pref('newEmailStackAt'), lang: pref('newEmailLang').trim(), preheader: pref('newEmailPreheader') }));
       return finalName;
     },
     /** The Nest retirement email in .mah, with its components and styles (existing files are kept). */

@@ -36,6 +36,7 @@ import { isBlockForFormat } from '../mah/editor/blocks';
 import { attachSplitter } from './splitter';
 import { readStoredViewsWidth } from '../panelsResize';
 import { ensureUiStyles } from './styles';
+import { pref } from '../settings/preferences';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
 
 /** 'closed' when the code sidebar was hidden; open otherwise. */
@@ -312,7 +313,8 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   }
   rightToggle.setAttribute('aria-pressed', 'true');
   rightToggle.title = 'Hide Design panel';
-  if (read(RIGHT_OPEN_KEY) === 'closed') setTimeout(() => setRightOpen(false));
+  const rightAtStart = pref('canvasDesign');
+  if (rightAtStart === 'closed' || (rightAtStart === 'last' && read(RIGHT_OPEN_KEY) === 'closed')) setTimeout(() => setRightOpen(false));
 
   // --- Code sidebar width ------------------------------------------------------
   const storedWidth = () => {
@@ -367,7 +369,8 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const storedRight = read(RIGHT_TAB_KEY);
   storedRight && storedRight !== 'design' && setTimeout(() => setRightTab(storedRight));
   // The code sidebar is open unless it was hidden.
-  if (read(LEFT_TAB_KEY) !== 'closed') setTimeout(() => tearingDown || setCodeOpen(true));
+  const codeAtStart = pref('canvasCode');
+  if (codeAtStart === 'open' || (codeAtStart === 'last' && read(LEFT_TAB_KEY) !== 'closed')) setTimeout(() => tearingDown || setCodeOpen(true));
 
   addShortcuts(editor);
   // Canvas instruments: box model and Alt distances.

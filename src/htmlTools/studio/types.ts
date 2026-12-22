@@ -284,6 +284,8 @@ export interface Studio {
   pasteData: (text: string) => void;
   treePaths: () => string[];
   openPath: (path: string) => void;
+  /** Opens a file by id (once it is listed), at a line. */
+  openDoc: (id: string, line?: number) => Promise<boolean>;
   activePath: () => string | null;
   pane: () => 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
   setMode: (mode: CodePaneMode) => void;

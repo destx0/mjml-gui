@@ -12,6 +12,7 @@ import {
   scanFolder,
 } from '../folderSync';
 import { CidMap } from '../imageLibrary';
+import { pref } from '../../settings/preferences';
 import { Pin } from '../pins';
 import { SessionRenderCache } from '../renderCache';
 import { PageSettings } from '../store';
@@ -304,11 +305,12 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     if (isClosed() || state.folder !== handle) return;
     imgLib.libChanged();
 
+    const reopen = pref('studioReopenLast');
     const targetPath = config?.prefs?.lastPath;
     const targetDoc =
       (same && state.current && state.docs.includes(state.current) ? state.current : null) ||
-      (targetPath ? state.docs.find((d) => d.path === targetPath) : null) ||
-      state.docs.find((d) => d.id === prefs.last) ||
+      (reopen && targetPath ? state.docs.find((d) => d.path === targetPath) : null) ||
+      (reopen && state.docs.find((d) => d.id === prefs.last)) ||
       folderDocs[0] ||
       null;
 

@@ -105,6 +105,9 @@ export const WORKSPACE_CSS = `
 
 /* ---------- toasts ---------- */
 .${W}-toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 1002; display: grid; gap: 8px; justify-items: center; pointer-events: none; }
+.${W}-toasts[data-place="top"] { top: 56px; bottom: auto; }
+.${W}-toasts[data-place="left"] { left: 16px; bottom: 40px; transform: none; justify-items: start; }
+.${W}-toasts[data-place="right"] { left: auto; right: 16px; bottom: 40px; transform: none; justify-items: end; }
 .${W}-toast {
   display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 9px; pointer-events: auto;
   background: var(--mj-fg); color: var(--mj-bg); font: 500 12px var(--mj-font); box-shadow: var(--mj-shadow); animation: ${W}-rise .16s ease-out;
@@ -123,6 +126,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   height: 44px; padding: 0 16px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line);
 }
+.${W}-home-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .${W}-home-brand { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 17px; letter-spacing: -.01em; }
 .${W}-home-brand .${W}-ico { color: var(--mj-accent); }
 .${W}-home-folder {

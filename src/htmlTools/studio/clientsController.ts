@@ -2,7 +2,7 @@
  * Studio Clients & Tools card controller: brand tabs, version list, tools switches,
  * view toggle (One / All), dark toggle, and findings popover.
  */
-import { CLIENT_GROUPS } from '../../clientPreview/clients';
+import { arrange, shownGroups, shownId } from '../../clientPreview/emulators';
 import { clientGroupIcon } from '../../clientPreview/clientIcons';
 import { Findings } from '../../clientPreview/draw';
 import { findingsList } from '../../clientPreview/ui';
@@ -29,6 +29,8 @@ export interface ClientsControllerDeps {
   persistPrefs: () => void;
   paintStatus: () => void;
   renderPreview: () => void;
+  /** Settings, where they are put in order and hidden. */
+  openEmulators: (setting?: string) => void;
 }
 
 export function createClientsController(deps: ClientsControllerDeps) {
@@ -47,6 +49,7 @@ export function createClientsController(deps: ClientsControllerDeps) {
     persistPrefs,
     paintStatus,
     renderPreview,
+    openEmulators,
   } = deps;
   const {
     tools,
@@ -65,8 +68,11 @@ export function createClientsController(deps: ClientsControllerDeps) {
   } = dom;
 
   const shownIds = () => {
-    const ids = settings.shown.filter((id) => variantOf(id));
-    return ids.length ? ids : DEFAULT_SHOWN;
+    const list = arrange(VARIANTS).map((v) => v.id);
+    const ids = list.filter((id) => settings.shown.includes(id));
+    if (ids.length) return ids;
+    const usual = list.filter((id) => DEFAULT_SHOWN.includes(id));
+    return usual.length ? usual : list;
   };
 
   const currentSummary = (): SummaryInfo | undefined => {
@@ -76,7 +82,11 @@ export function createClientsController(deps: ClientsControllerDeps) {
   };
 
   let browseGroup: string | null = null;
-  const shownGroup = () => browseGroup ?? variantOf(settings.current)?.group ?? CLIENT_GROUPS[0];
+  const shownGroup = () => {
+    const groups = shownGroups(VARIANTS);
+    const g = browseGroup ?? variantOf(settings.current)?.group;
+    return g && groups.includes(g) ? g : groups[0];
+  };
 
   const closeFindings = () => {
     findingsPop.hidden = true;
@@ -146,6 +156,15 @@ export function createClientsController(deps: ClientsControllerDeps) {
     renderPreview();
   };
 
+  /** Settings → Emulators changed what is listed: a hidden client gives way to the first one left. */
+  const followEmulators = () => {
+    const next = shownId(VARIANTS, settings.current);
+    if (next !== settings.current) return pickClient(next);
+    paintClients();
+    paintStatus();
+    if (settings.view === 'all') renderPreview();
+  };
+
   const toggleShown = (id: string) => {
     const now = new Set(shownIds());
     if (now.has(id)) {
@@ -182,8 +201,10 @@ export function createClientsController(deps: ClientsControllerDeps) {
     const tabs = h('div', `${CLS}-ctabs`);
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', 'Email clients');
-    CLIENT_GROUPS.forEach((group, i) => {
-      const items = VARIANTS.filter((c) => c.group === group);
+    const groups = shownGroups(VARIANTS);
+    const listed = arrange(VARIANTS);
+    groups.forEach((group, i) => {
+      const items = listed.filter((c) => c.group === group);
       const nTicked = items.filter((c) => ticked.has(c.id)).length;
       const tab = btn(`${CLS}-ctab`, clientGroupIcon(group, `${CLS}-cicon`), one ? group : `${group}: ${nTicked} of ${items.length} shown`, () => {
         browseGroup = group;
@@ -199,7 +220,7 @@ export function createClientsController(deps: ClientsControllerDeps) {
         const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
         if (!step) return;
         ev.preventDefault();
-        browseGroup = CLIENT_GROUPS[(i + step + CLIENT_GROUPS.length) % CLIENT_GROUPS.length];
+        browseGroup = groups[(i + step + groups.length) % groups.length];
         paintClients();
         (clientList.querySelector(`.${CLS}-ctab[aria-selected="true"]`) as HTMLElement | null)?.focus();
       });
@@ -207,9 +228,10 @@ export function createClientsController(deps: ClientsControllerDeps) {
     });
     clientList.append(tabs);
 
-    const items = VARIANTS.filter((c) => c.group === open);
+    const items = listed.filter((c) => c.group === open);
     const head = h('div', `${CLS}-cgroup`, `<span>${esc(open)}</span>`);
     if (!one) head.append(h('span', `${CLS}-cgroup-n`, `${items.filter((c) => ticked.has(c.id)).length} of ${items.length}`));
+    head.append(btn(`${CLS}-cgroup-set`, uiIcon('settings'), 'Order and hide emulators', () => openEmulators()));
     clientList.append(head);
     const list = h('div', `${CLS}-crows`);
     list.setAttribute('role', 'tabpanel');
@@ -263,6 +285,7 @@ export function createClientsController(deps: ClientsControllerDeps) {
     paintClients,
     pickClient,
     toggleShown,
+    followEmulators,
     setView,
     paintCenterBar,
     closeFindings,

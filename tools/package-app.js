@@ -36,7 +36,7 @@ const ZIP = path.join(OUT, 'mahmail-app.zip');
 const UPDATE_ZIP = path.join(OUT, 'mahmail-update.zip');
 
 /** The server's files: serve.js, what it requires, and what those require. */
-const TOOLS = ['serve.js', 'mail-api.js', 'placeholders.js', 'outlook-render-api.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js'];
+const TOOLS = ['serve.js', 'mail-api.js', 'placeholders.js', 'outlook-render-api.js', 'outlook-worker-host.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js'];
 
 if (!fs.existsSync(path.join(APP, 'index.html'))) {
   console.error('No build in dist-app/: run `npm run build:app` first (or `npm run package:app`).');
@@ -109,7 +109,15 @@ receive tests. They are saved in .env in this folder.
 Real Classic Outlook previews (Word / Outlook): on Windows with Office,
 serve.js starts the render worker itself (Windows PowerShell, in this
 window), so there is no .bat to run. Pick Word or Outlook on the Classic
-Outlook preview. Already running the .bat? Start with --no-worker.
+Outlook preview.
+
+It doesn't draw? Settings > Emulators > Classic Outlook says why, and can
+stop it, start it again or start it in its own window. By hand:
+
+  double-click outlook-worker.cmd (written on the first start), or
+  dist-app\\outlook-worker\\mahmail-outlook-worker.bat
+
+mahMail uses whichever worker answers on the port.
 
 Your emails and projects are kept in this browser's storage for this
 address (http://127.0.0.1:24817), not in this folder: use the same

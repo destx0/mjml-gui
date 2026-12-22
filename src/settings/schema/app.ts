@@ -1,0 +1,152 @@
+/** General, Appearance, Search and commands, Email editor. */
+import { DESKS, DESK_COLORS, DeskColorId, DeskId, applyDesk, applyDeskColor, currentDesk, currentDeskColor } from '../../ui/canvasDesk';
+import { isSpacingGuidesOn, setSpacingGuides } from '../../ui/canvasInspector';
+import { applyTheme, currentThemeId, followsSystem, listThemes } from '../../ui/theme';
+import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../../workspace/ui/diffStyle';
+import { Setting, fromPref as p, section } from './types';
+
+const themes = (mode: 'dark' | 'light') =>
+  listThemes()
+    .filter((t) => t.mode === mode)
+    .map((t) => ({ value: t.id, label: t.name }));
+
+export const general: Setting[] = section('general', {
+  Startup: [
+    p('startupPage', {
+      label: 'Opening mahMail',
+      hint: 'What the bare address (/) shows.',
+      keywords: 'home startup landing default route root page',
+      options: { studio: 'Studio', projects: 'Projects', last: 'Last email', png: 'PNG fixer', compatibility: 'Compatibility' },
+      list: true,
+    }),
+  ],
+  Versions: [
+    p('versionMessage', { label: 'Suggested description', hint: '{file} and {project} are filled in.', keywords: 'git commit message template save version', placeholder: 'Update {file}' }),
+    p('versionAsk', { label: 'Ask for a description', hint: 'Off: Save version saves at once, with the suggested one.', keywords: 'git commit message prompt save version dialog' }),
+    {
+      id: 'diffStyle',
+      label: 'Compare versions',
+      hint: 'How changes are laid out.',
+      keywords: 'diff split unified history changes git',
+      control: { kind: 'choice', options: [{ value: 'split', label: 'Side by side' }, { value: 'unified', label: 'One column' }] },
+      def: 'split',
+      get: readDiffStyle,
+      set: (v) => storeDiffStyle(v as DiffStyleMode),
+    },
+  ],
+  Dates: [
+    p('timeStyle', { label: 'Times', keywords: 'date relative absolute ago history edited', options: { relative: '3 h ago', exact: 'Exact time' } }),
+    p('clock', { label: 'Clock', hint: 'For exact times.', keywords: '12 24 hour am pm time format', options: { auto: 'Like this computer', 12: '12-hour', 24: '24-hour' } }),
+  ],
+  Messages: [
+    p('toastTime', { label: 'Messages stay for', hint: '“Saved”, “Copied” and the like.', keywords: 'toast notification duration time', options: { short: 'Short', normal: 'Normal', long: 'Long' } }),
+    p('toastPlace', { label: 'Messages show', keywords: 'toast notification position corner', options: { bottom: 'Bottom', top: 'Top', left: 'Bottom left', right: 'Bottom right' } }),
+  ],
+});
+
+export const appearance: Setting[] = section('appearance', {
+  'Follow this computer': [
+    {
+      id: 'themeFollowsSystem',
+      label: 'Switch between light and dark',
+      hint: 'With this computer’s own setting.',
+      keywords: 'theme system auto automatic os night day dark light',
+      control: { kind: 'toggle' },
+      def: false,
+      get: followsSystem,
+      set: (on) => void applyTheme(on ? 'system' : currentThemeId(), true),
+    },
+    p('themeDark', { label: 'Dark theme', keywords: 'theme system night', options: themes('dark'), list: true, live: followsSystem }),
+    p('themeLight', { label: 'Light theme', keywords: 'theme system day', options: themes('light'), list: true, live: followsSystem }),
+  ],
+  Interface: [
+    p('uiFont', { label: 'Interface font', keywords: 'font typeface ui text inter system', options: { theme: 'Default', system: 'System', humanist: 'Humanist', mono: 'Monospace' } }),
+    p('uiContrast', { label: 'Stronger contrast', hint: 'Brighter secondary text and lines.', keywords: 'contrast accessibility readable text a11y' }),
+    p('uiMotion', { label: 'Animations', keywords: 'motion reduce transitions accessibility a11y' }),
+    p('uiFocusRings', { label: 'Always outline the focus', hint: 'On clicks too, not only with the keyboard.', keywords: 'focus ring outline accessibility keyboard a11y' }),
+    p('uiScrollbars', { label: 'Scrollbars', keywords: 'scrollbar width', options: { thin: 'Thin', normal: 'Normal', hidden: 'Hidden' } }),
+  ],
+  Canvas: [
+    {
+      id: 'desk',
+      label: 'Desk pattern',
+      hint: 'The backdrop around the email.',
+      keywords: 'desk pattern dots grid canvas background',
+      control: { kind: 'choice', options: DESKS.map((d) => ({ value: d.id, label: d.label })) },
+      def: 'dots',
+      get: currentDesk,
+      set: (v) => applyDesk(v as DeskId, true),
+    },
+    {
+      id: 'deskColor',
+      label: 'Desk tint',
+      hint: 'Its colour.',
+      keywords: 'desk color colour tint grey charcoal sage canvas',
+      control: { kind: 'choice', options: DESK_COLORS.map((c) => ({ value: c.id, label: c.label, color: c.dark })) },
+      def: 'grey',
+      get: currentDeskColor,
+      set: (v) => applyDeskColor(v as DeskColorId, true),
+    },
+  ],
+});
+
+export const palette: Setting[] = section('palette', {
+  'What it finds': [
+    p('paletteOtherProjects', { label: 'Files of other projects', keywords: 'command palette search quick open projects' }),
+    p('paletteLibrary', { label: 'The shared library', keywords: 'command palette search quick open library components' }),
+    p('paletteStudioFolder', { label: 'Studio’s folder', keywords: 'command palette search quick open studio html' }),
+    p('paletteMonaco', { label: 'The code editor’s own commands', hint: 'Fold, move line, change all occurrences and the rest.', keywords: 'command palette monaco editor actions' }),
+    p('paletteTextFiles', { label: 'Files searched for text', hint: 'With %. More is slower.', keywords: 'command palette grep find in files limit', step: 50 }),
+  ],
+  'How it opens': [
+    p('palettePlace', { label: 'Place', keywords: 'command palette position', options: { top: 'Top', upper: 'Upper', middle: 'Middle' } }),
+    p('paletteWidth', { label: 'Width', keywords: 'command palette size', options: { narrow: 'Narrow', normal: 'Normal', wide: 'Wide' } }),
+    p('paletteRows', { label: 'Rows shown', keywords: 'command palette height results' }),
+    p('paletteDense', { label: 'Tighter rows', keywords: 'command palette compact density' }),
+    p('paletteHints', { label: 'Keys along the bottom', keywords: 'command palette footer hints help' }),
+    p('paletteSearchButton', { label: 'Search button in every header', keywords: 'command palette header ctrl p search field' }),
+  ],
+  Behaviour: [
+    p('paletteRecent', { label: 'Recently used first', hint: 'How many are kept on top.', keywords: 'command palette recent history', zero: 'Off' }),
+    p('paletteThemePreview', { label: 'Try themes while moving through them', keywords: 'command palette theme live preview' }),
+  ],
+});
+
+export const canvas: Setting[] = section('canvas', {
+  'When an email opens': [
+    p('canvasDevice', { label: 'Width', keywords: 'canvas device desktop mobile tablet responsive start', options: { last: 'Last used', desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' } }),
+    p('canvasCode', { label: 'Code sidebar', keywords: 'code view dock panel left start', options: { last: 'As I left it', open: 'Open', closed: 'Closed' } }),
+    p('canvasDesign', { label: 'Design panel', keywords: 'inspector panel right start', options: { last: 'As I left it', open: 'Open', closed: 'Closed' } }),
+    p('canvasOutlines', { label: 'Element outlines', hint: 'Dashed lines around every block.', keywords: 'outline borders visibility canvas' }),
+  ],
+  'While editing': [
+    {
+      id: 'spacingGuides',
+      label: 'Spacing guides',
+      hint: 'Padding and margins on hover.',
+      keywords: 'spacing guides padding margin inspector overlay',
+      control: { kind: 'toggle' },
+      def: true,
+      get: isSpacingGuidesOn,
+      set: (on, editor) => editor && setSpacingGuides(editor, !!on),
+    },
+    p('pasteStyle', { label: 'Pasted text', hint: 'Into a text block.', keywords: 'paste clipboard word docs format plain', options: { clean: 'Keep bold, italic, links', plain: 'Plain text' } }),
+    p('undoSteps', { label: 'Undo goes back', hint: 'Fewer steps use less memory.', keywords: 'undo redo history limit', unit: 'steps', zero: 'All the way', step: 50 }),
+  ],
+  Saving: [
+    p('projectAutoSaveMs', {
+      label: 'Auto-save',
+      hint: 'How soon after an edit the file is written.',
+      keywords: 'autosave save delay disk',
+      options: [{ value: '300', label: 'Fast (300 ms)' }, { value: '600', label: 'Balanced (600 ms)' }, { value: '2000', label: 'Relaxed (2 s)' }, { value: '5000', label: 'Slow (5 s)' }],
+      list: true,
+    }),
+    p('projectWatch', { label: 'Pick up outside edits', hint: 'From VS Code or git, when you come back to the tab.', keywords: 'sync reload external changes focus vscode disk' }),
+  ],
+  'New emails': [
+    p('newEmailWidth', { label: 'Width', aria: 'New email width', keywords: 'new email template default body width 600', unit: 'px', step: 10 }),
+    p('newEmailStackAt', { label: 'Columns stack at', keywords: 'new email template default breakpoint mobile stack-at', unit: 'px', step: 10 }),
+    p('newEmailLang', { label: 'Language', hint: 'Read by screen readers and translators.', keywords: 'new email template lang language en accessibility', placeholder: 'en' }),
+    p('newEmailPreheader', { label: 'Preview text', keywords: 'new email template preheader inbox preview', placeholder: 'Shown after the subject in the inbox' }),
+  ],
+});

@@ -1,0 +1,66 @@
+<!--
+  Keyboard shortcuts: every command, its keys, and "press the new one". The
+  same dialog opens from the palette (Alt+Enter on a command).
+-->
+<script lang="ts">
+  import { fromStore } from '../../../ui/kit/store';
+  import Button from '../../../ui/kit/Button.svelte';
+  import IconButton from '../../../ui/kit/IconButton.svelte';
+  import Icon from '../../../ui/kit/Icon.svelte';
+  import { CATALOG, commandInfo } from '../../../palette/catalog';
+  import { chordKeys, chordText, keyOverrides, keysFor, normalChord, onKeys, resetKeys } from '../../../palette/keys';
+  import { recordKeys } from '../../../palette/recorder';
+  import type { SectionContext } from '../../ui';
+  import Group from '../Group.svelte';
+  import Row from '../Row.svelte';
+
+  let { ctx: _ctx }: { ctx: SectionContext } = $props();
+
+  const own = fromStore(keyOverrides, onKeys);
+  type Line = { id: string; title: string; keys: string[]; defaults: string[]; fixed?: boolean; words: string };
+  const groups = $derived.by(() => {
+    const changed = own.current;
+    const out: { title: string; lines: Line[] }[] = [];
+    // Settings, elements and editor commands somebody gave a shortcut.
+    const extra = Object.keys(changed).filter((id) => !commandInfo(id));
+    if (extra.length) out.push({ title: 'Added by you', lines: extra.map((id) => ({ id, title: changed[id].title || id, keys: changed[id].keys, defaults: [], words: '' })) });
+    for (const c of CATALOG) {
+      let g = out.find((x) => x.title === c.category);
+      if (!g) out.push((g = { title: c.category, lines: [] }));
+      g.lines.push({ id: c.id, title: c.title, keys: keysFor(c.id, c.keys), defaults: (c.keys || []).map(normalChord), fixed: c.fixed, words: c.keywords || '' });
+    }
+    return out;
+  });
+  const anyChanged = $derived(Object.keys(own.current).length > 0);
+</script>
+
+{#each groups as g, i (g.title)}
+  <Group title={g.title}>
+    {#snippet aside()}
+      {#if !i && anyChanged}<Button onclick={() => resetKeys()}>Reset every shortcut</Button>{/if}
+    {/snippet}
+    {#each g.lines as l (l.id)}
+      <Row label={l.title} keywords="shortcut key {l.words} {l.keys.map(chordText).join(' ')} {g.title}" changed={!!own.current[l.id]} dense id="key:{l.id}">
+        {#if own.current[l.id]}<IconButton icon="reset" size="sm" label="Back to {l.defaults.length ? chordText(l.defaults[0]) : 'no shortcut'}" onclick={() => resetKeys(l.id)} />{/if}
+        {#if l.fixed}
+          <span class="flex h-7 items-center gap-2.5 px-1.5" title="This one can’t be changed">
+            {#each l.keys as k (k)}{@render chord(k)}{/each}
+          </span>
+        {:else}
+          <button
+            type="button"
+            class="group/keys flex h-7 min-w-16 items-center justify-end gap-2.5 rounded-md px-1.5 hover:bg-hover"
+            title="Change the shortcut"
+            aria-label="Shortcut for {l.title}: {l.keys.map(chordText).join(' or ') || 'none'}. Change it"
+            onclick={() => void recordKeys({ id: l.id, title: l.title, keys: l.defaults })}>
+            {#each l.keys as k (k)}{@render chord(k)}{:else}<span class="flex items-center gap-1 text-sm text-fg-3 opacity-0 transition-opacity group-hover/keys:opacity-100 group-focus-visible/keys:opacity-100"><Icon name="plus" size={13} />Add</span>{/each}
+          </button>
+        {/if}
+      </Row>
+    {/each}
+  </Group>
+{/each}
+
+{#snippet chord(k: string)}
+  <span class="flex gap-1">{#each chordKeys(k) as part, n (n)}<kbd class="grid h-5 min-w-5 place-items-center rounded-sm bg-raised-2 px-1.5 font-sans text-2xs text-fg-2">{part}</kbd>{/each}</span>
+{/snippet}

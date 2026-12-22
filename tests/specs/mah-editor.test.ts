@@ -426,7 +426,7 @@ describe('phase 3 — connect the panels', () => {
   });
 
   test('logic panel edits #if/#elseif/#else/#foreach directives and manages branches', async () => {
-    const { addMahBranch, directiveBlock, mahLogicSection, removeMahBranch, unwrapMahBlock } = await import('../../src/mah/editor/logic');
+    const { addMahBranch, directiveBlock, mahLogicSection, removeMahBranch, unwrapMahBlock, wrapMahBlock } = await import('../../src/mah/editor/logic');
     const src = `<body>
   #if($tier == "gold")
   #if($nested)
@@ -485,6 +485,12 @@ describe('phase 3 — connect the panels', () => {
     const unwrapped = readMah(editor);
     expect(unwrapped).not.toContain('#foreach');
     expect(unwrapped).toContain('<p>${item}</p>');
+
+    // A block around what is selected: its opening line is selected, to fill in.
+    const p = (editor.getWrapper() as any).components().models.filter((c: any) => c.get('mahTag') === 'p').pop();
+    const opener = wrapMahBlock(editor, p, '#if($vip)')!;
+    expect(editor.getSelected()).toBe(opener);
+    expect(readMah(editor)).toMatch(/#if\(\$vip\)\s*<p>\$\{item\}<\/p>\s*#end/);
   });
 
   test('component props are typed and <content> areas are live drop targets', async () => {

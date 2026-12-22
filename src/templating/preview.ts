@@ -496,9 +496,13 @@ export default function mountDataPreview(editor: Editor) {
     schedule(0);
   });
   editor.Commands.add('mjml-template-preview', {
-    run: () => {
+    /** `scenario`: switch to that one too. */
+    run: async (_ed: Editor, _sender: unknown, opts: { scenario?: string } = {}) => {
       previewOn = true;
       mountedShell ? (mountedShell.setRightOpen(true), mountedShell.setRightTab('data')) : onTabShow();
+      if (!opts.scenario) return;
+      await loadData();
+      if (scenarios.active !== opts.scenario && scenarios.list.some((s) => s.name === opts.scenario) && commit()) change({ ...scenarios, active: opts.scenario });
     },
     stop: () => {
       if (mountedShell && mountedShell.getRightTab() === 'data') mountedShell.setRightTab('design');

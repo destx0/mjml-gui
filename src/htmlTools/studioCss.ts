@@ -467,7 +467,7 @@ const CSS = `
   flex: none; overflow-y: auto; padding: 8px;
 }
 .mhw-ctabs {
-  display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 2px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px;
   background: var(--mj-bg-2); border-radius: 6px;
 }
 .mhw-ctab {
@@ -485,7 +485,15 @@ const CSS = `
   font-size: 10px; font-weight: 600; color: var(--mj-fg-3);
   padding: 9px 6px 3px; letter-spacing: 0.03em;
 }
+.mhw-cgroup > span:first-child { flex: 1; }
 .mhw-cgroup-n { font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.mhw-cgroup-set {
+  display: grid; place-items: center; width: 18px; height: 18px; margin: -4px -3px -4px 0; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: var(--mj-fg-3); cursor: pointer;
+}
+.mhw-cgroup-set svg { width: 12px; height: 12px; }
+.mhw-cgroup-set:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-cgroup-set:focus-visible { outline: 2px solid var(--mj-accent); }
 .mhw-cicon { width: 12px; height: 12px; flex: none; display: block; object-fit: contain; }
 html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-cfail { display: inline-flex; color: var(--mj-danger); flex: none; }
@@ -768,40 +776,7 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-st-reset { margin-left: 4px; border: 0; background: none; color: var(--mj-fg-3); font-size: 12px; width: 18px; height: 18px; border-radius: 4px; cursor: pointer; padding: 0; vertical-align: middle; }
 .mhw-st-reset:hover { background: var(--mj-hover); color: var(--mj-fg); }
 
-/* ---------- Quick Switcher (Cmd+P) & Send Popover ---------- */
-.mhw-quick-bg {
-  position: fixed; inset: 0; z-index: 950;
-  background: rgba(0, 0, 0, 0.28);
-  display: flex; align-items: flex-start; justify-content: center; padding-top: 64px;
-}
-.mhw-quick-bg[hidden] { display: none; }
-.mhw-quick {
-  width: 440px; max-width: calc(100vw - 24px);
-  background: var(--mj-bg); border: 1px solid var(--mj-line-2);
-  border-radius: 9px; box-shadow: var(--mj-shadow); overflow: hidden;
-}
-.mhw-quick-head {
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 12px; border-bottom: 1px solid var(--mj-line);
-}
-.mhw-quick-input {
-  flex: 1; border: 0; background: transparent; color: var(--mj-fg);
-  font: 12.5px/1.3 inherit; outline: none;
-}
-.mhw-quick-list { max-height: 340px; overflow-y: auto; padding: 4px; }
-.mhw-quick-item {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  width: 100%; padding: 7px 10px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--mj-fg-2); font: 12px/1.2 inherit;
-  cursor: pointer; text-align: left;
-}
-.mhw-quick-item:hover, .mhw-quick-item.is-sel { background: var(--mj-accent-soft); color: var(--mj-fg); }
-.mhw-quick-path { font-size: 10.5px; color: var(--mj-fg-3); margin-left: 6px; }
-.mhw-quick-foot {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 7px 10px; border-top: 1px solid var(--mj-line);
-  font-size: 11px; color: var(--mj-fg-3);
-}
+/* ---------- Send Popover ---------- */
 
 /* Send: a modal over everything. Everyone sent to before, ticked or not; add more at the top. */
 .mhw-send-bg {

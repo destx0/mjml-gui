@@ -2,6 +2,15 @@ import loader from '@monaco-editor/loader';
 import { configureCssLint } from './cssLint';
 
 let monacoPromise: Promise<any> | null = null;
+const waiting: ((monaco: any) => void)[] = [];
+
+/** Runs `fn` with Monaco once some page has loaded it (never loads it itself). */
+export function whenMonaco(fn: (monaco: any) => void) {
+  waiting.push(fn);
+  monacoPromise?.then(() => runWaiting(), () => undefined);
+}
+let loaded: any = null;
+const runWaiting = () => loaded && waiting.splice(0).forEach((fn) => fn(loaded));
 
 /**
  * Monaco bundled with the app (its own chunk, loaded on first use), so the
@@ -45,7 +54,12 @@ export function loadMonaco(cdnUrl?: string): Promise<any> {
       load = loadBundledMonaco();
     }
     // A failed load is retried next time, not cached.
-    monacoPromise = load.then((monaco) => (configureCssLint(monaco), monaco)).catch((err: unknown) => {
+    monacoPromise = load.then((monaco) => {
+      configureCssLint(monaco);
+      loaded = monaco;
+      runWaiting();
+      return monaco;
+    }).catch((err: unknown) => {
       monacoPromise = null;
       throw err;
     });

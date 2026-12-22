@@ -6,7 +6,20 @@ import type { Editor } from 'grapesjs';
 import type { UiIconName } from '../icons';
 import type { Session } from '../workspace/session';
 
-export type SettingsSectionId = 'general' | 'appearance' | 'editor' | 'studio' | 'compatibility' | 'sending' | 'export' | 'storage';
+export type SettingsSectionId =
+  | 'general'
+  | 'appearance'
+  | 'palette'
+  | 'shortcuts'
+  | 'canvas'
+  | 'editor'
+  | 'studio'
+  | 'emulators'
+  | 'png'
+  | 'compatibility'
+  | 'sending'
+  | 'export'
+  | 'storage';
 
 export interface SectionContext {
   editor: Editor;
@@ -16,7 +29,7 @@ export interface SectionContext {
 
 export interface SectionSpec {
   id: SettingsSectionId;
-  group: 'Workspace' | 'Editing' | 'Delivery' | 'System';
+  group: 'Workspace' | 'Search and keys' | 'Editing' | 'Delivery' | 'System';
   title: string;
   icon: UiIconName;
   /** Extra words a search for this section should find. */

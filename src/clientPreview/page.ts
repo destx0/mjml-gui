@@ -4,9 +4,11 @@
  * side to compare. The email is compiled once when the page opens.
  */
 import type { Editor } from 'grapesjs';
+import { cmdSettings } from '../core/contracts';
 import { evDarkChange, isDarkPreview, setDarkPreview } from '../darkMode';
 import { uiIcon } from '../icons';
 import { CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT, variantById } from './clients';
+import { arrange } from './emulators';
 import { Drawn, drawEmail } from './draw';
 import { CapturedCheck, Models, loadModels } from './models';
 import {
@@ -255,7 +257,7 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
         if (err instanceof OutlookOfflineError) {
           olStatus = await fetchOutlookStatus(true);
           paintEngine();
-          side.appendChild(offlineNotice('The Outlook worker isn’t running on this PC.', () => engine.el.querySelector<HTMLElement>('[data-engine="model"]')?.click()));
+          side.appendChild(offlineNotice('The Outlook worker isn’t running on this PC.', () => engine.el.querySelector<HTMLElement>('[data-engine="model"]')?.click(), undefined, undefined, () => void editor.runCommand(cmdSettings, { section: 'emulators', setting: 'outlookWorker' })));
         }
       } finally {
         if (abort === ac) abort = null;
@@ -275,8 +277,8 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
       const step = ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowUp' ? -1 : 0;
       if (!step) return;
       ev.preventDefault();
-      const i = CLIENT_VARIANTS.indexOf(current);
-      current = CLIENT_VARIANTS[(i + step + CLIENT_VARIANTS.length) % CLIENT_VARIANTS.length];
+      const shown = arrange(CLIENT_VARIANTS);
+      current = shown[(Math.max(0, shown.indexOf(current)) + step + shown.length) % shown.length];
       markCurrent(list, current.id);
       (list.querySelector(`[data-id="${current.id}"]`) as HTMLElement | null)?.focus();
       drawOne();
@@ -294,7 +296,7 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
     cards.className = 'mjcp-cards';
     scroll.appendChild(cards);
     body.appendChild(scroll);
-    const queue = CLIENT_VARIANTS.map((v) => {
+    const queue = arrange(CLIENT_VARIANTS).map((v) => {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'mjcp-card';

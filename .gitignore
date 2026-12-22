@@ -25,3 +25,7 @@ _index.html
 # Claude Code local state (worktrees, settings)
 /.claude/
 /tests/tmp/
+
+# The Windows Outlook worker, as set up on this PC (tools/outlook-worker-host.js)
+/outlook-worker.json
+/outlook-worker.cmd

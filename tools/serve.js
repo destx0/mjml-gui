@@ -273,6 +273,7 @@ function isAppRoute(urlPath) {
 const server = http.createServer((req, res) => {
   if (mailApi && mailApi(req, res)) return;
   if (outlookApi && outlookApi(req, res)) return;
+  if (workerHost.handle(req, res)) return;
   if (servePlaceholder && servePlaceholder(req, res)) return;
   if (serveLocalUpdate(req, res)) return;
   if (serveUpdate(req, res)) return;
@@ -422,34 +423,20 @@ server.on('error', (err) => {
 
 /**
  * On Windows, the real Classic Outlook render worker (Word/Outlook over COM)
- * starts with the server: the same script as the downloadable .bat, run by
- * Windows' own PowerShell 5.1 in this console. The browser talks to it at
- * http://127.0.0.1:24818 as before. `--no-worker` (or MAHMAIL_WORKER=off)
- * skips it, e.g. when the .bat already runs.
+ * starts with the server: tools/outlook-worker-host.js, which also lets
+ * Settings → Emulators stop, restart and set it up. The browser talks to the
+ * worker itself, at http://127.0.0.1:24818. `--no-worker` (or
+ * MAHMAIL_WORKER=off) doesn't start it; Settings still can.
  */
-let worker = null;
-function startOutlookWorker() {
-  if (process.platform !== 'win32' || process.argv.includes('--no-worker') || /^(off|0|false)$/i.test(process.env.MAHMAIL_WORKER || '')) return;
-  const script = path.join(ROOT, 'outlook-worker', 'mahmail-outlook-worker.bat');
-  if (!fs.existsSync(script)) return console.warn(`mahMail: no Outlook worker at ${script}; real Outlook previews are off`);
-  const { spawn } = require('node:child_process');
-  const systemRoot = process.env.SystemRoot || 'C:\\Windows';
-  const ps = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const args = ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-Command', '& ([scriptblock]::Create([IO.File]::ReadAllText($env:MAHMAIL_WORKER_FILE)))'];
-  worker = spawn(fs.existsSync(ps) ? ps : 'powershell.exe', args, { stdio: 'inherit', windowsHide: true, env: { ...process.env, MAHMAIL_WORKER_FILE: script } });
-  worker.on('error', (err) => {
-    console.warn(`mahMail: the Outlook worker didn't start (${err.message}); real Outlook previews are off`);
-    worker = null;
-  });
-  worker.on('exit', (code) => {
-    if (worker && !stopping && code) console.warn(`mahMail: the Outlook worker stopped (code ${code}); the app keeps running. Port 24818 busy? Then the .bat already runs it.`);
-    worker = null;
-  });
-}
+const workerHost = require('./outlook-worker-host.js').createOutlookWorkerHost({
+  script: path.join(ROOT, 'outlook-worker', 'mahmail-outlook-worker.bat'),
+  dir: path.join(__dirname, '..'),
+  off: process.argv.includes('--no-worker') || /^(off|0|false)$/i.test(process.env.MAHMAIL_WORKER || ''),
+});
 
 server.listen(PORT, HOST, () => {
   console.log(`mahMail serving ${ROOT}\nOpen ${appUrl()}  (Ctrl+C to stop)`);
-  startOutlookWorker();
+  void workerHost.start();
   if (OPEN) openBrowser(appUrl());
 });
 
@@ -463,15 +450,7 @@ function restartForUpdate() {
   stopping = true;
   console.log('mahMail: restarting with the new version...');
   const done = () => process.exit(RESTART_CODE);
-  const pc = worker
-    ? new Promise((resolve) => {
-        worker.once('exit', resolve);
-        const req = http.request({ host: '127.0.0.1', port: 24818, path: '/quit', method: 'POST', headers: { 'Content-Length': 0 } }, (r) => r.resume());
-        req.on('error', () => resolve());
-        req.end();
-        setTimeout(resolve, 25000).unref();
-      })
-    : Promise.resolve();
+  const pc = workerHost.shutdown();
   server.close(() => pc.finally(done));
   server.closeAllConnections?.();
   setTimeout(done, 30000).unref();
@@ -483,14 +462,10 @@ function shutdown() {
   stopping = true;
   // Wine slots (Xvfb, wineserver, Outlook) go down with the server.
   const farm = outlookApi ? outlookApi.shutdown().catch(() => undefined) : Promise.resolve();
-  // The Windows worker gets the console's Ctrl+C itself and closes its Word copies: wait for it.
-  const pc = worker ? new Promise((resolve) => worker.once('exit', resolve)) : Promise.resolve();
-  if (worker && process.platform !== 'win32') worker.kill();
+  // The Windows worker closes its Word copies on the way out: wait for it.
+  const pc = workerHost.shutdown();
   server.close(() => Promise.all([farm, pc]).finally(() => process.exit(0)));
-  setTimeout(() => {
-    if (worker) worker.kill();
-    process.exit(0);
-  }, 8000).unref();
+  setTimeout(() => process.exit(0), 8000).unref();
 }
 
 process.on('SIGTERM', shutdown);

@@ -1,0 +1,393 @@
+/** The email editor: elements, classes, tokens, the views around the canvas, its code and exports. */
+import type { Component, Editor } from 'grapesjs';
+import { CANVAS_SCALE_PRESETS, getCanvasScaleMode, getCurrentCanvasWidth, setCanvasScale, setCustomWidth } from '../../canvasResize';
+import { clientIcon } from '../../clientPreview/clientIcons';
+import { CLIENT_VARIANTS, getClientPreview, setClientPreview } from '../../clientPreview';
+import { arrange } from '../../clientPreview/emulators';
+import { getCodeDock } from '../../codeEditor/toggleCodeDock';
+import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '../../commands/exportMenu';
+import { openLintRules } from '../../compat/lintRules';
+import { cmdExportEml, cmdExportMenu } from '../../core/contracts';
+import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
+import { isDarkPreview, setDarkPreview } from '../../darkMode';
+import { WIDTH_PRESETS } from '../../deviceBar';
+import { UiIconName } from '../../icons';
+import { getMahState, isMahActive } from '../../mah/editor/state';
+import { readAttr, setAttrs } from '../../mah/editor/attrs';
+import { MAH_BLOCK_PREFIX } from '../../mah/editor/blocks';
+import { T } from '../../mah/editor/convert';
+import { canExtractMah, createMahComponentFrom } from '../../mah/editor/extract';
+import { insertBlock, moveSelected } from '../../mah/editor/keys';
+import { addMahBranch, directiveBlock, unwrapMahBlock, variablePaths, wrapMahBlock } from '../../mah/editor/logic';
+import { projectStyleClasses } from '../../mah/editor/tokens';
+import { getTemplateDataStore } from '../../templating';
+import { parseScenarios } from '../../templating/scenarios';
+import { tokenMenuItems } from '../../templating/tokens';
+import { getShell } from '../../ui/shell';
+import type { Session } from '../../workspace/session';
+import { toast } from '../../workspace/ui/kit';
+import { bind, flip } from '../catalog';
+import { grouped } from '../results';
+import { askStep } from '../steps';
+import { codeCaret } from './monaco';
+import type { Openers } from './open';
+
+const TYPE_ICON: Record<string, UiIconName> = {
+  [T.box]: 'tSection',
+  [T.row]: 'tTable',
+  [T.col]: 'tColumn',
+  [T.btn]: 'tButton',
+  [T.include]: 'component',
+  [T.prim]: 'blocks',
+  [T.slot]: 'component',
+  [T.directive]: 'logic',
+  [T.text]: 'tText',
+};
+const squeeze = (s: string) => s.replace(/\s+/g, ' ').trim();
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Shows an element in the canvas and selects it. */
+function reveal(editor: Editor, cmp: Component) {
+  editor.select(cmp);
+  (cmp.getEl?.() as HTMLElement | undefined)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+}
+
+/** Every element, as the document nests them. */
+function elements(editor: Editor): PaletteItem[] {
+  const out: PaletteItem[] = [];
+  const type = (c: Component) => String(c.get('type') || '');
+  const walk = (cmp: Component, depth: number, section: string) => {
+    cmp.components().models.forEach((c: Component) => {
+      // What a component draws isn't yours, but what you put in its slots is.
+      if (c.get('mahFrozen') || type(c) === T.slot) return walk(c, depth, section);
+      if (c.get('mahInline') || type(c) === 'textnode' || out.length > 3000) return;
+      const kind = type(c);
+      const el = c.getEl?.() as HTMLElement | undefined;
+      const words = cut(squeeze((el?.textContent || '').replace(/<!--[\s\S]*?(-->|$)/g, ' ')), 90);
+      if (kind === T.directive && /^#(end|else)\b/.test(words)) return;
+      const name = c.getName() || String(c.get('mahTag') || kind);
+      const own = kind === T.text || kind === T.btn;
+      const img = c.get('mahTag') === 'img' ? readAttr(c, 'alt') || readAttr(c, 'src') : '';
+      const title = own && words ? words : img || name;
+      const top = depth ? section : name;
+      out.push({
+        id: `el:${c.getId()}`,
+        title,
+        detail: title === name ? (own || kind === T.directive ? undefined : words || undefined) : name,
+        icon: c.get('mahTag') === 'img' ? 'tImage' : TYPE_ICON[kind] || 'blocks',
+        keywords: `${c.get('mahTag') || ''} ${readAttr(c, 'class') || ''} ${own ? '' : words.slice(0, 60)}`,
+        value: depth ? top : undefined,
+        run: () => reveal(editor, c),
+      });
+      // A text's own pieces aren't places.
+      if (!own && kind !== T.prim) walk(c, depth + 1, top);
+    });
+  };
+  const root = editor.getWrapper();
+  root && walk(root, 0, '');
+  return out;
+}
+
+const classList = (cmp: Component) => (readAttr(cmp, 'class') || '').split(/\s+/).filter(Boolean);
+function toggleClass(cmp: Component, name: string) {
+  const now = classList(cmp);
+  setAttrs(cmp, { class: (now.indexOf(name) >= 0 ? now.filter((c) => c !== name) : now.concat(name)).join(' ') });
+}
+const swatchesOf = (c: { color?: string; background?: string }) => (c.background || c.color ? [c.background || c.color!, ...(c.background && c.color ? [c.color] : [])] : undefined);
+
+/** Where a class is written: its stylesheet and line. */
+function findRule(files: Record<string, string>, name: string): { path: string; line: number } | null {
+  const re = new RegExp(`\\.${name.replace(/[-]/g, '\\-')}(?![\\w-])`);
+  const paths = Object.keys(files).filter((p) => /\.(s[ac]ss|css)$/i.test(p));
+  for (let i = 0; i < paths.length; i++) {
+    const lines = files[paths[i]].split('\n');
+    // Its own rule, before a mention in another one's selector.
+    const own = lines.findIndex((l) => re.test(l) && /^\s*\.[\w-]+\s*[,{]/.test(l));
+    const at = own >= 0 ? own : lines.findIndex((l) => re.test(l) && !/^\s*(\/\/|\*)/.test(l));
+    if (at >= 0) return { path: paths[i], line: at + 1 };
+  }
+  return null;
+}
+
+export function provideEmail(editor: Editor, session: Session, open: Openers): () => void {
+  const selected = () => editor.getSelected() || null;
+  const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
+
+  /** Where a token goes: the text being typed (canvas or code), else the selected text, else the clipboard. */
+  function tokenTarget(): { where: string; insert: (text: string) => void } {
+    const code = codeCaret();
+    if (code) return { where: 'Into the code', insert: code };
+    const doc = editor.Canvas?.getDocument?.();
+    const active = doc?.activeElement as HTMLElement | null;
+    const sel = doc?.getSelection?.();
+    if (doc && active?.isContentEditable && sel?.rangeCount) {
+      const range = sel.getRangeAt(0).cloneRange();
+      return {
+        where: 'Where you were typing',
+        insert: (text) => {
+          active.focus();
+          const now = doc.getSelection();
+          now?.removeAllRanges();
+          now?.addRange(range);
+          doc.execCommand('insertText', false, text);
+        },
+      };
+    }
+    const cmp = selected();
+    if (cmp && cmp.get('type') === T.text && !cmp.get('mahFrozen'))
+      return {
+        where: 'At the end of the selected text',
+        insert: (text) => {
+          const kids = cmp.components();
+          if (kids.length) kids.add({ type: 'textnode', content: text } as any);
+          else cmp.set('content', `${cmp.get('content') || ''}${text}`);
+          (cmp as any).view?.render();
+        },
+      };
+    return { where: 'Copies it', insert: (text) => void navigator.clipboard?.writeText(text).then(() => toast(`Copied ${text}`)) };
+  }
+
+  const tokenStep = (): PaletteStep => {
+    const target = tokenTarget();
+    return {
+      title: 'Insert variable or token',
+      placeholder: 'firstName, lead.Email Address, system.unsubscribeLink…',
+      items: async () => {
+        let group = '';
+        const rows: PaletteItem[] = [];
+        (await tokenMenuItems(editor, target.insert)).forEach((i) => {
+          if (i === 'sep') return;
+          if ('heading' in i) return void (group = i.heading);
+          rows.push({ id: `token:${i.label}`, title: i.label, detail: i.key, icon: 'data', group: `${group} · ${target.where.toLowerCase()}`, run: i.run });
+        });
+        return rows;
+      },
+    };
+  };
+
+  const insertStep = (): PaletteStep => ({
+    title: 'Insert element',
+    placeholder: 'Button, image, two columns, a component…',
+    items: () =>
+      (editor.Blocks.getAll() as unknown as { models: any[] }).models
+        .filter((b) => String(b.id).indexOf(MAH_BLOCK_PREFIX) === 0)
+        .map((b): PaletteItem => {
+          const category = b.get('category');
+          const media = String(b.get('media') || '');
+          return {
+            id: `insert:${b.id}`,
+            title: squeeze(String(b.get('label') || '').replace(/<[^>]*>/g, ' ')),
+            icon: 'plus',
+            iconHtml: /^<svg/.test(media) ? media : undefined,
+            group: typeof category === 'string' ? category : category?.get?.('label') || category?.label || 'Elements',
+            keywords: 'add block element',
+            run: () => insertBlock(editor, String(b.id)),
+          };
+        })
+        .sort((a, b) => Number(a.group === 'Components') - Number(b.group === 'Components')),
+  });
+
+  const classStep = (): PaletteStep => {
+    const cmp = selected()!;
+    // Those it had when this opened stay on top, so rows don't jump as they are switched.
+    const first = classList(cmp);
+    const groupOf = (c: { name: string; category: string }) => (first.indexOf(c.name) >= 0 ? 'On it now' : c.category);
+    return {
+      title: 'Apply CSS class',
+      placeholder: 'Class name, or what it does (14px, bold)',
+      items: () => {
+        const has = classList(cmp);
+        const known = projectStyleClasses(editor);
+        const extra = first.filter((n) => !known.some((c) => c.name === n)).map((name) => ({ name, category: 'On it now', summary: 'not in the stylesheets', color: undefined, background: undefined }));
+        const all = [...extra, ...known].map(
+          (c): PaletteItem => ({
+            id: `class:${c.name}`,
+            title: c.name,
+            detail: c.summary,
+            icon: 'style',
+            swatches: swatchesOf(c),
+            group: groupOf(c),
+            checked: has.indexOf(c.name) >= 0,
+            keep: true,
+            value: has.indexOf(c.name) >= 0 ? 'On' : undefined,
+            run: () => toggleClass(cmp, c.name),
+          }),
+        );
+        return grouped(all.filter((i) => i.group === 'On it now').concat(all.filter((i) => i.group !== 'On it now')), (i) => i.group || '');
+      },
+    };
+  };
+
+  /** Around the selection: a condition or a loop, on something the email or its data already has. */
+  const wrapStep = (kind: 'if' | 'each') => (): PaletteStep => {
+    const cmp = selected()!;
+    const code = (x: string) => {
+      const ref = /^[$!(]/.test(x) ? x : `$${x}`;
+      return kind === 'if' ? `#if(${ref})` : `#foreach($item in ${ref})`;
+    };
+    return {
+      title: kind === 'if' ? 'Show only if' : 'Repeat for each',
+      placeholder: kind === 'if' ? '$member.gold, or a whole condition: $points > 100' : '$orders',
+      filtered: true,
+      items: async (query) => {
+        const q = query.trim();
+        const paths = (await variablePaths(editor)).filter((p) => !q || p.toLowerCase().indexOf(q.replace(/^\$/, '').toLowerCase()) >= 0);
+        const rows = paths.slice(0, 60).map((p): PaletteItem => ({ id: `wrap:${p}`, title: `$${p}`, detail: code(p), icon: kind === 'if' ? 'logic' : 'loop', run: () => wrapMahBlock(editor, cmp, code(p)) }));
+        if (q && !paths.some((p) => p === q.replace(/^\$/, ''))) rows.push({ id: 'wrap:own', title: code(q), detail: 'as typed', icon: 'code', run: () => wrapMahBlock(editor, cmp, code(q)) });
+        return rows.length ? rows : [{ id: 'wrap:none', title: 'Type a variable, like $member', icon: 'info' }];
+      },
+    };
+  };
+
+  const clientStep = (): PaletteStep => {
+    const now = getClientPreview(editor);
+    return {
+      title: 'Preview as an inbox',
+      placeholder: 'Gmail, Outlook, Apple Mail…',
+      items: () => [
+        ...(now ? [{ id: 'client:off', title: 'Back to editing', icon: 'edit' as UiIconName, run: () => setClientPreview(editor, null) }] : []),
+        ...arrange(CLIENT_VARIANTS).map(
+          (v): PaletteItem => ({ id: `client:${v.id}`, title: v.name, detail: `${v.width} px`, iconHtml: clientIcon(v), group: v.group, checked: now?.id === v.id, run: () => setClientPreview(editor, v.id) }),
+        ),
+      ],
+    };
+  };
+
+  const widthStep = (): PaletteStep =>
+    askStep({
+      title: 'Canvas width',
+      now: `${getCurrentCanvasWidth(editor) || '?'} px`,
+      placeholder: 'Pixels, like 600',
+      check: (t) => (/^\d+(px)?$/.test(t) && parseInt(t, 10) >= 240 && parseInt(t, 10) <= 2000 ? '' : 'A width from 240 to 2000'),
+      run: (t) => setCustomWidth(editor, parseInt(t, 10)),
+      extra: WIDTH_PRESETS.map((p) => ({ id: `width:${p.width}`, title: `${p.width} px`, detail: p.key.replace(/([A-Z])/g, ' $1').toLowerCase(), icon: 'ruler' as const, checked: getCurrentCanvasWidth(editor) === p.width, run: () => setCustomWidth(editor, p.width) })),
+    });
+
+  const scaleText = (m: 'fit' | number) => (m === 'fit' ? 'Fit' : `${Math.round(m * 100)}%`);
+  const scaleStep = (): PaletteStep => ({
+    title: 'Canvas zoom',
+    items: () =>
+      (['fit', ...CANVAS_SCALE_PRESETS] as ('fit' | number)[]).map((m) => ({ id: `scale:${m}`, title: scaleText(m), icon: 'search' as const, checked: getCanvasScaleMode(editor) === m, run: () => setCanvasScale(editor, m) })),
+  });
+
+  const scenarioStep = (): PaletteStep => ({
+    title: 'Preview a data set',
+    placeholder: 'Name of the data set',
+    items: async () => {
+      const all = parseScenarios(await getTemplateDataStore(editor).load());
+      const names = all?.list.map((s) => s.name) || [];
+      return names.map((name): PaletteItem => ({ id: `scenario:${name}`, title: name, icon: 'data', checked: getShell(editor)?.getRightTab() === 'data' && all!.active === name, run: () => editor.runCommand('mjml-template-preview', { scenario: name }) }));
+    },
+  });
+
+  const commands = (): PaletteItem[] => {
+    const cmp = selected();
+    const root = editor.getWrapper();
+    const el = cmp && cmp !== root && !cmp.get('mahFrozen') ? cmp : null;
+    const name = el ? cut(squeeze(el.getName() || ''), 40) : undefined;
+    const block = el ? directiveBlock(el) : null;
+    const shell = getShell(editor);
+    const dock = getCodeDock(editor);
+    const um = editor.UndoManager;
+    const tab = (id: string) => () => {
+      shell?.setRightOpen(true);
+      shell?.setRightTab(id);
+    };
+    const code = (fn: () => unknown) => () => {
+      shell?.setCodeOpen(true);
+      return fn();
+    };
+    const outlines = editor.Commands.isActive('sw-visibility');
+    const dataOn = shell?.getRightTab() === 'data' && shell.isRightOpen();
+    const parent = el?.parent();
+    const sibling = el && parent ? parent.components().models[el.index() + 1] : null;
+    return bind({
+      'export.menu': run(cmdExportMenu),
+      'export.copy': run(cmdCopyHtml),
+      'export.html': run(cmdDownloadHtml),
+      'export.vm': run(cmdDownloadVm),
+      'export.eml': run(cmdExportEml),
+      'export.source': run(cmdDownloadSource),
+      'edit.undo': um?.hasUndo?.() && run('core:undo'),
+      'edit.redo': um?.hasRedo?.() && run('core:redo'),
+      'edit.insert': { step: insertStep, deep: true },
+      'edit.token': { step: tokenStep },
+      'edit.class': !!el && { detail: name, step: classStep },
+      'edit.duplicate': !!el && el.get('copyable') !== false && { detail: name, run: run('tlb-clone') },
+      'edit.copy': !!el && { detail: name, run: run('core:copy') },
+      'edit.paste': !!editor.getModel?.().get('clipboard')?.length && run('core:paste'),
+      'edit.delete': !!el && el.get('removable') !== false && { detail: name, run: run('core:component-delete') },
+      'edit.up': !!el && { detail: name, run: () => moveSelected(editor, -1) },
+      'edit.down': !!el && { detail: name, run: () => moveSelected(editor, 1) },
+      'edit.parent': !!parent && { detail: parent.getName(), run: () => reveal(editor, parent) },
+      'edit.next': !!sibling && { detail: sibling.getName(), run: () => reveal(editor, sibling) },
+      'edit.component': canExtractMah(el) && { detail: name, run: () => createMahComponentFrom(editor, el) },
+      'edit.if': !!el && !block && { detail: name, step: wrapStep('if') },
+      'edit.each': !!el && !block && { detail: name, step: wrapStep('each') },
+      'edit.elseif': block?.kind === 'if' && (() => addMahBranch(editor, el!, 'elseif')),
+      'edit.else': block?.kind === 'if' && !block.branches.some((b) => /^#\{?else\}?\b/i.test(String(b.get('mahValue') || '').trim())) && (() => addMahBranch(editor, el!, 'else')),
+      'edit.unwrap': !!block && block.branches.length < 2 && (() => unwrapMahBlock(editor, el!)),
+      'view.code': !!shell && flip(shell.isCodeOpen(), () => shell.setCodeOpen(!shell.isCodeOpen())),
+      'view.design': !!shell && flip(shell.isRightOpen(), () => shell.setRightOpen(!shell.isRightOpen())),
+      'view.tab.design': !!shell && tab('design'),
+      'view.tab.elements': !!shell && tab('elements'),
+      'view.tab.data': !!shell && tab('data'),
+      'view.preview': run('preview'),
+      'view.outlines': flip(outlines, () => (outlines ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility'))),
+      'view.dark': flip(isDarkPreview(editor), () => setDarkPreview(editor, !isDarkPreview(editor))),
+      'view.data': flip(dataOn, () => (dataOn ? editor.stopCommand('mjml-template-preview') : editor.runCommand('mjml-template-preview'))),
+      'view.scenario': { step: scenarioStep },
+      'view.width': { value: `${getCurrentCanvasWidth(editor) || '?'} px`, step: widthStep },
+      'view.scale': { value: scaleText(getCanvasScaleMode(editor)), step: scaleStep },
+      'view.mobile': () => editor.setDevice('Mobile'),
+      'view.tablet': () => editor.setDevice('Tablet'),
+      'view.desktop': () => editor.setDevice('Desktop'),
+      'view.client': { value: getClientPreview(editor)?.short || 'Off', deep: true, step: clientStep },
+      'code.apply': !!dock?.isDirty() && (() => dock.apply()),
+      'code.format': !!dock && code(() => dock.format()),
+      'code.source': !!dock && code(() => dock.showTab('source')),
+      'code.html': !!dock && code(() => dock.showTab('html')),
+      'code.full': !!dock && flip(dock.isFullscreen(), code(() => dock.setFullscreen(!dock.isFullscreen()))),
+      'code.colors': !!dock && flip(dock.isColorizerEnabled(), () => dock.setColorizerEnabled(!dock.isColorizerEnabled())),
+      'code.problems': !!dock && code(() => dock.showProblems()),
+      'compat.rules': () => openLintRules(editor),
+    });
+  };
+
+  const classes = (): PaletteItem[] => {
+    const files = getMahState(editor)?.files || {};
+    const cmp = selected();
+    return projectStyleClasses(editor).map((c): PaletteItem => {
+      const at = findRule(files, c.name);
+      const library = !!at && /^library\//.test(at.path);
+      const go = () => at && open.style(session.state.project!.id, at.path.replace(/^library\//, ''), library ? 'library' : 'project', at.line);
+      return {
+        id: `css:${c.name}`,
+        title: `.${c.name}`,
+        detail: c.summary,
+        icon: 'style',
+        swatches: swatchesOf(c),
+        value: at ? `${at.path.replace(/^(library\/)?styles\//, '')}:${at.line}` : undefined,
+        run: () => (at ? go() : toast(`.${c.name} comes from a rule that is put together, not written out`)),
+        actions: () => [
+          ...(at ? [{ id: 'go', title: 'Open its rule', icon: 'code' as const, run: go }] : []),
+          ...(cmp && cmp !== editor.getWrapper()
+            ? [{ id: 'apply', title: classList(cmp).indexOf(c.name) >= 0 ? `Take it off ${cut(cmp.getName(), 40)}` : `Put it on ${cut(cmp.getName(), 40)}`, icon: 'style' as const, run: () => toggleClass(cmp, c.name) }]
+            : []),
+          { id: 'copy', title: 'Copy the name', icon: 'copy' as const, run: () => navigator.clipboard?.writeText(c.name) },
+        ],
+      };
+    });
+  };
+
+  return providePlace({
+    id: 'email',
+    priority: 30,
+    active: () => open.inEmail() && isMahActive(editor),
+    commands,
+    symbols: () => elements(editor),
+    symbolsHint: 'Go to an element: its name, tag, class or text',
+    classes,
+    classesHint: 'Find a CSS class: opens its rule, → puts it on the selection',
+  });
+}

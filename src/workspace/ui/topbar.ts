@@ -12,7 +12,9 @@ import { Session, evState } from '../session';
 import { confirm, dialog, el, esc, icon, menu, prompt, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 import { backTo } from '../trail';
+import { paletteButton } from '../../ui/paletteButton';
 import { getShell } from '../../ui/shell';
+import { pref } from '../../settings/preferences';
 import { BRAND_MARK, appMenuButton, setAppMenuContext } from './appMenu';
 
 export { BRAND_MARK } from './appMenu';
@@ -60,6 +62,8 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
 
   const exportEl = optionsEl?.querySelector('.mjml-export-btn') as HTMLElement | null;
   const optionsBtns = optionsEl?.querySelector('.gjs-pn-buttons') as HTMLElement | null;
+  // Before undo and redo, at the bar's right half.
+  optionsEl?.prepend(paletteButton());
   if (exportEl && exportEl.parentNode) {
     exportEl.parentNode.insertBefore(saveBtn, exportEl);
   } else if (optionsBtns) {
@@ -140,19 +144,24 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
     await session.refreshStatus(0);
     const status = await project.repo.status();
     if (!status.length) return toast('No changes since the last version.');
+    const save = async (message: string) => {
+      try {
+        await session.commit(message);
+        toast('Version saved');
+        editor.trigger('workspace:committed');
+      } catch (err: any) {
+        toast(`Couldn't save the version: ${err?.message || err}`, { kind: 'error' });
+      }
+    };
+    const suggested = pref('versionMessage').replace(/\{file\}/g, file?.name || 'project').replace(/\{project\}/g, session.state.projectName || 'project').trim() || `Update ${file?.name || 'project'}`;
+    if (!pref('versionAsk')) return save(suggested);
     const list = el('ul', { class: `${W}-changes` });
     status.forEach((s) => list.append(el('li', {}, el('span', { class: `${W}-dot ${W}-dot-${s.state}` }), el('span', {}, s.path), el('span', { class: `${W}-change-kind` }, s.state))));
-    const input = el('input', { class: `${W}-input`, placeholder: 'What changed?', value: file ? `Update ${file.name}` : '' });
+    const input = el('input', { class: `${W}-input`, placeholder: 'What changed?', value: file ? suggested : '' });
     const body = el('div', { class: `${W}-form` }, el('label', { class: `${W}-label` }, 'Description'), input, el('label', { class: `${W}-label` }, `${status.length} changed file${status.length === 1 ? '' : 's'}`), list);
     void changes;
     if ((await dialog({ title: 'Save version', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Save version', value: 'ok', primary: true }] })) !== 'ok') return;
-    try {
-      await session.commit(input.value.trim() || `Update ${file?.name || 'project'}`);
-      toast('Version saved');
-      editor.trigger('workspace:committed');
-    } catch (err: any) {
-      toast(`Couldn't save the version: ${err?.message || err}`, { kind: 'error' });
-    }
+    await save(input.value.trim() || suggested);
   }
 
   /* ---------------- branches ---------------- */
@@ -281,5 +290,7 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   // ⌘S / Ctrl+S anywhere in the editor (the code view keeps its own ⌘S = Apply).
   editor.Keymaps.add('mjws:save', '⌘+s, ctrl+s', () => session.state.project && saveVersion(), { prevent: true } as any);
 
-  return { saveVersion, paint };
+  return { saveVersion, paint, branches: { switchTo, create: newBranch, merge, remove: deleteBranch } };
 }
+
+export type Topbar = ReturnType<typeof createTopbar>;

@@ -19,6 +19,7 @@ import { removeWidows } from 'string-remove-widows';
 import { emptyCondCommentRegex } from 'regex-empty-conditional-comments';
 import { stripHtml } from 'string-strip-html';
 import { VELOCITY_SYNTAX_RE, lexVelocity } from './templating/velocity';
+import { appPreferences } from './settings/preferences';
 
 export type OutputMode = 'minified' | 'readable';
 
@@ -157,19 +158,20 @@ export function removeUnusedCss(html: string): CombResult {
 export const removeEmptyConditionals = (html: string) => html.replace(emptyCondCommentRegex(), '');
 
 /**
- * Indentation and line breaks out; lines stay under 500 characters (SMTP
- * allows 998). With Velocity directives or comments, line breaks stay.
+ * Indentation and line breaks out; lines stay under the length set in
+ * Settings (500 characters; SMTP allows 998). With Velocity directives or comments, line breaks stay.
  * Comments stay (Outlook conditionals are comments).
  */
 export function minifyHtml(html: string): string {
   if (!html) return html;
+  const { exportLineBreaks, exportLineLimit } = appPreferences.get();
   try {
     return crush(html, {
       removeIndentations: true,
-      removeLineBreaks: !hasTemplateLines(html),
+      removeLineBreaks: exportLineBreaks && !hasTemplateLines(html),
       removeHTMLComments: false,
       removeCSSComments: true,
-      lineLengthLimit: 500,
+      lineLengthLimit: exportLineLimit,
     }).result;
   } catch {
     return html;
@@ -191,16 +193,17 @@ const CACHE_MAX = 12;
 export function productionHtml(html: string, opts: ProductionOptions = {}): string {
   if (typeof html !== 'string' || !html.trim()) return html;
   const mode = opts.mode ?? outputMode();
-  const key = mode + '\u0000' + html;
+  const p = appPreferences.get();
+  const key = [mode, p.exportHeadingWidows, p.exportUnusedCss, p.exportEmptyMso, p.exportLineBreaks, p.exportLineLimit, html].join('\u0000');
   const hit = cache.get(key);
   if (hit !== undefined) {
     cache.delete(key);
     cache.set(key, hit);
     return hit;
   }
-  let out = headingWidows(html);
-  out = removeUnusedCss(out).html;
-  out = removeEmptyConditionals(out);
+  let out = p.exportHeadingWidows ? headingWidows(html) : html;
+  if (p.exportUnusedCss) out = removeUnusedCss(out).html;
+  if (p.exportEmptyMso) out = removeEmptyConditionals(out);
   if (mode === 'minified') out = minifyHtml(out);
   cache.set(key, out);
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);

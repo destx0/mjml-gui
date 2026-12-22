@@ -3,55 +3,44 @@
  * matches; groups and sections hide when none of theirs do, and the page shows
  * an empty state when nothing anywhere does.
  */
-import { getContext, setContext } from 'svelte';
-import { SvelteMap } from 'svelte/reactivity';
+import { getContext, setContext, untrack } from 'svelte';
 
-export class SettingsSearch {
-  query = $state('');
-  readonly #hits = new SvelteMap<symbol, boolean>();
+/** Counts the rows that match, as they say so (a few hundred of them: no walking the list on each). */
+export class RowRegistry {
+  #hits = $state(0);
+  readonly #rows = new Map<symbol, boolean>();
 
-  get terms(): string[] {
-    return this.query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  report(id: symbol, hit: boolean) {
+    const was = !!this.#rows.get(id);
+    this.#rows.set(id, hit);
+    if (was !== hit) untrack(() => (this.#hits += hit ? 1 : -1));
   }
+  forget(id: symbol) {
+    if (this.#rows.get(id)) untrack(() => this.#hits--);
+    this.#rows.delete(id);
+  }
+  get count(): number {
+    return this.#hits;
+  }
+  get any(): boolean {
+    return this.#hits > 0;
+  }
+}
+
+/** `count`: rows matching the query, over every section shown. */
+export class SettingsSearch extends RowRegistry {
+  query = $state('');
+  /** Only the settings that aren't at their default. */
+  changedOnly = $state(false);
+  readonly terms = $derived(this.query.toLowerCase().trim().split(/\s+/).filter(Boolean));
 
   get active(): boolean {
-    return this.terms.length > 0;
+    return this.changedOnly || this.terms.length > 0;
   }
 
   /** Whether `text` (lowercase) holds every term. */
   matches(text: string): boolean {
-    const terms = this.terms;
-    return !terms.length || terms.every((t) => text.includes(t));
-  }
-
-  report(id: symbol, hit: boolean) {
-    this.#hits.set(id, hit);
-  }
-
-  forget(id: symbol) {
-    this.#hits.delete(id);
-  }
-
-  /** Rows matching the query, over every section shown. */
-  get count(): number {
-    let n = 0;
-    for (const hit of this.#hits.values()) if (hit) n++;
-    return n;
-  }
-}
-
-/** Rows report to their group and their section, which hide when empty. */
-export class RowRegistry {
-  readonly #rows = new SvelteMap<symbol, boolean>();
-  report(id: symbol, hit: boolean) {
-    this.#rows.set(id, hit);
-  }
-  forget(id: symbol) {
-    this.#rows.delete(id);
-  }
-  get any(): boolean {
-    for (const hit of this.#rows.values()) if (hit) return true;
-    return false;
+    return this.terms.every((t) => text.includes(t));
   }
 }
 

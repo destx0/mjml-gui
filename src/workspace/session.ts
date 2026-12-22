@@ -6,6 +6,7 @@
 import type { Editor } from 'grapesjs';
 import { cmdGetSource } from '../core/contracts';
 import { setLibraryContext, setLibraryActions, LibraryContext } from '../library/context';
+import { pref } from '../settings/preferences';
 import { setLintConfig } from '../compat/lintConfig';
 import { setSavedLinks } from '../inspector/links';
 import { Author, FileStatus } from './git';
@@ -37,7 +38,6 @@ export interface SessionState {
   saving: boolean;
 }
 
-const AUTOSAVE_MS = 600;
 
 export const evState = 'workspace:state';
 export const evFiles = 'workspace:files';
@@ -147,7 +147,7 @@ export function createSession(editor: Editor) {
   const schedule = () => {
     if (loading || !state.file) return;
     timer && clearTimeout(timer);
-    timer = setTimeout(flush, AUTOSAVE_MS);
+    timer = setTimeout(flush, pref('projectAutoSaveMs'));
   };
   editor.on('update', schedule);
 

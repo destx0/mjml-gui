@@ -3,9 +3,10 @@
  * Constructs all panes, toolbars, cards, status bar, send modal markup, and hidden file inputs.
  */
 import type { Editor } from 'grapesjs';
-import { WORKER_DOWNLOAD } from '../../clientPreview/realOutlook';
 import { esc, keyHint as mod } from '../../core/dom';
+import { openPalette } from '../../core/palette';
 import { UiIconName, uiIcon } from '../../icons';
+import { paletteButton } from '../../ui/paletteButton';
 import { brandBar } from '../../workspace/ui/appMenu';
 import { CodePaneMode } from '../codePane';
 import { supportsFolderPicker } from '../folderSync';
@@ -16,7 +17,6 @@ import { CLS, DrawerView, Prefs, btn, h, newId } from './types';
 
 export interface StudioDomCallbacks {
   onClose: () => void;
-  onQuickOpen: () => void;
   onSync: () => void;
   onSave: () => void;
   onToggleSend: () => void;
@@ -44,6 +44,7 @@ export interface StudioDomCallbacks {
   onStepZoom: (dir: 1 | -1) => void;
   onResetZoom: () => void;
   onCheckWorker: () => void;
+  onSetUpWorker: () => void;
   onToggleToolsFold: () => void;
   onToggleAllTools: () => void;
   onToggleTool: (id: keyof PageSettings['tools']) => void;
@@ -69,7 +70,7 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, compatBtn: HTMLElem
   const top = h('header', `${CLS}-top`);
   const topL = h('div', `${CLS}-top-l`);
   topL.append(brandBar(editor, () => cb.onClose()));
-  const crumb = btn(`${CLS}-crumb`, '', `Go to file (${mod('P')})`, () => cb.onQuickOpen());
+  const crumb = btn(`${CLS}-crumb`, '', `Go to file (${mod('P')})`, () => openPalette(''));
   const topR = h('div', `${CLS}-top-r`);
   const syncBtn = btn(`${CLS}-btn`, `${uiIcon('reset')}<span>Sync</span>`, 'Pull changes made outside (VS Code…) from the folder', () => cb.onSync());
   const saveBtn = btn(`${CLS}-btn`, `<span class="${CLS}-dot ${CLS}-dot-dirty"></span><span>Save</span>`, `Write your edits to the file on disk (${mod('S')})`, () => cb.onSave());
@@ -130,7 +131,7 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, compatBtn: HTMLElem
   sendBg.append(sendDlg);
 
   const cardToggle = btn(`${CLS}-card-toggle`, `${uiIcon('mail')}<span>Clients</span>${uiIcon('chevron')}`, 'Show or hide clients and tools', () => cb.onToggleRightCard());
-  topR.append(syncBtn, saveBtn, h('span', `${CLS}-sep`), cardToggle, sendBtn, copyBtn, dlBtn, closeBtn);
+  topR.append(paletteButton(), syncBtn, saveBtn, h('span', `${CLS}-sep`), cardToggle, sendBtn, copyBtn, dlBtn, closeBtn);
   top.append(topL, crumb, topR);
 
   /* ================= left: drawer + code ================= */
@@ -310,11 +311,7 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, compatBtn: HTMLElem
   const clientList = h('div');
   const workers = h('div', `${CLS}-workers`);
   const workerLine = h('div', `${CLS}-worker-line`, `<i class="mjcp-dot" role="img"></i><span class="${CLS}-worker-text"></span>`);
-  const getWorker = h('a', `${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('import'));
-  getWorker.href = WORKER_DOWNLOAD;
-  getWorker.setAttribute('download', '');
-  getWorker.setAttribute('aria-label', 'Download the worker');
-  getWorker.title = 'Download the worker: one file for a Windows PC with Office. Run mahmail-outlook-worker.bat.';
+  const getWorker = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('settings'), 'Start or set up the worker', () => cb.onSetUpWorker());
   const checkWorkerBtn = btn(`${CLS}-btn ${CLS}-btn-xs ${CLS}-btn-icon`, uiIcon('reset'), 'Check the Windows worker now', () => cb.onCheckWorker());
   workerLine.append(getWorker, checkWorkerBtn);
   workers.append(workerLine);
@@ -412,8 +409,6 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, compatBtn: HTMLElem
     { id: 'zoom', label: 'Zoom', el: zoomBar, zone: 'viewR' },
   ];
   const statusBar = createStatusBar(CLS, statusItems);
-  const quickBg = h('div', `${CLS}-quick-bg`);
-  quickBg.hidden = true;
 
   return {
     root,
@@ -501,7 +496,6 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, compatBtn: HTMLElem
     scrollSyncBtn,
     widthBtn,
     statusBar,
-    quickBg,
   };
 }
 

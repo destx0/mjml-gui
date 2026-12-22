@@ -8,7 +8,7 @@
   import Kbd from '../src/ui/kit/Kbd.svelte';
   import Select from '../src/ui/kit/Select.svelte';
   import { applyTheme, currentThemeId, listThemes } from '../src/ui/theme';
-  import CopyCommand from './CopyCommand.svelte';
+  import CopyCommand from '../src/ui/kit/CopyCommand.svelte';
 
   const origin = /(^|\.)pugg\.in$/.test(location.hostname) ? location.origin : 'https://mahmail.pugg.in';
   const CMD = {

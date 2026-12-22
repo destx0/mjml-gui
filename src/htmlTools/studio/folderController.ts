@@ -631,10 +631,12 @@ export function createFolderController(deps: FolderControllerDeps) {
     if (!state.folder || d.kind !== 'folder' || state.conflicts.includes(d)) return;
     const prev = autoSaveTimers.get(d.id);
     if (prev) clearTimeout(prev);
+    const delay = appPreferences.get().studioAutoSaveMs;
+    if (!delay) return; // only with ⌘S
     const t = window.setTimeout(() => {
       autoSaveTimers.delete(d.id);
       if (!isClosed() && state.folder && isDirty(d)) void saveDoc(d, { silent: true });
-    }, 800);
+    }, delay);
     autoSaveTimers.set(d.id, t);
   };
 
@@ -694,7 +696,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     }
     if (state.current) refreshTree();
     else {
-      select(state.docs.find((d) => d.id === prefs.last) || state.docs[0] || null);
+      select((appPreferences.get().studioReopenLast && state.docs.find((d) => d.id === prefs.last)) || state.docs[0] || null);
       paintEmpty();
     }
   };

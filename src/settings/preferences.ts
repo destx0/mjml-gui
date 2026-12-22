@@ -1,100 +1,312 @@
 /**
- * Centralized application preferences (persisted in localStorage via `core/storage`).
- * Live-subscribed by Monaco code editors, Studio, Router, and Export defaults.
+ * Every app preference: its default, and the values it takes. Kept in
+ * localStorage (core/storage); the editors, Studio, exports and sending read
+ * it live. What each one is called and where it shows: schema/ (which the
+ * Settings page and the command palette are both built from).
+ *
+ * A leaf module: anything may import it.
  */
 import { createPrefStore } from '../core/storage';
 
-export type StartupPage = 'studio' | 'projects';
+export type StartupPage = 'studio' | 'projects' | 'last' | 'png' | 'compatibility';
 export type LineNumbersMode = 'on' | 'off' | 'relative';
 export type WhitespaceMode = 'none' | 'boundary' | 'selection' | 'all';
 
-export interface AppPreferences {
-  // General / Startup
-  startupPage: StartupPage;
-  // Code Editor (Monaco — shared by Studio & .mah Code Dock)
-  editorFontSize: number;
-  editorTabSize: 2 | 4;
-  editorWordWrap: boolean;
-  editorMinimap: boolean;
-  editorLineNumbers: LineNumbersMode;
-  editorWhitespace: WhitespaceMode;
-  editorLigatures: boolean;
-  // Studio & Previews
-  studioAutoSyncOnFocus: boolean;
-  studioAutoSaveMs: number;
-  studioPrefetchNeighbours: boolean;
-  studioClipWarningKb: number;
-  // Export & EML defaults
-  exportDefaultFrom: string;
-  exportDefaultSubject: string;
-  exportBatchMinify: boolean;
+interface BoolField {
+  kind: 'bool';
+  def: boolean;
 }
+interface NumField {
+  kind: 'num';
+  def: number;
+  min: number;
+  max: number;
+  /** Decimal places kept (0: whole numbers). */
+  digits: number;
+}
+interface EnumField<T extends string> {
+  kind: 'enum';
+  def: T;
+  values: readonly T[];
+}
+interface TextField {
+  kind: 'text';
+  def: string;
+}
+export type PrefField = BoolField | NumField | EnumField<string> | TextField;
 
-export const APP_PREFS_KEY = 'mahmail.app.prefs';
+const bool = (def: boolean): BoolField => ({ kind: 'bool', def });
+const num = (def: number, min: number, max: number, digits = 0): NumField => ({ kind: 'num', def, min, max, digits });
+const pick = <T extends string>(def: T, values: readonly T[]): EnumField<T> => ({ kind: 'enum', def, values });
+const text = (def = ''): TextField => ({ kind: 'text', def });
 
-export const DEFAULT_APP_PREFERENCES = (): AppPreferences => ({
-  startupPage: 'studio',
-  editorFontSize: 12,
-  editorTabSize: 2,
-  editorWordWrap: true,
-  editorMinimap: false,
-  editorLineNumbers: 'on',
-  editorWhitespace: 'none',
-  editorLigatures: false,
-  studioAutoSyncOnFocus: true,
-  studioAutoSaveMs: 800,
-  studioPrefetchNeighbours: true,
-  studioClipWarningKb: 102,
-  exportDefaultFrom: '',
-  exportDefaultSubject: '',
-  exportBatchMinify: true,
-});
+export const PREF_FIELDS = {
+  /* ---------------- general ---------------- */
+  startupPage: pick<StartupPage>('studio', ['studio', 'projects', 'last', 'png', 'compatibility']),
+  timeStyle: pick('relative', ['relative', 'exact']),
+  clock: pick('auto', ['auto', '12', '24']),
+  toastTime: pick('normal', ['short', 'normal', 'long']),
+  toastPlace: pick('bottom', ['bottom', 'top', 'left', 'right']),
+  versionMessage: text('Update {file}'),
+  versionAsk: bool(true),
 
-const clamp = (n: unknown, min: number, max: number, fallback: number) => {
-  const num = Number(n);
-  return Number.isFinite(num) ? Math.min(max, Math.max(min, Math.round(num))) : fallback;
+  /* ---------------- appearance ---------------- */
+  themeDark: text('everforest'),
+  themeLight: text('everforest-light'),
+  uiFont: pick('theme', ['theme', 'system', 'humanist', 'mono']),
+  uiContrast: bool(false),
+  uiMotion: bool(true),
+  uiScrollbars: pick('thin', ['thin', 'normal', 'hidden']),
+  uiFocusRings: bool(false),
+
+  /* ---------------- search and commands ---------------- */
+  paletteSearchButton: bool(true),
+  palettePlace: pick('upper', ['top', 'upper', 'middle']),
+  paletteWidth: pick('normal', ['narrow', 'normal', 'wide']),
+  paletteRows: num(9, 5, 16),
+  paletteDense: bool(false),
+  paletteHints: bool(true),
+  paletteRecent: num(6, 0, 20),
+  paletteThemePreview: bool(true),
+  paletteOtherProjects: bool(true),
+  paletteLibrary: bool(true),
+  paletteStudioFolder: bool(true),
+  paletteMonaco: bool(true),
+  paletteTextFiles: num(400, 20, 2000),
+
+  /* ---------------- email editor ---------------- */
+  canvasDevice: pick('last', ['last', 'desktop', 'tablet', 'mobile']),
+  canvasOutlines: bool(true),
+  canvasCode: pick('last', ['last', 'open', 'closed']),
+  canvasDesign: pick('last', ['last', 'open', 'closed']),
+  projectAutoSaveMs: num(600, 200, 10000),
+  projectWatch: bool(true),
+  undoSteps: num(0, 0, 5000),
+  pasteStyle: pick('clean', ['clean', 'plain']),
+  newEmailWidth: num(600, 320, 900),
+  newEmailStackAt: num(600, 320, 900),
+  newEmailLang: text(''),
+  newEmailPreheader: text(''),
+
+  /* ---------------- code editor (Monaco: Studio and the .mah code view) ---------------- */
+  editorFontFamily: text(''),
+  editorFontSize: num(12, 10, 22),
+  editorFontWeight: pick('normal', ['300', 'normal', '500', '600', 'bold']),
+  editorLineHeight: num(1.55, 1.2, 2.4, 2),
+  editorLetterSpacing: num(0, -1, 3, 1),
+  editorLigatures: bool(false),
+  editorTabSize: num(2, 1, 8),
+  editorInsertSpaces: bool(true),
+  editorDetectIndent: bool(true),
+  editorWordWrap: bool(true),
+  editorWrapIndent: pick('same', ['none', 'same', 'indent', 'deepIndent']),
+  editorRuler: num(0, 0, 400),
+
+  editorLineNumbers: pick<LineNumbersMode>('on', ['on', 'off', 'relative']),
+  editorFolding: pick('mouseover', ['always', 'mouseover', 'never']),
+  editorMinimap: bool(false),
+  editorMinimapSide: pick('right', ['left', 'right']),
+  editorWhitespace: pick<WhitespaceMode>('none', ['none', 'boundary', 'selection', 'all']),
+  editorCurrentLine: pick('line', ['none', 'gutter', 'line', 'all']),
+  editorIndentGuides: bool(true),
+  editorBracketColors: bool(true),
+  editorBracketGuides: pick('active', ['none', 'active', 'all']),
+  editorColorSwatches: bool(true),
+  editorUnicodeWarnings: bool(true),
+  editorProblemsInline: pick('all', ['all', 'errors', 'off']),
+
+  editorCursorStyle: pick('line', ['line', 'line-thin', 'block', 'block-outline', 'underline', 'underline-thin']),
+  editorCursorBlink: pick('blink', ['blink', 'smooth', 'phase', 'expand', 'solid']),
+  editorCursorSmooth: bool(false),
+  editorCursorMargin: num(0, 0, 20),
+  editorSmoothScroll: bool(false),
+  editorScrollPastEnd: bool(false),
+  editorWheelZoom: bool(false),
+  editorScrollSpeed: num(1, 0.5, 4, 1),
+  editorScrollbar: num(8, 4, 20),
+
+  editorAutoClose: pick('languageDefined', ['always', 'languageDefined', 'beforeWhitespace', 'never']),
+  editorAutoIndent: pick('full', ['none', 'keep', 'brackets', 'advanced', 'full']),
+  editorSurround: bool(true),
+  editorLinkedTags: bool(false),
+  editorDragDrop: bool(true),
+  editorCopyLine: bool(true),
+  editorMultiCursor: pick('alt', ['alt', 'ctrlCmd']),
+  editorFormatOnPaste: bool(false),
+
+  editorSuggest: bool(true),
+  editorSuggestDelay: num(10, 0, 2000),
+  editorSuggestEnter: pick('on', ['on', 'smart', 'off']),
+  editorSuggestTab: bool(false),
+  editorSuggestWords: bool(true),
+  editorSnippets: pick('inline', ['top', 'bottom', 'inline', 'none']),
+  editorHover: bool(true),
+  editorHoverDelay: num(300, 0, 3000),
+  editorOccurrences: bool(true),
+  editorSelectionMatches: bool(true),
+  editorLinks: bool(true),
+  editorFindFromSelection: bool(true),
+
+  /* ---------------- Studio ---------------- */
+  studioAutoSyncOnFocus: bool(true),
+  studioAutoSaveMs: num(800, 0, 10000),
+  studioFormatOnSave: bool(false),
+  studioReopenLast: bool(true),
+  studioMaxFiles: num(500, 50, 5000),
+  studioMaxDepth: num(6, 1, 12),
+  studioSkipFolders: text(''),
+  studioPrefetchNeighbours: bool(true),
+  studioClipWarningKb: num(102, 50, 500),
+
+  /* ---------------- sending ---------------- */
+  sendSubjectPrefix: text(''),
+  sendFromName: text(''),
+  sendReplyTo: text(''),
+  sendTextPart: bool(true),
+  sendRemember: bool(true),
+  sendRecentMax: num(60, 5, 500),
+  sendPauseMs: num(0, 0, 10000),
+  sendAskOver: num(0, 0, 500),
+
+  /* ---------------- export and .eml ---------------- */
+  exportHeadingWidows: bool(true),
+  exportUnusedCss: bool(true),
+  exportEmptyMso: bool(true),
+  exportLineBreaks: bool(true),
+  exportLineLimit: num(500, 120, 998),
+  exportEol: pick('lf', ['lf', 'crlf']),
+  exportFileName: text('{name}'),
+  exportDefaultFrom: text(''),
+  exportDefaultTo: text(''),
+  exportDefaultSubject: text(''),
+  exportTextPart: bool(true),
+  exportDraft: bool(false),
+  exportBatchMinify: bool(true),
+
+  /* ---------------- PNG fixer ---------------- */
+  pngNudge: num(1, 1, 50),
+  pngNudgeBig: num(10, 1, 200),
+  pngTurn: pick('90', ['15', '45', '90']),
+  pngKeepSources: bool(true),
 };
 
-const STARTUP_PAGES: StartupPage[] = ['studio', 'projects'];
-const LINE_MODES: LineNumbersMode[] = ['on', 'off', 'relative'];
-const WS_MODES: WhitespaceMode[] = ['none', 'boundary', 'selection', 'all'];
+type Widen<F> = F extends BoolField ? boolean : F extends NumField ? number : F extends EnumField<infer T> ? T : string;
+export type PrefKey = keyof typeof PREF_FIELDS;
+export type AppPreferences = { [K in PrefKey]: Widen<(typeof PREF_FIELDS)[K]> };
 
-export const appPreferences = createPrefStore<AppPreferences>(
-  APP_PREFS_KEY,
-  DEFAULT_APP_PREFERENCES,
-  (raw, base) => ({
-    startupPage: STARTUP_PAGES.includes(raw.startupPage as StartupPage) ? (raw.startupPage as StartupPage) : base.startupPage,
-    editorFontSize: clamp(raw.editorFontSize, 10, 22, base.editorFontSize),
-    editorTabSize: raw.editorTabSize === 4 ? 4 : 2,
-    editorWordWrap: typeof raw.editorWordWrap === 'boolean' ? raw.editorWordWrap : base.editorWordWrap,
-    editorMinimap: typeof raw.editorMinimap === 'boolean' ? raw.editorMinimap : base.editorMinimap,
-    editorLineNumbers: LINE_MODES.includes(raw.editorLineNumbers as LineNumbersMode)
-      ? (raw.editorLineNumbers as LineNumbersMode)
-      : base.editorLineNumbers,
-    editorWhitespace: WS_MODES.includes(raw.editorWhitespace as WhitespaceMode)
-      ? (raw.editorWhitespace as WhitespaceMode)
-      : base.editorWhitespace,
-    editorLigatures: typeof raw.editorLigatures === 'boolean' ? raw.editorLigatures : base.editorLigatures,
-    studioAutoSyncOnFocus: typeof raw.studioAutoSyncOnFocus === 'boolean' ? raw.studioAutoSyncOnFocus : base.studioAutoSyncOnFocus,
-    studioAutoSaveMs: clamp(raw.studioAutoSaveMs, 0, 10000, base.studioAutoSaveMs),
-    studioPrefetchNeighbours: typeof raw.studioPrefetchNeighbours === 'boolean' ? raw.studioPrefetchNeighbours : base.studioPrefetchNeighbours,
-    studioClipWarningKb: clamp(raw.studioClipWarningKb, 50, 500, base.studioClipWarningKb),
-    exportDefaultFrom: typeof raw.exportDefaultFrom === 'string' ? raw.exportDefaultFrom : base.exportDefaultFrom,
-    exportDefaultSubject: typeof raw.exportDefaultSubject === 'string' ? raw.exportDefaultSubject : base.exportDefaultSubject,
-    exportBatchMinify: typeof raw.exportBatchMinify === 'boolean' ? raw.exportBatchMinify : base.exportBatchMinify,
-  }),
-);
+export const APP_PREFS_KEY = 'mahmail.app.prefs';
+export const PREF_KEYS = Object.keys(PREF_FIELDS) as PrefKey[];
 
-/** Convert current `AppPreferences` into Monaco `IStandaloneEditorConstructionOptions` overrides. */
+/** `value` as the field takes it (numbers held to their range), or null when it can't be. */
+export function readField(field: PrefField, value: unknown): boolean | number | string | null {
+  if (field.kind === 'bool') return typeof value === 'boolean' ? value : null;
+  if (field.kind === 'enum') return typeof value === 'string' && field.values.indexOf(value) >= 0 ? value : null;
+  if (field.kind === 'text') return typeof value === 'string' ? value.slice(0, 400) : null;
+  if (value === '' || value === null || typeof value === 'boolean') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  const p = Math.pow(10, field.digits);
+  return Math.min(field.max, Math.max(field.min, Math.round(n * p) / p));
+}
+
+export const DEFAULT_APP_PREFERENCES = (): AppPreferences => {
+  const out: Record<string, unknown> = {};
+  PREF_KEYS.forEach((k) => (out[k] = PREF_FIELDS[k].def));
+  return out as AppPreferences;
+};
+
+export const appPreferences = createPrefStore<AppPreferences>(APP_PREFS_KEY, DEFAULT_APP_PREFERENCES, (raw, base) => {
+  const out: Record<string, unknown> = {};
+  PREF_KEYS.forEach((k) => {
+    const v = readField(PREF_FIELDS[k], raw[k]);
+    out[k] = v === null ? base[k] : v;
+  });
+  return out as AppPreferences;
+});
+
+/** One preference, now. */
+export const pref = <K extends PrefKey>(key: K): AppPreferences[K] => appPreferences.get()[key];
+
+/** Calls `fn` when any of `keys` changes (not for the others). Returns its unsubscribe. */
+export function onPref(keys: PrefKey[], fn: (p: AppPreferences) => void): () => void {
+  let was = appPreferences.get();
+  return appPreferences.subscribe((p) => {
+    const changed = keys.some((k) => p[k] !== was[k]);
+    was = p;
+    if (changed) fn(p);
+  });
+}
+
+export const DEFAULT_CODE_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+/** The code editors' font: what was typed, then the default stack. */
+export const codeFont = (p: AppPreferences = appPreferences.get()) => {
+  const own = p.editorFontFamily.replace(/[;{}<>]/g, '').trim();
+  return own ? `${/[,"']/.test(own) ? own : `"${own}"`}, ${DEFAULT_CODE_FONT}` : DEFAULT_CODE_FONT;
+};
+
+/** The preferences as Monaco options, for every code editor in the app. */
 export function monacoPrefsOptions(p: AppPreferences = appPreferences.get()) {
   return {
+    fontFamily: codeFont(p),
     fontSize: p.editorFontSize,
-    lineHeight: Math.round(p.editorFontSize * 1.55),
-    tabSize: p.editorTabSize,
-    wordWrap: (p.editorWordWrap ? 'on' : 'off') as 'on' | 'off',
-    minimap: { enabled: p.editorMinimap },
-    lineNumbers: p.editorLineNumbers,
-    renderWhitespace: p.editorWhitespace,
+    fontWeight: p.editorFontWeight,
+    lineHeight: Math.round(p.editorFontSize * p.editorLineHeight),
+    letterSpacing: p.editorLetterSpacing,
     fontLigatures: p.editorLigatures,
+    tabSize: p.editorTabSize,
+    insertSpaces: p.editorInsertSpaces,
+    detectIndentation: p.editorDetectIndent,
+    wordWrap: (p.editorWordWrap ? 'on' : 'off') as 'on' | 'off',
+    wrappingIndent: p.editorWrapIndent,
+    rulers: p.editorRuler ? [p.editorRuler] : [],
+
+    lineNumbers: p.editorLineNumbers,
+    folding: p.editorFolding !== 'never',
+    showFoldingControls: p.editorFolding === 'always' ? 'always' : 'mouseover',
+    minimap: { enabled: p.editorMinimap, side: p.editorMinimapSide },
+    renderWhitespace: p.editorWhitespace,
+    renderLineHighlight: p.editorCurrentLine,
+    guides: {
+      indentation: p.editorIndentGuides,
+      bracketPairs: p.editorBracketGuides === 'none' ? false : p.editorBracketGuides === 'all' ? true : 'active',
+      highlightActiveIndentation: p.editorIndentGuides,
+    },
+    bracketPairColorization: { enabled: p.editorBracketColors },
+    colorDecorators: p.editorColorSwatches,
+    unicodeHighlight: { ambiguousCharacters: p.editorUnicodeWarnings, invisibleCharacters: p.editorUnicodeWarnings },
+
+    cursorStyle: p.editorCursorStyle,
+    cursorBlinking: p.editorCursorBlink,
+    cursorSmoothCaretAnimation: p.editorCursorSmooth ? 'on' : 'off',
+    cursorSurroundingLines: p.editorCursorMargin,
+    smoothScrolling: p.editorSmoothScroll,
+    scrollBeyondLastLine: p.editorScrollPastEnd,
+    mouseWheelZoom: p.editorWheelZoom,
+    mouseWheelScrollSensitivity: p.editorScrollSpeed,
+    scrollbar: { verticalScrollbarSize: p.editorScrollbar, horizontalScrollbarSize: p.editorScrollbar },
+
+    autoClosingBrackets: p.editorAutoClose,
+    autoClosingQuotes: p.editorAutoClose,
+    autoIndent: p.editorAutoIndent,
+    autoSurround: p.editorSurround ? 'languageDefined' : 'never',
+    linkedEditing: p.editorLinkedTags,
+    dragAndDrop: p.editorDragDrop,
+    emptySelectionClipboard: p.editorCopyLine,
+    multiCursorModifier: p.editorMultiCursor,
+    formatOnPaste: p.editorFormatOnPaste,
+
+    quickSuggestions: p.editorSuggest ? { other: true, comments: false, strings: true } : false,
+    suggestOnTriggerCharacters: p.editorSuggest,
+    quickSuggestionsDelay: p.editorSuggestDelay,
+    acceptSuggestionOnEnter: p.editorSuggestEnter,
+    tabCompletion: p.editorSuggestTab ? 'on' : 'off',
+    wordBasedSuggestions: p.editorSuggestWords ? 'matchingDocuments' : 'off',
+    snippetSuggestions: p.editorSnippets,
+    hover: { enabled: p.editorHover, delay: p.editorHoverDelay },
+    occurrencesHighlight: p.editorOccurrences ? 'singleFile' : 'off',
+    selectionHighlight: p.editorSelectionMatches,
+    links: p.editorLinks,
+    find: { seedSearchStringFromSelection: p.editorFindFromSelection ? 'always' : 'never' },
   };
 }

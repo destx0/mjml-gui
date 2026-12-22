@@ -9,6 +9,7 @@ import { currentThemeInfo } from './ui/theme';
 import { openThemePicker } from './ui/themePicker';
 import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
 import { mountCanvasDesk } from './ui/canvasDesk';
+import { pref } from './settings/preferences';
 import { PopoverItem, popoverMenu } from './ui/popover';
 
 export { popoverMenu };
@@ -177,8 +178,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   } catch {
     // keep default order
   }
-  // Element outlines start on, as with the old toggle button.
-  editor.onReady(() => !editor.Commands.isActive('sw-visibility') && editor.runCommand('sw-visibility'));
+  // Element outlines start on unless Settings says otherwise.
+  editor.onReady(() => pref('canvasOutlines') && !editor.Commands.isActive('sw-visibility') && editor.runCommand('sw-visibility'));
   // The grey dotted desk behind the email; right-click it for other patterns.
   editor.onReady(() => mountCanvasDesk(editor, popoverMenu));
 

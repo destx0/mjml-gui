@@ -5,6 +5,7 @@ import { getExportName } from './exportFiles';
 import { headText } from './inspector/emailSettings';
 import { renderTemplateOutput } from './templating/renderExport';
 import { plainText, productionHtml } from './production';
+import { appPreferences, pref } from './settings/preferences';
 
 /**
  * Test sends go through the hosting server (`tools/mail-api.js`), which holds
@@ -15,7 +16,6 @@ export const SEND_LAST_KEY = 'mahmail.sendLast';
 export const SEND_RECENT_KEY = 'mahmail.sendRecent';
 /** Display names for remembered addresses (lowercased address → name). */
 export const SEND_NAMES_KEY = 'mahmail.sendNames';
-const RECENT_MAX = 60;
 
 export const EMAIL_RE = /^[^\s@<>(),;:"[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 export const isEmail = (value: string) => EMAIL_RE.test(value.trim());
@@ -77,13 +77,28 @@ export interface SendRequest {
 /** `status` is the HTTP status of a failure; 0 when the server couldn't be reached. */
 export type SendResult = { ok: true; to: string[] } | { ok: false; error: string; status: number };
 
+/** What Settings adds to every test: a subject prefix, a sender name, a reply address (the email's own win), no text part. */
+export function withSendDefaults(payload: SendRequest): SendRequest {
+  const p = appPreferences.get();
+  const prefix = p.sendSubjectPrefix.trim();
+  const out = { ...payload };
+  if (prefix && !out.subject.startsWith(prefix)) out.subject = `${prefix} ${out.subject}`;
+  if (!out.fromName && p.sendFromName.trim()) out.fromName = p.sendFromName.trim();
+  if (!out.replyTo?.length && isEmail(p.sendReplyTo)) out.replyTo = [p.sendReplyTo.trim()];
+  if (!p.sendTextPart) delete out.text;
+  return out;
+}
+
+/** The pause between the emails of one send (Settings). */
+export const sendPause = () => new Promise<void>((resolve) => setTimeout(resolve, pref('sendPauseMs')));
+
 /** `batch` groups the posts of one multi-email send, so the server counts them as one hourly send. */
 export async function postSend(payload: SendRequest, batch = ''): Promise<SendResult> {
   try {
     const res = await fetch(SEND_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(batch ? { 'X-Send-Batch': batch } : {}) },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(withSendDefaults(payload)),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: String(data?.error || `Sending failed (${res.status}).`), status: res.status };
@@ -149,8 +164,9 @@ const writeNames = (map: Record<string, string>) => {
 
 /** After a send: these go first in the recent list, with any names learned for them. */
 export function rememberRecipients(to: string[], names: Record<string, string> = {}) {
+  if (!pref('sendRemember')) return;
   writeList(SEND_LAST_KEY, uniq(to));
-  const recent = uniq([...to, ...recentRecipients()]).slice(0, RECENT_MAX);
+  const recent = uniq([...to, ...recentRecipients()]).slice(0, pref('sendRecentMax'));
   writeList(SEND_RECENT_KEY, recent);
   const keep = new Set(recent.map((a) => a.toLowerCase()));
   const map = recipientNames();
@@ -163,7 +179,7 @@ export function rememberRecipients(to: string[], names: Record<string, string> =
 export function saveRecentRecipients(entries: { address: string; name?: string }[]) {
   const valid = entries.filter((e) => isEmail(e.address));
   if (!valid.length) return;
-  const recent = uniq([...recentRecipients(), ...valid.map((e) => e.address)]).slice(0, RECENT_MAX);
+  const recent = uniq([...recentRecipients(), ...valid.map((e) => e.address)]).slice(0, pref('sendRecentMax'));
   writeList(SEND_RECENT_KEY, recent);
   const map = recipientNames();
   let changed = false;

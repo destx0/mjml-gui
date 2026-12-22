@@ -300,8 +300,11 @@ async function setup(opts = {}) {
   if (!start) return log(process.platform === 'win32' ? 'done. Start it from the Start menu: mahMail' : `done. Start it with: cd "${dir}" && node serve.js --open`);
   const { spawn } = require('child_process');
   if (process.platform === 'win32') {
-    // detached: its own console window (closing it stops mahMail); the browser opens by itself.
-    spawn('cmd.exe', ['/c', launcher], { cwd: dir, detached: true, stdio: 'ignore' }).unref();
+    // As a double-click: Explorer opens it in a console of its own, where its messages show, and with
+    // the desktop's environment (npx's, or a PowerShell 7's module path, breaks the Outlook worker).
+    spawn('explorer.exe', [launcher], { cwd: dir, detached: true, stdio: 'ignore' })
+      .on('error', () => log(`couldn't start it: double-click ${launcher}`))
+      .unref();
     log('starting: the browser opens at http://127.0.0.1:24817/');
     log('next time: Start menu (or desktop) → mahMail');
   } else {

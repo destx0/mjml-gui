@@ -3,12 +3,13 @@
  * (kept while the tab is open, so closing and coming back keeps them), which
  * one is shown, and every change made to an image.
  */
-import { IDENTITY, normRot, readSettings, rotatedBox } from './geometry';
+import { IDENTITY, normRot, rotatedBox } from './geometry';
+import { loadPngSettings } from './settings';
 import type { FixSettings, Placement, Transform } from './geometry';
 import { MAX_SOURCE, decode, newSource, placeOf } from './render';
 import type { Source } from './render';
+import { pref } from '../settings/preferences';
 
-export const STORE_KEY = 'mah-png-fixer';
 /** Most an image may be scaled up (its fields and handles stop there). */
 export const MAX_SCALE = 64;
 export const ZOOMS = [0.1, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32];
@@ -16,28 +17,14 @@ export const ZOOMS = [0.1, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 3
 /** Sources outlive the page while the tab is open. */
 const kept: { sources: Source[]; current: number } = { sources: [], current: -1 };
 
-export function loadSettings(): FixSettings {
-  try {
-    return readSettings(JSON.parse(localStorage.getItem(STORE_KEY) || 'null'));
-  } catch {
-    return readSettings(null);
-  }
-}
-
-export function saveSettings(s: FixSettings) {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(s));
-  } catch {
-    /* private mode: settings just aren't remembered */
-  }
-}
+export { STORE_KEY, loadPngSettings as loadSettings, savePngSettings as saveSettings } from './settings';
 
 export type DragMode = '' | 'move' | 'resize' | 'rotate';
 
 export class Fixer {
-  S: FixSettings = $state(loadSettings());
+  S: FixSettings = $state(loadPngSettings());
   sources: Source[] = $state(kept.sources);
-  #current = $state(kept.current);
+  private shownAt = $state(kept.current);
   /** 0 = zoom to fit. */
   zoom = $state(0);
   grid = $state(false);
@@ -45,7 +32,7 @@ export class Fixer {
   dragging: DragMode = $state('');
   /** A message in the status bar (an error), for a few seconds. */
   message = $state('');
-  #messageTimer = 0;
+  private messageTimer = 0;
 
   constructor() {
     // The proxy is what outlives the page.
@@ -54,21 +41,21 @@ export class Fixer {
   }
 
   get current() {
-    return this.#current;
+    return this.shownAt;
   }
   set current(i: number) {
-    this.#current = kept.current = i;
+    this.shownAt = kept.current = i;
   }
-  cur = $derived(this.sources[this.#current] as Source | undefined);
+  cur = $derived(this.sources[this.shownAt] as Source | undefined);
 
   placeOf(s: Source, moved = s.moved, t = s.t): Placement {
     return placeOf(this.S, s, moved, t);
   }
 
   say(msg: string) {
-    clearTimeout(this.#messageTimer);
+    clearTimeout(this.messageTimer);
     this.message = msg;
-    this.#messageTimer = window.setTimeout(() => (this.message = ''), 5000);
+    this.messageTimer = window.setTimeout(() => (this.message = ''), 5000);
   }
 
   clampCurrent() {
@@ -193,6 +180,10 @@ export class Fixer {
   }
 
   dispose() {
-    clearTimeout(this.#messageTimer);
+    clearTimeout(this.messageTimer);
+    if (!pref('pngKeepSources')) {
+      kept.sources = [];
+      kept.current = -1;
+    }
   }
 }

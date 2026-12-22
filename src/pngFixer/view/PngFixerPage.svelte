@@ -17,8 +17,10 @@
   import { floatingLayerOpen } from '../../ui/kit/layers';
   import { downloadFile } from '../../exportFiles';
   import { zipStore } from '../../core/zip';
+  import { pref } from '../../settings/preferences';
   import { uniqueNames } from '../geometry';
   import { Fixer, MAX_SCALE, saveSettings } from '../fixer.svelte';
+  import { providePngPlace } from '../palette';
   import { canvasOf, pngsOf, render, toBlob } from '../render';
   import Glyph from './Glyph.svelte';
   import SettingsRail from './SettingsRail.svelte';
@@ -101,7 +103,7 @@
     const d = NUDGE[ev.key];
     let handled = false;
     if (s && plain && d) {
-      const k = ev.shiftKey ? 10 : 1;
+      const k = pref(ev.shiftKey ? 'pngNudgeBig' : 'pngNudge');
       fixer.moveTo(s, { x: p!.x + d[0] * k, y: p!.y + d[1] * k });
       handled = true;
     } else if (s && plain && (ev.key === '+' || ev.key === '=' || ev.key === '-' || ev.key === '_')) {
@@ -109,7 +111,7 @@
       fixer.transform(s, { sx: Math.min(MAX_SCALE, s.t.sx * k), sy: Math.min(MAX_SCALE, s.t.sy * k) });
       handled = true;
     } else if (s && plain && ev.key.toLowerCase() === 'r') {
-      fixer.transform(s, { rot: s.t.rot + (ev.shiftKey ? -90 : 90) });
+      fixer.transform(s, { rot: s.t.rot + (ev.shiftKey ? -1 : 1) * Number(pref('pngTurn')) });
       handled = true;
     }
     if (handled) {
@@ -147,7 +149,9 @@
     void addFiles(Array.from(ev.dataTransfer?.files || []));
   }
 
+  const offPalette = providePngPlace(fixer, { pick, copy, download: downloadOne, downloadAll, close: () => onClose() });
   onDestroy(() => {
+    offPalette();
     closed = true;
     clearTimeout(dragTimer);
     clearTimeout(copyTimer);

@@ -3,7 +3,8 @@ import type { RequiredPluginOptions } from '../types';
 import { cmdExportEml, cmdGetHtml } from '../core/contracts';
 import { buildEml, downloadEml, EML_DEFAULTS } from '../eml';
 import { emailWithImages } from '../exportImages';
-import { getExportName } from '../exportFiles';
+import { downloadName } from '../exportFiles';
+import { appPreferences } from '../settings/preferences';
 import { headText } from '../inspector/emailSettings';
 import { hasTemplates, renderTemplateOutput } from '../templating/renderExport';
 import { plainText, productionHtml } from '../production';
@@ -37,9 +38,10 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       });
     });
     const emlOpts = opts.eml ?? {};
+    const prefs = appPreferences.get();
     const rawHtml = result.html ?? '';
-    const rawSubject = emlOpts.subject ?? (headText(editor, 'title') || EML_DEFAULTS.subject);
-    const filename = emlOpts.filename ?? `${getExportName(editor)}.eml`;
+    const rawSubject = emlOpts.subject ?? (headText(editor, 'title') || prefs.exportDefaultSubject || EML_DEFAULTS.subject);
+    const filename = emlOpts.filename ?? `${downloadName(editor)}.eml`;
     const finish = (eml: string) => {
       try {
         downloadEml(eml, filename);
@@ -51,10 +53,11 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     const build = async (renderedHtml: string, subject: string) => {
       const { html, parts } = await emailWithImages(productionHtml(renderedHtml), editor);
       const headers = {
-        from: emlOpts.from ?? EML_DEFAULTS.from,
-        to: emlOpts.to ?? EML_DEFAULTS.to,
+        from: emlOpts.from ?? (prefs.exportDefaultFrom || EML_DEFAULTS.from),
+        to: emlOpts.to ?? (prefs.exportDefaultTo || EML_DEFAULTS.to),
         subject,
-        text: plainText(html),
+        text: prefs.exportTextPart ? plainText(html) : undefined,
+        draft: prefs.exportDraft,
       };
       if (!parts.length) return finish(buildEml(html, headers));
       return finish(buildEml(html, headers, new Date(), parts));

@@ -1,4 +1,5 @@
 import loader from '@monaco-editor/loader';
+import { configureCssLint } from './cssLint';
 
 let monacoPromise: Promise<any> | null = null;
 
@@ -44,7 +45,7 @@ export function loadMonaco(cdnUrl?: string): Promise<any> {
       load = loadBundledMonaco();
     }
     // A failed load is retried next time, not cached.
-    monacoPromise = load.catch((err: unknown) => {
+    monacoPromise = load.then((monaco) => (configureCssLint(monaco), monaco)).catch((err: unknown) => {
       monacoPromise = null;
       throw err;
     });

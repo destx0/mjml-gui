@@ -5,11 +5,15 @@ import { registerMahLanguage, defineMahTheme, monacoThemeName } from './mahLangu
 import { enableTagColorizer } from './tagColorizer';
 import { enableVmHighlight } from './vmHighlight';
 import { attachComponentLinks, ComponentRef } from './componentLinks';
-import { attachErrorLens, configureCssLint, ErrorLensHandle, LensCounts } from './errorLens';
+import { cssLinter } from './cssLint';
+import { pace } from './pace';
+import { attachErrorLens, ErrorLensHandle, LensCounts } from './errorLens';
 import { attachLineLens } from './lineLens';
 import { closeProblemsList, isProblemsListOpen, openProblemsList } from './problemsList';
 import { keepCssMessage } from './diagnostics';
 import type { Diagnostic, ValidationError } from './diagnostics';
+import { isRuleOff } from '../compat/lintConfig';
+import { linkDiagnostics } from '../compat/linkChecks';
 import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/monaco';
 import { onCompatSettings } from '../compat/settings';
 import { ensureCompatStyles, issueCounts, openCompatPopover } from '../compat/ui';
@@ -541,12 +545,29 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     }
   };
 
+  let styleCheckCost = 0;
+  /** Unknown properties, bad colors… (the compiler doesn't mind those). */
+  const lintStyle = async (mine: number) => {
+    const model = styleEditor?.getModel?.();
+    const lint = model && cssLinter(monaco, model.getLanguageId() === 'css' ? 'css' : 'scss');
+    if (!lint) return;
+    try {
+      const found = await lint(model);
+      if (!destroyed && mine === styleCheckSeq) monaco.editor.setModelMarkers(model, 'mah-style-css', found);
+    } catch {
+      // the linter didn't load: the compiler still checks
+    }
+  };
+
   const runStyleCheck = async (): Promise<StylesheetDiagnostic[]> => {
     if (!styleTarget) return [];
     const mine = ++styleCheckSeq;
     const text = getStyleText();
+    void lintStyle(mine);
+    const started = performance.now();
     try {
       const diags = await styleTarget.validate(text);
+      styleCheckCost = performance.now() - started;
       if (destroyed || mine !== styleCheckSeq) return diags;
       styleDiags = diags;
       setStyleMarkers(diags);
@@ -567,7 +588,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     styleCheckTimer = setTimeout(() => {
       styleCheckTimer = null;
       runStyleCheck();
-    }, 250);
+    }, pace(styleCheckCost, 120, 400));
   };
 
   const ensureStyleEditor = () => {
@@ -604,7 +625,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       return;
     }
     try {
-      configureCssLint(monaco);
       styleLens = attachLineLens(monaco, styleEditor, { keep: (m) => keepCssMessage(m.message) });
       styleCompat = attachCompat(editor, monaco, styleEditor, { format: () => 'stylesheet', onUpdate: paintCompat });
     } catch {
@@ -1482,6 +1502,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         try {
           lens = attachErrorLens(monaco, sourceEditor, {
             validate: async (src) => (deps.validate ? await deps.validate(src) : (await deps.compile(src)).errors) || [],
+            extra: (src) => linkDiagnostics(src, (rule) => isRuleOff(editor, rule)),
             onChange: paintProblems,
             canIgnore: () => true,
           });

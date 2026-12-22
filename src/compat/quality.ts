@@ -12,6 +12,7 @@
  *
  * Each issue has a `rule` id: a project can turn rules off (see lintConfig.ts).
  */
+import { TEMPLATE_CODE, hasTemplate, hostOf, isBadContact, isBadWebAddress, isLocalHost, isRelative, isShortener, plainHref } from './hrefs';
 import { MahElement, MahNode, getAttr, isElement } from '../mah/ast';
 import { contrastRatio, toHex } from '../mah/color';
 import { parseDecls } from '../mah/css';
@@ -36,19 +37,17 @@ export const QUALITY_RULES: Record<string, { label: string; group: 'Accessibilit
   'touch-target': { label: 'Buttons shorter than 44px', group: 'Accessibility' },
   title: { label: 'No title', group: 'Accessibility' },
   'preheader-length': { label: 'Preview text over 150 characters', group: 'Accessibility' },
+  'link-syntax': { label: 'Broken web addresses', group: 'Links' },
   'link-mailto': { label: 'Malformed mailto: or tel: links', group: 'Links' },
   'link-local': { label: 'Local, staging or relative links', group: 'Links' },
   'link-shortener': { label: 'URL shorteners', group: 'Links' },
   'link-mismatch': { label: 'Link text names another domain', group: 'Links' },
   'link-anchor': { label: 'Anchor links with no target', group: 'Links' },
   'link-noopener': { label: 'New-tab links without rel="noopener"', group: 'Links' },
+  'image-http': { label: 'Plain http:// images', group: 'Deliverability' },
   'image-ratio': { label: 'Mostly images, little text', group: 'Deliverability' },
   'nested-vml': { label: 'Background images inside background images (Outlook)', group: 'Deliverability' },
 };
-
-/** Template code (Velocity, Marketo, merge tags) in a value. */
-const TEMPLATE_CODE = /\$!?\{[^}]*\}|\$!?[a-z_][\w-]*(?:\.[a-z_][\w-]*(?:\([^)]*\))?)*|\{\{[\s\S]*?\}\}|%%[^%]*%%|\*\|[^|]*\|\*/gi;
-const hasTemplate = (v: string) => /\$!?\{|\$!?[a-z_]|\{\{|%%|\*\|/i.test(v);
 
 const ENTITY: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", zwnj: '', '#847': '', shy: '' };
 const decode = (s: string) =>
@@ -60,9 +59,6 @@ const decode = (s: string) =>
   });
 
 const VAGUE = new Set(['click here', 'here', 'click', 'read more', 'more', 'learn more', 'link', 'this link', 'go', 'click this', 'find out more', 'more info', 'details']);
-const SHORTENERS = /^(bit\.ly|tinyurl\.com|t\.co|goo\.gl|ow\.ly|is\.gd|buff\.ly|rebrand\.ly|cutt\.ly|shorturl\.at|tiny\.cc|rb\.gy|t\.ly|bl\.ink|s\.id)$/i;
-const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+)$|\.(local|test|internal|localhost|lan)$/i;
-const STAGING_HOST = /^(staging|stage|stg|dev|test|uat|qa|preview|sandbox)[.-]|[.-](staging|stage|dev|uat|qa)\./i;
 
 interface Ctx {
   color?: string;
@@ -78,8 +74,6 @@ const textOf = (nodes: MahNode[]): string =>
   nodes.map((n) => (n.type === 'text' ? n.value : isElement(n) ? textOf(n.children) : '')).join('');
 
 const visible = (s: string) => decode(s.replace(TEMPLATE_CODE, 'x')).replace(/(?:[\s\u00a0\u200b-\u200d]|\u034f)+/g, ' ').trim();
-
-const hostOf = (href: string): string | undefined => /^[a-z][a-z0-9+.-]*:\/\/([^/?#:]+)/i.exec(href)?.[1]?.toLowerCase();
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -217,6 +211,14 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
       text: `${plural(fileAlts.length, 'image')} with a file name as alt text`,
       detail: `Screen readers read it out, and inboxes that block images show it. Describe the image instead.\n${fileAlts.slice(0, 4).join(', ')}`,
     });
+  const httpImages = Array.from(new Set(all.filter((n) => n.name === 'img').map((n) => (getAttr(n, 'src') || '').trim()).filter((src) => /^http:/i.test(src))));
+  httpImages.length &&
+    issues.push({
+      rule: 'image-http',
+      level: 'warn',
+      text: `${plural(httpImages.length, 'http:// image')}`,
+      detail: `Some inboxes block images that aren't on https:// or warn about them.\n${httpImages.slice(0, 3).join('\n')}`,
+    });
   if (imgs.length && words / imgs.length < 20) {
     issues.push({
       rule: 'image-ratio',
@@ -271,27 +273,24 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
 
   /* ---------------- links ---------------- */
   const links = all.filter((n) => (n.name === 'a' || n.name === 'area') && getAttr(n, 'href') !== undefined);
-  const bad = { mailto: [] as string[], local: [] as string[], short: [] as string[], mismatch: [] as string[], anchor: [] as string[], noopener: 0, vague: [] as string[] };
+  const bad = { syntax: [] as string[], mailto: [] as string[], local: [] as string[], short: [] as string[], mismatch: [] as string[], anchor: [] as string[], noopener: 0, vague: [] as string[] };
   for (const a of links) {
     const href = decode(getAttr(a, 'href') || '').trim();
-    const plain = href.replace(TEMPLATE_CODE, 'x');
+    const plain = plainHref(href);
     const text = visible(textOf(a.children));
-    if (/^mailto:/i.test(plain)) {
-      const addr = plain.slice(7).split('?')[0];
-      if (!addr || /\s/.test(addr) || !addr.split(',').every((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(decodeURIComponent(x.trim())) || x.trim() === 'x')) bad.mailto.push(href);
-    } else if (/^tel:/i.test(plain)) {
-      const num = plain.slice(4);
-      if (num !== 'x' && (/[a-wyz]/i.test(num) || (num.match(/\d/g) || []).length < 3)) bad.mailto.push(href);
+    if (/^(mailto|tel):/i.test(plain)) {
+      isBadContact(plain) && bad.mailto.push(href);
     } else if (/^#/.test(href)) {
       const id = href.slice(1);
       if (id && !ids.has(id)) bad.anchor.push(href);
-    } else if (!/^[a-z][a-z0-9+.-]*:/i.test(plain) && plain && plain !== 'x' && !hasTemplate(href.split(/[/?#]/)[0] || '')) {
+    } else if (isBadWebAddress(plain)) {
+      bad.syntax.push(href);
+    } else if (isRelative(href, plain)) {
       bad.local.push(href);
     } else {
       const host = hostOf(plain);
-      if (host && !host.includes('x') && (LOCAL_HOST.test(host) || STAGING_HOST.test(host))) bad.local.push(href);
-      else if (host && LOCAL_HOST.test(host)) bad.local.push(href);
-      if (host && SHORTENERS.test(host)) bad.short.push(href);
+      isLocalHost(host) && bad.local.push(href);
+      isShortener(host) && bad.short.push(href);
       const shown = /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/?#]\S*)?$/i.exec(text)?.[1]?.toLowerCase();
       if (shown && host && !hasTemplate(href) && shown.replace(/^www\./, '') !== host.replace(/^www\./, '') && !host.endsWith(`.${shown.replace(/^www\./, '')}`)) {
         bad.mismatch.push(`${text} → ${host}`);
@@ -308,6 +307,8 @@ export function qualityIssues(html: string, _opts: QualityOptions = {}): Quality
       text: `${plural(bad.vague.length, 'link')} with vague text`,
       detail: `Screen-reader users jump from link to link: “${Array.from(new Set(bad.vague)).slice(0, 3).join('”, “')}” says nothing about where it goes. Name the destination.`,
     });
+  bad.syntax.length &&
+    issues.push({ rule: 'link-syntax', level: 'warn', text: `${plural(bad.syntax.length, 'broken web address', 'broken web addresses')}`, detail: `No browser can open these.\n${bad.syntax.slice(0, 3).join('\n')}` });
   bad.mailto.length &&
     issues.push({ rule: 'link-mailto', level: 'warn', text: `${plural(bad.mailto.length, 'malformed mailto: or tel: link')}`, detail: `These don't open a new message or a call.\n${bad.mailto.slice(0, 3).join('\n')}` });
   bad.local.length &&

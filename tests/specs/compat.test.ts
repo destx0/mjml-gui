@@ -133,7 +133,7 @@ test('<body> is no problem in plain HTML', () => {
 describe('checks on a code editor', () => {
   /** The little of Monaco the checks use. */
   const fake = () => {
-    const markers = new Map<any, any[]>();
+    const markers = new Map<any, Record<string, any[]>>();
     const subs: Record<string, (() => void)[]> = { content: [], model: [] };
     const on = (key: string) => (fn: () => void) => (subs[key].push(fn), { dispose: () => undefined });
     const mk = (text: string, lang: string) => ({
@@ -147,14 +147,14 @@ describe('checks on a code editor', () => {
       MarkerSeverity: { Error: 8, Warning: 4, Hint: 1 },
       Uri: { parse: (s: string) => s },
       languages: { registerHoverProvider: vi.fn() },
-      editor: { setModelMarkers: (m: any, _o: string, list: any[]) => markers.set(m, list) },
+      editor: { setModelMarkers: (m: any, owner: string, list: any[]) => markers.set(m, { ...markers.get(m), [owner]: list }) },
     };
     const ed = { getModel: () => model, onDidChangeModelContent: on('content'), onDidChangeModel: on('model') };
     const show = (text: string, lang = 'html') => {
       model = mk(text, lang);
       subs.model.forEach((fn) => fn());
     };
-    return { monaco, ed, show, shown: () => (markers.get(model) || []).map((m) => `${m.startLineNumber}: ${m.message}`) };
+    return { monaco, ed, show, shown: () => Object.values(markers.get(model) || {}).flat().map((m) => `${m.startLineNumber}: ${m.message}`) };
   };
   const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -176,6 +176,14 @@ describe('checks on a code editor', () => {
     await settle();
     expect(shown()).toEqual([]);
     checks.dispose();
+    setCompatSettings({ level: 'all' });
+    // Studio: links and images on their line, too.
+    const withLinks = attachCompat(stub, monaco, ed, { format: () => 'html', links: true });
+    show('<p>a</p>\n<a href="http://a.com">b</a>\n<!-- mah-ignore-next-line alt-missing -->\n<img src="a.png">');
+    await settle();
+    expect(shown()).toEqual(['2: http:// link: browsers warn, spam filters score it down']);
+    withLinks.dispose();
+    expect(shown()).toEqual([]);
     // Hovers for .mah, HTML and stylesheets.
     expect(monaco.languages.registerHoverProvider.mock.calls.map((c: any[]) => c[0])).toEqual(['mah', 'html', 'css', 'scss']);
   });

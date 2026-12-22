@@ -5,7 +5,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { attachLineLens } from '../../codeEditor/lineLens';
-import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../../compat/monaco';
+import { CompatEditorHandle, LINKS_OWNER, attachCompat, cmdCompatGuide } from '../../compat/monaco';
 import { onCompatSettings } from '../../compat/settings';
 import { COMPAT_NAME, ensureCompatStyles, issueCounts, openCompatPopover } from '../../compat/ui';
 import type { CodePaneHandle } from '../codePane';
@@ -45,8 +45,9 @@ export function createCompatChecks({ editor, getCode }: CompatChecksDeps) {
       // Test data (XML) and the image map (JSON) aren't sent.
       const isEmail = (model: any) => model?.getLanguageId?.() === 'html';
       // The gutter is for bookmarks: no icons there.
-      const lens = attachLineLens(monaco, inputEditor, { glyphs: false, keep: (m) => m.owner === 'email-compat' });
+      const lens = attachLineLens(monaco, inputEditor, { glyphs: false, keep: (m) => m.owner === 'email-compat' || m.owner === LINKS_OWNER });
       const checks = attachCompat(editor, monaco, inputEditor, {
+        links: true,
         format: (model) => (isEmail(model) ? 'html' : null),
         onUpdate: () => {
           const model = inputEditor.getModel?.();

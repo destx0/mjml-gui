@@ -281,13 +281,20 @@ class Collector {
   hits: CompatHit[] = [];
   /** Hits found now are `soft`. */
   soft = false;
-  private seen = new Set<string>();
   add(slug: string | null | undefined, start: number, end: number, evidence: string, onAttr = false) {
     if (!slug || !featureBySlug(slug)) return;
-    const key = `${slug}:${start}:${end}`;
-    if (this.seen.has(key)) return;
-    this.seen.add(key);
-    this.hits.push({ slug, start, end, evidence: evidence.trim().slice(0, 80), ...(onAttr ? { onAttr } : {}), ...(this.soft ? { soft: true } : {}) });
+    const hit: CompatHit = { slug, start, end, evidence: evidence.trim().slice(0, 80) };
+    if (onAttr) hit.onAttr = true;
+    if (this.soft) hit.soft = true;
+    this.hits.push(hit);
+  }
+  /** In source order, the same feature at the same place once. */
+  inOrder() {
+    const sorted = this.hits.sort((a, b) => a.start - b.start || a.end - b.end);
+    return sorted.filter((h, i) => {
+      for (let k = i - 1; k >= 0 && sorted[k].start === h.start && sorted[k].end === h.end; k--) if (sorted[k].slug === h.slug) return false;
+      return true;
+    });
   }
 }
 
@@ -362,8 +369,29 @@ function walkCss(css: string, visit: CssVisitor, inBlock = false) {
   decl(css.length);
 }
 
+/**
+ * What each declaration uses, by its text (offsets into it). Emails repeat the
+ * same few hundred, and an edit changes one: the rest needn't be read again.
+ */
+const declarations = new Map<string, CompatHit[]>();
+let declarationsFor: Map<string, string> | null = null;
+
 /** One declaration (`color: red`), `at` = offset of `text` in the source. */
 function scanDeclaration(text: string, at: number, out: Collector, idx: Map<string, string>) {
+  if (declarationsFor !== idx || declarations.size > 5000) {
+    declarations.clear();
+    declarationsFor = idx;
+  }
+  let found = declarations.get(text);
+  if (!found) {
+    const own = new Collector();
+    readDeclaration(text, 0, own, idx);
+    declarations.set(text, (found = own.hits));
+  }
+  for (const h of found) out.hits.push({ slug: h.slug, start: h.start + at, end: h.end + at, evidence: h.evidence, ...(out.soft ? { soft: true } : null) });
+}
+
+function readDeclaration(text: string, at: number, out: Collector, idx: Map<string, string>) {
   const m = /(-{0,2}[a-zA-Z][\w-]*)\s*:\s*([\s\S]*)/.exec(text);
   if (!m || text.slice(0, m.index).trim()) return;
   const prop = m[1].toLowerCase();
@@ -604,10 +632,9 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
   const out = new Collector();
   if (!compatData() || !src) return out.hits;
   const idx = nameIndex();
-  const inOrder = () => out.hits.sort((a, b) => a.start - b.start || a.end - b.end);
   if (opts.stylesheet) {
     scanStylesheet(src, 0, out, idx, true);
-    return inOrder();
+    return out.inOrder();
   }
   const text = maskSource(src);
   const tagRe = /<([a-zA-Z][\w:-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/g;
@@ -638,5 +665,5 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
     // Inline styles anywhere.
     attrs.forEach((a) => a.name === 'style' && a.value && scanStyleAttr(a.value, a.valueAt, out, idx));
   }
-  return inOrder();
+  return out.inOrder();
 }

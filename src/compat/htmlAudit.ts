@@ -17,6 +17,7 @@
  * skipped for the Outlook checks.
  */
 import { entityDiagnostics } from '../codeEditor/entities';
+import { plainHref } from './hrefs';
 
 export type AuditLevel = 'error' | 'warn' | 'info';
 
@@ -77,8 +78,6 @@ export interface LinkProblem {
 }
 
 const decodeAttr = (v: string) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-/** Template code (Velocity, Handlebars, Marketo, ESP merge tags) an href may hold. */
-const TEMPLATE_CODE = /\$!?\{[^}]*\}|\$!?[a-z_][\w-]*(?:\.[a-z_][\w-]*(?:\([^)]*\))?)*|\{\{[\s\S]*?\}\}|%%[^%]*%%|\*\|[^|]*\|\*/gi;
 
 /** Problems with the links in the HTML (`<a href>` and VML button hrefs). */
 export function linkProblems(html: string): LinkProblem[] {
@@ -86,7 +85,7 @@ export function linkProblems(html: string): LinkProblem[] {
   const seen = new Set<string>();
   html.replace(/<(?:a|v:roundrect|v:rect)\b[^>]*?\shref=(?:"([^"]*)"|'([^']*)')/gi, (m, dq, sq) => {
     const href = decodeAttr(dq ?? sq ?? '');
-    const plain = href.replace(TEMPLATE_CODE, 'x').trim();
+    const plain = plainHref(href);
     let kind: LinkProblem['kind'] | undefined;
     if (/^javascript:/i.test(plain)) kind = 'script';
     else if (!href.trim() || plain === '#') kind = 'empty';

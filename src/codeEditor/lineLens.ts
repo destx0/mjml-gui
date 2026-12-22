@@ -16,6 +16,7 @@ export interface LineLensOptions {
 
 let seq = 0;
 const MAX_MSG = 160;
+const MAX_RULES = 400;
 
 const cssString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ')}"`;
 
@@ -27,6 +28,20 @@ export function attachLineLens(monaco: any, codeEditor: any, opts: LineLensOptio
   sheet.setAttribute('data-mjml-lens', String(id));
   document.head.appendChild(sheet);
   let decorations: string[] = [];
+  /** One CSS rule per message, kept: a render only adds the new ones. */
+  const classOf = new Map<string, string>();
+  const messageClass = (text: string) => {
+    let cls = classOf.get(text);
+    if (!cls) {
+      cls = `mjml-lens-m${id}-${++messages}`;
+      classOf.set(text, cls);
+      sheet.append(`.${cls}::after { content: ${cssString(text)}; }\n`);
+    }
+    return cls;
+  };
+  let messages = 0;
+  /** What is on screen, at which version of the text. */
+  let shown = '';
   let disposed = false;
 
   const render = () => {
@@ -39,9 +54,12 @@ export function attachLineLens(monaco: any, codeEditor: any, opts: LineLensOptio
       list.push(m);
       byLine.set(m.startLineNumber, list);
     });
-    const rules: string[] = [];
+    if (classOf.size > MAX_RULES) {
+      classOf.clear();
+      sheet.textContent = '';
+    }
+    let key = String(model.getVersionId?.());
     const decos: any[] = [];
-    let n = 0;
     byLine.forEach((markers, line) => {
       if (line > model.getLineCount()) return;
       const top = summarizeLine(markers)!;
@@ -50,9 +68,9 @@ export function attachLineLens(monaco: any, codeEditor: any, opts: LineLensOptio
       let text = top.message;
       if (text.length > MAX_MSG) text = `${text.slice(0, MAX_MSG - 1)}…`;
       if (top.count > 1) text += `  (+${top.count - 1})`;
-      const cls = `mjml-lens-m${id}-${n++}`;
-      rules.push(`.${cls}::after { content: ${cssString(text)}; }`);
+      const cls = messageClass(text);
       const end = model.getLineMaxColumn(line);
+      key += `|${line}:${kind}:${cls}`;
       decos.push({
         range: new monaco.Range(line, 1, line, end),
         options: {
@@ -76,8 +94,10 @@ export function attachLineLens(monaco: any, codeEditor: any, opts: LineLensOptio
         options: { afterContentClassName: `mjml-lens-msg mjml-lens-msg--${kind} ${cls}`, showIfCollapsed: true },
       });
     });
-    sheet.textContent = rules.join('\n');
-    decorations = codeEditor.deltaDecorations(decorations, decos);
+    if (key !== shown) {
+      shown = key;
+      decorations = codeEditor.deltaDecorations(decorations, decos);
+    }
     opts.onRender?.(all);
   };
 
@@ -89,6 +109,7 @@ export function attachLineLens(monaco: any, codeEditor: any, opts: LineLensOptio
     // Monaco drops an editor's decorations with the model it leaves.
     codeEditor.onDidChangeModel?.(() => {
       decorations = [];
+      shown = '';
       render();
     }),
   ];

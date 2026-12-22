@@ -76,16 +76,20 @@ export interface DiagnoseOptions {
 /** Every feature found with a verdict worth mentioning (hints included). */
 export function diagnose(src: string, opts: DiagnoseOptions = {}): CompatIssue[] {
   const targets = targetsFor(opts.families);
-  const cache = new Map<string, Verdict>();
+  const cache = new Map<string, { v: Verdict; message: string }>();
   const out: CompatIssue[] = [];
   (opts.hits || analyzeSource(src, { webFonts: opts.webFonts, mah: opts.mah, stylesheet: opts.stylesheet })).forEach((hit) => {
     const feature = featureBySlug(hit.slug);
     if (!feature) return;
-    const v = cache.get(hit.slug) || verdict(feature, targets);
-    cache.set(hit.slug, v);
+    let known = cache.get(hit.slug);
+    if (!known) {
+      const found = verdict(feature, targets);
+      cache.set(hit.slug, (known = { v: found, message: issueMessage(found, targets) }));
+    }
+    const { v, message } = known;
     const severity = capSeverity(hit, severityOf(v.tier, hit.onAttr || hit.soft));
     if (!severity) return;
-    out.push({ hit, feature, verdict: v, severity, message: issueMessage(v, targets) });
+    out.push({ hit, feature, verdict: v, severity, message });
   });
   return out;
 }

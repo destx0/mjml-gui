@@ -3,13 +3,15 @@
  * inline like the VS Code extension — tinted line, gutter icon and the
  * message after the line's code.
  *
- * Sources: the .mah compiler and the entity checks (owner `mah`) and Monaco's CSS linter over
+ * Sources: the .mah compiler, the entity, link and image checks (owner `mah`) and the CSS linter (cssLint.ts) over
  * `<style>` / inline `style=""` (owner `mah-css`). Other owners' markers
  * (Compatibility) share the inline lens (lineLens.ts).
  */
 import { cssShadow, Diagnostic, keepCssMessage, mapErrors, ValidationError } from './diagnostics';
 import { entityDiagnostics } from './entities';
 import { attachLineLens } from './lineLens';
+import { cssLinter } from './cssLint';
+import { pace } from './pace';
 import { MAH_LANGUAGE } from './mahLanguage';
 import { IgnoreCheck, ignoreNextLineComment, ignoreRules, ruleOfMarker } from './ignore';
 
@@ -26,8 +28,10 @@ export interface ErrorLensOptions {
   validate: (src: string) => ValidationError[] | Promise<ValidationError[]>;
   /** Diagnostics changed. */
   onChange?: (counts: LensCounts) => void;
-  /** Debounce after typing, ms. */
+  /** Debounce after typing, ms (default: by what a check costs). */
   delay?: number;
+  /** More checks of the text itself (links, images). */
+  extra?: (src: string) => Diagnostic[];
   /** Offer "Ignore …" quick fixes (ignore comments are dropped from the output). */
   canIgnore?: () => boolean;
 }
@@ -159,52 +163,18 @@ function ignoreEdit(model: any, p: Problem, scope: 'line' | 'file', monaco: any)
 }
 
 let seq = 0;
-
-let cssDefaultsSet = false;
-/** Monaco's CSS and SCSS linters, set for email. */
-export function configureCssLint(monaco: any) {
-  if (cssDefaultsSet) return;
-  cssDefaultsSet = true;
-  try {
-    const options = {
-      validate: true,
-      lint: {
-        compatibleVendorPrefixes: 'ignore',
-        vendorPrefix: 'ignore',
-        duplicateProperties: 'warning',
-        emptyRules: 'ignore',
-        importStatement: 'ignore',
-        boxModel: 'ignore',
-        universalSelector: 'ignore',
-        zeroUnits: 'ignore',
-        fontFaceProperties: 'warning',
-        hexColorLength: 'error',
-        argumentsInColorFunction: 'error',
-        unknownProperties: 'warning',
-        ieHack: 'ignore',
-        unknownVendorSpecificProperties: 'ignore',
-        propertyIgnoredDueToDisplay: 'ignore',
-        important: 'ignore',
-        float: 'ignore',
-        idSelector: 'ignore',
-      },
-    };
-    monaco.languages.css?.cssDefaults?.setOptions?.(options);
-    monaco.languages.css?.scssDefaults?.setOptions?.(options);
-  } catch {
-    // CSS language not bundled — .mah checks still run
-  }
-}
+/** A tag or a value still being typed isn't an error yet. */
+const HALF_TYPED_MS = 120;
 
 export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOptions): ErrorLensHandle {
   const id = ++seq;
   const model = codeEditor.getModel();
   const Sev = monaco.MarkerSeverity;
-  configureCssLint(monaco);
+  const lint = cssLinter(monaco, 'css');
 
   let cssModel: any = null;
   try {
-    cssModel = monaco.editor.createModel('', 'css', monaco.Uri.parse(`inmemory://mahmail/style-${id}.css`));
+    cssModel = monaco.editor.createModel('', lint ? 'plaintext' : 'css', monaco.Uri.parse(`inmemory://mahmail/style-${id}.css`));
   } catch {
     cssModel = null;
   }
@@ -242,17 +212,30 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     }
   };
 
-  const mirrorCss = () => {
-    if (!cssModel || disposed) return;
-    const markers = monaco.editor
-      .getModelMarkers({ resource: cssModel.uri })
+  const showCss = (found: any[]) => {
+    if (disposed) return;
+    const markers = found
       .filter((m: any) => m.severity >= Sev.Warning && keepCssMessage(m.message))
       .filter((m: any) => !ignored(m.startLineNumber, ruleOfMarker({ owner: OWNER_CSS, code: m.code })))
       .map((m: any) => ({ ...m, owner: undefined, resource: undefined, source: 'CSS' }));
     monaco.editor.setModelMarkers(model, OWNER_CSS, markers);
   };
+  /** Without the direct linter: what Monaco found in the shadow, in its own time. */
+  const mirrorCss = () => cssModel && !lint && showCss(monaco.editor.getModelMarkers({ resource: cssModel.uri }));
+  const lintCss = (src: string, thisRun: number) => {
+    if (!cssModel) return;
+    const shadow = cssShadow(src);
+    const changed = cssModel.getValue() !== shadow;
+    changed && cssModel.setValue(shadow);
+    if (lint)
+      lint(cssModel)
+        .then((found) => thisRun === runSeq && showCss(found))
+        .catch(() => undefined); // the linter didn't load: the other checks still run
+    else changed || mirrorCss();
+  };
 
   let runSeq = 0;
+  let cost = 0;
   const run = async (): Promise<Diagnostic[]> => {
     timer && clearTimeout(timer);
     timer = null;
@@ -260,6 +243,8 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     const thisRun = ++runSeq;
     const src = model.getValue();
     ignored = ignoreRules(src);
+    lintCss(src, thisRun);
+    const started = performance.now();
     let mapped: Diagnostic[] = [];
     try {
       const rawErrors = (await opts.validate(src)) || [];
@@ -269,23 +254,19 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       if (disposed || thisRun !== runSeq) return [];
       mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: '.mah' }];
     }
-    mapped.push(...entityDiagnostics(src));
+    mapped.push(...entityDiagnostics(src), ...(opts.extra?.(src) ?? []));
     const diags = mapped.filter(
       (d) => d.severity === 'error' || !ignored(model.getPositionAt(d.start).lineNumber, ruleOfMarker({ owner: OWNER_MAH, code: d.code })),
     );
     fixes = diags.filter((d) => d.fix);
     monaco.editor.setModelMarkers(model, OWNER_MAH, diags.map(toMarker));
-    if (cssModel) {
-      const shadow = cssShadow(src);
-      if (cssModel.getValue() !== shadow) cssModel.setValue(shadow);
-      else mirrorCss();
-    }
+    cost = performance.now() - started;
     return diags;
   };
 
   const schedule = () => {
     timer && clearTimeout(timer);
-    timer = setTimeout(run, opts.delay ?? 400);
+    timer = setTimeout(run, opts.delay ?? pace(cost, HALF_TYPED_MS, 400));
   };
 
   const subs = [

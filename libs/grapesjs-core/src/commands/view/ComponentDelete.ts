@@ -1,27 +1,37 @@
 import { isArray } from 'underscore';
-import Component from '../../dom_components/model/Component';
-import { CommandObject } from './CommandAbstract';
+import type Component from '../../dom_components/model/Component';
+import Editor from '../../editor';
+import type { CommandPublicFnFromHandler } from '../registryHelpers';
+import CommandAbstract from './CommandAbstract';
 
-const command: CommandObject<{ component?: Component }> = {
-  run(ed, s, opts = {}) {
-    const toSelect: Component[] = [];
+export interface ComponentDeleteRunOptions {
+  component?: Component | Component[];
+}
+
+export interface ComponentDeleteCommandRegistryRun {
+  'core:component-delete': CommandPublicFnFromHandler<CommandComponentDelete['run']>;
+}
+
+export default class CommandComponentDelete extends CommandAbstract<ComponentDeleteRunOptions> {
+  run(ed: Editor, s: any, opts: ComponentDeleteRunOptions = {}) {
+    const removed: Component[] = [];
     let components = opts.component || ed.getSelectedAll();
     components = isArray(components) ? [...components] : [components];
 
-    components.filter(Boolean).forEach(component => {
+    components.filter(Boolean).forEach((component) => {
       if (!component.get('removable')) {
-        toSelect.push(component);
         return this.em.logWarning('The element is not removable', {
           component,
         });
       }
-      component.remove();
+
+      removed.push(component);
+      const cmp = component.delegate?.remove?.(component) || component;
+      cmp.remove();
     });
 
-    ed.select(toSelect);
+    ed.selectRemove(removed);
 
-    return components;
-  },
-};
-
-export default command;
+    return removed;
+  }
+}

@@ -13,32 +13,54 @@
  * ```js
  * const { Parser } = editor;
  * ```
- * ## Available Events
- * * `parse:html` - On HTML parse, an object containing the input and the output of the parser is passed as an argument
- * * `parse:css` - On CSS parse, an object containing the input and the output of the parser is passed as an argument
+ *
+ * {REPLACE_EVENTS}
  *
  * ## Methods
  * * [getConfig](#getconfig)
  * * [parseHtml](#parsehtml)
  * * [parseCss](#parsecss)
+ * * [parseStyle](#parsestyle)
+ * * [addParserCode](#addparsercode)
+ * * [getParserCode](#getparsercode)
+ * * [removeParserCode](#removeparsercode)
  *
  * @module Parser
  */
 import { Module } from '../abstract';
+import { ObjectAny } from '../common';
 import EditorModel from '../editor/model/Editor';
-import defaults, { HTMLParserOptions, ParserConfig } from './config/config';
+import defConfig, { HTMLParserOptions, ParserConfig } from './config/config';
 import ParserCss from './model/ParserCss';
 import ParserHtml from './model/ParserHtml';
+import { CustomParserCode, CustomParserCodeFunction, ParserEvents } from './types';
 
 export default class ParserModule extends Module<ParserConfig & { name?: string }> {
-  parserHtml: ReturnType<typeof ParserHtml>;
-  parserCss: ReturnType<typeof ParserCss>;
+  parserHtml: ParserHtml;
+  parserCss: ParserCss;
+  parsersCode = new Map<string, CustomParserCode>();
+  events = ParserEvents;
+  private _parserCode = '';
 
   constructor(em: EditorModel) {
-    super(em, 'Parser', defaults);
+    super(em, 'Parser', defConfig());
     const { config } = this;
-    this.parserCss = ParserCss(em, config);
-    this.parserHtml = ParserHtml(em, config);
+    this.parserCss = new ParserCss(em, config);
+    this.parserHtml = new ParserHtml(em, config);
+    const { parserCode } = config;
+    Object.entries(config.parsersCode || {}).forEach(([id, parser]) => this.addParserCode(id, parser));
+    if (parserCode !== undefined) {
+      this.parserCode = parserCode;
+    }
+  }
+
+  get parserCode() {
+    return this._parserCode;
+  }
+
+  set parserCode(value: string) {
+    this._parserCode = value || '';
+    this.getConfig().parserCode = this._parserCode;
   }
 
   /**
@@ -55,6 +77,14 @@ export default class ParserModule extends Module<ParserConfig & { name?: string 
    * @param  {String} [options.htmlType] [HTML mime type](https://developer.mozilla.org/en-US/docs/Web/API/DOMParser/parseFromString#Argument02) to parse
    * @param  {Boolean} [options.allowScripts=false] Allow `<script>` tags
    * @param  {Boolean} [options.allowUnsafeAttr=false] Allow unsafe HTML attributes (eg. `on*` inline event handlers)
+   * @param  {Boolean} [options.allowUnsafeAttrValue=false] Allow unsafe HTML attribute values (eg. `src="javascript:..."`)
+   * @param  {Boolean} [options.keepEmptyTextNodes=false] Keep whitespaces regardless of whether they are meaningful
+   * @param  {Boolean} [options.asDocument] Treat the HTML string as document
+   * @param  {Boolean|Function} [options.detectDocument] Indicate if or how to detect if the HTML string should be treated as document
+   * @param  {String} [options.parserCode] Use a specific parser from the code parser registry. Pass an empty string to force the built-in/legacy parser path.
+   * @param  {Function} [options.preParser] How to pre-process the HTML string before parsing
+   * @param  {Boolean} [options.convertDataGjsAttributesHyphens=false] Convert `data-gjs-*` attributes from hyphenated to camelCase (eg. `data-gjs-my-component` to `data-gjs-myComponent`)
+   * @param  {Boolean|Array<String>|Function} [options.convertAttributeValues=false] Convert regular HTML attribute values using the same parser used by `data-gjs-*` attributes
    * @returns {Object} Object containing the result `{ html: ..., css: ... }`
    * @example
    * const resHtml = Parser.parseHtml(`<table><div>Hi</div></table>`, {
@@ -69,7 +99,7 @@ export default class ParserModule extends Module<ParserConfig & { name?: string 
    */
   parseHtml(input: string, options: HTMLParserOptions = {}) {
     const { em, parserHtml } = this;
-    parserHtml.compTypes = (em.Components.getTypes() || {}) as any;
+    parserHtml.compTypes = em.Components.getTypes() || [];
     return parserHtml.parse(input, this.parserCss, options);
   }
 
@@ -83,6 +113,61 @@ export default class ParserModule extends Module<ParserConfig & { name?: string 
    */
   parseCss(input: string) {
     return this.parserCss.parse(input);
+  }
+
+  /**
+   * Parse style declarations using the native or custom CSS parser.
+   * @param {String} input Style string to parse
+   * @returns {Object} Style object
+   * @example
+   * const style = Parser.parseStyle('color: red; width: 100px');
+   * // { color: 'red', width: '100px' }
+   */
+  parseStyle(input: string) {
+    return this.parserCss.parseStyle(input);
+  }
+
+  /**
+   * Add a new HTML code parser to the registry.
+   * @param {string} id Parser ID
+   * @param {Function} parse Parser function
+   * @param {Object} [options={}] Parser options
+   * @param {Boolean} [options.skipSelect=false] Avoid selecting the added parser as default
+   * @returns {Object} Added parser definition
+   */
+  addParserCode(id: string, parse: CustomParserCodeFunction, options: { skipSelect?: boolean } = {}) {
+    const parser = { id, parse };
+    this.parsersCode.set(id, parser);
+    !options.skipSelect && (this.parserCode = id);
+    return parser;
+  }
+
+  /**
+   * Get an HTML code parser by id.
+   * @param {string} id Parser ID
+   * @returns {Object|undefined} Parser definition
+   */
+  getParserCode(id: string) {
+    return this.parsersCode.get(id);
+  }
+
+  /**
+   * Remove an HTML code parser from the registry.
+   * @param {string} id Parser ID
+   * @returns {Object|undefined} Removed parser definition
+   */
+  removeParserCode(id: string) {
+    const parser = this.parsersCode.get(id);
+    if (!parser) return;
+    this.parsersCode.delete(id);
+    this.parserCode === id && (this.parserCode = '');
+    return parser;
+  }
+
+  __emitEvent(event: string, data: ObjectAny) {
+    const { em, events } = this;
+    em.trigger(event, data);
+    em.trigger(events.all, { event, ...data } as any);
   }
 
   destroy() {}

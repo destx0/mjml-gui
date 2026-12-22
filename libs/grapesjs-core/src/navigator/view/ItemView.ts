@@ -1,11 +1,15 @@
-import { isString, bindAll } from 'underscore';
+import { bindAll, isString } from 'underscore';
 import { View, ViewOptions } from '../../common';
-import { getModel, isEscKey, isEnterKey } from '../../utils/mixins';
+import Component from '../../dom_components/model/Component';
 import ComponentView from '../../dom_components/view/ComponentView';
-import Component, { eventDrag } from '../../dom_components/model/Component';
-import ItemsView from './ItemsView';
 import EditorModel from '../../editor/model/Editor';
+import { isEnterKey, isEscKey } from '../../utils/dom';
 import LayerManager from '../index';
+import { LayerEvents } from '../types';
+import ItemsView from './ItemsView';
+import { getOnComponentDrag, getOnComponentDragEnd, getOnComponentDragStart } from '../../commands';
+import Sorter from '../../utils/sorter/Sorter';
+import LayersComponentNode from '../../utils/sorter/LayersComponentNode';
 
 export type ItemViewProps = ViewOptions & {
   ItemView: ItemView;
@@ -19,12 +23,13 @@ export type ItemViewProps = ViewOptions & {
 };
 
 const inputProp = 'contentEditable';
+const dataToggleMove = 'data-toggle-move';
 
 export default class ItemView extends View {
   events() {
     return {
-      'mousedown [data-toggle-move]': 'startSort',
-      'touchstart [data-toggle-move]': 'startSort',
+      [`mousedown [${dataToggleMove}]`]: 'startSort',
+      [`touchstart [${dataToggleMove}]`]: 'startSort',
       'click [data-toggle-visible]': 'toggleVisibility',
       'click [data-toggle-open]': 'toggleOpening',
       'click [data-toggle-select]': 'handleSelect',
@@ -42,10 +47,10 @@ export default class ItemView extends View {
     const count = module.getComponents(model).length;
     const addClass = !count ? this.clsNoChild : '';
     const clsTitle = `${this.clsTitle} ${addClass}`;
-    const clsTitleC = `${this.clsTitleC} ${ppfx}one-bg`;
+    const clsTitleC = `${this.clsTitleC}`;
     const clsInput = `${this.inputNameCls} ${clsNoEdit} ${ppfx}no-app`;
-    const level = opt.level + 1;
-    const gut = `${30 + level * 10}px`;
+    const level = opt.level || 0;
+    const gut = `${level * 10}px`;
     const name = model.getName();
     const icon = model.getIcon();
     const clsBase = `${pfx}layer`;
@@ -53,26 +58,33 @@ export default class ItemView extends View {
     const { move, eye, eyeOff, chevron } = icons!;
 
     return `
-      ${
-        hidable
-          ? `<i class="${pfx}layer-vis" data-toggle-visible>
-            <i class="${pfx}layer-vis-on">${eye}</i>
-            <i class="${pfx}layer-vis-off">${eyeOff}</i>
-          </i>`
-          : ''
-      }
-      <div class="${clsTitleC}">
-        <div class="${clsTitle}" style="padding-left: ${gut}" data-toggle-select>
-          <div class="${pfx}layer-title-inn" title="${name}">
-            <i class="${this.clsCaret}" data-toggle-open>${chevron}</i>
-            ${icon ? `<span class="${clsBase}__icon">${icon}</span>` : ''}
-            <span class="${clsInput}" data-name>${name}</span>
+      <div class="${pfx}layer-item ${ppfx}one-bg" data-toggle-select>
+        <div class="${pfx}layer-item-left">
+          ${
+            hidable
+              ? `<i class="${pfx}layer-vis" data-toggle-visible>
+                <i class="${pfx}layer-vis-on">${eye}</i>
+                <i class="${pfx}layer-vis-off">${eyeOff}</i>
+              </i>`
+              : ''
+          }
+          <div class="${clsTitleC}">
+            <div class="${clsTitle}" style="padding-left: ${gut}">
+              <div class="${pfx}layer-title-inn" title="${name}">
+                <i class="${this.clsCaret}" data-toggle-open>${chevron}</i>
+                  ${icon ? `<span class="${clsBase}__icon">${icon}</span>` : ''}
+                <span class="${clsInput}" data-name>${name}</span>
+              </div>
+            </div>
           </div>
         </div>
+        <div class="${pfx}layer-item-right">
+          <div class="${this.clsCount}" data-count>${count || ''}</div>
+          <div class="${this.clsMove}" ${dataToggleMove}>${move || ''}</div>
+        </div>
       </div>
-      <div class="${this.clsCount}" data-count>${count || ''}</div>
-      <div class="${this.clsMove}" data-toggle-move>${move || ''}</div>
-      <div class="${this.clsChildren}"></div>`;
+      <div class="${this.clsChildren}"></div>
+    `;
   }
 
   public get em(): EditorModel {
@@ -87,10 +99,10 @@ export default class ItemView extends View {
     return this.config.stylePrefix;
   }
 
-  opt: any;
-  module: any;
+  opt: ItemViewProps;
+  module: LayerManager;
   config: any;
-  sorter: any;
+  sorter: Sorter<Component, LayersComponentNode>;
   /** @ts-ignore */
   model!: Component;
   parentView: ItemView;
@@ -106,10 +118,8 @@ export default class ItemView extends View {
   clsEdit: string;
   clsNoEdit: string;
   _rendered?: boolean;
-  eyeEl?: JQuery<HTMLElement>;
   caret?: JQuery<HTMLElement>;
   inputName?: HTMLElement;
-  cnt?: HTMLElement;
 
   constructor(opt: ItemViewProps) {
     super(opt);
@@ -145,13 +155,13 @@ export default class ItemView extends View {
       ['change:open', this.updateOpening],
       ['change:layerable', this.updateLayerable],
       ['change:style:display', this.updateVisibility],
+      ['change:draggable', this.updateMove],
       ['rerender:layer', this.render],
       ['change:name change:custom-name', this.updateName],
       // @ts-ignore
-    ].forEach(item => this.listenTo(model, item[0], item[1]));
+    ].forEach((item) => this.listenTo(model, item[0], item[1]));
     this.$el.data('model', model);
     this.$el.data('collection', components);
-    // @ts-ignore
     model.viewLayer = this;
     onInit.bind(this)({
       component: model,
@@ -165,11 +175,7 @@ export default class ItemView extends View {
   }
 
   getVisibilityEl() {
-    if (!this.eyeEl) {
-      this.eyeEl = this.$el.children(`.${this.pfx}layer-vis`);
-    }
-
-    return this.eyeEl;
+    return this.getItemContainer().find('[data-toggle-visible]');
   }
 
   updateVisibility() {
@@ -181,6 +187,15 @@ export default class ItemView extends View {
     this.getVisibilityEl()[method](`${pfx}layer-off`);
   }
 
+  updateMove() {
+    const { model, config } = this;
+    const el = this.getItemContainer().find(`[${dataToggleMove}]`)[0];
+    if (el) {
+      const isDraggable = model.get('draggable') && config.sortable;
+      el.style.display = isDraggable ? '' : 'none';
+    }
+  }
+
   /**
    * Toggle visibility
    * @param	Event
@@ -188,7 +203,7 @@ export default class ItemView extends View {
    * @return 	void
    * */
   toggleVisibility(ev?: MouseEvent) {
-    ev?.stopPropagation();
+    ev?.stopImmediatePropagation();
     const { module, model } = this;
     module.setVisible(model, !module.isVisible(model));
   }
@@ -217,20 +232,16 @@ export default class ItemView extends View {
    */
   handleEditEnd(ev?: KeyboardEvent) {
     ev?.stopPropagation();
-    const { em, $el, clsNoEdit, clsEdit } = this;
+    const { em, $el, clsNoEdit, clsEdit, model } = this;
     const inputEl = this.getInputName();
     const name = inputEl.textContent!;
     inputEl.scrollLeft = 0;
     inputEl[inputProp] = 'false';
-    this.setName(name, { component: this.model, propName: 'custom-name' });
+    model.setName(name);
     em.setEditing(false);
     $el.find(`.${this.inputNameCls}`).addClass(clsNoEdit).removeClass(clsEdit);
     // Ensure to always update the layer name #4544
     this.updateName();
-  }
-
-  setName(name: string, { propName }: { propName: string; component?: Component }) {
-    this.model.set(propName, name);
   }
 
   /**
@@ -309,14 +320,20 @@ export default class ItemView extends View {
    * */
   startSort(ev: MouseEvent) {
     ev.stopPropagation();
-    const { em, sorter } = this;
+    const { em, sorter, model } = this;
     // Right or middel click
     if (ev.button && ev.button !== 0) return;
 
     if (sorter) {
-      sorter.onStart = (data: any) => em.trigger(`${eventDrag}:start`, data);
-      sorter.onMoveClb = (data: any) => em.trigger(eventDrag, data);
-      sorter.startSort(ev.target);
+      const toMove = model.delegate?.move?.(model) || model;
+      sorter.eventHandlers = {
+        legacyOnStartSort: getOnComponentDragStart(em),
+        legacyOnMoveClb: getOnComponentDrag(em),
+        legacyOnEndMove: getOnComponentDragEnd(em, [toMove]),
+        ...sorter.eventHandlers,
+      };
+      const element = (toMove as any).viewLayer?.el || ev.target;
+      sorter.startSort([{ element }]);
     }
   }
 
@@ -334,38 +351,37 @@ export default class ItemView extends View {
     ]);
   }
 
+  getItemContainer() {
+    return this.$el.children('[data-toggle-select]');
+  }
+
   /**
    * Update item aspect after children changes
    *
    * @return void
    * */
   checkChildren() {
-    const { model, clsNoChild, $el, module } = this;
+    const { model, clsNoChild, module } = this;
     const count = module.getComponents(model).length;
-    const title = $el.children(`.${this.clsTitleC}`).children(`.${this.clsTitle}`);
-    let { cnt } = this;
-
-    if (!cnt) {
-      cnt = $el.children('[data-count]').get(0);
-      this.cnt = cnt;
-    }
+    const itemEl = this.getItemContainer();
+    const title = itemEl.find(`.${this.clsTitle}`);
+    const countEl = itemEl.find('[data-count]');
 
     title[count ? 'removeClass' : 'addClass'](clsNoChild);
-    if (cnt) cnt.innerHTML = count || '';
+    countEl.html(`${count || ''}`);
     !count && module.setOpen(model, false);
   }
 
   getCaret() {
     if (!this.caret || !this.caret.length) {
-      this.caret = this.$el.children(`.${this.clsTitleC}`).find(`.${this.clsCaret}`);
+      this.caret = this.getItemContainer().find(`.${this.clsCaret}`);
     }
 
     return this.caret;
   }
 
-  setRoot(el: Component | string) {
-    el = isString(el) ? this.em.getWrapper().find(el)[0] : el;
-    const model = getModel(el, 0);
+  setRoot(cmp: Component | string) {
+    const model = isString(cmp) ? this.em.getWrapper()?.find(cmp)[0]! : cmp;
     if (!model) return;
     this.stopListening();
     this.model = model;
@@ -385,6 +401,7 @@ export default class ItemView extends View {
 
   remove(...args: []) {
     View.prototype.remove.apply(this, args);
+    delete this.model.viewLayer;
     this.__clearItems();
     return this;
   }
@@ -417,16 +434,13 @@ export default class ItemView extends View {
       el.find(`.${this.clsChildren}`).append(children);
     }
 
-    if (!model.get('draggable') || !config.sortable) {
-      el.children(`.${this.clsMove}`).remove();
-    }
-
     !module.isVisible(model) && (this.className += ` ${pfx}hide`);
     hidden && (this.className += ` ${ppfx}hidden`);
     el.attr('class', this.className!);
     this.updateStatus();
     this.updateOpening();
     this.updateVisibility();
+    this.updateMove();
     this.__render();
     this._rendered = true;
     return this;
@@ -437,6 +451,6 @@ export default class ItemView extends View {
     const { onRender } = config;
     const opt = { component: model, el };
     onRender.bind(this)(opt);
-    this.em.trigger('layer:render', opt);
+    this.em.trigger(LayerEvents.render, opt);
   }
 }

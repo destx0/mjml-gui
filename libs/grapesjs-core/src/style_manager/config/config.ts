@@ -1,11 +1,22 @@
-import { PropertyProps } from '../model/Property';
+import { PropertyTypes } from '..';
+import type { PropertyParseValue } from '../model/Property';
 import { SectorProperties } from '../model/Sector';
 
 export interface StyleManagerConfig {
   /**
    * Default sectors and properties
    */
-  sectors?: (Omit<SectorProperties, 'properties'> & { properties?: (string | PropertyProps)[] })[];
+  sectors?: (Omit<SectorProperties, 'properties'> & { properties?: (string | PropertyTypes)[] })[];
+
+  /**
+   * Pass a custom function to parse property values globally.
+   *
+   * @example
+   * parseValue: ({ value, parse }) => {
+   *  return value.startsWith('var(--') ? { value, unit: '' } : parse();
+   * }
+   */
+  parseValue?: PropertyParseValue;
 
   /**
    * Specify the element to use as a container, string (query) or HTMLElement.
@@ -66,7 +77,7 @@ export interface StyleManagerConfig {
   pStylePrefix?: string;
 }
 
-export default {
+const config: () => StyleManagerConfig = () => ({
   sectors: [
     {
       name: 'General',
@@ -128,4 +139,6 @@ export default {
   showComputed: true,
   clearProperties: true,
   avoidComputed: ['width', 'height'],
-} as StyleManagerConfig;
+});
+
+export default config;

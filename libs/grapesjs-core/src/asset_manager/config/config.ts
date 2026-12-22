@@ -1,3 +1,5 @@
+import { UploadFileFn } from '../types';
+
 export interface AssetManagerConfig {
   /**
    * Default assets.
@@ -46,10 +48,15 @@ export interface AssetManagerConfig {
    */
   credentials?: RequestCredentials;
   /**
-   * Allow uploading multiple files per request. If disabled filename will not have '[]' appended.
+   * Allow uploading multiple files per request. If disabled filename will not have the 'multiUploadSuffix' appended.
    * @default true
    */
   multiUpload?: boolean;
+  /**
+   * The suffix to append to 'uploadName' when 'multiUpload' is true.
+   * @default '[]'
+   */
+  multiUploadSuffix?: string;
   /**
    * If true, tries to add automatically uploaded assets. To make it work the server should respond with a JSON containing assets in a data key, eg:
    * { data: [ 'https://.../image.png', {src: 'https://.../image2.png'} ]
@@ -78,7 +85,7 @@ export interface AssetManagerConfig {
    *  // ...send somewhere
    * }
    */
-  uploadFile?: (ev: DragEvent) => void;
+  uploadFile?: UploadFileFn;
   /**
    * In the absence of 'uploadFile' or 'upload' assets will be embedded as Base64.
    * @default true
@@ -136,7 +143,7 @@ export interface AssetManagerConfig {
   dropzoneContent?: string;
 }
 
-const config: AssetManagerConfig = {
+const config: () => AssetManagerConfig = () => ({
   assets: [],
   noAssets: '',
   stylePrefix: 'am-',
@@ -146,6 +153,7 @@ const config: AssetManagerConfig = {
   params: {},
   credentials: 'include',
   multiUpload: true,
+  multiUploadSuffix: '[]',
   autoAdd: true,
   customFetch: undefined,
   uploadFile: undefined,
@@ -157,6 +165,6 @@ const config: AssetManagerConfig = {
   dropzone: false,
   openAssetsOnDrop: true,
   dropzoneContent: '',
-};
+});
 
 export default config;

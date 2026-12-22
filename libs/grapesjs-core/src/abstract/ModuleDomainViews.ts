@@ -5,7 +5,7 @@ import { View } from '../common';
 
 export default abstract class ModuleDomainViews<
   TCollection extends ModuleCollection,
-  TItemView extends ModuleView
+  TItemView extends ModuleView,
 > extends ModuleView<TCollection> {
   // Defines the View per type
   itemsView = '';
@@ -43,7 +43,7 @@ export default abstract class ModuleDomainViews<
    * @private
    * */
   private add(model: ModuleModel, fragment?: DocumentFragment) {
-    const { reuseView, viewCollection, itemsView = {} } = this;
+    const { reuseView, viewCollection } = this;
     var frag = fragment || null;
     var typeField = model.get(this.itemType);
     let view;
@@ -64,11 +64,11 @@ export default abstract class ModuleDomainViews<
   }
 
   render() {
-    var frag = document.createDocumentFragment();
+    const frag = document.createDocumentFragment();
     this.clearItems();
     this.$el.empty();
 
-    if (this.collection.length) this.collection.each(model => this.add(model, frag));
+    if (this.collection.length) this.collection.each((model) => this.add(model, frag));
 
     this.$el.append(frag);
     this.onRender();

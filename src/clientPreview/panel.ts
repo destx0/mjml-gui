@@ -38,8 +38,11 @@ export function clientPreviewSection(editor: Editor): HTMLElement | null {
     if (state.findings && (!real || state.checks.length)) body.appendChild(findingsList(state.findings, state.checks));
   };
 
-  const onFindings = () => {
-    if (!sec.isConnected) return editor.off(evClientFindings, onFindings);
+  const onFindings = (): void => {
+    if (!sec.isConnected) {
+      editor.off(evClientFindings, onFindings);
+      return;
+    }
     paint();
   };
   editor.on(evClientFindings, onFindings);

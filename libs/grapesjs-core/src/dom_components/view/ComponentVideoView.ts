@@ -1,10 +1,9 @@
-import ComponentVideo from '../model/ComponentVideo';
+import ComponentVideo, { YT_REFERRER_POLICY } from '../model/ComponentVideo';
 import ComponentImageView from './ComponentImageView';
 import ComponentView from './ComponentView';
 
-export default class ComponentVideoView extends ComponentImageView {
+export default class ComponentVideoView extends ComponentImageView<ComponentVideo> {
   videoEl?: HTMLVideoElement | HTMLIFrameElement;
-  model!: ComponentVideo;
 
   tagName() {
     return 'div';
@@ -19,8 +18,8 @@ export default class ComponentVideoView extends ComponentImageView {
     // @ts-ignore
     ComponentView.prototype.initialize.apply(this, arguments);
     const { model } = this;
-    const props = ['loop', 'autoplay', 'controls', 'color', 'rel', 'modestbranding', 'poster'];
-    const events = props.map(p => `change:${p}`).join(' ');
+    const props = ['loop', 'autoplay', 'controls', 'color', 'rel', 'poster', 'muted'];
+    const events = props.map((p) => `change:${p}`).join(' ');
     this.listenTo(model, 'change:provider', this.updateProvider);
     this.listenTo(model, 'change:src', this.updateSrc);
     this.listenTo(model, events, this.updateVideo);
@@ -81,6 +80,7 @@ export default class ComponentVideoView extends ComponentImageView {
           el.autoplay = model.get('autoplay');
           el.controls = model.get('controls');
           el.poster = model.get('poster');
+          el.muted = model.get('muted');
         }
       }
     }
@@ -117,8 +117,7 @@ export default class ComponentVideoView extends ComponentImageView {
   renderYoutube() {
     const el = document.createElement('iframe');
     el.src = this.model.getYoutubeSrc();
-    el.frameBorder = '0';
-    el.setAttribute('allowfullscreen', 'true');
+    this.updateYoutubeAttributes(el);
     this.initVideoEl(el);
     return el;
   }
@@ -126,8 +125,7 @@ export default class ComponentVideoView extends ComponentImageView {
   renderYoutubeNoCookie() {
     var el = document.createElement('iframe');
     el.src = this.model.getYoutubeNoCookieSrc();
-    el.frameBorder = '0';
-    el.setAttribute('allowfullscreen', 'true');
+    this.updateYoutubeAttributes(el);
     this.initVideoEl(el);
     return el;
   }
@@ -139,6 +137,12 @@ export default class ComponentVideoView extends ComponentImageView {
     el.setAttribute('allowfullscreen', 'true');
     this.initVideoEl(el);
     return el;
+  }
+
+  updateYoutubeAttributes(el: HTMLIFrameElement) {
+    el.frameBorder = '0';
+    el.setAttribute('allowfullscreen', 'true');
+    el.setAttribute('referrerpolicy', YT_REFERRER_POLICY);
   }
 
   initVideoEl(el: HTMLElement) {

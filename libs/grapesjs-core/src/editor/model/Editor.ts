@@ -2,8 +2,8 @@ import { isUndefined, isArray, contains, toArray, keys, bindAll } from 'undersco
 import Backbone from 'backbone';
 import $ from '../../utils/cash-dom';
 import Extender from '../../utils/extender';
-import { getModel, hasWin, isEmptyObj } from '../../utils/mixins';
-import { Model } from '../../common';
+import { hasWin, isEmptyObj, wait } from '../../utils/mixins';
+import { Model, Collection, ObjectAny } from '../../common';
 import Selected from './Selected';
 import FrameView from '../../canvas/view/FrameView';
 import Editor from '..';
@@ -32,15 +32,22 @@ import CodeManagerModule from '../../code_manager';
 import UndoManagerModule from '../../undo_manager';
 import RichTextEditorModule from '../../rich_text_editor';
 import CommandsModule from '../../commands';
+import PluginManager from '../../plugin_manager';
 import StyleManager from '../../style_manager';
 import CssRule from '../../css_composer/model/CssRule';
 import { HTMLGeneratorBuildOptions } from '../../code_manager/model/HtmlGenerator';
 import { CssGeneratorBuildOptions } from '../../code_manager/model/CssGenerator';
 import ComponentView from '../../dom_components/view/ComponentView';
-import { ProjectData } from '../../storage_manager/model/IStorage';
+import { ProjectData, StorageOptions } from '../../storage_manager/model/IStorage';
 import CssRules from '../../css_composer/model/CssRules';
-import Frame from '../../canvas/model/Frame';
-import { DragMode } from '../../dom_components/model/types';
+import { AddComponentsOption, ComponentAdd, DragMode } from '../../dom_components/model/types';
+import ComponentWrapper from '../../dom_components/model/ComponentWrapper';
+import { CanvasSpotBuiltInTypes } from '../../canvas/model/CanvasSpot';
+import DataSourceManager from '../../data_sources';
+import { ComponentsEvents } from '../../dom_components/types';
+import { InitEditorConfig } from '../..';
+import { EditorEvents, SelectComponentOptions } from '../types';
+import type { EditorEvent, EditorEventCallbacks, EditorEventHandler } from '../types';
 
 Backbone.$ = $;
 
@@ -62,13 +69,17 @@ const deps: (new (em: EditorModel) => IModule)[] = [
   LayerManager,
   CanvasModule,
   CommandsModule,
+  PluginManager,
   BlockManager,
+  DataSourceManager,
 ];
 const storableDeps: (new (em: EditorModel) => IModule & IStorableModule)[] = [
+  DataSourceManager, // Ensure DS are loaded before other modules
   AssetManager,
   CssComposer,
   PageManager,
   ComponentManager,
+  SelectorManager,
 ];
 
 Extender({ $ });
@@ -79,6 +90,12 @@ const logs = {
   warning: console.warn,
   error: console.error,
 };
+
+export interface EditorLoadOptions {
+  /** Clear the editor state (eg. dirty counter, undo manager, etc.). */
+  clear?: boolean;
+  initial?: boolean;
+}
 
 export default class EditorModel extends Model {
   defaults() {
@@ -97,12 +114,16 @@ export default class EditorModel extends Model {
       device: '',
     };
   }
-
+  Model = Model;
+  Collection = Collection;
+  events = EditorEvents;
   __skip = false;
   defaultRunning = false;
+  loadTriggered = false;
   destroyed = false;
-  _config: EditorConfig;
+  _config: InitEditorConfig;
   _storageTimeout?: ReturnType<typeof setTimeout>;
+  _isStoring: boolean = false;
   attrsOrig: any;
   timedInterval?: ReturnType<typeof setTimeout>;
   updateItr?: ReturnType<typeof setTimeout>;
@@ -138,6 +159,10 @@ export default class EditorModel extends Model {
 
   get Commands(): CommandsModule {
     return this.get('Commands');
+  }
+
+  get Plugins(): PluginManager {
+    return this.get('PluginManager');
   }
 
   get Keymaps(): KeymapsModule {
@@ -220,6 +245,29 @@ export default class EditorModel extends Model {
     return this.get('StyleManager');
   }
 
+  get DataSources(): DataSourceManager {
+    return this.get('DataSources');
+  }
+
+  on<E extends EditorEvent>(event: E, callback: EditorEventHandler<E>, context?: any) {
+    return super.on(event, callback, context);
+  }
+
+  once<E extends EditorEvent>(event: E, callback: EditorEventHandler<E>, context?: any) {
+    return super.once(event, callback, context);
+  }
+
+  off<E extends EditorEvent>(event?: E, callback?: EditorEventHandler<E>, context?: any) {
+    return super.off(event, callback, context);
+  }
+
+  trigger<E extends EditorEvent>(
+    event: E,
+    ...args: E extends keyof EditorEventCallbacks ? EditorEventCallbacks[E] : any[]
+  ) {
+    return super.trigger(event, ...args);
+  }
+
   constructor(conf: EditorConfig = {}) {
     super();
     this._config = conf;
@@ -239,10 +287,13 @@ export default class EditorModel extends Model {
     }
 
     this.attrsOrig = el
-      ? toArray(el.attributes).reduce((res, next) => {
-          res[next.nodeName] = next.nodeValue;
-          return res;
-        }, {} as Record<string, any>)
+      ? toArray(el.attributes).reduce(
+          (res, next) => {
+            res[next.nodeName] = next.nodeValue;
+            return res;
+          },
+          {} as Record<string, any>,
+        )
       : '';
 
     // Move components to pages
@@ -251,19 +302,19 @@ export default class EditorModel extends Model {
     }
 
     // Load modules
-    deps.forEach(constr => this.loadModule(constr));
-    storableDeps.forEach(constr => this.loadStorableModule(constr));
+    deps.forEach((constr) => this.loadModule(constr));
+    storableDeps.forEach((constr) => this.loadStorableModule(constr));
     this.on('change:componentHovered', this.componentHovered, this);
     this.on('change:changesCount', this.updateChanges, this);
     this.on('change:readyLoad change:readyCanvas', this._checkReady, this);
-    toLog.forEach(e => this.listenLog(e));
+    toLog.forEach((e) => this.listenLog(e as keyof typeof logs));
 
     // Deprecations
-    [{ from: 'change:selectedComponent', to: 'component:toggled' }].forEach(event => {
+    [{ from: 'change:selectedComponent', to: ComponentsEvents.toggled }].forEach((event) => {
       const eventFrom = event.from;
       const eventTo = event.to;
       this.listenTo(this, eventFrom, (...args) => {
-        this.trigger(eventTo, ...args);
+        this.trigger(eventTo, ...(args as any));
         this.logWarning(`The event '${eventFrom}' is deprecated, replace it with '${eventTo}'`);
       });
     });
@@ -279,13 +330,32 @@ export default class EditorModel extends Model {
     return this.config.el;
   }
 
-  listenLog(event: string) {
-    //@ts-ignore
-    this.listenTo(this, `log:${event}`, logs[event]);
+  listenLog(event: keyof typeof logs) {
+    this.listenTo(this, `log:${event}`, (...args) => {
+      if (!this.config.log) return;
+      const logFn = logs[event];
+      logFn?.(...args);
+    });
   }
 
   get config() {
     return this._config;
+  }
+
+  get version() {
+    return this.config.grapesjs?.version || '';
+  }
+
+  get isHeadless() {
+    return !!this.config.headless;
+  }
+
+  get isShallow() {
+    return !!this.get('isShallow');
+  }
+
+  initModules() {
+    this.modules.forEach((module) => module.onInit());
   }
 
   /**
@@ -296,7 +366,7 @@ export default class EditorModel extends Model {
    */
   getConfig<
     P extends EditorConfigKeys | undefined = undefined,
-    R = P extends EditorConfigKeys ? EditorConfig[P] : EditorConfig
+    R = P extends EditorConfigKeys ? EditorConfig[P] : EditorConfig,
   >(prop?: P): R {
     const { config } = this;
     // @ts-ignore
@@ -309,28 +379,31 @@ export default class EditorModel extends Model {
    */
   loadOnStart() {
     const { projectData, headless } = this.config;
-    const sm = this.get('StorageManager');
+    const loadOpts: EditorLoadOptions = { initial: true };
+    const sm = this.Storage;
 
     // In `onLoad`, the module will try to load the data from its configurations.
-    this.toLoad.reverse().forEach(mdl => mdl.onLoad());
+    this.toLoad.reverse().forEach((mdl) => mdl.onLoad());
 
     // Stuff to do post load
     const postLoad = () => {
-      this.modules.forEach(mdl => mdl.postLoad && mdl.postLoad(this));
+      // mahMail: destroyed while loading (async storage, or a pending timer).
+      if (this.destroyed) return;
+      this.modules.forEach((mdl) => mdl.postLoad && mdl.postLoad(this));
       this.set('readyLoad', 1);
     };
 
     if (headless) {
-      projectData && this.loadData(projectData);
+      projectData && this.loadData(projectData, loadOpts);
       postLoad();
     } else {
       // Defer for storage load events.
       this._storageTimeout = setTimeout(async () => {
         if (projectData) {
-          this.loadData(projectData);
+          this.loadData(projectData, loadOpts);
         } else if (sm?.canAutoload()) {
           try {
-            await this.load();
+            await this.load({}, loadOpts);
           } catch (error) {
             this.logError(error as string);
           }
@@ -346,8 +419,10 @@ export default class EditorModel extends Model {
       storageManager: false,
       undoManager: false,
     });
+    shallow.set({ isShallow: true });
     // We only need to load a few modules
-    ['PageManager', 'Canvas'].forEach(key => shallow.get(key).onLoad());
+    shallow.Pages.onLoad();
+    shallow.Canvas.postLoad();
     this.set('shallow', shallow);
   }
 
@@ -356,18 +431,21 @@ export default class EditorModel extends Model {
    * and there are unsaved changes
    * @private
    */
-  updateChanges() {
-    const stm = this.get('StorageManager');
+  updateChanges(m: any, v: any, opts: ObjectAny) {
+    const stm = this.Storage;
     const changes = this.getDirtyCount();
-    this.updateItr && clearTimeout(this.updateItr);
-    this.updateItr = setTimeout(() => this.trigger('update'));
+
+    if (!opts.isClear) {
+      this.updateItr && clearTimeout(this.updateItr);
+      this.updateItr = setTimeout(() => this.trigger(EditorEvents.update));
+    }
 
     if (this.config.noticeOnUnload) {
       window.onbeforeunload = changes ? () => true : null;
     }
 
     if (stm.isAutosave() && changes >= stm.getStepsBeforeSave()) {
-      this.store().catch(err => this.logError(err));
+      this.store().catch((err) => this.logError(err));
     }
   }
 
@@ -414,12 +492,13 @@ export default class EditorModel extends Model {
    * @param  {Object} opt  Options
    * @private
    * */
-  handleUpdates(model: any, val: any, opt: any = {}) {
+  handleUpdates(opt: any = {}, data: Record<string, any>) {
     // Component has been added temporarily - do not update storage or record changes
-    if (this.__skip || opt.temporary || opt.noCount || opt.avoidStore || !this.get('ready')) {
+    if (this.__skip || !this.loadTriggered || opt.temporary || opt.noCount || opt.avoidStore || opt.partial) {
       return;
     }
 
+    this.trigger(this.events.updateBefore, data);
     this.timedInterval && clearTimeout(this.timedInterval);
     this.timedInterval = setTimeout(() => {
       const curr = this.getDirtyCount() || 0;
@@ -428,8 +507,8 @@ export default class EditorModel extends Model {
     }, 0);
   }
 
-  changesUp(opts: any) {
-    this.handleUpdates(0, 0, opts);
+  changesUp(opts: any, data: Record<string, any>) {
+    this.handleUpdates(opts, data);
   }
 
   /**
@@ -441,8 +520,8 @@ export default class EditorModel extends Model {
    * */
   componentHovered(editor: any, component: any, options: any) {
     const prev = this.previous('componentHovered');
-    prev && this.trigger('component:unhovered', prev, options);
-    component && this.trigger('component:hovered', component, options);
+    prev && this.trigger(ComponentsEvents.unhovered, prev, options);
+    component && this.trigger(ComponentsEvents.hovered, component, options);
   }
 
   /**
@@ -465,53 +544,56 @@ export default class EditorModel extends Model {
 
   /**
    * Select a component
-   * @param  {Component|HTMLElement} el Component to select
+   * @param  {Component} el Component to select
    * @param  {Object} [opts={}] Options, optional
    * @public
    */
-  setSelected(el?: Component | Component[], opts: any = {}) {
+  setSelected(el?: Component | Component[], opts: SelectComponentOptions = {}) {
     const { event } = opts;
     const ctrlKey = event && (event.ctrlKey || event.metaKey);
     const { shiftKey } = event || {};
-    const els = (isArray(el) ? el : [el]).map(el => getModel(el, $));
+    const models = (isArray(el) ? el : [el])
+      .map((cmp) => cmp?.delegate?.select?.(cmp) || cmp)
+      .filter(Boolean) as Component[];
     const selected = this.getSelectedAll();
     const mltSel = this.getConfig().multipleSelection;
-    let added;
-
-    // If an array is passed remove all selected
-    // expect those yet to be selected
     const multiple = isArray(el);
-    multiple && this.removeSelected(selected.filter(s => !contains(els, s)));
 
-    els.forEach(el => {
-      let model = getModel(el, undefined);
+    if (multiple || !el) {
+      this.removeSelected(selected.filter((s) => !contains(models, s)));
+    }
 
+    models.forEach((model) => {
       if (model) {
-        this.trigger('component:select:before', model, opts);
+        this.trigger(ComponentsEvents.selectBefore, model, opts);
 
         // Check for valid selectable
         if (!model.get('selectable') || opts.abort) {
           if (opts.useValid) {
             let parent = model.parent();
             while (parent && !parent.get('selectable')) parent = parent.parent();
-            model = parent;
+            model = parent!;
           } else {
             return;
           }
         }
       }
 
-      // Hanlde multiple selection
+      // Handle multiple selection
       if (ctrlKey && mltSel) {
         return this.toggleSelected(model);
       } else if (shiftKey && mltSel) {
-        this.clearSelection(this.get('Canvas').getWindow());
+        if (this.isEditing()) {
+          // Fixes #6345 where a shift click while editing text should not assume a selection of a component
+          return;
+        }
+        this.clearSelection(this.Canvas.getWindow());
         const coll = model.collection;
         const index = model.index();
         let min: number | undefined, max: number | undefined;
 
         // Fin min and max siblings
-        this.getSelectedAll().forEach(sel => {
+        this.getSelectedAll().forEach((sel) => {
           const selColl = sel.collection;
           const selIndex = sel.index();
           if (selColl === coll) {
@@ -527,38 +609,36 @@ export default class EditorModel extends Model {
 
         if (!isUndefined(min)) {
           while (min !== index) {
-            this.addSelected(coll.at(min));
+            this.addSelected(coll.at(min), opts);
             min++;
           }
         }
 
         if (!isUndefined(max)) {
           while (max !== index) {
-            this.addSelected(coll.at(max));
+            this.addSelected(coll.at(max), opts);
             max--;
           }
         }
 
-        return this.addSelected(model);
+        return this.addSelected(model, opts);
       }
 
-      !multiple && this.removeSelected(selected.filter(s => s !== model));
+      !multiple && this.removeSelected(selected.filter((s) => s !== model));
       this.addSelected(model, opts);
-      added = model;
     });
   }
 
   /**
    * Add component to selection
-   * @param  {Component|HTMLElement} el Component to select
+   * @param  {Component|Array<Component>} component Component to select
    * @param  {Object} [opts={}] Options, optional
    * @public
    */
-  addSelected(el: Component | Component[], opts: any = {}) {
-    const model = getModel(el, $);
-    const models = isArray(model) ? model : [model];
+  addSelected(component: Component | Component[], opts: SelectComponentOptions = {}) {
+    const models: Component[] = isArray(component) ? component : [component];
 
-    models.forEach(model => {
+    models.forEach((model) => {
       const { selected } = this;
       if (
         !model ||
@@ -570,35 +650,55 @@ export default class EditorModel extends Model {
       }
       opts.forceChange && this.removeSelected(model, opts);
       // Remove from selection, children of the component to select
-      const toDeselect = selected.allComponents().filter(cmp => contains(cmp.parents(), model));
-      toDeselect.forEach(cmp => this.removeSelected(cmp, opts));
+      const toDeselect = selected.allComponents().filter((cmp) => contains(cmp.parents(), model));
+      toDeselect.forEach((cmp) => this.removeSelected(cmp, opts));
 
       selected.addComponent(model, opts);
-      model && this.trigger('component:select', model, opts);
+      this.trigger(ComponentsEvents.select, model, opts);
+      this.Canvas.addSpot({
+        type: CanvasSpotBuiltInTypes.Select,
+        component: model,
+      });
+
+      if (opts.activate) {
+        const view = model.getView();
+
+        if (view?.rendered) {
+          view.onActive(opts.event);
+        } else {
+          model.once(ComponentsEvents.render, ({ view }) => view.onActive(opts.event));
+        }
+      }
     });
   }
 
   /**
    * Remove component from selection
-   * @param  {Component|HTMLElement} el Component to select
+   * @param  {Component|Array<Component>} component Component to select
    * @param  {Object} [opts={}] Options, optional
    * @public
    */
-  removeSelected(el: Component | Component[], opts = {}) {
-    this.selected.removeComponent(getModel(el, $), opts);
+  removeSelected(component: Component | Component[], opts = {}) {
+    this.selected.removeComponent(component, opts);
+    const cmps: Component[] = isArray(component) ? component : [component];
+    cmps.forEach((component) =>
+      this.Canvas.removeSpots({
+        type: CanvasSpotBuiltInTypes.Select,
+        component,
+      }),
+    );
   }
 
   /**
    * Toggle component selection
-   * @param  {Component|HTMLElement} el Component to select
+   * @param  {Component|Array<Component>} component Component to select
    * @param  {Object} [opts={}] Options, optional
    * @public
    */
-  toggleSelected(el: Component | Component[], opts: any = {}) {
-    const model = getModel(el, $);
-    const models = isArray(model) ? model : [model];
+  toggleSelected(component: Component | Component[], opts: any = {}) {
+    const models = isArray(component) ? component : [component];
 
-    models.forEach(model => {
+    models.forEach((model) => {
       if (this.selected.hasComponent(model)) {
         this.removeSelected(model, opts);
       } else {
@@ -609,40 +709,58 @@ export default class EditorModel extends Model {
 
   /**
    * Hover a component
-   * @param  {Component|HTMLElement} el Component to select
+   * @param  {Component|Array<Component>} cmp Component to select
    * @param  {Object} [opts={}] Options, optional
    * @private
    */
-  setHovered(el: any, opts: any = {}) {
-    if (!el) return this.set('componentHovered', '');
+  setHovered(cmp?: Component | null, opts: any = {}) {
+    const upHovered = (cmp?: Component, opts?: any) => {
+      const { config, Canvas } = this;
+      const current = this.getHovered();
+      const selectedAll = this.getSelectedAll();
+      const typeHover = CanvasSpotBuiltInTypes.Hover;
+      const typeSpacing = CanvasSpotBuiltInTypes.Spacing;
+      this.set('componentHovered', cmp || null, opts);
 
-    const ev = 'component:hover';
-    let model = getModel(el, undefined);
+      if (current) {
+        Canvas.removeSpots({ type: typeHover, component: current });
+        Canvas.removeSpots({ type: typeSpacing, component: current });
+      }
 
-    if (!model) return;
+      if (cmp) {
+        Canvas.addSpot({ type: typeHover, component: cmp });
+        if (!selectedAll.includes(cmp) || config.showOffsetsSelected) {
+          Canvas.addSpot({ type: typeSpacing, component: cmp });
+        }
+      }
+    };
 
-    opts.forceChange && this.set('componentHovered', '');
-    this.trigger(`${ev}:before`, model, opts);
+    if (!cmp) {
+      return upHovered();
+    }
+
+    opts.forceChange && upHovered();
+    this.trigger(ComponentsEvents.hoverBefore, cmp, opts);
 
     // Check for valid hoverable
-    if (!model.get('hoverable')) {
+    if (!cmp.get('hoverable')) {
       if (opts.useValid && !opts.abort) {
-        let parent = model && model.parent();
+        let parent = cmp.parent();
         while (parent && !parent.get('hoverable')) parent = parent.parent();
-        model = parent;
+        cmp = parent;
       } else {
         return;
       }
     }
 
     if (!opts.abort) {
-      this.set('componentHovered', model, opts);
-      this.trigger(ev, model, opts);
+      upHovered(cmp, opts);
+      this.trigger(ComponentsEvents.hover, cmp, opts);
     }
   }
 
   getHovered() {
-    return this.get('componentHovered');
+    return this.get('componentHovered') as Component | undefined;
   }
 
   /**
@@ -652,8 +770,8 @@ export default class EditorModel extends Model {
    * @return {this}
    * @public
    */
-  setComponents(components: any, opt = {}) {
-    return this.get('DomComponents').setComponents(components, opt);
+  setComponents(components: ComponentAdd, opt: AddComponentsOption = {}) {
+    return this.Components.setComponents(components, opt);
   }
 
   /**
@@ -662,12 +780,12 @@ export default class EditorModel extends Model {
    * @private
    */
   getComponents() {
-    var cmp = this.get('DomComponents');
-    var cm = this.get('CodeManager');
+    const cmp = this.Components;
+    const cm = this.CodeManager;
 
     if (!cmp || !cm) return;
 
-    var wrp = cmp.getComponents();
+    const wrp = cmp.getComponents();
     return cm.getCode(wrp, 'json');
   }
 
@@ -679,7 +797,7 @@ export default class EditorModel extends Model {
    * @public
    */
   setStyle(style: any, opt = {}) {
-    const cssc = this.get('CssComposer');
+    const cssc = this.Css;
     cssc.clear(opt);
     cssc.getAll().add(style, opt);
     return this;
@@ -733,9 +851,9 @@ export default class EditorModel extends Model {
     const { config } = this;
     const { optsHtml } = config;
     const js = config.jsInHtml ? this.getJs(opts) : '';
-    const cmp = opts.component || this.get('DomComponents').getComponent();
+    const cmp = opts.component || this.Components.getComponent();
     let html = cmp
-      ? this.get('CodeManager').getCode(cmp, 'html', {
+      ? this.CodeManager.getCode(cmp, 'html', {
           ...optsHtml,
           ...opts,
         })
@@ -755,9 +873,9 @@ export default class EditorModel extends Model {
     const { optsCss } = config;
     const avoidProt = opts.avoidProtected;
     const keepUnusedStyles = !isUndefined(opts.keepUnusedStyles) ? opts.keepUnusedStyles : config.keepUnusedStyles;
-    const cssc = this.get('CssComposer');
+    const cssc = this.Css;
     const wrp = opts.component || this.Components.getComponent();
-    const protCss = !avoidProt ? config.protectedCss! : '';
+    const protCss = !avoidProt ? config.protectedCss || '' : '';
     const css =
       wrp &&
       this.CodeManager.getCode(wrp, 'css', {
@@ -783,20 +901,41 @@ export default class EditorModel extends Model {
    * Store data to the current storage.
    * @public
    */
-  async store(options?: any) {
+  async store<T extends StorageOptions>(options?: T) {
+    if (this._isStoring) return;
+    this._isStoring = true;
+    // We use a 1ms timeout to defer the cleanup to the next tick of the event loop.
+    // This prevents a race condition where a store operation, like 'sync:content',
+    // might increase the dirty count before it can be properly cleared.
+    setTimeout(() => {
+      this.clearDirtyCount();
+    }, 1);
     const data = this.storeData();
-    await this.Storage.store(data, options);
-    this.clearDirtyCount();
-    return data;
+    try {
+      await this.Storage.store(data, options);
+      return data;
+    } finally {
+      setTimeout(() => {
+        this._isStoring = false;
+      }, 1);
+    }
   }
 
   /**
    * Load data from the current storage.
    * @public
    */
-  async load(options?: any) {
+  async load<T extends StorageOptions>(options?: T, loadOptions: EditorLoadOptions = {}) {
     const result = await this.Storage.load(options);
-    this.loadData(result);
+    this.loadData(result, loadOptions);
+    // Wait in order to properly update the dirty counter (#5385)
+    await wait();
+
+    if (loadOptions.clear) {
+      this.UndoManager.clear();
+      this.clearDirtyCount();
+    }
+
     return result;
   }
 
@@ -806,18 +945,25 @@ export default class EditorModel extends Model {
     const editingCmp = this.getEditing();
     editingCmp && editingCmp.trigger('sync:content', { noCount: true });
 
-    this.storables.forEach(m => {
+    this.storables.forEach((m) => {
       result = { ...result, ...m.store(1) };
     });
-    return JSON.parse(JSON.stringify(result));
+    const project = JSON.parse(JSON.stringify(result));
+    this.trigger(EditorEvents.projectGet, { project });
+    return project;
   }
 
-  loadData(data: ProjectData = {}): ProjectData {
-    if (!isEmptyObj(data)) {
-      this.storables.forEach(module => module.clear());
-      this.storables.forEach(module => module.load(data));
+  loadData(project: ProjectData = {}, options: EditorLoadOptions = {}): ProjectData {
+    const evData = { project, options, initial: !!options.initial };
+    let loaded = false;
+    if (!isEmptyObj(project)) {
+      this.storables.forEach((module) => module.clear());
+      this.storables.forEach((module) => module.load(project));
+      loaded = true;
     }
-    return data;
+    this.trigger(EditorEvents.projectLoad, { ...evData, loaded });
+    loaded && this.trigger(EditorEvents.projectLoaded, evData);
+    return project;
   }
 
   /**
@@ -826,8 +972,8 @@ export default class EditorModel extends Model {
    * @private
    */
   getDeviceModel() {
-    var name = this.get('device');
-    return this.get('DeviceManager').get(name);
+    const name = this.get('device');
+    return this.Devices.get(name);
   }
 
   /**
@@ -836,10 +982,14 @@ export default class EditorModel extends Model {
    * @private
    */
   runDefault(opts = {}) {
-    var command = this.get('Commands').get(this.config.defaultCommand);
+    const { Commands, config } = this;
+    const defCmd = config.defaultCommand!;
+    const command = Commands.get(defCmd);
+
     if (!command || this.defaultRunning) return;
-    command.stop(this, this, opts);
-    command.run(this, this, opts);
+
+    Commands.stop(defCmd, opts);
+    Commands.run(defCmd, opts);
     this.defaultRunning = true;
   }
 
@@ -849,10 +999,13 @@ export default class EditorModel extends Model {
    * @private
    */
   stopDefault(opts = {}) {
-    const commands = this.get('Commands');
-    const command = commands.get(this.config.defaultCommand);
+    const { Commands, config } = this;
+    const defCmd = config.defaultCommand!;
+    const command = Commands?.get(defCmd);
+
     if (!command || !this.defaultRunning) return;
-    command.stop(this, this, opts);
+
+    Commands.stop(defCmd, opts);
     this.defaultRunning = false;
   }
 
@@ -861,9 +1014,7 @@ export default class EditorModel extends Model {
    * @public
    */
   refreshCanvas(opts: any = {}) {
-    this.set('canvasOffset', null);
-    this.set('canvasOffset', this.get('Canvas').getOffset());
-    opts.tools && this.trigger('canvas:updateTools');
+    this.Canvas.refresh({ spots: opts.tools });
   }
 
   /**
@@ -894,20 +1045,20 @@ export default class EditorModel extends Model {
    * Return the component wrapper
    * @return {Component}
    */
-  getWrapper() {
-    return this.get('DomComponents').getWrapper();
+  getWrapper(): ComponentWrapper | undefined {
+    return this.Components.getWrapper();
   }
 
   setCurrentFrame(frameView?: FrameView) {
     return this.set('currentFrame', frameView);
   }
 
-  getCurrentFrame(): FrameView {
+  getCurrentFrame(): FrameView | undefined {
     return this.get('currentFrame');
   }
 
-  getCurrentFrameModel(): Frame {
-    return (this.getCurrentFrame() || {}).model;
+  getCurrentFrameModel() {
+    return (this.getCurrentFrame() || {})?.model;
   }
 
   getIcon(icon: string) {
@@ -925,15 +1076,15 @@ export default class EditorModel extends Model {
   }
 
   clearDirtyCount() {
-    return this.set('changesCount', 0);
+    return this.set({ changesCount: 0 }, { isClear: true });
   }
 
   getZoomDecimal() {
-    return this.get('Canvas').getZoomDecimal();
+    return this.Canvas.getZoomDecimal();
   }
 
   getZoomMultiplier() {
-    return this.get('Canvas').getZoomMultiplier();
+    return this.Canvas.getZoomMultiplier();
   }
 
   setDragMode(value: DragMode) {
@@ -963,31 +1114,30 @@ export default class EditorModel extends Model {
    */
   destroyAll() {
     const { config, view } = this;
+    this.trigger(EditorEvents.destroy);
     const editor = this.getEditor();
     // @ts-ignore
     const { editors = [] } = config.grapesjs || {};
     const shallow = this.get('shallow');
-    // As upstream: let plugins tear down (overlays, listeners) while the
-    // editor is still intact.
-    this.trigger('destroy');
     this._storageTimeout && clearTimeout(this._storageTimeout);
     shallow?.destroyAll();
     this.stopListening();
     this.stopDefault();
-    this.modules
+    (this.modules || [])
       .slice()
       .reverse()
-      .forEach(mod => mod.destroy());
-    view && view.remove();
+      .forEach((mod) => mod.destroy());
+    view?.remove && view.remove();
     this.clear({ silent: true });
     this.destroyed = true;
     ['_config', 'view', '_previousAttributes', '_events', '_listeners'].forEach(
       //@ts-ignore
-      i => (this[i] = {})
+      (i) => (this[i] = {}),
     );
     editors.splice(editors.indexOf(editor), 1);
     //@ts-ignore
     hasWin() && $(config.el).empty().attr(this.attrsOrig);
+    this.trigger(EditorEvents.destroyed);
   }
 
   getEditing(): Component | undefined {
@@ -1005,12 +1155,13 @@ export default class EditorModel extends Model {
   }
 
   log(msg: string, opts: any = {}) {
+    const logEvent = EditorEvents.log;
     const { ns, level = 'debug' } = opts;
-    this.trigger('log', msg, opts);
-    level && this.trigger(`log:${level}`, msg, opts);
+    this.trigger(logEvent, msg, opts);
+    level && this.trigger(`${logEvent}:${level}`, msg, opts);
 
     if (ns) {
-      const logNs = `log-${ns}`;
+      const logNs = `${logEvent}-${ns}`;
       this.trigger(logNs, msg, opts);
       level && this.trigger(`${logNs}:${level}`, msg, opts);
     }
@@ -1056,7 +1207,7 @@ export default class EditorModel extends Model {
    */
   skip(clb: Function) {
     this.__skip = true;
-    const um = this.get('UndoManager');
+    const um = this.UndoManager;
     um ? um.skip(clb) : clb();
     this.__skip = false;
   }

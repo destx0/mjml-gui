@@ -29,6 +29,16 @@ export type CssGeneratorBuildOptions = {
    * Force keep all defined rules. Toggle on in case output looks different inside/outside of the editor.
    */
   keepUnusedStyles?: boolean;
+
+  /**
+   * Include rules with empty style declarations.
+   */
+  allowEmpty?: boolean;
+
+  /**
+   * Include nested CSS rules.
+   */
+  withNested?: boolean;
   rules?: CssRule[];
   clearStyles?: boolean;
 };
@@ -41,16 +51,16 @@ type CssGeneratorBuildOptionsProps = CssGeneratorBuildOptions & {
 type AtRules = Record<string, CssRule[]>;
 
 export default class CssGenerator extends Model {
-  compCls: string[];
-  ids: string[];
+  compCls: Set<string>;
+  ids: Set<string>;
   model?: Component;
   em?: EditorModel;
 
   constructor() {
     super();
     bindAll(this, 'sortRules');
-    this.compCls = [];
-    this.ids = [];
+    this.compCls = new Set();
+    this.ids = new Set();
   }
 
   /**
@@ -64,10 +74,10 @@ export default class CssGenerator extends Model {
     const avoidInline = em && em.getConfig().avoidInlineStyle;
     const style = model.styleToString();
     const classes = model.classes;
-    this.ids.push(`#${model.getId()}`);
+    this.ids.add(`#${model.getId()}`);
 
     // Let's know what classes I've found
-    classes.forEach((model: any) => this.compCls.push(model.getFullName()));
+    classes.forEach((model: any) => this.compCls.add(model.getFullName()));
 
     if (!avoidInline && style) {
       code = `#${model.getId()}{${style}}`;
@@ -83,8 +93,8 @@ export default class CssGenerator extends Model {
     const em = opts.em;
     const cssc = opts.cssc || em?.Css;
     this.em = em;
-    this.compCls = [];
-    this.ids = [];
+    this.compCls = new Set();
+    this.ids = new Set();
     this.model = model;
     const codeJson: CssRule[] = [];
     let code = model ? this.buildFromModel(model, opts) : '';
@@ -99,7 +109,9 @@ export default class CssGenerator extends Model {
         rules = this.matchedRules(model, rules);
       }
 
-      rules.forEach(rule => {
+      rules.forEach((rule) => {
+        if (rule.isNested()) return;
+
         const atRule = rule.getAtRule();
 
         if (atRule) {
@@ -121,12 +133,14 @@ export default class CssGenerator extends Model {
         }
       });
 
-      this.sortMediaObject(atRules).forEach(item => {
+      this.sortMediaObject(atRules).forEach((item) => {
         let rulesStr = '';
         const atRule = item.key;
         const mRules = item.value;
 
-        mRules.forEach(rule => {
+        mRules.forEach((rule) => {
+          if (rule.isNested()) return;
+
           const ruleStr = this.buildFromRule(rule, dump, opts);
 
           if (rule.get('singleAtRule')) {
@@ -147,7 +161,7 @@ export default class CssGenerator extends Model {
       em && clearStyles && rules.remove && rules.remove(dump);
     }
 
-    return json ? codeJson.filter(r => r) : code;
+    return json ? codeJson.filter((r) => r) : code;
   }
 
   /**
@@ -164,15 +178,15 @@ export default class CssGenerator extends Model {
     let found;
 
     // This will not render a rule if there is no its component
-    rule.get('selectors')?.forEach(selector => {
+    rule.get('selectors')?.forEach((selector) => {
       const name = selector.getFullName();
-      if (this.compCls.indexOf(name) >= 0 || this.ids.indexOf(name) >= 0 || opts.keepUnusedStyles) {
+      if (this.compCls.has(name) || this.ids.has(name) || opts.keepUnusedStyles) {
         found = 1;
       }
     });
 
     if ((selectorStrNoAdd && found) || selectorsAdd || singleAtRule || !model) {
-      const block = rule.getDeclaration({ body: 1 });
+      const block = rule.getDeclaration({ allowEmpty: opts.allowEmpty, withNested: opts.withNested });
       block && (opts.json ? (result = rule) : (result += block));
     } else {
       dump.push(rule);
@@ -191,13 +205,13 @@ export default class CssGenerator extends Model {
     const el = component.getEl();
     let result: CssRule[] = [];
 
-    rules.forEach(rule => {
+    rules.forEach((rule) => {
       try {
         if (
           rule
             .selectorsToString()
             .split(',')
-            .some(selector => el?.matches(this.__cleanSelector(selector)))
+            .some((selector) => el?.matches(this.__cleanSelector(selector)))
         ) {
           result.push(rule);
         }
@@ -235,7 +249,7 @@ export default class CssGenerator extends Model {
     const itemsArr: { key: string; value: CssRule[] }[] = [];
     each(items, (value, key) => itemsArr.push({ key, value }));
     return itemsArr.sort((a, b) => {
-      const isMobFirst = [a.key, b.key].every(mquery => mquery.indexOf('min-width') !== -1);
+      const isMobFirst = [a.key, b.key].every((mquery) => mquery.indexOf('min-width') !== -1);
       const left = isMobFirst ? a.key : b.key;
       const right = isMobFirst ? b.key : a.key;
       return this.getQueryLength(left) - this.getQueryLength(right);
@@ -244,7 +258,7 @@ export default class CssGenerator extends Model {
 
   sortRules(a: CssRule, b: CssRule) {
     const getKey = (rule: CssRule) => rule.get('mediaText') || '';
-    const isMobFirst = [getKey(a), getKey(b)].every(q => q.indexOf('min-width') !== -1);
+    const isMobFirst = [getKey(a), getKey(b)].every((q) => q.indexOf('min-width') !== -1);
     const left = isMobFirst ? getKey(a) : getKey(b);
     const right = isMobFirst ? getKey(b) : getKey(a);
     return this.getQueryLength(left) - this.getQueryLength(right);
@@ -259,7 +273,7 @@ export default class CssGenerator extends Model {
   __cleanSelector(selector: string) {
     return selector
       .split(' ')
-      .map(item => item.split(':')[0])
+      .map((item) => item.split(':')[0])
       .join(' ');
   }
 }

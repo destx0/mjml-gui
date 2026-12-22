@@ -11,20 +11,13 @@
  * })
  * ```
  *
- * Once the editor is instantiated you can use its API and listen to its events. Before using these methods, you should get the module from the instance.
+ * Once the editor is instantiated you can use its API. Before using these methods you should get the module from the instance.
  *
  * ```js
- * // Listen to events
- * editor.on('rte:enable', () => { ... });
- *
- * // Use the API
  * const rte = editor.RichTextEditor;
- * rte.add(...);
  * ```
  *
- * ## Available Events
- * * `rte:enable` - RTE enabled. The view, on which RTE is enabled, is passed as an argument
- * * `rte:disable` - RTE disabled. The view, on which RTE is disabled, is passed as an argument
+ * {REPLACE_EVENTS}
  *
  * ## Methods
  * * [add](#add)
@@ -39,31 +32,20 @@
 
 import { debounce, isFunction, isString } from 'underscore';
 import { Module } from '../abstract';
-import { Debounced, Model } from '../common';
-import ComponentView from '../dom_components/view/ComponentView';
+import CanvasEvents from '../canvas/types';
+import { Debounced, DisableOptions, Model } from '../common';
+import { ComponentsEvents } from '../dom_components/types';
+import ComponentTextView from '../dom_components/view/ComponentTextView';
 import EditorModel from '../editor/model/Editor';
-import { createEl, cx, removeEl } from '../utils/dom';
-import { hasWin, isDef, on } from '../utils/mixins';
-import defaults, { CustomRTE, RichTextEditorConfig } from './config/config';
+import { createEl, cx, on, removeEl } from '../utils/dom';
+import { hasWin, isDef } from '../utils/mixins';
+import defConfig, { CustomRTE, CustomRteOptions, RichTextEditorConfig } from './config/config';
 import RichTextEditor, { RichTextEditorAction } from './model/RichTextEditor';
+import { ModelRTE, RichTextEditorEvents, RteDisableResult } from './types';
 
-export type RichTextEditorEvent = 'rte:enable' | 'rte:disable' | 'rte:custom';
+export type { RichTextEditorEvent, RichTextEditorEventCallback, RteDisableResult } from './types';
 
-const eventsUp = 'change:canvasOffset frame:scroll component:update';
-
-export const evEnable = 'rte:enable';
-export const evDisable = 'rte:disable';
-export const evCustom = 'rte:custom';
-
-const events = {
-  enable: evEnable,
-  disable: evDisable,
-  custom: evCustom,
-};
-
-interface ModelRTE {
-  currentView?: ComponentView;
-}
+const eventsUp = `${CanvasEvents.refresh} frame:scroll ${ComponentsEvents.update}`;
 
 export default class RichTextEditorModule extends Module<RichTextEditorConfig & { pStylePrefix?: string }> {
   pfx: string;
@@ -75,7 +57,7 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
   customRte?: CustomRTE;
   model: Model<ModelRTE>;
   __dbdTrgCustom: Debounced;
-  events = events;
+  events = RichTextEditorEvents;
 
   /**
    * Get configuration object
@@ -85,7 +67,7 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
    */
 
   constructor(em: EditorModel) {
-    super(em, 'RichTextEditor', defaults);
+    super(em, 'RichTextEditor', defConfig());
     const { config } = this;
     const ppfx = config.pStylePrefix;
 
@@ -113,7 +95,7 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
     this.initRte(createEl('div'));
 
     //Avoid closing on toolbar clicking
-    on(toolbar, 'mousedown', e => e.stopPropagation());
+    on(toolbar, 'mousedown', (e) => e.stopPropagation());
   }
 
   __trgCustom() {
@@ -200,8 +182,8 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
    * });
    * rte.add('link', {
    *   icon: document.getElementById('t'),
-   *   attributes: {title: 'Link',}
-   *   // Example on it's easy to wrap a selected content
+   *   attributes: { title: 'Link' },
+   *   // Example on how to wrap selected content
    *   result: rte => rte.insertHTML(`<a href="#">${rte.selection()}</a>`)
    * });
    * // An example with fontSize
@@ -264,7 +246,7 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
    */
   get(name: string): RichTextEditorAction | undefined {
     let result;
-    this.globalRte?.getActions().forEach(action => {
+    this.globalRte?.getActions().forEach((action) => {
       if (action.name == name) {
         result = action;
       }
@@ -340,7 +322,7 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
       event: 'rteToolbarPosUpdate',
       left: 0,
     });
-    ['top', 'left', 'bottom', 'right'].forEach(key => {
+    ['top', 'left', 'bottom', 'right'].forEach((key) => {
       const value = pos[key as keyof typeof pos];
       if (isDef(value)) {
         style[key as any] = isString(value) ? value : (value || 0) + un;
@@ -354,19 +336,19 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
    * @param {Object} rte The instance of already defined RTE
    * @private
    * */
-  async enable(view: ComponentView, rte: RichTextEditor, opts: any = {}) {
+  async enable(view: ComponentTextView, rte: RichTextEditor, opts: CustomRteOptions) {
     this.lastEl = view.el;
-    const { customRte, em } = this;
+    const { customRte, em, events } = this;
     const el = view.getChildrenContainer();
 
     this.toolbar.style.display = '';
-    const rteInst = await (customRte ? customRte.enable(el, rte) : this.initRte(el).enable(opts));
+    const rteInst = await (customRte ? customRte.enable(el, rte, opts) : this.initRte(el).enable(opts));
 
     if (em) {
       setTimeout(this.updatePosition.bind(this), 0);
       em.off(eventsUp, this.updatePosition, this);
       em.on(eventsUp, this.updatePosition, this);
-      em.trigger('rte:enable', view, rteInst);
+      em.trigger(events.enable, view, rteInst);
     }
 
     this.model.set({ currentView: view });
@@ -374,13 +356,14 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
     return rteInst;
   }
 
-  async getContent(view: ComponentView, rte: RichTextEditor) {
+  async getContent(view: ComponentTextView, rte: RichTextEditor) {
     const { customRte } = this;
+    const el = view.getChildrenContainer();
 
     if (customRte && rte && isFunction(customRte.getContent)) {
-      return await customRte.getContent(view.el, rte);
+      return await customRte.getContent(el, rte, { view });
     } else {
-      return view.getChildrenContainer().innerHTML;
+      return el.innerHTML;
     }
   }
 
@@ -398,14 +381,16 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
    * @param {Object} rte The instance of already defined RTE
    * @private
    * */
-  disable(view: ComponentView, rte?: RichTextEditor) {
-    const { em } = this;
+  async disable(view: ComponentTextView, rte?: RichTextEditor, opts: DisableOptions = {}) {
+    let result: RteDisableResult = {};
+    const { em, events } = this;
     const customRte = this.customRte;
-    // @ts-ignore
-    const el = view.getChildrenContainer();
 
     if (customRte) {
-      customRte.disable(el, rte);
+      const res = await customRte.disable(view.getChildrenContainer(), rte, { ...opts, view });
+      if (res) {
+        result = res;
+      }
     } else {
       rte && rte.disable();
     }
@@ -414,9 +399,11 @@ export default class RichTextEditorModule extends Module<RichTextEditorConfig & 
 
     if (em) {
       em.off(eventsUp, this.updatePosition, this);
-      em.trigger('rte:disable', view, rte);
+      !opts.fromMove && em.trigger(events.disable, view, rte);
     }
 
     this.model.unset('currentView');
+
+    return result;
   }
 }

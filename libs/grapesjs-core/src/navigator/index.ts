@@ -9,15 +9,13 @@
  * })
  * ```
  *
- * Once the editor is instantiated you can use its API. Before using these methods you should get the module from the instance
+ * Once the editor is instantiated you can use its API. Before using these methods you should get the module from the instance.
  *
  * ```js
  * const layers = editor.Layers;
  * ```
  *
- * ## Available Events
- * * `layer:root` - Root layer changed. The new root component is passed as an argument to the callback.
- * * `layer:component` - Component layer is updated. The updated component is passed as an argument to the callback.
+ * {REPLACE_EVENTS}
  *
  * ## Methods
  * * [setRoot](#setroot)
@@ -39,42 +37,22 @@
  * @module Layers
  */
 
-import { isString, bindAll } from 'underscore';
+import { bindAll, isString } from 'underscore';
 import { ModuleModel } from '../abstract';
 import Module from '../abstract/Module';
 import Component from '../dom_components/model/Component';
+import { ComponentsEvents } from '../dom_components/types';
 import EditorModel from '../editor/model/Editor';
 import { hasWin, isComponent, isDef } from '../utils/mixins';
-import defaults, { LayerManagerConfig } from './config/config';
+import defConfig, { LayerManagerConfig } from './config/config';
+import { LayerData, LayerEvents } from './types';
 import View from './view/ItemView';
-
-interface LayerData {
-  name: string;
-  open: boolean;
-  selected: boolean;
-  hovered: boolean;
-  visible: boolean;
-  locked: boolean;
-  components: Component[];
-}
-
-export const evAll = 'layer';
-export const evPfx = `${evAll}:`;
-export const evRoot = `${evPfx}root`;
-export const evComponent = `${evPfx}component`;
-export const evCustom = `${evPfx}custom`;
-
-const events = {
-  all: evAll,
-  root: evRoot,
-  component: evComponent,
-  custom: evCustom,
-};
+export type { LayerEvent } from './types';
 
 const styleOpts = { mediaText: '' };
 
 const propsToListen = ['open', 'status', 'locked', 'custom-name', 'components', 'classes']
-  .map(p => `component:update:${p}`)
+  .map((p) => `${ComponentsEvents.update}:${p}`)
   .join(' ');
 
 const isStyleHidden = (style: any = {}) => {
@@ -83,13 +61,14 @@ const isStyleHidden = (style: any = {}) => {
 
 export default class LayerManager extends Module<LayerManagerConfig> {
   model!: ModuleModel;
+  __ctn?: HTMLElement;
 
   view?: View;
 
-  events = events;
+  events = LayerEvents;
 
   constructor(em: EditorModel) {
-    super(em, 'LayerManager', defaults);
+    super(em, 'LayerManager', defConfig());
     bindAll(this, 'componentChanged', '__onRootChange', '__onComponent');
     this.model = new ModuleModel(this, { opened: {} });
     // @ts-ignore
@@ -99,7 +78,7 @@ export default class LayerManager extends Module<LayerManagerConfig> {
 
   onLoad() {
     const { em, config, model } = this;
-    model.listenTo(em, 'component:selected', this.componentChanged);
+    model.listenTo(em, ComponentsEvents.selected, this.componentChanged);
     model.on('change:root', this.__onRootChange);
     model.listenTo(em, propsToListen, this.__onComponent);
     this.componentChanged();
@@ -118,16 +97,17 @@ export default class LayerManager extends Module<LayerManagerConfig> {
    * layers.setRoot(component);
    */
   setRoot(component: Component | string): Component {
-    const wrapper: Component = this.em.getWrapper();
+    const wrapper: Component = this.em.getWrapper()!;
     let root = isComponent(component) ? (component as Component) : wrapper;
 
     if (component && isString(component) && hasWin()) {
       root = wrapper.find(component)[0] || wrapper;
     }
 
-    this.model.set('root', root);
+    const result = this.__getLayerFromComponent(root);
+    this.model.set('root', result);
 
-    return root;
+    return result;
   }
 
   /**
@@ -150,7 +130,10 @@ export default class LayerManager extends Module<LayerManagerConfig> {
    * console.log(components);
    */
   getComponents(component: Component): Component[] {
-    return component.components().filter((cmp: any) => this.__isLayerable(cmp));
+    return component
+      .components()
+      .map((cmp) => this.__getLayerFromComponent(cmp))
+      .filter((cmp: any) => this.__isLayerable(cmp));
   }
 
   /**
@@ -178,7 +161,7 @@ export default class LayerManager extends Module<LayerManagerConfig> {
    */
   setVisible(component: Component, value: boolean) {
     const prevDspKey = '__prev-display';
-    const style: any = component.getStyle(styleOpts);
+    const style: any = component.getStyle(styleOpts as any);
     const { display } = style;
 
     if (value) {
@@ -194,9 +177,9 @@ export default class LayerManager extends Module<LayerManagerConfig> {
       style.display = 'none';
     }
 
-    component.setStyle(style, styleOpts);
+    component.setStyle(style, styleOpts as any);
     this.updateLayer(component);
-    this.em.trigger('component:toggled'); // Updates Style Manager #2938
+    this.em.trigger(ComponentsEvents.toggled); // Updates Style Manager #2938
   }
 
   /**
@@ -205,7 +188,7 @@ export default class LayerManager extends Module<LayerManagerConfig> {
    * @returns {Boolean}
    */
   isVisible(component: Component): boolean {
-    return !isStyleHidden(component.getStyle(styleOpts));
+    return !isStyleHidden(component.getStyle(styleOpts as any));
   }
 
   /**
@@ -270,7 +253,7 @@ export default class LayerManager extends Module<LayerManagerConfig> {
   setLayerData(component: Component, data: Partial<Omit<LayerData, 'components'>>, opts = {}) {
     const { em, config } = this;
     const { open, selected, hovered, visible, locked, name } = data;
-    const cmpOpts = { fromLayers: true, ...opts };
+    const cmpOpts = { fromLayers: true, ...opts } as any;
 
     if (isDef(open)) {
       this.setOpen(component, open!);
@@ -323,7 +306,6 @@ export default class LayerManager extends Module<LayerManagerConfig> {
     }
 
     if (selected && scrollLayers) {
-      // @ts-ignore
       const el = selected.viewLayer?.el;
       el?.scrollIntoView(scrollLayers);
     }
@@ -353,9 +335,15 @@ export default class LayerManager extends Module<LayerManagerConfig> {
   }
 
   __onRootChange() {
+    const { em, events } = this;
     const root = this.getRoot();
     this.view?.setRoot(root);
-    this.em.trigger(evRoot, root);
+    em.trigger(events.root, root);
+    this.__trgCustom();
+  }
+
+  __getLayerFromComponent(cmp: Component) {
+    return cmp.delegate?.layer?.(cmp) || cmp;
   }
 
   __onComponent(component: Component) {
@@ -363,21 +351,24 @@ export default class LayerManager extends Module<LayerManagerConfig> {
   }
 
   __isLayerable(cmp: Component): boolean {
-    const tag = cmp.get('tagName');
+    const tag = cmp.tagName;
     const hideText = this.config.hideTextnode;
-    const isValid = !hideText || (!cmp.is('textnode') && tag !== 'br');
+    const isValid = !hideText || (!cmp.isInstanceOf('textnode') && tag !== 'br');
 
     return isValid && cmp.get('layerable')!;
   }
 
   __trgCustom(opts?: any) {
-    this.em.trigger(this.events.custom, {
-      container: opts.container,
+    const { __ctn, em, events } = this;
+    this.__ctn = __ctn || opts?.container;
+    em.trigger(events.custom, {
+      container: this.__ctn,
       root: this.getRoot(),
     });
   }
 
   updateLayer(component: Component, opts?: any) {
-    this.em.trigger(evComponent, component, opts);
+    const { em, events } = this;
+    em.trigger(events.component, component, opts);
   }
 }

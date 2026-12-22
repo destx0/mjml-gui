@@ -2,7 +2,8 @@ import { bindAll, isUndefined, debounce } from 'underscore';
 import { View } from '../../common';
 import EditorModel from '../../editor/model/Editor';
 import { isObject } from '../../utils/mixins';
-import Property, { StyleProps } from '../model/Property';
+import Property from '../model/Property';
+import { StyleProps } from '../../domain_abstract/model/StyleableModel';
 
 const clearProp = 'data-clear-style';
 
@@ -106,7 +107,7 @@ export default class PropertyView extends View<Property> {
   remove() {
     View.prototype.remove.apply(this, arguments as any);
     // @ts-ignore
-    ['em', 'input', '$input', 'view'].forEach(i => (this[i] = null));
+    ['em', 'input', '$input', 'view'].forEach((i) => (this[i] = null));
     this.__destroyFn(this._getClbOpts());
     return this;
   }

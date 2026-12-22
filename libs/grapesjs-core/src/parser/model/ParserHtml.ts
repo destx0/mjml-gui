@@ -1,348 +1,493 @@
-import { each, isFunction, isUndefined } from 'underscore';
-import { ObjectAny } from '../../common';
-import { CssRuleJSON } from '../../css_composer/model/CssRule';
-import { ComponentDefinitionDefined } from '../../dom_components/model/types';
+import { each, isArray, isFunction, isUndefined, result } from 'underscore';
+import { ObjectAny, ObjectStrings } from '../../common';
+import { ComponentDefinitionDefined, ComponentStackItem } from '../../dom_components/model/types';
 import EditorModel from '../../editor/model/Editor';
-import { HTMLParserOptions, ParserConfig } from '../config/config';
+import { processDataGjsAttributeHyphen } from '../../utils/dom';
+import { isDef } from '../../utils/mixins';
+import { HTMLParserOptions, ParseNodeOptions, ParserConfig } from '../config/config';
+import {
+  HTMLParseResult,
+  ParsedElementNode,
+  ParsedNodeMeta,
+  ParsedNodeNamespace,
+  ParsedNodeType,
+  ParserEvents,
+  SyntheticElementCtor,
+} from '../types';
 import BrowserParserHtml from './BrowserParserHtml';
-
-type StringObject = Record<string, string>;
-
-type HTMLParseResult = {
-  html?: ComponentDefinitionDefined | ComponentDefinitionDefined[]; // TODO replace with components
-  css?: CssRuleJSON[];
-};
+import ParserCss from './ParserCss';
+import { getSyntheticElementCtor } from './SyntheticElement';
+import {
+  createElementNode,
+  createFragmentRoot,
+  domDocumentToParsedNode,
+  domRootToFragmentParsedNode,
+  findChildElement,
+  getNodeChildNodes,
+  getNodeTextContent,
+  getSourceNode,
+  normalizeDocumentRoot,
+  removeElementNodes,
+  sanitizeNode,
+} from './utils';
 
 const modelAttrStart = 'data-gjs-';
-const event = 'parse:html';
 
-const ParserHtml = (em?: EditorModel, config: ParserConfig = {}) => {
-  return {
-    compTypes: '',
+interface ParserHtmlInternalOptions extends ParseNodeOptions {
+  __parsedMode?: boolean;
+  __syntheticElementCtor?: SyntheticElementCtor;
+}
 
-    modelAttrStart,
+const hasOwn = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
 
-    getPropAttribute(attrName: string, attrValue?: string) {
-      const name = attrName.replace(this.modelAttrStart, '');
-      const valueLen = attrValue?.length || 0;
-      const firstChar = attrValue?.substring(0, 1);
-      const lastChar = attrValue?.substring(valueLen - 1);
-      let value: any = attrValue === 'true' ? true : attrValue === 'false' ? false : attrValue;
+export default class ParserHtml {
+  compTypes: ComponentStackItem[] = [];
+  modelAttrStart = modelAttrStart;
 
-      // Try to parse JSON where it's possible
-      // I can get false positive here (eg. a selector '[data-attr]')
-      // so put it under try/catch and let fail silently
-      try {
-        value =
-          (firstChar == '{' && lastChar == '}') || (firstChar == '[' && lastChar == ']') ? JSON.parse(value) : value;
-      } catch (e) {}
+  constructor(
+    private em?: EditorModel,
+    private config: ParserConfig & { returnArray?: boolean } = {},
+  ) {}
 
-      return {
-        name,
-        value,
-      };
-    },
+  parseAttributeValue(attrValue?: string | boolean) {
+    if (typeof attrValue !== 'string') {
+      return attrValue;
+    }
 
-    /**
-     * Extract component props from an attribute object
-     * @param {Object} attr
-     * @returns {Object} An object containing props and attributes without them
-     */
-    splitPropsFromAttr(attr: ObjectAny = {}) {
-      const props: ObjectAny = {};
-      const attrs: StringObject = {};
+    const valueLen = attrValue?.length || 0;
+    const firstChar = attrValue?.substring(0, 1);
+    const lastChar = attrValue?.substring(valueLen - 1);
+    let value: any = attrValue === 'true' ? true : attrValue === 'false' ? false : attrValue;
 
-      each(attr, (value, key) => {
-        if (key.indexOf(this.modelAttrStart) === 0) {
-          const propsResult = this.getPropAttribute(key, value);
-          props[propsResult.name] = propsResult.value;
-        } else {
-          attrs[key] = value;
-        }
-      });
+    // Try to parse JSON where it's possible
+    // I can get false positive here (eg. a selector '[data-attr]')
+    // so put it under try/catch and let fail silently
+    try {
+      value =
+        (firstChar == '{' && lastChar == '}') || (firstChar == '[' && lastChar == ']') ? JSON.parse(value) : value;
+    } catch (e) {}
 
-      return {
-        props,
-        attrs,
-      };
-    },
+    return value;
+  }
 
-    /**
-     * Parse style string to object
-     * @param {string} str
-     * @return {Object}
-     * @example
-     * var stl = ParserHtml.parseStyle('color:black; width:100px; test:value;');
-     * console.log(stl);
-     * // {color: 'black', width: '100px', test: 'value'}
-     */
-    parseStyle(str: string) {
-      const result: StringObject = {};
-      const decls = str.split(';');
+  getPropAttribute(attrName: string, attrValue?: string) {
+    const name = attrName.replace(this.modelAttrStart, '');
+    const value = this.parseAttributeValue(attrValue);
 
-      for (let i = 0, len = decls.length; i < len; i++) {
-        const decl = decls[i].trim();
-        if (!decl) continue;
-        const prop = decl.split(':');
-        result[prop[0].trim()] = prop.slice(1).join(':').trim();
+    return {
+      name,
+      value,
+    };
+  }
+
+  shouldConvertAttributeValue(
+    attribute: string,
+    value: string | boolean,
+    node: HTMLElement | ParsedElementNode,
+    convertAttributeValues: HTMLParserOptions['convertAttributeValues'],
+  ) {
+    if (!convertAttributeValues) {
+      return false;
+    } else if (convertAttributeValues === true) {
+      return true;
+    } else if (isArray(convertAttributeValues)) {
+      return convertAttributeValues.includes(attribute);
+    } else if (isFunction(convertAttributeValues)) {
+      return !!convertAttributeValues({ attribute, value, node });
+    }
+
+    return false;
+  }
+
+  /**
+   * Extract component props from an attribute object
+   * @param {Object} attr
+   * @returns {Object} An object containing props and attributes without them
+   */
+  splitPropsFromAttr(attr: ObjectAny = {}) {
+    const props: ObjectAny = {};
+    const attrs: ObjectStrings = {};
+
+    each(attr, (value, key) => {
+      if (key.indexOf(this.modelAttrStart) === 0) {
+        const propsResult = this.getPropAttribute(key, value);
+        props[propsResult.name] = propsResult.value;
+      } else {
+        attrs[key] = value;
       }
+    });
 
-      return result;
-    },
+    return {
+      props,
+      attrs,
+    };
+  }
 
-    /**
-     * Parse class string to array
-     * @param {string} str
-     * @return {Array<string>}
-     * @example
-     * var res = ParserHtml.parseClass('test1 test2 test3');
-     * console.log(res);
-     * // ['test1', 'test2', 'test3']
-     */
-    parseClass(str: string) {
-      const result = [];
-      const cls = str.split(' ');
+  /**
+   * Parse style string to object
+   * @param {string} str
+   * @return {Object}
+   * @example
+   * var stl = ParserHtml.parseStyle('color:black; width:100px;');
+   * console.log(stl);
+   * // {color: 'black', width: '100px'}
+   */
+  parseStyle(str: string) {
+    return this.em?.Parser?.parseStyle(str) ?? new ParserCss(undefined, this.config).parseStyle(str);
+  }
 
-      for (let i = 0, len = cls.length; i < len; i++) {
-        const cl = cls[i].trim();
-        if (!cl) continue;
-        result.push(cl);
-      }
+  /**
+   * Parse class string to array
+   * @param {string} str
+   * @return {Array<string>}
+   * @example
+   * var res = ParserHtml.parseClass('test1 test2 test3');
+   * console.log(res);
+   * // ['test1', 'test2', 'test3']
+   */
+  parseClass(str: string) {
+    const result = [];
+    const cls = str.split(' ');
 
-      return result;
-    },
+    for (let i = 0, len = cls.length; i < len; i++) {
+      const cl = cls[i].trim();
+      if (!cl) continue;
+      result.push(cl);
+    }
 
-    /**
-     * Get data from the node element
-     * @param  {HTMLElement} el DOM element to traverse
-     * @return {Array<Object>}
-     */
-    parseNode(el: HTMLElement, opts: ObjectAny = {}) {
-      const result: ComponentDefinitionDefined[] = [];
-      const nodes = el.childNodes;
+    return result;
+  }
 
-      for (var i = 0, len = nodes.length; i < len; i++) {
-        const node = nodes[i] as HTMLElement;
-        const attrs = node.attributes || [];
-        const attrsLen = attrs.length;
-        const nodePrev = result[result.length - 1];
-        const nodeChild = node.childNodes.length;
-        const ct = this.compTypes;
-        let model: ComponentDefinitionDefined = {}; // TODO use component properties
+  parseNodeAttr(
+    node: ParsedNodeMeta,
+    modelResult?: ComponentDefinitionDefined,
+    opts: HTMLParserOptions = this.config.optionsHtml || {},
+  ) {
+    const model = modelResult || {};
+    const attrs = node.attributes || {};
+    const convertHyphens = !!opts.convertDataGjsAttributesHyphens;
+    const { convertAttributeValues } = opts;
+    const defaults =
+      (convertHyphens &&
+        !!model.type &&
+        result(this.em?.Components.getType(model.type)?.model.prototype, 'defaults')) ||
+      {};
+    const sourceNode = getSourceNode(node) as HTMLElement | ParsedElementNode;
 
-        // Start with understanding what kind of component it is
-        if (ct) {
-          let obj: any = '';
-          let type = node.getAttribute && node.getAttribute(`${this.modelAttrStart}type`);
+    each(attrs, (attrValue, attrName) => {
+      let nodeValue: any = attrValue;
 
-          // If the type is already defined, use it
-          if (type) {
-            model = { type };
-          } else {
-            // Iterate over all available Component Types and
-            // the first with a valid result will be that component
-            for (let it = 0; it < ct.length; it++) {
-              const compType = ct[it];
-              // @ts-ignore
-              obj = compType.model.isComponent(node, opts);
-
-              if (obj) {
-                if (typeof obj !== 'object') {
-                  // @ts-ignore
-                  obj = { type: compType.id };
-                }
-                break;
-              }
-            }
-
-            model = obj;
-          }
+      if (attrName == 'style') {
+        model.style = this.parseStyle(`${nodeValue}`);
+      } else if (attrName == 'class') {
+        model.classes = this.parseClass(`${nodeValue}`);
+      } else if (attrName == 'contenteditable') {
+        return;
+      } else if (attrName.indexOf(this.modelAttrStart) === 0) {
+        const propsResult = this.getPropAttribute(attrName, `${nodeValue}`);
+        let resolvedName = propsResult.name;
+        if (convertHyphens && !(resolvedName in defaults)) {
+          const transformed = processDataGjsAttributeHyphen(resolvedName);
+          resolvedName = transformed in defaults ? transformed : resolvedName;
         }
 
-        // Set tag name if not yet done
-        if (!model.tagName) {
-          const tag = node.tagName || '';
-          const ns = node.namespaceURI || '';
-          model.tagName = tag && ns === 'http://www.w3.org/1999/xhtml' ? tag.toLowerCase() : tag;
+        model[resolvedName] = propsResult.value;
+      } else {
+        if (
+          nodeValue === '' &&
+          ((node.__domNode as any)?.[attrName] === true || node.__boolAttributes?.includes(attrName))
+        ) {
+          nodeValue = true;
         }
 
-        if (attrsLen) {
+        if (this.shouldConvertAttributeValue(attrName, nodeValue, sourceNode, convertAttributeValues)) {
+          nodeValue = this.parseAttributeValue(nodeValue);
+        }
+
+        if (!model.attributes) {
           model.attributes = {};
         }
 
-        // Parse attributes
-        for (let j = 0; j < attrsLen; j++) {
-          const nodeName = attrs[j].nodeName;
-          let nodeValue: string | boolean = attrs[j].nodeValue!;
+        model.attributes[attrName] = nodeValue;
+      }
+    });
 
-          // Isolate attributes
-          if (nodeName == 'style') {
-            model.style = this.parseStyle(nodeValue);
-          } else if (nodeName == 'class') {
-            model.classes = this.parseClass(nodeValue);
-          } else if (nodeName == 'contenteditable') {
-            continue;
-          } else if (nodeName.indexOf(this.modelAttrStart) === 0) {
-            const propsResult = this.getPropAttribute(nodeName, nodeValue);
-            model[propsResult.name] = propsResult.value;
-          } else {
-            // @ts-ignore Check for attributes from props (eg. required, disabled)
-            if (nodeValue === '' && node[nodeName] === true) {
-              nodeValue = true;
+    return model;
+  }
+
+  detectNode(node: ParsedNodeMeta, opts: ParserHtmlInternalOptions = {}) {
+    const { compTypes } = this;
+    let result: ComponentDefinitionDefined = {};
+
+    if (compTypes) {
+      const type = node.attributes?.[`${this.modelAttrStart}type`];
+
+      // If the type is already defined, use it
+      if (type) {
+        result = { type };
+      } else {
+        // Find the component type
+        for (let i = 0; i < compTypes.length; i++) {
+          const compType = compTypes[i];
+          const { model } = compType;
+          let obj = model.isParsedNode ? model.isParsedNode(node, opts) : undefined;
+
+          if (!model.isParsedNode) {
+            obj = opts.__parsedMode
+              ? model.isComponent(this.__getSyntheticNode(node, opts) as any, opts)
+              : model.isComponent(getSourceNode(node), opts);
+          }
+
+          if (obj) {
+            if (typeof obj !== 'object') {
+              obj = { type: compType.id };
             }
-
-            model.attributes[nodeName] = nodeValue;
+            result = obj;
+            break;
           }
         }
+      }
+    }
 
-        // Check for nested elements but avoid it if already provided
-        if (nodeChild && !model.components) {
-          // Avoid infinite nested text nodes
-          const firstChild = node.childNodes[0];
+    return result;
+  }
 
-          // If there is only one child and it's a TEXTNODE
-          // just make it content of the current node
-          if (nodeChild === 1 && firstChild.nodeType === 3) {
-            !model.type && (model.type = 'text');
-            model.components = {
-              type: 'textnode',
-              content: firstChild.nodeValue,
-            };
-          } else {
-            model.components = this.parseNode(node, {
-              ...opts,
-              inSvg: opts.inSvg || model.type === 'svg',
-            });
-          }
+  parseNode(node: ParsedNodeMeta, opts: ParserHtmlInternalOptions = {}) {
+    const nodes = getNodeChildNodes(node);
+    const nodesLen = nodes.length;
+    let model = this.detectNode(node, opts);
+
+    if (!model.tagName && model.tagName !== '') {
+      const tag = node.tagName || '';
+      const ns = node.namespaceURI || '';
+      model.tagName = tag && ns === ParsedNodeNamespace.html ? tag.toLowerCase() : tag;
+    }
+
+    model = this.parseNodeAttr(node, model, opts);
+
+    // Check for custom void elements (valid in XML)
+    if (!nodesLen && node.__selfClosing) {
+      model.void = true;
+    }
+
+    // Check for nested elements but avoid it if already provided
+    if (nodesLen && !model.components && !opts.skipChildren) {
+      // Avoid infinite nested text nodes
+      const firstChild = nodes[0];
+
+      // If there is only one child and it's a TEXTNODE
+      // just make it content of the current node
+      if (nodesLen === 1 && firstChild.nodeType === ParsedNodeType.text) {
+        !model.type && (model.type = 'text');
+        model.components = {
+          type: 'textnode',
+          content: firstChild.textContent,
+        };
+      } else {
+        model.components = this.parseNodes(node, {
+          ...opts,
+          inSvg: opts.inSvg || model.type === 'svg',
+        });
+      }
+    }
+
+    // If all children are texts and there is any textnode inside, the parent should
+    // be text too otherwise it won't be possible to edit texnodes.
+    const comps = model.components;
+    if (!model.type && comps?.length) {
+      const { textTypes = [], textTags = [] } = this.config;
+      let allTxt = true;
+      let foundTextNode = false;
+
+      for (let i = 0; i < comps.length; i++) {
+        const comp = comps[i];
+        const cType = comp.type;
+
+        if (!textTypes.includes(cType) && !textTags.includes(comp.tagName)) {
+          allTxt = false;
+          break;
         }
 
-        // Check if it's a text node and if could be moved to the prevous model
-        if (model.type == 'textnode') {
-          if (nodePrev && nodePrev.type == 'textnode') {
-            nodePrev.content += model.content;
-            continue;
-          }
-
-          // Throw away empty nodes (keep spaces)
-          if (!opts.keepEmptyTextNodes) {
-            const content = node.nodeValue;
-            if (content != ' ' && !content!.trim()) {
-              continue;
-            }
-          }
+        if (cType === 'textnode') {
+          foundTextNode = true;
         }
+      }
 
-        // Check for custom void elements (valid in XML)
-        if (!nodeChild && `${node.outerHTML}`.slice(-2) === '/>') {
-          model.void = true;
-        }
+      if (allTxt && foundTextNode) {
+        model.type = 'text';
+      }
+    }
 
-        // If all children are texts and there is some textnode the parent should
-        // be text too otherwise I'm unable to edit texnodes
-        const comps = model.components;
-        if (!model.type && comps) {
-          let allTxt = 1;
-          let foundTextNode = 0;
+    return model;
+  }
 
-          for (let ci = 0; ci < comps.length; ci++) {
-            const comp = comps[ci];
-            const cType = comp.type;
+  /**
+   * Get data from the node element
+   * @param  {HTMLElement} el DOM element to traverse
+   * @return {Array<Object>}
+   */
+  parseNodes(el: ParsedNodeMeta, opts: ParserHtmlInternalOptions = {}) {
+    const result: ComponentDefinitionDefined[] = [];
+    const nodes = getNodeChildNodes(el);
+    const nodesLen = nodes.length;
 
-            if (['text', 'textnode'].indexOf(cType) < 0 && config.textTags!.indexOf(comp.tagName) < 0) {
-              allTxt = 0;
-              break;
-            }
+    for (let i = 0; i < nodesLen; i++) {
+      const node = nodes[i];
+      const nodePrev = result[result.length - 1];
+      const model = this.parseNode(node, opts);
 
-            if (cType == 'textnode') {
-              foundTextNode = 1;
-            }
-          }
-
-          if (allTxt && foundTextNode) {
-            model.type = 'text';
-          }
-        }
-
-        // If tagName is still empty and is not a textnode, do not push it
-        if (!model.tagName && model.type != 'textnode') {
+      // Check if it's a text node and if it could be moved to the prevous one
+      if (model.type === 'textnode') {
+        if (nodePrev?.type === 'textnode') {
+          nodePrev.content += model.content;
           continue;
         }
 
-        result.push(model);
-      }
-
-      return result;
-    },
-
-    /**
-     * Parse HTML string to a desired model object
-     * @param  {string} str HTML string
-     * @param  {ParserCss} parserCss In case there is style tags inside HTML
-     * @return {Object}
-     */
-    parse(str: string, parserCss: any, opts: HTMLParserOptions = {}) {
-      const conf = em?.get('Config') || {};
-      const res: HTMLParseResult = {};
-      const cf: ObjectAny = { ...config, ...opts };
-      const options = {
-        ...config.optionsHtml,
-        // @ts-ignore Support previous `configParser.htmlType` option
-        htmlType: config.optionsHtml?.htmlType || config.htmlType,
-        ...opts,
-      };
-      const el = isFunction(cf.parserHtml) ? cf.parserHtml(str, options) : BrowserParserHtml(str, options);
-      const scripts = el.querySelectorAll('script');
-      let i = scripts.length;
-
-      // Support previous `configMain.allowScripts` option
-      const allowScripts = !isUndefined(conf.allowScripts) ? conf.allowScripts : options.allowScripts;
-
-      // Remove script tags
-      if (!allowScripts) {
-        while (i--) scripts[i].parentNode.removeChild(scripts[i]);
-      }
-
-      // Remove unsafe attributes
-      if (!options.allowUnsafeAttr) {
-        this.__clearUnsafeAttr(el);
-      }
-
-      // Detach style tags and parse them
-      if (parserCss) {
-        const styles = el.querySelectorAll('style');
-        let j = styles.length;
-        let styleStr = '';
-
-        while (j--) {
-          styleStr = styles[j].innerHTML + styleStr;
-          styles[j].parentNode.removeChild(styles[j]);
+        // Try to keep meaningful whitespaces when possible (#5984)
+        // Ref: https://github.com/GrapesJS/grapesjs/pull/5719#discussion_r1518531999
+        if (!opts.keepEmptyTextNodes) {
+          const content = node.textContent || '';
+          const isFirstOrLast = i === 0 || i === nodesLen - 1;
+          const hasNewLine = content.includes('\n');
+          if (content != ' ' && !content.trim() && (isFirstOrLast || hasNewLine)) {
+            continue;
+          }
         }
-
-        if (styleStr) res.css = parserCss.parse(styleStr);
       }
 
-      em && em.trigger(`${event}:root`, { input: str, root: el });
-      const result = this.parseNode(el, cf);
-      // I have to keep it otherwise it breaks the DomComponents.addComponent (returns always array)
-      const resHtml = result.length === 1 && !cf.returnArray ? result[0] : result;
-      res.html = resHtml;
-      em && em.trigger(event, { input: str, output: res });
+      // If the tagName is empty and it's not a textnode, skip it
+      if (!model.tagName && isUndefined(model.content)) {
+        continue;
+      }
 
-      return res;
-    },
+      result.push(model);
+    }
 
-    __clearUnsafeAttr(node: HTMLElement) {
-      const attrs = node.attributes || [];
-      const nodes = node.childNodes || [];
-      const toRemove: string[] = [];
-      each(attrs, attr => {
-        const name = attr.nodeName || '';
-        name.indexOf('on') === 0 && toRemove.push(name);
-      });
-      toRemove.map(name => node.removeAttribute(name));
-      each(nodes, node => this.__clearUnsafeAttr(node as HTMLElement));
-    },
-  };
-};
+    return result;
+  }
 
-export default ParserHtml;
+  /**
+   * Parse HTML string to a desired model object
+   * @param  {string} str HTML string
+   * @param  {ParserCss} parserCss In case there is style tags inside HTML
+   * @return {Object}
+   */
+  parse(str: string, parserCss?: any, opts: HTMLParserOptions = {}) {
+    const { config, em } = this;
+    const conf = em?.get('Config') || {};
+    const Parser = em?.Parser;
+    const res: HTMLParseResult = { html: [] };
+    const parserCode = this.__getParserCodeId(opts);
+    const preOptions = {
+      ...config.optionsHtml,
+      htmlType: config.optionsHtml?.htmlType || (config as any).htmlType,
+      ...opts,
+    };
+    const options = {
+      ...preOptions,
+      parserCode,
+      asDocument: this.__checkAsDocument(str, preOptions),
+    };
+    const cf = { ...config, ...options };
+    const { preParser, asDocument } = options;
+    const inputOptions = { input: isFunction(preParser) ? preParser(str, { editor: em?.getEditor()! }) : str };
+    Parser?.__emitEvent(ParserEvents.htmlBefore, inputOptions);
+    const { input } = inputOptions;
+    const { root, isParsedMode } = this.__parseInput(input, options, cf, parserCode);
+    const parserConfig = Parser?.getConfig() || config;
+    const parseOptions: ParserHtmlInternalOptions = {
+      ...cf,
+      __parsedMode: isParsedMode,
+      __syntheticElementCtor: getSyntheticElementCtor(parserConfig.customSyntheticElement),
+    };
+
+    const allowScripts = !isUndefined(conf.allowScripts) ? conf.allowScripts : options.allowScripts;
+
+    if (!allowScripts) {
+      removeElementNodes(root, 'script');
+    }
+
+    if (!options.allowUnsafeAttr || !options.allowUnsafeAttrValue) {
+      sanitizeNode(root, options);
+    }
+
+    if (parserCss) {
+      const styleNodes = removeElementNodes(root, 'style');
+      const styleStr = styleNodes.map((node) => getNodeTextContent(node)).join('');
+      if (styleStr) res.css = parserCss.parse(styleStr);
+    }
+
+    Parser?.__emitEvent(ParserEvents.htmlRoot, { input, root });
+    let resHtml: HTMLParseResult['html'] = [];
+
+    if (asDocument) {
+      const docNode: ParsedNodeMeta =
+        root.nodeType === ParsedNodeType.document ? root : normalizeDocumentRoot(getNodeChildNodes(root));
+      const htmlNode = findChildElement(docNode, 'html');
+      const headNode = htmlNode && findChildElement(htmlNode, 'head');
+      const bodyNode = (htmlNode && findChildElement(htmlNode, 'body')) || createElementNode('body');
+
+      res.doctype = docNode.__doctype;
+      headNode && (res.head = this.parseNode(headNode, parseOptions));
+      htmlNode && (res.root = this.parseNodeAttr(htmlNode, undefined, parseOptions));
+      resHtml = this.parseNode(bodyNode, parseOptions);
+    } else {
+      const result = this.parseNodes(root, parseOptions);
+      // Need this otherwise it breaks the DomComponents.addComponent (returns always array)
+      resHtml = result.length === 1 && !cf.returnArray ? result[0] : result;
+    }
+
+    res.html = resHtml;
+    Parser?.__emitEvent(ParserEvents.html, { input, output: res, options });
+
+    return res;
+  }
+
+  __getSyntheticNode(node: ParsedNodeMeta, opts: ParserHtmlInternalOptions) {
+    const parserConfig = this.em?.Parser?.getConfig() || this.config;
+    const SyntheticElement =
+      opts.__syntheticElementCtor || getSyntheticElementCtor(parserConfig.customSyntheticElement);
+    return new SyntheticElement(node);
+  }
+
+  __parseInput(input: string, options: HTMLParserOptions, cf: ParserConfig, parserCode: string) {
+    const codeParser = parserCode ? this.em?.Parser?.getParserCode(parserCode) : undefined;
+    const { asDocument } = options;
+
+    if (parserCode) {
+      if (!codeParser) throw new Error(`Parser code "${parserCode}" not found`);
+
+      const parsedNode = codeParser.parse(input, { editor: this.em?.getEditor()!, options });
+      const parsedNodes = isArray(parsedNode) ? parsedNode : [parsedNode];
+
+      return {
+        root: asDocument ? normalizeDocumentRoot(parsedNodes) : createFragmentRoot(parsedNodes),
+        isParsedMode: true,
+      };
+    }
+
+    const parseRes = isFunction(cf.parserHtml) ? cf.parserHtml(input, options) : BrowserParserHtml(input, options);
+
+    return {
+      root: asDocument
+        ? domDocumentToParsedNode(parseRes as Document)
+        : domRootToFragmentParsedNode(parseRes as HTMLElement),
+      isParsedMode: false,
+    };
+  }
+
+  __getParserCodeId(options: HTMLParserOptions) {
+    if (hasOwn(options, 'parserCode')) return options.parserCode || '';
+    return this.em?.Parser?.parserCode || this.config.parserCode || '';
+  }
+
+  __checkAsDocument(str: string, opts: HTMLParserOptions) {
+    if (isDef(opts.asDocument)) {
+      return opts.asDocument;
+    } else if (isFunction(opts.detectDocument)) {
+      return !!opts.detectDocument(str);
+    } else if (opts.detectDocument) {
+      return str.toLowerCase().trim().startsWith('<!doctype');
+    }
+  }
+}

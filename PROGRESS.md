@@ -552,8 +552,7 @@ merge the two Code header rows into one; add a fullscreen button for code.
       and `tests/test_utils.js`; CI build runs on `main` with Node 20.
 
 ## Decisions (review these)
-- Kept dependencies knip calls unused (backbone, underscore, backbone-undo,
-  promise-polyfill) because the vendored GrapesJS core uses them; kept `ajv`
+- Kept dependencies knip calls unused (backbone, underscore) because the vendored GrapesJS core uses them; kept `ajv`
   and `@babel/cli` (from the fork, low value to remove, some risk).
 - Exports only used inside their own module keep their `export` keyword.
 - The README is still upstream grapesjs-mjml's; rewriting it is a follow-up.

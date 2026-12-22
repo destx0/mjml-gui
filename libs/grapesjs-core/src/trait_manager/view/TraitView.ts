@@ -51,8 +51,8 @@ export default class TraitView extends View<Trait> {
     this.pfx = config.stylePrefix || '';
     this.ppfx = config.pStylePrefix || '';
     this.target = target;
-    const { ppfx } = this;
-    this.clsField = `${ppfx}field ${ppfx}field-${type}`;
+    this.className = this.pfx + 'trait';
+    this.clsField = `${this.ppfx}field ${this.ppfx}field-${type}`;
     const evToListen: [string, any][] = [
       ['change:value', this.onValueChange],
       ['remove', this.removeView],
@@ -65,7 +65,7 @@ export default class TraitView extends View<Trait> {
     this.listenTo(model, 'change:label', this.render);
     this.listenTo(model, 'change:placeholder', this.rerender);
     this.events = {};
-    eventCapture.forEach(event => (this.events[event] = 'onChange'));
+    eventCapture.forEach((event) => (this.events[event] = 'onChange'));
     this.delegateEvents();
     this.init();
   }
@@ -117,13 +117,15 @@ export default class TraitView extends View<Trait> {
    * On change callback
    * @private
    */
-  onValueChange(model: Trait, value: string, opts: SetOptions & { fromTarget?: boolean } = {}) {
+  onValueChange(_m: Trait, _v: string, opts: SetOptions & { fromTarget?: boolean } = {}) {
+    const { model } = this;
+    const value = this.getValueForTarget();
+
     if (opts.fromTarget) {
-      this.setInputValue(model.get('value'));
+      this.setInputValue(value);
       this.postUpdate();
     } else {
-      const val = this.getValueForTarget();
-      model.setTargetValue(val, opts);
+      model.setValue(value, opts as any);
     }
   }
 
@@ -212,19 +214,7 @@ export default class TraitView extends View<Trait> {
   }
 
   getModelValue() {
-    let value;
-    const model = this.model;
-    const target = this.target;
-    const name = model.getName();
-
-    if (model.get('changeProp')) {
-      value = target.get(name);
-    } else {
-      const attrs = target.get('attributes')!;
-      value = model.get('value') || attrs[name];
-    }
-
-    return !isUndefined(value) ? value : '';
+    return this.model.getValue();
   }
 
   getElInput() {

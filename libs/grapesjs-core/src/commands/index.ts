@@ -12,24 +12,18 @@
  *
  * ```js
  * // Listen to events
- * editor.on('run', () => { ... });
+ * editor.on('command:run', () => { ... });
  *
  * // Use the API
  * const commands = editor.Commands;
  * commands.add(...);
  * ```
  *
- ** ## Available Events
- * * `run:{commandName}` - Triggered when some command is called to run (eg. editor.runCommand('preview'))
- * * `stop:{commandName}` - Triggered when some command is called to stop (eg. editor.stopCommand('preview'))
- * * `run:{commandName}:before` - Triggered before the command is called
- * * `stop:{commandName}:before` - Triggered before the command is called to stop
- * * `abort:{commandName}` - Triggered when the command execution is aborted (`editor.on(`run:preview:before`, opts => opts.abort = 1);`)
- * * `run` - Triggered on run of any command. The id and the result are passed as arguments to the callback
- * * `stop` - Triggered on stop of any command. The id and the result are passed as arguments to the callback
+ * {REPLACE_EVENTS}
  *
  * ## Methods
  * * [add](#add)
+ * * [remove](#remove)
  * * [get](#get)
  * * [getAll](#getall)
  * * [extend](#extend)
@@ -43,83 +37,111 @@
  */
 
 import { isFunction, includes } from 'underscore';
-import CommandAbstract, { Command, CommandOptions, CommandObject, CommandFunction } from './view/CommandAbstract';
-import defaults, { CommandsConfig } from './config/config';
-import { Module } from '../abstract';
-import { eventDrag } from '../dom_components/model/Component';
-// Imported statically: Vite (ES modules) cannot follow the dynamic `require()` these were loaded with.
-import Preview from './view/Preview';
-import Resize from './view/Resize';
-import Fullscreen from './view/Fullscreen';
-import CopyComponent from './view/CopyComponent';
-import PasteComponent from './view/PasteComponent';
-import CanvasMove from './view/CanvasMove';
+import CommandAbstract, { Command, CommandConstructor, CommandOptions, CommandStored } from './view/CommandAbstract';
 import CanvasClear from './view/CanvasClear';
+import CanvasMove from './view/CanvasMove';
+import ComponentDelete from './view/ComponentDelete';
+import ComponentDrag from './view/ComponentDrag';
+import ComponentEnter from './view/ComponentEnter';
+import ComponentExit from './view/ComponentExit';
+import ComponentNext from './view/ComponentNext';
+import ComponentPrev from './view/ComponentPrev';
+import ComponentStyleClear from './view/ComponentStyleClear';
+import CopyComponent from './view/CopyComponent';
+import CommandFullscreen from './view/Fullscreen';
+import MoveComponent from './view/MoveComponent';
+import OpenAssets from './view/OpenAssets';
+import OpenBlocks from './view/OpenBlocks';
 import OpenLayers from './view/OpenLayers';
 import OpenStyleManager from './view/OpenStyleManager';
 import OpenTraitManager from './view/OpenTraitManager';
-import OpenBlocks from './view/OpenBlocks';
-import OpenAssets from './view/OpenAssets';
+import PasteComponent from './view/PasteComponent';
+import Preview from './view/Preview';
+import Resize from './view/Resize';
 import SelectComponent from './view/SelectComponent';
-import SwitchVisibility from './view/SwitchVisibility';
 import ShowOffset from './view/ShowOffset';
-import MoveComponent from './view/MoveComponent';
-import ComponentNext from './view/ComponentNext';
-import ComponentPrev from './view/ComponentPrev';
-import ComponentEnter from './view/ComponentEnter';
-import ComponentExit from './view/ComponentExit';
-import ComponentDelete from './view/ComponentDelete';
-import ComponentStyleClear from './view/ComponentStyleClear';
-import ComponentDrag from './view/ComponentDrag';
-import Editor from '../editor/model/Editor';
-import { ObjectAny } from '../common';
+import SwitchVisibility from './view/SwitchVisibility';
+import defConfig, { CommandsConfig } from './config/config';
+import { Module } from '../abstract';
+import Component from '../dom_components/model/Component';
+import { ComponentsEvents } from '../dom_components/types';
+import type Editor from '../editor/model/Editor';
+import type { ObjectAny } from '../common';
+import type {
+  CommandDefinitionById,
+  CommandObjectById,
+  CommandRunArgs,
+  CommandRunResult,
+  CommandStopArgs,
+  CommandStopResult,
+} from './registry';
+import CommandsEvents from './types';
+export type { CommandEvent } from './types';
 
-export type CommandEvent = 'run' | 'stop' | `run:${string}` | `stop:${string}` | `abort:${string}`;
-
-const commandViews: Record<string, any> = {
-  Preview, Resize, Fullscreen, CopyComponent, PasteComponent, CanvasMove, CanvasClear, OpenLayers,
-  OpenStyleManager, OpenTraitManager, OpenBlocks, OpenAssets, SelectComponent, SwitchVisibility,
-  ShowOffset, MoveComponent, ComponentNext, ComponentPrev, ComponentEnter, ComponentExit,
-  ComponentDelete, ComponentStyleClear, ComponentDrag,
-};
+const isCommandConstructor = (command: Command): command is CommandConstructor =>
+  isFunction(command) && (command === CommandAbstract || command.prototype instanceof CommandAbstract);
 
 const commandsDef = [
-  ['preview', 'Preview', 'preview'],
-  ['resize', 'Resize', 'resize'],
-  ['fullscreen', 'Fullscreen', 'fullscreen'],
-  ['copy', 'CopyComponent'],
-  ['paste', 'PasteComponent'],
-  ['canvas-move', 'CanvasMove'],
-  ['canvas-clear', 'CanvasClear'],
-  ['open-layers', 'OpenLayers', 'open-layers'],
-  ['open-styles', 'OpenStyleManager', 'open-sm'],
-  ['open-traits', 'OpenTraitManager', 'open-tm'],
-  ['open-blocks', 'OpenBlocks', 'open-blocks'],
-  ['open-assets', 'OpenAssets', 'open-assets'],
-  ['component-select', 'SelectComponent', 'select-comp'],
-  ['component-outline', 'SwitchVisibility', 'sw-visibility'],
-  ['component-offset', 'ShowOffset', 'show-offset'],
-  ['component-move', 'MoveComponent', 'move-comp'],
-  ['component-next', 'ComponentNext'],
-  ['component-prev', 'ComponentPrev'],
-  ['component-enter', 'ComponentEnter'],
-  ['component-exit', 'ComponentExit', 'select-parent'],
-  ['component-delete', 'ComponentDelete'],
-  ['component-style-clear', 'ComponentStyleClear'],
-  ['component-drag', 'ComponentDrag'],
-];
+  ['preview', Preview, 'preview'],
+  ['resize', Resize, 'resize'],
+  ['fullscreen', CommandFullscreen, 'fullscreen'],
+  ['copy', CopyComponent],
+  ['paste', PasteComponent],
+  ['canvas-move', CanvasMove],
+  ['canvas-clear', CanvasClear],
+  ['open-layers', OpenLayers, 'open-layers'],
+  ['open-styles', OpenStyleManager, 'open-sm'],
+  ['open-traits', OpenTraitManager, 'open-tm'],
+  ['open-blocks', OpenBlocks, 'open-blocks'],
+  ['open-assets', OpenAssets, 'open-assets'],
+  ['component-select', SelectComponent, 'select-comp'],
+  ['component-outline', SwitchVisibility, 'sw-visibility'],
+  ['component-offset', ShowOffset, 'show-offset'],
+  ['component-move', MoveComponent, 'move-comp'],
+  ['component-next', ComponentNext],
+  ['component-prev', ComponentPrev],
+  ['component-enter', ComponentEnter],
+  ['component-exit', ComponentExit, 'select-parent'],
+  ['component-delete', ComponentDelete],
+  ['component-style-clear', ComponentStyleClear],
+  ['component-drag', ComponentDrag],
+] as const;
+
+const defComOptions = { preserveSelected: 1 };
+
+export const getOnComponentDragStart = (em: Editor) => (data: any) => em.trigger(ComponentsEvents.dragStart, data);
+
+export const getOnComponentDrag = (em: Editor) => (data: any) => em.trigger(ComponentsEvents.drag, data);
+
+export const getOnComponentDragEnd =
+  (em: Editor, targets: Component[], opts: { altMode?: boolean } = {}) =>
+  (a: any, b: any, data: any) => {
+    setTimeout(() => {
+      targets.forEach((trg) => trg.set('status', trg.get('selectable') ? 'selected' : ''));
+      em.setSelected(targets);
+      targets[0].emitUpdate();
+    });
+    em.trigger(ComponentsEvents.dragEnd, data);
+
+    // Defer selectComponent in order to prevent canvas "freeze" #2692
+    setTimeout(() => em.runDefault(defComOptions));
+
+    // Dirty patch to prevent parent selection on drop
+    (opts.altMode || data.cancelled) && em.set('_cmpDrag', 1);
+  };
 
 export default class CommandsModule extends Module<CommandsConfig & { pStylePrefix?: string }> {
   CommandAbstract = CommandAbstract;
   defaultCommands: Record<string, Command> = {};
-  commands: Record<string, CommandObject> = {};
+  commands: Record<string, CommandStored> = {};
   active: Record<string, any> = {};
+  events = CommandsEvents;
 
   /**
    * @private
    */
   constructor(em: Editor) {
-    super(em, 'Commands', defaults);
+    super(em, 'Commands', defConfig());
     const { config } = this;
     const ppfx = config.pStylePrefix;
     const { defaultCommands } = this;
@@ -129,9 +151,9 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
     }
 
     // Load commands passed via configuration
-    Object.keys(config.defaults!).forEach(k => {
+    Object.keys(config.defaults!).forEach((k) => {
       const obj = config.defaults![k];
-      if (obj.id) this.add(obj.id, obj);
+      if (obj.id) this.add(obj.id, obj as CommandDefinitionById<typeof obj.id>);
     });
 
     defaultCommands['tlb-delete'] = {
@@ -148,54 +170,39 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
     };
 
     defaultCommands['tlb-move'] = {
-      run(ed, sender, opts = {}) {
+      run(ed, s, opts = {}) {
         let dragger;
         const em = ed.getModel();
-        const event = opts && opts.event;
-        const { target } = opts;
-        const sel = target || ed.getSelected();
-        const selAll = target ? [target] : [...ed.getSelectedAll()];
-        const nativeDrag = event && event.type == 'dragstart';
-        const defComOptions = { preserveSelected: 1 };
+        const { event } = opts;
+        const trg = opts.target as Component | undefined;
+        const trgs = Array.isArray(trg) ? trg : trg ? [trg] : [...ed.getSelectedAll()];
+        const targets = trgs.map((trg) => trg.delegate?.move?.(trg) || trg).filter(Boolean);
+        const target = targets[targets.length - 1] as Component | undefined;
+        const nativeDrag = event?.type === 'dragstart';
         const modes = ['absolute', 'translate'];
 
-        if (!sel || !sel.get('draggable')) {
+        if (!target?.get('draggable')) {
           return em.logWarning('The element is not draggable');
         }
 
-        const mode = sel.get('dmode') || em.get('dmode');
+        const mode = opts.mode || target.get('dmode') || em.get('dmode');
         const hideTlb = () => em.stopDefault(defComOptions);
         const altMode = includes(modes, mode);
-        selAll.forEach(sel => sel.trigger('disable'));
+        targets.forEach((trg) => trg.trigger('disable', { fromMove: true }));
 
         // Without setTimeout the ghost image disappears
         nativeDrag ? setTimeout(hideTlb, 0) : hideTlb();
 
-        const onStart = (data: any) => {
-          em.trigger(`${eventDrag}:start`, data);
-        };
-        const onDrag = (data: any) => {
-          em.trigger(eventDrag, data);
-        };
-        const onEnd = (e: any, opts: any, data: any) => {
-          selAll.forEach(sel => sel.set('status', 'selected'));
-          ed.select(selAll);
-          sel.emitUpdate();
-          em.trigger(`${eventDrag}:end`, data);
-
-          // Defer selectComponent in order to prevent canvas "freeze" #2692
-          setTimeout(() => em.runDefault(defComOptions));
-
-          // Dirty patch to prevent parent selection on drop
-          (altMode || data.cancelled) && em.set('_cmpDrag', 1);
-        };
+        const onStart = getOnComponentDragStart(em);
+        const onDrag = getOnComponentDrag(em);
+        const onEnd = getOnComponentDragEnd(em, targets, { altMode });
 
         if (altMode) {
           // TODO move grabbing func in editor/canvas from the Sorter
           dragger = ed.runCommand('core:component-drag', {
             guidesInfo: 1,
             mode,
-            target: sel,
+            target,
             onStart,
             onDrag,
             onEnd,
@@ -203,34 +210,34 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
           });
         } else {
           if (nativeDrag) {
-            event.dataTransfer.setDragImage(sel.view.el, 0, 0);
+            event?.dataTransfer?.setDragImage(target.view?.el, 0, 0);
             //sel.set('status', 'freezed');
           }
 
-          const cmdMove = ed.Commands.get('move-comp')!;
+          const cmdMove = ed.Commands.get('move-comp') as any;
           cmdMove.onStart = onStart;
           cmdMove.onDrag = onDrag;
           cmdMove.onEndMoveFromModel = onEnd;
           // @ts-ignore
-          cmdMove.initSorterFromModels(selAll);
+          cmdMove.initSorterFromModels(targets);
         }
 
-        selAll.forEach(sel => sel.set('status', 'freezed-selected'));
+        targets.filter((sel) => sel.get('selectable')).forEach((sel) => sel.set('status', 'freezed-selected'));
       },
     };
 
     // Core commands
-    defaultCommands['core:undo'] = e => e.UndoManager.undo();
-    defaultCommands['core:redo'] = e => e.UndoManager.redo();
-    commandsDef.forEach(item => {
+    defaultCommands['core:undo'] = (e) => e.UndoManager.undo();
+    defaultCommands['core:redo'] = (e) => e.UndoManager.redo();
+    commandsDef.forEach((item) => {
       const oldCmd = item[2];
-      const cmd = commandViews[item[1]];
+      const cmd = item[1];
       const cmdName = `core:${item[0]}`;
       defaultCommands[cmdName] = cmd;
       if (oldCmd) {
         defaultCommands[oldCmd] = cmd;
         // Propogate old commands (can be removed once we stop to call old commands)
-        ['run', 'stop'].forEach(name => {
+        ['run', 'stop'].forEach((name) => {
           em.on(`${name}:${oldCmd}`, (...args) => em.trigger(`${name}:${cmdName}`, ...args));
         });
       }
@@ -264,8 +271,18 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
    * // As a function
    * commands.add('myCommand2', editor => { ... });
    * */
-  add<T extends ObjectAny = {}>(id: string, command: CommandFunction | CommandObject<any, T>) {
-    let result: CommandObject = isFunction(command) ? { run: command } : command;
+  add<const TId extends string, T extends ObjectAny = {}>(id: TId, command: CommandDefinitionById<TId, T>) {
+    if (isCommandConstructor(command)) {
+      const { prototype } = command;
+      const noStop = prototype.stop === CommandAbstract.prototype.stop;
+
+      prototype.noStop = noStop;
+      this.commands[id] = command;
+
+      return this;
+    }
+
+    let result = (isFunction(command) ? { run: command } : command) as CommandObjectById<string, T>;
 
     if (!result.stop) {
       result.noStop = true;
@@ -274,7 +291,23 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
     delete result.initialize;
 
     result.id = id;
-    this.commands[id] = CommandAbstract.extend(result);
+    this.commands[id] = CommandAbstract.extend(result) as CommandConstructor;
+
+    return this;
+  }
+
+  /**
+   * Remove command from the collection
+   * @param {string} id Command's ID
+   * @return {this}
+   */
+  remove(id: string) {
+    if (this.isActive(id)) {
+      this.stopCommand(this.get(id), { force: true });
+    }
+
+    delete this.active[id];
+    delete this.commands[id];
 
     return this;
   }
@@ -287,13 +320,17 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
    * var myCommand = commands.get('myCommand');
    * myCommand.run();
    * */
-  get(id: string): CommandObject | undefined {
-    let command: any = this.commands[id];
+  get(id: string): CommandAbstract | undefined {
+    let command = this.commands[id];
 
     if (isFunction(command)) {
       command = new command(this.config);
       this.commands[id] = command;
-    } else if (!command) {
+    }
+
+    if (command) {
+      command.id = id;
+    } else {
       this.em.logWarning(`'${id}' command not found`);
     }
 
@@ -312,7 +349,10 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
    *  }
    * });
    * */
-  extend(id: string, cmd: CommandObject = {}) {
+  extend<const TId extends string>(
+    id: TId,
+    cmd: CommandObjectById<TId, ObjectAny> = {} as CommandObjectById<TId, ObjectAny>,
+  ) {
     const command = this.get(id);
 
     if (command) {
@@ -322,8 +362,9 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
       };
       this.add(id, cmdObj);
       // Extend also old name commands if exist
-      const oldCmd = commandsDef.filter(cmd => `core:${cmd[0]}` === id && cmd[2])[0];
-      oldCmd && this.add(oldCmd[2], cmdObj);
+      const oldCmd = commandsDef.filter((cmd) => `core:${cmd[0]}` === id && cmd[2])[0];
+      const oldCmdId = oldCmd?.[2];
+      oldCmdId && this.add(oldCmdId, cmdObj);
     }
 
     return this;
@@ -354,8 +395,8 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
    * @example
    * commands.run('myCommand', { someOption: 1 });
    */
-  run(id: string, options: CommandOptions = {}) {
-    return this.runCommand(this.get(id), options);
+  run<const TId extends string>(id: TId, ...args: CommandRunArgs<TId>): CommandRunResult<TId> {
+    return this.runCommand(this.get(id), args[0] as CommandOptions) as CommandRunResult<TId>;
   }
 
   /**
@@ -366,8 +407,8 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
    * @example
    * commands.stop('myCommand', { someOption: 1 });
    */
-  stop(id: string, options: CommandOptions = {}) {
-    return this.stopCommand(this.get(id), options);
+  stop<const TId extends string>(id: TId, ...args: CommandStopArgs<TId>): CommandStopResult<TId> {
+    return this.stopCommand(this.get(id), args[0] as CommandOptions) as CommandStopResult<TId>;
   }
 
   /**
@@ -407,21 +448,18 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
    * @return {*} Result of the command
    * @private
    */
-  runCommand(command?: CommandObject, options: CommandOptions = {}) {
+  runCommand(command?: CommandAbstract, options: CommandOptions = {}) {
     let result;
 
-    if (command && command.run) {
+    if (command?.run) {
       const { em, config } = this;
       const id = command.id as string;
       const editor = em.Editor;
 
       if (!this.isActive(id) || options.force || !config.strict) {
-        // @ts-ignore
-        result = editor && command.callRun(editor, options);
-
-        if (id && command.stop && !command.noStop && !options.abort) {
-          this.active[id] = result;
-        }
+        const defaultOptionsRunFn = config.defaultOptions?.[id]?.run;
+        isFunction(defaultOptionsRunFn) && (options = defaultOptionsRunFn(options));
+        result = editor && (command as any).callRun(editor, options);
       }
     }
 
@@ -435,18 +473,18 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
    * @return {*} Result of the command
    * @private
    */
-  stopCommand(command?: CommandObject, options: CommandOptions = {}) {
+  stopCommand(command?: CommandAbstract, options: CommandOptions = {}) {
     let result;
 
-    if (command && command.run) {
+    if (command?.run) {
       const { em, config } = this;
       const id = command.id as string;
       const editor = em.Editor;
 
       if (this.isActive(id) || options.force || !config.strict) {
-        if (id) delete this.active[id];
-        // @ts-ignore
-        result = command.callStop(editor, options);
+        const defaultOptionsStopFn = config.defaultOptions?.[id]?.stop;
+        isFunction(defaultOptionsStopFn) && (options = defaultOptionsStopFn(options));
+        result = (command as any).callStop(editor, options);
       }
     }
 
@@ -459,10 +497,20 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
    * @return {Command}
    * @private
    * */
-  create(command: CommandObject) {
+  create(command: CommandObjectById<string, ObjectAny>) {
     if (!command.stop) command.noStop = true;
-    const cmd = CommandAbstract.extend(command);
+    const cmd = CommandAbstract.extend(command) as CommandConstructor;
     return new cmd(this.config);
+  }
+
+  __onRun(id: string, clb: () => void) {
+    const { em, events } = this;
+    em.on(`${events.runCommand}${id}`, clb);
+  }
+
+  __onStop(id: string, clb: () => void) {
+    const { em, events } = this;
+    em.on(`${events.stopCommand}${id}`, clb);
   }
 
   destroy() {

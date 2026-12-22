@@ -1,5 +1,6 @@
 import { filter } from 'underscore';
 import { Collection } from '../../common';
+import type Component from '../../dom_components/model/Component';
 import Selector from './Selector';
 
 const combine = (tail: string[], curr: string): string[] => {
@@ -7,26 +8,33 @@ const combine = (tail: string[], curr: string): string[] => {
     (acc, item, n) => {
       return acc.concat(combine(tail.slice(n + 1), `${curr}${item}`));
     },
-    [curr]
+    [curr],
   );
 };
 
+export interface FullNameOptions {
+  combination?: boolean;
+  array?: boolean;
+}
+
 export default class Selectors extends Collection<Selector> {
+  component?: Component;
+
+  setComponent(component: Component) {
+    this.component = component;
+    return this;
+  }
+
   modelId(attr: any) {
     return `${attr.name}_${attr.type || Selector.TYPE_CLASS}`;
   }
 
   getStyleable() {
-    return filter(
-      this.models,
-      (item) => item.get('active') && !item.get('private')
-    );
+    return filter(this.models, (item) => item.getActive() && !item.get('private'));
   }
 
   getValid({ noDisabled }: any = {}) {
-    return filter(this.models, (item) => !item.get('private')).filter((item) =>
-      noDisabled ? item.get('active') : 1
-    );
+    return filter(this.models, (item) => !item.get('private')).filter((item) => (noDisabled ? item.get('active') : 1));
   }
 
   getFullString(collection?: Selector[] | null, opts: { sort?: boolean } = {}) {
@@ -37,7 +45,7 @@ export default class Selectors extends Collection<Selector> {
     return result.join('').trim();
   }
 
-  getFullName(opts: any = {}) {
+  getFullName<T extends FullNameOptions>(opts: T = {} as T) {
     const { combination, array } = opts;
     let result: string[] = [];
     const sels = this.map((s) => s.getFullName(opts)).sort();
@@ -50,7 +58,9 @@ export default class Selectors extends Collection<Selector> {
       result = sels;
     }
 
-    return array ? result : combination ? result.join(',') : result.join('');
+    return (array ? result : combination ? result.join(',') : result.join('')) as T['array'] extends true
+      ? string[]
+      : string;
   }
 }
 

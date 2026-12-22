@@ -1,5 +1,6 @@
 import ComponentImage from './ComponentImage';
 import { toLowerCase } from '../../utils/mixins';
+import { ComponentOptions, ComponentProperties } from './types';
 
 export default class ComponentMap extends ComponentImage {
   /** @ts-ignore */
@@ -25,34 +26,35 @@ export default class ComponentMap extends ComponentImage {
           label: 'Address',
           name: 'address',
           placeholder: 'eg. London, UK',
-          changeProp: 1,
+          changeProp: true,
         },
         {
           type: 'select',
           label: 'Map type',
           name: 'mapType',
-          changeProp: 1,
+          changeProp: true,
           options: [
-            { value: 'q', name: 'Roadmap' },
-            { value: 'w', name: 'Satellite' },
+            { id: 'q', label: 'Roadmap' },
+            { id: 'w', label: 'Satellite' },
           ],
         },
         {
           label: 'Zoom',
           name: 'zoom',
           type: 'range',
-          min: '1',
-          max: '20',
-          changeProp: 1,
+          min: 1,
+          max: 20,
+          changeProp: true,
         },
       ],
     };
   }
 
-  initialize(props: any, opts: any) {
+  constructor(props: ComponentProperties = {}, opt: ComponentOptions) {
+    super(props, opt);
     if (this.get('src')) this.parseFromSrc();
     else this.updateSrc();
-    super.initialize(props, opts);
+
     this.listenTo(this, 'change:address change:zoom change:mapType', this.updateSrc);
   }
 
@@ -90,8 +92,9 @@ export default class ComponentMap extends ComponentImage {
   }
 
   static isComponent(el: HTMLIFrameElement) {
-    if (toLowerCase(el.tagName) == 'iframe' && /maps\.google\.com/.test(el.src)) {
-      return { type: 'map', src: el.src };
+    const src = el.getAttribute?.('src') || '';
+    if (toLowerCase(el.tagName) == 'iframe' && /maps\.google\.com/.test(src)) {
+      return { type: 'map', src };
     }
   }
 }

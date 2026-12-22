@@ -22,8 +22,8 @@
  * ## Available Events
  * * `component:create` - Component is created (only the model, is not yet mounted in the canvas), called after the init() method
  * * `component:mount` - Component is mounted to an element and rendered in canvas
- * * `component:add` - Triggered when a new component is added to the editor, the model is passed as an argument to the callback
- * * `component:remove` - Triggered when a component is removed, the model is passed as an argument to the callback
+ * * `component:add` - Triggered when a component is added to the editor. The callback receives the model and the options object. This can also be triggered on component moves and clones, so you can check `options.action` (`add-component`, `move-component`, `clone-component`) to distinguish the case
+ * * `component:remove` - Triggered when a component is removed from the editor. This can also happen as part of a component move
  * * `component:remove:before` - Triggered before the remove of the component, the model, remove function (if aborted via options, with this function you can complete the remove) and options (use options.abort = true to prevent remove), are passed as arguments to the callback
  * * `component:clone` - Triggered when a component is cloned, the new model is passed as an argument to the callback
  * * `component:update` - Triggered when a component is updated (moved, styled, etc.), the model is passed as an argument to the callback
@@ -38,6 +38,7 @@
  * * `component:drag:start` - Component drag started. Passed an object, to the callback, containing the `target` (component to drag), `parent` (parent of the component) and `index` (component index in the parent)
  * * `component:drag` - During component drag. Passed the same object as in `component:drag:start` event, but in this case, `parent` and `index` are updated by the current pointer
  * * `component:drag:end` - Component drag ended. Passed the same object as in `component:drag:start` event, but in this case, `parent` and `index` are updated by the final pointer
+ * * `component:resize` - During component resize.
  *
  * ## Methods
  * * [getWrapper](#getwrapper)
@@ -48,77 +49,94 @@
  * * [getType](#gettype)
  * * [getTypes](#gettypes)
  *
- * * [Component]: component.html
+ * [Component]: component.html
  *
  * @module Components
  */
-import { isEmpty, isObject, isArray, isFunction, isString, result, debounce } from 'underscore';
-import defaults, { DomComponentsConfig } from './config/config';
+import { debounce, isArray, isEmpty, isFunction, isString, isSymbol, result } from 'underscore';
+import { ItemManagerModule } from '../abstract/Module';
+import { BlockProperties } from '../block_manager/model/Block';
+import { ObjectAny } from '../common';
+import ComponentDataVariable from '../data_sources/model/ComponentDataVariable';
+import ComponentDataCondition from '../data_sources/model/conditional_variables/ComponentDataCondition';
+import ComponentDataOutput from '../data_sources/model/conditional_variables/ComponentDataOutput';
+import ComponentDataCollection from '../data_sources/model/data_collection/ComponentDataCollection';
+import { DataComponentTypes } from '../data_sources/types';
+import ComponentDataCollectionView from '../data_sources/view/ComponentDataCollectionView';
+import ComponentDataConditionView from '../data_sources/view/ComponentDataConditionView';
+import ComponentDataVariableView from '../data_sources/view/ComponentDataVariableView';
+import EditorModel from '../editor/model/Editor';
+import { isComponent } from '../utils/mixins';
+import defConfig, { DomComponentsConfig } from './config/config';
 import Component, { IComponent, keyUpdate, keyUpdateInside } from './model/Component';
+import ComponentComment from './model/ComponentComment';
+import ComponentFrame from './model/ComponentFrame';
+import ComponentHead, { type as typeHead } from './model/ComponentHead';
+import ComponentImage from './model/ComponentImage';
+import ComponentLabel from './model/ComponentLabel';
+import ComponentLink from './model/ComponentLink';
+import ComponentMap from './model/ComponentMap';
+import ComponentScript from './model/ComponentScript';
+import ComponentSvg from './model/ComponentSvg';
+import ComponentSvgIn from './model/ComponentSvgIn';
+import ComponentTable from './model/ComponentTable';
+import ComponentTableBody from './model/ComponentTableBody';
+import ComponentTableCell from './model/ComponentTableCell';
+import ComponentTableFoot from './model/ComponentTableFoot';
+import ComponentTableHead from './model/ComponentTableHead';
+import ComponentTableRow from './model/ComponentTableRow';
+import ComponentText from './model/ComponentText';
+import ComponentTextNode from './model/ComponentTextNode';
+import ComponentVideo from './model/ComponentVideo';
+import ComponentWrapper from './model/ComponentWrapper';
 import Components from './model/Components';
+import {
+  detachSymbolInstance,
+  getSymbolInstances,
+  getSymbolMain,
+  getSymbolsToUpdate,
+  getSymbolTop,
+  isSymbol as isSymbolComponent,
+  isSymbolInstance,
+  isSymbolMain,
+  isSymbolRoot,
+} from './model/SymbolUtils';
+import Symbols from './model/Symbols';
+import {
+  AddComponentsOption,
+  ComponentAdd,
+  ComponentDefinition,
+  ComponentDefinitionDefined,
+  ComponentStackItem,
+} from './model/types';
+import { ComponentsEvents, SymbolInfo } from './types';
+import ComponentCommentView from './view/ComponentCommentView';
+import ComponentFrameView from './view/ComponentFrameView';
+import ComponentImageView from './view/ComponentImageView';
+import ComponentLabelView from './view/ComponentLabelView';
+import ComponentLinkView from './view/ComponentLinkView';
+import ComponentMapView from './view/ComponentMapView';
+import ComponentScriptView from './view/ComponentScriptView';
+import ComponentSvgView from './view/ComponentSvgView';
+import ComponentTableBodyView from './view/ComponentTableBodyView';
+import ComponentTableCellView from './view/ComponentTableCellView';
+import ComponentTableFootView from './view/ComponentTableFootView';
+import ComponentTableHeadView from './view/ComponentTableHeadView';
+import ComponentTableRowView from './view/ComponentTableRowView';
+import ComponentTableView from './view/ComponentTableView';
+import ComponentTextNodeView from './view/ComponentTextNodeView';
+import ComponentTextView from './view/ComponentTextView';
+import ComponentVideoView from './view/ComponentVideoView';
 import ComponentView, { IComponentView } from './view/ComponentView';
 import ComponentWrapperView from './view/ComponentWrapperView';
 import ComponentsView from './view/ComponentsView';
-import ComponentTableCell from './model/ComponentTableCell';
-import ComponentTableCellView from './view/ComponentTableCellView';
-import ComponentTableRow from './model/ComponentTableRow';
-import ComponentTableRowView from './view/ComponentTableRowView';
-import ComponentTable from './model/ComponentTable';
-import ComponentTableView from './view/ComponentTableView';
-import ComponentTableHead from './model/ComponentTableHead';
-import ComponentTableHeadView from './view/ComponentTableHeadView';
-import ComponentTableBody from './model/ComponentTableBody';
-import ComponentTableBodyView from './view/ComponentTableBodyView';
-import ComponentTableFoot from './model/ComponentTableFoot';
-import ComponentTableFootView from './view/ComponentTableFootView';
-import ComponentMap from './model/ComponentMap';
-import ComponentMapView from './view/ComponentMapView';
-import ComponentLink from './model/ComponentLink';
-import ComponentLinkView from './view/ComponentLinkView';
-import ComponentLabel from './model/ComponentLabel';
-import ComponentLabelView from './view/ComponentLabelView';
-import ComponentVideo from './model/ComponentVideo';
-import ComponentVideoView from './view/ComponentVideoView';
-import ComponentImage from './model/ComponentImage';
-import ComponentImageView from './view/ComponentImageView';
-import ComponentScript from './model/ComponentScript';
-import ComponentScriptView from './view/ComponentScriptView';
-import ComponentSvg from './model/ComponentSvg';
-import ComponentSvgIn from './model/ComponentSvgIn';
-import ComponentSvgView from './view/ComponentSvgView';
-import ComponentComment from './model/ComponentComment';
-import ComponentCommentView from './view/ComponentCommentView';
-import ComponentTextNode from './model/ComponentTextNode';
-import ComponentTextNodeView from './view/ComponentTextNodeView';
-import ComponentText from './model/ComponentText';
-import ComponentTextView from './view/ComponentTextView';
-import ComponentWrapper from './model/ComponentWrapper';
-import ComponentFrame from './model/ComponentFrame';
-import ComponentFrameView from './view/ComponentFrameView';
-import { ItemManagerModule } from '../abstract/Module';
-import EditorModel from '../editor/model/Editor';
-import { ComponentAdd, ComponentDefinitionDefined } from './model/types';
+import { ParseNodeOptions } from '../parser/config/config';
+import { ParsedNode } from '../parser/types';
 
-export type ComponentEvent =
-  | 'component:create'
-  | 'component:mount'
-  | 'component:add'
-  | 'component:remove'
-  | 'component:remove:before'
-  | 'component:clone'
-  | 'component:update'
-  | 'component:styleUpdate'
-  | 'component:selected'
-  | 'component:deselected'
-  | 'component:toggled'
-  | 'component:type:add'
-  | 'component:type:update'
-  | 'component:drag:start'
-  | 'component:drag'
-  | 'component:drag:end';
+export type { ComponentEvent } from './types';
 
 export interface ComponentModelDefinition extends IComponent {
-  defaults?: ComponentDefinitionDefined;
+  defaults?: ComponentDefinition | (() => ComponentDefinition);
   [key: string]: any;
 }
 
@@ -128,16 +146,71 @@ export interface ComponentViewDefinition extends IComponentView {
 
 export interface AddComponentTypeOptions {
   isComponent?: (el: HTMLElement) => boolean | ComponentDefinitionDefined | undefined;
+  isParsedNode?: (node: ParsedNode, opts?: ParseNodeOptions) => boolean | ComponentDefinitionDefined | undefined;
   model?: Partial<ComponentModelDefinition> & ThisType<ComponentModelDefinition & Component>;
   view?: Partial<ComponentViewDefinition> & ThisType<ComponentViewDefinition & ComponentView>;
+  block?: boolean | Partial<BlockProperties>;
   extend?: string;
   extendView?: string;
   extendFn?: string[];
   extendFnView?: string[];
 }
 
+/** @private */
+export enum CanMoveReason {
+  /**
+   * Invalid source. This is a default value and should be ignored in case the `result` is true
+   */
+  InvalidSource = 0,
+  /**
+   * Source doesn't accept target as destination.
+   */
+  SourceReject = 1,
+  /**
+   * Target doesn't accept source.
+   */
+  TargetReject = 2,
+}
+
+export interface CanMoveResult {
+  result: boolean;
+  reason: CanMoveReason;
+  target: Component;
+  source?: Component | null;
+}
+
 export default class ComponentManager extends ItemManagerModule<DomComponentsConfig, any> {
-  componentTypes = [
+  componentTypes: ComponentStackItem[] = [
+    {
+      id: DataComponentTypes.collectionItem,
+      model: ComponentDataOutput,
+      view: ComponentView,
+    },
+    {
+      id: DataComponentTypes.conditionTrue,
+      model: ComponentDataOutput,
+      view: ComponentView,
+    },
+    {
+      id: DataComponentTypes.conditionFalse,
+      model: ComponentDataOutput,
+      view: ComponentView,
+    },
+    {
+      id: DataComponentTypes.collection,
+      model: ComponentDataCollection,
+      view: ComponentDataCollectionView,
+    },
+    {
+      id: DataComponentTypes.condition,
+      model: ComponentDataCondition,
+      view: ComponentDataConditionView,
+    },
+    {
+      id: DataComponentTypes.variable,
+      model: ComponentDataVariable,
+      view: ComponentDataVariableView,
+    },
     {
       id: 'cell',
       model: ComponentTableCell,
@@ -224,14 +297,19 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
       view: ComponentTextNodeView,
     },
     {
-      id: 'text',
-      model: ComponentText,
-      view: ComponentTextView,
+      id: typeHead,
+      model: ComponentHead,
+      view: ComponentView,
     },
     {
       id: 'wrapper',
       model: ComponentWrapper,
       view: ComponentWrapperView,
+    },
+    {
+      id: 'text',
+      model: ComponentText,
+      view: ComponentTextView,
     },
     {
       id: 'default',
@@ -247,6 +325,10 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
 
   Components = Components;
 
+  classes = { Component, Components };
+
+  ComponentView = ComponentView;
+
   ComponentsView = ComponentsView;
 
   /**
@@ -257,8 +339,11 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
   //name = "DomComponents";
 
   storageKey = 'components';
+  keySymbols = 'symbols';
 
   shallow?: Component;
+  symbols: Symbols;
+  events = ComponentsEvents;
 
   /**
    * Initialize module. Called on a new instance of the editor with configurations passed
@@ -267,19 +352,16 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
    * @private
    */
   constructor(em: EditorModel) {
-    super(em, 'DomComponents', new Components(undefined, { em }));
+    super(em, 'DomComponents', new Components(undefined, { em }), ComponentsEvents, defConfig());
+    const { config } = this;
+    this.symbols = new Symbols([], { em, config, domc: this });
 
     if (em) {
       //@ts-ignore
       this.config.components = em.config.components || this.config.components;
     }
 
-    for (var name in defaults) {
-      //@ts-ignore
-      if (!(name in this.config)) this.config[name] = defaults[name];
-    }
-
-    var ppfx = this.config.pStylePrefix;
+    const ppfx = this.config.pStylePrefix;
     if (ppfx) this.config.stylePrefix = ppfx + this.config.stylePrefix;
 
     // Load dependencies
@@ -295,8 +377,14 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
     return this;
   }
 
+  postLoad() {
+    const { em, symbols } = this;
+    const { UndoManager } = em;
+    UndoManager.add(symbols);
+  }
+
   load(data: any) {
-    return this.loadProjectData(data, {
+    const result = this.loadProjectData(data, {
       onResult: (result: Component) => {
         let wrapper = this.getWrapper()!;
 
@@ -315,14 +403,20 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
         }
       },
     });
+
+    this.symbols.reset(data[this.keySymbols] || []);
+
+    return result;
   }
 
   store() {
-    return {};
+    return {
+      [this.keySymbols]: this.symbols,
+    };
   }
 
   /**
-   * Returns privately the main wrapper
+   * Returns the main wrapper.
    * @return {Object}
    * @private
    */
@@ -375,7 +469,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
    */
   getComponents(): Components {
     const wrp = this.getWrapper();
-    return wrp?.get('components')!;
+    return wrp?.components()!;
   }
 
   /**
@@ -407,7 +501,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
    *   attributes: { title: 'here' }
    * });
    */
-  addComponent(component: ComponentAdd, opt = {}) {
+  addComponent(component: ComponentAdd, opt: AddComponentsOption = {}): Component | Component[] {
     return this.getComponents().add(component, opt);
   }
 
@@ -430,7 +524,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
   clear(opts = {}) {
     const components = this.getComponents();
     //@ts-ignore
-    components?.filter(Boolean).forEach(i => i.remove(opts));
+    components?.filter(Boolean).forEach((i) => i.remove(opts));
     return this;
   }
 
@@ -441,7 +535,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
    * @return {this}
    * @private
    */
-  setComponents(components: Component, opt = {}) {
+  setComponents(components: ComponentAdd, opt: AddComponentsOption = {}) {
     this.clear(opt).addComponent(components, opt);
   }
 
@@ -454,12 +548,22 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
    */
   addType(type: string, methods: AddComponentTypeOptions) {
     const { em } = this;
-    const { model = {}, view = {}, isComponent, extend, extendView, extendFn = [], extendFnView = [] } = methods;
+    const {
+      model = {},
+      view = {},
+      isComponent,
+      isParsedNode,
+      extend,
+      extendView,
+      extendFn = [],
+      extendFnView = [],
+      block,
+    } = methods;
     const compType = this.getType(type);
     const extendType = this.getType(extend!);
     const extendViewType = this.getType(extendView!);
     const typeToExtend = extendType ? extendType : compType ? compType : this.getType('default');
-    const modelToExt = typeToExtend.model;
+    const modelToExt = typeToExtend.model as typeof Component;
     const viewToExt = extendViewType ? extendViewType.view : typeToExtend.view;
 
     // Function for extending source object methods
@@ -478,24 +582,28 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
 
     // If the model/view is a simple object I need to extend it
     if (typeof model === 'object') {
-      const defaults = result(model, 'defaults');
-      // @ts-ignore
+      const modelDefaults = { defaults: model.defaults };
       delete model.defaults;
+      const typeExtends = new Set(modelToExt.typeExtends);
+      typeExtends.add(modelToExt.getDefaults().type);
+
       methods.model = modelToExt.extend(
         {
           ...model,
           ...getExtendedObj(extendFn, model, modelToExt),
         },
         {
+          typeExtends,
           isComponent: compType && !extendType && !isComponent ? modelToExt.isComponent : isComponent || (() => 0),
-        }
-      );
-      // @ts-ignore
-      Object.defineProperty(methods.model.prototype, 'defaults', {
-        value: {
-          ...(result(modelToExt.prototype, 'defaults') || {}),
-          ...(defaults || {}),
+          isParsedNode: compType && !extendType && !isParsedNode ? modelToExt.isParsedNode : isParsedNode || undefined,
         },
+      );
+      // Reassign the defaults getter to the model
+      Object.defineProperty(methods.model!.prototype, 'defaults', {
+        get: () => ({
+          ...(result(modelToExt.prototype, 'defaults') || {}),
+          ...(result(modelDefaults, 'defaults') || {}),
+        }),
       });
     }
 
@@ -504,6 +612,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
         ...view,
         ...getExtendedObj(extendFnView, view, viewToExt),
       });
+      // Object.setPrototypeOf(methods.view, viewToExt);
     }
 
     if (compType) {
@@ -515,8 +624,18 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
       this.componentTypes.unshift(methods as any);
     }
 
-    const event = `component:type:${compType ? 'update' : 'add'}`;
-    em?.trigger(event, compType || methods);
+    if (block) {
+      const defBlockProps: BlockProperties = {
+        id: type,
+        label: type,
+        content: { type },
+      };
+      const blockProps: BlockProperties = block === true ? defBlockProps : { ...defBlockProps, ...block };
+      em.Blocks.add(blockProps.id || type, blockProps);
+    }
+
+    const event = compType ? ComponentsEvents.typeUpdate : ComponentsEvents.typeAdd;
+    em?.trigger(event, (compType || methods) as any);
 
     return this;
   }
@@ -568,7 +687,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
       component.set({
         status: 'selected',
       });
-      ['component:selected', 'component:toggled'].forEach(event => this.em.trigger(event, component, opts));
+      [ComponentsEvents.selected, ComponentsEvents.toggled].forEach((event) => this.em.trigger(event, component, opts));
     }
   }
 
@@ -579,7 +698,9 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
         status: '',
         state: '',
       });
-      ['component:deselected', 'component:toggled'].forEach(event => this.em.trigger(event, component, opts));
+      [ComponentsEvents.deselected, ComponentsEvents.toggled].forEach((event) =>
+        this.em.trigger(event, component, opts),
+      );
     }
   }
 
@@ -617,7 +738,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
         const events = [keyUpdate, keyUpdateInside].join(' ');
         shallow.on(
           events,
-          debounce(() => shallow?.components(''), 100)
+          debounce(() => shallow?.components(''), 100),
         );
       }
       this.shallow = shallow;
@@ -627,36 +748,148 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
   }
 
   /**
-   * Check if the component can be moved inside another.
-   * @param {[Component]} target The target Component is the one that is supposed to receive the source one.
-   * @param {[Component]|String} source The source can be another Component or an HTML string.
-   * @param {Number} [index] Index position. If not specified, the check will perform against appending the source to target.
+   * Check if the object is a [Component].
+   * @param {Object} obj
+   * @returns {Boolean}
+   * @example
+   * cmp.isComponent(editor.getSelected()); // true
+   * cmp.isComponent({}); // false
+   */
+  isComponent(obj?: ObjectAny): obj is Component {
+    return isComponent(obj);
+  }
+
+  /**
+   * Add a new symbol from a component.
+   * If the passed component is not a symbol, it will be converted to an instance and will return the main symbol.
+   * If the passed component is already an instance, a new instance will be created and returned.
+   * If the passed component is the main symbol, a new instance will be created and returned.
+   * @param {[Component]} component Component from which create a symbol.
+   * @returns {[Component]}
+   * @example
+   * const symbol = cmp.addSymbol(editor.getSelected());
+   * // cmp.getSymbolInfo(symbol).isSymbol === true;
+   */
+  addSymbol(component: Component) {
+    if (isSymbol(component) && !isSymbolRoot(component)) {
+      return;
+    }
+
+    const symbol = component.clone({ symbol: true });
+    isSymbolMain(symbol) && this.symbols.add(symbol);
+    this.em.trigger(ComponentsEvents.toggled);
+
+    return symbol;
+  }
+
+  /**
+   * Get the array of main symbols.
+   * @returns {Array<[Component]>}
+   * @example
+   * const symbols = cmp.getSymbols();
+   * // [Component, Component, ...]
+   * // Removing the main symbol will detach all the relative instances.
+   * symbols[0].remove();
+   */
+  getSymbols() {
+    return [...this.symbols.models];
+  }
+
+  /**
+   * Detach symbol instance from the main one.
+   * The passed symbol instance will become a regular component.
+   * @param {[Component]} component The component symbol to detach.
+   * @example
+   * const cmpInstance = editor.getSelected();
+   * // cmp.getSymbolInfo(cmpInstance).isInstance === true;
+   * cmp.detachSymbol(cmpInstance);
+   * // cmp.getSymbolInfo(cmpInstance).isInstance === false;
+   */
+  detachSymbol(component: Component) {
+    if (isSymbolInstance(component)) {
+      detachSymbolInstance(component);
+    }
+  }
+
+  /**
+   * Get info about the symbol.
+   * @param {[Component]} component Component symbol from which to get the info.
+   * @returns {Object} Object containing symbol info.
+   * @example
+   * cmp.getSymbolInfo(editor.getSelected());
+   * // > { isSymbol: true, isMain: false, isInstance: true, ... }
+   */
+  getSymbolInfo(component: Component, opts: { withChanges?: string } = {}): SymbolInfo {
+    const isMain = isSymbolMain(component);
+    const mainRef = getSymbolMain(component);
+    const isInstance = !!mainRef;
+    const instances = (isMain ? getSymbolInstances(component) : getSymbolInstances(mainRef)) || [];
+    const main = mainRef || (isMain ? component : undefined);
+    const relatives = getSymbolsToUpdate(component, { changed: opts.withChanges });
+    const isSymbol = isMain || isInstance;
+    const isRoot = isSymbol && isSymbolRoot(component);
+
+    return {
+      isSymbol,
+      isMain,
+      isInstance,
+      isRoot,
+      main,
+      instances: instances,
+      relatives: relatives || [],
+    };
+  }
+
+  /**
+   * Check if a component can be moved inside another one.
+   * @param {[Component]} target The target component is the one that is supposed to receive the source one.
+   * @param {[Component]|String} source The source can be another component, a component definition or an HTML string.
+   * @param {Number} [index] Index position, if not specified, the check will be performed against appending the source to the target.
    * @returns {Object} Object containing the `result` (Boolean), `source`, `target` (as Components), and a `reason` (Number) with these meanings:
    * * `0` - Invalid source. This is a default value and should be ignored in case the `result` is true.
    * * `1` - Source doesn't accept target as destination.
    * * `2` - Target doesn't accept source.
-   * @private
+   * @example
+   * const rootComponent = editor.getWrapper();
+   * const someComponent = editor.getSelected();
+   *
+   * // Check with two components
+   * editor.Components.canMove(rootComponent, someComponent);
+   *
+   * // Check with component definition
+   * editor.Components.canMove(rootComponent, { tagName: 'a', draggable: false });
+   *
+   * // Check with HTML string
+   * editor.Components.canMove(rootComponent, '<form>...</form>');
    */
-  canMove(target: Component, source?: Component, index?: number) {
-    const at = index || index === 0 ? index : null;
-    const result = {
+  canMove(target: Component, source?: Component | ComponentDefinition | string, index?: number): CanMoveResult {
+    const result: CanMoveResult = {
       result: false,
-      reason: 0,
+      reason: CanMoveReason.InvalidSource,
       target,
       source: null,
     };
-
     if (!source || !target) return result;
 
-    //@ts-ignore
-    let srcModel = source.toHTML ? source : null;
+    // Check if the target and source belong to the same root symbol
+    if (isSymbolComponent(target) && source instanceof Component && isSymbolComponent(source)) {
+      const targetRootSymbol = getSymbolTop(target);
+      const targetMain = isSymbolMain(targetRootSymbol) ? targetRootSymbol : getSymbolMain(targetRootSymbol);
+      const sourceRootSymbol = getSymbolTop(source as Component);
+      const sourceMain = isSymbolMain(sourceRootSymbol) ? sourceRootSymbol : getSymbolMain(sourceRootSymbol);
+
+      const sameRoot = targetMain === sourceMain;
+      const differentInstance = targetRootSymbol !== sourceRootSymbol;
+      if (sameRoot && differentInstance) return { ...result, reason: CanMoveReason.TargetReject };
+    }
+
+    let srcModel = isComponent(source) ? source : null;
 
     if (!srcModel) {
       const wrapper = this.getShallowWrapper();
-      srcModel = wrapper?.append(source)[0] || null;
+      srcModel = wrapper?.append(source, { temporary: true })[0] || null;
     }
 
-    //@ts-ignore
     result.source = srcModel;
 
     if (!srcModel) return result;
@@ -665,20 +898,20 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
     let draggable = srcModel.get('draggable');
 
     if (isFunction(draggable)) {
-      draggable = !!draggable(srcModel, target, at);
+      draggable = !!draggable(srcModel, target, index);
     } else {
       const el = target.getEl();
       draggable = isArray(draggable) ? draggable.join(',') : draggable;
       draggable = isString(draggable) ? el?.matches(draggable) : draggable;
     }
 
-    if (!draggable) return { ...result, reason: 1 };
+    if (!draggable) return { ...result, reason: CanMoveReason.SourceReject };
 
     // Check if the target accepts the source
     let droppable = target.get('droppable');
 
     if (isFunction(droppable)) {
-      droppable = !!droppable(srcModel, target, at);
+      droppable = !!droppable(srcModel, target, index);
     } else {
       if (droppable === false && target.isInstanceOf('text') && srcModel.get('textable')) {
         droppable = true;
@@ -692,7 +925,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
     // Ensure the target is not inside the source
     const isTargetInside = [target].concat(target.parents()).indexOf(srcModel) > -1;
 
-    if (!droppable || isTargetInside) return { ...result, reason: 2 };
+    if (!droppable || isTargetInside) return { ...result, reason: CanMoveReason.TargetReject };
 
     return { ...result, result: true };
   }
@@ -707,8 +940,8 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
 
   destroy() {
     const all = this.allById();
-    Object.keys(all).forEach(id => all[id] && all[id].remove());
+    Object.keys(all).forEach((id) => all[id] && all[id].remove());
     this.componentView?.remove();
-    [this.em, this.componentsById, this.componentView].forEach(i => (i = {}));
+    [this.em, this.componentsById, this.componentView].forEach((i) => (i = {}));
   }
 }

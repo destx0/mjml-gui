@@ -244,7 +244,7 @@ export default defineConfig({
   root: ROOT,
   publicDir: false,
   appType: 'spa',
-  define: { __GJS_VERSION__: JSON.stringify('0.21.2-fork') },
+  define: { __GJS_VERSION__: JSON.stringify('0.23.9-fork') },
   resolve: {
     // Vitest mounts Svelte components in happy-dom: the browser build of svelte, not its SSR one.
     ...(process.env.VITEST ? { conditions: ['browser'] } : {}),

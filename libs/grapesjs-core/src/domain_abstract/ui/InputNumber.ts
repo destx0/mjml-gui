@@ -1,5 +1,5 @@
-import { bindAll, isUndefined, indexOf } from 'underscore';
-import { on, off } from '../../utils/mixins';
+import { bindAll, indexOf, isUndefined } from 'underscore';
+import { off, on } from '../../utils/dom';
 import Input from './Input';
 
 export default class InputNumber extends Input {
@@ -140,7 +140,7 @@ export default class InputNumber extends Input {
   upArrowClick() {
     const { model } = this;
     const step = model.get('step');
-    let value = parseFloat(model.get('value'));
+    let value = parseFloat(this.getInputEl().value);
     this.setValue(this.normalizeValue(value + step));
     this.elementUpdated();
   }
@@ -151,7 +151,7 @@ export default class InputNumber extends Input {
   downArrowClick() {
     const { model } = this;
     const step = model.get('step');
-    const value = parseFloat(model.get('value'));
+    const value = parseFloat(this.getInputEl().value);
     this.setValue(this.normalizeValue(value - step));
     this.elementUpdated();
   }
@@ -268,8 +268,11 @@ export default class InputNumber extends Input {
       }
     }
 
-    if (!limitlessMax && !isUndefined(max) && max !== '') val = val > max ? max : val;
-    if (!limitlessMin && !isUndefined(min) && min !== '') val = val < min ? min : val;
+    // Apply constraints only if val is a valid number
+    if (!isNaN(val) && val !== '') {
+      if (!limitlessMax && !isUndefined(max) && max !== '') val = val > max ? max : val;
+      if (!limitlessMin && !isUndefined(min) && min !== '') val = val < min ? min : val;
+    }
 
     return {
       force,

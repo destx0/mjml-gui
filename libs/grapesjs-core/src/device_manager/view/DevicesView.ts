@@ -73,7 +73,7 @@ export default class DevicesView extends View {
 
     if (em && em.getDeviceModel && devicesEl) {
       const device = em.getDeviceModel();
-      devicesEl.val(device ? device.get('id') : '');
+      devicesEl.val(device ? device.get('id')! : '');
     }
   }
 
@@ -86,7 +86,7 @@ export default class DevicesView extends View {
     const { collection, em } = this;
     let result = '';
 
-    collection.forEach(device => {
+    collection.forEach((device) => {
       const { name, id } = device.attributes;
       const label = (em && em.t && em.t(`deviceManager.devices.${id}`)) || name;
       result += `<option value="${id || name}">${label}</option>`;

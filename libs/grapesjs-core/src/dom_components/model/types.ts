@@ -1,15 +1,97 @@
+import { DataWatchersOptions } from './ModelResolverWatcher';
 import Frame from '../../canvas/model/Frame';
+import { AddOptions, Nullable, OptionAsDocument } from '../../common';
 import EditorModel from '../../editor/model/Editor';
 import Selectors from '../../selector_manager/model/Selectors';
-import { TraitProperties } from '../../trait_manager/model/Trait';
+import { TraitProperties } from '../../trait_manager/types';
 import Traits from '../../trait_manager/model/Traits';
 import { ResizerOptions } from '../../utils/Resizer';
 import { DomComponentsConfig } from '../config/config';
+import ComponentView from '../view/ComponentView';
 import Component from './Component';
 import Components from './Components';
 import { ToolbarButtonProps } from './ToolbarButton';
+import { ParseNodeOptions } from '../../parser/config/config';
+import { ParsedNode } from '../../parser/types';
 
 export type DragMode = 'translate' | 'absolute' | '';
+
+export type DraggableDroppableFn = (source: Component, target: Component, index?: number) => boolean | void;
+export type ComponentMatcher = string | ((cmp: Component) => boolean);
+
+export interface ComponentFindOptions {
+  max?: number;
+}
+
+export interface AddComponentsOption extends AddOptions, OptionAsDocument {}
+
+export interface UpdateComponentsOptions extends AddComponentsOption {
+  skipViewUpdate?: boolean;
+}
+
+export interface ResetComponentsOptions extends UpdateComponentsOptions {
+  previousModels?: Component[];
+  keepIds?: string[];
+  skipDomReset?: boolean;
+}
+
+interface ComponentWithCheck<C extends Component> {
+  new (props: any, opt: ComponentOptions): C;
+  isComponent(node: HTMLElement, opts?: ParseNodeOptions): ComponentDefinitionDefined | undefined | boolean;
+  isParsedNode?(node: ParsedNode, opts?: ParseNodeOptions): ComponentDefinitionDefined | undefined | boolean;
+}
+
+export interface ComponentStackItem<C extends Component = Component, CV extends ComponentView<C> = ComponentView<C>> {
+  id: string;
+  model: ComponentWithCheck<C>;
+  view: new (opt: any) => CV;
+}
+
+/**
+ * Delegate commands to other components.
+ */
+export interface ComponentDelegateProps {
+  /**
+   * Delegate remove command to another component.
+   * @example
+   * delegate: {
+   *  remove: (cmp) => cmp.closestType('other-type'),
+   * }
+   */
+  remove?: (cmp: Component) => Component | Nullable;
+  /**
+   * Delegate move command to another component.
+   * @example
+   * delegate: {
+   *  move: (cmp) => cmp.closestType('other-type'),
+   * }
+   */
+  move?: (cmp: Component) => Component | Nullable;
+  /**
+   * Delegate copy command to another component.
+   * @example
+   * delegate: {
+   *  copy: (cmp) => cmp.closestType('other-type'),
+   * }
+   */
+  copy?: (cmp: Component) => Component | Nullable;
+  /**
+   * Delegate select command to another component.
+   * @example
+   * delegate: {
+   *  select: (cmp) => cmp.findType('other-type')[0],
+   * }
+   */
+  select?: (cmp: Component) => Component | Nullable;
+  /**
+   * Delegate another component as a layer in the LayerManager.
+   * @example
+   * delegate: {
+   *  layer: (cmp) => cmp.findType('other-type')[0],
+   * }
+   */
+  layer?: (cmp: Component) => Component | Nullable;
+}
 
 export interface ComponentProperties {
   /**
@@ -44,13 +126,13 @@ export interface ComponentProperties {
        containing `some-class` class and `Hello` title, and `column` components. In the case of a function, target and destination components are passed as arguments, return a Boolean to indicate if the drag is possible. Default: `true`
        * @default true
        */
-  draggable?: boolean | string | ((...params: any[]) => any);
+  draggable?: boolean | string | DraggableDroppableFn;
   /**
        * Indicates if it's possible to drop other components inside. You can use
       a query string as with `draggable`. In the case of a function, target and destination components are passed as arguments, return a Boolean to indicate if the drop is possible. Default: `true`
        * @default true
        */
-  droppable?: boolean | string | ((...params: any[]) => any);
+  droppable?: boolean | string | DraggableDroppableFn;
   /**
    * Set to false if you don't want to see the badge (with the name) over the component. Default: `true`
    * @default true
@@ -84,7 +166,7 @@ export interface ComponentProperties {
    */
   copyable?: boolean;
   /**
-   * Indicates if it's possible to resize the component. It's also possible to pass an object as [options for the Resizer](https://github.com/GrapesJS/grapesjs/blob/master/src/utils/Resizer.js). Default: `false`
+   * Indicates if it's possible to resize the component. It's also possible to pass an object as [options for the Resizer](https://github.com/GrapesJS/grapesjs/blob/master/src/utils/Resizer.ts). Default: `false`
    */
   resizable?: boolean | ResizerOptions;
   /**
@@ -119,7 +201,7 @@ export interface ComponentProperties {
    * Component default style, eg. `{ width: '100px', height: '100px', 'background-color': 'red' }`
    * @default {}
    */
-  style?: any;
+  style?: string | Record<string, any>;
   /**
    * Component related styles, eg. `.my-component-class { color: red }`
    * @default ''
@@ -165,6 +247,12 @@ export interface ComponentProperties {
    * By default, when `toolbar` property is falsy the editor will add automatically commands `core:component-exit` (select parent component, added if there is one), `tlb-move` (added if `draggable`) , `tlb-clone` (added if `copyable`), `tlb-delete` (added if `removable`).
    */
   toolbar?: ToolbarButtonProps[];
+
+  /**
+   * Delegate commands to other components.
+   */
+  delegate?: ComponentDelegateProps;
+
   ///**
   // * Children components. Default: `null`
   // */
@@ -176,7 +264,7 @@ export interface ComponentProperties {
   [key: string]: any;
 }
 
-export interface SymbolToUpOptions {
+export interface SymbolToUpOptions extends DataWatchersOptions {
   changed?: string;
   fromInstance?: boolean;
   noPropagate?: boolean;
@@ -206,11 +294,11 @@ export interface ComponentModelProperties extends ComponentProperties {
   [key: string]: any;
 }
 
-type ComponentAddType = Component | ComponentDefinition | ComponentDefinitionDefined | string;
+export type ComponentAddType = Component | ComponentDefinition | ComponentDefinitionDefined | string;
 
 export type ComponentAdd = ComponentAddType | ComponentAddType[];
 
-export type ToHTMLOptions = {
+export interface ToHTMLOptions extends OptionAsDocument {
   /**
    * Custom tagName.
    */
@@ -227,16 +315,22 @@ export type ToHTMLOptions = {
   altQuoteAttr?: boolean;
 
   /**
+   * Keep inline style set intentionally by users with `setStyle({}, { inline: true })`
+   */
+  keepInlineStyle?: boolean;
+
+  /**
    * You can pass an object of custom attributes to replace with the current ones
    * or you can even pass a function to generate attributes dynamically.
    */
   attributes?: Record<string, any> | ((component: Component, attr: Record<string, any>) => Record<string, any>);
-};
+}
 
 export interface ComponentOptions {
-  em?: EditorModel;
-  config?: DomComponentsConfig;
+  em: EditorModel;
+  config: DomComponentsConfig;
   frame?: Frame;
   temporary?: boolean;
   avoidChildren?: boolean;
+  forCloning?: boolean;
 }

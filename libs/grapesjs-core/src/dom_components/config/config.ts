@@ -53,14 +53,30 @@ export interface DomComponentsConfig {
    * https://www.w3.org/TR/2011/WD-html-markup-20110113/syntax.html#void-elements
    */
   voidElements?: string[];
+
+  /**
+   * Experimental: Use the frame document for DOM element creation.
+   * This option might be useful when elements require the local document context to
+   * work properly (eg. Web Components).
+   */
+  useFrameDoc?: boolean;
+
+  /**
+   * Experimental!
+   * By default, the editor ensures unique attribute IDs for all components inside the project, no matter of the page.
+   * With this option enabled, the editor will keep same attributes IDs for components across different pages.
+   * This allows multiple components cross pages (eg. <footer id="footer"/>) to share the same ID (eg. to keep the same styling).
+   */
+  keepAttributeIdsCrossPages?: boolean;
 }
 
-export default {
+const config: () => DomComponentsConfig = () => ({
   stylePrefix: 'comp-',
   components: [],
   draggableComponents: true,
   disableTextInnerChilds: false,
   processor: undefined,
+  useFrameDoc: false,
   voidElements: [
     'area',
     'base',
@@ -79,4 +95,6 @@ export default {
     'track',
     'wbr',
   ],
-} as DomComponentsConfig;
+});
+
+export default config;

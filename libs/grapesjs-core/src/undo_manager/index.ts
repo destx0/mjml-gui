@@ -23,12 +23,18 @@
  *
  * @module UndoManager
  */
-// @ts-ignore
-import UndoManager from 'backbone-undo';
+import UndoManager from '../utils/backbone-undo';
 import { isArray, isBoolean, isEmpty, unique, times } from 'underscore';
 import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
-import defaults, { UndoManagerConfig } from './config';
+import defConfig, { UndoManagerConfig } from './config';
+import { EditorEvents } from '../editor/types';
+
+export enum UndoManagerEvents {
+  addBefore = 'um:add:before',
+  removeBefore = 'um:remove:before',
+  removeAllBefore = 'um:removeAll:before',
+}
 
 export interface UndoGroup {
   index: number;
@@ -36,16 +42,19 @@ export interface UndoGroup {
   labels: string[];
 }
 
-const hasSkip = (opts: any) => opts.avoidStore || opts.noUndo;
+const hasSkip = (opts: any) => opts.avoidStore || opts.noUndo || opts.partial;
 
 const getChanged = (obj: any) => Object.keys(obj.changedAttributes());
+
+const changedMap = new WeakMap();
 
 export default class UndoManagerModule extends Module<UndoManagerConfig & { name?: string; _disable?: boolean }> {
   beforeCache?: any;
   um: any;
+  events = UndoManagerEvents;
 
   constructor(em: EditorModel) {
-    super(em, 'UndoManager', defaults);
+    super(em, 'UndoManager', defConfig());
 
     if (this.config._disable) {
       this.config.maximumStackLength = 0;
@@ -59,32 +68,39 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
         if (hasUndo) {
           const undoExc = object.get('_undoexc');
           if (isArray(undoExc)) {
-            if (getChanged(object).some(chn => undoExc.indexOf(chn) >= 0)) return false;
+            if (getChanged(object).some((chn) => undoExc.indexOf(chn) >= 0)) return false;
           }
           if (isBoolean(hasUndo)) return true;
           if (isArray(hasUndo)) {
-            if (getChanged(object).some(chn => hasUndo.indexOf(chn) >= 0)) return true;
+            if (getChanged(object).some((chn) => hasUndo.indexOf(chn) >= 0)) return true;
           }
         }
         return false;
       },
       on(object: any, v: any, opts: any) {
-        !this.beforeCache && (this.beforeCache = object.previousAttributes());
+        let before = changedMap.get(object);
+        if (!before) {
+          before = object.previousAttributes();
+          changedMap.set(object, before);
+        }
         const opt = opts || v || {};
-        opt.noUndo &&
+
+        if (opt.noUndo) {
           setTimeout(() => {
-            this.beforeCache = null;
+            changedMap.delete(object);
           });
+        }
+
         if (hasSkip(opt)) {
           return;
         } else {
           const after = object.toJSON({ fromUndo });
           const result = {
             object,
-            before: this.beforeCache,
+            before,
             after,
           };
-          this.beforeCache = null;
+          changedMap.delete(object);
           // Skip undo in case of empty changes
           if (isEmpty(after)) return;
 
@@ -133,15 +149,18 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
     });
 
     this.um.on('undo redo', () => {
-      em.trigger('change:canvasOffset');
-      em.getSelectedAll().map(c => c.trigger('rerender:layer'));
+      em.getSelectedAll().map((c) => c.trigger('rerender:layer'));
     });
-    ['undo', 'redo'].forEach(ev => this.um.on(ev, () => em.trigger(ev)));
+    [EditorEvents.undo, EditorEvents.redo].forEach((ev) => this.um.on(ev, () => em.trigger(ev)));
+  }
+
+  get isDisabled() {
+    return !!this.config._disable;
   }
 
   postLoad() {
     const { config, em } = this;
-    config.trackSelection && em && this.add(em.get('selected'));
+    config.trackSelection && !this.isDisabled && em && this.add(em.get('selected'));
   }
 
   /**
@@ -160,6 +179,8 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
    * um.add(someModelOrCollection);
    */
   add(entity: any) {
+    this.em.trigger(this.events.addBefore, entity);
+    if (this.isDisabled) return this;
     this.um.register(entity);
     return this;
   }
@@ -172,6 +193,8 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
    * um.remove(someModelOrCollection);
    */
   remove(entity: any) {
+    this.em.trigger(this.events.removeBefore, entity);
+    if (this.isDisabled) return this;
     this.um.unregister(entity);
     return this;
   }
@@ -183,6 +206,8 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
    * um.removeAll();
    */
   removeAll() {
+    this.em.trigger(this.events.removeAllBefore);
+    if (this.isDisabled) return this;
     this.um.unregisterAll();
     return this;
   }
@@ -322,10 +347,20 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
     return result;
   }
 
+  /**
+   * Execute the provided callback temporarily stopping tracking changes
+   * @param clb The callback to execute with changes tracking stopped
+   * @example
+   * um.skip(() => {
+   *  // Do stuff without tracking
+   * });
+   */
   skip(clb: Function) {
-    this.stop();
+    const isTracking = !!this.um.isTracking();
+
+    isTracking && this.stop();
     clb();
-    this.start();
+    isTracking && this.start();
   }
 
   getGroupedStack(): UndoGroup[] {
@@ -346,7 +381,7 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
       }
     });
 
-    return Object.keys(result).map(index => {
+    return Object.keys(result).map((index) => {
       const actions = result[index];
       return {
         index: actions[actions.length - 1].index,
@@ -356,7 +391,7 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
             const label = item.options?.action;
             label && res.push(label);
             return res;
-          }, [])
+          }, []),
         ),
       };
     });

@@ -9,6 +9,7 @@ import Component from '../../dom_components/model/Component';
 import Selector from '../model/Selector';
 import Selectors from '../model/Selectors';
 import CssRule from '../../css_composer/model/CssRule';
+import { ComponentsEvents } from '../../dom_components/types';
 
 export default class ClassTagsView extends View<Selector> {
   template({ labelInfo, labelHead, iconSync, iconAdd, pfx, ppfx }: any) {
@@ -83,19 +84,21 @@ export default class ClassTagsView extends View<Selector> {
     this.em = em;
     this.componentChanged = debounce(this.componentChanged.bind(this), 0);
     this.checkSync = debounce(this.checkSync.bind(this), 0);
-    const toList = 'component:toggled component:update:classes';
-    const toListCls = 'component:update:classes change:state';
+    const eventCmpUpdate = ComponentsEvents.update;
+    const evClsUp = `${eventCmpUpdate}:classes`;
+    const toList = `${ComponentsEvents.toggled} ${evClsUp}`;
+    const toListCls = `${evClsUp} ${eventCmpUpdate}:attributes:id change:state`;
     this.listenTo(em, toList, this.componentChanged);
     this.listenTo(em, 'styleManager:update', this.componentChanged);
     this.listenTo(em, toListCls, this.__handleStateChange);
-    this.listenTo(em, 'styleable:change change:device', this.checkSync); // component:styleUpdate
+    this.listenTo(em, 'styleable:change change:device', this.checkSync);
     this.listenTo(coll, 'add', this.addNew);
     this.listenTo(coll, 'reset', this.renderClasses);
     this.listenTo(coll, 'remove', this.tagRemoved);
     this.listenTo(
       md.getAll(),
       md.events.state,
-      debounce(() => this.renderStates(), 0)
+      debounce(() => this.renderStates(), 0),
     );
     this.delegateEvents();
   }
@@ -112,7 +115,7 @@ export default class ClassTagsView extends View<Selector> {
     const rule = cssC.get(selectors, state, mediaText) || cssC.add(selectors, state, mediaText);
     let style;
 
-    this.getTargets().forEach(target => {
+    this.getTargets().forEach((target) => {
       const ruleComponent = cssC.getIdRule(target.getId(), {
         state,
         mediaText,
@@ -123,8 +126,8 @@ export default class ClassTagsView extends View<Selector> {
     });
 
     style && rule.addStyle(style);
-    em.trigger('component:toggled');
-    em.trigger('component:sync-style', {
+    em.trigger(ComponentsEvents.toggled);
+    em.trigger(ComponentsEvents.syncStyle, {
       component: target,
       selectors,
       mediaText,
@@ -276,7 +279,7 @@ export default class ClassTagsView extends View<Selector> {
     let trgs = targets || this.getTargets();
     trgs = isArray(trgs) ? trgs : [trgs];
 
-    trgs.forEach(target => result.push(this.__getName(target)));
+    trgs.forEach((target) => result.push(this.__getName(target)));
     elSel && (elSel.innerHTML = result.join(', '));
     this.checkStates();
   }
@@ -361,7 +364,7 @@ export default class ClassTagsView extends View<Selector> {
     const frag = document.createDocumentFragment();
     const classes = this.getClasses();
     classes.empty();
-    this.collection.each(model => this.addToClasses(model, frag));
+    this.collection.each((model) => this.addToClasses(model, frag));
     classes.append(frag);
   }
 
@@ -402,7 +405,7 @@ export default class ClassTagsView extends View<Selector> {
     const labelStates = em.t('selectorManager.emptyState');
     const options = module
       .getStates()
-      .map(state => {
+      .map((state) => {
         const label = em.t(`selectorManager.states.${state.id}`) || state.getLabel() || state.id;
         return `<option value="${state.id}">${label}</option>`;
       })

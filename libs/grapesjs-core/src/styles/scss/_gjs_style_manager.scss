@@ -1,5 +1,8 @@
+@use 'gjs_main_mixins';
+@use 'gjs_vars';
+@use 'gjs_category_general';
 
-.#{$sm-prefix} {
+.#{gjs_vars.$sm-prefix} {
   &clear {
     cursor: pointer;
     width: 14px;
@@ -20,7 +23,7 @@
     text-align: left;
 
     &-title {
-      @extend .#{$app-prefix}category-title;
+      @extend .#{gjs_vars.$app-prefix}category-title;
       display: flex;
       align-items: center;
     }
@@ -36,17 +39,17 @@
       margin-left: 5px;
     }
 
-    &.#{$sm-prefix}open {
-      @extend .#{$app-prefix}category-open;
+    &.#{gjs_vars.$sm-prefix}open {
+      @extend .#{gjs_vars.$app-prefix}category-open;
 
-      .#{$sm-prefix}sector-caret {
+      .#{gjs_vars.$sm-prefix}sector-caret {
         transform: none;
       }
     }
   }
 
   &properties {
-    font-size: $fontSizeS;
+    font-size: var(--gjs-font-size);
     padding: 10px 5px;
     display: flex;
     flex-wrap: wrap;
@@ -63,7 +66,7 @@
   }
 }
 
-.#{$sm-prefix}close-btn {
+.#{gjs_vars.$sm-prefix}close-btn {
   display: block;
   font-size: 23px;
   position: absolute;
@@ -71,23 +74,23 @@
   right: 5px;
   top: 0;
 
-  @include opacity(0.7);
+  @include gjs_main_mixins.opacity(0.7);
 
   &:hover {
-    @include opacity(0.9);
+    @include gjs_main_mixins.opacity(0.9);
   }
 }
 
 /* ------------------Field-------------------- */
 
-.#{$sm-prefix}field {
+.#{gjs_vars.$sm-prefix}field {
   width: 100%;
   position: relative;
 
   input,
   select {
     background-color: transparent;
-    color: $mainLhlColor;
+    color: gjs_vars.$mainLhlColor;
     border: none;
     width: 100%;
   }
@@ -100,7 +103,7 @@
     position: relative;
     z-index: 1;
 
-    @include appearance(none);
+    @include gjs_main_mixins.appearance(none);
 
     &::-ms-expand {
       display: none;
@@ -109,7 +112,7 @@
 
   select:-moz-focusring {
     color: transparent;
-    text-shadow: 0 0 0 $mainLhlColor;
+    text-shadow: 0 0 0 var(--gjs-secondary-light-color);
   }
 
   input:focus,
@@ -117,18 +120,18 @@
     outline: none;
   }
 
-  .#{$sm-prefix}unit {
+  .#{gjs_vars.$sm-prefix}unit {
     position: absolute;
     right: 10px;
     top: 3px;
     font-size: 10px;
-    color: $mainLhlColor;
+    color: var(--gjs-secondary-light-color);
     cursor: pointer;
   }
 
-  .#{$clm-prefix}sel-arrow,
-  .#{$sm-prefix}int-arrows,
-  .#{$sm-prefix}sel-arrow {
+  .#{gjs_vars.$clm-prefix}sel-arrow,
+  .#{gjs_vars.$sm-prefix}int-arrows,
+  .#{gjs_vars.$sm-prefix}sel-arrow {
     height: 100%;
     width: 9px;
     position: absolute;
@@ -137,14 +140,14 @@
     cursor: ns-resize;
   }
 
-  .#{$sm-prefix}sel-arrow {
+  .#{gjs_vars.$sm-prefix}sel-arrow {
     cursor: pointer;
   }
 
-  .#{$clm-prefix}d-s-arrow,
-  .#{$sm-prefix}d-arrow,
-  .#{$sm-prefix}d-s-arrow,
-  .#{$sm-prefix}u-arrow {
+  .#{gjs_vars.$clm-prefix}d-s-arrow,
+  .#{gjs_vars.$sm-prefix}d-arrow,
+  .#{gjs_vars.$sm-prefix}d-s-arrow,
+  .#{gjs_vars.$sm-prefix}u-arrow {
     position: absolute;
     height: 0;
     width: 0;
@@ -153,59 +156,59 @@
     cursor: pointer;
   }
 
-  .#{$sm-prefix}u-arrow {
-    border-bottom: 4px solid $mainLhlColor;
+  .#{gjs_vars.$sm-prefix}u-arrow {
+    border-bottom: 4px solid var(--gjs-secondary-light-color);
     top: 4px;
   }
 
-  .#{$clm-prefix}d-s-arrow,
-  .#{$sm-prefix}d-arrow,
-  .#{$sm-prefix}d-s-arrow {
-    border-top: 4px solid $mainLhlColor;
+  .#{gjs_vars.$clm-prefix}d-s-arrow,
+  .#{gjs_vars.$sm-prefix}d-arrow,
+  .#{gjs_vars.$sm-prefix}d-s-arrow {
+    border-top: 4px solid var(--gjs-secondary-light-color);
     bottom: 4px;
   }
 
-  .#{$clm-prefix}d-s-arrow,
-  .#{$sm-prefix}d-s-arrow {
+  .#{gjs_vars.$clm-prefix}d-s-arrow,
+  .#{gjs_vars.$sm-prefix}d-s-arrow {
     bottom: 7px;
   }
 
-  &.#{$sm-prefix}color,
-  &.#{$sm-prefix}input,
-  &.#{$sm-prefix}integer,
-  &.#{$sm-prefix}list,
-  &.#{$sm-prefix}select {
-    background-color: $mainDkColor;
+  &.#{gjs_vars.$sm-prefix}color,
+  &.#{gjs_vars.$sm-prefix}input,
+  &.#{gjs_vars.$sm-prefix}integer,
+  &.#{gjs_vars.$sm-prefix}list,
+  &.#{gjs_vars.$sm-prefix}select {
+    background-color: var(--gjs-main-dark-color);
     border: 1px solid rgba(0, 0, 0, 0.1);
-    box-shadow: 1px 1px 0 $mainLhColor;
-    color: $mainLhlColor;
+    box-shadow: 1px 1px 0 var(--gjs-main-light-color);
+    color: var(--gjs-secondary-light-color);
     border-radius: 2px;
     box-sizing: border-box;
     padding: 0 5px;
   }
 
-  &.#{$sm-prefix}composite {
+  &.#{gjs_vars.$sm-prefix}composite {
     border-radius: 2px;
   }
 
-  &.#{$sm-prefix}select {
+  &.#{gjs_vars.$sm-prefix}select {
     padding: 0;
   }
 
-  &.#{$sm-prefix}select select {
+  &.#{gjs_vars.$sm-prefix}select select {
     height: 20px;
   }
 
-  &.#{$sm-prefix}select option {
+  &.#{gjs_vars.$sm-prefix}select option {
     padding: 3px 0;
   }
 
-  &.#{$sm-prefix}composite {
-    background-color: $mainDklColor;
+  &.#{gjs_vars.$sm-prefix}composite {
+    background-color: var(--gjs-secondary-dark-color);
     border: 1px solid rgba(0, 0, 0, 0.25);
   }
 
-  &.#{$sm-prefix}list {
+  &.#{gjs_vars.$sm-prefix}list {
     width: auto;
     padding: 0;
     overflow: hidden;
@@ -221,11 +224,11 @@
       display: block;
     }
 
-    .#{$sm-prefix}radio:checked + label {
+    .#{gjs_vars.$sm-prefix}radio:checked + label {
       background-color: rgba(255, 255, 255, 0.2);
     }
 
-    .#{$sm-prefix}icon {
+    .#{gjs_vars.$sm-prefix}icon {
       background-repeat: no-repeat;
       background-position: center;
       text-shadow: none;
@@ -234,7 +237,7 @@
     }
   }
 
-  &.#{$sm-prefix}integer select {
+  &.#{gjs_vars.$sm-prefix}integer select {
     width: auto;
     padding: 0;
   }
@@ -242,30 +245,30 @@
 
 /* ------------------END Field-------------------- */
 
-.#{$sm-prefix}list .#{$sm-prefix}el {
+.#{gjs_vars.$sm-prefix}list .#{gjs_vars.$sm-prefix}el {
   float: left;
-  border-left: 1px solid $mainDkColor;
+  border-left: 1px solid var(--gjs-main-dark-color);
 
   &:first-child {
     border: none;
   }
 
   &:hover {
-    background: $mainDkColor;
+    background: var(--gjs-main-dark-color);
   }
 }
 
 /* ------------------Property-------------------- */
 
-.#{$sm-prefix} {
+.#{gjs_vars.$sm-prefix} {
   &slider {
-    .#{$app-prefix}field-integer {
+    .#{gjs_vars.$app-prefix}field-integer {
       flex: 1 1 65px;
     }
   }
 }
 
-.#{$sm-prefix}property {
+.#{gjs_vars.$sm-prefix}property {
   box-sizing: border-box;
   float: left;
   width: 50%;
@@ -273,55 +276,57 @@
   padding: 0 5px;
 
   &--full,
-  &.#{$sm-prefix}composite,
-  &.#{$sm-prefix}file,
-  &.#{$sm-prefix}list,
-  &.#{$sm-prefix}stack,
-  &.#{$sm-prefix}slider,
-  &.#{$sm-prefix}color {
+  &.#{gjs_vars.$sm-prefix}composite,
+  &.#{gjs_vars.$sm-prefix}file,
+  &.#{gjs_vars.$sm-prefix}list,
+  &.#{gjs_vars.$sm-prefix}stack,
+  &.#{gjs_vars.$sm-prefix}slider,
+  &.#{gjs_vars.$sm-prefix}color {
     width: 100%;
   }
 
-  .#{$sm-prefix}btn {
-    background-color: lighten($mainDkColor, 13%);
+  .#{gjs_vars.$sm-prefix}btn {
+    background-color: gjs_main_mixins.lighten-color(var(--gjs-main-dark-color), 13%);
     border-radius: 2px;
-    box-shadow: 1px 1px 0 lighten($mainDkColor, 2%), 1px 1px 0 lighten($mainDkColor, 17%) inset;
+    box-shadow:
+      1px 1px 0 gjs_main_mixins.lighten-color(var(--gjs-main-dark-color), 2%),
+      1px 1px 0 gjs_main_mixins.lighten-color(var(--gjs-main-dark-color), 17%) inset;
     padding: 5px;
     position: relative;
     text-align: center;
     height: auto;
     width: 100%;
     cursor: pointer;
-    color: $fontColor;
+    color: var(--gjs-font-color);
     box-sizing: border-box;
-    text-shadow: -1px -1px 0 $mainDkColor;
+    text-shadow: -1px -1px 0 var(--gjs-main-dark-color);
     border: none;
 
-    @include opacity(0.85);
+    @include gjs_main_mixins.opacity(0.85);
   }
 
-  .#{$sm-prefix}btn-c {
+  .#{gjs_vars.$sm-prefix}btn-c {
     box-sizing: border-box;
     float: left;
     width: 100%;
   }
 
-  &__text-shadow .#{$sm-prefix}layer-preview-cnt::after {
+  &__text-shadow .#{gjs_vars.$sm-prefix}layer-preview-cnt::after {
     color: #000;
-    content: "T";
+    content: 'T';
     font-weight: 900;
     line-height: 17px;
     padding: 0 4px;
   }
 }
 
-.#{$sm-prefix}preview-file {
-  background-color: $lightBorder;
+.#{gjs_vars.$sm-prefix}preview-file {
+  background-color: var(--gjs-light-border);
   border-radius: 2px;
   margin-top: 5px;
   position: relative;
   overflow: hidden;
-  border: 1px solid darken($lightBorder, 1%);
+  border: 1px solid gjs_main_mixins.darken-color(var(--gjs-light-border), 1%);
   padding: 3px 20px;
 
   &-cnt {
@@ -332,7 +337,7 @@
   }
 
   &-close {
-    @extend .#{$sm-prefix}close-btn;
+    @extend .#{gjs_vars.$sm-prefix}close-btn;
 
     top: -5px;
     width: 14px;
@@ -342,36 +347,36 @@
 
 // Layers
 
-.#{$sm-prefix}layers {
+.#{gjs_vars.$sm-prefix}layers {
   margin-top: 5px;
   padding: 1px 3px;
   min-height: 30px;
 }
 
-.#{$sm-prefix}layer {
+.#{gjs_vars.$sm-prefix}layer {
   background-color: rgba(255, 255, 255, 0.055);
   border-radius: 2px;
   margin: 2px 0;
   padding: 7px;
   position: relative;
 
-  &.#{$sm-prefix}active {
+  &.#{gjs_vars.$sm-prefix}active {
     background-color: rgba(255, 255, 255, 0.12);
   }
 
-  .#{$sm-prefix}label-wrp {
+  .#{gjs_vars.$sm-prefix}label-wrp {
     display: flex;
     align-items: center;
   }
 
-  ##{$sm-prefix}move {
+  ##{gjs_vars.$sm-prefix}move {
     height: 14px;
     width: 14px;
     min-width: 14px;
     cursor: grab;
   }
 
-  ##{$sm-prefix}label {
+  ##{gjs_vars.$sm-prefix}label {
     flex-grow: 1;
     overflow: hidden;
     white-space: nowrap;
@@ -397,29 +402,37 @@
     }
   }
 
-  ##{$sm-prefix}close-layer {
+  ##{gjs_vars.$sm-prefix}close-layer {
     display: block;
     cursor: pointer;
     height: 14px;
     width: 14px;
     min-width: 14px;
 
-    @include opacity(0.5);
+    @include gjs_main_mixins.opacity(0.5);
 
     &:hover {
-      @include opacity(0.8);
+      @include gjs_main_mixins.opacity(0.8);
     }
   }
 }
 
 /* ------------------END Property-------------------- */
 
-.#{$sm-prefix}stack .#{$sm-prefix}properties {
+.#{gjs_vars.$sm-prefix}stack .#{gjs_vars.$sm-prefix}properties {
   padding: 5px 0 0;
 }
 
-.#{$sm-prefix}stack ##{$sm-prefix}add {
-  @extend .#{$app-prefix}color-main;
+// Keep the border-radius UI in corner order while the underlying property
+// list stays aligned with CSS shorthand semantics.
+.#{gjs_vars.$sm-prefix}property__border-radius {
+  .#{gjs_vars.$sm-prefix}property__border-bottom-right-radius {
+    order: 4;
+  }
+}
+
+.#{gjs_vars.$sm-prefix}stack ##{gjs_vars.$sm-prefix}add {
+  @extend .#{gjs_vars.$app-prefix}color-main;
 
   background: none;
   border: none;
@@ -434,12 +447,12 @@
   height: 18px;
 
   &:hover {
-    @include opacity(1);
+    @include gjs_main_mixins.opacity(1);
   }
 }
 
-.#{$sm-prefix}colorp-c {
-  @extend .#{$app-prefix}bg-main;
+.#{gjs_vars.$sm-prefix}colorp-c {
+  @extend .#{gjs_vars.$app-prefix}bg-main;
 
   height: 100%;
   width: 20px;
@@ -450,24 +463,26 @@
   border-radius: 2px;
   padding: 2px;
 
-  .#{$app-prefix}checker-bg {
+  // adding reference to .gjs-field-colorp-c to match rendered CSS before removing the use of @imports
+  .#{gjs_vars.$app-prefix}field-colorp-c,
+  .#{gjs_vars.$app-prefix}checker-bg {
     height: 100%;
     width: 100%;
     border-radius: 1px;
   }
 }
 
-.#{$sm-prefix}color-picker {
-  background-color: $fontColor;
+.#{gjs_vars.$sm-prefix}color-picker {
+  background-color: var(--gjs-font-color);
   cursor: pointer;
   height: 16px;
   width: 100%;
   margin-top: -16px;
-  box-shadow: 0 0 1px $mainDkColor;
+  box-shadow: 0 0 1px var(--gjs-main-dark-color);
   border-radius: 1px;
 }
 
-.#{$sm-prefix}btn-upload ##{$sm-prefix}upload {
+.#{gjs_vars.$sm-prefix}btn-upload ##{gjs_vars.$sm-prefix}upload {
   left: 0;
   top: 0;
   position: absolute;
@@ -476,13 +491,12 @@
   cursor: pointer;
 }
 
-.#{$sm-prefix}btn-upload ##{$sm-prefix}label {
+.#{gjs_vars.$sm-prefix}btn-upload ##{gjs_vars.$sm-prefix}label {
   padding: 2px 0;
 }
 
-
-.#{$sm-prefix}layer > ##{$sm-prefix}move {
-  @include opacity(0.7);
+.#{gjs_vars.$sm-prefix}layer > ##{gjs_vars.$sm-prefix}move {
+  @include gjs_main_mixins.opacity(0.7);
 
   cursor: move;
   font-size: 12px;
@@ -490,6 +504,6 @@
   margin: 0 5px 0 0;
 
   &:hover {
-    @include opacity(0.9);
+    @include gjs_main_mixins.opacity(0.9);
   }
 }

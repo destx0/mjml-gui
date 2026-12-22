@@ -1,4 +1,17 @@
 import Component from '../../dom_components/model/Component';
+import ComponentView from '../../dom_components/view/ComponentView';
+import Editor from '../../editor';
+import { CanvasSpotBuiltInTypes } from '../model/CanvasSpot';
+import Frame from '../model/Frame';
+import FrameView from '../view/FrameView';
+
+export interface CustomRendererProps {
+  editor: Editor;
+  frame: Frame;
+  window: Window;
+  frameView: FrameView;
+  onMount: (view: ComponentView) => void;
+}
 
 export interface CanvasConfig {
   stylePrefix?: string;
@@ -61,9 +74,62 @@ export interface CanvasConfig {
    * This option allows to customize, by a selector, which element should not be considered textable.
    */
   notTextable?: string[];
+
+  /**
+   * By default, the editor allows to drop external elements by relying on the native HTML5
+   * drag & drop API (eg. like a D&D of an image file from your desktop).
+   * If you want to customize how external elements are interpreted by the editor, you can rely
+   * on `canvas:dragdata` event, eg. https://github.com/GrapesJS/grapesjs/discussions/3849
+   * @default true
+   */
+  allowExternalDrop?: boolean;
+
+  /**
+   * Disable the rendering of built-in canvas spots.
+   *
+   * Read here for more information about [Canvas Spots](https://grapesjs.com/docs/modules/Canvas.html#canvas-spots).
+   * @example
+   * // Disable only the hover type spot
+   * customSpots: { hover: true },
+   *
+   * // Disable all built-in spots
+   * customSpots: true,
+   */
+  customSpots?: boolean | Partial<Record<CanvasSpotBuiltInTypes, boolean>>;
+
+  /**
+   * Experimental: enable infinite canvas.
+   */
+  infiniteCanvas?: boolean;
+
+  /**
+   * Enables the scrollable canvas feature.
+   *
+   * When this feature flag is set to `true`, the canvas element
+   * will have its `overflow` style set to `auto`, allowing users to scroll
+   * the canvas content if it exceeds the visible area.  This is useful for
+   * handling large diagrams or zoomed-in views where parts of the content
+   * are initially hidden.  If `false`, the canvas will use default overflow (typically hidden).
+   *
+   * @default false
+   */
+  scrollableCanvas?: boolean;
+
+  /**
+   * Custom renderer function for canvas content.
+   * This allows replacing the default HTML rendering with custom frameworks like React.
+   * @example
+   * customRenderer: ({ editor, frame, window, frameView }) => {
+   *   // Mount React on the frame body
+   *   const root = frame.getComponent();
+   *   const reactRoot = createRoot(window.document.body);
+   *   reactRoot.render(<React.StrictMode><RenderChildren components={[root]}/></React.StrictMode>);
+   * }
+   */
+  customRenderer?: (props: CustomRendererProps) => void;
 }
 
-const config: CanvasConfig = {
+const config: () => CanvasConfig = () => ({
   stylePrefix: 'cv-',
   scripts: [],
   styles: [],
@@ -78,6 +144,7 @@ const config: CanvasConfig = {
     * ::-webkit-scrollbar { width: 10px }
   `,
   notTextable: ['button', 'a', 'input[type=checkbox]', 'input[type=radio]'],
-};
+  allowExternalDrop: true,
+});
 
 export default config;

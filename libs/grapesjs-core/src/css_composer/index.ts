@@ -31,37 +31,78 @@ import { isArray, isString, isUndefined } from 'underscore';
 import { isObject } from '../utils/mixins';
 import Selectors from '../selector_manager/model/Selectors';
 import Selector from '../selector_manager/model/Selector';
-import defaults, { CssComposerConfig } from './config/config';
+import defConfig, { CssComposerConfig } from './config/config';
 import CssRule, { CssRuleJSON, CssRuleProperties } from './model/CssRule';
 import CssRules from './model/CssRules';
 import CssRulesView from './view/CssRulesView';
 import { ItemManagerModule } from '../abstract/Module';
 import EditorModel from '../editor/model/Editor';
 import Component from '../dom_components/model/Component';
-import { ObjectAny } from '../common';
+import { ObjectAny, PrevToNewIdMap } from '../common';
+import { UpdateStyleOptions } from '../domain_abstract/model/StyleableModel';
+import { CssEvents } from './types';
+import CssRuleView from './view/CssRuleView';
+import type { DataBindingImportPolicy } from '../data_sources/types';
 
-type RuleOptions = {
+/** @private */
+interface RuleOptions {
+  /**
+   * At-rule type, eg. `media`
+   */
   atRuleType?: string;
+  /**
+   * At-rule parameters, eg. `(min-width: 500px)`
+   */
   atRuleParams?: string;
-};
+}
+
+/** @private */
+interface SetRuleOptions extends RuleOptions, UpdateStyleOptions {
+  /**
+   * If the rule exists already, merge passed styles instead of replacing them.
+   */
+  addStyles?: boolean;
+}
+
+/** @private */
+export interface GetSetRuleOptions extends UpdateStyleOptions {
+  state?: string;
+  mediaText?: string;
+  addOpts?: ObjectAny;
+  current?: boolean;
+}
 
 type CssRuleStyle = Required<CssRuleProperties>['style'];
 
+export interface AddCollectionOptions extends UpdateStyleOptions {
+  extend?: boolean | number;
+  avoidUpdateStyle?: boolean;
+  dataBindingImportPolicy?: DataBindingImportPolicy;
+  at?: number;
+}
+
 export default class CssComposer extends ItemManagerModule<CssComposerConfig & { pStylePrefix?: string }> {
+  classes = {
+    CssRule,
+    CssRules,
+    CssRuleView,
+    CssRulesView,
+  };
   rules: CssRules;
   rulesView?: CssRulesView;
+  events = CssEvents;
 
   Selectors = Selectors;
 
   storageKey = 'styles';
-
+  protected _itemCache = new Map<string, CssRule>();
   /**
    * Initializes module. Automatically called with a new instance of the editor
    * @param {Object} config Configurations
    * @private
    */
   constructor(em: EditorModel) {
-    super(em, 'CssComposer', null, {}, defaults);
+    super(em, 'CssComposer', null, CssEvents, defConfig());
     const { config } = this;
 
     const ppfx = config.pStylePrefix;
@@ -71,6 +112,35 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
     config.rules = this.em.config.style || config.rules || '';
 
     this.rules = new CssRules([], config);
+    this.all = this.rules as any;
+    this._setupCacheListeners();
+  }
+
+  protected override _setupCacheListeners() {
+    super._setupCacheListeners();
+    this.em.listenTo(this.rules, 'change:selectors change:state change:mediaText', this._onItemKeyChange.bind(this));
+  }
+
+  protected _makeCacheKey(rule: CssRule) {
+    const atRuleKey = rule.getAtRule();
+    const selectorsKey = rule.selectorsToString();
+    return `${atRuleKey}__${selectorsKey}`;
+  }
+
+  _makeCacheKeyFromProps(ruleProps: CssRuleProperties) {
+    const { atRuleType = '', mediaText = '', state = '', selectorsAdd = '', selectors = [] } = ruleProps;
+
+    const selectorsStr = selectors.map((selector) => (isString(selector) ? selector : selector.toString())).join('');
+
+    const selectorsRes = [];
+    selectorsStr && selectorsRes.push(`${selectorsStr}${state ? `:${state}` : ''}`);
+    selectorsAdd && selectorsRes.push(selectorsAdd);
+    const selectorsKey = selectorsRes.join(', ');
+
+    const typeStr = atRuleType ? `@${atRuleType}` : mediaText ? '@media' : '';
+    const atRuleKey = typeStr + (mediaText && typeStr ? ` ${mediaText}` : '');
+
+    return `${atRuleKey}__${selectorsKey}`;
   }
 
   /**
@@ -79,6 +149,7 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    */
   onLoad() {
     this.rules.add(this.config.rules, { silent: true });
+    this._onItemsResetCache(this.rules as any);
   }
 
   /**
@@ -87,8 +158,7 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    * @private
    */
   postLoad() {
-    const um = this.em?.get('UndoManager');
-    um && um.add(this.getAll());
+    this.em.UndoManager.add(this.getAll());
   }
 
   store() {
@@ -100,6 +170,28 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
       // @ts-ignore Fix add() first in CssRules
       all: this.rules,
     });
+  }
+
+  /**
+   * Find a rule in the collection by its properties.
+   * @private
+   */
+  _findRule(
+    selectors: any,
+    state?: string,
+    width?: string,
+    ruleProps?: Omit<CssRuleProperties, 'selectors'>,
+  ): CssRule | null {
+    let slc = selectors;
+    if (isString(selectors)) {
+      const sm = this.em.Selectors;
+      const singleSel = selectors.split(',')[0].trim();
+      const node = this.em.Parser.parserCss.checkNode({ selectors: singleSel } as any)[0];
+      slc = sm.get(node.selectors as string[]);
+    }
+
+    const rule = this.rules.find((r) => r.compare(slc, state, width, ruleProps)) || null;
+    return rule;
   }
 
   /**
@@ -125,27 +217,38 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
     const s = state || '';
     const w = width || '';
     const opt = { ...opts } as CssRuleProperties;
-    let rule = this.get(selectors, s, w, opt);
+    const key = this._makeCacheKeyFromProps({
+      state: s,
+      mediaText: w,
+      ...opt,
+      selectors: Array.isArray(selectors) ? selectors : [selectors],
+    });
 
-    // do not create rules that were found before
-    // unless this is a single at-rule, for which multiple declarations
-    // make sense (e.g. multiple `@font-type`s)
+    const cached = this._itemCache.get(key);
+    if (cached && cached.config && !cached.config.singleAtRule) {
+      return cached;
+    }
+
+    let rule = this._findRule(selectors, s, w, opt);
+
     if (rule && rule.config && !rule.config.singleAtRule) {
-      return rule;
-    } else {
-      opt.state = s;
-      opt.mediaText = w;
-      opt.selectors = [];
-      // #4727: Prevent updating atRuleType if already defined
-      if (w && !opt.atRuleType) {
-        opt.atRuleType = 'media';
-      }
-      rule = new CssRule(opt, this.config);
-      // @ts-ignore
-      rule.get('selectors').add(selectors, addOpts);
-      this.rules.add(rule, addOpts);
+      this._cacheItem(rule);
       return rule;
     }
+
+    opt.state = s;
+    opt.mediaText = w;
+    opt.selectors = [];
+    if (w && !opt.atRuleType) opt.atRuleType = 'media';
+
+    rule = new CssRule(opt, this.config);
+    // @ts-ignore
+    rule.get('selectors').add(selectors, addOpts);
+    this.rules.add(rule, addOpts);
+
+    this._cacheItem(rule);
+
+    return rule;
   }
 
   /**
@@ -167,20 +270,24 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    *   color: '#000',
    * });
    * */
-  get(
-    selectors: any,
-    state?: string,
-    width?: string,
-    ruleProps?: Omit<CssRuleProperties, 'selectors'>
-  ): CssRule | undefined {
-    let slc = selectors;
-    if (isString(selectors)) {
-      const sm = this.em.Selectors;
-      const singleSel = selectors.split(',')[0].trim();
-      const node = this.em.Parser.parserCss.checkNode({ selectors: singleSel } as any)[0];
-      slc = sm.get(node.selectors as string[]);
+  get(selectors: any, state?: string, width?: string, ruleProps?: Omit<CssRuleProperties, 'selectors'>) {
+    const key = this._makeCacheKeyFromProps({
+      ...ruleProps,
+      selectors: Array.isArray(selectors) ? selectors : [selectors],
+      state,
+      width,
+      mediaText: width,
+    });
+    const cached = this._itemCache.get(key);
+    if (cached) return cached;
+
+    const rule = this._findRule(selectors, state, width, ruleProps);
+
+    if (rule) {
+      this._cacheItem(rule);
     }
-    return this.rules.find(rule => rule.compare(slc, state, width, ruleProps)) || null;
+
+    return rule;
   }
 
   getAll() {
@@ -196,12 +303,14 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    * @return {Array<Model>}
    * @private
    */
-  addCollection(data: string | CssRuleJSON[], opts: Record<string, any> = {}, props = {}) {
+  addCollection(data: string | CssRuleJSON[], opts: AddCollectionOptions = {}, props = {}) {
     const { em } = this;
     const result: CssRule[] = [];
+    const parsedImportOpts: AddCollectionOptions = { ...opts, parsedImportSource: 'css' as const };
 
     if (isString(data)) {
       data = em.Parser.parseCss(data);
+      opts = parsedImportOpts;
     }
 
     const d = data instanceof Array ? data : [data];
@@ -230,8 +339,8 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
       isObject(props) && model.set(props, opts);
 
       if (updateStyle) {
-        const styleUpdate = opts.extend ? { ...model.get('style'), ...style } : style;
-        model.set('style', styleUpdate, opts);
+        const styleUpdate = opts.extend ? { ...model.getStyle('', { skipResolve: true }), ...style } : style;
+        model.setStyle(styleUpdate, opts);
       }
 
       result.push(model);
@@ -256,11 +365,12 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
   /**
    * Add/update the CssRule.
    * @param {String} selectors Selector string, eg. `.myclass`
-   * @param {Object} style  Style properties and values
-   * @param {Object} [opts={}]  Additional properties
-   * @param {String} [opts.atRuleType='']  At-rule type, eg. `media`
-   * @param {String} [opts.atRuleParams='']  At-rule parameters, eg. `(min-width: 500px)`
-   * @returns {[CssRule]} The new/updated CssRule
+   * @param {Object} style  Style properties and values. If the rule exists, styles will be replaced unless `addStyles` option is used.
+   * @param {Object} [opts={}]  Additional properties.
+   * @param {String} [opts.atRuleType='']  At-rule type, eg. `media`.
+   * @param {String} [opts.atRuleParams='']  At-rule parameters, eg. `(min-width: 500px)`.
+   * @param {Boolean} [opts.addStyles=false] If the rule exists already, merge passed styles instead of replacing them.
+   * @returns {[CssRule]} The new/updated CssRule.
    * @example
    * // Simple class-based rule
    * const rule = css.setRule('.class1.class2', { color: 'red' });
@@ -273,9 +383,14 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    *  atRuleType: 'media',
    *  atRuleParams: '(min-width: 500px)',
    * });
-   * // output: @media (min-width: 500px) { .class1:hover { color: red } }
+   * // output: `@media (min-width: 500px) { .class1:hover { color: red } }`
+   *
+   * // Update styles of existent rule
+   * css.setRule('.class1', { color: 'red', background: 'red' });
+   * css.setRule('.class1', { color: 'blue' }, { addStyles: true });
+   * // output: .class1 { color: blue; background: red }
    */
-  setRule(selectors: any, style: CssRuleProperties['style'] = {}, opts: RuleOptions = {}) {
+  setRule(selectors: any, style: CssRuleProperties['style'] = {}, opts: SetRuleOptions = {}) {
     const { atRuleType, atRuleParams } = opts;
     const node = this.em.Parser.parserCss.checkNode({
       selectors,
@@ -288,7 +403,13 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
       selectorsAdd,
       atRule: atRuleType,
     });
-    rule.setStyle(style, opts);
+
+    if (opts.addStyles) {
+      rule.addStyle(style, opts);
+    } else {
+      rule.setStyle(style, opts);
+    }
+
     return rule;
   }
 
@@ -335,12 +456,12 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    * // All rules in the project
    * console.log(css.getRules())
    */
-  getRules(selector: string) {
+  getRules(selector?: string) {
     const rules = this.getAll();
     if (!selector) return [...rules.models];
     const optRuleSel = { sort: true };
-    const sels = isString(selector) ? selector.split(',').map(s => s.trim()) : selector;
-    const result = rules.filter(r => sels.indexOf(r.getSelectors().getFullString(null, optRuleSel)) >= 0);
+    const sels = isString(selector) ? selector.split(',').map((s) => s.trim()) : selector;
+    const result = rules.filter((r) => sels.indexOf(r.getSelectors().getFullString(null, optRuleSel)) >= 0);
     return result;
   }
 
@@ -358,7 +479,7 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    * // #myid { color: red }
    * // #myid:hover { color: blue }
    */
-  setIdRule(name: string, style: CssRuleStyle = {}, opts: ObjectAny = {}) {
+  setIdRule(name: string, style: CssRuleStyle = {}, opts: GetSetRuleOptions = {}) {
     const { addOpts = {}, mediaText } = opts;
     const state = opts.state || '';
     const media = !isUndefined(mediaText) ? mediaText : this.em.getCurrentMedia();
@@ -379,7 +500,7 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    * const rule = css.getIdRule('myid');
    * const ruleHover = css.setIdRule('myid', { state: 'hover' });
    */
-  getIdRule(name: string, opts: ObjectAny = {}) {
+  getIdRule(name: string, opts: GetSetRuleOptions = {}) {
     const { mediaText } = opts;
     const state = opts.state || '';
     const media = !isUndefined(mediaText) ? mediaText : this.em.getCurrentMedia();
@@ -401,7 +522,7 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    * // .myclass { color: red }
    * // .myclass:hover { color: blue }
    */
-  setClassRule(name: string, style: CssRuleStyle = {}, opts: ObjectAny = {}) {
+  setClassRule(name: string, style: CssRuleStyle = {}, opts: GetSetRuleOptions = {}) {
     const state = opts.state || '';
     const media = opts.mediaText || this.em.getCurrentMedia();
     const sm = this.em.Selectors;
@@ -421,7 +542,7 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    * const rule = css.getClassRule('myclass');
    * const ruleHover = css.getClassRule('myclass', { state: 'hover' });
    */
-  getClassRule(name: string, opts: ObjectAny = {}) {
+  getClassRule(name: string, opts: GetSetRuleOptions = {}) {
     const state = opts.state || '';
     const media = opts.mediaText || this.em.getCurrentMedia();
     const selector = this.em.Selectors.get(name, Selector.TYPE_CLASS);
@@ -441,8 +562,9 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    */
   remove(rule: string | CssRule, opts?: any) {
     const toRemove = isString(rule) ? this.getRules(rule) : rule;
-    const result = this.getAll().remove(toRemove, opts);
-    return isArray(result) ? result : [result];
+    const arr = Array.isArray(toRemove) ? toRemove : [toRemove];
+    const result = this.getAll().remove(arr, opts);
+    return Array.isArray(result) ? result : [result];
   }
 
   /**
@@ -450,18 +572,19 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
    * @return {this}
    */
   clear(opts = {}) {
+    this._clearItemCache();
     this.getAll().reset([], opts);
     return this;
   }
 
-  getComponentRules(cmp: Component, opts: ObjectAny = {}) {
+  getComponentRules(cmp: Component, opts: GetSetRuleOptions = {}) {
     let { state, mediaText, current } = opts;
     if (current) {
       state = this.em.get('state') || '';
       mediaText = this.em.getCurrentMedia();
     }
     const id = cmp.getId();
-    const rules = this.getAll().filter(r => {
+    const rules = this.getAll().filter((r) => {
       if (!isUndefined(state) && r.get('state') !== state) return false;
       if (!isUndefined(mediaText) && r.get('mediaText') !== mediaText) return false;
       return r.getSelectorsString() === `#${id}`;
@@ -481,6 +604,41 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
       config: this.config,
     });
     return this.rulesView.render().el;
+  }
+
+  checkId(rule: CssRuleJSON | CssRuleJSON[], opts: { idMap?: PrevToNewIdMap } = {}) {
+    const { idMap = {} } = opts;
+    const changed: CssRuleJSON[] = [];
+
+    if (!Object.keys(idMap).length) return changed;
+
+    const rules = Array.isArray(rule) ? rule : [rule];
+    rules.forEach((rule) => {
+      const sel = rule.selectors;
+
+      if (sel && sel.length == 1) {
+        const sSel = sel[0];
+
+        if (isString(sSel)) {
+          if (sSel[0] === '#') {
+            const prevId = sSel.substring(1);
+            const newId = idMap[prevId];
+            if (prevId && newId) {
+              sel[0] = `#${newId}`;
+              changed.push(rule);
+            }
+          }
+        } else if (sSel.name && sSel.type === Selector.TYPE_ID) {
+          const newId = idMap[sSel.name];
+          if (newId) {
+            sSel.name = newId;
+            changed.push(rule);
+          }
+        }
+      }
+    });
+
+    return changed;
   }
 
   destroy() {

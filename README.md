@@ -166,7 +166,7 @@ To share a project, push it with the git CLI to any remote.
 | `src/codeEditor/` | Monaco code view, `.mah` language, VM highlighting |
 | `src/library/` | Library context: project assets and web fonts |
 | `src/workspace/` | `mahmail-workspace` plugin: projects, git, files, router, UI |
-| `libs/grapesjs-core/` | Vendored GrapesJS fork |
+| `libs/grapesjs-core/` | Vendored GrapesJS 0.23.9, ours to modify (see its `FORK.md`) |
 | `dev/`, `index.html` | App entry |
 | `tools/` | App build, caniemail data build, mail API |
 | `fonts/` | Self-hosted web fonts (see `fonts/README.md`) |
@@ -184,12 +184,12 @@ import grapesjs from 'grapesjs';
 import mahmail from './src';
 import workspace from './src/workspace'; // optional
 
-grapesjs.plugins.add('mahmail', mahmail);
-grapesjs.plugins.add('mahmail-workspace', workspace);
-
 grapesjs.init({
   container: '#gjs',
-  plugins: ['mahmail', 'mahmail-workspace'],
+  plugins: [
+    { id: 'mahmail', plugin: mahmail },
+    { id: 'mahmail-workspace', plugin: workspace },
+  ],
   pluginsOpts: {
     mahmail: { templateLanguage: 'velocity', theme: 'dark' },
   },

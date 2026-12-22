@@ -1,38 +1,58 @@
-import { extend, bindAll } from 'underscore';
+import { bindAll } from 'underscore';
 import { $ } from '../../common';
-import { on, off } from '../../utils/mixins';
+import type Component from '../../dom_components/model/Component';
+import { off, on } from '../../utils/dom';
+import type { CommandPublicFnFromHandler } from '../registryHelpers';
+import CommandAbstract from './CommandAbstract';
 import SelectComponent from './SelectComponent';
 import SelectPosition from './SelectPosition';
-import { CommandObject } from './CommandAbstract';
-import Component from '../../dom_components/model/Component';
 
-export default extend({}, SelectPosition, SelectComponent, {
+const SelectComponentProto = SelectComponent.prototype as any;
+const SelectPositionProto = SelectPosition.prototype as any;
+
+export interface MoveComponentCommandRegistryRun {
+  'core:component-move': CommandPublicFnFromHandler<CommandMoveComponent['run']>;
+  'move-comp': CommandPublicFnFromHandler<CommandMoveComponent['run']>;
+}
+
+export interface MoveComponentCommandRegistryStop {
+  'core:component-move': CommandPublicFnFromHandler<CommandMoveComponent['stop']>;
+  'move-comp': CommandPublicFnFromHandler<CommandMoveComponent['stop']>;
+}
+
+export default class CommandMoveComponent extends CommandAbstract {
+  [key: string]: any;
+
   init(o: any) {
-    SelectComponent.init.apply(this, arguments);
+    SelectComponentProto.init.apply(this, arguments as any);
     bindAll(this, 'initSorter', 'rollback', 'onEndMove');
     this.opt = o;
-    this.hoverClass = this.ppfx + 'highlighter-warning';
-    this.badgeClass = this.ppfx + 'badge-warning';
-    this.noSelClass = this.ppfx + 'no-select';
-  },
+    this.hoverClass = `${this.ppfx}highlighter-warning`;
+    this.badgeClass = `${this.ppfx}badge-warning`;
+    this.noSelClass = `${this.ppfx}no-select`;
+  }
 
-  enable(...args: any) {
-    SelectComponent.enable.apply(this, args);
+  run(...args: any[]) {
+    return SelectPositionProto.run.apply(this, args);
+  }
+
+  enable(...args: any[]) {
+    SelectComponentProto.enable.apply(this, args);
     this.getBadgeEl().addClass(this.badgeClass);
     this.getHighlighterEl().addClass(this.hoverClass);
-    var wp = this.$wrapper;
+    const wp = this.$wrapper;
     wp.css('cursor', 'move');
     wp.on('mousedown', this.initSorter);
 
     // Avoid strange moving behavior
     wp.addClass(this.noSelClass);
-  },
+  }
 
   /**
    * Overwrite for doing nothing
    * @private
    */
-  toggleClipboard() {},
+  toggleClipboard() {}
 
   /**
    * Delegate sorting
@@ -40,19 +60,19 @@ export default extend({}, SelectPosition, SelectComponent, {
    * @private
    * */
   initSorter(e: any) {
-    var el = $(e.target).data('model');
-    var drag = el.get('draggable');
+    const el = $(e.target).data('model');
+    const drag = el.get('draggable');
     if (!drag) return;
 
     // Avoid badge showing on move
     this.cacheEl = null;
     this.startSelectPosition(e.target, this.frameEl.contentDocument);
     this.sorter.draggable = drag;
-    this.sorter.onEndMove = this.onEndMove.bind(this);
+    this.sorter.eventHandlers.legacyOnEndMove = this.onEndMove.bind(this);
     this.stopSelectComponent();
     this.$wrapper.off('mousedown', this.initSorter);
     on(this.getContentWindow(), 'keydown', this.rollback);
-  },
+  }
 
   /**
    * Init sorter from model
@@ -60,27 +80,18 @@ export default extend({}, SelectPosition, SelectComponent, {
    * @private
    */
   initSorterFromModel(model: Component) {
-    var drag = model.get('draggable');
+    const drag = model.get('draggable');
     if (!drag) return;
     // Avoid badge showing on move
     this.cacheEl = null;
-    // @ts-ignore
-    var el = model.view.el;
+    const el = model.view?.el;
+    if (!el) return;
     this.startSelectPosition(el, this.frameEl.contentDocument);
     this.sorter.draggable = drag;
-    this.sorter.onEndMove = this.onEndMoveFromModel.bind(this);
-
-    /*
-    this.sorter.setDragHelper(el);
-    var dragHelper = this.sorter.dragHelper;
-    dragHelper.className = this.ppfx + 'drag-helper';
-    dragHelper.innerHTML = '';
-    dragHelper.backgroundColor = 'white';
-    */
-
+    this.sorter.eventHandlers.legacyOnEndMove = this.onEndMoveFromModel.bind(this);
     this.stopSelectComponent();
     on(this.getContentWindow(), 'keydown', this.rollback);
-  },
+  }
 
   /**
    * Init sorter from models
@@ -92,21 +103,20 @@ export default extend({}, SelectPosition, SelectComponent, {
     // Avoid badge showing on move
     this.cacheEl = null;
     const lastModel = models[models.length - 1];
-    const frame = (this.em.get('currentFrame') || {}).model;
-    const el = lastModel.getEl(frame)!;
+    const frameView = this.em.getCurrentFrame();
+    const el = lastModel.getEl(frameView?.model)!;
     const doc = el.ownerDocument;
-    this.startSelectPosition(el, doc, { onStart: this.onStart });
-    this.sorter.draggable = lastModel.get('draggable');
-    this.sorter.toMove = models;
-    this.sorter.onMoveClb = this.onDrag;
-    this.sorter.onEndMove = this.onEndMoveFromModel.bind(this);
+    const elements = models.map((model) => model?.view?.el);
+    this.startSelectPosition(elements, doc, { onStart: this.onStart });
+    this.sorter.eventHandlers.legacyOnMoveClb = this.onDrag;
+    this.sorter.eventHandlers.legacyOnEndMove = this.onEndMoveFromModel.bind(this);
     this.stopSelectComponent();
     on(this.getContentWindow(), 'keydown', this.rollback);
-  },
+  }
 
   onEndMoveFromModel() {
     off(this.getContentWindow(), 'keydown', this.rollback);
-  },
+  }
 
   /**
    * Callback after sorting
@@ -115,7 +125,7 @@ export default extend({}, SelectPosition, SelectComponent, {
   onEndMove() {
     this.enable();
     off(this.getContentWindow(), 'keydown', this.rollback);
-  },
+  }
 
   /**
    * Say what to do after the component was selected (selectComponent)
@@ -123,7 +133,7 @@ export default extend({}, SelectPosition, SelectComponent, {
    * @param {Object} Selected element
    * @private
    * */
-  onSelect(e: any, el: any) {},
+  onSelect(e: any, el: any) {}
 
   /**
    * Used to bring the previous situation before start moving the component
@@ -131,14 +141,13 @@ export default extend({}, SelectPosition, SelectComponent, {
    * @param {Boolean} Indicates if rollback in anycase
    * @private
    * */
-  rollback(e: any, force: boolean) {
-    var key = e.which || e.keyCode;
+  rollback(e: any, force?: boolean) {
+    const key = e.which || e.keyCode;
     if (key == 27 || force) {
-      this.sorter.moved = false;
-      this.sorter.endMove();
+      this.sorter.cancelDrag();
     }
     return;
-  },
+  }
 
   /**
    * Returns badge element
@@ -148,7 +157,7 @@ export default extend({}, SelectPosition, SelectComponent, {
   getBadgeEl() {
     if (!this.$badge) this.$badge = $(this.getBadge());
     return this.$badge;
-  },
+  }
 
   /**
    * Returns highlighter element
@@ -158,14 +167,22 @@ export default extend({}, SelectPosition, SelectComponent, {
   getHighlighterEl() {
     if (!this.$hl) this.$hl = $(this.canvas.getHighlighter());
     return this.$hl;
-  },
+  }
 
-  stop(...args) {
-    // @ts-ignore
-    SelectComponent.stop.apply(this, args);
+  stop(...args: any[]) {
+    SelectComponentProto.stop.apply(this, args);
     this.getBadgeEl().removeClass(this.badgeClass);
     this.getHighlighterEl().removeClass(this.hoverClass);
-    var wp = this.$wrapper;
+    const wp = this.$wrapper;
     wp.css('cursor', '').unbind().removeClass(this.noSelClass);
-  },
-} as CommandObject<{}, { [k: string]: any }>);
+  }
+}
+
+[SelectPositionProto as Record<string, unknown>, SelectComponentProto as Record<string, unknown>].forEach((source) => {
+  Object.getOwnPropertyNames(source).forEach((key) => {
+    if (key === 'constructor') return;
+    if (!(key in CommandMoveComponent.prototype)) {
+      (CommandMoveComponent.prototype as Record<string, unknown>)[key] = source[key];
+    }
+  });
+});

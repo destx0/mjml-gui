@@ -18,11 +18,11 @@ export default class FrameWrapView extends ModuleView<Frame> {
   dragger?: Dragger;
   cv: CanvasView;
   classAnim: string;
+  sizeObserver?: ResizeObserver;
 
   constructor(model: Frame, canvasView: CanvasView) {
     super({ model });
     bindAll(this, 'onScroll', 'frameLoaded', 'updateOffset', 'remove', 'startDrag');
-    //console.log(model.module)
     const config = {
       ...model.config,
       frameWrapView: this,
@@ -76,10 +76,11 @@ export default class FrameWrapView extends ModuleView<Frame> {
   }
 
   remove(opts?: any) {
+    this.sizeObserver?.disconnect();
     this.__clear(opts);
     ModuleView.prototype.remove.apply(this, opts);
     //@ts-ignore
-    ['frame', 'dragger', 'cv', 'elTools'].forEach(i => (this[i] = 0));
+    ['frame', 'dragger', 'cv', 'elTools'].forEach((i) => (this[i] = 0));
     return this;
   }
 
@@ -113,7 +114,7 @@ export default class FrameWrapView extends ModuleView<Frame> {
     const { em, el, $el, model, classAnim, frame } = this;
     if (!frame) return;
     frame.rect = undefined;
-    // Live resize from a drag handle: no animation, no 350ms settle delay —
+    // mahMail: live resize from a drag handle: no animation, no 350ms settle delay —
     // size the frame now and let the overlays follow on the next paint.
     const live = typeof document !== 'undefined' && document.documentElement.classList.contains('mjml-dragging');
     !live && $el.addClass(classAnim);
@@ -126,7 +127,7 @@ export default class FrameWrapView extends ModuleView<Frame> {
           ...(!width ? { width: el.offsetWidth } : {}),
           ...(!height ? { height: el.offsetHeight } : {}),
         },
-        { silent: 1 }
+        { silent: 1 },
       );
     }
 
@@ -144,7 +145,7 @@ export default class FrameWrapView extends ModuleView<Frame> {
 
   private __liveRaf = 0;
 
-  /** One `frame:updated` per animation frame while a resize drag is live. */
+  /** mahMail: one `frame:updated` per animation frame while a resize drag is live. */
   __emitLive() {
     if (this.__liveRaf) return;
     const run = () => {
@@ -171,7 +172,7 @@ export default class FrameWrapView extends ModuleView<Frame> {
   }
 
   frameLoaded() {
-    const { frame } = this;
+    const { frame, config } = this;
     frame.getWindow().onscroll = this.onScroll;
     this.updateDim();
   }
@@ -186,8 +187,32 @@ export default class FrameWrapView extends ModuleView<Frame> {
     const newW = width || '';
     const newH = height || '';
     const noChanges = currW == newW && currH == newH;
-    style.width = isNumber(newW) ? `${newW}${un}` : newW;
-    style.height = isNumber(newH) ? `${newH}${un}` : newH;
+    const newWidth = isNumber(newW) ? `${newW}${un}` : newW;
+    const newHeight = isNumber(newH) ? `${newH}${un}` : newH;
+    style.width = newWidth;
+    this.sizeObserver?.disconnect();
+
+    if (model.hasAutoHeight()) {
+      const iframe = this.frame.el;
+      const { contentDocument } = iframe;
+
+      if (contentDocument) {
+        const observer = new ResizeObserver(() => {
+          // This prevents "ResizeObserver loop completed with undelivered notifications"
+          requestAnimationFrame(() => {
+            const minHeight = parseFloat(model.get('minHeight')) || 0;
+            const heightResult = Math.max(contentDocument.body.scrollHeight, minHeight);
+            style.height = `${heightResult}px`;
+          });
+        });
+        observer.observe(contentDocument.body);
+        this.sizeObserver = observer;
+      }
+    } else {
+      style.height = newHeight;
+      delete this.sizeObserver;
+    }
+
     return { noChanges, width, height, newW, newH };
   }
 
@@ -215,7 +240,7 @@ export default class FrameWrapView extends ModuleView<Frame> {
       <div class="${ppfx}frame-wrapper__right" data-frame-right></div>
       <div class="${ppfx}frame-wrapper__left" data-frame-left></div>
       <div class="${ppfx}frame-wrapper__bottom" data-frame-bottom></div>
-      `
+      `,
       )
       .append(frame.el);
     const elTools = createEl(
@@ -248,7 +273,7 @@ export default class FrameWrapView extends ModuleView<Frame> {
         </div>
       </div>
       <div class="${ppfx}offset-fixed-v"></div>
-    `
+    `,
     );
     this.elTools = elTools;
     const twrp = cv?.toolsWrapper;

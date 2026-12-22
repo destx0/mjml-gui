@@ -135,13 +135,13 @@ const isMahImage = (c: Component | undefined) => !!c && c.get('mahTag') === 'img
 function loadImageDrop(editor: Editor): void {
   let overImage: Component | undefined;
   const pending = new Map<string, File>();
-  editor.on('canvas:dragover', (ev: DragEvent) => {
+  editor.on('canvas:dragover', (ev: Event) => {
     const el = ev?.target as HTMLElement | null;
     const img = el?.closest?.('img');
     const cmp = img ? (img as any).__gjsv?.model : undefined;
     overImage = isMahImage(cmp) ? cmp : undefined;
   });
-  editor.on('canvas:dragdata', (dt: DataTransfer, result: { content: any }) => {
+  editor.on('canvas:dragdata', (dt: DataTransfer | null | undefined, result: { content?: any }) => {
     if (!isMahActive(editor)) return;
     const files = Array.from(dt?.files || []).filter((f) => f.type.startsWith('image/'));
     if (!dt?.files?.length) return;
@@ -162,7 +162,7 @@ function loadImageDrop(editor: Editor): void {
       return { type: T.el, tagName: 'img', mahTag: 'img', mahAttrs: [{ name: 'src', value: '' }, { name: 'alt', value: alt }], mahDrop: key };
     });
   });
-  editor.on('canvas:drop', (_dt: DataTransfer, added: Component | Component[]) => {
+  editor.on('canvas:drop', (_dt: DataTransfer | null | undefined, added: Component | Component[]) => {
     (Array.isArray(added) ? added : [added]).forEach(async (cmp) => {
       const key = cmp?.get?.('mahDrop');
       const file = key && pending.get(key);

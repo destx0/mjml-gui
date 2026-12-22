@@ -302,7 +302,7 @@ describe('top bar', () => {
   afterEach(() => editor.destroy());
 
   test('options: history | export, more menu — no preview or send buttons (they live in the app menu)', () => {
-    const ids = editor.Panels.getPanel('options')!.get('buttons').map((b: any) => b.get('id'));
+    const ids = editor.Panels.getPanel('options')!.get('buttons')!.map((b: any) => b.get('id'));
     expect(ids).toEqual(['undo', 'redo', cmdExportMenu, 'mjml-more']);
     const sep = (id: string) => String(editor.Panels.getButton('options', id)?.get('className')).includes('mjml-sep');
     expect(sep(cmdExportMenu)).toBe(true);

@@ -1,15 +1,17 @@
 import { bindAll } from 'underscore';
-import { ObjectAny } from '../../common';
-import RichTextEditorModule from '../../rich_text_editor';
+import { AddOptions, DisableOptions, ObjectAny, WithHTMLParserOptions } from '../../common';
+import RichTextEditorModule, { RteDisableResult } from '../../rich_text_editor';
 import RichTextEditor from '../../rich_text_editor/model/RichTextEditor';
-import { getModel, off, on } from '../../utils/mixins';
+import { off, on } from '../../utils/dom';
+import { getComponentModel } from '../../utils/mixins';
 import Component from '../model/Component';
 import { getComponentIds } from '../model/Components';
 import ComponentText from '../model/ComponentText';
 import { ComponentDefinition } from '../model/types';
 import ComponentView from './ComponentView';
+import { ComponentsEvents } from '../types';
 
-export default class ComponentTextView extends ComponentView {
+export default class ComponentTextView<TComp extends ComponentText = ComponentText> extends ComponentView<TComp> {
   rte?: RichTextEditorModule;
   rteEnabled?: boolean;
   activeRte?: RichTextEditor;
@@ -70,7 +72,7 @@ export default class ComponentTextView extends ComponentView {
    * Enable element content editing
    * @private
    * */
-  async onActive(ev: Event) {
+  async onActive(ev: MouseEvent) {
     const { rte, em } = this;
     const { result, delegate } = this.canActivate();
 
@@ -90,7 +92,8 @@ export default class ComponentTextView extends ComponentView {
 
     if (rte) {
       try {
-        this.activeRte = await rte.enable(this, this.activeRte!, { event: ev });
+        const view = this;
+        this.activeRte = await rte.enable(view, this.activeRte!, { event: ev, view });
       } catch (err) {
         em.logError(err as any);
       }
@@ -99,29 +102,32 @@ export default class ComponentTextView extends ComponentView {
     this.toggleEvents(true);
   }
 
-  onDisable() {
-    this.disableEditing();
+  onDisable(opts?: DisableOptions) {
+    this.disableEditing(opts);
   }
 
   /**
    * Disable element content editing
    * @private
    * */
-  async disableEditing(opts = {}) {
+  async disableEditing(opts: DisableOptions & WithHTMLParserOptions = {}) {
     const { model, rte, activeRte, em } = this;
     // There are rare cases when disableEditing is called when the view is already removed
     // so, we have to check for the model, this will avoid breaking stuff.
     const editable = model && model.get('editable');
 
     if (rte) {
+      let disableRes: RteDisableResult = {};
+      const content = await this.getContent();
+
       try {
-        await rte.disable(this, activeRte);
+        disableRes = await rte.disable(this, activeRte, opts);
       } catch (err) {
         em.logError(err as any);
       }
 
-      if (editable && (await this.getContent()) !== this.lastContent) {
-        await this.syncContent(opts);
+      if (editable && (content !== this.lastContent || disableRes.forceSync)) {
+        await this.syncContent({ ...opts, content });
         this.lastContent = '';
       }
     }
@@ -150,12 +156,12 @@ export default class ComponentTextView extends ComponentView {
   async syncContent(opts: ObjectAny = {}) {
     const { model, rte, rteEnabled } = this;
     if (!rteEnabled && !opts.force) return;
-    const content = await this.getContent();
+    const content = opts.content ?? (await this.getContent());
     const comps = model.components();
     const contentOpt: ObjectAny = { fromDisable: 1, ...opts };
     model.set('content', '', contentOpt);
 
-    // If there is a custom RTE the content is just added staticly
+    // If there is a custom RTE the content is just added statically
     // inside 'content'
     if (rte?.customRte && !rte.customRte.parseContent) {
       comps.length &&
@@ -170,7 +176,7 @@ export default class ComponentTextView extends ComponentView {
     }
   }
 
-  insertComponent(content: ComponentDefinition, opts = {}) {
+  insertComponent(content: ComponentDefinition, opts: AddOptions & { useDomContent?: boolean } = {}) {
     const { model, el } = this;
     const doc = el.ownerDocument;
     const selection = doc.getSelection();
@@ -179,15 +185,15 @@ export default class ComponentTextView extends ComponentView {
       const range = selection.getRangeAt(0);
       const textNode = range.startContainer;
       const offset = range.startOffset;
-      const textModel = getModel(textNode) as ComponentText;
+      const textModel = getComponentModel(textNode);
       const newCmps: (ComponentDefinition | Component)[] = [];
 
       if (textModel && textModel.is?.('textnode')) {
         const cmps = textModel.collection;
-        cmps.forEach(cmp => {
+        cmps.forEach((cmp) => {
           if (cmp === textModel) {
             const type = 'textnode';
-            const cnt = cmp.get('content') || '';
+            const cnt = opts.useDomContent ? textNode.textContent || '' : cmp.content;
             newCmps.push({ type, content: cnt.slice(0, offset) });
             newCmps.push(content);
             newCmps.push({ type, content: cnt.slice(offset) });
@@ -212,12 +218,9 @@ export default class ComponentTextView extends ComponentView {
    * @param  {Event} e
    */
   onInput() {
-    const { em } = this;
-    const evPfx = 'component';
-    const ev = [`${evPfx}:update`, `${evPfx}:input`].join(' ');
-
-    // Update toolbars
-    em && em.trigger(ev, this.model);
+    const { model } = this;
+    const events = [ComponentsEvents.update, ComponentsEvents.input];
+    events.forEach((ev) => model.emitWithEditor(ev, model));
   }
 
   /**
@@ -242,12 +245,14 @@ export default class ComponentTextView extends ComponentView {
 
     // The ownerDocument is from the frame
     var elDocs = [this.el.ownerDocument, document];
-    mixins.off(elDocs, 'mousedown', this.onDisable);
-    mixins[method](elDocs, 'mousedown', this.onDisable);
+    mixins.off(elDocs, 'mousedown', this.onDisable as any);
+    mixins[method](elDocs, 'mousedown', this.onDisable as any);
     em[method]('toolbar:run:before', this.onDisable);
+
     if (model) {
+      const rteEvents = em.RichTextEditor.events;
       model[method]('removed', this.onDisable);
-      model.trigger(`rte:${enable ? 'enable' : 'disable'}`);
+      model.trigger(enable ? rteEvents.enable : rteEvents.disable);
     }
 
     // @ts-ignore Avoid closing edit mode on component click

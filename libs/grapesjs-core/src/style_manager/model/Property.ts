@@ -1,9 +1,27 @@
-import { isUndefined, isString, isArray, result, keys, each, includes, any } from 'underscore';
+import { isUndefined, isString, isArray, result, keys, each, includes, isFunction } from 'underscore';
 import { Model } from '../../common';
 import Component from '../../dom_components/model/Component';
+import type Editor from '../../editor';
 import EditorModel from '../../editor/model/Editor';
 import { capitalize, camelCase, hasWin } from '../../utils/mixins';
 import Sector from './Sector';
+import PropertyComposite from './PropertyComposite';
+import { StyleProps } from '../../domain_abstract/model/StyleableModel';
+import { StyleTarget } from '..';
+
+export type IsVisibleFn = (props: {
+  property: Property;
+  sector: Sector;
+  target: StyleTarget;
+  component?: Component;
+}) => boolean | void;
+
+export type PropertyParseValue<T extends PropertyPropsCustom = PropertyPropsCustom> = (props: {
+  property: Property<T>;
+  editor?: Editor;
+  parse: () => Partial<T>;
+  value: string;
+}) => Partial<T>;
 
 /** @private */
 export interface PropertyProps {
@@ -23,6 +41,15 @@ export interface PropertyProps {
   fixedValues?: string[];
   className?: string;
   extend?: string;
+  /**
+   * Pass a custom function to parse the property value.
+   *
+   * @example
+   * parseValue: ({ value, parse }) => {
+   *  return value.startsWith('var(--') ? { value, unit: '' } : parse();
+   * }
+   */
+  parseValue?: PropertyParseValue;
   onChange?: (data: {
     property: Property;
     from: PartialPropertyProps;
@@ -30,6 +57,17 @@ export interface PropertyProps {
     value: any;
     opts: any;
   }) => any;
+
+  /**
+   * Pass a custom function to check if the property should be visible.
+   *
+   * @example
+   * isVisible: ({ component }) => {
+   *  // Show the property only if the selected component is an image
+   *  return component?.is('image');
+   * }
+   */
+  isVisible?: IsVisibleFn;
 
   /**
    * If true, the property will be forced to be full width
@@ -54,9 +92,9 @@ export interface PropertyProps {
    * Specifies dependency on other properties of the selected object.
    * Property is shown only when all conditions are matched.
    *
-   * example: { display: ['flex', 'block'], position: ['absolute'] };
-   * in this case the property is only shown when display is
-   * of value 'flex' or 'block' AND position is 'absolute'
+   * @example
+   * // in this case the property is only shown when display is of value 'flex' or 'block' AND position is 'absolute'
+   * requires: { display: ['flex', 'block'], position: ['absolute'] };
    */
   requires?: Record<string, any>;
 
@@ -70,8 +108,6 @@ export interface PropertyProps {
   __p?: any;
 }
 
-export type StyleProps = Record<string, string>;
-
 export type OptionsUpdate = {
   partial?: boolean;
   noTarget?: boolean;
@@ -80,6 +116,10 @@ export type OptionsUpdate = {
 };
 
 export type OptionsStyle = { camelCase?: boolean };
+
+export interface PropertyPropsCustom extends PropertyProps {
+  [key: string]: any;
+}
 
 type PartialPropertyProps = Partial<PropertyProps>;
 
@@ -98,7 +138,7 @@ type PartialPropertyProps = Partial<PropertyProps>;
  * ```
  *
  */
-export default class Property<T extends Record<string, any> = PropertyProps> extends Model<T> {
+export default class Property<T extends PropertyPropsCustom = PropertyPropsCustom> extends Model<T> {
   em!: EditorModel;
   parent?: Property;
 
@@ -146,12 +186,12 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
     Property.callInit(this, props, opts);
   }
 
-  __getParentProp() {
+  __getParentProp<T = PropertyComposite>(): T {
     // @ts-ignore
     return this.collection?.opts?.parentProp;
   }
 
-  __upTargets(p: this, opts: any = {}) {
+  __upTargets(p: this, opts: any = {}): void {
     const { em } = this;
     const sm = em.Styles;
     const name = this.getName();
@@ -167,7 +207,7 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
 
     const kProps = [...keys(this.__getClearProps()), '__p'];
     const toProps = keys(to);
-    const applyStyle = !opts.__up && !parentProp && (isClear || kProps.some(k => toProps.indexOf(k) >= 0));
+    const applyStyle = !opts.__up && !parentProp && (isClear || kProps.some((k) => toProps.indexOf(k) >= 0));
     const onChange = this.get('onChange');
     const evOpts = { property: this, from, to, value, opts };
     sm.__trgEv(sm.events.propertyUpdate, evOpts);
@@ -185,7 +225,6 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
     const { partial, ...rest } = opts;
     // @ts-ignore
     props.__p = !!(rest.avoidStore || partial);
-    // @ts-ignore
     return this.set(props, { ...rest, avoidStore: props.__p });
   }
 
@@ -278,7 +317,7 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
    * console.log(property.getStyle());
    * // { color: 'red' };
    */
-  getStyle(opts: OptionsStyle = {}) {
+  getStyle(opts: OptionsStyle = {}): StyleProps {
     const name = this.getName();
     const key = opts.camelCase ? camelCase(name) : name;
     return { [key]: this.__getFullValue(opts) };
@@ -329,7 +368,7 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
    * Indicates if the current value comes directly from the selected target and so can be cleared.
    * @returns {Boolean}
    */
-  canClear() {
+  canClear(): boolean {
     const parent = this.getParent();
     return parent ? parent.__canClearProp(this) : this.hasValue({ noParent: true });
   }
@@ -339,7 +378,7 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
    * @returns {[Property]|null}
    */
   getParent() {
-    return this.__getParentProp() || null;
+    return this.__getParentProp();
   }
 
   /**
@@ -351,11 +390,24 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
   }
 
   __parseValue(value: string, opts: any) {
-    return this.parseValue(value, opts);
+    return this.__parseValueCustom(value, () => this.parseValue(value, opts));
+  }
+
+  __parseValueCustom(value: string, parse: () => Partial<T>) {
+    const customValueParser = this.get('parseValue') || this.em?.Styles.getConfig().parseValue;
+
+    return customValueParser
+      ? customValueParser({
+          property: this,
+          editor: this.em?.getEditor(),
+          parse,
+          value,
+        })
+      : parse();
   }
 
   __getClearProps() {
-    return { value: '' } as unknown as Partial<T>;
+    return { value: '', important: false } as unknown as Partial<T>;
   }
 
   /**
@@ -366,12 +418,11 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
    * @private
    */
   setValue(value: string, complete = true, opts = {}) {
-    const parsed = this.parseValue(value);
+    const parsed = this.__parseValue(value, { complete });
     const avoidStore = !complete;
     // @ts-ignore
     !avoidStore && this.set({ value: undefined }, { avoidStore, silent: true });
-    // @ts-ignore
-    this.set(parsed, { avoidStore, ...opts });
+    this.set(parsed as any, { avoidStore, ...opts });
   }
 
   /**
@@ -402,34 +453,38 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
   parseValue(value: string, opts: { complete?: boolean; numeric?: boolean } = {}): Partial<T> {
     const result = { value } as any;
     const imp = '!important';
+    const fn = this.get('functionName') || '';
 
     if (isString(value) && value.indexOf(imp) !== -1) {
       result.value = value.replace(imp, '').trim();
       result.important = true;
     }
 
-    if (!this.get('functionName') && !opts.complete) {
+    if (!fn && !opts.complete) {
       return result;
     }
 
     const args = [];
-    let valueStr = `${result.value}`;
-    let start = valueStr.indexOf('(') + 1;
-    let end = valueStr.lastIndexOf(')');
-    const functionName = valueStr.substring(0, start - 1);
-    if (functionName) result.functionName = functionName;
-    args.push(start);
+    const valueStr = `${result.value}`.trim();
+    const start = valueStr.indexOf('(') + 1;
+    const functionName = fn || valueStr.substring(0, start - 1);
 
-    // Will try even if the last closing parentheses is not found
-    if (end >= 0) {
-      args.push(end);
+    if (functionName) {
+      result.functionName = functionName;
     }
 
-    result.value = String.prototype.substring.apply(valueStr, args as any);
+    if (!fn || valueStr.indexOf(`${fn}(`) === 0) {
+      const end = valueStr.lastIndexOf(')');
+      args.push(start);
+
+      // Will try even if the last closing parentheses is not found
+      end >= 0 && args.push(end);
+
+      result.value = String.prototype.substring.apply(valueStr, args as any);
+    }
 
     if (opts.numeric) {
       const num = parseFloat(result.value);
-      // @ts-ignore
       result.unit = result.value.replace(num, '');
       result.value = num;
     }
@@ -489,15 +544,14 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
   getFullValue(val?: string, opts: any = {}) {
     const fn = this.get('functionName');
     const def = this.getDefaultValue();
-    let value = isUndefined(val) ? this.get('value') : val;
-    const hasValue = !isUndefined(value) && value !== '';
+    let value = isUndefined(val) ? (this.get('value') as string) : val;
+    const hasValue = this.hasValue();
 
     if (value && def && value === def) {
       return def;
     }
 
     if (fn && hasValue) {
-      // @ts-ignore
       const fnParameter = fn === 'url' ? `'${value.replace(/'|"/g, '')}'` : value;
       value = `${fn}(${fnParameter})`;
     }
@@ -527,18 +581,30 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
     };
   }
 
-  __checkVisibility({ target, component, sectors }: { target: any; component?: Component; sectors?: Sector[] }) {
+  __checkVisibility({
+    target,
+    component,
+    sector,
+    sectors,
+  }: {
+    target: StyleTarget;
+    sector: Sector;
+    component?: Component;
+    sectors?: Sector[];
+  }) {
     const trg = component || target;
     if (!trg) return false;
 
     const id = this.getId();
     const property = this.getName();
-    const toRequire = this.get('toRequire');
-    const requires = this.get('requires');
-    const requiresParent = this.get('requiresParent');
+    const { requires, requiresParent, toRequire, isVisible } = this.attributes;
     const unstylable = trg.get('unstylable');
     const stylableReq = trg.get('stylable-require');
     let stylable = trg.get('stylable');
+
+    if (isFunction(isVisible)) {
+      return !!isVisible({ property: this, sector, target, component });
+    }
 
     // Stylable could also be an array indicating with which property
     // the target could be styled
@@ -559,8 +625,8 @@ export default class Property<T extends Record<string, any> = PropertyProps> ext
     // Check if the property is available based on other property's values
     if (sectors && requires) {
       const properties = keys(requires);
-      sectors.forEach(sector => {
-        sector.getProperties().forEach(model => {
+      sectors.forEach((sector) => {
+        sector.getProperties().forEach((model) => {
           if (includes(properties, model.id)) {
             const values = requires[model.id];
             stylable = stylable && includes(values, model.get('value'));
@@ -602,8 +668,3 @@ Property.callParentInit = function (property, ctx, props, opts = {}) {
 Property.callInit = function (context, props, opts: any = {}) {
   !opts.skipInit && context.init(props, opts);
 };
-
-// @ts-ignore
-// Property.getDefaults = function () {
-//   return result(this.prototype, 'defaults');
-// };

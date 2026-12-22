@@ -15,22 +15,13 @@
  * })
  * ```
  *
- * Once the editor is instantiated you can use its API and listen to its events. Before using these methods, you should get the module from the instance.
+ * Once the editor is instantiated you can use its API. Before using these methods you should get the module from the instance.
  *
  * ```js
- * // Listen to events
- * editor.on('keymap:add', () => { ... });
- *
- * // Use the API
  * const keymaps = editor.Keymaps;
- * keymaps.add(...);
  * ```
  *
- * ## Available Events
- * * `keymap:add` - New keymap added. The new keyamp object is passed as an argument
- * * `keymap:remove` - Keymap removed. The removed keyamp object is passed as an argument
- * * `keymap:emit` - Some keymap emitted, in arguments you get keymapId, shortcutUsed, Event
- * * `keymap:emit:{keymapId}` - `keymapId` emitted, in arguments you get keymapId, shortcutUsed, Event
+ * {REPLACE_EVENTS}
  *
  * ## Methods
  * * [getConfig](#getconfig)
@@ -44,26 +35,29 @@
  */
 
 import { isFunction, isString } from 'underscore';
-import { hasWin } from '../utils/mixins';
-import keymaster from '../utils/keymaster';
 import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
-import defaults, { Keymap, KeymapOptions, KeymapsConfig } from './config';
-
-export type KeymapEvent = 'keymap:add' | 'keymap:remove' | 'keymap:emit' | `keymap:emit:${string}`;
+import keymaster from '../utils/keymaster';
+import { preventDefault } from '../utils/dom';
+import { hasWin } from '../utils/mixins';
+import defConfig, { Keymap, KeymapOptions, KeymapsConfig } from './config';
+import { KeymapsEvents } from './types';
+export type { KeymapEvent } from './types';
 
 hasWin() && keymaster.init(window);
 
 export default class KeymapsModule extends Module<KeymapsConfig & { name?: string }> {
   keymaster: any = keymaster;
   keymaps: Record<string, Keymap>;
+  events = KeymapsEvents;
 
   constructor(em: EditorModel) {
-    super(em, 'Keymaps', defaults);
+    super(em, 'Keymaps', defConfig());
     this.keymaps = {};
   }
 
   onLoad() {
+    if (this.em.isHeadless) return;
     const defKeys = this.config.defaults;
 
     for (let id in defKeys) {
@@ -85,26 +79,27 @@ export default class KeymapsModule extends Module<KeymapsConfig & { name?: strin
    * @param {string} keys Keymap keys, eg. `ctrl+a`, `⌘+z, ctrl+z`
    * @param {Function|string} handler Keymap handler, might be a function
    * @param {Object} [opts={}] Options
-   * @return {Object} Added keymap
-   *  or just a command id as a string
+   * @param {Boolean} [opts.force=false] Force the handler to be executed.
+   * @param {Boolean} [opts.prevent=false] Prevent default of the original triggered event.
+   * @returns {Object} Added keymap
    * @example
    * // 'ns' is just a custom namespace
    * keymaps.add('ns:my-keymap', '⌘+j, ⌘+u, ctrl+j, alt+u', editor => {
    *  console.log('do stuff');
    * });
    * // or
-   * keymaps.add('ns:my-keymap', '⌘+s, ctrl+s', 'some-gjs-command');
+   * keymaps.add('ns:my-keymap', '⌘+s, ctrl+s', 'some-gjs-command', {
+   *  // Prevent the default browser action
+   *  prevent: true,
+   * });
    *
    * // listen to events
-   * editor.on('keymap:emit', (id, shortcut, e) => {
+   * editor.on('keymap:emit', (id, shortcut, event) => {
    *  // ...
    * })
    */
   add(id: Keymap['id'], keys: Keymap['keys'], handler: Keymap['handler'], opts: KeymapOptions = {}) {
-    const { em } = this;
-    const cmd = em.Commands;
-    const editor = em.getEditor();
-    const canvas = em.Canvas;
+    const { em, events } = this;
     const keymap: Keymap = { id, keys, handler };
     const pk = this.keymaps[id];
     pk && this.remove(id);
@@ -113,20 +108,26 @@ export default class KeymapsModule extends Module<KeymapsConfig & { name?: strin
       keys,
       (e: any, h: any) => {
         // It's safer putting handlers resolution inside the callback
+        const cmd = em.Commands;
+        const editor = em.getEditor();
         const opt = { event: e, h };
         const handlerRes = isString(handler) ? cmd.get(handler) : handler;
-        const ableTorun = !em.isEditing() && !editor.Canvas.isInputFocused();
+        const ableTorun = !em.isEditing() && !em.Canvas.isInputFocused();
         if (ableTorun || opts.force) {
-          opts.prevent && canvas.getCanvasView().preventDefault(e);
+          // Prevent as soon as possible, the default action of the key has to be
+          // avoided even if the handler is missing or throws.
+          opts.prevent && preventDefault(e);
           isFunction(handlerRes) ? handlerRes(editor, 0, opt) : cmd.runCommand(handlerRes, opt);
           const args = [id, h.shortcut, e];
-          em.trigger('keymap:emit', ...args);
-          em.trigger(`keymap:emit:${id}`, ...args);
+          // @ts-ignore
+          em.trigger(events.emit, ...args);
+          // @ts-ignore
+          em.trigger(`${events.emitId}${id}`, ...args);
         }
       },
-      undefined
+      undefined,
     );
-    em.trigger('keymap:add', keymap);
+    em.trigger(events.add, keymap);
     return keymap;
   }
 
@@ -162,16 +163,16 @@ export default class KeymapsModule extends Module<KeymapsConfig & { name?: strin
    * // -> {keys, handler};
    */
   remove(id: string) {
-    const { em } = this;
+    const { em, events } = this;
     const keymap = this.get(id);
 
     if (keymap) {
       delete this.keymaps[id];
-      keymap.keys.split(', ').forEach(k => {
+      keymap.keys.split(', ').forEach((k) => {
         // @ts-ignore
         keymaster.unbind(k.trim());
       });
-      em?.trigger('keymap:remove', keymap);
+      em?.trigger(events.remove, keymap);
       return keymap;
     }
   }
@@ -181,7 +182,7 @@ export default class KeymapsModule extends Module<KeymapsConfig & { name?: strin
    * @return {this}
    */
   removeAll() {
-    Object.keys(this.keymaps).forEach(keymap => this.remove(keymap));
+    Object.keys(this.keymaps).forEach((keymap) => this.remove(keymap));
     keymaster.handlers = {};
     return this;
   }

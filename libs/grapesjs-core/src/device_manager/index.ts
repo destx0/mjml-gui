@@ -13,12 +13,7 @@
  * ```js
  * const deviceManager = editor.Devices;
  * ```
- * ## Available Events
- * * `device:add` - Added new device. The [Device] is passed as an argument to the callback
- * * `device:remove` - Device removed. The [Device] is passed as an argument to the callback
- * * `device:select` - New device selected. The newly selected [Device] and the previous one, are passed as arguments to the callback
- * * `device:update` - Device updated. The updated [Device] and the object containing changes are passed as arguments to the callback
- * * `device` - Catch-all event for all the events mentioned above. An object containing all the available data about the triggered event is passed as an argument to the callback
+ * {REPLACE_EVENTS}
  *
  * ## Methods
  * * [add](#add)
@@ -35,37 +30,18 @@
 import { isString } from 'underscore';
 import { ItemManagerModule } from '../abstract/Module';
 import EditorModel from '../editor/model/Editor';
-import defaults, { DeviceManagerConfig } from './config/config';
+import defConfig, { DeviceManagerConfig } from './config/config';
 import Device, { DeviceProperties } from './model/Device';
 import Devices from './model/Devices';
 import DevicesView from './view/DevicesView';
-
-export const evAll = 'device';
-export const evPfx = `${evAll}:`;
-export const evSelect = `${evPfx}select`;
-export const evSelectBefore = `${evSelect}:before`;
-export const evUpdate = `${evPfx}update`;
-export const evAdd = `${evPfx}add`;
-export const evAddBefore = `${evAdd}:before`;
-export const evRemove = `${evPfx}remove`;
-export const evRemoveBefore = `${evRemove}:before`;
-const chnSel = 'change:device';
-
-const events = {
-  all: evAll,
-  select: evSelect,
-  update: evUpdate,
-  add: evAdd,
-  remove: evRemove,
-  removeBefore: evRemoveBefore,
-};
+import DeviceEvents from './types';
 
 export default class DeviceManager extends ItemManagerModule<
   DeviceManagerConfig & { appendTo?: HTMLElement | string },
   Devices
 > {
   devices: Devices;
-
+  events!: typeof DeviceEvents;
   view?: DevicesView;
 
   Device = Device;
@@ -75,11 +51,11 @@ export default class DeviceManager extends ItemManagerModule<
   storageKey = '';
 
   constructor(em: EditorModel) {
-    super(em, 'DeviceManager', new Devices(), events, defaults);
+    super(em, 'DeviceManager', new Devices(), DeviceEvents, defConfig());
     this.devices = this.all;
-    this.config.devices?.forEach(device => this.add(device, { silent: true }));
+    this.config.devices?.forEach((device) => this.add(device, { silent: true }));
     this.select(this.config.default || this.devices.at(0));
-    em.on(chnSel, this._onSelect, this);
+    em.on('change:device', this._onSelect, this);
     return this;
   }
 
@@ -145,9 +121,9 @@ export default class DeviceManager extends ItemManagerModule<
    * console.log(JSON.stringify(device));
    * // {name: 'Tablet', width: '900px'}
    */
-  get(id: string) {
+  get(id: string): Device | undefined {
     // Support old API
-    const byName = this.getAll().filter(d => d.get('name') === id)[0];
+    const byName = this.getAll().filter((d) => d.get('name') === id)[0];
     return byName || this.devices.get(id) || null;
   }
 

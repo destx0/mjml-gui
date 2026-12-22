@@ -9,29 +9,13 @@
  * })
  * ```
  *
- * Once the editor is instantiated you can use its API and listen to its events. Before using these methods, you should get the module from the instance.
+ * Once the editor is instantiated you can use its API. Before using these methods you should get the module from the instance.
  *
  * ```js
- * // Listen to events
- * editor.on('style:sector:add', (sector) => { ... });
- *
- * // Use the API
  * const styleManager = editor.StyleManager;
- * styleManager.addSector(...);
  * ```
- * ## Available Events
- * * `style:sector:add` - Sector added. The [Sector] is passed as an argument to the callback.
- * * `style:sector:remove` - Sector removed. The [Sector] is passed as an argument to the callback.
- * * `style:sector:update` - Sector updated. The [Sector] and the object containing changes are passed as arguments to the callback.
- * * `style:property:add` - Property added. The [Property] is passed as an argument to the callback.
- * * `style:property:remove` - Property removed. The [Property] is passed as an argument to the callback.
- * * `style:property:update` - Property updated. The [Property] and the object containing changes are passed as arguments to the callback.
- * * `style:target` - Target selection changed. The target (or `null` in case the target is deselected) is passed as an argument to the callback.
- * <!--
- * * `styleManager:update:target` - The target (Component or CSSRule) is changed
- * * `styleManager:change` - Triggered on style property change from new selected component, the view of the property is passed as an argument to the callback
- * * `styleManager:change:{propertyName}` - As above but for a specific style property
- * -->
+ *
+ * {REPLACE_EVENTS}
  *
  * ## Methods
  * * [getConfig](#getconfig)
@@ -63,69 +47,30 @@
  * @module docsjs.StyleManager
  */
 
-import { isUndefined, isArray, isString, debounce, bindAll } from 'underscore';
-import { isComponent } from '../utils/mixins';
+import { bindAll, debounce, isArray, isString, isUndefined } from 'underscore';
+import { ItemManagerModule } from '../abstract/Module';
 import { AddOptions, Debounced, Model } from '../common';
-import defaults, { StyleManagerConfig } from './config/config';
+import CssRule from '../css_composer/model/CssRule';
+import Component from '../dom_components/model/Component';
+import { ComponentsEvents } from '../dom_components/types';
+import StyleableModel, { StyleProps } from '../domain_abstract/model/StyleableModel';
+import EditorModel from '../editor/model/Editor';
+import { isComponent } from '../utils/mixins';
+import defConfig, { StyleManagerConfig } from './config/config';
+import Properties from './model/Properties';
+import Property, { PropertyProps } from './model/Property';
+import PropertyComposite from './model/PropertyComposite';
+import PropertyFactory from './model/PropertyFactory';
+import PropertyStack from './model/PropertyStack';
 import Sector, { SectorProperties } from './model/Sector';
 import Sectors from './model/Sectors';
-import Properties from './model/Properties';
-import PropertyFactory from './model/PropertyFactory';
-import SectorsView from './view/SectorsView';
-import { ItemManagerModule } from '../abstract/Module';
-import EditorModel from '../editor/model/Editor';
-import Property, { PropertyProps, StyleProps } from './model/Property';
-import Component from '../dom_components/model/Component';
-import CssRule from '../css_composer/model/CssRule';
-import StyleableModel from '../domain_abstract/model/StyleableModel';
+import { PropertyTypes, StyleManagerEvents, StyleTarget } from './types';
 import { CustomPropertyView } from './view/PropertyView';
-import { PropertySelectProps } from './model/PropertySelect';
-import { PropertyNumberProps } from './model/PropertyNumber';
-import { PropertyStackProps } from './model/PropertyStack';
+import SectorsView from './view/SectorsView';
 
-export type PropertyTypes = PropertyStackProps | PropertySelectProps | PropertyNumberProps;
-
-export type StyleManagerEvent =
-  | 'style:sector:add'
-  | 'style:sector:remove'
-  | 'style:sector:update'
-  | 'style:property:add'
-  | 'style:property:remove'
-  | 'style:property:update'
-  | 'style:target';
-
-type StyleTarget = StyleableModel;
-
-export const evAll = 'style';
-export const evPfx = `${evAll}:`;
-export const evSector = `${evPfx}sector`;
-export const evSectorAdd = `${evSector}:add`;
-export const evSectorRemove = `${evSector}:remove`;
-export const evSectorUpdate = `${evSector}:update`;
-export const evProp = `${evPfx}property`;
-export const evPropAdd = `${evProp}:add`;
-export const evPropRemove = `${evProp}:remove`;
-export const evPropUp = `${evProp}:update`;
-export const evLayerSelect = `${evPfx}layer:select`;
-export const evTarget = `${evPfx}target`;
-export const evCustom = `${evPfx}custom`;
-
-export type StyleModuleParam<T extends keyof StyleManager, N extends number> = Parameters<StyleManager[T]>[N];
+export type { PropertyTypes, StyleManagerEventCallback, StyleModuleParam, StyleTarget } from './types';
 
 const propDef = (value: any) => value || value === 0;
-
-const events = {
-  all: evAll,
-  sectorAdd: evSectorAdd,
-  sectorRemove: evSectorRemove,
-  sectorUpdate: evSectorUpdate,
-  propertyAdd: evPropAdd,
-  propertyRemove: evPropRemove,
-  propertyUpdate: evPropUp,
-  layerSelect: evLayerSelect,
-  target: evTarget,
-  custom: evCustom,
-};
 
 export default class StyleManager extends ItemManagerModule<
   StyleManagerConfig,
@@ -134,7 +79,10 @@ export default class StyleManager extends ItemManagerModule<
 > {
   builtIn: PropertyFactory;
   upAll: Debounced;
+  private upProps: Debounced & (() => void);
+  private trgCustom: Debounced & (() => void);
   properties: typeof Properties;
+  events = StyleManagerEvents;
   sectors: Sectors;
   SectView!: SectorsView;
   Sector = Sector;
@@ -154,8 +102,9 @@ export default class StyleManager extends ItemManagerModule<
    * @private
    */
   constructor(em: EditorModel) {
-    super(em, 'StyleManager', new Sectors([], { em }), events, defaults);
+    super(em, 'StyleManager', new Sectors([], { em }), StyleManagerEvents, defConfig());
     bindAll(this, '__clearStateTarget');
+    const { events } = this;
     const c = this.config;
     const ppfx = c.pStylePrefix;
     if (ppfx) c.stylePrefix = ppfx + c.stylePrefix;
@@ -166,25 +115,26 @@ export default class StyleManager extends ItemManagerModule<
     this.model = model;
 
     // Triggers for the selection refresh and properties
-    const ev = 'component:toggled component:update:classes change:state change:device frame:resized selector:type';
+    const eventCmpUpdate = ComponentsEvents.update;
+    const ev = `${ComponentsEvents.toggled} ${eventCmpUpdate}:classes change:state change:device frame:resized selector:type`;
     this.upAll = debounce(() => this.__upSel(), 0);
     model.listenTo(em, ev, this.upAll as any);
     // Clear state target on any component selection change, without debounce (#4208)
-    model.listenTo(em, 'component:toggled', this.__clearStateTarget);
+    model.listenTo(em, ComponentsEvents.toggled, this.__clearStateTarget);
 
     // Triggers only for properties (avoid selection refresh)
-    const upProps = debounce(() => {
+    this.upProps = debounce(() => {
       this.__upProps();
       this.__trgCustom();
     }, 0);
-    model.listenTo(em, 'styleable:change undo redo', upProps);
+    model.listenTo(em, 'styleable:change undo redo', this.upProps);
 
     // Triggers only custom event
-    const trgCustom = debounce(() => this.__trgCustom(), 0);
-    model.listenTo(em, `${evLayerSelect} ${evTarget}`, trgCustom);
+    this.trgCustom = debounce(() => this.__trgCustom(), 0);
+    model.listenTo(em, `${events.layerSelect} ${events.target}`, this.trgCustom);
 
     // Other listeners
-    model.on('change:lastTarget', () => em.trigger(evTarget, this.getSelected()));
+    model.on('change:lastTarget', () => em.trigger(events.target, this.getSelected()));
   }
 
   __upSel() {
@@ -269,11 +219,11 @@ export default class StyleManager extends ItemManagerModule<
   getSectors<T extends { array?: boolean; visible?: boolean }>(opts: T = {} as T) {
     const { sectors } = this;
     const res = sectors && sectors.models ? (opts.array ? [...sectors.models] : sectors) : [];
-    return (opts.visible ? res.filter(s => s.isVisible()) : res) as T['array'] extends true
+    return (opts.visible ? res.filter((s) => s.isVisible()) : res) as T['array'] extends true
       ? Sector[]
       : T['visible'] extends true
-      ? Sector[]
-      : Sectors;
+        ? Sector[]
+        : Sectors;
   }
 
   /**
@@ -308,7 +258,7 @@ export default class StyleManager extends ItemManagerModule<
    */
   addProperty(sectorId: string, property: PropertyTypes, opts: AddOptions = {}): Property | undefined {
     const sector = this.getSector(sectorId, { warn: true });
-    let prop = null;
+    let prop;
     if (sector) prop = sector.addProperty(property, opts);
 
     return prop;
@@ -327,7 +277,7 @@ export default class StyleManager extends ItemManagerModule<
     let prop;
 
     if (sector) {
-      prop = sector.properties.filter(prop => prop.get('property') === id || prop.get('id') === id)[0];
+      prop = sector.properties.filter((prop) => prop.get('property') === id || prop.get('id') === id)[0];
     }
 
     return prop;
@@ -377,7 +327,7 @@ export default class StyleManager extends ItemManagerModule<
    */
   select(
     target: StyleTarget | string | (StyleTarget | string)[],
-    opts: { stylable?: boolean; component?: Component } = {}
+    opts: { stylable?: boolean; component?: Component } = {},
   ) {
     const { em } = this;
     const trgs = isArray(target) ? target : [target];
@@ -385,20 +335,21 @@ export default class StyleManager extends ItemManagerModule<
     const cssc = em.Css;
     let targets: StyleTarget[] = [];
 
-    trgs.filter(Boolean).forEach(target => {
+    trgs.filter(Boolean).forEach((target) => {
       let model = target;
 
       if (isString(target)) {
         const rule = cssc.getRule(target) || cssc.setRule(target);
         !isUndefined(stylable) && rule.set({ stylable });
+        // @ts-ignore
         model = rule;
       }
 
       targets.push(model as StyleTarget);
     });
 
-    const component = opts.component || targets.filter(t => isComponent(t)).reverse()[0];
-    targets = targets.map(t => this.getModelToStyle(t));
+    const component = opts.component || targets.filter((t) => isComponent(t)).reverse()[0];
+    targets = targets.map((t) => this.getModelToStyle(t));
     const state = em.getState();
     const lastTarget = targets.slice().reverse()[0];
     const lastTargetParents = this.getParentRules(lastTarget, {
@@ -446,8 +397,8 @@ export default class StyleManager extends ItemManagerModule<
    * By default, the Style Manager shows styles of the last selected target.
    * @returns {[Component]|[CSSRule]|null}
    */
-  getSelected() {
-    return this.model.get('lastTarget') || null;
+  getSelected(): StyleTarget | undefined {
+    return this.model.get('lastTarget');
   }
 
   /**
@@ -455,14 +406,14 @@ export default class StyleManager extends ItemManagerModule<
    * @returns {Array<[Component]|[CSSRule]>}
    */
   getSelectedAll() {
-    return this.model.get('targets') as Array<StyleTarget>;
+    return this.model.get('targets') as StyleTarget[];
   }
 
   /**
    * Get parent rules of the last selected target.
    * @returns {Array<[CSSRule]>}
    */
-  getSelectedParents(): Array<CssRule> {
+  getSelectedParents(): CssRule[] {
     return this.model.get('lastTargetParents') || [];
   }
 
@@ -478,7 +429,7 @@ export default class StyleManager extends ItemManagerModule<
    * styleManager.addStyleTargets({ color: 'red' });
    */
   addStyleTargets(style: StyleProps, opts: any) {
-    this.getSelectedAll().map(t => t.addStyle(style, opts));
+    this.getSelectedAll().map((t) => t.addStyle(style, opts));
     const target = this.getSelected();
 
     // Trigger style changes on selected components
@@ -521,7 +472,7 @@ export default class StyleManager extends ItemManagerModule<
    *  options: [{ id: 'value1', label: 'Some label' }, ...],
    * })
    */
-  addBuiltIn(prop: string, definition: Omit<PropertyProps, 'property'> & { proeperty?: 'string' }) {
+  addBuiltIn(prop: string, definition: PropertyProps) {
     return this.builtIn.add(prop, definition);
   }
 
@@ -534,7 +485,7 @@ export default class StyleManager extends ItemManagerModule<
    * @return {Model}
    * @private
    */
-  getModelToStyle(model: any, options: { skipAdd?: boolean; useClasses?: boolean } = {}) {
+  getModelToStyle(model: any, options: { skipAdd?: boolean; useClasses?: boolean } = {}): StyleableModel {
     const { em } = this;
     const { skipAdd } = options;
 
@@ -551,33 +502,33 @@ export default class StyleManager extends ItemManagerModule<
       const useClasses = !smConf.componentFirst || options.useClasses;
       const addOpts = { noCount: 1 };
       const opts = { state, addOpts };
-      let rule;
 
-      // I stop undo manager here as after adding the CSSRule (generally after
+      // Skipping undo manager here as after adding the CSSRule (generally after
       // selecting the component) and calling undo() it will remove the rule from
       // the collection, therefore updating it in style manager will not affect it
       // #268
-      um.stop();
+      um.skip(() => {
+        let rule;
 
-      if (hasClasses && useClasses) {
-        const deviceW = em.getCurrentMedia();
-        rule = cssC.get(valid, state, deviceW);
+        if (hasClasses && useClasses) {
+          const deviceW = em.getCurrentMedia();
+          rule = cssC.get(valid, state, deviceW);
 
-        if (!rule && !skipAdd) {
-          rule = cssC.add(valid, state, deviceW, {}, addOpts);
+          if (!rule && !skipAdd) {
+            rule = cssC.add(valid, state, deviceW, {}, addOpts);
+          }
+        } else if (config.avoidInlineStyle) {
+          const id = model.getId();
+          rule = cssC.getIdRule(id, opts);
+          !rule && !skipAdd && (rule = cssC.setIdRule(id, {}, opts));
+          if (model.is('wrapper')) {
+            // @ts-ignore
+            rule!.set('wrapper', 1, addOpts);
+          }
         }
-      } else if (config.avoidInlineStyle) {
-        const id = model.getId();
-        rule = cssC.getIdRule(id, opts);
-        !rule && !skipAdd && (rule = cssC.setIdRule(id, {}, opts));
-        if (model.is('wrapper')) {
-          // @ts-ignore
-          rule!.set('wrapper', 1, addOpts);
-        }
-      }
 
-      rule && (model = rule);
-      um.start();
+        rule && (model = rule);
+      });
     }
 
     return model;
@@ -593,28 +544,62 @@ export default class StyleManager extends ItemManagerModule<
       const cssGen = em.CodeManager.getGenerator('css');
       // @ts-ignore
       const cmp = target.toHTML ? target : target.getComponent();
-      const optsSel = { combination: true, array: true };
-      let cmpRules = [];
-      let otherRules = [];
-      let rules = [];
+      const optsSel = { array: true } as const;
+      let cmpRules: CssRule[] = [];
+      let tagNameRules: CssRule[] = [];
+      let invisibleAndOtherRules: CssRule[] = [];
+      let otherRules: CssRule[] = [];
+      let rules: CssRule[] = [];
+
+      const rulesBySelectors = (values: string[]) => {
+        return !values.length
+          ? []
+          : cssC.getRules().filter((rule) => {
+              const rSels = rule.getSelectors().map((s) => s.getFullName());
+
+              // rSels is equal to 0 when rule selectors contain tagName like : p {}, .logo path {}, ul li {}
+              if (rSels.length === 0) {
+                return false;
+              }
+
+              return rSels.every((rSel) => values.indexOf(rSel) >= 0);
+            });
+      };
+
+      const rulesByTagName = (tagName: string) => {
+        return !tagName ? [] : cssC.getRules().filter((rule) => rule.selectorsToString() === tagName);
+      };
 
       // Componente related rule
       if (cmp) {
         cmpRules = cssC.getRules(`#${cmp.getId()}`);
-        otherRules = sel ? cssC.getRules(sel.getSelectors().getFullName(optsSel) as string) : [];
-        rules = otherRules.concat(cmpRules);
+        tagNameRules = rulesByTagName(cmp.get('tagName'));
+        otherRules = sel ? rulesBySelectors(sel.getSelectors().getFullName(optsSel)) : [];
+        rules = otherRules.concat(tagNameRules).concat(cmpRules);
       } else {
         cmpRules = sel ? cssC.getRules(`#${sel.getId()}`) : [];
-        otherRules = cssC.getRules(target.getSelectors().getFullName(optsSel) as string);
-        rules = cmpRules.concat(otherRules);
+        tagNameRules = rulesByTagName(sel?.get('tagName') || '');
+        // Get rules set on invisible selectors like private one
+        const allCmpClasses = sel?.getSelectors().getFullName(optsSel) || [];
+        const invisibleSel = allCmpClasses.filter(
+          (item: string) =>
+            target
+              .getSelectors()
+              .getFullName(optsSel)
+              .findIndex((sel) => sel === item) === -1,
+        );
+        // Get rules set on active and visible selectors
+        invisibleAndOtherRules = rulesBySelectors(invisibleSel.concat(target.getSelectors().getFullName(optsSel)));
+        rules = tagNameRules.concat(cmpRules).concat(invisibleAndOtherRules);
       }
 
       const all = rules
-        .filter(rule => (!isUndefined(state) ? rule.get('state') === state : 1))
+        .filter((rule) => (!isUndefined(state) ? rule.get('state') === state : 1))
         .sort(cssGen.sortRules)
         .reverse();
 
       // Slice removes rules not related to the current device
+      // @ts-ignore
       result = all.slice(all.indexOf(target as CssRule) + 1);
     }
 
@@ -651,6 +636,10 @@ export default class StyleManager extends ItemManagerModule<
    */
   addType<T>(id: string, definition: CustomPropertyView<T>) {
     this.properties.addType(id, definition);
+  }
+
+  removeType(id: string) {
+    return this.properties.removeType(id);
   }
 
   /**
@@ -724,21 +713,20 @@ export default class StyleManager extends ItemManagerModule<
 
   __emitCmpStyleUpdate(style: StyleProps, opts: { components?: Component | Component[] } = {}) {
     const { em } = this;
-    const event = 'component:styleUpdate';
 
     // Ignore partial updates
     if (!style.__p) {
+      const allSel = this.getSelectedAll();
       const cmp = opts.components || em.getSelectedAll();
       const cmps = Array.isArray(cmp) ? cmp : [cmp];
-      const newStyle = { ...style };
-      delete newStyle.__p;
-      const styleKeys = Object.keys(newStyle);
-      const optsToPass = { style: newStyle };
+      const newStyles = { ...style };
+      delete newStyles.__p;
 
-      cmps.forEach(component => {
-        em.trigger(event, component, optsToPass);
-        styleKeys.forEach(key => em.trigger(`${event}:${key}`, component, optsToPass));
-      });
+      cmps.forEach(
+        (cmp) =>
+          // if cmp is part of selected, the event should already been triggered
+          !allSel.includes(cmp as any) && cmp.__onStyleChange(newStyles),
+      );
     }
   }
 
@@ -750,35 +738,35 @@ export default class StyleManager extends ItemManagerModule<
     const component = this.model.get('component');
     const lastTargetParents = this.getSelectedParents();
     const style = lastTarget.getStyle();
-    const parentStyles = lastTargetParents.map(p => ({
+    const parentStyles = lastTargetParents.map((p) => ({
       target: p,
       style: p.getStyle(),
     }));
 
-    sectors.map(sector => {
-      sector.getProperties().map(prop => {
+    sectors.map((sector) => {
+      sector.getProperties().map((prop) => {
         this.__upProp(prop, style, parentStyles, opts);
       });
     });
 
     // Update sectors/properties visibility
-    sectors.forEach(sector => {
+    sectors.forEach((sector) => {
       const props = sector.getProperties();
-      props.forEach(prop => {
+      props.forEach((prop) => {
         const isVisible = prop.__checkVisibility({
           target: lastTarget,
+          sector,
           component,
-          // @ts-ignore
-          sectors,
+          sectors: sectors.models,
         });
         prop.set('visible', isVisible);
       });
-      const sectorVisible = props.some(p => p.isVisible());
+      const sectorVisible = props.some((p) => p.isVisible());
       sector.set('visible', sectorVisible);
     });
   }
 
-  __upProp(prop: any, style: StyleProps, parentStyles: any[], opts: any) {
+  __upProp(prop: Property, style: StyleProps, parentStyles: any[], opts: any) {
     const name = prop.getName();
     const value = style[name];
     const hasVal = propDef(value);
@@ -786,19 +774,21 @@ export default class StyleManager extends ItemManagerModule<
     const isComposite = prop.getType() === 'composite';
     const opt = { ...opts, __up: true };
     const canUpdate = !isComposite && !isStack;
-    let newLayers = isStack ? prop.__getLayersFromStyle(style) : [];
-    let newProps = isComposite ? prop.__getPropsFromStyle(style) : {};
+    const propStack = prop as PropertyStack;
+    const propComp = prop as PropertyComposite;
+    let newLayers = isStack ? propStack.__getLayersFromStyle(style) : [];
+    let newProps = isComposite ? propComp.__getPropsFromStyle(style) : {};
     let newValue = hasVal ? value : null;
     let parentTarget: any = null;
 
     if ((isStack && newLayers === null) || (isComposite && newProps === null)) {
       const method = isStack ? '__getLayersFromStyle' : '__getPropsFromStyle';
-      const parentItem = parentStyles.filter(p => prop[method](p.style) !== null)[0];
+      const parentItem = parentStyles.filter((p) => propStack[method](p.style) !== null)[0];
 
       if (parentItem) {
         newValue = parentItem.style[name];
         parentTarget = parentItem.target;
-        const val = prop[method](parentItem.style);
+        const val = propStack[method](parentItem.style);
         if (isStack) {
           newLayers = val;
         } else {
@@ -807,7 +797,7 @@ export default class StyleManager extends ItemManagerModule<
       }
     } else if (!hasVal) {
       newValue = null;
-      const parentItem = parentStyles.filter(p => propDef(p.style[name]))[0];
+      const parentItem = parentStyles.filter((p) => propDef(p.style[name]))[0];
 
       if (parentItem) {
         newValue = parentItem.style[name];
@@ -816,33 +806,39 @@ export default class StyleManager extends ItemManagerModule<
     }
 
     prop.__setParentTarget(parentTarget);
-    canUpdate && prop.__getFullValue() !== newValue && prop.upValue(newValue, opt);
-    isStack && prop.__setLayers(newLayers || []);
+    canUpdate && prop.__getFullValue() !== newValue && prop.upValue(newValue as string, opt);
+    if (isStack) {
+      propStack.__setLayers(newLayers || [], {
+        isEmptyValue: propStack.isEmptyValueStyle(style),
+      });
+    }
     if (isComposite) {
-      const props = prop.getProperties();
+      const props = propComp.getProperties();
 
       // Detached has to be treathed as separate properties
-      if (prop.isDetached()) {
-        const newStyle = prop.__getPropsFromStyle(style, { byName: true }) || {};
-        const newParentStyles = parentStyles.map(p => ({
+      if (propComp.isDetached()) {
+        const newStyle = propComp.__getPropsFromStyle(style, { byName: true }) || {};
+        const newParentStyles = parentStyles.map((p) => ({
           ...p,
-          style: prop.__getPropsFromStyle(p.style, { byName: true }) || {},
+          style: propComp.__getPropsFromStyle(p.style, { byName: true }) || {},
         }));
         props.map((pr: any) => this.__upProp(pr, newStyle, newParentStyles, opts));
       } else {
-        prop.__setProperties(newProps || {}, opt);
-        prop.getProperties().map((pr: any) => pr.__setParentTarget(parentTarget));
+        propComp.__setProperties(newProps || {}, opt);
+        propComp.getProperties().map((pr) => pr.__setParentTarget(parentTarget));
       }
     }
   }
 
   destroy() {
-    [this.properties, this.sectors].forEach(coll => {
+    [this.properties, this.sectors].forEach((coll) => {
       coll.reset();
       coll.stopListening();
     });
     this.SectView?.remove();
     this.model.stopListening();
     this.upAll.cancel();
+    this.upProps.cancel();
+    this.trgCustom.cancel();
   }
 }

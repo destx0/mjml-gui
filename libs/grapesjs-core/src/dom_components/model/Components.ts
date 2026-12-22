@@ -1,30 +1,64 @@
 import { isEmpty, isArray, isString, isFunction, each, includes, extend, flatten, keys } from 'underscore';
-import Component from './Component';
-import { AddOptions, Collection, ObjectAny } from '../../common';
+import Component, { SetAttrOptions } from './Component';
+import { AddOptions, Collection } from '../../common';
 import { DomComponentsConfig } from '../config/config';
 import EditorModel from '../../editor/model/Editor';
 import ComponentManager from '..';
 import CssRule from '../../css_composer/model/CssRule';
-import { ComponentAdd, ComponentProperties } from './types';
+import type Frame from '../../canvas/model/Frame';
+
+import {
+  ComponentAdd,
+  ComponentAddType,
+  ComponentDefinition,
+  ComponentDefinitionDefined,
+  ComponentOptions,
+  ComponentProperties,
+} from './types';
 import ComponentText from './ComponentText';
+import ComponentWrapper from './ComponentWrapper';
+import { ComponentsEvents, ParseStringOptions } from '../types';
+import { isSymbolInstance, isSymbolRoot, updateSymbolComps } from './SymbolUtils';
+import type { DataBindingImportPolicy } from '../../data_sources/types';
+
+export interface ResetCommonUpdateProps {
+  component: Component;
+  item: ComponentDefinitionDefined;
+  options: SetAttrOptions;
+}
+
+export interface ResetFromStringOptions {
+  visitedCmps?: Record<string, ComponentDefinitionDefined[]>;
+  keepIds?: string[];
+  dataBindingImportPolicy?: DataBindingImportPolicy;
+  updateOptions?: {
+    onAttributes?: (props: ResetCommonUpdateProps & { attributes: Record<string, any> }) => void;
+    onStyle?: (props: ResetCommonUpdateProps & { style: Record<string, any> }) => void;
+  };
+}
 
 export const getComponentIds = (cmp?: Component | Component[] | Components, res: string[] = []) => {
   if (!cmp) return [];
   const cmps = (isArray(cmp) || isFunction((cmp as Components).map) ? cmp : [cmp]) as Component[];
-  cmps.map(cmp => {
+  cmps.map((cmp) => {
     res.push(cmp.getId());
     getComponentIds(cmp.components().models, res);
   });
   return res;
 };
 
-const getComponentsFromDefs = (items: any, all: ObjectAny = {}, opts: any = {}) => {
+const getComponentsFromDefs = (
+  items: ReturnType<Components['parseString']>,
+  all: ReturnType<ComponentManager['allById']> = {},
+  opts: any = {},
+) => {
   opts.visitedCmps = opts.visitedCmps || {};
   const { visitedCmps } = opts;
+  const updateOptions = (opts.updateOptions as ResetFromStringOptions['updateOptions']) || {};
   const itms = isArray(items) ? items : [items];
 
-  return itms.map(item => {
-    const { attributes = {}, components, tagName } = item;
+  return itms.map((item) => {
+    const { attributes = {}, components, tagName, style } = item;
     let { id, draggable, ...restAttr } = attributes;
     let result = item;
 
@@ -35,9 +69,23 @@ const getComponentsFromDefs = (items: any, all: ObjectAny = {}, opts: any = {}) 
 
         // Update the component if exists already
         if (all[id]) {
-          result = all[id];
-          tagName && result.set({ tagName }, { ...opts, silent: true });
-          keys(restAttr).length && result.addAttributes(restAttr, { ...opts });
+          result = all[id] as any;
+          const { onAttributes, onStyle } = updateOptions;
+          const component = result as unknown as Component;
+          const htmlImportOpts = { ...opts, parsedImportSource: 'html' as const };
+          tagName && component.set({ tagName }, { ...htmlImportOpts, silent: true });
+
+          if (onAttributes) {
+            onAttributes({ item, component, attributes: restAttr, options: htmlImportOpts });
+          } else if (keys(restAttr).length) {
+            component.addAttributes(restAttr, htmlImportOpts);
+          }
+
+          if (onStyle) {
+            onStyle({ item, component, style, options: htmlImportOpts });
+          } else if (keys(style).length) {
+            component.addStyle(style, htmlImportOpts);
+          }
         }
       } else {
         // Found another component with the same ID, treat it as a new component
@@ -47,25 +95,34 @@ const getComponentsFromDefs = (items: any, all: ObjectAny = {}, opts: any = {}) 
       }
     }
 
-    if (components) {
-      const newComponents = getComponentsFromDefs(components, all);
+    // Here `result` might be a Component
+    const cmp = isFunction(result.components) ? (result as unknown as Component) : null;
 
-      if (isFunction(result.components)) {
-        const cmps = result.components();
-        cmps.length > 0 && cmps.reset(newComponents, opts);
+    if (components) {
+      const newComponents = getComponentsFromDefs(components, all, opts);
+
+      if (cmp) {
+        cmp.components().reset(newComponents, opts);
       } else {
         result.components = newComponents;
       }
+    } else if (cmp) {
+      // The component already exists but the parsed one is without components
+      cmp.components().reset([], opts);
     }
 
     return result;
   });
 };
 
-export interface ComponentsOptions {
-  em?: EditorModel;
-  config?: DomComponentsConfig;
+export interface ComponentsOptions extends Omit<ComponentOptions, 'config'> {
   domc?: ComponentManager;
+  config?: DomComponentsConfig;
+}
+
+interface AddComponentOptions extends AddOptions {
+  previousModels?: Component[];
+  keepIds?: string[];
 }
 
 export default class Components extends Collection</**
@@ -74,64 +131,48 @@ export default class Components extends Collection</**
 Component> {
   opt!: ComponentsOptions;
   config?: DomComponentsConfig;
-  em!: EditorModel;
+  em: EditorModel;
   domc?: ComponentManager;
   parent?: Component;
-  __firstAdd?: any;
 
-  initialize(models: any, opt: ComponentsOptions = {}) {
+  constructor(models: any, opt: ComponentsOptions) {
+    super(models, opt);
     this.opt = opt;
     this.listenTo(this, 'add', this.onAdd);
     this.listenTo(this, 'remove', this.removeChildren);
     this.listenTo(this, 'reset', this.resetChildren);
     const { em, config } = opt;
     this.config = config;
-    this.em = em!;
+    this.em = em;
     this.domc = opt.domc || em?.Components;
+  }
+
+  get events() {
+    return this.domc?.events!;
   }
 
   resetChildren(models: Components, opts: { previousModels?: Component[]; keepIds?: string[] } = {}) {
     const coll = this;
     const prev = opts.previousModels || [];
-    const toRemove = prev.filter(prev => !models.get(prev.cid));
+    const toRemove = prev.filter((prev) => !models.get(prev.cid));
     const newIds = getComponentIds(models);
-    const idsToKeep = getComponentIds(prev).filter(pr => newIds.indexOf(pr) >= 0);
+    const idsToKeep = getComponentIds(prev).filter((pr) => newIds.indexOf(pr) >= 0);
     opts.keepIds = (opts.keepIds || []).concat(idsToKeep);
-    toRemove.forEach(md => this.removeChildren(md, coll, opts));
-    models.each(model => this.onAdd(model));
+    toRemove.forEach((md) => this.removeChildren(md, coll, opts));
+    models.each((model) => this.onAdd(model));
   }
 
-  resetFromString(input = '', opts: { visitedCmps?: Record<string, Component[]>; keepIds?: string[] } = {}) {
+  resetFromString(input = '', opts: ResetFromStringOptions = {}) {
     opts.keepIds = getComponentIds(this);
     const { domc, em, parent } = this;
-    const cssc = em?.Css;
     const allByID = domc?.allById() || {};
-    const parsed = this.parseString(input, opts);
-    const newCmps = getComponentsFromDefs(parsed, allByID, opts);
-    const { visitedCmps = {} } = opts;
-
-    // Clone styles for duplicated components
-    Object.keys(visitedCmps).forEach(id => {
-      const cmps = visitedCmps[id];
-      if (cmps.length) {
-        // Get all available rules of the component
-        const rulesToClone = cssc?.getRules(`#${id}`) || [];
-
-        if (rulesToClone.length) {
-          cmps.forEach(cmp => {
-            rulesToClone.forEach(rule => {
-              const newRule = rule.clone();
-              // @ts-ignore
-              newRule.set('selectors', [`#${cmp.attributes.id}`]);
-              cssc!.getAll().add(newRule);
-            });
-          });
-        }
-      }
-    });
+    const parsed = this.parseString(input, { ...opts, cloneRules: true });
+    const fromDefOpts = { skipViewUpdate: true, ...opts };
+    const newCmps = getComponentsFromDefs(parsed, allByID, fromDefOpts);
+    Components.cloneCssRules(em, fromDefOpts.visitedCmps);
 
     this.reset(newCmps, opts as any);
-    em?.trigger('component:content', parent, opts, input);
+    em?.trigger(ComponentsEvents.content, parent, opts, input);
     (parent as ComponentText).__checkInnerChilds?.();
   }
 
@@ -159,26 +200,36 @@ Component> {
       const rulesRemoved = (
         canRemoveStyle
           ? rules.remove(
-              rules.filter(r => r.getSelectors().getFullString() === `#${id}`),
-              opts
+              rules.filter((r) => r.getSelectors().getFullString() === `#${id}`),
+              opts,
             )
           : []
       ) as CssRule[];
 
       // Clean selectors
-      sels.remove(rulesRemoved.map(rule => rule.getSelectors().at(0)));
+      sels.remove(rulesRemoved.map((rule) => rule.getSelectors().at(0)));
 
       if (!removed.opt.temporary) {
-        em.Commands.run('core:component-style-clear', {
-          target: removed,
+        em.removeSelected(removed);
+        em.Commands.run('core:component-style-clear', { target: removed });
+        removed.views.forEach((view) => {
+          view.scriptContainer &&
+            removed.emitWithEditor(ComponentsEvents.scriptUnmount, { component: removed, view, el: view.el });
         });
         removed.removed();
         removed.trigger('removed');
-        em.trigger('component:remove', removed);
+        em.trigger(ComponentsEvents.remove, removed);
+
+        if (domc && isSymbolInstance(removed) && isSymbolRoot(removed)) {
+          domc.symbols.__trgEvent(domc.events.symbolInstanceRemove, { component: removed }, true);
+        }
       }
 
       const inner = removed.components();
-      inner.forEach(it => this.removeChildren(it, coll, opts));
+      inner.forEach((it) => {
+        updateSymbolComps(it, it, inner, { ...opts, skipRefsUp: true });
+        this.removeChildren(it, coll, opts);
+      });
     }
 
     // Remove stuff registered in DomComponents.handleChanges
@@ -187,6 +238,14 @@ Component> {
     em.stopListening(removed);
     em.stopListening(removed.get('classes'));
     removed.__postRemove();
+
+    if (!removed.opt.temporary) {
+      const triggerRemoved = (cmp: Component) => {
+        cmp.emitWithEditor(ComponentsEvents.removed, cmp, { removeOptions: opts });
+        cmp.components().forEach((cmp) => triggerRemoved(cmp));
+      };
+      triggerRemoved(removed);
+    }
   }
 
   /** @ts-ignore */
@@ -222,33 +281,57 @@ Component> {
     return new model(attrs, options) as Component;
   }
 
-  parseString(value: string, opt: AddOptions & { temporary?: boolean; keepIds?: string[] } = {}) {
-    const { em, domc } = this;
+  parseString(value: string, opt: ParseStringOptions = {}) {
+    const { em, domc, parent } = this;
+    const isWrapper = parent?.is('wrapper');
+    const asDocument = opt.asDocument && isWrapper;
     const cssc = em.Css;
-    const parsed = em.Parser.parseHtml(value);
+    const parsed = em.Parser.parseHtml(value, { asDocument, ...opt.parserOptions });
+    let components = parsed.html;
+
+    if (isWrapper && parsed.doctype) {
+      const root = parent as ComponentWrapper;
+      const { components: bodyCmps = [], ...restBody } = (parsed.html as ComponentDefinitionDefined) || {};
+      const { components: headCmps, ...restHead } = parsed.head || {};
+      components = bodyCmps!;
+      const htmlImportOpts = { ...opt, parsedImportSource: 'html' as const };
+      root.set(restBody as any, htmlImportOpts);
+      root.head.set(restHead as any, htmlImportOpts);
+      root.head.components(headCmps, htmlImportOpts);
+      root.docEl.set(parsed.root as any, htmlImportOpts);
+      root.set({ doctype: parsed.doctype }, htmlImportOpts);
+    }
+
     // We need this to avoid duplicate IDs
-    Component.checkId(parsed.html!, parsed.css, domc!.componentsById, opt);
+    const result = Component.checkId(components, parsed.css, domc!.componentsById, opt);
+    opt.cloneRules && Components.cloneCssRules(em, result.updatedIds);
 
     if (parsed.css && cssc && !opt.temporary) {
       const { at, ...optsToPass } = opt;
       cssc.addCollection(parsed.css, {
         ...optsToPass,
         extend: 1,
+        parsedImportSource: 'css',
       });
     }
 
-    return parsed.html;
+    return components;
   }
 
-  /** @ts-ignore */
-  add(models: ComponentAdd, opt: AddOptions & { previousModels?: Component[]; keepIds?: string[] } = {}) {
+  add(model: Exclude<ComponentAddType, string>, opt?: AddComponentOptions): Component;
+  add(models: ComponentAddType[], opt?: AddComponentOptions): Component[];
+  add(models: ComponentAdd, opt?: AddComponentOptions): Component | Component[];
+  add(models: unknown, opt: AddComponentOptions = {}): unknown {
+    if (models == undefined) return;
+
     opt.keepIds = [...(opt.keepIds || []), ...getComponentIds(opt.previousModels)];
 
     if (isString(models)) {
       models = this.parseString(models, opt)!;
     } else if (isArray(models)) {
+      // Avoid "Cannot assign to read only property '0' of object '[object Array]'
       models = [...models];
-      models.forEach((item: string, index: number) => {
+      (models as any).forEach((item: string, index: number) => {
         if (isString(item)) {
           const nodes = this.parseString(item, opt);
           (models as any)[index] = isArray(nodes) && !nodes.length ? null : nodes;
@@ -256,21 +339,19 @@ Component> {
       });
     }
 
-    const isMult = isArray(models);
-    // @ts-ignore
-    models = (isMult ? models : [models]).filter(Boolean).map((model: any) => this.processDef(model));
-    // @ts-ignore
-    models = isMult ? flatten(models as any, 1) : models[0];
+    const processedModels = (isArray(models) ? models : [models])
+      .filter(Boolean)
+      .map((model: any) => this.processDef(model));
 
-    const result = Collection.prototype.add.apply(this, [models as any, opt]);
-    this.__firstAdd = result;
-    return result;
+    models = isArray(models) ? flatten(processedModels as any, 1) : processedModels[0];
+
+    return super.add(models as any, opt);
   }
 
   /**
    * Process component definition.
    */
-  processDef(mdl: any) {
+  processDef(mdl: Component | ComponentDefinition | ComponentDefinitionDefined) {
     // Avoid processing Models
     if (mdl.cid && mdl.ccid) return mdl;
     const { em, config = {} } = this;
@@ -281,12 +362,14 @@ Component> {
       model = { ...model }; // Avoid 'Cannot delete property ...'
       const modelPr = processor(model);
       if (modelPr) {
+        //@ts-ignore
         each(model, (val, key) => delete model[key]);
         extend(model, modelPr);
       }
     }
 
     // React JSX preset
+    //@ts-ignore
     if (model.$$typeof && typeof model.props == 'object') {
       model = { ...model };
       model.props = { ...model.props };
@@ -295,6 +378,7 @@ Component> {
       const { parserHtml } = parser;
 
       each(model, (value, key) => {
+        //@ts-ignore
         if (!includes(['props', 'type'], key)) delete model[key];
       });
       const { props } = model;
@@ -320,49 +404,67 @@ Component> {
     return model;
   }
 
+  updateFrameRefs(model: Component, frame?: Frame) {
+    if (!frame || model.frame === frame) return;
+    model.opt.frame = frame;
+    model.components().forEach((child) => this.updateFrameRefs(child, frame));
+  }
+
   onAdd(model: Component, c?: any, opts: { temporary?: boolean } = {}) {
     const { domc, em } = this;
-    const style = model.getStyle();
-    const avoidInline = em && em.getConfig().avoidInlineStyle;
-    domc && domc.Component.ensureInList(model);
+    const avoidInline = em.config.avoidInlineStyle;
+    const allById = domc?.allById();
+    const frame = this.parent?.frame || this.opt.frame;
+    const skipAddEvent = !!this.parent && !frame;
 
-    // @ts-ignore
-    if (!isEmpty(style) && !avoidInline && em && em.get && em.getConfig().forceClass && !opts.temporary) {
-      const name = model.cid;
-      em.Css.setClassRule(name, style);
-      model.setStyle({});
-      model.addClass(name);
+    this.updateFrameRefs(model, frame);
+    allById?.[model.getId()] !== model && domc?.Component.ensureInList(model);
+
+    if (!avoidInline && em.config.forceClass && !opts.temporary) {
+      const style = model.getStyle();
+
+      if (!isEmpty(style)) {
+        const name = model.cid;
+        em.Css.setClassRule(name, style);
+        model.setStyle({});
+        model.addClass(name);
+      }
     }
 
     model.__postAdd({ recursive: true });
-    // this.__onAddEnd();
+
+    if (em && !opts.temporary && !skipAddEvent) {
+      const triggerAdd = (model: Component) => {
+        em.trigger(ComponentsEvents.add, model, opts);
+        model.components().forEach((comp) => triggerAdd(comp));
+      };
+      triggerAdd(model);
+
+      if (domc && isSymbolInstance(model) && isSymbolRoot(model)) {
+        domc.symbols.__trgEvent(domc.events.symbolInstanceAdd, { component: model }, true);
+      }
+    }
   }
 
-  // __onAddEnd = debounce(function () {
-  //   // TODO to check symbols on load, probably this might be removed as symbols
-  //   // are always recovered from the model
-  //   // const { domc } = this;
-  //   // const allComp = (domc && domc.allById()) || {};
-  //   // const firstAdd = this.__firstAdd;
-  //   // const toCheck = isArray(firstAdd) ? firstAdd : [firstAdd];
-  //   // const silent = { silent: true };
-  //   // const onAll = comps => {
-  //   //   comps.forEach(comp => {
-  //   //     const symbol = comp.get(keySymbols);
-  //   //     const symbolOf = comp.get(keySymbol);
-  //   //     if (symbol && isArray(symbol) && isString(symbol[0])) {
-  //   //       comp.set(
-  //   //         keySymbols,
-  //   //         symbol.map(smb => allComp[smb]).filter(i => i),
-  //   //         silent
-  //   //       );
-  //   //     }
-  //   //     if (isString(symbolOf)) {
-  //   //       comp.set(keySymbol, allComp[symbolOf], silent);
-  //   //     }
-  //   //     onAll(comp.components());
-  //   //   });
-  //   // };
-  //   // onAll(toCheck);
-  // });
+  static cloneCssRules(em: EditorModel, cmpsMap: Record<string, ComponentDefinitionDefined[]> = {}) {
+    const { Css } = em;
+    Object.keys(cmpsMap).forEach((id) => {
+      const cmps = cmpsMap[id];
+      if (cmps.length) {
+        // Get all available rules of the component
+        const rulesToClone = (Css.getRules(`#${id}`) || []).filter((rule) => !isEmpty(rule.attributes.style));
+
+        if (rulesToClone.length) {
+          const rules = Css.getAll();
+          cmps.forEach((cmp) => {
+            rulesToClone.forEach((rule) => {
+              const newRule = rule.clone();
+              newRule.set('selectors', [`#${cmp.attributes.id}`] as any);
+              rules.add(newRule);
+            });
+          });
+        }
+      }
+    });
+  }
 }

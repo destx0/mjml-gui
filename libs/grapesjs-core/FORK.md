@@ -1,38 +1,52 @@
-# GrapesJS core (local fork)
+# GrapesJS core (vendored, ours to modify)
 
-Source of truth for the editor framework. Inline source — not an npm dependency.
-`grapesjs` is resolved to `libs/grapesjs-core/src/index.ts` via `tsconfig paths`
-and Jest `moduleNameMapper`. There is no separate build step for this folder.
+The editor framework, as source: not an npm dependency, no separate build.
+`grapesjs` resolves to `libs/grapesjs-core/src/index.ts` (tsconfig `paths`, and
+an alias in `vite.config.mjs` for the app and Vitest). Edit it like any other
+code in the repo.
 
-- Upstream: https://github.com/GrapesJS/grapesjs
-- Forked from: npm `grapesjs@0.21.2` (exact copy of `src/`, `locale/`)
-- Date forked: 2026-10-06
+- Upstream: https://github.com/GrapesJS/grapesjs, `packages/core`
+- Version: tag `v0.23.9` (2026-11-03), vendored 2026-12-22. Before that: 0.21.2.
 - License: BSD-3-Clause (see `LICENSE`, copyright Artur Arseniev)
+- npm no longer ships the TypeScript source: take it from the GitHub tag.
 
 ## Layout
 
-- `src/` — editable TypeScript source. Modify here (eg. `src/navigator/view/ItemView.ts` for Layers rows, `src/dom_components/model/Component.ts` for toolbar/copyable rules).
-- `locale/` — editor locales, imported directly by the app when needed.
-- `README.upstream.md` — original upstream README, kept for reference.
-- `package.json` — original upstream manifest, kept for reference only (its
-  runtime deps are hoisted as root devDependencies; this folder is not installed).
-- No `dist/` — intentionally deleted. Nothing here is prebuilt; root `npm test`
-  and type-checking compile `src/` on the fly.
+- `src/`: the TypeScript and SCSS source (locales in `src/i18n/locale`).
+- `package.json`, `README.upstream.md`: upstream's, for reference. This folder
+  isn't installed; its runtime dependencies (`backbone`, `underscore`) are in
+  the root `package.json`.
 
-## Freeze policy
+## Our changes
 
-Pinned for email backwards-compatibility (2-3 years). Do not upgrade unless the editor chrome breaks in a new browser. Exported MJML/HTML is static and unaffected by this freeze.
+Mark changes in the code with a `mahMail` comment, and list them here.
 
-## Workflows
+| Where | What |
+| --- | --- |
+| `editor/view/EditorView.ts`, `editor/config/config.ts`, `editor/types.ts` | Telemetry removed (upstream posts the page's domain to app.grapesjs.com). Deleted `utils/host-name.ts` |
+| `code_manager`, `commands/view/ExportTemplate.ts`, SCSS | CodeMirror and the `open-code` / `export-template` command removed: the app has its own code view |
+| `canvas/index.ts` | `getTargetToElementFixed`: `gap` option, and the target stays inside the visible canvas |
+| `commands/view/SelectComponent.ts` | Toolbar and badge use that gap; the toolbar hides while resizing, measuring, editing text or scrolled out |
+| `canvas/view/FrameWrapView.ts` | Live frame resize while `html.mjml-dragging` (no 350 ms animation) |
+| `utils/keymaster.ts` | Shortcuts ignore contenteditable and Monaco |
+| `editor/model/Editor.ts`, `commands/view/SelectComponent.ts` | No errors when an editor is destroyed while loading, or has no container |
+| `index.ts` | Exports the `Plugin` type |
+| `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes for our TypeScript 5.3 |
 
-- Modify: edit files under `libs/grapesjs-core/src/` and run root `npm test`.
-  No build step — tests and types compile `src/` directly.
-- Dev server and app build: Vite bundles this fork with the plugin (root
-  `vite.config.mjs` + `dev/main.ts`), so the browser runs exactly this core,
-  its SCSS included. TypeScript is compiled to ES5 there on purpose: the core
-  extends its TS classes Backbone-style (`.extend()`), which native classes break.
-- `commands/index.ts` imports its view commands statically (upstream used a
-  dynamic `require()`, which an ES module bundler can't follow).
-- Verify: root `npm test` must stay green. Plugin `src/` only uses
-  `import type ... from 'grapesjs'`, so the plugin bundle does not embed core.
-- Upstream sync (if ever needed): diff against npm `grapesjs@0.21.2`, never blind-overwrite local Layers/component changes.
+## Rules
+
+- TypeScript here compiles to ES5 on purpose: the core extends its TS classes
+  Backbone-style (`.extend()`), which native classes break.
+- No CDN or other remote URL loaded at runtime (the app works offline).
+- `npm run check` must stay green. The specs have no layout (happy-dom): check
+  drag and drop, resizing and the toolbar in a real browser.
+
+## Upgrading from upstream
+
+See our changes: download the tag above and diff it with `src/`.
+
+    mkdir /tmp/gjs && curl -L https://github.com/GrapesJS/grapesjs/archive/refs/tags/v0.23.9.tar.gz | tar xz -C /tmp/gjs --strip-components=1
+    diff -ru /tmp/gjs/packages/core/src libs/grapesjs-core/src
+
+Then merge file by file against the new tag:
+`git merge-file <ours> <old tag> <new tag>`.

@@ -1,3 +1,4 @@
+import { LiteralUnion } from '../../common';
 import Editor from '../../editor';
 import { ProjectData } from '../model/IStorage';
 import { LocalStorageConfig } from '../model/LocalStorage';
@@ -16,7 +17,7 @@ export interface StorageManagerConfig {
    * Available by default: 'local' | 'remote'
    * @default 'local'
    */
-  type?: string;
+  type?: LiteralUnion<'local' | 'remote', string>;
 
   /**
    * Enable/disable autosaving.
@@ -40,7 +41,7 @@ export interface StorageManagerConfig {
   /**
    * In case the `remote` storage is selected, and this options is enabled, the project
    * will be stored on the `local` storage in case the remote one fails.
-   * The local data are cleared on every sucessful remote save. When the remote storage
+   * The local data are cleared on every successful remote save. When the remote storage
    * fails (eg. network issue) and the editor is reloaded, a dialog with the possibility to
    * recovery previous data will be shown.
    * @default false
@@ -77,15 +78,15 @@ export interface StorageManagerConfig {
   };
 }
 
-const config: StorageManagerConfig = {
+const config: () => StorageManagerConfig = () => ({
   id: 'gjs-',
   type: 'local',
   autosave: true,
   autoload: true,
   stepsBeforeSave: 1,
   recovery: false,
-  onStore: data => data,
-  onLoad: data => data,
+  onStore: (data) => data,
+  onLoad: (data) => data,
   options: {
     local: {
       key: 'gjsProject',
@@ -98,10 +99,10 @@ const config: StorageManagerConfig = {
       contentTypeJson: true,
       fetchOptions: '',
       credentials: 'include',
-      onStore: data => data,
-      onLoad: result => result,
+      onStore: (data) => data,
+      onLoad: (result) => result,
     },
   },
-};
+});
 
 export default config;

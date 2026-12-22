@@ -1,56 +1,109 @@
+import { Model, ModelDestroyOptions } from 'backbone';
 import {
-  isUndefined,
-  isFunction,
-  isArray,
-  isEmpty,
-  isBoolean,
-  has,
-  isString,
-  forEach,
-  result,
   bindAll,
+  forEach,
+  has,
+  isArray,
+  isBoolean,
+  isEmpty,
+  isFunction,
+  isString,
+  isUndefined,
   keys,
+  result,
 } from 'underscore';
-import { shallowDiff, capitalize, isEmptyObj, isObject, toLowerCase } from '../../utils/mixins';
-import StyleableModel from '../../domain_abstract/model/StyleableModel';
-import { Model } from 'backbone';
-import Components from './Components';
+import Frame from '../../canvas/model/Frame';
+import { AddOptions, ExtractMethods, ObjectAny, PrevToNewIdMap, RemoveOptions, SetOptions } from '../../common';
+import CssRule, { CssRuleJSON } from '../../css_composer/model/CssRule';
+import { DataCollectionStateMap } from '../../data_sources/model/data_collection/types';
+import { DataCollectionKeys } from '../../data_sources/types';
+import { checkAndGetSyncableCollectionItemId } from '../../data_sources/utils';
+import StyleableModel, {
+  GetStyleOpts,
+  StyleProps,
+  UpdateStyleOptions,
+} from '../../domain_abstract/model/StyleableModel';
+import EditorModel from '../../editor/model/Editor';
+import ItemView from '../../navigator/view/ItemView';
+import { ParsedNode } from '../../parser/types';
 import Selector from '../../selector_manager/model/Selector';
 import Selectors from '../../selector_manager/model/Selectors';
+import Trait from '../../trait_manager/model/Trait';
 import Traits from '../../trait_manager/model/Traits';
-import EditorModel from '../../editor/model/Editor';
+import { TraitProperties } from '../../trait_manager/types';
+import {
+  capitalize,
+  escapeAltQuoteAttrValue,
+  escapeAttrValue,
+  isEmptyObj,
+  isObject,
+  shallowDiff,
+  toLowerCase,
+} from '../../utils/mixins';
+import { DomComponentsConfig } from '../config/config';
+import { ActionLabelComponents, ComponentsEvents } from '../types';
+import ComponentView from '../view/ComponentView';
+import Components from './Components';
+import { DataWatchersOptions } from './ModelResolverWatcher';
+import {
+  getSymbolInstances,
+  getSymbolMain,
+  getSymbolsToUpdate,
+  initSymbol,
+  isSymbol,
+  isSymbolMain,
+  isSymbolRoot,
+  updateSymbolCls,
+  updateSymbolComps,
+  updateSymbolProps,
+} from './SymbolUtils';
+import { ToolbarButtonProps } from './ToolbarButton';
 import {
   ComponentAdd,
   ComponentDefinition,
   ComponentDefinitionDefined,
+  ComponentFindOptions,
+  ComponentMatcher,
   ComponentOptions,
   ComponentProperties,
   DragMode,
+  ResetComponentsOptions,
   SymbolToUpOptions,
   ToHTMLOptions,
 } from './types';
-import Frame from '../../canvas/model/Frame';
-import { DomComponentsConfig } from '../config/config';
-import ComponentView from '../view/ComponentView';
-import { AddOptions, ExtractMethods, ObjectAny, ObjectStrings, SetOptions } from '../../common';
-import CssRule, { CssRuleJSON } from '../../css_composer/model/CssRule';
-import Trait, { TraitProperties } from '../../trait_manager/model/Trait';
-import { ToolbarButtonProps } from './ToolbarButton';
 
 export interface IComponent extends ExtractMethods<Component> {}
+export interface SetAttrOptions extends SetOptions, UpdateStyleOptions, DataWatchersOptions {}
+export interface ComponentSetOptions extends SetOptions, DataWatchersOptions {}
+export interface CheckIdOptions {
+  keepIds?: string[];
+  idMap?: PrevToNewIdMap;
+  updatedIds?: Record<string, ComponentDefinitionDefined[]>;
+}
+
+const getComponentMatcher = (query: ComponentMatcher) => (isString(query) ? (cmp: Component) => cmp.is(query) : query);
+
+const getComponentFindMax = ({ max }: ComponentFindOptions = {}) =>
+  typeof max === 'number' && isFinite(max) && max > 0 ? Math.max(1, Math.floor(max)) : undefined;
 
 const escapeRegExp = (str: string) => {
   return str.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
 };
 
-const avoidInline = (em: EditorModel) => em && em.getConfig().avoidInlineStyle;
+export const avoidInline = (em: EditorModel) => !!em?.getConfig().avoidInlineStyle;
 
-export const eventDrag = 'component:drag';
+export const eventDrag = ComponentsEvents.drag;
 export const keySymbols = '__symbols';
 export const keySymbol = '__symbol';
 export const keySymbolOvrd = '__symbol_ovrd';
-export const keyUpdate = 'component:update';
-export const keyUpdateInside = `${keyUpdate}-inside`;
+export const keyUpdate = ComponentsEvents.update;
+export const keyUpdateInside = ComponentsEvents.updateInside;
+
+type GetComponentStyleOpts = GetStyleOpts & {
+  inline?: boolean;
+};
+
+const idsMapCounter = Symbol('idsMapCounter');
 
 /**
  * The Component object represents a single node of our template structure, so when you update its properties the changes are
@@ -75,7 +128,7 @@ export const keyUpdateInside = `${keyUpdate}-inside`;
  * @property {String} [name=''] Name of the component. Will be used, for example, in Layers and badges
  * @property {Boolean} [removable=true] When `true` the component is removable from the canvas, default: `true`
  * @property {Boolean|String|Function} [draggable=true] Indicates if it's possible to drag the component inside others.
- *  You can also specify a query string to indentify elements,
+ *  You can also specify a query string to identify elements,
  *  eg. `'.some-class[title=Hello], [data-gjs-type=column]'` means you can drag the component only inside elements
  *  containing `some-class` class and `Hello` title, and `column` components. In the case of a function, target and destination components are passed as arguments, return a Boolean to indicate if the drag is possible. Default: `true`
  * @property {Boolean|String|Function} [droppable=true] Indicates if it's possible to drop other components inside. You can use
@@ -88,12 +141,12 @@ export const keyUpdateInside = `${keyUpdate}-inside`;
  * @property {Array<String>} [unstylable=[]] Indicate an array of style properties which should be hidden from the style manager. Default: `[]`
  * @property {Boolean} [highlightable=true] It can be highlighted with 'dotted' borders if true. Default: `true`
  * @property {Boolean} [copyable=true] True if it's possible to clone the component. Default: `true`
- * @property {Boolean} [resizable=false] Indicates if it's possible to resize the component. It's also possible to pass an object as [options for the Resizer](https://github.com/GrapesJS/grapesjs/blob/master/src/utils/Resizer.js). Default: `false`
+ * @property {Boolean} [resizable=false] Indicates if it's possible to resize the component. It's also possible to pass an object as [options for the Resizer](https://github.com/GrapesJS/grapesjs/blob/master/src/utils/Resizer.ts). Default: `false`
  * @property {Boolean} [editable=false] Allow to edit the content of the component (used on Text components). Default: `false`
  * @property {Boolean} [layerable=true] Set to `false` if you need to hide the component inside Layers. Default: `true`
  * @property {Boolean} [selectable=true] Allow component to be selected when clicked. Default: `true`
  * @property {Boolean} [hoverable=true] Shows a highlight outline when hovering on the element if `true`. Default: `true`
- * @property {Boolean} [locked=false] Disable the selection of the component and its children in the canvas. Default: `false`
+ * @property {Boolean} [locked] Disable the selection of the component and its children in the canvas. You can unlock a children by setting its locked property to `false`. Default: `undefined`
  * @property {Boolean} [void=false] This property is used by the HTML exporter as void elements don't have closing tags, eg. `<br/>`, `<hr/>`, etc. Default: `false`
  * @property {Object} [style={}] Component default style, eg. `{ width: '100px', height: '100px', 'background-color': 'red' }`
  * @property {String} [styles=''] Component related styles, eg. `.my-component-class { color: red }`
@@ -110,6 +163,7 @@ export const keyUpdateInside = `${keyUpdate}-inside`;
  * Eg. `toolbar: [ { attributes: {class: 'fa fa-arrows'}, command: 'tlb-move' }, ... ]`.
  * By default, when `toolbar` property is falsy the editor will add automatically commands `core:component-exit` (select parent component, added if there is one), `tlb-move` (added if `draggable`) , `tlb-clone` (added if `copyable`), `tlb-delete` (added if `removable`).
  * @property {Collection<Component>} [components=null] Children components. Default: `null`
+ * @property {Object} [delegate=null] Delegate commands to other components. Available commands `remove` | `move` | `copy` | `select`. eg. `{ remove: (cmp) => cmp.closestType('other-type') }`
  *
  * @module docsjs.Component
  */
@@ -137,7 +191,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
       layerable: true,
       selectable: true,
       hoverable: true,
-      locked: false,
       void: false,
       state: '', // Indicates if the component is in some CSS state like ':hover', ':active', etc.
       status: '', // State, eg. 'selected'
@@ -154,12 +207,17 @@ export default class Component extends StyleableModel<ComponentProperties> {
       propagate: '',
       dmode: '',
       toolbar: null,
+      delegate: null,
       [keySymbol]: 0,
       [keySymbols]: 0,
       [keySymbolOvrd]: 0,
       _undo: true,
       _undoexc: ['status', 'open'],
     };
+  }
+
+  get tagName() {
+    return this.get('tagName')!;
   }
 
   get classes() {
@@ -169,6 +227,40 @@ export default class Component extends StyleableModel<ComponentProperties> {
   get traits() {
     return this.get('traits')!;
   }
+
+  get content() {
+    return this.get('content') ?? '';
+  }
+
+  get toolbar() {
+    return this.get('toolbar') || [];
+  }
+
+  get resizable() {
+    return this.get('resizable')!;
+  }
+
+  get delegate() {
+    return this.get('delegate');
+  }
+
+  get locked() {
+    return this.get('locked');
+  }
+
+  get frame() {
+    return this.opt.frame;
+  }
+
+  get page() {
+    return this.frame?.getPage();
+  }
+
+  getType() {
+    return this.get('type') || 'default';
+  }
+
+  preInit() {}
 
   /**
    * Hook method, called once the model is created
@@ -194,8 +286,8 @@ export default class Component extends StyleableModel<ComponentProperties> {
   ccid!: string;
   views!: ComponentView[];
   view?: ComponentView;
-  frame?: Frame;
-  rule?: CssRule;
+  viewLayer?: ItemView;
+  rule?: CssRule | null;
   prevColl?: Components;
   __hasUm?: boolean;
   __symbReady?: boolean;
@@ -204,9 +296,11 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @ts-ignore */
   collection!: Components;
 
-  initialize(props = {}, opt: ComponentOptions = {}) {
-    bindAll(this, '__upSymbProps', '__upSymbCls', '__upSymbComps');
+  constructor(props: ComponentProperties = {}, opt: ComponentOptions) {
     const em = opt.em;
+    super(props, opt);
+
+    bindAll(this, '__upSymbProps', '__upSymbCls', '__upSymbComps', 'syncOnComponentChange');
 
     // Propagate properties from parent if indicated
     const parent = this.parent();
@@ -217,7 +311,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
     if (parentAttr && parentAttr.propagate && !propagate) {
       const newAttr: Partial<ComponentProperties> = {};
       const toPropagate = parentAttr.propagate;
-      toPropagate.forEach(prop => (newAttr[prop] = parent.get(prop as string)));
+      toPropagate.forEach((prop) => (newAttr[prop] = parent.get(prop as string)));
       newAttr.propagate = toPropagate;
       this.set({ ...newAttr, ...props });
     }
@@ -230,13 +324,15 @@ export default class Component extends StyleableModel<ComponentProperties> {
     opt.em = em;
     this.opt = opt;
     this.em = em!;
-    this.frame = opt.frame;
     this.config = opt.config || {};
-    this.set('attributes', {
+    const defaultAttrs = {
       ...(result(this, 'defaults').attributes || {}),
       ...(this.get('attributes') || {}),
-    });
-    this.ccid = Component.createId(this, opt);
+    };
+    const attrs = this.dataResolverWatchers.getValueOrResolver('attributes', defaultAttrs);
+    this.setAttributes(attrs);
+    this.ccid = Component.createId(this, opt as any);
+    this.preInit();
     this.initClasses();
     this.initComponents();
     this.initTraits();
@@ -246,15 +342,14 @@ export default class Component extends StyleableModel<ComponentProperties> {
     this.listenTo(this, 'change:tagName', this.tagUpdated);
     this.listenTo(this, 'change:attributes', this.attrUpdated);
     this.listenTo(this, 'change:attributes:id', this._idUpdated);
-    this.on('change:toolbar', this.__emitUpdateTlb);
     this.on('change', this.__onChange);
     this.on(keyUpdateInside, this.__propToParent);
     this.set('status', '');
     this.views = [];
 
     // Register global updates for collection properties
-    ['classes', 'traits', 'components'].forEach(name => {
-      const events = `add remove ${name !== 'components' ? 'change' : ''}`;
+    ['classes', 'traits', 'components'].forEach((name) => {
+      const events = `add remove reset ${name !== 'components' ? 'change' : ''}`;
       this.listenTo(this.get(name), events.trim(), (...args) => this.emitUpdate(name, ...args));
     });
 
@@ -266,10 +361,59 @@ export default class Component extends StyleableModel<ComponentProperties> {
         cssc.addCollection(styles, { avoidUpdateStyle: true }, { group: `cmp:${type}` });
       }
 
+      this._moveInlineStyleToRule();
       this.__postAdd();
       this.init();
-      this.__isSymbolOrInst() && this.__initSymb();
-      em && em.trigger('component:create', this);
+      isSymbol(this) && initSymbol(this);
+      em?.trigger(ComponentsEvents.create, this, opt);
+    }
+
+    if (avoidInline(em)) {
+      this.dataResolverWatchers.disableStyles();
+    }
+  }
+
+  onCollectionsStateMapUpdate(collectionsStateMap: DataCollectionStateMap) {
+    super.onCollectionsStateMapUpdate(collectionsStateMap);
+    this._getStyleRule()?.onCollectionsStateMapUpdate(collectionsStateMap);
+
+    const cmps = this.components();
+    cmps.forEach((cmp) => cmp.onCollectionsStateMapUpdate(collectionsStateMap));
+  }
+
+  syncComponentsCollectionState() {
+    this.stopListening(this.components(), 'add remove reset', this.syncOnComponentChange);
+    this.listenTo(this.components(), 'add remove reset', this.syncOnComponentChange);
+    this.components().forEach((cmp) => cmp.syncComponentsCollectionState());
+  }
+
+  protected stopSyncComponentCollectionState() {
+    this.stopListening(this.components(), 'add remove reset', this.syncOnComponentChange);
+    this.collectionsStateMap = {};
+    this.components().forEach((cmp) => cmp.stopSyncComponentCollectionState());
+  }
+
+  protected syncOnComponentChange(model: Component, collection: Components, opts: any) {
+    if (!this.collectionsStateMap || !Object.keys(this.collectionsStateMap).length) return;
+    const options = opts || collection || {};
+
+    // Reset (in reset, 'model' is Collection, 'collection' is opts )
+    if (!opts) {
+      const modelsRemoved = options.previousModels || [];
+      modelsRemoved.forEach((cmp: Component) => cmp.stopSyncComponentCollectionState());
+      this.components().forEach((cmp) => {
+        cmp.syncComponentsCollectionState();
+        cmp.onCollectionsStateMapUpdate(this.collectionsStateMap);
+      });
+    } else if (options.add) {
+      // Add
+      const modelAdded = model;
+      modelAdded.syncComponentsCollectionState();
+      modelAdded.onCollectionsStateMapUpdate(this.collectionsStateMap);
+    } else {
+      // Remove
+      const modelRemoved = model;
+      modelRemoved.stopSyncComponentCollectionState();
     }
   }
 
@@ -277,17 +421,19 @@ export default class Component extends StyleableModel<ComponentProperties> {
     const { em } = this;
     const um = em?.UndoManager;
     const comps = this.components();
-    if (um && !this.__hasUm) {
+
+    if (!this.__hasUm && um) {
       um.add(comps);
       um.add(this.getSelectors());
       this.__hasUm = true;
     }
-    opts.recursive && comps.map(c => c.__postAdd(opts));
+
+    opts.recursive && comps.map((c) => c.__postAdd(opts));
   }
 
   __postRemove() {
     const { em } = this;
-    const um = em?.get('UndoManager');
+    const um = em?.UndoManager;
     if (um) {
       um.remove(this.components());
       um.remove(this.getSelectors());
@@ -297,18 +443,54 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
   __onChange(m: any, opts: any) {
     const changed = this.changedAttributes() || {};
-    keys(changed).forEach(prop => this.emitUpdate(prop));
-    ['status', 'open', 'toolbar', 'traits'].forEach(name => delete changed[name]);
+    keys(changed).forEach((prop) => this.emitUpdate(prop));
+    ['status', 'open', 'toolbar', 'traits'].forEach((name) => delete changed[name]);
     // Propagate component prop changes
     if (!isEmptyObj(changed)) {
-      this.__changesUp(opts);
+      this.em?.trigger(keyUpdate, this);
+      this.__changesUp(opts, { changed });
       this.__propSelfToParent({ component: this, changed, options: opts });
     }
   }
 
-  __changesUp(opts: any) {
+  __onStyleChange(newStyles: StyleProps, opts?: UpdateStyleOptions) {
+    const { collectionsStateMap, em } = this;
+    if (!em || opts?.noEvent) return;
+
+    const styleKeys = keys(newStyles);
+    const pros = { style: newStyles };
+
+    this.emitWithEditor(ComponentsEvents.styleUpdate, this, pros);
+    styleKeys.forEach((key) => this.emitWithEditor(`${ComponentsEvents.styleUpdateProperty}${key}`, this, pros));
+
+    const parentCollectionIds = Object.keys(collectionsStateMap).filter((key) => key !== DataCollectionKeys.rootData);
+
+    if (parentCollectionIds.length === 0) return;
+
+    const isAtInitialPosition = parentCollectionIds.every((id) => {
+      const collection = collectionsStateMap[id] as DataCollectionStateMap;
+      return collection.currentIndex === collection.startIndex;
+    });
+    if (!isAtInitialPosition) return;
+
+    const componentsToUpdate = getSymbolsToUpdate(this);
+    componentsToUpdate.forEach((component) => {
+      const componentCollectionsState = component.collectionsStateMap;
+      const componentParentCollectionIds = Object.keys(componentCollectionsState);
+
+      const isChildOfOriginalCollections = componentParentCollectionIds.every((id) => parentCollectionIds.includes(id));
+
+      if (isChildOfOriginalCollections) {
+        component.addStyle({ ...newStyles }, { noEvent: true });
+      }
+    });
+  }
+
+  __changesUp(options: any, data: Record<string, any> = {}) {
     const { em, frame } = this;
-    [frame, em].forEach(md => md && md.changesUp(opts));
+    [frame, em].forEach((md) => {
+      md?.changesUp(options, { component: this, options, ...data });
+    });
   }
 
   __propSelfToParent(props: any) {
@@ -321,9 +503,24 @@ export default class Component extends StyleableModel<ComponentProperties> {
     parent && parent.trigger(keyUpdateInside, props);
   }
 
-  __emitUpdateTlb() {
-    this.emitUpdate('toolbar');
+  __getAllById() {
+    const { em } = this;
+    return em ? em.Components.allById() : {};
   }
+
+  __upSymbProps(m: any, opts: SymbolToUpOptions = {}) {
+    updateSymbolProps(this, opts);
+  }
+
+  __upSymbCls(m: any, c: any, opts = {}) {
+    updateSymbolCls(this, opts);
+  }
+
+  __upSymbComps(m: Component, c: Components, o: any) {
+    updateSymbolComps(this, m, c, o);
+  }
+
+  __onDestroy() {}
 
   /**
    * Check component's type
@@ -373,6 +570,31 @@ export default class Component extends StyleableModel<ComponentProperties> {
   }
 
   /**
+   * Set symbol override.
+   * By setting override to `true`, none of its property changes will be propagated to relative symbols.
+   * By setting override to specific properties, changes of those properties will be skipped from propagation.
+   * @param {Boolean|String|Array<String>} value
+   * @example
+   * component.setSymbolOverride(['children', 'classes']);
+   */
+  setSymbolOverride(value: boolean | string | string[], options: DataWatchersOptions = {}) {
+    this.set(
+      {
+        [keySymbolOvrd]: (isString(value) ? [value] : value) ?? 0,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Get symbol override value.
+   * @returns {Boolean|Array<String>}
+   */
+  getSymbolOverride(): boolean | string[] | undefined {
+    return this.get(keySymbolOvrd);
+  }
+
+  /**
    * Find inner components by query string.
    * **ATTENTION**: this method works only with already rendered component
    * @param  {String} query Query string
@@ -384,7 +606,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
   find(query: string) {
     const result: Component[] = [];
     const $els = this.view?.$el.find(query);
-    $els?.each(i => {
+    $els?.each((i) => {
       const $el = $els.eq(i);
       const model = $el.data('model');
       model && result.push(model);
@@ -397,21 +619,58 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * Find all inner components by component type.
    * The advantage of this method over `find` is that you can use it
    * also before rendering the component
-   * @param {String} type Component type
+   * @param {String|Function} query Component type or matcher function
+   * @param {Object} [opts={}] Search options
+   * @param {Number} [opts.max] Maximum number of matches before exiting
    * @returns {Array<Component>}
    * @example
    * const allImages = component.findType('image');
    * console.log(allImages[0]) // prints the first found component
+   * const someComponents = component.findType((cmp) => cmp.getType() === 'something', { max: 2 });
    */
-  findType(type: string) {
+  findType(query: ComponentMatcher, opts: ComponentFindOptions = {}) {
     const result: Component[] = [];
-    const find = (components: Components) =>
-      components.forEach(item => {
-        item.is(type) && result.push(item);
-        find(item.components());
-      });
+    const matcher = getComponentMatcher(query);
+    const max = getComponentFindMax(opts);
+    const find = (components: Components) => {
+      const { models } = components;
+
+      for (let i = 0; i < models.length; i++) {
+        const item = models[i];
+        if (matcher(item)) {
+          result.push(item);
+
+          if (max && result.length >= max) {
+            return true;
+          }
+        }
+
+        if (find(item.components())) {
+          return true;
+        }
+      }
+
+      return false;
+    };
+
     find(this.components());
     return result;
+  }
+
+  /**
+   * Find the first inner component by component type.
+   * If no component is found, it returns `undefined`.
+   * @param {String|Function} query Component type or matcher function
+   * @returns {Component|undefined}
+   * @example
+   * const image = component.findFirstType('image');
+   * if (image) {
+   *  console.log(image);
+   * }
+   * const firstImage = component.findFirstType((cmp) => cmp.is('image'));
+   */
+  findFirstType(query: ComponentMatcher): Component | undefined {
+    return this.findType(query, { max: 1 }).at(0);
   }
 
   /**
@@ -432,16 +691,18 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * Find the closest parent component by its type.
    * The advantage of this method over `closest` is that you can use it
    * also before rendering the component
-   * @param {String} type Component type
+   * @param {String|Function} query Component type or matcher function
    * @returns {Component} Found component, otherwise `undefined`
    * @example
    * const Section = component.closestType('section');
    * console.log(Section);
+   * const namedSection = component.closestType((cmp) => cmp.getName() === 'Section');
    */
-  closestType(type: string) {
+  closestType(query: ComponentMatcher) {
+    const matcher = getComponentMatcher(query);
     let parent = this.parent();
 
-    while (parent && !parent.is(type)) {
+    while (parent && !matcher(parent)) {
       parent = parent.parent();
     }
 
@@ -459,7 +720,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
     if (!component) return result;
     const contains = (components: Components) => {
       !result &&
-        components.forEach(item => {
+        components.forEach((item) => {
           if (item === component) result = !0;
           !result && contains(item.components());
         });
@@ -479,23 +740,25 @@ export default class Component extends StyleableModel<ComponentProperties> {
   /**
    * Replace a component with another one
    * @param {String|Component} el Component or HTML string
-   * @return {Component|Array<Component>} New added component/s
+   * @param {Object} [opts={}] Options for the append action
+   * @returns {Array<Component>} New replaced components
    * @example
-   * component.replaceWith('<div>Some new content</div>');
-   * // -> Component
+   * const result = component.replaceWith('<div>Some new content</div>');
+   * // result -> [Component]
    */
-  replaceWith(el: Component) {
+  replaceWith<C extends Component = Component>(el: ComponentAdd, opts: AddOptions = {}): C[] {
     const coll = this.collection;
     const at = coll.indexOf(this);
     coll.remove(this);
-    return coll.add(el, { at });
+    const result = coll.add(el, { ...opts, at }) as C | C[];
+    return isArray(result) ? result : [result];
   }
 
   /**
    * Emit changes for each updated attribute
    * @private
    */
-  attrUpdated(m: any, v: any, opts: any = {}) {
+  attrUpdated(m: any, v: any, opts: SetAttrOptions = {}) {
     const attrs = this.get('attributes')!;
     // Handle classes
     const classes = attrs.class;
@@ -504,12 +767,16 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
     // Handle style
     const style = attrs.style;
-    style && this.setStyle(style);
+    style && this.setStyle(style, opts);
     delete attrs.style;
 
     const attrPrev = { ...this.previous('attributes') };
     const diff = shallowDiff(attrPrev, this.get('attributes')!);
-    keys(diff).forEach(pr => this.trigger(`change:attributes:${pr}`, this, diff[pr], opts));
+    keys(diff).forEach((pr) => {
+      const attrKey = `attributes:${pr}`;
+      this.trigger(`change:${attrKey}`, this, diff[pr], opts);
+      this.em?.trigger(`${keyUpdate}:${attrKey}`, this, diff[pr], opts);
+    });
   }
 
   /**
@@ -520,8 +787,9 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @example
    * component.setAttributes({ id: 'test', 'data-key': 'value' });
    */
-  setAttributes(attrs: ObjectAny, opts: SetOptions = {}) {
+  setAttributes(attrs: ObjectAny, opts: SetAttrOptions = { skipWatcherUpdates: false, fromDataSource: false }) {
     this.set('attributes', { ...attrs }, opts);
+
     return this;
   }
 
@@ -533,13 +801,17 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @example
    * component.addAttributes({ 'data-key': 'value' });
    */
-  addAttributes(attrs: ObjectAny, opts: SetOptions = {}) {
+  addAttributes(attrs: ObjectAny, opts: SetAttrOptions = {}) {
+    const previousAttrs = this.dataResolverWatchers.getValueOrResolver(
+      'attributes',
+      this.getAttributes({ noClass: true, noStyle: true }),
+    );
     return this.setAttributes(
       {
-        ...this.getAttributes({ noClass: true }),
+        ...previousAttrs,
         ...attrs,
       },
-      opts
+      opts,
     );
   }
 
@@ -552,10 +824,11 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * component.removeAttributes('some-attr');
    * component.removeAttributes(['some-attr1', 'some-attr2']);
    */
-  removeAttributes(attrs: string[] = [], opts: SetOptions = {}) {
+  removeAttributes(attrs: string | string[] = [], opts: SetOptions = {}) {
     const attrArr = Array.isArray(attrs) ? attrs : [attrs];
+
     const compAttr = this.getAttributes();
-    attrArr.map(i => delete compAttr[i]);
+    attrArr.map((i) => delete compAttr[i]);
     return this.setAttributes(compAttr, opts);
   }
 
@@ -563,62 +836,79 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * Get the style of the component
    * @return {Object}
    */
-  getStyle(options: any = {}, optsAdd: any = {}) {
-    const em = this.em;
-    const prop = isString(options) ? options : '';
-    const opts = prop ? optsAdd : options;
+  getStyle(opts?: GetComponentStyleOpts): StyleProps;
+  getStyle(prop: '' | undefined, opts?: GetComponentStyleOpts): StyleProps;
+  getStyle(
+    prop?: keyof StyleProps | '' | ObjectAny,
+    opts?: GetComponentStyleOpts,
+  ): StyleProps | StyleProps[keyof StyleProps] | undefined {
+    const { em } = this;
+    const isPropString = isString(prop);
+    const resolvedProp = isPropString ? prop : '';
+    const resolvedOpts = isPropString ? opts : prop;
+    const skipResolve = !!resolvedOpts?.skipResolve;
 
-    if (em && em.getConfig().avoidInlineStyle && !opts.inline) {
+    if (avoidInline(em) && !resolvedOpts?.inline) {
       const state = em.get('state');
       const cc = em.Css;
-      const rule = cc.getIdRule(this.getId(), { state, ...opts });
+      const rule = cc.getIdRule(this.getId(), { state, ...resolvedOpts });
       this.rule = rule;
 
       if (rule) {
-        return rule.getStyle(prop);
+        return rule.getStyle(resolvedProp, { skipResolve });
       }
+
+      // Return empty style if no rule have been found. We cannot return inline style with the next return
+      // because else on load inline style is set a #id or .class style
+      return {};
     }
 
-    return super.getStyle.call(this, prop);
+    return super.getStyle.call(this, resolvedProp, { skipResolve });
   }
 
   /**
    * Set the style on the component
-   * @param {Object} prop Key value style object
+   * @param {Object|string} prop Key value style object or declaration string
    * @return {Object}
    * @example
    * component.setStyle({ color: 'red' });
    */
-  setStyle(prop: ObjectStrings = {}, opts: any = {}) {
+  setStyle(prop: StyleProps | string = {}, opts: UpdateStyleOptions = {}) {
     const { opt, em } = this;
+    let styleProps: StyleProps = isString(prop) ? this.parseStyle(prop) : prop;
 
-    if (em && em.getConfig().avoidInlineStyle && !opt.temporary && !opts.inline) {
+    if (avoidInline(em) && !opt.temporary && !opts.inline) {
       const style = this.get('style') || {};
-      prop = isString(prop) ? this.parseStyle(prop) : prop;
-      prop = { ...prop, ...style };
+      styleProps = { ...(style as any), ...styleProps };
       const state = em.get('state');
       const cc = em.Css;
-      const propOrig = this.getStyle(opts);
-      this.rule = cc.setIdRule(this.getId(), prop, { ...opts, state });
-      const diff = shallowDiff(propOrig, prop);
+      const propOrig = this.getStyle({ ...opts, skipResolve: true });
+      this.rule = cc.setIdRule(this.getId(), styleProps, { state, ...opts });
+      const diff = shallowDiff(propOrig, styleProps);
       this.set('style', '', { silent: true });
-      keys(diff).forEach(pr => this.trigger(`change:style:${pr}`));
+      keys(diff).forEach((pr) => this.trigger(`change:style:${pr}`));
     } else {
-      // @ts-ignore
-      prop = super.setStyle.apply(this, arguments);
+      styleProps = super.setStyle(styleProps, opts);
     }
 
-    return prop;
+    if (!opt.temporary) {
+      this.__onStyleChange(opts.addStyle || styleProps, opts);
+    }
+
+    return styleProps;
   }
 
   /**
    * Return all component's attributes
    * @return {Object}
    */
-  getAttributes(opts: { noClass?: boolean; noStyle?: boolean } = {}) {
+  getAttributes(opts: { noClass?: boolean; noStyle?: boolean; skipResolve?: boolean } = {}) {
     const { em } = this;
     const classes: string[] = [];
-    const attributes = { ...this.get('attributes') };
+    const resolvedAttrs = { ...this.get('attributes')! };
+    const attributes = opts?.skipResolve
+      ? this.dataResolverWatchers.getValueOrResolver('attributes', resolvedAttrs)
+      : resolvedAttrs;
     const sm = em?.Selectors;
     const id = this.getId();
 
@@ -626,33 +916,36 @@ export default class Component extends StyleableModel<ComponentProperties> {
     if (opts.noClass) {
       delete attributes.class;
     } else {
-      this.classes.forEach(cls => classes.push(isString(cls) ? cls : cls.get('name')));
+      this.classes.forEach((cls) => classes.push(isString(cls) ? cls : cls.getName()));
       classes.length && (attributes.class = classes.join(' '));
     }
 
     // Add style
     if (!opts.noStyle) {
-      const style = this.get('style');
+      const style = this.getStyle({ inline: true });
       if (isObject(style) && !isEmptyObj(style)) {
-        attributes.style = this.styleToString({ inline: 1 });
+        attributes.style = this.styleToString({ inline: true });
       }
     }
 
     // Check if we need an ID on the component
     if (!has(attributes, 'id')) {
-      let addId;
+      let addId = false;
 
       // If we don't rely on inline styling we have to check
       // for the ID selector
-      if (avoidInline(em)) {
-        addId = sm && sm.get(id, sm.Selector.TYPE_ID);
-      } else if (!isEmpty(this.getStyle())) {
-        addId = 1;
+      if (avoidInline(em) || !isEmpty(this.getStyle())) {
+        addId = !!sm?.get(id, sm.Selector.TYPE_ID);
       }
 
-      // Symbols should always have an id
-      if (this.__getSymbol() || this.__getSymbols()) {
-        addId = 1;
+      if (
+        // Symbols should always have an id
+        isSymbol(this) ||
+        // Components with script should always have an id
+        this.get('script-export') ||
+        this.get('script')
+      ) {
+        addId = true;
       }
 
       if (addId) {
@@ -673,9 +966,9 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * model.addClass(['class1', 'class2']);
    * // -> [SelectorObject, ...]
    */
-  addClass(classes: string | string[]) {
+  addClass(classes: string | string[], opts: AddOptions = {}) {
     const added = this.em.Selectors.addClass(classes);
-    return this.classes.add(added);
+    return this.classes.add(added, opts);
   }
 
   /**
@@ -688,9 +981,9 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * model.setClass(['class1', 'class2']);
    * // -> [SelectorObject, ...]
    */
-  setClass(classes: string | string[]) {
-    this.classes.reset();
-    return this.addClass(classes);
+  setClass(classes: string | string[], opts: AddOptions = {}) {
+    this.classes.reset([], opts);
+    return this.addClass(classes, opts);
   }
 
   /**
@@ -703,17 +996,17 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * model.removeClass(['class1', 'class2']);
    * // -> [SelectorObject, ...]
    */
-  removeClass(classes: string | string[]) {
+  removeClass(classes: string | string[], opts: RemoveOptions = {}) {
     const removed: Selector[] = [];
     classes = isArray(classes) ? classes : [classes];
     const selectors = this.classes;
     const type = Selector.TYPE_CLASS;
 
-    classes.forEach(classe => {
+    classes.forEach((classe) => {
       const classes = classe.split(' ');
-      classes.forEach(name => {
+      classes.forEach((name) => {
         const selector = selectors.where({ name, type })[0];
-        selector && removed.push(selectors.remove(selector));
+        selector && removed.push(selectors.remove(selector, opts));
       });
     });
 
@@ -724,272 +1017,27 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * Returns component's classes as an array of strings
    * @return {Array}
    */
-  getClasses() {
+  getClasses(): string[] {
     const attr = this.getAttributes();
     const classStr = attr.class;
     return classStr ? classStr.split(' ') : [];
   }
 
-  __logSymbol(type: string, toUp: Component[], opts: any = {}) {
-    const symbol = this.__getSymbol();
-    const symbols = this.__getSymbols();
-    if (!symbol && !symbols) return;
-    this.em.log(type, { model: this, toUp, context: 'symbols', opts });
-  }
-
-  __initSymb() {
-    if (this.__symbReady) return;
-    this.on('change', this.__upSymbProps);
-    this.__symbReady = true;
-  }
-
-  __isSymbol() {
-    return isArray(this.get(keySymbols));
-  }
-
-  __isSymbolOrInst() {
-    return !!(this.__isSymbol() || this.get(keySymbol));
-  }
-
-  __isSymbolTop() {
-    const parent = this.parent();
-    const symb = this.__isSymbolOrInst();
-    return symb && (!parent || (parent && !parent.__isSymbol() && !parent.__getSymbol()));
-  }
-
-  __isSymbolNested() {
-    if (!this.__isSymbolOrInst() || this.__isSymbolTop()) return false;
-    const symbTopSelf = (this.__isSymbol() ? this : this.__getSymbol())!.__getSymbTop();
-    const symbTop = this.__getSymbTop();
-    const symbTopMain = symbTop.__isSymbol() ? symbTop : symbTop.__getSymbol();
-    return symbTopMain !== symbTopSelf;
-  }
-
-  __getAllById() {
-    const { em } = this;
-    return em ? em.Components.allById() : {};
-  }
-
-  __getSymbol(): Component | undefined {
-    let symb = this.get(keySymbol);
-    if (symb && isString(symb)) {
-      const ref = this.__getAllById()[symb];
-      if (ref) {
-        symb = ref;
-        this.set(keySymbol, ref);
-      } else {
-        symb = 0;
-      }
-    }
-    return symb;
-  }
-
-  __getSymbols(): Component[] | undefined {
-    let symbs = this.get(keySymbols);
-    if (symbs && isArray(symbs)) {
-      symbs.forEach((symb, idx) => {
-        if (symb && isString(symb)) {
-          symbs[idx] = this.__getAllById()[symb];
-        }
-      });
-      symbs = symbs.filter(symb => symb && !isString(symb));
-    }
-    return symbs;
-  }
-
-  __isSymbOvrd(prop = '') {
-    const ovrd = this.get(keySymbolOvrd);
-    const [prp] = prop.split(':');
-    const props = prop !== prp ? [prop, prp] : [prop];
-    return ovrd === true || (isArray(ovrd) && props.some(p => ovrd.indexOf(p) >= 0));
-  }
-
-  __getSymbToUp(opts: SymbolToUpOptions = {}) {
-    let result: Component[] = [];
-    const { changed } = opts;
-
-    if (
-      opts.fromInstance ||
-      opts.noPropagate ||
-      opts.fromUndo ||
-      // Avoid updating others if the current component has override
-      (changed && this.__isSymbOvrd(changed))
-    ) {
-      return result;
-    }
-
-    const symbols = this.__getSymbols() || [];
-    const symbol = this.__getSymbol();
-    const all = symbol ? [symbol, ...(symbol.__getSymbols() || [])] : symbols;
-    result = all
-      .filter(s => s !== this)
-      // Avoid updating those with override
-      .filter(s => !(changed && s.__isSymbOvrd(changed)));
-
-    return result;
-  }
-
-  __getSymbTop(opts?: any) {
-    let result: Component = this;
-    let parent = this.parent(opts);
-
-    while (parent && (parent.__isSymbol() || parent.__getSymbol())) {
-      result = parent;
-      parent = parent.parent(opts);
-    }
-
-    return result;
-  }
-
-  __upSymbProps(m: any, opts: SymbolToUpOptions = {}) {
-    const changed = this.changedAttributes() || {};
-    const attrs = changed.attributes || {};
-    delete changed.status;
-    delete changed.open;
-    delete changed[keySymbols];
-    delete changed[keySymbol];
-    delete changed[keySymbolOvrd];
-    delete changed.attributes;
-    delete attrs.id;
-    if (!isEmptyObj(attrs)) changed.attributes = attrs;
-    if (!isEmptyObj(changed)) {
-      const toUp = this.__getSymbToUp(opts);
-      // Avoid propagating overrides to other symbols
-      keys(changed).map(prop => {
-        if (this.__isSymbOvrd(prop)) delete changed[prop];
-      });
-
-      this.__logSymbol('props', toUp, { opts, changed });
-      toUp.forEach(child => {
-        const propsChanged = { ...changed };
-        // Avoid updating those with override
-        keys(propsChanged).map(prop => {
-          if (child.__isSymbOvrd(prop)) delete propsChanged[prop];
-        });
-        child.set(propsChanged, { fromInstance: this, ...opts });
-      });
-    }
-  }
-
-  __upSymbCls(m: any, c: any, opts = {}) {
-    const toUp = this.__getSymbToUp(opts);
-    this.__logSymbol('classes', toUp, { opts });
-    toUp.forEach(child => {
-      // @ts-ignore This will propagate the change up to __upSymbProps
-      child.set('classes', this.get('classes'), { fromInstance: this });
-    });
-    this.__changesUp(opts);
-  }
-
-  __upSymbComps(m: Component, c: Components, o: any) {
-    const optUp = o || c || {};
-    const { fromInstance, fromUndo } = optUp;
-    const toUpOpts = { fromInstance, fromUndo };
-    const isTemp = m.opt.temporary;
-
-    // Reset
-    if (!o) {
-      const toUp = this.__getSymbToUp({
-        ...toUpOpts,
-        changed: 'components:reset',
-      });
-      // @ts-ignore
-      const cmps = m.models as Component[];
-      this.__logSymbol('reset', toUp, { components: cmps });
-      toUp.forEach(symb => {
-        const newMods = cmps.map(mod => mod.clone({ symbol: true }));
-        // @ts-ignore
-        symb.components().reset(newMods, { fromInstance: this, ...c });
-      });
-      // Add
-    } else if (o.add) {
-      let addedInstances: Component[] = [];
-      const isMainSymb = !!this.__getSymbols();
-      const toUp = this.__getSymbToUp({
-        ...toUpOpts,
-        changed: 'components:add',
-      });
-      if (toUp.length) {
-        const addSymb = m.__getSymbol();
-        addedInstances = (addSymb ? addSymb.__getSymbols() : m.__getSymbols()) || [];
-        addedInstances = [...addedInstances];
-        addedInstances.push(addSymb ? addSymb : m);
-      }
-      !isTemp &&
-        this.__logSymbol('add', toUp, {
-          opts: o,
-          addedInstances: addedInstances.map(c => c.cid),
-          added: m.cid,
-        });
-      // Here, before appending a new symbol, I have to ensure there are no previously
-      // created symbols (eg. used mainly when drag components around)
-      toUp.forEach(symb => {
-        const symbTop = symb.__getSymbTop();
-        const symbPrev = addedInstances.filter(addedInst => {
-          const addedTop = addedInst.__getSymbTop({ prev: 1 });
-          return symbTop && addedTop && addedTop === symbTop;
-        })[0];
-        const toAppend = symbPrev || m.clone({ symbol: true, symbolInv: isMainSymb });
-        symb.append(toAppend, { fromInstance: this, ...o });
-      });
-      // Remove
-    } else {
-      // Remove instance reference from the symbol
-      const symb = m.__getSymbol();
-      symb &&
-        !o.temporary &&
-        symb.set(
-          keySymbols,
-          symb.__getSymbols()!.filter(i => i !== m)
-        );
-
-      // Propagate remove only if the component is an inner symbol
-      if (!m.__isSymbolTop()) {
-        const changed = 'components:remove';
-        const { index } = o;
-        const parent = m.parent();
-        const opts = { fromInstance: m, ...o };
-        const isSymbNested = m.__isSymbolNested();
-        let toUpFn = (symb: Component) => {
-          const symbPrnt = symb.parent();
-          symbPrnt && !symbPrnt.__isSymbOvrd(changed) && symb.remove(opts);
-        };
-        // Check if the parent allows the removing
-        let toUp = !parent?.__isSymbOvrd(changed) ? m.__getSymbToUp(toUpOpts) : [];
-
-        if (isSymbNested) {
-          toUp = parent?.__getSymbToUp({ ...toUpOpts, changed })!;
-          toUpFn = symb => {
-            const toRemove = symb.components().at(index);
-            toRemove && toRemove.remove({ fromInstance: parent, ...opts });
-          };
-        }
-
-        !isTemp &&
-          this.__logSymbol('remove', toUp, {
-            opts: o,
-            removed: m.cid,
-            isSymbNested,
-          });
-        toUp.forEach(toUpFn);
-      }
-    }
-
-    this.__changesUp(optUp);
-  }
-
   initClasses(m?: any, c?: any, opts: any = {}) {
     const event = 'change:classes';
-    const attrCls = this.get('attributes')!.class || [];
+    const { class: attrCls, ...restAttr } = this.get('attributes') || {};
     const toListen = [this, event, this.initClasses];
-    const cls = this.get('classes') || attrCls;
+    const cls = this.get('classes') || attrCls || [];
     const clsArr = isString(cls) ? cls.split(' ') : cls;
     this.stopListening(...toListen);
     const classes = this.normalizeClasses(clsArr);
     const selectors = new Selectors([]);
+    selectors.setComponent(this);
     this.set('classes', selectors, opts);
     selectors.add(classes);
     selectors.on('add remove reset', this.__upSymbCls);
+    // Clear attributes from classes
+    attrCls && classes.length && this.set('attributes', restAttr);
     // @ts-ignore
     this.listenTo(...toListen);
     return this;
@@ -1020,16 +1068,20 @@ export default class Component extends StyleableModel<ComponentProperties> {
     this.__loadTraits();
     const attrs = { ...this.get('attributes') };
     const traits = this.traits;
-    traits.each(trait => {
-      if (!trait.get('changeProp')) {
-        const name = trait.get('name');
-        const value = trait.getInitValue();
+    traits.each((trait) => {
+      const name = trait.getName();
+      const value = trait.getInitValue();
+
+      if (trait.changeProp) {
+        isUndefined(this.get(name)) && this.set(name, value);
+      } else {
         if (name && value) attrs[name] = value;
       }
     });
-    traits.length && this.set('attributes', attrs);
+    const resolvedAttributes = this.dataResolverWatchers.getValueOrResolver('attributes', attrs);
+    traits.length && this.setAttributes(resolvedAttributes);
     this.on(event, this.initTraits);
-    changed && em && em.trigger('component:toggled');
+    changed && em && em.trigger(ComponentsEvents.toggled);
     return this;
   }
 
@@ -1040,8 +1092,8 @@ export default class Component extends StyleableModel<ComponentProperties> {
     this.off(...toListen);
     const prevProps = this.previous(prop) || [];
     const newProps = this.get(prop) || [];
-    const prevPropsEv = prevProps.map(e => `change:${e}`).join(' ');
-    const newPropsEv = newProps.map(e => `change:${e}`).join(' ');
+    const prevPropsEv = prevProps.map((e) => `change:${e}`).join(' ');
+    const newPropsEv = newProps.map((e) => `change:${e}`).join(' ');
     prevPropsEv && this.off(prevPropsEv, this.__scriptPropsChange);
     newPropsEv && this.on(newPropsEv, this.__scriptPropsChange);
     // @ts-ignore
@@ -1069,9 +1121,9 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * // append at specific index (eg. at the beginning)
    * someComponent.append(otherComponent, { at: 0 });
    */
-  append(components: ComponentAdd, opts: AddOptions = {}): Component[] {
+  append<T extends Component = Component>(components: ComponentAdd, opts: AddOptions = {}): T[] {
     const compArr = isArray(components) ? [...components] : [components];
-    const toAppend = compArr.map(comp => {
+    const toAppend = compArr.map((comp) => {
       if (isString(comp)) {
         return comp;
       } else {
@@ -1080,8 +1132,11 @@ export default class Component extends StyleableModel<ComponentProperties> {
         return comp;
       }
     });
-    const result = this.components().add(toAppend, opts);
-    return isArray(result) ? result : [result];
+    const result = this.components().add(toAppend, {
+      action: ActionLabelComponents.add,
+      ...opts,
+    });
+    return result as T[];
   }
 
   /**
@@ -1100,7 +1155,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    */
   components<T extends ComponentAdd | undefined>(
     components?: T,
-    opts: any = {}
+    opts: ResetComponentsOptions = {},
   ): undefined extends T ? Components : Component[] {
     const coll = this.get('components')!;
 
@@ -1108,7 +1163,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
       return coll as any;
     } else {
       coll.reset(undefined, opts);
-      return components ? this.append(components, opts) : ([] as any);
+      return (components ? this.append(components, opts) : []) as any;
     }
   }
 
@@ -1220,7 +1275,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
       traits.setTarget(this);
 
       if (traitsI.length) {
-        traitsI.forEach(tr => tr.attributes && delete tr.attributes.value);
         traits.add(traitsI);
       }
 
@@ -1269,7 +1323,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    */
   getTrait(id: string) {
     return (
-      this.getTraits().filter(trait => {
+      this.getTraits().filter((trait) => {
         return trait.get('id') === id || trait.get('name') === id;
       })[0] || null
     );
@@ -1289,7 +1343,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
   updateTrait(id: string, props: Partial<TraitProperties>) {
     const trait = this.getTrait(id);
     trait && trait.set(props);
-    this.em?.trigger('component:toggled');
+    this.em?.trigger(ComponentsEvents.toggled);
     return this;
   }
 
@@ -1317,10 +1371,10 @@ export default class Component extends StyleableModel<ComponentProperties> {
    */
   removeTrait(id: string | string[]) {
     const ids = isArray(id) ? id : [id];
-    const toRemove = ids.map(id => this.getTrait(id));
+    const toRemove = ids.map((id) => this.getTrait(id));
     const { traits } = this;
     const removed = toRemove.length ? traits.remove(toRemove) : [];
-    this.em?.trigger('component:toggled');
+    this.em?.trigger(ComponentsEvents.toggled);
     return isArray(removed) ? removed : [removed];
   }
 
@@ -1340,7 +1394,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
   addTrait(trait: Parameters<Traits['add']>[0], opts: AddOptions = {}) {
     this.__loadTraits();
     const added = this.traits.add(trait, opts);
-    this.em?.trigger('component:toggled');
+    this.em?.trigger(ComponentsEvents.toggled);
     return isArray(added) ? added : [added];
   }
 
@@ -1357,30 +1411,25 @@ export default class Component extends StyleableModel<ComponentProperties> {
     if (!clm) return [];
     // @ts-ignore
     if (arr.models) return [...arr.models];
-    arr.forEach(val => res.push(clm.add(val) as Selector));
+    arr.forEach((val) => res.push(clm.add(val) as Selector));
     return res;
   }
 
   /**
    * Override original clone method
    * @private
-   */
-  clone(opt: { symbol?: boolean; symbolInv?: boolean } = {}) {
+   * @ts-ignore */
+  clone(opt: { symbol?: boolean; symbolInv?: boolean; frame?: Frame } = {}): this {
     const em = this.em;
-    const attr = { ...this.attributes };
-    const opts = { ...this.opt };
+    const attr = this.dataResolverWatchers.getProps(this.attributes);
+    const opts = { ...this.opt, frame: opt.frame ?? undefined };
     const id = this.getId();
     const cssc = em?.Css;
-    attr.attributes = { ...attr.attributes };
-    delete attr.attributes.id;
-    // @ts-ignore
     attr.components = [];
-    // @ts-ignore
     attr.classes = [];
-    // @ts-ignore
     attr.traits = [];
 
-    if (this.__isSymbolTop()) {
+    if (isSymbolRoot(this)) {
       opt.symbol = true;
     }
 
@@ -1389,24 +1438,23 @@ export default class Component extends StyleableModel<ComponentProperties> {
       attr.components[i] = md.clone({ ...opt, _inner: 1 });
     });
     this.get('traits')!.each((md, i) => {
-      // @ts-ignore
       attr.traits[i] = md.clone();
     });
     this.get('classes')!.each((md, i) => {
-      // @ts-ignore
       attr.classes[i] = md.get('name');
     });
 
     attr.status = '';
     // @ts-ignore
     opts.collection = null;
+    opts.forCloning = true;
     // @ts-ignore
     const cloned = new this.constructor(attr, opts);
 
     // Clone component specific rules
     const newId = `#${cloned.getId()}`;
     const rulesToClone = cssc ? cssc.getRules(`#${id}`) : [];
-    rulesToClone.forEach(rule => {
+    rulesToClone.forEach((rule) => {
       const newRule = rule.clone();
       // @ts-ignore
       newRule.set('selectors', [newId]);
@@ -1416,37 +1464,38 @@ export default class Component extends StyleableModel<ComponentProperties> {
     // Symbols
     // If I clone an inner symbol, I have to reset it
     cloned.set(keySymbols, 0);
-    const symbol = this.__getSymbol();
-    const symbols = this.__getSymbols();
+    const symbol = getSymbolMain(this);
+    const symbols = getSymbolInstances(this);
 
     if (!opt.symbol && (symbol || symbols)) {
       cloned.set(keySymbol, 0);
       cloned.set(keySymbols, 0);
     } else if (symbol) {
+      const mainSymbolInstances = getSymbolInstances(symbol) ?? [];
       // Contains already a reference to a symbol
-      symbol.set(keySymbols, [...symbol.__getSymbols()!, cloned]);
-      cloned.__initSymb();
+      symbol.set(keySymbols, [...mainSymbolInstances!, cloned]);
+      initSymbol(cloned);
     } else if (opt.symbol) {
       // Request to create a symbol
-      if (this.__isSymbol()) {
+      if (isSymbolMain(this)) {
         // Already a symbol, cloned should be an instance
         this.set(keySymbols, [...symbols!, cloned]);
         cloned.set(keySymbol, this);
-        cloned.__initSymb();
+        initSymbol(cloned);
       } else if (opt.symbolInv) {
         // Inverted, cloned is the instance, the origin is the main symbol
         this.set(keySymbols, [cloned]);
         cloned.set(keySymbol, this);
-        [this, cloned].map(i => i.__initSymb());
+        [this, cloned].map((i) => initSymbol(i));
       } else {
         // Cloned becomes the main symbol
         cloned.set(keySymbols, [this]);
-        [this, cloned].map(i => i.__initSymb());
+        [this, cloned].map((i) => initSymbol(i));
         this.set(keySymbol, cloned);
       }
     }
 
-    const event = 'component:clone';
+    const event = ComponentsEvents.clone;
     em && em.trigger(event, cloned);
     this.trigger(event, cloned);
 
@@ -1459,7 +1508,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @param {Boolean} [opts.noCustom] Avoid custom name assigned to the component.
    * @returns {String}
    * */
-  getName(opts: { noCustom?: boolean } = {}) {
+  getName(opts: { noCustom?: boolean } = {}): string {
     const { em } = this;
     const { type, tagName, name } = this.attributes;
     const defName = type || tagName;
@@ -1479,6 +1528,14 @@ export default class Component extends StyleableModel<ComponentProperties> {
       i18nDefName || // Use local component `type` key (eg. `domComponents.names.image`)
       capitalize(defName) // Use component `type` key
     );
+  }
+
+  /**
+   * Update component name.
+   * @param {String} name New name.
+   */
+  setName(name?: string, opts: SetOptions = {}) {
+    this.set('custom-name', name, opts);
   }
 
   /**
@@ -1521,59 +1578,16 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * // -> <span title="Custom attribute"></span>
    */
   toHTML(opts: ToHTMLOptions = {}): string {
-    const model = this;
-    const attrs = [];
     const customTag = opts.tag;
-    const tag = customTag || model.get('tagName');
-    const sTag = model.get('void');
-    const customAttr = opts.attributes;
-    let attributes = this.getAttrToHTML();
+    const tag = customTag || this.get('tagName');
     delete opts.tag;
 
-    // Get custom attributes if requested
-    if (customAttr) {
-      if (isFunction(customAttr)) {
-        attributes = customAttr(model, attributes) || {};
-      } else if (isObject(customAttr)) {
-        attributes = customAttr;
-      }
-    }
-
-    if (opts.withProps) {
-      const props = this.toJSON();
-
-      forEach(props, (value, key) => {
-        const skipProps = ['classes', 'attributes', 'components'];
-        if (key[0] !== '_' && skipProps.indexOf(key) < 0) {
-          attributes[`data-gjs-${key}`] = isArray(value) || isObject(value) ? JSON.stringify(value) : value;
-        }
-      });
-    }
-
-    for (let attr in attributes) {
-      const val = attributes[attr];
-
-      if (!isUndefined(val) && val !== null) {
-        if (isBoolean(val)) {
-          val && attrs.push(attr);
-        } else {
-          let valueRes = '';
-          if (opts.altQuoteAttr && isString(val) && val.indexOf('"') >= 0) {
-            valueRes = `'${val.replace(/'/g, '&apos;')}'`;
-          } else {
-            const value = isString(val) ? val.replace(/"/g, '&quot;') : val;
-            valueRes = `"${value}"`;
-          }
-
-          attrs.push(`${attr}=${valueRes}`);
-        }
-      }
-    }
-
-    const attrString = attrs.length ? ` ${attrs.join(' ')}` : '';
-    const inner = model.getInnerHTML(opts);
-    let code = `<${tag}${attrString}${sTag ? '/' : ''}>${inner}`;
-    !sTag && (code += `</${tag}>`);
+    const attr = this.__attrToString(opts);
+    const attrString = attr ? ` ${attr}` : '';
+    const inner = this.getInnerHTML(opts);
+    const skipEndTag = !inner && this.get('void');
+    let code = `<${tag}${attrString}${skipEndTag ? '/' : ''}>${inner}`;
+    !skipEndTag && (code += `</${tag}>`);
 
     return code;
   }
@@ -1589,7 +1603,55 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
   __innerHTML(opts: ToHTMLOptions = {}) {
     const cmps = this.components();
-    return !cmps.length ? this.get('content') : cmps.map(c => c.toHTML(opts)).join('');
+    return !cmps.length ? this.content : cmps.map((c) => c.toHTML(opts)).join('');
+  }
+
+  __attrToString(opts: ToHTMLOptions = {}) {
+    const attrs = [];
+    const customAttr = opts.attributes;
+    let attributes = this.getAttrToHTML(opts);
+
+    // Get custom attributes if requested
+    if (customAttr) {
+      if (isFunction(customAttr)) {
+        attributes = customAttr(this, attributes) || {};
+      } else if (isObject(customAttr)) {
+        attributes = customAttr;
+      }
+    }
+
+    if (opts.withProps) {
+      const props = this.toJSON();
+      forEach(props, (value, key) => {
+        const skipProps = ['classes', 'attributes', 'components'];
+        if (key[0] !== '_' && skipProps.indexOf(key) < 0) {
+          attributes[`data-gjs-${key}`] =
+            isArray(value) || isObject(value) ? JSON.stringify(value) : isBoolean(value) ? `${value}` : value;
+        }
+      });
+    }
+
+    for (let attr in attributes) {
+      const val = attributes[attr];
+
+      if (!isUndefined(val) && val !== null) {
+        if (isBoolean(val)) {
+          val && attrs.push(attr);
+        } else {
+          let valueRes = '';
+          if (opts.altQuoteAttr && isString(val) && val.indexOf('"') >= 0) {
+            valueRes = `'${escapeAltQuoteAttrValue(val)}'`;
+          } else {
+            const value = isString(val) ? escapeAttrValue(val) : val;
+            valueRes = `"${value}"`;
+          }
+
+          attrs.push(`${attr}=${valueRes}`);
+        }
+      }
+    }
+
+    return attrs.join(' ');
   }
 
   /**
@@ -1597,10 +1659,14 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @return {Object}
    * @private
    */
-  getAttrToHTML() {
-    var attr = this.getAttributes();
-    delete attr.style;
-    return attr;
+  getAttrToHTML(opts?: ToHTMLOptions) {
+    const attrs = this.getAttributes();
+
+    if (avoidInline(this.em) && opts?.keepInlineStyle !== true) {
+      delete attrs.style;
+    }
+
+    return attrs;
   }
 
   /**
@@ -1610,20 +1676,26 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @private
    */
   toJSON(opts: ObjectAny = {}): ComponentDefinition {
-    const obj = Model.prototype.toJSON.call(this, opts);
-    obj.attributes = this.getAttributes();
+    let obj = super.toJSON(opts, { attributes: this.getAttributes() });
+    delete obj.dataResolverWatchers;
     delete obj.attributes.class;
     delete obj.toolbar;
     delete obj.traits;
     delete obj.status;
     delete obj.open; // used in Layers
     delete obj._undoexc;
+    delete obj.delegate;
+    if (this.collectionsStateMap && Object.getOwnPropertyNames(this.collectionsStateMap).length > 0) {
+      delete obj[keySymbol];
+      delete obj[keySymbolOvrd];
+      delete obj[keySymbols];
+    }
 
     if (!opts.fromUndo) {
       const symbol = obj[keySymbol];
       const symbols = obj[keySymbols];
       if (symbols && isArray(symbols)) {
-        obj[keySymbols] = symbols.filter(i => i).map(i => (i.getId ? i.getId() : i));
+        obj[keySymbols] = symbols.filter((i) => i).map((i) => (i.getId ? i.getId() : i));
       }
       if (symbol && !isString(symbol)) {
         obj[keySymbol] = symbol.getId();
@@ -1654,13 +1726,13 @@ export default class Component extends StyleableModel<ComponentProperties> {
       delete obj.type;
     }
 
-    forEach(['attributes', 'style'], prop => {
+    forEach(['attributes', 'style'], (prop) => {
       if (isEmpty(defaults[prop]) && isEmpty(obj[prop])) {
         delete obj[prop];
       }
     });
 
-    forEach(['classes', 'components'], prop => {
+    forEach(['classes', 'components'], (prop) => {
       if (!obj[prop] || (isEmpty(defaults[prop]) && !obj[prop].length)) {
         delete obj[prop];
       }
@@ -1675,6 +1747,10 @@ export default class Component extends StyleableModel<ComponentProperties> {
    */
   getId(): string {
     let attrs = this.get('attributes') || {};
+    const { shouldSync, itemId } = checkAndGetSyncableCollectionItemId(this);
+    if (shouldSync) {
+      attrs.id = itemId;
+    }
     return attrs.id || this.ccid || this.cid;
   }
 
@@ -1684,9 +1760,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @return {this}
    */
   setId(id: string, opts?: SetOptions & { idUpdate?: boolean }) {
-    const attrs = { ...this.get('attributes') };
-    attrs.id = id;
-    this.set('attributes', attrs, opts);
+    this.addAttributes({ id }, opts);
     return this;
   }
 
@@ -1696,7 +1770,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @param {Frame} frame Specific frame from which taking the element
    * @return {HTMLElement}
    */
-  getEl(frame = undefined) {
+  getEl(frame?: Frame) {
     const view = this.getView(frame);
     return view && view.el;
   }
@@ -1708,17 +1782,12 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @return {ComponentView}
    */
   getView(frame?: Frame) {
-    let { view, views } = this;
-
-    if (frame) {
-      view = views.filter(view => view._getFrame() === frame.view)[0];
-    }
-
-    return view;
+    return super.getView(frame) as ComponentView | undefined;
   }
 
   getCurrentView() {
-    const frame = (this.em.get('currentFrame') || {}).model;
+    const frameView = this.em.getCurrentFrame();
+    const frame = frameView?.model;
     return this.getView(frame);
   }
 
@@ -1750,16 +1819,16 @@ export default class Component extends StyleableModel<ComponentProperties> {
     } else {
       // Deprecated
       // Need to convert script functions to strings
-      if (typeof scr == 'function') {
-        var scrStr = scr.toString().trim();
-        scrStr = scrStr.replace(/^function[\s\w]*\(\)\s?\{/, '').replace(/\}$/, '');
+      if (isFunction(scr)) {
+        let scrStr = scr.toString().trim();
+        scrStr = scrStr.slice(scrStr.indexOf('{') + 1, scrStr.lastIndexOf('}'));
         scr = scrStr.trim();
       }
 
-      var config = this.em.getConfig();
-      var tagVarStart = escapeRegExp(config.tagVarStart || '{[ ');
-      var tagVarEnd = escapeRegExp(config.tagVarEnd || ' ]}');
-      var reg = new RegExp(`${tagVarStart}([\\w\\d-]*)${tagVarEnd}`, 'g');
+      const config = this.em.getConfig();
+      const tagVarStart = escapeRegExp(config.tagVarStart || '{[ ');
+      const tagVarEnd = escapeRegExp(config.tagVarEnd || ' ]}');
+      const reg = new RegExp(`${tagVarStart}([\\w\\d-]*)${tagVarEnd}`, 'g');
       scr = scr.replace(reg, (match, v) => {
         // If at least one match is found I have to track this change for a
         // better optimization inside JS generator
@@ -1787,6 +1856,10 @@ export default class Component extends StyleableModel<ComponentProperties> {
       });
   }
 
+  emitWithEditor(event: string, data?: Record<string, any>, extra?: Record<string, any>) {
+    [this.em, this].forEach((item) => item?.trigger(event, data, extra));
+  }
+
   /**
    * Execute callback function on itself and all inner components
    * @param  {Function} clb Callback function, the model is passed as an argument
@@ -1799,7 +1872,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
   onAll(clb: (cmp: Component) => void) {
     if (isFunction(clb)) {
       clb(this);
-      this.components().forEach(model => model.onAll(clb));
+      this.components().forEach((model) => model.onAll(clb));
     }
     return this;
   }
@@ -1814,7 +1887,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    */
   forEachChild(clb: (child: Component) => void) {
     if (isFunction(clb)) {
-      this.components().forEach(child => {
+      this.components().forEach((child) => {
         clb(child);
         child.forEachChild(clb);
       });
@@ -1829,7 +1902,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
     const { em } = this;
     const coll = this.collection;
     const remove = () => {
-      coll && coll.remove(this, { ...opts, action: 'remove-component' });
+      coll && coll.remove(this, { action: ActionLabelComponents.remove, ...opts });
       // Component without parent
       if (!coll) {
         this.components('', opts);
@@ -1837,9 +1910,16 @@ export default class Component extends StyleableModel<ComponentProperties> {
       }
     };
     const rmOpts = { ...opts };
-    [this, em].map(i => i.trigger('component:remove:before', this, remove, rmOpts));
+    [this, em].map((i) => i.trigger(ComponentsEvents.removeBefore, this, remove, rmOpts));
     !rmOpts.abort && remove();
     return this;
+  }
+
+  destroy(options?: ModelDestroyOptions | undefined): false | JQueryXHR {
+    this.stopListening(this.components(), 'add remove reset', this.syncOnComponentChange);
+    this.dataResolverWatchers.destroy();
+    this.__onDestroy();
+    return super.destroy(options);
   }
 
   /**
@@ -1863,8 +1943,9 @@ export default class Component extends StyleableModel<ComponentProperties> {
         if (sameParent && at && at > index) {
           opts.at = at - 1;
         }
-        this.remove({ temporary: 1 });
-        component.append(this, opts);
+        const action = ActionLabelComponents.move;
+        this.remove({ action, temporary: 1 });
+        component.append(this, { action, ...opts });
         this.emitUpdate();
       }
     }
@@ -1888,7 +1969,10 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
     if (!cmp) return false;
 
-    return this instanceof cmp;
+    // A tiny hack to make isInstanceOf work properly where there a multiple inheritance
+    const { typeExtends } = this.constructor as typeof Component;
+
+    return this instanceof cmp || typeExtends.has(type);
   }
 
   /**
@@ -1955,6 +2039,20 @@ export default class Component extends StyleableModel<ComponentProperties> {
     return rule?.get('selectors')!.at(0);
   }
 
+  private _moveInlineStyleToRule() {
+    const inlineStyle = this.get('style');
+    const hasInlineStyle =
+      (isString(inlineStyle) && inlineStyle.length > 0) ||
+      (isObject(inlineStyle) && Object.keys(inlineStyle).length > 0);
+
+    if (avoidInline(this.em) && hasInlineStyle) {
+      const opts = { avoidStore: true, noUndo: true, state: '', mediaText: '' };
+      const style = this.getStyle({ inline: true, skipResolve: true });
+      const baseStyle = this.getStyle({ ...opts, skipResolve: true });
+      this.setStyle({ ...baseStyle, ...style }, { ...opts, addStyle: style });
+    }
+  }
+
   _idUpdated(m: any, v: any, opts: { idUpdate?: boolean } = {}) {
     if (opts.idUpdate) return;
 
@@ -1978,53 +2076,90 @@ export default class Component extends StyleableModel<ComponentProperties> {
     selector && selector.set({ name: id, label: id });
   }
 
+  static typeExtends = new Set<string>();
+  static isParsedNode?: (node: ParsedNode, opts?: any) => ComponentDefinitionDefined | boolean | undefined;
+
   static getDefaults() {
     return result(this.prototype, 'defaults');
   }
 
-  static isComponent(el: HTMLElement): ComponentDefinitionDefined | boolean | undefined {
+  static isComponent(el: HTMLElement, opts?: any): ComponentDefinitionDefined | boolean | undefined {
     return { tagName: toLowerCase(el.tagName) };
   }
 
   static ensureInList(model: Component) {
     const list = Component.getList(model);
-    const id = model.getId();
+    const propId = model.id as string | undefined;
+    const id = propId || model.getId();
     const current = list[id];
 
     if (!current) {
-      // Insert in list
-      list[id] = model;
+      Component.setListId(list, id, model);
     } else if (current !== model) {
-      // Create new ID
+      const keepIdsCrossPages = model.em?.Components.config.keepAttributeIdsCrossPages;
+      const currentPage = current.page;
+      const modelPage = model.page;
+      const samePage = !!currentPage && !!modelPage && currentPage === modelPage;
       const nextId = Component.getIncrementId(id, list);
-      model.setId(nextId);
+
+      if (samePage || !keepIdsCrossPages) {
+        model.setId(nextId);
+      } else {
+        model.set({ id: nextId });
+      }
+
       list[nextId] = model;
     }
 
-    model.components().forEach(i => Component.ensureInList(i));
+    model.components().forEach((i) => Component.ensureInList(i));
   }
 
-  static createId(model: Component, opts: any = {}) {
+  static createId(model: Component, opts: CheckIdOptions = {}) {
     const list = Component.getList(model);
+    const keepIdsCrossPages = model.em?.Components.config.keepAttributeIdsCrossPages;
     const { idMap = {} } = opts;
-    let { id } = model.get('attributes')!;
-    let nextId;
+    const attrs = model.get('attributes') || {};
+    const attrId = attrs.id as string | undefined;
+    const propId = model.id as string | undefined;
+    const currentId = propId ?? attrId;
+    let nextId: string;
 
-    if (id) {
-      nextId = Component.getIncrementId(id, list, opts);
-      model.setId(nextId);
-      if (id !== nextId) idMap[id] = nextId;
+    if (propId) {
+      nextId = Component.getIncrementId(propId, list, opts);
+      if (nextId !== propId) {
+        model.set({ id: nextId });
+      }
+    } else if (attrId) {
+      const existing = list[attrId] as Component | undefined;
+
+      if (!existing || existing === model) {
+        nextId = attrId;
+      } else {
+        const existingPage = existing.page;
+        const newPage = model.page;
+        const samePage = !!existingPage && !!newPage && existingPage === newPage;
+        nextId = Component.getIncrementId(attrId, list, opts);
+
+        if (samePage || !keepIdsCrossPages) {
+          model.setId(nextId);
+        } else {
+          model.set({ id: nextId });
+        }
+      }
     } else {
       nextId = Component.getNewId(list);
     }
 
-    list[nextId] = model;
+    if (!!currentId && currentId !== nextId) {
+      idMap[currentId] = nextId;
+    }
+
+    Component.setListId(list, nextId, model);
     return nextId;
   }
 
   static getNewId(list: ObjectAny) {
-    const count = Object.keys(list).length;
-    // Testing 1000000 components with `+ 2` returns 0 collisions
+    const count = Component.getListCount(list);
     const ilen = count.toString().length + 2;
     const uid = (Math.random() + 1.1).toString(36).slice(-ilen);
     let newId = `i${uid}`;
@@ -2034,6 +2169,31 @@ export default class Component extends StyleableModel<ComponentProperties> {
     }
 
     return newId;
+  }
+
+  static getListCount(list: ObjectAny) {
+    const listWithCounter = list as ObjectAny & { [idsMapCounter]?: number };
+    let count = listWithCounter[idsMapCounter];
+
+    if (isUndefined(count)) {
+      count = Object.keys(list).length;
+      Object.defineProperty(list, idsMapCounter, {
+        configurable: true,
+        writable: true,
+        value: count,
+      });
+    }
+
+    return count;
+  }
+
+  static setListId(list: ObjectAny, id: string, model: Component) {
+    if (!list[id]) {
+      const listWithCounter = list as ObjectAny & { [idsMapCounter]?: number };
+      listWithCounter[idsMapCounter] = Component.getListCount(list) + 1;
+    }
+
+    list[id] = model;
   }
 
   static getIncrementId(id: string, list: ObjectAny, opts: { keepIds?: string[] } = {}) {
@@ -2052,22 +2212,19 @@ export default class Component extends StyleableModel<ComponentProperties> {
   }
 
   static getList(model: Component) {
-    const { opt = {} } = model;
-    // @ts-ignore
-    const { domc, em } = opt;
-    const dm = domc || em?.Components;
-    return dm ? dm.componentsById : {};
+    return model.em?.Components?.componentsById ?? {};
   }
 
   static checkId(
     components: ComponentDefinitionDefined | ComponentDefinitionDefined[],
     styles: CssRuleJSON[] = [],
     list: ObjectAny = {},
-    opts: { keepIds?: string[] } = {}
+    opts: CheckIdOptions = {},
   ) {
+    opts.updatedIds = opts.updatedIds || {};
     const comps = isArray(components) ? components : [components];
-    const { keepIds = [] } = opts;
-    comps.forEach(comp => {
+    const { keepIds = [], idMap = {}, updatedIds } = opts;
+    comps.forEach((comp) => {
       comp.attributes;
       const { attributes = {}, components } = comp;
       const { id } = attributes;
@@ -2075,10 +2232,12 @@ export default class Component extends StyleableModel<ComponentProperties> {
       // Check if we have collisions with current components
       if (id && list[id] && keepIds.indexOf(id) < 0) {
         const newId = Component.getIncrementId(id, list);
+        updatedIds[id] = updatedIds[id] ? [...updatedIds[id], comp] : [comp];
+        idMap[id] = newId;
         attributes.id = newId;
         // Update passed styles
         isArray(styles) &&
-          styles.forEach(style => {
+          styles.forEach((style) => {
             const { selectors } = style;
             selectors.forEach((sel, idx) => {
               if (sel === `#${id}`) selectors[idx] = `#${newId}`;
@@ -2088,5 +2247,9 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
       components && Component.checkId(components, styles, list, opts);
     });
+
+    return {
+      updatedIds: opts.updatedIds,
+    };
   }
 }

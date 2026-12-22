@@ -2,26 +2,29 @@ import { AssetManagerConfig } from '../../asset_manager/config/config';
 import { BlockManagerConfig } from '../../block_manager/config/config';
 import { CanvasConfig } from '../../canvas/config/config';
 import { CodeManagerConfig } from '../../code_manager/config/config';
+import { CssGeneratorBuildOptions } from '../../code_manager/model/CssGenerator';
+import { HTMLGeneratorBuildOptions } from '../../code_manager/model/HtmlGenerator';
+import { CommandsConfig } from '../../commands/config/config';
+import { ObjectAny } from '../../common';
 import { CssComposerConfig } from '../../css_composer/config/config';
+import type { DataSourcesConfig } from '../../data_sources/config/config';
 import { DeviceManagerConfig } from '../../device_manager/config/config';
+import { DomComponentsConfig } from '../../dom_components/config/config';
 import { I18nConfig } from '../../i18n/config';
+import { KeymapsConfig } from '../../keymaps/config';
 import { ModalConfig } from '../../modal_dialog/config/config';
 import { LayerManagerConfig } from '../../navigator/config/config';
-import { PageManagerConfig } from '../../pages';
+import { PageManagerConfig } from '../../pages/types';
 import { PanelsConfig } from '../../panels/config/config';
 import { ParserConfig } from '../../parser/config/config';
+import { PluginInput } from '../../plugin_manager/types';
 import { RichTextEditorConfig } from '../../rich_text_editor/config/config';
 import { SelectorManagerConfig } from '../../selector_manager/config/config';
 import { StorageManagerConfig } from '../../storage_manager/config/config';
-import { UndoManagerConfig } from '../../undo_manager/config';
-import { Plugin } from '../../plugin_manager';
-import { TraitManagerConfig } from '../../trait_manager/config/config';
-import { CommandsConfig } from '../../commands/config/config';
 import { StyleManagerConfig } from '../../style_manager/config/config';
-import { DomComponentsConfig } from '../../dom_components/config/config';
-import { HTMLGeneratorBuildOptions } from '../../code_manager/model/HtmlGenerator';
-import { CssGeneratorBuildOptions } from '../../code_manager/model/CssGenerator';
-import { ObjectAny } from '../../common';
+import { TraitManagerConfig } from '../../trait_manager/config/config';
+import { UndoManagerConfig } from '../../undo_manager/config';
+import { ColorPickerOptions } from '../../utils/ColorPicker';
 
 export interface EditorConfig {
   /**
@@ -45,7 +48,7 @@ export interface EditorConfig {
    * Array of plugins to execute on start.
    * @default []
    */
-  plugins?: (string | Plugin<any>)[];
+  plugins?: PluginInput[];
 
   /**
    * Custom options for plugins
@@ -203,12 +206,6 @@ export interface EditorConfig {
   tagVarEnd?: string;
 
   /**
-   * When false, removes empty text nodes when parsed, unless they contain a space.
-   * @default false
-   */
-  keepEmptyTextNodes?: boolean;
-
-  /**
    * Return JS of components inside HTML from 'editor.getHtml()'.
    * @default true
    */
@@ -356,6 +353,11 @@ export interface EditorConfig {
   commands?: CommandsConfig;
 
   /**
+   * Configurations for keymaps
+   */
+  keymaps?: KeymapsConfig;
+
+  /**
    * Configurations for Css Composer.
    */
   cssComposer?: CssComposerConfig;
@@ -400,6 +402,11 @@ export interface EditorConfig {
    */
   parser?: ParserConfig;
 
+  /**
+   * Configurations for Data Sources.
+   */
+  dataSources?: DataSourcesConfig;
+
   /** Texts **/
   textViewCode?: string;
 
@@ -415,17 +422,17 @@ export interface EditorConfig {
    */
   customUI?: boolean;
   el?: HTMLElement;
-  multiFrames?: boolean;
+
   /**
    * Color picker options.
    */
-  colorPicker?: ObjectAny;
+  colorPicker?: ColorPickerOptions;
   pStylePrefix?: string;
 }
 
 export type EditorConfigKeys = keyof EditorConfig;
 
-const config: EditorConfig = {
+const config: () => EditorConfig = () => ({
   stylePrefix: 'gjs-',
   components: '',
   style: '',
@@ -448,7 +455,6 @@ const config: EditorConfig = {
   mediaCondition: 'max-width',
   tagVarStart: '{[ ',
   tagVarEnd: ' ]}',
-  keepEmptyTextNodes: false,
   jsInHtml: true,
   nativeDnD: true,
   multipleSelection: true,
@@ -460,6 +466,7 @@ const config: EditorConfig = {
   listenToEl: [],
   cssIcons: 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css',
   icons: {
+    /* eslint-disable max-len */
     close:
       '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"></path></svg>',
     move: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13,6V11H18V7.75L22.25,12L18,16.25V13H13V18H16.25L12,22.25L7.75,18H11V13H6V16.25L1.75,12L6,7.75V11H11V6H7.75L12,1.75L16.25,6H13Z"/></svg>',
@@ -475,6 +482,7 @@ const config: EditorConfig = {
     eye: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" /></svg>',
     eyeOff:
       '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" /></svg>',
+    /* eslint-enable max-len */
   },
   i18n: {},
   undoManager: {},
@@ -496,8 +504,7 @@ const config: EditorConfig = {
   traitManager: {},
   textViewCode: 'Code',
   keepUnusedStyles: false,
-  multiFrames: false,
   customUI: false,
-};
+});
 
 export default config;

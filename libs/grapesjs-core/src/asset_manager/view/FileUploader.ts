@@ -1,8 +1,29 @@
+import AssetManager from '..';
 import { View } from '../../common';
 import EditorModel from '../../editor/model/Editor';
-import fetch from '../../utils/fetch';
 import html from '../../utils/html';
 import { AssetManagerConfig } from '../config/config';
+import { UploadFileClb, UploadFileOptions } from '../types';
+
+/**
+ * Check if a file matches an `accept` attribute value.
+ * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/file#accept
+ * Allows everything when empty or a bare wildcard; otherwise supports MIME
+ * wildcards (`image/*`), exact MIME (`image/png`), and extensions (`.png`).
+ */
+export function isFileAccepted(file: File, accept?: string | null): boolean {
+  const acc = (accept || '').trim();
+  if (!acc || acc === '*' || acc === '*/*') return true;
+  const type = (file.type || '').toLowerCase();
+  const name = (file.name || '').toLowerCase();
+  return acc.split(',').some((raw) => {
+    const token = raw.trim().toLowerCase();
+    if (!token) return false;
+    if (token.startsWith('.')) return name.endsWith(token); // extension
+    if (token.endsWith('/*')) return type.startsWith(token.slice(0, -1)); // e.g. "image/"
+    return type === token; // exact MIME
+  });
+}
 
 type FileUploaderTemplateProps = {
   pfx: string;
@@ -18,7 +39,7 @@ export default class FileUploaderView extends View {
   pfx: string;
   ppfx: string;
   em: EditorModel;
-  module: any;
+  module: AssetManager;
   target: any;
   uploadId: string;
   disabled: boolean;
@@ -52,7 +73,7 @@ export default class FileUploaderView extends View {
   constructor(opts: any = {}) {
     super(opts);
     this.options = opts;
-    const c = opts.config || {};
+    const c = (opts.config || {}) as AssetManagerConfig & { pStylePrefix?: string; disableUpload?: boolean };
     this.module = opts.module;
     this.config = c;
     // @ts-ignore
@@ -80,7 +101,7 @@ export default class FileUploaderView extends View {
    */
   onUploadStart() {
     const { module } = this;
-    module && module.__propEv('asset:upload:start');
+    module?.__propEv(module.events.uploadStart);
   }
 
   /**
@@ -90,7 +111,7 @@ export default class FileUploaderView extends View {
    */
   onUploadEnd(res: any) {
     const { $el, module } = this;
-    module && module.__propEv('asset:upload:end', res);
+    module?.__propEv(module.events.uploadEnd, res);
     const input = $el.find('input');
     input && input.val('');
   }
@@ -104,7 +125,7 @@ export default class FileUploaderView extends View {
     const { module } = this;
     console.error(err);
     this.onUploadEnd(err);
-    module && module.__propEv('asset:upload:error', err);
+    module?.__propEv(module.events.uploadError, err);
   }
 
   /**
@@ -112,7 +133,7 @@ export default class FileUploaderView extends View {
    * @param  {string} text Response text
    * @private
    */
-  onUploadResponse(text: string, clb?: (json: any) => void) {
+  onUploadResponse(text: string, clb?: UploadFileClb) {
     const { module, config, target } = this;
     let json;
     try {
@@ -121,7 +142,7 @@ export default class FileUploaderView extends View {
       json = text;
     }
 
-    module && module.__propEv('asset:upload:response', json);
+    module?.__propEv(module.events.uploadResponse, json);
 
     if (config.autoAdd && target) {
       target.add(json.data, { at: 0 });
@@ -137,9 +158,16 @@ export default class FileUploaderView extends View {
    * @return {Promise}
    * @private
    * */
-  uploadFile(e: DragEvent, clb?: () => void) {
-    // @ts-ignore
-    const files = e.dataTransfer ? e.dataTransfer.files : e.target.files;
+  uploadFile(e: DragEvent, clb?: UploadFileClb, opts?: UploadFileOptions) {
+    opts; // Options are not used here but can be used by the custom uploadFile function
+    const allFiles = e.dataTransfer ? e.dataTransfer.files : ((e.target as any)?.files as FileList);
+    // #6032: the `accept` attribute is not enforced by browsers on drag-drop, so filter here.
+    const accept = this.$el.find('input[type=file]').attr('accept');
+    const files = Array.prototype.filter.call(allFiles || [], (f: File) => isFileAccepted(f, accept)) as File[];
+
+    // All dropped files rejected (e.g. a video on an image upload) -> do nothing.
+    if (allFiles && allFiles.length && !files.length) return;
+
     const { config } = this;
     const { beforeUpload } = config;
 
@@ -155,7 +183,7 @@ export default class FileUploaderView extends View {
 
     if (this.multiUpload) {
       for (let i = 0; i < files.length; i++) {
-        body.append(`${config.uploadName}[]`, files[i]);
+        body.append(`${config.uploadName}${config.multiUploadSuffix}`, files[i]);
       }
     } else if (files.length) {
       body.append(config.uploadName!, files[0]);
@@ -181,7 +209,7 @@ export default class FileUploaderView extends View {
       const fetchResult = customFetch
         ? customFetch(url, fetchOptsResult)
         : fetch(url, fetchOptsResult).then((res: any) =>
-            ((res.status / 200) | 0) == 1 ? res.text() : res.text().then((text: string) => Promise.reject(text))
+            ((res.status / 200) | 0) == 1 ? res.text() : res.text().then((text: string) => Promise.reject(text)),
           );
       return fetchResult
         .then((text: string) => this.onUploadResponse(text, clb))
@@ -268,7 +296,7 @@ export default class FileUploaderView extends View {
     cleanEditorElCls();
 
     if ('draggable' in edEl) {
-      [edEl, frameEl].forEach(item => {
+      [edEl, frameEl].forEach((item) => {
         item.ondragover = onDragOver;
         item.ondragleave = onDragLeave;
         item.ondrop = onDrop;
@@ -285,14 +313,14 @@ export default class FileUploaderView extends View {
         disabled: this.disabled,
         multiUpload: this.multiUpload,
         pfx,
-      })
+      }),
     );
     this.initDrop();
     $el.attr('class', pfx + 'file-uploader');
     return this;
   }
 
-  static embedAsBase64(e: DragEvent, clb?: () => void) {
+  static embedAsBase64(e: DragEvent, clb?: UploadFileClb) {
     // List files dropped
     // @ts-ignore
     const files = e.dataTransfer ? e.dataTransfer.files : e.target.files;
@@ -313,7 +341,7 @@ export default class FileUploaderView extends View {
       // and a promise (to track and merge results and errors)
       const promise = new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.addEventListener('load', event => {
+        reader.addEventListener('load', (event) => {
           let type;
           const name = file.name;
 
@@ -356,7 +384,7 @@ export default class FileUploaderView extends View {
             };
 
             const image = new Image();
-            image.addEventListener('error', error => {
+            image.addEventListener('error', (error) => {
               reject(error);
             });
             image.addEventListener('load', () => {
@@ -378,10 +406,10 @@ export default class FileUploaderView extends View {
             resolve(reader.result);
           }
         });
-        reader.addEventListener('error', error => {
+        reader.addEventListener('error', (error) => {
           reject(error);
         });
-        reader.addEventListener('abort', error => {
+        reader.addEventListener('abort', (error) => {
           reject('Aborted');
         });
 
@@ -392,15 +420,15 @@ export default class FileUploaderView extends View {
     }
 
     return Promise.all(promises).then(
-      data => {
+      (data) => {
         response.data = data;
         // @ts-ignore
         this.onUploadResponse(response, clb);
       },
-      error => {
+      (error) => {
         // @ts-ignore
         this.onUploadError(error);
-      }
+      },
     );
   }
 }

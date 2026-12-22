@@ -3,9 +3,8 @@ import { ObjectAny } from '../../common';
 import ComponentImage from '../model/ComponentImage';
 import ComponentView from './ComponentView';
 
-export default class ComponentImageView extends ComponentView {
+export default class ComponentImageView<TComp extends ComponentImage = ComponentImage> extends ComponentView<TComp> {
   classEmpty!: string;
-  model!: ComponentImage;
   el!: HTMLImageElement;
 
   tagName() {
@@ -41,14 +40,17 @@ export default class ComponentImageView extends ComponentView {
       const fu = em.Assets.FileUploader();
       fu?.uploadFile(
         {
-          // @ts-ignore
           dataTransfer: { files: [file] },
-        },
-        (res: any) => {
+        } as unknown as DragEvent,
+        (res) => {
           const obj = res && res.data && res.data[0];
           const src = obj && (isString(obj) ? obj : obj.src);
           src && model.set({ src });
-        }
+        },
+        {
+          componentView: this,
+          file,
+        },
       );
       model.set('file', '');
     }
@@ -96,15 +98,18 @@ export default class ComponentImageView extends ComponentView {
   }
 
   onError() {
-    const fallback = this.model.getSrcResult({ fallback: true });
+    const { model, el } = this;
+    const fallback = model.getSrcResult({ fallback: true });
     if (fallback) {
-      this.el.src = fallback;
+      // Remove srcset to prevent error loop on src update #6332
+      if (el.srcset) el.srcset = '';
+      el.src = fallback;
     }
   }
 
   onLoad() {
     // Used to update component tools box (eg. toolbar, resizer) once the image is loaded
-    this.em.trigger('change:canvasOffset');
+    this.em.Canvas.refresh({ all: true });
   }
 
   noDrag(ev: Event) {

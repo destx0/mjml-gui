@@ -1,6 +1,9 @@
-.#{$mdl-prefix} {
+@use 'gjs_vars';
+@use 'gjs_category_general';
+
+.#{gjs_vars.$mdl-prefix} {
   &container {
-    font-family: $mainFont;
+    font-family: var(--gjs-main-font);
     overflow-y: auto;
     position: fixed;
     background-color: rgba(0, 0, 0, 0.5);
@@ -14,7 +17,7 @@
 
   &dialog {
     text-shadow: -1px -1px 0 rgba(0, 0, 0, 0.05);
-    animation: #{$app-prefix}slide-down 0.215s;
+    animation: #{gjs_vars.$app-prefix}slide-down 0.215s;
     margin: auto;
     max-width: 850px;
     width: 90%;
@@ -36,8 +39,8 @@
     top: 5px;
   }
 
-  &active .#{$mdl-prefix}dialog {
-    animation: #{$mdl-prefix}slide-down 0.216s;
+  &active .#{gjs_vars.$mdl-prefix}dialog {
+    animation: #{gjs_vars.$mdl-prefix}slide-down 0.216s;
   }
 
   &header,
@@ -48,13 +51,13 @@
 
   &header {
     position: relative;
-    border-bottom: 1px solid $mainDkColor;
+    border-bottom: 1px solid var(--gjs-main-dark-color);
     padding: 15px 15px 7px;
   }
 }
 
-.#{$app-prefix}export-dl::after {
-  content: "";
+.#{gjs_vars.$app-prefix}export-dl::after {
+  content: '';
   clear: both;
   display: block;
   margin-bottom: 10px;

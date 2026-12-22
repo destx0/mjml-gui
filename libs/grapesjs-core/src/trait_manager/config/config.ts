@@ -12,13 +12,21 @@ export interface TraitManagerConfig {
    */
   appendTo?: string | HTMLElement;
 
+  /**
+   * Avoid rendering the default Trait Manager UI.
+   * More about it here: [Custom Trait Manager](https://grapesjs.com/docs/modules/Traits.html#custom-trait-manager).
+   * @default false
+   */
+  custom?: boolean;
+
   optionsTarget?: Record<string, any>[];
 }
 
-const config: TraitManagerConfig = {
+const config: () => TraitManagerConfig = () => ({
   stylePrefix: 'trt-',
   appendTo: '',
   optionsTarget: [{ value: false }, { value: '_blank' }],
-};
+  custom: false,
+});
 
 export default config;

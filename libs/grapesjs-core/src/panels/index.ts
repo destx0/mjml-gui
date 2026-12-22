@@ -27,13 +27,12 @@
  */
 import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
-import defaults, { PanelsConfig } from './config/config';
-import Panel from './model/Panel';
+import defConfig, { PanelsConfig } from './config/config';
+import Panel, { PanelProperties } from './model/Panel';
 import Panels from './model/Panels';
 import PanelsView from './view/PanelsView';
 
 export default class PanelManager extends Module<PanelsConfig> {
-  //config = {};
   panels: Panels;
   PanelsViewObj?: PanelsView;
 
@@ -43,13 +42,8 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @private
    */
   constructor(em: EditorModel) {
-    super(em, 'Panels', defaults);
+    super(em, 'Panels', defConfig());
     this.panels = new Panels(this, this.config.defaults!);
-    for (var name in defaults) {
-      //@ts-ignore
-      if (!(name in this.config)) this.config[name] = defaults[name];
-    }
-    return this;
   }
 
   /**
@@ -65,7 +59,7 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @return {HTMLElement}
    */
   getPanelsEl() {
-    return this.PanelsViewObj && this.PanelsViewObj.el;
+    return this.PanelsViewObj?.el;
   }
 
   /**
@@ -73,31 +67,29 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @param {Object|Panel} panel Object with right properties or an instance of Panel
    * @return {Panel} Added panel. Useful in case passed argument was an Object
    * @example
-   * var newPanel = panelManager.addPanel({
-   *   id: 'myNewPanel',
-   *  visible  : true,
-   *  buttons  : [...],
+   * const newPanel = panelManager.addPanel({
+   *  id: 'myNewPanel',
+   *  visible: true,
+   *  buttons: [...],
    * });
    */
-  addPanel(panel: Panel | Array<Record<string, any>>) {
-    return this.panels.add(panel);
+  addPanel(panel: Panel | PanelProperties) {
+    return this.panels.add(panel as Panel);
   }
 
   /**
    * Remove a panel from the collection
-   * @param {Object|Panel|String} panel Object with right properties or an instance of Panel or Painel id
-   * @return {Panel} Removed panel. Useful in case passed argument was an Object
+   * @param {Panel|String} panel Panel instance or panel id
+   * @return {Panel} Removed panel
    * @example
-   * const newPanel = panelManager.removePanel({
-   *   id: 'myNewPanel',
-   *  visible  : true,
-   *  buttons  : [...],
-   * });
+   * const somePanel = panelManager.getPanel('somePanel');
+   * const removedPanel = panelManager.removePanel(somePanel);
    *
-   * const newPanel = panelManager.removePanel('myNewPanel');
+   * // or by id
+   * const removedPanel = panelManager.removePanel('myNewPanel');
    *
    */
-  removePanel(panel: Panel) {
+  removePanel(panel: Panel | string) {
     return this.panels.remove(panel);
   }
 
@@ -106,10 +98,10 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @param  {string} id Id string
    * @return {Panel|null}
    * @example
-   * var myPanel = panelManager.getPanel('myNewPanel');
+   * const myPanel = panelManager.getPanel('myPanel');
    */
   getPanel(id: string) {
-    var res = this.panels.where({ id });
+    const res = this.panels.where({ id });
     return res.length ? res[0] : null;
   }
 
@@ -119,7 +111,7 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @param {Object|Button} button Button object or instance of Button
    * @return {Button|null} Added button. Useful in case passed button was an Object
    * @example
-   * var newButton = panelManager.addButton('myNewPanel',{
+   * const newButton = panelManager.addButton('myNewPanel',{
    *   id: 'myNewButton',
    *   className: 'someClass',
    *   command: 'someCommand',
@@ -144,8 +136,8 @@ export default class PanelManager extends Module<PanelsConfig> {
    * }
    */
   addButton(panelId: string, button: any) {
-    var pn = this.getPanel(panelId);
-    return pn ? pn.get('buttons').add(button) : null;
+    const pn = this.getPanel(panelId);
+    return pn ? pn.buttons.add(button) : null;
   }
 
   /**
@@ -166,8 +158,8 @@ export default class PanelManager extends Module<PanelsConfig> {
    *
    */
   removeButton(panelId: string, button: any) {
-    var pn = this.getPanel(panelId);
-    return pn && pn.get('buttons').remove(button);
+    const pn = this.getPanel(panelId);
+    return pn && pn.buttons.remove(button);
   }
 
   /**
@@ -176,12 +168,12 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @param {string} id Button's ID
    * @return {Button|null}
    * @example
-   * var button = panelManager.getButton('myPanel','myButton');
+   * const button = panelManager.getButton('myPanel', 'myButton');
    */
   getButton(panelId: string, id: string) {
-    var pn = this.getPanel(panelId);
+    const pn = this.getPanel(panelId);
     if (pn) {
-      var res = pn.get('buttons').where({ id });
+      const res = pn.buttons.where({ id });
       return res.length ? res[0] : null;
     }
     return null;
@@ -193,7 +185,7 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @private
    */
   render() {
-    this.PanelsViewObj && this.PanelsViewObj.remove();
+    this.PanelsViewObj?.remove();
     this.PanelsViewObj = new PanelsView(this.panels);
     return this.PanelsViewObj.render().el;
   }
@@ -203,9 +195,8 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @private
    */
   active() {
-    this.getPanels().each(p => {
-      //@ts-ignore
-      p.get('buttons').each(btn => {
+    this.getPanels().each((p) => {
+      p.buttons.each((btn) => {
         btn.get('active') && btn.trigger('updateActive');
       });
     });
@@ -216,9 +207,8 @@ export default class PanelManager extends Module<PanelsConfig> {
    * @private
    */
   disableButtons() {
-    this.getPanels().each(p => {
-      //@ts-ignore
-      p.get('buttons').each(btn => {
+    this.getPanels().each((p) => {
+      p.buttons.each((btn) => {
         if (btn.get('disable')) btn.trigger('change:disable');
       });
     });

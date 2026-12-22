@@ -1,9 +1,11 @@
-import { ModuleModel } from '../../abstract';
-import { evPageSelect } from '../../pages';
-import { evUpdate as evDeviceUpdate } from '../../device_manager';
-import Frames from './Frames';
-import Page from '../../pages/model/Page';
 import CanvasModule from '..';
+import { ModuleModel } from '../../abstract';
+import { Coordinates, CoordinatesTypes, DEFAULT_COORDS, ObjectAny } from '../../common';
+import DeviceEvents from '../../device_manager/types';
+import Page from '../../pages/model/Page';
+import PagesEvents from '../../pages/types';
+import Frame from './Frame';
+import Frames from './Frames';
 
 export default class Canvas extends ModuleModel<CanvasModule> {
   defaults() {
@@ -18,6 +20,8 @@ export default class Canvas extends ModuleModel<CanvasModule> {
       scripts: [],
       // Styles to apply on all frames
       styles: [],
+      pointer: DEFAULT_COORDS,
+      pointerScreen: DEFAULT_COORDS,
     };
   }
 
@@ -26,9 +30,11 @@ export default class Canvas extends ModuleModel<CanvasModule> {
     const { scripts, styles } = config;
     super(module, { scripts, styles });
     this.set('frames', new Frames(module));
-    this.listenTo(this, 'change:zoom', this.onZoomChange);
-    this.listenTo(em, `change:device ${evDeviceUpdate}`, this.updateDevice);
-    this.listenTo(em, evPageSelect, this._pageUpdated);
+    this.on('change:zoom', this.onZoomChange);
+    this.on('change:x change:y', this.onCoordsChange);
+    this.on('change:pointer change:pointerScreen', this.onPointerChange);
+    this.listenTo(em, `change:device ${DeviceEvents.update}`, this.updateDevice);
+    this.listenTo(em, PagesEvents.select, this._pageUpdated);
   }
 
   get frames(): Frames {
@@ -37,7 +43,7 @@ export default class Canvas extends ModuleModel<CanvasModule> {
 
   init() {
     const { em } = this;
-    const mainPage = em.Pages.getMain();
+    const mainPage = em.Pages._initPage();
     this.set('frames', mainPage.getFrames());
     this.updateDevice({ frame: mainPage.getMainFrame() });
   }
@@ -46,24 +52,44 @@ export default class Canvas extends ModuleModel<CanvasModule> {
     const { em } = this;
     em.setSelected();
     em.get('readyCanvas') && em.stopDefault(); // We have to stop before changing current frames
-    prev?.getFrames().map(frame => frame.disable());
+    prev?.getFrames().map((frame) => {
+      frame.disable();
+      frame._emitUnload();
+    });
     this.set('frames', page.getFrames());
     this.updateDevice({ frame: page.getMainFrame() });
   }
 
-  updateDevice(opts: any = {}) {
+  updateDevice(opts: { frame?: Frame } = {}) {
     const { em } = this;
     const device = em.getDeviceModel();
-    const model = opts.frame || em.getCurrentFrameModel();
+    const frame = opts.frame || em.getCurrentFrameModel();
 
-    if (model && device) {
-      const { width, height } = device.attributes;
-      model.set({ width, height }, { noUndo: 1 });
+    if (frame && device) {
+      const { width, height, minHeight } = device.attributes;
+      frame.set({ width, height, minHeight }, { noUndo: 1 });
     }
   }
 
-  onZoomChange() {
+  onZoomChange(m: any, v: any, options: ObjectAny) {
+    const { em, module } = this;
     const zoom = this.get('zoom');
     zoom < 1 && this.set('zoom', 1);
+    em.trigger(module.events.zoom, { options });
+  }
+
+  onCoordsChange() {
+    const { em, module } = this;
+    em.trigger(module.events.coords);
+  }
+
+  onPointerChange() {
+    const { em, module } = this;
+    em.trigger(module.events.pointer);
+  }
+
+  getPointerCoords(type: CoordinatesTypes = CoordinatesTypes.World): Coordinates {
+    const { pointer, pointerScreen } = this.attributes;
+    return type === CoordinatesTypes.World ? pointer : pointerScreen;
   }
 }

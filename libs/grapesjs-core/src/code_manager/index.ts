@@ -18,7 +18,7 @@
  * @module CodeManager
  */
 import { isUndefined } from 'underscore';
-import defaults, { CodeManagerConfig } from './config/config';
+import defConfig, { CodeManagerConfig } from './config/config';
 import gHtml from './model/HtmlGenerator';
 import gCss from './model/CssGenerator';
 import gJson from './model/JsonGenerator';
@@ -38,7 +38,7 @@ export default class CodeManagerModule extends Module<CodeManagerConfig & { pSty
   EditorView = CodeEditorView;
 
   constructor(em: EditorModel) {
-    super(em, 'CodeManager', defaults);
+    super(em, 'CodeManager', defConfig());
     const { config } = this;
     const ppfx = config.pStylePrefix;
     if (ppfx) config.stylePrefix = ppfx + config.stylePrefix;
@@ -51,7 +51,7 @@ export default class CodeManagerModule extends Module<CodeManagerConfig & { pSty
       json: new gJson(),
       js: new gJs(),
     };
-    // No built-in viewer: mahMail has its own code view. Add one with addViewer.
+    // mahMail: no built-in viewer (CodeMirror removed), the app has its own code view. Add one with addViewer.
     this.loadDefaultGenerators().loadDefaultViewers();
   }
 
@@ -145,7 +145,10 @@ export default class CodeManagerModule extends Module<CodeManagerConfig & { pSty
     const cont = document.createElement('div');
     const txtarea = document.createElement('textarea');
     cont.appendChild(txtarea);
-    viewer.set(opts);
+    viewer.set({
+      ...this.config.optsCodeViewer,
+      ...opts,
+    });
     viewer.init(txtarea);
     viewer.setElement(cont);
 

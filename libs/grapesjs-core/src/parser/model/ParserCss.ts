@@ -1,25 +1,55 @@
 import { isString } from 'underscore';
 import { CssRuleJSON } from '../../css_composer/model/CssRule';
+import type { StyleProps } from '../../domain_abstract/model/StyleableModel';
 import EditorModel from '../../editor/model/Editor';
-import { ParsedCssRule, ParserConfig } from '../config/config';
+import { ParserConfig } from '../config/config';
+import { ParsedCssRule } from '../types';
 import BrowserCssParser, { parseSelector, createNode } from './BrowserParserCss';
+import { ParserEvents } from '../types';
 
-const ParserCss = (em?: EditorModel, config: ParserConfig = {}) => ({
+export default class ParserCss {
+  constructor(
+    private em?: EditorModel,
+    private config: ParserConfig = {},
+  ) {}
+
+  /**
+   * Parse style declarations using the configured CSS parser.
+   */
+  parseStyle(str: string): StyleProps {
+    if (!str.trim()) return {};
+
+    return this.parse(`.__gjs_inline__ { ${str} }`)[0]?.style || {};
+  }
+
   /**
    * Parse CSS string to a desired model object
    * @param  {String} str CSS string
    * @return {Array<Object>}
    */
-  parse(str: string) {
-    let result: CssRuleJSON[] = [];
-    const { parserCss } = config;
-    const editor = em?.Editor;
-    const nodes = parserCss ? parserCss(str, editor!) : BrowserCssParser(str);
-    nodes.forEach(node => (result = result.concat(this.checkNode(node))));
-    em?.trigger('parse:css', { input: str, output: result });
+  parse(str: string, opts: { throwOnError?: boolean } = {}) {
+    let output: CssRuleJSON[] = [];
+    const { parserCss } = this.config;
+    const editor = this.em?.Editor;
+    let nodes: CssRuleJSON[] | ParsedCssRule[] = [];
+    let error: unknown;
+    const Parser = this.em?.Parser;
+    const inputOptions = { input: str };
+    Parser?.__emitEvent(ParserEvents.cssBefore, inputOptions);
+    const { input } = inputOptions;
 
-    return result;
-  },
+    try {
+      nodes = parserCss ? parserCss(input, editor!) : BrowserCssParser(input);
+    } catch (err) {
+      error = err;
+      if (opts.throwOnError) throw err;
+    }
+
+    nodes.forEach((node) => (output = output.concat(this.checkNode(node))));
+    Parser?.__emitEvent(ParserEvents.css, { input, output, nodes, error });
+
+    return output;
+  }
 
   /**
    * Check the returned node from a custom parser and transforms it to
@@ -39,7 +69,7 @@ const ParserCss = (em?: EditorModel, config: ParserConfig = {}) => ({
       const opts = { atRule: parsedNode.atRule, mediaText: parsedNode.params };
 
       if (classSets.length) {
-        classSets.forEach(classSet => {
+        classSets.forEach((classSet) => {
           nodes.push(createNode(classSet, style, opts));
         });
       } else {
@@ -55,7 +85,5 @@ const ParserCss = (em?: EditorModel, config: ParserConfig = {}) => ({
     }
 
     return result;
-  },
-});
-
-export default ParserCss;
+  }
+}

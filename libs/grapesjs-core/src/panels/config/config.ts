@@ -1,3 +1,5 @@
+import { PanelProperties } from '../model/Panel';
+
 const swv = 'sw-visibility';
 const expt = 'export-template';
 const osm = 'open-sm';
@@ -10,6 +12,7 @@ const prv = 'preview';
 interface ButtonProps {
   id?: string;
   active?: boolean;
+  label?: string;
   togglable?: boolean;
   className?: string;
   command?: string | (() => any);
@@ -17,7 +20,7 @@ interface ButtonProps {
   attributes?: Record<string, any>;
 }
 
-interface PanelProps {
+interface PanelProps extends Omit<PanelProperties, 'id' | 'buttons'> {
   id?: string;
   buttons?: ButtonProps[];
 }
@@ -31,7 +34,7 @@ export interface PanelsConfig {
   defaults?: PanelProps[];
 }
 
-const config: PanelsConfig = {
+const config: () => PanelsConfig = () => ({
   stylePrefix: 'pn-',
   defaults: [
     {
@@ -106,6 +109,6 @@ const config: PanelsConfig = {
       ],
     },
   ],
-};
+});
 
 export default config;

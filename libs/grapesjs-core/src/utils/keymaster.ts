@@ -253,7 +253,7 @@ function filter(event) {
   var tagName = target.tagName;
   // ignore keypressed in any elements that support keyboard data input
   if (tagName == 'INPUT' || tagName == 'SELECT' || tagName == 'TEXTAREA') return false;
-  // contenteditable and code editors (Monaco types through an EditContext <div>)
+  // mahMail: contenteditable and code editors (Monaco types through an EditContext <div>)
   if (target.isContentEditable) return false;
   if (target.closest && target.closest('.monaco-editor, [role="textbox"]')) return false;
   return true;
@@ -320,7 +320,7 @@ assignKey.isPressed = isPressed;
 assignKey.getPressedKeyCodes = getPressedKeyCodes;
 assignKey.unbind = unbindKey;
 assignKey.handlers = _handlers;
-assignKey.init = win => {
+assignKey.init = (win) => {
   // set the handlers globally on document
   // Passing _scope to a callback to ensure it remains the same by execution. Fixes #48
   addEvent(win.document, 'keydown', function (event) {

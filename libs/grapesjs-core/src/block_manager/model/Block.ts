@@ -1,19 +1,16 @@
 import { Model } from '../../common';
 import { isFunction } from 'underscore';
 import Editor from '../../editor';
-import { BlockCategoryProperties } from './Category';
-import { ComponentDefinition } from '../../dom_components/model/types';
+import Category, { CategoryProperties } from '../../abstract/ModuleCategory';
+import Blocks from './Blocks';
+import { DraggableContent } from '../../utils/sorter/types';
 
 /** @private */
-export interface BlockProperties {
+export interface BlockProperties extends DraggableContent {
   /**
    * Block label, eg. `My block`
    */
   label: string;
-  /**
-   * The content of the block. Might be an HTML string or a [Component Defintion](/modules/Components.html#component-definition)
-   */
-  content: string | ComponentDefinition;
   /**
    * HTML string for the media/icon of the block, eg. `<svg ...`, `<img ...`, etc.
    * @default ''
@@ -23,7 +20,7 @@ export interface BlockProperties {
    * Block category, eg. `Basic blocks`
    * @default ''
    */
-  category?: string | BlockCategoryProperties;
+  category?: string | CategoryProperties;
   /**
    * If true, triggers the `active` event on the dropped component.
    * @default false
@@ -65,7 +62,7 @@ export interface BlockProperties {
 
 /**
  * @property {String} label Block label, eg. `My block`
- * @property {String|Object} content The content of the block. Might be an HTML string or a [Component Defintion](/modules/Components.html#component-definition)
+ * @property {String|Object} content The content of the block. Might be an HTML string or a [Component Definition](/modules/Components.html#component-definition)
  * @property {String} [media=''] HTML string for the media/icon of the block, eg. `<svg ...`, `<img ...`, etc.
  * @property {String} [category=''] Block category, eg. `Basic blocks`
  * @property {Boolean} [activate=false] If true, triggers the `active` event on the dropped component.
@@ -90,7 +87,17 @@ export default class Block extends Model<BlockProperties> {
       disable: false,
       onClick: undefined,
       attributes: {},
+      dragDef: {},
     };
+  }
+
+  get category(): Category | undefined {
+    const cat = this.get('category');
+    return cat instanceof Category ? cat : undefined;
+  }
+
+  get parent() {
+    return this.collection as unknown as Blocks;
   }
 
   /**
@@ -123,6 +130,14 @@ export default class Block extends Model<BlockProperties> {
    */
   getContent() {
     return this.get('content');
+  }
+
+  /**
+   * Get block component dragDef
+   * @returns {ComponentDefinition}
+   */
+  getDragDef() {
+    return this.get('dragDef');
   }
 
   /**

@@ -1,45 +1,90 @@
-import { result, forEach } from 'underscore';
-import { Model } from '../../common';
+import { forEach, result } from 'underscore';
+import { PageManagerConfig } from '../types';
+import type { FrameProperties } from '../../canvas/model/Frame';
 import Frames from '../../canvas/model/Frames';
-import Frame from '../../canvas/model/Frame';
-import EditorModel from '../../editor/model/Editor';
-import { PageManagerConfig } from '..';
+import { Model } from '../../common';
 import ComponentWrapper from '../../dom_components/model/ComponentWrapper';
+import EditorModel from '../../editor/model/Editor';
+import { CssRuleJSON } from '../../css_composer/model/CssRule';
+import { ComponentDefinition } from '../../dom_components/model/types';
+import Frame from '../../canvas/model/Frame';
 
-export default class Page extends Model {
+/** @private */
+export interface PageProperties {
+  /**
+   * Panel id.
+   */
+  id?: string;
+
+  /**
+   * Page name.
+   */
+  name?: string;
+
+  /**
+   * HTML to load as page content.
+   */
+  component?: string | ComponentDefinition | ComponentDefinition[];
+
+  /**
+   * CSS to load with the page.
+   */
+  styles?: string | CssRuleJSON[];
+
+  /**
+   * Frames to load with the page.
+   */
+  frames?: FrameProperties[];
+
+  /**
+   * Skip page from project storage.
+   */
+  skipFromStorage?: boolean;
+
+  [key: string]: unknown;
+}
+
+export interface PagePropertiesDefined extends Pick<PageProperties, 'id' | 'name' | 'skipFromStorage'> {
+  frames: Frames;
+  [key: string]: unknown;
+}
+
+export default class Page extends Model<PagePropertiesDefined> {
   defaults() {
     return {
-      frames: [],
+      name: '',
+      frames: [] as unknown as Frames,
       _undo: true,
     };
   }
   em: EditorModel;
 
-  constructor(props: any, opts: { em?: EditorModel; config?: PageManagerConfig } = {}) {
-    super(props, opts);
+  constructor(props: PageProperties, opts: { em?: EditorModel; config?: PageManagerConfig } = {}) {
+    super(props as any, opts);
     const { em } = opts;
-    const defFrame: any = {};
+    const defFrame: FrameProperties = {};
     this.em = em!;
     if (!props.frames) {
       defFrame.component = props.component;
       defFrame.styles = props.styles;
-      ['component', 'styles'].map(i => this.unset(i));
+      ['component', 'styles'].map((i) => this.unset(i));
     }
-    const frms: any[] = props.frames || [defFrame];
-    const frames = new Frames(em!.Canvas, frms);
-    frames.page = this;
+    const frms: FrameProperties[] = props.frames || [defFrame];
+    frms.forEach((frame) => {
+      frame.page = this;
+    });
+    const frames = new Frames(em!.Canvas, frms, { page: this });
     this.set('frames', frames);
-    !this.getId() && this.set('id', em?.get('PageManager')._createId());
-    const um = em?.get('UndoManager');
-    um?.add(frames);
+    !this.getId() && this.set('id', em?.Pages._createId());
+    em?.UndoManager.add(frames);
   }
 
   onRemove() {
     this.getFrames().reset();
   }
 
-  getFrames(): Frames {
-    return this.get('frames');
+  getFrames() {
+    return this.get('frames')!;
   }
 
   /**
@@ -47,15 +92,15 @@ export default class Page extends Model {
    * @returns {String}
    */
   getId() {
-    return this.id;
+    return this.id as string;
   }
 
   /**
    * Get page name
    * @returns {String}
    */
-  getName(): string {
-    return this.get('name');
+  getName() {
+    return this.get('name')!;
   }
 
   /**
@@ -74,7 +119,7 @@ export default class Page extends Model {
    * @example
    * const arrayOfFrames = page.getAllFrames();
    */
-  getAllFrames() {
+  getAllFrames(): Frame[] {
     return this.getFrames().models || [];
   }
 
@@ -84,7 +129,7 @@ export default class Page extends Model {
    * @example
    * const mainFrame = page.getMainFrame();
    */
-  getMainFrame() {
+  getMainFrame(): Frame {
     return this.getFrames().at(0);
   }
 
@@ -103,6 +148,8 @@ export default class Page extends Model {
   toJSON(opts = {}) {
     const obj = Model.prototype.toJSON.call(this, opts);
     const defaults = result(this, 'defaults');
+
+    delete obj.skipFromStorage;
 
     // Remove private keys
     forEach(obj, (value, key) => {

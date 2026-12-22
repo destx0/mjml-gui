@@ -24,15 +24,17 @@ export interface KeymapsConfig {
   defaults?: Record<string, Omit<Keymap, 'id'> & { opts?: KeymapOptions }>;
 }
 
-const config: KeymapsConfig = {
+const config: () => KeymapsConfig = () => ({
   defaults: {
     'core:undo': {
       keys: '⌘+z, ctrl+z',
       handler: 'core:undo',
+      opts: { prevent: true },
     },
     'core:redo': {
       keys: '⌘+shift+z, ctrl+shift+z',
       handler: 'core:redo',
+      opts: { prevent: true },
     },
     'core:copy': {
       keys: '⌘+c, ctrl+c',
@@ -64,6 +66,6 @@ const config: KeymapsConfig = {
       opts: { prevent: true },
     },
   },
-};
+});
 
 export default config;

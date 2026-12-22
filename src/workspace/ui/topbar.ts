@@ -16,6 +16,7 @@ import { paletteButton } from '../../ui/paletteButton';
 import { getShell } from '../../ui/shell';
 import { pref } from '../../settings/preferences';
 import { BRAND_MARK, appMenuButton, setAppMenuContext } from './appMenu';
+import { modeSwitch } from './modeSwitch';
 
 export { BRAND_MARK } from './appMenu';
 
@@ -64,6 +65,9 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
   const optionsBtns = optionsEl?.querySelector('.gjs-pn-buttons') as HTMLElement | null;
   // Before undo and redo, at the bar's right half.
   optionsEl?.prepend(paletteButton());
+  // Canvas or code: first in the bar's right half.
+  const mode = status ? modeSwitch(editor) : null;
+  mode && optionsEl?.prepend(mode);
   if (exportEl && exportEl.parentNode) {
     exportEl.parentNode.insertBefore(saveBtn, exportEl);
   } else if (optionsBtns) {
@@ -86,6 +90,7 @@ export function createTopbar(editor: Editor, session: Session, onHome?: () => vo
     const { project, file, branch, changes, saving } = session.state;
     crumb.hidden = !project;
     branchSlot.hidden = !project;
+    if (mode) mode.hidden = !project;
     saveBtn.hidden = !project;
     if (exportEl) {
       exportEl.classList.toggle('mjml-sep', !project);

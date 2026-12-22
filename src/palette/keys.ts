@@ -43,6 +43,17 @@ function keyOf(e: KeyboardEvent): string {
   return CODES[code] || e.key.toUpperCase();
 }
 
+/** Hold Space, press Tab: the one chord with a key that types as its modifier. */
+export const SPACE_TAB = 'Space+Tab';
+let space = false;
+/** Space is held down (alone: Ctrl+Space and the like are chords of their own). */
+export const spaceHeld = () => space;
+/** Told of every key press and release, by the palette's listeners. */
+export function trackSpace(e: KeyboardEvent) {
+  if (e.key === ' ') space = e.type === 'keydown' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+}
+export const releaseSpace = () => void (space = false);
+
 /** The chord of a key press ("Mod+Alt+K"), or '' for a modifier alone. */
 export function chordOf(e: KeyboardEvent): string {
   const key = keyOf(e);
@@ -56,13 +67,15 @@ export function chordOf(e: KeyboardEvent): string {
   };
   if (e.getModifierState?.('AltGraph')) return ''; // AltGr writes a character
   if (!mac && e.metaKey) return ''; // the Windows / Super key belongs to the system
-  return ORDER.filter((m) => mods[m])
+  const chord = ORDER.filter((m) => mods[m])
     .concat(key)
     .join('+');
+  return chord === 'Tab' && space ? SPACE_TAB : chord;
 }
 
 /** A chord written by hand, in the one order. */
 export function normalChord(chord: string): string {
+  if (chord === SPACE_TAB) return chord;
   const parts = chord.split('+').map((p) => p.trim());
   // "Mod++": the plus key itself.
   const key = chord.slice(-1) === '+' ? '+' : parts[parts.length - 1];
@@ -76,10 +89,11 @@ const ARROWS: Record<string, string> = { Up: '↑', Down: '↓', Left: '←', Ri
 /** A chord as its keys, to show: ["Ctrl", "Shift", "P"]. */
 export const chordKeys = (chord: string): string[] => {
   const key = chord.slice(-1) === '+' ? '+' : chord.split('+').pop()!;
+  if (chord === SPACE_TAB) return ['Space', 'Tab'];
   const mods = ORDER.filter((m) => chord.split('+').slice(0, -1).indexOf(m) >= 0);
   return mods.concat(key).map((k) => (isMac ? MAC[k] : k === 'Mod' ? 'Ctrl' : undefined) || ARROWS[k] || k);
 };
-export const chordText = (chord: string) => chordKeys(chord).join(isMac ? '' : '+');
+export const chordText = (chord: string) => chordKeys(chord).join(isMac && chord !== SPACE_TAB ? '' : '+');
 
 /** Chords the browser keeps for itself (a page never sees them). */
 const RESERVED = ['Mod+N', 'Mod+T', 'Mod+W', 'Mod+Shift+N', 'Mod+Shift+T', 'Mod+Shift+W', 'Mod+Tab', 'Mod+Shift+Tab', 'Alt+F4', 'F11'];

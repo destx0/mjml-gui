@@ -24,6 +24,8 @@ export const evCompatGuide = 'compat:guide';
 // Code view dock
 export const cmdCodeDock = 'mjml-code-dock';
 export const evCodeDock = 'mjml:code-dock';
+/** Code over the whole page (true) or the canvas (false). */
+export const evCodeMode = 'mjml:code-mode';
 
 // Export & compile commands
 export const cmdGetSource = 'mah-source';

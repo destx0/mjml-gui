@@ -1,6 +1,6 @@
 import grapesjs, { Editor } from 'grapesjs';
 import mahmail from '../../src';
-import { cmdCodeDock } from '../../src/codeEditor/toggleCodeDock';
+import { cmdCodeDock, getCodeDock, isCodeMode, setCodeMode } from '../../src/codeEditor/toggleCodeDock';
 import { LEFT_TAB_KEY, RIGHT_OPEN_KEY, mountShell, Shell } from '../../src/ui/shell';
 import { getLayout } from '../../src/ui/layout';
 import { DESK_COLOR_KEY, DESK_KEY, currentDesk, currentDeskColor, mountCanvasDesk } from '../../src/ui/canvasDesk';
@@ -83,6 +83,31 @@ describe('shell: code sidebar and Design panel toggles', () => {
     expect(right.contains(shell.status.code)).toBe(true);
     expect(right.lastElementChild?.classList.contains('mjf-status-toggle')).toBe(true);
     expect(right.querySelectorAll('.mjml-dock-problems')).toHaveLength(1);
+  });
+
+  test('code mode covers the canvas, and leaves the sidebar as it was', () => {
+    const full = () => shell.left.classList.contains('mjf-left-full');
+    setCodeMode(editor, true);
+    expect(isCodeMode(editor)).toBe(true);
+    expect(full()).toBe(true);
+    setCodeMode(editor, false);
+    expect(full()).toBe(false);
+    expect(shell.isCodeOpen()).toBe(true);
+
+    // Hidden before: hidden again, unless the code has edits to apply.
+    shell.setCodeOpen(false);
+    setCodeMode(editor, true);
+    expect(full() && shell.isCodeOpen()).toBe(true);
+    setCodeMode(editor, false);
+    expect(shell.isCodeOpen()).toBe(false);
+    setCodeMode(editor, true);
+    const dock = getCodeDock(editor)!;
+    const was = dock.getSource();
+    dock.setSource(`${was}<p>edited</p>`);
+    setCodeMode(editor, false);
+    expect(full()).toBe(false);
+    expect(shell.isCodeOpen()).toBe(true);
+    dock.setSource(was);
   });
 
   test('right-click on the canvas picks a dotted desk, and it is remembered', () => {

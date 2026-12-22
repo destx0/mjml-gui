@@ -49,6 +49,8 @@ export interface CodeDockDeps {
   maxWidth?: () => number;
   /** ✕ clicked. Should stop the dock command (keeps the toolbar button in sync). */
   onCloseRequest?: () => void;
+  /** The fullscreen button was pressed. Default: the dock toggles itself. */
+  onFullscreenRequest?: (on: boolean) => void;
   /** Fullscreen toggled. Default: the dock covers the editor below the top bar. */
   onFullscreen?: (on: boolean) => void;
   /** The user moved the source cursor (click / arrows) — `offset` into the source. */
@@ -119,6 +121,12 @@ export interface CodeDockHandle {
   statusBar: HTMLElement;
   isFullscreen: () => boolean;
   setFullscreen: (on: boolean) => void;
+  /** Put the cursor in the open tab's editor. */
+  focus: () => void;
+  /** Take back the space just typed (Space was held for a shortcut). */
+  dropSpace: () => void;
+  /** The source or the open stylesheet has edits that aren't applied. */
+  hasEdits: () => boolean;
   isOpen: () => boolean;
   open: () => void;
   close: () => void;
@@ -489,6 +497,19 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
 
+  const activeEditor = () => (activeTab === 'style' ? styleEditor : activeTab === 'source' ? sourceEditor : htmlEditor);
+
+  /** The text before the Space being held, so a Space+Tab can take it back. */
+  let spaceAt: { ed: any; version: number } | null = null;
+  const watchSpace = (ed: any) => {
+    ed.onKeyDown?.((e: any) => {
+      const key: KeyboardEvent | undefined = e.browserEvent;
+      if (key?.key !== ' ' || key.repeat) return;
+      ed.pushUndoStop?.();
+      spaceAt = { ed, version: ed.getModel?.()?.getAlternativeVersionId() };
+    });
+  };
+
   let fullscreen = false;
   const setFullscreen = (on: boolean) => {
     if (on === fullscreen) return;
@@ -613,6 +634,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         stickyScroll: { enabled: false },
         renderValidationDecorations: 'on',
       });
+      watchSpace(styleEditor);
       styleEditor.onDidChangeModelContent?.(() => {
         if (!styleTarget) return;
         fallbackStyle.value = styleEditor.getValue() ?? '';
@@ -900,6 +922,16 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     statusBar: status,
     isFullscreen: () => fullscreen,
     setFullscreen,
+    focus: () => activeEditor()?.focus?.(),
+    dropSpace: () => {
+      const at = spaceAt;
+      spaceAt = null;
+      const model = at?.ed.getModel?.();
+      if (!at || !model || !at.ed.hasTextFocus?.()) return;
+      // Its own undo step (watchSpace), so this is the space alone; the cap is for safety.
+      for (let i = 0; i < 3 && model.getAlternativeVersionId() !== at.version; i++) at.ed.trigger('mode', 'undo', null);
+    },
+    hasEdits: () => handle.isDirty() || isStyleDirty(),
 
     isOpen: () => open,
 
@@ -913,7 +945,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         sourceEditor?.layout?.();
         htmlEditor?.layout?.();
         styleEditor?.layout?.();
-        (activeTab === 'style' ? styleEditor : activeTab === 'source' ? sourceEditor : htmlEditor)?.focus?.();
+        activeEditor()?.focus?.();
       } catch {
         // layout before visible — harmless
       }
@@ -1362,7 +1394,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       },
     });
   };
-  fullBtn.onclick = () => setFullscreen(!fullscreen);
+  fullBtn.onclick = () => (deps.onFullscreenRequest ?? setFullscreen)(!fullscreen);
   closeBtn.onclick = () => (deps.onCloseRequest ? deps.onCloseRequest() : handle.close());
   fallbackSource.oninput = () => {
     paintTabs();
@@ -1475,6 +1507,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           automaticLayout: true,
           stickyScroll: { enabled: false },
         });
+        watchSpace(sourceEditor);
         sourceEditor.onDidChangeModelContent?.(() => {
           paintTabs();
           paintStatus();

@@ -1,6 +1,6 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
-import { cmdCodeDock, cmdGetSource } from '../core/contracts';
+import { cmdCodeDock, cmdGetSource, evCodeMode } from '../core/contracts';
 import { getLayout } from '../ui/layout';
 import { getShell } from '../ui/shell';
 import { createCodeDock, CodeDockHandle } from './dock';
@@ -24,6 +24,36 @@ export const getCodeDock = (editor: Editor): CodeDockHandle | null => docks.get(
 
 /** Ensure the code dock exists and return it (without opening if not yet open). */
 export const ensureCodeDock = (editor: Editor): CodeDockHandle | null => dockGetters.get(editor)?.() ?? null;
+
+/** Editors whose code sidebar was hidden before the code took the page. */
+const wasHidden = new WeakSet<Editor>();
+
+/** The code fills the page and the canvas is out of sight. */
+export const isCodeMode = (editor: Editor) => !!getCodeDock(editor)?.isFullscreen();
+
+/**
+ * Code over the whole page, or back to the canvas with the sidebar as it was.
+ * Edits that aren't applied keep the sidebar open, so they stay in sight.
+ */
+export function setCodeMode(editor: Editor, on: boolean) {
+  const { Commands } = editor;
+  if (on === isCodeMode(editor)) return;
+  if (on) {
+    ['preview', 'core:canvas-move'].forEach((id) => Commands.isActive(id) && editor.stopCommand(id));
+    const hidden = !Commands.isActive(cmdCodeDock);
+    wasHidden[hidden ? 'add' : 'delete'](editor);
+    hidden && editor.runCommand(cmdCodeDock);
+    const dock = getCodeDock(editor);
+    dock?.setFullscreen(true);
+    dock?.focus();
+    return;
+  }
+  const dock = getCodeDock(editor)!;
+  dock.setFullscreen(false);
+  wasHidden.has(editor) && !dock.hasEdits() && editor.stopCommand(cmdCodeDock);
+  // The canvas has the keys again (select, delete, Space+Tab).
+  editor.Canvas.getWindow?.()?.focus();
+}
 
 /** Keyboard shortcut for the code view (keymaster syntax). */
 export const CODE_DOCK_KEYS = '⌘+`, ctrl+`';
@@ -75,7 +105,13 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           },
           mountTo: () => shell?.codeHost ?? layout.editorEl,
           maxWidth: () => (shell ? Number.MAX_SAFE_INTEGER : layout.maxDockWidth()),
-          onFullscreen: shell ? (on) => shell.setCodeFullscreen(on) : undefined,
+          onFullscreen: shell
+            ? (on) => {
+                shell.setCodeFullscreen(on);
+                editor.trigger(evCodeMode, on);
+              }
+            : undefined,
+          onFullscreenRequest: shell ? (on) => setCodeMode(editor, on) : undefined,
           onLayout: ({ open, width, side }) => (shell ? shell.showCode(open) : layout.setDockWidth(side, open ? width : 0)),
           // ✕ (and Ctrl/⌘+` inside Monaco) go through the command so the
           // toolbar toggle stays in sync.

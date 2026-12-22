@@ -12,7 +12,7 @@ import { Mounted, mountComponent } from '../ui/kit/mount';
 import Palette from './Palette.svelte';
 import { CATALOG, commandInfo } from './catalog';
 import { setPaletteKeys } from '../ui/paletteButton';
-import { chordKeys, chordOf, isTyping, keyOverrides, keysFor, onKeys } from './keys';
+import { SPACE_TAB, chordKeys, chordOf, isTyping, keyOverrides, keysFor, onKeys, releaseSpace, spaceHeld, trackSpace } from './keys';
 import { lastSearch } from './recents';
 import { isRecording, recordKeys } from './recorder';
 
@@ -33,6 +33,13 @@ const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditabl
 const inField = (e: KeyboardEvent) => {
   const t = (e.composedPath?.()[0] || e.target) as Element | null;
   return !!t && typeof t.closest === 'function' && !!t.closest(EDITABLE);
+};
+/** How long a page may glide after Space. */
+const SPACE_GLIDE_MS = 500;
+/** The text of a code editor: Space+Tab works there too (not in its find box). */
+const inCode = (e: KeyboardEvent) => {
+  const t = (e.composedPath?.()[0] || e.target) as Element | null;
+  return !!t && typeof t.closest === 'function' && !!t.closest('.monaco-editor') && !t.closest('.find-widget, .rename-box');
 };
 /** A dialog has the keys: a confirm, the theme window. */
 const dialogOpen = () => !!document.querySelector('.mjws-backdrop, .mjtp-backdrop');
@@ -93,10 +100,39 @@ export function mountPalette(): () => void {
     e.stopImmediatePropagation();
   };
 
+  /** Space+Tab was used: the rest of that Space (its repeats, its release) does nothing. */
+  let spaceSpent = false;
+  /** Undoes what Space scrolls: the browser glides there, also after Tab came. */
+  let unscroll: (() => void) | null = null;
+  const holdScroll = (view: Window) => {
+    const { scrollX: left, scrollY: top } = view;
+    const back = () => (view.scrollX !== left || view.scrollY !== top) && view.scrollTo({ left, top, behavior: 'instant' });
+    return () => {
+      back();
+      view.addEventListener('scroll', back);
+      setTimeout(() => view.removeEventListener('scroll', back), SPACE_GLIDE_MS);
+    };
+  };
+
+  function onKeyUp(e: KeyboardEvent) {
+    if (e.key !== ' ') return;
+    trackSpace(e);
+    // On a focused button, letting go of Space would click it.
+    if (spaceSpent) e.preventDefault();
+    spaceSpent = false;
+    unscroll = null;
+  }
+
   function onKey(e: KeyboardEvent) {
-    if (isRecording()) return;
     // The canvas's keys, sent on to its frame's element by GrapesJS: heard in the frame already.
     if ((e.target as Element | null)?.tagName === 'IFRAME') return;
+    if (e.key === ' ') {
+      if (spaceSpent && e.repeat) return eat(e);
+      spaceSpent = false;
+      trackSpace(e);
+      if (e.view && !e.repeat) unscroll = holdScroll(e.view);
+    }
+    if (isRecording()) return;
     const chord = chordOf(e);
 
     if (open) {
@@ -117,7 +153,7 @@ export function mountPalette(): () => void {
     const { ids, muted, pages } = candidates(chord);
     if (!ids.length && !muted.length) return;
     const typing = inField(e);
-    if (typing && isTyping(chord)) return;
+    if (typing && isTyping(chord) && !(chord === SPACE_TAB && inCode(e))) return;
     if (dialogOpen()) return void (ids.some((id) => id in OPENS) && e.preventDefault());
 
     const now = availableCommands();
@@ -137,6 +173,11 @@ export function mountPalette(): () => void {
       const c = works(ids[i]);
       if (!c) continue;
       eat(e);
+      if (chord === SPACE_TAB) {
+        if (e.repeat) return;
+        spaceSpent = true;
+        unscroll?.();
+      }
       if (c.step) return show('', c);
       try {
         const done = c.run?.('');
@@ -158,6 +199,7 @@ export function mountPalette(): () => void {
       if (!doc || heard.has(doc) || !doc.defaultView) return;
       heard.add(doc);
       doc.defaultView.addEventListener('keydown', onKey, true);
+      doc.defaultView.addEventListener('keyup', onKeyUp, true);
     } catch {
       // another origin: its keys stay there
     }
@@ -167,9 +209,12 @@ export function mountPalette(): () => void {
     listenIn(document.activeElement);
     // … or the frame still holds an about:blank that is about to be replaced.
     setTimeout(() => listenIn(document.activeElement), 300);
+    // Off to another window: Space is let go of there.
+    setTimeout(() => spaceHeld() && !document.hasFocus() && releaseSpace());
   };
 
   window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', onBlur);
   const paintKeys = () => setPaletteKeys(chordKeys(keysFor('palette.files', commandInfo('palette.files')!.keys)[0] || ''));
   setPaletteHost({
@@ -183,7 +228,9 @@ export function mountPalette(): () => void {
 
   return () => {
     window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keyup', onKeyUp, true);
     window.removeEventListener('blur', onBlur);
+    releaseSpace();
     open?.exports.close(false);
     offKeys();
     setPaletteHost(null);

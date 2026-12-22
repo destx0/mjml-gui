@@ -275,6 +275,28 @@ describe('the palette', () => {
     expect(runAt).toHaveBeenCalledWith(12);
   });
 
+  test('Space+Tab runs its command once a press, not after Space is let go or in a field', async () => {
+    const run = vi.fn();
+    place({ commands: () => bind({ 'code.full': run }) });
+    const up = () => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+    await press(' ');
+    await press('Tab');
+    await press('Tab', { repeat: true });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(up()).toBe(false); // a focused button isn't clicked by it
+    await press('Tab');
+    expect(run).toHaveBeenCalledTimes(1);
+    await press(' ', { ctrlKey: true });
+    await press('Tab');
+    up();
+    document.body.appendChild(document.createElement('input')).focus();
+    await press(' ');
+    await press('Tab');
+    up();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(chordKeys(normalChord('Space+Tab'))).toEqual(['Space', 'Tab']);
+  });
+
   test('a shortcut runs its command, but not over a dialog', async () => {
     const run = vi.fn();
     place({ commands: () => bind({ 'go.settings': run }) });

@@ -375,11 +375,21 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 /* No carets: the bar stays quiet (the tooltips say what a click does). */
 .${W}-crumb-status .${W}-branch > .${W}-ico:last-child, .${W}-crumb-status .${W}-crumb-file > .${W}-ico:last-child { display: none; }
 .${W}-crumb-status .${W}-trail { min-width: 0; }
+/* Canvas | Code: which of the two fills the page. */
+.${W}-mode { display: flex; align-items: center; gap: 2px; flex: none; margin-right: 12px; }
+.${W}-mode[hidden] { display: none; }
+.${W}-mode button { height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--mj-fg-3); font: 500 12px/1 var(--mj-font); cursor: pointer; }
+.${W}-mode button:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${W}-mode button[aria-checked="true"] { background: var(--mj-active); color: var(--mj-fg); }
+.${W}-mode button:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 /* In the top bar's centre: the files you came from, then the open file. Compact, no caret. */
 .${W}-crumb-center {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1;
-  height: auto; margin: 0; gap: 2px; max-width: min(520px, 36%); font: 500 12px var(--mj-font); color: var(--mj-fg-2);
+  height: auto; margin: 0; gap: 2px; max-width: min(520px, 100% - 1030px); font: 500 12px var(--mj-font); color: var(--mj-fg-2);
 }
+/* Clear of the bar's right half, where Search shrinks at these widths too. */
+@media (max-width: 1180px) { .${W}-crumb-center { max-width: calc(100% - 930px); } }
+@media (max-width: 1020px) { .${W}-crumb-center { max-width: 120px; } .${W}-mode { margin-right: 4px; } .${W}-mode button { padding: 0 6px; } }
 .${W}-crumb-center .${W}-crumb-file, .${W}-crumb-center .${W}-trail-step { height: 26px; padding: 0 7px; gap: 6px; border-radius: 6px; min-width: 0; }
 .${W}-crumb-center .${W}-crumb-file { flex: 0 1 auto; color: var(--mj-fg); }
 .${W}-crumb-center .${W}-trail { flex: 0 1 auto; }

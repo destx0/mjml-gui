@@ -11,6 +11,7 @@
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guideState';
 import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { keyHint } from '../../core/dom';
 import { hasPalette, openPalette } from '../../core/palette';
 import { commandInfo } from '../../palette/catalog';
@@ -88,6 +89,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
       { separator: true, label: '' },
       { label: 'Files…', icon: 'layers', run: () => ctx?.openFiles?.(anchor) },
       { label: 'Code view', icon: 'code', hint: keyHint('`'), checked: editor.Commands.isActive(cmdCodeDock), run: () => (editor.Commands.isActive(cmdCodeDock) ? editor.stopCommand(cmdCodeDock) : editor.runCommand(cmdCodeDock)) },
+      { label: 'Full-page code', icon: 'fullscreen', hint: keyOf('code.full'), checked: isCodeMode(editor), run: () => setCodeMode(editor, !isCodeMode(editor)) },
       { label: 'Preview', icon: 'eye', run: run('preview') },
       { label: 'Save version', icon: 'history', hint: keyHint('S'), run: () => ctx?.saveVersion?.() },
       { label: 'Export…', icon: 'export', run: run(cmdExportMenu) },

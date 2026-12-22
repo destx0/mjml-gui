@@ -4,7 +4,7 @@ import { CANVAS_SCALE_PRESETS, getCanvasScaleMode, getCurrentCanvasWidth, setCan
 import { clientIcon } from '../../clientPreview/clientIcons';
 import { CLIENT_VARIANTS, getClientPreview, setClientPreview } from '../../clientPreview';
 import { arrange } from '../../clientPreview/emulators';
-import { getCodeDock } from '../../codeEditor/toggleCodeDock';
+import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '../../commands/exportMenu';
 import { openLintRules } from '../../compat/lintRules';
 import { cmdExportEml, cmdExportMenu } from '../../core/contracts';
@@ -25,9 +25,11 @@ import { getTemplateDataStore } from '../../templating';
 import { parseScenarios } from '../../templating/scenarios';
 import { tokenMenuItems } from '../../templating/tokens';
 import { getShell } from '../../ui/shell';
+import { switchHeld } from '../../ui/switcher';
 import type { Session } from '../../workspace/session';
 import { toast } from '../../workspace/ui/kit';
 import { bind, flip } from '../catalog';
+import { spaceHeld } from '../keys';
 import { grouped } from '../results';
 import { askStep } from '../steps';
 import { codeCaret } from './monaco';
@@ -113,6 +115,17 @@ function findRule(files: Record<string, string>, name: string): { path: string; 
 export function provideEmail(editor: Editor, session: Session, open: Openers): () => void {
   const selected = () => editor.getSelected() || null;
   const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
+
+  /** Canvas or code on the whole page. With Space held, the switcher asks (Space+Tab, like Alt+Tab). */
+  const switchMode = () => {
+    const on = isCodeMode(editor);
+    if (!spaceHeld()) return setCodeMode(editor, !on);
+    // From the code, Space wrote itself before Tab came.
+    getCodeDock(editor)?.dropSpace();
+    const canvas = { id: 'canvas', label: 'Canvas', icon: 'mail' as const };
+    const code = { id: 'code', label: 'Code', icon: 'code' as const };
+    switchHeld(on ? [code, canvas] : [canvas, code], (id) => setCodeMode(editor, id === 'code'));
+  };
 
   /** Where a token goes: the text being typed (canvas or code), else the selected text, else the clipboard. */
   function tokenTarget(): { where: string; insert: (text: string) => void } {
@@ -356,7 +369,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'code.format': !!dock && code(() => dock.format()),
       'code.source': !!dock && code(() => dock.showTab('source')),
       'code.html': !!dock && code(() => dock.showTab('html')),
-      'code.full': !!dock && flip(dock.isFullscreen(), code(() => dock.setFullscreen(!dock.isFullscreen()))),
+      'code.full': !!shell && { value: isCodeMode(editor) ? 'Code' : 'Canvas', run: switchMode },
       'code.colors': !!dock && flip(dock.isColorizerEnabled(), () => dock.setColorizerEnabled(!dock.isColorizerEnabled())),
       'code.problems': !!dock && code(() => dock.showProblems()),
       'compat.rules': () => openLintRules(editor),

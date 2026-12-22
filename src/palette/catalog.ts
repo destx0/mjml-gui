@@ -136,7 +136,7 @@ const GROUPS = {
     'code.source': c('Show .mah source', 'code', 'code tab'),
     'code.html': c('Show compiled HTML', 'code', 'code tab output'),
     'code.files': c('Show files beside the code', 'layers', 'tree explorer'),
-    'code.full': c('Code full screen', 'fullscreen', 'maximize'),
+    'code.full': c('Switch between canvas and code', 'code', 'full screen page maximize mode hide canvas', keys('Space+Tab')),
     'code.colors': c('Colour tags by element', 'palette', 'tag colorizer toggle'),
     'code.problems': c('Show problems', 'alert', 'errors warnings list'),
     'code.closeStyle': c('Close the stylesheet', 'close', 'css tab'),

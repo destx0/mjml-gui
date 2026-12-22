@@ -1,4 +1,4 @@
-import { switchHeld } from '../../src/ui/switcher';
+import { cancelSwitcher, isSwitcherOpen, openSwitcher, releaseSwitcher, switcherKey } from '../../src/ui/switcher';
 
 const ITEMS = [
   { id: 'canvas', label: 'Canvas', icon: 'mail' as const },
@@ -6,45 +6,48 @@ const ITEMS = [
 ];
 const root = () => document.querySelector<HTMLElement>('.mah-switcher');
 const picked = () => root()?.querySelector('[aria-selected="true"]')?.textContent;
-const key = (type: 'keydown' | 'keyup', k: string) => root()!.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true, cancelable: true }));
+const key = (k: string) => switcherKey(new KeyboardEvent('keydown', { key: k }));
 
 describe('the Space+Tab switcher', () => {
-  test('starts on the other one; letting go of Space switches', () => {
+  afterEach(cancelSwitcher);
+
+  test('starts on the other one; letting go of Space switches; the focus stays put', () => {
     const pick = vi.fn();
-    switchHeld(ITEMS, pick);
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    openSwitcher(ITEMS, pick);
     expect(picked()).toBe('Code');
-    key('keyup', ' ');
+    expect(document.activeElement).toBe(field);
+    releaseSwitcher();
     expect(root()).toBeNull();
     expect(pick).toHaveBeenCalledWith('code');
+    field.remove();
   });
 
   test('Tab again moves on: back on the first, nothing changes', () => {
     const pick = vi.fn();
-    switchHeld(ITEMS, pick);
-    switchHeld(ITEMS, pick);
-    expect(document.querySelectorAll('.mah-switcher')).toHaveLength(1);
+    openSwitcher(ITEMS, pick);
+    key('Tab');
     expect(picked()).toBe('Canvas');
-    key('keyup', ' ');
+    releaseSwitcher();
     expect(pick).not.toHaveBeenCalled();
   });
 
-  test('Esc cancels and gives the focus back', () => {
+  test('Esc cancels', () => {
     const pick = vi.fn();
-    const btn = document.body.appendChild(document.createElement('button'));
-    btn.focus();
-    switchHeld(ITEMS, pick);
-    expect(document.activeElement).toBe(root());
-    key('keydown', 'Escape');
-    expect(root()).toBeNull();
-    expect(document.activeElement).toBe(btn);
+    openSwitcher(ITEMS, pick);
+    key('Escape');
+    expect(isSwitcherOpen()).toBe(false);
+    releaseSwitcher();
     expect(pick).not.toHaveBeenCalled();
-    btn.remove();
   });
 
-  test('a click picks a tile', () => {
+  test('a click picks a tile; Space again switches when its release was missed', () => {
     const pick = vi.fn();
-    switchHeld(ITEMS, pick);
+    openSwitcher(ITEMS, pick);
     root()!.querySelectorAll<HTMLElement>('[role="option"]')[1].click();
-    expect(pick).toHaveBeenCalledWith('code');
+    openSwitcher(ITEMS, pick);
+    key(' ');
+    expect(pick.mock.calls).toEqual([['code'], ['code']]);
   });
 });

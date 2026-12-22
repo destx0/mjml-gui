@@ -12,7 +12,9 @@ import { Mounted, mountComponent } from '../ui/kit/mount';
 import Palette from './Palette.svelte';
 import { CATALOG, commandInfo } from './catalog';
 import { setPaletteKeys } from '../ui/paletteButton';
-import { SPACE_TAB, chordKeys, chordOf, isTyping, keyOverrides, keysFor, onKeys, releaseSpace, spaceHeld, trackSpace } from './keys';
+import { SPACE_TAB, chordKeys, chordOf, isTyping, keyOverrides, isRepeat, isSpace, keysFor, onKeys, releaseSpace, spaceHeld, trackSpace } from './keys';
+import { beforeTyping } from './takeBack';
+import { cancelSwitcher, isSwitcherOpen, releaseSwitcher, switcherKey } from '../ui/switcher';
 import { lastSearch } from './recents';
 import { isRecording, recordKeys } from './recorder';
 
@@ -36,11 +38,6 @@ const inField = (e: KeyboardEvent) => {
 };
 /** How long a page may glide after Space. */
 const SPACE_GLIDE_MS = 500;
-/** The text of a code editor: Space+Tab works there too (not in its find box). */
-const inCode = (e: KeyboardEvent) => {
-  const t = (e.composedPath?.()[0] || e.target) as Element | null;
-  return !!t && typeof t.closest === 'function' && !!t.closest('.monaco-editor') && !t.closest('.find-widget, .rename-box');
-};
 /** A dialog has the keys: a confirm, the theme window. */
 const dialogOpen = () => !!document.querySelector('.mjws-backdrop, .mjtp-backdrop');
 
@@ -104,6 +101,7 @@ export function mountPalette(): () => void {
   let spaceSpent = false;
   /** Undoes what Space scrolls: the browser glides there, also after Tab came. */
   let unscroll: (() => void) | null = null;
+  let untype: (() => void) | null = null;
   const holdScroll = (view: Window) => {
     const { scrollX: left, scrollY: top } = view;
     const back = () => (view.scrollX !== left || view.scrollY !== top) && view.scrollTo({ left, top, behavior: 'instant' });
@@ -114,26 +112,52 @@ export function mountPalette(): () => void {
     };
   };
 
+  /** When a frame's own listener last heard a key. */
+  let frameKeyAt = -Infinity;
+  /**
+   * The canvas's keys come twice: in its frame, then sent on to the frame's
+   * element by GrapesJS. The second counts only when the first went unheard
+   * (a frame drawn anew has lost its listeners): then listen there again.
+   */
+  function heardInFrame(e: KeyboardEvent): boolean {
+    const frame = e.target as Element | null;
+    if (frame?.tagName !== 'IFRAME') {
+      if (e.view && e.view !== window) frameKeyAt = performance.now();
+      return false;
+    }
+    if (performance.now() - frameKeyAt < 50) return true;
+    listenIn(frame);
+    return false;
+  }
+
   function onKeyUp(e: KeyboardEvent) {
-    if (e.key !== ' ') return;
+    if (heardInFrame(e)) return;
     trackSpace(e);
+    if (!isSpace(e)) return;
+    releaseSwitcher();
     // On a focused button, letting go of Space would click it.
     if (spaceSpent) e.preventDefault();
     spaceSpent = false;
-    unscroll = null;
   }
 
   function onKey(e: KeyboardEvent) {
-    // The canvas's keys, sent on to its frame's element by GrapesJS: heard in the frame already.
-    if ((e.target as Element | null)?.tagName === 'IFRAME') return;
-    if (e.key === ' ') {
-      if (spaceSpent && e.repeat) return eat(e);
+    if (heardInFrame(e)) return;
+    trackSpace(e);
+    if (isSwitcherOpen()) {
+      switcherKey(e, isRepeat(e));
+      return eat(e);
+    }
+    if (isSpace(e)) {
+      if (spaceSpent && isRepeat(e)) return eat(e);
       spaceSpent = false;
-      trackSpace(e);
-      if (e.view && !e.repeat) unscroll = holdScroll(e.view);
+    }
+    const chord = chordOf(e);
+    // The first of the two: what it scrolls and types is undone when the other comes.
+    if (!isRepeat(e) && (chord === 'Space' || chord === 'Tab')) {
+      unscroll = e.view && holdScroll(e.view);
+      untype = beforeTyping(e);
     }
     if (isRecording()) return;
-    const chord = chordOf(e);
 
     if (open) {
       const again = candidates(chord).ids.filter((id) => id in OPENS)[0];
@@ -153,7 +177,7 @@ export function mountPalette(): () => void {
     const { ids, muted, pages } = candidates(chord);
     if (!ids.length && !muted.length) return;
     const typing = inField(e);
-    if (typing && isTyping(chord) && !(chord === SPACE_TAB && inCode(e))) return;
+    if (typing && isTyping(chord)) return;
     if (dialogOpen()) return void (ids.some((id) => id in OPENS) && e.preventDefault());
 
     const now = availableCommands();
@@ -174,9 +198,10 @@ export function mountPalette(): () => void {
       if (!c) continue;
       eat(e);
       if (chord === SPACE_TAB) {
-        if (e.repeat) return;
+        if (isRepeat(e)) return;
         spaceSpent = true;
         unscroll?.();
+        untype?.();
       }
       if (c.step) return show('', c);
       try {
@@ -191,30 +216,38 @@ export function mountPalette(): () => void {
   }
 
   /* ---------------- frames ---------------- */
-  const heard = new WeakSet<Document>();
-  const listenIn = (frame: Element | null) => {
+  function listenIn(frame: Element | null) {
     if (frame?.tagName !== 'IFRAME') return;
     try {
       const doc = (frame as HTMLIFrameElement).contentDocument;
-      if (!doc || heard.has(doc) || !doc.defaultView) return;
-      heard.add(doc);
+      if (!doc?.defaultView) return;
+      // Again and again is fine: the same listener is only added once.
       doc.defaultView.addEventListener('keydown', onKey, true);
       doc.defaultView.addEventListener('keyup', onKeyUp, true);
     } catch {
       // another origin: its keys stay there
     }
-  };
+  }
   // Clicking into a frame blurs the window: by then it is the active element.
   const onBlur = () => {
     listenIn(document.activeElement);
     // … or the frame still holds an about:blank that is about to be replaced.
     setTimeout(() => listenIn(document.activeElement), 300);
     // Off to another window: Space is let go of there.
-    setTimeout(() => spaceHeld() && !document.hasFocus() && releaseSpace());
+    setTimeout(() => {
+      if (document.hasFocus()) return;
+      spaceHeld() && releaseSpace();
+      cancelSwitcher();
+    });
   };
+
+  // A frame just drawn: its keys count before anything in it is clicked.
+  const onFrameLoad = (e: Event) => listenIn(e.target as Element | null);
 
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKeyUp, true);
+  document.addEventListener('load', onFrameLoad, true);
+  document.querySelectorAll('iframe').forEach(listenIn);
   window.addEventListener('blur', onBlur);
   const paintKeys = () => setPaletteKeys(chordKeys(keysFor('palette.files', commandInfo('palette.files')!.keys)[0] || ''));
   setPaletteHost({
@@ -230,7 +263,9 @@ export function mountPalette(): () => void {
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('keyup', onKeyUp, true);
     window.removeEventListener('blur', onBlur);
+    document.removeEventListener('load', onFrameLoad, true);
     releaseSpace();
+    cancelSwitcher();
     open?.exports.close(false);
     offKeys();
     setPaletteHost(null);

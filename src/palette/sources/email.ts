@@ -25,7 +25,7 @@ import { getTemplateDataStore } from '../../templating';
 import { parseScenarios } from '../../templating/scenarios';
 import { tokenMenuItems } from '../../templating/tokens';
 import { getShell } from '../../ui/shell';
-import { switchHeld } from '../../ui/switcher';
+import { openSwitcher } from '../../ui/switcher';
 import type { Session } from '../../workspace/session';
 import { toast } from '../../workspace/ui/kit';
 import { bind, flip } from '../catalog';
@@ -124,7 +124,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     getCodeDock(editor)?.dropSpace();
     const canvas = { id: 'canvas', label: 'Canvas', icon: 'mail' as const };
     const code = { id: 'code', label: 'Code', icon: 'code' as const };
-    switchHeld(on ? [code, canvas] : [canvas, code], (id) => setCodeMode(editor, id === 'code'));
+    openSwitcher(on ? [code, canvas] : [canvas, code], (id) => setCodeMode(editor, id === 'code'));
   };
 
   /** Where a token goes: the text being typed (canvas or code), else the selected text, else the clipboard. */

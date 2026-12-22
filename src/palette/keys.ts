@@ -43,16 +43,42 @@ function keyOf(e: KeyboardEvent): string {
   return CODES[code] || e.key.toUpperCase();
 }
 
-/** Hold Space, press Tab: the one chord with a key that types as its modifier. */
+/** Space and Tab together: the one chord with a key that types as its modifier. */
 export const SPACE_TAB = 'Space+Tab';
+/** Pressed as one, Tab may land a moment before Space. */
+export const TOGETHER_MS = 120;
 let space = false;
+let tabAt = -Infinity;
+/**
+ * An input method (fcitx on Wayland) sends a held key as release and press,
+ * over and over, never as a repeat: a press this soon after its release is one.
+ */
+const REPEAT_GAP_MS = 5;
+const upAt = { space: -Infinity, tab: -Infinity };
+const heldOn = new WeakSet<KeyboardEvent>();
+/** When it was pressed, on one clock: each frame counts from its own start. */
+const timeOf = (e: KeyboardEvent) => (e.view?.performance?.timeOrigin ?? performance.timeOrigin) + e.timeStamp;
+/** The key is only being held, not pressed again. */
+export const isRepeat = (e: KeyboardEvent) => e.repeat || heldOn.has(e);
 /** Space is held down (alone: Ctrl+Space and the like are chords of their own). */
 export const spaceHeld = () => space;
 /** Told of every key press and release, by the palette's listeners. */
 export function trackSpace(e: KeyboardEvent) {
-  if (e.key === ' ') space = e.type === 'keydown' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  const which = isSpace(e) ? 'space' : e.key === 'Tab' ? 'tab' : null;
+  if (which) {
+    if (e.type === 'keyup') upAt[which] = timeOf(e);
+    else if (timeOf(e) - upAt[which] < REPEAT_GAP_MS) heldOn.add(e);
+  }
+  const down = e.type === 'keydown' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  if (which === 'space') space = down;
+  else if (which === 'tab') !isRepeat(e) && (tabAt = down ? timeOf(e) : -Infinity);
 }
-export const releaseSpace = () => void (space = false);
+/** The Space bar, also while an input method has the keys. */
+export const isSpace = (e: KeyboardEvent) => e.key === ' ' || (e.code === 'Space' && e.key === 'Process');
+export function releaseSpace() {
+  space = false;
+  tabAt = upAt.space = upAt.tab = -Infinity;
+}
 
 /** The chord of a key press ("Mod+Alt+K"), or '' for a modifier alone. */
 export function chordOf(e: KeyboardEvent): string {
@@ -70,7 +96,8 @@ export function chordOf(e: KeyboardEvent): string {
   const chord = ORDER.filter((m) => mods[m])
     .concat(key)
     .join('+');
-  return chord === 'Tab' && space ? SPACE_TAB : chord;
+  if (chord === 'Tab' && space) return SPACE_TAB;
+  return chord === 'Space' && !isRepeat(e) && timeOf(e) - tabAt < TOGETHER_MS ? SPACE_TAB : chord;
 }
 
 /** A chord written by hand, in the one order. */
@@ -100,7 +127,7 @@ const RESERVED = ['Mod+N', 'Mod+T', 'Mod+W', 'Mod+Shift+N', 'Mod+Shift+T', 'Mod+
 export const isReserved = (chord: string) => RESERVED.indexOf(chord) >= 0 || (isMac && ['Mod+Q', 'Mod+H', 'Mod+M'].indexOf(chord) >= 0);
 
 /** Typing it would write something: letters and signs with no Ctrl, ⌘ or Alt. */
-export const isTyping = (chord: string) => !/^(Mod|Ctrl|Alt)\+/.test(chord) && !/^(Shift\+)?(F\d+|Esc|Delete|Insert|Home|End|PageUp|PageDown)$/.test(chord);
+export const isTyping = (chord: string) => chord !== SPACE_TAB && !/^(Mod|Ctrl|Alt)\+/.test(chord) && !/^(Shift\+)?(F\d+|Esc|Delete|Insert|Home|End|PageUp|PageDown)$/.test(chord);
 
 /* ---------------- changed ones ---------------- */
 

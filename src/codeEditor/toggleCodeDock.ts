@@ -40,11 +40,18 @@ export function setCodeMode(editor: Editor, on: boolean) {
   if (on === isCodeMode(editor)) return;
   if (on) {
     ['preview', 'core:canvas-move'].forEach((id) => Commands.isActive(id) && editor.stopCommand(id));
+    // Text being typed on the canvas goes into the email first.
+    void (editor.getEditing?.() as any)?.view?.disableEditing?.();
     const hidden = !Commands.isActive(cmdCodeDock);
     wasHidden[hidden ? 'add' : 'delete'](editor);
     hidden && editor.runCommand(cmdCodeDock);
     const dock = getCodeDock(editor);
     dock?.setFullscreen(true);
+    // Out of the canvas's frame first: Firefox keeps the keys there otherwise.
+    if (document.activeElement?.tagName === 'IFRAME') {
+      (document.activeElement as HTMLElement).blur();
+      window.focus();
+    }
     dock?.focus();
     return;
   }

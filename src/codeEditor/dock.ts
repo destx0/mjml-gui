@@ -1,3 +1,4 @@
+import { isRepeat } from '../palette/keys';
 import type { Editor } from 'grapesjs';
 import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
@@ -499,12 +500,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const activeEditor = () => (activeTab === 'style' ? styleEditor : activeTab === 'source' ? sourceEditor : htmlEditor);
 
-  /** The text before the Space being held, so a Space+Tab can take it back. */
+  /** The text before the Space being held (or a Tab just before it), so a Space+Tab can take it back. */
   let spaceAt: { ed: any; version: number } | null = null;
   const watchSpace = (ed: any) => {
     ed.onKeyDown?.((e: any) => {
       const key: KeyboardEvent | undefined = e.browserEvent;
-      if (key?.key !== ' ' || key.repeat) return;
+      if (!key || isRepeat(key) || (key.key !== ' ' && key.key !== 'Tab')) return;
       ed.pushUndoStop?.();
       spaceAt = { ed, version: ed.getModel?.()?.getAlternativeVersionId() };
     });

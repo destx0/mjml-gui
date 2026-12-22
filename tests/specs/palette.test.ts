@@ -275,26 +275,76 @@ describe('the palette', () => {
     expect(runAt).toHaveBeenCalledWith(12);
   });
 
-  test('Space+Tab runs its command once a press, not after Space is let go or in a field', async () => {
+  test('Space+Tab runs its command once a press, not after Space is let go', async () => {
     const run = vi.fn();
     place({ commands: () => bind({ 'code.full': run }) });
-    const up = () => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+    const up = (key = ' ') => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }));
+    const pause = () => new Promise((r) => setTimeout(r, 10));
     await press(' ');
     await press('Tab');
     await press('Tab', { repeat: true });
     expect(run).toHaveBeenCalledTimes(1);
     expect(up()).toBe(false); // a focused button isn't clicked by it
+    await pause();
+    up('Tab');
+    await pause();
     await press('Tab');
-    expect(run).toHaveBeenCalledTimes(1);
+    up('Tab');
+    await pause();
     await press(' ', { ctrlKey: true });
     await press('Tab');
+    up('Tab');
+    await pause();
     up();
-    document.body.appendChild(document.createElement('input')).focus();
-    await press(' ');
-    await press('Tab');
-    up();
+    await pause();
     expect(run).toHaveBeenCalledTimes(1);
+    // Pressed as one, Tab a moment first.
+    await press('Tab');
+    await press(' ');
+    up('Tab');
+    await pause();
+    up();
+    await pause();
+    expect(run).toHaveBeenCalledTimes(2);
     expect(chordKeys(normalChord('Space+Tab'))).toEqual(['Space', 'Tab']);
+  });
+
+  test('an input method’s held keys (release and press, over and over) are one press', async () => {
+    const run = vi.fn();
+    place({ commands: () => bind({ 'code.full': run }) });
+    const send = (type: string, key: string) => document.body.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+    const hold = (key: string) => [0, 1, 2].forEach(() => (send('keyup', key), send('keydown', key)));
+    send('keydown', ' ');
+    hold(' ');
+    send('keydown', 'Tab');
+    hold('Tab');
+    send('keyup', 'Tab');
+    send('keyup', ' ');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  test('Space+Tab in a field takes back the space it typed', async () => {
+    const run = vi.fn();
+    place({ commands: () => bind({ 'code.full': run }) });
+    const input = document.body.appendChild(document.createElement('input'));
+    input.value = 'hero';
+    input.focus();
+    await press(' ');
+    input.value = 'hero ';
+    await press('Tab');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe('hero');
+  });
+
+  test('keys sent on from a canvas nobody listened to still count', async () => {
+    const run = vi.fn();
+    place({ commands: () => bind({ 'code.full': run }) });
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const send = (type: string, key: string) => frame.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+    send('keydown', ' ');
+    send('keydown', 'Tab');
+    send('keyup', ' ');
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   test('a shortcut runs its command, but not over a dialog', async () => {

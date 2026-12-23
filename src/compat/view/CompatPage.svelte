@@ -1,6 +1,6 @@
 <!--
   /compatibility: search every HTML / CSS feature caniemail tracks, filter by
-  verdict, type, or what fails in one inbox (click its letter), and read the
+  verdict, type, or what fails in one inbox (click its icon), and read the
   verdict for your inboxes. "This email" lists what the open email uses that
   may break.
 -->
@@ -21,6 +21,7 @@
   import { KEY_FAMILIES, TIERS, breaksIn, compatData, familyName, loadCompat, searchFeatures, targetsFor, verdict } from '../data';
   import type { IssueGroup } from '../diagnose';
   import { compatSettings, onCompatSettings, toggleCompatFamily } from '../settings';
+  import FamilyIcon from './FamilyIcon.svelte';
   import FamilyMarks from './FamilyMarks.svelte';
   import FeatureDetail from './FeatureDetail.svelte';
   import { CATEGORY_LABEL, type Category, type GuideOpen, type GuideState, type GuideTab, sortKey } from './order';
@@ -190,7 +191,7 @@
 
 <svelte:document onkeydowncapture={onKey} />
 
-<div class="ui page-overlay" data-page="compat" role="dialog" aria-label="Compatibility" data-detail-open={showDetail || undefined}>
+<div class="ui page-overlay grid-cols-[minmax(0,1fr)]" data-page="compat" role="dialog" aria-label="Compatibility" data-detail-open={showDetail || undefined}>
   <AppHeader title="Compatibility" {onHome} {onMenu} {onClose}>
     {#snippet center()}
       <SearchField bind:el={searchEl} bind:value={input} hint="/" aria-label="Search features" placeholder="Search a property, tag or unit: gap, <video>, rem, :hover" />
@@ -201,16 +202,18 @@
           {#snippet child({ props })}
             <Button {...props} variant="ghost" title="Which inboxes the verdicts are for">
               <Icon name="inbox" size={15} />
-              <span class="max-w-[220px] truncate-1">{inboxesLabel}</span>
+              <span class="max-w-[220px] truncate-1 max-[640px]:sr-only">{inboxesLabel}</span>
               <Icon name="chevron" size={13} class="text-fg-3" />
             </Button>
           {/snippet}
         </Popover.Trigger>
         <Popover.Content align="end" class="w-64 gap-0 p-1.5" aria-label="Your inboxes">
-          <p class="px-2 pb-1.5 pt-1 text-xs text-fg-3">Verdicts and code markers count these inboxes.</p>
+          <p class="px-2 pb-1.5 pt-1 text-xs text-fg-3">Verdicts and code markers use these.</p>
           {#each KEY_FAMILIES as fam (fam)}
             <div class="flex h-8 items-center justify-between rounded-md px-2 hover:bg-hover">
-              <span class={families.includes(fam) ? 'text-fg' : 'text-fg-2'}>{familyName(fam)}</span>
+              <span class="flex items-center gap-2.5 {families.includes(fam) ? 'text-fg' : 'text-fg-2'}">
+                <FamilyIcon family={fam} size={18} class={families.includes(fam) ? '' : 'opacity-50 grayscale'} />{familyName(fam)}
+              </span>
               <Switch checked={families.includes(fam)} disabled={families.includes(fam) && families.length === 1} label={familyName(fam)} onchange={() => toggleCompatFamily(fam)} />
             </div>
           {/each}
@@ -237,7 +240,7 @@
         </div>
       </div>
 
-      <div class="flex h-7 items-center justify-between gap-2 pl-[18px] pr-[19px] text-xs text-fg-3 tabular">
+      <div class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-line pl-[18px] pr-3 text-xs text-fg-3 tabular">
         <span class="flex min-w-0 items-center gap-1.5">
           <span class="truncate-1">{countText}</span>
           {#if breaks}
@@ -249,20 +252,21 @@
           {/if}
         </span>
         {#if data}
-          <span class="inline-flex gap-[3px]" role="group" aria-label="Only features that fail in">
+          <span class="inline-flex shrink-0" role="group" aria-label="Only features that fail in">
             {#each families as fam (fam)}
               <button
                 type="button"
-                class="grid size-[15px] place-items-center rounded-[3px] text-[9px] font-semibold leading-none text-fg-3 hover:bg-hover hover:text-fg aria-pressed:bg-danger aria-pressed:text-chrome"
+                class="grid size-6 place-items-center rounded-md hover:bg-hover aria-pressed:bg-[color-mix(in_srgb,var(--mj-danger)_24%,transparent)] {breaks && breaks !== fam ? 'opacity-40 hover:opacity-100' : ''}"
+                aria-label="Only features that fail in {familyName(fam)}"
                 aria-pressed={breaks === fam}
                 title={breaks === fam ? 'Show every inbox again' : `Only features that fail in ${familyName(fam)}`}
-                onclick={() => (breaks = breaks === fam ? '' : fam)}>{familyName(fam).charAt(0)}</button>
+                onclick={() => (breaks = breaks === fam ? '' : fam)}><FamilyIcon family={fam} size={16} /></button>
             {/each}
           </span>
         {/if}
       </div>
 
-      <div bind:this={listEl} class="min-h-0 flex-1 overflow-auto px-1.5 pb-4" role="listbox" aria-label="Features">
+      <div bind:this={listEl} class="min-h-0 flex-1 overflow-auto px-1.5 pb-4 pt-1.5" role="listbox" aria-label="Features">
         {#if failed}
           <p class="px-3 py-5 text-fg-3">Couldn’t load the support data. Check the connection and open the page again.</p>
         {:else if !data}

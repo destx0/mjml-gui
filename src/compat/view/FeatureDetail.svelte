@@ -8,6 +8,7 @@
   import { KEY_FAMILIES, alternativeFor, allSupport, caniemailUrl, compatData, familyName, noteText, platformName, tierInfo, verdict } from '../data';
   import type { IssueGroup } from '../diagnose';
   import { CODE_COLOR, CODE_LABEL, TIER_COLOR, TIER_MARK } from '../ui';
+  import FamilyIcon from './FamilyIcon.svelte';
   import Mark from './Mark.svelte';
   import Rich from './Rich.svelte';
   import { CATEGORY_LABEL, bySupport } from './order';
@@ -86,8 +87,10 @@
 {#snippet clients(rows: ReturnType<typeof familyRows>, other: boolean)}
   <div class="border-y border-line">
     {#each rows as r (r.fam)}
-      <div class="grid grid-cols-[148px_minmax(0,1fr)] gap-x-6 border-t border-line py-2 first:border-t-0 max-[760px]:grid-cols-1">
-        <div class="truncate-1 {other ? 'text-fg-2' : 'font-medium text-fg'}">{r.name}</div>
+      <div class="grid grid-cols-[172px_minmax(0,1fr)] gap-x-6 gap-y-1 border-t border-line py-2.5 first:border-t-0 max-[760px]:grid-cols-1">
+        <div class="flex min-w-0 items-center gap-2.5 self-start {other ? 'text-fg-2' : 'font-medium text-fg'}">
+          <FamilyIcon family={r.fam} size={20} /><span class="truncate-1">{r.name}</span>
+        </div>
         <div class="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
           {#each r.entries as s (s.platform)}
             <span class="plat is-{s.code}" title={tip(s)}>
@@ -179,7 +182,7 @@
   {/if}
 
   <h2 class="sec">Links</h2>
-  <ul class="grid gap-1.5">
+  <ul class="grid list-none gap-1.5 pl-0">
     <li><a href={caniemailUrl(f.slug)} target="_blank" rel="noopener noreferrer">{f.title} on caniemail.com</a></li>
     {#each links as [label, href] (label)}<li><a {href} target="_blank" rel="noopener noreferrer">{label}</a></li>{/each}
   </ul>

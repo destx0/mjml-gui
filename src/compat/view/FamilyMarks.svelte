@@ -1,33 +1,47 @@
-<!-- One lettered square per inbox (A G O Y S): green works, amber partly, red fails. -->
+<!--
+  One real icon per inbox: plain where the feature works, with an amber
+  dash where it partly works and a red cross where it fails; faded, untested.
+-->
 <script lang="ts">
-  import type { CompatFeature, SupportCode } from '../data';
+  import type { CompatFeature } from '../data';
   import { familyName } from '../data';
   import { CODE_LABEL, familyCode } from '../ui';
+  import FamilyIcon from './FamilyIcon.svelte';
 
   let { feature, families }: { feature: CompatFeature; families: string[] } = $props();
 
-  const marks = $derived(families.map((fam) => ({ fam, code: familyCode(feature, fam) as SupportCode })));
+  const marks = $derived(families.map((fam) => ({ fam, code: familyCode(feature, fam) })));
   const said = $derived(marks.map((m) => `${familyName(m.fam)}: ${CODE_LABEL[m.code].toLowerCase()}`).join(' · '));
 </script>
 
-<span class="inline-flex gap-[3px]" title={said}>
+<span class="marks" title={said} role="img" aria-label={said}>
   {#each marks as m (m.fam)}
-    <i class="square is-{m.code}">{familyName(m.fam).charAt(0)}</i>
+    <span class="mark is-{m.code}" data-code={m.code}>
+      <FamilyIcon family={m.fam} size={16} />
+      {#if m.code === 'n'}
+        <svg class="badge" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="6" fill="currentColor" /><path d="m4 4 4 4m0-4-4 4" /></svg>
+      {:else if m.code === 'a'}
+        <svg class="badge" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="6" fill="currentColor" /><path d="M3.6 6h4.8" /></svg>
+      {/if}
+    </span>
   {/each}
 </span>
 
 <style>
-  .square {
-    display: grid;
-    place-items: center;
-    width: 15px;
-    height: 15px;
-    border-radius: 3px;
-    font: 600 9px/1 var(--mj-font, sans-serif);
-    font-style: normal;
+  .marks { display: inline-flex; gap: 8px; }
+  .mark { position: relative; display: block; }
+  .is-u { opacity: 0.35; filter: grayscale(1); }
+  .badge {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    /* Cuts the badge out of the logo, in the row's own colour. */
+    box-shadow: 0 0 0 1.5px var(--row, var(--mj-chrome, var(--mj-bg)));
   }
-  .is-y { background: color-mix(in srgb, var(--mj-success) 20%, transparent); color: var(--mj-success); }
-  .is-a { background: color-mix(in srgb, var(--mj-warn) 24%, transparent); color: var(--mj-warn); }
-  .is-n { background: var(--mj-danger); color: var(--mj-bg); }
-  .is-u { background: var(--mj-bg-2); color: var(--mj-fg-3); }
+  .badge path { fill: none; stroke: var(--mj-bg); stroke-width: 1.8; stroke-linecap: round; }
+  .is-n .badge { color: var(--mj-danger); }
+  .is-a .badge { color: var(--mj-warn); }
 </style>

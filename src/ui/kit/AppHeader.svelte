@@ -42,6 +42,8 @@
   class={[
     'relative z-10 grid h-11 shrink-0 items-center gap-4 border-b border-line-2 bg-chrome pl-2.5 pr-2',
     centerFit ? 'grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]' : 'grid-cols-[minmax(max-content,1fr)_minmax(0,560px)_minmax(max-content,1fr)]',
+    // Phones: a wide search takes a row of its own.
+    center && !centerFit && 'max-[640px]:h-auto max-[640px]:grid-cols-[minmax(0,1fr)_auto] max-[640px]:gap-x-2 max-[640px]:gap-y-0 max-[640px]:[grid-template-rows:44px_auto]',
   ]}>
   <div class="flex min-w-0 items-center">
     {#if homeHref}
@@ -70,7 +72,7 @@
     {#if crumb}<div class="ml-2 flex min-w-0 items-center gap-2">{@render crumb()}</div>{/if}
   </div>
 
-  <div class="flex min-w-0 items-center justify-center">
+  <div class={['flex min-w-0 items-center justify-center', center && !centerFit && 'max-[640px]:order-last max-[640px]:col-span-2 max-[640px]:pb-2']}>
     {#if center}{@render center()}{/if}
   </div>
 

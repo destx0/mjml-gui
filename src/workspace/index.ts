@@ -14,7 +14,7 @@ import { setTemplateDataStore } from '../templating';
 import { Session, createSession, evState } from './session';
 import { bindProjectAssets } from './ui/assets';
 import { createComponentBlocks } from './ui/blocks';
-import { createHistory } from './ui/history';
+import { createProjectVersions } from './ui/projectVersions';
 import { Route, createRouter } from './router';
 import { mountAppPalette } from '../palette/mount';
 import { cmdCompatGuide, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../core/contracts';
@@ -73,15 +73,15 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     const mount = (shell: Shell) => {
       const pages = createPages(editor, session, () => (pages.close(), home.show()));
       // The code view's sidebar: Files (what the open file uses + the tree), Changes, Graph.
+      const versions = createProjectVersions(editor, session, shell);
       const dock = ensureCodeDock(editor);
       const codeViews =
         dock &&
-        mountCodeViews(editor, session, dock, {
+        mountCodeViews(editor, session, dock, versions, {
           onOpenLibrary: () => void session.library().then(() => session.openProject(LIBRARY_ID)),
         });
       editor.on('destroy', () => codeViews?.destroy());
-      createHistory(editor, session, shell);
-      const topbar = createTopbar(editor, session, () => home.show(), (anchor) => pages.toggle(anchor));
+      const topbar = createTopbar(editor, session, versions, () => home.show(), (anchor) => pages.toggle(anchor));
       createComponentBlocks(editor, session);
       bindProjectAssets(editor, session);
       const offPalette = mountAppPalette(editor, { session, home, topbar, go: router?.open ?? plainGo(editor, home) });

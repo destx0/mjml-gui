@@ -8,7 +8,7 @@ import { isCompatGuideOpen } from '../../compat/guideState';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import type { UiIconName } from '../../icons';
 import { bind, flip } from '../../palette/catalog';
-import { askStep } from '../../palette/steps';
+import { askStep, branchStep } from '../../palette/steps';
 import { textRows } from '../../palette/textSearch';
 import { pref } from '../../settings/preferences';
 import type { CodePaneHandle } from '../../codeEditor/codePane';
@@ -30,7 +30,8 @@ import type { createOutlineController } from './outlineController';
 import type { createPinsController } from './pinsController';
 import type { createPrefetcher } from './prefetch';
 import type { createSendModal } from './sendModal';
-import { Doc, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, ZOOM_STEPS, isDirty, variantOf } from './types';
+import { Doc, DrawerView, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, ZOOM_STEPS, isDirty, variantOf } from './types';
+import type { createStudioVersions } from './versionsController';
 import type { createWorkerStatus } from './workerStatus';
 import type { createZoomController } from './zoomController';
 
@@ -53,6 +54,7 @@ export interface StudioParts {
   worker: ReturnType<typeof createWorkerStatus>;
   events: ReturnType<typeof createEventsController>;
   images: ReturnType<typeof createImageLibraryController>;
+  versions: ReturnType<typeof createStudioVersions>;
   /** The buttons' own handlers that aren't in a controller. */
   toggleWrap: () => void;
   showProblems: () => void;
@@ -248,9 +250,10 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
     const insp = s.events.getInspector();
     const tool = (id: ToolId) => flip(settings.tools[id], () => s.edit.toggleTool(id));
     const mode = (m: 'input' | 'output' | 'split') => ({ checked: code.getMode() === m, run: () => code.setMode(m) });
-    const drawer = (view: 'files' | 'outline') => () => {
+    const { state: vs, actions, branches } = s.versions.versions;
+    const drawer = (view: DrawerView) => () => {
       if (!layout.drawerOn()) layout.toggleDrawer();
-      s.outline.setDrawerView(view);
+      if (prefs.drawerView !== view) s.outline.setDrawerView(view);
     };
     const drawerOn = layout.drawerOn();
     const shown = variantOf(settings.current);
@@ -321,6 +324,14 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.zip': docs.length > 0 && { detail: `${docs.length} email${docs.length === 1 ? '' : 's'}${pref('exportBatchMinify') ? ', minified' : ''}`, run: () => s.cases.exportBatch(null, pref('exportBatchMinify')) },
       'studio.remove': !!d && { detail: d.name, danger: true, run: () => remove(d) },
       'studio.recent': !!before && { detail: before.name, run: () => s.openDoc(before.id) },
+      // ⌘S writes the file here: no shortcut of its own.
+      'version.save': vs.on && { keys: [], detail: vs.changes.length ? `${vs.changes.length} changed` : 'nothing changed', run: () => actions.saveVersion() },
+      'version.changes': drawer('changes'),
+      'version.graph': drawer('graph'),
+      'branch.switch': vs.on && { value: vs.branch, step: branchStep('Switch branch', branches.repo, false, branches.switchTo) },
+      'branch.new': vs.on && (() => branches.create()),
+      'branch.merge': vs.on && { detail: `into ${vs.branch}`, step: branchStep(`Merge into ${vs.branch}`, branches.repo, true, branches.merge) },
+      'branch.delete': vs.on && { danger: true, step: branchStep('Delete a branch', branches.repo, true, branches.remove, true) },
       'app.close': s.close,
     });
   };

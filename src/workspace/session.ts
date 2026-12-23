@@ -336,13 +336,6 @@ export function createSession(editor: Editor) {
     pathOf,
     readCanvas,
 
-    /** Save version: commit everything. */
-    async commit(message: string) {
-      await flush();
-      const oid = await state.project!.repo.commitAll(message);
-      refreshStatus(0);
-      return oid;
-    },
   };
 
   // Components created from the Design panel.

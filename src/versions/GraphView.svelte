@@ -1,0 +1,138 @@
+<!--
+  The versions as a graph, every branch a line: what each one changed, its
+  diffs, a preview, and going back to it. In a project's History tab and code
+  view, and in Studio's drawer.
+-->
+<script lang="ts">
+  import Button from '../ui/kit/Button.svelte';
+  import Icon from '../ui/kit/Icon.svelte';
+  import SearchField from '../ui/kit/SearchField.svelte';
+  import Segmented from '../ui/kit/Segmented.svelte';
+  import type { GraphVersion } from '../workspace/git';
+  import { ago } from '../workspace/ui/kit';
+  import type { Versions } from './controller';
+  import FileList from './FileList.svelte';
+  import { GRAPH_COLORS, type GitGraphRow, computeGitGraph, graphWidthFor, renderContinuationRailHtml, renderGraphCellHtml } from './gitGraph';
+  import Missing from './Missing.svelte';
+
+  let { versions }: { versions: Versions } = $props();
+  // The controller stays the same for as long as the view is there.
+  // svelte-ignore state_referenced_locally
+  const { state: s, actions, branches } = versions;
+
+  const layout = $derived(computeGitGraph(s.commits, { headOid: s.head, hasWorkingChanges: s.changes.length > 0 }));
+  const railW = $derived(graphWidthFor(layout.laneCount));
+
+  let query = $state('');
+  let branchEl = $state<HTMLElement | null>();
+  let listEl = $state<HTMLElement>();
+  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
+  const textOf = (v: GraphVersion | null) =>
+    (v
+      ? [v.message, v.author, v.oid, new Date(v.timestamp).toLocaleString(), ago(v.timestamp), ...v.refs.map((r) => r.name), ...(s.files[v.oid] ?? []).map((d) => d.path)]
+      : ['uncommitted changes', ...s.changes.map((c) => c.path)]
+    )
+      .join(' ')
+      .toLowerCase();
+  const rows = $derived(words.length ? layout.rows.filter((r) => ((text) => words.every((w) => text.includes(w)))(textOf(r.commit))) : layout.rows);
+
+  function onSearchKey(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      if (query) query = '';
+      else e.currentTarget.blur();
+    } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      listEl?.querySelector<HTMLElement>('button[aria-expanded]')?.focus();
+    }
+  }
+</script>
+
+{#snippet rail(row: GitGraphRow, only = false)}
+  <!-- The markup is this module's own (gitGraph.ts): numbers and colours only. -->
+  <span class="flex flex-none flex-col items-start [&_[data-node]]:flex-none [&_[data-rail]]:min-h-0 [&_[data-rail]]:flex-1" style:width={`${railW}px`}>{@html (only ? '' : renderGraphCellHtml(row, layout.laneCount)) + renderContinuationRailHtml(row, layout.laneCount)}</span>
+{/snippet}
+
+<div class="ui flex h-full min-h-0 flex-col text-xs text-fg" data-graph role="group" aria-label="Versions">
+  {#if !s.on}
+    <Missing missing={s.missing} />
+  {:else}
+    <div class="flex flex-none items-center gap-2 pl-1.5 pr-2 pt-2">
+      <button
+        type="button"
+        bind:this={branchEl}
+        class="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm px-1.5 text-left font-semibold hover:bg-hover"
+        title={`Branch: ${s.branch}. Switch, create, merge or delete branches${s.own ? '.\nThis history is mahMail’s own (.mahmail-history): the browser can’t open a .git folder here' : ''}`}
+        aria-haspopup="menu"
+        data-branch
+        onclick={() => branchEl && branches.menu(branchEl)}>
+        <Icon name="branch" size={13} class="text-primary" />
+        <span class="truncate-1">{s.branch}</span>
+        <Icon name="chevron" size={11} class="text-fg-3" />
+      </button>
+      <Segmented size="sm" label="Graph branches" value={s.all ? 'all' : 'one'} options={[{ value: 'all', label: 'All', title: 'Versions of every branch' }, { value: 'one', label: 'Branch', title: 'Only this branch' }]} onchange={(v) => actions.setAll(v === 'all')} />
+    </div>
+    <div class="flex-none px-2 py-2"><SearchField bind:value={query} placeholder="Search versions" aria-label="Search versions" onkeydown={onSearchKey} /></div>
+
+    <ol bind:this={listEl} class="min-h-0 flex-1 list-none overflow-auto pb-8" aria-label="Versions, newest first">
+      {#each rows as row (row.oid)}
+        {const v = $derived(row.commit)}
+        {const open = $derived(v ? s.selected === v.oid : s.selected === null)}
+        <li data-version={v ? v.oid : 'working'}>
+          <button
+            type="button"
+            class={['flex w-full items-stretch pl-1.5 pr-2.5 text-left', open ? 'bg-active' : 'hover:bg-hover']}
+            aria-expanded={open}
+            title={v ? `${v.message}\n${v.oid}\n${new Date(v.timestamp).toLocaleString()}` : undefined}
+            onclick={() => actions.select(v)}>
+            {@render rail(row)}
+            <span class="grid min-w-0 flex-1 gap-0.5 py-[7px] pl-1">
+              {#if v}
+                <span class="flex min-w-0 flex-wrap items-center gap-1">
+                  {#each v.refs as r (r.name)}
+                    <span
+                      class={['inline-flex h-4 max-w-full items-center rounded-sm px-1.5 text-[10px] font-semibold', r.current ? 'text-fg' : 'bg-raised-2 text-fg-2']}
+                      style:background={r.current ? `color-mix(in srgb, ${GRAPH_COLORS[row.color % GRAPH_COLORS.length]} 26%, transparent)` : undefined}><span class="truncate-1">{r.name}</span></span>
+                  {/each}
+                  <span class="line-clamp-2 min-w-0 font-medium [overflow-wrap:anywhere]">{v.message}</span>
+                </span>
+                <span class="truncate-1 text-2xs text-fg-3"><code>{v.oid.slice(0, 7)}</code> · {v.author} · {ago(v.timestamp)}{v.parents.length > 1 ? ' · merge' : ''}</span>
+              {:else}
+                <span class="font-medium text-warn">Uncommitted changes</span>
+                <span class="text-2xs text-fg-3">{s.changes.length} changed file{s.changes.length === 1 ? '' : 's'}</span>
+              {/if}
+            </span>
+          </button>
+          {#if open}
+            {const files = $derived(v ? s.files[v.oid] : s.changes)}
+            <div class="flex items-stretch pl-1.5 pr-2.5">
+              {@render rail(row, true)}
+              <div class="grid min-w-0 flex-1 gap-1.5 pb-2.5 pl-1 pt-1">
+                {#if files?.length}
+                  <FileList label="Changed files" class="max-h-44 overflow-auto" {files} onpick={(path) => (v ? actions.openCommitDiff(v, path) : actions.openWorkingDiff(path))} />
+                {:else}
+                  <p class="px-1.5 text-fg-3">{files ? 'No file changes' : 'Reading the changes…'}</p>
+                {/if}
+                <div class="flex flex-wrap gap-1 [&_button]:px-1.5">
+                  {#if v}
+                    <Button size="sm" title="What this version changed" onclick={() => actions.openCommitDiff(v)}>Diff</Button>
+                    <Button size="sm" title="The emails as they were" onclick={() => actions.openPreview(v)}>Preview</Button>
+                    <Button size="sm" title="This version beside the files as they are now" onclick={() => actions.openCompare(v)}>Compare</Button>
+                    {#if v.oid !== s.head || s.changes.length}<Button size="sm" title="Put these files back, as changes you can save or discard" onclick={() => actions.restore(v)}>Restore</Button>{/if}
+                  {:else}
+                    <Button size="sm" variant="primary" onclick={actions.saveVersion}>Save…</Button>
+                    <Button size="sm" onclick={() => actions.openWorkingDiff()}>Diff</Button>
+                    <Button size="sm" variant="ghost" onclick={() => actions.discard()}>Discard</Button>
+                  {/if}
+                </div>
+              </div>
+            </div>
+          {/if}
+        </li>
+      {/each}
+      {#if !rows.length && s.loaded}
+        <li class="px-4 py-3 text-fg-3">{words.length ? `No version with “${query.trim()}”` : 'No versions yet: save the first one in Changes'}</li>
+      {/if}
+    </ol>
+  {/if}
+</div>

@@ -58,6 +58,7 @@ export const STATUS_ITEMS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'code', label: 'Code toggle' },
   { id: 'files', label: 'Files toggle' },
   { id: 'folder', label: 'Folder' },
+  { id: 'branch', label: 'Branch' },
   { id: 'messages', label: 'Messages' },
   { id: 'size', label: 'Size: input → output' },
   { id: 'compat', label: 'Compatibility' },

@@ -374,7 +374,7 @@ describe('Studio', () => {
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
     const ids = (zone: string) => $$(`.mhw-${zone} > .mhw-st-item`).map((n) => n.dataset.st);
-    expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'messages']);
+    expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'branch', 'messages']);
     expect(ids('st-lr')).toEqual(['size', 'errors', 'compat']);
     expect(ids('st-pl')).toEqual(['case']);
     expect(ids('st-c')).toEqual(['client', 'changes', 'problems']);
@@ -390,7 +390,7 @@ describe('Studio', () => {
     expect(row('size').getAttribute('aria-checked')).toBe('false');
     // Alt+↑ at the top of a section: to the end of the one before.
     row('size').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }));
-    expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'messages', 'size']);
+    expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'branch', 'messages', 'size']);
     row('case').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
     expect(ids('st-c')).toEqual(['case', 'client', 'changes', 'problems']);
     const saved = JSON.parse(localStorage.getItem('mahmail.studio.status')!);

@@ -2,7 +2,7 @@
 import { DESKS, DESK_COLORS, DeskColorId, DeskId, applyDesk, applyDeskColor, currentDesk, currentDeskColor } from '../../ui/canvasDesk';
 import { isSpacingGuidesOn, setSpacingGuides } from '../../ui/canvasInspector';
 import { applyTheme, currentThemeId, followsSystem, listThemes } from '../../ui/theme';
-import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../../workspace/ui/diffStyle';
+import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../../versions/diffStyle';
 import { Setting, fromPref as p, section } from './types';
 
 const themes = (mode: 'dark' | 'light') =>

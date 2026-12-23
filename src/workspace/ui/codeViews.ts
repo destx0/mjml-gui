@@ -6,21 +6,24 @@
  * - Layers: the open file's sections and blocks, and the bookmarks.
  * - Search: find and replace in every file of the project.
  * - Changes: save a version; changed files open as diffs.
- * - Graph: the git history (the same view as the right panel's History).
+ * - Graph: the versions (the same view as the right panel's History).
  */
 import type { Editor } from 'grapesjs';
 import { CodeDockHandle, evCodeTab } from '../../codeEditor/dock';
 import { evCodeStylesheet } from '../../codeEditor/toggleCodeDock';
 import { uiIcon, UiIconName } from '../../icons';
+import { mountComponent } from '../../ui/kit';
+import ChangesView from '../../versions/ChangesView.svelte';
+import GraphView from '../../versions/GraphView.svelte';
 import type { FileState } from '../git';
 import { relatedFiles, RelatedFiles } from '../related';
 import { evFiles, evState, Session } from '../session';
 import { openFromHere } from '../trail';
 import { baseName } from '../workspace';
 import { createWorkspaceFileTree } from './fileTree';
-import { createHistoryView } from './history';
-import { confirm, el, icon, toast, W } from './kit';
+import { el, icon, toast, W } from './kit';
 import { createProjectCode } from './projectCode';
+import type { ProjectVersions } from './projectVersions';
 import { openStylesheetEditor } from './stylesheets';
 
 const USES_OPEN_KEY = 'mjws-code-uses-open';
@@ -33,9 +36,6 @@ const STATE_TITLE: Record<FileState, string> = {
 };
 
 const leaf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
-const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
-const kindIcon = (path: string): UiIconName =>
-  /\.(s[ac]ss|css)$/i.test(path) ? 'palette' : path.startsWith('components/') ? 'component' : path.endsWith('.html') ? 'code' : 'mail';
 
 const readFlag = (key: string, fallback: boolean) => {
   try {
@@ -57,7 +57,7 @@ export interface CodeViewsOptions {
   onOpenLibrary?: () => void;
 }
 
-export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockHandle, opts: CodeViewsOptions = {}) {
+export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockHandle, versions: ProjectVersions, opts: CodeViewsOptions = {}) {
   const stateOf = (path: string): FileState => session.state.changes.find((c) => c.path === path)?.state ?? 'unmodified';
   const letter = (state: FileState) =>
     state === 'unmodified' ? null : el('span', { class: `${W}-git ${W}-git-${state}`, title: STATE_TITLE[state] }, LETTER[state]);
@@ -213,112 +213,11 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
     beforeTree: uses,
   });
 
-  /* ================= Graph: the git history ================= */
-  const history = createHistoryView(editor, session, { isActive: () => dock.isOpen() && dock.getView() === 'graph' });
-  history.panel.classList.add(`${W}-code-graph`);
-
-  /* ================= Changes: save a version, changed files ================= */
-  const changesEl = el('div', { class: `${W}-changes-view` });
-  const message = el('textarea', {
-    class: `${W}-commit-msg`,
-    placeholder: 'Describe this version',
-    'aria-label': 'Version description',
-    rows: '2',
-    title: 'Ctrl+Enter saves the version',
-  }) as HTMLTextAreaElement;
-  const commitBtn = el('button', { type: 'button', class: `${W}-btn ${W}-btn-primary ${W}-commit-btn`, title: 'Save a version of the project with every change below' }, icon('check'), 'Save version');
-  const diffAllBtn = el('button', { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: 'Show all changes', 'aria-label': 'Show all changes' }, icon('compare'));
-  const discardAllBtn = el('button', { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: 'Discard all changes', 'aria-label': 'Discard all changes' }, icon('undo'));
-  const countEl = el('span', { class: `${W}-changes-count` });
-  const changesList = el('div', { class: `${W}-changes-list`, role: 'list' });
-  changesEl.append(
-    el('div', { class: `${W}-tree-bar` }, el('span', { class: `${W}-tree-heading` }, 'Changes'), countEl, diffAllBtn, discardAllBtn),
-    el('div', { class: `${W}-commit` }, message, commitBtn),
-    changesList,
-  );
-
-  let committing = false;
-  const commit = async () => {
-    const { project, file } = session.state;
-    if (!project || committing) return;
-    committing = true;
-    commitBtn.disabled = true;
-    try {
-      await session.flush();
-      if (!(await project.repo.status()).length) return toast('No changes since the last version.');
-      await session.commit(message.value.trim() || `Update ${file?.name || 'project'}`);
-      message.value = '';
-      toast('Version saved');
-      editor.trigger('workspace:committed');
-    } catch (err: any) {
-      toast(`Couldn't save the version: ${err?.message || err}`, { kind: 'error' });
-    } finally {
-      committing = false;
-      paintChanges();
-    }
-  };
-  commitBtn.addEventListener('click', () => void commit());
-  message.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      void commit();
-    }
-  });
-  diffAllBtn.addEventListener('click', () => void history.openWorkingDiff());
-
-  const discard = async (paths?: string[]) => {
-    const project = session.state.project;
-    if (!project) return;
-    const what = paths ? `“${leaf(paths[0])}” goes` : `${session.state.changes.length} files go`;
-    if (!(await confirm('Discard changes?', `${what} back to the last version. This can't be undone.`, 'Discard', true))) return;
-    await session.flush();
-    await project.repo.discard(paths);
-    await session.reload();
-    toast('Changes discarded');
-  };
-  discardAllBtn.addEventListener('click', () => void discard());
-
-  /** Open a changed file in the editor (emails, components and stylesheets). */
-  const openPath = async (path: string) => {
-    if (/\.(s[ac]ss|css)$/i.test(path) && path.startsWith('styles/')) return openStylesheetEditor(editor, session, path, { scope: 'project' });
-    const kind = path.startsWith('components/') ? 'component' : path.startsWith('emails/') ? 'email' : null;
-    if (!kind) return history.openWorkingDiff(path);
-    dock.closeStylesheet();
-    const name = leaf(path);
-    const open = session.state.file;
-    if (!(open && open.kind === kind && open.name === name)) await session.openFile({ kind, name });
-    dock.showTab('source');
-  };
-
-  const paintChanges = () => {
-    const changes = session.state.changes.filter((c) => c.state !== 'unmodified');
-    countEl.textContent = changes.length ? String(changes.length) : '';
-    commitBtn.disabled = committing || !changes.length;
-    diffAllBtn.disabled = discardAllBtn.disabled = !changes.length;
-    changesList.innerHTML = '';
-    if (!changes.length) {
-      changesList.append(el('p', { class: `${W}-changes-empty` }, 'No changes'));
-      return;
-    }
-    changes.forEach((c) => {
-      const item = el('div', { class: `${W}-change-row`, role: 'listitem' });
-      const main = el(
-        'button',
-        { type: 'button', class: `${W}-change-main`, title: `Show changes in ${c.path}` },
-        icon(kindIcon(c.path)),
-        el('span', { class: `${W}-uses-name` }, leaf(c.path)),
-        el('span', { class: `${W}-change-dir` }, dirOf(c.path)),
-      );
-      main.addEventListener('click', () => void history.openWorkingDiff(c.path));
-      const openBtn = el('button', { type: 'button', class: `${W}-change-act`, title: `Open ${leaf(c.path)}`, 'aria-label': `Open ${leaf(c.path)}` }, icon('code'));
-      openBtn.addEventListener('click', () => void openPath(c.path).catch((err: any) => toast(String(err?.message || err), { kind: 'error' })));
-      openBtn.hidden = c.state === 'deleted';
-      const undoBtn = el('button', { type: 'button', class: `${W}-change-act`, title: `Discard changes to ${leaf(c.path)}`, 'aria-label': `Discard changes to ${leaf(c.path)}` }, icon('undo'));
-      undoBtn.addEventListener('click', () => void discard([c.path]));
-      item.append(main, el('span', { class: `${W}-change-acts` }, openBtn, undoBtn), letter(c.state)!);
-      changesList.append(item);
-    });
-  };
+  /* ================= Changes and Graph: the project's versions ================= */
+  versions.setDock(dock);
+  const changesEl = el('div', { class: `${W}-code-view` });
+  const graphEl = el('div', { class: `${W}-code-view` });
+  const views = [mountComponent(ChangesView, { versions }, changesEl), mountComponent(GraphView, { versions }, graphEl)];
 
   /* ================= mount + keep in step ================= */
   const code = createProjectCode(editor, session, dock);
@@ -327,14 +226,13 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
     { id: 'layers', label: 'Layers', icon: uiIcon('layers'), el: dock.sections.panel.el, title: 'Layers: the file’s sections, your own marked ones, conditions and pins; follows the code', onShow: () => dock.sections.show() },
     { id: 'search', label: 'Search', icon: uiIcon('search'), el: code.search.el, title: 'Search and replace in every file (Ctrl+Shift+F)', onShow: () => code.search.refresh() },
     { id: 'changes', label: 'Changes', icon: uiIcon('branch'), el: changesEl, title: 'Changes: save a version' },
-    { id: 'graph', label: 'Graph', icon: uiIcon('history'), el: history.panel, title: 'Graph: versions and branches', onShow: () => void history.refresh() },
+    { id: 'graph', label: 'Graph', icon: uiIcon('history'), el: graphEl, title: 'Graph: versions and branches', onShow: () => versions.showGraph() },
   ]);
 
   const paint = () => {
     const { project, file, changes } = session.state;
     dock.setSourceLabel(project && file ? file.name : null);
     dock.setViewBadge('changes', project ? changes.filter((c) => c.state !== 'unmodified').length : null);
-    paintChanges();
     void refreshRelated();
   };
   const reread = () => refreshRelatedSoon();
@@ -348,7 +246,6 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
 
   return {
     tree,
-    history,
     destroy() {
       relatedTimer && clearTimeout(relatedTimer);
       editor.off(evState, paint);
@@ -356,6 +253,7 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
       editor.off(evCodeTab, paintUses);
       editor.off(evCodeStylesheet, reread);
       editor.off('workspace:committed', reread);
+      views.forEach((v) => v.destroy());
       code.destroy();
       tree.destroy();
     },

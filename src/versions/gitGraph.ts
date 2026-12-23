@@ -5,7 +5,7 @@
  * commit list (newest/children first) and emits crisp per-row SVG slices that
  * stay seamlessly aligned even when a commit row expands to show its files.
  */
-import type { GraphVersion } from '../git';
+import type { GraphVersion } from '../workspace/git';
 
 export const WORKING_TREE_OID = '__working_tree__';
 
@@ -224,7 +224,7 @@ export function renderGraphCellHtml(row: GitGraphRow, laneCount: number): string
   }
 
   return (
-    `<svg class="mjws-graph-svg" width="${w}" height="${SVG_H}" viewBox="0 0 ${w} ${SVG_H}" aria-hidden="true">` +
+    `<svg data-node width="${w}" height="${SVG_H}" viewBox="0 0 ${w} ${SVG_H}" aria-hidden="true">` +
     lines.join('') +
     node +
     `</svg>`
@@ -235,7 +235,7 @@ export function renderGraphCellHtml(row: GitGraphRow, laneCount: number): string
 export function renderContinuationRailHtml(row: GitGraphRow, laneCount: number): string {
   const w = graphWidthFor(laneCount);
   if (!row.continuationLanes.length) {
-    return `<svg class="mjws-graph-cont" width="${w}" height="100%" viewBox="0 0 ${w} 10" preserveAspectRatio="none" aria-hidden="true"></svg>`;
+    return `<svg data-rail width="${w}" height="100%" viewBox="0 0 ${w} 10" preserveAspectRatio="none" aria-hidden="true"></svg>`;
   }
   const lines = row.continuationLanes
     .map((l) => {
@@ -244,5 +244,5 @@ export function renderContinuationRailHtml(row: GitGraphRow, laneCount: number):
       return `<line x1="${x}" y1="0" x2="${x}" y2="10" stroke="${colorOf(l.color)}" stroke-width="1.6" vector-effect="non-scaling-stroke"${dashed}/>`;
     })
     .join('');
-  return `<svg class="mjws-graph-cont" width="${w}" height="100%" viewBox="0 0 ${w} 10" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`;
+  return `<svg data-rail width="${w}" height="100%" viewBox="0 0 ${w} 10" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`;
 }

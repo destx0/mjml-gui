@@ -16,6 +16,8 @@ import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker';
 import type { WorkerPoolManager } from '@pierre/diffs/worker';
 import { DiffStyleMode, readDiffStyle, storeDiffStyle } from './diffStyle';
 
+const NOTE = 'margin: 0; padding: 28px; text-align: center; color: var(--mj-fg-3)';
+
 export { readDiffStyle, storeDiffStyle };
 export type { DiffStyleMode };
 
@@ -111,7 +113,7 @@ export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): Mount
 
   if (input.binary) {
     const note = document.createElement('p');
-    note.className = 'mjws-diff-empty';
+    note.style.cssText = NOTE;
     note.textContent = `${input.path} is a binary file (preview unavailable as text diff).`;
     host.appendChild(note);
     return { setDiffStyle: () => {}, cleanUp: () => {} };
@@ -121,7 +123,7 @@ export function mountPierreDiff(host: HTMLElement, input: MountDiffInput): Mount
   const newText = input.after ?? '';
   if (oldText === newText && input.before != null && input.after != null) {
     const note = document.createElement('p');
-    note.className = 'mjws-diff-empty';
+    note.style.cssText = NOTE;
     note.textContent = input.emptyText ?? `No text differences in ${input.path}.`;
     host.appendChild(note);
     return { setDiffStyle: () => {}, cleanUp: () => {} };

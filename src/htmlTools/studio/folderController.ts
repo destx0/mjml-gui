@@ -86,6 +86,8 @@ export interface FolderControllerDeps {
   renderPreview: () => void;
   process: (delay: number) => void;
   say: (msg: string, level?: '' | 'ok' | 'error') => void;
+  /** A file was written, or the folder was opened, read again or closed. */
+  onDisk: () => void;
 }
 
 export function createFolderController(deps: FolderControllerDeps) {
@@ -129,6 +131,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     renderPreview,
     process,
     say,
+    onDisk,
   } = deps;
 
   const state: FolderSyncState = {
@@ -158,6 +161,7 @@ export function createFolderController(deps: FolderControllerDeps) {
       pendingWrites.delete(wrapped);
       savingNow = Math.max(0, savingNow - 1);
       paintTop();
+      onDisk();
     });
     pendingWrites.add(wrapped);
     return wrapped;
@@ -430,6 +434,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     paintZoom,
     process,
     say,
+    onDisk,
   });
 
   const addFiles = async (list: File[]) => {
@@ -739,6 +744,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     reconnect,
     closeFolder: syncOps.closeFolder,
     syncFolder: syncOps.syncFolder,
+    rereadFolder: syncOps.rereadFolder,
     scheduleAutoSave,
     save,
     flushSaves,

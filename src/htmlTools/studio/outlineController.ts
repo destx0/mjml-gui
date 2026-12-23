@@ -1,6 +1,6 @@
 /**
  * Studio outline (Layers), sticky header, section marking/navigation,
- * drawer view switching (Files | Layers | Search), and HTML formatting.
+ * drawer view switching (Files | Layers | Search | Changes | Graph), and HTML formatting.
  */
 import { plural } from '../../core/dom';
 import { beautifyHtml } from '../../codeEditor/beautify';
@@ -13,6 +13,7 @@ import { CLS, Doc, DrawerView, Prefs } from './types';
 export interface OutlineControllerDeps {
   dom: StudioDom;
   getSearchPanel: () => { el: HTMLElement; refresh: () => void };
+  getVersions: () => { changesEl: HTMLElement; graphEl: HTMLElement; shown: (view: DrawerView) => void };
   getCode: () => CodePaneHandle;
   prefs: Prefs;
   getDocs: () => Doc[];
@@ -32,6 +33,7 @@ export function createOutlineController(deps: OutlineControllerDeps) {
   const {
     dom,
     getSearchPanel,
+    getVersions,
     getCode,
     prefs,
     getDocs,
@@ -85,7 +87,7 @@ export function createOutlineController(deps: OutlineControllerDeps) {
 
   const paintDrawerTitle = () => {
     const v = prefs.drawerView;
-    drawerTitle.textContent = v === 'outline' ? 'Layers' : v === 'search' ? 'Search' : hasFolder() ? folderName() : 'Files';
+    drawerTitle.textContent = v === 'outline' ? 'Layers' : v === 'search' ? 'Search' : v === 'changes' ? 'Changes' : v === 'graph' ? 'Graph' : hasFolder() ? folderName() : 'Files';
     drawerTitle.title = v === 'files' && hasFolder() ? `${folderName()} · ${plural(getDocs().filter((x) => x.kind === 'folder').length, 'file')}` : '';
     drawerActs.hidden = v !== 'files';
   };
@@ -100,6 +102,10 @@ export function createOutlineController(deps: OutlineControllerDeps) {
     const sp = getSearchPanel();
     sp.el.hidden = v !== 'search';
     if (v === 'search') sp.refresh();
+    const { changesEl, graphEl, shown } = getVersions();
+    changesEl.hidden = v !== 'changes';
+    graphEl.hidden = v !== 'graph';
+    shown(v);
     if (outlineShown()) sections.show();
   };
 

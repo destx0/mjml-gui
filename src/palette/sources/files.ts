@@ -6,7 +6,7 @@
 import type { Editor } from 'grapesjs';
 import { getCodeDock } from '../../codeEditor/toggleCodeDock';
 import { cmdStudio } from '../../core/contracts';
-import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
+import { PaletteItem, providePlace } from '../../core/palette';
 import { UiIconName } from '../../icons';
 import { pref } from '../../settings/preferences';
 import { isCompatGuideOpen } from '../../compat/guideState';
@@ -20,6 +20,7 @@ import type { Topbar } from '../../workspace/ui/topbar';
 import { openInVsCode } from '../../workspace/ui/vscode';
 import { Project, ProjectInfo } from '../../workspace/workspace';
 import { bind } from '../catalog';
+import { branchStep } from '../steps';
 import { TextFile, textRows } from '../textSearch';
 import type { Openers } from './open';
 
@@ -223,16 +224,6 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
       { id: 'delete', title: 'Delete…', icon: 'trash', danger: true, run: () => home.deleteProject(p) },
     ],
   });
-  const branchStep = (title: string, others: boolean, run: (b: string) => unknown, danger = false) => (): PaletteStep => ({
-    title,
-    placeholder: 'Branch name',
-    items: async () => {
-      const { repo } = session.state.project!;
-      const [all, current] = await Promise.all([repo.branches(), repo.currentBranch()]);
-      return all.filter((b) => !others || b !== current).map((b): PaletteItem => ({ id: `branch:${b}`, title: b, icon: danger ? 'trash' : 'branch', danger, checked: b === current, run: () => (b === current ? undefined : run(b)) }));
-    },
-  });
-
   const commands = (): PaletteItem[] => {
     const { workspace, project, file, trail, branch, changes } = session.state;
     const showing = inEmail();
@@ -277,10 +268,10 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
       },
       'version.changes': showing && !!dock && view('changes'),
       'version.graph': showing && !!dock && view('graph'),
-      'branch.switch': showing && { value: branch, step: branchStep('Switch branch', false, topbar.branches.switchTo) },
+      'branch.switch': showing && { value: branch, step: branchStep('Switch branch', topbar.branches.repo, false, topbar.branches.switchTo) },
       'branch.new': showing && (() => topbar.branches.create()),
-      'branch.merge': showing && { detail: `into ${branch}`, step: branchStep(`Merge into ${branch}`, true, topbar.branches.merge) },
-      'branch.delete': showing && { danger: true, step: branchStep('Delete a branch', true, topbar.branches.remove, true) },
+      'branch.merge': showing && { detail: `into ${branch}`, step: branchStep(`Merge into ${branch}`, topbar.branches.repo, true, topbar.branches.merge) },
+      'branch.delete': showing && { danger: true, step: branchStep('Delete a branch', topbar.branches.repo, true, topbar.branches.remove, true) },
       'code.files': showing && !!dock && view('files'),
       'code.layers': showing && !!dock && view('layers'),
       // Its shortcut works in the code; elsewhere the same keys search from here.

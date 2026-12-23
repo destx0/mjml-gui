@@ -20,7 +20,8 @@ const CSS = `
   -webkit-font-smoothing: antialiased;
 }
 .mhw *, .mhw *::before, .mhw *::after { box-sizing: border-box; }
-.mhw svg { width: 14px; height: 14px; flex: none; display: inline-block; }
+/* Svelte views in it (.ui) size their own. */
+.mhw svg:where(:not(.ui svg)) { width: 14px; height: 14px; flex: none; display: inline-block; }
 
 /* ---------- Top Bar ---------- */
 .mhw-top {
@@ -137,7 +138,7 @@ const CSS = `
 .mhw-drawer-acts[hidden] { display: none; }
 .mhw-drawer-title { flex: 1; min-width: 0; }
 
-/* The drawer's views: Files, Layers, Search (icons on the left). */
+/* The drawer's views: Files, Layers, Search, Changes, Graph (icons on the left). */
 .mhw-view-tabs { display: flex; align-items: center; gap: 1px; flex: none; margin-left: -4px; }
 .mhw-view-tab {
   display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
@@ -146,8 +147,14 @@ const CSS = `
 .mhw-view-tab svg { width: 14px; height: 14px; }
 .mhw-view-tab:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mhw-view-tab[aria-selected="true"] { color: var(--mj-accent); background: var(--mj-hover); }
-.mhw[data-drawer="outline"] .mhw-reconnect-slot, .mhw[data-drawer="outline"] .mhw-drawer-foot,
-.mhw[data-drawer="search"] .mhw-reconnect-slot, .mhw[data-drawer="search"] .mhw-drawer-foot { display: none; }
+.mhw:not([data-drawer="files"]) .mhw-reconnect-slot, .mhw:not([data-drawer="files"]) .mhw-drawer-foot { display: none; }
+.mhw-view-tab { position: relative; }
+.mhw-view-tab[data-badge]::after {
+  content: attr(data-badge); position: absolute; right: -2px; top: -1px; min-width: 12px; height: 12px; padding: 0 3px; box-sizing: border-box;
+  border-radius: 6px; background: var(--mj-accent); color: var(--mj-accent-fg); font: 700 8px/12px var(--mj-font); text-align: center;
+}
+.mhw-versions { flex: 1; min-height: 0; overflow: hidden; }
+.mhw-versions[hidden] { display: none; }
 .mhw-tree[hidden] { display: none; }
 
 .mhw-code-body { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: row; }

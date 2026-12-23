@@ -7,6 +7,7 @@ import { dropIgnoreComments } from '../../src/codeEditor/ignore';
 import { ensureCodeDock } from '../../src/codeEditor/toggleCodeDock';
 import { runTools } from '../../src/htmlTools/tools';
 import { createSession, Session } from '../../src/workspace/session';
+import { createProjectVersions } from '../../src/workspace/ui/projectVersions';
 import { mountCodeViews } from '../../src/workspace/ui/codeViews';
 import { memRoot } from '../helpers/memoryFsa';
 
@@ -58,7 +59,7 @@ describe('the code view of a project', () => {
     await project.writeEmail('Two.mah', '<body>\n  <section>\n    <p>Over there</p>\n  </section>\n</body>\n');
     await project.writeStylesheet('styles/extra.scss', '.other { color: red; }\n\n.note {\n  color: #333;\n}\n');
     dock = ensureCodeDock(editor)!;
-    views = mountCodeViews(editor, session, dock);
+    views = mountCodeViews(editor, session, dock, createProjectVersions(editor, session));
     await session.openProject(project.id, { kind: 'email', name: 'One.mah' });
     dock.open();
     await wait();

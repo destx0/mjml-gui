@@ -96,6 +96,8 @@ export function createStatusPainter(deps: StatusPainterDeps) {
     caseNext,
     problemsStat,
     widthBtn,
+    branchBtn,
+    viewBtns,
   } = dom;
 
   let widthOver: { id: string; width: number } | null = null;
@@ -169,6 +171,15 @@ export function createStatusPainter(deps: StatusPainterDeps) {
     copyBtn.disabled = none;
     dlBtn.disabled = none;
     sendBtn.disabled = none;
+  };
+
+  /** The branch in the status bar and how many files changed on the Changes tab; null: no versions here. */
+  const paintVersions = (changes: number | null, branch: string) => {
+    branchBtn.hidden = changes === null;
+    (branchBtn.querySelector('span') as HTMLElement).textContent = branch;
+    branchBtn.title = `Branch: ${branch}. Switch, create, merge or delete branches`;
+    const tab = viewBtns.find((b) => b.dataset.view === 'changes')!;
+    changes ? (tab.dataset.badge = changes > 99 ? '99+' : String(changes)) : delete tab.dataset.badge;
   };
 
   const paintCodeHead = () => {
@@ -281,6 +292,7 @@ export function createStatusPainter(deps: StatusPainterDeps) {
     paintRuler,
     paintTop,
     paintCodeHead,
+    paintVersions,
     paintStatus,
   };
 }

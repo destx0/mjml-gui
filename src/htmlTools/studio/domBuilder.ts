@@ -27,6 +27,7 @@ export interface StudioDomCallbacks {
   onDownloadOutput: () => void;
   onOpenAddMenu: (anchor: HTMLElement) => void;
   onOpenFolder: () => void;
+  onOpenBranches: (anchor: HTMLElement) => void;
   onSetDrawerView: (view: DrawerView) => void;
   onAddLibraryImages: (files: File[]) => void;
   onPickXmlFile: (file: File) => void;
@@ -161,6 +162,8 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, checks: { compatBut
     ['files', 'folder', 'Files'],
     ['outline', 'layers', 'Layers: the email’s sections, your own #region sections, #if and Outlook blocks; follows the code'],
     ['search', 'search', 'Search and replace in every email (Ctrl+Shift+F); export them all in a zip'],
+    ['changes', 'branch', 'Changes: save a version'],
+    ['graph', 'history', 'Graph: versions and branches'],
   ];
   const viewBtns = VIEWS.map(([view, icon, title]) => {
     const b = btn(`${CLS}-view-tab`, uiIcon(icon), title, () => cb.onSetDrawerView(view));
@@ -359,6 +362,9 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, checks: { compatBut
   const leftToggle = btn(`${CLS}-st-btn`, `${uiIcon('panelLeft')}<span>Code</span>`, 'Show or hide the code', () => cb.onToggleLeft());
   const drawerToggle = btn(`${CLS}-st-btn`, `${uiIcon('layers')}<span>Files</span>`, 'Show or hide the files', () => cb.onToggleDrawer());
   const folderText = h('span', `${CLS}-st-msg`);
+  const branchBtn = btn(`${CLS}-st-btn ${CLS}-st-branch`, `${uiIcon('branch')}<span></span>${uiIcon('chevron')}`, '', () => cb.onOpenBranches(branchBtn));
+  branchBtn.setAttribute('aria-haspopup', 'menu');
+  branchBtn.hidden = true;
   const msgText = h('span', `${CLS}-st-msg ${CLS}-st-note`);
   const clientStat = h('span', `${CLS}-st-msg`);
   const casePill = h('div', `${CLS}-case-pill`);
@@ -379,6 +385,7 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, checks: { compatBut
     { id: 'code', label: 'Code toggle', el: leftToggle, zone: 'codeL' },
     { id: 'files', label: 'Files toggle', el: drawerToggle, zone: 'codeL' },
     { id: 'folder', label: 'Folder', el: folderText, zone: 'codeL' },
+    { id: 'branch', label: 'Branch', el: branchBtn, zone: 'codeL' },
     { id: 'messages', label: 'Messages', el: msgText, zone: 'codeL' },
     { id: 'size', label: 'Size: input → output', el: sizeStat, zone: 'codeR' },
     { id: 'errors', label: 'Problems in the code', el: checks.problemsButton, zone: 'codeR' },
@@ -420,6 +427,7 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, checks: { compatBut
     drawerTitle,
     drawerActs,
     viewBtns,
+    branchBtn,
     fileInput,
     imageInput,
     imageDirInput,

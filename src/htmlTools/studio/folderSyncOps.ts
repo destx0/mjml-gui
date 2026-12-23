@@ -99,6 +99,7 @@ export interface FolderSyncOpsDeps {
   paintZoom: () => void;
   process: (delay: number) => void;
   say: (msg: string, level?: '' | 'ok' | 'error') => void;
+  onDisk: () => void;
 }
 
 export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
@@ -138,6 +139,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     paintZoom,
     process,
     say,
+    onDisk,
   } = deps;
 
   let syncing = false;
@@ -329,6 +331,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     }
 
     if (migrated) scheduleFolderConfig();
+    onDisk();
     say(
       entries.length
         ? `${plural(entries.length, 'file')} in ${handle.name}${migrated ? ` · migrated ${plural(migrated, 'test data set')} to disk` : ''}`
@@ -353,6 +356,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     state.docs = [...state.browserUploads];
     state.folder = null;
     state.folderEntries = [];
+    onDisk();
     const imgLib = getImgLib();
     imgLib.resetToBrowserCidMap();
     clearSavedFolderHandle();
@@ -498,13 +502,42 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     } finally {
       syncing = false;
       syncBtn.disabled = false;
+      onDisk();
     }
+  };
+
+  /** The files were replaced here (another branch, a version put back): what is open follows, test data that is gone too. */
+  const rereadFolder = async () => {
+    while (syncing) await new Promise((r) => setTimeout(r, 30));
+    const rootHandle = state.folder;
+    if (!rootHandle || isClosed()) return;
+    const allData = getAllData();
+    let changed = false;
+    for (const d of state.docs) {
+      const dd = allData[d.id];
+      if (!dd || d.kind !== 'folder') continue;
+      const dir = ensureDataDir(d, dd);
+      if (!(await statDiskFile(rootHandle, joinRel(dir, dd.xmlName))).exists) {
+        delete allData[d.id];
+        getParsedBy().delete(d.id);
+        changed = true;
+      } else if (dd.prelude && !(await statDiskFile(rootHandle, joinRel(dir, DERIVED_NAME))).exists) {
+        dd.prelude = '';
+        changed = true;
+      }
+    }
+    await syncFolder();
+    if (!changed || isClosed()) return;
+    const { current } = state;
+    if (current && !allData[current.id] && (getPane() === 'xml' || getPane() === 'derived')) openPane(current, 'doc');
+    dataChanged();
   };
 
   return {
     connect,
     closeFolder,
     syncFolder,
+    rereadFolder,
     paintBanner,
   };
 }

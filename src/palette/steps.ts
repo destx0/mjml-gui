@@ -1,5 +1,6 @@
 /** Second lists the palette's commands share: typing a value, picking from a list. */
 import type { PaletteItem, PaletteStep } from '../core/palette';
+import type { Repo } from '../workspace/git';
 
 /** Asks for a value in the palette's own field; `check` says what is wrong with it (or nothing). */
 export function askStep(o: { title: string; now?: string; placeholder: string; detail?: string; check?: (text: string) => string; verb?: string; run: (text: string) => unknown; extra?: PaletteItem[] }): PaletteStep {
@@ -16,3 +17,15 @@ export function askStep(o: { title: string; now?: string; placeholder: string; d
     },
   };
 }
+
+/** Picks a branch (`others`: not the current one). */
+export const branchStep = (title: string, repo: () => Repo | null, others: boolean, run: (branch: string) => unknown, danger = false) => (): PaletteStep => ({
+  title,
+  placeholder: 'Branch name',
+  items: async () => {
+    const r = repo();
+    if (!r) return [];
+    const [all, current] = await Promise.all([r.branches(), r.currentBranch()]);
+    return all.filter((b) => !others || b !== current).map((b): PaletteItem => ({ id: `branch:${b}`, title: b, icon: danger ? 'trash' : 'branch', danger, checked: b === current, run: () => (b === current ? undefined : run(b)) }));
+  },
+});

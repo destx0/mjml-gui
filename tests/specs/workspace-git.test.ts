@@ -191,3 +191,84 @@ test('mergeText: clean three-way merge and conflicts', () => {
   expect(mergeText('a\nb\nc', 'A\nb\nc', 'a\nb\nC')).toEqual({ clean: true, text: 'A\nb\nC' });
   expect(mergeText('a', 'x', 'y').clean).toBe(false);
 });
+
+describe('a repo for part of a folder', () => {
+  const scope = { track: (p: string) => /\.(vm|xml)$/.test(p), skipDir: (n: string) => n === 'cases' || n === 'node_modules' };
+  const setup = async (opts?: { blockDotGit?: boolean }) => {
+    const root = memRoot(opts);
+    await writeFile(root, 'welcome/welcome.vm', 'one\n');
+    await writeFile(root, 'studio.json', '{}');
+    await writeFile(root, 'welcome/cases/1.vm', 'rendered');
+    return { root, repo: createRepo(root, '', undefined, scope) };
+  };
+
+  test('only its files are versioned, restored and discarded', async () => {
+    const { root, repo } = await setup();
+    const first = (await repo.init('Start'))!;
+    expect(await repo.filesAt(first)).toEqual(['welcome/welcome.vm']);
+    await writeFile(root, 'studio.json', '{"a":1}');
+    await writeFile(root, 'welcome/cases/1.vm', 'again');
+    expect(await repo.status()).toEqual([]);
+
+    await writeFile(root, 'welcome/welcome.vm', 'two\n');
+    await writeFile(root, 'welcome/data.xml', '<a/>');
+    await repo.commitAll('Data');
+    await writeFile(root, 'welcome/welcome.vm', 'three\n');
+    expect((await repo.diffToNow(first)).map((d) => [d.path, d.state, d.before, d.after])).toEqual([
+      ['welcome/data.xml', 'added', null, '<a/>'],
+      ['welcome/welcome.vm', 'modified', 'one\n', 'three\n'],
+    ]);
+    await repo.restore(first);
+    expect(await readText(root, 'welcome/welcome.vm')).toBe('one\n');
+    expect(await exists(root, 'welcome/data.xml')).toBe(null);
+    expect(await readText(root, 'studio.json')).toBe('{"a":1}');
+    await repo.discard();
+    expect(await readText(root, 'welcome/welcome.vm')).toBe('two\n');
+  });
+
+  test('a repository made with Git keeps its other files', async () => {
+    const { root } = await setup();
+    const whole = createRepo(root, '');
+    await whole.init('All');
+    await whole.createBranch('b');
+    await writeFile(root, 'welcome/welcome.vm', 'b\n');
+    await writeFile(root, 'studio.json', '{"b":1}');
+    await whole.commitAll('On b');
+    await whole.switchBranch('main');
+
+    const repo = createRepo(root, '', undefined, scope);
+    expect(await repo.status()).toEqual([]);
+    // Not versioned here, and the other branch has another one: not overwritten.
+    await writeFile(root, 'studio.json', '{"mine":1}');
+    await expect(repo.switchBranch('b')).rejects.toThrow(/studio\.json/);
+    await expect(repo.merge('b')).rejects.toThrow(/studio\.json/);
+    expect(await readText(root, 'studio.json')).toBe('{"mine":1}');
+    await writeFile(root, 'studio.json', '{}');
+    await repo.switchBranch('b');
+    expect(await readText(root, 'studio.json')).toBe('{"b":1}');
+    expect(await readText(root, 'welcome/cases/1.vm')).toBe('rendered');
+  });
+
+  test('a merge keeps what both sides did outside it', async () => {
+    const { root } = await setup();
+    const whole = createRepo(root, '');
+    await whole.init('All');
+    await whole.createBranch('b');
+    await writeFile(root, 'studio.json', '{"b":1}');
+    await whole.commitAll('On b');
+    await whole.switchBranch('main');
+    await writeFile(root, 'welcome/welcome.vm', 'main\n');
+    await whole.commitAll('On main');
+    await createRepo(root, '', undefined, scope).merge('b');
+    expect(await readText(root, 'studio.json')).toBe('{"b":1}');
+    expect(await whole.status()).toEqual([]);
+  });
+
+  test('the browser’s own history folder is left out of a real repository', async () => {
+    const { root, repo } = await setup({ blockDotGit: true });
+    await repo.init();
+    expect(await repo.isPrivate()).toBe(true);
+    expect(await readText(root, `${FALLBACK_GIT_DIR}/.gitignore`)).toBe('*\n');
+    expect(await repo.status()).toEqual([]);
+  });
+});

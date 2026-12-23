@@ -10,7 +10,7 @@
 import type Git from 'isomorphic-git';
 import diff3Merge from 'diff3';
 import { lazy } from '../core/lazy';
-import { createGitFs, DirHandle, exists, joinPath, remove } from './fsa';
+import { createGitFs, DirHandle, exists, getDir, joinPath, remove, splitPath, writeFile } from './fsa';
 
 const loadGit = lazy(() => import('./gitLib'));
 /** isomorphic-git, loaded on the first call: every function of it used here takes one object and returns a promise. */
@@ -116,11 +116,22 @@ export function mergeText(base: string, ours: string, theirs: string): { clean: 
   return { clean, text: lines.join('\n') };
 }
 
-export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author = () => DEFAULT_AUTHOR) {
+/** What of a folder is versioned; without it, everything (a project). */
+export interface RepoScope {
+  /** Folders neither read nor versioned (node_modules, build output…). */
+  skipDir?: (name: string) => boolean;
+  /** Files that are versioned. */
+  track?: (path: string) => boolean;
+}
+
+export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author = () => DEFAULT_AUTHOR, scope: RepoScope = {}) {
   const normDir = joinPath(dir);
-  const fs = createGitFs(root, {
-    ignoreEntry: (p, name) => p === normDir && name === FALLBACK_GIT_DIR,
-  });
+  const isFallback = (p: string, name: string) => p === normDir && name === FALLBACK_GIT_DIR;
+  const inGitDir = (p: string) => [GIT_DIR, FALLBACK_GIT_DIR].some((g) => `${p}/`.startsWith(`${joinPath(normDir, g)}/`));
+  /** Everything in the folder, for what Git itself writes (checkout). */
+  const allFs = createGitFs(root, { ignoreEntry: isFallback });
+  const fs = scope.skipDir ? createGitFs(root, { ignoreEntry: (p, name) => isFallback(p, name) || (!inGitDir(p) && scope.skipDir!(name)) }) : allFs;
+  const tracked = (path: string) => (!scope.track || scope.track(path)) && (!scope.skipDir || !splitPath(path).slice(0, -1).some(scope.skipDir));
   let resolvedGitDir: string | null = null;
   const gitDirPath = async (): Promise<string> => {
     if (resolvedGitDir) return resolvedGitDir;
@@ -144,6 +155,28 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
     } catch {
       return null;
     }
+  };
+
+  const matrix = async (ctx: { fs: typeof fs; dir: string; gitdir: string }) => (await git.statusMatrix({ ...ctx })).filter(([path]) => tracked(String(path)));
+
+  /** A checkout sees every file: one outside the scope mustn't look deleted. */
+  const checkoutCtx = async () => {
+    const ctx = await base();
+    return { ...ctx, fs: ctx.gitdir.endsWith(`/${GIT_DIR}`) ? allFs : fs };
+  };
+
+  /** Changes in files outside the scope that going to `oid` would overwrite: refused, by name. */
+  const keepOthers = async (oid: string) => {
+    if (!scope.track && !scope.skipDir) return;
+    const ctx = await checkoutCtx();
+    const head = await repo.head();
+    const lost: string[] = [];
+    for (const [path, inHead, workdir] of await git.statusMatrix({ ...ctx })) {
+      const file = String(path);
+      if (!inHead || workdir === 1 || tracked(file)) continue;
+      if (!sameBytes(head ? await blobAt(head, file) : null, await blobAt(oid, file))) lost.push(file);
+    }
+    if (lost.length) throw Object.assign(new Error(`${lost.slice(0, 3).join(', ')}${lost.length > 3 ? '…' : ''} changed too, and isn’t versioned here: commit it with Git first.`), { code: 'EDIRTY' });
   };
 
   /**
@@ -204,21 +237,29 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
       // Chromium's File System Access API blocks `.git` on local disk folders,
       // so fall back to `.mahmail-history` inside the project.
       const primary = joinPath(normDir, GIT_DIR);
+      // A `.git` that is there but can't be read is somebody's repository: never touched.
+      const free = await getDir(root, primary).then(
+        () => false,
+        (err) => err?.code === 'ENOENT',
+      );
       try {
+        if (!free && !(await exists(root, primary))) throw new Error('blocked');
         await git.init({ fs, dir, gitdir: primary, defaultBranch: DEFAULT_BRANCH });
         await fs.promises.stat(`${primary}/HEAD`);
         resolvedGitDir = primary;
       } catch {
-        await remove(root, primary, true).catch(() => {});
+        if (free) await remove(root, primary, true).catch(() => {});
         const fallback = joinPath(normDir, FALLBACK_GIT_DIR);
         await git.init({ fs, dir, gitdir: fallback, defaultBranch: DEFAULT_BRANCH });
+        // A real Git repository around it leaves this folder out.
+        await writeFile(root, `${fallback}/.gitignore`, '*\n').catch(() => {});
         resolvedGitDir = fallback;
       }
       return repo.commitAll(message);
     },
 
     async status(): Promise<FileStatus[]> {
-      const rows = await git.statusMatrix({ ...(await base()) });
+      const rows = await matrix(await base());
       return rows
         .map(([path, head, workdir, stage]) => {
           let state: FileState = 'unmodified';
@@ -235,10 +276,15 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
     },
 
     /** Stage everything and commit. Returns the new commit id (null: nothing to commit). */
-    async commitAll(message: string, opts: { parents?: string[]; allowEmpty?: boolean } = {}) {
+    async commitAll(message: string, opts: { parents?: string[]; allowEmpty?: boolean; also?: string[] } = {}) {
       const ctx = await base();
-      const rows = await git.statusMatrix({ ...ctx });
+      const rows = await matrix(ctx);
       let changed = false;
+      // Files outside the scope that a merge wrote.
+      for (const path of (opts.also ?? []).filter((p) => !tracked(p))) {
+        if (await exists(root, `${dir}/${path}`)) await git.add({ ...ctx, filepath: path });
+        else await git.remove({ ...ctx, filepath: path });
+      }
       for (const [path, head, workdir, stage] of rows) {
         if (workdir === 0) {
           if (head || stage) {
@@ -401,6 +447,28 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
       return out;
     },
 
+    /** File-level diffs between a version and the files as they are now. */
+    async diffToNow(oid: string): Promise<CommitFileDiff[]> {
+      const [head, working] = await Promise.all([repo.head(), repo.workingDiff()]);
+      const changed = new Set(working.map((d) => d.path));
+      const out = head ? (await repo.diffCommits(oid, head)).filter((d) => !changed.has(d.path)) : [];
+      for (const d of working) {
+        const was = await blobAt(oid, d.path);
+        const before = was ? asText(was) : null;
+        const gone = d.state === 'deleted';
+        if (!was && gone) continue;
+        const binary = d.binary || (!!was && before == null);
+        if (!binary && before === d.after) continue;
+        out.push({ path: d.path, state: !was ? 'added' : gone ? 'deleted' : 'modified', before: binary ? null : before, after: binary ? null : d.after, binary });
+      }
+      return out.sort((a, b) => a.path.localeCompare(b.path));
+    },
+
+    /** The history is kept in mahMail's own folder: the browser can't use `.git` here. */
+    async isPrivate() {
+      return (await gitDirPath()).endsWith(`/${FALLBACK_GIT_DIR}`);
+    },
+
     async head() {
       try {
         return await git.resolveRef({ ...(await base()), ref: 'HEAD' });
@@ -429,8 +497,8 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
      */
     async restore(oid: string) {
       const ctx = await base();
-      const target = new Set(await repo.filesAt(oid));
-      const current = await git.listFiles({ ...ctx, ref: 'HEAD' }).catch(() => [] as string[]);
+      const target = new Set((await repo.filesAt(oid)).filter(tracked));
+      const current = (await git.listFiles({ ...ctx, ref: 'HEAD' }).catch(() => [] as string[])).filter(tracked);
       for (const path of current) {
         if (!target.has(path)) await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
       }
@@ -472,7 +540,9 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
     /** Switch branch. Refuses with uncommitted changes (they'd be lost). */
     async switchBranch(name: string) {
       if (await repo.isDirty()) throw Object.assign(new Error('Save or discard your changes before switching branches.'), { code: 'EDIRTY' });
-      await git.checkout({ ...(await base()), ref: name });
+      const ctx = await checkoutCtx();
+      await keepOthers(await git.resolveRef({ ...ctx, ref: name }));
+      await git.checkout({ ...ctx, ref: name });
     },
 
     async deleteBranch(name: string) {
@@ -502,9 +572,10 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
       const ours = await repo.currentBranch();
       const plan = await mergePlan(theirs);
       if (!plan) return { alreadyMerged: true };
+      await keepOthers(plan.theirsOid);
       if (plan.fastForward) {
         await git.writeRef({ ...ctx, ref: `refs/heads/${ours}`, value: plan.theirsOid, force: true });
-        await git.checkout({ ...ctx, ref: ours, force: true });
+        await git.checkout({ ...(await checkoutCtx()), ref: ours, force: true });
         return { fastForward: true, oid: plan.theirsOid };
       }
       for (const f of plan.files) {
@@ -512,7 +583,7 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
         if (bytes) await fs.promises.writeFile(`${dir}/${f.path}`, bytes);
         else await fs.promises.unlink(`${dir}/${f.path}`).catch(() => {});
       }
-      const oid = await repo.commitAll(`Merge ${theirs} into ${ours}`, { parents: [plan.oursOid, plan.theirsOid] });
+      const oid = await repo.commitAll(`Merge ${theirs} into ${ours}`, { parents: [plan.oursOid, plan.theirsOid], also: plan.files.map((f) => f.path) });
       return { oid };
     },
   };

@@ -54,7 +54,7 @@ const SKIP_DIRS = new Set([
 ]);
 
 /** Folders never listed: the ones above, and Settings' own (comma separated). */
-const isSkippedDir = (name: string) =>
+export const isSkippedDir = (name: string) =>
   name.startsWith('.') ||
   SKIP_DIRS.has(name) ||
   name.toLowerCase() === 'cases' ||

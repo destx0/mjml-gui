@@ -6,7 +6,7 @@ Object.assign(globalThis, { TextEncoder, TextDecoder });
 
 import { writeFile } from '../../src/workspace/fsa';
 import { createRepo, GraphVersion } from '../../src/workspace/git';
-import { computeGitGraph, renderContinuationRailHtml, renderGraphCellHtml, WORKING_TREE_OID } from '../../src/workspace/ui/gitGraph';
+import { computeGitGraph, renderContinuationRailHtml, renderGraphCellHtml, WORKING_TREE_OID } from '../../src/versions/gitGraph';
 import { memRoot } from '../helpers/memoryFsa';
 
 describe('git DAG (graphLog, branchRefs, diffCommits, workingDiff)', () => {

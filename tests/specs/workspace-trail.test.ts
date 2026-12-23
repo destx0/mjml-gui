@@ -9,6 +9,7 @@ import { registerSass } from '../../src/mah';
 import { createSession, Session } from '../../src/workspace/session';
 import { backTo, indexPath, openFromHere, renameInTrail, trailTo } from '../../src/workspace/trail';
 import { memRoot } from '../helpers/memoryFsa';
+import { createProjectVersions } from '../../src/workspace/ui/projectVersions';
 import { createTopbar } from '../../src/workspace/ui/topbar';
 
 registerSass(sass);
@@ -70,7 +71,7 @@ describe('session trail', () => {
   });
 
   test('the top bar shows the trail; clicking a crumb goes back', async () => {
-    const bar = createTopbar(editor, session);
+    const bar = createTopbar(editor, session, createProjectVersions(editor, session));
     const host = editor.Panels.getPanel('commands')!.view!.el as HTMLElement;
     const crumbs = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.mjws-trail-step'));
     await openFromHere(editor, session, { kind: 'component', name: 'FeatureCard.mah' });

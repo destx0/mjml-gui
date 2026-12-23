@@ -39,6 +39,7 @@ import { createSendModal } from './studio/sendModal';
 import { createStatusPainter } from './studio/statusPainter';
 import { createTreeController } from './studio/treeController';
 import { Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor } from './studio/types';
+import { createStudioVersions } from './studio/versionsController';
 import { createWorkerStatus } from './studio/workerStatus';
 import { createZoomController } from './studio/zoomController';
 
@@ -87,6 +88,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onOpenAddMenu: (anchor) => treeCtrl.openAddMenu(anchor),
     onOpenFolder: () => void folderCtrl.openFolder(),
     onSetDrawerView: (view) => outlineCtrl.setDrawerView(view),
+    onOpenBranches: (anchor) => void versionsCtrl.versions.branches.menu(anchor),
     onAddLibraryImages: (files) => void imgLib.addToLibrary(files),
     onPickXmlFile: (file) => {
       const d = xmlTarget || folderCtrl.getCurrent();
@@ -216,6 +218,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const outlineCtrl = createOutlineController({
     dom,
     getSearchPanel: () => eventsCtrl.searchPanel,
+    getVersions: () => versionsCtrl,
     getCode: () => code,
     prefs,
     getDocs: () => folderCtrl.getDocs(),
@@ -370,6 +373,26 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     renderPreview: () => previewRen.renderPreview(),
     process: editPipe.process,
     say,
+    onDisk: () => versionsCtrl.onDisk(),
+  });
+
+  const versionsCtrl = createStudioVersions({
+    getFolder: folderCtrl.getFolder,
+    getPendingFolder: folderCtrl.getPendingFolder,
+    folderName: folderCtrl.folderName,
+    getDocs: folderCtrl.getDocs,
+    getCurrent: folderCtrl.getCurrent,
+    dataOf: dataCtrl.dataOf,
+    ensureDataDir: dataCtrl.ensureDataDir,
+    previewAssets: imgLib.previewAssets,
+    flushSaves: folderCtrl.flushSaves,
+    rereadFolder: folderCtrl.rereadFolder,
+    openFolder: folderCtrl.openFolder,
+    reconnect: folderCtrl.reconnect,
+    openPane: dataCtrl.openPane,
+    openCidMap: dataCtrl.openCidMap,
+    viewShown: (view) => layoutCtrl.drawerOn() && prefs.drawerView === view,
+    paint: (changes, branch) => statusPainter.paintVersions(changes, branch),
   });
 
   const caseExp = createCaseExport({
@@ -704,6 +727,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     dom.treeMount,
     outlineCtrl.outlinePanel.el,
     eventsCtrl.searchPanel.el,
+    versionsCtrl.changesEl,
+    versionsCtrl.graphEl,
     dom.drawerFoot,
     dom.fileInput,
     dom.xmlInput,
@@ -735,6 +760,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     dom.statusBar.closeMenu();
     caseExp.dispose();
     testData.dispose();
+    versionsCtrl.dispose();
     treeCtrl.dispose();
     workerCtrl.dispose();
     prefetcher.dispose();
@@ -790,6 +816,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     worker: workerCtrl,
     events: eventsCtrl,
     images: imgLib,
+    versions: versionsCtrl,
     toggleWrap,
     showProblems() {
       if (!prefs.left) layoutCtrl.toggleLeft();

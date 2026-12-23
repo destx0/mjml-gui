@@ -125,7 +125,8 @@ export const isDirty = (d: Doc) => d.kind === 'folder' && d.text !== null && d.t
 
 /* ---------- layout prefs ---------- */
 
-export type DrawerView = 'files' | 'outline' | 'search';
+export const DRAWER_VIEWS = ['files', 'outline', 'search', 'changes', 'graph'] as const;
+export type DrawerView = (typeof DRAWER_VIEWS)[number];
 
 export interface Prefs {
   mode: CodePaneMode;
@@ -178,7 +179,7 @@ export function loadPrefs(): Prefs {
     last: typeof s.last === 'string' ? s.last : '',
     inspectorOpen: s.inspectorOpen === true,
     inspectorH: num(s.inspectorH, 320, 160, 1400),
-    drawerView: s.drawerView === 'outline' || s.drawerView === 'search' ? s.drawerView : 'files',
+    drawerView: DRAWER_VIEWS.find((v) => v === s.drawerView) ?? 'files',
     scrollSync: s.scrollSync !== false,
     widthRuler: s.widthRuler !== false,
   };

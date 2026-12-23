@@ -34,6 +34,8 @@ window.ux = (() => {
   /** By its words, or its kind and which one (`image`, `box 2`, `last text`). */
   const find = (what) => {
     if (what === 'selected') return ed().getSelected();
+    const root = ed().getWrapper();
+    if (what === 'email' || what === `#${root.cid}`) return root;
     const list = blocks().map((b) => b.c);
     const byId = what.startsWith('#') && list.find((c) => `#${c.cid}` === what);
     if (byId) return byId;
@@ -74,6 +76,8 @@ window.ux = (() => {
    */
   const landed = (target, known, moved) => {
     const all = blocks().map((b) => b.c);
+    // Into the email itself.
+    if (target === ed().getWrapper().cid) return all.some((c) => (moved ? c.cid === moved : !known.includes(c.cid))) ? 'inside' : 'nowhere';
     const goal = all.find((c) => c.cid === target);
     if (!goal) return 'gone';
     const up = (c) => {
@@ -364,5 +368,5 @@ window.ux = (() => {
     return { ...out, shape: root ? shape(root) : '' };
   };
 
-  return { block, landed, handle, wordsAt, covered, snapshot, outline, source, tab, elements, element, rows, field, control, choose, read, spacings, scale, bar, menu, button, buttonNames, input, dialog, tools, marked, selected, columns, card, ready: () => !!window.grapesjs?.editors?.[0]?.getWrapper?.()?.components().length };
+  return { block, landed, handle, wordsAt, covered, snapshot, outline, source, tab, elements, element, rows, field, control, choose, read, spacings, scale, bar, menu, button, buttonNames, input, dialog, tools, marked, selected, columns, card, ready: () => !!window.grapesjs?.editors?.[0]?.getWrapper?.()?.getEl?.()?.isConnected && !!document.querySelector('[data-elements]') };
 })();

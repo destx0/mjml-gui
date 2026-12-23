@@ -5,8 +5,8 @@
     {
       "do": "drop",
       "block": "Icon card",
-      "target": "Write your message",
-      "at": "after",
+      "target": "email",
+      "at": "on",
       "why": "There is a ready-made one"
     },
     {

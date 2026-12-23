@@ -5,8 +5,8 @@
     {
       "do": "drop",
       "block": "2 cols",
-      "target": "Write your message",
-      "at": "after",
+      "target": "email",
+      "at": "on",
       "why": "Icon left, text right: two columns"
     },
     {

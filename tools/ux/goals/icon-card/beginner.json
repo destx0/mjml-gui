@@ -5,8 +5,8 @@
     {
       "do": "drop",
       "block": "Image",
-      "target": "Write your message",
-      "at": "after",
+      "target": "email",
+      "at": "on",
       "why": "An icon is an image"
     },
     {

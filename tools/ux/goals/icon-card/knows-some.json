@@ -5,8 +5,8 @@
     {
       "do": "drop",
       "block": "Box",
-      "target": "Write your message",
-      "at": "after",
+      "target": "email",
+      "at": "on",
       "why": "The card first"
     },
     {

@@ -101,11 +101,12 @@ All nine were finished; nobody was blocked for good. One person per cell, so sma
 | A column's width in Mobile changed Desktop | 1.47 |
 | Space under the last text of an If when there is an Else | 1.47 |
 | Line height stayed 24px at any text size | 1.47 (follows, unless set by hand) |
+| Example content in a new email: deleted first by everyone (4 to 8 steps) | 1.48 (starts empty) |
 | "Show when" offered only named conditions | 1.47 (also what the email already asks, and its opposite) |
 
 Left open:
 
-- The starter email's example content is deleted first by everyone (4 to 8 steps).
+- Right-click on a component selects the part in it, whose menu has no Detach.
 - A drop on the middle of a section goes to the block there, not to the end.
 - Side by side on a phone, a picture of a fixed width takes most of the line: its phone size has to be set by hand (its column follows, since 1.47).
 - Text style for the whole email (size, colour) isn't found; each kind of text is set once, then copied.

@@ -79,7 +79,7 @@ describe('workspace', () => {
     expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
     // The components' classes are linked: one dropped in looks as designed.
     const files = await project.mahFiles();
-    files['emails/Welcome.mah'] = files['emails/Welcome.mah'].replace('<h1>', '<IconStat icon="cid:x" label="L" value="V" />\n    <h1>');
+    files['emails/Welcome.mah'] = files['emails/Welcome.mah'].replace('</body>', '  <IconStat icon="cid:x" label="L" value="V" />\n</body>');
     const res = compileMah('emails/Welcome.mah', { readFile: (p) => files[p] });
     expect(res.diagnostics).toEqual([]);
     expect(res.html).toMatch(/font-size:24px[^>]*>V</);
@@ -139,7 +139,10 @@ describe('workspace', () => {
     const res = compileMah('emails/Launch.mah', { readFile: (p) => files[p] });
     expect(res.diagnostics).toEqual([]);
     expect(res.html).toContain('<title>Launch</title>');
-    expect(res.html).toMatch(/<h1 style="[^"]*font-size:28px/);
+    // Nothing to delete first; what comes in is styled.
+    expect(files['emails/Launch.mah']).toMatch(/<body[^>]*>\s*<\/body>/);
+    const filled = compileMah('emails/Launch.mah', { readFile: (p) => (p === 'emails/Launch.mah' ? files[p].replace('</body>', '<h1>A</h1></body>') : files[p]) });
+    expect(filled.html).toMatch(/<h1 style="[^"]*font-size:28px/);
     // A project's own styles are kept.
     const again = await createWorkspace(memRoot()).createProject('Q');
     const before = (await again.mahFiles())['styles/system.scss'];

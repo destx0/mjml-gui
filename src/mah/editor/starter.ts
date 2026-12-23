@@ -1,5 +1,6 @@
 /**
- * What a blank .mah email starts from: the email, and `styles/basic.scss`,
+ * What a blank .mah email starts from: the email, without content (example
+ * content was the first thing everyone deleted), and `styles/basic.scss`,
  * a self-contained stylesheet written once per project (never overwritten),
  * so a blank email looks right next to any project's own system.
  */
@@ -88,14 +89,5 @@ export const starterEmail = (title = 'New email', o: StarterOptions = {}) => `<h
 ${(o.styles || []).map((s) => `  <link rel="stylesheet" href="../${s}">\n`).join('')}  <link rel="stylesheet" href="../styles/basic.scss">
 </head>
 <body class="email" width="${o.width || 600}" stack-at="${o.stackAt || 600}px" trim-end${o.lang ? ` lang="${attr(o.lang)}"` : ''}>
-  <section>
-    <h1>Hello \${firstName}</h1>
-    <p>Write your message here. Select any text on the canvas to edit it.</p>
-    <btn class="btn" href="https://example.com" align="left">Call to action</btn>
-  </section>
-  <section class="fine-print">
-    <hr class="divider">
-    <p class="small">You are receiving this email because you signed up.</p>
-  </section>
 </body>
 `;

@@ -1,6 +1,6 @@
 /** Studio's tools as the page shows them: names, settings, defaults and results. Running them is tools.ts. */
 
-export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'minify';
+export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'minify';
 
 export interface ToolInfo {
   id: ToolId;
@@ -28,6 +28,11 @@ export const TOOLS: readonly ToolInfo[] = [
     id: 'unused',
     label: 'Remove unused CSS',
     title: 'Remove CSS rules no element uses, and class / id names no rule uses. Velocity in class="" is kept as written.',
+  },
+  {
+    id: 'names',
+    label: 'Compress class names',
+    title: 'Give classes the shortest names there are (hero-title becomes a), in <style> and class="" alike. Names that Velocity, [class*="…"] selectors, inboxes or Marketo may use stay as written.',
   },
   {
     id: 'minify',
@@ -123,9 +128,10 @@ export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.u
  * On unless they cost more than they give, matching the editor's export
  * (production.ts): characters fixed, no lone heading word, unused CSS out,
  * minified. Inline CSS stays off: .mah output is inlined already, and
- * inlining again adds ~20% for clients that read <style> anyway.
+ * inlining again adds ~20% for clients that read <style> anyway. Compress
+ * class names is off too: the output's names then read like the source's.
  */
-export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, minify: true };
+export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, names: false, minify: true };
 
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);

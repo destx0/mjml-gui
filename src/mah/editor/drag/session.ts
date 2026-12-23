@@ -253,6 +253,7 @@ export class DragSession {
     let out: ReturnType<typeof perform> | undefined;
     let plan: Plan | undefined;
     stage.slide(() => {
+      stage.fullSize();
       batch(() => {
         this.trial?.cancel();
         this.trial = undefined;
@@ -269,6 +270,7 @@ export class DragSession {
         }
       });
       this.restack();
+      out && stage.shrink(this.pictures(out));
     });
     if (!same) this.hold = undefined;
     this.plan = plan;
@@ -279,6 +281,18 @@ export class DragSession {
     if (!on) out.placed.forEach((c) => this.moving.add(c));
     else if (out.result && !this.base.has(out.result)) this.stands.set(out.result, plan.spot.mode === 'on' ? plan.spot.target : plan.spot.near!);
     this.label(plan, on && out.result ? [out.result] : out.placed);
+  }
+
+  /** The dragged pictures, where the preview has them; one that is part of a dragged card stays as it is. */
+  private pictures({ result, placed }: { result?: Component; placed: Component[] }): Component[] {
+    const out = new Set<Component>();
+    const isPicture = (c: Component) => kindOf(c) === 'image';
+    (this.isMove ? this.dragged : []).concat(placed).forEach((c) => isPicture(c) && out.add(c));
+    if (result && this.source.items.some((i) => kindOf(i) === 'image')) {
+      isPicture(result) && !this.base.has(result) && out.add(result);
+      result.onAll((c) => void (isPicture(c) && !this.base.has(c) && out.add(c)));
+    }
+    return Array.from(out);
   }
 
   /** Columns stack on a narrow canvas: those of the preview too. */
@@ -333,6 +347,7 @@ export class DragSession {
     if (!keepKey) this.key = '';
     if (trial) {
       stage.slide(() => {
+        stage.fullSize();
         batch(() => trial.cancel());
         this.restack();
       });
@@ -403,6 +418,7 @@ export class DragSession {
     let twins: Twins | undefined;
     let real: Plan = plan;
     stage.slide(() => {
+      stage.fullSize();
       batch(() => {
         this.trial?.cancel();
         this.trial = undefined;

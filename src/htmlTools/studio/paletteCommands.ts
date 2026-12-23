@@ -297,6 +297,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.tool.widows': tool('widows'),
       'studio.tool.inline': tool('inline'),
       'studio.tool.unused': tool('unused'),
+      'studio.tool.names': tool('names'),
       'studio.tool.minify': tool('minify'),
       'studio.data': !!d && !!dd && flip(dd.on, () => data.setDataOn(d, !dd.on)),
       'studio.case': !!d && !!set && { value: set.cases[dd!.active]?.label, step: caseStep(d) },

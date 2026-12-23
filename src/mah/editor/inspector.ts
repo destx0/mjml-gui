@@ -41,7 +41,9 @@ import {
   rowLayoutRow,
   tagRow,
   typographyRows,
+  virtualBinding,
 } from './designRows';
+import { widthForSource } from './drag/files';
 import { headValue } from './head';
 import { setBodyAttrs, setHeadValue } from './emailSettings';
 export { headValue };
@@ -711,7 +713,24 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
     add('Hover fill', colorField(b, { attr: 'hover-bg', title: 'Fill under the pointer (Apple Mail, Gmail web, Outlook.com)', placeholder: 'None' }));
     add('Hover text', colorField(b, { attr: 'hover-color', title: 'Label colour under the pointer', placeholder: 'None' }));
   } else if (tag === 'img') {
-    const srcField = textField(b, { attr: 'src', placeholder: 'assets/… or cid:…', mono: true });
+    // A block that has no size yet gets the picture's own, in the same step.
+    let coming: string | undefined;
+    const srcBinding = virtualBinding(
+      b,
+      (attr) => coming ?? b.get(attr).value,
+      ({ src }, opts) => {
+        coming = undefined;
+        if (!src || readAttr(cmp, 'width')) return b.set({ src }, opts);
+        coming = src;
+        void widthForSource(editor, cmp, src).then((width) => {
+          if (coming !== src) return;
+          coming = undefined;
+          if (!cmp.collection) return;
+          b.set({ src, ...(width ? { width: String(width) } : {}) }, opts);
+        });
+      },
+    );
+    const srcField = textField(srcBinding, { attr: 'src', placeholder: 'assets/… or cid:…', mono: true });
     const wrap = h('div', { class: 'mah-field-wrap' });
     const pick = h(
       'button',
@@ -720,7 +739,7 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
     );
     pick.addEventListener('click', () =>
       pickAssetInto(editor, (src) => {
-        b.set({ src });
+        srcBinding.set({ src });
         srcField.update();
       }),
     );

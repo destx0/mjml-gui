@@ -226,3 +226,22 @@ test('redo of a group that moved blocks into a new box puts them back in it', as
   editor.UndoManager.redo();
   expect(source()).toBe(after);
 });
+
+describe('a new picture', () => {
+  const block = () => JSON.parse(JSON.stringify((editor.Blocks as any).get('mahb-img').get('content')));
+
+  test('has no size of its own until it has a picture', () => {
+    expect(block().mahAttrs.some((a: any) => a.name === 'width')).toBe(false);
+  });
+
+  test('a picture dropped on the empty block brings its own width, at most the room there', () => {
+    for (const [own, width] of [['240', '240'], ['900', '568']]) {
+      open('<img src="" alt="">');
+      const image = { type: 'mahl-el', tagName: 'img', mahTag: 'img', mahAttrs: [{ name: 'src', value: 'cid:a' }, { name: 'width', value: own }] };
+      const plan = planFor(editor, [image], { mode: 'on', target: by('img') }, undefined)!;
+      plan.pick = plan.choices.findIndex((c) => /replace/i.test(c.label));
+      perform(making([image]), plan);
+      expect(inner()).toMatch(new RegExp(`<img[^>]*width="${width}"`));
+    }
+  });
+});

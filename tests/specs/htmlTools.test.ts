@@ -43,8 +43,8 @@ describe('HTML tools', () => {
   });
 
   test('runTools: in order, with sizes per step', () => {
-    const run = runTools(EMAIL, { chars: true, widows: true, inline: true, unused: true, minify: true });
-    expect(run.steps.map((s) => s.id)).toEqual(['chars', 'widows', 'inline', 'unused', 'minify']);
+    const run = runTools(EMAIL, { chars: true, widows: true, inline: true, unused: true, names: true, minify: true });
+    expect(run.steps.map((s) => s.id)).toEqual(['chars', 'widows', 'inline', 'unused', 'names', 'minify']);
     expect(run.html).not.toContain('.unused');
     expect(run.html).not.toMatch(/\n\s+</);
     expect(run.html).toContain('#if($vip)VIP#end');

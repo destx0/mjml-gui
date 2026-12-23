@@ -1,7 +1,8 @@
 /**
  * Studio's tools, run in this order on an uploaded email:
  *
- *   Fix characters → No lone last word → Inline CSS → Remove unused CSS → Minify
+ *   Fix characters → No lone last word → Inline CSS → Remove unused CSS
+ *   → Compress class names → Minify
  *
  * Fix characters repairs broken and not-email-friendly entities (the code
  * view's entity checks) and writes every non-ASCII character as a numeric
@@ -10,7 +11,7 @@
  * Inline CSS reuses the .mah compiler's inliner (css-select over the parsed
  * tree): `<style>` rules that can be inlined move into `style=""`; media
  * queries, `:hover` and other selectors that can't stay in `<style>`.
- * The other two are production.ts's passes, so the page and the editor's
+ * Compress class names is classNames.ts. The others are production.ts's passes, so the page and the editor's
  * export clean up the same way. Velocity and Marketo code is never rewritten.
  *
  * Runs in tools.worker.ts. What the page needs to list the tools and show
@@ -26,6 +27,7 @@ import { headingWidows, minifyHtml, removeEmptyConditionals, removeUnusedCss } f
 import { fixEntities } from '../codeEditor/entities';
 import { dropIgnoreComments } from '../codeEditor/ignore';
 import { DetergentOverrides, detergeText } from '../pasteClean';
+import { compressClassNames } from './classNames';
 import { CharOptions, DEFAULT_CHARS, ToolId, ToolProgress, ToolRun, ToolState, ToolStep, bytesOf } from './toolsInfo';
 
 /**
@@ -169,6 +171,7 @@ export function runTools(
     ['widows', headingWidows],
     ['inline', inlineStyles],
     ['unused', (s: string) => removeUnusedCss(s).html],
+    ['names', compressClassNames],
     ['minify', (s: string) => minifyHtml(removeEmptyConditionals(s))],
   ].filter(([id]) => state[id as ToolId]) as [ToolId, (s: string) => string][];
 

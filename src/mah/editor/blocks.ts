@@ -232,8 +232,8 @@ export default function loadMahBlocks(editor: Editor) {
     tagName: 'img',
     mahTag: 'img',
     mahAttrs: [
+      // No width: a picture chosen for it brings its own (`drag/files.ts`).
       { name: 'src', value: '' },
-      { name: 'width', value: '600' },
       { name: 'alt', value: '' },
     ],
   });

@@ -909,3 +909,8 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
 - `/library` shows the shared components as pictures; one opens in the editor.
 - Settings: seven pages (sections of one `group` share a page; section ids and addresses unchanged).
 - Not done: an interface-size setting (the browser's zoom does it), one Send page for the editor and Studio.
+
+## Small pictures while dragging, compressed class names (2026-12-23, v1.38.0)
+- A new Image block has no width: the picture chosen for it brings its own (at most the room there), in one undo step.
+- A dragged picture shows at most 160×120, under the pointer and in the preview; dropped, it has its real size.
+- Studio → Tools → *Compress class names* (`src/htmlTools/classNames.ts`), off by default. DevTools edits run on the source's names.

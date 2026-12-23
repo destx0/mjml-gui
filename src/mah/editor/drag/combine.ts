@@ -212,7 +212,9 @@ function textOnPicture(load: Load, image: Item, texts: Item[], place: Component)
 const replacePicture = (load: Load, target: Component) =>
   moving(load, () => {
     const [image] = load.items;
-    const width = imageWidth(target) ?? imageWidth(image);
+    // A block without a picture yet has no width: the picture's own, as far as there's room.
+    const own = imageWidth(image);
+    const width = imageWidth(target) ?? (own && Math.min(own, load.widthOf(target.parent()!) || own));
     const size = width ? resized(image, width) : {};
     setAttrs(target, { src: attrOf(image, 'src') ?? null, alt: attrOf(image, 'alt') ?? null, height: '', ...size });
     used(image);

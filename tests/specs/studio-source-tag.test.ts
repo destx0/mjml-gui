@@ -104,7 +104,7 @@ describe('Inspector source tagging', () => {
     const src =
       '<!DOCTYPE html><html><head><style>.cta { color: #fff } .unused { color: red }</style></head><body><table width="600"><tr><td class="cta" style="padding: 4px">Don\'t wait -- it\'s 1-5 days...</td></tr></table><h1>A heading with a widow</h1></body></html>';
     const { taggedHtml, index } = tagSourceForPreview(src);
-    const out = runTools(taggedHtml, { chars: true, widows: true, inline: true, unused: true, minify: true }, DEFAULT_CHARS).html;
+    const out = runTools(taggedHtml, { chars: true, widows: true, inline: true, unused: true, names: true, minify: true }, DEFAULT_CHARS).html;
     expect(ids(out).sort()).toEqual(index.tags.map((t) => t.id).sort());
     expect(tagOf(out, 's4')).toMatch(/^<td /);
   });

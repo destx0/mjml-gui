@@ -39,6 +39,10 @@ body[data-mah-dragging] :is(.mah-ov, .mjci-clip, .gjs-tools, #gjs-tools) { visib
 @media (prefers-reduced-motion: reduce) { .mah-drag-frame { transition: none; } .mah-drag-label[data-live] { animation: none; } }
 `;
 
+/** Pictures are at most this big while they're dragged, whatever their size in the email. */
+const SMALL = { width: 160, height: 120 };
+const SMALL_ATTR = 'data-mah-small';
+
 const MS = 160;
 const EASE = 'cubic-bezier(.2, 0, 0, 1)';
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -179,6 +183,39 @@ export class Stage {
     this.rects.forEach((_r, c) => holds(c) && this.widthOf(c));
   }
 
+  /* ---------- pictures, small ---------- */
+
+  private small?: HTMLStyleElement;
+
+  /** Show these pictures small. Not in the email: only on the canvas, until `fullSize`. */
+  shrink(images: Component[]): void {
+    this.fullSize();
+    const { doc } = this;
+    if (!doc) return;
+    const rules: string[] = [];
+    images.forEach((c) => {
+      const el = elOf(c) as HTMLImageElement | undefined;
+      if (el?.tagName !== 'IMG' || !el.isConnected) return;
+      const r = el.getBoundingClientRect();
+      const [w, h] = ['width', 'height'].map((a) => parseFloat(el.getAttribute(a) || '') || 0);
+      const width = r.width || w || SMALL.width;
+      // One that just came isn't loaded yet: its height is what its attributes say.
+      const ratio = w && h ? h / w : el.naturalWidth ? el.naturalHeight / el.naturalWidth : r.width && r.height ? r.height / r.width : 2 / 3;
+      const by = Math.min(1, SMALL.width / width, SMALL.height / (width * ratio));
+      el.setAttribute(SMALL_ATTR, String(rules.length));
+      rules.push(`img[${SMALL_ATTR}="${rules.length}"] { width: ${Math.round(width * by)}px !important; height: ${Math.round(width * ratio * by)}px !important; min-width: 0 !important; min-height: 0 !important; }`);
+    });
+    if (!rules.length) return;
+    this.small = doc.createElement('style');
+    this.small.textContent = rules.join('\n');
+    doc.head.appendChild(this.small);
+  }
+  fullSize(): void {
+    this.small?.remove();
+    this.small = undefined;
+    this.doc?.querySelectorAll(`[${SMALL_ATTR}]`).forEach((el) => el.removeAttribute(SMALL_ATTR));
+  }
+
   /* ---------- moving aside ---------- */
 
   /** `draw` changes the email; every block slides from where it is to where it then is. */
@@ -281,7 +318,8 @@ export class Stage {
     if (!doc || !win || !el?.isConnected) return;
     const r = el.getBoundingClientRect();
     const box = doc.createElement('div');
-    const scale = Math.max(0.55, Math.min(1, 280 / Math.max(1, r.width), 170 / Math.max(1, r.height)));
+    // A picture is still itself when small; words have to stay readable.
+    const scale = el.tagName === 'IMG' ? Math.min(1, SMALL.width / Math.max(1, r.width), SMALL.height / Math.max(1, r.height)) : Math.max(0.55, Math.min(1, 280 / Math.max(1, r.width), 170 / Math.max(1, r.height)));
     let back = 'rgb(255, 255, 255)';
     for (let p: HTMLElement | null = el; p; p = p.parentElement) {
       const { backgroundColor } = win.getComputedStyle(p);
@@ -345,6 +383,7 @@ export class Stage {
 
   destroy(): void {
     this.clear();
+    this.fullSize();
     this.el.remove();
   }
 }

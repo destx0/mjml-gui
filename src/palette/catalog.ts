@@ -196,6 +196,7 @@ const GROUPS = {
     'studio.tool.widows': c('Tool: No lone last word', 'settings', 'studio widows headings'),
     'studio.tool.inline': c('Tool: Inline CSS', 'settings', 'studio style'),
     'studio.tool.unused': c('Tool: Remove unused CSS', 'settings', 'studio comb'),
+    'studio.tool.names': c('Tool: Compress class names', 'settings', 'studio shorten uglify rename css classes'),
     'studio.tool.minify': c('Tool: Minify', 'settings', 'studio crush'),
     'studio.data': c('Test data on', 'data', 'studio case xml toggle'),
     'studio.case': c('Test data case', 'data', 'studio letter switch'),

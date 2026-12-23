@@ -29,6 +29,7 @@ import { getLibraryActions, getLibraryContext } from '../../library/context';
 import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, isElement, text as mkText } from '../ast';
 import { createMahBinding, readAttr, setAttrs } from './binding';
 import { T, astOf, componentDefs } from './convert';
+import { fitWidth } from './drag/files';
 import { getMahState, hostOf } from './state';
 import { expandComponentUse } from '../include';
 import { assetForCid } from '../../cidAssets';
@@ -296,9 +297,7 @@ export function imageSizeRows(editor: Editor, cmp: Component, b: Binding, add: A
     if (!img?.naturalWidth) return;
     const body = getMahState(editor)?.body || [];
     const max = parseFloat(String(body.find((a) => a.name === 'width')?.value || '600')) || 600;
-    // Retina pictures are drawn at half their pixels.
-    let w = img.naturalWidth > max ? Math.round(img.naturalWidth / 2) : img.naturalWidth;
-    w = Math.min(w, max);
+    const w = fitWidth(img.naturalWidth, max);
     setAttrs(cmp, { width: String(w), height: String(Math.round((w * img.naturalHeight) / img.naturalWidth)) });
   });
   const w = sized('width');

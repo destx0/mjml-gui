@@ -83,7 +83,7 @@ export const studio: Setting[] = section('studio', {
     studioOwns: true,
     label: t.label,
     tip: t.title,
-    keywords: 'studio tools pipeline minify comb crush detergent entities default',
+    keywords: 'studio tools pipeline minify comb crush detergent entities class names shorten default',
     control: { kind: 'toggle' },
     def: DEFAULT_TOOLS[t.id],
     get: () => !!loadSettings(DEFAULT_VARIANT).tools[t.id],

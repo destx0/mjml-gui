@@ -206,7 +206,8 @@ export function createDataController(deps: DataControllerDeps) {
     const { taggedHtml, index } = tagSourceForPreview(d.text);
     const entry: { key: string; index: SourceIndex; run: ToolRun | null } = { key, index, run: null };
     tagged.set(d.id, entry);
-    (inspRunner = inspRunner || createToolsRunner()).run(taggedHtml, settings.tools, settings.chars).then((r) => {
+    // The source's own class names: edits made in DevTools find their rule by its selector.
+    (inspRunner = inspRunner || createToolsRunner()).run(taggedHtml, { ...settings.tools, names: false }, settings.chars).then((r) => {
       if (isClosed() || tagged.get(d.id) !== entry) return;
       if (!r) {
         tagged.delete(d.id);

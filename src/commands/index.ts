@@ -15,7 +15,7 @@ import { compileOpenMahAsync, readMah } from '../mah/editor';
 import { isMahActive } from '../mah/editor/state';
 import exportEml from './exportEml';
 import exportMenu from './exportMenu';
-import sendPanel from '../sendPanel';
+import sendPanel from '../send/page';
 import studio from '../htmlTools/studio';
 import pngFixer from '../pngFixer/page';
 import settings from '../settings/page';

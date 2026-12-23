@@ -1,8 +1,8 @@
 /** Send test in the command palette: its emails are the files, its buttons the commands. */
-import { isCompatGuideOpen } from './compat/guideState';
-import { PaletteItem, providePlace } from './core/palette';
-import { bind } from './palette/catalog';
-import { askStep } from './palette/steps';
+import { isCompatGuideOpen } from '../compat/guideState';
+import { PaletteItem, providePlace } from '../core/palette';
+import { bind } from '../palette/catalog';
+import { askStep } from '../palette/steps';
 
 export interface SendActions {
   emails: () => { id: string; name: string; detail?: string; open: boolean; show: () => unknown; toggle: () => unknown; ticked: boolean }[];

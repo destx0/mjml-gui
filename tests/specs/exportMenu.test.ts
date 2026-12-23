@@ -4,7 +4,7 @@ import { loadMahSource } from '../../src/mah/editor';
 import { cmdExportEml } from '../../src/commands/exportEml';
 import { cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm, cmdExportMenu } from '../../src/commands/exportMenu';
 import { setTemplateDataStore } from '../../src/templating';
-import { cmdSendPanel } from '../../src/sendPanel';
+import { cmdSendPanel } from '../../src/send/page';
 import { parseEml } from '../../src/emlParse';
 import type { Mock } from 'vitest';
 
@@ -62,8 +62,7 @@ describe('export menu', () => {
     const sendRow = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-send') as HTMLElement;
     expect(sendRow.textContent).toContain('Send test');
     (sendRow.querySelector('button') as HTMLButtonElement).click();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(document.querySelector('.mjml-send')).toBeTruthy();
+    await vi.waitFor(() => expect(document.querySelector('[data-send]')).toBeTruthy(), 5000);
     expect(editor.Modal.isOpen()).toBe(false);
   });
 
@@ -207,11 +206,12 @@ describe('export menu', () => {
     );
     await editor.Commands.run(cmdSendPanel);
     await new Promise((r) => setTimeout(r, 150));
-    const panel = document.querySelector('.mjml-send') as HTMLElement;
-    const typed = panel.querySelector('.mjml-send-to input') as HTMLInputElement;
+    const panel = document.querySelector('[data-send]') as HTMLElement;
+    const typed = panel.querySelector('[data-to] input') as HTMLInputElement;
     typed.value = 'me@example.com';
-    typed.dispatchEvent(new Event('input'));
-    (panel.querySelector('.mjml-send-go') as HTMLButtonElement).click();
+    typed.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r));
+    (panel.querySelector('[data-go]') as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 20));
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
     const payload = JSON.parse(post[1].body);

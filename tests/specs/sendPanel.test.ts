@@ -2,7 +2,10 @@ import grapesjs, { Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { loadMahSource } from '../../src/mah/editor';
 import { buildEml } from '../../src/eml';
-import { cmdSendPanel, evSendPanel, loadLibrary, parseTyped } from '../../src/sendPanel';
+import { flushSync } from 'svelte';
+import { cmdSendPanel, evSendPanel } from '../../src/send/page';
+import { loadLibrary } from '../../src/send/library';
+import { parseTyped } from '../../src/send/recipients.svelte';
 import type { Mock } from 'vitest';
 
 const MAH = '<head>\n  <title>Design subject</title>\n</head>\n<body>\n  <p>Hello</p>\n</body>\n';
@@ -18,9 +21,15 @@ describe('send panel', () => {
   let fetchMock: Mock;
   const realFetch = global.fetch;
   const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body));
-  const panel = () => document.querySelector('.mjml-send') as HTMLElement;
+  const panel = () => (flushSync(), document.querySelector('[data-send]') as HTMLElement);
+  const type = (input: HTMLInputElement, value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const press = (input: HTMLElement, key: string) => input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const note = () => q('[data-note]');
   const q = <T extends HTMLElement>(sel: string) => panel().querySelector(sel) as T;
-  const chips = () => Array.from(panel().querySelectorAll('.mjml-send-to .mjml-send-chip > span')).map((c) => c.textContent);
+  const chips = () => Array.from(panel().querySelectorAll('[data-chip] > span')).map((c) => c.textContent);
 
   beforeEach(() => new Promise<void>((done) => {
     localStorage.clear();
@@ -37,7 +46,7 @@ describe('send panel', () => {
 
   afterEach(() => {
     editor.destroy();
-    expect(document.querySelector('.mjml-send')).toBeNull();
+    expect(document.querySelector('[data-send]')).toBeNull();
     (global as any).fetch = realFetch;
   });
 
@@ -48,26 +57,25 @@ describe('send panel', () => {
     await editor.Commands.run(cmdSendPanel);
     await tick();
 
-    expect(q('.mjml-send-item.is-on').textContent).toContain('This design');
-    expect(q('.mjml-send-subj').textContent).toBe('Design subject');
+    expect(q('[data-selected]').textContent).toContain('This design');
+    expect(q<HTMLTextAreaElement>('[data-subject-field]').value).toBe('Design subject');
     expect(chips()).toEqual(['last@example.com']);
     // Source by default: the email as it will go out.
-    expect(q('.mjml-send-src').textContent).toContain('To: last@example.com');
-    (q('.mjml-send-person-toggle[aria-checked="false"]') as HTMLButtonElement).click();
+    expect(q('[data-source]').textContent).toContain('To: last@example.com');
+    (q('[data-person] [aria-checked="false"]') as HTMLButtonElement).click();
     expect(chips()).toEqual(['last@example.com', 'old@example.com']);
 
-    const input = q<HTMLInputElement>('.mjml-send-to input');
-    input.value = 'me@example.com';
-    input.dispatchEvent(new Event('input'));
-    expect(q<HTMLButtonElement>('.mjml-send-go').disabled).toBe(false);
-    q<HTMLButtonElement>('.mjml-send-go').click();
+    const input = q<HTMLInputElement>('[data-to] input');
+    type(input, 'me@example.com');
+    expect(q<HTMLButtonElement>('[data-go]').disabled).toBe(false);
+    q<HTMLButtonElement>('[data-go]').click();
     await tick();
     const [body] = posts();
     expect(body.to).toEqual(['last@example.com', 'old@example.com', 'me@example.com']);
     expect(body.subject).toBe('Design subject');
     expect(body.html).toContain('Hello');
-    expect(q('.mjml-send-status').textContent).toBe('Sent to 3 people');
-    expect(q('.mjml-send-item.is-on').textContent).toMatch(/Sent \d\d:\d\d/);
+    expect(note().textContent!.trim()).toBe('Sent to 3 people');
+    expect(q('[data-selected]').textContent).toMatch(/Sent \d\d:\d\d/);
     expect(JSON.parse(localStorage.getItem('mahmail.sendLast')!)).toEqual(['last@example.com', 'old@example.com', 'me@example.com']);
   });
 
@@ -75,46 +83,47 @@ describe('send panel', () => {
     loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
-    expect(q<HTMLButtonElement>('.mjml-send-go').disabled).toBe(true);
+    expect(q<HTMLButtonElement>('[data-go]').disabled).toBe(true);
 
-    const input = q<HTMLInputElement>('.mjml-send-lib input[type=file]');
+    const input = q<HTMLInputElement>('[data-files]');
     const file = new File([FILE], 'spring.eml', { type: 'message/rfc822' });
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
     await tick(60);
 
-    expect(q('.mjml-send-item.is-on').textContent).toContain('Spring sale');
-    expect(q('.mjml-send-item.is-on').textContent).toContain('spring.eml');
+    expect(q('[data-selected]').textContent).toContain('Spring sale');
+    expect(q('[data-selected]').textContent).toContain('spring.eml');
     expect((await loadLibrary()).map((r) => r.name)).toContain('spring.eml');
 
     // The file's own recipient is offered, never prefilled.
     expect(chips()).toEqual([]);
-    const hint = q<HTMLButtonElement>('.mjml-send-hint');
-    expect(hint.textContent).toBe('customers@list.example.com');
+    const hint = q<HTMLButtonElement>('[data-hints] button');
+    expect(hint.textContent!.trim()).toBe('customers@list.example.com');
 
-    const typed = q<HTMLInputElement>('.mjml-send-to input');
-    typed.value = 'qa@team.dev';
-    typed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const typed = q<HTMLInputElement>('[data-to] input');
+    type(typed, 'qa@team.dev');
+    press(typed, 'Enter');
     expect(chips()).toEqual(['qa@team.dev']);
 
     // Subject typed over the file's.
-    const subj = q('.mjml-send-subj');
-    subj.textContent = '[TEST] Spring sale';
+    const subj = q<HTMLTextAreaElement>('[data-subject-field]');
+    subj.value = '[TEST] Spring sale';
+    subj.dispatchEvent(new Event('input', { bubbles: true }));
     subj.dispatchEvent(new Event('blur'));
-    expect(q('.mjml-send-subj').classList.contains('is-changed')).toBe(true);
+    expect(q('[data-subject-field][data-changed]')).toBeTruthy();
 
-    const src = q('.mjml-send-src');
-    expect(src.querySelector('.del')!.textContent).toBe('From: Shop <hello@shop.example.com>');
-    const added = Array.from(src.querySelectorAll('.add')).map((n) => n.textContent);
+    const src = q('[data-source]');
+    expect(src.querySelector('del')!.textContent).toBe('From: Shop <hello@shop.example.com>');
+    const added = Array.from(src.querySelectorAll('ins')).map((n) => n.textContent);
     expect(added).toEqual(['From: Shop <t@mail.example.com>', 'To: qa@team.dev', 'Subject: [TEST] Spring sale', 'X-Original-To: customers@list.example.com']);
 
     // Preview: sandboxed, cid images resolved.
-    (panel().querySelector('.mjml-send-seg [data-view=preview]') as HTMLButtonElement).click();
-    const frame = q<HTMLIFrameElement>('.mjml-send-frame');
+    (panel().querySelectorAll('[role=radio]')[1] as HTMLButtonElement).click();
+    const frame = q<HTMLIFrameElement>('iframe');
     expect(frame.getAttribute('sandbox')).toBe('');
     expect(frame.srcdoc).toContain('data:image/png;base64,iVBORw0KGgo=');
 
-    q<HTMLButtonElement>('.mjml-send-go').click();
+    q<HTMLButtonElement>('[data-go]').click();
     await tick();
     const [body] = posts();
     expect(body).toMatchObject({
@@ -127,9 +136,9 @@ describe('send panel', () => {
     });
 
     // Removing the file selects the design again.
-    q<HTMLButtonElement>('.mjml-send-item.is-on .mjml-send-del').click();
+    q<HTMLButtonElement>('[data-selected] [data-remove]').click();
     await tick();
-    expect(q('.mjml-send-item.is-on').textContent).toContain('This design');
+    expect(q('[data-selected]').textContent).toContain('This design');
     expect((await loadLibrary()).map((r) => r.name)).not.toContain('spring.eml');
   });
 
@@ -147,7 +156,7 @@ describe('send panel', () => {
 
     await editor.Commands.run(cmdSendPanel);
     await tick();
-    q<HTMLButtonElement>('.mjml-send-close').click();
+    q<HTMLButtonElement>('header button[aria-label^="Close Send"]').click();
     expect(panel()).toBeNull();
     expect(seen).toEqual([true, false, true, false]);
   });
@@ -158,46 +167,41 @@ describe('send panel', () => {
     loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
-    const input = q<HTMLInputElement>('.mjml-send-to input');
-    const opts = () => Array.from(panel().querySelectorAll('.mjml-send-opt')).map((o) => o.textContent);
-    const type = (value: string) => {
-      input.value = ''; // jsdom blurs on every focus(): don't commit what the last step left
-      input.focus();
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-    };
-    const key = (k: string) => input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const input = q<HTMLInputElement>('[data-to] input');
+    const opts = () => Array.from(panel().querySelectorAll('[data-suggest] [role=option]')).map((o) => o.textContent!.replace(/\s+/g, ' ').trim());
+    const typeIn = (value: string) => (input.focus(), type(input, value));
+    const key = (k: string) => press(input, k);
 
-    type('jan');
+    typeIn('jan');
     expect(opts()).toEqual(['jane@acme.com', 'janet@corp.io']);
     key('ArrowDown');
     key('Enter');
     expect(chips()).toEqual(['janet@corp.io']);
-    expect(q('.mjml-send-suggest').hidden).toBe(true);
+    expect(q('[data-suggest]')).toBeNull();
 
     // By name; the chosen address is left out of later suggestions.
-    type('bob');
-    expect(opts()).toEqual(['Bob Stonebob@corp.io']);
-    (panel().querySelector('.mjml-send-opt') as HTMLElement).click();
+    typeIn('bob');
+    expect(opts()).toEqual(['Bob Stone bob@corp.io']);
+    (panel().querySelector('[data-suggest] [role=option]') as HTMLElement).click();
     expect(chips()).toEqual(['janet@corp.io', 'bob@corp.io']);
 
     // Esc closes the list, not the page.
-    type('j');
+    typeIn('j');
     expect(opts()).toEqual(['jane@acme.com']);
     key('Escape');
-    expect(q('.mjml-send-suggest').hidden).toBe(true);
+    expect(q('[data-suggest]')).toBeNull();
     expect(panel()).toBeTruthy();
 
     // Forget one.
-    type('jane');
-    (panel().querySelector('.mjml-send-forget') as HTMLButtonElement).click();
+    typeIn('jane');
+    (panel().querySelector('[data-suggest] [data-forget]') as HTMLButtonElement).click();
     expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!)).not.toContain('jane@acme.com');
 
     // A new person typed with a name is remembered with it after the send.
-    type('Ana Ruiz <ana@new.dev>');
+    typeIn('Ana Ruiz <ana@new.dev>');
     key('Enter');
     expect(chips()).toEqual(['janet@corp.io', 'bob@corp.io', 'ana@new.dev']);
-    q<HTMLButtonElement>('.mjml-send-go').click();
+    q<HTMLButtonElement>('[data-go]').click();
     await tick();
     expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!).slice(0, 3)).toEqual(['janet@corp.io', 'bob@corp.io', 'ana@new.dev']);
     expect(JSON.parse(localStorage.getItem('mahmail.sendNames')!)).toEqual({ 'bob@corp.io': 'Bob Stone', 'ana@new.dev': 'Ana Ruiz' });
@@ -211,32 +215,32 @@ describe('send panel', () => {
     await tick();
 
     const people = () =>
-      Array.from(panel().querySelectorAll('.mjml-send-person-toggle')).map((b) => `${b.querySelector('.a')!.textContent}:${b.getAttribute('aria-checked')}`);
+      Array.from(panel().querySelectorAll('[data-person] [role=checkbox]')).map((b) => `${b.textContent!.trim()}:${b.getAttribute('aria-checked')}`);
     expect(people()).toEqual(['alice@team.dev:true', 'bob@team.dev:false', 'carol@team.dev:true', 'dave@team.dev:false']);
 
     // Tick bob, untick alice: order stays steady and To chips match.
-    (panel().querySelectorAll('.mjml-send-person-toggle')[1] as HTMLButtonElement).click();
-    (panel().querySelectorAll('.mjml-send-person-toggle')[0] as HTMLButtonElement).click();
+    (panel().querySelectorAll('[data-person] [role=checkbox]')[1] as HTMLButtonElement).click();
+    (panel().querySelectorAll('[data-person] [role=checkbox]')[0] as HTMLButtonElement).click();
     expect(people()).toEqual(['alice@team.dev:false', 'bob@team.dev:true', 'carol@team.dev:true', 'dave@team.dev:false']);
     expect(chips()).toEqual(['carol@team.dev', 'bob@team.dev']);
 
     // All ticks everyone; Clear unticks everyone.
-    (panel().querySelector('.mjml-send-people-act button') as HTMLButtonElement).click();
+    q<HTMLButtonElement>('[data-people] [data-all]').click();
     expect(people()).toEqual(['alice@team.dev:true', 'bob@team.dev:true', 'carol@team.dev:true', 'dave@team.dev:true']);
     expect(chips()).toHaveLength(4);
-    (panel().querySelector('.mjml-send-people-act button') as HTMLButtonElement).click();
+    q<HTMLButtonElement>('[data-people] [data-none]').click();
     expect(people()).toEqual(['alice@team.dev:false', 'bob@team.dev:false', 'carol@team.dev:false', 'dave@team.dev:false']);
     expect(chips()).toEqual([]);
 
     // Typing a new person immediately saves them as a ticked checkbox.
-    const input = q<HTMLInputElement>('.mjml-send-to input');
-    input.value = 'eve@team.dev';
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const input = q<HTMLInputElement>('[data-to] input');
+    type(input, 'eve@team.dev');
+    press(input, 'Enter');
     expect(people()).toEqual(['alice@team.dev:false', 'bob@team.dev:false', 'carol@team.dev:false', 'dave@team.dev:false', 'eve@team.dev:true']);
     expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!)).toContain('eve@team.dev');
 
     // Forgetting removes them from the checklist, To, and localStorage.
-    (panel().querySelectorAll('.mjml-send-person-del')[4] as HTMLButtonElement).click();
+    (panel().querySelectorAll('[data-person] [data-forget]')[4] as HTMLButtonElement).click();
     expect(people()).toEqual(['alice@team.dev:false', 'bob@team.dev:false', 'carol@team.dev:false', 'dave@team.dev:false']);
     expect(chips()).toEqual([]);
     expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!)).not.toContain('eve@team.dev');
@@ -249,21 +253,21 @@ describe('send panel', () => {
     await tick();
     const fileOf = (subject: string, name: string) =>
       new File([buildEml(`<p>${subject}</p>`, { from: 'Shop <hello@shop.example.com>', to: 'x@list.example.com', subject }, new Date(0))], name, { type: 'message/rfc822' });
-    const input = q<HTMLInputElement>('.mjml-send-lib input[type=file]');
+    const input = q<HTMLInputElement>('[data-files]');
     Object.defineProperty(input, 'files', { value: [fileOf('One', 'one.eml'), fileOf('Two', 'two.eml'), fileOf('Three', 'three.eml')], configurable: true });
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
     await tick(60);
 
-    const boxes = () => Array.from(panel().querySelectorAll('.mjml-send-check')).map((b) => b.getAttribute('aria-checked'));
+    const boxes = () => Array.from(panel().querySelectorAll('[data-tick]')).map((b) => b.getAttribute('aria-checked'));
     expect(boxes()).toEqual(['false', 'true', 'true', 'true']); // the design, then the dropped files
-    expect(q('.mjml-send-sel > span').textContent).toBe('3 selected');
-    expect(q('.mjml-send-go').textContent).toBe('Send 3');
+    expect(q('[data-ticked] > span').textContent).toBe('3 selected');
+    expect(q('[data-go]').textContent!.trim()).toBe('Send 3');
 
     // Untick one; the one on screen doesn't change.
-    const shown = q('.mjml-send-subj').textContent;
-    (panel().querySelectorAll('.mjml-send-check')[3] as HTMLButtonElement).click();
-    expect(q('.mjml-send-go').textContent).toBe('Send 2');
-    expect(q('.mjml-send-subj').textContent).toBe(shown);
+    const shown = q<HTMLTextAreaElement>('[data-subject-field]').value;
+    (panel().querySelectorAll('[data-tick]')[3] as HTMLButtonElement).click();
+    expect(q('[data-go]').textContent!.trim()).toBe('Send 2');
+    expect(q<HTMLTextAreaElement>('[data-subject-field]').value).toBe(shown);
 
     // The second email fails on its own; the first still goes.
     let n = 0;
@@ -274,7 +278,7 @@ describe('send panel', () => {
           : { ok: true, status: 200, json: async () => ({ ok: true, to: JSON.parse(init.body).to }) }
         : { ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) },
     );
-    q<HTMLButtonElement>('.mjml-send-go').click();
+    q<HTMLButtonElement>('[data-go]').click();
     await tick(60);
     const calls = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(calls.map(([, init]) => JSON.parse(init.body).subject)).toEqual(['Three', 'Two']);
@@ -282,23 +286,23 @@ describe('send panel', () => {
     const batchIds = calls.map(([, init]) => init.headers['X-Send-Batch']);
     expect(batchIds[0]).toBeTruthy();
     expect(batchIds[1]).toBe(batchIds[0]);
-    expect(q('.mjml-send-status').textContent).toBe('Sent 1 of 2. two.eml: An attachment could not be read.');
+    expect(note().textContent!.trim()).toBe('Sent 1 of 2. two.eml: An attachment could not be read.');
     // Only the failed one stays ticked, to retry.
     expect(boxes()).toEqual(['false', 'false', 'true', 'false']);
-    expect(panel().querySelectorAll('.mjml-send-item')[2].textContent).toContain('Not sent');
+    expect(panel().querySelectorAll('[data-email]')[2].textContent).toContain('Not sent');
 
     // Retried alone, and all good: the tick stays for the next address.
-    q<HTMLButtonElement>('.mjml-send-go').click();
+    q<HTMLButtonElement>('[data-go]').click();
     await tick(60);
-    expect(q('.mjml-send-status').textContent).toBe('Sent to a@team.dev and b@team.dev');
+    expect(note().textContent!.trim()).toBe('Sent to a@team.dev and b@team.dev');
     expect(boxes()).toEqual(['false', 'false', 'true', 'false']);
-    expect(panel().querySelectorAll('.mjml-send-item')[2].textContent).toMatch(/Sent \d\d:\d\d/);
+    expect(panel().querySelectorAll('[data-email]')[2].textContent).toMatch(/Sent \d\d:\d\d/);
 
-    q<HTMLButtonElement>('.mjml-send-sel button:last-child').click();
+    q<HTMLButtonElement>('[data-untick]').click();
     expect(boxes()).toEqual(['false', 'false', 'false', 'false']);
-    expect(q('.mjml-send-sel').hidden).toBe(true);
+    expect(q('[data-ticked]')).toBeNull();
 
-    for (const del of Array.from(panel().querySelectorAll<HTMLButtonElement>('.mjml-send-del'))) del.click();
+    for (const del of Array.from(panel().querySelectorAll<HTMLButtonElement>('[data-remove]'))) del.click();
     await tick();
     expect(await loadLibrary()).toEqual([]);
   });
@@ -313,24 +317,24 @@ describe('send panel', () => {
     loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
-    const input = q<HTMLInputElement>('.mjml-send-lib input[type=file]');
+    const input = q<HTMLInputElement>('[data-files]');
     Object.defineProperty(input, 'files', { value: [new File([FILE], 'a.eml'), new File([FILE], 'b.eml')], configurable: true });
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
     await tick(60);
     // Shift-tick a range: the design through the second file.
-    const box = (i: number) => panel().querySelectorAll<HTMLButtonElement>('.mjml-send-check')[i];
+    const box = (i: number) => panel().querySelectorAll<HTMLButtonElement>('[data-tick]')[i];
     box(1).click();
     box(2).click();
-    expect(q('.mjml-send-go').textContent).toBe('Send');
+    expect(q('[data-go]').textContent!.trim()).toBe('Send');
     box(0).click();
     box(2).dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }));
     await tick();
-    expect(q('.mjml-send-go').textContent).toBe('Send 3');
-    q<HTMLButtonElement>('.mjml-send-go').click();
+    expect(q('[data-go]').textContent!.trim()).toBe('Send 3');
+    q<HTMLButtonElement>('[data-go]').click();
     await tick(60);
     expect(posts()).toHaveLength(1);
-    expect(q('.mjml-send-status').textContent).toBe('Nothing sent. You can send 10 tests an hour.');
-    expect(q<HTMLButtonElement>('.mjml-send-go').disabled).toBe(false);
+    expect(note().textContent!.trim()).toBe('Nothing sent. You can send 10 tests an hour.');
+    expect(q<HTMLButtonElement>('[data-go]').disabled).toBe(false);
   });
 
   describe('a folder on disk', () => {
@@ -358,9 +362,9 @@ describe('send panel', () => {
       };
       return handle;
     };
-    const dirRows = () => Array.from(panel().querySelectorAll('.mjml-send-item.is-dir'));
-    const rowText = () => dirRows().map((r) => `${r.querySelector('.s')!.textContent}|${r.querySelector('.f')!.textContent}|${r.querySelector('.mjml-send-check')!.getAttribute('aria-checked')}`);
-    const headBox = () => q('.mjml-send-dir .mjml-send-check');
+    const dirRows = () => Array.from(panel().querySelectorAll('[data-folder-emails] > li'));
+    const rowText = () => dirRows().map((r) => `${r.querySelector('[data-subject]')!.textContent}|${r.querySelector('[data-file]')!.textContent}|${r.querySelector('[data-tick]')!.getAttribute('aria-checked')}`);
+    const headBox = () => q('[data-folder] [data-tick]');
 
     afterEach(() => delete (window as any).showDirectoryPicker);
 
@@ -375,18 +379,18 @@ describe('send panel', () => {
       await editor.Commands.run(cmdSendPanel);
       await tick();
 
-      (panel().querySelectorAll('.mjml-send-add')[1] as HTMLButtonElement).click(); // Open folder
+      q<HTMLButtonElement>('[data-open-folder]').click(); // Open folder
       await tick(80);
-      expect(q('.mjml-send-dir .n').textContent).toBe('Campaigns');
-      expect(q('.mjml-send-dir .c').textContent).toBe('2');
+      expect(q('[data-folder] [data-name]').textContent).toBe('Campaigns');
+      expect(q('[data-folder] [data-count]').textContent).toBe('2');
       // Newest first, subfolders included, nothing ticked, nothing copied into the library.
       expect(rowText()).toEqual(['New|q4/new.eml|false', 'Old|old.eml|false']);
       expect((await loadLibrary()).map((r) => r.name)).not.toEqual(expect.arrayContaining(['old.eml']));
-      expect(dirRows().some((r) => r.querySelector('.mjml-send-del'))).toBe(false);
+      expect(dirRows().some((r) => r.querySelector('[data-remove]'))).toBe(false);
 
       headBox().click();
-      expect(q('.mjml-send-go').textContent).toBe('Send 2');
-      (dirRows()[1].querySelector('.mjml-send-check') as HTMLButtonElement).click();
+      expect(q('[data-go]').textContent!.trim()).toBe('Send 2');
+      (dirRows()[1].querySelector('[data-tick]') as HTMLButtonElement).click();
       expect(headBox().getAttribute('aria-checked')).toBe('mixed');
 
       // A file saved while away shows up when the window gets focus; ticks are kept.
@@ -395,27 +399,27 @@ describe('send panel', () => {
       await tick(80);
       expect(rowText()).toEqual(['Fresh|fresh.eml|false', 'New|q4/new.eml|true', 'Old|old.eml|false']);
 
-      q<HTMLButtonElement>('.mjml-send-go').click();
+      q<HTMLButtonElement>('[data-go]').click();
       await tick(60);
       expect(posts().map((b) => b.subject)).toEqual(['New']);
       expect(dirRows()[1].textContent).toMatch(/Sent \d\d:\d\d/);
 
       // Open a folder email, close, and reopen: the folder and that open email come back, with what was sent from it.
-      (dirRows()[1].querySelector('.mjml-send-pick') as HTMLButtonElement).click();
+      (dirRows()[1].querySelector('[data-pick]') as HTMLButtonElement).click();
       await tick();
-      expect(q('.mjml-send-subj').textContent).toBe('New');
-      q<HTMLButtonElement>('.mjml-send-close').click();
+      expect(q<HTMLTextAreaElement>('[data-subject-field]').value).toBe('New');
+      q<HTMLButtonElement>('header button[aria-label^="Close Send"]').click();
       await editor.Commands.run(cmdSendPanel);
       await tick(80);
       expect(rowText().map((r) => r.split('|')[0])).toEqual(['Fresh', 'New', 'Old']);
       expect(dirRows()[1].textContent).toMatch(/Sent \d\d:\d\d/);
-      expect(q('.mjml-send-subj').textContent).toBe('New');
+      expect(q<HTMLTextAreaElement>('[data-subject-field]').value).toBe('New');
 
       // Closing the folder only takes it off the list.
-      (panel().querySelector('.mjml-send-dir button[aria-label^="Close"]') as HTMLButtonElement).click();
+      (panel().querySelector('[data-folder] button[aria-label^="Close"]') as HTMLButtonElement).click();
       await tick();
       expect(dirRows()).toHaveLength(0);
-      expect(panel().querySelector('.mjml-send-dir')).toBeNull();
+      expect(panel().querySelector('[data-folder]')).toBeNull();
       expect('fresh.eml' in tree).toBe(true);
     });
 
@@ -426,20 +430,20 @@ describe('send panel', () => {
       loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
       await editor.Commands.run(cmdSendPanel);
       await tick();
-      (panel().querySelectorAll('.mjml-send-add')[1] as HTMLButtonElement).click();
+      q<HTMLButtonElement>('[data-open-folder]').click();
       await tick(80);
       expect(dirRows()).toHaveLength(1);
 
       perm.state = 'prompt';
-      q<HTMLButtonElement>('.mjml-send-close').click();
+      q<HTMLButtonElement>('header button[aria-label^="Close Send"]').click();
       await editor.Commands.run(cmdSendPanel);
       await tick(80);
       expect(dirRows()).toHaveLength(0);
-      q<HTMLButtonElement>('.mjml-send-reconnect').click();
+      q<HTMLButtonElement>('[data-reconnect]').click();
       await tick(80);
       expect(root.requestPermission).toHaveBeenCalled();
       expect(rowText()).toEqual(['A|a.eml|false']);
-      (panel().querySelector('.mjml-send-dir button[aria-label^="Close"]') as HTMLButtonElement).click();
+      (panel().querySelector('[data-folder] button[aria-label^="Close"]') as HTMLButtonElement).click();
     });
   });
 
@@ -462,10 +466,10 @@ describe('send panel', () => {
     loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: {} });
     await editor.Commands.run(cmdSendPanel);
     await tick();
-    q<HTMLButtonElement>('.mjml-send-go').click();
+    q<HTMLButtonElement>('[data-go]').click();
     await tick();
-    expect(q('.mjml-send-status').textContent).toBe('You can send 10 tests an hour.');
-    expect(q('.mjml-send-status').dataset.state).toBe('error');
-    expect(q<HTMLButtonElement>('.mjml-send-go').disabled).toBe(false);
+    expect(note().textContent!.trim()).toBe('You can send 10 tests an hour.');
+    expect(note().dataset.note).toBe('error');
+    expect(q<HTMLButtonElement>('[data-go]').disabled).toBe(false);
   });
 });

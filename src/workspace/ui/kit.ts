@@ -88,7 +88,7 @@ export function dialog(opts: { title: string; body?: Node | string; buttons: Dia
     back.addEventListener('mousedown', (e) => e.target === back && close(''));
     document.body.append(back);
     opts.onOpen?.(box);
-    const focusable = box.querySelector<HTMLElement>('input, textarea, select') || box.querySelector<HTMLElement>(`.${W}-btn-primary`);
+    const focusable = box.querySelector<HTMLElement>('input, textarea, select') || box.querySelector<HTMLElement>(`.${W}-btn-primary, .${W}-dialog-actions button`);
     setTimeout(() => {
       focusable?.focus();
       focusable instanceof HTMLInputElement && focusable.select();

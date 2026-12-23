@@ -77,6 +77,16 @@ export const normalizeInput = (raw: string, unit: string): string => {
   return text;
 };
 
+const UNITS = /^(px|pt|em|rem|ex|ch|%|vw|vh|vmin|vmax|in|cm|mm|pc)?$/i;
+const SIZE_WORDS = /^(auto|normal|none|inherit|initial|unset|thin|medium|thick)$/i;
+/** Whether a number field can take this: sizes, size words, and variables or `calc()` as written. */
+export const isNumberValue = (text: string): boolean =>
+  /[${(]/.test(text) ||
+  text
+    .trim()
+    .split(/\s+/)
+    .every((part) => part === '' || SIZE_WORDS.test(part) || (splitUnit(part).num !== null && UNITS.test(splitUnit(part).unit)));
+
 // ---------------------------------------------------------------------------
 // Number field: [label] [value] [unit] — drag the label to scrub
 // ---------------------------------------------------------------------------
@@ -119,12 +129,12 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
 
   const clamp = (n: number) => Math.min(Math.max(n, o.min ?? -Infinity), o.max ?? Infinity);
 
-  const update = () => {
+  const update = (typed = false) => {
     const v = read();
     paintState(el, v, binding);
     const { num, unit: u } = splitUnit(v.value);
     unitEl.textContent = num !== null ? u || unit : '';
-    if (isFocused(input)) return;
+    if (!typed && isFocused(input)) return;
     if (v.inherited) {
       input.value = '';
       input.placeholder = num !== null ? String(num) : v.value || o.placeholder || '';
@@ -135,11 +145,15 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   };
 
   const commitTyped = () => {
-    const next = normalizeInput(input.value, splitUnit(read().value).unit || unit);
+    // Not a size ("12x"): back to what it was.
+    if (!isNumberValue(input.value)) return update(true);
+    let next = normalizeInput(input.value, splitUnit(read().value).unit || unit);
+    const { num, unit: u } = splitUnit(next);
+    if (num !== null && o.min !== undefined && num < o.min) next = `${o.min}${u}`;
     const current = read();
-    if (next === '' && current.inherited) return update();
+    if (next === '' && current.inherited) return update(true);
     if (next !== (current.inherited ? '' : current.value)) write(next);
-    update();
+    update(true);
   };
 
   input.addEventListener('change', commitTyped);
@@ -147,7 +161,7 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   input.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') input.blur();
     if (ev.key === 'Escape') {
-      update();
+      update(true);
       input.blur();
     }
     if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
@@ -194,7 +208,7 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   });
 
   update();
-  return { el, update };
+  return { el, update: () => update() };
 }
 
 // ---------------------------------------------------------------------------
@@ -476,6 +490,7 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
   pop.style.top = `${Math.round(r.bottom + 4)}px`;
   pop.style.left = `${Math.max(8, Math.min(Math.round(r.right - 180), window.innerWidth - 208))}px`;
   doc.body.appendChild(pop);
+  (pop.querySelector<HTMLElement>('[aria-pressed="true"]') || pop.querySelector('button'))?.focus();
   doc.addEventListener('mousedown', outside, true);
   doc.addEventListener('keydown', esc, true);
   return pop;

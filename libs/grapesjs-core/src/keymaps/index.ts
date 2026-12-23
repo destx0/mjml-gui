@@ -46,6 +46,15 @@ export type { KeymapEvent } from './types';
 
 hasWin() && keymaster.init(window);
 
+/**
+ * mahMail: a page or a modal window lies over the editor, or a menu has the
+ * focus: the keys aren't for the email underneath.
+ */
+const isElsewhere = (em: any): boolean =>
+  !!em.Canvas?.getElement?.()?.closest?.('[inert]') ||
+  !!document.activeElement?.closest?.('[role="menu"], [role="dialog"]') ||
+  Array.from(document.querySelectorAll('[aria-modal="true"]')).some((el) => el.getClientRects().length > 0);
+
 export default class KeymapsModule extends Module<KeymapsConfig & { name?: string }> {
   keymaster: any = keymaster;
   keymaps: Record<string, Keymap>;
@@ -107,6 +116,7 @@ export default class KeymapsModule extends Module<KeymapsConfig & { name?: strin
     keymaster(
       keys,
       (e: any, h: any) => {
+        if (isElsewhere(em)) return;
         // It's safer putting handlers resolution inside the callback
         const cmd = em.Commands;
         const editor = em.getEditor();

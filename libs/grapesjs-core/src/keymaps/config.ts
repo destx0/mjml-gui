@@ -32,7 +32,7 @@ const config: () => KeymapsConfig = () => ({
       opts: { prevent: true },
     },
     'core:redo': {
-      keys: '⌘+shift+z, ctrl+shift+z',
+      keys: '⌘+shift+z, ctrl+shift+z, ctrl+y',
       handler: 'core:redo',
       opts: { prevent: true },
     },

@@ -12,6 +12,7 @@ export default class ButtonView extends ModuleView<Button> {
   events() {
     return {
       click: 'clicked',
+      keydown: 'pressed',
     };
   }
 
@@ -75,6 +76,8 @@ export default class ButtonView extends ModuleView<Button> {
     const title = em && em.t && em.t(`panels.buttons.titles.${model.id}`);
     $el.attr(attr);
     title && $el.attr({ title });
+    // mahMail: a button for the keyboard and screen readers too.
+    $el.attr({ role: 'button', 'aria-label': title || attr.title || model.id });
 
     this.updateClassName();
   }
@@ -132,6 +135,7 @@ export default class ButtonView extends ModuleView<Button> {
     const { disableCls, model } = this;
     const disable = model.disable;
     this.$el[disable ? 'addClass' : 'removeClass'](disableCls);
+    this.$el.attr({ tabindex: disable ? '-1' : '0', 'aria-disabled': `${!!disable}` });
   }
 
   /**
@@ -154,6 +158,13 @@ export default class ButtonView extends ModuleView<Button> {
     if (model.get('bntsVis') || model.disable || !model.command) return;
 
     this.toggleActive();
+  }
+
+  /** mahMail: Enter and Space press it. */
+  pressed(ev: KeyboardEvent) {
+    if ((ev.key !== 'Enter' && ev.key !== ' ') || ev.repeat || ev.target !== this.el) return;
+    ev.preventDefault();
+    this.el.click();
   }
 
   private toggleActive() {

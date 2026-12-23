@@ -10,6 +10,7 @@ import loadPanels from './panels';
 import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
 import loadShell from './ui/shell';
+import mountPopupKeys from './ui/popupKeys';
 import mountTooltips from './ui/tooltip';
 import { applyTheme, readThemeMode, watchSystemTheme } from './ui/theme';
 import { applyUiPrefs } from './ui/uiPrefs';
@@ -112,11 +113,41 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
       e.stopPropagation();
       editor.Modal.close();
     };
-    editor.on('modal:open', () => document.addEventListener('keydown', onKey, true));
-    editor.on('modal:close', () => document.removeEventListener('keydown', onKey, true));
+    let from: HTMLElement | null = null;
+    editor.on('modal:open', () => {
+      document.addEventListener('keydown', onKey, true);
+      const box = (editor.Modal.getContentEl() as HTMLElement | undefined)?.closest<HTMLElement>('.gjs-mdl-dialog');
+      if (!box) return;
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      box.setAttribute('aria-label', String(editor.Modal.getTitle() || ''));
+      box.tabIndex = -1;
+      const x = box.querySelector<HTMLElement>('[data-close-modal]');
+      if (x) {
+        x.setAttribute('role', 'button');
+        x.setAttribute('aria-label', 'Close');
+        x.tabIndex = 0;
+        x.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), x.click());
+      }
+      if (box.contains(document.activeElement)) return;
+      from = document.activeElement as HTMLElement | null;
+      // Shown a moment later.
+      setTimeout(() => box.contains(document.activeElement) || box.focus({ preventScroll: true }));
+    });
+    editor.on('modal:close', () => {
+      document.removeEventListener('keydown', onKey, true);
+      const back = from;
+      from = null;
+      // Not when closing it led somewhere else.
+      setTimeout(() => {
+        const at = document.activeElement;
+        if (back?.isConnected && (!at || at === document.body || at.closest('.gjs-mdl-container'))) back.focus({ preventScroll: true });
+      });
+    });
   }
   mountDataPreview(editor);
   typeof document !== 'undefined' && mountTooltips();
+  mountPopupKeys();
   loadRichText(editor);
   loadTokenPicker(editor);
 };

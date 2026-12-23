@@ -248,6 +248,9 @@ function getPressedKeyCodes() {
   return _downKeys.slice(0);
 }
 
+// mahMail
+var PRESSABLE = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="tab"], [role="treeitem"], [role="switch"], [role="checkbox"], [role="radio"]';
+
 function filter(event) {
   var target = event.target || event.srcElement;
   var tagName = target.tagName;
@@ -256,6 +259,8 @@ function filter(event) {
   // mahMail: contenteditable and code editors (Monaco types through an EditContext <div>)
   if (target.isContentEditable) return false;
   if (target.closest && target.closest('.monaco-editor, [role="textbox"]')) return false;
+  // mahMail: Enter on a focused button, link or menu item of the app presses it, nothing else.
+  if (event.keyCode === 13 && target.ownerDocument === document && target.closest && target.closest(PRESSABLE)) return false;
   return true;
 }
 

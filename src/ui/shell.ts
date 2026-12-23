@@ -28,6 +28,7 @@ import { uiIcon, UiIconName } from '../icons';
 import { cmdCodeDock } from '../core/contracts';
 import { createDesignPanel, typeMeta } from '../inspector';
 import { h } from '../inspector/fields';
+import { closesPopup } from './popupKeys';
 import { getLayout } from './layout';
 import { mountCanvasInspector } from './canvasInspector';
 import { mountElements } from './elements';
@@ -78,12 +79,20 @@ function setLayerIcons(editor: Editor) {
   });
 }
 
+/** Writing goes on after the text, not before it. */
+function caretToEnd(el: HTMLElement) {
+  const sel = el.ownerDocument.getSelection();
+  sel?.selectAllChildren(el);
+  sel?.collapseToEnd();
+}
+
 /** Figma-style shortcuts on top of the core ones. */
 function addShortcuts(editor: Editor) {
   const km = editor.Keymaps as any;
   if (!km?.add) return;
   const selected = () => editor.getSelected() as Component | undefined;
-  km.add('mjml:select-parent', 'esc', () => {
+  km.add('mjml:select-parent', 'esc', (_ed: Editor, _sender: unknown, opts: { event?: Event }) => {
+    if (closesPopup(opts?.event)) return;
     const sel = selected();
     const parent = sel?.parent();
     if (parent && String(parent.get('type')) !== 'wrapper') editor.select(parent);
@@ -96,7 +105,10 @@ function addShortcuts(editor: Editor) {
       const sel = selected();
       if (!sel) return;
       // Text-like: start editing; containers: select the first child.
-      if (sel.get('editable')) sel.trigger('active');
+      if (sel.get('editable')) {
+        editor.once('rte:enable', (view: any) => view?.model === sel && caretToEnd(view.el));
+        sel.trigger('active');
+      }
       else {
         const first = sel.components().at(0);
         first && editor.select(first);
@@ -182,9 +194,11 @@ function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
     const btn = h('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'false', 'data-tab': id }, label);
     btn.addEventListener('click', () => onChange(id));
     btn.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       const i = tabs.findIndex((t) => t.id === active);
-      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1 + tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      const next = tabs[to % tabs.length];
       onChange(next.id);
       next.btn.focus();
     });

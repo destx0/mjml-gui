@@ -93,7 +93,8 @@ export function mountElements(editor: Editor, host: HTMLElement): ElementsPanelH
     show() {
       state.visible = true;
       refresh();
-      setTimeout(() => !gone && panel.exports.focus());
+      // Not when the arrow keys walk over the tabs: they go on from the tab.
+      setTimeout(() => !gone && !document.activeElement?.matches('[role="tab"]:focus-visible') && panel.exports.focus());
     },
     hide() {
       state.visible = false;

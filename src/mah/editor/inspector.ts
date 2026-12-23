@@ -22,8 +22,8 @@ import {
   selectField,
   textField,
   toggleField,
+  isNumberValue,
 } from '../../inspector/fields';
-import { MahElement, el as mkEl, getAttr, text } from '../ast';
 import { linkField } from '../../inspector/links';
 import {
   backgroundRows,
@@ -42,7 +42,8 @@ import {
   tagRow,
   typographyRows,
 } from './designRows';
-import { headOf, headValue } from './head';
+import { headValue } from './head';
+import { setBodyAttrs, setHeadValue } from './emailSettings';
 export { headValue };
 import { componentLists, componentPropSpecs } from '../include';
 import { listField, pickAssetInto, propField } from './propFields';
@@ -52,7 +53,7 @@ import { createMahBinding, getAttrs, readAttr, setAttrs, withValues } from './bi
 import type { Binding } from '../../inspector/binding';
 import { parseDecls } from '../css';
 import { fontOptions } from '../../inspector/fontOptions';
-import { applyCanvasCss, isShowingHidden, setShowHidden } from './canvas';
+import { isShowingHidden, setShowHidden } from './canvas';
 import { T, includeSlotsOf } from './convert';
 import { mahLogicSection } from './logic';
 import { componentTargetOf } from './extract';
@@ -266,6 +267,7 @@ export function openSpacingTokens(
 
   placePopover(pop, anchor, 190);
   doc.body.appendChild(pop);
+  (pop.querySelector<HTMLElement>('[aria-pressed="true"]') || pop.querySelector('button'))?.focus();
   doc.addEventListener('mousedown', outside, true);
   doc.addEventListener('keydown', esc, true);
   return pop;
@@ -902,51 +904,6 @@ export function mahSections(editor: Editor, cmp: Component): Built {
 
 /* ---------------- email settings (nothing selected) ---------------- */
 
-/** Write the title / preview text into `<head>` (created when missing) and save. */
-function setHeadValue(editor: Editor, kind: 'title' | 'preheader', value: string): void {
-  const state = getMahState(editor);
-  if (!state) return;
-  let head = headOf(state.prefix);
-  if (!head) {
-    head = mkEl('head', [], []);
-    state.prefix.push(head, text('\n'));
-  }
-  const kids = head.children;
-  if (kind === 'title') {
-    const at = kids.findIndex((n) => n.type === 'element' && n.name === 'title');
-    if (!value) at >= 0 && kids.splice(at, 1);
-    else if (at >= 0) (kids[at] as MahElement).children = [text(value)];
-    else kids.unshift(mkEl('title', [], [text(value)]));
-  } else {
-    const at = kids.findIndex((n) => n.type === 'element' && n.name === 'meta' && getAttr(n, 'name') === 'preheader');
-    const attrs = [
-      { name: 'name', value: 'preheader' },
-      { name: 'content', value: value.replace(/"/g, '&quot;') },
-    ];
-    if (!value) at >= 0 && kids.splice(at, 1);
-    else if (at >= 0) (kids[at] as MahElement).attrs = attrs;
-    else kids.splice(kids.findIndex((n) => n.type === 'element' && n.name === 'title') + 1, 0, mkEl('meta', attrs));
-  }
-  editor.trigger('update');
-}
-
-function setBodyAttr(editor: Editor, name: string, value: string): void {
-  const state = getMahState(editor);
-  if (!state) return;
-  const body = state.body || (state.body = []);
-  const at = body.findIndex((a) => a.name === name);
-  if (!value) at >= 0 && body.splice(at, 1);
-  else if (at >= 0) body[at] = { name, value };
-  else body.push({ name, value });
-  // Columns, stacking and the content width follow the body settings.
-  editor
-    .getWrapper()
-    ?.find(`[data-gjs-type="${T.col}"]`)
-    .forEach((c) => (c as any).view?.renderAttributes());
-  applyCanvasCss(editor);
-  editor.trigger('update');
-}
-
 /** The Design panel's binding over `<body>`: its attributes, and `style:prop` in its style. */
 export function bodyBinding(editor: Editor): Binding {
   const state = () => getMahState(editor);
@@ -957,12 +914,13 @@ export function bodyBinding(editor: Editor): Binding {
     return parseDecls(attr('style')).filter((d) => d.prop === prop).pop()?.value || '';
   };
   const write = (values: Record<string, string>) => {
-    const styleEdits: Record<string, string> = {};
-    Object.entries(values).forEach(([k, v]) => (k.startsWith('style:') ? (styleEdits[k] = v) : setBodyAttr(editor, k, v)));
-    if (Object.keys(styleEdits).length) {
-      const next = withValues(state()?.body || [], styleEdits).find((a) => a.name === 'style')?.value || '';
-      setBodyAttr(editor, 'style', next);
+    const own = Object.entries(values).filter(([k]) => !k.startsWith('style:'));
+    const edits = Object.fromEntries(own);
+    if (own.length < Object.keys(values).length) {
+      const styles = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith('style:')));
+      edits.style = withValues(state()?.body || [], styles).find((a) => a.name === 'style')?.value || '';
     }
+    setBodyAttrs(editor, edits);
   };
   const value = (name: string) => ({ value: read(name), inherited: false, overridden: false, baseOnly: true });
   return {
@@ -1021,7 +979,18 @@ export function mahEmailSections(editor: Editor): Built {
         if (document.activeElement !== field)
           field.value = String(state.body?.find((a) => a.name === name)?.value || '');
       };
-      field.addEventListener('change', () => setBodyAttr(editor, name, field.value.trim()));
+      field.addEventListener('change', () => {
+        const value = field.value.trim();
+        const now = String(state.body?.find((a) => a.name === name)?.value || '');
+        if (value === now) return;
+        // Not a size: back to what it was.
+        if (name !== 'class' && !isNumberValue(value)) return void (field.value = now);
+        setBodyAttrs(editor, { [name]: value });
+      });
+      field.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (e.key === 'Escape') field.value = String(state.body?.find((a) => a.name === name)?.value || '');
+        if (e.key === 'Enter' || e.key === 'Escape') field.blur();
+      });
       update();
       return { el: wrap, update };
     };

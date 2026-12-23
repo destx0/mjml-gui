@@ -28,6 +28,8 @@ const SOFT = 'var(--mj-line, rgba(255,255,255,0.12))';
 
 export const UI_CSS = `
 /* ---------- layout (driven by CSS variables, see layout.ts) ---------- */
+/* clip, not hidden: focusing something below the edge must never scroll the whole app. */
+.gjs-editor-cont { overflow: clip !important; }
 .gjs-editor-cont .gjs-cv-canvas {
   top: ${TOP}; height: calc(100% - ${TOP} - ${STATUS});
   left: calc(${LEFT} + ${DOCK_L});

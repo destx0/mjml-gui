@@ -14,6 +14,7 @@ import { DESIGN_ROWS_CSS } from '../mah/editor/designRows';
 import { clearMahTierOverrides, getMahOverrides, isMahOverrideTier, targetClassOf, tierMaxWidth } from '../mah/editor/responsive';
 import { T as MAH_T } from '../mah/editor/convert';
 import type { Component, Editor } from 'grapesjs';
+import { altKeyHint, keyHint } from '../core/dom';
 import { UiIconName, uiIcon } from '../icons';
 import { Tier, getResponsive, evResponsiveUpdate } from '../responsive';
 import { CLS, escapeHtml, h } from './fields';
@@ -74,6 +75,34 @@ export interface DesignPanel {
   destroy(): void;
 }
 
+/**
+ * Ctrl+Z in a field: takes back what is being typed. With nothing typed since
+ * the field was entered or its value applied, it undoes the email's last
+ * change, as everywhere else.
+ */
+function undoFromFields(editor: Editor, el: HTMLElement): () => void {
+  let typed = false;
+  const clean = () => void (typed = false);
+  const onInput = (e: Event) => void (typed = (e.target as HTMLElement).matches('input:not([type="checkbox"], [type="color"]), textarea'));
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') return void queueMicrotask(clean);
+    const field = e.target as HTMLElement;
+    if (typed || e.altKey || !(e.ctrlKey || e.metaKey) || !field.matches('input, textarea, select')) return;
+    const key = e.key.toLowerCase();
+    const redo = key === 'y' || (key === 'z' && e.shiftKey);
+    if (!redo && key !== 'z') return;
+    e.preventDefault();
+    e.stopPropagation();
+    // A focused field keeps what it shows: out of it while the panel follows the email, then back.
+    field.blur();
+    editor.runCommand(redo ? 'core:redo' : 'core:undo');
+    requestAnimationFrame(() => requestAnimationFrame(() => document.activeElement === document.body && field.isConnected && field.focus()));
+  };
+  const events: [string, (e: any) => void][] = [['focusin', clean], ['change', clean], ['input', onInput], ['keydown', onKey]];
+  events.forEach(([name, fn]) => el.addEventListener(name, fn));
+  return () => events.forEach(([name, fn]) => el.removeEventListener(name, fn));
+}
+
 /** Mount the Design panel into `host`. */
 export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPanel {
   ensureCss();
@@ -104,7 +133,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     };
     const parentSelectable = parent && String(parent.get('type')) !== 'wrapper' && parent.get('selectable') !== false;
     act('arrowUp', 'Select parent (Esc)', () => parent && editor.select(parent), !parentSelectable);
-    act('copy', 'Duplicate (⌘D)', () => editor.runCommand('tlb-clone'), cmp.get('copyable') === false);
+    act('copy', `Duplicate (${keyHint('D')})`, () => editor.runCommand('tlb-clone'), cmp.get('copyable') === false);
     act('trash', 'Delete (⌫)', () => editor.runCommand('core:component-delete'), cmp.get('removable') === false);
     libraryHeaderActions(editor, cmp, act);
     head.append(title, actions);
@@ -138,7 +167,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     };
     if (getLibraryActions(editor)?.createMahComponent) {
       const ok = !!extractRange(list);
-      act('component', ok ? 'Create one component from these (⌥⌘K)' : 'Blocks of one column or section can become a component together', () => createMahComponentFrom(editor, list), !ok);
+      act('component', ok ? `Create one component from these (${altKeyHint('K')})` : 'Blocks of one column or section can become a component together', () => createMahComponentFrom(editor, list), !ok);
     }
     act('trash', 'Delete (⌫)', () => editor.runCommand('core:component-delete'));
     head.appendChild(actions);
@@ -276,6 +305,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   editor.on('component:add component:remove', update);
   addLibraryKeymaps(editor);
   render();
+  const offUndo = undoFromFields(editor, el);
   // Frame callbacks still pending must not touch a destroyed editor.
   editor.on('destroy', () => (destroyed = true));
 
@@ -288,6 +318,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       destroyed = true;
       editor.off('component:toggled', schedule);
       offCompat();
+      offUndo();
       el.remove();
     },
   };

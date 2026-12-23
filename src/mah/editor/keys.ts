@@ -111,6 +111,14 @@ export default function loadMahKeys(editor: Editor): void {
     editor.on('destroy', () => document.removeEventListener('click', onClick));
   }
 
+  // Undoing the making of a block takes it out of the email: it can't stay selected.
+  editor.on('undo redo', () => {
+    const wrapper = editor.getWrapper();
+    const inEmail = (c: Component | undefined): boolean => !!c && (c === wrapper || (!!c.collection?.includes(c) && inEmail(c.parent())));
+    const gone = (editor.getSelectedAll() as Component[]).filter((c) => !inEmail(c));
+    gone.length && editor.selectRemove(gone);
+  });
+
   let menu: CaretMenu | null = null;
   let cleanup: (() => void) | null = null;
 
@@ -142,6 +150,8 @@ export default function loadMahKeys(editor: Editor): void {
             const parent = cmp.parent();
             if (!parent) return;
             const at = cmp.index();
+            // The typed `/…` never was the paragraph's text: undo brings back what it said before.
+            view.lastContent = view.getChildrenContainer().innerHTML;
             view.disableEditing?.();
             cmp.remove();
             insertBlock(editor, b.id, { parent, at });
@@ -219,7 +229,20 @@ export default function loadMahKeys(editor: Editor): void {
     };
     el.addEventListener('input', onInput);
     el.addEventListener('keydown', onKey, true);
+    /** Done writing: the text stays selected, for the canvas shortcuts. From its toolbar too. */
+    const onEscape = (e: KeyboardEvent) => {
+      const from = e.target as HTMLElement;
+      // An open menu or colour popover goes first.
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || menu || document.querySelector('.mahrt-pop')) return;
+      if (from.ownerDocument === document && from !== document.body && !from.closest('.gjs-rte-toolbar')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      view.disableEditing?.();
+    };
+    const wins = [window, doc.defaultView].filter(Boolean) as Window[];
+    wins.forEach((w) => w.addEventListener('keydown', onEscape as EventListener, true));
     cleanup = () => {
+      wins.forEach((w) => w.removeEventListener('keydown', onEscape as EventListener, true));
       el.removeEventListener('input', onInput);
       el.removeEventListener('keydown', onKey, true);
       closeMenu();

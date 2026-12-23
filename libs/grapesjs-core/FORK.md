@@ -30,7 +30,10 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `canvas/view/FrameWrapView.ts` | Live frame resize while `html.mjml-dragging` (no 350 ms animation) |
 | `undo_manager/config.ts` | `trackSelection` off by default: selecting isn't an undo step |
 | `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | The email is a mobx-keystone document: components (settings, classes, children), CSS rules, selectors, pages. Models write to it, and undo, previews and versions change it and bring the models up to date. New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()` |
-| `utils/keymaster.ts` | Shortcuts ignore contenteditable and Monaco |
+| `utils/keymaster.ts` | Shortcuts ignore contenteditable and Monaco, and Enter on a focused button, link or menu item of the app |
+| `keymaps/config.ts` | Ctrl+Y redoes too |
+| `keymaps/index.ts` | No shortcuts while the editor is `inert` (a page lies over it), a modal window is open or a menu has the focus |
+| `panels/view/ButtonView.ts` | Panel buttons take the focus, and Enter and Space press them |
 | `editor/model/Editor.ts`, `commands/view/SelectComponent.ts` | No errors when an editor is destroyed while loading, or has no container |
 | `editor/model/Editor.ts` | No storage (`storageManager: false`): a change no longer serializes the whole project just to drop it (`settleChanges`) |
 | `index.ts` | Exports the `Plugin` type |

@@ -4,6 +4,7 @@
  * library actions.
  */
 import type { Component, Editor } from 'grapesjs';
+import { altKeyHint } from '../core/dom';
 import { getLibraryActions } from '../library/context';
 import { isMahActive } from '../mah/editor/state';
 import { canExtractMah, createMahComponentFrom } from '../mah/editor/extract';
@@ -12,7 +13,7 @@ import { canExtractMah, createMahComponentFrom } from '../mah/editor/extract';
 export function libraryHeaderActions(editor: Editor, cmp: Component, act: (icon: any, label: string, fn: () => void, disabled?: boolean) => void) {
   const actions = getLibraryActions(editor);
   if (!actions?.createMahComponent || !isMahActive(editor) || !canExtractMah(cmp)) return;
-  act('component', 'Create component (⌥⌘K)', () => createMahComponentFrom(editor, cmp));
+  act('component', `Create component (${altKeyHint('K')})`, () => createMahComponentFrom(editor, cmp));
 }
 
 /** ⌥⌘K: make the selection a component. */

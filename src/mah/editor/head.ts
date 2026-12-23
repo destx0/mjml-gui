@@ -19,8 +19,15 @@ export function headValue(editor: Editor, kind: 'title' | 'preheader'): string {
   const meta = head.children.find(
     (n): n is MahElement => n.type === 'element' && n.name === 'meta' && getAttr(n, 'name') === 'preheader',
   );
-  return meta ? String(getAttr(meta, 'content') || '') : '';
+  // Its quotes are entities in the source.
+  return meta ? String(getAttr(meta, 'content') || '').replace(/&quot;/g, '"') : '';
 }
+
+/** Whether the tag is there at all, with a text or not. */
+export const hasHeadValue = (editor: Editor, kind: 'title' | 'preheader'): boolean =>
+  !!headOf(getMahState(editor)?.prefix || [])?.children.some(
+    (n) => n.type === 'element' && (kind === 'title' ? n.name === 'title' : n.name === 'meta' && getAttr(n, 'name') === 'preheader'),
+  );
 
 const isStylesheet = (n: MahNode): n is MahElement => n.type === 'element' && n.name === 'link' && /stylesheet/i.test(String(getAttr(n, 'rel') || ''));
 

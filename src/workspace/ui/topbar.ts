@@ -7,6 +7,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { registerMoreMenuItems } from '../../panels';
+import { keyHint } from '../../core/dom';
 import { Session, evState } from '../session';
 import { el, icon, toast, W } from './kit';
 import { openInVsCode } from './vscode';
@@ -59,7 +60,7 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
   /* ---------------- right: Save version (between undo/redo and Export) ---------------- */
   const saveDot = el('span', { class: `${W}-save-dot`, 'aria-hidden': 'true' });
   const saveBtn = el('button', { type: 'button', class: `${W}-save` }, saveDot, el('span', { class: `${W}-save-label` }, 'Save'));
-  saveBtn.title = 'Save a version of the project (⌘S)';
+  saveBtn.title = `Save a version of the project (${keyHint('S')})`;
   saveBtn.addEventListener('click', () => void saveVersion());
 
   const exportEl = optionsEl?.querySelector('.mjml-export-btn') as HTMLElement | null;
@@ -125,7 +126,7 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
     saveBtn.disabled = !n;
     (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? 'Save' : 'Saved';
     saveBtn.title = n
-      ? `Edits are saved to disk. ${n} file${n === 1 ? '' : 's'} changed since the last version: save a version to keep this point in History (⌘S).`
+      ? `Edits are saved to disk. ${n} file${n === 1 ? '' : 's'} changed since the last version: save a version to keep this point in History (${keyHint('S')}).`
       : 'Everything is in the last version.';
   };
   editor.on(evState, paint);
@@ -134,6 +135,30 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
   editor.Commands.add('mjws:save-version', { run: () => saveVersion() });
   // ⌘S / Ctrl+S anywhere in the editor (the code view keeps its own ⌘S = Apply).
   editor.Keymaps.add('mjws:save', '⌘+s, ctrl+s', () => session.state.project && saveVersion(), { prevent: true } as any);
+  // Canvas shortcuts rest while writing in the email or in a field: there it applies what was typed, then
+  // saves (else the browser would offer to save the page).
+  const saveWhileTyping = async (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's' || e.defaultPrevented) return;
+    const from = e.target as HTMLElement;
+    const inApp = from.ownerDocument === document;
+    if (!from.matches('input, textarea, select, [contenteditable="true"]') && !from.isContentEditable) return;
+    if (from.closest('.monaco-editor') || (inApp && !from.closest('.gjs-editor-cont'))) return;
+    e.preventDefault();
+    if (inApp) from.blur();
+    else await (editor.getEditing() as any)?.getView?.()?.disableEditing?.();
+    session.state.project && saveVersion();
+  };
+  document.addEventListener('keydown', saveWhileTyping);
+  const watched = new WeakSet<Document>();
+  const watchFrame = () => {
+    const doc = editor.Canvas?.getDocument?.();
+    if (!doc || watched.has(doc)) return;
+    watched.add(doc);
+    doc.addEventListener('keydown', saveWhileTyping);
+  };
+  editor.on('canvas:frame:load frame:load', watchFrame);
+  editor.onReady(watchFrame);
+  editor.on('destroy', () => document.removeEventListener('keydown', saveWhileTyping));
 
   return { saveVersion, paint, branches: versions.branches };
 }

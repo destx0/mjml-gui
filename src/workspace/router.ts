@@ -35,6 +35,7 @@ import {
 import { appPreferences } from '../settings/preferences';
 import { SettingsSectionId, isSettingsSection } from '../settings/sections';
 import { Session, evRenamed, evState, OpenFile } from './session';
+import { setCovered } from '../ui/cover';
 import type { Home } from './ui/home';
 import { LIBRARY_ID } from './workspace';
 
@@ -137,6 +138,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   };
 
   const title = () => {
+    setCovered(editor, 'page', !!(guide || sending || studio || png || settingsSection));
     const { project, projectName, file } = session.state;
     if (guide) document.title = `Compatibility · ${APP}`;
     else if (sending) document.title = `Send test · ${APP}`;

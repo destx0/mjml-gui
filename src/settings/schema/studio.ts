@@ -1,4 +1,5 @@
 /** Studio and PNG fixer: what they start with, how they save, their tools. */
+import { keyHint } from '../../core/dom';
 import { DEFAULT_VARIANT } from '../../clientPreview/clients';
 import { arrange, shownId } from '../../clientPreview/emulators';
 import { DEFAULT_WORKER_URL, OutlookEngine, outlookEngine, ownWorkerUrl, setOutlookEngine, setWorkerUrl } from '../../clientPreview/realOutlook';
@@ -70,10 +71,10 @@ export const studio: Setting[] = section('studio', {
       label: 'Auto-save',
       hint: 'How soon after typing changes are written.',
       keywords: 'studio autosave save delay debounce disk',
-      options: [{ value: '300', label: 'Fast (300 ms)' }, { value: '800', label: 'Balanced (800 ms)' }, { value: '2000', label: 'Relaxed (2 s)' }, { value: '0', label: 'Only with ⌘S' }],
+      options: [{ value: '300', label: 'Fast (300 ms)' }, { value: '800', label: 'Balanced (800 ms)' }, { value: '2000', label: 'Relaxed (2 s)' }, { value: '0', label: `Only with ${keyHint('S')}` }],
       list: true,
     }),
-    p('studioFormatOnSave', { label: 'Format when I save', hint: 'With ⌘S, never on auto-save.', keywords: 'studio format on save beautify indent' }),
+    p('studioFormatOnSave', { label: 'Format when I save', hint: `With ${keyHint('S')}, never on auto-save.`, keywords: 'studio format on save beautify indent' }),
     p('studioMaxFiles', { label: 'Files listed at most', keywords: 'studio folder scan limit', step: 50 }),
     p('studioMaxDepth', { label: 'Folders deep', keywords: 'studio folder scan depth nested', unit: 'levels' }),
     p('studioSkipFolders', { label: 'Folders to leave out', hint: 'Names, comma separated. node_modules, dist and hidden ones always are.', keywords: 'studio folder ignore exclude skip', placeholder: 'archive, old', mono: true }),

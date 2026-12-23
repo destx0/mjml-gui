@@ -16,6 +16,7 @@ import { hasSass, registerSass } from '../styles';
 import { resolveAssets } from '../../library/context';
 import { applyCanvasCss, setSassRequester, stylesCached } from './canvas';
 import { componentDefs, refreshInclude, T } from './convert';
+import loadEmailSettings, { recordSettings } from './emailSettings';
 import { MAH_STYLE_PROP, readEmailStyleText, writeEmailStyleToHead } from './responsive';
 import { MahDocState, evMahState, getMahState, hostOf, isMahActive, setMahState } from './state';
 import { readMah } from './source';
@@ -121,6 +122,7 @@ export function loadMahSource(editor: Editor, { path, src, files }: OpenMahOptio
   wrapper?.set(MAH_STYLE_PROP, readEmailStyleText(state), { silent: true });
   // Layers name .mah elements after their tag: the root is the document's <body>.
   wrapper?.set('name', MAH_BODY_NAME);
+  recordSettings(editor);
   editor.setComponents(componentDefs(split.content, { state, file: path }) as any);
   applyCanvasCss(editor);
 }
@@ -207,6 +209,7 @@ export default function loadMahEditor(editor: Editor) {
   loadMahKeys(editor);
   loadMahDrag(editor);
   loadSpacingDrag(editor);
+  loadEmailSettings(editor);
 
   // Keep the canvas stylesheet and layout in step with edits and frame reloads.
   let timer: ReturnType<typeof setTimeout> | null = null;

@@ -9,7 +9,7 @@ export const INSPECTOR_CSS = `
 .${C}-panel *, .${C}-panel *::before, .${C}-panel *::after { box-sizing: border-box; }
 .${C}-panel button { font: inherit; color: inherit; }
 .${C}-panel svg { width: 16px; height: 16px; flex: none; }
-.${C}-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 32px; }
+.${C}-scroll { position: relative; flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 32px; }
 
 /* ---------- header ---------- */
 .${C}-head {
@@ -176,7 +176,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-brand-empty { color: var(--mj-fg-3); font-size: 11px; }
 
 /* toggle */
-.${C}-toggle { display: flex; align-items: center; gap: 8px; height: 28px; cursor: pointer; }
+.${C}-toggle { position: relative; display: flex; align-items: center; gap: 8px; height: 28px; cursor: pointer; }
 .${C}-toggle input { position: absolute; opacity: 0; pointer-events: none; }
 .${C}-switch { position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--mj-bg-3); transition: background .15s; flex: none; }
 .${C}-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }

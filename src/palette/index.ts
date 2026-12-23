@@ -49,9 +49,21 @@ export function mountPalette(): () => void {
   const rememberFocus = () => {
     const el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body) return (focusBack = null);
+    // Writing in the canvas: back to the same text, at the same caret.
+    const doc = el.tagName === 'IFRAME' ? (el as HTMLIFrameElement).contentDocument : null;
+    const text = doc?.activeElement as HTMLElement | null | undefined;
+    const sel = text?.isContentEditable ? doc!.getSelection() : null;
+    const range = sel?.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
     focusBack = () => {
       if (!el.isConnected) return;
-      if (el.tagName === 'IFRAME') (el as HTMLIFrameElement).contentWindow?.focus();
+      if (el.tagName === 'IFRAME') {
+        (el as HTMLIFrameElement).contentWindow?.focus();
+        if (!range || !text?.isConnected || !text.isContentEditable) return;
+        text.focus({ preventScroll: true });
+        const now = doc!.getSelection();
+        now?.removeAllRanges();
+        now?.addRange(range);
+      }
       else el.focus({ preventScroll: true });
     };
   };

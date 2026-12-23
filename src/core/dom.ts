@@ -41,3 +41,5 @@ export const isMac =
 
 /** Shortcut hint formatted for the current platform (`⌘S` on macOS, `Ctrl+S` elsewhere). */
 export const keyHint = (key: string): string => (isMac ? `⌘${key}` : `Ctrl+${key}`);
+/** The same with Alt (`⌥⌘K`, `Ctrl+Alt+K`). */
+export const altKeyHint = (key: string): string => (isMac ? `⌥⌘${key}` : `Ctrl+Alt+${key}`);

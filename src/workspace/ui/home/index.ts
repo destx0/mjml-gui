@@ -17,6 +17,7 @@ import { OpenFile, Session } from '../../session';
 import { LIBRARY_ID, Project, ProjectInfo, ProjectStart } from '../../workspace';
 import { appHeaderLinks, setAppMenuContext } from '../appMenu';
 import { confirm, dialog, el, menu, prompt, toast } from '../kit';
+import { setCovered } from '../../../ui/cover';
 import { openInVsCode, rememberFolderPath } from '../vscode';
 import HomePage from './HomePage.svelte';
 import NewProject from './NewProject.svelte';
@@ -76,6 +77,7 @@ export function createHome(editor: Editor, session: Session) {
   const show = (on: boolean) => {
     home.shown = on;
     document.documentElement.classList.toggle('mjws-home-open', on);
+    setCovered(editor, 'home', on);
   };
 
   /* ---------------- choosing the workspace ---------------- */

@@ -892,6 +892,12 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
       } else {
         tree.focusFirstItem();
       }
+      // The tree marks the row; the arrow keys need the focus in it too.
+      requestAnimationFrame(() => {
+        if (destroyed || wrap.contains(document.activeElement)) return;
+        const rows = wrap.querySelector('file-tree-container')?.shadowRoot;
+        rows?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus({ preventScroll: true });
+      });
     },
     openSearch: () => tree.openSearch(),
     importEmail: () => actions.pasteEmail(),

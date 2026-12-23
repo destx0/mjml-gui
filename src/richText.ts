@@ -141,13 +141,18 @@ function popover(anchor: HTMLElement | undefined, build: (panel: HTMLElement, cl
   document.querySelector('.mahrt-pop')?.remove();
   const panel = document.createElement('div');
   panel.className = 'mahrt-pop';
+  // The caret stays in the canvas: Escape and presses there count too.
+  const frame = document.querySelector<HTMLIFrameElement>('iframe.gjs-frame')?.contentDocument;
+  const docs = [document, ...(frame ? [frame] : [])];
   const close = () => {
     panel.remove();
-    document.removeEventListener('pointerdown', onDown, true);
-    document.removeEventListener('keydown', onKey, true);
+    docs.forEach((d) => {
+      d.removeEventListener('pointerdown', onDown, true);
+      d.removeEventListener('keydown', onKey, true);
+    });
   };
   const onDown = (e: Event) => !panel.contains(e.target as Node) && !anchor?.contains(e.target as Node) && close();
-  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close());
+  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close());
   // A press outside the canvas ends text editing: not in here.
   panel.addEventListener('mousedown', (e) => e.stopPropagation());
   build(panel, close);
@@ -157,8 +162,11 @@ function popover(anchor: HTMLElement | undefined, build: (panel: HTMLElement, cl
   panel.style.top = `${(rect?.bottom ?? 48) + 6}px`;
   panel.style.left = `${Math.max(8, Math.min(rect?.left ?? 8, innerWidth - w - 8))}px`;
   setTimeout(() => {
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey, true);
+    if (!panel.isConnected) return;
+    docs.forEach((d) => {
+      d.addEventListener('pointerdown', onDown, true);
+      d.addEventListener('keydown', onKey, true);
+    });
   });
   return close;
 }

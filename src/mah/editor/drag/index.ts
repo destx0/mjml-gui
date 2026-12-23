@@ -129,7 +129,7 @@ export default function loadMahDrag(editor: Editor): void {
   const drop = (items?: Item[], natural?: number) => {
     const done = session?.drop(items, natural);
     finish();
-    if (!done) return;
+    if (!done) return select(selected);
     select(done.placed);
     offer(done);
   };

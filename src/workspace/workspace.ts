@@ -38,6 +38,11 @@ const fileOf = (name: string) => (isMahName(name) ? name : `${name}${MAH_EXT}`);
 export const baseName = (name: string) => (isMahName(name) ? name.slice(0, -MAH_EXT.length) : name);
 /** Sample data for "Preview with data", next to its email: `Welcome.data.json`. */
 export const DATA_EXT = '.data.json';
+/** The stylesheet the ready-made components take their classes from. */
+export const READY_MADE_STYLE = `${STYLES}/system.scss`;
+/** Component file names among files by project path. */
+export const componentNamesIn = (files: Record<string, string>) =>
+  Object.keys(files).flatMap((f) => (f.startsWith(`${COMPONENTS}/`) ? [f.slice(COMPONENTS.length + 1)] : []));
 const STYLE_RE = /\.(s[ac]ss|css)$/i;
 /** A stylesheet path must stay inside `styles/` (no `..`). */
 const checkStylePath = (path: string) => {
@@ -254,19 +259,39 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     /** A blank .mah email, linking `styles/basic.scss` (added when missing). */
     async createMahEmail(name: string, src?: string) {
       const { STARTER_BASIC, starterEmail } = await import('../mah/editor/starter');
+      // The ready-made components bring their own classes: linked too, before the basics.
+      const system = src === undefined && (await exists(root, p(READY_MADE_STYLE)));
       if (src === undefined && !(await exists(root, p('styles/basic.scss')))) await writeFile(root, p('styles/basic.scss'), STARTER_BASIC);
       const base = uniqueName(safeName(baseName(name)), (await project.emails()).map(baseName));
       const finalName = `${base}${MAH_EXT}`;
-      await project.writeEmail(finalName, src ?? starterEmail(base, { width: pref('newEmailWidth'), stackAt: pref('newEmailStackAt'), lang: pref('newEmailLang').trim(), preheader: pref('newEmailPreheader') }));
+      await project.writeEmail(finalName, src ?? starterEmail(base, { width: pref('newEmailWidth'), stackAt: pref('newEmailStackAt'), lang: pref('newEmailLang').trim(), preheader: pref('newEmailPreheader'), styles: system ? [READY_MADE_STYLE] : [] }));
       return finalName;
+    },
+    /**
+     * The ready-made components (`names`, with the ones they use; all of them
+     * by default) and the stylesheets they need. Existing files are kept.
+     * Resolves with the component names added.
+     */
+    async addReadyMade(names?: string[]): Promise<string[]> {
+      const { MAH_DEMO_FILES } = await import('../mah/editor/demoFiles');
+      const source = (name: string) => MAH_DEMO_FILES[`${COMPONENTS}/${name}`];
+      const wanted = new Set(names ?? componentNamesIn(MAH_DEMO_FILES));
+      // A Set visits what is added while it is walked.
+      for (const name of wanted) mahIncludesIn(source(name) || '').forEach((n) => wanted.add(n));
+      const added: string[] = [];
+      for (const [path, text] of Object.entries(MAH_DEMO_FILES)) {
+        const component = path.startsWith(`${COMPONENTS}/`) && path.slice(COMPONENTS.length + 1);
+        if (component ? !wanted.has(component) : !path.startsWith(`${STYLES}/`)) continue;
+        if (await exists(root, p(path))) continue;
+        await writeFile(root, p(path), text);
+        component && added.push(component);
+      }
+      return added;
     },
     /** The Nest retirement email in .mah, with its components and styles (existing files are kept). */
     async createMahDemo(wanted = 'Retirement') {
       const { MAH_DEMO_FILES } = await import('../mah/editor/demoFiles');
-      for (const [path, text] of Object.entries(MAH_DEMO_FILES)) {
-        if (path.startsWith(`${EMAILS}/`)) continue;
-        if (!(await exists(root, p(path)))) await writeFile(root, p(path), text);
-      }
+      await project.addReadyMade();
       const name = uniqueName(safeName(wanted), (await project.emails()).map(baseName));
       const finalName = `${name}${MAH_EXT}`;
       await project.writeEmail(finalName, MAH_DEMO_FILES['emails/Retirement.mah']);
@@ -514,8 +539,9 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
     },
 
     /**
-     * A new project folder. `demo` (the default) starts with the demo email built
-     * from components, its components and stylesheets; `empty` with no files.
+     * A new project folder, with the ready-made components and their styles.
+     * `demo` (the default) starts with the demo email built from them, `empty`
+     * with a blank one.
      */
     async createProject(name: string, opts: { start?: ProjectStart } = {}) {
       const taken = (await list(root)).map((e) => e.name);
@@ -523,6 +549,10 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       const project = open(id);
       await project.setMeta({ name: safeName(name), createdAt: Date.now() });
       if ((opts.start ?? 'demo') === 'demo') await project.createMahDemo('Welcome');
+      else {
+        await project.addReadyMade();
+        await project.createMahEmail('Welcome');
+      }
       // OS clutter (and fallback history dir when `.git` is blocked) never becomes a "change" to save.
       await writeFile(root, `/${id}/.gitignore`, `.DS_Store\nThumbs.db\ndesktop.ini\n${FALLBACK_GIT_DIR}/\n`);
       // History is a bonus: a folder that refuses it still makes a project (opening it tries again).

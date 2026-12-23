@@ -1,0 +1,346 @@
+/**
+ * Projects screen: choose a workspace folder, then create / open / rename /
+ * duplicate / delete projects. The shared library opens like a project.
+ * The page itself is Svelte (HomePage.svelte).
+ */
+import type { Editor } from 'grapesjs';
+import { cmdSettings } from '../../../core/contracts';
+import { LibraryContext, resolveAssets } from '../../../library/context';
+import { compileMah } from '../../../mah';
+import { ensureSass } from '../../../mah/editor';
+import { activeData, parseScenarios } from '../../../templating/scenarios';
+import { placeholderTemplateImages } from '../../../templating/templateImages';
+import { velocity } from '../../../templating/velocity';
+import { mountComponent } from '../../../ui/kit';
+import { kvDel, kvGet, kvSet } from '../../idb';
+import { OpenFile, Session } from '../../session';
+import { LIBRARY_ID, Project, ProjectInfo, ProjectStart } from '../../workspace';
+import { appHeaderLinks, setAppMenuContext } from '../appMenu';
+import { confirm, dialog, el, menu, prompt, toast } from '../kit';
+import { openInVsCode, rememberFolderPath } from '../vscode';
+import HomePage from './HomePage.svelte';
+import NewProject from './NewProject.svelte';
+import { HomeState } from './state.svelte';
+
+const ROOT_KEY = 'root';
+
+type RootRecord = { kind: 'folder' | 'opfs'; handle?: FileSystemDirectoryHandle };
+
+/** Where to land once the workspace folder is open (from the address). */
+export type StartTarget = { kind: 'resume' } | { kind: 'home' } | { kind: 'project'; id: string; file?: OpenFile };
+
+const hasPicker = () => typeof (window as any).showDirectoryPicker === 'function';
+
+async function opfsRoot() {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle('mjml-workspace', { create: true });
+}
+
+async function permission(handle: FileSystemDirectoryHandle, request: boolean) {
+  const h = handle as any;
+  const opts = { mode: 'readwrite' };
+  // Browser storage (OPFS) handles carry no permission API in Firefox/Safari:
+  // they're always ours.
+  if (typeof h.queryPermission !== 'function') return true;
+  if ((await h.queryPermission?.(opts)) === 'granted') return true;
+  return request ? (await h.requestPermission?.(opts)) === 'granted' : false;
+}
+
+/** A project's email as a picture shows it: that project's files only, its sample data, stand-ins for missing images. */
+async function pictureHtml(project: Project, name: string, context: LibraryContext) {
+  const files = await project.mahFiles();
+  if (Object.keys(files).some((k) => /\.s[ac]ss$/i.test(k))) await ensureSass();
+  const compiled = compileMah(project.emailPath(name), { readFile: (p) => files[p] }).html;
+  const scenarios = parseScenarios(await project.readData('email', name));
+  let html = compiled;
+  try {
+    html = scenarios ? velocity.render(compiled, activeData(scenarios)) : compiled;
+  } catch {
+    // Data that doesn't fit the email: the template as it is.
+  }
+  return placeholderTemplateImages(resolveAssets(html, undefined, context));
+}
+
+export function createHome(editor: Editor, session: Session) {
+  const home = new HomeState();
+
+  /** Asked for before the folder was open (welcome screen): go there once it is. */
+  let pending: StartTarget = { kind: 'home' };
+  const afterWorkspace = async () => {
+    const target = pending;
+    pending = { kind: 'home' };
+    if (target.kind === 'project') await openRoute(target.id, target.file);
+    else await renderProjects();
+  };
+
+  const show = (on: boolean) => {
+    home.shown = on;
+    document.documentElement.classList.toggle('mjws-home-open', on);
+  };
+
+  /* ---------------- choosing the workspace ---------------- */
+  async function useRoot(handle: FileSystemDirectoryHandle, kind: RootRecord['kind']) {
+    await kvSet(ROOT_KEY, { kind, handle } as RootRecord);
+    session.useWorkspace(handle);
+    // A real folder: take its path now so Open in VS Code never has to ask.
+    if (kind === 'folder') await rememberFolderPath(session);
+    await afterWorkspace();
+  }
+
+  async function pickFolder() {
+    try {
+      const handle = await (window as any).showDirectoryPicker({ id: 'mjml-workspace', mode: 'readwrite', startIn: 'documents' });
+      await useRoot(handle, 'folder');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') toast(`Couldn't open that folder: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  async function useBrowserStorage() {
+    try {
+      await navigator.storage.persist?.();
+      await useRoot(await opfsRoot(), 'opfs');
+    } catch (err: any) {
+      toast(`Browser storage isn't available: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  let reopenHandle: FileSystemDirectoryHandle | undefined;
+  function renderWelcome(reopen?: FileSystemDirectoryHandle) {
+    reopenHandle = reopen;
+    home.reopen = reopen?.name ?? '';
+    home.folder = '';
+    show(true);
+  }
+
+  async function reopenFolder() {
+    if (!reopenHandle) return;
+    if (!(await permission(reopenHandle, true))) return toast('Access was not granted.', { kind: 'error' });
+    session.useWorkspace(reopenHandle);
+    await rememberFolderPath(session);
+    await afterWorkspace();
+  }
+
+  /* ---------------- projects ---------------- */
+  async function renderProjects() {
+    const ws = session.state.workspace;
+    if (!ws) return renderWelcome();
+    if (home.folder !== ws.name) home.projects = null;
+    home.folder = ws.name;
+    home.error = '';
+    show(true);
+    try {
+      home.projects = await ws.listProjects();
+    } catch (err: any) {
+      home.error = err?.message || String(err);
+    }
+  }
+
+  /** The first email of a project as HTML, its pictures from the project's folder until `release`. */
+  function thumbnail(info: ProjectInfo) {
+    const project = session.state.workspace!.project(info.id);
+    const draw = async () => pictureHtml(project, info.emails[0], await project.libraryContext());
+    // A picture is decoration: a project that can't be drawn still opens.
+    const html = draw().catch(() => '');
+    return { html, release: () => void html.then(() => project.releaseAssets()) };
+  }
+
+  /** Asks for a name, makes the project and opens it. */
+  async function newProject() {
+    const ws = session.state.workspace;
+    const choice = ws && (await newProjectDialog());
+    if (!ws || !choice || home.creating) return;
+    home.creating = true;
+    try {
+      const project = await ws.createProject(choice.name, { start: choice.start });
+      await openProject(project.id);
+    } catch (err: any) {
+      console.error('[mahMail] new project failed', err);
+      toast(`Couldn't create project: ${err?.message || err}`, { kind: 'error', ms: 6000 });
+    } finally {
+      home.creating = false;
+    }
+  }
+
+  /** The projects screen again, where it shows (the palette acts from anywhere). */
+  const repaint = async () => {
+    if (home.shown) await renderProjects();
+  };
+
+  /** Name the project and pick what it starts with. */
+  async function newProjectDialog(): Promise<{ name: string; start: ProjectStart } | null> {
+    const body = el('div');
+    const fields = mountComponent<Record<string, never>, { read: () => { name: string; start: ProjectStart } }>(NewProject, {}, body);
+    const result = await dialog({ title: 'New project', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Create', value: 'ok', primary: true }] });
+    const choice = fields.exports.read();
+    fields.destroy();
+    return result === 'ok' && choice.name ? choice : null;
+  }
+
+  const projectMenu = (info: ProjectInfo, anchor: HTMLElement) =>
+    menu(
+      anchor,
+      [
+        { label: 'Open', run: () => openProject(info.id) },
+        { label: 'Open in VS Code', icon: 'vscode', run: () => openInVsCode(session, { scope: 'project', projectId: info.id }) },
+        { separator: true, label: '' },
+        { label: 'Rename…', run: () => renameProject(info) },
+        { label: 'Duplicate', icon: 'copy', run: () => duplicateProject(info) },
+        { separator: true, label: '' },
+        { label: 'Delete…', icon: 'trash', danger: true, run: () => deleteProject(info) },
+      ],
+      { align: 'right' },
+    );
+
+  const folderMenu = (anchor: HTMLElement) =>
+    menu(
+      anchor,
+      [
+        { label: 'Open in VS Code', icon: 'vscode', run: () => openInVsCode(session, { scope: 'workspace' }) },
+        { label: 'Settings…', icon: 'settings', run: () => settings() },
+        { separator: true, label: '' },
+        { label: 'Switch folder…', icon: 'folder', run: () => pickFolder() },
+      ],
+      { align: 'right' },
+    );
+
+  async function renameProject(info: ProjectInfo) {
+    const name = await prompt('Rename project', { value: info.name, label: 'Name', ok: 'Rename', hint: 'The folder keeps its name; only the display name changes.' });
+    if (!name || !session.state.workspace) return;
+    await session.state.workspace.project(info.id).setMeta({ name });
+    if (session.state.project?.id === info.id) session.state.projectName = name;
+    await repaint();
+  }
+
+  async function duplicateProject(info: ProjectInfo) {
+    await session.state.workspace?.duplicateProject(info.id);
+    toast(`Duplicated “${info.name}”`);
+    await repaint();
+  }
+
+  async function deleteProject(info: ProjectInfo) {
+    const ok = await confirm('Delete project?', `“${info.name}” and its whole version history will be deleted from the folder. This can't be undone.`, 'Delete', true);
+    if (!ok || !session.state.workspace) return;
+    // The open one: leave it first.
+    if (session.state.project?.id === info.id) await goHome();
+    await session.state.workspace.deleteProject(info.id);
+    toast(`Deleted “${info.name}”`);
+    await repaint();
+  }
+
+  async function openProject(id: string, file?: OpenFile) {
+    show(false);
+    try {
+      await session.openProject(id, file);
+    } catch (err: any) {
+      show(true);
+      toast(`Couldn't open the project: ${err?.message || err}`, { kind: 'error' });
+    }
+  }
+
+  async function settings() {
+    editor.runCommand(cmdSettings);
+  }
+
+  /** Open a project (and file) by address; unknown ones fall back to Projects / the project's first file. */
+  async function openRoute(id: string, file?: OpenFile) {
+    const ws = session.state.workspace;
+    if (!ws) {
+      pending = { kind: 'project', id, file };
+      return;
+    }
+    if (id === LIBRARY_ID) await session.library();
+    else if (!(await ws.hasProject(id))) {
+      toast(`There's no project “${id}” in this folder.`, { kind: 'error' });
+      return goHome();
+    }
+    let target = file;
+    if (file) {
+      const project = session.state.project?.id === id ? session.state.project : ws.project(id);
+      const names = await (file.kind === 'email' ? project.emails() : project.components());
+      if (!names.includes(file.name)) {
+        toast(`There's no ${file.kind} “${file.name}” in this project.`, { kind: 'error' });
+        target = undefined;
+      }
+    }
+    if (session.state.project?.id === id) {
+      show(false);
+      const open = session.state.file;
+      if (target && (open?.kind !== target.kind || open?.name !== target.name)) await session.openFile(target);
+      else session.emit();
+      return;
+    }
+    await openProject(id, target);
+  }
+
+  async function goHome() {
+    await session.closeProject();
+    await renderProjects();
+  }
+
+  /** Start: reuse the last workspace when we still have access, then go where the address says. */
+  async function start(target: StartTarget = { kind: 'resume' }) {
+    pending = target.kind === 'project' ? target : { kind: 'home' };
+    const rec = await kvGet<RootRecord>(ROOT_KEY);
+    if (rec?.handle) {
+      let granted = false;
+      try {
+        granted = await permission(rec.handle, false);
+      } catch {
+        await kvDel(ROOT_KEY);
+      }
+      if (granted) {
+        session.useWorkspace(rec.handle);
+        if (target.kind === 'project') return afterWorkspace();
+        pending = { kind: 'home' };
+        const last = target.kind === 'resume' ? await kvGet<string>(`last-project:${rec.handle.name}`) : null;
+        if (last && (await session.state.workspace!.hasProject(last))) {
+          try {
+            show(false);
+            await session.openProject(last);
+            return;
+          } catch {
+            // project gone: show the list
+          }
+        }
+        return renderProjects();
+      }
+      return renderWelcome(rec.handle);
+    }
+    renderWelcome();
+  }
+
+  // Outside the editor: the editor is hidden while Projects shows.
+  const page = mountComponent(HomePage, {
+    home,
+    onPickFolder: hasPicker() ? () => void pickFolder() : null,
+    onReopen: () => void reopenFolder(),
+    onBrowserStorage: () => void useBrowserStorage(),
+    onFolderMenu: (anchor: HTMLElement) => void folderMenu(anchor),
+    onNew: () => void newProject(),
+    onOpen: (id: string) => void openProject(id),
+    onOpenLibrary: () => void session.library().then(() => openProject(LIBRARY_ID)),
+    onProjectMenu: (info: ProjectInfo, anchor: HTMLElement) => void projectMenu(info, anchor),
+    thumbnail,
+    onMenu: appHeaderLinks(editor).onMenu,
+  });
+  editor.on('destroy', page.destroy);
+
+  setAppMenuContext(editor, { session, isHome: () => home.shown, goHome: () => void goHome(), settings: () => void settings() });
+
+  return {
+    start,
+    show: goHome,
+    open: openRoute,
+    /** Projects (or the welcome screen) is showing. */
+    isShown: () => home.shown,
+    settings,
+    newProject: () => newProject(),
+    pickFolder: hasPicker() ? pickFolder : null,
+    renameProject,
+    duplicateProject,
+    deleteProject,
+  };
+}
+
+export type Home = ReturnType<typeof createHome>;

@@ -95,9 +95,9 @@ const attrNumber = (tag: string, name: string) => {
  * `cid:` references (`cid:logo`, imported emails) show their project image
  * (`assets/logo.png`); until that file exists, a labelled placeholder of
  * the image's size. Canvas and previews only: the source keeps `cid:logo`.
+ * `context`: another project's than the open one.
  */
-export function resolveAssets(html: string, editor?: Editor): string {
-  const { assetUrl } = getLibraryContext(editor);
+export function resolveAssets(html: string, editor?: Editor, { assetUrl }: LibraryContext = getLibraryContext(editor)): string {
   const has = (path: string) => !!assetUrl?.(path);
   const cidUrl = (ref: string) => {
     const path = assetUrl && assetForCid(ref, has);

@@ -62,15 +62,34 @@ describe('workspace', () => {
     expect((await ws.listProjects()).map((p) => p.id).sort()).toEqual(['acme-newsletters', 'acme-newsletters-2']);
   });
 
-  test('an empty project: no emails, components or styles, still a first version', async () => {
+  test('an empty project: a blank email, every ready-made component, still a first version', async () => {
+    const sass = await import('sass');
+    const { registerSass, compileMah } = await import('../../src/mah');
+    registerSass(sass);
     const ws = createWorkspace(memRoot());
     const project = await ws.createProject('Blank slate', { start: 'empty' });
+    const demo = await ws.createProject('Demo');
     expect(project.id).toBe('blank-slate');
-    expect(await project.emails()).toEqual([]);
-    expect(await project.components()).toEqual([]);
-    expect(await project.stylesheets()).toEqual([]);
+    expect(await project.emails()).toEqual(['Welcome.mah']);
+    expect((await project.components()).length).toBeGreaterThan(10);
+    expect(await project.components()).toEqual(await demo.components());
     expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
-    expect((await ws.listProjects()).map((p) => p.id)).toEqual(['blank-slate']);
+    // The components' classes are linked: one dropped in looks as designed.
+    const files = await project.mahFiles();
+    files['emails/Welcome.mah'] = files['emails/Welcome.mah'].replace('<h1>', '<IconStat icon="cid:x" label="L" value="V" />\n    <h1>');
+    const res = compileMah('emails/Welcome.mah', { readFile: (p) => files[p] });
+    expect(res.diagnostics).toEqual([]);
+    expect(res.html).toMatch(/font-size:24px[^>]*>V</);
+  });
+
+  test('ready-made components one at a time: with their styles, existing files kept', async () => {
+    const project = await emptyProject();
+    await project.writeStylesheet('styles/tokens.scss', '// mine');
+    expect(await project.addReadyMade(['Hero.mah'])).toEqual(['Hero.mah']);
+    expect(await project.components()).toEqual(['Hero.mah']);
+    expect(await project.stylesheets()).toContain('styles/system.scss');
+    expect(await project.readStylesheet('styles/tokens.scss')).toBe('// mine\n');
+    expect(await project.addReadyMade(['Hero.mah'])).toEqual([]);
   });
 
   test('the demo email: its data, existing files kept', async () => {
@@ -105,7 +124,8 @@ describe('workspace', () => {
     // A project's own styles are kept.
     const again = await createWorkspace(memRoot()).createProject('Q');
     const before = (await again.mahFiles())['styles/system.scss'];
-    await again.createMahEmail('X');
+    const x = await again.createMahEmail('X');
+    expect(await again.readEmail(x)).toContain('href="../styles/system.scss"');
     expect((await again.mahFiles())['styles/system.scss']).toBe(before);
   });
 

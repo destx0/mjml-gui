@@ -17,7 +17,7 @@ export const WORKSPACE_CSS = `
 }
 .${W}-btn:hover:not(:disabled) { background: var(--mj-bg-3); }
 .${W}-btn:disabled { opacity: .45; cursor: default; }
-.${W}-btn:focus-visible, .${W}-icon-btn:focus-visible, .${W}-menu-item:focus-visible, .${W}-card:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
+.${W}-btn:focus-visible, .${W}-icon-btn:focus-visible, .${W}-menu-item:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 .${W}-btn .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-btn-primary { background: var(--mj-accent); border-color: transparent; color: var(--mj-accent-fg); }
 .${W}-btn-primary:hover:not(:disabled) { background: var(--mj-accent-2); }
@@ -25,7 +25,6 @@ export const WORKSPACE_CSS = `
 .${W}-btn-danger:hover:not(:disabled) { filter: brightness(1.08); background: var(--mj-danger); }
 .${W}-btn-quiet { background: none; border-color: transparent; color: var(--mj-fg-2); }
 .${W}-btn-quiet:hover:not(:disabled) { background: var(--mj-hover); color: var(--mj-fg); }
-.${W}-btn-lg { height: 36px; padding: 0 16px; font-size: 12.5px; border-radius: 8px; }
 .${W}-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; flex: none;
   border: 0; border-radius: 6px; background: none; color: var(--mj-fg-2); cursor: pointer;
@@ -115,62 +114,9 @@ export const WORKSPACE_CSS = `
 .${W}-toast-error { background: var(--mj-danger); color: #fff; }
 .${W}-toast-action { border: 0; background: none; padding: 0; color: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 
-/* ---------- home: welcome + projects ---------- */
+/* ---------- home (page: home/HomePage.svelte) ---------- */
 html.${W}-home-open .gjs-editor-cont { visibility: hidden; }
 html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: hidden; }
-.${W}-home {
-  position: fixed; inset: 0; z-index: 900; overflow: auto; background: var(--mj-canvas); color: var(--mj-fg);
-  font: 12px/1.5 var(--mj-font); -webkit-font-smoothing: antialiased;
-}
-.${W}-home-head {
-  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  height: 44px; padding: 0 16px; background: var(--mj-bg); border-bottom: 1px solid var(--mj-line);
-}
-.${W}-home-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.${W}-home-brand { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 17px; letter-spacing: -.01em; }
-.${W}-home-brand .${W}-ico { color: var(--mj-accent); }
-.${W}-home-folder {
-  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px;
-  background: none; color: var(--mj-fg-2); cursor: pointer; font-weight: 500;
-}
-.${W}-home-folder:hover { background: var(--mj-hover); color: var(--mj-fg); }
-.${W}-welcome { max-width: 560px; margin: 0 auto; padding: 14vh 24px 48px; }
-.${W}-welcome h1 { margin: 0 0 12px; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; }
-.${W}-lead { margin: 0 0 28px; font-size: 14px; line-height: 1.6; color: var(--mj-fg-2); max-width: 60ch; text-wrap: pretty; }
-.${W}-welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.${W}-projects { max-width: 1180px; margin: 0 auto; padding: 32px 24px 64px; }
-.${W}-projects-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.${W}-projects-top h1 { margin: 0; font-size: 20px; font-weight: 600; }
-.${W}-grid { display: grid; grid-template-columns: repeat(auto-fill, 240px); gap: 24px 20px; }
-.${W}-empty { grid-column: 1 / -1; padding: 32px 0; color: var(--mj-fg-2); }
-.${W}-empty p { margin: 0; }
-.${W}-card {
-  position: relative; display: block; width: 240px; padding: 0; border: 0; background: none; text-align: left;
-  color: inherit; cursor: pointer; border-radius: 10px;
-}
-.${W}-thumb {
-  position: relative; width: 240px; height: 180px; overflow: hidden; border-radius: 10px;
-  background: var(--mj-bg); box-shadow: 0 0 0 1px var(--mj-line-2); transition: box-shadow .12s;
-}
-.${W}-card:hover .${W}-thumb { box-shadow: 0 0 0 2px var(--mj-accent); }
-.${W}-thumb-frame {
-  position: absolute; left: 0; top: 0; width: 600px; height: 450px; border: 0; background: #fff;
-  transform: scale(.4); transform-origin: 0 0; pointer-events: none;
-}
-.${W}-thumb-lib { display: grid; place-items: center; background: var(--mj-bg-2); color: var(--mj-accent); }
-.${W}-thumb-new { display: grid; place-items: center; background: none; color: var(--mj-fg-3); box-shadow: inset 0 0 0 1px var(--mj-line-2); }
-.${W}-thumb-new .${W}-ico svg { width: 28px; height: 28px; stroke-width: 1.4; }
-.${W}-card-new:hover .${W}-thumb-new { color: var(--mj-accent); background: var(--mj-accent-soft); }
-.${W}-thumb-lib .${W}-ico svg { width: 40px; height: 40px; stroke-width: 1.2; }
-.${W}-card-meta { padding: 10px 2px 0; }
-.${W}-card-name { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 28px; }
-.${W}-card-sub { color: var(--mj-fg-3); margin-top: 1px; }
-.${W}-card-more { position: absolute; right: 0; top: 186px; opacity: 0; }
-.${W}-card:hover .${W}-card-more, .${W}-card-more:focus-visible { opacity: 1; }
-@media (max-width: 560px) {
-  .${W}-grid { grid-template-columns: 1fr; }
-  .${W}-card, .${W}-thumb { width: 100%; }
-}
 
 /* ---------- file switcher (dropdown from the top bar) ---------- */
 .${W}-files-pop {
@@ -318,9 +264,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-appmenu:hover, .${W}-appmenu[aria-expanded="true"] { background: var(--mj-hover); color: var(--mj-fg); }
 .${W}-appmenu:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .${W}-appmenu .${W}-ico, .${W}-appmenu svg { width: 14px; height: 14px; }
-.${W}-home-brand .${W}-appmenu { margin-left: -4px; }
 .${W}-brandbar { display: flex; align-items: center; gap: 0; }
-.${W}-home-brand .${W}-appmenu .${W}-ico { color: inherit; }
 .${W}-wordmark { display: inline-flex; align-items: baseline; line-height: 1; white-space: nowrap; user-select: none; }
 .${W}-wm-mah {
   font-family: 'Bodoni Moda', Georgia, serif; font-style: italic; font-weight: 600; font-size: 1.15em;

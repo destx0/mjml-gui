@@ -3,7 +3,7 @@
  * Leaf helper shared by `inspector/emailSettings.ts` and `mah/editor/inspector.ts`.
  */
 import type { Editor } from 'grapesjs';
-import { MahElement, MahNode, getAttr } from '../ast';
+import { MahElement, MahNode, el, getAttr, text } from '../ast';
 import { getMahState } from './state';
 
 export const headOf = (prefix: MahNode[]): MahElement | undefined =>
@@ -20,4 +20,34 @@ export function headValue(editor: Editor, kind: 'title' | 'preheader'): string {
     (n): n is MahElement => n.type === 'element' && n.name === 'meta' && getAttr(n, 'name') === 'preheader',
   );
   return meta ? String(getAttr(meta, 'content') || '') : '';
+}
+
+const isStylesheet = (n: MahNode): n is MahElement => n.type === 'element' && n.name === 'link' && /stylesheet/i.test(String(getAttr(n, 'rel') || ''));
+
+/** Whether the open email brings styles: a linked stylesheet or a `<style>`. (Without any, the canvas shows the project's, the email has none.) */
+export const hasStyles = (editor: Editor): boolean =>
+  !!headOf(getMahState(editor)?.prefix || [])?.children.some((n) => (n.type === 'element' && n.name === 'style') || isStylesheet(n));
+
+/**
+ * Link a project stylesheet (`styles/system.scss`) from the open email, before the ones it links (its own
+ * styles keep winning). False when it does already.
+ */
+export function linkStylesheet(editor: Editor, path: string): boolean {
+  const state = getMahState(editor);
+  // Components have no head: they take every stylesheet of the project.
+  if (!state?.body) return false;
+  const href = `${'../'.repeat(state.path.split('/').length - 1)}${path}`;
+  let head = headOf(state.prefix);
+  if (!head) {
+    head = el('head', [], []);
+    state.prefix.push(head, text('\n'));
+  }
+  const kids = head.children;
+  if (kids.some((n) => isStylesheet(n) && getAttr(n, 'href') === href)) return false;
+  const first = kids.findIndex(isStylesheet);
+  const link = el('link', [{ name: 'rel', value: 'stylesheet' }, { name: 'href', value: href }]);
+  if (first < 0) kids.push(link);
+  else kids.splice(first, 0, link, text('\n  '));
+  editor.trigger('update');
+  return true;
 }

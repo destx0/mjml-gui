@@ -12,7 +12,7 @@ import { T } from './convert';
 import { componentUse } from './extract';
 import { componentPreviewSvg } from './preview';
 import { starterItems } from './propFields';
-import { evMahState, getMahState, hostOf, isMahActive } from './state';
+import { evMahState, getMahState, isMahActive } from './state';
 
 export const MAH_BLOCK_PREFIX = 'mahb-';
 const INCLUDE_PREFIX = `${MAH_BLOCK_PREFIX}inc-`;
@@ -100,7 +100,7 @@ const BLOCK_WORDS: Record<string, string> = {
 
 /** What the Elements search looks in: name, kind, category, other words, a component's props. */
 export function blockWords(block: any): string {
-  const id = String(block.id).replace(/^mahb-(?:inc-|lib-)?/, '');
+  const id = String(block.id).replace(/^mahb-(?:inc-|lib-|ready-)?/, '');
   const category = block.get('category');
   const content = [block.get('content')].flat()[0];
   return [
@@ -117,6 +117,46 @@ export function blockWords(block: any): string {
 
 /** Is this block shown? (.mah blocks, while a .mah file is open.) */
 export const isBlockForFormat = (editor: Editor, id: string) => isMahActive(editor) && String(id).startsWith(MAH_BLOCK_PREFIX);
+
+/**
+ * The Elements entry of a component (`components/Hero.mah` in `files`) for the
+ * document `from`: its preview, and a `<Hero />` with its required props and
+ * starter items. `hint` lists its props and slots.
+ */
+export function componentBlock(from: string, path: string, files: Record<string, string>) {
+  const src = files[path];
+  const host = { readFile: (p: string) => files[p] };
+  const props = componentProps(src);
+  const required = props.filter((p) => p.default === undefined);
+  const areas = componentContentAreas(src);
+  const lists = componentLists(src);
+  const preview = componentPreviewSvg(src, {
+    resolve: (node) => {
+      const target = componentTarget(node, path, host).path;
+      return target ? files[target] : undefined;
+    },
+  });
+  return {
+    label: path.slice(path.lastIndexOf('/') + 1).replace(/\.mah$/, ''),
+    media: preview || icon('component'),
+    select: true,
+    attributes: preview ? { class: COMPONENT_BLOCK_CLASS } : {},
+    content: {
+      type: T.include,
+      tagName: 'div',
+      ...componentUse(from, path.slice('components/'.length), required.map((p) => ({ name: p.name, value: p.name }))),
+      mahSelfClosing: !areas.length && !lists.length,
+      mahInner: starterItems(lists),
+    },
+    hint: [
+      props.length ? `Props: ${props.map((p) => p.name).join(', ')}` : '',
+      ...lists.map((l) => `${l.name || 'Items'}: ${l.props.map((p) => p.name).join(', ')}`),
+      areas.length ? `Content: ${areas.map((a) => a.name || 'default').join(', ')}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  };
+}
 
 export default function loadMahBlocks(editor: Editor) {
   const Blocks = editor.Blocks as any;
@@ -320,36 +360,11 @@ export default function loadMahBlocks(editor: Editor) {
       .forEach((b: any) => Blocks.remove(b.id));
     comps.forEach((path) => {
       const name = path.slice('components/'.length, -'.mah'.length);
-      const src = state!.files[path];
-      const allProps = componentProps(src);
-      const required = allProps.filter((p) => p.default === undefined);
-      const areas = componentContentAreas(src);
-      const lists = componentLists(src);
-      const hasContent = areas.length > 0;
-      const tipBits = [
-        allProps.length ? `Props: ${allProps.map((p) => p.name).join(', ')}` : '',
-        ...lists.map((l) => `${l.name || 'Items'}: ${l.props.map((p) => p.name).join(', ')}`),
-        hasContent ? `Content: ${areas.map((a) => a.name || 'default').join(', ')}` : '',
-      ].filter(Boolean);
-      const preview = componentPreviewSvg(src, {
-        resolve: (node) => {
-          const target = componentTarget(node, path, hostOf(state!)).path;
-          return target ? state!.files[target] : undefined;
-        },
-      });
+      const { hint, ...block } = componentBlock(state!.path, path, state!.files);
       Blocks.add(`${INCLUDE_PREFIX}${name}`, {
-        label: name,
-        media: preview || icon('component'),
+        ...block,
         category: CAT.components,
-        select: true,
-        attributes: { 'data-mah-block': `${INCLUDE_PREFIX}${name}`, ...(preview ? { class: COMPONENT_BLOCK_CLASS } : {}), ...(tipBits.length ? { title: tipBits.join(' · ') } : {}) },
-        content: {
-          type: T.include,
-          tagName: 'div',
-          ...componentUse(state!.path, path.slice('components/'.length), required.map((p) => ({ name: p.name, value: p.name }))),
-          mahSelfClosing: !hasContent && !lists.length,
-          mahInner: starterItems(lists),
-        },
+        attributes: { ...block.attributes, 'data-mah-block': `${INCLUDE_PREFIX}${name}`, ...(hint ? { title: hint } : {}) },
       });
     });
   };

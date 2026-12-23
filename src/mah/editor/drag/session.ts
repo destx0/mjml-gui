@@ -4,6 +4,7 @@
  * the last try back and makes the next. The drop is made fresh, as one step.
  */
 import type { Component, Editor } from 'grapesjs';
+import { getMahState } from '../state';
 import { batch } from 'grapesjs';
 import { applyCanvasCss } from '../canvas';
 import { T, includeSlotsOf } from '../convert';
@@ -65,6 +66,8 @@ export class DragSession {
   private over = false;
   private done = false;
   copy = false;
+  /** Components the dragged block brings that the project lacks: lent to the open email, so the preview draws them. */
+  private lent: string[] = [];
 
   constructor(
     private editor: Editor,
@@ -72,6 +75,12 @@ export class DragSession {
     start?: Point,
   ) {
     this.stage = new Stage(editor);
+    const files = getMahState(editor)?.files;
+    Object.entries((source.block?.get('files') || {}) as Record<string, string>).forEach(([path, src]) => {
+      if (!files || files[path] !== undefined) return;
+      files[path] = src;
+      this.lent.push(path);
+    });
     const walk = (c: Component, parent?: Component) => {
       const list = kids(c);
       this.base.set(c, { parent, list: list.slice() });
@@ -377,6 +386,8 @@ export class DragSession {
   cancel(): void {
     if (this.done) return;
     this.back();
+    const files = getMahState(this.editor)?.files;
+    if (files) this.lent.forEach((path) => delete files[path]);
     this.end();
   }
 

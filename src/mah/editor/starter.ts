@@ -78,12 +78,14 @@ export interface StarterOptions {
   stackAt?: number;
   lang?: string;
   preheader?: string;
+  /** Stylesheets to link before `basic.scss`, by project path (`styles/system.scss`). */
+  styles?: string[];
 }
 
 export const starterEmail = (title = 'New email', o: StarterOptions = {}) => `<head>
   <title>${title.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</title>
   <meta name="preheader" content="${attr(o.preheader || '')}">
-  <link rel="stylesheet" href="../styles/basic.scss">
+${(o.styles || []).map((s) => `  <link rel="stylesheet" href="../${s}">\n`).join('')}  <link rel="stylesheet" href="../styles/basic.scss">
 </head>
 <body class="email" width="${o.width || 600}" stack-at="${o.stackAt || 600}px"${o.lang ? ` lang="${attr(o.lang)}"` : ''}>
   <section>

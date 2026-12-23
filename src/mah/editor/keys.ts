@@ -102,11 +102,13 @@ export default function loadMahKeys(editor: Editor): void {
 
   // Click an element in the Elements panel: insert it.
   if (typeof document !== 'undefined') {
-    document.addEventListener('click', (e) => {
+    const onClick = (e: MouseEvent) => {
       const el = (e.target as HTMLElement | null)?.closest?.('[data-mah-block]') as HTMLElement | null;
       if (!el || !isMahActive(editor)) return;
       insertBlock(editor, el.dataset.mahBlock!);
-    });
+    };
+    document.addEventListener('click', onClick);
+    editor.on('destroy', () => document.removeEventListener('click', onClick));
   }
 
   let menu: CaretMenu | null = null;

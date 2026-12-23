@@ -177,7 +177,7 @@ ${E} .gjs-margin-v-el, ${E} .gjs-padding-v-el, ${E} .gjs-offset-v-top, ${E} .gjs
 ${E} .gjs-fixedmargin-v-el, ${E} .gjs-fixedpadding-v-el { background-color: transparent !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  ${E} .gjs-toolbar-item, ${E} .gjs-block { transition: none; }
+  ${E} .gjs-toolbar-item { transition: none; }
   ${E} .gjs-placeholder { transition: none !important; }
 }
 
@@ -208,31 +208,6 @@ ${E} .gjs-trt-trait .gjs-field input, ${E} .gjs-trt-trait .gjs-field select { he
 ${E} .gjs-trt-trait .gjs-field input::placeholder { color: var(--mj-fg-3); opacity: 1; }
 ${E} .gjs-trt-trait .gjs-field-checkbox { width: 16px; height: 16px; padding: 0; background: var(--mj-input); }
 ${E} .gjs-trt-header { display: none; }
-
-/* ---------- blocks ---------- */
-${E} .gjs-blocks-c { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; padding: 4px 12px 12px; }
-${E} .gjs-block-categories { background: transparent; }
-${E} .gjs-block-category { border: 0; }
-${E} .gjs-block-category .gjs-title {
-  background: transparent; border: 0; padding: 12px 12px 6px; font: 600 11px/1 var(--mj-font); color: var(--mj-fg);
-  letter-spacing: 0; display: flex; align-items: center; gap: 4px;
-}
-${E} .gjs-block-category .gjs-title:hover { color: var(--mj-fg); }
-${E} .gjs-block-category .gjs-caret-icon { order: 2; margin-left: auto; color: var(--mj-fg-3); }
-${E} .gjs-block {
-  width: auto; min-height: 0; height: auto; margin: 0; padding: 10px 6px 8px; border-radius: 6px;
-  border: 1px solid var(--mj-line); background: var(--mj-bg); color: var(--mj-fg); box-shadow: none;
-  font: 400 11px/1.25 var(--mj-font); display: flex; flex-direction: column; align-items: center; gap: 6px;
-  transition: border-color .12s, background .12s;
-}
-${E} .gjs-block:hover { border-color: var(--mj-accent); background: var(--mj-accent-soft); color: var(--mj-fg); box-shadow: none; }
-${E} .gjs-block__media { margin: 0; color: var(--mj-fg-2); }
-${E} .gjs-block .mj-block-icon { display: block; width: 24px; height: 24px; }
-${E} .gjs-block-label { font-size: 11px; }
-/* .mah components: a wireframe preview across the whole row. */
-${E} .gjs-block.mah-cmp-block { grid-column: 1 / -1; padding: 8px 8px 7px; }
-${E} .gjs-block.mah-cmp-block .gjs-block__media { width: 100%; }
-${E} .mah-cmp-preview { display: block; width: 100%; height: 56px; }
 
 /* ---------- modal / asset manager ---------- */
 .gjs-mdl-container { background-color: rgba(0, 0, 0, 0.35); }

@@ -26,16 +26,12 @@ import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
 import { uiIcon, UiIconName } from '../icons';
 import { cmdCodeDock } from '../core/contracts';
-import { matchesWords, searchWords } from '../inspector/panelSearch';
-import { blockWords } from '../mah/editor/blocks';
-import { insertBlock } from '../mah/editor/keys';
 import { createDesignPanel, typeMeta } from '../inspector';
-import { CLS, h } from '../inspector/fields';
+import { h } from '../inspector/fields';
 import { getLayout } from './layout';
 import { mountCanvasInspector } from './canvasInspector';
+import { mountElements } from './elements';
 import mountCanvasToolbar from './canvasToolbar';
-import { evMahState } from '../mah/editor/state';
-import { isBlockForFormat } from '../mah/editor/blocks';
 import { attachSplitter } from './splitter';
 import { readStoredViewsWidth } from '../panelsResize';
 import { ensureUiStyles } from './styles';
@@ -228,54 +224,10 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const elementsPanel = h('div', { class: 'mjf-tabpanel mjf-insert' });
   const rightTabs = tabStrip(right, (id) => setRightTab(id));
 
-  // Elements: search + block grid.
-  const search = h('div', { class: 'mjf-search' });
-  const searchBox = h('label', { class: `${CLS}-input` });
-  const searchInput = h('input', { type: 'search', placeholder: 'Search elements', 'aria-label': 'Search elements' });
-  searchBox.append(h('span', { class: `${CLS}-lab ${CLS}-lab-static` }, uiIcon('search')), searchInput);
-  search.appendChild(searchBox);
-  elementsPanel.appendChild(search);
-  const blocksHost = h('div', { class: 'mjf-blocks' });
-  const noMatch = h('div', { class: 'mjf-empty-search', hidden: '' }, 'No elements match');
-  elementsPanel.append(blocksHost, noMatch);
-  const Blocks = editor.Blocks as any;
-  try {
-    const blocksEl = Blocks.render?.();
-    blocksEl && blocksHost.appendChild(blocksEl);
-  } catch {
-    // headless
-  }
-  // Elements for the open file, filtered by the search.
-  const paintBlocks = () => {
-    const words = searchWords(searchInput.value);
-    const all = Blocks.getAll().models.filter((b: any) => isBlockForFormat(editor, b.id));
-    const matches = words.length ? all.filter((b: any) => matchesWords(blockWords(b), words)) : all;
-    try {
-      Blocks.render(matches);
-    } catch {
-      // headless
-    }
-    noMatch.hidden = matches.length > 0;
-  };
-  searchInput.addEventListener('input', paintBlocks);
-  searchInput.addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      if (!searchInput.value) return searchInput.blur();
-      searchInput.value = '';
-      paintBlocks();
-    } else if (e.key === 'Enter' && searchInput.value.trim()) {
-      // The first one that matches goes in after the selection.
-      const first = blocksHost.querySelector<HTMLElement>('[data-mah-block]');
-      first && insertBlock(editor, first.dataset.mahBlock!);
-    }
-  });
-  editor.on(evMahState, () => setTimeout(paintBlocks));
-  Blocks.getAll().on?.('add remove reset', () => setTimeout(paintBlocks));
-  setTimeout(paintBlocks);
+  const elements = mountElements(editor, elementsPanel);
 
   rightTabs.add('design', 'Design', designHost, undefined, { order: 0 });
-  rightTabs.add('elements', 'Elements', elementsPanel, () => setTimeout(() => searchInput.focus()), { order: 1 });
+  rightTabs.add('elements', 'Elements', elementsPanel, elements.show, { order: 1, onHide: elements.hide });
 
   function setRightTab(id: string) {
     if (!rightTabs.has(id)) return;

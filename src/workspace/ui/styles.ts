@@ -326,8 +326,6 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 
 
 
-/* Insert: hide a category with no blocks (e.g. Components before you make one). */
-.gjs-block-category:not(:has(.gjs-block)) { display: none; }
 
 /* ---------- Design panel: presets ---------- */
 .mjf-chips { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -117,6 +117,7 @@ export const canvas: Setting[] = section('canvas', {
     p('canvasDevice', { label: 'Width', keywords: 'canvas device desktop mobile tablet responsive start', options: { last: 'Last used', desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' } }),
     p('canvasCode', { label: 'Code sidebar', keywords: 'code view dock panel left start', options: { last: 'As I left it', open: 'Open', closed: 'Closed' } }),
     p('canvasDesign', { label: 'Design panel', keywords: 'inspector panel right start', options: { last: 'As I left it', open: 'Open', closed: 'Closed' } }),
+    p('elementsView', { label: 'Elements panel', hint: 'Every element at once, pictures of your components, or groups that open over the canvas.', keywords: 'elements blocks components panel view compact gallery pictures shelf insert add', options: { compact: 'Compact', pictures: 'Pictures', shelf: 'Shelf' } }),
     p('canvasOutlines', { label: 'Element outlines', hint: 'Dashed lines around every block.', keywords: 'outline borders visibility canvas' }),
   ],
   'While editing': [

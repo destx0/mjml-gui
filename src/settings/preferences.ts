@@ -10,6 +10,8 @@ import { createPrefStore } from '../core/storage';
 
 export type StartupPage = 'studio' | 'projects' | 'last' | 'png' | 'compatibility';
 export type LineNumbersMode = 'on' | 'off' | 'relative';
+/** The Elements panel: every element at once, pictures of the components, or groups that open over the canvas. */
+export type ElementsView = 'compact' | 'pictures' | 'shelf';
 export type WhitespaceMode = 'none' | 'boundary' | 'selection' | 'all';
 
 interface BoolField {
@@ -76,6 +78,7 @@ export const PREF_FIELDS = {
 
   /* ---------------- email editor ---------------- */
   canvasDevice: pick('last', ['last', 'desktop', 'tablet', 'mobile']),
+  elementsView: pick<ElementsView>('compact', ['compact', 'pictures', 'shelf']),
   canvasOutlines: bool(true),
   canvasCode: pick('last', ['last', 'open', 'closed']),
   canvasDesign: pick('last', ['last', 'open', 'closed']),

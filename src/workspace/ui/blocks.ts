@@ -116,6 +116,8 @@ export function createComponentBlocks(editor: Editor, session: Session) {
             category,
             // Lent to the email while the block is dragged (mah/editor/drag/session.ts).
             files: componentFiles,
+            // Its picture in the Elements panel is drawn with its styles too.
+            previewFiles: files,
             attributes: { ...block.attributes, 'data-mah-block': `${prefix}${name}`, title: [title, hint].filter(Boolean).join('\n') },
           } as any);
         });

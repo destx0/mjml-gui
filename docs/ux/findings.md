@@ -106,7 +106,6 @@ All nine were finished; nobody was blocked for good. One person per cell, so sma
 
 Left open:
 
-- Right-click on a component selects the part in it, whose menu has no Detach.
 - A drop on the middle of a section goes to the block there, not to the end.
 - Side by side on a phone, a picture of a fixed width takes most of the line: its phone size has to be set by hand (its column follows, since 1.47).
 - Text style for the whole email (size, colour) isn't found; each kind of text is set once, then copied.

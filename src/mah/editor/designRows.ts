@@ -396,7 +396,9 @@ export function detachComponent(editor: Editor, cmp: Component): Component[] {
   const node = astOf([cmp], editor).filter(isElement)[0];
   if (!state || !node || !cmp.parent()) return [];
   const nodes = expandComponentUse(cloneNode(node) as MahElement, { host: hostOf(state), file: state.path, diagnostics: [] });
-  const defs = componentDefs(nodes, { state, file: state.path });
+  // What the file says about itself first (`<!-- A card with… -->`) isn't the email's.
+  const first = nodes.findIndex((n) => n.type !== 'comment' && !isBlankText(n));
+  const defs = componentDefs(nodes.slice(Math.max(first, 0)), { state, file: state.path });
   if (!defs.length) return [];
   const added = cmp.replaceWith(defs as any) as unknown as Component[];
   added[0] && editor.select(added[0]);

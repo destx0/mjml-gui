@@ -275,3 +275,27 @@ test('a list is kept as it is written', async () => {
   await settle();
   expect(file('Many')).toBe(LIST.replace('Top', 'Head'));
 });
+
+test('right-click on a part of a component: Detach takes the component apart, one undo puts it back', async () => {
+  const { elementItems } = await import('../../src/contextMenu/canvas');
+  const commented = `<!-- A card. -->\n${CARD}`;
+  open('<section><Card title="Hi"><p>In</p></Card><p>Own</p></section>', { 'components/Card.mah': commented });
+  await settle();
+  const menu = (c: Component) => (editor.select(c), elementItems(editor, c).flatMap((i: any) => (i.label ? [i] : [])));
+  const labels = (c: Component) => menu(c).map((i) => i.label);
+  const [use] = uses();
+  const said = (t: string) => ((editor.getWrapper() as any).findType('mahl-text') as Component[]).find((c) => c.getInnerHTML() === t)!;
+  expect(labels(use)).toContain('Detach from the component');
+  // The email's own blocks, also those in its content area, aren't parts.
+  expect([...labels(said('In')), ...labels(said('Own'))].filter((l) => /Detach/.test(l))).toEqual([]);
+  editor.UndoManager.clear();
+  menu(said('Hi')).find((i) => i.label === 'Detach from Card')!.run();
+  await settle();
+  expect(uses()).toHaveLength(0);
+  expect(file('Card')).toBe(commented);
+  // The card is selected, not the comment its file begins with.
+  expect(editor.getSelected()!.get('mahTag')).toBe('box');
+  editor.UndoManager.undo();
+  await settle();
+  expect(uses()).toHaveLength(1);
+});

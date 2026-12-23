@@ -3,25 +3,27 @@ import { inflateSync } from 'zlib';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { SET, fileName, parseName, placeholderPng, placeholderMiddleware, servePlaceholder } = require('../../tools/placeholders');
 
-/** Width, height and RGB rows of a PNG made by placeholderPng. */
+/** Width, height and RGBA pixels of a PNG made by placeholderPng. */
 function decode(png: Buffer) {
   expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   const w = png.readUInt32BE(16);
   const h = png.readUInt32BE(20);
   const idat = png.indexOf('IDAT');
   const raw = inflateSync(png.subarray(idat + 4, idat + 4 + png.readUInt32BE(idat - 4)));
-  const pixel = (x: number, y: number) => Array.from(raw.subarray(y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3));
-  return { w, h, rows: raw.length / (w * 3 + 1), pixel };
+  const pixel = (x: number, y: number) => Array.from(raw.subarray(y * (w * 4 + 1) + 1 + x * 4, y * (w * 4 + 1) + 5 + x * 4));
+  return { w, h, rows: raw.length / (w * 4 + 1), pixel };
 }
 
 describe('placeholder images (no image host)', () => {
-  test('a PNG of the asked size, in the asked color, with a label', () => {
+  test('a PNG of the asked size, a blob in the asked color, with a label', () => {
     const img = decode(placeholderPng(600, 300, '3b82f6'));
     expect([img.w, img.h, img.rows]).toEqual([600, 300, 300]);
-    expect(img.pixel(0, 0)).toEqual([0x3b, 0x82, 0xf6]);
-    // Something is drawn in the middle band (glyph and label).
+    // See-through in the corners, filled inside.
+    for (const [x, y] of [[0, 0], [599, 0], [0, 299], [599, 299]]) expect(img.pixel(x, y)[3]).toBe(0);
+    expect(img.pixel(300, 70)).toEqual([0x3b, 0x82, 0xf6, 255]);
+    // The label is drawn in the middle band.
     let ink = 0;
-    for (let x = 0; x < 600; x += 2) for (let y = 60; y < 240; y += 2) ink += img.pixel(x, y).join() === '59,130,246' ? 0 : 1;
+    for (let x = 150; x < 450; x++) for (let y = 125; y < 175; y++) ink += img.pixel(x, y).join() === '59,130,246,255' ? 0 : 1;
     expect(ink).toBeGreaterThan(200);
   });
 

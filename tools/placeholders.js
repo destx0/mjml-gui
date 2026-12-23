@@ -1,6 +1,7 @@
 /**
  * Placeholder images, drawn here instead of fetched from placehold.co:
- * a flat box with an image glyph and its size (`600×300`) in a pixel font.
+ * a blob with a loose drawn outline and its size (`600×300`) in a pixel font,
+ * see-through around it, like the canvas's own (src/placeholder.ts).
  * PNG, because Gmail and Outlook don't show SVG, written with Node's zlib
  * only (no image library).
  *
@@ -46,7 +47,7 @@ const GLYPHS = {
 const hex = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
-/** Readable label color for a box color: white on dark/saturated, near-black on light. */
+/** Readable label color for a blob color: white on dark/saturated, near-black on light. */
 function inkFor(bg) {
   const [r, g, b] = bg.map((v) => {
     const c = v / 255;
@@ -56,65 +57,129 @@ function inkFor(bg) {
   return lum > 0.45 ? [32, 38, 46] : [255, 255, 255];
 }
 
-/** Raw RGB pixels of a placeholder. */
+/** FNV-1a with a finalizer: the shape of a size and color is always the same. */
+function hash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 0x01000193);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** A closed, gently waving outline that fills the `w`×`h` box less `inset`. */
+function blobPoints(seed, w, h, inset) {
+  const n = hash(seed);
+  const phase2 = ((n & 0xffff) / 0x10000) * Math.PI * 2;
+  const phase3 = ((n >>> 16) / 0x10000) * Math.PI * 2;
+  const pts = [];
+  for (let i = 0; i < 180; i++) {
+    const t = (i / 180) * Math.PI * 2;
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    const r =
+      (Math.abs(c) ** 2.7 + Math.abs(s) ** 2.7) ** (-1 / 2.7) * (1 + 0.05 * Math.sin(2 * t + phase2)) * (1 + 0.09 * Math.sin(3 * t + phase3));
+    pts.push([r * c, r * s]);
+  }
+  const fit = (k, size) => {
+    const all = pts.map((p) => p[k]);
+    const min = Math.min(...all);
+    const scale = (size - 2 * inset) / (Math.max(...all) - min);
+    return (v) => inset + (v - min) * scale;
+  };
+  const x = fit(0, w);
+  const y = fit(1, h);
+  return pts.map((p) => [x(p[0]), y(p[1])]);
+}
+
+/** The outline moved outwards by `d` (inwards when negative). */
+const offset = (pts, d) =>
+  pts.map((p, i) => {
+    const a = pts[(i + pts.length - 1) % pts.length];
+    const b = pts[(i + 1) % pts.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    return [p[0] + (dy / len) * d, p[1] - (dx / len) * d];
+  });
+
+/** Where the outline crosses the height `y`, left to right. */
+function crossings(pts, y) {
+  const xs = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    if (a[1] <= y !== b[1] <= y) xs.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+  }
+  return xs.sort((p, q) => p - q);
+}
+
+/** How much of each pixel of row `y` the outline covers (0–1), into `row`: smooth edges. */
+const SUB = 4;
+function coverRow(pts, y, w, row) {
+  row.fill(0);
+  for (let s = 0; s < SUB; s++) {
+    const xs = crossings(pts, y + (s + 0.5) / SUB);
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const from = Math.max(0, xs[i]);
+      const to = Math.min(w, xs[i + 1]);
+      for (let x = Math.floor(from); x < to; x++) row[x] += (Math.min(to, x + 1) - Math.max(from, x)) / SUB;
+    }
+  }
+}
+
+/** Raw RGBA pixels of a placeholder. */
 function draw(w, h, bgHex) {
   const bg = hex(bgHex);
   const ink = inkFor(bg);
-  const soft = mix(bg, ink, 0.35);
-  const px = Buffer.alloc(w * h * 3);
-  for (let i = 0; i < w * h; i++) bg.forEach((v, k) => (px[i * 3 + k] = v));
-  const set = (x, y, c) => {
-    if (x < 0 || y < 0 || x >= w || y >= h) return;
-    const o = (y * w + x) * 3;
-    px[o] = c[0];
-    px[o + 1] = c[1];
-    px[o + 2] = c[2];
-  };
+  const edge = mix(bg, [0, 0, 0], 0.4);
+  const px = Buffer.alloc(w * h * 4);
 
-  const label = `${w}×${h}`;
-  const short = Math.min(w, h);
-  // Label: integer pixel scale, about an eighth of the height, always fits the width.
-  const cols = label.length * 6 - 1;
-  const scale = Math.max(1, Math.min(Math.floor((w * 0.7) / cols), Math.floor(h / 8 / 7)));
-  const textH = 7 * scale;
-  const showText = w >= cols && h >= 7 + 4;
-  // Glyph: a framed picture (sun, two hills) above the label when there is room.
-  const icon = Math.round(Math.min(short * 0.42, Math.max(12, h - textH * 2.6)));
-  const showIcon = icon >= 12 && h >= icon + (showText ? textH * 2 : 0) + 8;
-  const gap = Math.max(3, Math.round(scale * 2.5));
-  const total = (showIcon ? icon : 0) + (showIcon && showText ? gap : 0) + (showText ? textH : 0);
-  let y0 = Math.round((h - total) / 2);
-
-  if (showIcon) {
-    const x0 = Math.round((w - icon) / 2);
-    const iw = icon;
-    const ih = Math.round(icon * 0.78);
-    const top = y0 + Math.round((icon - ih) / 2);
-    const t = Math.max(1, Math.round(icon / 14));
-    for (let y = 0; y < ih; y++)
-      for (let x = 0; x < iw; x++) {
-        const edge = x < t || y < t || x >= iw - t || y >= ih - t;
-        // Hills: two triangles on the bottom edge.
-        const fx = x / iw;
-        const fy = 1 - y / ih;
-        const hill = fy < 0.62 - Math.abs(fx - 0.36) * 1.3 || fy < 0.44 - Math.abs(fx - 0.72) * 1.1;
-        const sx = x - iw * 0.72;
-        const sy = y - ih * 0.3;
-        const sun = sx * sx + sy * sy < (iw * 0.1) ** 2;
-        if (edge || hill || sun) set(x0 + x, top + y, soft);
-      }
-    y0 += icon + (showText ? gap : 0);
+  const seed = `${w}x${h}-${bgHex}`;
+  const line = Math.min(1.5, Math.min(w, h) / 16);
+  const blob = blobPoints(seed, w, h, line);
+  const drawn = blobPoints(`${seed}~line`, w, h, line);
+  const outer = offset(drawn, line / 2);
+  const inner = offset(drawn, -line / 2);
+  const fill = new Float64Array(w);
+  const out = new Float64Array(w);
+  const inn = new Float64Array(w);
+  for (let y = 0; y < h; y++) {
+    coverRow(blob, y, w, fill);
+    coverRow(outer, y, w, out);
+    coverRow(inner, y, w, inn);
+    for (let x = 0; x < w; x++) {
+      const stroke = Math.max(0, Math.min(1, out[x] - inn[x]));
+      const under = Math.min(1, fill[x]) * (1 - stroke);
+      const alpha = stroke + under;
+      if (alpha <= 0) continue;
+      const o = (y * w + x) * 4;
+      for (let k = 0; k < 3; k++) px[o + k] = Math.round((edge[k] * stroke + bg[k] * under) / alpha);
+      px[o + 3] = Math.round(alpha * 255);
+    }
   }
 
-  if (showText) {
-    let x = Math.round((w - cols * scale) / 2);
+  // Label: the largest whole pixel scale that stays inside the blob, up to about an eighth of the height.
+  const label = `${w}×${h}`;
+  const cols = label.length * 6 - 1;
+  for (let scale = Math.max(1, Math.floor(h / 8 / 7)); scale >= 1; scale--) {
+    const top = Math.round((h - 7 * scale) / 2);
+    const rows = [top, h / 2, top + 7 * scale].map((y) => crossings(blob, y));
+    if (rows.some((xs) => xs.length < 2)) continue;
+    const left = Math.max(...rows.map((xs) => xs[0]));
+    const right = Math.min(...rows.map((xs) => xs[xs.length - 1]));
+    if (cols * scale > (right - left) * 0.85) continue;
+    let x = Math.round((left + right - cols * scale) / 2);
     for (const ch of label) {
-      const g = GLYPHS[ch];
-      for (let gy = 0; gy < 7; gy++)
-        for (let gx = 0; gx < 5; gx++)
-          if (g[gy][gx] === '1') for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) set(x + gx * scale + dx, y0 + gy * scale + dy, ink);
+      for (let gy = 0; gy < 7 * scale; gy++)
+        for (let gx = 0; gx < 5 * scale; gx++) {
+          if (GLYPHS[ch][Math.floor(gy / scale)][Math.floor(gx / scale)] !== '1') continue;
+          const o = ((top + gy) * w + x + gx) * 4;
+          ink.forEach((v, k) => (px[o + k] = v));
+          px[o + 3] = 255;
+        }
       x += 6 * scale;
     }
+    break;
   }
   return px;
 }
@@ -152,17 +217,17 @@ function placeholderPng(w, h, bg = '78c5d6') {
   w = Math.max(1, Math.min(MAX_SIDE, Math.round(w)));
   h = Math.max(1, Math.min(MAX_SIDE, Math.round(h)));
   const px = draw(w, h, bg);
-  const raw = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++) px.copy(raw, y * (w * 3 + 1) + 1, y * w * 3, (y + 1) * w * 3);
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) px.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
   ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // RGB
+  ihdr[9] = 6; // RGBA
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
-    // Flat boxes compress to almost nothing at any level; 6 draws big ones several times faster than 9.
+    // Flat shapes compress to almost nothing at any level; 6 draws big ones several times faster than 9.
     chunk('IDAT', zlib.deflateSync(raw, { level: 6 })),
     chunk('IEND', Buffer.alloc(0)),
   ]);

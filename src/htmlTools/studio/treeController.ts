@@ -6,7 +6,7 @@ import { FileTree, type FileTreeRowAttributes, type FileTreeRowDecoration, type 
 import { esc, keyHint as mod, plural } from '../../core/dom';
 import { uiIcon } from '../../icons';
 import { menu, type MenuItem } from '../../workspace/ui/kit';
-import { DataSet } from '../dataSet';
+import { DataSet } from '../../testData/dataSet';
 import { supportsFolderPicker } from '../folderSync';
 import { CID_MAP_NAME, CID_MAP_PATH, IMAGES_FOLDER, ImageIndex, LibImage, CidMap, brokenCidMappings, cidsForImage, missingCids } from '../imageLibrary';
 import { FOLDER_ICON_CSS, TREE_SPRITE } from '../studioIcons';
@@ -158,7 +158,8 @@ export function createTreeController(deps: TreeControllerDeps) {
     const dd = dataOf(d);
     if (!dd) {
       return [
-        { label: 'Add test data (XML)…', icon: 'upload', run: () => pickXml(d) },
+        { label: 'Add test data', icon: 'data', hint: 'By hand or from XML', run: () => openPane(d, 'case') },
+        { label: 'Import test data (XML)…', icon: 'upload', run: () => pickXml(d) },
         { label: 'Paste test data', icon: 'copy', hint: mod('V'), run: () => pasteXml(d) },
       ];
     }
@@ -448,7 +449,7 @@ export function createTreeController(deps: TreeControllerDeps) {
             : pane === 'derived'
               ? treeModel.derivedPath.get(d.id)
               : pane === 'case'
-                ? treeModel.casePaths.get(d.id)?.[dataOf(d)?.active ?? 0]
+                ? treeModel.casePaths.get(d.id)?.[dataOf(d)?.active ?? 0] ?? treeModel.docPath.get(d.id)
                 : treeModel.docPath.get(d.id);
     const moved = (next ?? null) !== activePath;
     activePath = next ?? null;

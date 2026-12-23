@@ -6,6 +6,7 @@
 import type { Editor } from 'grapesjs';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import { parseScenarios } from './scenarios';
+import { derivedNames } from '../testData/dataSet';
 import { uiIcon } from '../icons';
 import { popoverMenu, PopoverItem } from '../ui/popover';
 
@@ -52,6 +53,7 @@ export async function scenarioPaths(editor?: Editor): Promise<string[]> {
   const scenarios = parseScenarios(saved);
   if (!scenarios) return [];
   const seen = new Set<string>();
+  derivedNames(scenarios.derived ?? '').forEach((n) => seen.add(n));
   scenarios.list.forEach(({ data }) => dataPaths(data).forEach((p) => seen.add(p)));
   return Array.from(seen);
 }

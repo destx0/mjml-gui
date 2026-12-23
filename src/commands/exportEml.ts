@@ -1,12 +1,17 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
-import { cmdExportEml, cmdGetHtml } from '../core/contracts';
+import { cmdExportCases, cmdExportEml, cmdGetHtml } from '../core/contracts';
+import { zipStore } from '../core/zip';
 import { buildEml, downloadEml, EML_DEFAULTS } from '../eml';
 import { emailWithImages } from '../exportImages';
-import { downloadName } from '../exportFiles';
+import { downloadFile, downloadName, safeFileName } from '../exportFiles';
 import { appPreferences } from '../settings/preferences';
 import { headText } from '../inspector/emailSettings';
+import { templateSource } from '../mah/editor';
+import { getTemplateDataStore, getTemplateLanguage } from '../templating';
 import { hasTemplates, renderTemplateOutput } from '../templating/renderExport';
+import { parseScenarios, Scenarios, withDerived } from '../templating/scenarios';
+import { scaffoldData } from '../templating/velocity';
 import { loadProduction } from '../loadProduction';
 
 export { cmdExportEml };
@@ -23,11 +28,8 @@ export { cmdExportEml };
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Commands } = editor;
 
-  /**
-   * Returns the EML (a string), or a Promise of it when template data or
-   * project images have to be read first.
-   */
-  Commands.add(cmdExportEml, async () => {
+  /** The email as it goes out; `data`: drawn with one case's data. */
+  async function emlOf(data?: Record<string, any>): Promise<string> {
     const result = (await Commands.run(cmdGetHtml)) ?? {};
     (result.errors ?? []).forEach((error: any) => {
       editor.log(error.formattedMessage ?? String(error), {
@@ -41,30 +43,54 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     const prefs = appPreferences.get();
     const rawHtml = result.html ?? '';
     const rawSubject = emlOpts.subject ?? (headText(editor, 'title') || prefs.exportDefaultSubject || EML_DEFAULTS.subject);
-    const filename = emlOpts.filename ?? `${downloadName(editor)}.eml`;
-    const finish = (eml: string) => {
-      try {
-        downloadEml(eml, filename);
-      } catch {
-        // No download API (jsdom, blocked popup) — caller still gets the EML.
+    const rendered = hasTemplates(editor, rawHtml, rawSubject) ? await renderTemplateOutput(editor, rawHtml, rawSubject, data) : { html: rawHtml, subject: rawSubject };
+    const { plainText, productionHtml } = await loadProduction();
+    const { html, parts } = await emailWithImages(productionHtml(rendered.html), editor);
+    const headers = {
+      from: emlOpts.from ?? (prefs.exportDefaultFrom || EML_DEFAULTS.from),
+      to: emlOpts.to ?? (prefs.exportDefaultTo || EML_DEFAULTS.to),
+      subject: rendered.subject,
+      text: prefs.exportTextPart ? plainText(html) : undefined,
+      draft: prefs.exportDraft,
+    };
+    return parts.length ? buildEml(html, headers, new Date(), parts) : buildEml(html, headers);
+  }
+
+  /** Downloads the email with the case on screen (or stand-in values); resolves to the .eml's text. */
+  Commands.add(cmdExportEml, async () => {
+    const eml = await emlOf();
+    try {
+      downloadEml(eml, opts.eml?.filename ?? `${downloadName(editor)}.eml`);
+    } catch {
+      // No download API (jsdom, blocked popup): the caller still gets the EML.
+    }
+    return eml;
+  });
+
+  /** One .eml for each case, several in a zip; resolves to their names. */
+  Commands.add(cmdExportCases, {
+    async run(_ed: Editor, _sender: unknown, { names, scenarios }: { names?: string[]; scenarios?: Scenarios } = {}) {
+      const all = scenarios ?? parseScenarios(await getTemplateDataStore(editor).load().catch(() => null));
+      const list = (all?.list ?? []).filter((s) => !names || names.includes(s.name));
+      if (!all || !list.length) throw new Error('This email has no test data');
+      const paths = getTemplateLanguage(editor)?.variables(templateSource(editor)) ?? [];
+      const stem = downloadName(editor);
+      const taken = new Set<string>();
+      const files: { name: string; eml: string }[] = [];
+      for (const { name, data } of list) {
+        const base = `${stem}-${safeFileName(name)}`;
+        let file = base;
+        for (let n = 2; taken.has(file.toLowerCase()); n++) file = `${base} (${n})`;
+        taken.add(file.toLowerCase());
+        files.push({ name: `${file}.eml`, eml: await emlOf(scaffoldData(paths, withDerived(all, data))) });
       }
-      return eml;
-    };
-    const build = async (renderedHtml: string, subject: string) => {
-      const { plainText, productionHtml } = await loadProduction();
-      const { html, parts } = await emailWithImages(productionHtml(renderedHtml), editor);
-      const headers = {
-        from: emlOpts.from ?? (prefs.exportDefaultFrom || EML_DEFAULTS.from),
-        to: emlOpts.to ?? (prefs.exportDefaultTo || EML_DEFAULTS.to),
-        subject,
-        text: prefs.exportTextPart ? plainText(html) : undefined,
-        draft: prefs.exportDraft,
-      };
-      if (!parts.length) return finish(buildEml(html, headers));
-      return finish(buildEml(html, headers, new Date(), parts));
-    };
-    if (!hasTemplates(editor, rawHtml, rawSubject)) return build(rawHtml, rawSubject);
-    const { html, subject } = await renderTemplateOutput(editor, rawHtml, rawSubject);
-    return build(html, subject);
+      if (files.length === 1) downloadEml(files[0].eml, files[0].name);
+      else {
+        const enc = new TextEncoder();
+        const zip = zipStore(files.map((f) => ({ name: f.name, data: enc.encode(f.eml) })));
+        downloadFile(new Blob([zip], { type: 'application/zip' }), `${stem}-cases.zip`, 'application/zip');
+      }
+      return files.map((f) => f.name);
+    },
   });
 };

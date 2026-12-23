@@ -19,6 +19,7 @@ import { SessionRenderCache, SummaryInfo, renderCacheKey } from './renderCache';
 import { PageSettings, loadSettings } from './store';
 import { ensureStudioCss } from './studioCss';
 import { createCaseExport } from './studio/caseExport';
+import { createTestDataView } from './studio/testDataView';
 import { createClientsController } from './studio/clientsController';
 import { createCodeChecks } from './studio/codeChecks';
 import { createDataController } from './studio/dataController';
@@ -99,12 +100,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       const d = folderCtrl.getCurrent();
       if (dataCtrl.getPane() === 'cidmap') imgLib.addMissingCidsToMap();
       else if (d) dataCtrl.addMissing(d);
-    },
-    onCaseFilterInput: () => caseExp.paintCaseView(),
-    onExportCaseEml: () => {
-      const d = folderCtrl.getCurrent();
-      const dd = dataCtrl.dataOf(d);
-      if (d && dd) void caseExp.exportCaseEml(d, dd.active);
     },
     onFormatInput: () => outlineCtrl.formatInput(),
     onSetView: (view) => clientsCtrl.setView(view),
@@ -321,8 +316,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     persistPrefs: () => folderCtrl.persistPrefs(),
     persistData: (d, o) => folderCtrl.persistData(d, o),
     selectDoc: (d) => folderCtrl.select(d),
-    showCaseView: (on) => caseExp.showCaseView(on),
-    paintCaseView: () => caseExp.paintCaseView(),
+    showCaseView: (on) => testData.show(on),
+    paintCaseView: () => testData.paint(),
     scheduleAutoSaveCases: (d) => caseExp.scheduleAutoSaveCases(d),
     revealCasePath: (d, active) => treeCtrl.revealCasePath(d, active),
     refreshTree: () => treeCtrl.refreshTree(),
@@ -360,7 +355,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     openCidMap: dataCtrl.openCidMap,
     commitDataEdit: dataCtrl.commitDataEdit,
     dataChanged: dataCtrl.dataChanged,
-    showCaseView: (on) => caseExp.showCaseView(on),
+    showCaseView: (on) => testData.show(on),
     scheduleAutoSaveCases: (d) => caseExp.scheduleAutoSaveCases(d),
     closeFindings: () => clientsCtrl.closeFindings(),
     refreshTree: () => treeCtrl.refreshTree(),
@@ -378,11 +373,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
 
   const caseExp = createCaseExport({
-    dom,
     settings,
     getDocs: () => folderCtrl.getDocs(),
-    getCurrent: () => folderCtrl.getCurrent(),
-    getPane: () => dataCtrl.getPane(),
     getFolder: () => folderCtrl.getFolder(),
     folderName: () => folderCtrl.folderName(),
     isClosed: () => closed,
@@ -398,6 +390,24 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     persistData: folderCtrl.persistData,
     refreshTree: () => treeCtrl.refreshTree(),
     say,
+  });
+
+  const testData = createTestDataView({
+    dom,
+    getCurrent: () => folderCtrl.getCurrent(),
+    getPane: () => dataCtrl.getPane(),
+    dataOf: dataCtrl.dataOf,
+    setOf: dataCtrl.setOf,
+    parsedOf: dataCtrl.parsedOf,
+    output: editPipe.output,
+    editData: dataCtrl.editData,
+    attachXml: dataCtrl.attachXml,
+    removeData: dataCtrl.removeData,
+    pickCase: dataCtrl.pickCase,
+    setDataOn: dataCtrl.setDataOn,
+    openPane: dataCtrl.openPane,
+    exportCaseEml: caseExp.exportCaseEml,
+    exportAllEml: caseExp.exportAllEml,
   });
 
   const treeCtrl = createTreeController({
@@ -724,6 +734,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     folderCtrl.dispose();
     dom.statusBar.closeMenu();
     caseExp.dispose();
+    testData.dispose();
     treeCtrl.dispose();
     workerCtrl.dispose();
     prefetcher.dispose();

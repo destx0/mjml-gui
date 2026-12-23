@@ -1,13 +1,13 @@
 /**
  * Studio test-data, Velocity preview, inspected tagged copy, and pane-switching controller.
  * Manages per-email XML data, derived.vm preludes, active case selection,
- * and switching the code editor between email HTML, XML, derived.vm, case table, and cid-map.json.
+ * and switching the code editor between email HTML, XML, derived.vm, its test data, and cid-map.json.
  */
 import { keyHint as mod, plural } from '../../core/dom';
 import { dataPaths } from '../../templating/tokens';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
 import { CodePaneHandle } from '../../codeEditor/codePane';
-import { DataSet, derivedNames, missingNames, parseDataXml, renderCase, suggestDerived } from '../dataSet';
+import { DataSet, derivedNames, missingNames, parseDataXml, renderCase, suggestDerived } from '../../testData/dataSet';
 import { inspectableHtml } from '../devtools/iframeBridge';
 import { INSPECT_SANDBOX, Inspector } from '../devtools/panel';
 import { SourceIndex, tagSourceForPreview } from '../devtools/sourceTag';
@@ -257,7 +257,8 @@ export function createDataController(deps: DataControllerDeps) {
 
   const autoDraft = (d: Doc | null) => {
     const dd = dataOf(d);
-    return !!(d && dd && !dd.prelude.trim() && addMissing(d));
+    // Cases written by hand get their values by hand.
+    return !!(d && dd && !dd.prelude.trim() && !setOf(d)?.own && addMissing(d));
   };
 
   const dataChanged = () => {
@@ -273,7 +274,7 @@ export function createDataController(deps: DataControllerDeps) {
     if (p === 'cidmap') return CID_MAP_FILE;
     if (p === 'case') {
       const c = setOf(d)?.cases[dataOf(d)?.active ?? 0];
-      return c ? c.label : 'case';
+      return c ? c.label : 'Test data';
     }
     const { xmlPath, derivedPath } = getTreePaths();
     const path = p === 'xml' ? xmlPath.get(d.id) : p === 'derived' ? derivedPath.get(d.id) : null;
@@ -297,15 +298,15 @@ export function createDataController(deps: DataControllerDeps) {
 
   const openPane = (d: Doc, p: Pane) => {
     if (p === 'cidmap') return openCidMap();
-    if (p !== 'doc' && !dataOf(d)) p = 'doc';
+    if (p !== 'doc' && p !== 'case' && !dataOf(d)) p = 'doc';
     if (d !== getCurrent()) selectDoc(d);
     if (getCurrent() !== d) return;
     pane = p;
     showCaseView(p === 'case');
     const code = getCode();
     if (p === 'case') {
-      const dd = dataOf(d)!;
-      if (!dd.on) {
+      const dd = dataOf(d);
+      if (dd && !dd.on) {
         dd.on = true;
         persistData(d);
         dataChanged();
@@ -343,7 +344,8 @@ export function createDataController(deps: DataControllerDeps) {
     let prevXmlName = job.prevXmlName;
     if (p === 'xml' && dd.xmlName === DEFAULT_XML && dd.xml.trim()) {
       const named = xmlNameFor(dd.xml);
-      if (named !== DEFAULT_XML && parsedOf(d)?.set) {
+      const set = parsedOf(d)?.set;
+      if (named !== DEFAULT_XML && set && !set.own) {
         prevXmlName = dd.xmlName;
         dd.xmlName = named;
       }
@@ -363,15 +365,18 @@ export function createDataController(deps: DataControllerDeps) {
     const d = getCurrent();
     const dd = dataOf(d);
     if (!d || !dd) return;
-    const p = pane;
-    if (p === 'case' || p === 'doc') return;
+    if (pane !== 'case' && pane !== 'doc') editData(d, pane, value);
+  };
+
+  /** Changes the XML or `derived.vm` now; saved and drawn a moment later. */
+  const editData = (d: Doc, p: 'xml' | 'derived', value: string) => {
+    const dd = dataOf(d);
+    if (!dd) return;
+    // One file at a time waits to be saved.
+    if (pendingDataEdit && (pendingDataEdit.doc !== d || pendingDataEdit.kind !== p)) commitDataEdit();
     if (p === 'xml') dd.xml = value;
     else dd.prelude = value;
-    pendingDataEdit = {
-      doc: d,
-      kind: p,
-      prevXmlName: pendingDataEdit?.doc === d && pendingDataEdit.kind === p ? pendingDataEdit.prevXmlName : undefined,
-    };
+    pendingDataEdit = { doc: d, kind: p, prevXmlName: pendingDataEdit?.prevXmlName };
     clearTimeout(dataTimer);
     dataTimer = window.setTimeout(commitDataEdit, 300);
   };
@@ -400,7 +405,7 @@ export function createDataController(deps: DataControllerDeps) {
     persistData(d, { xml: true, prevXmlName: was?.xmlName });
     if (d !== getCurrent()) selectDoc(d);
     const set = setOf(d);
-    if (set) say(`${plural(set.cases.length, 'case')} from ${name}`, 'ok');
+    if (set && !set.own) say(`${plural(set.cases.length, 'case')} from ${name}`, 'ok');
     autoDraft(d);
     getNewGroups().add(d.id);
     if (pane !== 'doc' && pane !== 'cidmap' && getCurrent() === d) openPane(d, pane);
@@ -469,6 +474,7 @@ export function createDataController(deps: DataControllerDeps) {
   const revealCase = () => {
     const d = getCurrent();
     const dd = dataOf(d);
+    if (d && !dd) return openPane(d, 'case');
     if (!d || !dd) return;
     if (!drawerOn()) {
       isSplit() ? (prefs.drawerSplit = true) : (prefs.drawer = true);
@@ -537,6 +543,7 @@ export function createDataController(deps: DataControllerDeps) {
     openPane,
     commitDataEdit,
     onDataEdit,
+    editData,
     attachXml,
     loadXmlFile,
     pasteXml,

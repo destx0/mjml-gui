@@ -1,5 +1,5 @@
 /**
- * Mock data for Studio: an XML data file (a print/email job such as
+ * Test data from XML, for Studio and for projects: an XML data file (a print/email job such as
  * `<job><dataSet><letter …>…</letter>×22</dataSet></job>`) becomes one case
  * per repeated record, and each case renders the open Velocity template as a
  * mock email.
@@ -19,6 +19,8 @@
  */
 import { flagOf, runSets, velocity } from '../templating/velocity';
 
+export { MATH_TOOL, NUMBER_TOOL } from '../templating/velocityTools';
+
 export interface DataCase {
   /** transactionId, id or name attribute; else "letter 3". */
   label: string;
@@ -33,15 +35,17 @@ export interface DataSet {
   /** The record element's tag ("letter"). */
   record: string;
   cases: DataCase[];
+  /** Written by hand here (`ownValue`), not a file from elsewhere. */
+  own?: boolean;
 }
 
-const elementKids = (el: Element) => Array.from(el.children);
-const isLeaf = (el: Element) => el.children.length === 0;
+export const elementKids = (el: Element) => Array.from(el.children);
+export const isLeaf = (el: Element) => el.children.length === 0;
 const textOf = (el: Element) => (el.textContent || '').trim();
 const BAD_KEY = /^(__proto__|constructor|prototype)$/;
 
 /** `[key, value]` of a map entry: exactly a `<key>` and a `<value>` leaf. */
-function pairOf(el: Element): [string, string] | null {
+export function pairOf(el: Element): [string, string] | null {
   const kids = elementKids(el);
   if (kids.length !== 2 || !kids.every(isLeaf)) return null;
   const k = kids.find((c) => c.tagName.toLowerCase() === 'key');
@@ -57,8 +61,33 @@ function putEntry(into: Record<string, unknown>, tag: string, [k, v]: [string, s
   else if (map && typeof map === 'object' && !Array.isArray(map)) (map as Record<string, unknown>)[k] = v;
 }
 
+/* ---------- cases written by hand ---------- */
+
+/** `<case name="Gold">` and nothing else on it: written by xmlEdit.ts, its values as they are (no flattening). */
+export const isOwnCase = (el: Element) => el.tagName === 'case' && el.attributes.length === 1 && el.hasAttribute('name');
+
+/** The value `xmlEdit.ownXml` wrote: text, or what its `type` says; elements in it are its keys (or a list's items). */
+export function ownValue(el: Element): unknown {
+  const type = el.getAttribute('type');
+  const text = el.textContent || '';
+  if (type === 'number') return Number(text) || 0;
+  if (type === 'boolean') return text.trim() === 'true';
+  if (type === 'null') return null;
+  if (type === 'list') return elementKids(el).map(ownValue);
+  if (type !== 'object' && isLeaf(el)) return text;
+  const out: Record<string, unknown> = {};
+  elementKids(el).forEach((c) => {
+    const key = (c.tagName === 'entry' && c.getAttribute('key')) || c.tagName;
+    if (!BAD_KEY.test(key)) out[key] = ownValue(c);
+  });
+  return out;
+}
+
 /** Tags repeated under one parent at the shallowest depth: the records. */
 function findRecords(root: Element): Element[] {
+  // Written here: it says itself what a case is, whatever repeats in one.
+  if (isOwnCase(root)) return [root];
+  if (root.tagName === 'cases' && root.children.length && elementKids(root).every(isOwnCase)) return elementKids(root);
   let level: Element[] = [root];
   while (level.length) {
     let best: Element[] = [];
@@ -119,8 +148,8 @@ function flatten(el: Element, into: Record<string, unknown>) {
   all.forEach((c) => !isLeaf(c) && !pairs.has(c) && free(c) && (into[c.tagName] = toObject(c)));
 }
 
-/** Parses XML text; throws with a readable message when it isn't XML. */
-export function parseDataXml(text: string, name: string): DataSet {
+/** The XML's document and its records; throws with a readable message when it isn't XML. */
+export function readRecords(text: string): { root: Element; records: Element[] } {
   // Copied from a browser's XML view: drop the "This XML file does not appear…" line.
   const start = text.indexOf('<');
   // CDATA as escaped text: the same values, and every DOMParser reads it.
@@ -130,8 +159,12 @@ export function parseDataXml(text: string, name: string): DataSet {
   const doc = new DOMParser().parseFromString(src, 'application/xml');
   const err = doc.getElementsByTagName('parsererror')[0];
   if (err || !doc.documentElement) throw new Error(`Not valid XML: ${(err?.textContent || '').split('\n').find((l) => l.trim()) || 'unreadable'}`);
-  const root = doc.documentElement;
-  const records = findRecords(root);
+  return { root: doc.documentElement, records: findRecords(doc.documentElement) };
+}
+
+/** Parses XML text; throws with a readable message when it isn't XML. */
+export function parseDataXml(text: string, name: string): DataSet {
+  const { root, records } = readRecords(text);
   // Values of the job around the records (not inside any record).
   const outer: Record<string, unknown> = {};
   if (records[0] !== root) {
@@ -141,6 +174,10 @@ export function parseDataXml(text: string, name: string): DataSet {
       if (inRecord(c) || BAD_KEY.test(c.tagName) || c.tagName in outer) return;
       if (isLeaf(c) && !(c.parentElement && pairOf(c.parentElement))) outer[c.tagName] = textOf(c);
     });
+  }
+  if (records.every(isOwnCase)) {
+    const cases = records.map((r) => ({ label: r.getAttribute('name')!, title: '', values: r.children.length ? (ownValue(r) as Record<string, unknown>) : {} }));
+    return { name, record: 'case', cases, own: true };
   }
   const cases = records.map((r, i) => {
     const values: Record<string, unknown> = {};
@@ -158,62 +195,6 @@ export function parseDataXml(text: string, name: string): DataSet {
   return { name, record: records[0].tagName, cases };
 }
 
-/* ---------- Velocity tools for derived values ---------- */
-
-const num = (v: unknown): number | null => {
-  if (typeof v === 'number') return isFinite(v) ? v : null;
-  const n = parseFloat(String(v ?? '').replace(/,/g, ''));
-  return isFinite(n) ? n : null;
-};
-const both = (a: unknown, b: unknown, f: (x: number, y: number) => number) => {
-  const x = num(a);
-  const y = num(b);
-  return x === null || y === null ? null : f(x, y);
-};
-
-/** `$math`, like Velocity Tools' MathTool (numbers may be strings, as in the XML). */
-export const MATH_TOOL = {
-  add: (a: unknown, b: unknown) => both(a, b, (x, y) => x + y),
-  sub: (a: unknown, b: unknown) => both(a, b, (x, y) => x - y),
-  mul: (a: unknown, b: unknown) => both(a, b, (x, y) => x * y),
-  div: (a: unknown, b: unknown) => both(a, b, (x, y) => (y === 0 ? NaN : x / y)),
-  mod: (a: unknown, b: unknown) => both(a, b, (x, y) => x % y),
-  max: (a: unknown, b: unknown) => both(a, b, Math.max),
-  min: (a: unknown, b: unknown) => both(a, b, Math.min),
-  abs: (a: unknown) => (num(a) === null ? null : Math.abs(num(a)!)),
-  round: (a: unknown) => (num(a) === null ? null : Math.round(num(a)!)),
-  floor: (a: unknown) => (num(a) === null ? null : Math.floor(num(a)!)),
-  ceil: (a: unknown) => (num(a) === null ? null : Math.ceil(num(a)!)),
-  roundTo: (d: unknown, a: unknown) => {
-    const n = num(a);
-    const p = 10 ** (num(d) ?? 0);
-    return n === null ? null : Math.round(n * p) / p;
-  },
-  /** Lenient: "65 years 133 days" → 65. */
-  toNumber: (a: unknown) => num(a),
-  toInteger: (a: unknown) => (num(a) === null ? null : Math.trunc(num(a)!)),
-};
-
-/** `$number.format("#,##0.00", $x)`, like NumberTool (common patterns only). */
-export const NUMBER_TOOL = {
-  format: (pattern: unknown, value: unknown) => {
-    const n = num(value);
-    if (n === null) return value;
-    const p = String(pattern);
-    const named: Record<string, string> = { number: '#,##0.###', integer: '#,##0', currency: '#,##0.00', percent: '#,##0%' };
-    const pat = named[p] || p;
-    const pct = pat.endsWith('%');
-    const dec = /\.(0*)(#*)/.exec(pat);
-    const v = pct ? n * 100 : n;
-    const s = v.toLocaleString('en-GB', {
-      minimumFractionDigits: dec ? dec[1].length : 0,
-      maximumFractionDigits: dec ? dec[1].length + dec[2].length : 0,
-      useGrouping: pat.includes(','),
-    });
-    return pct ? `${s}%` : s;
-  },
-};
-
 /* ---------- render ---------- */
 
 /** Names the derived values set (`#set($name = …)`). */
@@ -223,7 +204,7 @@ export function derivedNames(prelude: string): Set<string> {
 
 /** Top-level names the template reads that no case and no derived value gives. */
 export function missingNames(template: string, set: DataSet, prelude: string): string[] {
-  const have = new Set<string>(['math', 'number']);
+  const have = new Set<string>();
   set.cases.forEach((c) => Object.keys(c.values).forEach((k) => have.add(k)));
   derivedNames(prelude).forEach((k) => have.add(k));
   const heads = new Set(velocity.variables(template).map((p) => p.split(/[.[]/)[0]));
@@ -232,12 +213,18 @@ export function missingNames(template: string, set: DataSet, prelude: string): s
 
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
+/** What the derived values come out as for a case; throws when they don't run. */
+export function derivedValues(prelude: string, values: Record<string, unknown>): Record<string, unknown> {
+  if (!prelude.trim()) return {};
+  const ctx = runSets(prelude, values);
+  return Object.fromEntries(Array.from(derivedNames(prelude), (name) => [name, ctx[name]]));
+}
+
 /** The template rendered with one case's values (derived values first). */
 export function renderCase(template: string, c: DataCase, prelude: string): string {
-  const data = { math: MATH_TOOL, number: NUMBER_TOOL, ...c.values };
   const src = prelude.trim() ? `${prelude.replace(/\s+$/, '')}\n${template}` : template;
   // The #set lines leave blank lines above the doctype.
-  return velocity.render(src, data).replace(/^\s+/, '');
+  return velocity.render(src, c.values).replace(/^\s+/, '');
 }
 
 /* ---------- one case's data, as a table ---------- */
@@ -276,14 +263,11 @@ export function caseRows(c: DataCase, prelude: string): CaseRow[] {
     return { name, value: text, full: text, from, flag: flagOf(v) };
   };
   const derived: CaseRow[] = [];
-  if (prelude.trim()) {
-    const ctx = runSets(prelude, { math: MATH_TOOL, number: NUMBER_TOOL, ...c.values });
-    derivedNames(prelude).forEach((name) => {
-      const r = row(name, ctx[name], 'derived');
-      if (name in c.values) r.overrides = true;
-      derived.push(r);
-    });
-  }
+  Object.entries(derivedValues(prelude, c.values)).forEach(([name, v]) => {
+    const r = row(name, v, 'derived');
+    if (name in c.values) r.overrides = true;
+    derived.push(r);
+  });
   const taken = new Set(derived.map((r) => r.name));
   return [...derived, ...Object.entries(c.values).filter(([k]) => !taken.has(k)).map(([k, v]) => row(k, v, 'xml'))];
 }
@@ -336,6 +320,9 @@ export function suggestDerived(names: string[], template: string, set: DataSet):
     // addresseeFirstName → firstName: the longest key it ends with.
     const tail = keys.filter((k) => k.length >= 5 && name.toLowerCase().endsWith(k.toLowerCase()) && name !== k).sort((a, b) => b.length - a.length)[0];
     if (tail) return `#set($${name} = $${tail}) ## guess: same as ${tail}`;
+    // `#if($isGold)` on its own: any text is true to Velocity, "false" too.
+    const alone = new RegExp(`(?:#\\{?(?:else)?if\\}?\\s*\\(|&&|\\|\\||!)\\s*\\$!?\\{?${name}\\}?\\s*(?:\\)|&&|\\|\\|)`).test(template);
+    if (alone) return `#set($${name} = false) ## unknown: set the rule`;
     const flag = new RegExp(`\\$!?\\{?${name}\\}?\\.(?:equalsIgnoreCase|equals)\\(\\s*["'](?:true|false)["']`, 'i').test(template) || /^(is|if|has|cond|show)/i.test(name);
     return flag ? `#set($${name} = "false") ## unknown: set the rule` : `#set($${name} = "") ## unknown: set the value`;
   });

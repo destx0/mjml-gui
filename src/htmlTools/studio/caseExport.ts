@@ -1,29 +1,24 @@
 /**
- * Studio case-data table view, `.eml` export (single / all cases),
+ * Studio `.eml` export (single / all cases),
  * disk case auto-save (`<dataDir>/cases/`), and folder batch ZIP export.
  */
-import { esc, plural } from '../../core/dom';
+import { plural } from '../../core/dom';
 import { zipStore } from '../../core/zip';
 import { buildEml, EML_DEFAULTS } from '../../eml';
 import { downloadFile } from '../../exportFiles';
 import { loadProduction } from '../../loadProduction';
 import { InlinePart } from '../../exportImages';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
-import { DataSet, caseRows, renderCase } from '../dataSet';
+import { DataSet, renderCase } from '../../testData/dataSet';
 import { createToolsRunner } from '../runner';
 import { PageSettings } from '../store';
 import { writeCasesToFolder } from '../studioFolder';
-import { DERIVED_NAME } from '../studioTree';
 import { titleOf } from '../toolsInfo';
-import { StudioDom } from './domBuilder';
-import { CLS, Doc, DocData, btn, h, safeName } from './types';
+import { Doc, DocData, safeName } from './types';
 
 export interface CaseExportDeps {
-  dom: StudioDom;
   settings: PageSettings;
   getDocs: () => Doc[];
-  getCurrent: () => Doc | null;
-  getPane: () => 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
   getFolder: () => FileSystemDirectoryHandle | null;
   folderName: () => string;
   isClosed: () => boolean;
@@ -43,11 +38,8 @@ export interface CaseExportDeps {
 
 export function createCaseExport(deps: CaseExportDeps) {
   const {
-    dom,
     settings,
     getDocs,
-    getCurrent,
-    getPane,
     getFolder,
     folderName,
     isClosed,
@@ -64,82 +56,7 @@ export function createCaseExport(deps: CaseExportDeps) {
     refreshTree,
     say,
   } = deps;
-  const { caseView, codeBody, caseFilter, caseEmlBtn, wrapBtn } = dom;
-
   const casesTimers = new Map<string, number>();
-
-  const showCaseView = (on: boolean) => {
-    caseView.hidden = !on;
-    codeBody.style.display = on ? 'none' : '';
-    caseFilter.hidden = !on;
-    caseEmlBtn.hidden = !on;
-    wrapBtn.hidden = on;
-    if (!on) caseFilter.value = '';
-  };
-
-  const paintCaseView = () => {
-    if (getPane() !== 'case' || caseView.hidden) return;
-    caseView.innerHTML = '';
-    const d = getCurrent();
-    const set = setOf(d);
-    const dd = dataOf(d);
-    const c = set && dd ? set.cases[dd.active] : null;
-    if (!d || !c || !dd) {
-      caseView.append(h('div', `${CLS}-case-empty`, 'No cases: the XML has no repeated record.'));
-      return;
-    }
-    let rows;
-    try {
-      rows = caseRows(c, dd.prelude);
-    } catch (err) {
-      caseView.append(
-        h('div', `${CLS}-case-empty is-error`, esc(`${DERIVED_NAME} doesn’t run for this case: ${err instanceof Error ? err.message : String(err)}`)),
-      );
-      rows = caseRows(c, '');
-    }
-    const q = caseFilter.value.trim().toLowerCase();
-    const shown = q ? rows.filter((r) => r.name.toLowerCase().includes(q) || r.value.toLowerCase().includes(q)) : rows;
-    const table = h('table', `${CLS}-case-table`);
-    const head = h('thead');
-    head.innerHTML = '<tr><th>Name</th><th>Value</th><th>From</th></tr>';
-    const body = h('tbody');
-    shown.forEach((r) => {
-      const tr = h('tr');
-      if (r.group) tr.dataset.group = '';
-      const name = h('td', `${CLS}-case-k`);
-      const ref = `$${r.name}`;
-      name.append(
-        btn(`${CLS}-case-copy`, esc(ref), `Copy ${ref}`, async () => {
-          try {
-            await navigator.clipboard.writeText(ref);
-            say(`Copied ${ref}`, 'ok');
-          } catch {
-            say('Couldn’t copy', 'error');
-          }
-        }),
-      );
-      const val = h('td', `${CLS}-case-v`);
-      const text = h('span', `${CLS}-case-text`, r.value === '' ? 'empty' : esc(r.value));
-      if (r.value === '') text.dataset.empty = '';
-      text.title = r.full === '' ? 'Empty text' : r.full;
-      val.append(text);
-      if (r.flag !== undefined && r.value !== String(r.flag)) {
-        const tag = h('span', `${CLS}-case-flag`, r.flag ? 'true' : 'false');
-        tag.dataset.flag = String(r.flag);
-        tag.title = `Counts as ${r.flag} in ==, != and .equals / .equalsIgnoreCase: true, True, TRUE and Yes are one flag here (No and false the other)`;
-        val.append(tag);
-      }
-      const from = h('td', `${CLS}-case-from`, r.from === 'derived' ? (r.overrides ? 'derived · over XML' : 'derived') : 'XML');
-      from.dataset.from = r.from;
-      from.title = r.from === 'derived' ? `Set in ${DERIVED_NAME}${r.overrides ? ', over the value the XML gives' : ''}` : `From ${dd.xmlName}`;
-      tr.append(name, val, from);
-      body.append(tr);
-    });
-    table.append(head, body);
-    caseView.append(table);
-    if (!shown.length) caseView.append(h('div', `${CLS}-case-empty`, q ? 'Nothing matches the filter.' : 'This case has no values.'));
-    caseFilter.title = `${shown.length} of ${plural(rows.length, 'value')} (name or value contains it) · Esc clears`;
-  };
 
   const emlName = (d: Doc, label: string) => `${safeName(`${d.name.replace(/(\.vm)?\.html?$|\.vm$/i, '')}-${label}`)}.eml`;
 
@@ -280,8 +197,6 @@ export function createCaseExport(deps: CaseExportDeps) {
 
   return {
     casesTimers,
-    showCaseView,
-    paintCaseView,
     exportCaseEml,
     exportAllEml,
     saveCasesForDoc,

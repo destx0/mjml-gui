@@ -16,7 +16,7 @@ import { esc, plural } from '../../core/dom';
 import { InlinePart } from '../../exportImages';
 import { appPreferences } from '../../settings/preferences';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
-import { DataSet, renderCase } from '../dataSet';
+import { DataSet, renderCase } from '../../testData/dataSet';
 import { SummaryInfo, hashString } from '../renderCache';
 import { ToolsRunner, createToolsRunner } from '../runner';
 import { PageSettings } from '../store';

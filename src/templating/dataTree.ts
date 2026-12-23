@@ -255,6 +255,10 @@ export interface DataTreeOptions {
   onChange(data: Obj): void;
   /** Paths the email reads (see usedPathSet); null: don't dim anything. */
   used?: () => Set<string> | null;
+  /** Groups at the top start open (default). Data with many of them (from XML) starts folded. */
+  startOpen?: () => boolean;
+  /** Every value is text (XML): no types to choose. */
+  textOnly?: () => boolean;
 }
 
 export function createDataTree(opts: DataTreeOptions) {
@@ -360,8 +364,8 @@ export function createDataTree(opts: DataTreeOptions) {
       k > 0 && items.push({ label: 'Move up', run: () => move(path, -1) });
       k < len - 1 && items.push({ label: 'Move down', run: () => move(path, 1) });
     }
-    items.push('sep', { heading: 'Type' });
-    (Object.keys(TYPE_LABEL) as JsonType[]).forEach((type) => items.push({ label: TYPE_LABEL[type], checked: type === t, run: () => changeType(path, type) }));
+    if (!opts.textOnly?.()) items.push('sep', { heading: 'Type' });
+    if (!opts.textOnly?.()) (Object.keys(TYPE_LABEL) as JsonType[]).forEach((type) => items.push({ label: TYPE_LABEL[type], checked: type === t, run: () => changeType(path, type) }));
     items.push('sep', { label: 'Delete', danger: true, kbd: 'Del', run: () => remove(path) });
     row.classList.add('is-menu');
     popMenu(at, items, () => row.classList.remove('is-menu'));
@@ -552,8 +556,13 @@ export function createDataTree(opts: DataTreeOptions) {
     const badge = h('button', `${T}-badge`);
     badge.type = 'button';
     badge.textContent = t === 'array' ? `[${v.length}]` : t === 'object' ? `{${Object.keys(v).length}}` : BADGE[t];
-    badge.title = `${TYPE_LABEL[t]} — click to change the type`;
-    badge.addEventListener('click', () => typeMenu(path, badge));
+    if (opts.textOnly?.()) {
+      badge.disabled = true;
+      badge.title = TYPE_LABEL[t];
+    } else {
+      badge.title = `${TYPE_LABEL[t]} — click to change the type`;
+      badge.addEventListener('click', () => typeMenu(path, badge));
+    }
 
     node.append(...valueCell(path, v, node, badge), badge);
     const more = h('button', `${T}-more`);
@@ -600,7 +609,7 @@ export function createDataTree(opts: DataTreeOptions) {
       // Top-level groups and lists start open, the first time they're seen.
       if (!seen.has(key)) {
         seen.add(key);
-        depth === 0 && (typeOf(v) === 'object' || typeOf(v) === 'array') && open.add(key);
+        depth === 0 && (opts.startOpen?.() ?? true) && (typeOf(v) === 'object' || typeOf(v) === 'array') && open.add(key);
       }
       if (words.length && !found(path, v)) return;
       out.push(row(path, v, depth, used));

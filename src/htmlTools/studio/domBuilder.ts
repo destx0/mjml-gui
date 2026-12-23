@@ -34,8 +34,6 @@ export interface StudioDomCallbacks {
   onSetCodeMode: (mode: CodePaneMode) => void;
   onToggleWrap: () => void;
   onAddMissing: () => void;
-  onCaseFilterInput: () => void;
-  onExportCaseEml: () => void;
   onFormatInput: () => void;
   onSetView: (view: 'one' | 'all') => void;
   onRerenderAll: () => void;
@@ -234,28 +232,13 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, checks: { compatBut
     () => cb.onAddMissing(),
   );
   addMissingBtn.hidden = true;
-  const caseFilter = h('input', `${CLS}-case-filter`) as HTMLInputElement;
-  caseFilter.type = 'search';
-  caseFilter.placeholder = 'Filter';
-  caseFilter.setAttribute('aria-label', 'Filter this case’s values');
-  caseFilter.hidden = true;
-  caseFilter.addEventListener('input', () => cb.onCaseFilterInput());
-  caseFilter.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && caseFilter.value) {
-      e.stopPropagation();
-      caseFilter.value = '';
-      cb.onCaseFilterInput();
-    }
-  });
-  const caseEmlBtn = btn(`${CLS}-btn ${CLS}-btn-xs`, `${uiIcon('export')}<span>.eml</span>`, 'Export this case as a .eml file (opens in Outlook, Apple Mail…)', () => cb.onExportCaseEml());
-  caseEmlBtn.hidden = true;
   const formatBtn = btn(
     `${CLS}-btn ${CLS}-btn-xs`,
     'Format',
     'Format the HTML: a tag a line, indented (Shift+Alt+F). Velocity and Outlook conditional comments stay intact; only whitespace changes',
     () => cb.onFormatInput(),
   );
-  codeHeadR.append(caseFilter, caseEmlBtn, addMissingBtn, formatBtn, wrapBtn);
+  codeHeadR.append(addMissingBtn, formatBtn, wrapBtn);
   codeHead.append(codeHeadL, codeHeadR);
 
   const caseView = h('div', `${CLS}-case-view`);
@@ -448,8 +431,6 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, checks: { compatBut
     dataCrumb,
     wrapBtn,
     addMissingBtn,
-    caseFilter,
-    caseEmlBtn,
     formatBtn,
     caseView,
     codeBody,

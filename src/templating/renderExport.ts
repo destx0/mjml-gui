@@ -6,7 +6,7 @@
 import { templateSource } from '../mah/editor';
 import type { Editor } from 'grapesjs';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
-import { activeData, parseScenarios } from './scenarios';
+import { activeData, parseScenarios, Scenarios, withDerived } from './scenarios';
 import { hasTemplateSyntax } from './transform';
 import { scaffoldData } from './velocity';
 
@@ -95,11 +95,11 @@ export async function renderedScenarios(editor: Editor, html: string): Promise<{
     // compiled HTML is enough
   }
   const paths = lang.variables(src);
-  const list = parsed?.list.length ? parsed.list : [{ name: 'Sample data', data: {} }];
+  const all: Scenarios = parsed ?? { list: [{ name: 'Sample data', data: {} }], active: '' };
   const out: { name: string; html: string }[] = [];
-  list.forEach(({ name, data }) => {
+  all.list.forEach(({ name, data }) => {
     try {
-      out.push({ name, html: renderWithData(editor, html, scaffoldData(paths, data)) });
+      out.push({ name, html: renderWithData(editor, html, scaffoldData(paths, withDerived(all, data))) });
     } catch {
       // a scenario that doesn't render is the template checks' business
     }

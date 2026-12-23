@@ -6,7 +6,8 @@ import { esc, kb, keyHint as mod } from '../../core/dom';
 import { uiIcon } from '../../icons';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { cssIndex } from '../../codeEditor/cssClasses';
-import { DataSet } from '../dataSet';
+import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
+import { DataSet } from '../../testData/dataSet';
 import { CID_MAP_NAME, CID_MAP_PATH, ImageIndex, missingCids } from '../imageLibrary';
 import { SummaryInfo } from '../renderCache';
 import { PageSettings } from '../store';
@@ -251,8 +252,15 @@ export function createStatusPainter(deps: StatusPainterDeps) {
         : 'Input → output size · Gmail clips at 102 KB';
     const set = setOf(current);
     const dd = dataOf(current);
-    casePill.hidden = !(current && set && dd && caseShown());
-    if (!casePill.hidden && set && dd) {
+    // An email with Velocity and no data yet: where to give it some.
+    const none = !!current && !dd && VELOCITY_SYNTAX_RE.test(current.text ?? '');
+    casePill.hidden = !none && !(current && set && dd && caseShown());
+    casePrev.hidden = caseNext.hidden = caseDataBtn.hidden = none;
+    if (none) {
+      caseLabel.innerHTML = `<span class="${CLS}-case-name">Add test data</span>`;
+      caseLabel.title = 'Values for the email’s Velocity: written by hand or from an XML file';
+      delete casePill.dataset.level;
+    } else if (!casePill.hidden && set && dd) {
       const c = set.cases[dd.active];
       const err = previewError();
       caseLabel.innerHTML = `<span class="${CLS}-case-name">${esc(c.label)}</span><span class="${CLS}-case-n">${dd.active + 1}/${set.cases.length}</span>`;

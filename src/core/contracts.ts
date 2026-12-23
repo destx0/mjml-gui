@@ -31,6 +31,10 @@ export const evCodeMode = 'mjml:code-mode';
 export const cmdGetSource = 'mah-source';
 export const cmdGetHtml = 'mah-html';
 export const cmdExportEml = 'mjml-export-eml';
+/** Downloads the email once for each case of its test data (`{ names }`: only these), as .eml files. */
+export const cmdExportCases = 'mjml-export-eml-cases';
+/** Asks for an XML data file and makes its records the email's test cases. */
+export const cmdImportCases = 'mah-import-cases';
 export const cmdExportMenu = 'mjml-export-menu';
 
 // Device & viewport commands

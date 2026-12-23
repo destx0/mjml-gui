@@ -302,6 +302,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.casePrev': !!set && set.cases.length > 1 && (() => data.stepCase(-1)),
       'studio.dataOpen': !!d && !!dd && { detail: dd.xmlName, run: () => data.openPane(d, 'xml') },
       'studio.derived': !!d && !!dd && (() => data.openPane(d, 'derived')),
+      'studio.dataPanel': !!d && (() => data.openPane(d, 'case')),
       'studio.dataAdd': !!d && !dd && (() => data.pasteXml(d)),
       'studio.dataRemove': !!d && !!dd && { detail: dd.xmlName, danger: true, run: () => data.removeData(d) },
       'studio.cidMap': () => data.openCidMap(),

@@ -7,7 +7,7 @@ import { arrange } from '../../clientPreview/emulators';
 import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '../../commands/exportMenu';
 import { openLintRules } from '../../compat/lintRules';
-import { cmdExportEml, cmdExportMenu } from '../../core/contracts';
+import { cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases } from '../../core/contracts';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import { isDarkPreview, setDarkPreview } from '../../darkMode';
 import { WIDTH_PRESETS } from '../../deviceBar';
@@ -288,6 +288,12 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     },
   });
 
+  /** An email without test data gets its Data tab instead. */
+  const exportCases = async () => {
+    const saved = parseScenarios(await getTemplateDataStore(editor).load().catch(() => null));
+    return editor.runCommand(saved ? cmdExportCases : 'mjml-template-preview', { force: true });
+  };
+
   const commands = (): PaletteItem[] => {
     const cmp = selected();
     const root = editor.getWrapper();
@@ -320,6 +326,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'export.html': run(cmdDownloadHtml),
       'export.vm': run(cmdDownloadVm),
       'export.eml': run(cmdExportEml),
+      'export.emlAll': () => exportCases(),
       'export.source': run(cmdDownloadSource),
       'edit.undo': um?.hasUndo?.() && run('core:undo'),
       'edit.redo': um?.hasRedo?.() && run('core:redo'),
@@ -359,6 +366,9 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.dark': flip(isDarkPreview(editor), () => setDarkPreview(editor, !isDarkPreview(editor))),
       'view.data': flip(dataOn, () => (dataOn ? editor.stopCommand('mjml-template-preview') : editor.runCommand('mjml-template-preview'))),
       'view.scenario': { step: scenarioStep },
+      'view.scenarioNext': () => editor.runCommand('mjml-template-preview', { step: 1, force: true }),
+      'view.scenarioPrev': () => editor.runCommand('mjml-template-preview', { step: -1, force: true }),
+      'view.dataImport': () => editor.runCommand(cmdImportCases, { force: true }),
       'view.width': { value: `${getCurrentCanvasWidth(editor) || '?'} px`, step: widthStep },
       'view.scale': { value: scaleText(getCanvasScaleMode(editor)), step: scaleStep },
       'view.mobile': () => editor.setDevice('Mobile'),

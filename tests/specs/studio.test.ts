@@ -6,7 +6,7 @@ import { resetMemoryFiles } from '../../src/htmlTools/store';
 import { resetImageMemory } from '../../src/htmlTools/imageLibrary';
 import { openStudio } from '../../src/htmlTools/studio';
 import { drawEmail } from '../../src/clientPreview/draw';
-import { caseRows, missingNames, parseDataXml, renderCase, suggestDerived } from '../../src/htmlTools/dataSet';
+import { caseRows, missingNames, parseDataXml, renderCase, suggestDerived } from '../../src/testData/dataSet';
 
 vi.mock('../../src/clientPreview/models', () => ({ loadModels: vi.fn(() => Promise.resolve({})) }));
 vi.mock('../../src/clientPreview/draw', () => ({
@@ -658,7 +658,7 @@ describe('Studio', () => {
     expect(page.previewHtml()).toBe(page.output());
   });
 
-  test('a case’s data: a table in the editor’s place, from the pill or the case’s menu; it follows the case', async () => {
+  test('a case’s data: the test data panel in the editor’s place; a value changed there goes into the XML', async () => {
     page = openStudio(editor);
     await flush();
     await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
@@ -673,31 +673,47 @@ describe('Studio', () => {
     expect($('.mhw-case-view').hidden).toBe(false);
     expect($('.mhw-data-crumb').textContent).toBe('letter.vm›A-Case1');
     expect(caseData.getAttribute('aria-pressed')).toBe('true');
-    const cells = () => $$('.mhw-case-table tbody tr').map((tr) => Array.from(tr.children).map((td) => td.textContent));
-    expect(cells()[0]).toEqual(['$addresseeFirstName', 'Ana', 'derived']);
-    expect(cells()).toContainEqual(['$firstName', 'Ana', 'XML']);
-    expect(cells()).toContainEqual(['$ifMemRegistered', 'true', 'XML']);
-    // The next case: the table follows.
+    const panel = $('.mhw-case-view [data-test-data]');
+    expect(panel.querySelector('[data-case]')!.textContent).toContain('A-Case1');
+    expect(panel.querySelector('[data-derived]')!.textContent).toMatch(/addresseeFirstName\s*Ana/);
+    const field = (value: string) => Array.from(panel.querySelectorAll<HTMLInputElement>('input')).find((i) => i.value === value);
+    expect(field('Ana')).toBeTruthy();
+    // The next case: the panel follows.
     ($('.mhw-case-next') as HTMLButtonElement).click();
     await flush(10);
     expect(page.activePath()).toBe('letter/cases/A-Case2');
-    expect(cells()).toContainEqual(['$firstName', 'Bo', 'XML']);
-    // Filter by name or value.
-    const filter = $('.mhw-case-filter') as HTMLInputElement;
-    expect(filter.hidden).toBe(false);
-    filter.value = 'postcode';
-    filter.dispatchEvent(new Event('input'));
-    expect(cells()).toEqual([
-      ['$postCode', 'E1 6AN', 'XML'],
-      ['$address', '1 value: postCode', 'XML'],
-    ]);
+    expect(panel.querySelector('[data-case]')!.textContent).toContain('A-Case2');
+    const name = field('Bo')!;
+    name.value = 'Cleo';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    name.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush(360);
+    expect(page.previewHtml()).toContain('Cleo');
     // Again: back to the code.
     caseData.click();
     await flush(10);
     expect(page.pane()).toBe('doc');
     expect($('.mhw-case-view').hidden).toBe(true);
-    expect(filter.hidden).toBe(true);
     expect(($('.mhw-fallback-input') as HTMLTextAreaElement).value).toBe(MOCK_TEMPLATE);
+  });
+
+  test('test data started by hand: a first case with a value for everything, kept as an XML file', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('letter.vm', '<p>Hi $firstName#if($isGold), gold#end</p>')]);
+    await flush(10);
+    ($('.mhw-case-label') as HTMLButtonElement).click();
+    await flush(10);
+    const panel = $('.mhw-case-view [data-test-data]');
+    const press = (label: RegExp) => Array.from(panel.querySelectorAll('button')).find((b) => label.test(`${b.textContent} ${b.getAttribute('aria-label') || ''}`))!.click();
+    press(/Start by hand/);
+    await flush(360);
+    expect(page.treePaths()).toContain('letter/test-data.xml');
+    expect($('.mhw-case-n').textContent).toBe('1/1');
+    press(/New case/);
+    await flush(360);
+    expect($('.mhw-case-name').textContent).toBe('Case 2');
+    expect($('.mhw-case-n').textContent).toBe('2/2');
   });
 
   test('a case exports as a .eml: that case’s values, its title as the subject, HTML and plain text', async () => {
@@ -713,8 +729,7 @@ describe('Studio', () => {
     ($('.mhw-case-next') as HTMLButtonElement).click();
     ($('.mhw-case-data') as HTMLButtonElement).click();
     await flush(10);
-    const exportBtn = $$('.mhw-code-head-r .mhw-btn').find((b) => b.textContent === '.eml') as HTMLButtonElement;
-    expect(exportBtn.hidden).toBe(false);
+    const exportBtn = $$('.mhw-case-view button').find((b) => b.textContent!.trim() === '.eml') as HTMLButtonElement;
     exportBtn.click();
     for (let i = 0; i < 6; i++) await flush(5);
     expect(blobs).toHaveLength(1);

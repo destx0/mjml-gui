@@ -5,6 +5,7 @@
 import Velocity from 'velocityjs';
 import { MarkerInfo, TemplateLanguage, TemplateToken } from './types';
 import { velocityGrammar } from './velocityGrammar';
+import { MATH_TOOL, NUMBER_TOOL } from './velocityTools';
 
 /** Directives that are always directives (others need `(…)` to count as a macro call). */
 const BUILTIN = new Set(['if', 'elseif', 'else', 'end', 'foreach', 'set', 'macro', 'parse', 'include', 'stop', 'break', 'evaluate', 'define']);
@@ -291,6 +292,7 @@ function variables(src: string): string[] {
   const loops = new Map<string, string>(); // loop var → collection path
   const paths = new Set<string>();
   const pathOf = (ref: string) => {
+    if (TOOL_CALL.test(ref)) return [];
     const body = ref.replace(/^\$!?\{?/, '').replace(/\}$/, '');
     const parts: string[] = [];
     for (const part of body.split('.')) {
@@ -351,6 +353,9 @@ function variables(src: string): string[] {
 }
 
 const V = Velocity as any;
+/** Always there, unless the data has a value of that name. */
+const TOOLS = { math: MATH_TOOL, number: NUMBER_TOOL };
+const TOOL_CALL = /^\$!?\{?(?:math|number)\.\w+\(/;
 const RENDER_CONFIG = { escape: false, customMethodHandlers: JAVA_METHOD_HANDLERS };
 
 /**
@@ -376,7 +381,7 @@ function flagCompile(code: string): { render(ctx: Record<string, unknown>, macro
 
 /** The values after running `#set` lines on `data` (a copy): what they set, by name. */
 export function runSets(code: string, data: Record<string, unknown>): Record<string, unknown> {
-  const ctx: Record<string, unknown> = { ...data };
+  const ctx: Record<string, unknown> = { ...TOOLS, ...data };
   flagCompile(code).render(ctx, {});
   return ctx;
 }
@@ -388,7 +393,7 @@ export const velocity: TemplateLanguage = {
   lex: lexVelocity,
   describe,
   render(html, data) {
-    const out = flagCompile(html).render({ ...data }, {});
+    const out = flagCompile(html).render({ ...TOOLS, ...data }, {});
     return renderTokens(out, data);
   },
   variables,

@@ -1,6 +1,6 @@
 import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
-import { cmdCompatGuide, cmdExportEml, cmdExportMenu, cmdGetHtml, cmdGetSource, cmdSendPanel } from '../core/contracts';
+import { cmdCompatGuide, cmdExportCases, cmdExportEml, cmdExportMenu, cmdGetHtml, cmdGetSource, cmdSendPanel } from '../core/contracts';
 import { downloadFile, downloadName, fileText } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
@@ -16,6 +16,8 @@ import { FontMode, fontMode, getWebFonts, inlineFontBytes, setFontMode, usedFace
 import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
 import { hasTemplates, loadRenderData, renderTemplateOutput, renderWithData, renderedScenarios } from '../templating/renderExport';
+import { getTemplateDataStore } from '../templating';
+import { parseScenarios } from '../templating/scenarios';
 import { compatData, familyName } from '../compat/data';
 import { groupIssues } from '../compat/diagnose';
 import { emailIssues } from '../compat/guide';
@@ -732,6 +734,17 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         outlookButton(t('outlookClassic'), 'Outlook (classic)', emlDesc),
         button(t('download'), 'export', false, download(cmdExportEml)),
       );
+      // Test data with several cases: the email once for each.
+      void getTemplateDataStore(editor)
+        .load()
+        .catch(() => null)
+        .then((saved) => {
+          const n = parseScenarios(saved)?.list.length ?? 0;
+          if (n < 2) return;
+          const all = button(`${n} cases`, 'export', false, download(cmdExportCases));
+          all.title = 'Once with each test case’s data: a zip of .eml files';
+          emlRow.append(all);
+        });
       imagesBlock && wrap.append(imagesBlock);
       fontsBlock && wrap.append(fontsBlock);
       wrap.append(outputBlock);

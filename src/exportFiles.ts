@@ -25,12 +25,13 @@ const exportNames = new WeakMap<Editor, string>();
 export const getExportName = (editor?: Editor) => (editor ? exportNames.get(editor) ?? defaultExportName : defaultExportName);
 
 export function setExportName(name: string | null | undefined, editor?: Editor) {
-  const clean = String(name || 'template').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'template';
+  const clean = safeFileName(String(name || 'template')) || 'template';
   if (editor) exportNames.set(editor, clean);
   else defaultExportName = clean;
 }
 
-const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim();
+/** Text that may be a file's name on every system. */
+export const safeFileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim();
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** A download's name, without its extension: Settings' pattern (`{name}`, `{project}`, `{date}`, `{time}`) filled in. */
@@ -42,7 +43,7 @@ export function downloadName(editor?: Editor, now = new Date()) {
     .replace(/\{project\}/g, project)
     .replace(/\{date\}/g, `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`)
     .replace(/\{time\}/g, `${two(now.getHours())}${two(now.getMinutes())}`);
-  return clean(filled) || name;
+  return safeFileName(filled) || name;
 }
 
 /** Text as it is saved: line breaks as Settings says. */

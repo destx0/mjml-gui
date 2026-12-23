@@ -1,5 +1,5 @@
 import * as modelsPkg from '@hyper-elements/email-client-models';
-import { renderCase } from '../../src/htmlTools/dataSet';
+import { renderCase } from '../../src/testData/dataSet';
 import { runTools } from '../../src/htmlTools/tools';
 import { DEFAULT_CHARS } from '../../src/htmlTools/toolsInfo';
 import { EL_PATH_ATTR, reindex, scanSource, stripElPaths, tagSourceForPreview } from '../../src/htmlTools/devtools/sourceTag';

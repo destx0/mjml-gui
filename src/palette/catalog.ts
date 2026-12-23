@@ -151,7 +151,7 @@ const GROUPS = {
     'code.section': c('Mark the lines of code as a section', 'outline', 'region comment', native('Mod+Alt+R')),
     'code.sectionNext': c('Next section of the code', 'outline', 'region', native('Mod+Alt+PageDown')),
     'code.sectionPrev': c('Previous section of the code', 'outline', 'region', native('Mod+Alt+PageUp')),
-    'code.full': c('Switch between canvas and code', 'code', 'full screen page maximize mode hide canvas', keys('Space+Tab')),
+    'code.full': c('Switch between canvas and code', 'code', 'full screen page maximize mode hide canvas studio preview side by side', keys('Space+Tab')),
     'code.colors': c('Colour tags by element', 'palette', 'tag colorizer toggle'),
     'code.problems': c('Show problems', 'alert', 'errors warnings list'),
     'code.closeStyle': c('Close the stylesheet', 'close', 'css tab'),

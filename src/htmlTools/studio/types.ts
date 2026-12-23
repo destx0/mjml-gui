@@ -134,6 +134,8 @@ export interface Prefs {
   drawer: boolean;
   drawerSplit: boolean;
   left: boolean;
+  /** The code has the whole page, the preview is hidden. */
+  codeFull: boolean;
   right: boolean;
   leftW: number;
   drawerW: number;
@@ -165,6 +167,7 @@ export function loadPrefs(): Prefs {
     drawer: s.drawer !== false,
     drawerSplit: s.drawerSplit === true,
     left: s.left !== false,
+    codeFull: s.codeFull === true && s.left !== false,
     right: s.right !== false,
     leftW: num(s.leftW, 560, 320, 1400),
     drawerW: num(s.drawerW, 236, 160, 520),

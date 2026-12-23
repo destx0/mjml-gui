@@ -30,6 +30,8 @@
 
   /** Nothing open: no code to show. */
   const codeOn = $derived(prefs.left && !ui.empty);
+  /** The code on the whole page (Space+Tab). */
+  const codeFull = $derived(codeOn && prefs.codeFull);
   const leftOn = $derived(codeOn || ui.drawerOn);
   let room = $state(innerWidth);
   /** As wide as it was left, in a window with room for it: the preview stays large enough to read. */
@@ -65,7 +67,7 @@
             disabled={ui.save === 'saved'}
             onclick={act.save}>{ui.save === 'saving' ? 'Saving…' : ui.save === 'dirty' ? 'Save' : 'Saved'}</Button>
         {/if}
-        <Button variant="ghost" size="sm" icon="mail" title="Show or hide clients and tools" aria-expanded={prefs.right} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
+        <Button variant="ghost" size="sm" icon="mail" title="Show or hide clients and tools" aria-expanded={prefs.right && !codeFull} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
         {#if ui.canSend}<Button variant="ghost" size="sm" icon="send" title="Send a test of the output" aria-haspopup="dialog" aria-expanded={!!send.to} disabled={!ui.ready} data-send onclick={act.send}><span class="max-[1100px]:sr-only">Send</span></Button>{/if}
         <IconButton size="sm" icon={ui.copied ? 'check' : 'copy'} label="Copy the output (tools applied)" disabled={!ui.ready} onclick={act.copyOutput} />
         <IconButton size="sm" icon="import" label="Download the output (tools applied)" disabled={!ui.ready} onclick={act.downloadOutput} />
@@ -73,7 +75,7 @@
     </AppHeader>
   </div>
 
-  <div class="relative grid min-h-0" style:grid-template-columns={leftOn ? columns : 'minmax(0, 1fr)'}>
+  <div class="relative grid min-h-0" style:grid-template-columns={leftOn && !codeFull ? columns : 'minmax(0, 1fr)'}>
     <section
       class="grid min-h-0 min-w-0 border-r border-line bg-chrome"
       style:grid-template-columns={codeOn && ui.drawerOn ? `${prefs.drawerW}px minmax(0, 1fr)` : 'minmax(0, 1fr)'}
@@ -86,8 +88,9 @@
         <div class="min-h-0 flex-1 overflow-hidden" hidden={!ui.caseShown} data-case-view {@attach ui.el('caseView')}></div>
       </div>
     </section>
-    <Preview {ui} />
-    {#if codeOn}<Splitter at={leftW} onmove={(from, dx) => act.resize('left', from, dx)} ondone={() => act.resized('left')} />{/if}
+    <!-- Under the full-page code it keeps its size and scroll: back at once, nothing drawn again. -->
+    <Preview {ui} under={codeFull ? leftW : null} />
+    {#if codeOn && !codeFull}<Splitter at={leftW} onmove={(from, dx) => act.resize('left', from, dx)} ondone={() => act.resized('left')} />{/if}
     {#if ui.drawerOn}
       <Splitter at={prefs.drawerW} title="Drag to resize the files (double-click: default width)" resets onmove={(from, dx) => act.resize('drawer', from, dx)} ondone={(reset) => act.resized('drawer', reset)} />
     {/if}

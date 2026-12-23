@@ -135,7 +135,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     stepCase: (dir) => dataCtrl.stepCase(dir),
     revealCase: () => dataCtrl.revealCase(),
     caseData: withDoc((d) => dataCtrl.toggleCaseData(d)),
-    findings: () => clientsCtrl.toggleFindings(),
+    findings: () => {
+      layoutCtrl.showPreview();
+      clientsCtrl.toggleFindings();
+    },
     scrollSync: () => toggleScrollSync(),
     widthRuler: () => toggleRuler(),
   });
@@ -673,6 +676,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     stepSections: outlineCtrl.stepSections,
     paintDrawerView: outlineCtrl.paintDrawerView,
     paintLayout: layoutCtrl.paintLayout,
+    showPreview: layoutCtrl.showPreview,
     fitVisible: zoomCtrl.fitVisible,
     refreshTree: treeCtrl.refreshTree,
     renderPreview: previewRen.renderPreview,

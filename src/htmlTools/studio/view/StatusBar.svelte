@@ -5,6 +5,8 @@
 <script lang="ts">
   import { kb, plural } from '../../../core/dom';
   import Icon from '../../../ui/kit/Icon.svelte';
+  import { commandInfo } from '../../../palette/catalog';
+  import { chordText, keysFor } from '../../../palette/keys';
   import { ZONES, layoutOf, loadLayout, moveItem, saveLayout, type SavedLayout, type StatusItemId, type StatusZone } from '../../statusBar';
   import { clipBytes } from '../types';
   import { holds, type StudioUi } from '../ui.svelte';
@@ -15,6 +17,8 @@
   let { ui, columns }: { ui: StudioUi; columns: string } = $props();
   // svelte-ignore state_referenced_locally (the same while Studio is open)
   const { act, prefs } = ui;
+
+  const fullKeys = chordText(keysFor('code.full', commandInfo('code.full')?.keys)[0] || '');
 
   let saved = $state.raw(loadLayout());
   const layout = $derived(layoutOf(saved));
@@ -63,7 +67,7 @@
 
 {#snippet item(id: StatusItemId, before: StatusItemId | undefined)}
   {#if id === 'code'}
-    <StatusButton icon="panelLeft" title="Show or hide the code" aria-pressed={prefs.left} onclick={act.toggleLeft}>Code</StatusButton>
+    <StatusButton icon="panelLeft" title={fullKeys ? `Show or hide the code (${fullKeys}: code or canvas on the whole page)` : 'Show or hide the code'} aria-pressed={prefs.left} onclick={act.toggleLeft}>Code</StatusButton>
   {:else if id === 'files'}
     <StatusButton icon="layers" title="Show or hide the files" aria-pressed={ui.drawerOn} onclick={act.toggleDrawer}>Files</StatusButton>
   {:else if id === 'folder'}

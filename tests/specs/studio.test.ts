@@ -6,6 +6,7 @@ import { SessionRenderCache, hashString, renderCacheKey } from '../../src/htmlTo
 import { resetMemoryFiles } from '../../src/htmlTools/store';
 import { resetImageMemory } from '../../src/htmlTools/imageLibrary';
 import { openStudio } from '../../src/htmlTools/studio';
+import { mountPalette } from '../../src/palette';
 import { drawEmail } from '../../src/clientPreview/draw';
 import { caseRows, missingNames, parseDataXml, renderCase, suggestDerived } from '../../src/testData/dataSet';
 
@@ -276,6 +277,41 @@ describe('Studio', () => {
     page = openStudio(editor);
     await flush();
     expect($('[data-clients]').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('Space+Tab: code or canvas on the whole page, side by side one Tab further', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('a.html', INPUT)]);
+    await flush(10);
+    const shown = () => [!$('[data-code]').hidden, !$('.mhw-center').hasAttribute('inert')];
+    const key = (type: string, k: string) => window.dispatchEvent(new KeyboardEvent(type, { key: k, cancelable: true }));
+    const spaceTab = async (tabs = 1) => {
+      key('keydown', ' ');
+      for (let i = 0; i < tabs; i++) key('keydown', 'Tab');
+      key('keyup', 'Tab');
+      key('keyup', ' ');
+      await flush(5);
+    };
+    const off = mountPalette();
+    try {
+      expect(shown()).toEqual([true, true]);
+      await spaceTab();
+      expect(shown()).toEqual([true, false]);
+      await spaceTab();
+      expect(shown()).toEqual([false, true]);
+      await spaceTab();
+      expect(shown()).toEqual([true, false]);
+      await spaceTab(2);
+      expect(shown()).toEqual([true, true]);
+      // The clients are in the preview: asking for them brings it back.
+      await spaceTab();
+      $('[data-clients]').click();
+      expect(shown()).toEqual([true, true]);
+      expect($('[data-clients-card]').hidden).toBe(false);
+    } finally {
+      off();
+    }
   });
 
   test('the example comes with test data: its preview greets by name', async () => {

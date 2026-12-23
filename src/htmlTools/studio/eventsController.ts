@@ -55,6 +55,7 @@ export interface EventsControllerDeps {
   stepSections: (dir: 1 | -1) => void;
   paintDrawerView: () => void;
   paintLayout: () => void;
+  showPreview: () => void;
   fitVisible: () => void;
   refreshTree: () => void;
   renderPreview: () => void;
@@ -101,6 +102,7 @@ export function createEventsController(deps: EventsControllerDeps) {
     stepSections,
     paintDrawerView,
     paintLayout,
+    showPreview,
     fitVisible,
     refreshTree,
     renderPreview,
@@ -185,6 +187,7 @@ export function createEventsController(deps: EventsControllerDeps) {
   /* ================= DevTools Inspector ================= */
   let inspector: Inspector | null = null;
   let inspectorWasOpen = false;
+  let inspectorReady = false;
 
   const syncInspector = () => {
     if (!inspector?.isOpen()) return;
@@ -235,6 +238,8 @@ export function createEventsController(deps: EventsControllerDeps) {
           fitVisible();
           if (open !== inspectorWasOpen) {
             inspectorWasOpen = open;
+            // Opened by someone, not brought back with the page.
+            if (open && inspectorReady) showPreview();
             renderPreview();
           }
           syncInspector();
@@ -262,6 +267,7 @@ export function createEventsController(deps: EventsControllerDeps) {
     ui.els.stage.after(inspector.el);
     inspectButtons.append(...inspector.buttons());
     if (prefs.inspectorOpen) inspector.open();
+    inspectorReady = true;
   };
 
   /* ================= global listeners ================= */

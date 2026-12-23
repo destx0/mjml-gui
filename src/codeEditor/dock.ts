@@ -1,4 +1,3 @@
-import { isRepeat } from '../palette/keys';
 import type { Editor } from 'grapesjs';
 import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
@@ -18,6 +17,7 @@ import { attachLineLens } from './lineLens';
 import { createProblemsButton } from './problemsButton';
 import { closeProblemsList, isProblemsListOpen } from './problemsList';
 import { createSections, Sections } from './sections';
+import { createSpaceBack } from './spaceBack';
 import { keepCssMessage } from './diagnostics';
 import type { Diagnostic, ValidationError } from './diagnostics';
 import { isRuleOff } from '../compat/lintConfig';
@@ -534,16 +534,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const activeEditor = () => (activeTab === 'style' ? styleEditor : activeTab === 'source' ? sourceEditor : htmlEditor);
 
-  /** The text before the Space being held (or a Tab just before it), so a Space+Tab can take it back. */
-  let spaceAt: { ed: any; version: number } | null = null;
-  const watchSpace = (ed: any) => {
-    ed.onKeyDown?.((e: any) => {
-      const key: KeyboardEvent | undefined = e.browserEvent;
-      if (!key || isRepeat(key) || (key.key !== ' ' && key.key !== 'Tab')) return;
-      ed.pushUndoStop?.();
-      spaceAt = { ed, version: ed.getModel?.()?.getAlternativeVersionId() };
-    });
-  };
+  const spaceBack = createSpaceBack();
 
   let fullscreen = false;
   const setFullscreen = (on: boolean) => {
@@ -669,7 +660,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         stickyScroll: { enabled: false },
         renderValidationDecorations: 'on',
       });
-      watchSpace(styleEditor);
+      spaceBack.watch(styleEditor);
       styleEditor.onDidChangeModelContent?.(() => {
         if (!styleTarget) return;
         fallbackStyle.value = styleEditor.getValue() ?? '';
@@ -1031,14 +1022,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     isFullscreen: () => fullscreen,
     setFullscreen,
     focus: () => activeEditor()?.focus?.(),
-    dropSpace: () => {
-      const at = spaceAt;
-      spaceAt = null;
-      const model = at?.ed.getModel?.();
-      if (!at || !model || !at.ed.hasTextFocus?.()) return;
-      // Its own undo step (watchSpace), so this is the space alone; the cap is for safety.
-      for (let i = 0; i < 3 && model.getAlternativeVersionId() !== at.version; i++) at.ed.trigger('mode', 'undo', null);
-    },
+    dropSpace: spaceBack.drop,
     hasEdits: () => handle.isDirty() || isStyleDirty(),
 
     isOpen: () => open,
@@ -1628,7 +1612,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           automaticLayout: true,
           stickyScroll: { enabled: false },
         });
-        watchSpace(sourceEditor);
+        spaceBack.watch(sourceEditor);
         sourceEditor.onDidChangeModelContent?.((e: any) => {
           paintTabs();
           paintStatus();

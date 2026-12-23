@@ -929,3 +929,8 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
   Shift+F10 or the menu key opens ours from the keyboard.
 - The Send preview frame is now `sandbox="allow-same-origin"`, like the other
   previews: still no scripts, but the menu can see what is under the pointer.
+
+## Space+Tab in Studio (2026-12-23, v1.40.0)
+- The same switch as in the editor (`code.full`): a quick press flips between the code and the canvas on the whole page;
+  *Side by side* is the third tile. Remembered on this computer (`codeFull` in Studio's prefs).
+- Under the full-page code the preview keeps its size and scroll, so nothing is drawn again. Asking for something in it (Clients, findings, DevTools) brings it back.

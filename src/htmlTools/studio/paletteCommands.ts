@@ -188,6 +188,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
           group: v.group,
           checked: settings.view === 'one' && settings.current === v.id,
           run: () => {
+            layout.showPreview();
             clients.setView('one');
             clients.pickClient(v.id);
           },
@@ -221,7 +222,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
     items: () =>
       arrange(VARIANTS)
         .filter((v) => v.id === 'outlook' || !!REAL_IDS[v.id])
-        .map((v): PaletteItem => ({ id: `engine:${v.id}`, title: v.id === 'outlook' ? 'The emulator' : REAL_IDS[v.id].mode === 'word' ? 'Word on this PC' : 'Classic Outlook on this PC', detail: v.id === 'outlook' ? 'instant, in the browser' : 'needs the Windows worker', icon: 'desktop', checked: settings.current === v.id, run: () => (clients.setView('one'), clients.pickClient(v.id)) })),
+        .map((v): PaletteItem => ({ id: `engine:${v.id}`, title: v.id === 'outlook' ? 'The emulator' : REAL_IDS[v.id].mode === 'word' ? 'Word on this PC' : 'Classic Outlook on this PC', detail: v.id === 'outlook' ? 'instant, in the browser' : 'needs the Windows worker', icon: 'desktop', checked: settings.current === v.id, run: () => (layout.showPreview(), clients.setView('one'), clients.pickClient(v.id)) })),
   });
   const caseStep = (d: Doc) => (): PaletteStep => ({
     title: 'Test data case',
@@ -272,17 +273,18 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.wrap': flip(prefs.wrap, s.toggleWrap),
       'studio.copy': !!d && (() => s.edit.copyOutput()),
       'studio.download': !!d && (() => s.edit.downloadOutput()),
+      'code.full': !!d && (() => layout.switchView()),
       'studio.left': flip(prefs.left, () => layout.toggleLeft()),
-      'studio.right': flip(prefs.right, () => layout.toggleRight()),
+      'studio.right': flip(prefs.right && !prefs.codeFull, () => layout.toggleRight()),
       'studio.drawer': flip(drawerOn, () => layout.toggleDrawer()),
       'studio.files': drawer('files'),
       'studio.outline': drawer('outline'),
       'studio.search': () => s.events.openSearch(),
       'studio.client': { value: settings.view === 'all' ? 'All' : shown?.short, deep: true, step: clientStep },
       'studio.clients': { value: `${clients.shownIds().length} of ${arrange(VARIANTS).length}`, step: shownStep },
-      'studio.all': flip(settings.view === 'all', () => clients.setView(settings.view === 'all' ? 'one' : 'all')),
+      'studio.all': flip(settings.view === 'all', () => (layout.showPreview(), clients.setView(settings.view === 'all' ? 'one' : 'all'))),
       'studio.dark': flip(settings.dark, () => clients.toggleDark()),
-      'studio.findings': !!d && settings.view === 'one' && (() => clients.toggleFindings()),
+      'studio.findings': !!d && settings.view === 'one' && (() => (layout.showPreview(), clients.toggleFindings())),
       'studio.zoom': !!d && { value: zoomNow() === null ? 'Fit' : percent(zoomNow()!), step: zoomStep },
       'studio.zoomIn': !!d && { keep: true, run: () => s.zoom.stepZoom(1) },
       'studio.zoomOut': !!d && { keep: true, run: () => s.zoom.stepZoom(-1) },
@@ -316,7 +318,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.sectionNext': inDoc && (() => s.outline.stepSections(1)),
       'studio.sectionPrev': inDoc && (() => s.outline.stepSections(-1)),
       'studio.inspector': !!insp && flip(insp.isOpen(), () => insp.toggle()),
-      'studio.pick': !!insp && !!d && (() => insp.inspect()),
+      'studio.pick': !!insp && !!d && (() => (layout.showPreview(), insp.inspect())),
       'studio.send': !!d && (() => s.send.open()),
       'studio.eml': !!d && !!set && { detail: set.cases[dd!.active]?.label, run: () => s.cases.exportCaseEml(d, dd!.active) },
       'studio.emlAll': !!d && !!set && { detail: `${set.cases.length} cases`, run: () => s.cases.exportAllEml(d) },

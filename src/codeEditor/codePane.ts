@@ -12,6 +12,7 @@ import { enableVmHighlight } from './vmHighlight';
 import { SyncIndex, buildSyncIndex, findInputForOutput, findOutputForInput } from './lineSync';
 import { DiffRange, diffForSplit } from './splitDiff';
 import { registerStudioHtml } from './htmlLanguage';
+import { createSpaceBack } from './spaceBack';
 import { EditorKeys, EditorOps, addEditorKeys, createEditorOps } from './editorOps';
 import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
 
@@ -45,6 +46,8 @@ export interface CodePaneHandle extends EditorOps {
   getWrap: () => boolean;
   layout: () => void;
   focus: () => void;
+  /** Take back the space just typed (Space was held for a shortcut). */
+  dropSpace: () => void;
   dispose: () => void;
 }
 
@@ -116,6 +119,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   let diffOutDecos: string[] = [];
   let diffTimer = 0;
   let suppressChange = false;
+  const spaceBack = createSpaceBack();
   let syncingCursor = false;
   /** Velocity tints follow the input's model (one per file). */
   let vmOff: () => void = () => undefined;
@@ -367,6 +371,8 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
           ...OUTPUT_ONLY,
         });
 
+        spaceBack.watch(inputEd);
+        spaceBack.watch(outputEd);
         fallbackInput.hidden = true;
         fallbackOutput.hidden = true;
         vmOn();
@@ -525,7 +531,9 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     focus() {
       if (inputEd && !inputWrap.hidden) inputEd.focus();
       else if (!inputWrap.hidden) fallbackInput.focus();
+      else outputEd?.focus();
     },
+    dropSpace: spaceBack.drop,
     dispose() {
       if (disposed) return;
       disposed = true;

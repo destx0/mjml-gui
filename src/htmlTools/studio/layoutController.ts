@@ -1,6 +1,12 @@
 /** Studio's panes: which are shown and how wide (kept in prefs; the page lays itself out from them). */
+import { tick } from 'svelte';
 import type { CodePaneHandle } from '../../codeEditor/codePane';
+import { spaceHeld } from '../../palette/keys';
+import { openSwitcher } from '../../ui/switcher';
 import type { StudioUi } from './ui.svelte';
+
+/** Side by side, or one of them on the whole page. */
+export type StudioView = 'both' | 'code' | 'canvas';
 
 export interface LayoutControllerDeps {
   ui: StudioUi;
@@ -50,14 +56,54 @@ export function createLayoutController({ ui, code, persistPrefs, fitVisible }: L
     paintLayout();
   };
 
+  const view = (): StudioView => (!prefs.left ? 'canvas' : prefs.codeFull ? 'code' : 'both');
+  const setView = (next: StudioView) => {
+    if (next === view()) return;
+    flip(() => {
+      prefs.left = next !== 'canvas';
+      prefs.codeFull = next === 'code';
+    })();
+  };
+  /** Something in the preview is asked for: the code makes room. */
+  const showPreview = () => view() === 'code' && setView('both');
+
+  /** The keys go where the eyes are: out of what is hidden now. */
+  const switchTo = async (next: StudioView) => {
+    setView(next);
+    await tick();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    window.focus();
+    if (next !== 'canvas') code.focus();
+  };
+  /** Code or canvas on the whole page. With Space held, the switcher asks (Space+Tab, like Alt+Tab). */
+  const switchView = () => {
+    const now = view();
+    if (!spaceHeld()) return void switchTo(now === 'code' ? 'canvas' : 'code');
+    // From the code, Space wrote itself before Tab came.
+    code.dropSpace();
+    const both = { id: 'both', label: 'Side by side', icon: 'compare' as const };
+    const full = { id: 'code', label: 'Code', icon: 'code' as const };
+    const canvas = { id: 'canvas', label: 'Canvas', icon: 'mail' as const };
+    // A quick press flips between code and canvas; side by side is one Tab further.
+    const items = now === 'both' ? [both, full, canvas] : now === 'code' ? [full, canvas, both] : [canvas, full, both];
+    openSwitcher(items, (id) => void switchTo(id as StudioView));
+  };
+
   return {
+    view,
+    showPreview,
+    switchView,
     isSplit,
     drawerOn,
     paintLayout,
     resize,
     resized,
-    toggleLeft: flip(() => (prefs.left = !prefs.left)),
-    toggleRight: flip(() => (prefs.right = !prefs.right)),
+    toggleLeft: () => setView(prefs.left ? 'canvas' : 'both'),
+    /** Hidden with the preview, it comes back with it. */
+    toggleRight: flip(() => {
+      prefs.right = prefs.codeFull || !prefs.right;
+      prefs.codeFull = false;
+    }),
     toggleDrawer: flip(() => (ui.drawerOn = !ui.drawerOn)),
   };
 }

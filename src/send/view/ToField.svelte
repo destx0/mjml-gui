@@ -3,6 +3,7 @@
   people to tick, and the open file's own recipients one click away.
 -->
 <script lang="ts">
+  import { type MenuItem, SEP, context, tidy } from '../../core/contextMenu';
   import Button from '../../ui/kit/Button.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
@@ -80,6 +81,14 @@
     at = isEmail(q) ? -1 : 0;
   }
   const show = (node: HTMLElement) => node.scrollIntoView?.({ block: 'nearest' });
+
+  const personMenu = (addr: string): MenuItem[] =>
+    tidy([
+      r.has(addr) ? { label: 'Don’t send to them', icon: 'close', run: () => r.remove(addr) } : { label: 'Send to them', icon: 'check', run: () => r.add(addr) },
+      { label: 'Copy address', icon: 'copy', run: () => navigator.clipboard?.writeText(addr) },
+      SEP,
+      r.saved.includes(addr) && { label: 'Forget this address', icon: 'trash', danger: true, run: () => (r.forget(addr), r.remove(addr)) },
+    ]);
 </script>
 
 {#snippet marked(text: string)}
@@ -96,7 +105,7 @@
     onmousedown={(e) => e.target === e.currentTarget && (e.preventDefault(), input?.focus())}>
     {#each r.to as addr (addr)}
       {const ok = $derived(isEmail(addr))}
-      <span class={['inline-flex h-6 max-w-full items-center rounded-full pl-2 pr-0.5', ok ? 'bg-raised-2' : 'bg-[var(--mj-override-soft)] text-danger']} title={ok ? r.label(addr) : 'Not a valid email address'} data-chip={addr}>
+      <span class={['inline-flex h-6 max-w-full items-center rounded-full pl-2 pr-0.5', ok ? 'bg-raised-2' : 'bg-[var(--mj-override-soft)] text-danger']} title={ok ? r.label(addr) : 'Not a valid email address'} data-chip={addr} {@attach context(() => personMenu(addr))}>
         <span class="truncate-1">{addr}</span>
         <button type="button" class="grid size-5 flex-none place-items-center rounded-full text-fg-3 hover:bg-active hover:text-fg" title={`Remove ${addr}`} aria-label={`Remove ${addr}`} onclick={() => (r.remove(addr), input?.focus())}><Icon name="close" size={10} /></button>
       </span>
@@ -155,7 +164,7 @@
   <div class="-m-1 ml-6.5 flex max-h-24 flex-wrap items-center gap-x-3 gap-y-0.5 overflow-auto p-1" role="group" aria-label="Saved recipients" data-people>
     {#each r.saved as addr (addr)}
       {const on = $derived(r.has(addr))}
-      <span class="group inline-flex h-6 max-w-full items-center" data-person={addr}>
+      <span class="group inline-flex h-6 max-w-full items-center" data-person={addr} {@attach context(() => personMenu(addr))}>
         <button type="button" role="checkbox" aria-checked={on} aria-label={`Send to ${addr}`} title={r.label(addr)} class={['group/tick inline-flex h-full min-w-0 items-center gap-1.5', on ? 'text-fg' : 'text-fg-2 hover:text-fg']} onclick={() => r.toggle(addr)}>
           <Tick {on} />
           <span class="truncate-1 max-w-56">{addr}</span>

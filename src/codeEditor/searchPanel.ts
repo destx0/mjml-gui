@@ -4,6 +4,7 @@
  * Studio, the batch: every email (or, while searching, the ones that match) through the
  * tools into one zip, as set or minified.
  */
+import { SEP, setContext, tidy } from '../core/contextMenu';
 import { SearchHit, SearchQuery, compileQuery, findAll } from './textSearch';
 
 export interface SearchFile {
@@ -155,6 +156,14 @@ export function createSearchPanel(opts: SearchPanelOptions) {
         closed.has(file.key) ? closed.delete(file.key) : closed.add(file.key);
         paint();
       });
+      setContext(head, () =>
+        tidy([
+          { label: closed.has(file.key) ? 'Show its results' : 'Hide its results', icon: 'eye', run: () => head.click() },
+          { label: 'Open the file', icon: 'code', run: () => hits[0] && opts.open(file.key, hits[0].start, hits[0].end) },
+          SEP,
+          !row2.hidden && { label: 'Replace in this file', icon: 'check', run: () => void replaceKeys([file.key]) },
+        ]),
+      );
       list.append(head);
       if (closed.has(file.key)) continue;
       for (const hit of hits.slice(0, SHOWN_PER_FILE)) {
@@ -164,6 +173,10 @@ export function createSearchPanel(opts: SearchPanelOptions) {
         r.title = `Line ${hit.line}`;
         r.innerHTML = `<span class="${c}-ln">${hit.line}</span><span class="${c}-text">${esc(hit.before)}<mark>${esc(hit.match)}</mark>${esc(hit.after)}</span>`;
         r.addEventListener('click', () => opts.open(file.key, hit.start, hit.end));
+        setContext(r, () => [
+          { label: 'Open here', icon: 'code', hint: `Line ${hit.line}`, run: () => opts.open(file.key, hit.start, hit.end) },
+          { label: 'Copy this line', icon: 'copy', run: () => navigator.clipboard?.writeText(`${hit.before}${hit.match}${hit.after}`.trim()) },
+        ]);
         list.append(r);
       }
       if (hits.length > SHOWN_PER_FILE) list.append(mk('div', `${c}-more`, `+${hits.length - SHOWN_PER_FILE} more in this file`));

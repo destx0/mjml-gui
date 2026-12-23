@@ -2,6 +2,8 @@
  * Studio preview renderer: emulated single/grid email previews, real Outlook
  * worker renders, and Alt measure-tools integration.
  */
+import { ALL_COMMANDS, commandItems } from '../../contextMenu/commands';
+import { SEP, setContext, tidy } from '../../core/contextMenu';
 import { ClientVariant } from '../../clientPreview/clients';
 import { clientIcon } from '../../clientPreview/clientIcons';
 import { arrange } from '../../clientPreview/emulators';
@@ -24,7 +26,7 @@ import { esc } from '../../core/dom';
 import { InlinePart } from '../../exportImages';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { Inspector } from '../devtools/panel';
-import { EL_PATH_ATTR, SourceIndex, recordFor } from '../devtools/sourceTag';
+import { EL_PATH_ATTR, SourceIndex, recordFor, stripElPaths } from '../devtools/sourceTag';
 import { createMeasureTools } from '../measureTools';
 import { SessionRenderCache, SummaryInfo, renderCacheKey } from '../renderCache';
 import { ToolRun } from '../toolsInfo';
@@ -176,6 +178,40 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     code.revealOffset(rec.openStart, rec.openEnd);
     return true;
   };
+
+  /** Where the preview on screen has its code known: the element, or what it is in. */
+  const sourceOf = (el: Element): Element | null => {
+    const slot = visibleSlot();
+    const index = slot ? slotIndex.get(slot) : undefined;
+    for (let n: Element | null = el; index && n; n = n.parentElement) if (recordFor(index, n.getAttribute(EL_PATH_ATTR))) return n;
+    return null;
+  };
+
+  /** Right-click in the email as a client shows it. */
+  const offMenu = setContext(slotsHost, ({ target, frame }) => {
+    if (!frame || !getCurrent()) return null;
+    const tag = target.tagName.toLowerCase();
+    const known = sourceOf(target);
+    const insp = getInspector();
+    const text = (target.textContent || '').trim();
+    return tidy([
+      known && { label: 'Show in the code', icon: 'code', run: () => void revealElement(known) },
+      insp && !REAL_IDS[settings.current] && {
+        label: 'Inspect',
+        icon: 'target',
+        run: () => {
+          measurePick = { el: target, id: target.getAttribute(EL_PATH_ATTR) };
+          insp.open();
+          insp.pick(target);
+        },
+      },
+      SEP,
+      !!text && { label: 'Copy its text', icon: 'copy', run: () => navigator.clipboard?.writeText(text) },
+      { label: `Copy <${tag}> as HTML`, icon: 'copy', run: () => navigator.clipboard?.writeText(stripElPaths(target.outerHTML)) },
+      SEP,
+      ...commandItems(['studio.client', 'studio.dark', 'studio.zoom', 'studio.all', 'studio.rerender', '-', 'studio.findings', 'studio.send', ALL_COMMANDS()]),
+    ]);
+  });
 
   const measureTools = createMeasureTools({
     cls: CLS,
@@ -455,6 +491,10 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
         settings.current = v.id;
         setView('one');
       });
+      setContext(card, () => [
+        { label: `Open ${v.short}`, icon: 'eye', run: () => card.click() },
+        { label: 'Leave out of All', icon: 'close', disabled: shownIds().length < 2, run: () => ui.act.client(v.id) },
+      ]);
       const head = h('span', `${CLS}-card-head`);
       const name = h('span', `${CLS}-card-name`, clientIcon(v, `${CLS}-cicon`));
       name.append(document.createTextNode(v.short));
@@ -560,6 +600,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     },
     repaintMeasure: () => measureTools.repaint(),
     dispose: () => {
+      offMenu();
       measureTools.dispose();
       realBusy.forEach((ac) => ac?.abort());
     },

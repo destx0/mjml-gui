@@ -1,14 +1,15 @@
 <!-- A project (or a component of the library): its first email as a small live picture, its name, when it was edited, and its menu. -->
 <script lang="ts">
   import IconButton from '../../../ui/kit/IconButton.svelte';
+  import { sameMenu } from '../../../core/contextMenu';
   import type { ProjectInfo } from '../../workspace';
-  import { ago } from '../kit';
+  import { type MenuAnchor, ago } from '../kit';
 
   type Props = {
     info: ProjectInfo;
     thumbnail: (info: ProjectInfo) => { html: Promise<string>; release: () => void };
     onOpen: () => void;
-    onMenu: (anchor: HTMLElement) => void;
+    onMenu: (anchor: MenuAnchor) => void;
     /** Shown under the name; by default how many emails, and when edited. */
     detail?: string;
   };
@@ -40,7 +41,8 @@
   const count = $derived(`${info.emails.length} email${info.emails.length === 1 ? '' : 's'}`);
 </script>
 
-<div class="group relative">
+<!-- svelte-ignore a11y_no_static_element_interactions (the same menu as its ⋯ button) -->
+<div class="group relative" oncontextmenu={sameMenu(onMenu)}>
   <button type="button" data-card data-project={info.id} class="block w-full rounded-lg text-left" aria-label="Open {info.name}" onclick={onOpen}>
     <span
       class="relative block aspect-[4/3] w-full overflow-hidden rounded-lg bg-raised shadow-[0_0_0_1px_var(--mj-line-2)] transition-shadow group-hover:shadow-[0_0_0_2px_var(--mj-accent)]"

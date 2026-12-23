@@ -75,7 +75,7 @@
   {#if !c}
     <p class="grid h-full place-items-center text-fg-3">{item.error || 'Compiling…'}</p>
   {:else if sender.view === 'preview'}
-    <iframe class="absolute inset-0 size-full border-0 bg-white" sandbox="" title="Email preview" srcdoc={page}></iframe>
+    <iframe class="absolute inset-0 size-full border-0 bg-white" sandbox="allow-same-origin" title="Email preview" srcdoc={page}></iframe>
   {:else}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (scrolled with the keyboard) -->
     <pre class="absolute inset-0 overflow-auto whitespace-pre-wrap px-5 pb-6 pt-3.5 text-2xs leading-[1.7] text-fg-2 [overflow-wrap:anywhere]" tabindex="0" aria-label="Email source" data-source>{#each sender.source as p, n}{#if p.kind === 'fold' && !isOpen(n)}<button type="button" class="-ml-1.5 rounded-sm px-1.5 text-fg-3 hover:bg-hover hover:text-fg" onclick={() => unfold(n)}>… {plural(lines(p.text), 'more line')} of base64</button>{:else if p.kind === 'key'}<span class="text-primary">{p.text}</span>{:else if p.kind === 'dim'}<span class="text-fg-3">{p.text}</span>{:else if p.kind === 'del'}<del class="text-fg-3">{p.text}</del>{:else if p.kind === 'add'}<ins class="text-override no-underline">{p.text}</ins>{:else}{p.text}{/if}{/each}</pre>

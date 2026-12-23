@@ -3,6 +3,7 @@
   put files back. The same in a project's code view and in Studio's drawer.
 -->
 <script lang="ts">
+  import { SEP, context, tidy } from '../core/contextMenu';
   import Button from '../ui/kit/Button.svelte';
   import Icon from '../ui/kit/Icon.svelte';
   import IconButton from '../ui/kit/IconButton.svelte';
@@ -53,7 +54,15 @@
       </div>
       <ul class="flex-none list-none px-1.5 pb-2">
         {#each s.changes as c (c.path)}
-          <li class="group flex h-6 items-center gap-0.5 rounded-sm pr-2 hover:bg-hover" data-change={c.path}>
+          <li class="group flex h-6 items-center gap-0.5 rounded-sm pr-2 hover:bg-hover" data-change={c.path} {@attach context(() =>
+              tidy([
+                { label: 'Show changes', icon: 'compare', run: () => actions.openWorkingDiff(c.path) },
+                c.state !== 'deleted' && { label: 'Open the file', icon: 'code', run: () => actions.open(c.path) },
+                { label: 'Copy its path', icon: 'copy', run: () => navigator.clipboard?.writeText(c.path) },
+                SEP,
+                { label: 'Discard changes…', icon: 'undo', danger: true, run: () => actions.discard([c.path]) },
+              ]),
+            )}>
             <button type="button" class="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-1.5 text-left" title={`Show changes in ${c.path}`} onclick={() => actions.openWorkingDiff(c.path)}>
               <Icon name={kindIcon(c.path)} size={14} class="text-fg-3" />
               <span class={['truncate-1 flex-none max-w-full', c.state === 'deleted' && 'line-through']}>{leaf(c.path)}</span>

@@ -3,6 +3,7 @@
   folder on disk. Tick several to send them together.
 -->
 <script lang="ts">
+  import { SEP, context, tidy } from '../../core/contextMenu';
   import Button from '../../ui/kit/Button.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
@@ -33,7 +34,18 @@
   <li
     class={['group relative rounded-md', item === sender.selected ? 'bg-active' : 'hover:bg-hover']}
     data-email={item.name}
-    data-selected={item === sender.selected || undefined}>
+    data-selected={item === sender.selected || undefined}
+    {@attach context(() =>
+      tidy([
+        { label: 'Show it', icon: 'mail', run: () => sender.select(item) },
+        { label: item.ticked ? 'Leave out of this send' : 'Tick to send with others', icon: 'check', run: () => sender.toggle(item) },
+        SEP,
+        { label: 'Copy its subject', icon: 'copy', run: () => navigator.clipboard?.writeText(item.subjectLine || item.name) },
+        item.changed && { label: 'Back to the file’s subject', icon: 'reset', run: () => sender.setSubject(item, undefined) },
+        SEP,
+        !item.isDesign && item.path === undefined && { label: 'Remove from the list', icon: 'close', danger: true, run: () => sender.removeFile(item) },
+      ]),
+    )}>
     <button
       type="button"
       class="block w-full py-1.5 pl-8.5 pr-8 text-left"

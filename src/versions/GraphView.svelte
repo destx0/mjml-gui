@@ -4,6 +4,7 @@
   view, and in Studio's drawer.
 -->
 <script lang="ts">
+  import { type MenuItem, SEP, context, tidy } from '../core/contextMenu';
   import Button from '../ui/kit/Button.svelte';
   import Icon from '../ui/kit/Icon.svelte';
   import SearchField from '../ui/kit/SearchField.svelte';
@@ -35,6 +36,25 @@
       .join(' ')
       .toLowerCase();
   const rows = $derived(words.length ? layout.rows.filter((r) => ((text) => words.every((w) => text.includes(w)))(textOf(r.commit))) : layout.rows);
+
+  const menuFor = (v: GraphVersion | null): MenuItem[] =>
+    v
+      ? tidy([
+          { label: 'Show what changed', icon: 'compare', run: () => actions.openCommitDiff(v) },
+          { label: 'Preview the emails', icon: 'eye', run: () => actions.openPreview(v) },
+          { label: 'Compare with now', icon: 'compare', run: () => actions.openCompare(v) },
+          SEP,
+          (v.oid !== s.head || s.changes.length > 0) && { label: 'Restore…', icon: 'history', run: () => actions.restore(v) },
+          SEP,
+          { label: 'Copy its description', icon: 'copy', run: () => navigator.clipboard?.writeText(v.message) },
+          { label: 'Copy its ID', icon: 'copy', hint: v.oid.slice(0, 7), run: () => navigator.clipboard?.writeText(v.oid) },
+        ])
+      : [
+          { label: 'Save version…', icon: 'history', run: () => actions.saveVersion() },
+          { label: 'Show changes', icon: 'compare', run: () => actions.openWorkingDiff() },
+          SEP,
+          { label: 'Discard all changes…', icon: 'undo', danger: true, run: () => actions.discard() },
+        ];
 
   function onSearchKey(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     e.stopPropagation();
@@ -78,7 +98,7 @@
       {#each rows as row (row.oid)}
         {const v = $derived(row.commit)}
         {const open = $derived(v ? s.selected === v.oid : s.selected === null)}
-        <li data-version={v ? v.oid : 'working'}>
+        <li data-version={v ? v.oid : 'working'} {@attach context(() => menuFor(v))}>
           <button
             type="button"
             class={['flex w-full items-stretch pl-1.5 pr-2.5 text-left', open ? 'bg-active' : 'hover:bg-hover']}

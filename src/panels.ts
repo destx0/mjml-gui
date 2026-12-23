@@ -173,7 +173,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   // Element outlines start on unless Settings says otherwise.
   editor.onReady(() => pref('canvasOutlines') && !editor.Commands.isActive('sw-visibility') && editor.runCommand('sw-visibility'));
   // The grey dotted desk behind the email; right-click it for other patterns.
-  editor.onReady(() => mountCanvasDesk(editor, popoverMenu));
+  editor.onReady(() => mountCanvasDesk());
 
   if (opts.resetDevices) {
     // The viewport controls (in the status bar, or a floating canvas dock)

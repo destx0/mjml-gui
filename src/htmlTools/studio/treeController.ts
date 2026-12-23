@@ -186,7 +186,15 @@ export function createTreeController(deps: TreeControllerDeps) {
 
   const menuFor = (path: string): MenuItem[] => {
     const e = entryAt(treeModel, path);
-    if (!e || e.kind === 'dir' || e.kind === 'series') return [];
+    if (!e || e.kind === 'dir' || e.kind === 'series') {
+      const row = tree.getItem(path);
+      return [
+        ...(row && 'toggle' in row ? [{ label: row.isExpanded() ? 'Close' : 'Open', icon: 'folder' as const, run: () => row.toggle() }] : []),
+        { separator: true, label: '' },
+        { label: 'New email', icon: 'plus', run: () => void newFile() },
+        { label: 'Add files…', icon: 'upload', run: () => addFiles() },
+      ];
+    }
     const current = getCurrent();
     const folder = getFolder();
     const imgLib = getImgLib();

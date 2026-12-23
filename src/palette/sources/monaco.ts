@@ -17,6 +17,7 @@ interface CodeEditor {
   revealLineInCenter: (line: number) => void;
   getDomNode: () => HTMLElement | null;
   getSupportedActions?: () => { id: string; label: string; run: () => unknown }[];
+  updateOptions?: (o: { contextmenu: boolean }) => void;
   onDidFocusEditorText: (fn: () => void) => unknown;
   onDidDispose: (fn: () => void) => unknown;
   _standaloneKeybindingService?: { lookupKeybinding?: (id: string) => { getUserSettingsLabel?: () => string | null; getLabel?: () => string | null } | undefined };
@@ -100,10 +101,13 @@ function monacoCommands(): PaletteItem[] {
 
 export function provideCodeEditors(): () => void {
   whenMonaco((monaco) => {
+    problemsOn = (uri, line) => (monaco.editor?.getModelMarkers?.({ resource: uri }) || []).some((m: { startLineNumber: number; endLineNumber: number }) => m.startLineNumber <= line && m.endLineNumber >= line);
     const add = (ed: CodeEditor) => {
       // Diff and embedded editors have fewer members.
       if (!ed.onDidFocusEditorText || editors.indexOf(ed) >= 0) return;
       editors.push(ed);
+      // Its right-click is ours (src/contextMenu/code.ts).
+      ed.updateOptions?.({ contextmenu: false });
       ed.onDidFocusEditorText(() => (last = ed));
       ed.onDidDispose(() => {
         editors = editors.filter((e) => e !== ed);
@@ -133,6 +137,13 @@ export function provideCodeEditors(): () => void {
     offLine();
   };
 }
+
+let problemsOn: (uri: unknown, line: number) => boolean = () => false;
+/** Something is wrong with the line the cursor is on. */
+export const problemAtCursor = (ed: { getModel: () => unknown; getPosition: () => { lineNumber: number } | null }) => problemsOn((ed.getModel() as { uri?: unknown } | null)?.uri, ed.getPosition()?.lineNumber || 0);
+
+/** The code editor drawn around `el`. */
+export const codeEditorAt = (el: Element) => editors.find((e) => e.getDomNode()?.contains(el)) || null;
 
 /** Writes at the caret of the code editor that has the focus now; null when none does, or it is read-only. */
 export function codeCaret(): ((text: string) => void) | null {

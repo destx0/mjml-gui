@@ -3,8 +3,7 @@ import mahmail from '../../src';
 import { cmdCodeDock, getCodeDock, isCodeMode, setCodeMode } from '../../src/codeEditor/toggleCodeDock';
 import { LEFT_TAB_KEY, RIGHT_OPEN_KEY, mountShell, Shell } from '../../src/ui/shell';
 import { getLayout } from '../../src/ui/layout';
-import { DESK_COLOR_KEY, DESK_KEY, currentDesk, currentDeskColor, mountCanvasDesk } from '../../src/ui/canvasDesk';
-import { popoverMenu } from '../../src/panels';
+import { DESK_COLOR_KEY, DESK_KEY, currentDesk, currentDeskColor, deskItems, mountCanvasDesk } from '../../src/ui/canvasDesk';
 
 const flush = () => new Promise((r) => setTimeout(r, 20));
 
@@ -24,7 +23,7 @@ describe('shell: code sidebar and Design panel toggles', () => {
     editor.on('change:readyLoad', () => {
       // jsdom never fires the editor's ready callbacks: mount by hand.
       shell = mountShell(editor, {} as any);
-      mountCanvasDesk(editor, popoverMenu);
+      mountCanvasDesk();
       flush().then(() => done());
     });
   }));
@@ -127,34 +126,29 @@ describe('shell: code sidebar and Design panel toggles', () => {
     dock.setSource(was);
   });
 
-  test('right-click on the canvas picks a dotted desk, and it is remembered', () => {
+  /** The canvas menu's Pattern or Color list. */
+  const desk = (label: string) => deskItems().find((i) => i.label === label)!.items as { label: string; checked?: boolean; swatch?: string; run: () => void }[];
+
+  test('the canvas menu picks a dotted desk, and it is remembered', () => {
     expect(currentDesk()).toBe('dots');
-    const canvasEl = editor.Canvas.getElement();
-    canvasEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
-    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('.mjml-menu button'));
-    expect(items.map((b) => b.textContent)).toEqual([
-      'Dots', 'Fine dots', 'Large dots', 'Graph paper', 'Staggered dots',
-      'Grey', 'Charcoal', 'Light grey', 'Warm grey', 'Blue grey', 'Sage',
-    ]);
-    expect(items[0].getAttribute('aria-checked')).toBe('true');
-    expect(items[5].getAttribute('aria-checked')).toBe('true');
-    expect(items[6].querySelector<HTMLElement>('.mjml-menu-swatch')?.style.background).toBeTruthy();
-    items[3].click();
+    expect(desk('Pattern').map((i) => i.label)).toEqual(['Dots', 'Fine dots', 'Large dots', 'Graph paper', 'Staggered dots']);
+    expect(desk('Pattern')[0].checked).toBe(true);
+    desk('Pattern')[3].run();
     expect(document.documentElement.getAttribute('data-mj-desk')).toBe('graph');
     expect(localStorage.getItem(DESK_KEY)).toBe('graph');
-    expect(document.querySelector('.mjml-menu')).toBeNull();
+    expect(desk('Pattern')[3].checked).toBe(true);
   });
 
-  test('right-click on the canvas picks a desk color, and it is remembered', () => {
+  test('the canvas menu picks a desk color, and it is remembered', () => {
     expect(currentDeskColor()).toBe('grey');
-    editor.Canvas.getElement().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
-    Array.from(document.querySelectorAll<HTMLButtonElement>('.mjml-menu button')).find((b) => b.textContent === 'Warm grey')!.click();
+    expect(desk('Color').map((i) => i.label)).toEqual(['Grey', 'Charcoal', 'Light grey', 'Warm grey', 'Blue grey', 'Sage']);
+    expect(desk('Color').every((i) => !!i.swatch)).toBe(true);
+    desk('Color')[3].run();
     expect(currentDeskColor()).toBe('warm');
     expect(localStorage.getItem(DESK_COLOR_KEY)).toBe('warm');
     expect(document.head.querySelector('style[data-mj-desk-colors]')?.textContent).toContain('[data-mj-desk-color="warm"]');
     // Back to the default: no attribute, nothing stored.
-    editor.Canvas.getElement().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
-    Array.from(document.querySelectorAll<HTMLButtonElement>('.mjml-menu button')).find((b) => b.textContent === 'Grey')!.click();
+    desk('Color')[0].run();
     expect(document.documentElement.hasAttribute('data-mj-desk-color')).toBe(false);
     expect(localStorage.getItem(DESK_COLOR_KEY)).toBeNull();
   });

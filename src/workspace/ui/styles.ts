@@ -97,6 +97,16 @@ export const WORKSPACE_CSS = `
 .${W}-menu-hint { color: var(--mj-fg-3); font-size: 12px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-menu-item:hover .${W}-menu-hint { color: inherit; opacity: .75; }
 .${W}-menu-head { padding: 8px 10px 4px 26px; color: var(--mj-fg-3); font-size: 12px; font-weight: 500; }
+.${W}-menu:focus, .${W}-menu:focus-visible { outline: none !important; }
+.${W}-menu-item[aria-expanded="true"] { background: var(--mj-hover, var(--mj-bg-3)); }
+.${W}-menu-item:focus .${W}-menu-hint { color: inherit; opacity: .75; }
+.${W}-menu-item:focus:not(:disabled) { background: var(--mj-accent); color: var(--mj-accent-fg); outline: none; }
+.${W}-menu-item.${W}-danger:focus { background: var(--mj-danger); }
+.${W}-menu-item .${W}-menu-more { margin-right: -4px; opacity: .6; }
+.${W}-menu-item .${W}-menu-more svg { transform: rotate(-90deg); width: 12px; height: 12px; }
+.${W}-menu-swatch { width: 14px; height: 14px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
+.${W}-menu-plain .${W}-menu-item { padding-left: 10px; }
+.${W}-menu-plain .${W}-menu-head { padding-left: 10px; }
 .${W}-menu-sep { height: 1px; margin: 4px 6px; background: var(--mj-line); }
 
 /* ---------- toasts ---------- */

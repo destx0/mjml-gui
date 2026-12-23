@@ -102,9 +102,14 @@ export function attachComponentLinks(monaco: any, ed: any, opts: ComponentLinkOp
       opts.open(hit.path);
     }),
   );
+  // In the right-click menu only on a component.
+  const here = ed.createContextKey?.('mahOnComponent', false);
+  const mark = ed.onDidChangeCursorPosition?.((e: any) => here?.set(!!at(e.position)));
+  mark && subs.push(mark);
   const action = ed.addAction?.({
     id: 'mah.openComponent',
     label: 'Open component',
+    precondition: 'mahOnComponent',
     keybindings: [monaco.KeyCode.F12],
     contextMenuGroupId: 'navigation',
     run: () => {

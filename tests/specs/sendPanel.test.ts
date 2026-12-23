@@ -121,10 +121,10 @@ describe('send panel', () => {
     const added = Array.from(src.querySelectorAll('ins')).map((n) => n.textContent);
     expect(added).toEqual(['From: Shop <t@mail.example.com>', 'To: qa@team.dev', 'Subject: [TEST] Spring sale', 'X-Original-To: customers@list.example.com']);
 
-    // Preview: sandboxed, cid images resolved.
+    // Preview: sandboxed (never scripts; same origin only for the right-click menu), cid images resolved.
     (panel().querySelectorAll('[role=radio]')[0] as HTMLButtonElement).click();
     const frame = q<HTMLIFrameElement>('iframe');
-    expect(frame.getAttribute('sandbox')).toBe('');
+    expect(frame.getAttribute('sandbox')).toBe('allow-same-origin');
     expect(frame.srcdoc).toContain('data:image/png;base64,iVBORw0KGgo=');
 
     q<HTMLButtonElement>('[data-go]').click();

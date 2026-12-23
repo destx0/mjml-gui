@@ -1,5 +1,6 @@
 <!-- The card over the preview: one client or all of them, which ones, and the tools. -->
 <script lang="ts">
+  import { type MenuItem, SEP, context, tidy } from '../../../core/contextMenu';
   import { clientGroupIcon } from '../../../clientPreview/clientIcons';
   import Icon from '../../../ui/kit/Icon.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
@@ -23,6 +24,18 @@
   const listed = $derived(ui.clients.filter((c) => c.group === open));
   const tickedIn = (group: string) => ui.clients.filter((c) => c.group === group && c.ticked).length;
   const browse = (group: string) => (browsed = { group, from: settings.current });
+
+  const menuFor = (c: (typeof ui.clients)[number]): MenuItem[] =>
+    tidy([
+      { label: 'Show only this one', icon: 'eye', run: () => (settings.view === 'one' || act.view('one'), act.client(c.id)) },
+      !one && { label: c.ticked ? 'Leave out of All' : 'Show in All', icon: 'check', run: () => act.client(c.id) },
+      { label: one ? 'Every client side by side' : 'One client at a time', icon: 'grid', run: () => act.view(one ? 'all' : 'one') },
+      SEP,
+      { label: 'Render again', icon: 'reset', disabled: !ui.ready, run: act.rerender },
+      { label: 'Dark mode', icon: 'moon', checked: settings.dark || undefined, run: act.toggleDark },
+      SEP,
+      { label: 'Order and hide clients…', icon: 'settings', run: () => act.emulatorSettings() },
+    ]);
 
   let tabs = $state<HTMLElement>();
   function onTabKey(e: KeyboardEvent, i: number) {
@@ -86,6 +99,7 @@
           aria-checked={on}
           title={c.title}
           data-client={c.id}
+          {@attach context(() => menuFor(c))}
           class={['flex h-6.5 w-full items-center gap-2 rounded-md px-1.5', one && on ? 'bg-primary-soft font-medium text-fg' : 'text-fg-2 hover:bg-hover hover:text-fg']}
           onclick={() => act.client(c.id)}>
           {#if !one}

@@ -1,0 +1,158 @@
+/** Right-click in the email: what can be done with the element under the pointer, the text being written, or the desk around it. */
+import type { Component, Editor } from 'grapesjs';
+import { getCodeDock } from '../codeEditor/toggleCodeDock';
+import { type MenuAt, type MenuItem, SEP, tidy } from '../core/contextMenu';
+import { readAttr, setAttrs } from '../mah/editor/attrs';
+import { T } from '../mah/editor/convert';
+import { detachComponent } from '../mah/editor/designRows';
+import { componentTargetOf, mahSourceOf } from '../mah/editor/extract';
+import { pickAssetInto } from '../mah/editor/propFields';
+import { rangeOfComponent } from '../mah/editor/sourceMap';
+import { evEditComponent, getMahState, isMahActive } from '../mah/editor/state';
+import { deskItems } from '../ui/canvasDesk';
+import { getShell } from '../ui/shell';
+import { choicesOf, commandItems } from './commands';
+import { copyText, editItems } from './text';
+
+type Node2 = Element & { __gjsv?: { model?: Component } };
+
+const editing = (editor: Editor) => (editor.getModel() as unknown as { getEditing?: () => (Component & { view?: { el: HTMLElement; disableEditing?: () => void } }) | null }).getEditing?.() || null;
+
+/** Selects what is under the pointer, as a click would; several stay selected when it is one of them. */
+function select(editor: Editor, at: MenuAt): Component | null {
+  const model = (at.path.find((e) => (e as Node2).__gjsv?.model) as Node2 | undefined)?.__gjsv?.model;
+  if (!model) return null;
+  const several = editor.getSelectedAll() as Component[];
+  if (several.length > 1 && several.some((c) => c.getEl()?.contains(at.target))) return editor.getSelected() || null;
+  // The nearest one that can be selected: not a component's own insides.
+  editor.select(model, { useValid: true } as never);
+  return editor.getSelected() || null;
+}
+
+const parents = (editor: Editor, cmp: Component): Component[] => {
+  const root = editor.getWrapper();
+  const out: Component[] = [];
+  for (let p = cmp.parent(); p && p !== root; p = p.parent()) if (!p.get('mahFrozen') && p.get('selectable') !== false && p.get('type') !== T.slot) out.push(p);
+  return out;
+};
+
+function showInCode(editor: Editor, cmp: Component) {
+  const shell = getShell(editor);
+  shell?.setCodeOpen(true);
+  const dock = getCodeDock(editor);
+  if (!dock) return;
+  dock.showTab('source');
+  const range = rangeOfComponent(editor, dock.getSource(), cmp);
+  if (!range) return;
+  dock.code.selectOffsets(range.start, range.start);
+  dock.code.revealOffset(range.start, range.end);
+}
+
+/** What only this kind of element can do. */
+function own(editor: Editor, cmp: Component): MenuItem[] {
+  const type = cmp.get('type');
+  const out: MenuItem[] = [];
+  if (type === T.text || type === T.btn) out.push({ label: 'Edit text', icon: 'tText', hint: 'Double-click', run: () => void cmp.trigger('focus') });
+  if (type === T.include) {
+    const state = getMahState(editor);
+    const path = state ? componentTargetOf(cmp, state).path || '' : '';
+    if (state && state.files[path] !== undefined) {
+      if (path.startsWith('components/')) out.push({ label: 'Edit component', icon: 'component', hint: 'Double-click', run: () => void editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }) });
+      out.push({ label: 'Detach from the component', icon: 'unlink', run: () => void detachComponent(editor, cmp) });
+    }
+  }
+  if (cmp.get('mahTag') === 'img') {
+    out.push({ label: 'Replace picture…', icon: 'tImage', run: () => pickAssetInto(editor, (src) => setAttrs(cmp, { src })) });
+  }
+  const href = readAttr(cmp, 'href') || '';
+  if (/^(https?|mailto|tel):/i.test(href)) out.push({ label: 'Open its link', icon: 'link', run: () => void window.open(href, '_blank', 'noopener') });
+  return out;
+}
+
+export function elementItems(editor: Editor, cmp: Component): MenuItem[] {
+  const up = parents(editor, cmp);
+  const several = (editor.getSelectedAll() as Component[]).length > 1;
+  return tidy([
+    ...(several ? [] : own(editor, cmp)),
+    SEP,
+    ...commandItems([['edit.copy', 'Copy'], ['edit.paste', 'Paste'], ['edit.duplicate', 'Duplicate']]),
+    !several && { label: 'Copy its code', icon: 'code', run: () => copyText(mahSourceOf(editor, cmp)) },
+    SEP,
+    ...commandItems([
+      !several && ['edit.insert', 'Insert after…'],
+      { sub: 'Move', icon: 'move', list: [['edit.up', 'Up'], ['edit.down', 'Down'], ['edit.left', 'To the left'], ['edit.right', 'To the right']] },
+      ['edit.join', 'Join with…'],
+      '-',
+      !several && ['edit.class', 'CSS class…'],
+      !several && 'edit.if',
+      !several && 'edit.each',
+      'edit.elseif',
+      'edit.else',
+      'edit.unwrap',
+      ['edit.component', several ? 'Make them a component' : 'Make it a component'],
+    ]),
+    SEP,
+    !several && up.length > 0 && { label: 'Select around it', icon: 'target', items: up.map((p) => ({ label: p.getName(), run: () => void editor.select(p) })) },
+    !several && { label: 'Show in the code', icon: 'code', run: () => showInCode(editor, cmp) },
+    SEP,
+    ...commandItems([['edit.delete', 'Delete']]),
+  ]);
+}
+
+/** While writing: the text's own menu. */
+const writingItems = (cmp: { view?: { el: HTMLElement; disableEditing?: () => void } }): MenuItem[] =>
+  tidy([
+    ...editItems(cmp.view!.el),
+    SEP,
+    ...commandItems([['edit.token', 'Insert variable…']]),
+    SEP,
+    { label: 'Done writing', icon: 'check', hint: 'Esc', run: () => void cmp.view?.disableEditing?.() },
+  ]);
+
+const emptyItems = (): MenuItem[] =>
+  tidy([
+    ...commandItems(['edit.undo', 'edit.redo', '-', 'edit.insert', ['edit.paste', 'Paste']]),
+    SEP,
+    choicesOf('view.scale', 'Zoom'),
+    ...commandItems([
+      { sub: 'Width', icon: 'ruler', list: ['view.desktop', 'view.tablet', 'view.mobile', '-', ['view.width', 'Another width…']] },
+      'view.client',
+      'view.dark',
+      'view.outlines',
+      ['view.preview', 'Preview alone'],
+    ]),
+    SEP,
+    ...deskItems(),
+    SEP,
+    ...commandItems([{ sub: 'Export', icon: 'export', list: ['export.copy', '-', 'export.html', 'export.vm', 'export.eml', '-', 'export.urls'] }, ['go.send', 'Send test'], ['palette.files', 'Search…']]),
+  ]);
+
+/** From the keyboard: at the selected element, as far as it shows. */
+function placeAt(editor: Editor, at: MenuAt) {
+  const el = editor.getSelected()?.getEl();
+  const frame = editor.Canvas.getFrameEl();
+  if (!el || !frame) return;
+  const [r, f, c] = [el.getBoundingClientRect(), frame.getBoundingClientRect(), editor.Canvas.getElement().getBoundingClientRect()];
+  const scale = frame.offsetWidth ? f.width / frame.offsetWidth : 1;
+  at.x = Math.max(c.left, Math.min(c.right, f.left + r.left * scale + 12));
+  at.y = Math.max(c.top, Math.min(c.bottom, f.top + (r.top + Math.min(r.height / 2, 24)) * scale));
+}
+
+/** null: not in the canvas. */
+export function canvasItems(editor: Editor, at: MenuAt): MenuItem[] | null {
+  if (!isMahActive(editor)) return null;
+  const inEmail = !!at.frame && at.frame === editor.Canvas.getFrameEl();
+  if (!inEmail && !editor.Canvas.getElement()?.contains(at.frame || at.target)) return null;
+  // A client's emulation drawn in the canvas's place: nothing to edit there.
+  if (at.frame && !inEmail) return emptyItems();
+  const now = editing(editor);
+  const writing = now?.view?.el;
+  if (now && writing && (writing.contains(at.target) || (inEmail && at.keyboard))) return writingItems(now);
+  if (at.path.some((e) => e.matches('.gjs-rte-toolbar'))) return now ? writingItems(now) : null;
+  const root = editor.getWrapper();
+  // Its toolbar and grips, and the menu key, are about what is selected.
+  const onTools = !inEmail && at.path.some((e) => e.matches('.gjs-toolbar, .gjs-badge, .mah-ov-badge, .gjs-resizer, [class*="grip"]:not(.mjml-frame-grip), button'));
+  if (at.keyboard) placeAt(editor, at);
+  const cmp = onTools || at.keyboard ? editor.getSelected() : inEmail ? select(editor, at) : null;
+  return cmp && cmp !== root && !cmp.get('mahFrozen') ? elementItems(editor, cmp) : emptyItems();
+}

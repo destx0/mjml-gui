@@ -4,10 +4,7 @@
  * The patterns are CSS in theme.ts (`html[data-mj-desk]`); the colors are
  * below (`html[data-mj-desk-color]`), one shade per theme.
  */
-import type { Editor } from 'grapesjs';
-import type { PopoverItem } from './popover';
-
-type OpenMenu = (at: { x: number; y: number }, items: PopoverItem[]) => unknown;
+import type { MenuItem } from '../core/contextMenu';
 
 export const DESK_KEY = 'mjml-canvas-desk';
 export const DESK_COLOR_KEY = 'mjml-canvas-desk-color';
@@ -95,26 +92,19 @@ function stored<T extends string>(key: string, ok: (v: unknown) => v is T, fallb
   }
 }
 
-/** Restore the remembered desk and add the right-click menu (opened with `openMenu`) to the canvas. */
-export function mountCanvasDesk(editor: Editor, openMenu: OpenMenu) {
+/** Restore the remembered desk. */
+export function mountCanvasDesk() {
   applyDesk(stored(DESK_KEY, isDesk, 'dots'));
   applyDeskColor(stored(DESK_COLOR_KEY, isColor, 'grey'));
-  const canvasEl = editor.Canvas?.getElement?.() as HTMLElement | undefined;
-  if (!canvasEl) return;
-  canvasEl.addEventListener('contextmenu', (e: MouseEvent) => {
-    // Only the empty desk: not the toolbar, badges or grips over it.
-    const target = e.target as HTMLElement;
-    if (target.closest('.gjs-toolbar, .gjs-badge, .gjs-rte-toolbar, [class*="grip"], button, input')) return;
-    e.preventDefault();
-    const pattern = currentDesk();
-    const color = currentDeskColor();
-    const dark = root()?.getAttribute('data-mjml-theme') === 'dark';
-    openMenu({ x: e.clientX, y: e.clientY }, [
-      { heading: 'Pattern' },
-      ...DESKS.map((d) => ({ label: d.label, checked: d.id === pattern, run: () => applyDesk(d.id, true) })),
-      'sep',
-      { heading: 'Color' },
-      ...DESK_COLORS.map((c) => ({ label: c.label, swatch: dark ? c.dark : c.light, checked: c.id === color, run: () => applyDeskColor(c.id, true) })),
-    ]);
-  });
+}
+
+/** Its patterns and colors, for the canvas's right-click menu. */
+export function deskItems(): MenuItem[] {
+  const pattern = currentDesk();
+  const color = currentDeskColor();
+  const dark = root()?.getAttribute('data-mjml-theme') === 'dark';
+  return [
+    { label: 'Pattern', icon: 'grid', items: DESKS.map((d) => ({ label: d.label, checked: d.id === pattern, run: () => applyDesk(d.id, true) })) },
+    { label: 'Color', icon: 'palette', items: DESK_COLORS.map((c) => ({ label: c.label, swatch: dark ? c.dark : c.light, checked: c.id === color, run: () => applyDeskColor(c.id, true) })) },
+  ];
 }

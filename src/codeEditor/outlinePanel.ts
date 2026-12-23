@@ -10,6 +10,7 @@
  * code. Drag a row before or after another to move the whole block (only
  * blocks that are whole: tags and #end in place).
  */
+import { SEP, setContext, tidy } from '../core/contextMenu';
 import { uiIcon, UiIconName } from '../icons';
 import { OutlineKind, OutlineNode, flatten, pathAt } from './outline';
 
@@ -153,6 +154,21 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
         });
         row.append(twist, icon, label, detail, fold);
         row.addEventListener('click', () => opts.reveal(n));
+        const beside = (by: -1 | 1) => {
+          const near = list2[list2.indexOf(n) + by];
+          return n.whole && near?.whole ? near : null;
+        };
+        setContext(row, () =>
+          tidy([
+            { label: 'Go to it', icon: 'target', run: () => opts.reveal(n) },
+            { label: 'Fold or unfold in the code', icon: 'shrink', run: () => opts.fold(n) },
+            SEP,
+            beside(-1) && { label: 'Move up', icon: 'arrowUp', run: () => opts.move(n, beside(-1)!, 'before') },
+            beside(1) && { label: 'Move down', icon: 'move', run: () => opts.move(n, beside(1)!, 'after') },
+            SEP,
+            { label: 'Mark the selected lines as a section', icon: 'outline', run: () => opts.addSection() },
+          ]),
+        );
         row.draggable = n.whole;
         row.addEventListener('dragstart', (e) => {
           dragNode = n;

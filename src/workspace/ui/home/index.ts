@@ -17,7 +17,7 @@ import { kvDel, kvGet, kvSet } from '../../idb';
 import { OpenFile, Session } from '../../session';
 import { LIBRARY_ID, Project, ProjectInfo, ProjectStart } from '../../workspace';
 import { appHeaderLinks, setAppMenuContext } from '../appMenu';
-import { confirm, dialog, el, menu, prompt, toast } from '../kit';
+import { type MenuAnchor, confirm, dialog, el, menu, prompt, toast } from '../kit';
 import { setCovered } from '../../../ui/cover';
 import { openStylesheetEditor } from '../stylesheets';
 import { openInVsCode, rememberFolderPath } from '../vscode';
@@ -181,7 +181,7 @@ export function createHome(editor: Editor, session: Session) {
       const name = await prompt('New component', { label: 'Name', placeholder: 'Footer', ok: 'Create' });
       if (name) await openLibraryFile({ kind: 'component', name: await (await session.library()).createMahComponent(name) });
     },
-    onMenu: (name: string, anchor: HTMLElement) =>
+    onMenu: (name: string, anchor: MenuAnchor) =>
       menu(
         anchor,
         [
@@ -246,7 +246,7 @@ export function createHome(editor: Editor, session: Session) {
     return result === 'ok' ? { ...choice, name: choice.name || 'New project' } : null;
   }
 
-  const projectMenu = (info: ProjectInfo, anchor: HTMLElement) =>
+  const projectMenu = (info: ProjectInfo, anchor: MenuAnchor) =>
     menu(
       anchor,
       [

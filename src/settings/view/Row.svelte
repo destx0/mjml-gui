@@ -4,6 +4,7 @@
   `bare`: the group's title already names it (the label still searches).
 -->
 <script lang="ts">
+  import { type MenuSource, context } from '../../core/contextMenu';
   import type { Snippet } from 'svelte';
   import { useGroup, useSearch, useSection } from './search.svelte';
 
@@ -19,6 +20,7 @@
     dense = false,
     lead,
     id: anchor = '',
+    menu,
     children,
   }: {
     label: string;
@@ -37,6 +39,8 @@
     lead?: Snippet;
     /** What the palette jumps to. */
     id?: string;
+    /** What a right-click on it offers. */
+    menu?: MenuSource;
     children: Snippet;
   } = $props();
 
@@ -63,6 +67,7 @@
   hidden={!hit}
   data-setting={label}
   data-setting-id={anchor || undefined}
+  {@attach context((at) => menu?.(at))}
   class="border-t border-line first:border-t-0 {dense ? 'py-1.5' : 'py-3'} {stack ? 'flex flex-col gap-2.5' : lead ? 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8'}">
   {@render lead?.()}
   {#if !bare}

@@ -10,6 +10,7 @@
   import SearchField from '../../../ui/kit/SearchField.svelte';
   import { floatingLayerOpen } from '../../../ui/kit/layers';
   import type { ProjectInfo } from '../../workspace';
+  import type { MenuAnchor } from '../kit';
   import ProjectCard from './ProjectCard.svelte';
   import Welcome from './Welcome.svelte';
   import type { HomeState } from './state.svelte';
@@ -24,14 +25,14 @@
     onNew: () => void;
     onOpen: (id: string) => void;
     onOpenLibrary: () => void;
-    onProjectMenu: (info: ProjectInfo, anchor: HTMLElement) => void;
+    onProjectMenu: (info: ProjectInfo, anchor: MenuAnchor) => void;
     thumbnail: (info: ProjectInfo) => { html: Promise<string>; release: () => void };
     onMenu: (anchor: HTMLElement) => void;
     library: {
       onNew: () => void;
       onOpen: (component: string) => void;
       onStyle: (path: string) => void;
-      onMenu: (component: string, anchor: HTMLElement) => void;
+      onMenu: (component: string, anchor: MenuAnchor) => void;
       onClose: () => void;
       thumbnail: (component: string) => { html: Promise<string>; release: () => void };
     };

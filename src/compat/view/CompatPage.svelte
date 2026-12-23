@@ -5,6 +5,7 @@
   may break.
 -->
 <script lang="ts">
+  import { context } from '../../core/contextMenu';
   import { tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import AppHeader from '../../ui/kit/AppHeader.svelte';
@@ -18,7 +19,7 @@
   import { floatingLayerOpen } from '../../ui/kit/layers';
   import { fromStore } from '../../ui/kit/store';
   import type { CompatData, CompatFeature, Tier } from '../data';
-  import { KEY_FAMILIES, TIERS, breaksIn, compatData, familyName, loadCompat, searchFeatures, targetsFor, verdict } from '../data';
+  import { KEY_FAMILIES, TIERS, breaksIn, caniemailUrl, compatData, familyName, loadCompat, searchFeatures, targetsFor, verdict } from '../data';
   import type { IssueGroup } from '../diagnose';
   import { compatSettings, onCompatSettings, toggleCompatFamily } from '../settings';
   import FamilyIcon from './FamilyIcon.svelte';
@@ -280,7 +281,12 @@
               data-slug={f.slug}
               tabindex={f === current ? 0 : -1}
               class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2.5 py-1.5 text-left hover:bg-hover aria-selected:bg-active"
-              onclick={() => pick(f)}>
+              onclick={() => pick(f)}
+              {@attach context(() => [
+                { label: 'Show it', icon: 'info', run: () => pick(f) },
+                { label: 'Open on caniemail.com', icon: 'link', run: () => void window.open(caniemailUrl(f.slug), '_blank', 'noopener') },
+                { label: 'Copy its name', icon: 'copy', run: () => navigator.clipboard?.writeText(f.title) },
+              ])}>
               <span class="min-w-0">
                 <span class="truncate-1 block text-fg">{f.title}{#if hitCount(f) > 1}<span class="text-fg-3 tabular"> · {hitCount(f)}×</span>{/if}</span>
                 <span class="truncate-1 block text-xs text-fg-3">{(f.description || CATEGORY_LABEL[f.category] || '').replace(/`/g, '')}</span>

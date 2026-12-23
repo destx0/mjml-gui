@@ -3,12 +3,13 @@
   same dialog opens from the palette (Alt+Enter on a command).
 -->
 <script lang="ts">
+  import type { MenuItem } from '../../../core/contextMenu';
   import { fromStore } from '../../../ui/kit/store';
   import Button from '../../../ui/kit/Button.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import Icon from '../../../ui/kit/Icon.svelte';
   import { CATALOG, commandInfo } from '../../../palette/catalog';
-  import { chordKeys, chordText, keyOverrides, keysFor, normalChord, onKeys, resetKeys } from '../../../palette/keys';
+  import { chordKeys, chordText, keyOverrides, keysFor, normalChord, onKeys, resetKeys, setKeys } from '../../../palette/keys';
   import { recordKeys } from '../../../palette/recorder';
   import type { SectionContext } from '../../ui';
   import Group from '../Group.svelte';
@@ -39,6 +40,14 @@
     return out.map((g) => ({ ...g, lines: g.lines.filter((l) => l.keys.length || changed[l.id]) })).filter((g) => g.lines.length);
   });
   const anyChanged = $derived(Object.keys(own.current).length > 0);
+
+  const menuFor = (l: Line): MenuItem[] => {
+    const out: MenuItem[] = [];
+    if (!l.fixed) out.push({ label: l.keys.length ? 'Change the shortcut…' : 'Add a shortcut…', icon: 'keyboard', run: () => void recordKeys({ id: l.id, title: l.title, keys: l.defaults }) });
+    if (!l.fixed && l.keys.length) out.push({ label: 'No shortcut', icon: 'close', run: () => setKeys(l.id, [], l.defaults, l.title) });
+    if (own.current[l.id]) out.push({ label: `Back to ${l.defaults.length ? chordText(l.defaults[0]) : 'no shortcut'}`, icon: 'reset', run: () => resetKeys(l.id) });
+    return out;
+  };
 </script>
 
 {#each groups as g, i (g.title)}
@@ -50,7 +59,7 @@
       {/if}
     {/snippet}
     {#each g.lines as l (l.id)}
-      <Row label={l.title} keywords="shortcut key {l.words} {l.keys.map(chordText).join(' ')} {g.title}" changed={!!own.current[l.id]} dense id="key:{l.id}">
+      <Row label={l.title} keywords="shortcut key {l.words} {l.keys.map(chordText).join(' ')} {g.title}" changed={!!own.current[l.id]} dense id="key:{l.id}" menu={() => menuFor(l)}>
         {#if own.current[l.id]}<IconButton icon="reset" size="sm" label="Back to {l.defaults.length ? chordText(l.defaults[0]) : 'no shortcut'}" onclick={() => resetKeys(l.id)} />{/if}
         {#if l.fixed}
           <span class="flex h-7 items-center gap-2.5 px-1.5" title="This one can’t be changed">

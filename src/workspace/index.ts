@@ -16,6 +16,7 @@ import { bindProjectAssets } from './ui/assets';
 import { createComponentBlocks } from './ui/blocks';
 import { createProjectVersions } from './ui/projectVersions';
 import { Route, createRouter } from './router';
+import { mountAppContextMenu } from '../contextMenu/app';
 import { mountAppPalette } from '../palette/mount';
 import { cmdCompatGuide, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../core/contracts';
 import { leaveCompatGuide } from '../compat/guideState';
@@ -86,6 +87,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
       bindProjectAssets(editor, session);
       const offPalette = mountAppPalette(editor, { session, home, topbar, go: router?.open ?? plainGo(editor, home) });
       editor.on('destroy', offPalette);
+      editor.on('destroy', mountAppContextMenu(editor));
     };
     const shell = getShell(editor);
     shell ? mount(shell) : editor.once(evShellReady, mount);

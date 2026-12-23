@@ -3,6 +3,7 @@
   (thumbnail at the output size). Delete removes the focused one.
 -->
 <script lang="ts">
+  import { context } from '../../core/contextMenu';
   import Icon from '../../ui/kit/Icon.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
   import Kbd from '../../ui/kit/Kbd.svelte';
@@ -50,6 +51,7 @@
         aria-selected={i === fixer.current}
         class="group grid cursor-pointer grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-hover aria-selected:bg-active"
         onclick={() => fixer.select(i)}
+        {@attach context(() => (fixer.select(i), null))}
         onkeydown={(e) => {
           if (e.key === 'Delete' || e.key === 'Backspace') {
             e.preventDefault();

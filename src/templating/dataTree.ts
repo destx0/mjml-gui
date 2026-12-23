@@ -573,6 +573,8 @@ export function createDataTree(opts: DataTreeOptions) {
     more.addEventListener('click', () => rowMenu(path, more, node));
     node.appendChild(more);
     node.addEventListener('contextmenu', (e) => {
+      // Writing in it: the text's own menu.
+      if ((e.target as HTMLElement).tagName === 'INPUT') return;
       e.preventDefault();
       rowMenu(path, { x: e.clientX, y: e.clientY }, node);
     });

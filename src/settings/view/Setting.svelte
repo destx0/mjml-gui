@@ -1,6 +1,7 @@
 <!-- One setting from the schema (../schema): its row, the control its kind asks for, and "back to default" once changed. -->
 <script lang="ts">
   import { untrack } from 'svelte';
+  import type { MenuItem } from '../../core/contextMenu';
   import IconButton from '../../ui/kit/IconButton.svelte';
   import Segmented from '../../ui/kit/Segmented.svelte';
   import Select from '../../ui/kit/Select.svelte';
@@ -35,9 +36,17 @@
     e.preventDefault();
     commit();
   };
+
+  const menu = (): MenuItem[] => {
+    const out: MenuItem[] = [];
+    if (c.kind === 'toggle') out.push({ label: now.value ? 'Turn off' : 'Turn on', icon: 'check', disabled: !now.live, run: () => set(!now.value) });
+    if (c.kind === 'choice') options.forEach((o) => out.push({ label: o.label, swatch: o.color, checked: o.value === String(now.value), run: () => set(o.value) }));
+    if (now.changed) out.push({ label: '', separator: true }, { label: `Back to the default: ${valueText(s, s.def)}`, icon: 'reset', run: () => resetSetting(s, ctx.editor) });
+    return out[0]?.separator ? out.slice(1) : out;
+  };
 </script>
 
-<Row label={s.label} hint={s.hint} tip={s.tip} keywords="{s.keywords || ''} {s.group}" changed={now.changed} dim={!now.live} id={s.id}>
+<Row label={s.label} hint={s.hint} tip={s.tip} keywords="{s.keywords || ''} {s.group}" changed={now.changed} dim={!now.live} id={s.id} {menu}>
   {#if now.changed}
     <IconButton icon="reset" size="sm" label="Back to the default: {valueText(s, s.def)}" onclick={() => resetSetting(s, ctx.editor)} />
   {/if}

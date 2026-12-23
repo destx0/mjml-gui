@@ -914,3 +914,18 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
 - A new Image block has no width: the picture chosen for it brings its own (at most the room there), in one undo step.
 - A dragged picture shows at most 160×120, under the pointer and in the preview; dropped, it has its real size.
 - Studio → Tools → *Compress class names* (`src/htmlTools/classNames.ts`), off by default. DevTools edits run on the source's names.
+
+## A right-click menu everywhere (2026-12-23, v1.39.0)
+- One menu for the whole app (`src/contextMenu/`, drawn by `src/workspace/ui/menu.ts`):
+  the elements and text on the canvas, the empty canvas, code, files, Layers,
+  Search, Changes, Graph, design values, project cards, Studio (tree, preview,
+  clients), PNG fixer, Settings, Compatibility, Send and /install.
+- What is right-clicked decides: its own items first, then those of the panel
+  or page. Links, images, selected text and fields always get copy / paste.
+- A new surface gives its items with `setContext(el, …)` or `{@attach context(…)}`
+  (`src/core/contextMenu.ts`); whole panels and pages list palette commands in
+  `places.ts`, so names, shortcuts and what is possible now stay the same.
+- Shift+right-click opens the browser's own menu (spelling, inspect).
+  Shift+F10 or the menu key opens ours from the keyboard.
+- The Send preview frame is now `sandbox="allow-same-origin"`, like the other
+  previews: still no scripts, but the menu can see what is under the pointer.

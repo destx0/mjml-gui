@@ -1,10 +1,11 @@
-<!-- The card over the preview: one client or all of them, and which ones. -->
+<!-- The card over the preview: one client or all of them, which ones, and the tools. -->
 <script lang="ts">
   import { clientGroupIcon } from '../../../clientPreview/clientIcons';
   import Icon from '../../../ui/kit/Icon.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import Segmented from '../../../ui/kit/Segmented.svelte';
   import type { StudioUi } from '../ui.svelte';
+  import ToolsList from './ToolsList.svelte';
 
   let { ui }: { ui: StudioUi } = $props();
   // svelte-ignore state_referenced_locally (the same while Studio is open)
@@ -35,7 +36,7 @@
 </script>
 
 <aside
-  aria-label="Clients"
+  aria-label="Clients and tools"
   hidden={!prefs.right || ui.empty}
   data-clients-card
   class="ui absolute right-4 top-2.5 z-12 flex max-h-[calc(100%-60px-var(--mhw-insp-h,0px))] w-(--mhw-card-w) origin-top-right flex-col overflow-y-auto rounded-lg border border-line-2 bg-chrome text-xs shadow-pop motion-safe:animate-[mhw-card-in_.14s_ease-out]">
@@ -105,4 +106,5 @@
       </div>
     {/if}
   </div>
+  <ToolsList {ui} />
 </aside>

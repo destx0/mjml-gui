@@ -128,6 +128,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     zoom: (dir) => zoomCtrl.stepZoom(dir),
     resetZoom: () => zoomCtrl.resetZoom(),
     resetWidth: () => statusPainter.resetWidth(),
+    toolsFold: () => clientsCtrl.toggleToolsFold(),
     tool: (id) => editPipe.toggleTool(id),
     allTools: () => editPipe.toggleAllTools(),
     char: (id) => editPipe.toggleCharOpt(id),
@@ -505,6 +506,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     summaries,
     findingsBy,
     persistSettings: () => folderCtrl.persistSettings(),
+    persistPrefs: () => folderCtrl.persistPrefs(),
     paintStatus: () => statusPainter.paintStatus(),
     renderPreview: () => previewRen.renderPreview(),
   });

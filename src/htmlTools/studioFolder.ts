@@ -62,6 +62,7 @@ export interface StudioFolderPrefs {
   leftW?: number;
   drawerW?: number;
   splitW?: number;
+  toolsOpen?: boolean;
   zoom?: number | null;
   gridZoom?: number;
   /** Relative POSIX path of the last open email (e.g. `bad-bps/bad-bps.vm.html`). */
@@ -206,6 +207,7 @@ export function parseStudioConfig(text: string): StudioFolderConfig | null {
       if (typeof pr.leftW === 'number' && isFinite(pr.leftW)) p.leftW = pr.leftW;
       if (typeof pr.drawerW === 'number' && isFinite(pr.drawerW)) p.drawerW = pr.drawerW;
       if (typeof pr.splitW === 'number' && isFinite(pr.splitW)) p.splitW = pr.splitW;
+      if (typeof pr.toolsOpen === 'boolean') p.toolsOpen = pr.toolsOpen;
       if (pr.zoom === null || (typeof pr.zoom === 'number' && isFinite(pr.zoom))) p.zoom = pr.zoom;
       if (typeof pr.gridZoom === 'number' && isFinite(pr.gridZoom)) p.gridZoom = pr.gridZoom;
       if (typeof pr.lastPath === 'string') p.lastPath = pr.lastPath;

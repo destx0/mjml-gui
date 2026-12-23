@@ -19,13 +19,14 @@ export interface ClientsControllerDeps {
   summaries: Map<string, SummaryInfo>;
   findingsBy: Map<string, Findings>;
   persistSettings: () => void;
+  persistPrefs: () => void;
   paintStatus: () => void;
   renderPreview: () => void;
 }
 
 export function createClientsController(deps: ClientsControllerDeps) {
-  const { ui, getCurrent, getRun, keyFor, realSummaryFor, summaries, findingsBy, persistSettings, paintStatus, renderPreview } = deps;
-  const { settings } = ui;
+  const { ui, getCurrent, getRun, keyFor, realSummaryFor, summaries, findingsBy, persistSettings, persistPrefs, paintStatus, renderPreview } = deps;
+  const { prefs, settings } = ui;
 
   const shownIds = () => {
     const list = arrange(VARIANTS).map((v) => v.id);
@@ -111,6 +112,11 @@ export function createClientsController(deps: ClientsControllerDeps) {
     paintClients();
     renderPreview();
   };
+  const toggleToolsFold = () => {
+    prefs.toolsOpen = !prefs.toolsOpen;
+    persistPrefs();
+  };
+
   return {
     shownIds,
     currentSummary,
@@ -122,5 +128,6 @@ export function createClientsController(deps: ClientsControllerDeps) {
     closeFindings,
     toggleFindings,
     toggleDark,
+    toggleToolsFold,
   };
 }

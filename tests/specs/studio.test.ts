@@ -250,7 +250,7 @@ describe('Studio', () => {
     (global as any).fetch = undefined;
   });
 
-  test('the clients float in a card over the preview once a file is open; the top button shows and hides it (remembered)', async () => {
+  test('clients and tools float in a card over the preview once a file is open; the top button shows and hides it (remembered)', async () => {
     page = openStudio(editor);
     await flush();
     const toggle = $('[data-clients]');
@@ -265,8 +265,9 @@ describe('Studio', () => {
     expect(toggle.closest('[data-top]')).not.toBeNull();
     expect(card.contains(choice('Preview', 'All'))).toBe(true);
     expect(card.querySelector('[role="tablist"]')).not.toBeNull();
-    // The tools are over the code they change.
-    expect($('[data-code-head] [data-tools]')).not.toBeNull();
+    // The tools are in the card, and only there.
+    expect(card.querySelector('[data-tools]')).not.toBeNull();
+    expect($('[data-code-head] [data-tools]')).toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     toggle.click();
     expect($('[data-clients]').getAttribute('aria-expanded')).toBe('false');
@@ -527,6 +528,10 @@ describe('Studio', () => {
     expect(rows().every((c) => c === 'false')).toBe(true);
     expect(all.getAttribute('aria-checked')).toBe('false');
     expect(page.output()).toBe(INPUT);
+    // The fold still works on its own.
+    $('[data-fold]').click();
+    expect($('[data-fold]').getAttribute('aria-expanded')).toBe('false');
+    expect(rows()).toEqual([]);
   });
 
   test('Send: a modal of everyone sent to before; tick, select all, add more, send', async () => {

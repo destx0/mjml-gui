@@ -201,6 +201,7 @@ export function createFolderController(deps: FolderControllerDeps) {
         leftW: prefs.leftW,
         drawerW: prefs.drawerW,
         splitW: prefs.splitW,
+        toolsOpen: prefs.toolsOpen,
         zoom: prefs.zoom,
         gridZoom: prefs.gridZoom,
         lastPath: state.current?.kind === 'folder' ? state.current.path : '',

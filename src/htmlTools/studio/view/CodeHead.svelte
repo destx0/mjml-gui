@@ -1,11 +1,10 @@
-<!-- Above the code: Input, Output or both, and the tools between them; while test data is open, the way back to the email. -->
+<!-- Above the code: Input, Output or both; while test data is open, the way back to the email. -->
 <script lang="ts">
   import type { CodePaneMode } from '../../../codeEditor/codePane';
   import Button from '../../../ui/kit/Button.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import Segmented from '../../../ui/kit/Segmented.svelte';
   import type { StudioUi } from '../ui.svelte';
-  import ToolsMenu from './ToolsMenu.svelte';
 
   let { ui }: { ui: StudioUi } = $props();
   // svelte-ignore state_referenced_locally (the same while Studio is open)
@@ -29,7 +28,6 @@
     <Segmented label="Code" size="sm" options={MODES} value={ui.mode} onchange={act.codeMode} />
   {/if}
   <span class="flex-1"></span>
-  {#if !ui.crumb}<ToolsMenu {ui} />{/if}
   {#if ui.missing.count}<Button variant="ghost" size="sm" icon="plus" title={ui.missing.title} onclick={act.addMissing}>Add {ui.missing.count} missing</Button>{/if}
   {#if ui.canFormat}
     <IconButton size="sm" icon="indent" label="Format the HTML: a tag a line, indented (Shift+Alt+F). Velocity and Outlook conditional comments stay intact; only whitespace changes" onclick={act.format} data-format />

@@ -2,7 +2,7 @@
 
 Drags what the card is made of, one by one, and fixes what looks wrong.
 
-**13 steps, effort 39.** ✓ Text beside the icon (true) · ✓ In a box (true) · ✓ Gap 12–20 (16) · ✓ Centred on the icon (-1) · ✓ Title and line close (11) · ✓ Title bold (true) · ✓ Same space above and below (4)
+**11 steps, effort 34.** ✓ Text beside the icon (true) · ✓ In a box (true) · ✓ Gap 12–20 (16) · ✓ Centred on the icon (-1) · ✓ Title and line close (11) · ✓ Title bold (true) · ✓ Same space above and below (4)
 
 | # | Step | Why | Where it was | What changed | Took |
 |---|---|---|---|---|---|
@@ -13,12 +13,10 @@ Drags what the card is made of, one by one, and fixes what looks wrong.
 | 5 | Write “Fast delivery” |  |  |  | 2 clicks, 2 keys |
 | 6 | Drag **Text** from Elements after “Fast delivery” | The second line | Content, no. 1 |  | 1 drag, 1 click |
 | 7 | Write “Order before 3 pm and it arrives tomorrow.” |  |  |  | 2 clicks, 2 keys |
-| 8 | Drag **Box** from Elements after “Write your message” | It needs a card around it | Layout, no. 2 |  | 1 drag, 1 click |
-| 9 | Right-click “image”: Select around it > Row | All of it together |  |  | 3 clicks |
-| 10 | Drag the selected block by its handle onto “box” | Into the box |  |  | 1 drag |
-| 11 | Select “Fast delivery” | To style the title |  |  | 1 click |
-| 12 | Set **Weight** to Bold | The title should stand out | Style, row 4 (21px below the edge) | text font-weight: none → bold | 2 clicks, 1 scroll |
-| 13 | Drag the bottom margin number on the canvas to 4 | Title and line are too far apart |  | text margin-bottom: none → 4px | 1 drag |
+| 8 | Drag **Box** from Elements onto “Fast delivery” | It needs a card around it | Layout, no. 2 | offered: Around the whole row / Into the box / Card | 1 drag, 1 click |
+| 9 | Select “Fast delivery” | To style the title |  |  | 1 click |
+| 10 | Set **Weight** to Bold | The title should stand out | Style, row 4 (21px below the edge) | text font-weight: none → bold | 2 clicks, 1 scroll |
+| 11 | Drag the bottom margin number on the canvas to 4 | Title and line are too far apart |  | text margin-bottom: none → 4px | 1 drag |
 
 ## The result
 

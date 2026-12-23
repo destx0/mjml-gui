@@ -2,7 +2,7 @@
 
 Starts with two equal columns, as in other editors, and repairs it by properties.
 
-**22 steps, effort 60.** ✓ Text beside the icon (true) · ✓ In a box (true) · ✓ Gap 12–20 (16) · ✓ Centred on the icon (-1) · ✓ Title and line close (11) · ✓ Title bold (true) · ✓ Same space above and below (4)
+**18 steps, effort 50.** ✓ Text beside the icon (true) · ✓ In a box (true) · ✓ Gap 12–20 (16) · ✓ Centred on the icon (-1) · ✓ Title and line close (11) · ✓ Title bold (true) · ✓ Same space above and below (4)
 
 | # | Step | Why | Where it was | What changed | Took |
 |---|---|---|---|---|---|
@@ -13,21 +13,17 @@ Starts with two equal columns, as in other editors, and repairs it by properties
 | 5 | Set **Size** (Width) to 48 | Far too big for an icon | Image, row 2 | image width: none → 48 | 3 clicks, 1 key |
 | 6 | Drag **Text** from Elements onto “column 2” | The title | Content, no. 1 |  | 1 drag, 1 click |
 | 7 | Write “Fast delivery” |  |  |  | 2 clicks, 2 keys |
-| 8 | Drag **Text** from Elements after “Fast delivery” | The second line | Content, no. 1 |  | 1 drag, 1 click, 1 correction |
+| 8 | Drag **Text** from Elements after “Fast delivery” | The second line | Content, no. 1 |  | 1 drag, 1 click |
 | 9 | Write “Order before 3 pm and it arrives tomorrow.” |  |  |  | 2 clicks, 2 keys |
 | 10 | Right-click “image”: Select around it > Column | The icon’s column is much too wide |  |  | 3 clicks |
 | 11 | Set **Width** to 48px | As wide as the icon | Layout, row 2 | column width: 50% → 48px, column width: 50% → none | 3 clicks, 1 key |
 | 12 | Right-click “image”: Select around it > Row |  |  |  | 3 clicks |
 | 13 | Set **Columns** to Middle | Text centred on the icon | Layout, row 4 | columns valign: none → middle | 1 click |
 | 14 | Set **Stack** to off | The icon should stay beside the text on phones | Layout, row 5 | columns no-stack: none → on | 1 click |
-| 15 | Drag **Box** from Elements onto “Fast delivery” | It needs a card around it | Layout, no. 2 | offered: Into the box / Card | 1 drag, 1 click |
-| 16 | Undo | It only went around the title |  |  | 1 key |
-| 17 | Drag **Box** from Elements after “Write your message” | A box first, then move everything in | Layout, no. 2 |  | 1 drag, 1 click |
-| 18 | Right-click “image”: Select around it > Row |  |  |  | 3 clicks |
-| 19 | Drag the selected block by its handle onto “box” | Into the box |  |  | 1 drag |
-| 20 | Select “Fast delivery” | To style the title |  |  | 1 click |
-| 21 | Set **Weight** to Bold | The title should stand out | Style, row 4 (21px below the edge) | text font-weight: none → bold | 2 clicks, 1 scroll |
-| 22 | Drag the bottom margin number on the canvas to 4 | Title and line are too far apart |  | text margin-bottom: none → 4px | 1 drag |
+| 15 | Drag **Box** from Elements onto “Fast delivery” | It needs a card around it | Layout, no. 2 | offered: Around the whole row / Into the box / Card | 1 drag, 1 click |
+| 16 | Select “Fast delivery” | To style the title |  |  | 1 click |
+| 17 | Set **Weight** to Bold | The title should stand out | Style, row 4 (21px below the edge) | text font-weight: none → bold | 2 clicks, 1 scroll |
+| 18 | Drag the bottom margin number on the canvas to 4 | Title and line are too far apart |  | text margin-bottom: none → 4px | 1 drag |
 
 ## The result
 

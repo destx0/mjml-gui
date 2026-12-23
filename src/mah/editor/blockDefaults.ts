@@ -57,8 +57,8 @@ export function applyBlockDefaults(editor: Editor, added: Component | Component[
   const { defaults } = projectSettings(editor);
   if (!Object.keys(defaults).length || OWN_LOOK.test(blockId)) return;
   const visit = (c: Component) => {
-    if (c.get('mahFrozen')) return;
-    const look = defaults[kindOf(c)];
+    // A component's own drawing stays; its content areas are looked through.
+    const look = !c.get('mahFrozen') && defaults[kindOf(c)];
     look && isNew(c) && setAttrs(c, editsOf(look));
     c.components().models.slice().forEach(visit);
   };

@@ -391,6 +391,15 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
 
   // From Elements, not from the email.
   const fresh = one && !isComponent(items[0]);
+  // A box for the whole row it's in; first when that is a picture with its text.
+  const row = fresh && kinds[0] === 'box' ? closest(target, (c) => kindOf(c) === 'row') : undefined;
+  if (row && colsOf(row).length > 1) {
+    const whole = choice('around-row', 'Around the whole row', (load, t) => around('').run(load, closest(t, (c) => kindOf(c) === 'row')!));
+    const pictured = colsOf(row).some((c) => kids(c).length === 1 && kindOf(kids(c)[0]) === 'image');
+    const boxed = kindOf(row.parent()!) === 'box' && kids(row.parent()!).length === 1;
+    const one = kind === 'row' ? [] : [around(AROUND.box), card()];
+    return pictured && !boxed ? [whole, ...one] : [...one, whole];
+  }
   if (fresh && AROUND[kinds[0]] && ['heading', 'text', 'image', 'button', 'list', 'table', 'quote', 'menu', 'social', 'video', 'use', 'grid'].includes(kind)) {
     return [around(AROUND[kinds[0]]), card()];
   }

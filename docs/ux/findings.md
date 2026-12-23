@@ -10,17 +10,18 @@ icon card, before and after (steps / effort; every check of the card passes now)
 | | Expert | Knows some | Beginner | Wrong turn |
 |---|---|---|---|---|
 | Before | 11 / 30 | 14 / 33 | 14 / 39 | 27 / 67 |
-| After | 9 / 27 | 10 / 29 | 13 / 39 | 22 / 60 |
+| v1.42.0 | 9 / 27 | 10 / 29 | 13 / 39 | 22 / 60 |
+| v1.43.0 | 9 / 26 | 10 / 28 | 11 / 34 | 18 / 50 |
 
 The steps left out are ones the new defaults make needless. The letter was not
 built again.
 
-## Still open
+**Fixed in v1.43.0**, what was left:
 
-- Detach on a Feature card: its texts lose the space at their sides.
-- A box can't be dropped around a whole row in one go; it lands between the texts.
-- A section's "Align: Center" doesn't centre rows and buttons in it.
-- The preview still moves the target while passing slowly. Fast moves no longer change it.
+- A new text in a card like Feature card lines up with what is in it. (Not Detach's fault: the card's space at the sides came from a class only its own example texts had.) And a drop on its head offers "Into the card".
+- A new box dropped on a text beside a picture goes around the whole row; elsewhere that is one of the choices.
+- A section's, box's or column's Align also places the buttons and narrower boxes and rows in it.
+- While the pointer travels the email stands as it was; the preview comes when it slows down.
 
 The letter took **1,024 steps**: 157 drags, 1,397 clicks, 516 keys. 163
 properties set, 30 undos, 25 deletes, 132 corrections while dragging, 22 drops

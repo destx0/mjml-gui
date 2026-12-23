@@ -2,7 +2,7 @@
 
 Knows Box and Icon row, builds from the outside in.
 
-**10 steps, effort 29.** ✓ Text beside the icon (true) · ✓ In a box (true) · ✓ Gap 12–20 (16) · ✓ Centred on the icon (-1) · ✓ Title and line close (11) · ✓ Title bold (true) · ✓ Same space above and below (4)
+**10 steps, effort 28.** ✓ Text beside the icon (true) · ✓ In a box (true) · ✓ Gap 12–20 (16) · ✓ Centred on the icon (-1) · ✓ Title and line close (11) · ✓ Title bold (true) · ✓ Same space above and below (4)
 
 | # | Step | Why | Where it was | What changed | Took |
 |---|---|---|---|---|---|
@@ -11,7 +11,7 @@ Knows Box and Icon row, builds from the outside in.
 | 3 | Select “image” |  |  |  | 1 click |
 | 4 | Set **Source** to cid:truck | My icon | Image, row 1 | image src: none → cid:truck | 3 clicks, 1 key |
 | 5 | Write “Fast delivery” |  |  |  | 2 clicks, 2 keys |
-| 6 | Drag **Text** from Elements after “Fast delivery” | The second line | Content, no. 1 |  | 1 drag, 1 click, 1 correction |
+| 6 | Drag **Text** from Elements after “Fast delivery” | The second line | Content, no. 1 |  | 1 drag, 1 click |
 | 7 | Write “Order before 3 pm and it arrives tomorrow.” |  |  |  | 2 clicks, 2 keys |
 | 8 | Select “Fast delivery” | To style the title |  |  | 1 click |
 | 9 | Set **Weight** to Bold | The title should stand out | Style, row 4 (21px below the edge) | text font-weight: none → bold | 2 clicks, 1 scroll |

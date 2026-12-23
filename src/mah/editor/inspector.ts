@@ -51,6 +51,7 @@ import { componentLists, componentPropSpecs } from '../include';
 import { listField, pickAssetInto, propField } from './propFields';
 import { hasLinks, linkColorBinding, textColorBinding } from './colors';
 import { readSpacing } from '../../ui/canvasInspector';
+import { alignBinding } from './alignment';
 import { fillRow, shareWidths } from './drag/fit';
 import { blockDefaultsField, blockKindLabel, hasBlockDefaults } from './blockDefaults';
 import { CONDITIONS_CSS, showWhenField } from './conditions';
@@ -147,7 +148,7 @@ const NEW_ONES = 'New ones';
 
 /** Which layout rows lead, by tag; a tag not listed shows all of them. */
 const LAYOUT_FIRST: Record<string, string[]> = {
-  section: ['Max width', 'Align', 'Full bleed'],
+  section: ['Max width', 'Full bleed'],
   box: ['Width', 'Align'],
   div: ['Width', 'Align'],
   row: ['Layout', '', 'Gap', 'Columns', 'Stack'],
@@ -562,7 +563,6 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
         placeholder: 'email',
       }),
     );
-    add('Align', segmentedField(b, { attr: 'align', segments: ALIGN, toggle: true, title: 'Content alignment' }));
     add(
       'Full bleed',
       toggleField(b, {
@@ -854,11 +854,11 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
     );
     add(
       'Align',
-      segmentedField(b, {
+      segmentedField(type === T.box || type === T.col ? alignBinding(editor, cmp) : b, {
         attr: 'style:text-align',
         segments: TEXT_ALIGN,
         toggle: true,
-        title: 'Text alignment',
+        title: type === T.box || type === T.col ? 'Everything in it: texts, buttons, narrower boxes and rows' : 'Text alignment',
       }),
     );
     typographyRows(editor, b, add);

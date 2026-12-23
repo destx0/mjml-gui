@@ -37,8 +37,8 @@ export interface Dropped {
 const SLOW = 0.12;
 /** Over this long (ms), so one odd event doesn't count. */
 const TRAIL = 80;
-/** Faster than this it's on its way: nothing moves aside until it slows down, so what one goes to stays where it is. */
-const FAST = 0.9;
+/** Faster than this it's on its way: the email stands as it was until it slows down, so what one goes to stays where it is. */
+const FAST = 0.3;
 /** This far outside the email (px) still counts as over it: to scroll, and to drop on its edges. */
 const AROUND = 44;
 /** Still for this long: slow. */
@@ -170,7 +170,7 @@ export class DragSession {
     this.trail.push({ p, t: now });
     const speed = from && now - from.t >= TRAIL / 2 ? Math.hypot(p.x - from.p.x, p.y - from.p.y) / (now - from.t) : undefined;
     this.slow = speed !== undefined && speed < SLOW;
-    this.fast = speed !== undefined && speed > FAST;
+    this.fast = speed === undefined || speed > FAST;
     this.p = this.held(p);
     this.stage.follow(p);
     this.rest && clearTimeout(this.rest);
@@ -185,6 +185,10 @@ export class DragSession {
         this.raf = 0;
         // Out of the email it always counts: letting go there changes nothing.
         if (!this.fast || !this.p || !this.inEmail(this.p)) this.update();
+        else if (this.trial) {
+          this.back();
+          this.changedAt = this.aim = undefined;
+        }
         this.autoScroll();
       });
   }

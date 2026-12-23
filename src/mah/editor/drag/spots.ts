@@ -206,7 +206,8 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
   }
   const r = scene.rectOf(leaf);
   if (!r) return undefined;
-  const blank = !!hit.near || (parts(leaf).every((c) => scene.isMoving(c)) && (holdsBlocks(leaf) || kindOf(leaf) === 'row'));
+  // A component's own drawing, around its content area, isn't blank: on it is on the component.
+  const blank = (!!hit.near && kindOf(leaf) !== 'use') || (parts(leaf).every((c) => scene.isMoving(c)) && (holdsBlocks(leaf) || kindOf(leaf) === 'row'));
   const on = slow && (blank ? ((hit.near && nextTo(scene, p, hit.near, scene.rectOf(hit.near))) ?? beside(scene, p, leaf, r, 12)) : onBlock(scene, p, leaf, r));
   if (on) return on;
   if (blank) {

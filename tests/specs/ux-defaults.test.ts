@@ -59,6 +59,30 @@ test('onto a component with a content area: into it is offered', async () => {
   expect(source()).toMatch(/<Card title="T"><p>In<\/p><btn[^>]*>Go<\/btn><\/Card>/);
 });
 
+test('a new box on the text beside a picture goes around both; on one of two texts, around that one first', async () => {
+  const box = () => [JSON.parse(JSON.stringify((editor.Blocks as any).get('mahb-box').get('content')))].flat();
+  const labels = (c: Component) => planFor(editor, box(), { mode: 'on', target: c } as any, undefined)!.choices.map((x) => x.label);
+  await open('<section><row><col width="48px"><img src="a.png" width="48"></col><col><p>A</p></col></row></section>');
+  expect(labels(by('p'))).toEqual(['Around the whole row', 'Into the box', 'Card']);
+  const items = box();
+  perform({ editor, take: () => items, widthOf: () => 600, naturalOf: () => undefined } as unknown as Making, planFor(editor, items, { mode: 'on', target: by('p') } as any, undefined)!);
+  expect(source()).toMatch(/<section><box[^>]*><row>.*<p>A<\/p><\/col><\/row><\/box><\/section>/);
+  await open('<section><row><col><p>A</p></col><col><p>B</p></col></row></section>');
+  expect(labels(by('p'))[0]).toBe('Into the box');
+  expect(labels(by('p'))).toContain('Around the whole row');
+});
+
+test('a section’s alignment also places its buttons and narrower boxes, not those with their own; one undo', async () => {
+  await open('<section><p>A</p><btn href="https://a.b" align="left">Go</btn><btn href="https://a.b" align="right">No</btn><box width="200"><p>B</p></box></section>');
+  const before = source();
+  const { el } = mahSections(editor, by('section'));
+  (el.querySelector('[data-attr="style:text-align"] [data-value="center"]') as HTMLElement).click();
+  expect(source()).toMatch(/<section style="text-align: ?center">.*align="center">Go.*align="right">No.*<box width="200" align="center">/);
+  await tick();
+  editor.UndoManager.undo();
+  expect(source()).toBe(before);
+});
+
 test.each([
   ['48px', '<col width="48px"></col><col></col>'],
   ['30%', '<col width="30%"></col><col width="70%"></col>'],

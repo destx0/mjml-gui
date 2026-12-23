@@ -21,7 +21,9 @@ window.ux = (() => {
     const out = [];
     const walk = (c, depth) =>
       c.components().models.forEach((k) => {
-        if (k.get('mahFrozen') || k.get('type') === 'textnode') return;
+        // A component's own drawing isn't the email's, what is in its content area is.
+        if (k.get('mahFrozen')) return walk(k, depth);
+        if (k.get('type') === 'textnode') return;
         if (k.get('mahTag') || k.get('type') === 'mahl-directive') out.push({ c: k, depth });
         if (!['mahl-text', 'mahl-btn'].includes(k.get('type'))) walk(k, depth + 1);
       });

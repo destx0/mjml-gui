@@ -49,22 +49,9 @@
     {
       "do": "drop",
       "block": "Box",
-      "target": "Write your message",
-      "at": "after",
-      "why": "It needs a card around it"
-    },
-    {
-      "do": "menu",
-      "target": "image",
-      "item": "Select around it > Row",
-      "why": "All of it together"
-    },
-    {
-      "do": "drop",
-      "from": "selected",
-      "target": "box",
+      "target": "Fast delivery",
       "at": "on",
-      "why": "Into the box"
+      "why": "It needs a card around it"
     },
     {
       "do": "select",

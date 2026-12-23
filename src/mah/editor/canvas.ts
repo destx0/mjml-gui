@@ -60,6 +60,8 @@ body { margin: 0; }
 .mahl-directive[data-mah-hue="2"] { --mah-line: #b8860b; }
 .mahl-directive[data-mah-hue="3"] { --mah-line: #b0509b; }
 .mahl-directive[data-mah-line="close"][data-mah-of]::after { content: " of " attr(data-mah-of); opacity: .75; }
+/* A cell in the email: the space of what's in it stays in it. */
+:where([data-mah-cell]) { display: flow-root; }
 /* A box, section or column with nothing in it. */
 :is([data-gjs-type="${T.box}"], [data-gjs-type="${T.col}"]):not(:has(> *)):not([style*="min-height"])::after {
   content: "Drop something here"; display: block; border: 1px dashed rgba(127, 140, 132, .45); border-radius: 6px;

@@ -210,6 +210,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         'data-gjs-type': model.get('type'),
       };
       if (tag === 'box') set['data-mah-box'] = '';
+      if (tag === 'box' || tag === 'section') set['data-mah-cell'] = '';
       // The compiler's `trim-end` is for these.
       if (/^(p|h[1-6]|ul|ol)$/.test(tag) && !own.class && !/(^|[;\s])margin(-bottom)?\s*:/.test(own.style || '')) set['data-mah-plain'] = '';
       if (this.__isDraggable?.()) set.draggable = 'true';

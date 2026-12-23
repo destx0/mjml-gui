@@ -2,7 +2,7 @@
 
 Knows the ready-made cards and the right-click menu.
 
-**9 steps, effort 27.** ✓ Text beside the icon (true) · ✓ In a box (true) · ✓ Gap 12–20 (16) · ✓ Centred on the icon (-2) · ✓ Title and line close (7) · ✓ Title bold (true) · ✓ Same space above and below (4)
+**9 steps, effort 26.** ✓ Text beside the icon (true) · ✓ In a box (true) · ✓ Gap 12–20 (16) · ✓ Centred on the icon (-2) · ✓ Title and line close (7) · ✓ Title bold (true) · ✓ Same space above and below (4)
 
 | # | Step | Why | Where it was | What changed | Took |
 |---|---|---|---|---|---|
@@ -11,7 +11,7 @@ Knows the ready-made cards and the right-click menu.
 | 3 | Set **text *** to Fast delivery | My title | Component, row 3 | IconCard text: text → Fast delivery | 3 clicks, 1 key |
 | 4 | **Not possible:** A second line in the ready-made Icon card | It takes one text only |  |  |  |
 | 5 | Right-click “IconCard”: Detach | As plain blocks it can take one |  |  | 2 clicks |
-| 6 | Drag **Text** from Elements after “Fast delivery” | The second line | Content, no. 1 |  | 1 drag, 1 click, 1 scroll, 1 correction |
+| 6 | Drag **Text** from Elements after “Fast delivery” | The second line | Content, no. 1 |  | 1 drag, 1 click, 1 scroll |
 | 7 | Write “Order before 3 pm and it arrives tomorrow.” |  |  |  | 2 clicks, 2 keys |
 | 8 | Select “Fast delivery” | To style the title |  |  | 1 click |
 | 9 | Set **Weight** to Bold | The title should stand out | Style, row 4 (43px below the edge) | text font-weight: none → bold | 2 clicks, 1 scroll |

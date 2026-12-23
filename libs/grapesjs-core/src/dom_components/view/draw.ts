@@ -57,6 +57,9 @@ function flush() {
   if (failed) throw failed.error;
 }
 
+/** In a batch: draw what changed so far, to measure it. */
+export const drawNow = () => flush();
+
 /** Everything `fn` changes is drawn once, when it's done. */
 export function batch<T>(fn: () => T): T {
   depth++;

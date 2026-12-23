@@ -94,29 +94,6 @@
       "why": "It needs a card around it"
     },
     {
-      "do": "undo",
-      "why": "It only went around the title"
-    },
-    {
-      "do": "drop",
-      "block": "Box",
-      "target": "Write your message",
-      "at": "after",
-      "why": "A box first, then move everything in"
-    },
-    {
-      "do": "menu",
-      "target": "image",
-      "item": "Select around it > Row"
-    },
-    {
-      "do": "drop",
-      "from": "selected",
-      "target": "box",
-      "at": "on",
-      "why": "Into the box"
-    },
-    {
       "do": "select",
       "target": "Fast delivery",
       "why": "To style the title"

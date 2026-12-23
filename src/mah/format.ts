@@ -18,6 +18,8 @@ export interface FormatOptions {
   /** Tags wider than this break one attribute per line. Default 100. */
   lineWidth?: number;
   indent?: string;
+  /** .mah source: a picture among blocks has its own line too (see `isBlockSource`). */
+  source?: boolean;
 }
 
 function attrText(a: MahAttr): string {
@@ -68,9 +70,29 @@ export function isBlockContent(node: MahElement): boolean {
   });
 }
 
+/** `<img>`, or a link around one. */
+export const isPicture = (n: MahNode): boolean =>
+  n.type === 'element' && (n.name === 'img' || (n.name === 'a' && n.children.length === 1 && isPicture(n.children[0])));
+
+/**
+ * The same for .mah source, where a picture among blocks is a block. The
+ * space between two pictures shows in the email: without any, they stay on one
+ * line (`Printer.block`).
+ */
+export function isBlockSource(node: MahElement): boolean {
+  if (isBlockContent(node)) return true;
+  if (RAW_TEXT_TAGS.has(node.name) || printTight.has(node)) return false;
+  const list = node.children.filter((c) => !isBlankText(c));
+  const isBlock = (c: MahNode | undefined) => !!c && c.type === 'element' && !INLINE_TAGS.has(c.name);
+  return list.some(isBlock) && list.every((c) => isPicture(c) || (c.type !== 'text' && (c.type !== 'element' || isBlock(c))));
+}
+
 class Printer {
   private lines: string[] = [];
-  constructor(private width: number, private unit: string) {}
+  private isBlock: (node: MahElement) => boolean;
+  constructor(private width: number, private unit: string, private source = false) {
+    this.isBlock = source ? isBlockSource : isBlockContent;
+  }
 
   private openTag(node: MahElement, pad: string, closer: string): string[] {
     const one = `${pad}<${node.name}${attrsInline(node.attrs)}${closer}`;
@@ -85,7 +107,10 @@ class Printer {
     const pad = this.unit.repeat(depth);
     let pendingBlank = false;
     let printed = false;
+    let last: MahNode | undefined;
     for (const n of nodes) {
+      const glued = this.source && !!last && isPicture(last) && isPicture(n);
+      last = n;
       if (n.type === 'text') {
         if (!n.value.trim()) {
           if (printed && (n.value.match(/\n/g) || []).length >= 2) pendingBlank = true;
@@ -105,7 +130,9 @@ class Printer {
         this.lines.push(pad + n.value);
         continue;
       }
+      const at = this.lines.length;
       this.element(n, depth);
+      if (glued) this.lines.splice(at - 1, 2, this.lines[at - 1] + this.lines[at].trimStart());
     }
   }
 
@@ -124,7 +151,7 @@ class Printer {
       this.lines.push(...tag);
       return;
     }
-    if (isBlockContent(node)) {
+    if (this.isBlock(node)) {
       this.lines.push(...this.openTag(node, pad, '>'));
       this.block(node.children, depth + 1);
       this.lines.push(`${pad}</${node.name}>`);
@@ -145,12 +172,12 @@ class Printer {
 
 /** Print a document (or a node list) canonically. */
 export function printMah(doc: MahDocument | MahNode[], opts: FormatOptions = {}): string {
-  const p = new Printer(opts.lineWidth ?? 100, opts.indent ?? '  ');
+  const p = new Printer(opts.lineWidth ?? 100, opts.indent ?? '  ', opts.source);
   p.block(Array.isArray(doc) ? doc : doc.children, 0);
   return p.toString();
 }
 
 /** Parse and print: the canonical form of a .mah source. */
 export function formatMah(src: string, opts: FormatOptions = {}): string {
-  return printMah(parseMah(src).doc, opts);
+  return printMah(parseMah(src).doc, { source: true, ...opts });
 }

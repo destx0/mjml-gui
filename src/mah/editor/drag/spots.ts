@@ -1,0 +1,242 @@
+/**
+ * Where the pointer is, as a place for what's dragged: under or above a block,
+ * beside it, or on it. Reads positions measured before (never the page), and
+ * the email as it was when the drag began, not the preview on the canvas.
+ */
+import type { Component } from 'grapesjs';
+import { T, includeSlotsOf } from '../convert';
+import { Item, holdsBlocks, isComponent, isTextual, kids, kindOf, typeOf } from './kinds';
+import { accepts, canBeside } from './place';
+
+export interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export type Mode = 'before' | 'after' | 'inside' | 'left' | 'right' | 'on';
+export interface Spot {
+  mode: Mode;
+  target: Component;
+  /** The block the pointer is on or next to: what Tab combines with. */
+  near?: Component;
+  /** While the pointer is in here, this stays the answer (a result on the canvas moves things). */
+  zone?: Rect;
+}
+
+/** The block the pointer went for, where it was before it moved aside. */
+export interface Aim {
+  leaf: Component;
+  rect: Rect;
+}
+
+/** The canvas as last measured, and the email under the preview. */
+export interface Scene {
+  root: Component;
+  items: Item[];
+  rectOf(c: Component): Rect | undefined;
+  /** Dragged, or put there by the preview. */
+  isMoving(c: Component): boolean;
+  /** Its parent before the drag. */
+  parentOf(c: Component): Component | undefined;
+  /** The blocks in it before the drag. */
+  listOf(c: Component): Component[];
+  /** Not made by the preview. */
+  isBase(c: Component): boolean;
+  /** The block a preview's result stands for. */
+  standsFor(c: Component): Component | undefined;
+  /** The pointer went this far sideways since the drag began (none: from outside the email). */
+  sideways?: number;
+}
+
+export const contains = (r: Rect, p: Point, by = 0) => p.x >= r.left - by && p.x <= r.left + r.width + by && p.y >= r.top - by && p.y <= r.top + r.height + by;
+
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+
+/** What's inside a component as places: a component's own drawing has only its content areas. */
+function parts(c: Component): Component[] {
+  const kind = kindOf(c);
+  if (kind === 'use') return includeSlotsOf(c);
+  if (typeOf(c) === T.prim || typeOf(c) === T.text || typeOf(c) === T.btn || kind === 'image') return [];
+  return kids(c).filter((k) => typeOf(k) !== 'textnode' && typeOf(k) !== T.comment);
+}
+
+const isAcross = (c: Component) => ['row', 'tr'].includes(kindOf(c));
+
+interface Hit {
+  /** The deepest block under the pointer. */
+  leaf: Component;
+  /** In its blank space, next to this one of its blocks. */
+  near?: Component;
+  after?: boolean;
+}
+
+/** The dragged blocks are under the pointer: nothing changes. */
+const STAY = 'stay' as const;
+
+function find(scene: Scene, c: Component, p: Point): Hit | typeof STAY {
+  const list = parts(c)
+    .map((k) => ({ k, r: scene.rectOf(k) }))
+    .filter((x): x is { k: Component; r: Rect } => !!x.r && (x.r.width > 0 || x.r.height > 0));
+  const under = list.find((x) => contains(x.r, p));
+  if (under) {
+    if (scene.isMoving(under.k)) return STAY;
+    const real = scene.standsFor(under.k);
+    if (real) return { leaf: real };
+    return find(scene, under.k, p);
+  }
+  const across = isAcross(c);
+  const others = list.filter((x) => !scene.isMoving(x.k));
+  let best: { k: Component; d: number; after: boolean } | undefined;
+  others.forEach(({ k, r }) => {
+    const [from, to, at] = across ? [r.left, r.left + r.width, p.x] : [r.top, r.top + r.height, p.y];
+    const d = at < from ? from - at : at > to ? at - to : 0;
+    if (!best || d < best.d) best = { k: scene.standsFor(k) || k, d, after: at > (from + to) / 2 };
+  });
+  if (!scene.isBase(c)) {
+    // A wrapper of the preview: the block in it is what counts.
+    if (!best) return STAY;
+    return scene.isBase(best.k) ? { leaf: best.k } : find(scene, best.k, p);
+  }
+  return best && scene.isBase(best.k) ? { leaf: c, near: best.k, after: best.after } : { leaf: c };
+}
+
+/** The block itself, or the nearest one around it that these can stand before or after. */
+function placeable(scene: Scene, c: Component): Component | undefined {
+  let b: Component | undefined = c;
+  while (b) {
+    const parent = scene.parentOf(b);
+    if (!parent) return undefined;
+    if (accepts(parent, scene.items) && kindOf(parent) !== 'row') return b;
+    b = parent;
+  }
+  return undefined;
+}
+
+/** The block these can be put next to: itself, or the list, table or quote it's part of. */
+function besideable(scene: Scene, c: Component): Component | undefined {
+  let b: Component | undefined = c;
+  while (b && ['item', 'tr', 'cell'].includes(kindOf(b))) b = scene.parentOf(b);
+  const parent = b && scene.parentOf(b);
+  return b && parent && canBeside(b, scene.items) && (kindOf(b) === 'col' || holdsBlocks(parent)) ? b : undefined;
+}
+
+/** The column that moves as a whole: dragged itself, or by all that's in it (a card). */
+export function ownColumn(items: Item[], parentOf: (c: Component) => Component | undefined, listOf: (c: Component) => Component[]): Component | undefined {
+  if (!items.every(isComponent)) return undefined;
+  const list = items as Component[];
+  const [first] = list;
+  const col = list.length === 1 && kindOf(first) === 'col' ? first : parentOf(first);
+  const row = col && kindOf(col) === 'col' ? parentOf(col) : undefined;
+  if (!col || !row || kindOf(row) !== 'row' || listOf(row).filter((c) => kindOf(c) === 'col').length < 2) return undefined;
+  return col === first || (list.every((c) => parentOf(c) === col) && listOf(col).every((c) => list.includes(c))) ? col : undefined;
+}
+
+/** Over its own row a column changes places with the one the pointer is on. */
+function amongColumns(scene: Scene, p: Point): Spot | typeof STAY | undefined {
+  const own = ownColumn(scene.items, scene.parentOf, scene.listOf);
+  const row = own && scene.parentOf(own);
+  const inRow = row && scene.rectOf(row);
+  if (!own || !row || !inRow || !contains(inRow, p)) return undefined;
+  const cols = scene.listOf(row).filter((c) => kindOf(c) === 'col');
+  const boxes = cols.map((c) => ({ c, r: scene.rectOf(c) })).filter((x): x is { c: Component; r: Rect } => !!x.r && x.r.width > 0);
+  // Stacked, on a phone: one under the other.
+  const down = boxes.length > 1 && boxes[1].r.top >= boxes[0].r.top + boxes[0].r.height - 1 && Math.abs(boxes[1].r.left - boxes[0].r.left) < 2;
+  const under = boxes.find((x) => contains(x.r, p));
+  if (!under) return undefined;
+  if (under.c === own) return STAY;
+  const { c, r } = under;
+  // Its top and bottom: above and below what's in it.
+  if (!down && (p.y < r.top + r.height * 0.22 || p.y > r.top + r.height * 0.78)) return undefined;
+  const past = down ? p.y > r.top + r.height / 2 : p.x > r.left + r.width / 2;
+  const inside = scene.listOf(c);
+  const near = inside.length === 1 ? inside[0] : undefined;
+  const others = cols.filter((x) => x !== own);
+  const i = others.indexOf(c) + (past ? 1 : 0);
+  const start = cols.indexOf(own);
+  if (i === start) return { mode: 'before', target: scene.items[0] as Component, near };
+  return i > start ? { mode: 'right', target: others[i - 1], near } : { mode: 'left', target: others[i], near };
+}
+
+/**
+ * @param slow the pointer is choosing: it can also be on a block, or beside it
+ * @param aim blocks move out of the way of a passing pointer. One that then
+ *   stops where a block just was, meant that block.
+ */
+export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot | undefined {
+  const { root } = scene;
+  const column = amongColumns(scene, p);
+  if (column) return column === STAY ? undefined : column;
+  const hit = find(scene, root, p);
+  if (slow && aim && contains(aim.rect, p) && (hit === STAY || hit.near || hit.leaf === aim.leaf)) {
+    const spot = onBlock(scene, p, aim.leaf, aim.rect);
+    if (spot) return spot;
+  }
+  if (hit === STAY) return undefined;
+  const { leaf } = hit;
+  const half = (c: Component): Mode => {
+    const r = scene.rectOf(c)!;
+    return p.y > r.top + r.height / 2 ? 'after' : 'before';
+  };
+  const next = (c: Component, near = c): Spot | undefined => {
+    const b = placeable(scene, c);
+    return b && scene.rectOf(b) ? { mode: half(b), target: b, near } : undefined;
+  };
+
+  if (leaf === root) {
+    if (!hit.near) return { mode: 'inside', target: root };
+    return accepts(root, scene.items) ? { mode: hit.after ? 'after' : 'before', target: hit.near, near: hit.near } : next(hit.near);
+  }
+  const r = scene.rectOf(leaf);
+  if (!r) return undefined;
+  const blank = !!hit.near || (parts(leaf).length === 0 && (holdsBlocks(leaf) || kindOf(leaf) === 'row'));
+  const on = slow && (blank ? beside(scene, p, leaf, r, 12) : onBlock(scene, p, leaf, r));
+  if (on) return on;
+  if (blank) {
+    // Its own edge: before or after it. Further in: among what's in it.
+    const edge = Math.min(10, r.height * 0.15);
+    const outer = p.y < r.top + edge || p.y > r.top + r.height - edge;
+    if (kindOf(leaf) === 'row' && hit.near) return { mode: hit.after ? 'right' : 'left', target: hit.near, near: leaf };
+    if (!outer && accepts(leaf, scene.items)) {
+      return hit.near ? { mode: hit.after ? 'after' : 'before', target: hit.near, near: hit.near } : { mode: 'inside', target: leaf, near: leaf };
+    }
+    if (kindOf(leaf) === 'col' && hit.near) return next(hit.near);
+    return next(leaf, hit.near ?? leaf);
+  }
+  return next(leaf);
+}
+
+/** On the left or right edge of a block, when the pointer went that way on purpose. */
+function beside(scene: Scene, p: Point, leaf: Component, own: Rect, width?: number): Spot | undefined {
+  const target = besideable(scene, leaf);
+  const r = target && (target === leaf ? own : scene.rectOf(target));
+  if (!target || !r || !contains(r, p)) return undefined;
+  const w = width ?? clamp(r.width * 0.18, 10, 48);
+  const { sideways } = scene;
+  const zone = { top: r.top, height: r.height, width: w };
+  if (p.x < r.left + w && (sideways === undefined || sideways < -24)) return { mode: 'left', target, near: leaf, zone: { ...zone, left: r.left } };
+  if (p.x > r.left + r.width - w && (sideways === undefined || sideways > 24)) return { mode: 'right', target, near: leaf, zone: { ...zone, left: r.left + r.width - w } };
+  return undefined;
+}
+
+/** Beside a block, or on its middle. */
+function onBlock(scene: Scene, p: Point, leaf: Component, r: Rect): Spot | undefined {
+  const side = beside(scene, p, leaf, r);
+  if (side) return side;
+  const edge = r.height < 40 ? r.height * 0.28 : clamp(r.height * 0.25, 10, 28);
+  const zone = { left: r.left, top: r.top + edge, width: r.width, height: r.height - 2 * edge };
+  return contains(zone, p) ? { mode: 'on', target: leaf, near: leaf, zone } : undefined;
+}
+
+/** Texts go into lists as items: worth saying. */
+export const placeLabel = (spot: Spot, items: Item[], parent?: Component): string => {
+  if (spot.mode === 'left' || spot.mode === 'right') return kindOf(spot.target) === 'col' || (parent && kindOf(parent) === 'col') ? 'New column' : 'Side by side';
+  if (parent && kindOf(parent) === 'list' && items.every(isTextual) && !items.every((i) => kindOf(i) === 'item')) return items.length > 1 ? 'List items' : 'List item';
+  if (parent && /^(table|tbody|thead|tfoot)$/.test(String(parent.get('mahTag'))) && !items.every((i) => kindOf(i) === 'tr')) return 'New table row';
+  return '';
+};

@@ -11,7 +11,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { MahAttr, MahElement, MahNode, PRIMITIVE_TAGS, RAW_TEXT_TAGS, VOID_TAGS, cloneNode, el, isBlankText, isComponentTag, text } from '../ast';
 import { primitivePreview, px } from '../lower';
-import { isBlockContent, printInline } from '../format';
+import { isBlockSource, isPicture, printInline } from '../format';
 import { SLOT_SENTINEL, expandIncludeForCanvas } from '../include';
 import { parseMah } from '../parse';
 import { getTemplateLanguage } from '../../templating';
@@ -100,13 +100,15 @@ const textDef = (raw: string) => ({ type: 'textnode', content: decodeEntities(ra
 export function componentDefs(nodes: MahNode[], ctx: FromAstContext, inline = false): any[] {
   const out: any[] = [];
   let blank = false;
-  for (const n of nodes) {
+  for (const [i, n] of nodes.entries()) {
     if (n.type === 'text' && inline) {
       out.push(textDef(n.value));
       continue;
     }
     if (n.type === 'text' && !n.value.trim()) {
       if (out.length && (n.value.match(/\n/g) || []).length >= 2) blank = true;
+      // Two pictures: the space between them shows.
+      if (i && nodes[i + 1] && isPicture(nodes[i - 1]) && isPicture(nodes[i + 1])) out.push(textDef('\n'));
       continue;
     }
     let def: any;
@@ -130,7 +132,7 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
   if (PRIMITIVE_TAGS.has(n.name)) {
     return { ...base, type: T.prim, tagName: 'div', mahInner: n.children.map(cloneNode), components: primitiveDefs(n, ctx) };
   }
-  const inline = hasContent(n) && !isBlockContent(n) ? printInline(n.children) : undefined;
+  const inline = hasContent(n) && !isBlockSource(n) ? printInline(n.children) : undefined;
   // `<IconCard>` and `<include src>` are both component uses.
   switch (isComponentTag(n.name) ? 'include' : n.name) {
     case 'box':
@@ -159,7 +161,7 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
       const isFallback = n.attrs.some((a) => a.name === 'data-fallback');
       // Content with an inline element (an image beside paragraphs) keeps its whitespace, as a <box> does,
       // so the include saves back exactly as written.
-      const kids = componentDefs(n.children, ctx, hasContent(n) && !isBlockContent(n));
+      const kids = componentDefs(n.children, ctx, hasContent(n) && !isBlockSource(n));
       return {
         type: T.slot,
         tagName: 'div',

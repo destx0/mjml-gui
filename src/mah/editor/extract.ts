@@ -51,7 +51,7 @@ export function extractRange(list: Component[]): Component[] | undefined {
 /** The selection as canonical .mah source (what the component file holds). */
 export function mahSourceOf(editor: Editor, cmp: Component | Component[]): string {
   const nodes = astOf(Array.isArray(cmp) ? cmp : [cmp], editor);
-  return printMah(nodes);
+  return printMah(nodes, { source: true });
 }
 
 /** `src` for an include of `components/<file>` written in `from` (e.g. `../components/Footer.mah`). */

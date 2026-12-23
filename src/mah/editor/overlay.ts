@@ -6,10 +6,12 @@
  * - a chip on blocks hidden on phones or desktop (`hide-on`), and one with the
  *   condition's name on blocks shown only when it holds;
  * - grips between the columns of the selected row: drag to set their widths
- *   (in %, keeping the two columns' total).
+ *   (in %, keeping the two columns' total); the number on it is the row's gap,
+ *   changed by dragging it.
  */
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../../icons';
+import { evSpacingGuides } from '../../ui/canvasInspector';
 import { popoverMenu, PopoverItem } from '../../ui/popover';
 import { evLintConfig } from '../../compat/lintConfig';
 import { evProjectSettings } from '../../library/projectSettings';
@@ -18,6 +20,7 @@ import { conditionBadges } from './conditions';
 import { T } from './convert';
 import { BlockIssue, blockIssues } from './issues';
 import { evMahState, isMahActive } from './state';
+import { dragNumber, gapOf } from './drag/spacing';
 
 const CSS = `
 .mah-ov { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
@@ -44,6 +47,12 @@ const CSS = `
   font: 600 10px/14px var(--mj-font, system-ui, sans-serif); white-space: nowrap; display: none;
 }
 .mah-ov-grip[data-drag] span, .mah-ov-grip:hover span { display: block; }
+.mah-ov-gap {
+  position: absolute; pointer-events: auto; transform: translate(-50%, -50%); min-width: 14px; box-sizing: border-box; padding: 1px 4px; border-radius: 3px;
+  background: var(--mj-margin, #8f5b00); color: var(--mj-margin-fg, #fff); font: 600 10px/12px var(--mj-font, system-ui, sans-serif); font-variant-numeric: tabular-nums;
+  text-align: center; cursor: ew-resize; touch-action: none; box-shadow: 0 1px 3px rgba(0,0,0,.24);
+}
+.mah-ov-gap:is(:hover, [data-drag]) { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent), 0 1px 3px rgba(0,0,0,.24); }
 `;
 
 /** Columns of a row (in order). */
@@ -103,7 +112,7 @@ export default function loadMahOverlay(editor: Editor): void {
     raf = 0;
     if (!alive()) return;
     const el = ensure();
-    if (dragging) return;
+    if (dragging || el.querySelector('.mah-ov-gap[data-drag]')) return;
     el.innerHTML = '';
     if (!isMahActive(editor)) return;
     const box = frameBox();
@@ -201,6 +210,21 @@ export default function loadMahOverlay(editor: Editor): void {
           colsOf(row).forEach((c) => setAttrs(c, { width: `${Math.round((100 / n) * 100) / 100}%` }));
         });
         el.appendChild(grip);
+        const gap = document.createElement('div');
+        gap.className = 'mah-ov-gap';
+        gap.title = 'Drag to change the space between the columns (Shift: 1 px at a time)';
+        // The gap is on the next column's side.
+        const place = (n: number) => {
+          el.querySelectorAll('.mah-ov-gap').forEach((g) => (g.textContent = String(n)));
+          gap.style.left = `${x + ((rb.left < ra.left ? -1 : 1) * n * box.scale) / 2}px`;
+        };
+        gap.textContent = String(gapOf(row));
+        place(gapOf(row));
+        gap.style.top = `${parseFloat(grip.style.top) + parseFloat(grip.style.height) / 2}px`;
+        gap.addEventListener('pointerdown', (e) =>
+          dragNumber(editor, e, gap, { from: gapOf(row), axis: 'x', sign: 1, write: (n) => (setAttrs(row, { gap: n ? `${n}px` : '' }), place(n)) }),
+        );
+        el.appendChild(gap);
       }
     }
   };
@@ -271,6 +295,7 @@ export default function loadMahOverlay(editor: Editor): void {
   editor.on('component:update component:add component:remove load', refreshIssues);
   editor.on(evLintConfig, refreshIssues);
   editor.on(evProjectSettings, schedule);
+  editor.on(evSpacingGuides, schedule);
   editor.on('component:toggled canvas:frame:load frame:load change:device canvas:zoom canvas:coords', schedule);
   editor.on(evMahState, refreshIssues);
   const onScroll = () => schedule();

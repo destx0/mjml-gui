@@ -1,0 +1,117 @@
+/**
+ * Spacing changed by dragging its number on the canvas: a block's padding and
+ * margin (the inspector's labels) and the gap between columns (`overlay.ts`).
+ * In steps of 4 px, Shift: 1 px, Esc: back.
+ */
+import type { Component, Editor } from 'grapesjs';
+import { batch } from 'grapesjs';
+import { px } from '../../lower';
+import { Side, evSpacingGuides, SIDES, isSpacingGuidesOn } from '../../../ui/canvasInspector';
+import { readAttr, setAttrs } from '../attrs';
+import { isMahActive } from '../state';
+import { frameBox } from './stage';
+
+const STEP = 4;
+const MAX = 200;
+
+export interface NumberDrag {
+  from: number;
+  axis: 'x' | 'y';
+  /** Moving down or right: more (1) or less (-1). */
+  sign: 1 | -1;
+  write: (n: number) => void;
+}
+
+/** Follow the pointer from `e` on: each step is shown on the canvas, letting go makes it one undo step. */
+export function dragNumber(editor: Editor, e: PointerEvent, handle: HTMLElement, { from, axis, sign, write }: NumberDrag): void {
+  if (e.button) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const um = editor.UndoManager;
+  const scale = frameBox(editor)?.scale || 1;
+  const start = axis === 'x' ? e.clientX : e.clientY;
+  let now = from;
+  let trial: { cancel(): void } | undefined;
+  handle.setPointerCapture(e.pointerId);
+  handle.setAttribute('data-drag', '');
+  const back = () => {
+    trial?.cancel();
+    trial = undefined;
+  };
+  const move = (ev: PointerEvent) => {
+    const by = (((axis === 'x' ? ev.clientX : ev.clientY) - start) / scale) * sign;
+    const step = ev.shiftKey ? 1 : STEP;
+    const next = Math.abs(by) < 2 ? from : Math.max(0, Math.min(MAX, Math.round((from + by) / step) * step));
+    if (next === now) return;
+    now = next;
+    batch(() => {
+      back();
+      if (now !== from) trial = um.tryOut(() => write(now), { quiet: true });
+    });
+    editor.trigger(evSpacingGuides, isSpacingGuidesOn());
+  };
+  const end = (keep: boolean) => {
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', up);
+    handle.removeEventListener('pointercancel', stop);
+    window.removeEventListener('keydown', key, true);
+    handle.removeAttribute('data-drag');
+    batch(() => {
+      back();
+      if (keep && now !== from) um.group(() => write(now));
+    });
+    editor.trigger(evSpacingGuides, isSpacingGuidesOn());
+  };
+  const up = () => end(true);
+  const stop = () => end(false);
+  const key = (ev: KeyboardEvent) => {
+    if (ev.key !== 'Escape') return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    stop();
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', up);
+  handle.addEventListener('pointercancel', stop);
+  window.addEventListener('keydown', key, true);
+}
+
+/** The four sides of a `padding`/`margin` value, or none when it's not plain lengths. */
+function sidesOf(value: string | null | undefined): Record<Side, string> | undefined {
+  const parts = (value || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length || parts.length > 4 || parts.some((p) => /[(${#]/.test(p))) return undefined;
+  const [top, right = top, bottom = top, left = right] = parts;
+  return { top, right, bottom, left };
+}
+const shortest = ({ top, right, bottom, left }: Record<Side, string>): string =>
+  (left !== right ? [top, right, bottom, left] : bottom !== top ? [top, right, bottom] : right !== top ? [top, right] : [top]).join(' ');
+
+/** One side of a block's padding or margin, written the way its style is. */
+export function setSpacing(c: Component, kind: 'padding' | 'margin', side: Side, n: number): void {
+  const own = `style:${kind}-${side}`;
+  const all = sidesOf(readAttr(c, `style:${kind}`));
+  if (readAttr(c, own) === undefined && all) setAttrs(c, { [`style:${kind}`]: shortest({ ...all, [side]: n ? `${n}px` : '0' }) });
+  else setAttrs(c, { [own]: n ? `${n}px` : '0' });
+}
+
+export const gapOf = (row: Component): number => px(readAttr(row, 'gap') ?? '') ?? 0;
+
+export default function loadSpacingDrag(editor: Editor): void {
+  if (typeof document === 'undefined') return;
+  const down = (e: PointerEvent) => {
+    const label = e.target instanceof HTMLElement ? (e.target.closest('.mjci-label') as HTMLElement | null) : null;
+    const c = label && isMahActive(editor) && (editor.getSelected() as Component | undefined);
+    if (!label || !c) return;
+    const side = label.dataset.side as Side;
+    if (!SIDES.includes(side)) return;
+    const kind = label.dataset.kind === 'pad' ? 'padding' : 'margin';
+    dragNumber(editor, e, label, {
+      from: Number(label.textContent) || 0,
+      axis: side === 'left' || side === 'right' ? 'x' : 'y',
+      sign: side === 'right' ? -1 : 1,
+      write: (n) => setSpacing(c, kind, side, n),
+    });
+  };
+  document.addEventListener('pointerdown', down, true);
+  editor.on('destroy', () => document.removeEventListener('pointerdown', down, true));
+}

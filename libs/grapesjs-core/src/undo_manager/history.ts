@@ -174,10 +174,19 @@ export default class History implements Store {
     }
     this.waiting.delete(id);
     const group = this.nextGroup();
-    // It came in with this step: undo takes it out, and redo brings it back like this.
-    if (this.fresh.has(ownerId(all.id))) return;
-    this.push(type, object, all, options, group, item);
     if (all.kind === 'list') this.doc.newcomers.forEach((cid) => this.fresh.add(cid));
+    // It came in with this step: undo takes it out, and redo brings it back like this. Not what was
+    // moved into it from elsewhere: that has a place to go back to.
+    if (this.fresh.has(ownerId(all.id)) && !this.movesOthers(all)) return;
+    this.push(type, object, all, options, group, item);
+  }
+
+  /** Did components that were there before this step come into, or go out of, the list? */
+  private movesOthers(op: Op): boolean {
+    if (op.kind !== 'list') return false;
+    const { before, after } = op;
+    const others = (from: string[], to: string[]) => from.some((id) => !to.includes(id) && !this.fresh.has(id));
+    return others(before, after) || others(after, before);
   }
 
   private dropWaiting(id: string, waiting: Op, op: Op) {
@@ -325,6 +334,8 @@ export default class History implements Store {
     const { stack } = this;
     const undone = stack.slice(stack.pointer + 1);
     const from = stack.pointer;
+    // Changes without a step (a slot's example text making room) go back too.
+    const waitingBefore = new Map(this.waiting);
     this.runGroup(fn);
     const step = this.group;
     let open = true;
@@ -335,12 +346,21 @@ export default class History implements Store {
       cancel: () => {
         if (!open) return;
         open = false;
-        if (stack.pointer <= from || stack[stack.pointer].attributes.magicFusionIndex !== step) return;
-        const ops = stack.slice(from + 1).map((item) => item.attributes.op);
-        stack.length = from + 1;
-        stack.pointer = from;
-        // What could be redone before it still can.
-        stack.push(...undone);
+        const made = stack.pointer > from && stack[stack.pointer].attributes.magicFusionIndex === step;
+        const loose = Array.from(this.waiting.entries()).filter(([id, op]) => waitingBefore.get(id) !== op);
+        if (!made && !loose.length) return;
+        const ops = made ? stack.slice(from + 1).map((item) => item.attributes.op) : [];
+        if (made) {
+          stack.length = from + 1;
+          stack.pointer = from;
+          // What could be redone before it still can.
+          stack.push(...undone);
+        }
+        loose.forEach(([, op]) => ops.push(op));
+        this.waiting = waitingBefore;
+        // Edits right after it are a new step.
+        this.grouped = false;
+        this.fresh.clear();
         this.replay(ops, true);
       },
     };

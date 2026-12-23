@@ -24,6 +24,8 @@ import loadMahTypes from './types';
 import loadMahBlocks from './blocks';
 import loadMahOverlay from './overlay';
 import loadMahKeys from './keys';
+import loadMahDrag from './drag';
+import loadSpacingDrag from './drag/spacing';
 
 export { isMahActive, getMahState } from './state';
 export { mahAuditSource, readMah, templateSource } from './source';
@@ -203,6 +205,8 @@ export default function loadMahEditor(editor: Editor) {
   loadMahBlocks(editor);
   loadMahOverlay(editor);
   loadMahKeys(editor);
+  loadMahDrag(editor);
+  loadSpacingDrag(editor);
 
   // Keep the canvas stylesheet and layout in step with edits and frame reloads.
   let timer: ReturnType<typeof setTimeout> | null = null;

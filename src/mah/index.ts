@@ -6,7 +6,7 @@
 export * from './ast';
 export { parseMah, matchDirective } from './parse';
 export type { ParseOptions, ParseResult } from './parse';
-export { formatMah, printMah, printInline, isBlockContent } from './format';
+export { formatMah, printMah, printInline, isBlockContent, isBlockSource } from './format';
 export type { FormatOptions } from './format';
 export { expandIncludes, resolvePath, substituteProps, componentProps, componentCandidates, componentTarget } from './include';
 export type { MahHost, IncludeContext } from './include';

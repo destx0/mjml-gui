@@ -171,13 +171,14 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
   }
   if (type === T.btn) {
     const width = px(attr(m, 'width'));
-    const align = attr(m, 'align') || 'center';
+    // None: where the block it's in puts it, as in the email.
+    const align = attr(m, 'align');
     const decls = ['text-decoration:none', 'text-align:center'];
     if (width !== undefined) decls.push('display:block', `width:${width}px`, 'max-width:100%', 'box-sizing:border-box');
     else decls.push('display:table');
     if (align === 'center') decls.push('margin-left:auto', 'margin-right:auto');
     else if (align === 'right') decls.push('margin-left:auto', 'margin-right:0');
-    else decls.push('margin-left:0', 'margin-right:auto');
+    else if (align) decls.push('margin-left:0', 'margin-right:auto');
     const fullAt = px(attr(m, 'full-at'));
     const out: Record<string, string> = fullAt ? { 'data-mah-full': String(fullAt) } : {};
     if (attr(m, 'hover-bg') || attr(m, 'hover-color') || attr(m, 'hover-border')) out['data-mah-hover'] = (m as any).cid;

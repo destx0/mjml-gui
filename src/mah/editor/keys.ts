@@ -1,7 +1,7 @@
 /**
  * Keyboard and quick-insert for .mah documents:
  *
- * - ⌥↑ / ⌥↓ move the selected block before / after its neighbour.
+ * - Moving the selected block up or down (⌥ + arrows: see drag/).
  * - Clicking an element in Elements inserts it after the selection (or
  *   into the selected column / box), as dropping it there would.
  * - `/` at the start of an empty paragraph: a searchable menu of the
@@ -15,29 +15,12 @@ import { tokenMenuItems } from '../../templating/tokens';
 import { T } from './convert';
 import { applyBlockDefaults } from './blockDefaults';
 import { MAH_BLOCK_PREFIX } from './blocks';
-import { getMahState, isMahActive } from './state';
+import { isMahActive } from './state';
 import { readAttr, setAttrs } from './attrs';
 import { projectStyleClasses } from './tokens';
-import { getLibraryActions } from '../../library/context';
 import { projectSettings } from '../../library/projectSettings';
 
 const live = (list: Component[]) => list.filter((c) => !c.get('mahFrozen'));
-
-/** Move the selected block one place up (-1) or down (+1) among its siblings. */
-export function moveSelected(editor: Editor, dir: -1 | 1): boolean {
-  const cmp = editor.getSelected();
-  const parent = cmp?.parent();
-  if (!cmp || !parent || cmp.get('mahFrozen') || !isMahActive(editor)) return false;
-  const siblings = live(parent.components().models);
-  const i = siblings.indexOf(cmp);
-  const other = siblings[i + dir];
-  if (!other) return false;
-  const at = other.index() + (dir > 0 ? 1 : 0);
-  cmp.move(parent, { at });
-  editor.select(cmp);
-  (cmp.getEl?.() as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' });
-  return true;
-}
 
 /** Where a click-inserted element goes: into a selected column/box/slot, else after the selection. */
 function insertionPoint(editor: Editor): { parent: Component; at: number } | undefined {
@@ -103,93 +86,19 @@ function smartDefaults(editor: Editor, cmp: Component, blockId: string): void {
   if (pick) setAttrs(cmp, { class: pick });
 }
 
-/** The size an image goes in at: its own width, at most the email's. */
-function naturalWidth(editor: Editor, file: File): Promise<number | undefined> {
-  const max = Number.parseInt(String(getMahState(editor)?.body?.find((a) => a.name === 'width')?.value ?? ''), 10) || 600;
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      // Retina pictures (more than twice the email's width) go in at half.
-      const w = img.naturalWidth;
-      resolve(w ? Math.min(w > max * 1.5 ? Math.round(w / 2) : w, max) : undefined);
-    };
-    img.onerror = () => (URL.revokeObjectURL(url), resolve(undefined));
-    img.src = url;
-  });
-}
-
-/** Store a dropped picture in the project; its `cid:` reference, or undefined without a project. */
-async function storeImage(editor: Editor, file: File): Promise<string | undefined> {
-  const add = getLibraryActions(editor)?.addAsset;
-  if (!add) {
-    import('../../workspace/ui/kit').then(({ toast }) => toast('Open a project to add pictures', { kind: 'error' }));
-    return undefined;
-  }
-  const path = await add(file);
-  return `cid:${path.split('/').pop()!.replace(/\.[^.]+$/, '')}`;
-}
-
-const isMahImage = (c: Component | undefined) => !!c && c.get('mahTag') === 'img' && !c.get('mahFrozen');
-
-/** Picture files dropped on the canvas: onto an image replaces its picture, elsewhere adds image blocks. */
-function loadImageDrop(editor: Editor): void {
-  let overImage: Component | undefined;
-  const pending = new Map<string, File>();
-  editor.on('canvas:dragover', (ev: Event) => {
-    const el = ev?.target as HTMLElement | null;
-    const img = el?.closest?.('img');
-    const cmp = img ? (img as any).__gjsv?.model : undefined;
-    overImage = isMahImage(cmp) ? cmp : undefined;
-  });
-  editor.on('canvas:dragdata', (dt: DataTransfer | null | undefined, result: { content?: any }) => {
-    if (!isMahActive(editor)) return;
-    const files = Array.from(dt?.files || []).filter((f) => f.type.startsWith('image/'));
-    if (!dt?.files?.length) return;
-    if (!files.length) {
-      result.content = '';
-      return;
-    }
-    if (overImage && files.length === 1) {
-      const target = overImage;
-      result.content = '';
-      storeImage(editor, files[0]).then((src) => src && setAttrs(target, { src }));
-      return;
-    }
-    result.content = files.map((file) => {
-      const key = `drop-${Math.random().toString(36).slice(2)}`;
-      pending.set(key, file);
-      const alt = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
-      return { type: T.el, tagName: 'img', mahTag: 'img', mahAttrs: [{ name: 'src', value: '' }, { name: 'alt', value: alt }], mahDrop: key };
-    });
-  });
-  editor.on('canvas:drop', (_dt: DataTransfer | null | undefined, added: Component | Component[]) => {
-    (Array.isArray(added) ? added : [added]).forEach(async (cmp) => {
-      const key = cmp?.get?.('mahDrop');
-      const file = key && pending.get(key);
-      if (!file) return;
-      pending.delete(key);
-      cmp.unset('mahDrop');
-      const [src, width] = await Promise.all([storeImage(editor, file), naturalWidth(editor, file)]);
-      if (!src) return cmp.remove();
-      setAttrs(cmp, { src, ...(width ? { width: String(width) } : {}) });
-    });
-  });
-}
-
 const SLASH_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div']);
 
 export default function loadMahKeys(editor: Editor): void {
-  loadImageDrop(editor);
+  // Pictures dropped on the canvas are taken by drag/. Other files: nothing to add.
+  editor.on('canvas:dragdata', (dt: DataTransfer | null | undefined, result: { content?: any }) => {
+    if (isMahActive(editor) && dt?.files?.length) result.content = '';
+  });
   editor.on('block:drag:stop', (cmp: Component | Component[] | undefined, block: any) => {
     const id = String(block?.id || '');
     if (!cmp || !isMahActive(editor) || !id.startsWith(MAH_BLOCK_PREFIX)) return;
     applyBlockDefaults(editor, cmp, id);
     Array.isArray(cmp) || projectSettings(editor).defaults[String(cmp.get('mahTag'))] || smartDefaults(editor, cmp, id);
   });
-  editor.Keymaps.add('mah:move-up', 'alt+up', () => moveSelected(editor, -1), { prevent: true } as any);
-  editor.Keymaps.add('mah:move-down', 'alt+down', () => moveSelected(editor, 1), { prevent: true } as any);
 
   // Click an element in the Elements panel: insert it.
   if (typeof document !== 'undefined') {

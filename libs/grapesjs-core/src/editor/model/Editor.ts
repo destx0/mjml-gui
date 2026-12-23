@@ -95,6 +95,9 @@ export interface EditorLoadOptions {
   initial?: boolean;
 }
 
+/** mahMail: what tells that the email was edited. */
+const EDIT_EVENT = /^(update(Before)?|component:(add|removed?|update|create|clone|styleUpdate)\b.*)$/;
+
 export default class EditorModel extends Model {
   defaults() {
     return {
@@ -116,6 +119,8 @@ export default class EditorModel extends Model {
   Collection = Collection;
   events = EditorEvents;
   __skip = false;
+  /** mahMail: above 0 while a preview is drawn (`quietly`). */
+  quiet = 0;
   defaultRunning = false;
   loadTriggered = false;
   destroyed = false;
@@ -263,7 +268,18 @@ export default class EditorModel extends Model {
     event: E,
     ...args: E extends keyof EditorEventCallbacks ? EditorEventCallbacks[E] : any[]
   ) {
+    if (this.quiet && EDIT_EVENT.test(event)) return this;
     return super.trigger(event, ...args);
+  }
+
+  /** mahMail: changes `fn` makes are only shown on the canvas; nobody hears of an edit. */
+  quietly<T>(fn: () => T): T {
+    this.quiet++;
+    try {
+      return fn();
+    } finally {
+      this.quiet--;
+    }
   }
 
   constructor(conf: EditorConfig = {}) {
@@ -500,7 +516,7 @@ export default class EditorModel extends Model {
    * */
   handleUpdates(opt: any = {}, data: Record<string, any>) {
     // Component has been added temporarily - do not update storage or record changes
-    if (this.__skip || !this.loadTriggered || opt.temporary || opt.noCount || opt.avoidStore || opt.partial) {
+    if (this.quiet || this.__skip || !this.loadTriggered || opt.temporary || opt.noCount || opt.avoidStore || opt.partial) {
       return;
     }
 

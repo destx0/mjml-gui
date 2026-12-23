@@ -73,6 +73,9 @@ export const grapesjs = {
   },
 };
 
+/** mahMail: everything the callback changes is drawn on the canvas once, when it's done. */
+export { batch } from './dom_components/view/draw';
+
 /**
  * @deprecated Changed to CategoryProperties
  */

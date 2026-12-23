@@ -296,9 +296,15 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
    * mahMail: make a change now and decide later: `keep()` leaves it as one undo
    * step, `cancel()` takes it back without a trace.
    * @param clb The callback that makes the change
+   * @param opts.quiet Only the canvas shows it: nobody is told of an edit (no
+   * `component:add`, `component:update`, `update`…), also not when it's taken
+   * back. For previews that are always cancelled, before the real change.
    */
-  tryOut(clb: () => void): Trial {
-    return this.um.tryOut(clb);
+  tryOut(clb: () => void, { quiet = false } = {}): Trial {
+    if (!quiet) return this.um.tryOut(clb);
+    const { em } = this;
+    const trial = em.quietly(() => this.um.tryOut(clb));
+    return { keep: trial.keep, cancel: () => em.quietly(trial.cancel) };
   }
 
   /** mahMail: the email as it is now, for `compareVersions` and `restoreVersion`. Cheap to keep. */

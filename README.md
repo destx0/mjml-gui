@@ -19,6 +19,13 @@ System Access API.
 - Drag-and-drop canvas, rendered live by the `.mah` compiler (`src/mah/`):
   `<row>`/`<col>` become Outlook-safe tables, `<box>` and `<btn>` get VML
   fallbacks, and CSS is inlined.
+- **Dragging that shows the result.** Blocks slide aside while you drag. Slow
+  down on a block to combine the two (icon + text: a card; text + picture: text
+  on the picture…), Tab for the next result; on its edge: side by side. Alt
+  copies, Shift/Ctrl + click takes several, Alt + arrows does it all by
+  keyboard. Afterwards: another result, or the same for the cards next to it.
+- **Spacing by hand:** drag the numbers on the canvas (padding, margin, the gap
+  between columns) and the lines between columns.
 - **Responsive, desktop first.** Desktop values are inlined so Outlook sees
   them; columns stack below the email's `stack-at` width.
 - One status-bar **device switch** covers the preview width.

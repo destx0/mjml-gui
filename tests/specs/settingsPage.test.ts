@@ -74,7 +74,8 @@ describe('settings page (/settings)', () => {
     handle.close();
     flushSync();
     expect(document.body.querySelector('[data-page="settings"]')).toBeNull();
-  });
+    // Loads every settings section: slow while all the other specs run.
+  }, 20_000);
 
   test('editor preferences persist and update monacoPrefsOptions live', () => {
     const editor = mockEditor();

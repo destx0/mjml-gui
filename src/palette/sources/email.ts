@@ -18,7 +18,8 @@ import { MAH_BLOCK_PREFIX } from '../../mah/editor/blocks';
 import { T } from '../../mah/editor/convert';
 import { openConditions } from '../../mah/editor/conditions';
 import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
-import { insertBlock, moveSelected } from '../../mah/editor/keys';
+import { cmdJoin, cmdMove, joinOptions } from '../../mah/editor/drag';
+import { insertBlock } from '../../mah/editor/keys';
 import { addMahBranch, directiveBlock, unwrapMahBlock, variablePaths, wrapMahBlock } from '../../mah/editor/logic';
 import { projectStyleClasses } from '../../mah/editor/tokens';
 import { getTemplateDataStore } from '../../templating';
@@ -253,6 +254,12 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     };
   };
 
+  const joinStep = (): PaletteStep => ({
+    title: 'Join with a block next to it',
+    placeholder: 'What to make of them',
+    items: () => joinOptions(editor).map((o): PaletteItem => ({ id: `join:${o.target.cid}:${o.pick}`, title: o.label, detail: o.detail, icon: 'merge', run: () => editor.runCommand(cmdJoin, o) })),
+  });
+
   const clientStep = (): PaletteStep => {
     const now = getClientPreview(editor);
     return {
@@ -333,8 +340,11 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.copy': !!el && { detail: name, run: run('core:copy') },
       'edit.paste': !!editor.getModel?.().get('clipboard')?.length && run('core:paste'),
       'edit.delete': !!el && el.get('removable') !== false && { detail: name, run: run('core:component-delete') },
-      'edit.up': !!el && { detail: name, run: () => moveSelected(editor, -1) },
-      'edit.down': !!el && { detail: name, run: () => moveSelected(editor, 1) },
+      'edit.up': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'up' }) },
+      'edit.down': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'down' }) },
+      'edit.left': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'left' }) },
+      'edit.right': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'right' }) },
+      'edit.join': !!el && joinOptions(editor).length > 0 && { detail: name, step: joinStep },
       'edit.parent': !!parent && { detail: parent.getName(), run: () => reveal(editor, parent) },
       'edit.next': !!sibling && { detail: sibling.getName(), run: () => reveal(editor, sibling) },
       'edit.component':

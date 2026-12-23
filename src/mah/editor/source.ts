@@ -28,7 +28,7 @@ export function readMah(editor: Editor): string {
     const prefix = trimEnd(state.prefix);
     nodes.push(...prefix, ...(prefix.length && content.length ? [text('\n')] : []), ...content);
   }
-  return printMah(nodes);
+  return printMah(nodes, { source: true });
 }
 
 let auditCache: { src: string; files: Record<string, string>; out: string } | null = null;
@@ -53,7 +53,7 @@ export function mahAuditSource(editor: Editor): string {
     } catch {
       // stylesheet errors show in the code view
     }
-    out = (css ? `<style>\n${css}\n</style>\n` : '') + printMah(nodes);
+    out = (css ? `<style>\n${css}\n</style>\n` : '') + printMah(nodes, { source: true });
   } catch {
     // unparseable mid-edit: the raw source
   }

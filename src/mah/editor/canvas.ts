@@ -62,6 +62,8 @@ img[data-mah-align] { display: block; float: none; }
 img[data-mah-align="center"] { margin-left: auto; margin-right: auto; }
 img[data-mah-align="right"] { margin-left: auto; }
 raw { display: block; }
+[data-mah-dragging], [data-mah-dragging] * { cursor: grabbing !important; user-select: none !important; }
+[data-mah-dragging] .gjs-hovered, [data-mah-dragging] .gjs-selected { outline: none !important; }
 `;
 
 /** Stylesheets the document uses: `<link rel=stylesheet>` and `<style>` in its head. */

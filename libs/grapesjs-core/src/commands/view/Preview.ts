@@ -30,8 +30,8 @@ export default class CommandPreview extends CommandAbstract {
     return this.panels!;
   }
 
-  preventDrag(opts: any) {
-    opts.abort = 1;
+  preventDrag({ options }: any) {
+    options.abort = 1;
   }
 
   tglEffects(on = false) {
@@ -44,7 +44,7 @@ export default class CommandPreview extends CommandAbstract {
       tlb && (tlb.style.display = on ? 'none' : '');
       const elP = body.querySelectorAll(`.${this.ppfx}no-pointer`);
       each(elP, (item) => ((item as HTMLElement).style.pointerEvents = on ? 'all' : ''));
-      em[mthEv]('run:tlb-move:before', this.preventDrag);
+      em[mthEv]('command:run:before:tlb-move', this.preventDrag);
     }
   }
 

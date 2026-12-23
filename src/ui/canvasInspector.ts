@@ -7,8 +7,9 @@
  * - **Alt distances.** Holding Alt (Option) measures from the selection to
  *   the hovered element — or to its container — with red guides and labels.
  *
- * The overlay lives in the editor document, clipped to the visible frame,
- * and never takes pointer events.
+ * The overlay lives in the editor document, clipped to the visible frame. Only
+ * its numbers take the pointer: dragging one changes that side
+ * (`mah/editor/drag/spacing.ts`).
  */
 import type { Component, Editor } from 'grapesjs';
 
@@ -309,6 +310,7 @@ export function canvasBusy(editor: Editor, { altOk = false } = {}) {
     !!document.querySelector('.mjml-preview') ||
     !!editor.getModel().isEditing?.() ||
     root.classList.contains('mjml-dragging') ||
+    document.body.hasAttribute('data-mah-dragging') ||
     (!altOk && root.classList.contains(ALT_MEASURE_CLASS))
   );
 }
@@ -364,6 +366,9 @@ export const CANVAS_INSPECTOR_CSS = `
 }
 .${CLS}-label[data-kind="pad"] { background: var(--mj-pad, #237a5a); color: var(--mj-pad-fg, #fff); }
 .${CLS}-label[data-kind="margin"] { background: var(--mj-margin, #8f5b00); color: var(--mj-margin-fg, #fff); }
+.${CLS}-label { pointer-events: auto; cursor: ns-resize; touch-action: none; }
+.${CLS}-label:is([data-side="left"], [data-side="right"]) { cursor: ew-resize; }
+.${CLS}-label:is(:hover, [data-drag]) { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent), 0 1px 3px rgba(0, 0, 0, 0.24); }
 .${CLS}-measure svg { position: absolute; left: 0; top: 0; overflow: visible; }
 .${CLS}-mpill { background: var(--mj-measure, #c93a62); color: var(--mj-measure-fg, #fff); }
 html.${ALT_MEASURE_CLASS} .${CLS}-box { display: none; }
@@ -436,7 +441,7 @@ export function mountCanvasInspector(editor: Editor): CanvasInspector {
   box.appendChild(content);
   (['margin', 'pad'] as const).forEach((kind) =>
     SIDES.forEach((side) => {
-      const label = div(`${CLS}-label`, { 'data-kind': kind, 'data-side': side });
+      const label = div(`${CLS}-label`, { 'data-kind': kind, 'data-side': side, title: `Drag to change the ${kind === 'pad' ? 'inner spacing' : 'space'} (Shift: 1 px at a time)` });
       labels[kind][side] = label;
       box.appendChild(label);
     }),
@@ -497,7 +502,7 @@ export function mountCanvasInspector(editor: Editor): CanvasInspector {
       const thick = padding[side] * z;
       const label = pl[side];
       const vertical = side === 'top' || side === 'bottom';
-      label.hidden = !on || thick < LABEL_MIN || (vertical ? w * z : h * z) < 24;
+      label.hidden = !label.hasAttribute('data-drag') && (!on || thick < LABEL_MIN || (vertical ? w * z : h * z) < 24);
       if (!label.hidden) {
         label.textContent = String(Math.round(padding[side]));
         place(label, X(x + w / 2), Y(y + h / 2));
@@ -519,7 +524,7 @@ export function mountCanvasInspector(editor: Editor): CanvasInspector {
       bands.margin[side].hidden = !on;
       on && place(bands.margin[side], X(x), Y(y), w * z, h * z);
       const label = labels.margin[side];
-      label.hidden = !on || margin[side] * z < LABEL_MIN;
+      label.hidden = !label.hasAttribute('data-drag') && (!on || margin[side] * z < LABEL_MIN);
       if (!label.hidden) {
         label.textContent = String(Math.round(margin[side]));
         // Off-centre, so it never stacks with the size pill under the element.

@@ -282,8 +282,35 @@ export function imageRows(editor: Editor, cmp: Component, b: Binding, add: AddRo
   );
 }
 
+/** A picture's size: its attributes, and on Tablet and Mobile `@media` rules of its own. */
+function imageSizeBinding(base: Binding): Binding {
+  const css = (values: Record<string, string>): Record<string, string> => {
+    if (!base.isOverrideTier()) return values;
+    const px = (v: string) => (/^\d+(\.\d+)?$/.test(v) ? `${v}px` : v);
+    const out = Object.fromEntries(Object.entries(values).map(([k, v]) => [`style:${k}`, px(v)]));
+    // The height follows, unless it is what was set.
+    return 'width' in values && !('height' in values) ? { ...out, 'style:height': values.width ? 'auto' : '' } : out;
+  };
+  return {
+    ...base,
+    get tier() {
+      return base.tier;
+    },
+    get(attr) {
+      if (!base.isOverrideTier()) return base.get(attr);
+      const v = base.get(`style:${attr}`);
+      return v.value ? { ...v, value: String(v.value).replace(/^([\d.]+)px$/, '$1') } : { value: base.base(attr), inherited: true, overridden: false, baseOnly: false };
+    },
+    set: (values, opts) => base.set(css(values), opts),
+    commit: (values, before) => base.commit(css(values), css(before)),
+    reset: () => base.reset(['style:width', 'style:height']),
+    canOverride: () => true,
+  };
+}
+
 /** Width and height: changing one keeps the image's proportions. */
-export function imageSizeRows(editor: Editor, cmp: Component, b: Binding, add: AddRow): void {
+export function imageSizeRows(editor: Editor, cmp: Component, base: Binding, add: AddRow): void {
+  const b = imageSizeBinding(base);
   const img = () => cmp.getEl?.() as HTMLImageElement | undefined;
   // A stand-in for a picture that isn't there says nothing about its shape.
   const isStandIn = () => /^\s*cid:/i.test(String(readAttr(cmp, 'src') || '')) && /^data:/.test(img()?.src || '');
@@ -303,6 +330,7 @@ export function imageSizeRows(editor: Editor, cmp: Component, b: Binding, add: A
       unit: '',
       title: attr === 'width' ? 'Width (px): the height follows' : 'Height (px)',
       write: (value, opts) => {
+        if (b.isOverrideTier()) return b.set({ [attr]: value }, opts);
         const r = ratio();
         const n = parseFloat(value);
         const other = attr === 'width' ? 'height' : 'width';
@@ -327,7 +355,7 @@ export function imageSizeRows(editor: Editor, cmp: Component, b: Binding, add: A
   });
   const w = sized('width');
   const hh = sized('height');
-  add('Size', w, hh, { el: natural, update() {} });
+  add('Size', w, hh, { el: natural, update: () => void (natural.style.display = b.isOverrideTier() ? 'none' : '') });
 }
 
 /* ------------------------------------------------------ text tag */

@@ -207,13 +207,13 @@ const anchorOf = (rte: any, title: string) =>
 const icon = (name: UiIconName) => uiIcon(name);
 
 /** Read a link's inline style into the popover's fields (a new link: underlined). */
-function linkState(a: HTMLAnchorElement | null) {
+function linkState(a: HTMLAnchorElement | null, color = '') {
   const style = a?.style;
   const bold = !!a && (/bold|[6-9]00/.test(style?.fontWeight || '') || !!a.querySelector('b, strong'));
   const underline = a ? /underline/.test(style?.textDecoration || '') || !!a.querySelector('u') : true;
   return {
     href: a?.getAttribute('href') || '',
-    color: a ? toHex(style?.color || '') || '' : '',
+    color: a ? toHex(style?.color || '') || '' : color,
     bold,
     underline,
     blank: a?.getAttribute('target') === '_blank',
@@ -244,7 +244,8 @@ export function applyLink(a: HTMLAnchorElement, o: { href: string; color?: strin
 function openLinkPopover(editor: Editor, rte: any) {
   const range = saveRange(rte);
   const existing = closestInSelection(rte, 'A') as HTMLAnchorElement | null;
-  const st = linkState(existing);
+  // Text with a colour of its own (white, on a dark band): the stylesheet's link colour isn't made for there.
+  const st = linkState(existing, toHex((rte.el as HTMLElement | undefined)?.style.color || ''));
   popover(anchorOf(rte, 'Link'), (panel, close) => {
     panel.innerHTML = `
       <label class="mahrt-url">${icon('link')}<input type="url" spellcheck="false" placeholder="https://" aria-label="Link URL" value="${esc(st.href)}"></label>

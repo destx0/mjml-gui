@@ -271,14 +271,15 @@ export function conditionBuilder(rows: ConditionRow[], listId: string, onChange:
       }
       const line = h('div', { class: `${CLS}-cond-row`, 'data-row': String(i) });
       const variable = input(
-        { class: `${CLS}-cond-var`, list: listId, placeholder: 'variable', 'aria-label': 'Variable', title: 'Variable (from the Data tab)' },
-        row.variable,
+        { class: `${CLS}-cond-var`, list: listId, placeholder: 'Data name', 'aria-label': 'Data name', title: 'Data name: the variable it depends on (see the Data tab)' },
+        // What a new condition is written with is no name yet.
+        row.variable === 'condition' ? '' : row.variable,
         (v) => {
           row.variable = v.replace(/^\$!?\{?|\}$/g, '').trim();
           commit();
         },
       );
-      const op = h('select', { class: `${CLS}-cond-op`, 'aria-label': 'Operator' }) as HTMLSelectElement;
+      const op = h('select', { class: `${CLS}-cond-op`, 'aria-label': 'Comparison', title: 'What it must be' }) as HTMLSelectElement;
       op.innerHTML = OPERATORS.map(
         (o) => `<option value="${escapeHtml(o.op)}" title="${escapeHtml(o.title)}"${o.op === row.op ? ' selected' : ''}>${escapeHtml(o.label)}</option>`,
       ).join('');

@@ -150,6 +150,15 @@ export function placeIn(load: Load, parent: Component, at: number): Component[] 
   });
 }
 
+/** A new picture in a line of icons: as big as the one before it. */
+function likeTheOthers(row: Component, items: Item[]): Item[] {
+  const icons = kids(row).map((c) => (kids(c).length === 1 ? kids(c)[0] : undefined));
+  const like = icons[icons.length - 1];
+  if (!like || !icons.every((i) => i && isIcon(i))) return items;
+  const size = attrsOf(like).filter((a) => a.name === 'width' || a.name === 'height');
+  return items.map((i) => (isComponent(i) || kindOf(i) !== 'image' || imageWidth(i) ? i : { ...i, mahAttrs: [...attrsOf(i), ...size.map((a) => ({ ...a }))] }));
+}
+
 /** Columns between the columns of a row. */
 export function placeColumns(load: Load, row: Component, at: number): Component[] {
   const { items } = load;
@@ -172,12 +181,13 @@ export function placeColumns(load: Load, row: Component, at: number): Component[
     const rest = items.filter((i) => kindOf(i) !== 'col');
     const foreign = rest.length > 0 || cols.some((c) => !isComponent(c) || c.parent() !== row);
     const mine = cols.map((c) => put(row, c, spot()));
+    const sized = likeTheOthers(row, rest);
     if (rest.length) {
-      const blocks = rest.filter((i) => !isDirective(i));
+      const blocks = sized.filter((i) => !isDirective(i));
       const icon = blocks.length === 1 && isIcon(blocks[0]) ? `${imageWidth(blocks[0])}px` : '';
       const col = put(row, colDef(icon), spot());
-      const parts = asPartsOf(col, rest).map((i) => put(col, i));
-      rest.forEach((i) => !parts.includes(i as Component) && used(i));
+      const parts = asPartsOf(col, sized).map((i) => put(col, i));
+      sized.forEach((i) => !parts.includes(i as Component) && used(i));
       mine.push(col);
     }
     if (foreign) shareWidths(row, mine);

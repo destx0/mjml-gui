@@ -43,4 +43,22 @@ export const LOGIC_PANEL_CSS = `
 .${CLS}-cond-join[data-join="or"] { align-self: stretch; margin: 6px 0; text-align: center; }
 .${CLS}-cond-join:hover { color: var(--mj-fg); }
 .${CLS}-cond > .${CLS}-tpl-add { align-self: flex-start; }
+.${CLS}-cond select { width: 100%; }
+.${CLS}-logic-edit { display: grid; gap: 6px; }
+.${CLS}-tpl-code {
+  width: 100%; min-height: 56px; resize: vertical; padding: 7px 8px; border: 1px solid transparent; border-radius: 5px; box-sizing: border-box;
+  background: var(--mj-input); color: var(--mj-fg); font: 11.5px/17px var(--mj-mono, ui-monospace, monospace); outline: none; user-select: text;
+  font-variant-ligatures: none;
+}
+.${CLS}-tpl-code:focus { border-color: var(--mj-accent); }
+.${CLS}-tpl-block { display: flex; flex-wrap: wrap; gap: 6px; }
+.${CLS}-tpl-block > .${CLS}-full { flex: 1; }
+.${CLS}-tpl-step {
+  height: 26px; padding: 0 9px; border: 0; border-radius: 5px; background: var(--mj-bg-2); color: var(--mj-fg-2);
+  font: 500 12px var(--mj-font, system-ui, sans-serif); cursor: pointer; white-space: nowrap;
+}
+.${CLS}-tpl-step:hover { background: var(--mj-bg-3); color: var(--mj-fg); }
+.${CLS}-tpl-add { background: none; color: var(--mj-accent); }
+.${CLS}-tpl-add:disabled { opacity: .45; cursor: default; }
+.${CLS}-tpl-step.is-current { background: var(--mj-accent-soft); color: var(--mj-fg); cursor: default; }
 `;

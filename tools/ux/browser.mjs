@@ -14,6 +14,8 @@ export async function launch() {
   if (!bin) throw new Error('No Chromium found: set CHROME to its path');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mah-ux-'));
   const child = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+  // Also when the script itself fails.
+  process.once('exit', () => child.kill());
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; i < 100 && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(100);
   const port = fs.readFileSync(portFile, 'utf8').split('\n')[0];

@@ -55,9 +55,13 @@ export function popoverMenu(anchor: HTMLElement | { x: number; y: number } | und
     menu.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - w - 8))}px`;
   } else {
     const rect = anchor?.getBoundingClientRect();
-    const top = (rect?.bottom ?? 44) + 6;
-    menu.style.top = `${top}px`;
-    menu.style.maxHeight = `${Math.max(120, innerHeight - top - 8)}px`;
+    const below = (rect?.bottom ?? 44) + 6;
+    const over = (rect?.top ?? 0) - 6;
+    // Where it fits: above what opened it when the page ends below.
+    const up = menu.offsetHeight > innerHeight - below - 8 && over > innerHeight - below;
+    const room = up ? over - 8 : innerHeight - below - 8;
+    menu.style.top = `${up ? Math.max(8, over - menu.offsetHeight) : below}px`;
+    menu.style.maxHeight = `${Math.max(120, room)}px`;
     menu.style.left = `${Math.max(8, Math.min((rect?.right ?? w) - w, innerWidth - w - 8))}px`;
   }
   const el = anchor instanceof HTMLElement ? anchor : undefined;

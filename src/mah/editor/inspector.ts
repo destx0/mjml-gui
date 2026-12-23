@@ -643,6 +643,10 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
         title: 'Vertical alignment of the columns',
       }),
     );
+    const place = segmentedField(b, { attr: 'align', segments: ALIGN, fallback: 'left', title: 'Where the row stands' });
+    // Only a row that leaves some of its line empty has a place on it.
+    const placed: Field = { el: place.el, update: () => ((place.el.hidden = readAttr(cmp, 'width') !== 'auto'), place.update()) };
+    placed.update();
     add(
       'Width',
       segmentedField(b, {
@@ -656,10 +660,11 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
           editor.UndoManager.group(() => {
             // A share of the row means nothing when the row is as wide as its columns.
             if (value) colsOf(cmp).forEach((c) => /%\s*$/.test(String(readAttr(c, 'width') || '')) && setAttrs(c, { width: '' }));
-            setAttrs(cmp, { width: value });
+            setAttrs(cmp, { width: value, ...(value ? {} : { align: '' }) });
           }),
         title: 'How wide the row is',
       }),
+      placed,
     );
     add(
       'Stack',

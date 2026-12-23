@@ -304,9 +304,10 @@ window.ux = (() => {
   const tools = () => [...document.querySelectorAll('.gjs-rte-action,.gjs-toolbar-item')].filter(shown).map((el) => words(el.title || el.getAttribute('aria-label') || el.firstElementChild?.title || el.textContent)).filter(Boolean);
   /** An input by its label, title or grey text. */
   const input = (label) => {
-    const named = (el) => [el.title, el.getAttribute('aria-label'), el.placeholder, el.closest('label')?.textContent, el.labels?.[0]?.textContent];
-    const hit = [...document.querySelectorAll('input,textarea')].filter(shown).findLast((el) => named(el).some((n) => n && words(n).toLowerCase().startsWith(label.toLowerCase())));
-    return hit ? { ...reach(hit), at: middle(hit) } : null;
+    const named = (el) => [el.title, el.getAttribute('aria-label'), el.placeholder, el.tagName === 'SELECT' ? el.selectedOptions[0]?.textContent : el.value, el.closest('label')?.textContent, el.labels?.[0]?.textContent];
+    const hit = [...document.querySelectorAll('input,textarea,select')].filter(shown).findLast((el) => named(el).some((n) => n && words(n).toLowerCase().startsWith(label.toLowerCase())));
+    if (hit?.tagName === 'SELECT') current = hit.parentElement;
+    return hit ? { ...reach(hit), at: middle(hit), select: hit.tagName === 'SELECT' } : null;
   };
   /** What's in an open dialog, menu or list. */
   /** What's marked in a text being edited. */

@@ -47,6 +47,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `undo_manager/history.ts` | Redo of a step that made a component and moved others into it puts them back in it. `tryOut().cancel()` also takes back changes made without a step |
 | `commands/view/Preview.ts` | Nothing can be dragged in preview: it listened to an event that no longer exists |
 | `index.ts` | Exports `batch`, `drawNow` |
+| `parser/model/ParserCss.ts` | `parseStyle`: inline styles are kept as written (the browser split `text-decoration` into four and dropped `mso-…`) |
 | `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes |
 
 ## Rules

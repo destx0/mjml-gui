@@ -220,3 +220,58 @@ test('a row’s margin is padding around it, its rounded corners clip', () => {
   expect(html).toMatch(/border-collapse:separate;overflow:hidden;background-color:#eeeeee;border-radius:8px/);
   expect(html).not.toContain('data-mah-spaced-row');
 });
+
+test('a new condition asks for its data name', async () => {
+  await open('<section>\n#if($condition)\n<p>A</p>\n#end\n</section>');
+  let line: Component | undefined;
+  editor.getWrapper()!.onAll((c) => void (!line && String(c.get('mahValue') || '').startsWith('#if') && (line = c)));
+  editor.select(line!);
+  const input = mahSections(editor, line!).el.querySelector<HTMLInputElement>('[aria-label="Data name"]')!;
+  expect([input.value, input.placeholder]).toEqual(['', 'Data name']);
+  input.value = 'member';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  type(input, 'member');
+  await tick(400);
+  expect(source()).toContain('#if($member)');
+});
+
+test('the texts of a new Cover are as light as it says', async () => {
+  await open('<section><p>A</p></section>');
+  pick('section');
+  insertBlock(editor, 'mahb-bg-box');
+  expect(source()).toMatch(/^<body[^>]*><section><p>A<\/p><\/section><section[^>]*><h2 style="color:#ffffff">/);
+});
+
+test('a picture’s size on Mobile is for Mobile only', async () => {
+  await open('<section><img src="a.png" width="212" height="212"></section>');
+  const { getResponsive } = await import('../../src/responsive');
+  getResponsive(editor).setTier('mobile');
+  type(row(panel(pick('img')), 'Size')!.querySelector('input')!, '120');
+  await tick();
+  const now = source();
+  getResponsive(editor).setTier('desktop');
+  expect(now).toMatch(/<img[^>]*width="212" height="212"/);
+  expect(now).toMatch(/@media[^{]*max-width[^{]*\{[^}]*width:\s*120px[^}]*height:\s*auto/);
+});
+
+test('round corners at the bottom only, in one go', async () => {
+  await open('<section><row style="border-radius:8px"><col><p>A</p></col></row></section>');
+  row(panel(pick('row')), 'Corners')!.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
+  [...document.querySelectorAll<HTMLElement>('.mjml-menu button')].find((x) => x.textContent!.startsWith('Bottom only'))!.click();
+  expect(source()).toContain('border-radius:0px 0px 8px 8px');
+});
+
+test('a picture put in a line of icons is as big as they are', async () => {
+  const icon = (src: string) => `<col width="32px"><img src="${src}" width="32" height="32"></col>`;
+  await open(`<section><row width="auto" no-stack>${icon('a.png')}${icon('b.png')}</row></section>`);
+  const def = { type: 'mahl-el', tagName: 'img', mahTag: 'img', mahAttrs: [{ name: 'src', value: 'c.png' }] };
+  const plan = planFor(editor, [], { mode: 'right', target: by('col', 1) } as any, undefined)!;
+  perform({ editor, take: () => [def], widthOf: () => 600, naturalOf: () => undefined } as unknown as Making, plan);
+  expect(source()).toMatch(/<img src="c.png"[^>]*width="32" height="32"/);
+});
+
+test('inline styles stay as written', () => {
+  const parse = (s: string) => editor.Parser.parseStyle(s);
+  expect(parse('color:red;text-decoration:underline;mso-line-height-rule:exactly;')).toEqual({ color: 'red', 'text-decoration': 'underline', 'mso-line-height-rule': 'exactly' });
+  expect(parse('background:url("data:a;b:c") no-repeat; /* x: y; */ COLOR: RED!important; color: blue')).toEqual({ background: 'url("data:a;b:c") no-repeat', color: 'blue' });
+});

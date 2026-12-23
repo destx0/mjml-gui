@@ -7,6 +7,23 @@ import { ParsedCssRule } from '../types';
 import BrowserCssParser, { parseSelector, createNode } from './BrowserParserCss';
 import { ParserEvents } from '../types';
 
+/** `a: b; c: d` as an object; `;` and `:` in quotes, brackets and comments aren't separators. */
+export const parseDeclarations = (str: string): StyleProps => {
+  const out: Record<string, string> = {};
+  const parts = str.replace(/\/\*[\s\S]*?\*\//g, '').match(/(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:"[^"]*"|'[^']*'|[^()"']|\([^()]*\))*\)|[^;])+/g) || [];
+  parts.forEach((part) => {
+    const at = part.indexOf(':');
+    const name = part.slice(0, Math.max(at, 0)).trim();
+    const value = part.slice(at + 1).trim();
+    if (!/^[-\w]+$/.test(name) || !value) return;
+    // Written twice: the last one counts, and comes last.
+    const key = name.startsWith('--') ? name : name.toLowerCase();
+    delete out[key];
+    out[key] = value.replace(/\s*!\s*important$/i, ' !important');
+  });
+  return out;
+};
+
 export default class ParserCss {
   constructor(
     private em?: EditorModel,
@@ -19,7 +36,8 @@ export default class ParserCss {
   parseStyle(str: string): StyleProps {
     if (!str.trim()) return {};
 
-    return this.parse(`.__gjs_inline__ { ${str} }`)[0]?.style || {};
+    // mahMail: as written: the browser would split shorthands and drop what it doesn't know (`mso-…`).
+    return this.config.parserCss ? this.parse(`.__gjs_inline__ { ${str} }`)[0]?.style || {} : parseDeclarations(str);
   }
 
   /**

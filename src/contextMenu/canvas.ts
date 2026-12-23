@@ -149,7 +149,9 @@ function placeAt(editor: Editor, at: MenuAt) {
 export function canvasItems(editor: Editor, at: MenuAt): MenuItem[] | null {
   if (!isMahActive(editor)) return null;
   const inEmail = !!at.frame && at.frame === editor.Canvas.getFrameEl();
-  if (!inEmail && !editor.Canvas.getElement()?.contains(at.frame || at.target)) return null;
+  // The column grips and spacing numbers lie over the canvas, not in it.
+  const overIt = at.path.some((e) => e.matches('.mah-ov, .mjci-clip'));
+  if (!inEmail && !overIt && !editor.Canvas.getElement()?.contains(at.frame || at.target)) return null;
   // A client's emulation drawn in the canvas's place: nothing to edit there.
   if (at.frame && !inEmail) return emptyItems();
   const now = editing(editor);
@@ -158,7 +160,7 @@ export function canvasItems(editor: Editor, at: MenuAt): MenuItem[] | null {
   if (at.path.some((e) => e.matches('.gjs-rte-toolbar'))) return now ? writingItems(now) : null;
   const root = editor.getWrapper();
   // Its toolbar and grips, and the menu key, are about what is selected.
-  const onTools = !inEmail && at.path.some((e) => e.matches('.gjs-toolbar, .gjs-badge, .mah-ov-badge, .gjs-resizer, [class*="grip"]:not(.mjml-frame-grip), button'));
+  const onTools = overIt || (!inEmail && at.path.some((e) => e.matches('.gjs-toolbar, .gjs-badge, .mah-ov-badge, .gjs-resizer, [class*="grip"]:not(.mjml-frame-grip), button')));
   if (at.keyboard) placeAt(editor, at);
   const cmp = onTools || at.keyboard ? editor.getSelected() : inEmail ? select(editor, at) : null;
   return cmp && cmp !== root && !cmp.get('mahFrozen') ? elementItems(editor, cmp) : emptyItems();

@@ -21,7 +21,7 @@ import { openConditions } from '../../mah/editor/conditions';
 import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
 import { cmdJoin, cmdMove, joinOptions } from '../../mah/editor/drag';
 import { insertBlock } from '../../mah/editor/keys';
-import { addMahBranch, branchNames, directiveBlock, unwrapMahBlock, variablePaths, wrapMahBlock, wrapRange } from '../../mah/editor/logic';
+import { addMahBranch, branchNames, directiveBlock, directiveKind, setDirectiveCode, unwrapMahBlock, variablePaths, wrapMahBlock, wrapRange } from '../../mah/editor/logic';
 import { projectStyleClasses } from '../../mah/editor/tokens';
 import { getTemplateDataStore } from '../../templating';
 import { parseScenarios } from '../../templating/scenarios';
@@ -228,6 +228,10 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       const ref = /^[$!(]/.test(x) ? x : `$${x}`;
       return kind === 'if' ? `#if(${ref})` : `#foreach($item in ${ref})`;
     };
+    // On the line of a condition (or loop) itself: another one there, not a second one around it.
+    const own = blocks.length === 1 ? directiveKind(String(blocks[0].get('mahValue') || '')) : undefined;
+    const changes = kind === 'if' ? own === 'if' || own === 'elseif' : own === 'foreach';
+    const write = (next: string) => void (changes ? setDirectiveCode(blocks[0], next.replace(/^#\w+/, `#${own}`)) : wrapMahBlock(editor, blocks, next));
     return {
       title: kind === 'if' ? 'Show only if' : 'Repeat for each',
       placeholder: kind === 'if' ? '$member.gold, or a whole condition: $points > 100' : '$orders',
@@ -236,9 +240,9 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
         const q = query.trim();
         const paths = (await variablePaths(editor)).filter((p) => !q || p.toLowerCase().indexOf(q.replace(/^\$/, '').toLowerCase()) >= 0);
         const saved = kind === 'if' ? projectSettings(editor).conditions.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase())) : [];
-        const named = saved.map((c): PaletteItem => ({ id: `wrap:named:${c.name}`, title: c.name, detail: c.code, icon: 'logic', run: () => wrapMahBlock(editor, blocks, `#if(${c.code})`) }));
-        const rows = paths.slice(0, 60).map((p): PaletteItem => ({ id: `wrap:${p}`, title: `$${p}`, detail: code(p), icon: kind === 'if' ? 'logic' : 'loop', run: () => wrapMahBlock(editor, blocks, code(p)) }));
-        if (q && !paths.some((p) => p === q.replace(/^\$/, ''))) rows.push({ id: 'wrap:own', title: code(q), detail: 'as typed', icon: 'code', run: () => wrapMahBlock(editor, blocks, code(q)) });
+        const named = saved.map((c): PaletteItem => ({ id: `wrap:named:${c.name}`, title: c.name, detail: c.code, icon: 'logic', run: () => write(`#if(${c.code})`) }));
+        const rows = paths.slice(0, 60).map((p): PaletteItem => ({ id: `wrap:${p}`, title: `$${p}`, detail: code(p), icon: kind === 'if' ? 'logic' : 'loop', run: () => write(code(p)) }));
+        if (q && !paths.some((p) => p === q.replace(/^\$/, ''))) rows.push({ id: 'wrap:own', title: code(q), detail: 'as typed', icon: 'code', run: () => write(code(q)) });
         return rows.length || named.length ? [...named, ...rows] : [{ id: 'wrap:none', title: 'Type a variable, like $member', icon: 'info' }];
       },
     };

@@ -258,6 +258,13 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
       const i = await call('input', input);
       if (!i) throw new Error(`No field “${input}” in sight`);
       if (i.scrolled) took.scrolls++;
+      if (i.select) {
+        // Opening the list and picking from it.
+        took.clicks += 2;
+        if (!(await call('choose', String(value)))) throw new Error(`“${input}” doesn’t offer “${value}”`);
+        await sleep(250);
+        return {};
+      }
       await go(i.at, { count: 3 });
       await page.type(String(value));
       took.typed += String(value).length;
@@ -319,7 +326,7 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
     see: async () => ({ email: await call('outline'), selected: await call('selected'), offered: (await call('bar')).map((c) => c.label), dialog: await call('dialog'), tools: await call('tools'), design: await call('rows'), spacing: await call('spacings') }),
     /** The whole email, however long, as on the canvas; then back to the laptop's size. */
     async whole(file) {
-      await page.key('Escape');
+      // What is selected stays so: only looking.
       await page.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: 2000, deviceScaleFactor: 1, mobile: false });
       await sleep(500);
       await page.shot(file);

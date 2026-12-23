@@ -31,12 +31,15 @@ function insertionPoint(editor: Editor, blockId: string): { parent: Component; a
   const sel = editor.getSelected();
   if (!sel || sel === wrapper) return { parent: wrapper, at: wrapper.components().length };
   const type = sel.get('type');
-  const kind = blockId.slice(MAH_BLOCK_PREFIX.length);
-  const takes = !/^section/.test(kind) && (kind !== 'box' || sel.get('mahTag') === 'section' || !live(sel.components().models).length);
+  // What the element is made of: a Cover (`bg-box`) is a section too.
+  const parts = ([] as any[]).concat((editor.Blocks as any).get(blockId)?.get('content') ?? []).map((d) => d?.mahTag);
+  const takes = !parts.includes('section') && (!parts.includes('box') || sel.get('mahTag') === 'section' || !live(sel.components().models).length);
   if (type === T.col || type === T.slot || (type === T.box && takes)) return { parent: sel, at: sel.components().length };
   let target: Component = sel;
   // A column's or a row's own content: after the row.
   while (target.parent() && target.parent()!.get('type') === T.row) target = target.parent()!;
+  // A section: after the one this is in.
+  while (parts.includes('section') && target.parent() && target.parent() !== wrapper && target.parent()!.get('type') !== T.slot) target = target.parent()!;
   const parent = target.parent();
   return parent ? { parent, at: target.index() + 1 } : { parent: wrapper, at: wrapper.components().length };
 }

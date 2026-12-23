@@ -3,6 +3,7 @@
  * to element values through a `Binding` and can `update()` itself in place
  * (values change from the canvas, undo, the code dock…) without losing focus.
  */
+import { popoverMenu } from '../ui/popover';
 import { recentColors, rememberColor } from './recentColors';
 import { UiIconName, uiIcon } from '../icons';
 import { Binding, FieldValue } from './binding';
@@ -695,7 +696,7 @@ export function radiusField(binding: Binding, o: { attr: string; title?: string 
   const grid = h('div', { class: `${CLS}-box-grid` });
   const modeBtn = h(
     'button',
-    { type: 'button', class: `${CLS}-icon-btn ${CLS}-box-mode`, title: 'Individual corners', 'aria-pressed': 'false' },
+    { type: 'button', class: `${CLS}-icon-btn ${CLS}-box-mode`, title: 'Which corners: all, top only, bottom only, or each by itself', 'aria-haspopup': 'menu', 'aria-pressed': 'false' },
     uiIcon('corners'),
   );
   el.append(grid, modeBtn);
@@ -751,9 +752,24 @@ export function radiusField(binding: Binding, o: { attr: string; title?: string 
     modeBtn.setAttribute('aria-pressed', String(four));
   };
 
-  modeBtn.addEventListener('click', () => {
-    four = !four;
+  /** Round only these, as much as the roundest is now. */
+  const only = (corners: Corner[]) => {
+    const { r } = read();
+    const most = CORNERS.map((c) => r[c]).sort((a, b) => parseFloat(b) - parseFloat(a))[0];
+    const size = parseFloat(most) ? most : '8px';
+    four = corners.length < 4;
+    binding.set({ [o.attr]: radiusShorthand(Object.fromEntries(CORNERS.map((c) => [c, corners.includes(c) ? size : '0px'])) as Record<Corner, string>) });
     build();
+  };
+  modeBtn.addEventListener('click', () => {
+    const { r } = read();
+    const has = (...round: Corner[]) => CORNERS.every((c) => !!parseFloat(r[c]) === round.includes(c));
+    popoverMenu(modeBtn, [
+      { label: 'All corners', icon: 'radius', checked: has(...CORNERS), run: () => only(CORNERS) },
+      { label: 'Top only', icon: 'radiusTL', checked: has('tl', 'tr'), run: () => only(['tl', 'tr']) },
+      { label: 'Bottom only', icon: 'radiusBL', checked: has('bl', 'br'), run: () => only(['bl', 'br']) },
+      { label: 'Each by itself', icon: 'corners', run: () => ((four = true), build()) },
+    ]);
   });
 
   const uniform = (r: Record<Corner, string>) => CORNERS.every((c) => r[c] === r.tl);

@@ -30,8 +30,8 @@ describe('A menu fits the window', () => {
   });
 });
 
-test('Studio’s preview keeps room beside the open Clients card', () => {
-  expect(previewMin(true)).toBeGreaterThan(previewMin(false) + 264);
+test('Studio’s preview keeps room under the clients bar', () => {
+  expect(previewMin(true)).toBeGreaterThan(previewMin(false));
 });
 
 describe('The email with its test data', () => {

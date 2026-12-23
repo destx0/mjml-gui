@@ -13,6 +13,8 @@ import { getMahState } from './mah/editor/state';
 import type { Editor } from 'grapesjs';
 
 export const DARK_MARKER = 'mahmail:dark';
+/** The class on the document and the id of its rules. */
+const DARK_STYLE_ID = 'mah-dark-preview';
 export const evDarkChange = 'mjml:dark-mode';
 
 export type ColorScheme = 'light' | 'light dark';
@@ -119,6 +121,29 @@ export function darkPreviewCss(settings: DarkSettings | null, sel: DarkSelectors
   return rules.join('\n');
 }
 
+/**
+ * An email with no dark colors of its own, as an inbox that darkens every
+ * email shows it (Gmail's apps, Outlook): light turns dark, hues and pictures stay.
+ */
+export const AUTO_DARK_CSS = `html.mah-dark-preview { background: #1a1a1a !important; }
+html.mah-dark-preview body { min-height: 100vh; filter: invert(.9) hue-rotate(180deg); }
+html.mah-dark-preview :is(img, video) { filter: invert(1) hue-rotate(180deg); }`;
+
+/** Shows (or stops showing) a document of the email in dark mode. */
+export function paintDark(doc: Document | null | undefined, on: boolean, settings: DarkSettings | null, sel: DarkSelectors = MAH_DARK) {
+  if (!doc?.head) return;
+  doc.documentElement.classList.toggle(DARK_STYLE_ID, on);
+  let el = doc.getElementById(DARK_STYLE_ID);
+  if (!el) {
+    el = doc.createElement('style');
+    el.id = DARK_STYLE_ID;
+    doc.head.appendChild(el);
+  }
+  // "Light only" asks inboxes not to darken it: it stays as it is.
+  const css = !on || settings?.scheme === 'light' ? '' : darkPreviewCss(settings, sel) || AUTO_DARK_CSS;
+  if (el.textContent !== css) el.textContent = css;
+}
+
 /** Settings from a generated `<style>` text; null when it isn't one. */
 export function parseDarkCss(css: string): DarkSettings | null {
   const at = (css || '').indexOf(DARK_MARKER);
@@ -191,23 +216,11 @@ export function setDarkSettings(editor: Editor, settings: DarkSettings | null) {
 /* ------------------------------------------------------------------ */
 
 const darkOn = new WeakMap<Editor, boolean>();
-const DARK_STYLE_ID = 'mah-dark-preview';
 export const isDarkPreview = (editor: Editor) => !!darkOn.get(editor);
 
 /** Keep the canvas Dark preview (class + rules) in step with the settings. */
 export function syncDarkPreview(editor: Editor) {
-  const doc = editor.Canvas?.getDocument?.();
-  if (!doc?.head) return;
-  const on = isDarkPreview(editor);
-  doc.documentElement.classList.toggle('mah-dark-preview', on);
-  let el = doc.getElementById(DARK_STYLE_ID);
-  if (!el) {
-    el = doc.createElement('style');
-    el.id = DARK_STYLE_ID;
-    doc.head.appendChild(el);
-  }
-  const css = on ? darkPreviewCss(getDarkSettings(editor), MAH_CANVAS_DARK) : '';
-  if (el.textContent !== css) el.textContent = css;
+  paintDark(editor.Canvas?.getDocument?.(), isDarkPreview(editor), getDarkSettings(editor), MAH_CANVAS_DARK);
 }
 
 export function setDarkPreview(editor: Editor, on: boolean) {

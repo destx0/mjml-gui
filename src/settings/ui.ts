@@ -29,7 +29,8 @@ export interface SectionContext {
 
 export interface SectionSpec {
   id: SettingsSectionId;
-  group: 'Workspace' | 'Search and keys' | 'Editing' | 'Delivery' | 'System';
+  /** The page it is on. */
+  group: 'General' | 'Appearance' | 'Editor' | 'Studio and PNG fixer' | 'Email clients' | 'Sending and export' | 'Search and shortcuts';
   title: string;
   icon: UiIconName;
   /** Extra words a search for this section should find. */

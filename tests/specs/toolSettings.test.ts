@@ -82,7 +82,7 @@ describe('the example email', () => {
 
   test('Remove unused CSS keeps an HTML comment holding Velocity (it still runs), drops the others', () => {
     const out = removeUnusedCss(EXAMPLE_EMAIL).html;
-    expect(out).toContain('<!-- #set($utm = "utm_source=email&utm_campaign=spring-statement") -->');
+    expect(out).toContain('<!-- #set($utm = "utm_source=email&utm_campaign=order-sent") -->');
     expect(out).not.toContain('Preheader: the line');
     expect(out).toContain('<!--[if mso]>');
     expect(out).not.toContain('.legacy-banner');
@@ -91,8 +91,8 @@ describe('the example email', () => {
   test('defaults: smaller, and no tool that grows a compiled email', () => {
     expect(DEFAULT_TOOLS).toEqual({ chars: true, widows: true, inline: false, unused: true, minify: true });
     const r = runTools(EXAMPLE_EMAIL, DEFAULT_TOOLS);
-    expect(r.bytes).toBeLessThan(EXAMPLE_EMAIL.length * 0.85);
-    expect(r.html).toContain('ready to&nbsp;read</h1>');
+    expect(r.bytes).toBeLessThan(EXAMPLE_EMAIL.length * 0.9);
+    expect(r.html).toContain('on its&nbsp;way</h1>');
   });
 });
 

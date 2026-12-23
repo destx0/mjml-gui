@@ -94,17 +94,25 @@ export interface CommandList {
   choices: (c: PaletteItem) => PaletteItem[] | null;
 }
 
-/** `>`: nothing typed, the recent ones and then every group; else the best matches, choices included. */
+/** What most people come for, wherever they are: offered until their own recent ones take over. */
+const COMMON = ['edit.insert', 'view.preview', 'view.client', 'export.menu', 'go.send', 'version.save', 'studio.add', 'studio.client', 'studio.format', 'png.add', 'project.new', 'project.open', 'app.theme'];
+const FIRST = 6;
+
+/** `>`: nothing typed, the recent ones, the common ones and then every group; else the best matches, choices included. */
 export function commandRows(query: string, { commands, recent, choices }: CommandList): Row[] {
   if (!wordsOf(query).length) {
     const used = recent.map((id) => commands.filter((c) => c.id === id)[0]).filter(Boolean);
+    const common = COMMON.map((id) => commands.filter((c) => c.id === id && used.indexOf(c) < 0)[0])
+      .filter(Boolean)
+      .slice(0, Math.max(0, FIRST - used.length));
+    const first = used.concat(common);
     const rest = grouped(
-      commands.filter((c) => used.indexOf(c) < 0),
+      commands.filter((c) => first.indexOf(c) < 0),
       (c) => c.group || c.category || '',
     );
     return headed(
-      used.map((item): Row => ({ item, marks: [], note: item.category })).concat(rest.map((item): Row => ({ item, marks: [] }))),
-      (r) => (used.indexOf(r.item) >= 0 ? 'Recently used' : r.item.group || r.item.category || ''),
+      first.map((item): Row => ({ item, marks: [], note: item.category })).concat(rest.map((item): Row => ({ item, marks: [] }))),
+      (r) => (used.indexOf(r.item) >= 0 ? 'Recently used' : common.indexOf(r.item) >= 0 ? 'Common' : r.item.group || r.item.category || ''),
     );
   }
   return commandMatches(query, { commands, recent, choices }).map((s) => s.row);

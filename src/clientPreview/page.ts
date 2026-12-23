@@ -5,8 +5,12 @@
  */
 import type { Editor } from 'grapesjs';
 import { cmdSettings } from '../core/contracts';
+import { mountComponent } from '../ui/kit/mount';
+import { floatingLayerOpen } from '../ui/kit/layers';
+import { setCovered } from '../ui/cover';
+import { appHeaderLinks } from '../workspace/ui/appMenu';
+import PageHead from './PageHead.svelte';
 import { evDarkChange, isDarkPreview, setDarkPreview } from '../darkMode';
-import { uiIcon } from '../icons';
 import { CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT, variantById } from './clients';
 import { arrange } from './emulators';
 import { Drawn, drawEmail } from './draw';
@@ -35,15 +39,8 @@ const CSS = `
   position: fixed; inset: 0; z-index: 900; display: grid; grid-template-rows: auto minmax(0, 1fr);
   background: var(--mj-canvas, #181d20); color: var(--mj-fg); font: 12px/1.3 var(--mj-font, sans-serif);
 }
-.mjcp-page-head { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px 0 16px; background: var(--mj-bg); box-shadow: 0 1px 0 var(--mj-line); }
-.mjcp-page-title { font-size: 13px; font-weight: 600; white-space: nowrap; }
-.mjcp-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--mj-bg-2); }
-.mjcp-seg button { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3); font: 500 11.5px/1 var(--mj-font, sans-serif); cursor: pointer; }
-.mjcp-seg button svg { width: 14px; height: 14px; }
-.mjcp-seg button:hover { color: var(--mj-fg); }
-.mjcp-seg button[aria-checked="true"] { background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
 .mjcp-page-body { min-height: 0; }
-.mjcp-one { display: grid; grid-template-columns: 224px minmax(0, 1fr) 280px; height: 100%; }
+.mjcp-one { display: grid; grid-template-columns: 200px minmax(0, 1fr) 248px; height: 100%; }
 .mjcp-one > aside { min-height: 0; overflow: auto; padding: 8px 6px; background: var(--mj-bg); }
 .mjcp-one > aside.mjcp-side { padding: 12px 12px 24px; box-shadow: -1px 0 0 var(--mj-line); }
 .mjcp-one > aside:first-child { box-shadow: 1px 0 0 var(--mj-line); }
@@ -57,7 +54,7 @@ const CSS = `
 .mjcp-card-head { display: flex; align-items: center; gap: 8px; }
 .mjcp-card-name { font-weight: 600; white-space: nowrap; }
 .mjcp-card-px { color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
-.mjcp-card .mjcp-status { font-size: 11px; }
+.mjcp-card .mjcp-status { font-size: 12px; }
 .mjcp-thumb { display: block; position: relative; overflow: hidden; max-height: 560px; min-height: 80px; background: #fff; border-radius: 4px; box-shadow: var(--mj-frame-shadow, 0 4px 18px rgba(0,0,0,.3)); transition: box-shadow .15s; }
 .mjcp-thumb::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(transparent, rgba(0,0,0,.18)); opacity: 0; pointer-events: none; }
 .mjcp-thumb[data-cut]::after { opacity: 1; }
@@ -89,23 +86,11 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
   root.className = 'mjcp-page';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Email client previews');
-  root.innerHTML = `
-    <header class="mjcp-page-head">
-      <span class="mjcp-page-title">Email clients</span>
-      <span class="mjcp-seg" role="radiogroup" aria-label="Layout">
-        <button type="button" role="radio" data-layout="one" title="One client at a time, with what it changed">${uiIcon('desktop')}<span>One</span></button>
-        <button type="button" role="radio" data-layout="grid" title="Every client side by side">${uiIcon('grid')}<span>All</span></button>
-      </span>
-      <span class="mjcp-grow"></span>
-      <button type="button" class="mjcp-btn" data-act="dark">${uiIcon('moon')}</button>
-      <button type="button" class="mjcp-btn mjcp-btn-text" data-act="canvas" title="Show this client over the canvas, redrawn as you edit">${uiIcon('eye')}<span>On canvas</span></button>
-      <button type="button" class="mjcp-btn" data-act="close" title="Close (Esc)">${uiIcon('close')}</button>
-    </header>
-    <div class="mjcp-page-body"></div>`;
-  const body = root.querySelector('.mjcp-page-body') as HTMLElement;
-  const darkBtn = root.querySelector('[data-act="dark"]') as HTMLButtonElement;
-  const canvasBtn = root.querySelector('[data-act="canvas"]') as HTMLButtonElement;
+  const body = document.createElement('div');
+  body.className = 'mjcp-page-body';
+  root.appendChild(body);
   document.body.appendChild(root);
+  setCovered(editor, 'clients', true);
 
   // Classic Outlook: Model · Word · Outlook (real renders from the Windows worker).
   let olStatus: OutlookStatus | null = null;
@@ -118,18 +103,37 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
     },
     onRefresh: () => redrawOne(true),
   });
-  darkBtn.before(engine.el);
+  const links = appHeaderLinks(editor, () => close());
+  const headState = () => ({ layout, dark: isDarkPreview(editor), canvas: layout === 'one' && !!opts.onPick });
+  const head = mountComponent(
+    PageHead,
+    {
+      start: headState(),
+      engine: engine.el,
+      onLayout: (next: 'one' | 'grid') => {
+        layout = next;
+        render();
+      },
+      onDark: () => setDarkPreview(editor, !isDarkPreview(editor)),
+      onCanvas: () => {
+        const id = current.id;
+        close();
+        opts.onPick?.(id);
+      },
+      onClose: () => close(),
+      onHome: links.onHome,
+      onMenu: links.onMenu,
+    },
+    root,
+    { anchor: body },
+  );
   const paintEngine = () => {
     engine.update(outlookEngine(), olStatus);
     if (layout !== 'one' || current.id !== 'outlook') engine.el.hidden = true;
   };
 
   const paintHead = () => {
-    root.querySelectorAll<HTMLElement>('[data-layout]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.layout === layout)));
-    const dark = isDarkPreview(editor);
-    darkBtn.setAttribute('aria-pressed', String(dark));
-    darkBtn.title = dark ? 'Dark mode is on, where the client’s dark mode is modeled. Click for light.' : 'Draw each client’s dark mode, where it is modeled (Apple Mail, Outlook for Mac, Yahoo, AOL)';
-    canvasBtn.hidden = layout !== 'one' || !opts.onPick;
+    head.exports.set(headState());
     paintEngine();
   };
 
@@ -356,7 +360,7 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
     redrawLayout();
   };
   const onKey = (ev: KeyboardEvent) => {
-    if (ev.key !== 'Escape') return;
+    if (ev.key !== 'Escape' || floatingLayerOpen() || document.querySelector('[data-palette]')) return;
     ev.stopPropagation();
     close();
   };
@@ -365,26 +369,13 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
     closed = true;
     gen++;
     cleanupLayout();
+    head.destroy();
+    setCovered(editor, 'clients', false);
     editor.off(evDarkChange, onDark);
     document.removeEventListener('keydown', onKey, true);
     root.remove();
     closeOpen = null;
   };
-  root.addEventListener('click', (ev) => {
-    const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-layout], [data-act]');
-    if (!btn) return;
-    if (btn.dataset.layout) {
-      if (btn.dataset.layout === layout) return;
-      layout = btn.dataset.layout as 'one' | 'grid';
-      render();
-    } else if (btn.dataset.act === 'dark') setDarkPreview(editor, !isDarkPreview(editor));
-    else if (btn.dataset.act === 'close') close();
-    else if (btn.dataset.act === 'canvas') {
-      const id = current.id;
-      close();
-      opts.onPick?.(id);
-    }
-  });
   editor.on(evDarkChange, onDark);
   document.addEventListener('keydown', onKey, true);
   closeOpen = close;

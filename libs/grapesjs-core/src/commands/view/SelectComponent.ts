@@ -584,7 +584,7 @@ export default class CommandSelectComponent extends CommandAbstract<
     style.width = pos.width + unit;
     style.height = pos.height + unit;
 
-    this.updateToolbarPos({ top: targetToElem.top, left: targetToElem.left });
+    this.updateToolbarPos(this._freeSpot(el, pos, toolbarEl) || { top: targetToElem.top, left: targetToElem.left });
     this._toggleToolbarVisibility(el, component, toolbarEl);
     this._trgToolUp('global', {
       component,
@@ -594,6 +594,63 @@ export default class CommandSelectComponent extends CommandAbstract<
       width: pos.width,
       height: pos.height,
     });
+  }
+
+  /**
+   * mahMail: where the toolbar covers no other content: beside the element
+   * (upright), above it, below it, else in the margin right of the page.
+   * Relative to the element; none when every place is taken.
+   */
+  _freeSpot(el: HTMLElement, pos: any, toolbarEl: HTMLElement) {
+    const doc = el.ownerDocument;
+    const canvasEl = this.canvas.getElement?.() as HTMLElement | undefined;
+    const rect = el.getBoundingClientRect?.();
+    if (!canvasEl || !rect?.width || !doc?.elementFromPoint) return;
+    const side = 'mjml-tlb-side';
+    const zoom = pos.width / rect.width || 1;
+    const originX = pos.left - rect.left * zoom;
+    const originY = pos.top - rect.top * zoom;
+    const gap = 6;
+    const viewW = canvasEl.offsetWidth;
+    const viewH = canvasEl.offsetHeight;
+    const size = (upright: boolean) => {
+      toolbarEl.classList.toggle(side, upright);
+      return { w: toolbarEl.offsetWidth, h: toolbarEl.offsetHeight };
+    };
+    /** Nothing but the element's own surroundings under a box given in canvas pixels. */
+    const free = (left: number, top: number, w: number, h: number) => {
+      if (left < 0 || top < 0 || left + w > viewW || top + h > viewH) return false;
+      for (const x of [left + 1, left + w / 2, left + w - 1]) {
+        for (const y of [top + 1, top + h / 2, top + h - 1]) {
+          const hit = doc.elementFromPoint((x - originX) / zoom, (y - originY) / zoom);
+          if (hit && !hit.contains(el)) return false;
+        }
+      }
+      return true;
+    };
+    const at = (left: number, top: number) => ({ left: left - pos.left, top: top - pos.top });
+    const right = pos.left + pos.width;
+    const upright = size(true);
+    // A tall element scrolled up keeps its toolbar in view.
+    const sideTop = Math.max(pos.top, Math.min(gap, pos.top + pos.height - upright.h));
+    if (free(right + gap, sideTop, upright.w, upright.h)) return at(right + gap, sideTop);
+    const flat = size(false);
+    const flatLeft = Math.max(0, right - flat.w);
+    for (const top of [pos.top - flat.h - gap, pos.top + pos.height + gap]) {
+      if (free(flatLeft, top, flat.w, flat.h)) return at(flatLeft, top);
+    }
+    // The page: the outermost block with a margin beside it (else the desk outside the frame).
+    const frameW = doc.documentElement.clientWidth;
+    let page = frameW;
+    for (let n: HTMLElement | null = el; n && n !== doc.body; n = n.parentElement) {
+      const r = n.getBoundingClientRect().right;
+      if ((frameW - r) * zoom > upright.w + gap) page = r;
+    }
+    size(true);
+    const edge = originX + page * zoom + gap;
+    const top = Math.max(gap, Math.min(sideTop, viewH - upright.h - gap));
+    if (free(edge, top, upright.w, upright.h)) return at(edge, top);
+    size(false);
   }
 
   /**

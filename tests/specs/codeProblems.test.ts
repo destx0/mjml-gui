@@ -158,7 +158,7 @@ describe('.mah layer names', () => {
   });
   afterAll(() => editor.destroy());
 
-  test('every element is named after its tag', () => {
+  test('every element has a plain name', () => {
     loadMahSource(editor, { path: 'emails/Retirement.mah', src: files['emails/Retirement.mah'], files });
     const names = new Set<string>();
     const walk = (c: any) => {
@@ -167,10 +167,10 @@ describe('.mah layer names', () => {
     };
     walk(editor.getWrapper());
     expect(Array.from(names)).toEqual(
-      expect.arrayContaining(['mah-row', 'mah-col', 'mah-btn', 'mah-img', 'mah-h2', 'mah-p', 'mah-li', 'IconStat', 'FeatureCard']),
+      expect.arrayContaining(['Row', 'Column', 'Button', 'Image', 'Heading 2', 'Text', 'List item', 'IconStat', 'FeatureCard']),
     );
-    // Components keep their proper name; every other element is mah-<tag>.
-    expect(Array.from(names).filter((n) => !n.startsWith('mah-')).sort()).toEqual([
+    // Components keep their proper name; every other element is called what it is.
+    expect(Array.from(names).filter((n) => files[`components/${n}.mah`]).sort()).toEqual([
       'BulletList',
       'Callout',
       'CardList',
@@ -187,7 +187,7 @@ describe('.mah layer names', () => {
       'Notes',
       'PieChart',
     ]);
-    expect(editor.getWrapper()!.getName()).toBe('mah-body');
+    expect(editor.getWrapper()!.getName()).toBe('Email');
     // Sections and boxes now live in the components: the footer has both.
     loadMahSource(editor, { path: 'components/Footer.mah', src: files['components/Footer.mah'], files });
     const inFooter = new Set<string>();
@@ -196,11 +196,11 @@ describe('.mah layer names', () => {
       c.components().forEach(walkFooter);
     };
     walkFooter(editor.getWrapper());
-    expect(Array.from(inFooter)).toEqual(expect.arrayContaining(['mah-section', 'mah-box']));
+    expect(Array.from(inFooter)).toEqual(expect.arrayContaining(['Section', 'Box']));
     // A component file opens without warnings about its own <content>.
     loadMahSource(editor, { path: 'components/FeatureCard.mah', src: files['components/FeatureCard.mah'], files });
     expect(compileOpenMah(editor).warnings).toEqual([]);
     closeMah(editor);
-    expect(editor.getWrapper()!.getName()).not.toBe('mah-body');
+    expect(editor.getWrapper()!.getName()).not.toBe('Email');
   });
 });

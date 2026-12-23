@@ -443,6 +443,13 @@ export function deriveThemeTokens(p: OmarchyThemePalette): ResolvedThemeTokens {
     };
   }
 
+  // Two text strengths under the main one, and both read as small text on every
+  // surface they sit on (the panel, its fields, the canvas around the email).
+  for (const surface of [core['--mj-bg'], core['--mj-bg-2'], core['--mj-canvas']]) {
+    core['--mj-fg-3'] = ensureContrast(core['--mj-fg-3'], surface, 4.5);
+    core['--mj-fg-2'] = ensureContrast(core['--mj-fg-2'], surface, 5.6);
+  }
+
   const vars: Record<string, string> = { ...core, ...diffVars(core, p) };
   const pageVars = pageVarsFor(vars, p);
 

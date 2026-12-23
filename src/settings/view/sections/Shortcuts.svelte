@@ -13,8 +13,13 @@
   import type { SectionContext } from '../../ui';
   import Group from '../Group.svelte';
   import Row from '../Row.svelte';
+  import { useSearch } from '../search.svelte';
 
   let { ctx: _ctx }: { ctx: SectionContext } = $props();
+
+  const search = useSearch();
+  /** Commands without a shortcut too. */
+  let all = $state(false);
 
   const own = fromStore(keyOverrides, onKeys);
   type Line = { id: string; title: string; keys: string[]; defaults: string[]; fixed?: boolean; words: string };
@@ -29,7 +34,9 @@
       if (!g) out.push((g = { title: c.category, lines: [] }));
       g.lines.push({ id: c.id, title: c.title, keys: keysFor(c.id, c.keys), defaults: (c.keys || []).map(normalChord), fixed: c.fixed, words: c.keywords || '' });
     }
-    return out;
+    // While searching, every command is there to find.
+    if (all || search.active) return out;
+    return out.map((g) => ({ ...g, lines: g.lines.filter((l) => l.keys.length || changed[l.id]) })).filter((g) => g.lines.length);
   });
   const anyChanged = $derived(Object.keys(own.current).length > 0);
 </script>
@@ -37,7 +44,10 @@
 {#each groups as g, i (g.title)}
   <Group title={g.title}>
     {#snippet aside()}
-      {#if !i && anyChanged}<Button onclick={() => resetKeys()}>Reset every shortcut</Button>{/if}
+      {#if !i}
+        {#if anyChanged}<Button size="sm" onclick={() => resetKeys()}>Reset every shortcut</Button>{/if}
+        <Button size="sm" variant="ghost" aria-pressed={all} title="Commands that have no shortcut yet too" onclick={() => (all = !all)}>{all ? 'Only set ones' : 'All commands'}</Button>
+      {/if}
     {/snippet}
     {#each g.lines as l (l.id)}
       <Row label={l.title} keywords="shortcut key {l.words} {l.keys.map(chordText).join(' ')} {g.title}" changed={!!own.current[l.id]} dense id="key:{l.id}">

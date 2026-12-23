@@ -1,0 +1,7 @@
+{
+  "$active": "Asha",
+  "$scenarios": {
+    "Asha": { "firstName": "Asha", "deliveryDay": "Friday", "total": "£18.50" },
+    "Tom": { "firstName": "Tom", "deliveryDay": "Monday", "total": "£18.50" }
+  }
+}

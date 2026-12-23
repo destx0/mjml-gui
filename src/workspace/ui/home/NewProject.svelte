@@ -8,8 +8,8 @@
   let start = $state<ProjectStart>('demo');
 
   const STARTS: { value: ProjectStart; label: string; title: string }[] = [
-    { value: 'demo', label: 'Demo email', title: 'A sample email built from the ready-made components, ready to change' },
-    { value: 'empty', label: 'Blank email', title: 'A blank email, with every ready-made component there to add' },
+    { value: 'demo', label: 'Example email', title: 'A finished email with pictures and sample data, ready to change' },
+    { value: 'empty', label: 'Blank email', title: 'An empty email. Every ready-made component is there to add' },
   ];
 
   export const read = () => ({ name: name.trim(), start });

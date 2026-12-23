@@ -39,7 +39,7 @@ import { ensureUiStyles } from './styles';
 import { pref } from '../settings/preferences';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
 
-/** 'closed' when the code sidebar was hidden; open otherwise. */
+/** 'open' when the code sidebar was open; closed otherwise. */
 export const LEFT_TAB_KEY = 'mjml-left-tab';
 /** 'closed' when the Design panel was hidden; open otherwise. */
 export const RIGHT_OPEN_KEY = 'mjml-right-open';
@@ -129,6 +129,8 @@ export const RIGHT_TAB_KEY = 'mjml-right-tab';
 /** Code sidebar width when nothing was resized: narrower on a laptop, so the email isn't tiny. */
 const codeDefaultWidth = () => Math.max(CODE_MIN, Math.min(640, Math.round(innerWidth * 0.44)));
 const CODE_MIN = 320;
+/** Narrower than this, the code and the Design panel together leave the email too small to read. */
+const TWO_PANELS = 1400;
 
 export interface RightTabOptions {
   onHide?: () => void;
@@ -154,8 +156,7 @@ export interface Shell {
    * left panel: `views` (the code sidebar's view buttons, by its toggle)
    * and `left` (the branch). Under the canvas, centred: `canvas`
    * (viewport), then `lenses` (preview lenses: clients, dark). At the
-   * right end: `code` (the code view's status; it and `views` show while
-   * Code is open).
+   * right end: `code` (the code view's status).
    */
   status: { el: HTMLElement; left: HTMLElement; views: HTMLElement; code: HTMLElement; canvas: HTMLElement; lenses: HTMLElement };
   isCodeOpen(): boolean;
@@ -283,16 +284,19 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
 
   // --- Right panel shown or hidden (status bar toggle) -------------------------
   let rightOpen = true;
-  function setRightOpen(open: boolean) {
+  /** Hidden to give the canvas room beside the code (a laptop); back when the code closes. */
+  let madeRoom = false;
+  function setRightOpen(open: boolean, forRoom = false) {
     if (open === rightOpen) return;
     rightOpen = open;
+    madeRoom = forRoom && !open;
     right.hidden = !open;
     editorEl.classList.toggle('mjf-right-off', !open);
     statusEl.classList.toggle('mjf-status-right-off', !open);
     rightToggle.setAttribute('aria-pressed', String(open));
     rightToggle.title = open ? 'Hide Design panel' : 'Show Design panel';
     layout.setViewsWidth(open ? readStoredViewsWidth() : 0);
-    write(RIGHT_OPEN_KEY, open ? null : 'closed');
+    forRoom || write(RIGHT_OPEN_KEY, open ? null : 'closed');
   }
   rightToggle.setAttribute('aria-pressed', 'true');
   rightToggle.title = 'Hide Design panel';
@@ -340,7 +344,9 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     statusEl.classList.toggle('mjf-status-code-on', open);
     codeToggle.setAttribute('aria-pressed', String(open));
     codeToggle.title = `${open ? 'Hide' : 'Show'} code sidebar (${codeKeys})`;
-    tearingDown || write(LEFT_TAB_KEY, open ? null : 'closed');
+    tearingDown || write(LEFT_TAB_KEY, open ? 'open' : null);
+    if (open && innerWidth < TWO_PANELS) setRightOpen(false, true);
+    else if (!open && madeRoom) setRightOpen(true, true);
     applyWidth();
   }
   codeToggle.title = `Show code sidebar (${codeKeys})`;
@@ -353,9 +359,9 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
 
   const storedRight = read(RIGHT_TAB_KEY);
   storedRight && storedRight !== 'design' && setTimeout(() => setRightTab(storedRight));
-  // The code sidebar is open unless it was hidden.
+  // The canvas has the room until the code is asked for; then the code comes back as it was left.
   const codeAtStart = pref('canvasCode');
-  if (codeAtStart === 'open' || (codeAtStart === 'last' && read(LEFT_TAB_KEY) !== 'closed')) setTimeout(() => tearingDown || setCodeOpen(true));
+  if (codeAtStart === 'open' || (codeAtStart === 'last' && read(LEFT_TAB_KEY) === 'open')) setTimeout(() => tearingDown || setCodeOpen(true));
 
   addShortcuts(editor);
   // Canvas instruments: box model and Alt distances.
@@ -373,7 +379,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     setCodeFullscreen,
     status: { el: statusEl, left: statusLeft, views: statusViews, code: statusCode, canvas: statusCanvas, lenses: statusLenses },
     isCodeOpen: () => codeOpen,
-    setRightOpen,
+    setRightOpen: (open) => setRightOpen(open),
     isRightOpen: () => rightOpen,
     setRightTab,
     searchDesign: () => design.search(),

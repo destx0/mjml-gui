@@ -138,7 +138,6 @@ export interface Prefs {
   leftW: number;
   drawerW: number;
   splitW: number;
-  toolsOpen: boolean;
   dataOpen: boolean;
   zoom: number | null;
   gridZoom: number;
@@ -169,7 +168,6 @@ export function loadPrefs(): Prefs {
     leftW: num(s.leftW, 560, 320, 1400),
     drawerW: num(s.drawerW, 236, 160, 520),
     splitW: num(s.splitW, 900, 480, 1800),
-    toolsOpen: s.toolsOpen !== false,
     dataOpen: s.dataOpen !== false,
     zoom: typeof s.zoom === 'number' && s.zoom >= ZOOM_STEPS[0] && s.zoom <= ZOOM_STEPS[ZOOM_STEPS.length - 1] ? s.zoom : null,
     gridZoom:

@@ -2,17 +2,24 @@
  * The "Data" tab of the right panel: test data for the open email (cases by
  * hand or from an XML file, see src/testData), and the email drawn with the
  * case on screen, over the canvas. Follows the email and the data as they
- * change.
+ * change. Preview (the top bar's switch) is the same with nothing around it.
  */
 import type { Editor } from 'grapesjs';
-import { cmdExportCases, cmdGetHtml, cmdImportCases } from '../core/contracts';
+import { isClientPreview, setClientPreview } from '../clientPreview';
+import { isCodeMode, setCodeMode } from '../codeEditor/toggleCodeDock';
+import { cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evPreview } from '../core/contracts';
+import { evDarkChange, getDarkSettings, isDarkPreview, paintDark } from '../darkMode';
 import { resolveAssets } from '../library/context';
 import { templateSource } from '../mah/editor';
 import { TestData, createTestData } from '../testData/controller';
 import { PreviewSwitch } from '../testData/state.svelte';
 import TestDataPanel from '../testData/TestDataPanel.svelte';
 import { mountComponent } from '../ui/kit';
+import { getLayout } from '../ui/layout';
+import { popoverMenu } from '../ui/popover';
+import { closesPopup } from '../ui/popupKeys';
 import { Shell, evShellReady, getShell } from '../ui/shell';
+import { uiIcon } from '../icons';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import {
   activeData,
@@ -31,18 +38,22 @@ import { scaffoldData } from './velocity';
 const P = 'mjtplp';
 
 const CSS = `
-.${P} { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--mj-canvas); font: 11px/16px var(--mj-font); color: var(--mj-fg); }
+.${P} { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--mj-canvas); font: 12px/16px var(--mj-font); color: var(--mj-fg); }
 .${P}[hidden] { display: none; }
 .${P}-status { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 14px; color: var(--mj-fg-2); border-bottom: 1px solid var(--mj-line); }
 .${P}-status-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .${P}-status[data-kind="error"] .${P}-status-text { color: var(--mj-danger); }
+.${P}-status[hidden], .${P}-link[hidden] { display: none; }
+.${P}-case { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 24px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg); font: 500 12px/1 var(--mj-font); cursor: pointer; }
+.${P}-case:hover { background: var(--mj-hover); }
+.${P}-case svg { width: 12px; height: 12px; color: var(--mj-fg-3); }
 .${P}-status b { color: var(--mj-fg); font-weight: 600; }
 .${P}-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 24px; }
 .${P}-sheet { flex: none; margin: 0 auto; }
 .${P}-frame { display: block; transform-origin: 0 0; height: 100%; min-height: 400px; border: 0; background: #fff; border-radius: 2px; box-shadow: var(--mj-frame-shadow, 0 0 0 1px rgba(0,0,0,.1)); }
-.${P}-panel { display: flex; flex-direction: column; overflow: hidden !important; background: var(--mj-bg); font: 11px/16px var(--mj-font); color: var(--mj-fg); }
+.${P}-panel { display: flex; flex-direction: column; overflow: hidden !important; background: var(--mj-bg); font: 12px/16px var(--mj-font); color: var(--mj-fg); }
 .${P}-panel[hidden] { display: none; }
-.${P}-link { border: 0; background: none; padding: 4px 6px; border-radius: 5px; color: var(--mj-accent); font: 500 11px var(--mj-font); cursor: pointer; }
+.${P}-link { border: 0; background: none; padding: 4px 6px; border-radius: 5px; color: var(--mj-accent); font: 500 12px var(--mj-font); cursor: pointer; }
 .${P}-link:hover { background: var(--mj-hover); }
 `;
 
@@ -74,6 +85,7 @@ export default function mountDataPreview(editor: Editor) {
     </div>
     <div class="${P}-scroll"><div class="${P}-sheet"><iframe class="${P}-frame" title="Email with its test data" sandbox="allow-same-origin"></iframe></div></div>`;
   const statusBar = overlay.querySelector(`.${P}-status`) as HTMLElement;
+  const editBtn = overlay.querySelector(`.${P}-link`) as HTMLButtonElement;
   const statusText = overlay.querySelector(`.${P}-status-text`) as HTMLElement;
   const frame = overlay.querySelector('iframe') as HTMLIFrameElement;
 
@@ -136,7 +148,11 @@ export default function mountDataPreview(editor: Editor) {
     }),
     template: source,
     output: () => compiled || source(),
-    pick: (i) => change({ ...scenarios, active: nameAt(i) }),
+    pick: (i) => {
+      change({ ...scenarios, active: nameAt(i) });
+      // Going through the cases is to see them.
+      isPreviewVisible() || setPreview(true);
+    },
     add: (name, values) => change(values ? { ...scenarios, list: [...scenarios.list, { name, data: values }], active: name } : addScenario(scenarios, name)),
     addAll: (cases) => change({ ...scenarios, list: [...scenarios.list, ...cases.map((c) => ({ name: c.name, data: c.values }))] }),
     rename: (i, name) => change(renameScenario(scenarios, nameAt(i), name)),
@@ -169,7 +185,10 @@ export default function mountDataPreview(editor: Editor) {
 
   /* ---------------- the email with it ---------------- */
   const preview = new PreviewSwitch(() => setPreview(!preview.on));
-  const isPreviewVisible = () => tabOpen && preview.on;
+  /** Preview is on: the email alone, with its data. */
+  let alone = false;
+  // A client's own drawing is a preview already: it shows instead.
+  const isPreviewVisible = () => !isClientPreview(editor) && (alone || (tabOpen && preview.on));
   const inEmail = (c: any): boolean => !!c && (c === editor.getWrapper() || (!!c.collection?.includes(c) && inEmail(c.parent())));
   /** Selected on the canvas before the preview covered it. */
   let selected: any[] = [];
@@ -190,25 +209,39 @@ export default function mountDataPreview(editor: Editor) {
   };
   const setPreview = (on: boolean) => {
     preview.on = on;
+    if (!on && alone) return void editor.stopCommand(cmdPreview);
     syncOverlay();
     on && void render();
   };
-  const setStatus = (html: string, kind: 'ok' | 'error' = 'ok') => {
-    statusText.innerHTML = html;
-    statusBar.dataset.kind = kind;
+  const setStatus = (error = '') => {
+    statusBar.dataset.kind = error ? 'error' : 'ok';
+    const several = scenarios.list.length > 1;
+    editBtn.hidden = alone;
+    statusBar.hidden = alone && !error && !several;
+    if (error) return void (statusText.innerHTML = error);
+    statusText.replaceChildren();
+    if (!several) return void (statusText.textContent = 'Preview');
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = `${P}-case`;
+    pick.title = 'Another case of the test data';
+    pick.setAttribute('aria-haspopup', 'menu');
+    pick.innerHTML = `<span>${esc(scenarios.active)}</span>${uiIcon('chevron')}`;
+    pick.addEventListener('click', () => popoverMenu(pick, scenarios.list.map((c, i) => ({ label: c.name, checked: c.name === scenarios.active, run: () => testData.actions.pick(i) }))));
+    statusText.append(pick);
   };
 
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
   let renderSeq = 0;
   async function render() {
     renderTimer = null;
-    if (!tabOpen) return;
+    if (!tabOpen && !alone) return;
     const seq = ++renderSeq;
     let html = '';
     try {
       html = ((await editor.runCommand(cmdGetHtml)) as any)?.html || '';
     } catch (err: any) {
-      if (seq === renderSeq) setStatus(`The email doesn't compile: ${esc(firstLine(err?.message))}`, 'error');
+      if (seq === renderSeq) setStatus(`The email doesn't compile: ${esc(firstLine(err?.message))}`);
       return;
     }
     if (seq !== renderSeq) return;
@@ -222,20 +255,24 @@ export default function mountDataPreview(editor: Editor) {
       const y = frame.contentWindow?.scrollY || 0;
       frame.onload = () => {
         frame.contentWindow?.scrollTo(0, y);
+        paintFrameDark();
+        // Clicked into: its keys don't reach the page.
+        frame.contentDocument?.addEventListener('keydown', (e) => alone && onEsc(e));
         fitFrame();
       };
       frame.srcdoc = out;
       fitFrame();
-      setStatus(`<b>Preview with data</b>${scenarios.list.length > 1 ? `<span>${esc(scenarios.active)}</span>` : ''}`);
+      setStatus();
     } catch (err: any) {
-      setStatus(`<b>${lang!.label} error</b> ${esc(firstLine(err?.message))}`, 'error');
+      setStatus(`<b>${lang!.label} error</b> ${esc(firstLine(err?.message))}`);
     }
   }
   const schedule = (ms = 300) => {
     renderTimer && clearTimeout(renderTimer);
     renderTimer = setTimeout(render, ms);
   };
-  statusBar.querySelector('button')!.addEventListener('click', () => setPreview(false));
+  editBtn.addEventListener('click', () => setPreview(false));
+  const paintFrameDark = () => paintDark(frame.contentDocument, isDarkPreview(editor), getDarkSettings(editor));
 
   const mounted = mountComponent(TestDataPanel, { data: testData, preview }, panel);
 
@@ -253,10 +290,15 @@ export default function mountDataPreview(editor: Editor) {
   }
 
   editor.on('canvas:zoom change:device mjml:layout', () => !overlay.hidden && fitFrame());
-  editor.on('update', () => tabOpen && schedule(isPreviewVisible() ? 300 : 700));
+  editor.on(evDarkChange, () => !overlay.hidden && paintFrameDark());
+  editor.on(evClientPreview, () => {
+    syncOverlay();
+    isPreviewVisible() && void render();
+  });
+  editor.on('update', () => (tabOpen || alone) && schedule(isPreviewVisible() ? 300 : 700));
   // Another email opened (workspace): its own data.
   editor.on('workspace:state', async () => {
-    if (!tabOpen || getTemplateDataStore(editor).key() === loadedKey) return;
+    if ((!tabOpen && !alone) || getTemplateDataStore(editor).key() === loadedKey) return;
     if (saveTimer) save();
     await loadData();
     schedule(0);
@@ -267,6 +309,40 @@ export default function mountDataPreview(editor: Editor) {
   });
 
   let mountedShell: Shell | null = null;
+
+  /* ---------------- Preview: the email alone ---------------- */
+  const layout = getLayout(editor);
+  const onEsc = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || isClientPreview(editor) || closesPopup(e)) return;
+    editor.stopCommand(cmdPreview);
+  };
+  const showAlone = (on: boolean) => {
+    alone = on;
+    layout.root.classList.toggle('mjml-preview', on);
+    document[on ? 'addEventListener' : 'removeEventListener']('keydown', onEsc as EventListener, true);
+    syncOverlay();
+    layout.refresh();
+    editor.trigger(evPreview, on);
+  };
+  editor.Commands.add(cmdPreview, {
+    run: async () => {
+      if (isCodeMode(editor)) setCodeMode(editor, false);
+      // Text being typed on the canvas goes into the email first.
+      await (editor.getEditing?.() as any)?.view?.disableEditing?.();
+      showAlone(true);
+      await loadData();
+      testData.refresh();
+      void render();
+    },
+    stop: () => {
+      if (!alone) return;
+      setClientPreview(editor, null);
+      preview.on = false;
+      showAlone(false);
+    },
+  });
+  // Another page or the projects list over it: the canvas is there again after.
+  editor.on('destroy', () => document.removeEventListener('keydown', onEsc as EventListener, true));
   editor.Commands.add('mjml-template-preview', {
     /** `scenario`: switch to that one too; `step`: to the next or the previous one. */
     run: async (_ed: Editor, _sender: unknown, opts: { scenario?: string; step?: 1 | -1 } = {}) => {

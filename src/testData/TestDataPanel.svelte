@@ -64,7 +64,7 @@
       'sep',
       { label: 'Paste XML', icon: 'copy', run: () => void pasteXml() },
       ...(host.editXml ? [{ label: `Open ${s.source || 'the XML'}`, icon: 'code' as const, run: host.editXml }] : []),
-      ...(s.derived.trim() || s.source ? [] : [{ label: 'Work out values…', icon: 'plus' as const, run: editDerived }]),
+      ...(s.derived.trim() || s.source ? [] : [{ label: 'Add calculated values…', icon: 'plus' as const, run: editDerived }]),
       { label: 'Edit values as JSON', icon: 'code', checked: json, run: () => setJson(!json) },
       ...(host.clear ? ['sep' as const, { label: 'Remove the test data', icon: 'trash' as const, run: host.clear }] : []),
     ];
@@ -283,9 +283,9 @@
       {#if s.derived.trim() || s.source || editing}
         <section class="flex-none border-b border-line py-1" aria-label="Derived values" data-derived>
           <div class="group flex h-7 items-center gap-1 pl-1.5 pr-1">
-            <button type="button" class="flex min-w-0 flex-1 items-center gap-1 text-left text-fg-2 hover:text-fg" aria-expanded={derivedOpen} title="Worked out before the email, for every case: what the Java side computes" onclick={() => (derivedOpen = !derivedOpen)}>
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-1 text-left text-fg-2 hover:text-fg" aria-expanded={derivedOpen} title="Calculated before the email, for every case: what the Java side computes" onclick={() => (derivedOpen = !derivedOpen)}>
               <Icon name="chevron" size={11} class={derivedOpen ? '' : '-rotate-90'} />
-              <span class="font-semibold">Worked out</span>
+              <span class="font-semibold">Calculated</span>
               {#if s.guesses}<span class="truncate-1 text-warn" title="Lines marked “guess” or “unknown”: set the real rule">{s.guesses} to check</span>{/if}
             </button>
             <Button size="sm" variant="ghost" aria-pressed={host.editDerived ? undefined : editing} title={host.editDerived ? 'Open derived.vm in the code editor' : 'Velocity #set lines, run before the email for every case'} onclick={editDerived}>{editing ? 'Done' : 'Edit'}</Button>
@@ -296,7 +296,7 @@
                 class="mx-2 mb-1 block h-40 w-[calc(100%-16px)] resize-y rounded-sm bg-code p-2 font-mono text-2xs text-fg outline-none focus:outline-1 focus:outline-primary"
                 spellcheck="false"
                 wrap="off"
-                aria-label="Lines that work out values"
+                aria-label="Lines that calculate values"
                 placeholder={'#set($fullName = "$firstName $lastName")'}
                 value={s.derived}
                 onkeydown={(e) => e.stopPropagation()}
@@ -341,7 +341,7 @@
           {#if s.cover.missed.length}<b class="font-semibold text-warn">{s.cover.total - s.cover.missed.length} of {s.cover.total}</b> branches reached{:else}All {s.cover.total} branches reached{/if}
         </span>
         {#if s.cover.missed.length}
-          <Button size="sm" variant="ghost" disabled={!!s.busy} title="Add cases that reach the branches none does" onclick={actions.cover}>{s.busy === 'cover' ? 'Working…' : 'Cover'}</Button>
+          <Button size="sm" variant="ghost" disabled={!!s.busy} title="Add cases that reach the branches none does" onclick={actions.cover}>{s.busy === 'cover' ? 'Working…' : 'Add cases'}</Button>
         {/if}
       </div>
     {/if}

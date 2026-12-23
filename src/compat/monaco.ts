@@ -51,7 +51,7 @@ export interface HoverPalette {
   n: string;
   muted: string;
 }
-const FALLBACK: HoverPalette = { y: '#a7c080', a: '#dbbc7f', n: '#e67e80', muted: '#7a8478' };
+const FALLBACK: HoverPalette = { y: '#a7c080', a: '#dbbc7f', n: '#e67e80', muted: '#8f9a8d' };
 
 function themePalette(): HoverPalette {
   if (typeof document === 'undefined') return FALLBACK;

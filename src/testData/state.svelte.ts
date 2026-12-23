@@ -39,6 +39,6 @@ export class TestDataState {
 
 /** The email drawn with the data, on or off. */
 export class PreviewSwitch {
-  on = $state(true);
+  on = $state(false);
   constructor(readonly toggle: () => void) {}
 }

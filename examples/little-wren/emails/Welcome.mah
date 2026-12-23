@@ -1,0 +1,46 @@
+<head>
+  <title>Your coffee is on its way</title>
+  <meta name="preheader" content="Roasted this morning, with you by ${deliveryDay}.">
+  <link rel="stylesheet" href="../styles/wren.scss">
+</head>
+<body class="email" width="600" stack-at="600px" lang="en">
+  <Masthead />
+
+  <section class="top">
+    <img src="cid:hero" width="600" height="280" alt="A bag of coffee beside a steaming cup">
+    <box class="top-text">
+      <h1>Your coffee is on its way</h1>
+      <p class="top-copy">Roasted this morning, with you by ${deliveryDay}.</p>
+      <btn class="button" href="https://example.com/track" align="center">Track your parcel</btn>
+    </box>
+  </section>
+
+  <section class="card">
+    <h2>Thank you, ${firstName}</h2>
+    <p class="lead">Your beans are best from day four, so there’s no need to rush them.</p>
+    <Product image="cid:morning" name="Morning Song" note="Bright and fruity, 250 g" price="£9.50" />
+    <Product image="cid:evening" name="Night Owl" note="Decaf, dark and mellow, 250 g" price="£9.00" />
+    <box class="total">
+      <row no-stack>
+        <col>
+          <p class="total-label">Total</p>
+        </col>
+        <col>
+          <p class="price">${total}</p>
+        </col>
+      </row>
+    </box>
+  </section>
+
+  <section class="brew">
+    <row gap="20px" valign="middle" no-stack>
+      <col width="72px"><img src="cid:brew" width="72" height="72" alt=""></col>
+      <col>
+        <h2>How to brew it</h2>
+        <p>15 g of coffee, 250 ml of water, four minutes. <a href="https://example.com/brew">See the guide</a></p>
+      </col>
+    </row>
+  </section>
+
+  <SignOff />
+</body>

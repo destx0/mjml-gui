@@ -5,13 +5,13 @@
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
-  import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import type { UiIconName } from '../../icons';
   import { matchesWords, searchWords } from '../../inspector/panelSearch';
   import { appPreferences, type ElementsView } from '../../settings/preferences';
-  import Icon from '../kit/Icon.svelte';
+  import IconButton from '../kit/IconButton.svelte';
   import SearchField from '../kit/SearchField.svelte';
   import { fromStore } from '../kit/store';
+  import { popoverMenu } from '../popover';
   import Compact from './Compact.svelte';
   import HoverCard from './HoverCard.svelte';
   import Pictures from './Pictures.svelte';
@@ -24,12 +24,17 @@
   let { state: s, previews }: Props = $props();
 
   const VIEWS: { id: ElementsView; icon: UiIconName; label: string }[] = [
-    { id: 'compact', icon: 'viewCompact', label: 'Compact: every element at once' },
-    { id: 'pictures', icon: 'viewPictures', label: 'Pictures: choose by eye' },
-    { id: 'shelf', icon: 'viewShelf', label: 'Shelf: groups open over the canvas' },
+    { id: 'compact', icon: 'viewCompact', label: 'Compact' },
+    { id: 'pictures', icon: 'viewPictures', label: 'Pictures' },
+    { id: 'shelf', icon: 'viewShelf', label: 'Shelf' },
   ];
   const prefs = fromStore(appPreferences.get, appPreferences.subscribe);
   const view = $derived(prefs.current.elementsView);
+
+  const shownAs = $derived(VIEWS.find((v) => v.id === view) ?? VIEWS[0]);
+  let viewEl = $state<HTMLElement | null>();
+  const viewMenu = () =>
+    viewEl && popoverMenu(viewEl, VIEWS.map((v) => ({ label: v.label, icon: v.icon, checked: v.id === view, run: () => void appPreferences.set({ elementsView: v.id }) })));
 
   const words = $derived(searchWords(s.query));
   const found = $derived(words.length ? s.items.filter((i) => matchesWords(i.words, words)) : s.items);
@@ -113,17 +118,7 @@
   onfocusout={hide}>
   <div class="flex flex-none items-center gap-1.5 px-3 pb-1.5 pt-2.5">
     <SearchField bind:el={searchEl} bind:value={s.query} placeholder="Search elements" aria-label="Search elements" class="min-w-0 flex-1" onkeydown={onSearchKey} />
-    <ToggleGroup.Root
-      type="single"
-      aria-label="How elements are shown"
-      bind:value={() => view, (next) => next && next !== view && appPreferences.set({ elementsView: next as ElementsView })}
-      class="flex-none gap-0">
-      {#each VIEWS as v (v.id)}
-        <ToggleGroup.Item value={v.id} title={v.label} aria-label={v.label} data-view={v.id} class="size-6 min-w-0 rounded-md px-0 text-fg-3 hover:bg-hover hover:text-fg data-[state=on]:bg-active data-[state=on]:text-fg">
-          <Icon name={v.icon} size={14} />
-        </ToggleGroup.Item>
-      {/each}
-    </ToggleGroup.Root>
+    <IconButton size="sm" icon={shownAs.icon} label="Show as: {shownAs.label}" bind:el={viewEl} data-view={view} aria-haspopup="menu" onclick={viewMenu} />
   </div>
 
   {#if !found.length}

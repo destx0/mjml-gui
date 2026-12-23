@@ -39,7 +39,7 @@ const CSS = `
   display: inline-flex; align-items: center; gap: 6px;
   padding: 2px 8px; border-radius: 999px;
   background: var(--mj-accent-soft); color: var(--mj-accent);
-  font-size: 11px; font-weight: 600;
+  font-size: 12px; font-weight: 600;
 }
 .mjtp-spacer { flex: 1; }
 .mjtp-close {
@@ -79,7 +79,7 @@ const CSS = `
 }
 .mjtp-seg button {
   height: 24px; padding: 0 9px; border: 0; border-radius: 5px;
-  background: none; color: var(--mj-fg-2); font: 500 11px/1 var(--mj-font);
+  background: none; color: var(--mj-fg-2); font: 500 12px/1 var(--mj-font);
   cursor: pointer; white-space: nowrap;
 }
 .mjtp-seg button:hover { color: var(--mj-fg); }
@@ -133,7 +133,7 @@ const CSS = `
   flex: none; padding: 1px 6px; border-radius: 4px;
   background: var(--mj-bg); color: var(--mj-fg-3);
   border: 1px solid var(--mj-line);
-  font-size: 10px; font-weight: 500;
+  font-size: 11px; font-weight: 500;
 }
 .mjtp-check {
   flex: none; display: inline-flex; color: var(--mj-accent);
@@ -144,14 +144,14 @@ const CSS = `
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 18px;
   border-top: 1px solid var(--mj-line);
-  background: var(--mj-bg); color: var(--mj-fg-3); font-size: 11px;
+  background: var(--mj-bg); color: var(--mj-fg-3); font-size: 12px;
 }
 .mjtp-foot-actions { display: flex; gap: 8px; }
 .mjtp-btn {
   display: inline-flex; align-items: center; justify-content: center;
   height: 28px; padding: 0 12px; border-radius: 6px; cursor: pointer;
   border: 1px solid var(--mj-line-2); background: var(--mj-bg-2); color: var(--mj-fg);
-  font: 500 11.5px/1 var(--mj-font);
+  font: 500 12px/1 var(--mj-font);
 }
 .mjtp-btn:hover { background: var(--mj-bg-3); }
 .mjtp-btn-primary {

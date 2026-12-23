@@ -44,7 +44,7 @@ const text = (def = ''): TextField => ({ kind: 'text', def });
 
 export const PREF_FIELDS = {
   /* ---------------- general ---------------- */
-  startupPage: pick<StartupPage>('studio', ['studio', 'projects', 'last', 'png', 'compatibility']),
+  startupPage: pick<StartupPage>('projects', ['projects', 'studio', 'last', 'png', 'compatibility']),
   timeStyle: pick('relative', ['relative', 'exact']),
   clock: pick('auto', ['auto', '12', '24']),
   toastTime: pick('normal', ['short', 'normal', 'long']),

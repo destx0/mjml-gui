@@ -17,7 +17,7 @@ vi.mock('../../src/workspace/idb', () => ({ kvGet: async () => undefined, kvSet:
 
 describe('trailTo', () => {
   const email = { kind: 'email' as const, name: 'Welcome.mah' };
-  const card = { kind: 'component' as const, name: 'FeatureCard.mah' };
+  const card = { kind: 'component' as const, name: 'Product.mah' };
   const icon = { kind: 'component' as const, name: 'IconCard.mah' };
   test('grows from the open file; opening a file already in the trail goes back to it', () => {
     expect(trailTo(card, email, [], [0, 2])).toEqual([{ ...email, select: [0, 2] }]);
@@ -47,26 +47,26 @@ describe('session trail', () => {
   test('open a component from the email, then go back to the use you left', async () => {
     expect(session.state.file).toEqual({ kind: 'email', name: 'Welcome.mah' });
     expect(session.state.trail).toEqual([]);
-    const use = (editor.getWrapper() as any).findType('mahl-include').find((c: any) => c.get('mahTag') === 'FeatureCard');
+    const use = (editor.getWrapper() as any).findType('mahl-include').find((c: any) => c.get('mahTag') === 'Product');
     editor.select(use);
     const path = indexPath(use)!;
 
-    await openFromHere(editor, session, { kind: 'component', name: 'FeatureCard.mah' });
-    expect(session.state.file).toEqual({ kind: 'component', name: 'FeatureCard.mah' });
+    await openFromHere(editor, session, { kind: 'component', name: 'Product.mah' });
+    expect(session.state.file).toEqual({ kind: 'component', name: 'Product.mah' });
     expect(session.state.trail).toEqual([{ kind: 'email', name: 'Welcome.mah', select: path }]);
 
     // Deeper, then a rename keeps the trail's names right.
     await openFromHere(editor, session, { kind: 'component', name: 'IconCard.mah' });
-    expect(session.state.trail.map((t) => t.name)).toEqual(['Welcome.mah', 'FeatureCard.mah']);
-    renameInTrail(session, 'component', 'FeatureCard.mah', 'Card.mah');
+    expect(session.state.trail.map((t) => t.name)).toEqual(['Welcome.mah', 'Product.mah']);
+    renameInTrail(session, 'component', 'Product.mah', 'Card.mah');
     expect(session.state.trail.map((t) => t.name)).toEqual(['Welcome.mah', 'Card.mah']);
-    renameInTrail(session, 'component', 'Card.mah', 'FeatureCard.mah');
+    renameInTrail(session, 'component', 'Card.mah', 'Product.mah');
 
     await backTo(editor, session, 0);
     expect(session.state.file).toEqual({ kind: 'email', name: 'Welcome.mah' });
     expect(session.state.trail).toEqual([]);
     const selected = editor.getSelected() as any;
-    expect(selected?.get('mahTag')).toBe('FeatureCard');
+    expect(selected?.get('mahTag')).toBe('Product');
     expect(indexPath(selected)).toEqual(path);
   });
 
@@ -74,15 +74,15 @@ describe('session trail', () => {
     const bar = createTopbar(editor, session, createProjectVersions(editor, session));
     const host = editor.Panels.getPanel('commands')!.view!.el as HTMLElement;
     const crumbs = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.mjws-trail-step'));
-    await openFromHere(editor, session, { kind: 'component', name: 'FeatureCard.mah' });
+    await openFromHere(editor, session, { kind: 'component', name: 'Product.mah' });
     await openFromHere(editor, session, { kind: 'component', name: 'IconCard.mah' });
     bar.paint();
-    expect(crumbs().map((b) => b.textContent)).toEqual(['Welcome.mah', 'FeatureCard.mah']);
-    expect(crumbs()[1].title).toBe('Back to FeatureCard.mah');
+    expect(crumbs().map((b) => b.textContent)).toEqual(['Welcome.mah', 'Product.mah']);
+    expect(crumbs()[1].title).toBe('Back to Product.mah');
     expect((host.querySelector('.mjws-trail') as HTMLElement).hidden).toBe(false);
     crumbs()[1].click();
     await new Promise((r) => setTimeout(r, 50));
-    expect(session.state.file).toEqual({ kind: 'component', name: 'FeatureCard.mah' });
+    expect(session.state.file).toEqual({ kind: 'component', name: 'Product.mah' });
     bar.paint();
     expect(crumbs().map((b) => b.textContent)).toEqual(['Welcome.mah']);
     crumbs()[0].click();

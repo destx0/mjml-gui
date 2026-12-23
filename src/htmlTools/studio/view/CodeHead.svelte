@@ -1,9 +1,11 @@
-<!-- Above the code: Input, Minify or both; while test data is open, the way back to the email. -->
+<!-- Above the code: Input, Output or both, and the tools between them; while test data is open, the way back to the email. -->
 <script lang="ts">
   import type { CodePaneMode } from '../../../codeEditor/codePane';
   import Button from '../../../ui/kit/Button.svelte';
+  import IconButton from '../../../ui/kit/IconButton.svelte';
   import Segmented from '../../../ui/kit/Segmented.svelte';
   import type { StudioUi } from '../ui.svelte';
+  import ToolsMenu from './ToolsMenu.svelte';
 
   let { ui }: { ui: StudioUi } = $props();
   // svelte-ignore state_referenced_locally (the same while Studio is open)
@@ -11,8 +13,8 @@
 
   const MODES: Array<{ value: CodePaneMode; label: string; title: string }> = [
     { value: 'input', label: 'Input', title: 'Your HTML (editable)' },
-    { value: 'output', label: 'Minify', title: 'The HTML with the tools applied (read-only)' },
-    { value: 'split', label: 'Split', title: 'Input and Minify side by side: the cursor in one highlights the same code in the other' },
+    { value: 'output', label: 'Output', title: 'The HTML with the tools applied (read-only)' },
+    { value: 'split', label: 'Split', title: 'Input and Output side by side: the cursor in one highlights the same code in the other' },
   ];
 </script>
 
@@ -27,9 +29,10 @@
     <Segmented label="Code" size="sm" options={MODES} value={ui.mode} onchange={act.codeMode} />
   {/if}
   <span class="flex-1"></span>
+  {#if !ui.crumb}<ToolsMenu {ui} />{/if}
   {#if ui.missing.count}<Button variant="ghost" size="sm" icon="plus" title={ui.missing.title} onclick={act.addMissing}>Add {ui.missing.count} missing</Button>{/if}
   {#if ui.canFormat}
-    <Button variant="ghost" size="sm" title="Format the HTML: a tag a line, indented (Shift+Alt+F). Velocity and Outlook conditional comments stay intact; only whitespace changes" onclick={act.format}>Format</Button>
+    <IconButton size="sm" icon="indent" label="Format the HTML: a tag a line, indented (Shift+Alt+F). Velocity and Outlook conditional comments stay intact; only whitespace changes" onclick={act.format} data-format />
   {/if}
-  {#if !ui.caseShown}<Button variant="ghost" size="sm" title="Wrap long lines" aria-pressed={prefs.wrap} onclick={act.toggleWrap}>Wrap</Button>{/if}
+  {#if !ui.caseShown && !ui.empty}<IconButton size="sm" icon="wrap" label="Wrap long lines" aria-pressed={prefs.wrap} onclick={act.toggleWrap} data-wrap />{/if}
 </div>

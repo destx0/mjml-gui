@@ -1,6 +1,7 @@
 /**
  * Projects screen: choose a workspace folder, then create / open / rename /
- * duplicate / delete projects. The shared library opens like a project.
+ * duplicate / delete projects. The shared library shows its components the
+ * same way; one of them opens like a project's.
  * The page itself is Svelte (HomePage.svelte).
  */
 import type { Editor } from 'grapesjs';
@@ -18,6 +19,7 @@ import { LIBRARY_ID, Project, ProjectInfo, ProjectStart } from '../../workspace'
 import { appHeaderLinks, setAppMenuContext } from '../appMenu';
 import { confirm, dialog, el, menu, prompt, toast } from '../kit';
 import { setCovered } from '../../../ui/cover';
+import { openStylesheetEditor } from '../stylesheets';
 import { openInVsCode, rememberFolderPath } from '../vscode';
 import HomePage from './HomePage.svelte';
 import NewProject from './NewProject.svelte';
@@ -32,9 +34,12 @@ export type StartTarget = { kind: 'resume' } | { kind: 'home' } | { kind: 'proje
 
 const hasPicker = () => typeof (window as any).showDirectoryPicker === 'function';
 
+/** The browser's own storage: a folder no one named. */
+const BROWSER_FOLDER = 'mjml-workspace';
+
 async function opfsRoot() {
   const root = await navigator.storage.getDirectory();
-  return root.getDirectoryHandle('mjml-workspace', { create: true });
+  return root.getDirectoryHandle(BROWSER_FOLDER, { create: true });
 }
 
 async function permission(handle: FileSystemDirectoryHandle, request: boolean) {
@@ -60,6 +65,16 @@ async function pictureHtml(project: Project, name: string, context: LibraryConte
     // Data that doesn't fit the email: the template as it is.
   }
   return placeholderTemplateImages(resolveAssets(html, undefined, context));
+}
+
+/** A component of the library on a page of its own, with the library's styles. */
+async function componentHtml(lib: Project, name: string, context: LibraryContext) {
+  const files: Record<string, string> = await lib.mahFiles();
+  const sheets = Object.keys(files).filter((f) => /\.s?css$/i.test(f) && !/(^|\/)_/.test(f));
+  if (sheets.some((f) => /\.scss$/i.test(f))) await ensureSass();
+  const page = 'emails/library.mah';
+  files[page] = `<head>\n${sheets.map((f) => `  <link rel="stylesheet" href="../${f}">`).join('\n')}\n</head>\n<body class="email" width="600">\n  <include src="../components/${name}" />\n</body>\n`;
+  return placeholderTemplateImages(resolveAssets(compileMah(page, { readFile: (p) => files[p] }).html, undefined, context));
 }
 
 export function createHome(editor: Editor, session: Session) {
@@ -124,11 +139,17 @@ export function createHome(editor: Editor, session: Session) {
   }
 
   /* ---------------- projects ---------------- */
+  const folderName = () => {
+    const name = session.state.workspace?.name ?? '';
+    return name === BROWSER_FOLDER ? 'This browser' : name;
+  };
   async function renderProjects() {
     const ws = session.state.workspace;
     if (!ws) return renderWelcome();
-    if (home.folder !== ws.name) home.projects = null;
-    home.folder = ws.name;
+    const folder = folderName();
+    home.library = null;
+    if (home.folder !== folder) home.projects = null;
+    home.folder = folder;
     home.error = '';
     show(true);
     try {
@@ -136,6 +157,51 @@ export function createHome(editor: Editor, session: Session) {
     } catch (err: any) {
       home.error = err?.message || String(err);
     }
+  }
+
+  /** The shared library's components, as pictures. */
+  async function showLibrary() {
+    if (!session.state.workspace) return renderWelcome();
+    const lib = await session.library();
+    await session.closeProject();
+    home.folder ||= folderName();
+    home.library = { components: await lib.components(), styles: await lib.stylesheets() };
+    show(true);
+    session.emit();
+  }
+  const openLibraryFile = async (file?: OpenFile) => {
+    await session.library();
+    await openProject(LIBRARY_ID, file);
+  };
+  const library = {
+    onClose: () => void goHome(),
+    onOpen: (name: string) => void openLibraryFile({ kind: 'component', name }),
+    onStyle: (path: string) => void openLibraryFile().then(() => openStylesheetEditor(editor, session, path, { scope: 'library' })),
+    onNew: async () => {
+      const name = await prompt('New component', { label: 'Name', placeholder: 'Footer', ok: 'Create' });
+      if (name) await openLibraryFile({ kind: 'component', name: await (await session.library()).createMahComponent(name) });
+    },
+    onMenu: (name: string, anchor: HTMLElement) =>
+      menu(
+        anchor,
+        [
+          { label: 'Open', run: () => library.onOpen(name) },
+          { separator: true, label: '' },
+          { label: 'Delete…', icon: 'trash', danger: true, run: () => void deleteComponent(name) },
+        ],
+        { align: 'right' },
+      ),
+    thumbnail: (name: string) => {
+      const lib = session.library();
+      const html = lib.then(async (l) => componentHtml(l, name, await l.libraryContext())).catch(() => '');
+      return { html, release: () => void html.then(async () => (await lib).releaseAssets()) };
+    },
+  };
+  async function deleteComponent(name: string) {
+    if (!(await confirm('Delete component?', `“${name}” will be deleted from the shared library. Projects keep their own copies.`, 'Delete', true))) return;
+    await (await session.library()).deleteComponent(name);
+    editor.trigger('workspace:library-changed');
+    await showLibrary();
   }
 
   /** The first email of a project as HTML, its pictures from the project's folder until `release`. */
@@ -246,12 +312,13 @@ export function createHome(editor: Editor, session: Session) {
   }
 
   /** Open a project (and file) by address; unknown ones fall back to Projects / the project's first file. */
-  async function openRoute(id: string, file?: OpenFile) {
+  async function openRoute(id: string, file?: OpenFile, edit = false) {
     const ws = session.state.workspace;
     if (!ws) {
       pending = { kind: 'project', id, file };
       return;
     }
+    if (id === LIBRARY_ID && !file && !edit) return showLibrary();
     if (id === LIBRARY_ID) await session.library();
     else if (!(await ws.hasProject(id))) {
       toast(`There's no project “${id}” in this folder.`, { kind: 'error' });
@@ -322,7 +389,8 @@ export function createHome(editor: Editor, session: Session) {
     onFolderMenu: (anchor: HTMLElement) => void folderMenu(anchor),
     onNew: () => void newProject(),
     onOpen: (id: string) => void openProject(id),
-    onOpenLibrary: () => void session.library().then(() => openProject(LIBRARY_ID)),
+    onOpenLibrary: () => void showLibrary(),
+    library,
     onProjectMenu: (info: ProjectInfo, anchor: HTMLElement) => void projectMenu(info, anchor),
     thumbnail,
     onMenu: appHeaderLinks(editor).onMenu,
@@ -337,6 +405,8 @@ export function createHome(editor: Editor, session: Session) {
     open: openRoute,
     /** Projects (or the welcome screen) is showing. */
     isShown: () => home.shown,
+    /** …with the shared library in it. */
+    isLibrary: () => home.shown && !!home.library,
     settings,
     newProject: () => newProject(),
     pickFolder: hasPicker() ? pickFolder : null,

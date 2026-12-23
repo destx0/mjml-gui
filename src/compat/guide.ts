@@ -4,14 +4,10 @@
  * for your inboxes. "This email" lists what the current email uses that may
  * break. The page itself is Svelte (view/CompatPage.svelte).
  */
-import { templateSource } from '../mah/editor';
 import type { Editor } from 'grapesjs';
 import { evCompatGuide } from '../core/contracts';
-import { getWebFonts } from '../webFonts';
-import { compatData } from './data';
-import { CompatIssue, diagnose, groupIssues } from './diagnose';
-import { compatSettings } from './settings';
-import { isMahActive } from '../mah/editor/state';
+import { groupIssues } from './diagnose';
+import { emailIssues } from './emailIssues';
 import { mountComponent } from '../ui/kit/mount';
 import { appHeaderLinks } from '../workspace/ui/appMenu';
 import { openGuide, setOpenGuide } from './guideState';
@@ -38,18 +34,6 @@ const memory: GuideState = { query: '', category: 'all', tier: '', breaks: '', t
 
 export { closeCompatGuide, isCompatGuideOpen, leaveCompatGuide } from './guideState';
 
-/** Features of the current email that may break, for "This email" and export checks. */
-export function emailIssues(editor: Editor): CompatIssue[] {
-  if (!compatData()) return [];
-  let src = '';
-  try {
-    src = templateSource(editor);
-  } catch {
-    return [];
-  }
-  return diagnose(src, { families: compatSettings().families, webFonts: getWebFonts(editor).map((f) => f.family), mah: isMahActive(editor) });
-}
-
 export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {
   // Already open (back / forward within the page): move, don't remount.
   const current = openGuide();
@@ -67,7 +51,10 @@ export function openCompatGuide(editor: Editor, opts: GuideOptions = {}) {
     silent || editor.trigger(evCompatGuide, null);
   };
   const links = appHeaderLinks(editor, () => close(false));
-  const start = { ...memory, query: opts.query ?? memory.query, tab: opts.tab ?? (opts.slug ? 'features' : memory.tab), slug: opts.slug || '' };
+  // With nothing asked for: what matters is the open email, when something in it breaks.
+  const asked = opts.slug || opts.query;
+  const inEmail = !asked && !memory.query && emailIssues(editor).some((i) => i.severity !== 'hint');
+  const start = { ...memory, query: opts.query ?? memory.query, tab: opts.tab ?? (opts.slug ? 'features' : inEmail ? 'email' : memory.tab), slug: opts.slug || '' };
   const page = mountComponent(CompatPage, {
     start,
     issues: () => groupIssues(emailIssues(editor)),

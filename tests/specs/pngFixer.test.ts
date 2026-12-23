@@ -10,7 +10,7 @@ import { cmdPngFixer, evPngFixer, openPngFixer } from '../../src/pngFixer/page';
 import type { PngFixer } from '../../src/pngFixer/page';
 import { crc32, zipStore } from '../../src/pngFixer/zip';
 
-const S = (patch: Partial<FixSettings> = {}): FixSettings => ({ ...DEFAULT_SETTINGS, ...patch });
+const S = (patch: Partial<FixSettings> = {}): FixSettings => ({ ...DEFAULT_SETTINGS, fit: 'none', ...patch });
 const size = { w: 50, h: 60 };
 
 describe('PNG fixer placement', () => {

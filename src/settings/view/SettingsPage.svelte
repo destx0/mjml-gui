@@ -1,10 +1,10 @@
 <!--
-  /settings: the shared header with search, categories on the left, the
-  section's settings on the right. Every change applies at once (no Save).
+  /settings: the shared header with search, a few pages on the left, the
+  page's sections on the right. Every change applies at once (no Save).
   "/" searches every section; Esc clears the search, then closes.
 -->
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import AppHeader from '../../ui/kit/AppHeader.svelte';
   import Button from '../../ui/kit/Button.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
@@ -33,14 +33,23 @@
   let searchEl = $state<HTMLInputElement>();
   let main = $state<HTMLElement>();
 
-  const groups = [...new Set(SETTINGS_SECTIONS.map((s) => s.group))];
-  const spec = $derived(SETTINGS_SECTIONS.find((s) => s.id === active) || SETTINGS_SECTIONS[0]);
+  const pages = [...new Set(SETTINGS_SECTIONS.map((s) => s.group))].map((title) => ({ title, sections: SETTINGS_SECTIONS.filter((s) => s.group === title) }));
+  const page = $derived(pages.find((p) => p.sections.some((s) => s.id === active)) || pages[0]);
+
+  /** A section further down its page. */
+  async function showActive() {
+    if (page.sections[0].id === active) return;
+    await tick();
+    main?.querySelector(`[data-settings-section="${active}"]`)?.scrollIntoView?.();
+  }
+  onMount(() => void showActive());
 
   export function select(id: SettingsSectionId, notify = true) {
     active = isSettingsSection(id) ? id : 'general';
     search.query = '';
     search.changedOnly = false;
     main?.scrollTo?.({ top: 0 });
+    void showActive();
     notify && onSectionChange?.(active);
   }
 
@@ -108,36 +117,33 @@
     {/snippet}
   </AppHeader>
 
-  <div class="grid min-h-0 grid-cols-[232px_minmax(0,1fr)]">
+  <div class="grid min-h-0 grid-cols-[212px_minmax(0,1fr)]">
     <nav class="overflow-y-auto border-r border-line-2 bg-chrome px-2 pb-4 pt-3" aria-label="Settings categories">
-      {#each groups as group (group)}
-        <div class="px-2 pb-1 pt-4 text-xs font-medium text-fg-3 first:pt-1">{group}</div>
-        {#each SETTINGS_SECTIONS.filter((s) => s.group === group) as s (s.id)}
-          <button
-            type="button"
-            data-section={s.id}
-            aria-current={!search.active && s.id === active ? 'page' : undefined}
-            class="flex h-7 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm text-fg-2 transition-colors duration-100 hover:bg-hover hover:text-fg aria-[current=page]:bg-active aria-[current=page]:font-medium aria-[current=page]:text-fg"
-            onclick={() => select(s.id)}>
-            <Icon name={s.icon} size={15} class="text-fg-3" />
-            {s.title}
-          </button>
-        {/each}
+      {#each pages as p (p.title)}
+        <button
+          type="button"
+          data-section={p.sections[0].id}
+          aria-current={!search.active && p === page ? 'page' : undefined}
+          class="flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm text-fg-2 transition-colors duration-100 hover:bg-hover hover:text-fg aria-[current=page]:bg-active aria-[current=page]:font-medium aria-[current=page]:text-fg"
+          onclick={() => select(p.sections[0].id)}>
+          <Icon name={p.sections[0].icon} size={15} class="text-fg-3" />
+          {p.title}
+        </button>
       {/each}
     </nav>
 
     <main bind:this={main} class="overflow-y-auto bg-ground">
-      <div class="mx-auto max-w-[700px] px-10 pb-28 pt-9">
+      <div class="mx-auto max-w-[700px] px-10 pb-28 pt-7">
         {#if search.active}
           {#each SETTINGS_SECTIONS as s (s.id)}
-            <SectionBody spec={s} {ctx} heading="h2" />
+            <SectionBody spec={s} {ctx} />
           {/each}
           {#if search.count === 0}
             <p class="py-16 text-center text-base text-fg-3" data-empty>{search.query.trim() ? `No settings match “${search.query.trim()}”.` : 'Everything is at its default.'}</p>
           {/if}
         {:else}
-          {#key spec.id}
-            <SectionBody {spec} {ctx} heading="h1" />
+          {#key page.title}
+            {#each page.sections as s (s.id)}<SectionBody spec={s} {ctx} />{/each}
           {/key}
         {/if}
       </div>

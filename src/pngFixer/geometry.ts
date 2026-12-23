@@ -69,7 +69,7 @@ export const DEFAULT_SETTINGS: FixSettings = {
   w: 60,
   h: 60,
   link: true,
-  fit: 'none',
+  fit: 'contain',
   ax: 1,
   ay: 1,
   bg: '',

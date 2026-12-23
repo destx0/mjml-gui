@@ -119,7 +119,8 @@ describe('Elements panel', () => {
 
   test('the switcher changes the view and it is remembered', () => {
     expect(host.querySelector('[data-elements]')!.getAttribute('data-elements')).toBe('compact');
-    host.querySelector<HTMLElement>('[data-view="pictures"]')!.click();
+    host.querySelector<HTMLElement>('[data-view="compact"]')!.click();
+    Array.from(document.querySelectorAll<HTMLElement>('.mjml-menu button')).find((b) => b.textContent === 'Pictures')!.click();
     flushSync();
     expect(host.querySelector('[data-elements]')!.getAttribute('data-elements')).toBe('pictures');
     expect(appPreferences.get().elementsView).toBe('pictures');

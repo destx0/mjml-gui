@@ -1,6 +1,6 @@
 import { CLIENT_VARIANTS } from '../../src/clientPreview/clients';
 import { arrange, emulatorGroups, isEmulatorHidden, moved, onEmulators, orderEmulators, orderGroups, resetEmulators, setEmulatorsHidden, shownGroups, shownId } from '../../src/clientPreview/emulators';
-import { clientList } from '../../src/clientPreview/ui';
+import { clientList, markCurrent } from '../../src/clientPreview/ui';
 import { WORKER_ADVICE, WORKER_DEFAULTS, workerArguments, workerCommands } from '../../src/clientPreview/workerHost';
 import { VARIANTS } from '../../src/htmlTools/studio/types';
 import { settingById } from '../../src/settings/schema';
@@ -44,13 +44,23 @@ describe('emulators: order and visibility', () => {
   });
 
   test('an open list of clients follows', () => {
-    const list = clientList({ current: 'gmail', onPick: () => undefined });
+    const list = clientList({ current: 'outlook-com', onPick: () => undefined });
     document.body.append(list);
     setEmulatorsHidden(CLIENT_VARIANTS, ['outlook'], true);
     const shown = Array.from(list.querySelectorAll<HTMLElement>('.mjcp-client'));
     expect(shown.map((b) => b.dataset.id)).not.toContain('outlook');
-    expect(list.querySelector<HTMLElement>('[aria-checked="true"]')!.dataset.id).toBe('gmail');
+    expect(list.querySelector<HTMLElement>('.mjcp-client[aria-checked="true"]')!.dataset.id).toBe('outlook-com');
     list.remove();
+  });
+
+  test('a brand icon shows that brand’s first client', () => {
+    const picked: [string, boolean][] = [];
+    const list = clientList({ current: 'outlook-com', onPick: (v, keep) => (picked.push([v.id, keep]), markCurrent(list, v.id)) });
+    list.querySelector<HTMLElement>('[data-group="Gmail"]')!.click();
+    expect(picked).toEqual([['gmail', true]]);
+    expect(list.querySelector<HTMLElement>('.mjcp-client[aria-checked="true"]')!.dataset.id).toBe('gmail');
+    list.querySelector<HTMLElement>('[data-id="gmail-app"]')!.click();
+    expect(picked[1]).toEqual(['gmail-app', false]);
   });
 
   test('Studio’s first client is chosen from the ones shown', () => {

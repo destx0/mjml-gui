@@ -146,6 +146,8 @@ export const uiIconBodies = {
   'list-number': '<path d="M4 5.5 5.5 4.5V10M4.2 14.2a1.4 1.4 0 0 1 2.6.6c0 1.3-2.8 2-2.8 3.7h2.9M9.5 7H20M9.5 12H20M9.5 17H20"/>',
   superscript: '<path d="m4 8 8 10M12 8l-8 10M16 9.5c0-1.2 1-2 2-2s2 .7 2 1.8c0 1.6-4 2.4-4 4.2h4"/>',
   subscript: '<path d="m4 6 8 10M12 6l-8 10M16 15.5c0-1.2 1-2 2-2s2 .7 2 1.8c0 1.6-4 2.4-4 4.2h4"/>',
+  wrap: '<path d="M4 6h16M4 12h13a3.5 3.5 0 0 1 0 7h-4M4 18h4"/><path d="M15 16.5L12.5 19l2.5 2.5"/>',
+  indent: '<path d="M4 5h16M10 10h10M10 15h10M4 20h16"/><path d="M4 9.5l2.5 3L4 15.5"/>',
   'clear-format': '<path d="M6 5h12M12 5l-3 14"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/>',
   'list-gap': '<path d="M9.5 6H20M9.5 12H20M9.5 18H20"/><path d="M4.5 4v4M4.5 16v4M3 9.5h3M3 14.5h3"/>',
   highlight: '<path d="m14.5 4.5 5 5-8 8H7.5l-1-1v-4z"/><path d="m11.5 7.5 5 5"/><path d="M4 21h16" stroke-width="2.4"/>',

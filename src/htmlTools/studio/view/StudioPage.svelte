@@ -3,7 +3,7 @@
 
     header:  mahMail / Studio        folder / file ⌕      Sync Saved Clients Send ⧉ ↓ ✕
     left:    the drawer (files, layers, search, versions) and the code
-    middle:  the previews, with the clients and tools in a card over them
+    middle:  the previews, with the clients in a bar above them
     bottom:  a status bar split the same way
 -->
 <script lang="ts">
@@ -28,10 +28,12 @@
   // svelte-ignore state_referenced_locally (the same while Studio is open)
   const { act, prefs } = ui;
 
-  const leftOn = $derived(prefs.left || ui.drawerOn);
+  /** Nothing open: no code to show. */
+  const codeOn = $derived(prefs.left && !ui.empty);
+  const leftOn = $derived(codeOn || ui.drawerOn);
   let room = $state(innerWidth);
   /** As wide as it was left, in a window with room for it: the preview stays large enough to read. */
-  const leftW = $derived(!prefs.left ? prefs.drawerW : Math.min(ui.mode === 'split' ? prefs.splitW : prefs.leftW, Math.max(360, room - previewMin(prefs.right))));
+  const leftW = $derived(!codeOn ? prefs.drawerW : Math.min(ui.mode === 'split' ? prefs.splitW : prefs.leftW, Math.max(360, room - previewMin(prefs.right))));
   const columns = $derived(leftOn ? `${leftW}px minmax(0, 1fr)` : 'auto minmax(0, 1fr)');
 </script>
 
@@ -63,7 +65,7 @@
             disabled={ui.save === 'saved'}
             onclick={act.save}>{ui.save === 'saving' ? 'Saving…' : ui.save === 'dirty' ? 'Save' : 'Saved'}</Button>
         {/if}
-        <Button variant="ghost" size="sm" icon="mail" title="Show or hide clients and tools" aria-expanded={prefs.right} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
+        <Button variant="ghost" size="sm" icon="mail" title="Show or hide the clients bar" aria-expanded={prefs.right} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
         {#if ui.canSend}<Button variant="ghost" size="sm" icon="send" title="Send a test of the output" aria-haspopup="dialog" aria-expanded={!!send.to} disabled={!ui.ready} data-send onclick={act.send}><span class="max-[1100px]:sr-only">Send</span></Button>{/if}
         <IconButton size="sm" icon={ui.copied ? 'check' : 'copy'} label="Copy the output (tools applied)" disabled={!ui.ready} onclick={act.copyOutput} />
         <IconButton size="sm" icon="import" label="Download the output (tools applied)" disabled={!ui.ready} onclick={act.downloadOutput} />
@@ -74,18 +76,18 @@
   <div class="relative grid min-h-0" style:grid-template-columns={leftOn ? columns : 'minmax(0, 1fr)'}>
     <section
       class="grid min-h-0 min-w-0 border-r border-line bg-chrome"
-      style:grid-template-columns={prefs.left && ui.drawerOn ? `${prefs.drawerW}px minmax(0, 1fr)` : 'minmax(0, 1fr)'}
+      style:grid-template-columns={codeOn && ui.drawerOn ? `${prefs.drawerW}px minmax(0, 1fr)` : 'minmax(0, 1fr)'}
       aria-label="Code"
       hidden={!leftOn}>
       <Drawer {ui} />
-      <div class="flex min-h-0 min-w-0 flex-col" hidden={!prefs.left} data-code>
+      <div class="flex min-h-0 min-w-0 flex-col" hidden={!codeOn} data-code>
         <CodeHead {ui} />
         <div class="mhw-code-body" hidden={ui.caseShown} {@attach ui.el('code')}></div>
         <div class="min-h-0 flex-1 overflow-hidden" hidden={!ui.caseShown} data-case-view {@attach ui.el('caseView')}></div>
       </div>
     </section>
     <Preview {ui} />
-    {#if prefs.left}<Splitter at={leftW} onmove={(from, dx) => act.resize('left', from, dx)} ondone={() => act.resized('left')} />{/if}
+    {#if codeOn}<Splitter at={leftW} onmove={(from, dx) => act.resize('left', from, dx)} ondone={() => act.resized('left')} />{/if}
     {#if ui.drawerOn}
       <Splitter at={prefs.drawerW} title="Drag to resize the files (double-click: default width)" resets onmove={(from, dx) => act.resize('drawer', from, dx)} ondone={(reset) => act.resized('drawer', reset)} />
     {/if}

@@ -4,7 +4,7 @@ import { ensureUiStyles } from './styles';
 /** The canvas never gets narrower than this while panes are resized. */
 export const CANVAS_MIN_WIDTH = 320;
 /** Right (Design) panel width when nothing was resized. */
-export const VIEWS_DEFAULT_WIDTH = 264;
+export const VIEWS_DEFAULT_WIDTH = 284;
 /** Left panel width when nothing was resized (the shell sets its own). */
 export const LEFT_DEFAULT_WIDTH = 240;
 

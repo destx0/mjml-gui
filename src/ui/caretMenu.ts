@@ -32,13 +32,13 @@ const CSS = `
   box-shadow: 0 8px 28px rgba(0,0,0,.38), 0 0 0 1px var(--mj-line, rgba(255,255,255,.08));
   font: 12px/1.3 var(--mj-font, system-ui, sans-serif);
 }
-.mah-caret-group { padding: 6px 8px 2px; font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--mj-fg-3, #859289); }
+.mah-caret-group { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--mj-fg-3, #859289); }
 .mah-caret-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 5px; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .mah-caret-item svg { width: 15px; height: 15px; flex: none; color: var(--mj-fg-3, #859289); }
 .mah-caret-item[aria-selected="true"] { background: var(--mj-accent-soft, rgba(167,192,128,.18)); }
 .mah-caret-item .mono { font-family: var(--mj-mono, ui-monospace, monospace); }
 .mah-caret-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mah-caret-hint { color: var(--mj-fg-3, #859289); font-size: 10.5px; flex: none; }
+.mah-caret-hint { color: var(--mj-fg-3, #859289); font-size: 11px; flex: none; }
 .mah-caret-empty { padding: 8px; color: var(--mj-fg-3, #859289); }
 `;
 

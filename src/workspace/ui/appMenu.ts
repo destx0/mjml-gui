@@ -10,7 +10,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guideState';
-import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdPreview, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { keyHint } from '../../core/dom';
 import { hasPalette, openPalette } from '../../core/palette';
@@ -84,13 +84,14 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
       { label: 'All commands…', icon: 'more', hint: keyOf('palette.commands'), run: () => openPalette('>') },
       { separator: true, label: '' },
     );
-  if (project && !home) {
+  // The open email's own places, while it is what shows.
+  if (project && !home && !covered) {
     items.push(
       { separator: true, label: '' },
       { label: 'Files…', icon: 'layers', run: () => ctx?.openFiles?.(anchor) },
       { label: 'Code view', icon: 'code', hint: keyHint('`'), checked: editor.Commands.isActive(cmdCodeDock), run: () => (editor.Commands.isActive(cmdCodeDock) ? editor.stopCommand(cmdCodeDock) : editor.runCommand(cmdCodeDock)) },
       { label: 'Full-page code', icon: 'fullscreen', hint: keyOf('code.full'), checked: isCodeMode(editor), run: () => setCodeMode(editor, !isCodeMode(editor)) },
-      { label: 'Preview', icon: 'eye', run: run('preview') },
+      { label: 'Preview', icon: 'eye', checked: editor.Commands.isActive(cmdPreview), hint: keyOf('view.preview'), run: () => (editor.Commands.isActive(cmdPreview) ? editor.stopCommand(cmdPreview) : editor.runCommand(cmdPreview)) },
       { label: 'Save version', icon: 'history', hint: keyHint('S'), run: () => ctx?.saveVersion?.() },
       { label: 'Export…', icon: 'export', run: run(cmdExportMenu) },
     );

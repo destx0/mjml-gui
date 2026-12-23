@@ -20,6 +20,6 @@
     {/if}
     <Button icon="upload" title=".html, .htm or .vm (or drop them anywhere here)" onclick={act.addFiles}>Add files</Button>
     <Button icon="plus" title="New file: paste or type HTML or Velocity (.vm)" onclick={act.newFile}>New</Button>
-    <Button variant="ghost" icon="code" title="A small email with something for every tool to change, Velocity included" onclick={act.example}>Example</Button>
+    <Button icon="mail" title="A small email with something for every tool to change, Velocity included" onclick={act.example}>Example</Button>
   </div>
 </div>

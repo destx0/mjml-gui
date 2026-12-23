@@ -6,7 +6,7 @@
  * coordinate is driven by CSS variables on the editor container:
  *
  *   --mjml-left-w    left panel width        (0px when hidden)
- *   --mjml-views-w   right panel width       (default 264px, 0px when hidden)
+ *   --mjml-views-w   right panel width       (default 284px, 0px when hidden)
  *   --mjml-dock-l    code dock on the left   (0px when closed)
  *   --mjml-dock-r    code dock on the right  (0px when closed)
  *   --mjml-status-h  bottom status bar       (0px without the app shell)
@@ -16,7 +16,7 @@
  */
 export const UI_STYLE_ATTR = 'data-mjml-ui';
 
-const VIEWS = 'var(--mjml-views-w, 264px)';
+const VIEWS = 'var(--mjml-views-w, 284px)';
 const LEFT = 'var(--mjml-left-w, 240px)';
 const DOCK_L = 'var(--mjml-dock-l, 0px)';
 const DOCK_R = 'var(--mjml-dock-r, 0px)';
@@ -123,7 +123,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 7;
   display: none; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 8px;
   background: var(--mj-bg); color: var(--mj-fg); box-shadow: var(--mj-shadow);
-  font: 500 11px/16px var(--mj-font, system-ui, sans-serif); font-variant-numeric: tabular-nums;
+  font: 500 12px/16px var(--mj-font, system-ui, sans-serif); font-variant-numeric: tabular-nums;
   white-space: nowrap; pointer-events: none;
 }
 .mjml-frame-hud.is-on { display: inline-flex; }
@@ -133,7 +133,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 .mjml-frame-tier[data-tier="tablet"]::before, .mjml-frame-tier[data-tier="desktop"]::before { background: var(--mj-override); }
 .mjml-frame-snap {
   padding: 0 6px; border-radius: 4px; background: var(--mj-accent-soft); color: var(--mj-accent-2);
-  font-size: 10.5px; font-weight: 600;
+  font-size: 11px; font-weight: 600;
 }
 .mjml-frame-snap[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -144,7 +144,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 .mjml-code-dock {
   position: absolute; top: ${TOP}; bottom: ${STATUS}; left: ${LEFT}; z-index: 2;
   width: 480px; box-sizing: border-box; display: none; flex-direction: column;
-  font-family: var(--mj-font, Helvetica, sans-serif); font-size: 11px;
+  font-family: var(--mj-font, Helvetica, sans-serif); font-size: 12px;
   background: var(--mj-bg); color: var(--mj-fg);
   border-right: 1px solid ${LINE}; border-left: 1px solid ${LINE};
 }
@@ -210,9 +210,9 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 }
 .mjml-dock-banner--warn.is-on { display: flex; }
 .mjml-dock-banner--warn span { flex: 1; }
-.mjml-dock-banner--warn button { font: inherit; font-size: 11px; padding: 3px 8px; }
+.mjml-dock-banner--warn button { font: inherit; font-size: 12px; padding: 3px 8px; }
 .mjml-dock-banner--style {
-  display: none; align-items: center; gap: 8px; white-space: normal; font-size: 11.5px;
+  display: none; align-items: center; gap: 8px; white-space: normal; font-size: 12px;
 }
 .mjml-dock-banner--style.is-on { display: flex; }
 .mjml-dock-banner--style span { flex: 1; }
@@ -228,7 +228,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 }
 .mjml-dock-banner-btn {
   flex: none; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--mj-line-2);
-  background: var(--mj-bg-2); color: var(--mj-fg); font: 500 11px var(--mj-font); cursor: pointer; white-space: nowrap;
+  background: var(--mj-bg-2); color: var(--mj-fg); font: 500 12px var(--mj-font); cursor: pointer; white-space: nowrap;
 }
 .mjml-dock-banner-btn:hover { background: var(--mj-bg-3); }
 
@@ -263,14 +263,14 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 .mjml-code-dock { container-type: inline-size; }
 .mjml-dock-status {
   flex: none; display: flex; align-items: center; gap: 8px; height: 30px; box-sizing: border-box; padding: 0 8px 0 6px;
-  font-size: 11px; color: var(--mj-fg-2); border-top: 1px solid ${LINE}; background: var(--mj-bg); white-space: nowrap; min-width: 0;
+  font-size: 12px; color: var(--mj-fg-2); border-top: 1px solid ${LINE}; background: var(--mj-bg); white-space: nowrap; min-width: 0;
 }
 .mjml-dock-status-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mjml-dock-activity { display: flex; align-items: center; gap: 2px; flex: none; }
 .mjml-dock-activity[hidden] { display: none; }
 .mjml-dock-act {
   display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px 0 6px; border: 0; border-radius: 5px;
-  background: none; color: var(--mj-fg-2); font: 500 11px/1 var(--mj-font); cursor: pointer;
+  background: none; color: var(--mj-fg-2); font: 500 12px/1 var(--mj-font); cursor: pointer;
 }
 .mjml-dock-act:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mjml-dock-act.is-on { background: var(--mj-active); color: var(--mj-fg); }
@@ -280,7 +280,7 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 .mjml-dock-act-badge {
   min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
   display: inline-grid; place-items: center; background: var(--mj-accent-soft); color: var(--mj-accent-2, ${ACCENT});
-  font: 700 10px/1 var(--mj-font); font-variant-numeric: tabular-nums;
+  font: 700 11px/1 var(--mj-font); font-variant-numeric: tabular-nums;
 }
 .mjml-dock-act-badge[hidden] { display: none; }
 @container (max-width: 520px) {

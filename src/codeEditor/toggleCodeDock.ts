@@ -1,14 +1,16 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
-import { cmdCodeDock, cmdGetSource, evCodeMode } from '../core/contracts';
+import { cmdCodeDock, cmdGetSource, cmdPreview, evCodeMode } from '../core/contracts';
 import { getLayout } from '../ui/layout';
 import { getShell } from '../ui/shell';
 import { createCodeDock, CodeDockHandle } from './dock';
+import { loadCompat, compatData } from '../compat/data';
+import { emailIssues } from '../compat/emailIssues';
 import { loadMonaco } from './monacoLoader';
 import { syncSelection } from './selectionSync';
 import { compileOpenMahAsync, formatMah, getMahState, loadMahSource, validateMah } from '../mah/editor';
 import { completionContext } from '../mah/editor/completionContext';
-import { evEditComponent, hostOf } from '../mah/editor/state';
+import { evEditComponent, evMahState, hostOf } from '../mah/editor/state';
 import { componentTarget } from '../mah/include';
 
 export { cmdCodeDock };
@@ -39,7 +41,7 @@ export function setCodeMode(editor: Editor, on: boolean) {
   const { Commands } = editor;
   if (on === isCodeMode(editor)) return;
   if (on) {
-    ['preview', 'core:canvas-move'].forEach((id) => Commands.isActive(id) && editor.stopCommand(id));
+    [cmdPreview, 'core:canvas-move'].forEach((id) => Commands.isActive(id) && editor.stopCommand(id));
     // Text being typed on the canvas goes into the email first.
     void (editor.getEditing?.() as any)?.view?.disableEditing?.();
     const hidden = !Commands.isActive(cmdCodeDock);
@@ -67,6 +69,8 @@ export const CODE_DOCK_KEYS = '⌘+`, ctrl+`';
 
 /** Debounce for canvas → dock sync while the dock is open. */
 const CANVAS_SYNC_MS = 300;
+/** …and before the email's compatibility is counted again. */
+const COMPAT_MS = 900;
 
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Commands } = editor;
@@ -124,6 +128,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           // ✕ (and Ctrl/⌘+` inside Monaco) go through the command so the
           // toolbar toggle stays in sync.
           onCloseRequest: () => editor.stopCommand(cmdCodeDock),
+          onOpenRequest: () => editor.runCommand(cmdCodeDock),
+          emailIssues: () => (compatData() && getMahState(editor) ? emailIssues(editor) : null),
           // Selection sync: code cursor → canvas, reloads → re-highlight.
           onCursorOffset: (offset) => selection?.onCursor(offset),
           onContentReset: () => selection?.refresh(),
@@ -151,11 +157,24 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         }, CANVAS_SYNC_MS);
       };
       editor.on('update', onCanvasUpdate);
+      // The email's compatibility, in the bottom bar with the code open or not.
+      let compatTimer: ReturnType<typeof setTimeout> | null = null;
+      const onEmail = () => {
+        compatTimer && clearTimeout(compatTimer);
+        compatTimer = setTimeout(() => {
+          compatTimer = null;
+          loadCompat().then(() => dock?.paintCompat(), () => undefined);
+        }, COMPAT_MS);
+      };
+      const emailEvents = `update ${evMahState}`;
+      editor.on(emailEvents, onEmail);
 
       const prevDestroy = dock.destroy.bind(dock);
       dock.destroy = () => {
         timer && clearTimeout(timer);
         editor.off('update', onCanvasUpdate);
+        compatTimer && clearTimeout(compatTimer);
+        editor.off(emailEvents, onEmail);
         selection?.destroy();
         selection = null;
         prevDestroy();

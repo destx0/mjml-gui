@@ -70,7 +70,7 @@ export function provideSendPlace(act: SendActions): () => void {
         value: act.view.now() === 'preview' ? 'Preview' : 'Source',
         step: () => ({
           title: 'Show the message as',
-          items: () => (['source', 'preview'] as const).map((v): PaletteItem => ({ id: `view:${v}`, title: v === 'source' ? 'Source' : 'Preview', icon: v === 'source' ? 'code' : 'eye', checked: act.view.now() === v, run: () => act.view.set(v) })),
+          items: () => (['preview', 'source'] as const).map((v): PaletteItem => ({ id: `view:${v}`, title: v === 'source' ? 'Source' : 'Preview', icon: v === 'source' ? 'code' : 'eye', checked: act.view.now() === v, run: () => act.view.set(v) })),
         }),
       },
       'send.close': act.close,

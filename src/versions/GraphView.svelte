@@ -91,7 +91,7 @@
                 <span class="flex min-w-0 flex-wrap items-center gap-1">
                   {#each v.refs as r (r.name)}
                     <span
-                      class={['inline-flex h-4 max-w-full items-center rounded-sm px-1.5 text-[10px] font-semibold', r.current ? 'text-fg' : 'bg-raised-2 text-fg-2']}
+                      class={['inline-flex h-4 max-w-full items-center rounded-sm px-1.5 text-[11px] font-semibold', r.current ? 'text-fg' : 'bg-raised-2 text-fg-2']}
                       style:background={r.current ? `color-mix(in srgb, ${GRAPH_COLORS[row.color % GRAPH_COLORS.length]} 26%, transparent)` : undefined}><span class="truncate-1">{r.name}</span></span>
                   {/each}
                   <span class="line-clamp-2 min-w-0 font-medium [overflow-wrap:anywhere]">{v.message}</span>

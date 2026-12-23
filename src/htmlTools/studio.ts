@@ -16,7 +16,7 @@ import { plural } from '../core/dom';
 import { pickFiles } from '../core/pickFiles';
 import { mountComponent } from '../ui/kit';
 import { appHeaderLinks } from '../workspace/ui/appMenu';
-import { EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
+import { EXAMPLE_DATA, EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
 import { createCodePane } from '../codeEditor/codePane';
 import { loadAddedImages } from './imageLibrary';
 import { SessionRenderCache, SummaryInfo, renderCacheKey } from './renderCache';
@@ -43,7 +43,7 @@ import { createStatusPainter } from './studio/statusPainter';
 import { StudioUi } from './studio/ui.svelte';
 import StudioPage from './studio/view/StudioPage.svelte';
 import { createTreeController } from './studio/treeController';
-import { Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor } from './studio/types';
+import { DEFAULT_XML, Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor } from './studio/types';
 import { createStudioVersions } from './studio/versionsController';
 import { createWorkerStatus } from './studio/workerStatus';
 import { createZoomController } from './studio/zoomController';
@@ -96,7 +96,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     addMenu: (anchor) => treeCtrl.openAddMenu(anchor),
     addFiles,
     newFile: () => void folderCtrl.newFile(),
-    example: () => void folderCtrl.addFiles([new File([EXAMPLE_EMAIL], EXAMPLE_NAME, { type: 'text/html' })]),
+    example: async () => {
+      await folderCtrl.addFiles([new File([EXAMPLE_EMAIL], EXAMPLE_NAME, { type: 'text/html' })]);
+      const d = folderCtrl.getCurrent();
+      if (d?.name === EXAMPLE_NAME && !dataCtrl.dataOf(d)) dataCtrl.attachXml(d, EXAMPLE_DATA, DEFAULT_XML);
+    },
     openFolder: () => void folderCtrl.openFolder(),
     closeFolder: () => void folderCtrl.closeFolder(),
     reconnect: () => void folderCtrl.reconnect(),
@@ -124,7 +128,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     zoom: (dir) => zoomCtrl.stepZoom(dir),
     resetZoom: () => zoomCtrl.resetZoom(),
     resetWidth: () => statusPainter.resetWidth(),
-    toolsFold: () => clientsCtrl.toggleToolsFold(),
     tool: (id) => editPipe.toggleTool(id),
     allTools: () => editPipe.toggleAllTools(),
     char: (id) => editPipe.toggleCharOpt(id),
@@ -502,7 +505,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     summaries,
     findingsBy,
     persistSettings: () => folderCtrl.persistSettings(),
-    persistPrefs: () => folderCtrl.persistPrefs(),
     paintStatus: () => statusPainter.paintStatus(),
     renderPreview: () => previewRen.renderPreview(),
   });

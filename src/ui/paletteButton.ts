@@ -16,9 +16,9 @@ const CSS = `
 .${CLS}:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 .${CLS}[hidden] { display: none; }
 .${CLS} svg { width: 15px; height: 15px; flex: none; }
-.${CLS} kbd { font: inherit; font-size: 11px; opacity: .75; }
-@media (max-width: 1180px) { .${CLS} > span { display: none; } }
-@media (max-width: 1020px) { .${CLS} > kbd { display: none; } }
+.${CLS} kbd { font: inherit; font-size: 12px; }
+@media (max-width: 1400px) { .${CLS} > span { display: none; } }
+@media (max-width: 1180px) { .${CLS} > kbd { display: none; } }
 `;
 
 function paint(b: HTMLElement) {

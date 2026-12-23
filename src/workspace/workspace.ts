@@ -288,6 +288,20 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       }
       return added;
     },
+    /** The email a new project starts with: its components, styles, pictures and sample data (existing files are kept). */
+    async createWelcome(wanted = 'Welcome') {
+      const { WELCOME_FILES, WELCOME_IMAGES, WELCOME_DATA } = await import('../mah/editor/welcomeFiles');
+      for (const [path, text] of Object.entries(WELCOME_FILES)) {
+        if (!path.startsWith(`${EMAILS}/`) && !(await exists(root, p(path)))) await writeFile(root, p(path), text);
+      }
+      for (const [path, data] of Object.entries(WELCOME_IMAGES)) {
+        if (!(await exists(root, p(path)))) await writeFile(root, p(path), new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+      }
+      const finalName = `${uniqueName(safeName(wanted), (await project.emails()).map(baseName))}${MAH_EXT}`;
+      await project.writeEmail(finalName, WELCOME_FILES['emails/Welcome.mah']);
+      await project.writeData('email', finalName, WELCOME_DATA);
+      return finalName;
+    },
     /** The Nest retirement email in .mah, with its components and styles (existing files are kept). */
     async createMahDemo(wanted = 'Retirement') {
       const { MAH_DEMO_FILES } = await import('../mah/editor/demoFiles');
@@ -540,19 +554,17 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
 
     /**
      * A new project folder, with the ready-made components and their styles.
-     * `demo` (the default) starts with the demo email built from them, `empty`
-     * with a blank one.
+     * `demo` (the default) starts with a finished example email, `empty` with a
+     * blank one. A name already in use gets a number.
      */
     async createProject(name: string, opts: { start?: ProjectStart } = {}) {
       const taken = (await list(root)).map((e) => e.name);
       const id = uniqueName(slug(name), taken, '-');
       const project = open(id);
-      await project.setMeta({ name: safeName(name), createdAt: Date.now() });
-      if ((opts.start ?? 'demo') === 'demo') await project.createMahDemo('Welcome');
-      else {
-        await project.addReadyMade();
-        await project.createMahEmail('Welcome');
-      }
+      const names = await Promise.all(taken.filter((n) => !n.startsWith('.')).map(async (n) => (await open(n).meta().catch(() => null))?.name || n));
+      await project.setMeta({ name: uniqueName(safeName(name), names), createdAt: Date.now() });
+      await project.addReadyMade();
+      await ((opts.start ?? 'demo') === 'demo' ? project.createWelcome() : project.createMahEmail('Welcome'));
       // OS clutter (and fallback history dir when `.git` is blocked) never becomes a "change" to save.
       await writeFile(root, `/${id}/.gitignore`, `.DS_Store\nThumbs.db\ndesktop.ini\n${FALLBACK_GIT_DIR}/\n`);
       // History is a bonus: a folder that refuses it still makes a project (opening it tries again).

@@ -66,8 +66,8 @@
     label="View"
     value={sender.view}
     options={[
-      { value: 'source', label: 'Source' },
       { value: 'preview', label: 'Preview' },
+      { value: 'source', label: 'Source' },
     ]}
     onchange={(v) => (sender.view = v)} />
 </div>

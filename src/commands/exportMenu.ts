@@ -20,7 +20,7 @@ import { getTemplateDataStore } from '../templating';
 import { parseScenarios } from '../templating/scenarios';
 import { compatData, familyName } from '../compat/data';
 import { groupIssues } from '../compat/diagnose';
-import { emailIssues } from '../compat/guide';
+import { emailIssues } from '../compat/emailIssues';
 import { compatSettings } from '../compat/settings';
 import { checkEmailUrls, emailUrls, urlFindings } from '../compat/urlCheck';
 import { readAttr } from '../mah/editor/attrs';
@@ -282,32 +282,54 @@ const CID_SEGMENTS: { mode: CidMode; label: string; title: string }[] = [
   { mode: 'keep', label: 'Keep paths', title: 'No cid: links, images stay assets/… (upload them and host the files yourself)' },
 ];
 
+/** Checks listed before "N more". */
+const SHOWN_CHECKS = 3;
+
 const MENU_CSS = `
-.mjml-export-modal .gjs-mdl-dialog { max-width: 560px; }
+.mjml-export-modal .gjs-mdl-dialog { max-width: 480px; }
+.mjml-export-main { display: flex; flex-wrap: wrap; gap: 8px; }
+.mjml-export-main > .mjml-export-btn { height: 40px; padding: 0 16px; border-radius: 8px; justify-content: center; font-size: 13px; font-weight: 600; }
+.mjml-export-main > .mjml-export-btn.is-primary { flex: 1; }
+.mjml-export-main > .mjml-export-btn svg { width: 16px; height: 16px; }
+.mjml-export-main > .mjml-export-seg { flex: 1 0 100%; box-sizing: border-box; margin: 0; }
+.mjml-export-main > .mjml-export-seg button { flex: 1; height: 24px; }
+.mjml-export-files { margin-top: 12px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); padding-top: 6px; }
+.mjml-export-files > .mjml-export-row, .mjml-export-more > .mjml-export-row, .mjml-export-more > .mjml-export-group { padding: 5px 0; border-top: 0; }
+.mjml-export-more > .mjml-export-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.mjml-export-more > .mjml-export-group > .mjml-export-row { flex: 1 1 140px; }
+.mjml-export-more > .mjml-export-group > .mjml-export-seg { margin: 0; }
+.mjml-export-fold { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 0 4px; border: 0; background: none; color: var(--mj-fg-2); font: 600 12px/18px var(--mj-font, sans-serif); cursor: pointer; }
+.mjml-export-fold:hover { color: var(--mj-fg); }
+.mjml-export-fold svg { width: 14px; height: 14px; margin-left: auto; transform: rotate(-90deg); transition: transform .12s; }
+.mjml-export-fold[aria-expanded="true"] svg { transform: none; }
+.mjml-export-more[hidden], .mjml-export-check[hidden] { display: none; }
 .mjml-export { font: 12px/18px var(--mj-font, sans-serif); color: var(--mj-fg); }
-.mjml-export-checks { display: grid; gap: 6px; margin: 0 0 12px; }
-.mjml-export-check { display: grid; grid-template-columns: 16px 1fr auto; align-items: start; gap: 8px; cursor: default; padding: 8px 10px; border-radius: 6px; background: var(--mj-bg-2); color: var(--mj-fg-2); }
+.mjml-export-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; margin-top: 12px; }
+.mjml-export-checks { flex: 1 0 100%; display: grid; min-width: 0; }
+.mjml-export-check { display: grid; grid-template-columns: 16px 1fr auto; align-items: start; gap: 8px; cursor: default; padding: 4px 0; color: var(--mj-fg-2); }
 .mjml-export-check-acts { display: inline-flex; align-items: center; gap: 10px; }
 .mjml-export-check .mjml-export-dismiss { color: var(--mj-fg-3); opacity: .6; display: inline-flex; }
 .mjml-export-check .mjml-export-dismiss:hover { opacity: 1; color: var(--mj-fg); }
 .mjml-export-check .mjml-export-dismiss svg { width: 12px; height: 12px; margin: 0; }
-.mjml-export-rules { display: block; margin: -4px 0 12px auto; border: 0; background: none; padding: 0; color: var(--mj-fg-3); font: 11px var(--mj-font, sans-serif); cursor: pointer; }
-.mjml-export-rules:hover { color: var(--mj-fg); }
+.mjml-export-rules, .mjml-export-rest { border: 0; background: none; padding: 2px 0; color: var(--mj-fg-3); font: 12px var(--mj-font, sans-serif); cursor: pointer; }
+.mjml-export-rules { padding: 6px 0; }
+.mjml-export-rules:hover, .mjml-export-rest:hover { color: var(--mj-fg); }
 .mjml-export-check > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
 .mjml-export-check svg { width: 15px; height: 15px; margin-top: 1px; }
 .mjml-export-check[data-level="warn"] svg { color: var(--mj-override, #e69875); }
 .mjml-export-check[data-level="info"] svg { color: var(--mj-fg-3); }
 .mjml-export-check button { border: 0; background: none; padding: 0; color: var(--mj-accent); cursor: pointer; font: inherit; }
-.mjml-export-ok { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--mj-fg-2); }
+.mjml-export-ok { display: flex; align-items: center; gap: 8px; color: var(--mj-fg-2); }
 .mjml-export-ok svg { width: 15px; height: 15px; color: var(--mj-accent); }
 .mjml-export-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 2px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); }
 .mjml-export-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .mjml-export-info { flex: 1 1 200px; min-width: 0; }
 .mjml-export-title { font-weight: 600; color: var(--mj-fg); }
-.mjml-export-desc { color: var(--mj-fg-3); font-size: 11px; }
+.mjml-export-title, .mjml-export-desc { display: inline; }
+.mjml-export-desc { margin-left: 8px; color: var(--mj-fg-3); font-size: 12px; }
 .mjml-export-btn {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; cursor: pointer;
-  background: var(--mj-bg-2); color: var(--mj-fg); font: 500 11px var(--mj-font, sans-serif);
+  background: var(--mj-bg-2); color: var(--mj-fg); font: 500 12px var(--mj-font, sans-serif);
 }
 .mjml-export-btn:hover { background: var(--mj-bg-3, var(--mj-hover)); }
 .mjml-export-btn.is-primary { background: var(--mj-accent); color: var(--mj-accent-fg); }
@@ -320,7 +342,7 @@ const MENU_CSS = `
 .mjml-export-seg { display: inline-flex; margin-top: 8px; padding: 2px; border-radius: 7px; background: var(--mj-bg-2); }
 .mjml-export-seg button {
   height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3);
-  font: 500 11px/1 var(--mj-font, sans-serif); cursor: pointer;
+  font: 500 12px/1 var(--mj-font, sans-serif); cursor: pointer;
 }
 .mjml-export-seg button:hover { color: var(--mj-fg); }
 .mjml-export-seg button.is-on { background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
@@ -417,7 +439,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   /**
    * "Open in Outlook": a browser can't launch an app, so this downloads the
    * .eml (placeholder From/To) for Windows to open, then says which app to use.
-   * Windows only; elsewhere the button explains that instead.
+   * Offered on Windows only.
    */
   const tApp = (key: string, app: string) => editor.I18n.t(`grapesjs-mjml.panels.exportMenu.${key}`, { params: { app } }) as string;
   const onWindows = () => {
@@ -425,28 +447,14 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     return /^win/i.test(nav.userAgentData?.platform || nav.platform || '') || /Windows NT/i.test(nav.userAgent);
   };
   const outlookButton = (label: string, app: string, desc: () => HTMLElement) => {
-    const windows = onWindows();
     const btn = button(label, 'mail', false, () => {
       const el = desc();
-      el.dataset.state = windows ? 'ok' : 'error';
-      el.textContent = windows ? tApp('outlookDone', app) : t('windowsOnly');
-      windows && Commands.run(cmdExportEml);
+      el.dataset.state = 'ok';
+      el.textContent = tApp('outlookDone', app);
+      Commands.run(cmdExportEml);
     });
-    btn.title = windows ? tApp('outlookTip', app) : t('windowsOnly');
-    windows || btn.setAttribute('aria-disabled', 'true');
+    btn.title = tApp('outlookTip', app);
     return btn;
-  };
-
-  /** "Send test" opens the send panel (this design, or any .eml file). */
-  const sendRow = (from: string, hasVm: boolean) => {
-    const open = button(t('sendOpen'), 'mail', true, () => {
-      editor.Modal.close();
-      Commands.run(cmdSendPanel);
-    });
-    const el = row(t('sendTitle'), hasVm ? t('sendDescRendered') : t('sendDesc'), open);
-    el.classList.add('mjml-export-send');
-    el.title = `Sends from ${from}`;
-    return el;
   };
 
   Commands.add(cmdExportMenu, {
@@ -517,21 +525,38 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         });
         return list;
       };
+      const status = document.createElement('div');
+      status.className = 'mjml-export-status';
       const checks = await exportChecks(editor);
-      if (checks.length) wrap.appendChild(checkList(checks));
-      else {
+      if (checks.length) {
+        // What needs fixing first; more than a few wait behind a click.
+        const list = checkList([...checks].sort((a, b) => Number(b.level === 'warn') - Number(a.level === 'warn')));
+        const rest = Array.from(list.children).slice(SHOWN_CHECKS) as HTMLElement[];
+        status.appendChild(list);
+        if (rest.length > 1) {
+          rest.forEach((r) => (r.hidden = true));
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'mjml-export-rest';
+          more.textContent = `${rest.length} more`;
+          more.addEventListener('click', () => {
+            rest.forEach((r) => (r.hidden = false));
+            more.remove();
+          });
+          status.appendChild(more);
+        }
+      } else {
         const ok = document.createElement('div');
         ok.className = 'mjml-export-ok';
-        ok.innerHTML = `${uiIcon('check')}<span>No issues found.</span>`;
-        wrap.appendChild(ok);
+        ok.innerHTML = `${uiIcon('check')}<span>No issues found</span>`;
+        status.appendChild(ok);
       }
       const rules = document.createElement('button');
       rules.type = 'button';
       rules.className = 'mjml-export-rules';
-      rules.textContent = `Rules${lintConfig(editor).off.length ? ` · ${lintConfig(editor).off.length} off` : ''}${lintConfig(editor).custom.length ? ` · ${lintConfig(editor).custom.length} custom` : ''}`;
+      rules.textContent = `Check rules${lintConfig(editor).off.length ? ` · ${lintConfig(editor).off.length} off` : ''}${lintConfig(editor).custom.length ? ` · ${lintConfig(editor).custom.length} custom` : ''}`;
       rules.title = 'Which checks run in this project, and its own rules';
       rules.addEventListener('click', () => openLintRules(editor));
-      wrap.appendChild(rules);
 
       let rawHtml = '';
       try {
@@ -562,8 +587,6 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         urlBtn.disabled = false;
       });
       urlRow.appendChild(urlBtn);
-      urlCount && wrap.appendChild(urlRow);
-      opts?.checkUrls && urlCount && urlBtn.click();
 
       const hasVm = hasTemplates(editor, rawHtml, headText(editor, 'title'));
       let cachedData: Record<string, any> | undefined;
@@ -579,37 +602,40 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         return exportHtmlRendered(editor);
       };
 
+      const copyBtn = button(t('copyHtml'), 'copy', true, (btn) => {
+        const label = btn.lastChild as HTMLElement;
+        const show = (text: string) => {
+          label.textContent = text;
+          setTimeout(() => (label.textContent = t('copyHtml')), 1500);
+        };
+        // Say "Copied" only once the clipboard took it; render synchronously when data is cached to keep user activation.
+        Promise.resolve()
+          .then(() => getHtml())
+          .then((html) => navigator.clipboard.writeText(html))
+          .then(() => show(t('copied')), () => show("Couldn't copy"));
+      });
+      copyBtn.title = t('copyHtmlTip');
+      const main = document.createElement('div');
+      main.className = 'mjml-export-main';
+      main.append(copyBtn);
       const htmlRow = row(
         t('htmlTitle'),
         t('htmlDesc'),
-        button(t('copy'), 'copy', true, (btn) => {
-          const label = btn.lastChild as HTMLElement;
-          const show = (text: string) => {
-            label.textContent = text;
-            setTimeout(() => (label.textContent = t('copy')), 1500);
-          };
-          // Say "Copied" only once the clipboard took it; render synchronously when data is cached to keep user activation.
-          Promise.resolve()
-            .then(() => getHtml())
-            .then((html) => navigator.clipboard.writeText(html))
-            .then(() => show(t('copied')), () => show("Couldn't copy"));
-        }),
         button(t('download'), 'export', false, download(cmdDownloadHtml, () => (withScript ? undefined : { withScript: false, data: cachedData }))),
       );
+      htmlRow.classList.add('mjml-export-html');
 
-      let htmlBlock: HTMLElement = htmlRow;
       if (hasVm) {
-        const group = document.createElement('div');
-        group.className = 'mjml-export-group';
         const seg = document.createElement('div');
         seg.className = 'mjml-export-seg';
         seg.setAttribute('role', 'group');
-        seg.setAttribute('aria-label', 'HTML script mode');
+        seg.setAttribute('aria-label', 'Velocity in the HTML');
         const htmlDesc = htmlRow.querySelector('.mjml-export-desc') as HTMLElement;
-        const makeSegBtn = (label: string, value: boolean) => {
+        const makeSegBtn = (label: string, title: string, value: boolean) => {
           const b = document.createElement('button');
           b.type = 'button';
           b.textContent = label;
+          b.title = title;
           b.dataset.vmMode = value ? 'with' : 'without';
           const sync = () => {
             const on = withScript === value;
@@ -625,9 +651,8 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           sync();
           return b;
         };
-        seg.append(makeSegBtn(t('htmlWithScript'), true), makeSegBtn(t('htmlWithoutScript'), false));
-        group.append(htmlRow, seg);
-        htmlBlock = group;
+        seg.append(makeSegBtn(t('htmlWithScript'), t('htmlWithScriptTip'), true), makeSegBtn(t('htmlWithoutScript'), t('htmlWithoutScriptTip'), false));
+        main.append(seg);
       }
 
       // How project images are named in HTML, .eml and test sends.
@@ -735,8 +760,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
       const emlRow = row(
         t('emlTitle'),
         hasVm ? t('emlDescRendered') : t('emlDesc'),
-        outlookButton(t('outlookNew'), 'Outlook (new)', emlDesc),
-        outlookButton(t('outlookClassic'), 'Outlook (classic)', emlDesc),
+        ...(onWindows() ? [outlookButton(t('outlookNew'), 'Outlook (new)', emlDesc), outlookButton(t('outlookClassic'), 'Outlook (classic)', emlDesc)] : []),
         button(t('download'), 'export', false, download(cmdExportEml)),
       );
       // Test data with several cases: the email once for each.
@@ -748,20 +772,51 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           if (n < 2) return;
           const all = button(`${n} cases`, 'export', false, download(cmdExportCases));
           all.title = 'Once with each test case’s data: a zip of .eml files';
-          emlRow.querySelector('.mjml-export-acts')!.append(all);
+          emlRow.querySelector('.mjml-export-acts')!.lastElementChild!.before(all);
         });
-      imagesBlock && wrap.append(imagesBlock);
-      fontsBlock && wrap.append(fontsBlock);
-      wrap.append(outputBlock);
-      wrap.append(
-        htmlBlock,
+      const files = document.createElement('div');
+      files.className = 'mjml-export-files';
+      files.append(
+        htmlRow,
         emlRow,
         row(t('vmTitle'), t('vmDesc'), button(t('download'), 'export', false, download(cmdDownloadVm))),
         row(t('mahTitle'), t('mahDesc'), button(t('download'), 'export', false, download(cmdDownloadSource))),
       );
+
+      // Set once, rarely changed: folded.
+      const more = document.createElement('div');
+      more.className = 'mjml-export-more';
+      more.hidden = !opts?.checkUrls;
+      const fold = document.createElement('button');
+      fold.type = 'button';
+      fold.className = 'mjml-export-fold';
+      fold.innerHTML = `<span>Options</span>${uiIcon('chevron')}`;
+      const paintFold = () => fold.setAttribute('aria-expanded', String(!more.hidden));
+      fold.addEventListener('click', () => {
+        more.hidden = !more.hidden;
+        paintFold();
+        more.hidden || fold.scrollIntoView?.({ block: 'nearest' });
+      });
+      paintFold();
+      more.append(outputBlock);
+      imagesBlock && more.append(imagesBlock);
+      fontsBlock && more.append(fontsBlock);
+      urlCount && more.append(urlRow);
+      more.append(rules);
+      files.append(fold, more);
+      wrap.append(main, status, files);
+      opts?.checkUrls && urlCount && urlBtn.click();
+
       sendStatus().then(({ enabled, from }) => {
         // Only if this dialog is still the one showing.
-        enabled && editor.Modal.isOpen() && editor.Modal.getContentEl()?.contains(wrap) && wrap.appendChild(sendRow(from, hasVm));
+        if (!enabled || !editor.Modal.isOpen() || !editor.Modal.getContentEl()?.contains(wrap)) return;
+        const send = button(t('sendOpen'), 'mail', false, () => {
+          editor.Modal.close();
+          Commands.run(cmdSendPanel);
+        });
+        send.classList.add('mjml-export-send');
+        send.title = `${hasVm ? t('sendDescRendered') : t('sendDesc')}\nFrom ${from}`;
+        copyBtn.after(send);
       });
       editor.Modal.open({ title: t('title'), content: wrap, attributes: { class: 'mjml-export-modal' } }).onceClose(() => {
         sender.set && sender.set('active', false);

@@ -21,6 +21,11 @@ export const evSettings = 'mah:settings';
 export const cmdCompatGuide = 'mjml-compat-guide';
 export const evCompatGuide = 'compat:guide';
 
+/** The email with its test data and nothing around it (run/stop). */
+export const cmdPreview = 'mah-preview';
+/** Preview on (true) or back to the canvas (false). */
+export const evPreview = 'mah:preview';
+
 // Code view dock
 export const cmdCodeDock = 'mjml-code-dock';
 export const evCodeDock = 'mjml:code-dock';

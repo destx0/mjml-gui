@@ -7,6 +7,8 @@ export class HomeState {
   folder = $state('');
   /** A folder used before that needs permission again. */
   reopen = $state('');
+  /** The shared library in place of the projects: its components, by file name, and its stylesheets' paths. */
+  library = $state.raw<{ components: string[]; styles: string[] } | null>(null);
   /** Null while the folder is read. */
   projects = $state.raw<ProjectInfo[] | null>(null);
   error = $state('');

@@ -7,7 +7,7 @@
  *   each edit; the dark toggle draws the client's dark mode where it was
  *   measured. Edit (or Esc) goes back to the editable canvas.
  * - Full screen (`cmdClientPreview`): one client at a time, or all of them
- *   side by side (page.ts).
+ *   side by side (command.ts, page.ts).
  * - What the client removed or changed, and what the render found, are in
  *   the Design panel (panel.ts).
  * - Classic Outlook can also be a real render (Word or Outlook on a Windows
@@ -21,7 +21,6 @@ import { arrange, shownId } from './emulators';
 import './workerHost';
 import { Findings, drawEmail } from './draw';
 import { CapturedCheck, loadModels } from './models';
-import { openClientPreviewPage } from './page';
 import {
   EngineControl, OutlookOfflineError, OutlookStatus, RealMode, RealRender, engineControl, fetchOutlookStatus, isAbort, offlineNotice, outlookEngine,
   realFindings, realStatusLine, renderRealOutlook, setOutlookEngine, showRender,
@@ -361,8 +360,5 @@ function mountStage(editor: Editor, state: State): Stage {
 }
 
 export default function loadClientPreview(editor: Editor) {
-  editor.Commands.add(cmdClientPreview, (ed: Editor, _sender: unknown, opts: { layout?: 'one' | 'grid'; id?: string } = {}) =>
-    openClientPreviewPage(ed, { ...(opts || {}), onPick: (id) => setClientPreview(ed, id) }),
-  );
   editor.on('destroy', () => setClientPreview(editor, null));
 }

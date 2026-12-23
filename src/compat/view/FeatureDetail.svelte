@@ -96,7 +96,7 @@
             <span class="plat is-{s.code}" title={tip(s)}>
               <Mark kind={s.code} size={12} class="self-center" />
               <span class="name">{platformName(s.platform)}</span>
-              {#if catchy(s.code) && s.notes.length}<sup class="text-[10px] leading-none">{s.notes.join(',')}</sup>{/if}
+              {#if catchy(s.code) && s.notes.length}<sup class="text-[11px] leading-none">{s.notes.join(',')}</sup>{/if}
             </span>
           {/each}
           {#each r.notes as x (x)}

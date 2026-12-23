@@ -21,6 +21,7 @@ import mountDataPreview from './templating/preview';
 import loadTokenPicker from './templating/tokens';
 import loadRichText from './richText';
 import loadClientPreview from './clientPreview';
+import loadClientPreviewPage from './clientPreview/command';
 import { syncDarkPreview } from './darkMode';
 import { PluginOptions, RequiredPluginOptions } from './types';
 import loadMahEditor from './mah/editor';
@@ -104,6 +105,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   loadPlaceholderSync(editor);
   // Email client previews: Outlook, Gmail, Apple Mail… (viewport dock, full screen).
   loadClientPreview(editor);
+  loadClientPreviewPage(editor);
   editor.on('canvas:frame:load frame:load', () => syncDarkPreview(editor));
   mountTemplateHighlights(editor);
   // Esc closes the editor's modals like every other dialog.

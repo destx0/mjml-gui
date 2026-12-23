@@ -17,6 +17,8 @@ describe('shell: code sidebar and Design panel toggles', () => {
 
   beforeAll(() => new Promise<void>((done) => {
     localStorage.clear();
+    // Room for both side panels.
+    Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true, writable: true });
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => {
@@ -34,7 +36,10 @@ describe('shell: code sidebar and Design panel toggles', () => {
     expect(shell.left.contains(shell.codeHost)).toBe(true);
   });
 
-  test('the code sidebar opens by default and its status toggle hides it', () => {
+  test('the code sidebar starts closed and its status toggle shows it', () => {
+    expect(shell.isCodeOpen()).toBe(false);
+    expect(shell.left.hidden).toBe(true);
+    leftToggle().click();
     expect(editor.Commands.isActive(cmdCodeDock)).toBe(true);
     expect(shell.isCodeOpen()).toBe(true);
     expect(shell.left.hidden).toBe(false);
@@ -45,12 +50,24 @@ describe('shell: code sidebar and Design panel toggles', () => {
     expect(shell.left.hidden).toBe(true);
     expect(getLayout(editor).getLeftWidth()).toBe(0);
     expect(leftToggle().getAttribute('aria-pressed')).toBe('false');
-    expect(localStorage.getItem(LEFT_TAB_KEY)).toBe('closed');
+    expect(localStorage.getItem(LEFT_TAB_KEY)).toBeNull();
 
     leftToggle().click();
     expect(editor.Commands.isActive(cmdCodeDock)).toBe(true);
     expect(getLayout(editor).getLeftWidth()).toBeGreaterThan(0);
-    expect(localStorage.getItem(LEFT_TAB_KEY)).toBeNull();
+    expect(localStorage.getItem(LEFT_TAB_KEY)).toBe('open');
+  });
+
+  test('on a laptop the code takes the Design panel’s room, and gives it back', () => {
+    window.innerWidth = 1280;
+    leftToggle().click();
+    leftToggle().click();
+    expect(shell.isCodeOpen()).toBe(true);
+    expect(shell.isRightOpen()).toBe(false);
+    leftToggle().click();
+    expect(shell.isRightOpen()).toBe(true);
+    window.innerWidth = 1600;
+    leftToggle().click();
   });
 
   test('the code sidebar views (Files, Changes, Graph) sit at the far left, by its toggle', () => {
@@ -146,6 +163,6 @@ describe('shell: code sidebar and Design panel toggles', () => {
     expect(shell.isCodeOpen()).toBe(true);
     await flush();
     editor.destroy();
-    expect(localStorage.getItem(LEFT_TAB_KEY)).toBeNull();
+    expect(localStorage.getItem(LEFT_TAB_KEY)).toBe('open');
   });
 });

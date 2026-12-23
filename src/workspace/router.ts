@@ -41,7 +41,8 @@ import { LIBRARY_ID } from './workspace';
 
 export type Route =
   | { view: 'home' }
-  | { view: 'project'; project: string; file?: OpenFile }
+  /** `edit`: the library in the editor, without a file (its address shows its components). */
+  | { view: 'project'; project: string; file?: OpenFile; edit?: boolean }
   | ({ view: 'guide' } & GuidePlace)
   | { view: 'send' }
   /** `split`: the old /minify address (Studio with input and output side by side). */
@@ -145,6 +146,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     else if (studio) document.title = `Studio · ${APP}`;
     else if (png) document.title = `PNG fixer · ${APP}`;
     else if (settingsSection) document.title = `Settings · ${APP}`;
+    else if (home.isLibrary()) document.title = `Library · ${APP}`;
     else if (!session.state.workspace || !project) document.title = APP;
     else document.title = [file?.name, project.id === LIBRARY_ID ? 'Library' : projectName, APP].filter(Boolean).join(' · ');
   };
@@ -153,6 +155,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   const current = (): Route | null => {
     const { workspace, project, file } = session.state;
     if (!workspace) return null;
+    if (home.isLibrary()) return { view: 'project', project: LIBRARY_ID };
     if (!project || home.isShown()) return { view: 'home' };
     return { view: 'project', project: project.id, file: file || undefined };
   };
@@ -165,7 +168,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     base = next;
     if (guide || sending || studio || png || settingsSection) return; // an overlay owns the address until it closes
     // Opening a project shows `/projects/x` for a moment, then its first file: one entry.
-    const fillIn = prev?.view === 'project' && next.view === 'project' && prev.project === next.project && !prev.file;
+    const fillIn = prev?.view === 'project' && next.view === 'project' && prev.project === next.project && !prev.file && next.project !== LIBRARY_ID;
     go(routePath(next), applying > 0 || !prev || fillIn);
   };
 
@@ -345,7 +348,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       }
       if (route.view === 'home') {
         if (session.state.workspace && (session.state.project || !home.isShown())) await home.show();
-      } else await home.open(route.project, route.file);
+      } else await home.open(route.project, route.file, route.edit);
     } finally {
       applying--;
       sync();

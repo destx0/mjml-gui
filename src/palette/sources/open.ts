@@ -41,7 +41,7 @@ export function createOpeners(editor: Editor, session: Session, go: (route: Rout
     },
     async style(project, path, scope, line = 0) {
       const open = session.state.project;
-      if (open?.id !== project && !(scope === 'library' && open)) await go({ view: 'project', project });
+      if (open?.id !== project && !(scope === 'library' && open)) await go({ view: 'project', project, edit: true });
       else if (!inEmail()) await go({ view: 'project', project: open!.id, file: session.state.file || undefined });
       getShell(editor)?.setCodeOpen(true);
       await openStylesheetEditor(editor, session, path, { scope: session.state.project?.isLibrary ? 'library' : scope });

@@ -16,7 +16,7 @@ const CSS = `
   position: fixed; z-index: 2147483000; max-width: 260px; padding: 5px 8px; border-radius: 6px; pointer-events: none;
   background: var(--mj-tip-bg, #1e2326); color: var(--mj-tip-fg, #d3c6aa);
   box-shadow: 0 0 0 1px var(--mj-line-2, rgba(211,198,170,.14)), 0 4px 12px rgba(0,0,0,.35);
-  font: 500 11px/15px var(--mj-font, system-ui, sans-serif); white-space: pre-line; overflow-wrap: anywhere;
+  font: 500 12px/15px var(--mj-font, system-ui, sans-serif); white-space: pre-line; overflow-wrap: anywhere;
   opacity: 0; transform: translateY(2px); transition: opacity 90ms ease-out, transform 120ms cubic-bezier(.2,.8,.2,1);
 }
 #${ID}[data-show] { opacity: 1; transform: none; }

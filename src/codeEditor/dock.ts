@@ -24,6 +24,7 @@ import { isRuleOff } from '../compat/lintConfig';
 import { linkDiagnostics } from '../compat/linkChecks';
 import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/monaco';
 import { onCompatSettings } from '../compat/settings';
+import type { CompatIssue } from '../compat/diagnose';
 import { ensureCompatStyles, issueCounts, openCompatPopover } from '../compat/ui';
 import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
 
@@ -58,6 +59,10 @@ export interface CodeDockDeps {
   maxWidth?: () => number;
   /** ✕ clicked. Should stop the dock command (keeps the toolbar button in sync). */
   onCloseRequest?: () => void;
+  /** Open the code the host's way (a view button while it is closed). */
+  onOpenRequest?: () => void;
+  /** What breaks in the whole email (null: nothing open yet); without it, the open file's own. */
+  emailIssues?: () => CompatIssue[] | null;
   /** The fullscreen button was pressed. Default: the dock toggles itself. */
   onFullscreenRequest?: (on: boolean) => void;
   /** Fullscreen toggled. Default: the dock covers the editor below the top bar. */
@@ -214,6 +219,8 @@ export interface CodeDockHandle {
   /** The source's sections: the Layers view (`sections.panel.el`), marking and stepping. */
   sections: Sections;
   bookmarks: Bookmarks;
+  /** Counts the email's compatibility again. */
+  paintCompat: () => void;
   destroy: () => void;
 }
 
@@ -513,11 +520,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let styleCompat: CompatEditorHandle | null = null;
   let styleLens: { dispose: () => void } | null = null;
   const shownCompat = () => (activeTab === 'style' && styleTarget ? styleCompat : compat);
+  /** The whole email's (its components too) when the host knows them; else this file's. */
+  const compatIssues = () => deps.emailIssues?.() ?? shownCompat()?.issues() ?? null;
   const paintCompat = () => {
-    const shown = shownCompat();
-    compatBtn.textContent = '';
-    compatBtn.appendChild(issueCounts(shown?.issues() ?? []));
-    compatBtn.hidden = !shown;
+    const found = compatIssues();
+    compatBtn.replaceChildren(issueCounts(found ?? []));
+    compatBtn.hidden = !found;
   };
   const offCompatSettings = onCompatSettings(paintCompat);
   const monacoTheme = () => monacoThemeName();
@@ -809,8 +817,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     sidebarGrip.hidden = !active;
     activity.hidden = !views.length;
     views.forEach((v) => {
-      const on = v === active;
-      v.el.hidden = !on;
+      v.el.hidden = v !== active;
+      const on = open && v === active;
       toggleOn(v.btn, on);
       v.btn.setAttribute('aria-pressed', String(on));
       v.btn.title = on ? `Hide ${v.label}` : v.title || v.label;
@@ -1059,6 +1067,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       open = false;
       el.classList.remove('is-open');
       layoutDock();
+      paintSidebar();
     },
 
     toggle: () => {
@@ -1297,7 +1306,12 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         badge.className = 'mjml-dock-act-badge';
         badge.hidden = true;
         btn.append(label, badge);
-        btn.onclick = () => handle.setView(shownView()?.id === v.id ? null : v.id);
+        btn.onclick = () => {
+          const shown = open && shownView()?.id === v.id;
+          handle.setView(shown ? null : v.id);
+          // The buttons stay in the app's bottom bar while the code is closed.
+          open || (deps.onOpenRequest ? deps.onOpenRequest() : handle.open());
+        };
         activity.appendChild(btn);
         v.el.hidden = true;
         sidebarHost.appendChild(v.el);
@@ -1354,6 +1368,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     code: ops,
     sections,
     bookmarks,
+    paintCompat,
 
     destroy: () => {
       destroyed = true;
@@ -1487,12 +1502,16 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
   compatBtn.onclick = () =>
     openCompatPopover(compatBtn, {
-      issues: () => shownCompat()?.issues() ?? [],
+      issues: () => compatIssues() ?? [],
+      of: deps.emailIssues ? 'email' : 'file',
       reveal: (issue) => {
+        const here = open ? shownCompat()?.issues().find((i) => i.feature.slug === issue.feature.slug) : issue;
+        // In a component, or the code is closed: the feature on the Compatibility page.
+        if (!here) return void editor.runCommand(cmdCompatGuide, { slug: issue.feature.slug });
         if (activeTab === 'html') activeTab = 'source';
         paintTabs();
         paintStatus();
-        shownCompat()?.reveal(issue);
+        shownCompat()?.reveal(here);
       },
       openGuide: (slug) => editor.runCommand(cmdCompatGuide, { slug }),
     });

@@ -71,7 +71,7 @@ export class Sender {
   readonly items = $derived.by(() => [this.design, ...this.library, ...this.inFolder]);
 
   selected = $state.raw<SendItem>(undefined as unknown as SendItem);
-  view = $state<'source' | 'preview'>('source');
+  view = $state<'source' | 'preview'>('preview');
   readonly ticked = $derived(this.items.filter((it) => it.ticked));
   /** What Send sends: the ticked emails in list order, or the open one. */
   readonly batch = $derived(this.ticked.length ? this.ticked : [this.selected]);

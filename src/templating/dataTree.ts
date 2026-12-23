@@ -114,7 +114,7 @@ function summary(v: any): string {
 }
 
 const CSS = `
-.${T} { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 10px; font: 11.5px/18px var(--mj-font); color: var(--mj-fg); outline: none; }
+.${T} { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 10px; font: 12px/18px var(--mj-font); color: var(--mj-fg); outline: none; }
 .${T}-row { position: relative; display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 4px 0 calc(6px + var(--d, 0) * 14px); }
 .${T}-row:hover, .${T}-row.is-menu { background: var(--mj-hover); }
 .${T}-row.is-unused .${T}-key { opacity: .5; }
@@ -126,13 +126,13 @@ const CSS = `
 /* Indent + key = a constant width: values line up at every depth. */
 .${T}-key { flex: none; width: max(56px, calc(38% - var(--d, 0) * 14px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px 0 0; color: var(--mj-fg-2); cursor: default; user-select: none; }
 .${T}-row.is-group > .${T}-key { width: auto; max-width: 70%; }
-.${T}-key.is-index { color: var(--mj-fg-3); font-family: var(--mj-mono, ui-monospace, monospace); font-size: 10.5px; min-width: 14px; }
+.${T}-key.is-index { color: var(--mj-fg-3); font-family: var(--mj-mono, ui-monospace, monospace); font-size: 11px; min-width: 14px; }
 .${T}-key-in, .${T}-v { min-width: 0; height: 22px; padding: 0 6px; border: 0; border-radius: 4px; outline: none; background: transparent; color: inherit; font: inherit; }
 .${T}-key-in { flex: none; width: max(56px, calc(38% - var(--d, 0) * 14px)); background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px var(--mj-accent); }
 .${T}-v { flex: 1; width: 0; text-overflow: ellipsis; }
 .${T}-v:hover { background: var(--mj-input, var(--mj-bg-2)); }
 .${T}-v:focus { background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px var(--mj-accent); text-overflow: clip; }
-.${T}-v.is-num { color: var(--mj-orange, #e69875); font-family: var(--mj-mono, ui-monospace, monospace); font-size: 11px; }
+.${T}-v.is-num { color: var(--mj-orange, #e69875); font-family: var(--mj-mono, ui-monospace, monospace); font-size: 12px; }
 .${T}-v.is-empty::placeholder { color: var(--mj-fg-3); font-style: italic; }
 .${T}-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; color: var(--mj-fg-3); cursor: pointer; }
 .${T}-null { flex: 1; padding: 0 6px; color: var(--mj-fg-3); font-style: italic; }
@@ -144,14 +144,14 @@ const CSS = `
 .${T}-sw[aria-checked="true"] i::after { transform: translateX(10px); background: var(--mj-accent-fg, #fff); }
 .${T}-thumb { flex: none; width: 18px; height: 18px; border-radius: 3px; object-fit: cover; background: var(--mj-bg-2); box-shadow: 0 0 0 1px var(--mj-line); }
 .${T}-badge { flex: none; min-width: 26px; height: 18px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-3);
-  font: 10px/18px var(--mj-mono, ui-monospace, monospace); text-align: center; cursor: pointer; }
+  font: 11px/18px var(--mj-mono, ui-monospace, monospace); text-align: center; cursor: pointer; }
 .${T}-badge:hover { background: var(--mj-bg-2); color: var(--mj-fg); }
 .${T}-more { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-3); cursor: pointer; opacity: 0; }
 .${T}-row:hover .${T}-more, .${T}-more:focus-visible, .${T}-row.is-menu .${T}-more { opacity: 1; }
 .${T}-more:hover { background: var(--mj-bg-2); color: var(--mj-fg); }
 .${T}-more svg { width: 14px; height: 14px; }
 .${T}-add { display: flex; align-items: center; gap: 4px; height: 24px; margin-left: calc(26px + var(--d, 0) * 14px); padding: 0 6px; border: 0; border-radius: 4px; background: none;
-  color: var(--mj-fg-3); font: inherit; font-size: 11px; cursor: pointer; }
+  color: var(--mj-fg-3); font: inherit; font-size: 12px; cursor: pointer; }
 .${T}-add:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .${T}-empty { padding: 12px 14px; color: var(--mj-fg-3); }
 .${T}-row button:focus-visible, .${T}-add:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
@@ -159,15 +159,15 @@ const CSS = `
 @keyframes ${T}-flash { from { background: var(--mj-accent-soft); } }
 
 .${T}-menu { position: fixed; z-index: 10000; min-width: 168px; padding: 4px; border-radius: 8px; background: var(--mj-bg); color: var(--mj-fg);
-  box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), 0 10px 28px rgba(0,0,0,.32); font: 11.5px/16px var(--mj-font); }
+  box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), 0 10px 28px rgba(0,0,0,.32); font: 12px/16px var(--mj-font); }
 .${T}-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 5px;
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .${T}-menu button:hover, .${T}-menu button:focus { background: var(--mj-hover); outline: none; }
 .${T}-menu button.is-danger { color: var(--mj-danger); }
 .${T}-menu button[aria-checked="true"]::after { content: '✓'; color: var(--mj-accent); }
-.${T}-menu kbd { color: var(--mj-fg-3); font: 10px var(--mj-mono, monospace); }
+.${T}-menu kbd { color: var(--mj-fg-3); font: 11px var(--mj-mono, monospace); }
 .${T}-menu hr { height: 1px; margin: 4px 2px; border: 0; background: var(--mj-line); }
-.${T}-menu-label { padding: 4px 8px 2px; color: var(--mj-fg-3); font-size: 10.5px; }
+.${T}-menu-label { padding: 4px 8px 2px; color: var(--mj-fg-3); font-size: 11px; }
 `;
 
 const ICON = {

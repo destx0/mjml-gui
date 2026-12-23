@@ -4,6 +4,7 @@
  */
 import { uiIcon } from '../icons';
 import { CLIENT_VARIANTS, ClientVariant } from './clients';
+import { clientGroupIcon } from './clientIcons';
 import { arrange, onEmulators, shownGroups } from './emulators';
 import { Findings, missingLabel } from './draw';
 import { CapturedCheck, loadModels } from './models';
@@ -110,51 +111,78 @@ export function findingsList(findings: Findings | null, checks: CapturedCheck[] 
   return box;
 }
 
-/** The clients, grouped, as buttons (`data-id`). */
-export function clientList(opts: { className?: string; current?: string | null; onPick: (variant: ClientVariant) => void; dark?: boolean }): HTMLElement {
+const repaints = new WeakMap<HTMLElement, (id: string | null) => void>();
+
+/**
+ * The clients: a brand icon each (a click shows that brand's first client),
+ * then the clients of the brand in view as buttons (`data-id`). `keep`: a
+ * brand was picked, there may be more to choose.
+ */
+export function clientList(opts: { className?: string; current?: string | null; onPick: (variant: ClientVariant, keep: boolean) => void }): HTMLElement {
   ensureClientPreviewStyles();
   const list = document.createElement('div');
   list.className = `mjcp-clients ${opts.className || ''}`;
-  list.setAttribute('role', 'menu');
   let current = opts.current ?? null;
+  /** The brand in view when no client is shown. */
+  let brand: string | null = null;
   const paint = () => {
     const shown = arrange(CLIENT_VARIANTS);
+    const groups = shownGroups(CLIENT_VARIANTS);
+    const own = shown.find((c) => c.id === current)?.group;
+    const open = own || (brand && groups.includes(brand) ? brand : groups[0]);
+    const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null;
     list.innerHTML = '';
-    for (const group of shownGroups(CLIENT_VARIANTS)) {
-      const head = document.createElement('div');
-      head.className = 'mjcp-group';
-      head.textContent = group;
-      list.appendChild(head);
-      for (const v of shown.filter((c) => c.group === group)) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mjcp-client';
-        btn.dataset.id = v.id;
-        btn.setAttribute('role', 'menuitemradio');
-        btn.setAttribute('aria-checked', String(v.id === current));
-        btn.title = `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
-        btn.innerHTML = `${uiIcon(v.device === 'phone' ? 'mobile' : 'desktop')}<span class="mjcp-client-name">${esc(v.short)}</span>${v.dark ? `<span class="mjcp-client-dark" aria-label="Dark mode modeled">${uiIcon('moon')}</span>` : '<span></span>'}`;
-        btn.addEventListener('click', () => opts.onPick(v));
-        list.appendChild(btn);
-      }
+    const brands = document.createElement('div');
+    brands.className = 'mjcp-brands';
+    for (const group of groups) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mjcp-brand';
+      btn.dataset.group = group;
+      btn.setAttribute('role', 'menuitemradio');
+      btn.setAttribute('aria-label', group);
+      btn.setAttribute('aria-checked', String(group === own));
+      btn.innerHTML = clientGroupIcon(group);
+      btn.addEventListener('click', () => {
+        const first = shown.find((c) => c.group === group);
+        if (!first) return;
+        brand = group;
+        if (group !== own) opts.onPick(first, true);
+      });
+      brands.appendChild(btn);
     }
+    list.appendChild(brands);
+    for (const v of shown.filter((c) => c.group === open)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mjcp-client';
+      btn.dataset.id = v.id;
+      btn.setAttribute('role', 'menuitemradio');
+      btn.setAttribute('aria-checked', String(v.id === current));
+      btn.innerHTML = `${uiIcon(v.device === 'phone' ? 'mobile' : 'desktop')}<span class="mjcp-client-name">${esc(v.short)}</span>${v.dark ? `<span class="mjcp-client-dark" aria-label="Dark mode modeled">${uiIcon('moon')}</span>` : '<span></span>'}`;
+      btn.addEventListener('click', () => opts.onPick(v, false));
+      list.appendChild(btn);
+    }
+    if (focused) list.querySelector<HTMLElement>(focused.id ? `[data-id="${focused.id}"]` : `[data-group="${focused.group}"]`)?.focus();
   };
   paint();
+  repaints.set(list, (id) => {
+    if (id === current) return;
+    current = id;
+    paint();
+  });
   // Reordered or hidden in Settings: the open list follows.
   let seen = false;
   const off = onEmulators(() => {
     if (seen && !list.isConnected) return off();
     seen = seen || list.isConnected;
-    current = list.querySelector<HTMLElement>('[aria-checked="true"]')?.dataset.id ?? current;
     paint();
   });
   return list;
 }
 
 /** Mark `id` as the current client in a list made by clientList(). */
-export function markCurrent(list: HTMLElement, id: string | null) {
-  list.querySelectorAll<HTMLElement>('.mjcp-client').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.id === id)));
-}
+export const markCurrent = (list: HTMLElement, id: string | null) => repaints.get(list)?.(id);
 
 const CSS = `
 .mjcp-stage {
@@ -180,7 +208,7 @@ const CSS = `
 @keyframes mjcp-pulse { 50% { opacity: .3; } }
 .mjcp-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; min-width: 26px; padding: 0 6px;
-  border: 0; border-radius: 6px; background: none; color: var(--mj-fg-2); font: 500 11.5px/1 var(--mj-font, sans-serif); cursor: pointer;
+  border: 0; border-radius: 6px; background: none; color: var(--mj-fg-2); font: 500 12px/1 var(--mj-font, sans-serif); cursor: pointer;
 }
 .mjcp-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mjcp-btn:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
@@ -205,7 +233,7 @@ const CSS = `
 .mjcp-engine { display: inline-flex; align-items: center; gap: 6px; }
 .mjcp-engine[hidden] { display: none; }
 .mjcp-engine .mjcp-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--mj-bg-2); }
-.mjcp-engine .mjcp-seg button { height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3); font: 500 11.5px/1 var(--mj-font, sans-serif); cursor: pointer; }
+.mjcp-engine .mjcp-seg button { height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3); font: 500 12px/1 var(--mj-font, sans-serif); cursor: pointer; }
 .mjcp-engine .mjcp-seg button:hover { color: var(--mj-fg); }
 .mjcp-engine .mjcp-seg button:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 .mjcp-engine .mjcp-seg button[aria-checked="true"] { background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
@@ -220,7 +248,7 @@ const CSS = `
 .mjcp-side .mjcp-notice { margin: 0 0 10px; }
 
 .mjcp-findings { display: flex; flex-direction: column; gap: 2px; font: 12px/1.35 var(--mj-font, sans-serif); color: var(--mj-fg); }
-.mjcp-f-head { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding: 0 2px 2px; color: var(--mj-fg-3); font-size: 11px; font-weight: 600; cursor: default; }
+.mjcp-f-head { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding: 0 2px 2px; color: var(--mj-fg-3); font-size: 12px; font-weight: 600; cursor: default; }
 .mjcp-f-head:first-child { margin-top: 0; }
 .mjcp-f-count { font-variant-numeric: tabular-nums; font-weight: 500; }
 .mjcp-f-list { margin: 0; padding: 0; list-style: none; }
@@ -236,8 +264,13 @@ const CSS = `
 .mjcp-f-ok svg { width: 13px; height: 13px; color: var(--mj-success, #a7c080); }
 
 .mjcp-clients { display: flex; flex-direction: column; gap: 1px; }
-.mjcp-group { padding: 8px 10px 3px; color: var(--mj-fg-3); font: 600 10.5px/1 var(--mj-font, sans-serif); letter-spacing: .02em; }
-.mjcp-group:first-child { padding-top: 4px; }
+.mjcp-brands { --mj-brand-yahoo: #a37bff; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin: 0 0 6px; padding: 2px; border-radius: 8px; background: var(--mj-bg-2); }
+html[data-mjml-theme="light"] .mjcp-brands { --mj-brand-yahoo: #6001d2; }
+.mjcp-brand { display: grid; place-items: center; height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mj-fg); cursor: pointer; }
+.mjcp-brand .mjcp-client-icon { display: block; width: 18px; height: 18px; object-fit: contain; }
+.mjcp-brand:hover { background: var(--mj-hover); }
+.mjcp-brand:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -1px; }
+.mjcp-brand[aria-checked="true"] { background: var(--mj-bg-3, var(--mj-hover)); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
 .mjcp-client {
   display: grid; grid-template-columns: 15px 1fr 13px; align-items: center; gap: 9px; width: 100%; padding: 6px 10px;
   border: 0; border-radius: 6px; background: none; color: var(--mj-fg-2); font: 12px/1 var(--mj-font, sans-serif); text-align: left; cursor: pointer;

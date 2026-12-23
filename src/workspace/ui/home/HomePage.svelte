@@ -1,7 +1,7 @@
 <!--
   The projects screen: every project of the workspace folder with a picture of
-  its first email, a search, and the shared library. Before a folder is chosen,
-  the welcome screen.
+  its first email, a search, and the shared library (its components, shown the
+  same way). Before a folder is chosen, the welcome screen.
 -->
 <script lang="ts">
   import AppHeader from '../../../ui/kit/AppHeader.svelte';
@@ -27,8 +27,16 @@
     onProjectMenu: (info: ProjectInfo, anchor: HTMLElement) => void;
     thumbnail: (info: ProjectInfo) => { html: Promise<string>; release: () => void };
     onMenu: (anchor: HTMLElement) => void;
+    library: {
+      onNew: () => void;
+      onOpen: (component: string) => void;
+      onStyle: (path: string) => void;
+      onMenu: (component: string, anchor: HTMLElement) => void;
+      onClose: () => void;
+      thumbnail: (component: string) => { html: Promise<string>; release: () => void };
+    };
   };
-  let { home, onPickFolder, onReopen, onBrowserStorage, onFolderMenu, onNew, onOpen, onOpenLibrary, onProjectMenu, thumbnail, onMenu }: Props = $props();
+  let { home, onPickFolder, onReopen, onBrowserStorage, onFolderMenu, onNew, onOpen, onOpenLibrary, onProjectMenu, thumbnail, onMenu, library }: Props = $props();
 
   let query = $state('');
   let searchEl = $state<HTMLInputElement>();
@@ -43,9 +51,15 @@
     }),
   );
 
-  // A search is for one visit.
+  const components = $derived((home.library?.components ?? []).filter((c) => words.every((w) => c.toLowerCase().includes(w))));
+  const nameOf = (file: string) => file.replace(/\.mah$/, '');
+
+  // A search is for one visit, to one of the two.
+  const inLibrary = $derived(!!home.library);
   $effect(() => {
-    if (!home.shown) query = '';
+    void inLibrary;
+    void home.shown;
+    query = '';
   });
 
   /** Arrow keys walk the grid as it is laid out. */
@@ -74,25 +88,56 @@
     if (e.key === '/' && !typing) {
       e.preventDefault();
       searchEl?.focus();
-    } else if (typing && e.key === 'Enter' && shown[0]) onOpen(shown[0].id);
+    } else if (typing && e.key === 'Enter' && home.library) components[0] && library.onOpen(components[0]);
+    else if (typing && e.key === 'Enter' && shown[0]) onOpen(shown[0].id);
     else if (typing && e.key === 'Escape' && query) {
       e.preventDefault();
       query = '';
-    } else if (/^Arrow(Up|Down)$/.test(e.key) || (/^Arrow/.test(e.key) && !typing)) move(e.key) && e.preventDefault();
+    } else if (e.key === 'Escape' && home.library) library.onClose();
+    else if (/^Arrow(Up|Down)$/.test(e.key) || (/^Arrow/.test(e.key) && !typing)) move(e.key) && e.preventDefault();
   }
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-<div class="ui mjws-home page-overlay" role="dialog" aria-label="Projects" hidden={!home.shown}>
+<div class="ui mjws-home page-overlay" role="dialog" aria-label={home.library ? 'Shared library' : 'Projects'} hidden={!home.shown}>
   {#if home.shown}
-    <AppHeader title="Projects" {onMenu} center={home.folder ? search : undefined} actions={home.folder ? actions : undefined} />
+    <AppHeader
+      title={home.library ? 'Shared library' : 'Projects'}
+      {onMenu}
+      onHome={home.library ? library.onClose : undefined}
+      onClose={home.library ? library.onClose : undefined}
+      center={home.folder ? search : undefined}
+      actions={home.library ? libraryActions : home.folder ? actions : undefined} />
     {#if !home.folder}
       <Welcome reopen={home.reopen} {onReopen} {onPickFolder} {onBrowserStorage} />
     {:else}
       <main class="overflow-auto bg-ground">
         <div class="mx-auto max-w-[1320px] px-8 pb-16 pt-8 max-sm:px-4">
-          {#if home.error}
+          {#if home.library}
+            {#if words.length && !components.length}
+              <p class="py-16 text-center text-fg-3">No component matches “{query.trim()}”.</p>
+            {/if}
+            <div bind:this={gridEl} class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-6 gap-y-8">
+              {#if !home.library.components.length}{@render first('New component', 'Nothing shared yet', library.onNew)}{/if}
+              {#each components as name (name)}
+                <ProjectCard
+                  info={{ id: name, name: nameOf(name), emails: [name], updatedAt: 0, library: true }}
+                  detail="Component"
+                  thumbnail={() => library.thumbnail(name)}
+                  onOpen={() => library.onOpen(name)}
+                  onMenu={(anchor) => library.onMenu(name, anchor)} />
+              {/each}
+            </div>
+            {#if !words.length && home.library.styles.length}
+              <div class="mt-10 flex flex-wrap items-center gap-1 border-t border-line pt-5">
+                <span class="mr-2 font-semibold">Styles</span>
+                {#each home.library.styles as path (path)}
+                  <Button variant="ghost" icon="palette" title="Used by every project: {path}" onclick={() => library.onStyle(path)}>{path.replace(/^styles\//, '')}</Button>
+                {/each}
+              </div>
+            {/if}
+          {:else if home.error}
             <p class="text-fg-2">Couldn't read the folder: {home.error}</p>
           {:else if home.projects}
             {#if words.length && !shown.length}
@@ -100,13 +145,7 @@
             {/if}
             <div bind:this={gridEl} class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-6 gap-y-8">
               {#if !home.projects.length}
-                <button type="button" data-card class="group block w-full rounded-lg text-left" onclick={onNew} disabled={home.creating}>
-                  <span class="grid aspect-[4/3] w-full place-items-center rounded-lg bg-hover text-fg-3 group-hover:bg-primary-soft group-hover:text-primary">
-                    <Icon name="plus" size={26} />
-                  </span>
-                  <span class="mt-2.5 block font-semibold">New project</span>
-                  <span class="block text-xs text-fg-3">No projects yet</span>
-                </button>
+                {@render first('New project', 'No projects yet', onNew)}
               {/if}
               {#each shown as info (info.id)}
                 <ProjectCard {info} {thumbnail} onOpen={() => onOpen(info.id)} onMenu={(anchor) => onProjectMenu(info, anchor)} />
@@ -120,7 +159,7 @@
                 onclick={onOpenLibrary}>
                 <Icon name="component" size={18} class="text-primary" />
                 <span class="font-semibold group-hover:text-primary">Shared library</span>
-                <span class="text-fg-3">Components and presets for every project</span>
+                <span class="text-fg-3">For every project</span>
               </button>
             {/if}
           {/if}
@@ -131,7 +170,21 @@
 </div>
 
 {#snippet search()}
-  <SearchField bind:value={query} bind:el={searchEl} hint="/" placeholder="Search projects and emails" aria-label="Search projects and emails" />
+  <SearchField bind:value={query} bind:el={searchEl} hint="/" placeholder={home.library ? 'Search components' : 'Search projects and emails'} aria-label={home.library ? 'Search components' : 'Search projects and emails'} />
+{/snippet}
+
+{#snippet first(name: string, detail: string, run: () => void)}
+  <button type="button" data-card class="group block w-full rounded-lg text-left" onclick={run} disabled={home.creating}>
+    <span class="grid aspect-[4/3] w-full place-items-center rounded-lg bg-hover text-fg-3 group-hover:bg-primary-soft group-hover:text-primary">
+      <Icon name="plus" size={26} />
+    </span>
+    <span class="mt-2.5 block font-semibold">{name}</span>
+    <span class="block text-xs text-fg-3">{detail}</span>
+  </button>
+{/snippet}
+
+{#snippet libraryActions()}
+  <Button variant="primary" icon="plus" onclick={library.onNew}>New component</Button>
 {/snippet}
 
 {#snippet actions()}

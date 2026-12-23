@@ -250,26 +250,40 @@ describe('Studio', () => {
     (global as any).fetch = undefined;
   });
 
-  test('clients and tools float in a card that the top button shows and hides (remembered)', async () => {
+  test('the clients bar is over the preview once a file is open; the top button shows and hides it (remembered)', async () => {
     page = openStudio(editor);
     await flush();
     const toggle = $('[data-clients]');
-    const card = $('[data-clients-card]');
-    expect(card.parentElement).toBe($('.mhw-center'));
-    // No bar above the preview: the toggle is in the header, One/All and Re-render are in the card.
+    const bar = $('[data-clients-bar]');
+    const code = $('[data-code]') as HTMLElement;
+    expect(bar.parentElement).toBe($('.mhw-center'));
+    // Nothing open: no clients, no code.
+    expect([bar.hidden, code.hidden]).toEqual([true, true]);
+    await page.addFiles([file('a.html', INPUT)]);
+    await flush(10);
+    expect([bar.hidden, code.hidden]).toEqual([false, false]);
     expect(toggle.closest('[data-top]')).not.toBeNull();
-    expect(card.contains(choice('Preview', 'All'))).toBe(true);
-    expect(card.querySelector('[role="tablist"]')).not.toBeNull();
-    expect(card.querySelector('[data-tools]')).not.toBeNull();
+    expect(bar.contains(choice('Preview', 'All'))).toBe(true);
+    expect(bar.querySelector('[role="tablist"]')).not.toBeNull();
+    // The tools are over the code they change.
+    expect($('[data-code-head] [data-tools]')).not.toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(card.hidden).toBe(false);
     toggle.click();
     expect($('[data-clients]').getAttribute('aria-expanded')).toBe('false');
-    expect(card.hidden).toBe(true);
+    expect(bar.hidden).toBe(true);
     page.close();
     page = openStudio(editor);
     await flush();
     expect($('[data-clients]').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('the example comes with test data: its preview greets by name', async () => {
+    page = openStudio(editor);
+    await flush();
+    $$('[data-empty] button').find((b) => b.textContent!.trim() === 'Example')!.click();
+    await flush(30);
+    expect($('[data-case-name]').textContent).toBe('Asha');
+    expect($('[data-case-n]').textContent).toBe('1/2');
   });
 
   test('zoom: − / + step, the label switches fit and actual size, All sizes the thumbnails', async () => {
@@ -326,7 +340,7 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
-    const TABS = '[data-clients-card] [role="tab"]';
+    const TABS = '[data-clients-bar] [role="tab"]';
     const tabs = $$(TABS);
     expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Outlook', 'Gmail', 'Apple Mail', 'Yahoo', 'AOL']);
     for (const t of tabs) expect(t.firstElementChild).not.toBeNull();
@@ -339,10 +353,10 @@ describe('Studio', () => {
     expect($('[data-worker]')).not.toBeNull();
     // No issue counts anywhere in the list.
     expect($$('[data-client]').every((r) => !/\d/.test(r.textContent || ''))).toBe(true);
-    // Browsing another brand doesn't change the preview.
+    // Another brand: its first client.
     $(`${TABS}[aria-label="Gmail"]`).click();
     expect(names()).toEqual(['Web (Windows)', 'Web (Mac)', 'Android app', 'iPhone app', 'App, other account']);
-    expect(status('client').textContent).toContain('Classic Outlook (emulated)');
+    expect(status('client').textContent).toContain('Gmail on the web (Windows)');
     expect($('[data-worker]')).toBeNull();
     $$('[data-client]')[2].click();
     expect(status('client').textContent).toContain('Gmail app on Android');
@@ -442,7 +456,7 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('m.html', '<table><tr><td>#if($a)<p>A</p>#end</td></tr></table>')]);
     await flush(10);
-    const formatBtn = $$('[data-code-head] button').find((b) => b.textContent!.trim() === 'Format') as HTMLButtonElement;
+    const formatBtn = $('[data-code-head] [data-format]') as HTMLButtonElement;
     formatBtn.click();
     await flush();
     expect(($('.mhw-fallback-input') as HTMLTextAreaElement).value).toBe(
@@ -473,13 +487,13 @@ describe('Studio', () => {
     expect($('.mhw-slot:not([hidden])')).toBe(slotA);
   });
 
-  test('Input / Minify / Split, and /minify opens in Split', async () => {
+  test('Input / Output / Split, and /minify opens in Split', async () => {
     page = openStudio(editor, { mode: 'split' });
     await flush();
-    expect($$('[data-code-head] [role="radio"]').map((b) => b.textContent!.trim())).toEqual(['Input', 'Minify', 'Split']);
+    expect($$('[data-code-head] [role="radio"]').map((b) => b.textContent!.trim())).toEqual(['Input', 'Output', 'Split']);
     expect(choice('Code', 'Split').getAttribute('aria-checked')).toBe('true');
     expect($('.mhw-code-split').dataset.mode).toBe('split');
-    choice('Code', 'Minify').click();
+    choice('Code', 'Output').click();
     expect($('.mhw-code-split').dataset.mode).toBe('output');
     expect(($('.mhw-input-box') as HTMLElement).hidden).toBe(true);
   });
@@ -513,10 +527,6 @@ describe('Studio', () => {
     expect(rows().every((c) => c === 'false')).toBe(true);
     expect(all.getAttribute('aria-checked')).toBe('false');
     expect(page.output()).toBe(INPUT);
-    // The fold still works on its own.
-    $('[data-fold]').click();
-    expect($('[data-fold]').getAttribute('aria-expanded')).toBe('false');
-    expect(rows()).toEqual([]);
   });
 
   test('Send: a modal of everyone sent to before; tick, select all, add more, send', async () => {
@@ -909,7 +919,7 @@ describe('Studio', () => {
       // Ahead, in the background: the next case.
       await flush(1500);
       expect(sent()).toEqual(['Ana:false', 'Bo:false']);
-      $('[data-clients-card] button[aria-label^="Render again"]').click();
+      $('[data-clients-bar] button[aria-label^="Render again"]').click();
       await settle();
       expect(sent().slice(2)).toEqual(['Ana:true']);
       expect(message()).toContain('the other 1 case in the background');

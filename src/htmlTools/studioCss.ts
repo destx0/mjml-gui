@@ -10,7 +10,6 @@ const STYLE_ATTR = 'data-mhw-studio';
 const CSS = `
 .mhw [hidden] { display: none !important; }
 .mhw {
-  --mhw-card-w: 264px;
   --mj-brand-yahoo: #a37bff;
   position: fixed; inset: 0; z-index: 900;
   display: grid; grid-template-rows: 44px minmax(0, 1fr) 26px;
@@ -47,7 +46,7 @@ const CSS = `
   height: 26px; flex: none; display: flex; align-items: center; justify-content: space-between;
   padding: 0 8px 0 10px; background: var(--mj-canvas);
   border-bottom: 1px solid var(--mj-line);
-  font-size: 10.5px; font-weight: 600; color: var(--mj-fg-2);
+  font-size: 11px; font-weight: 600; color: var(--mj-fg-2);
 }
 .mhw-out-sub[hidden] { display: none; }
 .mhw-monaco-host { flex: 1; min-height: 0; min-width: 0; position: relative; }
@@ -108,11 +107,11 @@ const CSS = `
 }
 .mhw-stage {
   flex: 1; min-height: 0; overflow: auto; position: relative;
-  padding: 14px 20px 44px; /* its right side makes room for the Clients card (Preview.svelte) */
+  padding: 14px 20px 44px;
 }
 .mhw-stage-slots { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 100%; }
 .mhw-slot { display: flex; flex-direction: column; align-items: safe center; width: 100%; }
-/* Zoomed past the width, one client scrolls sideways instead of running under the Clients card. */
+/* Zoomed past the width, one client scrolls sideways in its pane. */
 .mhw-stage[data-view="one"] .mhw-stage-slots { width: max-content; min-width: 100%; }
 /* Kept previews stay laid out (so a render finishing in the background measures right), just unseen. */
 .mhw .mhw-slot[hidden] { display: flex !important; position: absolute; top: 0; left: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
@@ -140,8 +139,8 @@ const CSS = `
   text-align: left; cursor: pointer;
 }
 .mhw-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
-.mhw-card-name { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--mj-fg); }
-.mhw-card-meta { font-size: 10.5px; color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
+.mhw-card-name { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--mj-fg); }
+.mhw-card-meta { font-size: 11px; color: var(--mj-fg-3); font-variant-numeric: tabular-nums; }
 /* The thumbnails follow the zoom; their titles keep their size. */
 .mhw-card-well {
   zoom: var(--mhw-grid-zoom, 1);
@@ -193,7 +192,7 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-insp-head {
   position: absolute; z-index: 1; top: 0; left: 120px; right: var(--mhw-insp-gear, 30px); height: var(--mhw-insp-bar, 27px);
   display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0;
-  font-size: 11.5px; color: var(--mj-fg-2); pointer-events: none;
+  font-size: 12px; color: var(--mj-fg-2); pointer-events: none;
 }
 .mhw-insp-head > * { pointer-events: auto; }
 .mhw-insp-head > .mhw-insp-fill { pointer-events: none; }
@@ -205,7 +204,7 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 }
 .mhw-insp-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mhw-insp-btn[aria-pressed="true"], .mhw-st-btn.mhw-insp-st[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
-.mhw-insp-badge { flex: none; padding: 1px 7px; border-radius: 9px; font-size: 10.5px; background: var(--mj-bg-2); color: var(--mj-fg-3); white-space: nowrap; }
+.mhw-insp-badge { flex: none; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: var(--mj-bg-2); color: var(--mj-fg-3); white-space: nowrap; }
 .mhw-insp-badge[data-state="ok"] { color: var(--mj-success); }
 .mhw-insp-badge[data-state="real"] { color: var(--mj-warn); }
 .mhw-insp-crumb {
@@ -219,7 +218,7 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-insp-note {
   flex: none; display: flex; align-items: center; gap: 10px;
   padding: 8px 10px; border-bottom: 1px solid var(--mj-line);
-  background: var(--mj-bg-2); color: var(--mj-fg-2); font-size: 11.5px;
+  background: var(--mj-bg-2); color: var(--mj-fg-2); font-size: 12px;
 }
 .mhw-insp-note[hidden] { display: none; }
 .mhw-insp-note .mhw-btn { flex: none; }
@@ -265,11 +264,11 @@ html.mhw-wg-dragging iframe { pointer-events: none; }
 .mhw-wg-guide.is-on { border-left-color: var(--mj-accent); }
 .mhw-wg-guide-label {
   position: absolute; bottom: 10px; left: 4px; padding: 0 5px; border-radius: 3px; white-space: nowrap;
-  background: var(--mj-bg); color: var(--mj-fg-3); font: 600 10px/16px var(--mj-font); font-variant-numeric: tabular-nums;
+  background: var(--mj-bg); color: var(--mj-fg-3); font: 600 11px/16px var(--mj-font); font-variant-numeric: tabular-nums;
 }
 .mhw-wg-guide.is-on .mhw-wg-guide-label { color: var(--mj-accent); }
 /* Measuring (Alt over the preview): box model, padding/margin numbers, distances. Fixed to the window. */
-.mhw-ms { position: fixed; inset: 0; z-index: 60; pointer-events: none; font: 10.5px var(--mj-font); }
+.mhw-ms { position: fixed; inset: 0; z-index: 60; pointer-events: none; font: 11px var(--mj-font); }
 .mhw-ms > *, .mhw-ms-marks > * { position: fixed; box-sizing: border-box; }
 .mhw-ms-marks { position: fixed; inset: 0; }
 .mhw-ms-catch { pointer-events: auto; cursor: crosshair; }
@@ -282,14 +281,14 @@ html.mhw-wg-dragging iframe { pointer-events: none; }
 .mhw-ms-content { background: rgba(111, 168, 220, .35); box-shadow: 0 0 0 1px rgba(111, 168, 220, .9); }
 .mhw-ms-num {
   transform: translate(-50%, -50%); padding: 0 4px; border-radius: 3px;
-  font: 600 10px/14px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
+  font: 600 11px/14px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .mhw-ms-num.is-padding { background: #93c47d; color: #1d2a17; }
 .mhw-ms-num.is-margin { background: #f6b26b; color: #2e1d0b; }
 .mhw-ms-num.is-gap { background: #e67e80; color: #fff; }
 .mhw-ms-tag {
   display: flex; gap: 6px; padding: 1px 6px; border-radius: 3px; background: #2b3339; color: #d3c6aa;
-  font: 10.5px/16px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
+  font: 11px/16px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .mhw-ms-tag b { color: #7fbbb3; font-weight: 600; }
 .mhw-ms-ref { border: 1px dashed #e67e80; }
@@ -301,7 +300,7 @@ html.mhw-wg-dragging iframe { pointer-events: none; }
 .mhw-ms-measure::after {
   content: attr(data-size); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   padding: 1px 6px; border-radius: 3px; background: var(--mj-accent); color: var(--mj-accent-fg);
-  font: 600 11px/16px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
+  font: 600 12px/16px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 /* The elements a hovered selector or class matches. */
 .mhw-matches { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 4; pointer-events: none; }

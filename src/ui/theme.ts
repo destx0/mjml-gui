@@ -53,7 +53,7 @@ html[data-mjml-theme] { accent-color: var(--mj-accent); caret-color: var(--mj-ac
 html[data-mjml-theme] ::selection { background: var(--mj-accent-soft-2); }
 html[data-mjml-theme] :where(button, a, summary, [role="button"], [role="tab"], [tabindex]:not(input, textarea)):focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 
-${E} { font-family: var(--mj-font); font-size: 11px; color: var(--mj-fg); background: var(--mj-canvas); -webkit-font-smoothing: antialiased; }
+${E} { font-family: var(--mj-font); font-size: 12px; color: var(--mj-fg); background: var(--mj-canvas); -webkit-font-smoothing: antialiased; }
 ${E} .gjs-one-bg { background-color: var(--mj-bg); }
 ${E} .gjs-two-color { color: var(--mj-fg); }
 ${E} .gjs-three-bg { background-color: var(--mj-accent); color: var(--mj-accent-fg); }
@@ -125,7 +125,7 @@ ${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel {
 
 /* Hover badge: icon + name pill, 4px above the element. */
 ${E} .gjs-badge {
-  background: var(--mj-accent); color: var(--mj-accent-fg); font: 600 10.5px/12px var(--mj-font); padding: 3px 6px; border-radius: 4px;
+  background: var(--mj-accent); color: var(--mj-accent-fg); font: 600 11px/12px var(--mj-font); padding: 3px 6px; border-radius: 4px;
   white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 ${E} .gjs-badge__icon { display: inline-flex; vertical-align: top; width: 12px; height: 12px; margin-right: 4px; }
@@ -137,6 +137,8 @@ ${E} .gjs-toolbar {
   background: var(--mj-bg); color: var(--mj-fg); border-radius: 8px; box-shadow: var(--mj-shadow); padding: 3px;
   display: inline-flex; align-items: center; gap: 2px;
 }
+/* Upright beside the block. */
+${E} .gjs-toolbar.mjml-tlb-side > div { flex-direction: column; }
 ${E} .gjs-toolbar > div { display: inline-flex; align-items: center; gap: 2px; }
 ${E} .gjs-toolbar-item {
   width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; padding: 0;
@@ -190,21 +192,21 @@ ${E} .gjs-field:focus-within { border-color: var(--mj-accent); background-color:
 ${E} .gjs-field input, ${E} .gjs-field select { border: 0; background: transparent; }
 ${E} .gjs-btn-prim, .gjs-mdl-dialog .gjs-btn-prim {
   background: var(--mj-accent); color: var(--mj-accent-fg); border: 0; border-radius: 5px; padding: 7px 12px;
-  font: 500 11px/1 var(--mj-font); cursor: pointer;
+  font: 500 12px/1 var(--mj-font); cursor: pointer;
 }
 ${E} .gjs-btn-prim:hover, .gjs-mdl-dialog .gjs-btn-prim:hover { background: var(--mj-accent-2); }
 
 /* ---------- traits (Settings section of the Design panel) ---------- */
-/* Same grid and fields as the Design panel's own rows (64px label, 8px gap). */
-${E} .gjs-trt-traits { font-size: 11px; display: grid; gap: 2px; }
-${E} .gjs-trt-trait { padding: 0; min-height: 28px; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; }
+/* Same grid and fields as the Design panel's own rows (76px label, 8px gap). */
+${E} .gjs-trt-traits { font-size: 12px; display: grid; gap: 2px; }
+${E} .gjs-trt-trait { padding: 0; min-height: 28px; display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
 ${E} .gjs-trt-trait .gjs-label-wrp { width: auto; min-width: 0; color: var(--mj-fg-2); }
 ${E} .gjs-trt-trait .gjs-label { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 ${E} .gjs-trt-trait .gjs-field-wrp { min-width: 0; }
 ${E} .gjs-trt-trait .gjs-field { height: 28px; display: flex; align-items: center; border-radius: 5px; border: 1px solid transparent; background: var(--mj-input); }
 ${E} .gjs-trt-trait .gjs-field:hover { border-color: var(--mj-line-2); background: var(--mj-input); }
 ${E} .gjs-trt-trait .gjs-field:focus-within { border-color: var(--mj-accent); background: var(--mj-bg); }
-${E} .gjs-trt-trait .gjs-field input, ${E} .gjs-trt-trait .gjs-field select { height: 26px; padding: 0 6px; width: 100%; font: 11px var(--mj-font); color: var(--mj-fg); }
+${E} .gjs-trt-trait .gjs-field input, ${E} .gjs-trt-trait .gjs-field select { height: 26px; padding: 0 6px; width: 100%; font: 12px var(--mj-font); color: var(--mj-fg); }
 ${E} .gjs-trt-trait .gjs-field input::placeholder { color: var(--mj-fg-3); opacity: 1; }
 ${E} .gjs-trt-trait .gjs-field-checkbox { width: 16px; height: 16px; padding: 0; background: var(--mj-input); }
 ${E} .gjs-trt-header { display: none; }

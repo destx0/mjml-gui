@@ -1,0 +1,13 @@
+<!-- One thing in the order: its picture, name, a note and the price. -->
+<box class="product">
+  <row gap="16px" valign="middle" no-stack>
+    <col width="72px"><img src="{{image | cid:morning}}" width="72" height="72" alt=""></col>
+    <col>
+      <p class="product-name">{{name | Product}}</p>
+      <p class="note">{{note}}</p>
+    </col>
+    <col width="64px">
+      <p class="price">{{price | £0.00}}</p>
+    </col>
+  </row>
+</box>

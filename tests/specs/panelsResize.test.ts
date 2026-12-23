@@ -112,7 +112,7 @@ describe('editor layout + sidebar resize', () => {
 
   test('canvas, top bar and sidebar all read the same width variables', () => {
     expect(UI_CSS).toMatch(
-      /\.gjs-cv-canvas \{[^}]*width: calc\(100% - var\(--mjml-left-w, 240px\) - var\(--mjml-dock-l, 0px\) - var\(--mjml-dock-r, 0px\) - var\(--mjml-views-w, 264px\)\)/,
+      /\.gjs-cv-canvas \{[^}]*width: calc\(100% - var\(--mjml-left-w, 240px\) - var\(--mjml-dock-l, 0px\) - var\(--mjml-dock-r, 0px\) - var\(--mjml-views-w, 284px\)\)/,
     );
     expect(UI_CSS).toMatch(/\.gjs-cv-canvas \{[^}]*left: calc\(var\(--mjml-left-w, 240px\) \+ var\(--mjml-dock-l, 0px\)\)/);
     // The core views panel is replaced by the Design panel.
@@ -125,10 +125,10 @@ describe('editor layout + sidebar resize', () => {
   });
 
   test('dragging left grows the sidebar, persists and re-measures the canvas', async () => {
-    // 264 default → +100
+    // 284 default → +100
     drag(500, 400);
-    expect(getLayout(editor).getViewsWidth()).toBe(364);
-    expect(global.localStorage.getItem(VIEWS_WIDTH_KEY)).toBe('364');
+    expect(getLayout(editor).getViewsWidth()).toBe(384);
+    expect(global.localStorage.getItem(VIEWS_WIDTH_KEY)).toBe('384');
     await new Promise((r) => setTimeout(r, 50)); // refresh is batched per animation frame
     expect(editor.refresh).toHaveBeenCalled();
   });

@@ -50,7 +50,6 @@ export interface StudioActs {
   zoom: (dir: 1 | -1) => void;
   resetZoom: () => void;
   resetWidth: () => void;
-  toolsFold: () => void;
   tool: (id: ToolId) => void;
   allTools: () => void;
   char: (id: keyof PageSettings['chars']) => void;

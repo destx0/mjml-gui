@@ -42,19 +42,21 @@ describe('workspace', () => {
       'IconStat.mah',
       'LegendItem.mah',
       'LogoHeader.mah',
+      'Masthead.mah',
       'Notes.mah',
       'PieChart.mah',
+      'Product.mah',
+      'SignOff.mah',
     ]);
-    // The demo email is built from them: the header and hero are components too.
-    expect(await project.readEmail('Welcome.mah')).toContain('<LogoHeader />');
-    expect(await project.readEmail('Welcome.mah')).toContain('<Hero title=');
-    expect(Object.keys(await project.mahFiles())).toEqual(expect.arrayContaining(['styles/system.scss', 'styles/tokens.scss']));
-    expect(await project.readEmail('Welcome.mah')).toContain('ifMemberInFad.equalsIgnoreCase("true")');
-    expect(await project.readEmail('Welcome.mah')).toContain('<IconStat');
-    expect(await project.readEmail('Welcome.mah')).not.toContain('<include');
+    // The example email is built from components too, its own.
+    const src = await project.readEmail('Welcome.mah');
+    expect(src).toContain('<Masthead />');
+    expect(src).toContain('<Product image=');
+    expect(src).not.toContain('<include');
+    expect(Object.keys(await project.mahFiles())).toEqual(expect.arrayContaining(['styles/system.scss', 'styles/tokens.scss', 'styles/wren.scss']));
     const data = JSON.parse((await project.readData('email', 'Welcome.mah')) || '{}');
-    expect(data.$active).toBe('Registered + FAD');
-    expect(Object.keys(data.$scenarios || {})).toEqual(['Registered + FAD', 'Registered + Standard', 'Unregistered + Standard', 'Unregistered + Zero Pot']);
+    expect(data.$active).toBe('Asha');
+    expect(Object.keys(data.$scenarios || {})).toEqual(['Asha', 'Tom']);
     expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
     const [info] = await ws.listProjects();
     expect(info).toMatchObject({ id: 'acme-newsletters', name: 'Acme Newsletters', emails: ['Welcome.mah'] });
@@ -72,7 +74,8 @@ describe('workspace', () => {
     expect(project.id).toBe('blank-slate');
     expect(await project.emails()).toEqual(['Welcome.mah']);
     expect((await project.components()).length).toBeGreaterThan(10);
-    expect(await project.components()).toEqual(await demo.components());
+    // The example email has its own few besides.
+    expect(await demo.components()).toEqual(expect.arrayContaining(await project.components()));
     expect((await project.repo.log()).map((v) => v.message)).toEqual(['Create project']);
     // The components' classes are linked: one dropped in looks as designed.
     const files = await project.mahFiles();
@@ -80,6 +83,22 @@ describe('workspace', () => {
     const res = compileMah('emails/Welcome.mah', { readFile: (p) => files[p] });
     expect(res.diagnostics).toEqual([]);
     expect(res.html).toMatch(/font-size:24px[^>]*>V</);
+  });
+
+  test('the example email: compiles clean, with its pictures and sample data; a name in use gets a number', async () => {
+    const sass = await import('sass');
+    const { registerSass, compileMah } = await import('../../src/mah');
+    registerSass(sass);
+    const ws = createWorkspace(memRoot());
+    const project = await ws.createProject('New project');
+    expect(await project.assets()).toContain('assets/hero.png');
+    expect(await project.readData('email', 'Welcome.mah')).toContain('deliveryDay');
+    const files = await project.mahFiles();
+    const res = compileMah('emails/Welcome.mah', { readFile: (p) => files[p] });
+    expect(res.diagnostics).toEqual([]);
+    expect(res.html).toContain('Morning Song');
+    await ws.createProject('New project');
+    expect((await ws.listProjects()).map((p) => p.name).sort()).toEqual(['New project', 'New project 2']);
   });
 
   test('ready-made components one at a time: with their styles, existing files kept', async () => {

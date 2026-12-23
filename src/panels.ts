@@ -1,12 +1,10 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from './types';
-import { cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdStudio } from './core/contracts';
+import { cmdExportMenu } from './core/contracts';
 import { mountDeviceBar } from './deviceBar';
 import { Shell, evShellReady, getShell } from './ui/shell';
 import { uiIcon } from './icons';
 import { ensureUiStyles } from './ui/styles';
-import { currentThemeInfo } from './ui/theme';
-import { openThemePicker } from './ui/themePicker';
 import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
 import { mountCanvasDesk } from './ui/canvasDesk';
 import { pref } from './settings/preferences';
@@ -25,18 +23,12 @@ export function registerMoreMenuItems(editor: Editor, provider: () => PopoverIte
 }
 
 function openMoreMenu(editor: Editor, anchor?: HTMLElement) {
-  const theme = currentThemeInfo();
   const extras = (moreMenuProviders.get(editor) || []).flatMap((fn) => fn());
   popoverMenu(anchor, [
     { label: 'Element outlines', icon: 'outline', checked: editor.Commands.isActive('sw-visibility'), run: () => (editor.Commands.isActive('sw-visibility') ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility')) },
     { label: 'Spacing guides', icon: 'sides', checked: isSpacingGuidesOn(), run: () => setSpacingGuides(editor, !isSpacingGuidesOn()) },
     { label: 'Fullscreen', icon: 'fullscreen', run: () => (editor.Commands.isActive('core:fullscreen') ? editor.stopCommand('core:fullscreen') : editor.runCommand('core:fullscreen')) },
-    { label: `Theme (${theme.name})…`, icon: 'palette', run: () => void openThemePicker() },
     ...extras,
-    'sep',
-    { label: 'Studio…', icon: 'compare', run: () => editor.runCommand(cmdStudio) },
-    { label: 'PNG fixer…', icon: 'tImage', run: () => editor.runCommand(cmdPngFixer) },
-    { label: 'Compatibility…', icon: 'mail', run: () => editor.runCommand(cmdCompatGuide) },
   ]);
 }
 
@@ -60,7 +52,7 @@ const PANEL_CSS = `
 .gjs-pn-btn > svg { display: block; width: 16px; height: 16px; }
 .gjs-pn-options .gjs-pn-btn.mjml-export-btn {
   width: auto; height: 28px; padding: 0 11px; margin-left: 4px; gap: 5px; background: var(--mj-accent); color: var(--mj-accent-fg);
-  font: 600 11px/1 var(--mj-font);
+  font: 600 12px/1 var(--mj-font);
 }
 .gjs-pn-options .gjs-pn-btn.mjml-export-btn:hover { background: var(--mj-accent-2); color: var(--mj-accent-fg); }
 .gjs-pn-options .gjs-pn-btn.mjml-export-btn > svg { width: 14px; height: 14px; }
@@ -79,10 +71,10 @@ const PANEL_CSS = `
 .mjml-menu button svg { width: 15px; height: 15px; flex: none; color: var(--mj-fg-2); }
 .mjml-menu .mjml-menu-check { margin-left: auto; color: var(--mj-accent); }
 .mjml-menu .mjml-menu-swatch { flex: none; width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
-.mjml-menu .mjml-menu-key { margin-left: auto; color: var(--mj-fg-3); font-size: 11px; }
+.mjml-menu .mjml-menu-key { margin-left: auto; color: var(--mj-fg-3); font-size: 12px; }
 .mjml-menu { max-height: calc(100vh - 16px); overflow: auto; }
-.mjml-menu-heading { padding: 8px 8px 4px; color: var(--mj-fg-3); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
-.mjml-menu button.mjml-menu-mono > span:first-of-type { font-family: var(--mj-mono, monospace); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mjml-menu-heading { padding: 8px 8px 4px; color: var(--mj-fg-3); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.mjml-menu button.mjml-menu-mono > span:first-of-type { font-family: var(--mj-mono, monospace); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mjml-menu hr { border: 0; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); margin: 4px 2px; }
 @media (max-width: 1100px) { .gjs-pn-commands .mjml-brand { display: none; } }
 `;

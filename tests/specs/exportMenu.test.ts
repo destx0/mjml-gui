@@ -59,9 +59,9 @@ describe('export menu', () => {
     fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) }));
     await editor.Commands.run(cmdExportMenu);
     await new Promise((r) => setTimeout(r, 0));
-    const sendRow = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-send') as HTMLElement;
-    expect(sendRow.textContent).toContain('Send test');
-    (sendRow.querySelector('button') as HTMLButtonElement).click();
+    const send = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-send') as HTMLButtonElement;
+    expect(send.title).toContain('t@mail.example.com');
+    send.click();
     await vi.waitFor(() => expect(document.querySelector('[data-send]')).toBeTruthy(), 5000);
     expect(editor.Modal.isOpen()).toBe(false);
   });
@@ -72,21 +72,22 @@ describe('export menu', () => {
     expect(editor.Commands.get(cmdDownloadHtml)).toBeTruthy();
   });
 
-  test('opens a modal with HTML / email file / Velocity template / .mah rows', async () => {
+  test('Copy HTML leads, one row a file, the rest under Options', async () => {
     open(MAH);
     await editor.Commands.run(cmdExportMenu);
     // Modal renders inside the editor element (detached in jsdom), not document.
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
-    const rows = Array.from(contentEl.querySelectorAll('.mjml-export-row'));
-    expect(rows).toHaveLength(5);
-    const text = rows.map((r) => r.textContent).join('\n');
-    expect(text).toContain('Output');
-    expect(text).toContain('.mah');
-    expect(text).toContain('HTML');
-    expect(text).toContain('.eml');
-    expect(text).toContain('.vm');
-    // Output: its switch sits next to the row; HTML: Copy + Download; email file: Outlook ×2 + Download; the others: Download.
-    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([0, 2, 3, 1, 1]);
+    expect(Array.from(contentEl.querySelectorAll('.is-primary')).map((b) => b.textContent)).toEqual(['Copy HTML']);
+    const rows = Array.from(contentEl.querySelectorAll('.mjml-export-files > .mjml-export-row'));
+    expect(rows.map((r) => r.querySelector('.mjml-export-desc')!.textContent!.split(' ')[0])).toEqual(['.html', '.eml', '.vm', '.mah']);
+    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([1, 1, 1, 1]);
+    const more = contentEl.querySelector('.mjml-export-more') as HTMLElement;
+    expect(more.hidden).toBe(true);
+    expect(more.querySelector('[data-output]')).toBeTruthy();
+    const fold = contentEl.querySelector('.mjml-export-fold') as HTMLButtonElement;
+    fold.click();
+    expect(more.hidden).toBe(false);
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
   });
 
   test('Output: minified by default, Readable keeps the indentation (remembered)', async () => {
@@ -109,23 +110,18 @@ describe('export menu', () => {
   test('Outlook buttons: Windows only; there they download the .eml and say which app to open it with', async () => {
     open(MAH);
     await editor.Commands.run(cmdExportMenu);
-    let row = (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-row')[2] as HTMLElement;
-    const [outlook, classic] = Array.from(row.querySelectorAll('button')) as HTMLButtonElement[];
-    expect([outlook.textContent, classic.textContent]).toEqual(['Outlook', 'Outlook Classic']);
-    expect(classic.getAttribute('aria-disabled')).toBe('true');
+    const emlRow = () => (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-files > .mjml-export-row')[1] as HTMLElement;
+    expect(emlRow().textContent).not.toContain('Outlook');
     const run = vi.spyOn(editor.Commands, 'run');
-    classic.click();
-    expect(run).not.toHaveBeenCalledWith('mjml-export-eml');
-    expect(row.querySelector('.mjml-export-desc')!.textContent).toMatch(/needs Windows/);
     editor.Modal.close();
 
     const platform = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigator), 'platform')!;
     Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true });
     try {
       await editor.Commands.run(cmdExportMenu);
-      row = (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-row')[2] as HTMLElement;
+      const row = emlRow();
+      expect(Array.from(row.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Outlook', 'Outlook Classic', 'Download']);
       const btn = row.querySelectorAll('button')[1] as HTMLButtonElement;
-      expect(btn.hasAttribute('aria-disabled')).toBe(false);
       expect(btn.title).toContain('Open with → Outlook (classic)');
       btn.click();
       expect(run).toHaveBeenCalledWith('mjml-export-eml');
@@ -151,7 +147,7 @@ describe('export menu', () => {
     open(MAH);
     await editor.Commands.run(cmdExportMenu);
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
-    const download = contentEl.querySelectorAll('.mjml-export-row')[4].querySelector('button') as HTMLButtonElement;
+    const download = contentEl.querySelectorAll('.mjml-export-files > .mjml-export-row')[3].querySelector('button') as HTMLButtonElement;
     expect(editor.Modal.isOpen()).toBe(true);
     download.click();
     await Promise.resolve();
@@ -244,6 +240,6 @@ describe('export menu', () => {
     expect(withoutBtn.getAttribute('aria-pressed')).toBe('false');
     withoutBtn.click();
     expect(withoutBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(withoutBtn.closest('.mjml-export-group')!.querySelector('.mjml-export-desc')!.textContent).toContain('placeholder');
+    expect(contentEl.querySelector('.mjml-export-html .mjml-export-desc')!.textContent).toContain('sample values');
   });
 });

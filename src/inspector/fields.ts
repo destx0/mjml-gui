@@ -501,9 +501,9 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
 // ---------------------------------------------------------------------------
 export function toggleField(
   binding: Binding,
-  o: { attr: string; label: string; on?: string; off?: string; read?: () => boolean; write?: (on: boolean) => void },
+  o: { attr: string; label: string; title?: string; on?: string; off?: string; read?: () => boolean; write?: (on: boolean) => void },
 ): Field {
-  const el = h('label', { class: `${CLS}-toggle ${CLS}-full`, 'data-attr': o.attr });
+  const el = h('label', { class: `${CLS}-toggle ${CLS}-full`, 'data-attr': o.attr, ...(o.title ? { title: o.title } : {}) });
   const input = h('input', { type: 'checkbox', role: 'switch' });
   el.append(input, h('span', { class: `${CLS}-switch` }), h('span', { class: `${CLS}-toggle-lab` }, escapeHtml(o.label)));
   const onValue = o.on ?? 'true';

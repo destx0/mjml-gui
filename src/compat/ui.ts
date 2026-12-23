@@ -9,7 +9,7 @@
  */
 import { uiIcon } from '../icons';
 import { KEY_FAMILIES, CompatFeature, SupportCode, Target, Tier, familyName, supportIn, targetsFor, tierInfo } from './data';
-import { CompatIssue, IssueGroup, Severity, countIssues, groupIssues } from './diagnose';
+import { CompatIssue, IssueGroup, Severity, groupIssues } from './diagnose';
 import { CompatLevel, compatSettings, onCompatSettings, setCompatSettings, toggleCompatFamily } from './settings';
 
 /** Product name of the feature (its data comes from caniemail.com). */
@@ -59,7 +59,7 @@ const CSS = `
 .mjc-mark { display: inline-flex; flex: none; width: 13px; height: 13px; }
 .mjc-mark svg { width: 100%; height: 100%; }
 .mjc-marks { display: inline-flex; gap: 3px; }
-.mjc-marks i { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 3px; font: 600 9px/1 var(--mj-font, sans-serif); font-style: normal; }
+.mjc-marks i { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 3px; font: 600 10.5px/1 var(--mj-font, sans-serif); font-style: normal; }
 .mjc-marks .is-y { background: color-mix(in srgb, var(--mj-success, #a7c080) 22%, transparent); color: var(--mj-success, #a7c080); }
 .mjc-marks .is-a { background: color-mix(in srgb, var(--mj-warn, #dbbc7f) 26%, transparent); color: var(--mj-warn, #dbbc7f); }
 .mjc-marks .is-n { background: var(--mj-danger, #e67e80); color: var(--mj-bg, #21272c); }
@@ -72,7 +72,7 @@ const CSS = `
 .mjc-check label:hover { color: var(--mj-fg); }
 .mjc-check input { width: 13px; height: 13px; margin: 0; accent-color: var(--mj-accent); cursor: pointer; }
 .mjc-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--mj-bg-2); }
-.mjc-seg button { height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3); font: 500 11px/1 var(--mj-font, sans-serif); cursor: pointer; }
+.mjc-seg button { height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3); font: 500 12px/1 var(--mj-font, sans-serif); cursor: pointer; }
 .mjc-seg button:hover { color: var(--mj-fg); }
 .mjc-seg button.is-on { background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
 .mjc-seg button:focus-visible, .mjc-issue:focus-visible, .mjc-link:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
@@ -81,14 +81,14 @@ const CSS = `
   box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), 0 12px 32px rgba(0,0,0,.35); }
 .mjc-pop-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
 .mjc-pop-title { font-weight: 600; }
-.mjc-pop-label { margin: 0 0 4px; color: var(--mj-fg-3); font-size: 11px; }
+.mjc-pop-label { margin: 0 0 4px; color: var(--mj-fg-3); font-size: 12px; }
 .mjc-pop-row { margin: 0 0 12px; }
 .mjc-list { display: grid; margin: 0 -6px; }
 .mjc-issue { display: grid; grid-template-columns: 13px 1fr auto; align-items: center; gap: 9px; min-height: 26px; padding: 0 6px; border: 0; border-radius: 5px;
   background: none; color: var(--mj-fg-2); font: inherit; text-align: left; cursor: pointer; }
 .mjc-issue:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mjc-issue-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mjc-issue-count { color: var(--mj-fg-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.mjc-issue-count { color: var(--mj-fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .mjc-muted { color: var(--mj-fg-3); }
 .mjc-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--mj-accent); font: 500 12px var(--mj-font, sans-serif); cursor: pointer; }
 .mjc-link:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -101,7 +101,7 @@ const CSS = `
 .mjc-count .is-warn { color: var(--mj-warn, #dbbc7f); }
 .mjc-count .is-y { color: var(--mj-success, #a7c080); }
 .mjml-dock-compat { display: inline-flex; align-items: center; flex: none; height: 18px; margin-left: 4px; padding: 0 6px; border: 0; border-radius: 4px; background: none;
-  color: var(--mj-fg-3); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; }
+  color: var(--mj-fg-3); font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; }
 .mjml-dock-compat:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mjml-dock-compat[hidden] { display: none; }
 `;
@@ -215,7 +215,10 @@ export const LEVELS: [CompatLevel, string, string][] = [
 /** Status-bar summary: an inbox icon, then ✓, "off", or ✕ 1 ⚠ 2 (the name is in its label). */
 export function issueCounts(issues: CompatIssue[], level = compatSettings().level) {
   const wrap = h('span', 'mjc-count');
-  const { errors, warnings } = countIssues(issues);
+  // Features, not places: the same number as Export and the Compatibility page.
+  const groups = groupIssues(issues);
+  const errors = groups.filter((g) => g.severity === 'error').length;
+  const warnings = groups.filter((g) => g.severity === 'warning').length;
   const shownWarnings = level === 'all' ? warnings : 0;
   // An inbox icon stands for the name (it is in the label and tooltip).
   const ico = h('span', 'mjc-count-ico');
@@ -268,6 +271,8 @@ let closePop: (() => void) | null = null;
 
 export interface CompatPopoverOptions {
   issues: () => CompatIssue[];
+  /** What was checked: "file" (default) or "email", with its components. */
+  of?: 'file' | 'email';
   /** Jump to a hit in the code. */
   reveal: (issue: CompatIssue) => void;
   openGuide: (slug?: string) => void;
@@ -289,15 +294,16 @@ export function openCompatPopover(anchor: HTMLElement, opts: CompatPopoverOption
   clientsLabel.title = 'Markers count only these inboxes. Leave just Outlook on to see what breaks in Outlook.';
   clientsRow.append(clientsLabel, clients);
 
+  const of = opts.of ?? 'file';
   const listRow = h('div', 'mjc-pop-row');
   const paintList = () => {
     listRow.textContent = '';
     const groups = groupIssues(opts.issues().filter((i) => i.severity !== 'hint'));
     if (!groups.length) {
-      listRow.appendChild(h('div', 'mjc-pop-label', 'Nothing in this file breaks in these inboxes.'));
+      listRow.appendChild(h('div', 'mjc-pop-label', `Nothing in this ${of} breaks in these inboxes.`));
       return;
     }
-    listRow.append(h('div', 'mjc-pop-label', 'In this file'), issueList(groups, { onPick: (g) => (close(), opts.reveal(g.hits[0])), limit: 12 }));
+    listRow.append(h('div', 'mjc-pop-label', `In this ${of}`), issueList(groups, { onPick: (g) => (close(), opts.reveal(g.hits[0])), limit: 12 }));
   };
   paintList();
   const guide = h('button', 'mjc-link', `Open ${COMPAT_NAME}`);

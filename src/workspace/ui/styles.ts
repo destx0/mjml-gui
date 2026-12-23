@@ -13,7 +13,7 @@ export const WORKSPACE_CSS = `
 .${W}-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px;
   border: 1px solid var(--mj-line-2); border-radius: 6px; background: var(--mj-bg-2); color: var(--mj-fg);
-  font: 500 11px/1 var(--mj-font); cursor: pointer; white-space: nowrap;
+  font: 500 12px/1 var(--mj-font); cursor: pointer; white-space: nowrap;
 }
 .${W}-btn:hover:not(:disabled) { background: var(--mj-bg-3); }
 .${W}-btn:disabled { opacity: .45; cursor: default; }
@@ -62,7 +62,7 @@ export const WORKSPACE_CSS = `
 .${W}-dialog-wide { width: min(560px, 100%); }
 .${W}-dialog.${W}-dialog-code { width: min(860px, 100%); }
 .${W}-style-code { min-height: 420px; tab-size: 2; }
-.${W}-style-status { font-family: var(--mj-mono); font-size: 11px; color: var(--mj-success, #2bb673); }
+.${W}-style-status { font-family: var(--mj-mono); font-size: 12px; color: var(--mj-success, #2bb673); }
 .${W}-style-status[data-error] { color: var(--mj-danger); }
 .${W}-dialog-title { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .${W}-dialog-body p { margin: 0 0 8px; color: var(--mj-fg-2); }
@@ -72,7 +72,7 @@ export const WORKSPACE_CSS = `
 .${W}-changes li > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-change-kind { color: var(--mj-fg-3); }
 .${W}-conflict { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--mj-line); }
-.${W}-conflict-path { font-family: var(--mj-mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.${W}-conflict-path { font-family: var(--mj-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 
 @keyframes ${W}-fade { from { opacity: 0; } }
 @keyframes ${W}-rise { from { opacity: 0; transform: translateY(6px) scale(.99); } }
@@ -94,9 +94,9 @@ export const WORKSPACE_CSS = `
 .${W}-menu-check { width: 16px; display: inline-flex; justify-content: center; flex: none; }
 .${W}-menu-check svg, .${W}-menu-item .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.${W}-menu-hint { color: var(--mj-fg-3); font-size: 11px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${W}-menu-hint { color: var(--mj-fg-3); font-size: 12px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-menu-item:hover .${W}-menu-hint { color: inherit; opacity: .75; }
-.${W}-menu-head { padding: 8px 10px 4px 26px; color: var(--mj-fg-3); font-size: 11px; font-weight: 500; }
+.${W}-menu-head { padding: 8px 10px 4px 26px; color: var(--mj-fg-3); font-size: 12px; font-weight: 500; }
 .${W}-menu-sep { height: 1px; margin: 4px 6px; background: var(--mj-line); }
 
 /* ---------- toasts ---------- */
@@ -118,7 +118,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 /* ---------- file switcher (dropdown from the top bar) ---------- */
 .${W}-files-pop {
   position: fixed; z-index: 990; width: 320px; height: min(520px, calc(100vh - 72px)); display: flex; flex-direction: column;
-  border-radius: 10px; background: var(--mj-bg); color: var(--mj-fg); font: 11px/16px var(--mj-font);
+  border-radius: 10px; background: var(--mj-bg); color: var(--mj-fg); font: 12px/16px var(--mj-font);
   box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), var(--mj-shadow); animation: ${W}-rise .12s ease-out; overflow: hidden;
 }
 .${W}-files-pop[hidden] { display: none; }
@@ -142,14 +142,14 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
   flex: none; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px;
   border-bottom: 1px solid var(--mj-line);
 }
-.${W}-tree-heading { flex: 1; font-size: 11.5px; font-weight: 600; color: var(--mj-fg); }
+.${W}-tree-heading { flex: 1; font-size: 12px; font-weight: 600; color: var(--mj-fg); }
 
 /* ---------- code view sidebar: Files › uses, Changes, Graph ---------- */
 .${W}-uses { flex: none; max-height: 45%; overflow: auto; padding: 2px 0 6px; border-bottom: 1px solid var(--mj-line); }
 .${W}-uses[hidden] { display: none; }
 .${W}-uses-head {
   display: flex; align-items: center; gap: 4px; width: 100%; height: 26px; padding: 0 10px 0 6px; border: 0;
-  background: none; color: var(--mj-fg-2); font: 600 11px var(--mj-font); cursor: pointer; text-align: left;
+  background: none; color: var(--mj-fg-2); font: 600 12px var(--mj-font); cursor: pointer; text-align: left;
 }
 .${W}-uses-head:hover { color: var(--mj-fg); }
 .${W}-uses-head .${W}-ico { display: inline-flex; }
@@ -159,7 +159,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-uses-list { padding: 0 6px; }
 .${W}-uses-row {
   display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; height: 24px; padding: 0 8px 0 10px; border: 0;
-  border-radius: 5px; background: none; color: var(--mj-fg); font: 400 11.5px var(--mj-font); cursor: pointer; text-align: left; white-space: nowrap;
+  border-radius: 5px; background: none; color: var(--mj-fg); font: 400 12px var(--mj-font); cursor: pointer; text-align: left; white-space: nowrap;
 }
 .${W}-uses-row:hover { background: var(--mj-hover); }
 .${W}-uses-row.${W}-uses-on { background: var(--mj-active); font-weight: 600; }
@@ -171,9 +171,9 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-uses-row[data-kind="code"] .${W}-ico { color: var(--mj-warn); }
 .${W}-uses-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .${W}-uses-end { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; flex: none; }
-.${W}-uses-tag { padding: 1px 5px; border-radius: 4px; background: var(--mj-bg-2); color: var(--mj-fg-3); font-size: 10px; font-weight: 600; }
-.${W}-uses-count { color: var(--mj-fg-3); font-size: 11px; font-variant-numeric: tabular-nums; }
-.${W}-git { flex: none; width: 12px; text-align: center; font: 600 10.5px var(--mj-mono); }
+.${W}-uses-tag { padding: 1px 5px; border-radius: 4px; background: var(--mj-bg-2); color: var(--mj-fg-3); font-size: 11px; font-weight: 600; }
+.${W}-uses-count { color: var(--mj-fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.${W}-git { flex: none; width: 12px; text-align: center; font: 600 11px var(--mj-mono); }
 .${W}-git-added { color: var(--mj-success); }
 .${W}-git-modified { color: var(--mj-warn); }
 .${W}-git-deleted { color: var(--mj-danger); }
@@ -215,7 +215,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 
 /* Import: drop files on the tree; pasted .mah */
 .${W}-pages-drop { box-shadow: inset 0 0 0 2px var(--mj-accent); background: var(--mj-accent-soft); }
-.${W}-code-input { height: auto; min-height: 220px; padding: 8px; font: 11px/16px var(--mj-mono); resize: vertical; white-space: pre; }
+.${W}-code-input { height: auto; min-height: 220px; padding: 8px; font: 12px/16px var(--mj-mono); resize: vertical; white-space: pre; }
 
 /* ---------- top bar ---------- */
 /* The wordmark and app menu at the left of the bar (file and branch too without the shell). */
@@ -246,7 +246,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
   content: ''; position: absolute; left: 50%; bottom: .745em; width: .136em; height: .136em;
   border-radius: .015em; background: var(--mj-danger); transform: translateX(-50%);
 }
-.${W}-crumb { display: flex; align-items: center; gap: 4px; height: 100%; margin-left: 2px; font: 500 11.5px var(--mj-font); color: var(--mj-fg); min-width: 0; }
+.${W}-crumb { display: flex; align-items: center; gap: 4px; height: 100%; margin-left: 2px; font: 500 12px var(--mj-font); color: var(--mj-fg); min-width: 0; }
 .${W}-crumb[hidden] { display: none; }
 .${W}-slash { color: var(--mj-fg-3); font-size: 13px; opacity: .5; margin: 0 2px; user-select: none; }
 .${W}-crumb-file {
@@ -271,12 +271,12 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-trail-sep { color: var(--mj-fg-3); user-select: none; padding: 0 1px; }
 .${W}-branch {
   display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 5px 0 7px; border: 0; border-radius: 6px;
-  background: var(--mj-bg-2); color: var(--mj-fg-2); cursor: pointer; font: 500 11px var(--mj-font);
+  background: var(--mj-bg-2); color: var(--mj-fg-2); cursor: pointer; font: 500 12px var(--mj-font);
 }
 .${W}-branch:hover { background: var(--mj-bg-3); color: var(--mj-fg); }
 .${W}-branch .${W}-ico svg { width: 13px; height: 13px; }
 /* In the bottom status bar: branch, then the files you came from and the open file. */
-.${W}-crumb-status { gap: 2px; margin: 0; height: auto; font: 500 11px var(--mj-font); color: var(--mj-fg-2); min-width: 0; }
+.${W}-crumb-status { gap: 2px; margin: 0; height: auto; font: 500 12px var(--mj-font); color: var(--mj-fg-2); min-width: 0; }
 .${W}-crumb-status .${W}-branch { flex: none; height: 22px; padding: 0 6px; gap: 5px; border-radius: 5px; background: none; color: var(--mj-fg-2); font: inherit; }
 .${W}-crumb-status .${W}-branch:hover, .${W}-crumb-status .${W}-branch[aria-expanded="true"] { background: var(--mj-hover); color: var(--mj-fg); }
 .${W}-crumb-status .${W}-branch > span:not(.${W}-ico) { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
@@ -297,10 +297,11 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 /* In the top bar's centre: the files you came from, then the open file. Compact, no caret. */
 .${W}-crumb-center {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1;
-  height: auto; margin: 0; gap: 2px; max-width: min(520px, 100% - 1030px); font: 500 12px var(--mj-font); color: var(--mj-fg-2);
+  height: auto; margin: 0; gap: 2px; max-width: min(520px, 100% - 1180px); font: 500 12px var(--mj-font); color: var(--mj-fg-2);
 }
 /* Clear of the bar's right half, where Search shrinks at these widths too. */
-@media (max-width: 1180px) { .${W}-crumb-center { max-width: calc(100% - 930px); } }
+@media (max-width: 1400px) { .${W}-crumb-center { max-width: calc(100% - 1080px); } }
+@media (max-width: 1180px) { .${W}-crumb-center { max-width: max(110px, 100% - 990px); } }
 @media (max-width: 1020px) { .${W}-crumb-center { max-width: 120px; } .${W}-mode { margin-right: 4px; } .${W}-mode button { padding: 0 6px; } }
 .${W}-crumb-center .${W}-crumb-file, .${W}-crumb-center .${W}-trail-step { height: 26px; padding: 0 7px; gap: 6px; border-radius: 6px; min-width: 0; }
 .${W}-crumb-center .${W}-crumb-file { flex: 0 1 auto; color: var(--mj-fg); }
@@ -310,7 +311,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-crumb-center .${W}-crumb-file > .${W}-ico:last-child { display: none; }
 .${W}-save {
   position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--mj-fg-3); font: 500 11px/1 var(--mj-font); cursor: pointer; white-space: nowrap;
+  background: transparent; color: var(--mj-fg-3); font: 500 12px/1 var(--mj-font); cursor: pointer; white-space: nowrap;
   transition: background .12s, color .12s;
 }
 .${W}-save:disabled { cursor: default; }

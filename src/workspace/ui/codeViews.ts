@@ -64,7 +64,7 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
 
   /* ================= Files: "<file> uses", then the tree ================= */
   const uses = el('section', { class: `${W}-uses`, 'aria-label': 'Files the open file uses' });
-  let usesOpen = readFlag(USES_OPEN_KEY, true);
+  let usesOpen = readFlag(USES_OPEN_KEY, false);
   let related: RelatedFiles = { stylesheets: [], components: [] };
   /** Own stylesheets of the project (others come from the shared library). */
   let ownStyles = new Set<string>();

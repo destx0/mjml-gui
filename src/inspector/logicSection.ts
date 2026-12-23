@@ -23,10 +23,10 @@ export const LOGIC_PANEL_CSS = `
 .${CLS}-cond-row > .${CLS}-cond-del { grid-column: 3; }
 .${CLS}-cond-row.${CLS}-loop-row { grid-template-columns: auto minmax(0, 1fr); }
 .${CLS}-loop-row > .${CLS}-cond-var { grid-column: 2; }
-.${CLS}-cond-word { color: var(--mj-fg-2); font-size: 11px; }
+.${CLS}-cond-word { color: var(--mj-fg-2); font-size: 12px; }
 .${CLS}-cond input, .${CLS}-cond select, .${CLS}-loop-row input {
   min-width: 0; height: 26px; padding: 0 7px; border: 1px solid transparent; border-radius: 5px;
-  background: var(--mj-input); color: var(--mj-fg); font: 11.5px var(--mj-mono, ui-monospace, monospace); outline: none;
+  background: var(--mj-input); color: var(--mj-fg); font: 12px var(--mj-mono, ui-monospace, monospace); outline: none;
 }
 .${CLS}-cond select { font-family: inherit; }
 .${CLS}-cond input:focus, .${CLS}-cond select:focus, .${CLS}-loop-row input:focus { border-color: var(--mj-accent); }

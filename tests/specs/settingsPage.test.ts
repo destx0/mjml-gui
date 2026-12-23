@@ -47,16 +47,16 @@ describe('settings page (/settings)', () => {
     const handle = openSettings(editor, { section: 'general' }, () => undefined, (s) => sectionChanges.push(s));
 
     const navBtns = Array.from(handle.el.querySelectorAll<HTMLButtonElement>('nav [data-section]'));
-    expect(navBtns).toHaveLength(SETTINGS_SECTIONS.length);
+    expect(navBtns).toHaveLength(new Set(SETTINGS_SECTIONS.map((s) => s.group)).size);
     expect(handle.el.querySelector('[data-section-title]')?.textContent).toBe('General');
     // The shared header: wordmark, "/ Settings", close.
     expect(handle.el.querySelector('header h1')?.textContent).toBe('Settings');
 
-    // Switch to the code editor section
-    handle.el.querySelector<HTMLButtonElement>('[data-section="editor"]')?.click();
+    // A page holds the sections that belong together
+    handle.el.querySelector<HTMLButtonElement>('[data-section="canvas"]')?.click();
     flushSync();
-    expect(sectionChanges).toEqual(['editor']);
-    expect(handle.el.querySelector('[data-section-title]')?.textContent).toBe('Code editor');
+    expect(sectionChanges).toEqual(['canvas']);
+    expect(Array.from(handle.el.querySelectorAll('[data-section-title]')).map((h) => h.textContent)).toEqual(['Email editor', 'Code editor']);
 
     // Cross-section search finds Minimap, from any section
     const search = handle.el.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!;

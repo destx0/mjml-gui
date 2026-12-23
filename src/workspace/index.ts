@@ -112,7 +112,7 @@ function plainGo(editor: Editor, home: Home) {
     });
     const cmd = pages[route.view];
     if (cmd) return editor.runCommand(cmd, { ...route, force: true });
-    return route.view === 'project' ? home.open(route.project, route.file) : home.show();
+    return route.view === 'project' ? home.open(route.project, route.file, route.edit) : home.show();
   };
 }
 

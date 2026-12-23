@@ -77,7 +77,7 @@ const STYLES = `
 .${CLS}-pill {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
   border: 0; border-radius: 999px; background: none; color: var(--mj-fg, #ddd);
-  font: 600 11px/1 var(--mj-font, Helvetica, Arial, sans-serif); font-variant-numeric: tabular-nums;
+  font: 600 12px/1 var(--mj-font, Helvetica, Arial, sans-serif); font-variant-numeric: tabular-nums;
   cursor: pointer; white-space: nowrap; user-select: none;
 }
 .${CLS}-pill:focus-visible { outline: 2px solid var(--mj-accent, #2f7fae); outline-offset: 2px; }
@@ -98,7 +98,7 @@ const STYLES = `
 .${CLS}-pill-badge {
   display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: 999px;
   background: var(--mj-accent-soft, rgba(127, 187, 179, 0.18)); color: var(--mj-accent, #7fbbb3);
-  font-size: 9.5px; font-weight: 600;
+  font-size: 10.5px; font-weight: 600;
 }
 .${CLS}-pill-badge svg { width: 10px; height: 10px; display: block; }
 .${CLS}-pin-btn { width: 26px; height: 28px; border-radius: 7px; opacity: 0.65; }
@@ -116,7 +116,7 @@ const STYLES = `
 }
 .${CLS} {
   display: flex; align-items: center; gap: 4px;
-  font-size: 11.5px; line-height: 1; user-select: none; white-space: nowrap;
+  font-size: 12px; line-height: 1; user-select: none; white-space: nowrap;
 }
 .${CLS} button { font: inherit; color: inherit; }
 .${CLS} svg { width: 15px; height: 15px; flex: none; }
@@ -163,7 +163,7 @@ const STYLES = `
   width: 38px; padding: 0; border: 0; outline: 0; background: none; color: inherit;
   font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right;
 }
-.${CLS}-unit { color: var(--mj-fg-3); font-size: 11px; margin-left: -2px; }
+.${CLS}-unit { color: var(--mj-fg-3); font-size: 12px; margin-left: -2px; }
 .${CLS}-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--mj-line-2, rgba(255, 255, 255, 0.14)); flex: none; }
 .${CLS}-icon-btn {
   display: flex; align-items: center; justify-content: center; width: 26px; height: 26px;
@@ -174,7 +174,7 @@ const STYLES = `
 .${CLS}-toggle {
   width: auto; min-width: 28px; height: 28px; padding: 0 8px; gap: 5px; border-radius: 7px;
 }
-.${CLS}-toggle > span { font-size: 11px; font-weight: 500; }
+.${CLS}-toggle > span { font-size: 12px; font-weight: 500; }
 .${CLS}-toggle[aria-pressed="true"] { background: var(--mj-accent-soft, var(--mjd-thumb)); color: var(--mj-accent, #7fbbb3); }
 
 /* Popovers (presets menu, scale, clients) */
@@ -205,11 +205,11 @@ const STYLES = `
 .${CLS}-client-btn .${CLS}-client-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .${CLS}-client-btn .${CLS}-client-caret { display: inline-flex; opacity: 0.6; margin-left: -2px; }
 .${CLS}-client-btn .${CLS}-client-caret svg { width: 12px; height: 12px; }
-.${CLS}-pop-clients { width: 236px; max-height: min(560px, calc(100vh - 24px)); overflow: auto; white-space: normal; }
+.${CLS}-pop-clients { width: 228px; max-height: min(560px, calc(100vh - 24px)); overflow: auto; white-space: normal; }
 .${CLS}-pop-clients .mjcp-clients { padding: 2px 0; }
 
 /* Inline in the app's status bar: flat, text-like, always visible. */
-.${CLS}-inline { gap: 2px; height: 100%; font-size: 11px; font-weight: 500; color: var(--mj-fg-2); }
+.${CLS}-inline { gap: 2px; height: 100%; font-size: 12px; font-weight: 500; color: var(--mj-fg-2); }
 .${CLS}-inline svg { width: 13px; height: 13px; }
 .${CLS}-inline .${CLS}-seg { padding: 0; gap: 1px; background: none; box-shadow: none; }
 .${CLS}-inline .${CLS}-thumb { top: 0; bottom: 0; border-radius: 5px; background: var(--mj-active); box-shadow: none; }
@@ -219,7 +219,7 @@ const STYLES = `
 .${CLS}-inline .${CLS}-chip:hover, .${CLS}-inline .${CLS}-chip:focus-within { background: var(--mj-hover); }
 .${CLS}-inline .${CLS}-chip:focus-within { outline: 0; box-shadow: inset 0 0 0 1px var(--mj-accent); }
 .${CLS}-inline .${CLS}-width { width: auto; min-width: 2ch; field-sizing: content; text-align: left; font-weight: 500; color: var(--mj-fg); }
-.${CLS}-inline .${CLS}-unit { margin: 0 0 0 1px; font-size: 11px; font-weight: 400; display: inline; }
+.${CLS}-inline .${CLS}-unit { margin: 0 0 0 1px; font-size: 12px; font-weight: 400; display: inline; }
 /* A faint presets caret; the number itself is typed into. */
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn { width: 12px; height: 20px; margin: 0 -2px 0 2px; opacity: .4; background: none; }
 .${CLS}-inline .${CLS}-chip:hover .${CLS}-icon-btn, .${CLS}-inline .${CLS}-chip:focus-within .${CLS}-icon-btn,
@@ -228,7 +228,7 @@ const STYLES = `
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn svg { width: 11px; height: 11px; }
 .${CLS}-inline .${CLS}-scale-chip[data-fit] .${CLS}-scale-input, .${CLS}-inline .${CLS}-scale-chip[data-fit] .${CLS}-unit { color: var(--mj-fg-2); }
 .${CLS}-inline .${CLS}-icon-btn { width: 24px; height: 22px; border-radius: 5px; }
-.${CLS}-inline .${CLS}-toggle { width: auto; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 500; }
+.${CLS}-inline .${CLS}-toggle { width: auto; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; font-size: 12px; font-weight: 500; }
 .${CLS}-inline .${CLS}-toggle > span { font-weight: 500; }
 .${CLS}-inline .${CLS}-client-btn .${CLS}-client-caret { display: none; }
 .${CLS}-lenses { flex: 1; min-width: 0; }
@@ -466,7 +466,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   };
   const editItem = menuItem('outline', 'Editable canvas', 'Back to editing (Esc)', () => setClientPreview(editor, null));
   editItem.setAttribute('role', 'menuitemradio');
-  const clientsList = clientList({ current: null, onPick: (v) => (closePopovers(), setClientPreview(editor, v.id)) });
+  const clientsList = clientList({ current: null, onPick: (v, keep) => (keep || closePopovers(), setClientPreview(editor, v.id)) });
   clientsPop.append(
     editItem,
     clientsList,
@@ -475,7 +475,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       editor.runCommand(cmdClientPreview, { layout: 'one', id: getClientPreview(editor)?.id || lastClientId() }),
     ),
     menuItem('grid', 'Compare all clients', 'Every client side by side', () => editor.runCommand(cmdClientPreview, { layout: 'grid' })),
-    menuItem('settings', 'Order and hide…', 'Which clients are listed, and how Classic Outlook is drawn', () => editor.runCommand(cmdSettings, { section: 'emulators' })),
+    menuItem('settings', 'Choose clients…', 'Which clients are listed, and how Classic Outlook is drawn', () => editor.runCommand(cmdSettings, { section: 'emulators' })),
   );
 
   const popovers: [HTMLElement, HTMLButtonElement][] = [
@@ -514,7 +514,8 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       : Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - height - 8));
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     toggleAttr(pop, 'data-above', openAbove);
-    Object.assign(pop.style, { top: `${top}px`, left: `${left}px` });
+    // Above its button it grows upwards (the clients of another brand).
+    Object.assign(pop.style, { top: openAbove ? 'auto' : `${top}px`, bottom: openAbove ? `${Math.round(window.innerHeight - top - height)}px` : 'auto', left: `${left}px` });
     btn.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => pop.setAttribute('data-open', ''));
     (pop.querySelector('[aria-current="true"], [aria-checked="true"]') as HTMLElement | null)?.focus();
@@ -596,7 +597,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     editItem.setAttribute('aria-checked', String(!client));
     markCurrent(clientsList, client?.id ?? null);
     const dark = isDarkPreview(editor);
-    const darkSet = getDarkSettings(editor)?.scheme === 'light dark';
+    const scheme = getDarkSettings(editor)?.scheme;
     darkBtn.setAttribute('aria-pressed', String(dark));
     darkBtn.title = client
       ? client.dark
@@ -606,9 +607,11 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
         : `${client.name}’s dark mode isn’t modeled: it draws light. Apple Mail, Outlook for Mac, Yahoo and AOL have dark mode.`
       : dark
         ? 'Dark mode preview is on. Click to turn off.'
-        : darkSet
+        : scheme === 'light dark'
           ? 'Preview dark mode (the email’s dark colors)'
-          : 'Preview dark mode. Set dark colors in Email settings (nothing selected) → Dark mode.';
+          : scheme === 'light'
+            ? 'Dark mode: this email asks inboxes to keep it light'
+            : 'Preview dark mode, roughly as inboxes darken this email. Pick your own dark colors in Design (nothing selected) → Dark mode.';
     hooks.onRender?.({ tier, width, scale, manual: mode !== 'fit', client: client?.name ?? null, dark });
   }
 

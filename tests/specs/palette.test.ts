@@ -110,6 +110,8 @@ describe('palette results', () => {
 
   test('a deep command’s choices are found from the first list', () => {
     const theme = item('Theme', { deep: true, step: () => ({ title: 'Theme', items: () => [] }) });
+    const common = commandRows('', { commands: [item('X'), { ...item('Export'), id: 'export.menu' }], recent: [], choices: () => null });
+    expect(common[0]).toMatchObject({ heading: 'Common', item: { id: 'export.menu' } });
     const rows = commandRows('nord', { commands: [theme], recent: [], choices: () => [item('Nord')] });
     expect(rows[0]).toMatchObject({ parent: 'Theme', item: { title: 'Nord' } });
   });

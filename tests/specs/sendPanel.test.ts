@@ -28,6 +28,7 @@ describe('send panel', () => {
   };
   const press = (input: HTMLElement, key: string) => input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   const note = () => q('[data-note]');
+  const showSource = () => (panel().querySelectorAll('[role="radio"]')[1] as HTMLElement).click();
   const q = <T extends HTMLElement>(sel: string) => panel().querySelector(sel) as T;
   const chips = () => Array.from(panel().querySelectorAll('[data-chip] > span')).map((c) => c.textContent);
 
@@ -60,7 +61,9 @@ describe('send panel', () => {
     expect(q('[data-selected]').textContent).toContain('This design');
     expect(q<HTMLTextAreaElement>('[data-subject-field]').value).toBe('Design subject');
     expect(chips()).toEqual(['last@example.com']);
-    // Source by default: the email as it will go out.
+    // How it looks, by default; its source: the email as it will go out.
+    expect(q('iframe')).toBeTruthy();
+    showSource();
     expect(q('[data-source]').textContent).toContain('To: last@example.com');
     (q('[data-person] [aria-checked="false"]') as HTMLButtonElement).click();
     expect(chips()).toEqual(['last@example.com', 'old@example.com']);
@@ -112,13 +115,14 @@ describe('send panel', () => {
     subj.dispatchEvent(new Event('blur'));
     expect(q('[data-subject-field][data-changed]')).toBeTruthy();
 
+    showSource();
     const src = q('[data-source]');
     expect(src.querySelector('del')!.textContent).toBe('From: Shop <hello@shop.example.com>');
     const added = Array.from(src.querySelectorAll('ins')).map((n) => n.textContent);
     expect(added).toEqual(['From: Shop <t@mail.example.com>', 'To: qa@team.dev', 'Subject: [TEST] Spring sale', 'X-Original-To: customers@list.example.com']);
 
     // Preview: sandboxed, cid images resolved.
-    (panel().querySelectorAll('[role=radio]')[1] as HTMLButtonElement).click();
+    (panel().querySelectorAll('[role=radio]')[0] as HTMLButtonElement).click();
     const frame = q<HTMLIFrameElement>('iframe');
     expect(frame.getAttribute('sandbox')).toBe('');
     expect(frame.srcdoc).toContain('data:image/png;base64,iVBORw0KGgo=');

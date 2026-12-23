@@ -60,8 +60,9 @@
       </p>
     </section>
 
-    <h2 class="mb-1 mt-12 text-md font-semibold text-fg">Other ways</h2>
-    <div class="border-b border-border">
+    <details class="mt-8">
+      <summary class="cursor-pointer text-sm font-medium text-fg-2 hover:text-fg">Other ways</summary>
+      <div class="mt-3 border-b border-border">
       {#each OTHER as way (way.title)}
         <section class="border-t border-border py-4">
           <div class="mb-2 flex items-baseline justify-between gap-4">
@@ -81,10 +82,11 @@
           </p>
         </section>
       {/each}
-    </div>
+      </div>
+    </details>
 
     <h2 class="mb-3 mt-12 text-md font-semibold text-fg">Open it next time</h2>
-    <ol class="steps grid gap-3">
+    <ol class="steps grid list-none gap-3 pl-0">
       <li>
         <b class="font-medium text-fg">Start menu</b> (or the desktop) → <b class="font-medium text-fg">mahMail</b>. A small black window opens and the
         browser shows <code>http://127.0.0.1:24817/</code>.

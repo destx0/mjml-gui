@@ -80,17 +80,87 @@ const section = (title: string, icon?: UiIconName) => {
   return { el, content };
 };
 
-const collapsible = (sec: ReturnType<typeof section>) => {
+const collapsible = (sec: ReturnType<typeof section>, onToggle?: (open: boolean) => void) => {
   sec.el.classList.add(`${CLS}-sec-collapsible`);
   const head = sec.el.firstElementChild as HTMLElement;
   head.setAttribute('role', 'button');
   head.tabIndex = 0;
   head.appendChild(h('span', { class: `${CLS}-chev ${CLS}-sec-chev` }, uiIcon('chevron')));
-  const toggle = () =>
-    sec.el.hasAttribute('data-open') ? sec.el.removeAttribute('data-open') : sec.el.setAttribute('data-open', '');
+  const toggle = () => {
+    const open = sec.el.toggleAttribute('data-open');
+    head.setAttribute('aria-expanded', String(open));
+    onToggle?.(open);
+  };
+  head.setAttribute('aria-expanded', 'false');
   head.addEventListener('click', toggle);
   head.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), toggle()));
 };
+
+/** Sections whose "More" was opened: it stays so from block to block. */
+const moreOpen = new Set<string>();
+
+/**
+ * The rows named in `first` lead, in that order; the rest go under "More",
+ * which says how many of them are set.
+ */
+function arrange(sec: ReturnType<typeof section>, b: Binding, fields: Field[], first: string[], key: string): void {
+  const rows = Array.from(sec.content.children).filter((n): n is HTMLElement => n.classList.contains(`${CLS}-row`));
+  const labelOf = (r: HTMLElement) => r.firstElementChild?.textContent || '';
+  const rank = (r: HTMLElement) => first.indexOf(labelOf(r));
+  const lead = rows.filter((r) => rank(r) >= 0).sort((x, y) => rank(x) - rank(y));
+  const rest = rows.filter((r) => rank(r) < 0);
+  sec.content.prepend(...lead);
+  if (!rest.length) return;
+  // One left over isn't worth a fold.
+  if (rest.length === 1) {
+    lead.length ? lead[lead.length - 1].after(rest[0]) : sec.content.prepend(rest[0]);
+    return;
+  }
+  const more = section('More');
+  more.el.classList.add(`${CLS}-sec-more`);
+  collapsible(more, (open) => (open ? moreOpen.add(key) : moreOpen.delete(key)));
+  if (moreOpen.has(key)) {
+    more.el.setAttribute('data-open', '');
+    more.el.firstElementChild!.setAttribute('aria-expanded', 'true');
+  }
+  more.content.append(...rest);
+  sec.content.appendChild(more.el);
+  const count = h('span', { class: `${CLS}-sec-count` });
+  more.el.querySelector(`.${CLS}-sec-title`)!.appendChild(count);
+  const names = Array.from(new Set(rest.flatMap((r) => [r, ...Array.from(r.querySelectorAll('[data-attr]'))].map((n) => n.getAttribute('data-attr') || '')))).filter((n) => n && !n.startsWith('mah:'));
+  const update = () => {
+    const set = names.filter((n) => b.get(n).value !== '').length;
+    count.textContent = set ? String(set) : '';
+    count.title = set ? `${set} set` : '';
+  };
+  update();
+  fields.push({ el: count, update });
+}
+
+/** Which layout rows lead, by tag; a tag not listed shows all of them. */
+const LAYOUT_FIRST: Record<string, string[]> = {
+  section: ['Max width', 'Align', 'Full bleed'],
+  box: ['Width', 'Align'],
+  div: ['Width', 'Align'],
+  row: ['Layout', '', 'Gap', 'Columns', 'Stack'],
+  btn: ['Link', 'Align', 'Width'],
+  img: ['Source', 'Alt text', 'Link', 'Size', 'Align'],
+  menu: ['', 'Align', 'Layout', 'Link colour'],
+};
+
+const TEXT_FIRST = ['Class', 'Text', 'Size', 'Weight', 'Align'];
+const STYLE_FIRST = (type: string, tag: string): string[] =>
+  type === T.btn
+    ? ['Class', 'Fill', 'Text', 'Padding', 'Corners']
+    : type === T.box || type === T.col
+      ? ['Class', 'Fill', 'Padding', 'Align', 'Corners']
+      : tag === 'img'
+        ? ['Class', 'Corners', 'Border']
+        : type === T.text
+          ? TEXT_FIRST
+          : ['Class', 'Fill', 'Text', 'Padding'];
+
+const BODY_FIRST = ['Width', 'Background', 'Text', 'Links', 'Font'];
 
 function rowOf(label: string, fields: Field[], ...items: (Field | HTMLElement)[]): HTMLElement {
   const r = h('div', { class: `${CLS}-row` });
@@ -457,7 +527,8 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
   const b = createMahBinding(editor, cmp);
   const type = cmp.get('type');
   const tag = cmp.get('mahTag');
-  const sec = section('Layout', 'layout');
+  const sec =
+    type === T.btn || tag === 'a' ? section('Link', 'link') : tag === 'img' ? section('Image', 'tImage') : type === T.text ? section('Text', 'tText') : section('Layout', 'layout');
   const add = (label: string, ...items: Field[]) => sec.content.appendChild(rowOf(label, fields, ...items));
   if (type === T.box && tag === 'section') {
     add(
@@ -552,7 +623,7 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
       'Stack',
       toggleField(b, {
         attr: 'no-stack',
-        label: 'Stack on small screens',
+        label: 'On small screens',
         read: () => readAttr(cmp, 'no-stack') === undefined,
         write: (on) => setAttrs(cmp, { 'no-stack': on ? '' : null }),
       }),
@@ -570,7 +641,8 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
       'Fluid',
       toggleField(b, {
         attr: 'fluid',
-        label: 'Stack without media queries (Gmail apps)',
+        label: 'In Gmail apps too',
+        title: 'Columns stack without media queries',
         read: () => readAttr(cmp, 'fluid') !== undefined,
         write: (on) => setAttrs(cmp, { fluid: on ? null : '' }),
       }),
@@ -672,6 +744,8 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
     add('Anchor', textField(b, { attr: 'id', placeholder: 'none', title: 'Links to #name jump here', mono: true }));
   } else return null;
   if (type === T.box) add('Anchor', textField(b, { attr: 'id', placeholder: 'none', title: 'Links to #name jump here', mono: true }));
+  const first = LAYOUT_FIRST[String(tag || '')];
+  first && arrange(sec, b, fields, first, 'layout');
   return sec.el;
 }
 
@@ -755,6 +829,7 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
     row.title = `How new ${blockKindLabel(cmp)} from Elements look`;
     sec.content.appendChild(row);
   }
+  arrange(sec, b, fields, STYLE_FIRST(String(type), tag), 'style');
   return sec.el;
 }
 
@@ -1043,6 +1118,7 @@ export function mahEmailSections(editor: Editor): Built {
         fallback: 'ltr',
       }),
     );
+    arrange(body, bb, fields, BODY_FIRST, 'body');
     el.appendChild(body.el);
   }
   return { el, update: () => fields.forEach((f) => f.update()) };
@@ -1051,21 +1127,21 @@ export function mahEmailSections(editor: Editor): Built {
 export const MAH_PANEL_CSS = `
 .mah-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .mah-chips:empty { display: none; }
-.mah-chip { display: inline-flex; align-items: center; gap: 2px; font: 500 11px/18px var(--mj-mono, ui-monospace, monospace); padding: 0 2px 0 6px; border-radius: 4px; background: var(--mj-bg-3, rgba(127,127,127,.15)); color: var(--mj-fg); }
+.mah-chip { display: inline-flex; align-items: center; gap: 2px; font: 500 12px/18px var(--mj-mono, ui-monospace, monospace); padding: 0 2px 0 6px; border-radius: 4px; background: var(--mj-bg-3, rgba(127,127,127,.15)); color: var(--mj-fg); }
 .mah-chip button { border: 0; background: none; color: inherit; opacity: .6; cursor: pointer; padding: 0 3px; font-size: 13px; line-height: 1; }
 .mah-chip button:hover { opacity: 1; }
 .mah-code { width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical; font: 12px/1.5 var(--mj-mono, ui-monospace, monospace); background: var(--mj-bg-2, transparent); color: var(--mj-fg); border: 1px solid var(--mj-border, rgba(127,127,127,.3)); border-radius: 6px; padding: 6px 8px; }
-.mah-path { flex: 1; min-width: 0; font-size: 11px; color: var(--mj-fg-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mah-path { flex: 1; min-width: 0; font-size: 12px; color: var(--mj-fg-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mah-warn { font-size: 12px; color: var(--mj-override, #e69875); }
 .mah-attrs .${CLS}-row-lab { overflow: hidden; text-overflow: ellipsis; }
 .mah-field-wrap { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
 .mah-field-wrap > :first-child { flex: 1; min-width: 0; }
 .mah-slot-list { display: flex; flex-wrap: wrap; gap: 4px; }
-.mah-slot-hint { font-size: 11px; line-height: 1.45; color: var(--mj-fg-2, inherit); margin-bottom: 8px; }
+.mah-slot-hint { font-size: 12px; line-height: 1.45; color: var(--mj-fg-2, inherit); margin-bottom: 8px; }
 .mah-token-pop { flex-direction: column; width: 200px; max-height: 260px; overflow: auto; gap: 2px; padding: 5px; }
 .mah-tok-item {
   display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 6px; border: 0; border-radius: 5px;
-  background: none; color: var(--mj-fg); cursor: pointer; text-align: left; font: 11px/1.3 var(--mj-font, sans-serif);
+  background: none; color: var(--mj-fg); cursor: pointer; text-align: left; font: 12px/1.3 var(--mj-font, sans-serif);
 }
 .mah-tok-item:hover { background: var(--mj-hover, rgba(255,255,255,.08)); }
 .mah-tok-item[aria-pressed="true"] { background: var(--mj-accent-soft, rgba(127,187,179,.18)); }
@@ -1075,7 +1151,7 @@ export const MAH_PANEL_CSS = `
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.2);
 }
 .mah-tok-name { font-family: var(--mj-mono, ui-monospace, monospace); font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mah-tok-val { font-family: var(--mj-mono, ui-monospace, monospace); font-size: 10px; color: var(--mj-fg-3, #888); flex: none; }
+.mah-tok-val { font-family: var(--mj-mono, ui-monospace, monospace); font-size: 11px; color: var(--mj-fg-3, #888); flex: none; }
 .mah-style-pop {
   position: fixed; z-index: 1000; width: 250px; max-height: 320px; display: flex; flex-direction: column;
   background: var(--mj-bg-1, var(--mj-bg)); color: var(--mj-fg); border-radius: 9px; padding: 6px; box-sizing: border-box;
@@ -1084,19 +1160,19 @@ export const MAH_PANEL_CSS = `
 .mah-style-search {
   width: 100%; height: 26px; padding: 0 8px; margin-bottom: 6px; box-sizing: border-box;
   border: 1px solid var(--mj-line-2, rgba(255,255,255,.12)); border-radius: 5px;
-  background: var(--mj-input, rgba(0,0,0,.2)); color: var(--mj-fg); font: 11.5px var(--mj-font, sans-serif); outline: none;
+  background: var(--mj-input, rgba(0,0,0,.2)); color: var(--mj-fg); font: 12px var(--mj-font, sans-serif); outline: none;
 }
 .mah-style-search:focus { border-color: var(--mj-accent); }
 .mah-style-list { overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 1px; }
-.mah-style-group { padding: 6px 6px 2px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--mj-fg-3, #888); }
+.mah-style-group { padding: 6px 6px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--mj-fg-3, #888); }
 .mah-style-item {
   display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 5px;
-  background: none; color: var(--mj-fg); cursor: pointer; text-align: left; font: 11px/1.3 var(--mj-font, sans-serif);
+  background: none; color: var(--mj-fg); cursor: pointer; text-align: left; font: 12px/1.3 var(--mj-font, sans-serif);
 }
 .mah-style-item:hover { background: var(--mj-hover, rgba(255,255,255,.08)); }
 .mah-style-item[aria-pressed="true"] { background: var(--mj-accent-soft, rgba(127,187,179,.18)); }
 .mah-style-check { width: 12px; text-align: center; color: var(--mj-accent); font-weight: 700; flex: none; }
 .mah-style-name { font-family: var(--mj-mono, ui-monospace, monospace); font-weight: 500; flex: none; }
-.mah-style-meta { font-size: 10px; color: var(--mj-fg-3, #888); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: right; }
-.mah-style-empty { padding: 12px 6px; text-align: center; color: var(--mj-fg-3, #888); font-size: 11px; }
+.mah-style-meta { font-size: 11px; color: var(--mj-fg-3, #888); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: right; }
+.mah-style-empty { padding: 12px 6px; text-align: center; color: var(--mj-fg-3, #888); font-size: 12px; }
 `;

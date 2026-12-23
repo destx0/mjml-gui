@@ -217,8 +217,7 @@
       {#if fixer.message}
         <span class="truncate-1 text-destructive">{fixer.message}</span>
       {:else if s}
-        <span>Drag to move, handles to resize, the knob to rotate ·</span>
-        <Kbd>←</Kbd><Kbd>↑</Kbd><Kbd>→</Kbd><Kbd>↓</Kbd><span>nudge ·</span><Kbd>+</Kbd><Kbd>−</Kbd><span>size ·</span><Kbd>R</Kbd><span>turn</span>
+        <span title={'Drag to move, handles to resize, the knob to rotate\nArrow keys: nudge\n+ and −: size\nR: turn'}><Icon name="keyboard" size={14} /></span>
       {/if}
     </div>
     <div class="flex items-center gap-1.5 tabular">

@@ -1,0 +1,69 @@
+// Little Wren Coffee: one small stylesheet for the whole email.
+// Desktop values are inlined; the @media rules adjust phones.
+
+$pine: #1f3d36;
+$mint: #cfe0d8;
+$cream: #f4efe6;
+$honey: #f2b84b;
+$ink: #33433e;
+$soft: #5a6761;
+$line: #e6dfd2;
+$white: #ffffff;
+
+$serif: Georgia, 'Times New Roman', serif;
+$sans: Arial, Helvetica, sans-serif;
+
+.email { background-color: $cream; padding: 0; }
+
+// ---------------------------------------------------------------- type
+
+h1 { font-family: $serif; font-size: 34px; line-height: 42px; font-weight: normal; color: $white; margin: 0 0 12px; }
+h2 { font-family: $serif; font-size: 22px; line-height: 30px; font-weight: normal; color: $pine; margin: 0 0 8px; }
+p { font-family: $sans; font-size: 16px; line-height: 24px; color: $ink; margin: 0; }
+a { color: $pine; font-weight: normal; text-decoration: underline; }
+
+// ---------------------------------------------------------------- top
+
+.masthead { padding: 24px 32px; text-align: center; }
+.brand { font-family: $serif; font-size: 20px; line-height: 24px; color: $pine; }
+
+.top { background-color: $pine; border-radius: 16px 16px 0 0; text-align: center; }
+.top-text { padding: 8px 40px 40px; }
+.top-copy { color: $mint; margin: 0 0 24px; }
+
+.button {
+  background-color: $honey;
+  color: $pine;
+  border-radius: 24px;
+  font-family: $sans;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: bold;
+  text-decoration: none;
+  padding: 12px 28px;
+}
+
+// ---------------------------------------------------------------- the order
+
+.card { background-color: $white; padding: 32px 40px 24px; }
+.lead { margin: 0 0 24px; }
+.product { border-top: 1px solid $line; padding: 16px 0; }
+.product-name { font-weight: bold; color: $pine; }
+.note { font-size: 14px; line-height: 20px; color: $soft; }
+.price { text-align: right; color: $pine; }
+.total { border-top: 1px solid $line; padding: 16px 0 0; }
+.total-label { font-weight: bold; color: $pine; }
+
+.brew { background-color: $mint; border-radius: 0 0 16px 16px; padding: 24px 40px; }
+
+// ---------------------------------------------------------------- foot
+
+.signoff { padding: 24px 40px 40px; text-align: center; }
+
+@media (max-width: 600px) {
+  .email { padding: 0 12px; }
+  h1 { font-size: 28px; line-height: 36px; }
+  .top-text { padding: 0 24px 32px; }
+  .card { padding: 24px 20px; }
+  .brew { padding: 24px 20px; }
+}

@@ -50,7 +50,7 @@ export interface ElementItem {
   /** Its name where there's little room. */
   short: string;
   group: GroupId;
-  /** A column layout: its drawing says it all. */
+  /** A column layout. */
   shape?: boolean;
   component?: ComponentInfo;
   words: string;
@@ -77,11 +77,11 @@ const PLACES: [key: string, group: GroupId, short?: string][] = [
   ['grid', 'layout'],
   ['row-icon', 'layout', 'Icon row'],
   ['bg-box', 'layout', 'Cover'],
-  ['row-2', 'layout'],
-  ['row-3', 'layout'],
-  ['row-4', 'layout'],
-  ['row-1-2', 'layout'],
-  ['row-2-1', 'layout'],
+  ['row-2', 'layout', '2 cols'],
+  ['row-3', 'layout', '3 cols'],
+  ['row-4', 'layout', '4 cols'],
+  ['row-1-2', 'layout', '1 : 2'],
+  ['row-2-1', 'layout', '2 : 1'],
   ['if', 'code'],
   ['if-else', 'code'],
   ['foreach', 'code'],

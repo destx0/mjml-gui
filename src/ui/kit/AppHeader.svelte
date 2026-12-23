@@ -77,7 +77,8 @@
   </div>
 
   <div class="flex min-w-0 items-center justify-end gap-1">
-    <span class="mr-1 flex shrink-0" {@attach search}></span>
+    <!-- One search box a page: its own, or the button to the command palette (Ctrl+P works on every page). -->
+    {#if !center || centerFit}<span class="mr-1 flex shrink-0" {@attach search}></span>{/if}
     {#if actions}{@render actions()}{/if}
     {#if onClose}
       {#if actions}<span class="mx-1 h-4 w-px bg-line-2" aria-hidden="true"></span>{/if}

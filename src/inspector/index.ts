@@ -50,6 +50,9 @@ const TYPE_META: Record<string, { label: string; icon: UiIconName }> = {
   'mahl-el': { label: 'Element', icon: 'blocks' },
 };
 
+/** Blocks of one type drawn with their own icon. */
+const TAG_ICONS: Record<string, UiIconName> = { section: 'layout', img: 'tImage', a: 'link', h1: 'tText' };
+
 export const typeMeta = (type: string) => TYPE_META[type] || { label: type.replace(/^mahl?-/, ''), icon: 'blocks' as UiIconName };
 
 const tierLabel = (tier: Tier) => tier[0].toUpperCase() + tier.slice(1);
@@ -120,9 +123,12 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   const header = (cmp: Component) => {
     const type = String(cmp.get('type'));
     const meta = typeMeta(type);
+    const icon = TAG_ICONS[String(cmp.get('mahTag') || '')] || meta.icon;
     const head = h('div', { class: `${CLS}-head` });
     const title = h('div', { class: `${CLS}-head-title` });
-    title.innerHTML = `<span class="${CLS}-head-ico">${uiIcon(meta.icon)}</span><span class="${CLS}-head-name">${escapeHtml(cmp.getName())}</span>`;
+    title.innerHTML = `<span class="${CLS}-head-ico">${uiIcon(icon)}</span><span class="${CLS}-head-name">${escapeHtml(cmp.getName())}</span>`;
+    const tag = String(cmp.get('mahTag') || '');
+    tag && (title.title = `<${tag}>`);
     const actions = h('div', { class: `${CLS}-head-actions` });
     const parent = cmp.parent();
     const act = (icon: UiIconName, label: string, fn: () => void, disabled = false) => {
@@ -139,17 +145,19 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     head.append(title, actions);
     // Subtitle: the type when the layer was renamed, otherwise where it lives
     // ("Inside Icon card", the parent's name selects it).
-    // .mah layers are named after their tag (`mah-row`): that already says the type.
     const named = cmp.getName() !== meta.label && !String(type).startsWith('mahl-');
     if (named) {
       head.appendChild(h('div', { class: `${CLS}-head-type` }, escapeHtml(meta.label)));
     } else if (parent && String(parent.get('type')) !== 'wrapper') {
       const sub = h('div', { class: `${CLS}-head-type` }, 'Inside ');
+      // A component's content area: the component is what people know.
+      const owner = String(parent.get('type')) === 'mahl-slot' ? parent.closestType('mahl-include') : undefined;
+      const parentName = escapeHtml((owner || parent).getName());
       if (parentSelectable) {
-        const link = h('button', { type: 'button', class: `${CLS}-link ${CLS}-head-parent`, title: 'Select parent (Esc)' }, escapeHtml(parent.getName()));
+        const link = h('button', { type: 'button', class: `${CLS}-link ${CLS}-head-parent`, title: 'Select parent (Esc)' }, parentName);
         link.addEventListener('click', () => editor.select(parent));
         sub.appendChild(link);
-      } else sub.append(parent.getName());
+      } else sub.append((owner || parent).getName());
       head.appendChild(sub);
     }
     return head;

@@ -297,7 +297,7 @@
     justify-content: center;
     color: var(--mj-accent);
     border-color: color-mix(in srgb, var(--mj-accent) 55%, transparent);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
@@ -312,6 +312,7 @@
     padding: 0 6px;
     border-radius: 3px;
     background: var(--mj-canvas);
+    white-space: nowrap;
   }
   .dim-w {
     height: 12px;

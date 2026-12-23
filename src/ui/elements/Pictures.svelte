@@ -46,7 +46,7 @@
     {#each groups as g (g.id)}
       <button
         type="button"
-        class={['flex-none border-b-2 pb-1.5 pt-1 text-[10.5px] hover:text-fg', here === g.id ? 'border-primary text-fg' : 'border-transparent text-fg-2']}
+        class={['flex-none border-b-2 pb-1.5 pt-1 text-[11px] hover:text-fg', here === g.id ? 'border-primary text-fg' : 'border-transparent text-fg-2']}
         aria-current={here === g.id ? 'true' : undefined}
         title={g.title}
         data-jump={g.id}

@@ -456,17 +456,11 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
   if (showHeader) {
     const bar = el('div', { class: `${W}-tree-bar` });
     const heading = el('span', { class: `${W}-tree-heading` }, 'Files');
-    const searchBtn = el(
-      'button',
-      { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: 'Filter files', 'aria-label': 'Filter files' },
-      icon('search'),
-    );
     const addBtn = el(
       'button',
       { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: 'New file or import', 'aria-label': 'New file or import' },
       icon('plus'),
     );
-    searchBtn.addEventListener('click', () => tree.openSearch());
     addBtn.addEventListener('click', () => {
       const isLib = !!session.state.project?.isLibrary;
       const items: MenuItem[] = isLib
@@ -487,7 +481,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
           ];
       menu(addBtn, items, { align: 'right' });
     });
-    bar.append(heading, searchBtn, addBtn);
+    bar.append(heading, addBtn);
     wrap.append(bar);
   }
   opts.beforeTree && wrap.append(opts.beforeTree);

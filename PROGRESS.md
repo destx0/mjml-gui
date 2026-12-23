@@ -897,3 +897,15 @@ Templatical and Unlayer, then a search in each right-side panel.
 ## Caveats
 - Not rendered in real Classic Outlook this time (no Office under Wine here):
   the VML is checked by structure.
+
+## UX pass for a 13-inch laptop (2026-12-23, v1.37.0)
+Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
+- The code starts closed; opening it below 1400px takes the Design panel's room. Every status-bar control stays.
+- Canvas | Code | Preview; Send opens on the preview; people new to the app land on Projects.
+- Plain names (`src/mah/editor/names.ts`), common rows first with the rest under *More*, a toolbar that covers nothing.
+- Clients by brand icon, in the editor, on the clients page and in Studio (a bar over the preview).
+- Export: Copy HTML first, one row a file, the rest under *Options*.
+- A new project starts with `examples/little-wren` (pictures and sample data included). Ready-made components still come from `examples/nest-retirement`.
+- `/library` shows the shared components as pictures; one opens in the editor.
+- Settings: seven pages (sections of one `group` share a page; section ids and addresses unchanged).
+- Not done: an interface-size setting (the browser's zoom does it), one Send page for the editor and Studio.

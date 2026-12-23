@@ -20,6 +20,7 @@ function open() {
     onProjectMenu: vi.fn(),
     thumbnail: vi.fn(() => ({ html: Promise.resolve('<p>Hi</p>'), release: vi.fn() })),
     onMenu: vi.fn(),
+    library: { onNew: vi.fn(), onOpen: vi.fn(), onStyle: vi.fn(), onMenu: vi.fn(), onClose: vi.fn(), thumbnail: vi.fn(() => ({ html: Promise.resolve('<p>Hi</p>'), release: vi.fn() })) },
   };
   const page = mountComponent(HomePage, props);
   const root = document.querySelector<HTMLElement>('.mjws-home')!;
@@ -68,6 +69,26 @@ describe('projects screen', () => {
     flushSync();
     button('No projects yet').click();
     expect(props.onNew).toHaveBeenCalled();
+    page.destroy();
+  });
+
+  test('the shared library: its components as pictures, its styles, back to the projects', () => {
+    const { home, props, page, root, button } = open();
+    home.folder = 'Emails';
+    home.shown = true;
+    home.library = { components: [], styles: ['styles/global.scss'] };
+    flushSync();
+    expect(root.querySelector('h1')!.textContent).toBe('Shared library');
+    button('Nothing shared yet').click();
+    expect(props.library.onNew).toHaveBeenCalled();
+    button('global.scss').click();
+    expect(props.library.onStyle).toHaveBeenCalledWith('styles/global.scss');
+    home.library = { components: ['Footer.mah', 'Promo.mah'], styles: [] };
+    flushSync();
+    root.querySelector<HTMLElement>('[data-project="Promo.mah"]')!.click();
+    expect(props.library.onOpen).toHaveBeenCalledWith('Promo.mah');
+    button('Close').click();
+    expect(props.library.onClose).toHaveBeenCalled();
     page.destroy();
   });
 });

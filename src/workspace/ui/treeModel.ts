@@ -145,7 +145,7 @@ export function buildWorkspaceTreeData(snap: WorkspaceTreeSnapshot): WorkspaceTr
 
   const initialExpandedPaths = snap.isLibrary
     ? ['components', 'styles']
-    : ['emails', 'components', 'styles', 'library', 'library/styles'];
+    : ['emails', 'styles'];
 
   return {
     paths: Array.from(paths),
@@ -161,18 +161,17 @@ export function compareWorkspaceTreeEntries(
   left: { basename: string; depth: number; isDirectory: boolean; path: string; segments: readonly string[] },
   right: { basename: string; depth: number; isDirectory: boolean; path: string; segments: readonly string[] },
 ): number {
-  if (left.depth === 0 && right.depth === 0) {
-    const la = ROOT_ORDER[left.basename] ?? 99;
-    const ra = ROOT_ORDER[right.basename] ?? 99;
-    if (la !== ra) return la - ra;
-  }
-  if (left.depth === 1 && right.depth === 1 && left.segments[0] === 'library' && right.segments[0] === 'library') {
-    const la = LIBRARY_SUB_ORDER[left.basename] ?? 99;
-    const ra = LIBRARY_SUB_ORDER[right.basename] ?? 99;
-    if (la !== ra) return la - ra;
-  }
-  if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1;
-  return left.basename.localeCompare(right.basename, undefined, { numeric: true, sensitivity: 'base' });
+  // Whole paths are compared (`emails/Welcome.mah` with `styles/`): the first part that differs decides.
+  const [l, r] = [left.segments, right.segments];
+  let i = 0;
+  while (i < l.length && i < r.length && l[i] === r[i]) i++;
+  if (i === l.length || i === r.length) return l.length - r.length;
+  const order = i === 0 ? ROOT_ORDER : i === 1 && l[0] === 'library' ? LIBRARY_SUB_ORDER : null;
+  const placed = order ? (order[l[i]] ?? 99) - (order[r[i]] ?? 99) : 0;
+  if (placed) return placed;
+  const isFolder = (e: typeof left) => e.isDirectory || i < e.segments.length - 1;
+  if (isFolder(left) !== isFolder(right)) return isFolder(left) ? -1 : 1;
+  return l[i].localeCompare(r[i], undefined, { numeric: true, sensitivity: 'base' });
 }
 
 /** Canonical tree path of the active editor file or open Monaco stylesheet. */

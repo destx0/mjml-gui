@@ -685,7 +685,7 @@ export const DESIGN_ROWS_CSS = `
 .mah-items-head { display: flex; align-items: center; gap: 4px; }
 .mah-items-head > :first-child { flex: 1; min-width: 0; }
 .mah-items-head .${CLS}-icon-btn:first-of-type svg { transform: rotate(180deg); }
-.mah-items-n { font: 600 10px var(--mj-font, sans-serif); color: var(--mj-fg-3); }
+.mah-items-n { font: 600 11px var(--mj-font, sans-serif); color: var(--mj-fg-3); }
 .mah-token-btn { flex: none; }
 `;
 

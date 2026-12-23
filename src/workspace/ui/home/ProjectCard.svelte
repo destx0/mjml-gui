@@ -1,4 +1,4 @@
-<!-- A project: its first email as a small live picture, its name, when it was edited, and its menu. -->
+<!-- A project (or a component of the library): its first email as a small live picture, its name, when it was edited, and its menu. -->
 <script lang="ts">
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import type { ProjectInfo } from '../../workspace';
@@ -9,8 +9,10 @@
     thumbnail: (info: ProjectInfo) => { html: Promise<string>; release: () => void };
     onOpen: () => void;
     onMenu: (anchor: HTMLElement) => void;
+    /** Shown under the name; by default how many emails, and when edited. */
+    detail?: string;
   };
-  let { info, thumbnail, onOpen, onMenu }: Props = $props();
+  let { info, thumbnail, onOpen, onMenu, detail }: Props = $props();
 
   /** The email is laid out this wide, then scaled into the card. */
   const EMAIL_WIDTH = 640;
@@ -54,11 +56,12 @@
           aria-hidden="true"
           sandbox="allow-same-origin"
           loading="lazy"
+          scrolling="no"
           srcdoc={html}></iframe>
       {/if}
     </span>
     <span class="mt-2.5 block truncate-1 pr-8 font-semibold" title={info.name}>{info.name}</span>
-    <span class="block text-xs text-fg-3">{count}{info.updatedAt ? ` · edited ${ago(info.updatedAt)}` : ''}</span>
+    <span class="block text-xs text-fg-3">{detail ?? `${count}${info.updatedAt ? ` · edited ${ago(info.updatedAt)}` : ''}`}</span>
   </button>
   <IconButton
     bind:el={moreEl}

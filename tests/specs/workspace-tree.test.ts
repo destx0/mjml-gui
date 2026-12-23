@@ -93,6 +93,10 @@ describe('workspace treeModel (@pierre/trees path model)', () => {
     const roots = [mk('styles/', 0), mk('library/', 0), mk('components/', 0), mk('emails/', 0)].sort(compareWorkspaceTreeEntries);
     expect(roots.map((r) => r.basename)).toEqual(['emails', 'components', 'styles', 'library']);
 
+    // The tree compares whole paths.
+    const files = [mk('styles/a.scss', 2, false), mk('components/Z.mah', 2, false), mk('library/', 1), mk('emails/B.mah', 2, false), mk('emails/', 1)].sort(compareWorkspaceTreeEntries);
+    expect(files.map((r) => r.path)).toEqual(['emails/', 'emails/B.mah', 'components/Z.mah', 'styles/a.scss', 'library/']);
+
     const libSubs = [mk('library/components/', 1), mk('library/styles/', 1)].sort(compareWorkspaceTreeEntries);
     expect(libSubs.map((r) => r.basename)).toEqual(['styles', 'components']);
   });

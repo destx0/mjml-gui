@@ -10,7 +10,7 @@ import type { Point, Rect } from './spots';
 import { T, includeSlotsOf } from '../convert';
 
 const CSS = `
-.mah-drag { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; font: 500 11px/1.3 var(--mj-font, system-ui, sans-serif); }
+.mah-drag { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; font: 500 12px/1.3 var(--mj-font, system-ui, sans-serif); }
 .mah-drag-frame {
   position: absolute; border-radius: 6px; box-shadow: 0 0 0 2px var(--mj-accent, #a7c080);
   background: color-mix(in srgb, var(--mj-accent, #a7c080) 12%, transparent); transition: left .16s, top .16s, width .16s, height .16s; transition-timing-function: cubic-bezier(.2, 0, 0, 1);
@@ -22,7 +22,7 @@ const CSS = `
 }
 .mah-drag-label > span, .mah-drag-label > button { padding: 3px 8px; border-radius: 5px; border: 0; background: none; color: inherit; font: inherit; }
 .mah-drag-label > [aria-current] { background: var(--mj-accent, #a7c080); color: var(--mj-accent-fg, #1e2326); font-weight: 600; }
-.mah-drag-label kbd { margin: 0 4px 0 6px; padding: 1px 5px; border-radius: 4px; font: inherit; font-size: 10px; box-shadow: 0 0 0 1px currentColor; opacity: .55; }
+.mah-drag-label kbd { margin: 0 4px 0 6px; padding: 1px 5px; border-radius: 4px; font: inherit; font-size: 11px; box-shadow: 0 0 0 1px currentColor; opacity: .55; }
 .mah-drag-label[data-live] { pointer-events: auto; animation: mah-drag-in .16s cubic-bezier(.2, 0, 0, 1); }
 .mah-drag-label > button { cursor: pointer; }
 .mah-drag-label > button:hover:not([aria-current]) { background: color-mix(in srgb, currentColor 14%, transparent); }

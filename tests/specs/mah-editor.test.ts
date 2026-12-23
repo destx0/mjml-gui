@@ -178,10 +178,11 @@ describe('export', () => {
     expect(editor.Commands.run(cmdDownloadSource)).toBe(files['emails/Retirement.mah']);
   });
 
-  test('the embedded .mah demo matches examples/nest-retirement', () => {
+  test('the embedded .mah demo and the welcome email match their examples', () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { build, OUT } = require('../../tools/gen-mah-demo.js');
+    const { build, OUT, buildWelcome, WELCOME_OUT } = require('../../tools/gen-mah-demo.js');
     expect(readFileSync(OUT, 'utf8')).toBe(build());
+    expect(readFileSync(WELCOME_OUT, 'utf8')).toBe(buildWelcome());
   });
 
   test('with no .mah file open there is no source to export', () => {

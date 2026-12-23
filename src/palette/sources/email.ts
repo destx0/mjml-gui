@@ -7,7 +7,7 @@ import { arrange } from '../../clientPreview/emulators';
 import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '../../commands/exportMenu';
 import { openLintRules } from '../../compat/lintRules';
-import { cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases } from '../../core/contracts';
+import { cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview } from '../../core/contracts';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import { isDarkPreview, setDarkPreview } from '../../darkMode';
 import { WIDTH_PRESETS } from '../../deviceBar';
@@ -316,6 +316,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     const file = !!session.state.file;
     const several = editor.getSelectedAll() as Component[];
     const outlines = editor.Commands.isActive('sw-visibility');
+    const alone = editor.Commands.isActive(cmdPreview);
     const dataOn = shell?.getRightTab() === 'data' && shell.isRightOpen();
     const parent = el?.parent();
     const sibling = el && parent ? parent.components().models[el.index() + 1] : null;
@@ -361,7 +362,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.find.design': !!shell && (() => (tab('design')(), shell.searchDesign())),
       'view.find.elements': !!shell && tab('elements'),
       'view.tab.data': !!shell && tab('data'),
-      'view.preview': run('preview'),
+      'view.preview': flip(alone, () => (alone ? editor.stopCommand(cmdPreview) : editor.runCommand(cmdPreview))),
       'view.outlines': flip(outlines, () => (outlines ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility'))),
       'view.dark': flip(isDarkPreview(editor), () => setDarkPreview(editor, !isDarkPreview(editor))),
       'view.data': flip(dataOn, () => (dataOn ? editor.stopCommand('mjml-template-preview') : editor.runCommand('mjml-template-preview'))),

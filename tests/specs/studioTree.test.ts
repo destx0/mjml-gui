@@ -4,7 +4,7 @@ import { DERIVED_NAME, buildStudioTree, compareByRank, entryAt, seriesOf, stemOf
 describe('Studio files tree', () => {
   const data = (cases: string[], xmlName = 'job.xml') => ({ xmlName, cases });
 
-  test('an email with test data is a folder: the email, its XML, derived.vm, cases/', () => {
+  test('an email with test data stays at its level and opens to its XML, derived.vm, cases/', () => {
     const t = buildStudioTree(
       [
         { id: 'a', name: 'bad-bps.vm.html', dir: '', kind: 'upload' },
@@ -14,20 +14,19 @@ describe('Studio files tree', () => {
       false,
     );
     expect(t.paths).toEqual([
-      'bad-bps/',
-      'bad-bps/bad-bps.vm.html',
-      'bad-bps/job.xml',
-      `bad-bps/${DERIVED_NAME}`,
-      'bad-bps/cases/',
-      'bad-bps/cases/Case1',
-      'bad-bps/cases/Case∕2',
-      'bad-bps/cases/Case1 (2)',
+      'bad-bps.vm.html/',
+      'bad-bps.vm.html/job.xml',
+      `bad-bps.vm.html/${DERIVED_NAME}`,
+      'bad-bps.vm.html/cases/',
+      'bad-bps.vm.html/cases/Case1',
+      'bad-bps.vm.html/cases/Case∕2',
+      'bad-bps.vm.html/cases/Case1 (2)',
       'promo.vm',
     ]);
-    expect(entryAt(t, 'bad-bps')).toEqual({ kind: 'group', id: 'a' });
-    expect(entryAt(t, 'bad-bps/cases/Case1 (2)')).toEqual({ kind: 'case', id: 'a', index: 2 });
-    expect(t.docPath.get('a')).toBe('bad-bps/bad-bps.vm.html');
-    expect(t.xmlPath.get('a')).toBe('bad-bps/job.xml');
+    expect(entryAt(t, 'bad-bps.vm.html')).toEqual({ kind: 'doc', id: 'a' });
+    expect(entryAt(t, 'bad-bps.vm.html/cases/Case1 (2)')).toEqual({ kind: 'case', id: 'a', index: 2 });
+    expect(t.docPath.get('a')).toBe('bad-bps.vm.html/');
+    expect(t.xmlPath.get('a')).toBe('bad-bps.vm.html/job.xml');
     expect(t.casePaths.get('a')).toHaveLength(3);
   });
 
@@ -41,9 +40,7 @@ describe('Studio files tree', () => {
       (id) => (id === 'f1' ? data([], 'letters.vm') : null),
       true,
     );
-    // "letters/" is a real folder: the data folder takes the file's whole name; its XML can't share the email's name.
-    expect(t.groupPath.get('f1')).toBe('letters.vm/');
-    expect(t.xmlPath.get('f1')).toBe('letters.vm/data-letters.vm');
+    expect(t.xmlPath.get('f1')).toBe('letters.vm/letters.vm');
     expect(t.docPath.get('f2')).toBe('letters/b.vm');
     expect(t.docPath.get('u')).toBe('Added here/x.html');
     // Sorted as built, with "Added here" last.
@@ -64,12 +61,11 @@ describe('Studio files tree', () => {
       'promo/promo-1.vm',
       'promo/promo-2.vm',
       'promo-3.html',
-      'promo/promo-10/',
-      'promo/promo-10/promo-10.vm',
-      'promo/promo-10/job.xml',
-      `promo/promo-10/${DERIVED_NAME}`,
-      'promo/promo-10/cases/',
-      'promo/promo-10/cases/C1',
+      'promo/promo-10.vm/',
+      'promo/promo-10.vm/job.xml',
+      `promo/promo-10.vm/${DERIVED_NAME}`,
+      'promo/promo-10.vm/cases/',
+      'promo/promo-10.vm/cases/C1',
       'promo.vm',
     ]);
     expect(entryAt(t, 'promo')).toEqual({ kind: 'series', count: 3 });
@@ -82,7 +78,7 @@ describe('Studio files tree', () => {
     expect(seriesOf('2024.vm')).toBeNull();
   });
 
-  test('a folder email in its own dedicated subfolder collapses into a single group folder (no double nesting)', () => {
+  test('a folder email in its own dedicated subfolder shows without that folder', () => {
     const t = buildStudioTree(
       [
         { id: 'a', name: 'bad-bps.vm.html', dir: 'bad-bps', kind: 'folder' },
@@ -93,28 +89,34 @@ describe('Studio files tree', () => {
       { names: ['logo.png'], show: true, showMap: true },
     );
     expect(t.paths).toEqual([
-      'bad-bps/',
-      'bad-bps/bad-bps.vm.html',
-      'bad-bps/APS-B001B.xml',
-      `bad-bps/${DERIVED_NAME}`,
-      'bad-bps/cases/',
-      'bad-bps/cases/Case1',
+      'bad-bps.vm.html/',
+      'bad-bps.vm.html/APS-B001B.xml',
+      `bad-bps.vm.html/${DERIVED_NAME}`,
+      'bad-bps.vm.html/cases/',
+      'bad-bps.vm.html/cases/Case1',
       'campaigns/',
-      'campaigns/welcome/',
-      'campaigns/welcome/welcome.vm',
-      'campaigns/welcome/job.xml',
-      `campaigns/welcome/${DERIVED_NAME}`,
-      'campaigns/welcome/cases/',
-      'campaigns/welcome/cases/C1',
+      'campaigns/welcome.vm/',
+      'campaigns/welcome.vm/job.xml',
+      `campaigns/welcome.vm/${DERIVED_NAME}`,
+      'campaigns/welcome.vm/cases/',
+      'campaigns/welcome.vm/cases/C1',
       'Image library/',
       'Image library/cid-map.json',
       'Image library/logo.png',
     ]);
-    expect(t.groupPath.get('a')).toBe('bad-bps/');
-    expect(t.docPath.get('a')).toBe('bad-bps/bad-bps.vm.html');
-    expect(t.groupPath.get('b')).toBe('campaigns/welcome/');
+    expect(t.docPath.get('a')).toBe('bad-bps.vm.html/');
     expect(t.cidMapPath).toBe('Image library/cid-map.json');
     expect(entryAt(t, 'Image library/cid-map.json')).toEqual({ kind: 'cidmap' });
+  });
+
+  test('emails share a level with data or without, each in its own folder or not', () => {
+    const f = (id: string, name: string, dir: string) => ({ id, name, dir, kind: 'folder' as const });
+    const top = (docs: ReturnType<typeof f>[]) => buildStudioTree(docs, (id) => (id === 'b' ? data([]) : null), true).paths.filter((p) => !p.slice(0, -1).includes('/'));
+    expect(top([f('c', 'c.vm', 'c'), f('a', 'a.vm', ''), f('b', 'b.vm', 'b')])).toEqual(['a.vm', 'b.vm/', 'c.vm']);
+    // Of another name, shared, or in the way of one beside it: the folder says something.
+    expect(top([f('b', 'index.vm', 'b')])).toEqual(['b/']);
+    expect(top([f('a', 'x.vm', 'x'), f('b', 'y.vm', 'x')])).toEqual(['x/']);
+    expect(top([f('a', 'x.vm', ''), f('b', 'x.vm', 'x')])).toEqual(['x.vm', 'x/']);
   });
 
   test('stem', () => {

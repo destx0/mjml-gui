@@ -649,26 +649,27 @@ describe('Studio', () => {
     await page.addFiles([file('letter.vm', MOCK_TEMPLATE), file('promo-1.html', '<p>1</p>'), file('promo-2.html', '<p>2</p>')]);
     await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
     await flush(30);
-    expect([open('letter/'), open('letter/cases/'), open('promo/')]).toEqual(['true', 'true', 'false']);
-    row('letter/cases/')!.click();
+    expect([open('letter.vm/'), open('letter.vm/cases/'), open('promo/')]).toEqual(['true', 'true', 'false']);
+    row('letter.vm/cases/')!.click();
     row('promo/')!.click();
     await flush(30);
     page.close();
     page = openStudio(editor);
     await flush(30);
-    expect([open('letter/'), open('letter/cases/'), open('promo/')]).toEqual(['true', 'false', 'true']);
+    expect([open('letter.vm/'), open('letter.vm/cases/'), open('promo/')]).toEqual(['true', 'false', 'true']);
     // The folder of the email that reopens stays closed too…
-    row('letter/')!.click();
+    // Its name opens the email, its chevron what is under it.
+    row('letter.vm/')!.querySelector<HTMLElement>('[data-item-section="icon"]')!.click();
     await flush(30);
     page.close();
     page = openStudio(editor);
     await flush(30);
     expect($('.mhw').textContent).toContain('letter.vm');
-    expect(open('letter/')).toBe('false');
+    expect(open('letter.vm/')).toBe('false');
     // …until a file in it is picked.
-    page.openPath('letter/derived.vm');
+    page.openPath('letter.vm/derived.vm');
     await flush(30);
-    expect(open('letter/')).toBe('true');
+    expect(open('letter.vm/')).toBe('true');
   });
 
   test('XML test data: the email becomes a folder (email, XML, derived.vm, cases); each case previews as a mock', async () => {
@@ -680,13 +681,12 @@ describe('Studio', () => {
     await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
     await flush(10);
     expect(page.treePaths()).toEqual([
-      'letter/',
-      'letter/letter.vm',
-      'letter/job.xml',
-      'letter/derived.vm',
-      'letter/cases/',
-      'letter/cases/A-Case1',
-      'letter/cases/A-Case2',
+      'letter.vm/',
+      'letter.vm/job.xml',
+      'letter.vm/derived.vm',
+      'letter.vm/cases/',
+      'letter.vm/cases/A-Case1',
+      'letter.vm/cases/A-Case2',
       'other.html',
     ]);
     // The code keeps the Velocity; the preview has the case's values.
@@ -703,15 +703,15 @@ describe('Studio', () => {
     expect(page.previewHtml()).toContain('Hello Bo,');
     expect(page.previewHtml()).toContain('Not registered');
     // A case row in the tree picks it.
-    page.openPath('letter/cases/A-Case1');
+    page.openPath('letter.vm/cases/A-Case1');
     await flush(10);
     expect(page.previewHtml()).toContain('Hello Ana,');
     // derived.vm opens in the code editor (Input only; the mode comes back with the email).
     page.setMode('split');
-    page.openPath('letter/derived.vm');
+    page.openPath('letter.vm/derived.vm');
     await flush(10);
     expect(page.pane()).toBe('derived');
-    expect(page.activePath()).toBe('letter/derived.vm');
+    expect(page.activePath()).toBe('letter.vm/derived.vm');
     expect($('[data-crumb]').textContent!.replace(/\s/g, '')).toBe('letter.vm›derived.vm');
     expect($('.mhw-code-split').dataset.mode).toBe('input');
     const ta = $('.mhw-fallback-input') as HTMLTextAreaElement;
@@ -745,7 +745,7 @@ describe('Studio', () => {
     caseData.click();
     await flush(10);
     expect(page.pane()).toBe('case');
-    expect(page.activePath()).toBe('letter/cases/A-Case1');
+    expect(page.activePath()).toBe('letter.vm/cases/A-Case1');
     expect($('[data-case-view]').hidden).toBe(false);
     expect($('[data-crumb]').textContent!.replace(/\s/g, '')).toBe('letter.vm›A-Case1');
     expect(caseData.getAttribute('aria-pressed')).toBe('true');
@@ -757,7 +757,7 @@ describe('Studio', () => {
     // The next case: the panel follows.
     $('[data-next-case]').click();
     await flush(10);
-    expect(page.activePath()).toBe('letter/cases/A-Case2');
+    expect(page.activePath()).toBe('letter.vm/cases/A-Case2');
     expect(panel.querySelector('[data-case]')!.textContent).toContain('A-Case2');
     const name = field('Bo')!;
     name.value = 'Cleo';
@@ -784,7 +784,7 @@ describe('Studio', () => {
     const press = (label: RegExp) => Array.from(panel.querySelectorAll('button')).find((b) => label.test(`${b.textContent} ${b.getAttribute('aria-label') || ''}`))!.click();
     press(/Start by hand/);
     await flush(360);
-    expect(page.treePaths()).toContain('letter/test-data.xml');
+    expect(page.treePaths()).toContain('letter.vm/test-data.xml');
     expect($('[data-case-n]').textContent).toBe('1/1');
     press(/New case/);
     await flush(360);
@@ -857,15 +857,15 @@ describe('Studio', () => {
     item.click();
     await flush(10);
     expect(page.pane()).toBe('xml');
-    expect(page.treePaths()).toContain('letter/test-data.xml');
+    expect(page.treePaths()).toContain('letter.vm/test-data.xml');
     const ta = $('.mhw-fallback-input') as HTMLTextAreaElement;
     expect(ta.value).toBe('');
     ta.value = MOCK_XML;
     ta.dispatchEvent(new Event('input'));
     await flush(360);
     // Named from its type once it reads as XML.
-    expect(page.treePaths()).toContain('letter/A.xml');
-    expect(page.activePath()).toBe('letter/A.xml');
+    expect(page.treePaths()).toContain('letter.vm/A.xml');
+    expect(page.activePath()).toBe('letter.vm/A.xml');
     expect(page.previewHtml()).toContain('Hello Ana,');
     expect(stored()[0].prelude).toContain('#set($fundVal50per');
     // ⌘V on the page (not in the code): replaces the data, derived values stay.
@@ -889,7 +889,7 @@ describe('Studio', () => {
     page.close();
     page = openStudio(editor);
     await flush(30);
-    expect(page.treePaths()).toContain('letter/A.xml');
+    expect(page.treePaths()).toContain('letter.vm/A.xml');
     expect(page.previewHtml()).toContain('Hello Ana,');
   });
 

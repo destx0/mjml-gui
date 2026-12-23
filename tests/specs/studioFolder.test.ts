@@ -72,14 +72,13 @@ describe('Studio local folder persistence', () => {
     expect(draftedDerived).toContain('#set($fundVal50per =');
 
     // Tree collapses welcome/ into a single group folder (no welcome/welcome/)
-    expect(page1.treePaths()).toContain('welcome/');
-    expect(page1.treePaths()).toContain('welcome/welcome.vm');
-    expect(page1.treePaths()).toContain('welcome/APS-B001B.xml');
-    expect(page1.treePaths()).toContain('welcome/derived.vm');
-    expect(page1.treePaths()).not.toContain('welcome/welcome/');
+    expect(page1.treePaths()).toContain('welcome.vm/APS-B001B.xml');
+    expect(page1.treePaths()).toContain('welcome.vm/derived.vm');
+    expect(page1.treePaths()).toContain('welcome.vm/');
+    expect(page1.treePaths()).not.toContain('welcome/');
 
     // 4. Edit derived.vm -> saved straight to welcome/derived.vm
-    page1.openPath('welcome/derived.vm');
+    page1.openPath('welcome.vm/derived.vm');
     expect(page1.pane()).toBe('derived');
     page1.setCode('#set($fundVal50per = "999")');
     await page1.flushSaves();
@@ -99,7 +98,7 @@ describe('Studio local folder persistence', () => {
     expect(msg1.inline[0].filename).toBe('company-banner-2026.png');
 
     // 6. Pick Case2, toggle dark mode, enable auto-save cases, and write both .eml + .html to welcome/cases/
-    page1.openPath('welcome/cases/Case2');
+    page1.openPath('welcome.vm/cases/Case2');
     const darkBtn = document.querySelector<HTMLButtonElement>('.mhw [data-dark]')!;
     darkBtn.click();
     await page1.setAutoSaveCases(true);
@@ -139,9 +138,9 @@ describe('Studio local folder persistence', () => {
     // Allow tools runner to finish processing the restored file
     await new Promise((r) => setTimeout(r, 40));
 
-    expect(page2.treePaths()).toContain('welcome/welcome.vm');
-    expect(page2.treePaths()).toContain('welcome/APS-B001B.xml');
-    expect(page2.treePaths()).toContain('welcome/derived.vm');
+    expect(page2.treePaths()).toContain('welcome.vm/');
+    expect(page2.treePaths()).toContain('welcome.vm/APS-B001B.xml');
+    expect(page2.treePaths()).toContain('welcome.vm/derived.vm');
     expect(page2.treePaths()).toContain('Image library/cid-map.json');
     expect(page2.treePaths()).toContain('Image library/company-banner-2026.png');
     expect(page2.previewHtml()).toContain('Welcome Bo, half is 999');
@@ -170,9 +169,9 @@ describe('Studio local folder persistence', () => {
     await page.connectFolder(root);
     await new Promise((r) => setTimeout(r, 40));
 
-    expect(page.treePaths()).toContain('promo/promo.vm');
-    expect(page.treePaths()).toContain('promo/job.xml');
-    expect(page.treePaths()).toContain('promo/derived.vm');
+    expect(page.treePaths()).toContain('promo.vm/');
+    expect(page.treePaths()).toContain('promo.vm/job.xml');
+    expect(page.treePaths()).toContain('promo.vm/derived.vm');
     expect(page.previewHtml()).toContain('Hi Ana (GOLD)');
 
     const msg = await page.message();
@@ -192,23 +191,28 @@ describe('Studio local folder persistence', () => {
     const root = memRoot();
     await fsa.writeFile(root, 'promo/promo.vm', '<p>Hi $firstName</p>');
     await fsa.writeFile(root, 'promo/job.xml', MOCK_XML);
-    await fsa.writeFile(root, 'news/june/june.html', '<p>June</p>');
+    await fsa.writeFile(root, 'news/june/index.html', '<p>June</p>');
     await fsa.writeFile(root, 'images/star.png', 'STAR');
     const wait = () => new Promise((r) => setTimeout(r, 40));
     const row = (dir: string) =>
       document.querySelector('.mhw-tree file-tree-container')!.shadowRoot!.querySelector<HTMLElement>(`[data-item-path="${dir}"]`);
-    const states = () => ['promo/', 'news/', 'news/june/', 'Image library/'].map((d) => row(d)?.getAttribute('aria-expanded'));
+    const states = () => ['promo.vm/', 'news/', 'news/june/', 'Image library/'].map((d) => row(d)?.getAttribute('aria-expanded'));
 
     const page = openStudio(mockEditor());
     await page.connectFolder(root);
     await wait();
     expect(states()).toEqual(['true', 'true', 'true', 'false']);
-    page.openPath('promo/derived.vm');
+    page.openPath('promo.vm/derived.vm');
     await wait();
-    row('promo/')!.click();
+    row('promo.vm/')!.querySelector<HTMLElement>('[data-item-section="icon"]')!.click();
     row('news/june/')!.click();
     row('Image library/')!.click();
     await wait();
+    // Unsaved, it says so on its row, open or not.
+    page.openPath('promo.vm/');
+    page.setCode('<p>Hello $firstName</p>');
+    await wait();
+    expect(row('promo.vm/')!.dataset.itemGitStatus).toBe('modified');
     await page.flushSaves();
     page.close();
 

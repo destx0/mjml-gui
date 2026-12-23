@@ -39,7 +39,6 @@ const folderShut = (back: string, front: string) =>
   `<path d="M1 4a1.5 1.5 0 0 1 1.5-1.5h3.3l1.6 1.6h6.1A1.5 1.5 0 0 1 15 5.6v6.9a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 12.5Z" fill="${back}"/><path d="M1 6.3h14v6.2a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 12.5Z" fill="${front}"/>`;
 const folderOpen = (back: string, front: string) =>
   `<path d="M1 4a1.5 1.5 0 0 1 1.5-1.5h3.3l1.6 1.6h5.6A1.5 1.5 0 0 1 14.5 5.6V7H1Z" fill="${back}"/><path d="M2.5 7h12.2a.8.8 0 0 1 .77 1l-1.3 4.9a1.5 1.5 0 0 1-1.45 1.1H2.4A1.4 1.4 0 0 1 1 12.4l.7-4.7a.8.8 0 0 1 .8-.7Z" fill="${front}"/>`;
-const ENVELOPE_BADGE = `<rect x="5" y="8.2" width="6" height="4.2" rx=".8" fill="${C.white}"/><path d="M5.4 8.6 8 10.4l2.6-1.8" fill="none" stroke="${C.blueDeep}" stroke-width=".9" stroke-linejoin="round"/>`;
 const CARDS = `<rect x="3.6" y="1.5" width="11" height="9" rx="1.8" fill="${C.greenDeep}"/><rect x="1.4" y="4.5" width="11" height="10" rx="1.8" fill="${C.green}"/>${PERSON(5.3, 8.1)}<rect x="8.3" y="7.4" width="2.8" height="1.2" rx=".6" fill="${C.white}" fill-opacity=".85"/>`;
 
 const STACK = `<rect x="3.6" y="1.4" width="11" height="8.2" rx="1.7" fill="${C.blueDeep}"/><rect x="1.2" y="4.6" width="12" height="9.4" rx="1.8" fill="${C.blue}"/><path d="M1.7 5.7c.3-.7.9-1.1 1.5-1.1h8.6c.6 0 1.2.4 1.5 1.1L7.2 10Z" fill="${C.blueLight}"/>`;
@@ -69,8 +68,8 @@ export const TREE_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="displ
 export type FolderKind = 'plain' | 'mail' | 'cases' | 'series' | 'images';
 const FOLDERS: Record<FolderKind, { open: string; shut: string }> = {
   plain: { shut: folderShut(C.yellowDeep, C.yellow), open: folderOpen(C.yellowDeep, C.yellowLight) },
-  // An email with its test data.
-  mail: { shut: folderShut(C.blueDeep, C.blue) + ENVELOPE_BADGE, open: folderOpen(C.blueDeep, C.blue) + ENVELOPE_BADGE },
+  // An email with test data: the same envelope as any other.
+  mail: { shut: MAIL, open: MAIL },
   cases: { shut: CARDS, open: CARDS },
   // promo-1.vm, promo-2.vm…: a stack of emails.
   series: { shut: STACK, open: STACK },
@@ -88,6 +87,6 @@ export const FOLDER_ICON_CSS = (Object.keys(FOLDERS) as FolderKind[])
   .join('\n')
   .concat(`
 [data-type="item"][data-folder] [data-item-section="content"]::before {
-  content: ''; flex: none; width: 16px; height: 16px; margin-right: 1px;
+  content: ''; flex: none; width: 16px; height: 16px;
   background-size: 16px 16px; background-repeat: no-repeat; background-position: center;
 }`);

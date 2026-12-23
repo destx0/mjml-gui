@@ -20,7 +20,13 @@ const TREE_CSS = `
 [data-type="item"][data-active-file="true"] { color: var(--trees-accent-override, #7fbbb3); font-weight: 600; }
 [data-type="item"][data-case-on="true"] { color: var(--trees-fg-override); font-weight: 600; }
 [data-type="item"][data-data-off="true"] { opacity: .55; }
+/* Every icon in one column: a file leaves the room a folder's chevron takes. */
+[data-type="item"] { --icon-gap: 5px; gap: 0; }
+[data-item-section="content"] { margin-left: var(--icon-gap); }
+[data-type="item"][data-folder] [data-item-section="content"] { margin-left: 0; }
+[data-type="item"]:not([data-folder]) > [data-item-section="icon"] { margin-left: var(--trees-icon-width); }
 [data-type="item"][data-case-row="true"] [data-item-section="icon"] { display: none; }
+[data-type="item"][data-case-row="true"] [data-item-section="content"] { margin-left: calc(2 * var(--trees-icon-width) + var(--icon-gap)); }
 [data-file-tree-search-container] { display: flex; padding: 7px 8px 5px; box-sizing: border-box; }
 [data-file-tree-search-input] { flex: 1; min-width: 0; width: auto; margin: 0; box-sizing: border-box; }
 ${FOLDER_ICON_CSS}
@@ -244,8 +250,6 @@ export function createTreeController(deps: TreeControllerDeps) {
     switch (e.kind) {
       case 'doc':
         return [{ label: 'Open', icon: 'code', run: () => openPane(d, 'doc') }, { separator: true, label: '' }, ...docItems(d), ...remove];
-      case 'group':
-        return [{ label: `Open ${d.name}`, icon: 'code', run: () => openPane(d, 'doc') }, { separator: true, label: '' }, ...docItems(d), ...remove];
       case 'xml':
         return [
           { label: 'Open', icon: 'code', run: () => openPane(d, 'xml') },
@@ -335,7 +339,7 @@ export function createTreeController(deps: TreeControllerDeps) {
     const dd = d && dataOf(d);
     if (!d || !dd) return null;
     switch (e.kind) {
-      case 'group':
+      case 'doc':
         return dd.on ? null : { text: 'off', title: 'The preview shows the template as written (right-click to preview with the data)' };
       case 'xml': {
         const p = parsedOf(d);
@@ -379,13 +383,13 @@ export function createTreeController(deps: TreeControllerDeps) {
       const e = entryAt(treeModel, row.path);
       const attrs: Record<string, string> = {};
       if (row.path === activePath || `${row.path}/` === activePath) attrs['data-active-file'] = 'true';
-      if (row.kind === 'directory') attrs['data-folder'] = !e || e.kind === 'dir' ? 'plain' : e.kind === 'group' ? 'mail' : e.kind === 'series' ? 'series' : e.kind === 'images' ? 'images' : 'cases';
+      if (row.kind === 'directory') attrs['data-folder'] = !e || e.kind === 'dir' ? 'plain' : e.kind === 'doc' ? 'mail' : e.kind === 'series' ? 'series' : e.kind === 'images' ? 'images' : 'cases';
       if (e && e.kind === 'case') attrs['data-case-row'] = 'true';
       if (e && e.kind === 'case') {
         const dd = allData[e.id];
         if (dd && dd.on && dd.active === e.index && getCurrent()?.id === e.id) attrs['data-case-on'] = 'true';
       }
-      if (e && e.kind === 'group' && allData[e.id] && !allData[e.id].on) attrs['data-data-off'] = 'true';
+      if (e && e.kind === 'doc' && allData[e.id] && !allData[e.id].on) attrs['data-data-off'] = 'true';
       return attrs as unknown as FileTreeRowAttributes;
     },
     renderRowDecoration: decorate,
@@ -406,7 +410,7 @@ export function createTreeController(deps: TreeControllerDeps) {
       if (syncingSel || !paths.length) return;
       const path = paths.find((p) => p !== selectedFor) ?? paths[paths.length - 1];
       const e = entryAt(treeModel, path);
-      if (!e || e.kind === 'dir' || e.kind === 'series' || e.kind === 'group' || e.kind === 'cases' || e.kind === 'images' || e.kind === 'image') return;
+      if (!e || e.kind === 'dir' || e.kind === 'series' || e.kind === 'cases' || e.kind === 'images' || e.kind === 'image') return;
       if (e.kind === 'cidmap') {
         selectedFor = path;
         openCidMap();
@@ -420,9 +424,29 @@ export function createTreeController(deps: TreeControllerDeps) {
     },
   });
 
+  /** An email with test data: its name opens the email, its chevron the data under it. */
+  const onRowClick = (ev: MouseEvent) => {
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    const hit = ev.composedPath().filter((n): n is HTMLElement => n instanceof HTMLElement || n instanceof SVGElement);
+    const row = hit.find((n) => n.dataset?.type === 'item');
+    const path = row?.dataset.itemPath;
+    if (!row || !path || entryAt(treeModel, path)?.kind !== 'doc') return;
+    const item = tree.getItem(path);
+    if (!item || !('toggle' in item)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    // The tree waits for the click of each press: this one is done.
+    if ('pointerId' in ev) row.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: Number(ev.pointerId) }));
+    item.focus();
+    const chevron = hit.some((n) => n.dataset?.itemSection === 'icon');
+    if (chevron || (activePath && entryAt(treeModel, path) === entryAt(treeModel, activePath))) item.toggle();
+    else selectOnly(path);
+  };
+
   const iconsFor = (t: StudioTree) => {
     const byPath: Record<string, string> = {};
-    t.docPath.forEach((p) => (byPath[p] = 'mhw-ico-mail'));
+    // One that opens keeps its chevron there and has its envelope after it, like the folders.
+    t.docPath.forEach((p) => !p.endsWith('/') && (byPath[p] = 'mhw-ico-mail'));
     t.xmlPath.forEach((p) => (byPath[p] = 'mhw-ico-xml'));
     t.derivedPath.forEach((p) => (byPath[p] = 'mhw-ico-derived'));
     if (t.cidMapPath) byPath[t.cidMapPath] = 'mhw-ico-map';
@@ -461,7 +485,9 @@ export function createTreeController(deps: TreeControllerDeps) {
     if (!treeSig && treeSig !== '') return;
     if (moved && activePath) {
       let acc = '';
+      // Not itself: an email's data opens from its chevron.
       activePath
+        .replace(/\/$/, '')
         .split('/')
         .slice(0, -1)
         .forEach((part) => {
@@ -519,7 +545,10 @@ export function createTreeController(deps: TreeControllerDeps) {
     sortFn = compareByRank(treeModel.rank);
     const sig = treeModel.paths.join('\n');
     scope = folder ? folderName() : '';
-    if (treeSig === null) tree.render({ containerWrapper: ui.els.tree });
+    if (treeSig === null) {
+      ui.els.tree.addEventListener('click', onRowClick, true);
+      tree.render({ containerWrapper: ui.els.tree });
+    }
     syncingSel = true;
     try {
       if (sig !== treeSig) {

@@ -100,7 +100,7 @@ describe('Studio local folder persistence', () => {
 
     // 6. Pick Case2, toggle dark mode, enable auto-save cases, and write both .eml + .html to welcome/cases/
     page1.openPath('welcome/cases/Case2');
-    const darkBtn = document.querySelector<HTMLButtonElement>('.mhw-dark-btn')!;
+    const darkBtn = document.querySelector<HTMLButtonElement>('.mhw [data-dark]')!;
     darkBtn.click();
     await page1.setAutoSaveCases(true);
     await page1.flushSaves();
@@ -147,7 +147,7 @@ describe('Studio local folder persistence', () => {
     expect(page2.previewHtml()).toContain('Welcome Bo, half is 999');
 
     // Dark mode restored from studio.json
-    expect(document.querySelector<HTMLButtonElement>('.mhw-dark-btn')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector<HTMLButtonElement>('.mhw [data-dark]')?.getAttribute('aria-pressed')).toBe('true');
 
     // CID map restored from images/cid-map.json
     const msg2 = await page2.message();

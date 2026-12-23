@@ -136,7 +136,7 @@ describe('Studio’s folder', () => {
   let root: any;
   let page: ReturnType<typeof openStudio>;
   const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
-  const tab = (view: string) => $<HTMLButtonElement>(`.mhw-view-tab[data-view="${view}"]`);
+  const tab = (view: string) => $<HTMLButtonElement>(`.mhw [role="tab"][data-view="${view}"]`);
   const listed = () => [...document.querySelectorAll<HTMLElement>('.mhw [data-change]')].map((n) => n.dataset.change);
 
   beforeEach(async () => {
@@ -156,7 +156,7 @@ describe('Studio’s folder', () => {
     tab('changes').click();
     await until(() => button($('.mhw [data-changes]'), 'Start version history'));
     button($('.mhw [data-changes]'), 'Start version history').click();
-    await until(() => !$('.mhw-st-branch').hidden);
+    await until(() => !!$('.mhw [data-st="branch"] button'));
   };
 
   test('without a folder it says how versions are kept', async () => {
@@ -168,7 +168,7 @@ describe('Studio’s folder', () => {
 
   test('starting, saving a version, and going back to the first', async () => {
     await started();
-    expect($('.mhw-st-branch').textContent).toBe('main');
+    expect($('.mhw [data-st="branch"] button').textContent!.trim()).toBe('main');
     const repo = createRepo(root, '');
     expect((await repo.log()).map((v) => v.message)).toEqual(['First version']);
     // What is open and how wide the panels are isn't a change.
@@ -202,24 +202,24 @@ describe('Studio’s folder', () => {
   test('a branch has its own emails', async () => {
     await started();
     const repo = createRepo(root, '');
-    $('.mhw-st-branch').click();
+    $('.mhw [data-st="branch"] button').click();
     await until(() => document.querySelector('.mjws-menu'));
     [...document.querySelectorAll<HTMLButtonElement>('.mjws-menu button')].find((b) => b.textContent!.includes('New branch'))!.click();
     await until(() => document.querySelector('.mjws-dialog input'));
     $<HTMLInputElement>('.mjws-dialog input').value = 'red';
     await confirmDialog('Create');
-    await until(() => $('.mhw-st-branch').textContent === 'red');
+    await until(() => $('.mhw [data-st="branch"] button').textContent!.trim() === 'red');
     page.setCode('<p>Red $name</p>');
     await page.flushSaves();
     await until(() => listed().length === 1);
     button($('.mhw [data-changes]'), 'Save version').click();
     await until(() => !listed().length);
 
-    $('.mhw-st-branch').click();
+    $('.mhw [data-st="branch"] button').click();
     await until(() => document.querySelector('.mjws-menu'));
     [...document.querySelectorAll<HTMLButtonElement>('.mjws-menu button')].find((b) => b.textContent!.trim() === 'main')!.click();
     await until(() => page.output().includes('One'));
     expect(await repo.currentBranch()).toBe('main');
-    await until(() => $('.mhw-st-branch').textContent === 'main');
+    await until(() => $('.mhw [data-st="branch"] button').textContent!.trim() === 'main');
   });
 });

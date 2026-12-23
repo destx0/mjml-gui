@@ -2,6 +2,7 @@
  * Every mahMail preference in localStorage: backup, import, reset, and what
  * is stored under which name (Settings → Storage and the command palette).
  */
+import { pickFiles } from '../core/pickFiles';
 import { downloadFile } from '../exportFiles';
 import { confirm, toast } from '../workspace/ui/kit';
 import { clearFiles } from '../htmlTools/store';
@@ -58,12 +59,7 @@ export async function importSettings(file: File): Promise<number> {
 
 /** Asks for a settings file and imports it. */
 export function pickSettingsFile(done: () => void = () => undefined) {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.json,application/json';
-  input.addEventListener('change', async () => {
-    const file = input.files?.[0];
-    if (!file) return;
+  pickFiles({ accept: '.json,application/json' }, async ([file]) => {
     try {
       const n = await importSettings(file);
       done();
@@ -72,7 +68,6 @@ export function pickSettingsFile(done: () => void = () => undefined) {
       toast(`Couldn’t import: ${err?.message || err}`, { kind: 'error' });
     }
   });
-  input.click();
 }
 
 export function resetAppPreferences() {

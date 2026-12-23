@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte';
 import type { Mock } from 'vitest';
 import { buildSyncIndex, findInputForOutput, findOutputForInput } from '../../src/codeEditor/lineSync';
 import { FolderFileEntry, diffFolderScan } from '../../src/htmlTools/folderSync';
@@ -9,7 +10,8 @@ import { drawEmail } from '../../src/clientPreview/draw';
 import { caseRows, missingNames, parseDataXml, renderCase, suggestDerived } from '../../src/testData/dataSet';
 
 vi.mock('../../src/clientPreview/models', () => ({ loadModels: vi.fn(() => Promise.resolve({})) }));
-vi.mock('../../src/clientPreview/draw', () => ({
+vi.mock('../../src/clientPreview/draw', async (original) => ({
+  ...(await original<typeof import('../../src/clientPreview/draw')>()),
   drawEmail: vi.fn(async (_m: unknown, layer: HTMLElement) => {
     const frame = layer.ownerDocument.createElement('iframe');
     layer.appendChild(frame);
@@ -224,8 +226,14 @@ describe('Studio', () => {
   const editor = {} as any;
   const file = (name: string, html: string, type = 'text/html') => ({ name, type, text: () => Promise.resolve(html) }) as unknown as File;
   const flush = (ms = 0) => new Promise((r) => setTimeout(r, ms));
-  const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
-  const $$ = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
+  /** The page as it stands: what was changed is drawn first. */
+  const $ = (sel: string) => (flushSync(), document.querySelector(sel) as HTMLElement);
+  const $$ = (sel: string) => (flushSync(), Array.from(document.querySelectorAll<HTMLElement>(sel)));
+  /** One of a row of choices, by its words. */
+  const choice = (group: string, label: string) => $$(`[aria-label="${group}"] [role="radio"]`).find((b) => b.textContent!.trim() === label)!;
+  const status = (id: string) => $(`[data-status-bar] [data-st="${id}"]`);
+  const message = () => $('[data-message]')?.textContent;
+  const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => ((field.value = value), field.dispatchEvent(new Event('input', { bubbles: true })));
   let fetchMock: Mock;
   let page: ReturnType<typeof openStudio> | null;
 
@@ -245,46 +253,44 @@ describe('Studio', () => {
   test('clients and tools float in a card that the top button shows and hides (remembered)', async () => {
     page = openStudio(editor);
     await flush();
-    const toggle = $('.mhw-card-toggle');
-    const card = $('.mhw-right');
+    const toggle = $('[data-clients]');
+    const card = $('[data-clients-card]');
     expect(card.parentElement).toBe($('.mhw-center'));
-    // No bar above the preview: the toggle is in the top bar, One/All and Re-render are in the card.
-    expect($('.mhw-center-bar')).toBeNull();
-    expect(toggle.closest('.mhw-top')).not.toBeNull();
-    expect(card.querySelector('.mhw-chead [data-view="all"]')).not.toBeNull();
-    expect(card.querySelector('.mhw-ctabs')).not.toBeNull();
-    expect(card.querySelector('.mhw-tools')).not.toBeNull();
+    // No bar above the preview: the toggle is in the header, One/All and Re-render are in the card.
+    expect(toggle.closest('[data-top]')).not.toBeNull();
+    expect(card.contains(choice('Preview', 'All'))).toBe(true);
+    expect(card.querySelector('[role="tablist"]')).not.toBeNull();
+    expect(card.querySelector('[data-tools]')).not.toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect($('.mhw').classList.contains('is-right-off')).toBe(false);
+    expect(card.hidden).toBe(false);
     toggle.click();
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect($('.mhw').classList.contains('is-right-off')).toBe(true);
+    expect($('[data-clients]').getAttribute('aria-expanded')).toBe('false');
+    expect(card.hidden).toBe(true);
     page.close();
     page = openStudio(editor);
     await flush();
-    expect($('.mhw-card-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect($('[data-clients]').getAttribute('aria-expanded')).toBe('false');
   });
 
   test('zoom: − / + step, the label switches fit and actual size, All sizes the thumbnails', async () => {
     page = openStudio(editor);
     await flush();
-    expect($('.mhw-zoom').hidden).toBe(true);
+    expect($('[data-zoom]')).toBeNull();
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
-    const label = () => $('.mhw-zoom-label');
-    const [out, inn] = $$('.mhw-zoom-btn') as HTMLButtonElement[];
-    expect($('.mhw-zoom').hidden).toBe(false);
-    expect(label().dataset.fit).toBe('');
+    const [out, , inn] = $$('[data-zoom] button') as HTMLButtonElement[];
+    const label = () => $$('[data-zoom] button')[1];
+    expect(label().hasAttribute('data-fit')).toBe(true);
     out.click();
     expect(label().textContent).toBe('90%');
-    expect(label().dataset.fit).toBeUndefined();
+    expect(label().hasAttribute('data-fit')).toBe(false);
     inn.click();
     inn.click();
     expect(label().textContent).toBe('110%');
     expect(JSON.parse(localStorage.getItem('mahmail.studio')!).zoom).toBe(1.1);
     label().click();
-    expect(label().dataset.fit).toBe('');
-    ($('.mhw-chead [data-view="all"]') as HTMLButtonElement).click();
+    expect(label().hasAttribute('data-fit')).toBe(true);
+    choice('Preview', 'All').click();
     await flush(10);
     expect(label().textContent).toBe('30%');
     inn.click();
@@ -306,13 +312,13 @@ describe('Studio', () => {
       return ev.defaultPrevented;
     };
     expect(pinch(-10)).toBe(true);
-    expect($('.mhw-zoom-label').textContent).toBe('111%');
+    expect($$('[data-zoom] button')[1].textContent).toBe('111%');
     // A big mouse step is capped (about 28%).
     pinch(-400);
-    expect($('.mhw-zoom-label').textContent).toBe('142%');
+    expect($$('[data-zoom] button')[1].textContent).toBe('142%');
     // A plain wheel scrolls as usual.
     expect(pinch(-10, false)).toBe(false);
-    expect($('.mhw-zoom-label').textContent).toBe('142%');
+    expect($$('[data-zoom] button')[1].textContent).toBe('142%');
   });
 
   test('clients: brand tabs, one brand listed at a time, no counts', async () => {
@@ -320,33 +326,56 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
-    const tabs = $$('.mhw-ctab');
+    const TABS = '[data-clients-card] [role="tab"]';
+    const tabs = $$(TABS);
     expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Outlook', 'Gmail', 'Apple Mail', 'Yahoo', 'AOL']);
-    for (const t of tabs) expect(t.querySelector('.mhw-cicon')).not.toBeNull();
-    const names = () => $$('.mhw-cname').map((n) => n.textContent);
+    for (const t of tabs) expect(t.firstElementChild).not.toBeNull();
+    const names = () => $$('[data-client]').map((n) => n.textContent!.trim());
     // Opens on the brand being previewed (no dot or other marker on the tab).
-    expect($('.mhw-ctab[aria-selected="true"]').getAttribute('aria-label')).toBe('Outlook');
-    expect($$('.mhw-ctab').every((t) => t.textContent === '')).toBe(true);
+    expect($(`${TABS}[aria-selected="true"]`).getAttribute('aria-label')).toBe('Outlook');
+    expect(tabs.every((t) => t.textContent!.trim() === '')).toBe(true);
     expect(names()).toContain('Outlook for Mac');
     expect(names()).not.toContain('Android app');
-    expect($('.mhw-workers').hidden).toBe(false);
+    expect($('[data-worker]')).not.toBeNull();
     // No issue counts anywhere in the list.
-    expect($$('.mhw-crow').every((r) => !/\d/.test(r.textContent || ''))).toBe(true);
+    expect($$('[data-client]').every((r) => !/\d/.test(r.textContent || ''))).toBe(true);
     // Browsing another brand doesn't change the preview.
-    ($('.mhw-ctab[aria-label="Gmail"]') as HTMLButtonElement).click();
+    $(`${TABS}[aria-label="Gmail"]`).click();
     expect(names()).toEqual(['Web (Windows)', 'Web (Mac)', 'Android app', 'iPhone app', 'App, other account']);
-    expect($('.mhw-st-c').textContent).toContain('Classic Outlook (emulated)');
-    expect($('.mhw-workers').hidden).toBe(true);
-    $$('.mhw-crow')[2].click();
-    expect($('.mhw-st-c').textContent).toContain('Gmail app on Android');
-    expect($('.mhw-crow.is-active').textContent).toBe('Android app');
+    expect(status('client').textContent).toContain('Classic Outlook (emulated)');
+    expect($('[data-worker]')).toBeNull();
+    $$('[data-client]')[2].click();
+    expect(status('client').textContent).toContain('Gmail app on Android');
+    expect($('[data-client][aria-checked="true"]').textContent!.trim()).toBe('Android app');
+  });
+
+  test('problems the client found: listed from the status bar, closed by the same button or a click elsewhere', async () => {
+    vi.mocked(drawEmail).mockImplementationOnce(async (_m: unknown, layer: HTMLElement) => {
+      const frame = document.createElement('iframe');
+      layer.appendChild(frame);
+      const problem = { severity: 'warning', message: 'The text can’t be read', fix: 'Set a colour' };
+      return { frame, findings: { ready: 'ok', approximate: false, diagnostics: [problem], removed: [], missing: [], fonts: [], error: null } } as any;
+    });
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('a.html', INPUT)]);
+    await flush(30);
+    const press = (el: HTMLElement) => (el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })), el.click());
+    const button = () => status('problems').querySelector('button')!;
+    expect(button().textContent!.trim()).toBe('1');
+    press(button());
+    expect($('[data-findings]').textContent).toContain('The text can’t be read');
+    press(button());
+    expect($('[data-findings]')).toBeNull();
+    press(button());
+    press($('.mhw-stage'));
+    expect($('[data-findings]')).toBeNull();
   });
 
   test('starts empty with the ways in; close removes it', async () => {
     page = openStudio(editor);
     await flush();
-    expect($('.mhw-empty').hidden).toBe(false);
-    expect($$('.mhw-empty button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Add files', 'New', 'Example']));
+    expect($$('[data-empty] button').map((b) => b.textContent!.trim())).toEqual(expect.arrayContaining(['Add files', 'New', 'Example']));
     expect(page.output()).toBe('');
     page.close();
     page = null;
@@ -361,11 +390,11 @@ describe('Studio', () => {
     expect(page.treePaths()).toEqual(['a.html', 'b.html']);
     expect(page.activePath()).toBe('a.html');
     expect($('.mhw-tree file-tree-container')).toBeTruthy();
-    expect($('.mhw-crumb').textContent).toContain('a.html');
+    expect($('[data-file]').textContent).toContain('a.html');
     expect(page.output()).toContain('#if($vip)');
     expect(page.output()).not.toMatch(/\n\s+</);
-    expect($('.mhw-st-size').textContent).toMatch(/KB→.*KB/);
-    expect($('.mhw-code-head-l').textContent).not.toMatch(/KB/);
+    expect(status('size').textContent).toMatch(/KB\s*→.*KB/);
+    expect($('[data-code-head]').textContent).not.toMatch(/KB/);
   });
 
   test('status bar: the code’s items under the code, the preview’s under the preview; right-click hides and moves them', async () => {
@@ -373,35 +402,39 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
-    const ids = (zone: string) => $$(`.mhw-${zone} > .mhw-st-item`).map((n) => n.dataset.st);
-    expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'branch', 'messages']);
-    expect(ids('st-lr')).toEqual(['size', 'errors', 'compat']);
-    expect(ids('st-pl')).toEqual(['case']);
-    expect(ids('st-c')).toEqual(['client', 'changes', 'problems']);
-    expect(ids('st-r')).toEqual(['width', 'sync', 'inspect', 'zoom']);
-    expect($('.mhw-st-code').contains($('.mhw-st-size'))).toBe(true);
-    expect($('.mhw-st-view').contains($('.mhw-zoom'))).toBe(true);
+    const ids = (zone: string) => $$(`[data-zone="${zone}"] > [data-st]`).map((n) => n.dataset.st);
+    expect(ids('codeL')).toEqual(['code', 'files', 'folder', 'branch', 'messages']);
+    expect(ids('codeR')).toEqual(['size', 'errors', 'compat']);
+    expect(ids('viewL')).toEqual(['case']);
+    expect(ids('viewC')).toEqual(['client', 'changes', 'problems']);
+    expect(ids('viewR')).toEqual(['width', 'sync', 'inspect', 'zoom']);
+    // The two halves are as wide as the panes above them.
+    const [code, view] = Array.from($('[data-status-bar]').children);
+    expect(code.contains(status('size'))).toBe(true);
+    expect(view.contains(status('zoom'))).toBe(true);
+    expect($('[data-status-bar]').style.gridTemplateColumns).toBe($('.mhw-center').parentElement!.style.gridTemplateColumns);
 
-    $('.mhw-status').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 700 }));
-    const row = (id: string) => $(`.mhw-stmenu [data-st="${id}"]`);
-    expect($$('.mhw-stm-head')).toHaveLength(5);
+    $('[data-status-bar]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 700 }));
+    const row = (id: string) => $(`[data-status-menu] [data-st="${id}"]`);
+    expect($$('[data-status-menu] [role="group"]')).toHaveLength(5);
     row('size').click();
-    expect(($('.mhw-st-item[data-st="size"]') as HTMLElement).hidden).toBe(true);
+    expect(status('size').hidden).toBe(true);
     expect(row('size').getAttribute('aria-checked')).toBe('false');
     // Alt+↑ at the top of a section: to the end of the one before.
     row('size').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }));
-    expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'branch', 'messages', 'size']);
+    expect(ids('codeL')).toEqual(['code', 'files', 'folder', 'branch', 'messages', 'size']);
     row('case').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
-    expect(ids('st-c')).toEqual(['case', 'client', 'changes', 'problems']);
+    expect(ids('viewC')).toEqual(['case', 'client', 'changes', 'problems']);
     const saved = JSON.parse(localStorage.getItem('mahmail.studio.status')!);
     expect(saved.hidden).toEqual(['size']);
     expect(saved.zones.viewC[0]).toBe('case');
-    ($('.mhw-stm-reset') as HTMLButtonElement).click();
-    expect(ids('st-lr')).toEqual(['size', 'errors', 'compat']);
-    expect(($('.mhw-st-item[data-st="size"]') as HTMLElement).hidden).toBe(false);
+    $('[data-reset]').click();
+    expect(ids('codeR')).toEqual(['size', 'errors', 'compat']);
+    expect(status('size').hidden).toBe(false);
     await flush();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect($('.mhw-stmenu')).toBeNull();
+    expect($('[data-status-menu]')).toBeNull();
+    expect($('.mhw')).not.toBeNull();
   });
 
   test('Format lays the HTML out again as one edit; only whitespace changes', async () => {
@@ -409,16 +442,15 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('m.html', '<table><tr><td>#if($a)<p>A</p>#end</td></tr></table>')]);
     await flush(10);
-    const formatBtn = $$('.mhw-code-head-r button').find((b) => b.textContent === 'Format') as HTMLButtonElement;
-    expect(formatBtn.hidden).toBe(false);
+    const formatBtn = $$('[data-code-head] button').find((b) => b.textContent!.trim() === 'Format') as HTMLButtonElement;
     formatBtn.click();
     await flush();
     expect(($('.mhw-fallback-input') as HTMLTextAreaElement).value).toBe(
       '<table>\n  <tr>\n    <td>\n      #if($a)\n        <p>A</p>\n      #end\n    </td>\n  </tr>\n</table>',
     );
-    expect($('.mhw-st-note').textContent).toMatch(/^Formatted/);
+    expect(message()).toMatch(/^Formatted/);
     formatBtn.click();
-    expect($('.mhw-st-note').textContent).toBe('Already formatted');
+    expect(message()).toBe('Already formatted');
   });
 
   test('switching files and back reuses the drawn preview (no second draw)', async () => {
@@ -444,10 +476,10 @@ describe('Studio', () => {
   test('Input / Minify / Split, and /minify opens in Split', async () => {
     page = openStudio(editor, { mode: 'split' });
     await flush();
-    expect($$('.mhw-seg [data-mode]').map((b) => b.textContent)).toEqual(['Input', 'Minify', 'Split']);
-    expect($('.mhw-seg [data-mode="split"]').getAttribute('aria-checked')).toBe('true');
+    expect($$('[data-code-head] [role="radio"]').map((b) => b.textContent!.trim())).toEqual(['Input', 'Minify', 'Split']);
+    expect(choice('Code', 'Split').getAttribute('aria-checked')).toBe('true');
     expect($('.mhw-code-split').dataset.mode).toBe('split');
-    ($('.mhw-seg [data-mode="output"]') as HTMLButtonElement).click();
+    choice('Code', 'Minify').click();
     expect($('.mhw-code-split').dataset.mode).toBe('output');
     expect(($('.mhw-input-box') as HTMLElement).hidden).toBe(true);
   });
@@ -458,8 +490,7 @@ describe('Studio', () => {
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
     expect(page.output()).not.toMatch(/\n\s+</);
-    const minify = $$('.mhw-trow').find((r) => r.textContent?.includes('Minify'))!;
-    (minify.querySelector('.mhw-sw') as HTMLButtonElement).click();
+    $('[data-tools] [role="switch"][aria-label^="Minify"]').click();
     await flush(10);
     expect(page.output()).toMatch(/\n\s+</);
   });
@@ -469,8 +500,8 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
-    const all = $('.mhw-sw-all') as HTMLButtonElement;
-    const rows = () => $$('.mhw-trow .mhw-sw').map((s) => s.getAttribute('aria-checked'));
+    const all = $('[data-tools] [role="switch"][aria-label^="Turn every tool"]');
+    const rows = () => $$('[data-tool] [role="switch"]').map((s) => s.getAttribute('aria-checked'));
     // Inline CSS is off by default: some on.
     expect(all.getAttribute('aria-checked')).toBe('mixed');
     all.click();
@@ -483,8 +514,9 @@ describe('Studio', () => {
     expect(all.getAttribute('aria-checked')).toBe('false');
     expect(page.output()).toBe(INPUT);
     // The fold still works on its own.
-    ($('.mhw-tools-fold') as HTMLButtonElement).click();
-    expect($('.mhw-tools').classList.contains('is-collapsed')).toBe(true);
+    $('[data-fold]').click();
+    expect($('[data-fold]').getAttribute('aria-expanded')).toBe('false');
+    expect(rows()).toEqual([]);
   });
 
   test('Send: a modal of everyone sent to before; tick, select all, add more, send', async () => {
@@ -495,45 +527,40 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('a.html', '<!doctype html><html><head><title>Spring sale</title></head><body><a href="https://x.test">Shop</a></body></html>')]);
     await flush(10);
-    const trigger = $$('.mhw-top-r .mhw-btn').find((b) => b.textContent === 'Send') as HTMLButtonElement;
-    expect(trigger.hidden).toBe(false);
-    trigger.click();
-    expect($('.mhw-send-bg').hidden).toBe(false);
-    expect($('.mhw-send-subject').textContent).toBe('Spring sale');
-    const rows = () => $$('.mhw-send-person');
-    const addrs = () => rows().map((r) => r.querySelector('.mhw-send-addr')!.textContent);
-    const ticks = () => rows().map((r) => r.getAttribute('aria-checked'));
+    $('[data-send]').click();
+    expect($('[data-subject]').textContent).toBe('Spring sale');
+    const rows = () => $$('[data-person]');
+    const addrs = () => rows().map((r) => r.dataset.person);
+    const ticks = () => rows().map((r) => r.querySelector('[role="checkbox"]')!.getAttribute('aria-checked'));
     // Everyone listed; last time's recipients ticked; names shown.
     expect(addrs()).toEqual(['a@x.test', 'b@x.test', 'c@x.test']);
-    expect(rows()[0].querySelector('.mhw-send-name')!.textContent).toBe('Ana');
+    expect(rows()[0].textContent).toMatch(/Ana\s*a@x.test/);
     expect(ticks()).toEqual(['false', 'true', 'false']);
-    expect($('.mhw-send-all').getAttribute('aria-checked')).toBe('mixed');
-    $('.mhw-send-all').click();
+    expect($('[data-all]').getAttribute('aria-checked')).toBe('mixed');
+    $('[data-all]').click();
     expect(ticks()).toEqual(['true', 'true', 'true']);
-    rows()[2].click();
+    rows()[2].querySelector<HTMLElement>('[role="checkbox"]')!.click();
     expect(ticks()).toEqual(['true', 'true', 'false']);
     // Add more: a pasted list goes on top, ticked, and is remembered; a bad one is refused.
-    const input = $('.mhw-send-input') as HTMLInputElement;
+    const input = $('[data-send-dialog] input') as HTMLInputElement;
     const enter = () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    input.value = 'nope';
+    type(input, 'nope');
     enter();
-    expect($('.mhw-send-err').textContent).toBe('Not an address: nope');
-    input.value = 'd@x.test, e@x.test';
+    expect($('[data-send-dialog] [role="alert"]').textContent).toBe('Not an address: nope');
+    type(input, 'd@x.test, e@x.test');
     enter();
     expect(addrs()).toEqual(['d@x.test', 'e@x.test', 'a@x.test', 'b@x.test', 'c@x.test']);
     expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!)).toContain('e@x.test');
     // Typing finds.
-    input.value = 'ana';
-    input.dispatchEvent(new Event('input'));
+    type(input, 'ana');
     expect(rows()).toHaveLength(1);
-    input.value = '';
-    input.dispatchEvent(new Event('input'));
+    type(input, '');
     // Forget one.
-    (rows()[4].querySelector('.mhw-send-forget') as HTMLButtonElement).click();
+    rows()[4].querySelector<HTMLElement>('[data-forget]')!.click();
     expect(rows()).toHaveLength(4);
     expect(JSON.parse(localStorage.getItem('mahmail.sendRecent')!)).not.toContain('c@x.test');
-    const go = $('.mhw-send-foot .mhw-btn-primary') as HTMLButtonElement;
-    expect(go.textContent).toBe('Send to 4');
+    const go = $('[data-go]');
+    expect(go.textContent!.trim()).toBe('Send to 4');
     go.click();
     await flush(10);
     const post = fetchMock.mock.calls.find((c: any[]) => c[1]?.method === 'POST')!;
@@ -542,8 +569,8 @@ describe('Studio', () => {
     expect(body.subject).toBe('Spring sale');
     expect(body.html).toBe(page!.output());
     expect(body.text).toContain('Shop');
-    expect($('.mhw-st-note').textContent).toMatch(/Sent to d@x.test/);
-    expect($('.mhw-send-bg').hidden).toBe(true);
+    expect(message()).toMatch(/Sent to d@x.test/);
+    expect($('[data-send-dialog]')).toBeNull();
   });
 
   test('Send: Escape and the backdrop close it', async () => {
@@ -551,15 +578,14 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('a.html', '<p>Hi</p>')]);
     await flush(10);
-    const trigger = $$('.mhw-top-r .mhw-btn').find((b) => b.textContent === 'Send') as HTMLButtonElement;
-    trigger.click();
-    expect($('.mhw-send-empty').textContent).toMatch(/No addresses yet/);
-    expect(($('.mhw-send-foot .mhw-btn-primary') as HTMLButtonElement).disabled).toBe(true);
-    $('.mhw-send-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect($('.mhw-send-bg').hidden).toBe(true);
-    trigger.click();
-    $('.mhw-send-bg').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-    expect($('.mhw-send-bg').hidden).toBe(true);
+    $('[data-send]').click();
+    expect($('[data-hint]').textContent).toMatch(/No addresses yet/);
+    expect(($('[data-go]') as HTMLButtonElement).disabled).toBe(true);
+    $('[data-send-dialog] input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect($('[data-send-dialog]')).toBeNull();
+    $('[data-send]').click();
+    $('[data-send-dialog]').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect($('[data-send-dialog]')).toBeNull();
   });
 
   const stored = () => Object.values(JSON.parse(localStorage.getItem('mahmail.studio.data')!).byDoc) as Array<{ xmlName: string; prelude: string; xml: string }>;
@@ -617,12 +643,11 @@ describe('Studio', () => {
     expect(page.previewHtml()).toContain('Hello Ana,');
     expect(page.previewHtml()).toContain('Half: 50');
     expect(page.previewHtml()).toContain('<p>Registered');
-    expect($('.mhw-case-pill').hidden).toBe(false);
-    expect($('.mhw-case-name').textContent).toBe('A-Case1');
-    expect($('.mhw-case-n').textContent).toBe('1/2');
+    expect($('[data-case-name]').textContent).toBe('A-Case1');
+    expect($('[data-case-n]').textContent).toBe('1/2');
     // Drafted from the names: the template's extra values.
     expect(stored()[0].prelude).toContain('#set($fundVal50per');
-    ($('.mhw-case-next') as HTMLButtonElement).click();
+    $('[data-next-case]').click();
     await flush(10);
     expect(page.previewHtml()).toContain('Hello Bo,');
     expect(page.previewHtml()).toContain('Not registered');
@@ -636,7 +661,7 @@ describe('Studio', () => {
     await flush(10);
     expect(page.pane()).toBe('derived');
     expect(page.activePath()).toBe('letter/derived.vm');
-    expect($('.mhw-data-crumb').textContent).toBe('letter.vm›derived.vm');
+    expect($('[data-crumb]').textContent!.replace(/\s/g, '')).toBe('letter.vm›derived.vm');
     expect($('.mhw-code-split').dataset.mode).toBe('input');
     const ta = $('.mhw-fallback-input') as HTMLTextAreaElement;
     expect(ta.value).toContain('#set($fundVal50per');
@@ -646,15 +671,15 @@ describe('Studio', () => {
     await flush(360);
     expect(page.previewHtml()).toContain('Hello Zed,');
     expect(stored()[0].prelude).toContain('"Zed"');
-    ($('.mhw-data-crumb-doc') as HTMLButtonElement).click();
+    $('[data-crumb] button').click();
     await flush(10);
     expect(page.pane()).toBe('doc');
     expect($('.mhw-code-split').dataset.mode).toBe('split');
     expect(ta.value).toBe(MOCK_TEMPLATE);
-    // The other email has no data: no pill.
+    // The other email has no data: no case to step through.
     page.openPath('other.html');
     await flush(10);
-    expect($('.mhw-case-pill').hidden).toBe(true);
+    expect($('[data-case-name]')).toBeNull();
     expect(page.previewHtml()).toBe(page.output());
   });
 
@@ -665,21 +690,21 @@ describe('Studio', () => {
     await flush(10);
     await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
     await flush(10);
-    const caseData = $('.mhw-case-data') as HTMLButtonElement;
+    const caseData = $('[data-case-data]');
     caseData.click();
     await flush(10);
     expect(page.pane()).toBe('case');
     expect(page.activePath()).toBe('letter/cases/A-Case1');
-    expect($('.mhw-case-view').hidden).toBe(false);
-    expect($('.mhw-data-crumb').textContent).toBe('letter.vm›A-Case1');
+    expect($('[data-case-view]').hidden).toBe(false);
+    expect($('[data-crumb]').textContent!.replace(/\s/g, '')).toBe('letter.vm›A-Case1');
     expect(caseData.getAttribute('aria-pressed')).toBe('true');
-    const panel = $('.mhw-case-view [data-test-data]');
+    const panel = $('[data-case-view] [data-test-data]');
     expect(panel.querySelector('[data-case]')!.textContent).toContain('A-Case1');
     expect(panel.querySelector('[data-derived]')!.textContent).toMatch(/addresseeFirstName\s*Ana/);
     const field = (value: string) => Array.from(panel.querySelectorAll<HTMLInputElement>('input')).find((i) => i.value === value);
     expect(field('Ana')).toBeTruthy();
     // The next case: the panel follows.
-    ($('.mhw-case-next') as HTMLButtonElement).click();
+    $('[data-next-case]').click();
     await flush(10);
     expect(page.activePath()).toBe('letter/cases/A-Case2');
     expect(panel.querySelector('[data-case]')!.textContent).toContain('A-Case2');
@@ -693,7 +718,7 @@ describe('Studio', () => {
     caseData.click();
     await flush(10);
     expect(page.pane()).toBe('doc');
-    expect($('.mhw-case-view').hidden).toBe(true);
+    expect($('[data-case-view]').hidden).toBe(true);
     expect(($('.mhw-fallback-input') as HTMLTextAreaElement).value).toBe(MOCK_TEMPLATE);
   });
 
@@ -702,18 +727,18 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('letter.vm', '<p>Hi $firstName#if($isGold), gold#end</p>')]);
     await flush(10);
-    ($('.mhw-case-label') as HTMLButtonElement).click();
+    $('[data-case-label]').click();
     await flush(10);
-    const panel = $('.mhw-case-view [data-test-data]');
+    const panel = $('[data-case-view] [data-test-data]');
     const press = (label: RegExp) => Array.from(panel.querySelectorAll('button')).find((b) => label.test(`${b.textContent} ${b.getAttribute('aria-label') || ''}`))!.click();
     press(/Start by hand/);
     await flush(360);
     expect(page.treePaths()).toContain('letter/test-data.xml');
-    expect($('.mhw-case-n').textContent).toBe('1/1');
+    expect($('[data-case-n]').textContent).toBe('1/1');
     press(/New case/);
     await flush(360);
-    expect($('.mhw-case-name').textContent).toBe('Case 2');
-    expect($('.mhw-case-n').textContent).toBe('2/2');
+    expect($('[data-case-name]').textContent).toBe('Case 2');
+    expect($('[data-case-n]').textContent).toBe('2/2');
   });
 
   test('a case exports as a .eml: that case’s values, its title as the subject, HTML and plain text', async () => {
@@ -726,10 +751,10 @@ describe('Studio', () => {
     await flush(10);
     await page.loadData(file('job.xml', MOCK_XML, 'application/xml'));
     await flush(10);
-    ($('.mhw-case-next') as HTMLButtonElement).click();
-    ($('.mhw-case-data') as HTMLButtonElement).click();
+    $('[data-next-case]').click();
+    $('[data-case-data]').click();
     await flush(10);
-    const exportBtn = $$('.mhw-case-view button').find((b) => b.textContent!.trim() === '.eml') as HTMLButtonElement;
+    const exportBtn = $$('[data-case-view] button').find((b) => b.textContent!.trim() === '.eml') as HTMLButtonElement;
     exportBtn.click();
     for (let i = 0; i < 6; i++) await flush(5);
     expect(blobs).toHaveLength(1);
@@ -740,7 +765,7 @@ describe('Studio', () => {
     const parts = Array.from(eml.matchAll(/base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/g)).map((m) => decode(m[1]));
     expect(parts.some((t) => t.includes('Hello Bo,') && t.includes('<p>'))).toBe(true);
     expect(parts.some((t) => t.includes('Hello Bo,') && !t.includes('<p>'))).toBe(true);
-    expect($('.mhw-st-note').textContent).toBe('Exported letter-A-Case2.eml');
+    expect(message()).toBe('Exported letter-A-Case2.eml');
   });
 
   test('image library: cid images take their pictures; a message carries them under the template’s cid', async () => {
@@ -764,7 +789,7 @@ describe('Studio', () => {
     expect(byCid.get('logo')).toMatchObject({ filename: 'LOGO.png', contentType: 'image/png', data: btoa('PNG:LOGO.png') });
     expect(byCid.get('Banner')?.data).toBe(btoa('PNG:banner.png'));
     expect(byCid.get('pie.png')?.filename).toBe('pie.png');
-    expect($('.mhw-st-note').textContent).toBe('3 images in the image library');
+    expect(message()).toBe('3 images in the image library');
   });
 
   test('XML can be pasted: into an empty XML file in the editor, or ⌘V outside the code', async () => {
@@ -773,10 +798,10 @@ describe('Studio', () => {
     await page.addFiles([file('letter.vm', MOCK_TEMPLATE)]);
     await flush(10);
     page.pasteData('<job><letter>');
-    expect($('.mhw-st-note').textContent).toMatch(/Not valid XML/);
+    expect(message()).toMatch(/Not valid XML/);
     expect(page.treePaths()).toEqual(['letter.vm']);
     // + → Paste test data: an empty XML file opens in the editor, ready for ⌘V.
-    ($('.mhw-drawer-acts [aria-haspopup="menu"]') as HTMLButtonElement).click();
+    $('[data-add]').click();
     const item = $$('.mjws-menu-item').find((b) => b.textContent!.includes('Paste test data'))!;
     item.click();
     await flush(10);
@@ -819,10 +844,10 @@ describe('Studio', () => {
 
   describe('real Classic Outlook: the Windows worker', () => {
     const WORKER = 'http://127.0.0.1:24818';
-    const row = (n: string) => $$('.mhw-crow').find((r) => r.querySelector('.mhw-cname')!.textContent === n)!;
+    const row = (n: string) => $$('[data-client]').find((r) => r.textContent!.trim() === n)!;
     const workerCalls = () => fetchMock.mock.calls.filter((c: any[]) => String(c[0]).startsWith(WORKER));
     const posts = () => workerCalls().filter((c: any[]) => c[1]?.method === 'POST');
-    const lineText = (i: number) => $$('.mhw-worker-line .mhw-worker-text')[i].textContent;
+    const lineText = () => $('[data-worker]').textContent!.trim();
     const shown = (sel: string) => document.querySelector(`.mhw-slot:not([hidden]) ${sel}`) as HTMLElement | null;
     const settle = async () => {
       for (let i = 0; i < 8; i++) await flush(2);
@@ -851,17 +876,17 @@ describe('Studio', () => {
       await flush();
       await page.addFiles([file('a.html', '<title>Spring sale</title><p>Hi</p>')]);
       await settle();
-      expect(lineText(0)).toBe('Windows · Not checked');
-      expect($$('.mhw-worker-line')).toHaveLength(1);
-      expect($$('.mhw-cname').some((n) => /Wine/.test(n.textContent || ''))).toBe(false);
+      expect(lineText()).toBe('Windows · Not checked');
+      expect($$('[data-worker]')).toHaveLength(1);
+      expect($$('[data-client]').some((n) => /Wine/.test(n.textContent || ''))).toBe(false);
       expect(workerCalls()).toHaveLength(0);
       row('Classic (Windows · Word)').click();
       await settle();
       expect(posts()[0][0]).toBe(`${WORKER}/render`);
       expect(JSON.parse(posts()[0][1].body)).toMatchObject({ mode: 'word', width: 820 });
       expect(shown('img.mjcp-img')!.getAttribute('src')).toBe('blob:test/render');
-      expect($('.mhw-st-c .mhw-center-sum').textContent).toBe('Real Word · 1.2 s');
-      expect(lineText(0)).toBe('Windows · Running · Word + Outlook');
+      expect($('[data-summary]').textContent).toBe('Real Word · 1.2 s');
+      expect(lineText()).toBe('Windows · Running · Word + Outlook');
       // Coming back to it shows the same render.
       row('Classic (emulated)').click();
       await settle();
@@ -884,15 +909,15 @@ describe('Studio', () => {
       // Ahead, in the background: the next case.
       await flush(1500);
       expect(sent()).toEqual(['Ana:false', 'Bo:false']);
-      $$('.mhw-btn').find((b) => (b.title || '').startsWith('Render again'))!.click();
+      $('[data-clients-card] button[aria-label^="Render again"]').click();
       await settle();
       expect(sent().slice(2)).toEqual(['Ana:true']);
-      expect($('.mhw-st-note').textContent).toContain('the other 1 case in the background');
+      expect(message()).toContain('the other 1 case in the background');
       await flush(1500);
       expect(sent().slice(2)).toEqual(['Ana:true', 'Bo:true']);
-      expect($('.mhw-st-note').textContent).toBe('1 other case rendered again');
+      expect(message()).toBe('1 other case rendered again');
       // Done: going to it shows that render (no other request).
-      ($('.mhw-case-next') as HTMLButtonElement).click();
+      $('[data-next-case]').click();
       await settle();
       expect(posts()).toHaveLength(4);
     }, 10000);
@@ -906,13 +931,11 @@ describe('Studio', () => {
       row('Classic (Windows · Outlook)').click();
       await settle();
       expect(shown('.mjcp-notice')!.textContent).toContain('isn’t running');
-      expect(lineText(0)).toBe('Windows · Not running');
+      expect(lineText()).toBe('Windows · Not running');
       online = true;
-      Array.from($$('.mhw-worker-line')[0].querySelectorAll('button'))
-        .find((b) => b.title.startsWith('Check'))!
-        .click();
+      $('[data-worker] button[aria-label^="Check"]').click();
       await settle();
-      expect(lineText(0)).toBe('Windows · Running · Word + Outlook');
+      expect(lineText()).toBe('Windows · Running · Word + Outlook');
       expect(shown('img.mjcp-img')).toBeTruthy();
       expect(shown('.mjcp-notice')).toBeNull();
     });

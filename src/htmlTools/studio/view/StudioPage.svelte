@@ -1,0 +1,98 @@
+<!--
+  Studio: any email's HTML, its previews in every client, the files beside it.
+
+    header:  mahMail / Studio        folder / file ⌕      Sync Saved Clients Send ⧉ ↓ ✕
+    left:    the drawer (files, layers, search, versions) and the code
+    middle:  the previews, with the clients and tools in a card over them
+    bottom:  a status bar split the same way
+-->
+<script lang="ts">
+  import { keyHint as mod } from '../../../core/dom';
+  import { openPalette } from '../../../core/palette';
+  import AppHeader from '../../../ui/kit/AppHeader.svelte';
+  import Button from '../../../ui/kit/Button.svelte';
+  import Icon from '../../../ui/kit/Icon.svelte';
+  import IconButton from '../../../ui/kit/IconButton.svelte';
+  import type { StudioSend } from '../send.svelte';
+  import { CLS } from '../types';
+  import type { StudioUi } from '../ui.svelte';
+  import CodeHead from './CodeHead.svelte';
+  import Drawer from './Drawer.svelte';
+  import Preview from './Preview.svelte';
+  import SendDialog from './SendDialog.svelte';
+  import Splitter from './Splitter.svelte';
+  import StatusBar from './StatusBar.svelte';
+
+  let { ui, send }: { ui: StudioUi; send: StudioSend } = $props();
+  // svelte-ignore state_referenced_locally (the same while Studio is open)
+  const { act, prefs } = ui;
+
+  const leftOn = $derived(prefs.left || ui.drawerOn);
+  let room = $state(innerWidth);
+  /** As wide as it was left, in a window with room for it: the preview keeps 280px. */
+  const leftW = $derived(!prefs.left ? prefs.drawerW : Math.min(ui.mode === 'split' ? prefs.splitW : prefs.leftW, Math.max(360, room - 280)));
+  const columns = $derived(leftOn ? `${leftW}px minmax(0, 1fr)` : 'auto minmax(0, 1fr)');
+</script>
+
+<svelte:window bind:innerWidth={room} />
+
+<div class={CLS} role="dialog" aria-label="Studio" {@attach ui.el('root')}>
+  <div class="ui contents" data-top>
+    <AppHeader title="Studio" onHome={act.home} onMenu={act.appMenu} onClose={act.close} closeLabel="Close" centerFit>
+      {#snippet center()}
+        <button type="button" class="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-xs hover:bg-hover" title={`Go to file (${mod('P')})`} data-file onclick={() => openPalette('')}>
+          {#if ui.file}
+            {#if ui.file.dir}<span class="truncate-1 min-w-0 shrink-[9] text-fg-3">{ui.file.dir}</span><span class="text-fg-3 opacity-50">/</span>{/if}
+            {#if ui.file.dirty}<span class="size-1.5 flex-none rounded-full bg-primary" title="Unsaved"></span>{/if}
+            <span class="truncate-1 min-w-0 font-semibold">{ui.file.name}</span>
+          {:else}
+            <span class="whitespace-nowrap text-fg-3">No file open</span>
+          {/if}
+          <Icon name="search" size={12} class="text-fg-3" />
+        </button>
+      {/snippet}
+      {#snippet actions()}
+        {#if ui.folder}
+          <Button variant="ghost" size="sm" icon="reset" title="Pull changes made outside (VS Code…) from the folder" disabled={ui.syncing} onclick={act.sync}><span class="max-[1100px]:sr-only">Sync</span></Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ui.save === 'saved' ? 'check' : undefined}
+            title={ui.save === 'saving' ? 'Writing changes to disk…' : ui.save === 'dirty' ? `Write changes to disk now (${mod('S')}; auto-saves automatically)` : `All changes saved to ${ui.folder} (${mod('S')})`}
+            disabled={ui.save === 'saved'}
+            onclick={act.save}>{ui.save === 'saving' ? 'Saving…' : ui.save === 'dirty' ? 'Save' : 'Saved'}</Button>
+        {/if}
+        <Button variant="ghost" size="sm" icon="mail" title="Show or hide clients and tools" aria-expanded={prefs.right} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
+        {#if ui.canSend}<Button variant="ghost" size="sm" icon="send" title="Send a test of the output" aria-haspopup="dialog" aria-expanded={!!send.to} disabled={!ui.ready} data-send onclick={act.send}><span class="max-[1100px]:sr-only">Send</span></Button>{/if}
+        <IconButton size="sm" icon={ui.copied ? 'check' : 'copy'} label="Copy the output (tools applied)" disabled={!ui.ready} onclick={act.copyOutput} />
+        <IconButton size="sm" icon="import" label="Download the output (tools applied)" disabled={!ui.ready} onclick={act.downloadOutput} />
+      {/snippet}
+    </AppHeader>
+  </div>
+
+  <div class="relative grid min-h-0" style:grid-template-columns={leftOn ? columns : 'minmax(0, 1fr)'}>
+    <section
+      class="grid min-h-0 min-w-0 border-r border-line bg-chrome"
+      style:grid-template-columns={prefs.left && ui.drawerOn ? `${prefs.drawerW}px minmax(0, 1fr)` : 'minmax(0, 1fr)'}
+      aria-label="Code"
+      hidden={!leftOn}>
+      <Drawer {ui} />
+      <div class="flex min-h-0 min-w-0 flex-col" hidden={!prefs.left} data-code>
+        <CodeHead {ui} />
+        <div class="mhw-code-body" hidden={ui.caseShown} {@attach ui.el('code')}></div>
+        <div class="min-h-0 flex-1 overflow-hidden" hidden={!ui.caseShown} data-case-view {@attach ui.el('caseView')}></div>
+      </div>
+    </section>
+    <Preview {ui} />
+    {#if prefs.left}<Splitter at={leftW} onmove={(from, dx) => act.resize('left', from, dx)} ondone={() => act.resized('left')} />{/if}
+    {#if ui.drawerOn}
+      <Splitter at={prefs.drawerW} title="Drag to resize the files (double-click: default width)" resets onmove={(from, dx) => act.resize('drawer', from, dx)} ondone={(reset) => act.resized('drawer', reset)} />
+    {/if}
+  </div>
+
+  <StatusBar {ui} {columns} />
+  {#if send.to}<SendDialog {send} to={send.to} />{/if}
+  {#if ui.dragging}
+    <div class="ui pointer-events-none fixed inset-3 z-980 grid place-items-center rounded-lg border-2 border-dashed border-primary bg-[color-mix(in_srgb,var(--mj-canvas)_78%,transparent)] text-md font-semibold" data-drop>Drop HTML or Velocity files to open, or XML data</div>
+  {/if}
+</div>

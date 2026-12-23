@@ -1,26 +1,19 @@
-/**
- * Studio top bar, code header, status bar, and preview width-grips controller.
- */
+/** What Studio's header, code header and status bar say (written to ui.svelte.ts), and the grips that set the preview's width. */
 import { ClientVariant } from '../../clientPreview/clients';
-import { esc, kb, keyHint as mod } from '../../core/dom';
-import { uiIcon } from '../../icons';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { cssIndex } from '../../codeEditor/cssClasses';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
 import { DataSet } from '../../testData/dataSet';
 import { CID_MAP_NAME, CID_MAP_PATH, ImageIndex, missingCids } from '../imageLibrary';
 import { SummaryInfo } from '../renderCache';
-import { PageSettings } from '../store';
-import { ToolRun, bytesOf } from '../toolsInfo';
+import { ToolRun, bytesOf, deltaText } from '../toolsInfo';
 import { applies, breakpointsOf, createWidthGrips } from '../widthRuler';
-import { StudioDom } from './domBuilder';
 import { Pane } from './dataController';
-import { CLS, Doc, DocData, Prefs, REAL_IDS, btn, clipBytes, h, isDirty, variantOf } from './types';
+import { CLS, Doc, DocData, REAL_IDS, isDirty, variantOf } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface StatusPainterDeps {
-  dom: StudioDom;
-  settings: PageSettings;
-  prefs: Prefs;
+  ui: StudioUi;
   getCode: () => CodePaneHandle;
   getCurrent: () => Doc | null;
   getFolder: () => FileSystemDirectoryHandle | null;
@@ -39,66 +32,14 @@ export interface StatusPainterDeps {
   previewError: () => string;
   shownIds: () => string[];
   currentSummary: () => SummaryInfo | null | undefined;
-  openPane: (d: Doc, p: Pane) => void;
   visibleSlot: () => HTMLElement | null;
   clearMatches: () => void;
   fitVisible: () => void;
 }
 
 export function createStatusPainter(deps: StatusPainterDeps) {
-  const {
-    dom,
-    settings,
-    prefs,
-    getCode,
-    getCurrent,
-    getFolder,
-    folderName,
-    getSavingNow,
-    getPane,
-    getPendingDataEdit,
-    getImgLib,
-    getRun,
-    dataOf,
-    setOf,
-    parsedOf,
-    missingFor,
-    paneName,
-    caseShown,
-    previewError,
-    shownIds,
-    currentSummary,
-    openPane,
-    visibleSlot,
-    clearMatches,
-    fitVisible,
-  } = deps;
-  const {
-    root,
-    stage,
-    crumb,
-    syncBtn,
-    saveBtn,
-    copyBtn,
-    dlBtn,
-    sendBtn,
-    modeSeg,
-    dataCrumb,
-    wrapBtn,
-    caseDataBtn,
-    addMissingBtn,
-    formatBtn,
-    clientStat,
-    sizeStat,
-    casePill,
-    casePrev,
-    caseLabel,
-    caseNext,
-    problemsStat,
-    widthBtn,
-    branchBtn,
-    viewBtns,
-  } = dom;
+  const { ui, getCode, getCurrent, getFolder, folderName, getSavingNow, getPane, getPendingDataEdit, getImgLib, getRun, dataOf, setOf, parsedOf, missingFor, paneName, caseShown, previewError, shownIds, currentSummary, visibleSlot, clearMatches, fitVisible } = deps;
+  const { prefs, settings } = ui;
 
   let widthOver: { id: string; width: number } | null = null;
   const overWidth = () => (widthOver && widthOver.id === settings.current ? widthOver.width : null);
@@ -124,6 +65,7 @@ export function createStatusPainter(deps: StatusPainterDeps) {
       return { rect, scale: rect.width / frame.offsetWidth };
     },
     area: () => {
+      const { stage } = ui.els;
       const r = stage.getBoundingClientRect();
       return new DOMRect(r.left, r.top, stage.clientWidth, stage.clientHeight);
     },
@@ -137,162 +79,85 @@ export function createStatusPainter(deps: StatusPainterDeps) {
   });
 
   const paintRuler = () => {
-    widthBtn.setAttribute('aria-pressed', String(prefs.widthRuler));
-    widthBtn.hidden = !gripsOn();
+    ui.gripsOn = gripsOn();
     widthGrips.setShown(prefs.widthRuler);
   };
 
   const paintTop = () => {
-    const current = getCurrent();
-    const folder = getFolder();
-    const savingNow = getSavingNow();
-    const parts: string[] = [];
-    if (current?.kind === 'folder' && folder) {
-      parts.push(`<span class="${CLS}-crumb-folder">${esc(folderName())}${current.dir ? `/${esc(current.dir)}` : ''}</span><span class="${CLS}-crumb-slash">/</span>`);
-    }
-    if (current) parts.push(`<span class="${CLS}-crumb-file">${isDirty(current) ? `<span class="${CLS}-dot ${CLS}-dot-dirty" title="Unsaved"></span>` : ''}${esc(current.name)}</span>`);
-    else parts.push(`<span class="${CLS}-crumb-folder">No file open</span>`);
-    crumb.innerHTML = parts.join('') + uiIcon('search');
-    syncBtn.hidden = !folder;
-    saveBtn.hidden = !folder;
-    const dirty = !!(current && isDirty(current)) || !!getPendingDataEdit() || getImgLib().cidMapDirty;
-    saveBtn.disabled = !dirty && !savingNow;
-    saveBtn.innerHTML = savingNow
-      ? `<span>Saving…</span>`
-      : dirty
-        ? `<span class="${CLS}-dot ${CLS}-dot-dirty"></span><span>Save</span>`
-        : `${uiIcon('check')}<span>Saved</span>`;
-    saveBtn.title = savingNow
-      ? 'Writing changes to disk…'
-      : dirty
-        ? `Write changes to disk now (${mod('S')}; auto-saves automatically)`
-        : `All changes saved to ${folderName()} (${mod('S')})`;
-    const none = !current || !getRun();
-    copyBtn.disabled = none;
-    dlBtn.disabled = none;
-    sendBtn.disabled = none;
+    const d = getCurrent();
+    const conn = getFolder();
+    ui.folder = conn ? folderName() : '';
+    ui.file = d && { dir: d.kind === 'folder' && conn ? `${folderName()}${d.dir ? `/${d.dir}` : ''}` : '', name: d.name, dirty: isDirty(d) };
+    const dirty = (!!d && isDirty(d)) || !!getPendingDataEdit() || getImgLib().cidMapDirty;
+    ui.save = getSavingNow() ? 'saving' : dirty ? 'dirty' : 'saved';
+    ui.ready = !!d && !!getRun();
   };
 
-  /** The branch in the status bar and how many files changed on the Changes tab; null: no versions here. */
+  /** The branch, and how many files changed since the last version; null: no versions here. */
   const paintVersions = (changes: number | null, branch: string) => {
-    branchBtn.hidden = changes === null;
-    (branchBtn.querySelector('span') as HTMLElement).textContent = branch;
-    branchBtn.title = `Branch: ${branch}. Switch, create, merge or delete branches`;
-    const tab = viewBtns.find((b) => b.dataset.view === 'changes')!;
-    changes ? (tab.dataset.badge = changes > 99 ? '99+' : String(changes)) : delete tab.dataset.badge;
+    ui.branch = changes === null ? null : branch;
+    ui.changes = changes ?? 0;
   };
 
   const paintCodeHead = () => {
-    const code = getCode();
-    modeSeg.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === code.getMode())));
-    wrapBtn.setAttribute('aria-pressed', String(prefs.wrap));
     const d = getCurrent();
     const pane = getPane();
     const imgLib = getImgLib();
     const onCidMap = pane === 'cidmap';
     const onData = onCidMap || (!!d && pane !== 'doc');
-    modeSeg.hidden = onData;
-    dataCrumb.hidden = !onData;
-    root.dataset.pane = onData ? pane : 'doc';
-    caseDataBtn.setAttribute('aria-pressed', String(pane === 'case'));
-    dataCrumb.innerHTML = '';
-    if (onCidMap) {
-      if (d) {
-        dataCrumb.append(
-          btn(`${CLS}-data-crumb-doc`, esc(d.name), `Back to ${d.name}`, () => openPane(d, 'doc')),
-          h('span', `${CLS}-data-crumb-sep`, '›'),
-        );
-      }
-      dataCrumb.append(h('span', `${CLS}-data-crumb-file`, esc(getFolder() ? CID_MAP_PATH : CID_MAP_NAME)));
-      if (imgLib.cidMapError) dataCrumb.append(Object.assign(h('span', `${CLS}-data-crumb-err`, 'invalid'), { title: imgLib.cidMapError }));
-    } else if (d && onData) {
-      dataCrumb.append(
-        btn(`${CLS}-data-crumb-doc`, esc(d.name), `Back to ${d.name}`, () => openPane(d, 'doc')),
-        h('span', `${CLS}-data-crumb-sep`, '›'),
-        h('span', `${CLS}-data-crumb-file`, esc(paneName(d, pane))),
-      );
-      const p = parsedOf(d);
-      if (pane === 'xml' && p?.error) dataCrumb.append(Object.assign(h('span', `${CLS}-data-crumb-err`, 'invalid'), { title: p.error }));
-    }
-    const missing = onCidMap ? (d?.text ? missingCids(d.text, imgLib.lib).length : 0) : d && pane === 'derived' ? missingFor(d).length : 0;
-    addMissingBtn.hidden = !missing;
-    formatBtn.hidden = onData || !d || code.getMode() === 'output';
-    addMissingBtn.title = onCidMap
-      ? `Add entries to ${CID_MAP_NAME} for each missing cid: image ID in ${d?.name || 'this email'}`
-      : 'Add a #set line for each value the template reads that neither the XML nor these lines give (guessed from its name)';
-    addMissingBtn.innerHTML = missing ? `${uiIcon('plus')}<span>Add ${missing} missing</span>` : '';
+    ui.mode = getCode().getMode();
+    ui.pane = pane;
+    if (onCidMap) ui.crumb = { email: d?.name ?? '', file: getFolder() ? CID_MAP_PATH : CID_MAP_NAME, error: imgLib.cidMapError };
+    else if (d && onData) ui.crumb = { email: d.name, file: paneName(d, pane), error: (pane === 'xml' && parsedOf(d)?.error) || '' };
+    else ui.crumb = null;
+    const count = onCidMap ? (d?.text ? missingCids(d.text, imgLib.lib).length : 0) : d && pane === 'derived' ? missingFor(d).length : 0;
+    ui.missing = {
+      count,
+      title: onCidMap
+        ? `Add entries to ${CID_MAP_NAME} for each missing cid: image ID in ${d?.name || 'this email'}`
+        : 'Add a #set line for each value the template reads that neither the XML nor these lines give (guessed from its name)',
+    };
+    ui.canFormat = !onData && !!d && ui.mode !== 'output';
   };
 
-  const paintClientStat = (v: ClientVariant) => {
-    if (settings.view !== 'one') {
-      clientStat.textContent = `${shownIds().length} clients`;
-      clientStat.title = '';
-      return;
-    }
+  const clientStat = (v: ClientVariant): StudioUi['client'] => {
+    if (settings.view !== 'one') return { text: `${shownIds().length} clients`, media: '', title: '', own: null };
     const w = overWidth();
-    clientStat.textContent = `${v.name} · ${w ?? v.width}px`;
-    clientStat.title = '';
-    if (w === null) return;
-    const on = breakpointsOf(cssIndex(getCurrent()?.text ?? '')).filter((b) => applies(b, w));
-    const media = on.map((b) => `${b.kind === 'max' ? '≤' : '≥'}${b.px}`).join(' ');
-    if (on.length) clientStat.append(' ', h('span', `${CLS}-st-media`, esc(media)));
-    clientStat.title = `${w}px instead of the client’s ${v.width}px${on.length ? ` · @media ${media} apply` : ''} (the preview’s side grips; double-click one to go back)`;
-    clientStat.append(btn(`${CLS}-st-reset`, '↺', `Back to the client’s own width, ${v.width}px`, () => setPreviewWidth(null)));
+    if (w === null) return { text: `${v.name} · ${v.width}px`, media: '', title: '', own: null };
+    const media = breakpointsOf(cssIndex(getCurrent()?.text ?? ''))
+      .filter((b) => applies(b, w))
+      .map((b) => `${b.kind === 'max' ? '≤' : '≥'}${b.px}`)
+      .join(' ');
+    return {
+      text: `${v.name} · ${w}px`,
+      media,
+      title: `${w}px instead of the client’s ${v.width}px${media ? ` · @media ${media} apply` : ''} (the preview’s side grips; double-click one to go back)`,
+      own: v.width,
+    };
+  };
+
+  const caseStat = (): StudioUi['case'] => {
+    const d = getCurrent();
+    if (!d) return null;
+    const set = setOf(d);
+    const dd = dataOf(d);
+    // An email with Velocity and no data yet: where to give it some.
+    if (!dd) return VELOCITY_SYNTAX_RE.test(d.text ?? '') ? 'add' : null;
+    if (!set || !caseShown()) return null;
+    const c = set.cases[dd.active];
+    const err = previewError();
+    return { name: c.label, at: dd.active, of: set.cases.length, title: err ? `This case doesn’t render: ${err}` : `${c.title}\nShow it in the files`, failed: !!err };
   };
 
   const paintStatus = () => {
-    const current = getCurrent();
+    const d = getCurrent();
     const r = getRun();
-    const v = variantOf(settings.current)!;
-    paintClientStat(v);
+    ui.client = clientStat(variantOf(settings.current)!);
     paintRuler();
-    const inBytes = current ? bytesOf(current.text ?? '') : 0;
-    sizeStat.innerHTML = '';
-    if (current) {
-      sizeStat.append(h('span', `${CLS}-st-in`, esc(kb(inBytes))));
-      if (r) {
-        const out = h('span', `${CLS}-st-out`, esc(kb(r.bytes)));
-        out.dataset.level = r.bytes > clipBytes() ? 'error' : r.bytes > 85 * 1024 ? 'warn' : 'ok';
-        sizeStat.append(h('span', `${CLS}-st-arrow`, '→'), out);
-      }
-    }
-    sizeStat.title = !r
-      ? 'Input size'
-      : r.bytes > clipBytes()
-        ? 'Input → output · over 102 KB: Gmail clips this email behind “View entire message”'
-        : 'Input → output size · Gmail clips at 102 KB';
-    const set = setOf(current);
-    const dd = dataOf(current);
-    // An email with Velocity and no data yet: where to give it some.
-    const none = !!current && !dd && VELOCITY_SYNTAX_RE.test(current.text ?? '');
-    casePill.hidden = !none && !(current && set && dd && caseShown());
-    casePrev.hidden = caseNext.hidden = caseDataBtn.hidden = none;
-    if (none) {
-      caseLabel.innerHTML = `<span class="${CLS}-case-name">Add test data</span>`;
-      caseLabel.title = 'Values for the email’s Velocity: written by hand or from an XML file';
-      delete casePill.dataset.level;
-    } else if (!casePill.hidden && set && dd) {
-      const c = set.cases[dd.active];
-      const err = previewError();
-      caseLabel.innerHTML = `<span class="${CLS}-case-name">${esc(c.label)}</span><span class="${CLS}-case-n">${dd.active + 1}/${set.cases.length}</span>`;
-      caseLabel.title = err ? `This case doesn’t render: ${err}` : `${c.title}\nShow it in the files`;
-      err ? (casePill.dataset.level = 'error') : delete casePill.dataset.level;
-      const one = set.cases.length < 2;
-      casePrev.disabled = one;
-      caseNext.disabled = one;
-    }
-    const n = currentSummary()?.issues ?? 0;
-    problemsStat.hidden = !n;
-    problemsStat.innerHTML = `${uiIcon('alert')}<span>${n}</span>`;
+    ui.size = d && { input: bytesOf(d.text ?? ''), output: r?.bytes ?? null, steps: Object.fromEntries(r?.steps.map((step) => [step.id, deltaText(step)]) ?? []) };
+    ui.case = caseStat();
+    ui.summary = currentSummary() ?? null;
   };
 
-  return {
-    widthGrips,
-    overWidth,
-    paintRuler,
-    paintTop,
-    paintCodeHead,
-    paintVersions,
-    paintStatus,
-  };
+  return { widthGrips, overWidth, resetWidth: () => setPreviewWidth(null), paintRuler, paintTop, paintCodeHead, paintVersions, paintStatus };
 }

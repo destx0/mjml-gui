@@ -3,14 +3,11 @@
  */
 import { WINDOW, grow } from '../../clientPreview/draw';
 import { fitScale } from '../../clientPreview/ui';
-import { PageSettings } from '../store';
-import { StudioDom } from './domBuilder';
-import { Doc, GRID_SCALE, GRID_STEPS, Prefs, ZOOM_STEPS, variantOf } from './types';
+import { Doc, GRID_SCALE, GRID_STEPS, ZOOM_STEPS, variantOf } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface ZoomControllerDeps {
-  dom: StudioDom;
-  settings: PageSettings;
-  prefs: Prefs;
+  ui: StudioUi;
   getCurrent: () => Doc | null;
   overWidth: () => number | null;
   persistPrefs: () => void;
@@ -18,8 +15,9 @@ export interface ZoomControllerDeps {
 }
 
 export function createZoomController(deps: ZoomControllerDeps) {
-  const { dom, settings, prefs, getCurrent, overWidth, persistPrefs, paintWidthGrips } = deps;
-  const { stage, slotsHost, zoomBar, zoomLabel, zoomOut, zoomIn } = dom;
+  const { ui, getCurrent, overWidth, persistPrefs, paintWidthGrips } = deps;
+  const { prefs, settings } = ui;
+  const { stage, slots } = ui.els;
 
   const stageWidth = () => {
     const cs = getComputedStyle(stage);
@@ -35,17 +33,14 @@ export function createZoomController(deps: ZoomControllerDeps) {
     const one = settings.view === 'one';
     const scale = one ? oneScale(shownWidth()) : prefs.gridZoom;
     const steps = one ? ZOOM_STEPS : GRID_STEPS;
-    zoomLabel.textContent = `${Math.round(scale * 100)}%`;
-    zoomLabel.title = one
-      ? prefs.zoom === null
-        ? 'Fitted to the width · click for actual size'
-        : 'Click to fit the width'
-      : 'Thumbnail size · click to reset';
-    if (one && prefs.zoom === null) zoomLabel.dataset.fit = '';
-    else delete zoomLabel.dataset.fit;
-    zoomBar.hidden = !getCurrent();
-    zoomOut.disabled = scale <= steps[0] + 1e-6;
-    zoomIn.disabled = scale >= steps[steps.length - 1] - 1e-6;
+    const fit = one && prefs.zoom === null;
+    ui.zoom = getCurrent() && {
+      label: `${Math.round(scale * 100)}%`,
+      title: !one ? 'Thumbnail size · click to reset' : fit ? 'Fitted to the width · click for actual size' : 'Click to fit the width',
+      fit,
+      out: scale > steps[0] + 1e-6,
+      in: scale < steps[steps.length - 1] - 1e-6,
+    };
   };
 
   const pinchFrames = new WeakSet<HTMLIFrameElement>();
@@ -144,7 +139,7 @@ export function createZoomController(deps: ZoomControllerDeps) {
   };
 
   const fitVisible = () => {
-    const slot = (Array.from(slotsHost.children) as HTMLElement[]).find((c) => !c.hidden);
+    const slot = (Array.from(slots.children) as HTMLElement[]).find((c) => !c.hidden);
     slot && fitSlot(slot);
     if (slot?.dataset.kind) stage.dataset.view = slot.dataset.kind;
     paintZoom();
@@ -184,6 +179,8 @@ export function createZoomController(deps: ZoomControllerDeps) {
 
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitVisible()) : null;
   ro?.observe(stage);
+  const onScroll = () => requestAnimationFrame(() => paintWidthGrips());
+  stage.addEventListener('scroll', onScroll, { passive: true });
 
   return {
     oneScale,

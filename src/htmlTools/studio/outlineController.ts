@@ -2,27 +2,20 @@
  * Studio outline (Layers), sticky header, section marking/navigation,
  * drawer view switching (Files | Layers | Search | Changes | Graph), and HTML formatting.
  */
-import { plural } from '../../core/dom';
 import { beautifyHtml } from '../../codeEditor/beautify';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import type { OutlineNode } from '../../codeEditor/outline';
 import { createSections } from '../../codeEditor/sections';
-import { StudioDom } from './domBuilder';
-import { CLS, Doc, DrawerView, Prefs } from './types';
+import { CLS, Doc, DrawerView } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface OutlineControllerDeps {
-  dom: StudioDom;
-  getSearchPanel: () => { el: HTMLElement; refresh: () => void };
-  getVersions: () => { changesEl: HTMLElement; graphEl: HTMLElement; shown: (view: DrawerView) => void };
+  ui: StudioUi;
+  getSearchPanel: () => { refresh: () => void };
+  getVersions: () => { shown: (view: DrawerView) => void };
   getCode: () => CodePaneHandle;
-  prefs: Prefs;
-  getDocs: () => Doc[];
   getCurrent: () => Doc | null;
   getPane: () => 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
-  hasFolder: () => boolean;
-  folderName: () => string;
-  drawerOn: () => boolean;
-  isSplit: () => boolean;
   persistPrefs: () => void;
   paintLayout: () => void;
   jumpPreviewTo: (offset: number) => void;
@@ -30,27 +23,10 @@ export interface OutlineControllerDeps {
 }
 
 export function createOutlineController(deps: OutlineControllerDeps) {
-  const {
-    dom,
-    getSearchPanel,
-    getVersions,
-    getCode,
-    prefs,
-    getDocs,
-    getCurrent,
-    getPane,
-    hasFolder,
-    folderName,
-    drawerOn,
-    isSplit,
-    persistPrefs,
-    paintLayout,
-    jumpPreviewTo,
-    say,
-  } = deps;
-  const { root, drawerTitle, drawerActs, viewBtns, treeMount } = dom;
+  const { ui, getSearchPanel, getVersions, getCode, getCurrent, getPane, persistPrefs, paintLayout, jumpPreviewTo, say } = deps;
+  const { prefs } = ui;
 
-  const outlineShown = () => drawerOn() && prefs.drawerView === 'outline';
+  const outlineShown = () => ui.drawerOn && prefs.drawerView === 'outline';
 
   const isEmail = () => !!getCurrent() && getPane() === 'doc' && getCurrent()!.text !== null;
 
@@ -85,37 +61,18 @@ export function createOutlineController(deps: OutlineControllerDeps) {
     else say('Couldn’t format: the code changed meanwhile, try again', 'error');
   };
 
-  const paintDrawerTitle = () => {
-    const v = prefs.drawerView;
-    drawerTitle.textContent = v === 'outline' ? 'Layers' : v === 'search' ? 'Search' : v === 'changes' ? 'Changes' : v === 'graph' ? 'Graph' : hasFolder() ? folderName() : 'Files';
-    drawerTitle.title = v === 'files' && hasFolder() ? `${folderName()} · ${plural(getDocs().filter((x) => x.kind === 'folder').length, 'file')}` : '';
-    drawerActs.hidden = v !== 'files';
-  };
-
+  /** The view just shown reads what it lists. */
   const paintDrawerView = () => {
     const v = prefs.drawerView;
-    paintDrawerTitle();
-    viewBtns.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
-    root.dataset.drawer = v;
-    treeMount.hidden = v !== 'files';
-    outlinePanel.el.hidden = v !== 'outline';
-    const sp = getSearchPanel();
-    sp.el.hidden = v !== 'search';
-    if (v === 'search') sp.refresh();
-    const { changesEl, graphEl, shown } = getVersions();
-    changesEl.hidden = v !== 'changes';
-    graphEl.hidden = v !== 'graph';
-    shown(v);
+    if (v === 'search') getSearchPanel().refresh();
+    getVersions().shown(v);
     if (outlineShown()) sections.show();
   };
 
+  /** Shows it; again: closes the drawer. */
   const setDrawerView = (view: DrawerView) => {
-    if (prefs.drawerView === view && drawerOn()) {
-      isSplit() ? (prefs.drawerSplit = false) : (prefs.drawer = false);
-    } else {
-      prefs.drawerView = view;
-      if (!drawerOn()) isSplit() ? (prefs.drawerSplit = true) : (prefs.drawer = true);
-    }
+    ui.drawerOn = prefs.drawerView !== view || !ui.drawerOn;
+    prefs.drawerView = view;
     persistPrefs();
     paintDrawerView();
     paintLayout();
@@ -127,7 +84,6 @@ export function createOutlineController(deps: OutlineControllerDeps) {
     resetSticky: sections.resetSticky,
     formatInput,
     setDrawerView,
-    paintDrawerTitle,
     paintDrawerView,
     refreshOutlineSoon: sections.refreshSoon,
     scrolled: sections.scrolled,

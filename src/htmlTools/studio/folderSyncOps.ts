@@ -15,7 +15,6 @@ import { CidMap } from '../imageLibrary';
 import { pref } from '../../settings/preferences';
 import { Pin } from '../../codeEditor/pins';
 import { SessionRenderCache } from '../renderCache';
-import { PageSettings } from '../store';
 import {
   StudioFolderConfig,
   joinRel,
@@ -32,19 +31,16 @@ import { DERIVED_NAME } from '../studioTree';
 import { DEFAULT_CHARS, DEFAULT_TOOLS, ToolRun } from '../toolsInfo';
 import { Pane } from './dataController';
 import {
-  CLS,
   Doc,
   DocData,
   GRID_STEPS,
-  Prefs,
   StudioOptions,
   ZOOM_STEPS,
-  btn,
-  h,
   isDirty,
   loadAllData,
   variantOf,
 } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface FolderSyncState {
   docs: Doc[];
@@ -60,10 +56,7 @@ export interface FolderSyncState {
 export interface FolderSyncOpsDeps {
   state: FolderSyncState;
   opts: StudioOptions;
-  settings: PageSettings;
-  prefs: Prefs;
-  syncBtn: HTMLButtonElement;
-  banner: HTMLElement;
+  ui: StudioUi;
   runs: Map<string, { key: string; run: ToolRun }>;
   cache: SessionRenderCache;
   getCode: () => CodePaneHandle;
@@ -93,9 +86,8 @@ export interface FolderSyncOpsDeps {
   scheduleFolderConfig: () => void;
   refreshTree: () => void;
   paintLayout: () => void;
-  paintTools: () => void;
   paintClients: () => void;
-  paintCenterBar: () => void;
+  paintStatus: () => void;
   paintZoom: () => void;
   process: (delay: number) => void;
   say: (msg: string, level?: '' | 'ok' | 'error') => void;
@@ -106,10 +98,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
   const {
     state,
     opts,
-    settings,
-    prefs,
-    syncBtn,
-    banner,
+    ui,
     runs,
     cache,
     getCode,
@@ -133,14 +122,14 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     scheduleFolderConfig,
     refreshTree,
     paintLayout,
-    paintTools,
     paintClients,
-    paintCenterBar,
+    paintStatus,
     paintZoom,
     process,
     say,
     onDisk,
   } = deps;
+  const { prefs, settings } = ui;
 
   let syncing = false;
 
@@ -176,9 +165,8 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
       code.setWrap(prefs.wrap);
       if (getPane() === 'doc' && code.getMode() !== prefs.mode) code.setMode(prefs.mode);
       paintLayout();
-      paintTools();
       paintClients();
-      paintCenterBar();
+      paintStatus();
       paintZoom();
     } finally {
       state.applyingConfig = false;
@@ -188,36 +176,37 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
   const paintBanner = () => {
     state.conflicts = state.conflicts.filter((d) => state.docs.includes(d) && isDirty(d));
     const d = state.conflicts[0];
-    banner.hidden = !d;
-    banner.innerHTML = '';
-    if (!d) return;
-    const text = h('span', `${CLS}-banner-msg`);
-    text.textContent = `${d.path} changed on disk, and you have unsaved edits${state.conflicts.length > 1 ? ` (+${state.conflicts.length - 1} more)` : ''}`;
-    const reload = btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-btn-xs`, 'Use disk', 'Drop your edits and load the file from disk', async () => {
-      if (!d.entry) return;
-      const r = await readFolderFile(d.entry);
-      d.text = d.disk = r.text;
-      d.mtime = r.lastModified;
+    if (!d) return void (ui.conflict = null);
+    const done = () => {
       state.conflicts = state.conflicts.filter((x) => x !== d);
-      if (d === state.current && getPane() === 'doc') {
-        getCode().setInputValue(r.text, { preserveCursor: true });
-        process(0);
-      }
-      refreshTree();
-      paintBanner();
-    });
-    const keep = btn(`${CLS}-btn ${CLS}-btn-xs`, 'Keep mine', 'Keep your edits (Save overwrites the file on disk)', async () => {
-      if (d.entry) {
+    };
+    ui.conflict = {
+      text: `${d.path} changed on disk, and you have unsaved edits${state.conflicts.length > 1 ? ` (+${state.conflicts.length - 1} more)` : ''}`,
+      async useDisk() {
+        if (!d.entry) return;
         const r = await readFolderFile(d.entry);
-        d.disk = r.text;
+        d.text = d.disk = r.text;
         d.mtime = r.lastModified;
-      }
-      state.conflicts = state.conflicts.filter((x) => x !== d);
-      void saveDoc(d, { silent: false });
-      refreshTree();
-      paintBanner();
-    });
-    banner.append(text, reload, keep);
+        done();
+        if (d === state.current && getPane() === 'doc') {
+          getCode().setInputValue(r.text, { preserveCursor: true });
+          process(0);
+        }
+        refreshTree();
+        paintBanner();
+      },
+      async keepMine() {
+        if (d.entry) {
+          const r = await readFolderFile(d.entry);
+          d.disk = r.text;
+          d.mtime = r.lastModified;
+        }
+        done();
+        void saveDoc(d, { silent: false });
+        refreshTree();
+        paintBanner();
+      },
+    };
   };
 
   const connect = async (handle: FileSystemDirectoryHandle) => {
@@ -370,7 +359,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     if (!state.folder || syncing || isClosed()) return;
     const rootHandle = state.folder;
     syncing = true;
-    syncBtn.disabled = true;
+    ui.syncing = true;
     const imgLib = getImgLib();
     const code = getCode();
     const allData = getAllData();
@@ -501,7 +490,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
       say(`Couldn’t sync: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
       syncing = false;
-      syncBtn.disabled = false;
+      ui.syncing = false;
       onDisk();
     }
   };

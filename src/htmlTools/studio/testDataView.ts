@@ -12,11 +12,11 @@ import TestDataPanel from '../../testData/TestDataPanel.svelte';
 import { duplicateCase, editCase, newCaseXml, removeCase, renameCase } from '../../testData/xmlEdit';
 import { Mounted, mountComponent } from '../../ui/kit';
 import type { Pane } from './dataController';
-import type { StudioDom } from './domBuilder';
 import { DEFAULT_XML, Doc, DocData } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface TestDataViewDeps {
-  dom: StudioDom;
+  ui: StudioUi;
   getCurrent: () => Doc | null;
   getPane: () => Pane;
   dataOf: (d: Doc | null) => DocData | null;
@@ -36,8 +36,7 @@ export interface TestDataViewDeps {
 }
 
 export function createTestDataView(deps: TestDataViewDeps) {
-  const { dom, getCurrent, getPane, dataOf, setOf, parsedOf, output, editData, attachXml, removeData, pickCase, setDataOn, openPane, exportCaseEml, exportAllEml } = deps;
-  const { caseView, codeBody, wrapBtn } = dom;
+  const { ui, getCurrent, getPane, dataOf, setOf, parsedOf, output, editData, attachXml, removeData, pickCase, setDataOn, openPane, exportCaseEml, exportAllEml } = deps;
 
   const preview = new PreviewSwitch(() => {
     const d = getCurrent();
@@ -124,17 +123,15 @@ export function createTestDataView(deps: TestDataViewDeps) {
 
   /** Follows the email, its data and which case is shown. */
   const paint = () => {
-    if (getPane() !== 'case' || caseView.hidden) return;
+    if (getPane() !== 'case' || !ui.caseShown) return;
     data = data ?? create();
     preview.on = !!dataOf(getCurrent())?.on;
     data.changed();
-    mounted = mounted ?? mountComponent(TestDataPanel, { data, preview }, caseView);
+    mounted = mounted ?? mountComponent(TestDataPanel, { data, preview }, ui.els.caseView);
   };
 
   const show = (on: boolean) => {
-    caseView.hidden = !on;
-    codeBody.style.display = on ? 'none' : '';
-    wrapBtn.hidden = on;
+    ui.caseShown = on;
   };
 
   return {

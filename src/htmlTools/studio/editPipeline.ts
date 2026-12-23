@@ -2,7 +2,6 @@
  * Studio edit → tools runner → output pipeline, plus tool toggles and copy-output action.
  */
 import { downloadFile } from '../../exportFiles';
-import { uiIcon } from '../../icons';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { Inspector } from '../devtools/panel';
 import { hashString } from '../renderCache';
@@ -11,11 +10,10 @@ import { PageSettings } from '../store';
 import { TOOLS, ToolRun } from '../toolsInfo';
 import { Pane } from './dataController';
 import { Doc, editDelay, isDirty } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface EditPipelineDeps {
-  root: HTMLElement;
-  copyBtn: HTMLButtonElement;
-  settings: PageSettings;
+  ui: StudioUi;
   isClosed: () => boolean;
   getCode: () => CodePaneHandle;
   getCurrent: () => Doc | null;
@@ -32,7 +30,6 @@ export interface EditPipelineDeps {
   persistSettings: () => void;
   refreshTree: () => void;
   paintTop: () => void;
-  paintTools: () => void;
   paintAll: () => void;
   cancelPrefetch: () => void;
   inspectedView: () => boolean;
@@ -43,9 +40,7 @@ export interface EditPipelineDeps {
 
 export function createEditPipeline(deps: EditPipelineDeps) {
   const {
-    root,
-    copyBtn,
-    settings,
+    ui,
     isClosed,
     getCode,
     getCurrent,
@@ -62,7 +57,6 @@ export function createEditPipeline(deps: EditPipelineDeps) {
     persistSettings,
     refreshTree,
     paintTop,
-    paintTools,
     paintAll,
     cancelPrefetch,
     inspectedView,
@@ -70,6 +64,7 @@ export function createEditPipeline(deps: EditPipelineDeps) {
     renderPreview,
     say,
   } = deps;
+  const { settings } = ui;
 
   const runs = new Map<string, { key: string; run: ToolRun }>();
   const runner = createToolsRunner();
@@ -107,10 +102,8 @@ export function createEditPipeline(deps: EditPipelineDeps) {
       }
       const my = ++processGen;
       const text = d.text;
-      root.dataset.busy = '';
       runner.run(text, settings.tools, settings.chars).then((r) => {
         if (isClosed() || my !== processGen) return;
-        delete root.dataset.busy;
         if (!r) return;
         runs.set(d.id, { key, run: r });
         if (d === getCurrent()) applyRun(d);
@@ -147,7 +140,6 @@ export function createEditPipeline(deps: EditPipelineDeps) {
   const toggleTool = (id: keyof PageSettings['tools']) => {
     settings.tools[id] = !settings.tools[id];
     persistSettings();
-    paintTools();
     process(0);
   };
 
@@ -155,14 +147,12 @@ export function createEditPipeline(deps: EditPipelineDeps) {
     const allOn = TOOLS.every((t) => settings.tools[t.id]);
     TOOLS.forEach((t) => (settings.tools[t.id] = !allOn));
     persistSettings();
-    paintTools();
     process(0);
   };
 
   const toggleCharOpt = (id: keyof PageSettings['chars']) => {
     settings.chars[id] = !settings.chars[id];
     persistSettings();
-    paintTools();
     process(0);
   };
 
@@ -179,8 +169,8 @@ export function createEditPipeline(deps: EditPipelineDeps) {
   const copyOutput = async () => {
     try {
       await navigator.clipboard.writeText(output());
-      copyBtn.innerHTML = uiIcon('check');
-      setTimeout(() => !isClosed() && (copyBtn.innerHTML = uiIcon('copy')), 1200);
+      ui.copied = true;
+      setTimeout(() => (ui.copied = false), 1200);
     } catch {
       say('Couldn’t copy', 'error');
     }

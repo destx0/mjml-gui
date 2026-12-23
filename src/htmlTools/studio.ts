@@ -13,17 +13,20 @@ import { onEmulators, shownId } from '../clientPreview/emulators';
 import { cmdSettings, cmdStudio, evStudio } from '../core/contracts';
 import { pref } from '../settings/preferences';
 import { plural } from '../core/dom';
+import { pickFiles } from '../core/pickFiles';
+import { mountComponent } from '../ui/kit';
+import { appHeaderLinks } from '../workspace/ui/appMenu';
+import { EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
 import { createCodePane } from '../codeEditor/codePane';
 import { loadAddedImages } from './imageLibrary';
 import { SessionRenderCache, SummaryInfo, renderCacheKey } from './renderCache';
-import { PageSettings, loadSettings } from './store';
+import { loadSettings } from './store';
 import { ensureStudioCss } from './studioCss';
 import { createCaseExport } from './studio/caseExport';
 import { createTestDataView } from './studio/testDataView';
 import { createClientsController } from './studio/clientsController';
 import { createCodeChecks } from './studio/codeChecks';
 import { createDataController } from './studio/dataController';
-import { buildStudioDom } from './studio/domBuilder';
 import { createEditPipeline } from './studio/editPipeline';
 import { createEventsController } from './studio/eventsController';
 import { createFolderController } from './studio/folderController';
@@ -35,8 +38,10 @@ import { createPrefetcher } from './studio/prefetch';
 import { createPreviewRenderer } from './studio/previewRenderer';
 import { createPreviewSync } from './studio/previewSync';
 import { provideStudioPlace } from './studio/paletteCommands';
-import { createSendModal } from './studio/sendModal';
+import { StudioSend } from './studio/send.svelte';
 import { createStatusPainter } from './studio/statusPainter';
+import { StudioUi } from './studio/ui.svelte';
+import StudioPage from './studio/view/StudioPage.svelte';
 import { createTreeController } from './studio/treeController';
 import { Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor } from './studio/types';
 import { createStudioVersions } from './studio/versionsController';
@@ -50,15 +55,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   ensureClientPreviewStyles();
   ensureStudioCss();
 
-  const settings: PageSettings = loadSettings(DEFAULT_VARIANT);
-  if (!variantOf(settings.current)) settings.current = DEFAULT_VARIANT;
-  settings.current = shownId(VARIANTS, settings.current);
-  const prefs = loadPrefs();
-  if (opts.mode) prefs.mode = opts.mode;
+  const savedSettings = loadSettings(DEFAULT_VARIANT);
+  if (!variantOf(savedSettings.current)) savedSettings.current = DEFAULT_VARIANT;
+  savedSettings.current = shownId(VARIANTS, savedSettings.current);
+  const savedPrefs = loadPrefs();
+  if (opts.mode) savedPrefs.mode = opts.mode;
 
   let closed = false;
-  let charsOpen = false;
-  let xmlTarget: Doc | null = null;
   let msgTimer = 0;
   let place = null as ReturnType<typeof provideStudioPlace> | null;
 
@@ -75,64 +78,75 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     variables: () => dataCtrl.variableNames(),
     images: () => imgLib.lib.images.map((i) => `cid:${i.name.replace(/\.[^.]+$/, '')}`),
   });
-  const dom = buildStudioDom(editor, prefs, codeChecks, {
-    onClose: () => close(),
-    onSync: () => void folderCtrl.syncFolder(true),
-    onSave: () => void save(),
-    onToggleSend: () => sendModal.setOpen(!!dom.sendBg.hidden),
-    onCloseSend: () => sendModal.setOpen(false),
-    onSendAddTyped: () => sendModal.addTyped(),
-    onSendGo: () => void sendModal.send(),
-    onCopyOutput: () => void editPipe.copyOutput(),
-    onDownloadOutput: () => editPipe.downloadOutput(),
-    onOpenAddMenu: (anchor) => treeCtrl.openAddMenu(anchor),
-    onOpenFolder: () => void folderCtrl.openFolder(),
-    onSetDrawerView: (view) => outlineCtrl.setDrawerView(view),
-    onOpenBranches: (anchor) => void versionsCtrl.versions.branches.menu(anchor),
-    onAddLibraryImages: (files) => void imgLib.addToLibrary(files),
-    onPickXmlFile: (file) => {
-      const d = xmlTarget || folderCtrl.getCurrent();
-      xmlTarget = null;
-      if (d) void dataCtrl.loadXmlFile(file, d);
-    },
-    onAddFiles: (files) => void folderCtrl.addFiles(files),
-    onSetCodeMode: (mode) => code.setMode(mode),
-    onToggleWrap: () => toggleWrap(),
-    onAddMissing: () => {
-      const d = folderCtrl.getCurrent();
+  const links = appHeaderLinks(editor, () => close());
+  const withDoc = (run: (d: Doc) => unknown) => () => {
+    const d = folderCtrl.getCurrent();
+    if (d) run(d);
+  };
+  const addFiles = () => pickFiles({ accept: '.html,.htm,.vm,text/html', multiple: true }, (files) => void folderCtrl.addFiles(files));
+  const ui = new StudioUi(savedPrefs, savedSettings, {
+    close: () => close(),
+    home: links.onHome,
+    appMenu: links.onMenu,
+    sync: () => void folderCtrl.syncFolder(true),
+    save: () => void save(),
+    send: () => send.open(),
+    copyOutput: () => void editPipe.copyOutput(),
+    downloadOutput: () => editPipe.downloadOutput(),
+    addMenu: (anchor) => treeCtrl.openAddMenu(anchor),
+    addFiles,
+    newFile: () => void folderCtrl.newFile(),
+    example: () => void folderCtrl.addFiles([new File([EXAMPLE_EMAIL], EXAMPLE_NAME, { type: 'text/html' })]),
+    openFolder: () => void folderCtrl.openFolder(),
+    closeFolder: () => void folderCtrl.closeFolder(),
+    reconnect: () => void folderCtrl.reconnect(),
+    branches: (anchor) => void versionsCtrl.versions.branches.menu(anchor),
+    drawerView: (view) => outlineCtrl.setDrawerView(view),
+    codeMode: (mode) => code.setMode(mode),
+    toggleWrap: () => toggleWrap(),
+    addMissing: () => {
       if (dataCtrl.getPane() === 'cidmap') imgLib.addMissingCidsToMap();
-      else if (d) dataCtrl.addMissing(d);
+      else withDoc((d) => dataCtrl.addMissing(d))();
     },
-    onFormatInput: () => outlineCtrl.formatInput(),
-    onSetView: (view) => clientsCtrl.setView(view),
-    onRerenderAll: () => prefetcher.rerenderAll(folderCtrl.getCurrent()),
-    onToggleDark: () => clientsCtrl.toggleDark(),
-    onToggleRightCard: () => layoutCtrl.toggleRight(),
-    onStepZoom: (dir) => zoomCtrl.stepZoom(dir),
-    onResetZoom: () => zoomCtrl.resetZoom(),
-    onCheckWorker: () => void workerCtrl.checkWorker(),
-    onSetUpWorker: () => openEmulators('outlookWorker'),
-    onToggleToolsFold: () => clientsCtrl.toggleToolsFold(),
-    onToggleAllTools: () => editPipe.toggleAllTools(),
-    onToggleTool: (id) => editPipe.toggleTool(id),
-    onToggleCharsPanel: () => {
-      charsOpen = !charsOpen;
-      clientsCtrl.paintTools();
-    },
-    onToggleCharOpt: (id) => editPipe.toggleCharOpt(id),
-    onToggleLeft: () => layoutCtrl.toggleLeft(),
-    onToggleDrawer: () => layoutCtrl.toggleDrawer(),
-    onStepCase: (dir) => dataCtrl.stepCase(dir),
-    onRevealCase: () => dataCtrl.revealCase(),
-    onToggleCaseData: () => {
-      const d = folderCtrl.getCurrent();
-      if (d) dataCtrl.toggleCaseData(d);
-    },
-    onToggleFindings: () => clientsCtrl.toggleFindings(),
-    onToggleScrollSync: () => toggleScrollSync(),
-    onToggleWidthRuler: () => toggleRuler(),
-    onStageScrollForGrips: () => statusPainter.widthGrips.paint(),
+    format: () => outlineCtrl.formatInput(),
+    backToEmail: withDoc((d) => dataCtrl.openPane(d, 'doc')),
+    view: (view) => clientsCtrl.setView(view),
+    rerender: () => prefetcher.rerenderAll(folderCtrl.getCurrent()),
+    toggleDark: () => clientsCtrl.toggleDark(),
+    client: (id) => (settings.view === 'one' ? clientsCtrl.pickClient(id) : clientsCtrl.toggleShown(id)),
+    emulatorSettings: (setting) => openEmulators(setting),
+    checkWorker: () => void workerCtrl.checkWorker(),
+    toggleRight: () => layoutCtrl.toggleRight(),
+    toggleLeft: () => layoutCtrl.toggleLeft(),
+    toggleDrawer: () => layoutCtrl.toggleDrawer(),
+    resize: (what, from, dx) => layoutCtrl.resize(what, from, dx),
+    resized: (what, reset) => layoutCtrl.resized(what, reset),
+    zoom: (dir) => zoomCtrl.stepZoom(dir),
+    resetZoom: () => zoomCtrl.resetZoom(),
+    resetWidth: () => statusPainter.resetWidth(),
+    toolsFold: () => clientsCtrl.toggleToolsFold(),
+    tool: (id) => editPipe.toggleTool(id),
+    allTools: () => editPipe.toggleAllTools(),
+    char: (id) => editPipe.toggleCharOpt(id),
+    stepCase: (dir) => dataCtrl.stepCase(dir),
+    revealCase: () => dataCtrl.revealCase(),
+    caseData: withDoc((d) => dataCtrl.toggleCaseData(d)),
+    findings: () => clientsCtrl.toggleFindings(),
+    scrollSync: () => toggleScrollSync(),
+    widthRuler: () => toggleRuler(),
   });
+  const { prefs, settings } = ui;
+  const send = new StudioSend({
+    ui,
+    isClosed: () => closed,
+    getCurrent: () => folderCtrl.getCurrent(),
+    previewHtml: () => dataCtrl.previewHtml(),
+    payloadOf: (html) => imgLib.payloadOf(html),
+    say: (text, state) => say(text, state),
+  });
+  // The page first: what the controllers draw into is there from the start.
+  const page = mountComponent(StudioPage, { ui, send });
+  const { slots } = ui.els;
 
   /** Ctrl+S: tidied first where Settings asks for it (the email's own code only). */
   const save = () => {
@@ -143,12 +157,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     prefs.wrap = !prefs.wrap;
     folderCtrl.persistPrefs();
     code.setWrap(prefs.wrap);
-    statusPainter.paintCodeHead();
   };
   const toggleScrollSync = () => {
     prefs.scrollSync = !prefs.scrollSync;
     folderCtrl.persistPrefs();
-    dom.scrollSyncBtn.setAttribute('aria-pressed', String(prefs.scrollSync));
     previewRen.renderPreview();
     if (prefs.scrollSync) previewSync.onCodeScroll();
   };
@@ -159,15 +171,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
 
   const say = (text: string, state: '' | 'ok' | 'error' = '') => {
-    dom.msgText.textContent = text;
-    dom.msgText.title = text;
-    state ? (dom.msgText.dataset.state = state) : delete dom.msgText.dataset.state;
+    ui.message = { text, state };
     clearTimeout(msgTimer);
-    if (state !== 'error') msgTimer = window.setTimeout(() => (dom.msgText.textContent = ''), 4000);
+    if (state !== 'error') msgTimer = window.setTimeout(() => (ui.message = { text: '', state: '' }), 4000);
   };
-  const visibleSlot = () => (Array.from(dom.slotsHost.children) as HTMLElement[]).find((c) => !c.hidden) || null;
+  const visibleSlot = () => (Array.from(slots.children) as HTMLElement[]).find((c) => !c.hidden) || null;
   const showSlot = (slot: HTMLElement | null) => {
-    for (const child of Array.from(dom.slotsHost.children) as HTMLElement[]) child.hidden = child !== slot;
+    for (const child of Array.from(slots.children) as HTMLElement[]) child.hidden = child !== slot;
     zoomCtrl.fitVisible();
     eventsCtrl.syncInspector();
   };
@@ -178,18 +188,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     previewSync.clearMatches();
     statusPainter.paintTop();
     statusPainter.paintCodeHead();
-    clientsCtrl.paintTools();
     statusPainter.paintStatus();
     if (dataCtrl.dataOf(folderCtrl.getCurrent())) treeCtrl.refreshLabels();
-    clientsCtrl.paintCenterBar();
     clientsCtrl.paintClients();
   };
 
   /* ================= controllers ================= */
   const editPipe = createEditPipeline({
-    root: dom.root,
-    copyBtn: dom.copyBtn,
-    settings,
+    ui,
     isClosed: () => closed,
     getCode: () => code,
     getCurrent: () => folderCtrl.getCurrent(),
@@ -206,7 +212,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     persistSettings: () => folderCtrl.persistSettings(),
     refreshTree: () => treeCtrl.refreshTree(),
     paintTop: () => statusPainter.paintTop(),
-    paintTools: () => clientsCtrl.paintTools(),
     paintAll,
     cancelPrefetch: () => prefetcher.cancelPrefetch(),
     inspectedView: () => dataCtrl.inspectedView(),
@@ -216,18 +221,12 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
 
   const outlineCtrl = createOutlineController({
-    dom,
+    ui,
     getSearchPanel: () => eventsCtrl.searchPanel,
     getVersions: () => versionsCtrl,
     getCode: () => code,
-    prefs,
-    getDocs: () => folderCtrl.getDocs(),
     getCurrent: () => folderCtrl.getCurrent(),
     getPane: () => dataCtrl.getPane(),
-    hasFolder: () => !!folderCtrl.getFolder(),
-    folderName: () => folderCtrl.folderName(),
-    drawerOn: () => layoutCtrl.drawerOn(),
-    isSplit: () => layoutCtrl.isSplit(),
     persistPrefs: () => folderCtrl.persistPrefs(),
     paintLayout: () => layoutCtrl.paintLayout(),
     jumpPreviewTo: (offset) => previewSync.jumpPreviewTo(offset),
@@ -252,6 +251,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onSectionStep: (dir) => outlineCtrl.stepSections(dir),
     onEditor: codeChecks.attach,
     onModeChange: (m) => {
+      ui.mode = m;
       if (dataCtrl.getPane() === 'doc') {
         prefs.mode = m;
         folderCtrl.persistPrefs();
@@ -335,10 +335,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   const folderCtrl = createFolderController({
     opts,
-    settings,
-    prefs,
-    syncBtn: dom.syncBtn,
-    banner: dom.banner,
+    ui,
     runs: editPipe.runs,
     cache,
     getCode: () => code,
@@ -364,9 +361,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     refreshTree: () => treeCtrl.refreshTree(),
     paintTop: () => statusPainter.paintTop(),
     paintLayout: () => layoutCtrl.paintLayout(),
-    paintTools: () => clientsCtrl.paintTools(),
     paintClients: () => clientsCtrl.paintClients(),
-    paintCenterBar: () => clientsCtrl.paintCenterBar(),
+    paintStatus: () => statusPainter.paintStatus(),
     paintZoom: () => zoomCtrl.paintZoom(),
     paintAll,
     paintEmpty: () => previewRen.paintEmpty(),
@@ -401,7 +397,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     getFolder: () => folderCtrl.getFolder(),
     folderName: () => folderCtrl.folderName(),
     isClosed: () => closed,
-    fromAddr: () => sendModal.fromAddr(),
+    fromAddr: () => send.from,
     setOf: dataCtrl.setOf,
     dataOf: dataCtrl.dataOf,
     allData: dataCtrl.allData,
@@ -416,7 +412,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
 
   const testData = createTestDataView({
-    dom,
+    ui,
     getCurrent: () => folderCtrl.getCurrent(),
     getPane: () => dataCtrl.getPane(),
     dataOf: dataCtrl.dataOf,
@@ -434,7 +430,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
 
   const treeCtrl = createTreeController({
-    dom,
+    ui,
     allData: dataCtrl.allData,
     getDocs: () => folderCtrl.getDocs(),
     getCurrent: () => folderCtrl.getCurrent(),
@@ -458,10 +454,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     openCidMap: dataCtrl.openCidMap,
     pickCase: dataCtrl.pickCase,
     showCaseData: dataCtrl.showCaseData,
-    pickXml: (d) => {
-      xmlTarget = d;
-      dom.xmlInput.click();
-    },
+    pickXml: (d) => pickFiles({ accept: '.xml,application/xml,text/xml' }, ([file]) => void dataCtrl.loadXmlFile(file, d)),
     pasteXml: dataCtrl.pasteXml,
     setDataOn: dataCtrl.setDataOn,
     removeData: dataCtrl.removeData,
@@ -480,16 +473,14 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     exportCaseEml: caseExp.exportCaseEml,
     newFile: folderCtrl.newFile,
     openFolder: folderCtrl.openFolder,
-    reconnect: folderCtrl.reconnect,
-    closeFolder: folderCtrl.closeFolder,
-    paintDrawerTitle: outlineCtrl.paintDrawerTitle,
+    addFiles,
+    addImages: (folder) => pickFiles({ accept: folder ? '' : 'image/*,.png,.jpg,.jpeg,.gif,.webp,.svg', multiple: true, folder }, (files) => void imgLib.addToLibrary(files)),
     say,
   });
 
   const layoutCtrl = createLayoutController({
-    dom,
+    ui,
     code,
-    prefs,
     persistPrefs: () => folderCtrl.persistPrefs(),
     fitVisible: () => zoomCtrl.fitVisible(),
   });
@@ -503,10 +494,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
 
   const clientsCtrl = createClientsController({
-    dom,
-    settings,
-    prefs,
-    getCharsOpen: () => charsOpen,
+    ui,
     getCurrent: () => folderCtrl.getCurrent(),
     getRun: editPipe.run,
     keyFor,
@@ -517,14 +505,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     persistPrefs: () => folderCtrl.persistPrefs(),
     paintStatus: () => statusPainter.paintStatus(),
     renderPreview: () => previewRen.renderPreview(),
-    openEmulators,
   });
   const offEmulators = onEmulators(clientsCtrl.followEmulators);
 
   const statusPainter = createStatusPainter({
-    dom,
-    settings,
-    prefs,
+    ui,
     getCode: () => code,
     getCurrent: () => folderCtrl.getCurrent(),
     getFolder: () => folderCtrl.getFolder(),
@@ -543,25 +528,20 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     previewError: () => dataCtrl.preview().error,
     shownIds: clientsCtrl.shownIds,
     currentSummary: clientsCtrl.currentSummary,
-    openPane: dataCtrl.openPane,
     visibleSlot,
     clearMatches: () => previewSync.clearMatches(),
     fitVisible: () => zoomCtrl.fitVisible(),
   });
 
   const workerCtrl = createWorkerStatus({
-    workerLine: dom.workerLine,
-    getWorker: dom.getWorker,
-    settings,
+    ui,
     shownIds: clientsCtrl.shownIds,
     isClosed: () => closed,
     onOnlineAgain: () => previewRen.renderPreview(),
   });
 
   const zoomCtrl = createZoomController({
-    dom,
-    settings,
-    prefs,
+    ui,
     getCurrent: () => folderCtrl.getCurrent(),
     overWidth: statusPainter.overWidth,
     persistPrefs: () => folderCtrl.persistPrefs(),
@@ -569,12 +549,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
 
   const previewRen = createPreviewRenderer({
-    stage: dom.stage,
-    slotsHost: dom.slotsHost,
-    empty: dom.empty,
-    fileInput: dom.fileInput,
+    ui,
     code,
-    settings,
     cache,
     summaries,
     findingsBy,
@@ -584,10 +560,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     editedSlots: dataCtrl.editedSlots,
     inspectDrawOpts: dataCtrl.INSPECT_DRAW,
     isClosed: () => closed,
-    getDocs: () => folderCtrl.getDocs(),
     getCurrent: () => folderCtrl.getCurrent(),
     getPane: () => dataCtrl.getPane(),
-    getPendingFolder: () => folderCtrl.getPendingFolder(),
     getRun: editPipe.run,
     getInspector: () => eventsCtrl.getInspector(),
     getOlStatus: () => workerCtrl.getStatus(),
@@ -611,17 +585,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     openDocPane: (d) => dataCtrl.openPane(d, 'doc'),
     pickClient: clientsCtrl.pickClient,
     setView: clientsCtrl.setView,
-    paintCenterBar: clientsCtrl.paintCenterBar,
+    paintStatus: statusPainter.paintStatus,
     paintClients: clientsCtrl.paintClients,
     autoDraft: dataCtrl.autoDraft,
     dataChanged: dataCtrl.dataChanged,
     takeFresh: (fid, cid) => prefetcher.takeFresh(fid, cid),
     cancelPrefetch: () => prefetcher.cancelPrefetch(),
     schedulePrefetch: () => prefetcher.schedulePrefetch(),
-    reconnect: folderCtrl.reconnect,
-    openFolder: folderCtrl.openFolder,
-    newFile: folderCtrl.newFile,
-    addFiles: folderCtrl.addFiles,
     say,
   });
 
@@ -650,18 +620,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     say,
   });
 
-  const sendModal = createSendModal({
-    dom,
-    isClosed: () => closed,
-    getCurrent: () => folderCtrl.getCurrent(),
-    hasRun: () => !!editPipe.run(),
-    previewHtml: dataCtrl.previewHtml,
-    payloadOf: imgLib.payloadOf,
-    say,
-  });
-
   const previewSync = createPreviewSync({
-    stage: dom.stage,
+    stage: ui.els.stage,
     code,
     prefs,
     getPane: () => dataCtrl.getPane(),
@@ -671,9 +631,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
 
   const eventsCtrl = createEventsController({
-    dom,
-    prefs,
-    settings,
+    ui,
     runs: editPipe.runs,
     cache,
     getCode: () => code,
@@ -686,10 +644,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     getConflicts: () => folderCtrl.getConflicts(),
     getSavingNow: () => folderCtrl.getSavingNow(),
     hasDirtyOrPending: folderCtrl.hasDirtyOrPending,
-    drawerOn: layoutCtrl.drawerOn,
-    isSplit: layoutCtrl.isSplit,
-    isSendOpen: sendModal.isOpen,
-    closeSend: () => sendModal.setOpen(false),
+    isSendOpen: () => !!send.to,
     closeFindings: clientsCtrl.closeFindings,
     visibleSlot,
     measurePicked: previewRen.measurePicked,
@@ -720,25 +675,18 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     say,
   });
 
-  /* ================= DOM mount, lifecycle & startup ================= */
-  dom.drawer.append(
-    dom.drawerHead,
-    dom.reconnectSlot,
-    dom.treeMount,
-    outlineCtrl.outlinePanel.el,
-    eventsCtrl.searchPanel.el,
-    versionsCtrl.changesEl,
-    versionsCtrl.graphEl,
-    dom.drawerFoot,
-    dom.fileInput,
-    dom.xmlInput,
-    dom.imageInput,
-    dom.imageDirInput,
-  );
-  dom.codeBody.append(code.el);
-  dom.center.append(dom.stage, statusPainter.widthGrips.el, dom.findingsPop, dom.banner, dom.right);
-  dom.root.append(dom.top, dom.body, dom.statusBar.el, dom.sendBg);
-  document.body.appendChild(dom.root);
+  /* ================= lifecycle & startup ================= */
+  ui.els.code.append(code.el);
+  ui.versions = versionsCtrl.versions;
+  ui.parts = {
+    outline: outlineCtrl.outlinePanel.el,
+    search: eventsCtrl.searchPanel.el,
+    grips: statusPainter.widthGrips.el,
+    compat: codeChecks.compatButton,
+    errors: codeChecks.problemsButton,
+    inspect: eventsCtrl.inspectButtons,
+  };
+  eventsCtrl.searchPanel.el.hidden = false;
   eventsCtrl.mountInspector();
 
   const close = () => {
@@ -757,7 +705,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     outlineCtrl.dispose();
     dataCtrl.dispose();
     folderCtrl.dispose();
-    dom.statusBar.closeMenu();
     caseExp.dispose();
     testData.dispose();
     versionsCtrl.dispose();
@@ -771,7 +718,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     cache.clear();
     code.dispose();
     codeChecks.dispose();
-    dom.root.remove();
+    page.destroy();
     onClose();
   };
 
@@ -798,7 +745,6 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     return true;
   };
   place = provideStudioPlace({
-    dom,
     prefs,
     settings,
     code,
@@ -811,7 +757,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     zoom: zoomCtrl,
     edit: editPipe,
     cases: caseExp,
-    send: sendModal,
+    send,
+    addFiles,
     prefetch: prefetcher,
     worker: workerCtrl,
     events: eventsCtrl,

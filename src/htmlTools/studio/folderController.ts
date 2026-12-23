@@ -19,7 +19,7 @@ import {
 import { CID_MAP_NAME, CID_MAP_PATH, CidMap } from '../imageLibrary';
 import { Pin } from '../../codeEditor/pins';
 import { SessionRenderCache } from '../renderCache';
-import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, saveFile, saveSettings } from '../store';
+import { HtmlFile, deleteFile, isHtmlFile, loadFiles, saveFile, saveSettings } from '../store';
 import {
   FolderEmailState,
   StudioFolderConfig,
@@ -35,14 +35,12 @@ import { DERIVED_NAME } from '../studioTree';
 import { ToolRun } from '../toolsInfo';
 import { Pane } from './dataController';
 import { FolderSyncState, createFolderSyncOps } from './folderSyncOps';
-import { Doc, DocData, Prefs, StudioOptions, isDirty, newId, saveAllData, savePrefs } from './types';
+import { Doc, DocData, StudioOptions, isDirty, newId, saveAllData, savePrefs } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface FolderControllerDeps {
   opts: StudioOptions;
-  settings: PageSettings;
-  prefs: Prefs;
-  syncBtn: HTMLButtonElement;
-  banner: HTMLElement;
+  ui: StudioUi;
   runs: Map<string, { key: string; run: ToolRun }>;
   cache: SessionRenderCache;
   getCode: () => CodePaneHandle;
@@ -77,9 +75,8 @@ export interface FolderControllerDeps {
   refreshTree: () => void;
   paintTop: () => void;
   paintLayout: () => void;
-  paintTools: () => void;
   paintClients: () => void;
-  paintCenterBar: () => void;
+  paintStatus: () => void;
   paintZoom: () => void;
   paintAll: () => void;
   paintEmpty: () => void;
@@ -93,10 +90,7 @@ export interface FolderControllerDeps {
 export function createFolderController(deps: FolderControllerDeps) {
   const {
     opts,
-    settings,
-    prefs,
-    syncBtn,
-    banner,
+    ui,
     runs,
     cache,
     getCode,
@@ -122,9 +116,8 @@ export function createFolderController(deps: FolderControllerDeps) {
     refreshTree,
     paintTop,
     paintLayout,
-    paintTools,
     paintClients,
-    paintCenterBar,
+    paintStatus,
     paintZoom,
     paintAll,
     paintEmpty,
@@ -133,6 +126,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     say,
     onDisk,
   } = deps;
+  const { prefs, settings } = ui;
 
   const state: FolderSyncState = {
     docs: [],
@@ -401,10 +395,7 @@ export function createFolderController(deps: FolderControllerDeps) {
   const syncOps = createFolderSyncOps({
     state,
     opts,
-    settings,
-    prefs,
-    syncBtn,
-    banner,
+    ui,
     runs,
     cache,
     getCode,
@@ -428,9 +419,8 @@ export function createFolderController(deps: FolderControllerDeps) {
     scheduleFolderConfig,
     refreshTree,
     paintLayout,
-    paintTools,
     paintClients,
-    paintCenterBar,
+    paintStatus,
     paintZoom,
     process,
     say,

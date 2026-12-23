@@ -7,10 +7,7 @@
 import { pref } from '../../settings/preferences';
 import { parseDataXml, renderCase } from '../../testData/dataSet';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
-import { mountComponent } from '../../ui/kit';
 import { createVersions } from '../../versions/controller';
-import ChangesView from '../../versions/ChangesView.svelte';
-import GraphView from '../../versions/GraphView.svelte';
 import { leaf } from '../../versions/types';
 import { Author, FileStatus, Repo, createRepo } from '../../workspace/git';
 import { kvGet } from '../../workspace/idb';
@@ -21,7 +18,7 @@ import { isHtmlFile } from '../store';
 import { joinRel, readDiskText } from '../studioFolder';
 import { DERIVED_NAME } from '../studioTree';
 import type { Pane } from './dataController';
-import { CLS, Doc, DocData, DrawerView, h } from './types';
+import { Doc, DocData, DrawerView } from './types';
 
 const isEmailPath = (path: string) => isHtmlFile({ name: leaf(path) }) && leaf(path).toLowerCase() !== DERIVED_NAME.toLowerCase();
 /** What a version holds: emails, test data, stylesheets and images. */
@@ -203,13 +200,8 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     },
   });
 
-  const changesEl = h('div', `${CLS}-versions`);
-  const graphEl = h('div', `${CLS}-versions`);
-  const mounted = [mountComponent(ChangesView, { versions }, changesEl), mountComponent(GraphView, { versions }, graphEl)];
 
   return {
-    changesEl,
-    graphEl,
     versions,
     isOn: () => !!started,
     onDisk,
@@ -219,7 +211,6 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     dispose: () => {
       disposed = true;
       clearTimeout(timer);
-      mounted.forEach((m) => m.destroy());
       versions.dispose();
     },
   };

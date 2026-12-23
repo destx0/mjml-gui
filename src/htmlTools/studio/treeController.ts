@@ -1,19 +1,18 @@
 /**
  * Studio files tree controller (`@pierre/trees` adapter, row decorators,
- * icon mapping, context menus, active row sync, `+ Add` menu, and drawer footer).
+ * icon mapping, context menus, active row sync, `+ Add` menu, and what the drawer counts).
  */
 import { FileTree, type FileTreeRowAttributes, type FileTreeRowDecoration, type FileTreeRowDecorationContext } from '@pierre/trees';
-import { esc, keyHint as mod, plural } from '../../core/dom';
-import { uiIcon } from '../../icons';
+import { keyHint as mod, plural } from '../../core/dom';
 import { menu, type MenuItem } from '../../workspace/ui/kit';
 import { DataSet } from '../../testData/dataSet';
 import { supportsFolderPicker } from '../folderSync';
 import { CID_MAP_NAME, CID_MAP_PATH, IMAGES_FOLDER, ImageIndex, LibImage, CidMap, brokenCidMappings, cidsForImage, missingCids } from '../imageLibrary';
 import { FOLDER_ICON_CSS, TREE_SPRITE } from '../studioIcons';
 import { StudioTree, buildStudioTree, compareByRank, entryAt } from '../studioTree';
-import { StudioDom } from './domBuilder';
 import { createTreeOpenState } from './treeOpenState';
-import { CLS, Doc, DocData, btn, h, isDirty } from './types';
+import { Doc, DocData, isDirty } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
 
@@ -28,7 +27,7 @@ ${FOLDER_ICON_CSS}
 `;
 
 export interface TreeControllerDeps {
-  dom: StudioDom;
+  ui: StudioUi;
   allData: Record<string, DocData>;
   getDocs: () => Doc[];
   getCurrent: () => Doc | null;
@@ -78,15 +77,15 @@ export interface TreeControllerDeps {
   exportCaseEml: (d: Doc, i: number) => Promise<void>;
   newFile: () => Promise<void>;
   openFolder: () => Promise<void>;
-  reconnect: () => Promise<void>;
-  closeFolder: () => Promise<void>;
-  paintDrawerTitle: () => void;
+  /** Ask for emails, or images for the library (or a folder of them). */
+  addFiles: () => void;
+  addImages: (folder?: boolean) => void;
   say: (msg: string, level?: '' | 'ok' | 'error') => void;
 }
 
 export function createTreeController(deps: TreeControllerDeps) {
   const {
-    dom,
+    ui,
     allData,
     getDocs,
     getCurrent,
@@ -129,12 +128,10 @@ export function createTreeController(deps: TreeControllerDeps) {
     exportCaseEml,
     newFile,
     openFolder,
-    reconnect,
-    closeFolder,
-    paintDrawerTitle,
+    addFiles,
+    addImages,
     say,
   } = deps;
-  const { treeMount, reconnectSlot, drawerFoot, folderText, fileInput, imageInput, imageDirInput } = dom;
 
   let treeModel: StudioTree = buildStudioTree([], () => null, false);
   let sortFn = compareByRank(treeModel.rank);
@@ -176,8 +173,8 @@ export function createTreeController(deps: TreeControllerDeps) {
     const imgLib = getImgLib();
     const miss = current?.text ? missingCids(current.text, imgLib.lib) : [];
     return [
-      { label: 'Add images…', icon: 'upload', hint: folder ? `Saves to ${IMAGES_FOLDER}/` : '.png .jpg .gif', run: () => imageInput.click() },
-      { label: 'Add a folder of images…', icon: 'folder', run: () => imageDirInput.click() },
+      { label: 'Add images…', icon: 'upload', hint: folder ? `Saves to ${IMAGES_FOLDER}/` : '.png .jpg .gif', run: () => addImages() },
+      { label: 'Add a folder of images…', icon: 'folder', run: () => addImages(true) },
       { separator: true, label: '' },
       { label: `Open ${CID_MAP_NAME}`, icon: 'code', hint: 'Map cid: IDs → filenames', run: () => openCidMap() },
       ...(miss.length ? [{ label: `Add ${miss.length} missing ID${miss.length === 1 ? '' : 's'} to ${CID_MAP_NAME}`, icon: 'plus' as const, run: () => addMissingCidsToMap() }] : []),
@@ -483,29 +480,12 @@ export function createTreeController(deps: TreeControllerDeps) {
     selectedFor = activePath;
   };
 
+  /** What the drawer says about them: how many, unsaved ones, a folder to reopen. */
   const paintDrawer = () => {
     const docs = getDocs();
-    const folder = getFolder();
-    const pendingFolder = getPendingFolder();
-    const uploads = docs.filter((d) => d.kind === 'upload');
-    paintDrawerTitle();
-    reconnectSlot.innerHTML = '';
-    if (pendingFolder) {
-      reconnectSlot.append(
-        btn(`${CLS}-btn ${CLS}-btn-subtle ${CLS}-reconnect`, `${uiIcon('folder')}<span>Reopen ${esc(pendingFolder.name)}</span>`, 'Allow access to the folder you had open', () => void reconnect()),
-      );
-    }
-    reconnectSlot.hidden = !pendingFolder;
-    treeMount.dataset.empty = docs.length ? '' : 'true';
-    const dirty = docs.filter(isDirty).length;
-    drawerFoot.hidden = !folder && !uploads.length;
-    drawerFoot.innerHTML = '';
-    const footText = h('span', `${CLS}-st-msg`);
-    footText.textContent = [plural(docs.length, 'file'), dirty ? `${dirty} unsaved` : ''].filter(Boolean).join(' · ');
-    drawerFoot.append(footText);
-    if (folder) drawerFoot.append(btn(`${CLS}-btn ${CLS}-btn-xs`, 'Close folder', 'Unlink the folder (files on disk stay as they are)', () => void closeFolder()));
-    folderText.textContent = folder ? folderName() : '';
-    folderText.title = folder ? `Folder: ${folderName()}` : '';
+    ui.pending = getPendingFolder()?.name ?? '';
+    ui.folder = getFolder() ? folderName() : '';
+    ui.files = { total: docs.length, inFolder: docs.filter((d) => d.kind === 'folder').length, unsaved: docs.filter(isDirty).length };
   };
 
   const refreshTree = () => {
@@ -531,7 +511,7 @@ export function createTreeController(deps: TreeControllerDeps) {
     sortFn = compareByRank(treeModel.rank);
     const sig = treeModel.paths.join('\n');
     scope = folder ? folderName() : '';
-    if (treeSig === null) tree.render({ containerWrapper: treeMount });
+    if (treeSig === null) tree.render({ containerWrapper: ui.els.tree });
     syncingSel = true;
     try {
       if (sig !== treeSig) {
@@ -571,11 +551,11 @@ export function createTreeController(deps: TreeControllerDeps) {
     const folder = getFolder();
     const items: MenuItem[] = [
       { label: 'New email', icon: 'plus', run: () => void newFile() },
-      { label: 'Add files…', icon: 'upload', hint: '.html .vm', run: () => fileInput.click() },
+      { label: 'Add files…', icon: 'upload', hint: '.html .vm', run: () => addFiles() },
     ];
     if (supportsFolderPicker()) items.push({ label: 'Open folder…', icon: 'folder', run: () => void openFolder() });
     items.push(
-      { label: 'Add images to the library…', icon: 'upload', hint: folder ? `Saves to ${IMAGES_FOLDER}/` : 'For cid: images', run: () => imageInput.click() },
+      { label: 'Add images to the library…', icon: 'upload', hint: folder ? `Saves to ${IMAGES_FOLDER}/` : 'For cid: images', run: () => addImages() },
       { label: `Open ${CID_MAP_NAME}`, icon: 'code', hint: 'Map cid: IDs → filenames', run: () => openCidMap() },
     );
     items.push({ separator: true, label: '' });

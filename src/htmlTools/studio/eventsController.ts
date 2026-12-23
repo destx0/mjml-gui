@@ -2,6 +2,7 @@
  * Studio global keyboard/clipboard/drag-drop/beforeunload events,
  * folder search panel wiring, and DevTools Inspector bridge.
  */
+import { flushSync } from 'svelte';
 import { plural } from '../../core/dom';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { Inspector, createInspector } from '../devtools/panel';
@@ -10,16 +11,13 @@ import { replaceAll } from '../../codeEditor/textSearch';
 import { isImageFile } from '../imageLibrary';
 import { SessionRenderCache } from '../renderCache';
 import { createSearchPanel } from '../../codeEditor/searchPanel';
-import { PageSettings } from '../store';
 import { ToolRun } from '../toolsInfo';
-import { StudioDom } from './domBuilder';
 import { Pane } from './dataController';
-import { CLS, Doc, Prefs, REAL_IDS, isXmlFile, xmlNameFor } from './types';
+import { CLS, Doc, REAL_IDS, h, isXmlFile, xmlNameFor } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface EventsControllerDeps {
-  dom: StudioDom;
-  prefs: Prefs;
-  settings: PageSettings;
+  ui: StudioUi;
   runs: Map<string, { key: string; run: ToolRun }>;
   cache: SessionRenderCache;
   getCode: () => CodePaneHandle;
@@ -32,10 +30,7 @@ export interface EventsControllerDeps {
   getConflicts: () => Doc[];
   getSavingNow: () => number;
   hasDirtyOrPending: () => boolean;
-  drawerOn: () => boolean;
-  isSplit: () => boolean;
   isSendOpen: () => boolean;
-  closeSend: () => void;
   closeFindings: () => void;
   visibleSlot: () => HTMLElement | null;
   measurePicked: () => Element | null;
@@ -68,9 +63,7 @@ export interface EventsControllerDeps {
 
 export function createEventsController(deps: EventsControllerDeps) {
   const {
-    dom,
-    prefs,
-    settings,
+    ui,
     runs,
     cache,
     getCode,
@@ -83,10 +76,7 @@ export function createEventsController(deps: EventsControllerDeps) {
     getConflicts,
     getSavingNow,
     hasDirtyOrPending,
-    drawerOn,
-    isSplit,
     isSendOpen,
-    closeSend,
     closeFindings,
     visibleSlot,
     measurePicked,
@@ -116,7 +106,7 @@ export function createEventsController(deps: EventsControllerDeps) {
     renderPreview,
     say,
   } = deps;
-  const { root, center, stage, inspectHost, findingsPop, problemsStat, sendBg } = dom;
+  const { prefs, settings } = ui;
 
   /* ================= folder search panel ================= */
   const showCode = () => {
@@ -176,17 +166,19 @@ export function createEventsController(deps: EventsControllerDeps) {
 
   let searchTimer = 0;
   const refreshSearchSoon = () => {
-    if (prefs.drawerView !== 'search' || !drawerOn()) return;
+    if (prefs.drawerView !== 'search' || !ui.drawerOn) return;
     clearTimeout(searchTimer);
     searchTimer = window.setTimeout(() => searchPanel.refresh(), 600);
   };
 
   const openSearch = () => {
     prefs.drawerView = 'search';
-    if (!drawerOn()) isSplit() ? (prefs.drawerSplit = true) : (prefs.drawer = true);
+    ui.drawerOn = true;
     persistPrefs();
     paintDrawerView();
     paintLayout();
+    // On screen before it takes the focus.
+    flushSync();
     searchPanel.focus(getCode().getSelectionText());
   };
 
@@ -210,6 +202,9 @@ export function createEventsController(deps: EventsControllerDeps) {
       }
     } else inspector.show('drawing', null, null);
   };
+
+  /** Its buttons, in the status bar. */
+  const inspectButtons = h('span', 'flex items-center gap-0.5');
 
   const mountInspector = () => {
     inspector = createInspector(
@@ -236,7 +231,7 @@ export function createEventsController(deps: EventsControllerDeps) {
         say: (text, level) => say(text, level || ''),
         changed() {
           const open = !!inspector?.isOpen();
-          center.style.setProperty('--mhw-insp-h', open && inspector ? `${inspector.el.offsetHeight}px` : '0px');
+          ui.els.center.style.setProperty('--mhw-insp-h', open && inspector ? `${inspector.el.offsetHeight}px` : '0px');
           fitVisible();
           if (open !== inspectorWasOpen) {
             inspectorWasOpen = open;
@@ -264,18 +259,12 @@ export function createEventsController(deps: EventsControllerDeps) {
       },
       { open: false, height: prefs.inspectorH },
     );
-    center.insertBefore(inspector.el, stage.nextSibling);
-    inspectHost.append(...inspector.buttons());
+    ui.els.stage.after(inspector.el);
+    inspectButtons.append(...inspector.buttons());
     if (prefs.inspectorOpen) inspector.open();
   };
 
   /* ================= global listeners ================= */
-  const onOutside = (ev: PointerEvent) => {
-    const t = ev.target as Node;
-    if (!findingsPop.hidden && !findingsPop.contains(t) && !problemsStat.contains(t)) closeFindings();
-  };
-  document.addEventListener('pointerdown', onOutside, true);
-
   const onKey = (ev: KeyboardEvent) => {
     const k = ev.key.toLowerCase();
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && k === 's') {
@@ -296,9 +285,8 @@ export function createEventsController(deps: EventsControllerDeps) {
       if (ev.code === 'KeyR') addSection();
       else stepSections(ev.key === 'PageDown' ? 1 : -1);
     } else if (ev.key === 'Escape') {
-      if (isSendOpen()) closeSend();
-      else if (!findingsPop.hidden) closeFindings();
-      else return;
+      if (!ui.findings || isSendOpen()) return;
+      closeFindings();
       ev.preventDefault();
       ev.stopPropagation();
     }
@@ -308,7 +296,7 @@ export function createEventsController(deps: EventsControllerDeps) {
   const onPaste = (ev: ClipboardEvent) => {
     const t = ev.target as HTMLElement | null;
     const current = getCurrent();
-    if (!sendBg.hidden || !current) return;
+    if (isSendOpen() || !current) return;
     if (t?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"], .monaco-editor')) return;
     const text = ev.clipboardData?.getData('text/plain')?.trim() || '';
     if (!/^(<\?xml|This XML file)/.test(text) && !(text.startsWith('<') && !/^<(!doctype|html)\b/i.test(text) && /<!\[CDATA\[|<\/\w+>\s*$/.test(text))) return;
@@ -323,14 +311,14 @@ export function createEventsController(deps: EventsControllerDeps) {
     if (!hasFiles(ev)) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
-    root.classList.add('is-dragging');
+    ui.dragging = true;
     clearTimeout(dragTimer);
-    dragTimer = window.setTimeout(() => root.classList.remove('is-dragging'), 250);
+    dragTimer = window.setTimeout(() => (ui.dragging = false), 250);
   };
   const onDrop = (ev: DragEvent) => {
     if (!hasFiles(ev)) return;
     ev.preventDefault();
-    root.classList.remove('is-dragging');
+    ui.dragging = false;
     const files = Array.from(ev.dataTransfer?.files || []);
     const xml = files.find(isXmlFile);
     const current = getCurrent();
@@ -356,6 +344,7 @@ export function createEventsController(deps: EventsControllerDeps) {
 
   return {
     searchPanel,
+    inspectButtons,
     openSearch,
     refreshSearchSoon,
     mountInspector,
@@ -367,7 +356,6 @@ export function createEventsController(deps: EventsControllerDeps) {
       inspector?.dispose();
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('paste', onPaste, true);
-      document.removeEventListener('pointerdown', onOutside, true);
       window.removeEventListener('dragenter', onDragOver);
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('drop', onDrop);

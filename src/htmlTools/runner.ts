@@ -118,11 +118,14 @@ export function createToolsRunner(): ToolsRunner {
 
   const run = (
     html: string,
-    state: ToolState,
-    chars: CharOptions,
+    tools: ToolState,
+    options: CharOptions,
     onProgress?: (p: ToolProgress) => void,
   ): Promise<ToolRun | null> => {
     cancel();
+    // Copies: they may change before the run ends, and a worker can't be sent Studio's live settings.
+    const state = { ...tools };
+    const chars = { ...options };
     const runId = ++nextId;
     activeId = runId;
     const w = ensureWorker();

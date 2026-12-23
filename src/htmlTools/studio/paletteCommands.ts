@@ -20,7 +20,6 @@ import { CHAR_GROUPS, TOOLS, ToolId } from '../toolsInfo';
 import type { createCaseExport } from './caseExport';
 import type { createClientsController } from './clientsController';
 import type { createDataController } from './dataController';
-import type { StudioDom } from './domBuilder';
 import type { createEditPipeline } from './editPipeline';
 import type { createEventsController } from './eventsController';
 import type { createFolderController } from './folderController';
@@ -29,14 +28,13 @@ import type { createLayoutController } from './layoutController';
 import type { createOutlineController } from './outlineController';
 import type { createPinsController } from './pinsController';
 import type { createPrefetcher } from './prefetch';
-import type { createSendModal } from './sendModal';
 import { Doc, DrawerView, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, ZOOM_STEPS, isDirty, variantOf } from './types';
 import type { createStudioVersions } from './versionsController';
+import type { StudioSend } from './send.svelte';
 import type { createWorkerStatus } from './workerStatus';
 import type { createZoomController } from './zoomController';
 
 export interface StudioParts {
-  dom: StudioDom;
   prefs: Prefs;
   settings: PageSettings;
   code: CodePaneHandle;
@@ -49,7 +47,8 @@ export interface StudioParts {
   zoom: ReturnType<typeof createZoomController>;
   edit: ReturnType<typeof createEditPipeline>;
   cases: ReturnType<typeof createCaseExport>;
-  send: ReturnType<typeof createSendModal>;
+  send: StudioSend;
+  addFiles: () => void;
   prefetch: ReturnType<typeof createPrefetcher>;
   worker: ReturnType<typeof createWorkerStatus>;
   events: ReturnType<typeof createEventsController>;
@@ -261,7 +260,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
     return bind({
       'studio.save': !!d && { detail: d.name, run: () => s.save() },
       'studio.new': () => folder.newFile(),
-      'studio.add': () => s.dom.fileInput.click(),
+      'studio.add': () => s.addFiles(),
       'studio.folder': { detail: conn ? folder.folderName() : undefined, run: () => (folder.getPendingFolder() && !conn ? folder.reconnect() : folder.openFolder()) },
       'studio.sync': !!conn && (() => folder.syncFolder(true)),
       'studio.closeFolder': !!conn && { detail: folder.folderName(), run: () => folder.closeFolder() },
@@ -317,7 +316,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.sectionPrev': inDoc && (() => s.outline.stepSections(-1)),
       'studio.inspector': !!insp && flip(insp.isOpen(), () => insp.toggle()),
       'studio.pick': !!insp && !!d && (() => insp.inspect()),
-      'studio.send': !!d && (() => s.send.setOpen(true)),
+      'studio.send': !!d && (() => s.send.open()),
       'studio.eml': !!d && !!set && { detail: set.cases[dd!.active]?.label, run: () => s.cases.exportCaseEml(d, dd!.active) },
       'studio.emlAll': !!d && !!set && { detail: `${set.cases.length} cases`, run: () => s.cases.exportAllEml(d) },
       'studio.casesSave': !!d && !!set && !!conn && d.kind === 'folder' && (() => s.cases.saveCasesForDoc(d)),

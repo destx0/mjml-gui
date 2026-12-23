@@ -1,6 +1,6 @@
 /**
  * Studio preview renderer: emulated single/grid email previews, real Outlook
- * worker renders, empty-state stage, and Alt measure-tools integration.
+ * worker renders, and Alt measure-tools integration.
  */
 import { ClientVariant } from '../../clientPreview/clients';
 import { clientIcon } from '../../clientPreview/clientIcons';
@@ -22,15 +22,11 @@ import {
 } from '../../clientPreview/realOutlook';
 import { esc } from '../../core/dom';
 import { InlinePart } from '../../exportImages';
-import { uiIcon } from '../../icons';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { Inspector } from '../devtools/panel';
 import { EL_PATH_ATTR, SourceIndex, recordFor } from '../devtools/sourceTag';
-import { EXAMPLE_EMAIL, EXAMPLE_NAME } from '../example';
-import { supportsFolderPicker } from '../folderSync';
 import { createMeasureTools } from '../measureTools';
 import { SessionRenderCache, SummaryInfo, renderCacheKey } from '../renderCache';
-import { PageSettings } from '../store';
 import { ToolRun } from '../toolsInfo';
 import {
   CLS,
@@ -47,14 +43,11 @@ import {
   summarize,
   variantOf,
 } from './types';
+import type { StudioUi } from './ui.svelte';
 
 export interface PreviewRendererDeps {
-  stage: HTMLElement;
-  slotsHost: HTMLElement;
-  empty: HTMLElement;
-  fileInput: HTMLInputElement;
+  ui: StudioUi;
   code: CodePaneHandle;
-  settings: PageSettings;
   cache: SessionRenderCache;
   summaries: Map<string, SummaryInfo>;
   findingsBy: Map<string, Findings>;
@@ -64,10 +57,8 @@ export interface PreviewRendererDeps {
   editedSlots: WeakSet<HTMLElement>;
   inspectDrawOpts: DrawOptions;
   isClosed: () => boolean;
-  getDocs: () => Doc[];
   getCurrent: () => Doc | null;
   getPane: () => 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
-  getPendingFolder: () => FileSystemDirectoryHandle | null;
   getRun: () => ToolRun | null;
   getInspector: () => Inspector | null;
   getOlStatus: () => OutlookStatus | null;
@@ -91,28 +82,20 @@ export interface PreviewRendererDeps {
   openDocPane: (d: Doc) => void;
   pickClient: (id: string) => void;
   setView: (view: 'one' | 'all') => void;
-  paintCenterBar: () => void;
+  paintStatus: () => void;
   paintClients: () => void;
   autoDraft: (d: Doc | null) => boolean;
   dataChanged: () => void;
   takeFresh: (fid: string, clientId: string) => boolean;
   cancelPrefetch: () => void;
   schedulePrefetch: () => void;
-  reconnect: () => Promise<void>;
-  openFolder: () => Promise<void>;
-  newFile: () => Promise<void>;
-  addFiles: (files: File[]) => Promise<void>;
   say: (msg: string, level?: '' | 'ok' | 'error') => void;
 }
 
 export function createPreviewRenderer(deps: PreviewRendererDeps) {
   const {
-    stage,
-    slotsHost,
-    empty,
-    fileInput,
+    ui,
     code,
-    settings,
     cache,
     summaries,
     findingsBy,
@@ -122,10 +105,8 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     editedSlots,
     inspectDrawOpts,
     isClosed,
-    getDocs,
     getCurrent,
     getPane,
-    getPendingFolder,
     getRun,
     getInspector,
     getOlStatus,
@@ -149,19 +130,17 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     openDocPane,
     pickClient,
     setView,
-    paintCenterBar,
+    paintStatus,
     paintClients,
     autoDraft,
     dataChanged,
     takeFresh,
     cancelPrefetch,
     schedulePrefetch,
-    reconnect,
-    openFolder,
-    newFile,
-    addFiles,
     say,
   } = deps;
+  const { settings } = ui;
+  const { stage, slots: slotsHost } = ui.els;
 
   let models: Promise<Models> | null = null;
   const getModels = () => (models = models || loadModels());
@@ -254,7 +233,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     summaries.set(key, sum);
     if (findings) findingsBy.set(key, findings);
     if (key === keyFor(settings.current) || key.includes('|all:')) {
-      paintCenterBar();
+      paintStatus();
     }
     paintClients();
   };
@@ -278,7 +257,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     if (hit && hit.kind === 'emulated' && !editedSlots.has(hit.slot)) {
       latest.set(base, key);
       showSlot(hit.slot);
-      paintCenterBar();
+      paintStatus();
       return;
     }
     if (latest.get(base) === key && cache.getInflight(key)) return;
@@ -375,7 +354,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     realBusy.set(k, ac);
     realSums.set(k, rendering(real.mode));
-    paintCenterBar();
+    paintStatus();
     paintClients();
     const slot = reals.get(k)?.slot ?? oneSlot(v).slot;
     slot.dataset.base = `real|${k}`;
@@ -410,7 +389,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
       .finally(() => {
         if (realBusy.get(k) === ac) realBusy.delete(k);
         if (!isClosed()) {
-          paintCenterBar();
+          paintStatus();
           paintClients();
         }
         onSettled?.();
@@ -424,7 +403,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     const have = reals.get(k);
     if (have && !fresh) {
       showSlot(have.slot);
-      paintCenterBar();
+      paintStatus();
       schedulePrefetch();
       return;
     }
@@ -545,37 +524,8 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
   };
 
   const paintEmpty = () => {
-    const current = getCurrent();
-    const pendingFolder = getPendingFolder();
-    const none = !current;
-    empty.hidden = !none;
-    slotsHost.hidden = none;
-    if (!none) return;
-    empty.innerHTML = '';
-    empty.append(h('h2', '', pendingFolder ? `Reopen ${pendingFolder.name}` : getDocs().length ? 'Pick a file' : 'Open some email HTML'));
-    if (pendingFolder) {
-      empty.append(h('p', '', 'Allow access to restore all your templates, test data, images, and Studio settings from this folder.'));
-    }
-    const acts = h('div', `${CLS}-empty-acts`);
-    if (pendingFolder) {
-      acts.append(btn(`${CLS}-btn ${CLS}-btn-primary`, `${uiIcon('folder')}<span>Reopen ${esc(pendingFolder.name)}</span>`, 'Allow access to the folder you had open', () => void reconnect()));
-    }
-    if (supportsFolderPicker()) {
-      acts.append(
-        btn(
-          `${CLS}-btn ${pendingFolder ? `${CLS}-btn-subtle` : `${CLS}-btn-primary`}`,
-          `${uiIcon('folder')}<span>Open folder</span>`,
-          'Open a folder: everything you create or change auto-saves directly into it',
-          () => void openFolder(),
-        ),
-      );
-    }
-    acts.append(
-      btn(`${CLS}-btn ${CLS}-btn-subtle`, `${uiIcon('upload')}<span>Add files</span>`, '.html, .htm or .vm (or drop them anywhere here)', () => fileInput.click()),
-      btn(`${CLS}-btn ${CLS}-btn-subtle`, `${uiIcon('plus')}<span>New</span>`, 'New file: paste or type HTML or Velocity (.vm)', () => void newFile()),
-      btn(`${CLS}-btn`, `${uiIcon('code')}<span>Example</span>`, 'A small email with something for every tool to change, Velocity included', () => void addFiles([new File([EXAMPLE_EMAIL], EXAMPLE_NAME, { type: 'text/html' })])),
-    );
-    empty.append(acts);
+    ui.empty = !getCurrent();
+    slotsHost.hidden = ui.empty;
   };
 
   const renderPreview = (fresh = false) => {
@@ -584,7 +534,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     paintEmpty();
     if (!d || !getRun()) {
       if (!d) showSlot(null);
-      paintCenterBar();
+      paintStatus();
       return;
     }
     if (settings.view === 'all') renderAll(d, fresh);
@@ -593,7 +543,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
       const real = REAL_IDS[v.id];
       real ? renderOneReal(d, v, real, fresh) : renderOneEmulated(d, v, fresh);
     }
-    paintCenterBar();
+    paintStatus();
   };
 
   return {

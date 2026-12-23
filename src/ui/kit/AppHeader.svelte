@@ -24,9 +24,11 @@
     /** After the title: a file name, a count. */
     crumb?: Snippet;
     center?: Snippet;
+    /** The centre is as wide as what's in it, and gives way first (default: a wide search). */
+    centerFit?: boolean;
     actions?: Snippet;
   };
-  let { title, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, actions }: Props = $props();
+  let { title, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, centerFit = false, actions }: Props = $props();
 
   let menuBtn = $state<HTMLButtonElement>();
   const search = (host: HTMLElement) => {
@@ -37,7 +39,10 @@
 </script>
 
 <header
-  class="relative z-10 grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-4 border-b border-line-2 bg-chrome pl-2.5 pr-2">
+  class={[
+    'relative z-10 grid h-11 shrink-0 items-center gap-4 border-b border-line-2 bg-chrome pl-2.5 pr-2',
+    centerFit ? 'grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)]',
+  ]}>
   <div class="flex min-w-0 items-center">
     {#if homeHref}
       <a href={homeHref} title={homeLabel} aria-label={homeLabel} class="inline-flex h-7 items-center rounded-md px-1.5 no-underline! hover:bg-hover">

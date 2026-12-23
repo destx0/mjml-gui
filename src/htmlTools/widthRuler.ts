@@ -11,7 +11,7 @@
  * drag measures from where it started, at the scale it started with, so the
  * width follows the pointer instead of running away as the scale changes.
  */
-import type { CssIndex } from './cssClasses';
+import type { CssIndex } from '../codeEditor/cssClasses';
 
 export interface Breakpoint {
   /** `max`: applies at this width and narrower; `min`: at this width and wider. */

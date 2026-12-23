@@ -3,6 +3,8 @@
  *
  * - Files: what the open file uses (its source, HTML output, linked
  *   stylesheets with their imports nested, components), then the project tree.
+ * - Layers: the open file's sections and blocks, and the bookmarks.
+ * - Search: find and replace in every file of the project.
  * - Changes: save a version; changed files open as diffs.
  * - Graph: the git history (the same view as the right panel's History).
  */
@@ -18,6 +20,7 @@ import { baseName } from '../workspace';
 import { createWorkspaceFileTree } from './fileTree';
 import { createHistoryView } from './history';
 import { confirm, el, icon, toast, W } from './kit';
+import { createProjectCode } from './projectCode';
 import { openStylesheetEditor } from './stylesheets';
 
 const USES_OPEN_KEY = 'mjws-code-uses-open';
@@ -318,8 +321,11 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
   };
 
   /* ================= mount + keep in step ================= */
+  const code = createProjectCode(editor, session, dock);
   dock.mountViews([
     { id: 'files', label: 'Files', icon: uiIcon('folder'), el: tree.el, title: 'Files', onShow: () => void refreshRelated() },
+    { id: 'layers', label: 'Layers', icon: uiIcon('layers'), el: dock.sections.panel.el, title: 'Layers: the file’s sections, your own marked ones, conditions and pins; follows the code', onShow: () => dock.sections.show() },
+    { id: 'search', label: 'Search', icon: uiIcon('search'), el: code.search.el, title: 'Search and replace in every file (Ctrl+Shift+F)', onShow: () => code.search.refresh() },
     { id: 'changes', label: 'Changes', icon: uiIcon('branch'), el: changesEl, title: 'Changes: save a version' },
     { id: 'graph', label: 'Graph', icon: uiIcon('history'), el: history.panel, title: 'Graph: versions and branches', onShow: () => void history.refresh() },
   ]);
@@ -350,6 +356,7 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
       editor.off(evCodeTab, paintUses);
       editor.off(evCodeStylesheet, reread);
       editor.off('workspace:committed', reread);
+      code.destroy();
       tree.destroy();
     },
   };

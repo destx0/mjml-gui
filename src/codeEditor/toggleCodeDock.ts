@@ -96,6 +96,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
             },
             open: (path) => editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }),
           },
+          files: () => getMahState(editor)?.files ?? {},
           readSource: () => Commands.run(cmdGetSource),
           // No file open (an empty project): nothing to compile or check.
           compile: async (src: string) => {

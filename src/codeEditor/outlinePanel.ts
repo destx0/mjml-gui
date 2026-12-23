@@ -48,6 +48,7 @@ const ICON: Record<OutlineKind, UiIconName> = {
   velocity: 'logic',
   mso: 'mail',
   region: 'component',
+  component: 'component',
 };
 
 export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {

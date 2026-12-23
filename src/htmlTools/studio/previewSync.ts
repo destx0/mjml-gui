@@ -1,11 +1,11 @@
 /**
  * Studio code ↔ preview scroll sync, element jump flash, and CSS selector hover matching.
  */
-import { CodePaneHandle } from '../codePane';
-import { classAt, cssIndex, queryable, selectorAt } from '../cssClasses';
+import { CodePaneHandle } from '../../codeEditor/codePane';
+import { classAt, cssIndex, queryable, selectorAt } from '../../codeEditor/cssClasses';
 import { EL_PATH_ATTR, SourceIndex, tagSourceForPreview } from '../devtools/sourceTag';
-import { lineIndex } from '../outline';
-import { setCssMatcher } from '../monacoStudio';
+import { lineIndex } from '../../codeEditor/outline';
+import { setCssMatcher } from '../../codeEditor/htmlLanguage';
 import { CLS, Doc, Prefs, h } from './types';
 
 export interface PreviewSyncDeps {

@@ -1,7 +1,7 @@
 /**
  * Monaco's HTML, made for email templates (registered once, for every HTML
  * model):
- * - Format is Studio's Velocity-safe one (Monaco's js-beautify is off).
+ * - Format is ours, the Velocity-safe one (Monaco's js-beautify is off).
  * - The outline (the symbols sticky scroll pins) is the email's sections,
  *   `#if`/`#foreach` and Outlook conditionals (outline.ts), not every tag.
  * - Velocity branches, Outlook conditionals and comment regions fold, on
@@ -10,7 +10,9 @@
  *   class for its elements), Shift+F12 for every use; hovering a class shows
  *   its rules, hovering a selector how many elements it matches.
  */
+import { htmlCompletionsAt } from './completions';
 import { classAt, cssIndex, queryable, rulesOfClass, ruleSource, selectorAt } from './cssClasses';
+import { registerCompletions } from './mahLanguage';
 import { OutlineKind, OutlineNode, buildOutline, velocityFolds } from './outline';
 
 /** How many elements a selector matches (Studio answers from its preview); null: can't tell. */
@@ -54,6 +56,7 @@ export function registerStudioHtml(monaco: any) {
     velocity: S.Function ?? 11,
     mso: S.Namespace ?? 2,
     region: S.Namespace ?? 2,
+    component: S.Module ?? 1,
   };
   L.registerDocumentSymbolProvider?.('html', {
     displayName: 'Email sections',
@@ -88,6 +91,7 @@ export function registerStudioHtml(monaco: any) {
     },
   });
   registerCssLinks(L);
+  registerCompletions(monaco, 'html', htmlCompletionsAt);
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

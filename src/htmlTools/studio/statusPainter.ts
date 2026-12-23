@@ -4,8 +4,8 @@
 import { ClientVariant } from '../../clientPreview/clients';
 import { esc, kb, keyHint as mod } from '../../core/dom';
 import { uiIcon } from '../../icons';
-import { CodePaneHandle } from '../codePane';
-import { cssIndex } from '../cssClasses';
+import { CodePaneHandle } from '../../codeEditor/codePane';
+import { cssIndex } from '../../codeEditor/cssClasses';
 import { DataSet } from '../dataSet';
 import { CID_MAP_NAME, CID_MAP_PATH, ImageIndex, missingCids } from '../imageLibrary';
 import { SummaryInfo } from '../renderCache';

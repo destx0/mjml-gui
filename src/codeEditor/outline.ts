@@ -14,7 +14,7 @@
  */
 import { Tok, tokenize } from './beautify';
 
-export type OutlineKind = 'section' | 'if' | 'loop' | 'velocity' | 'branch' | 'mso' | 'region' | 'style' | 'head';
+export type OutlineKind = 'section' | 'if' | 'loop' | 'velocity' | 'branch' | 'mso' | 'region' | 'style' | 'head' | 'component';
 
 export interface OutlineNode {
   kind: OutlineKind;
@@ -40,7 +40,7 @@ export interface FoldRange {
 }
 
 interface Raw {
-  type: 'el' | 'vtl' | 'branch' | 'mso' | 'region' | 'style';
+  type: 'el' | 'component' | 'vtl' | 'branch' | 'mso' | 'region' | 'style';
   name: string;
   head: string;
   start: number;
@@ -56,6 +56,22 @@ const STRUCT = new Set([
   'head', 'body', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'div', 'section', 'header', 'footer', 'nav', 'main',
   'article', 'aside', 'center', 'ul', 'ol', 'li', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'form', 'xml',
 ]);
+/** `.mah` containers: always worth a row (`<col>` is a void tag to HTML; its row stands for it). */
+const MAH_STRUCT = new Set(['box', 'row']);
+/** A component use in `.mah`: `<IconStat …>`. */
+const COMPONENT = /^<\/?([A-Z][A-Za-z0-9]*)/;
+/** Velocity between `.mah` elements is written in comments: `<!--[vm #if($x)]-->`. */
+const VM_COMMENT = /^<!--\[vm\s+(#[\s\S]*?|\$[\s\S]*?)\s*\]-->$/;
+const VM_KIND: Record<string, 'open' | 'mid' | 'end'> = { if: 'open', foreach: 'open', macro: 'open', define: 'open', else: 'mid', elseif: 'mid', end: 'end' };
+/** A VM comment read as the directive in it; any other token as it is. */
+function asDirective(tok: Tok): Tok {
+  const code = tok.t === 'comment' ? VM_COMMENT.exec(tok.raw)?.[1] : undefined;
+  if (code === undefined) return tok;
+  const word = (VTL_NAME.exec(code) || [])[1] || '';
+  // `#if(…)…#end` in one comment is complete on its own.
+  const whole = VM_KIND[word] === 'open' && /#\{?end\b/.test(code);
+  return { t: 'vtl', kind: whole ? 'line' : (VM_KIND[word] ?? 'line'), raw: code, ws: tok.ws, start: tok.start, end: tok.end };
+}
 const SEMANTIC: Record<string, string> = { header: 'Header', footer: 'Footer', nav: 'Navigation', main: 'Main', section: 'Section', article: 'Article', aside: 'Aside' };
 /** Wrappers that are never sections of their own. */
 const LIFT = new Set(['html', 'body', 'tbody', 'thead', 'tfoot', 'xml']);
@@ -96,10 +112,10 @@ function parse(src: string): Raw[] {
       n.whole = false;
     }
   };
-  const isBoundary = (n: Raw) => n.type !== 'el';
+  const isBoundary = (n: Raw) => n.type !== 'el' && n.type !== 'component';
 
   for (let k = 0; k < toks.length; k++) {
-    const tok: Tok = toks[k];
+    const tok: Tok = asDirective(toks[k]);
     claim = pending;
     pending = null;
     switch (tok.t) {
@@ -118,7 +134,7 @@ function parse(src: string): Raw[] {
               r.whole = true;
               break;
             }
-            if (stack[i].type !== 'el') break;
+            if (isBoundary(stack[i])) break;
           }
         } else if (ro && ro[1]) {
           claim = null;
@@ -129,15 +145,25 @@ function parse(src: string): Raw[] {
         break;
       }
       case 'open': {
-        if (tok.void || !STRUCT.has(tok.name)) break;
+        const use = COMPONENT.exec(tok.raw)?.[1];
+        if (use && tok.void) {
+          top().children.push({ type: 'component', name: use, head: tok.raw, start: claim?.start ?? tok.start, headStart: tok.start, headEnd: tok.end, end: tok.end, whole: true, comment: claim?.text ?? '', children: [] });
+          break;
+        }
+        if (tok.void || !(use || STRUCT.has(tok.name) || MAH_STRUCT.has(tok.name))) break;
+        if (use) {
+          open({ type: 'component', name: use, head: tok.raw, start: tok.start, headStart: tok.start, headEnd: tok.end, end: src.length, whole: false, comment: '', children: [] });
+          break;
+        }
         open({ type: 'el', name: tok.name, head: tok.raw, start: tok.start, headStart: tok.start, headEnd: tok.end, end: src.length, whole: false, comment: '', children: [] });
         break;
       }
       case 'close': {
-        if (!STRUCT.has(tok.name)) break;
+        const use = COMPONENT.exec(tok.raw)?.[1];
+        if (!use && !STRUCT.has(tok.name) && !MAH_STRUCT.has(tok.name)) break;
         for (let i = stack.length - 1; i > 0; i--) {
           const n = stack[i];
-          if (n.type === 'el' && n.name === tok.name) {
+          if (use ? n.type === 'component' && n.name === use : n.type === 'el' && n.name === tok.name) {
             cut(i, tok.start);
             const done = stack.pop()!;
             done.end = tok.end;
@@ -194,7 +220,7 @@ function parse(src: string): Raw[] {
             stack.pop()!.end = tok.end;
             break;
           }
-          if (stack[i].type !== 'el') break;
+          if (isBoundary(stack[i])) break;
         }
         break;
       }
@@ -204,7 +230,7 @@ function parse(src: string): Raw[] {
           open({ type: 'vtl', name, head: tok.raw, start: tok.start, headStart: tok.start, headEnd: tok.end, end: src.length, whole: true, comment: '', children: [] });
         } else if (tok.kind === 'mid' || tok.kind === 'end') {
           let i = stack.length - 1;
-          while (i > 0 && stack[i].type === 'el') i--;
+          while (i > 0 && !isBoundary(stack[i])) i--;
           let n = stack[i];
           if (n.type === 'branch') {
             cut(i, tok.start);
@@ -216,7 +242,7 @@ function parse(src: string): Raw[] {
           }
           if (n.type !== 'vtl') break;
           // Tags left open in a branch: the #if isn't whole either.
-          const leftOpen = (b: Raw): boolean => b.children.some((c) => (c.type === 'el' && !c.whole) || leftOpen(c));
+          const leftOpen = (b: Raw): boolean => b.children.some((c) => (!isBoundary(c) && !c.whole) || leftOpen(c));
           if (leftOpen(n)) n.whole = false;
           if (tok.kind === 'mid') {
             const b: Raw = { type: 'branch', name, head: tok.raw, start: tok.start, headStart: tok.start, headEnd: tok.end, end: src.length, whole: true, comment: '', children: [] };
@@ -237,7 +263,7 @@ function parse(src: string): Raw[] {
   return root.children;
 }
 
-const hasBlockChild = (n: Raw) => n.children.some((c) => c.type === 'el' || c.type === 'vtl' || c.type === 'mso');
+const hasBlockChild = (n: Raw) => n.children.some((c) => c.type === 'el' || c.type === 'component' || c.type === 'vtl' || c.type === 'mso');
 
 /** Text the block shows (tags, comments and directives taken out): its name when it has no other. */
 function snippet(src: string, n: Raw): string {
@@ -253,7 +279,7 @@ function snippet(src: string, n: Raw): string {
     .replace(/&amp;/gi, '&')
     .replace(/&[a-z]+;|&#\d+;/gi, ' ');
   const text = squash(body);
-  if (text) return clip(text, 40);
+  if (text && !/^#\{?(if|foreach|set)\b/.test(text)) return clip(text, 40);
   const alt = /<img\b[^>]*\balt\s*=\s*("([^"]+)"|'([^']+)')/i.exec(src.slice(n.headEnd, n.end));
   if (alt) return clip(squash(alt[2] ?? alt[3]), 40);
   if (/<img\b/i.test(src.slice(n.headEnd, n.end))) return 'Image';
@@ -299,6 +325,11 @@ function select(src: string, list: Raw[], uses: Map<string, number>): OutlineNod
       out.push(toNode(src, n, kind, n.comment ? `${n.comment} · ${label}` : label, `#${n.name}`, kids()));
       continue;
     }
+    if (n.type === 'component') {
+      const says = ['title', 'heading', 'label', 'name', 'text'].map((a) => attr(n.head, a)).find(Boolean) || snippet(src, n);
+      out.push(toNode(src, n, 'component', n.comment || n.name, n.comment ? n.name : says ? `“${clip(says, 40)}”` : 'component', kids()));
+      continue;
+    }
     // Elements.
     if (n.name === 'head') {
       out.push(toNode(src, n, 'head', n.comment || 'Head', '<head>', kids()));
@@ -313,7 +344,7 @@ function select(src: string, list: Raw[], uses: Map<string, number>): OutlineNod
     const container = hasBlockChild(n);
     const name = n.comment || aria || id || (container ? firstClass : '') || SEMANTIC[n.name] || '';
     const detail = `${n.name}${id && !/[$#{]/.test(id) ? `#${id}` : ''}${classes[0] ? `.${firstClass || classes[0]}` : ''}`;
-    const keep = !LIFT.has(n.name) && (!!name || (sameTag(n) >= 2 && container));
+    const keep = !LIFT.has(n.name) && (!!name || MAH_STRUCT.has(n.name) || (sameTag(n) >= 2 && container));
     if (!keep) {
       out.push(...kids());
       continue;

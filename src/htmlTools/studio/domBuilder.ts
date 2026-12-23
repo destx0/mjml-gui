@@ -8,7 +8,7 @@ import { openPalette } from '../../core/palette';
 import { UiIconName, uiIcon } from '../../icons';
 import { paletteButton } from '../../ui/paletteButton';
 import { brandBar } from '../../workspace/ui/appMenu';
-import { CodePaneMode } from '../codePane';
+import { CodePaneMode } from '../../codeEditor/codePane';
 import { supportsFolderPicker } from '../folderSync';
 import { StatusItem, createStatusBar } from '../statusBar';
 import { PageSettings } from '../store';
@@ -61,7 +61,7 @@ export interface StudioDomCallbacks {
   onStageScrollForGrips: () => void;
 }
 
-export function buildStudioDom(editor: Editor, prefs: Prefs, compatBtn: HTMLElement, cb: StudioDomCallbacks) {
+export function buildStudioDom(editor: Editor, prefs: Prefs, checks: { compatButton: HTMLElement; problemsButton: HTMLElement }, cb: StudioDomCallbacks) {
   const root = h('div', CLS);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Studio');
@@ -398,11 +398,12 @@ export function buildStudioDom(editor: Editor, prefs: Prefs, compatBtn: HTMLElem
     { id: 'folder', label: 'Folder', el: folderText, zone: 'codeL' },
     { id: 'messages', label: 'Messages', el: msgText, zone: 'codeL' },
     { id: 'size', label: 'Size: input → output', el: sizeStat, zone: 'codeR' },
-    { id: 'compat', label: 'Compatibility', el: compatBtn, zone: 'codeR' },
+    { id: 'errors', label: 'Problems in the code', el: checks.problemsButton, zone: 'codeR' },
+    { id: 'compat', label: 'Compatibility', el: checks.compatButton, zone: 'codeR' },
     { id: 'case', label: 'Test data case', el: casePill, zone: 'viewL' },
     { id: 'client', label: 'Client and width', el: clientStat, zone: 'viewC' },
     { id: 'changes', label: 'What the client changed', el: summaryEl, zone: 'viewC' },
-    { id: 'problems', label: 'Problems', el: problemsStat, zone: 'viewC' },
+    { id: 'problems', label: 'Problems in the client', el: problemsStat, zone: 'viewC' },
     { id: 'width', label: 'Width scrubber', el: widthBtn, zone: 'viewR' },
     { id: 'sync', label: 'Scroll sync', el: scrollSyncBtn, zone: 'viewR' },
     { id: 'inspect', label: 'Inspect and DevTools', el: inspectHost, zone: 'viewR' },

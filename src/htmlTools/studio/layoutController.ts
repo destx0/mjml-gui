@@ -1,7 +1,7 @@
 /**
  * Studio pane layout & resizable splitters controller.
  */
-import { CodePaneHandle } from '../codePane';
+import { CodePaneHandle } from '../../codeEditor/codePane';
 import { StudioDom } from './domBuilder';
 import { Prefs } from './types';
 

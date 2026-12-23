@@ -13,14 +13,14 @@ import { onEmulators, shownId } from '../clientPreview/emulators';
 import { cmdSettings, cmdStudio, evStudio } from '../core/contracts';
 import { pref } from '../settings/preferences';
 import { plural } from '../core/dom';
-import { createCodePane } from './codePane';
+import { createCodePane } from '../codeEditor/codePane';
 import { loadAddedImages } from './imageLibrary';
 import { SessionRenderCache, SummaryInfo, renderCacheKey } from './renderCache';
 import { PageSettings, loadSettings } from './store';
 import { ensureStudioCss } from './studioCss';
 import { createCaseExport } from './studio/caseExport';
 import { createClientsController } from './studio/clientsController';
-import { createCompatChecks } from './studio/compatChecks';
+import { createCodeChecks } from './studio/codeChecks';
 import { createDataController } from './studio/dataController';
 import { buildStudioDom } from './studio/domBuilder';
 import { createEditPipeline } from './studio/editPipeline';
@@ -67,8 +67,13 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const reals = new Map<string, { hash: string; render: RealRender; slot: HTMLElement }>();
 
   const openEmulators = (setting?: string) => void editor.runCommand(cmdSettings, { section: 'emulators', setting });
-  const compatChecks = createCompatChecks({ editor, getCode: () => code });
-  const dom = buildStudioDom(editor, prefs, compatChecks.button, {
+  const codeChecks = createCodeChecks({
+    editor,
+    getCode: () => code,
+    variables: () => dataCtrl.variableNames(),
+    images: () => imgLib.lib.images.map((i) => `cid:${i.name.replace(/\.[^.]+$/, '')}`),
+  });
+  const dom = buildStudioDom(editor, prefs, codeChecks, {
     onClose: () => close(),
     onSync: () => void folderCtrl.syncFolder(true),
     onSave: () => void save(),
@@ -239,16 +244,15 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onFormat: () => outlineCtrl.formatInput(),
     onCursor: (offset) => dataCtrl.getPane() === 'doc' && outlineCtrl.outlinePanel.setCursor(offset),
     onScroll: () => {
-      outlineCtrl.paintStickySoon();
+      outlineCtrl.scrolled();
       previewSync.onCodeScroll();
-      outlineCtrl.syncOutlineSoon();
     },
     onHover: (offset) => previewSync.onCodeHover(offset),
     onPinToggle: (line) => pinsCtrl.togglePinAt(line),
     onPinStep: (dir) => pinsCtrl.stepPins(dir),
     onSectionWrap: () => outlineCtrl.addSection(),
     onSectionStep: (dir) => outlineCtrl.stepSections(dir),
-    onEditor: compatChecks.attach,
+    onEditor: codeChecks.attach,
     onModeChange: (m) => {
       if (dataCtrl.getPane() === 'doc') {
         prefs.mode = m;
@@ -729,7 +733,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     imgLib.dispose();
     cache.clear();
     code.dispose();
-    compatChecks.dispose();
+    codeChecks.dispose();
     dom.root.remove();
     onClose();
   };
@@ -776,6 +780,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     events: eventsCtrl,
     images: imgLib,
     toggleWrap,
+    showProblems() {
+      if (!prefs.left) layoutCtrl.toggleLeft();
+      codeChecks.showProblems();
+    },
     toggleScrollSync,
     toggleRuler,
     save,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePins, reanchor, stepPin, togglePin } from '../../src/htmlTools/pins';
+import { parsePins, reanchor, stepPin, togglePin } from '../../src/codeEditor/pins';
 import { parseStudioConfig } from '../../src/htmlTools/studioFolder';
 
 describe('pins', () => {

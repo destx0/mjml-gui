@@ -3,15 +3,21 @@ import type { Editor } from 'grapesjs';
 import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
 import { registerMahLanguage, defineMahTheme, monacoThemeName, setCompletionContext } from './mahLanguage';
+import { createBookmarks, Bookmarks } from './bookmarks';
+import { attachClassLinks, RuleAt } from './classLinks';
 import type { CompletionContext } from './completions';
+import { ensureEditorCss } from './editorCss';
+import { addEditorKeys, createEditorOps, EditorOps } from './editorOps';
 import { enableTagColorizer } from './tagColorizer';
 import { enableVmHighlight } from './vmHighlight';
 import { attachComponentLinks, ComponentRef } from './componentLinks';
 import { cssLinter } from './cssLint';
 import { pace } from './pace';
-import { attachErrorLens, ErrorLensHandle, LensCounts } from './errorLens';
+import { attachErrorLens, ErrorLensHandle } from './errorLens';
 import { attachLineLens } from './lineLens';
-import { closeProblemsList, isProblemsListOpen, openProblemsList } from './problemsList';
+import { createProblemsButton } from './problemsButton';
+import { closeProblemsList, isProblemsListOpen } from './problemsList';
+import { createSections, Sections } from './sections';
 import { keepCssMessage } from './diagnostics';
 import type { Diagnostic, ValidationError } from './diagnostics';
 import { isRuleOff } from '../compat/lintConfig';
@@ -33,6 +39,8 @@ export interface CodeDockDeps {
   loadMonaco: () => Promise<any>;
   /** Ctrl/⌘-click a component use (.mah) to open its file. */
   componentLinks?: { resolve(ref: ComponentRef): string | undefined; open(path: string): void };
+  /** The project's files, by path: where a class's rule is. */
+  files?: () => Record<string, string>;
   /** The source of truth from the canvas (`cmdGetSource`). */
   readSource: () => string;
   /** Compile the source. Used for the HTML tab + Apply validation. */
@@ -65,6 +73,21 @@ export interface CodeDockDeps {
   validate?: (src: string) => ValidationError[] | Promise<ValidationError[]>;
   /** Canonical formatting of the source. */
   format: (src: string) => string;
+}
+
+/** The open project, as the code view needs it (the workspace gives it: `setProject`). */
+export interface CodeProject {
+  /** The open file's key; null when none is. */
+  current: () => string | null;
+  /** Every file that can have bookmarks. */
+  files: () => Array<{ key: string; name: string }>;
+  /** Bookmarks as kept, and keeping them. */
+  loadPins: (byKey: Bookmarks['byKey']) => void;
+  savePins: (byKey: Bookmarks['byKey']) => void;
+  /** Open a file at a line. */
+  open: (key: string, line: number) => void;
+  /** Open a stylesheet at a rule. */
+  openRule: (at: RuleAt) => void;
 }
 
 export interface CodeDockOptions {
@@ -106,6 +129,8 @@ export interface StylesheetEditorTarget {
   overridesLibrary?: boolean;
   /** Initial text content. */
   content: string;
+  /** Show and select this part of it. */
+  at?: { start: number; end: number };
   /** Live Sass/CSS validation. */
   validate: (text: string) => Promise<StylesheetDiagnostic[]>;
   /** Persist changes; returns true if saved, false if canceled. */
@@ -182,6 +207,13 @@ export interface CodeDockHandle {
   format: () => void;
   /** The list of problems in the source. */
   showProblems: () => void;
+  /** The project whose files these are (null: none open). */
+  setProject: (project: CodeProject | null) => void;
+  /** The source, as an editor (what is under the cursor, going to a place, edits as one undo step). */
+  code: EditorOps;
+  /** The source's sections: the Layers view (`sections.panel.el`), marking and stepping. */
+  sections: Sections;
+  bookmarks: Bookmarks;
   destroy: () => void;
 }
 
@@ -280,6 +312,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
  */
 export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps: CodeDockDeps): CodeDockHandle {
   const fmt = (src: string) => deps.format(src);
+  ensureEditorCss();
   /** What the source tab is called. */
   const srcName = () => '.mah';
   ensureUiStyles();
@@ -410,12 +443,17 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   compatBtn.className = 'mjml-dock-compat';
   compatBtn.title = 'Compatibility: what breaks in which inbox. Click for filters.';
   compatBtn.hidden = true;
-  // Error Lens totals (.mah + CSS); click jumps to the next problem (F8).
-  const problemsBtn = document.createElement('button');
-  problemsBtn.type = 'button';
-  problemsBtn.className = 'mjml-dock-problems';
-  problemsBtn.title = 'Problems in this file. Click for the list (F8 in the code: next one).';
-  problemsBtn.hidden = true;
+  // Error Lens totals (.mah + CSS); click opens the list (F8: the next one).
+  const problems = createProblemsButton({
+    lens: () => lens,
+    monaco: () => monaco,
+    focusCode: () => sourceEditor?.focus?.(),
+    before: () => {
+      activeTab = 'source';
+      paintTabs();
+    },
+  });
+  const problemsBtn = problems.el;
   status.append(activity, div('mjml-dock-spacer'), statusText, statusHint, problemsBtn, compatBtn);
 
   main.append(sidebarHost, sidebarGrip, editorCol);
@@ -466,23 +504,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let disposeColorizer: (() => void) | null = null;
   let disposeVm: (() => void) | null = null;
   let disposeLinks: (() => void) | null = null;
+  let disposeClassLinks: (() => void) | null = null;
   let selDecorations: string[] = [];
   let themeObserver: MutationObserver | null = null;
   let compat: CompatEditorHandle | null = null;
   let lens: ErrorLensHandle | null = null;
-  const paintProblems = (c: LensCounts) => {
-    problemsBtn.hidden = !lens;
-    problemsBtn.textContent = '';
-    const part = (n: number, kind: 'error' | 'warning') => {
-      const span = document.createElement('span');
-      span.className = `mjml-dock-problems-${kind}${n ? '' : ' is-zero'}`;
-      span.textContent = String(n);
-      span.title = `${n} ${kind}${n === 1 ? '' : 's'}`;
-      return span;
-    };
-    problemsBtn.append(part(c.errors, 'error'), part(c.warnings, 'warning'));
-    problemsBtn.setAttribute('aria-label', `${c.errors} errors, ${c.warnings} warnings`);
-  };
   /** The stylesheet tab has its own checks. */
   let styleCompat: CompatEditorHandle | null = null;
   let styleLens: { dispose: () => void } | null = null;
@@ -675,6 +701,21 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     }
   };
 
+  /** A place to show in the stylesheet, once its editor is there. */
+  let stylePlace: StylesheetEditorTarget['at'] | null = null;
+  const showStylePlace = () => {
+    if (!stylePlace) return;
+    const { start, end } = stylePlace;
+    const model = styleEditor?.getModel?.();
+    if (!monaco || !model) return fallbackStyle.setSelectionRange(start, end);
+    stylePlace = null;
+    const a = model.getPositionAt(start);
+    const b = model.getPositionAt(end);
+    const range = new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column);
+    styleEditor.setSelection(range);
+    styleEditor.revealRangeInCenter(range);
+  };
+
   const paintStyleBanner = () => {
     if (activeTab !== 'style' || !styleTarget) {
       toggleOn(styleBanner, false);
@@ -699,6 +740,64 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       styleBanner.classList.remove('mjml-dock-banner--global', 'mjml-dock-banner--override');
       styleOverrideBtn.hidden = true;
     }
+  };
+
+  const notice = (text: string, level: '' | 'ok' | 'error' = '') => {
+    statusText.textContent = text;
+    statusText.className = level === 'error' ? 'is-error' : '';
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => paintStatus(), 4000);
+  };
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  const ops = createEditorOps({
+    get monaco() {
+      return monaco;
+    },
+    get editor() {
+      return sourceEditor;
+    },
+    area: fallbackSource,
+    get text() {
+      return handle.getSource();
+    },
+    edited: () => fallbackSource.dispatchEvent(new Event('input')),
+  });
+  let project: CodeProject | null = null;
+  const showSource = () => {
+    if (activeTab !== 'source') sourceTab.click();
+  };
+  const sections = createSections({
+    code: () => ops,
+    active: () => !!project?.current() && !!handle.getSource().trim(),
+    editable: showSource,
+    reveal: (n) => {
+      showSource();
+      ops.revealOffset(n.headStart, n.headEnd);
+    },
+    shown: () => shownView()?.el.contains(sections.panel.el) ?? false,
+    say: notice,
+  });
+  const fileOpen = () => project?.current() ?? null;
+  const bookmarks = createBookmarks({
+    code: () => ops,
+    outlineEl: sections.panel.el,
+    current: () => {
+      const key = fileOpen();
+      return key ? { key, text: handle.getSource() } : null;
+    },
+    files: () => project?.files() ?? [],
+    changed: () => project?.savePins(bookmarks.byKey),
+    open: (key, line) => project?.open(key, line),
+    say: notice,
+  });
+  /** Another file, or the same one read again: its bookmarks and sections. */
+  const sourceReplaced = () => {
+    bookmarks.byKey.clear();
+    project?.loadPins(bookmarks.byKey);
+    bookmarks.apply();
+    bookmarks.paint();
+    sections.refreshSoon();
+    sections.resetSticky();
   };
 
   /** The sidebar view on screen: the chosen one (the first when it's gone), or none. */
@@ -1071,6 +1170,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           },
         );
       paintTabs();
+      sourceReplaced();
       deps.onContentReset?.();
     },
 
@@ -1139,11 +1239,16 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       ) {
         return;
       }
+      // The same one again, with edits that aren't saved: they stay.
+      const keep = !!styleTarget && styleTarget.path === target.path && styleTarget.scope === target.scope && isStyleDirty();
       styleTarget = target;
-      styleLastSaved = target.content;
-      styleDiags = [];
+      stylePlace = target.at ?? null;
       activeTab = 'style';
-      syncStyleEditorContent(target.path, target.content);
+      if (!keep) {
+        styleLastSaved = target.content;
+        styleDiags = [];
+        syncStyleEditorContent(target.path, target.content);
+      }
       if (!open) handle.open();
       paintTabs();
       paintStatus();
@@ -1151,6 +1256,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       runStyleCheck();
       try {
         styleEditor?.layout?.();
+        showStylePlace();
         (styleEditor ?? fallbackStyle)?.focus?.();
       } catch {
         // best-effort
@@ -1241,6 +1347,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     showProblems: () => {
       if (!isProblemsListOpen()) problemsBtn.click();
     },
+    setProject: (next) => {
+      project = next;
+      sourceReplaced();
+    },
+    code: ops,
+    sections,
+    bookmarks,
 
     destroy: () => {
       destroyed = true;
@@ -1263,6 +1376,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       disposeVm = null;
       disposeLinks?.();
       disposeLinks = null;
+      disposeClassLinks?.();
+      disposeClassLinks = null;
+      clearTimeout(noticeTimer);
+      sections.dispose();
+      ops.dispose();
       offCompatSettings();
       lens?.dispose();
       lens = null;
@@ -1378,23 +1496,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       },
       openGuide: (slug) => editor.runCommand(cmdCompatGuide, { slug }),
     });
-  problemsBtn.onclick = () => {
-    activeTab = 'source';
-    paintTabs();
-    if (isProblemsListOpen()) return closeProblemsList();
-    if (!lens || !monaco) return;
-    const l = lens;
-    openProblemsList(problemsBtn, {
-      problems: () => l.problems(),
-      reveal: (p) => l.reveal(p),
-      ignore: (p, scope) => l.ignore(p, scope),
-      focusCode: () => sourceEditor?.focus?.(),
-      subscribe: (repaint) => {
-        const sub = monaco.editor.onDidChangeMarkers?.(() => repaint());
-        return () => sub?.dispose?.();
-      },
-    });
-  };
   fullBtn.onclick = () => (deps.onFullscreenRequest ?? setFullscreen)(!fullscreen);
   closeBtn.onclick = () => (deps.onCloseRequest ? deps.onCloseRequest() : handle.close());
   fallbackSource.oninput = () => {
@@ -1509,9 +1610,20 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           stickyScroll: { enabled: false },
         });
         watchSpace(sourceEditor);
-        sourceEditor.onDidChangeModelContent?.(() => {
+        sourceEditor.onDidChangeModelContent?.((e: any) => {
           paintTabs();
           paintStatus();
+          sections.refreshSoon();
+          sections.paintStickySoon();
+          // Read again whole: `sourceReplaced` puts the bookmarks back.
+          if (!e?.isFlush) bookmarks.follow();
+        });
+        sourceEditor.onDidScrollChange?.((e: any) => e.scrollTopChanged && sections.scrolled());
+        addEditorKeys(monaco, sourceEditor, {
+          onPinToggle: bookmarks.toggle,
+          onPinStep: bookmarks.step,
+          onSectionWrap: sections.add,
+          onSectionStep: sections.step,
         });
         // Ctrl/⌘+S inside the editor: apply (and never the browser's Save page).
         sourceEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
@@ -1522,6 +1634,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         htmlEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
         // Cursor moves by the user (not typing, not our own API calls) select on the canvas.
         sourceEditor.onDidChangeCursorPosition?.((e: any) => {
+          sections.panel.setCursor(ops.getCursorOffset());
           if (e.source === 'api' || e.reason !== 3 /* Explicit */) return;
           const model = sourceEditor.getModel?.();
           model && deps.onCursorOffset?.(model.getOffsetAt(e.position));
@@ -1542,10 +1655,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           lens = attachErrorLens(monaco, sourceEditor, {
             validate: async (src) => (deps.validate ? await deps.validate(src) : (await deps.compile(src)).errors) || [],
             extra: (src) => linkDiagnostics(src, (rule) => isRuleOff(editor, rule)),
-            onChange: paintProblems,
+            onChange: problems.paint,
             canIgnore: () => true,
           });
-          paintProblems(lens.counts());
+          problems.paint(lens.counts());
+          problemsBtn.hidden = activeTab !== 'source';
           paintStatus();
         } catch {
           lens = null; // diagnostics are optional
@@ -1555,9 +1669,20 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         if (styleTarget) {
           ensureStyleEditor();
           syncStyleEditorContent(styleTarget.path, fallbackStyle.value);
+          showStylePlace();
           setStyleMarkers(styleDiags);
         }
         applyColorizerState();
+        ops.ready();
+        sections.mountSticky(monacoSourceEl);
+        sourceReplaced();
+        if (deps.files) {
+          try {
+            disposeClassLinks = attachClassLinks(monaco, sourceEditor, { files: deps.files, open: (at) => project?.openRule(at) });
+          } catch {
+            disposeClassLinks = null; // links are optional
+          }
+        }
         try {
           disposeVm = enableVmHighlight(monaco, sourceEditor);
         } catch {

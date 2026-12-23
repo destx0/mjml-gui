@@ -3,7 +3,7 @@
  * and conflict-resolution banner operations.
  */
 import { plural } from '../../core/dom';
-import { CodePaneHandle } from '../codePane';
+import { CodePaneHandle } from '../../codeEditor/codePane';
 import {
   FolderFileEntry,
   clearSavedFolderHandle,
@@ -13,7 +13,7 @@ import {
 } from '../folderSync';
 import { CidMap } from '../imageLibrary';
 import { pref } from '../../settings/preferences';
-import { Pin } from '../pins';
+import { Pin } from '../../codeEditor/pins';
 import { SessionRenderCache } from '../renderCache';
 import { PageSettings } from '../store';
 import {

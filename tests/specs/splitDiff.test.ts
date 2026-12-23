@@ -1,4 +1,4 @@
-import { diffForSplit } from '../../src/htmlTools/splitDiff';
+import { diffForSplit } from '../../src/codeEditor/splitDiff';
 
 const text = (s: string, ranges: { start: number; end: number }[]) => ranges.map((r) => s.slice(r.start, r.end));
 

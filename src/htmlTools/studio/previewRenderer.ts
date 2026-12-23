@@ -23,7 +23,7 @@ import {
 import { esc } from '../../core/dom';
 import { InlinePart } from '../../exportImages';
 import { uiIcon } from '../../icons';
-import { CodePaneHandle } from '../codePane';
+import { CodePaneHandle } from '../../codeEditor/codePane';
 import { Inspector } from '../devtools/panel';
 import { EL_PATH_ATTR, SourceIndex, recordFor } from '../devtools/sourceTag';
 import { EXAMPLE_EMAIL, EXAMPLE_NAME } from '../example';

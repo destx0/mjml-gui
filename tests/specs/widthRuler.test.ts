@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cssIndex } from '../../src/htmlTools/cssClasses';
+import { cssIndex } from '../../src/codeEditor/cssClasses';
 import { applies, breakpointsOf } from '../../src/htmlTools/widthRuler';
 
 describe('width ruler breakpoints', () => {

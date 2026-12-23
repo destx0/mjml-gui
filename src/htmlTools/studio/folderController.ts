@@ -5,7 +5,7 @@
 import { plural } from '../../core/dom';
 import { appPreferences } from '../../settings/preferences';
 import { confirm as confirmDialog, prompt as promptDialog } from '../../workspace/ui/kit';
-import { CodePaneHandle } from '../codePane';
+import { CodePaneHandle } from '../../codeEditor/codePane';
 import {
   FolderFileEntry,
   loadSavedFolderHandle,
@@ -17,7 +17,7 @@ import {
   writeFolderFile,
 } from '../folderSync';
 import { CID_MAP_NAME, CID_MAP_PATH, CidMap } from '../imageLibrary';
-import { Pin } from '../pins';
+import { Pin } from '../../codeEditor/pins';
 import { SessionRenderCache } from '../renderCache';
 import { HtmlFile, PageSettings, deleteFile, isHtmlFile, loadFiles, saveFile, saveSettings } from '../store';
 import {

@@ -6,7 +6,7 @@ import { Findings } from '../../clientPreview/draw';
 import { RealBackend, RealMode } from '../../clientPreview/realOutlook';
 import { esc, plural } from '../../core/dom';
 import { appPreferences } from '../../settings/preferences';
-import { CodePaneMode } from '../codePane';
+import { CodePaneMode } from '../../codeEditor/codePane';
 import { FolderFileEntry } from '../folderSync';
 import { CidMap } from '../imageLibrary';
 import { SummaryInfo } from '../renderCache';

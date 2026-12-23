@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OutlineNode, buildOutline, moveBlock, pathAt, sectionLines, stepSection, velocityFolds, wrapSection } from '../../src/htmlTools/outline';
+import { OutlineNode, buildOutline, moveBlock, pathAt, sectionLines, stepSection, velocityFolds, wrapSection } from '../../src/codeEditor/outline';
 
 const tree = (nodes: OutlineNode[]): any[] => nodes.map((n) => (n.children.length ? [n.label, tree(n.children)] : n.label));
 

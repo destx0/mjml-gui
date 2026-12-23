@@ -48,6 +48,9 @@ const short = (d: StylesheetDiagnostic | MahDiagnostic) => {
 export interface OpenStylesheetOptions {
   scope?: StylesheetScope;
   draft?: string;
+  /** Show this line (from 1), or this part of the text. */
+  line?: number;
+  at?: { start: number; end: number };
 }
 
 /**
@@ -160,11 +163,14 @@ export async function openStylesheetEditor(
     if (!editor.Commands.isActive(cmdCodeDock)) {
       editor.runCommand(cmdCodeDock);
     }
+    const content = opts.draft ?? original;
+    const lineStart = opts.line ? content.split('\n').slice(0, opts.line - 1).join('\n').length + (opts.line > 1 ? 1 : 0) : 0;
     dock.openStylesheet({
       path,
       scope,
       overridesLibrary,
-      content: opts.draft ?? original,
+      content,
+      at: opts.at ?? (opts.line ? { start: lineStart, end: lineStart } : undefined),
       validate,
       save,
       onOverrideInProject,

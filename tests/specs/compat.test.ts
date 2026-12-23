@@ -177,13 +177,6 @@ describe('checks on a code editor', () => {
     expect(shown()).toEqual([]);
     checks.dispose();
     setCompatSettings({ level: 'all' });
-    // Studio: links and images on their line, too.
-    const withLinks = attachCompat(stub, monaco, ed, { format: () => 'html', links: true });
-    show('<p>a</p>\n<a href="http://a.com">b</a>\n<!-- mah-ignore-next-line alt-missing -->\n<img src="a.png">');
-    await settle();
-    expect(shown()).toEqual(['2: http:// link: browsers warn, spam filters score it down']);
-    withLinks.dispose();
-    expect(shown()).toEqual([]);
     // Hovers for .mah, HTML and stylesheets.
     expect(monaco.languages.registerHoverProvider.mock.calls.map((c: any[]) => c[0])).toEqual(['mah', 'html', 'css', 'scss']);
   });

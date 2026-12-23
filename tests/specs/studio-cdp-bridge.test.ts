@@ -2,7 +2,7 @@ import { CdpBridge, BridgeHost, createCdpBridge } from '../../src/htmlTools/devt
 import { Chobitsu } from '../../src/htmlTools/devtools/iframeBridge';
 import { SourceEdit, applyEdit } from '../../src/htmlTools/devtools/sourcePatch';
 import { EL_PATH_ATTR, scanSource, tagSourceForPreview } from '../../src/htmlTools/devtools/sourceTag';
-import { createCodePane } from '../../src/htmlTools/codePane';
+import { createCodePane } from '../../src/codeEditor/codePane';
 
 /**
  * A stand-in for chobitsu: node ids for the document's nodes and the few

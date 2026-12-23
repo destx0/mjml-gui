@@ -21,9 +21,9 @@
  * folder or a git repo opened for the first time): XML and derived.vm files
  * sitting beside a template are auto-discovered even without `studio.json`.
  */
-import { Pin, parsePins } from './pins';
+import { Pin, parsePins } from '../codeEditor/pins';
 import * as fsa from '../workspace/fsa';
-import { CodePaneMode } from './codePane';
+import { CodePaneMode } from '../codeEditor/codePane';
 import { FolderFileEntry, folderFileId } from './folderSync';
 import { CID_MAP_PATH, CidMap, IMAGES_FOLDER, parseCidMap } from './imageLibrary';
 import { PageSettings } from './store';

@@ -3,7 +3,7 @@
  */
 import { downloadFile } from '../../exportFiles';
 import { uiIcon } from '../../icons';
-import { CodePaneHandle } from '../codePane';
+import { CodePaneHandle } from '../../codeEditor/codePane';
 import { Inspector } from '../devtools/panel';
 import { hashString } from '../renderCache';
 import { createToolsRunner } from '../runner';

@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import { buildSyncIndex, findInputForOutput, findOutputForInput } from '../../src/htmlTools/lineSync';
+import { buildSyncIndex, findInputForOutput, findOutputForInput } from '../../src/codeEditor/lineSync';
 import { FolderFileEntry, diffFolderScan } from '../../src/htmlTools/folderSync';
 import { SessionRenderCache, hashString, renderCacheKey } from '../../src/htmlTools/renderCache';
 import { resetMemoryFiles } from '../../src/htmlTools/store';
@@ -375,7 +375,7 @@ describe('Studio', () => {
     await flush(10);
     const ids = (zone: string) => $$(`.mhw-${zone} > .mhw-st-item`).map((n) => n.dataset.st);
     expect(ids('st-l')).toEqual(['code', 'files', 'folder', 'messages']);
-    expect(ids('st-lr')).toEqual(['size', 'compat']);
+    expect(ids('st-lr')).toEqual(['size', 'errors', 'compat']);
     expect(ids('st-pl')).toEqual(['case']);
     expect(ids('st-c')).toEqual(['client', 'changes', 'problems']);
     expect(ids('st-r')).toEqual(['width', 'sync', 'inspect', 'zoom']);
@@ -397,7 +397,7 @@ describe('Studio', () => {
     expect(saved.hidden).toEqual(['size']);
     expect(saved.zones.viewC[0]).toBe('case');
     ($('.mhw-stm-reset') as HTMLButtonElement).click();
-    expect(ids('st-lr')).toEqual(['size', 'compat']);
+    expect(ids('st-lr')).toEqual(['size', 'errors', 'compat']);
     expect(($('.mhw-st-item[data-st="size"]') as HTMLElement).hidden).toBe(false);
     await flush();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

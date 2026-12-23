@@ -182,7 +182,7 @@ export function mountPalette(): () => void {
 
     const now = availableCommands();
     // The page answers to it itself (Studio's own Ctrl+Shift+F): it comes first.
-    if (pages.length && now.some((c) => pages.indexOf(c.id) >= 0 && !(c.canvas && typing) && !(typing && isTyping(chord)))) return;
+    if (pages.length && now.some((c) => pages.indexOf(c.id) >= 0 && (!c.keyWhen || c.keyWhen()) && !(c.canvas && typing) && !(typing && isTyping(chord)))) return;
     for (let i = 0; i < ids.length; i++) {
       if (ids[i] in OPENS) {
         eat(e);

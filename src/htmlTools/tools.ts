@@ -24,6 +24,7 @@ import { VELOCITY_SYNTAX_RE } from '../templating/velocity';
 import { templateRanges } from '../outputMode';
 import { headingWidows, minifyHtml, removeEmptyConditionals, removeUnusedCss } from '../production';
 import { fixEntities } from '../codeEditor/entities';
+import { dropIgnoreComments } from '../codeEditor/ignore';
 import { DetergentOverrides, detergeText } from '../pasteClean';
 import { CharOptions, DEFAULT_CHARS, ToolId, ToolProgress, ToolRun, ToolState, ToolStep, bytesOf } from './toolsInfo';
 
@@ -171,7 +172,8 @@ export function runTools(
     ['minify', (s: string) => minifyHtml(removeEmptyConditionals(s))],
   ].filter(([id]) => state[id as ToolId]) as [ToolId, (s: string) => string][];
 
-  let out = html;
+  // Notes to the editor, not to the reader.
+  let out = dropIgnoreComments(html);
   const steps: ToolStep[] = [];
   active.forEach(([id, fn], index) => {
     onProgress?.({ id, index, total: active.length });

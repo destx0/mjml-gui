@@ -11,10 +11,10 @@ import { bind, flip } from '../../palette/catalog';
 import { askStep } from '../../palette/steps';
 import { textRows } from '../../palette/textSearch';
 import { pref } from '../../settings/preferences';
-import type { CodePaneHandle } from '../codePane';
-import { cssIndex } from '../cssClasses';
-import { outlineOf } from '../monacoStudio';
-import type { OutlineNode } from '../outline';
+import type { CodePaneHandle } from '../../codeEditor/codePane';
+import { cssIndex } from '../../codeEditor/cssClasses';
+import { outlineOf } from '../../codeEditor/htmlLanguage';
+import type { OutlineNode } from '../../codeEditor/outline';
 import type { PageSettings } from '../store';
 import { CHAR_GROUPS, TOOLS, ToolId } from '../toolsInfo';
 import type { createCaseExport } from './caseExport';
@@ -55,6 +55,7 @@ export interface StudioParts {
   images: ReturnType<typeof createImageLibraryController>;
   /** The buttons' own handlers that aren't in a controller. */
   toggleWrap: () => void;
+  showProblems: () => void;
   toggleScrollSync: () => void;
   toggleRuler: () => void;
   save: () => unknown;
@@ -62,7 +63,7 @@ export interface StudioParts {
   close: () => void;
 }
 
-const OUTLINE_ICON: Partial<Record<OutlineNode['kind'], UiIconName>> = { if: 'logic', branch: 'logic', loop: 'loop', velocity: 'data', mso: 'desktop', style: 'style', head: 'settings', region: 'outline' };
+const OUTLINE_ICON: Partial<Record<OutlineNode['kind'], UiIconName>> = { if: 'logic', branch: 'logic', loop: 'loop', velocity: 'data', mso: 'desktop', style: 'style', head: 'settings', region: 'outline', component: 'component' };
 const percent = (z: number) => `${Math.round(z * 100)}%`;
 
 export function provideStudioPlace(s: StudioParts): { note: () => void; off: () => void } {
@@ -265,6 +266,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.output': !!d && mode('output'),
       'studio.split': !!d && mode('split'),
       'studio.format': inDoc && (() => s.outline.formatInput()),
+      'studio.problems': !!d && (() => s.showProblems()),
       'studio.wrap': flip(prefs.wrap, s.toggleWrap),
       'studio.copy': !!d && (() => s.edit.copyOutput()),
       'studio.download': !!d && (() => s.edit.downloadOutput()),

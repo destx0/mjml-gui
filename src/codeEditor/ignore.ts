@@ -8,7 +8,8 @@
  * A rule is what the problem list shows: a Compatibility feature
  * (`html-semantics`), a .mah check (`mah/unknown-tag`), a CSS lint
  * (`css/unknownProperties`), or a whole group: `compat`, `mah`, `css`.
- * .mah leaves comments out of its output, so these never reach the inbox.
+ * .mah leaves comments out of its output and Studio's drops these
+ * (`dropIgnoreComments`), so they never reach the inbox.
  * Errors that block Apply (broken tags, compile errors) can't be ignored.
  *
  * Pure: no Monaco.
@@ -55,6 +56,10 @@ export function ignoreRules(src: string): IgnoreCheck {
   if (!file.size && !byLine.size) return () => false;
   return (ln, ref) => matches(file, ref) || (byLine.has(ln) && matches(byLine.get(ln)!, ref));
 }
+
+/** The code without its ignore comments (and without the line, when one has it to itself). */
+export const dropIgnoreComments = (src: string): string =>
+  src.includes('mah-ignore') ? src.replace(new RegExp(`^[ \\t]*${DIRECTIVE.source}[ \\t]*\\r?\\n|${DIRECTIVE.source}`, 'gm'), '') : src;
 
 /** The comment that ignores `rule` on the line below it, indented like that line. */
 export function ignoreNextLineComment(rule: string, indent = ''): string {

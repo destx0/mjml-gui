@@ -25,6 +25,40 @@ const COMPLETION_ICONS: Record<CompletionKind, string> = {
   tag: 'Property', component: 'Module', attribute: 'Field', value: 'EnumMember', class: 'Class', color: 'Color', property: 'Property', variable: 'Variable', image: 'File', link: 'Reference',
 };
 
+/** Completions for the models of `language`, from the project (or file) each was given. */
+export function registerCompletions(monaco: any, language: string, complete: typeof completionsAt) {
+  const L = monaco.languages;
+  L.registerCompletionItemProvider(language, {
+    triggerCharacters: ['<', '/', ' ', '"', "'", ':', ';', '$', '{', '.', '#'],
+    provideCompletionItems: async (model: any, position: any) => {
+      const src: string = model.getValue();
+      const offset: number = model.getOffsetAt(position);
+      // Most of what's typed is text: don't read the project for it.
+      if (!mayComplete(src, offset)) return { suggestions: [] };
+      const found = complete(src, offset, (await contexts.get(model)?.()) || {});
+      if (!found || model.isDisposed?.()) return { suggestions: [] };
+      const from = model.getPositionAt(found.from);
+      const to = model.getPositionAt(found.to);
+      const range = { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column };
+      const K = L.CompletionItemKind;
+      return {
+        suggestions: found.items.map((it) => ({
+          label: it.detail ? { label: it.label, description: it.detail } : it.label,
+          kind: K[it.color ? 'Color' : COMPLETION_ICONS[it.kind]] ?? K.Snippet,
+          // A colour's icon is a swatch of its documentation.
+          documentation: it.color ?? it.doc,
+          insertText: it.insert,
+          ...(it.snippet ? { insertTextRules: L.CompletionItemInsertTextRule.InsertAsSnippet } : {}),
+          filterText: it.kind === 'color' ? `${it.label} ${it.insert}` : it.label,
+          sortText: `${it.rank ?? 5}${it.label}`,
+          ...(it.more ? { command: { id: 'editor.action.triggerSuggest', title: 'Suggest' } } : {}),
+          range,
+        })),
+      };
+    },
+  });
+}
+
 const registered = new WeakSet<object>();
 
 /**
@@ -176,36 +210,7 @@ export function registerMahLanguage(monaco: any) {
     },
   });
 
-  L.registerCompletionItemProvider(MAH_LANGUAGE, {
-    triggerCharacters: ['<', '/', ' ', '"', "'", ':', ';', '$', '{', '.', '#'],
-    provideCompletionItems: async (model: any, position: any) => {
-      const src: string = model.getValue();
-      const offset: number = model.getOffsetAt(position);
-      // Most of what's typed is text: don't read the project for it.
-      if (!mayComplete(src, offset)) return { suggestions: [] };
-      const found = completionsAt(src, offset, (await contexts.get(model)?.()) || {});
-      if (!found || model.isDisposed?.()) return { suggestions: [] };
-      const from = model.getPositionAt(found.from);
-      const to = model.getPositionAt(found.to);
-      const range = { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column };
-      const K = L.CompletionItemKind;
-      return {
-        suggestions: found.items.map((it) => ({
-          label: it.detail ? { label: it.label, description: it.detail } : it.label,
-          kind: K[it.color ? 'Color' : COMPLETION_ICONS[it.kind]] ?? K.Snippet,
-          // A colour's icon is a swatch of its documentation.
-          documentation: it.color ?? it.doc,
-          insertText: it.insert,
-          ...(it.snippet ? { insertTextRules: L.CompletionItemInsertTextRule.InsertAsSnippet } : {}),
-          filterText: it.kind === 'color' ? `${it.label} ${it.insert}` : it.label,
-          sortText: `${it.rank ?? 5}${it.label}`,
-          ...(it.more ? { command: { id: 'editor.action.triggerSuggest', title: 'Suggest' } } : {}),
-          range,
-        })),
-      };
-    },
-  });
-
+  registerCompletions(monaco, MAH_LANGUAGE, completionsAt);
   registerVmLanguageFeatures(monaco);
 
   L.registerDocumentFormattingEditProvider(MAH_LANGUAGE, {

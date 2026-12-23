@@ -8,7 +8,7 @@
  * Velocity-tolerant: directives inside `<style>` (`#if(…)`, `#end`) are not
  * taken for selectors, and `$refs` in a `class` value are not class names.
  */
-import { scanSource } from './devtools/sourceTag';
+import { scanSource } from '../htmlTools/devtools/sourceTag';
 
 export interface CssSelectorPart {
   /** One selector of the rule's comma list, trimmed. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beautifyHtml } from '../../src/htmlTools/beautify';
+import { beautifyHtml } from '../../src/codeEditor/beautify';
 
 const fmt = (s: string) => {
   const r = beautifyHtml(s);

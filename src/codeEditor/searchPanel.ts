@@ -1,10 +1,10 @@
 /**
- * The drawer's Search view (Ctrl+Shift+F): find, and replace, across every
- * email; the hits by file (click one to open it there). At the foot, the
- * batch: every email (or, while searching, the ones that match) through the
+ * The Search view beside the code (Ctrl+Shift+F): find, and replace, across
+ * every file; the hits by file (click one to open it there). At the foot, in
+ * Studio, the batch: every email (or, while searching, the ones that match) through the
  * tools into one zip, as set or minified.
  */
-import { SearchHit, SearchQuery, compileQuery, findAll } from './folderSearch';
+import { SearchHit, SearchQuery, compileQuery, findAll } from './textSearch';
 
 export interface SearchFile {
   key: string;
@@ -17,15 +17,19 @@ export interface SearchFile {
 
 export interface SearchPanelOptions {
   cls: string;
-  /** Every email with its text (read from disk when not yet). */
+  /** What the search box says when empty. */
+  label: string;
+  /** Every file with its text (read from disk when not yet). */
   files: () => Promise<SearchFile[]>;
   open: (key: string, start: number, end: number) => void;
-  /** Replaces in one email; resolves to how many it replaced. */
+  /** Replaces in one file; resolves to how many it replaced. */
   replaceIn: (key: string, re: RegExp, replacement: string, regex: boolean) => Promise<number>;
-  /** The batch: `keys` null for every email. */
-  exportZip: (keys: string[] | null, minify: boolean) => void;
-  /** How many emails there are (for the batch's labels). */
-  count: () => number;
+  batch?: {
+    /** `keys` null for every email. */
+    exportZip: (keys: string[] | null, minify: boolean) => void;
+    /** How many emails there are (for the labels). */
+    count: () => number;
+  };
   /** A replace finished (for the page's message line). */
   replaced?: (count: number, files: number) => void;
 }
@@ -54,9 +58,9 @@ export function createSearchPanel(opts: SearchPanelOptions) {
   twist.innerHTML = '<svg viewBox="0 0 16 16" width="10" height="10"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const qBox = mk('div', `${c}-box`);
   const query = mk('input', `${c}-input`) as HTMLInputElement;
-  query.placeholder = 'Search all emails';
+  query.placeholder = opts.label;
   query.spellcheck = false;
-  query.setAttribute('aria-label', 'Search all emails');
+  query.setAttribute('aria-label', opts.label);
   const toggle = (label: string, title: string) => {
     const b = mk('button', `${c}-opt`, label);
     b.type = 'button';
@@ -97,7 +101,8 @@ export function createSearchPanel(opts: SearchPanelOptions) {
   const expBtn = mk('button', `${c}-batch`);
   expBtn.type = 'button';
   foot.append(minBtn, expBtn);
-  el.append(row1, row2, summary, list, foot);
+  el.append(row1, row2, summary, list);
+  if (opts.batch) el.append(foot);
 
   const q = (): SearchQuery => ({
     text: query.value,
@@ -113,8 +118,9 @@ export function createSearchPanel(opts: SearchPanelOptions) {
   let note = '';
 
   const paintFoot = () => {
+    if (!opts.batch) return;
     const matching = compiled ? results.length : 0;
-    const n = compiled ? matching : opts.count();
+    const n = compiled ? matching : opts.batch.count();
     const what = compiled ? `${n} matching` : `all ${n}`;
     minBtn.textContent = `Minify ${what} → zip`;
     minBtn.title = `Every ${compiled ? 'matching ' : ''}email through the tools with Minify on, in one zip`;
@@ -123,8 +129,8 @@ export function createSearchPanel(opts: SearchPanelOptions) {
     minBtn.disabled = expBtn.disabled = n === 0;
   };
   const keys = () => (compiled ? results.map((r) => r.file.key) : null);
-  minBtn.addEventListener('click', () => opts.exportZip(keys(), true));
-  expBtn.addEventListener('click', () => opts.exportZip(keys(), false));
+  minBtn.addEventListener('click', () => opts.batch?.exportZip(keys(), true));
+  expBtn.addEventListener('click', () => opts.batch?.exportZip(keys(), false));
 
   const paint = () => {
     list.replaceChildren();
@@ -271,7 +277,7 @@ export function createSearchPanel(opts: SearchPanelOptions) {
       query.focus();
       query.select();
     },
-    /** Searches again (the emails changed). */
+    /** Searches again (the files changed). */
     refresh: () => (compiled || query.value ? void run() : paintFoot()),
   };
 }

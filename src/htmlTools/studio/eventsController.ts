@@ -3,13 +3,13 @@
  * folder search panel wiring, and DevTools Inspector bridge.
  */
 import { plural } from '../../core/dom';
-import { CodePaneHandle } from '../codePane';
+import { CodePaneHandle } from '../../codeEditor/codePane';
 import { Inspector, createInspector } from '../devtools/panel';
 import { EL_PATH_ATTR, SourceIndex } from '../devtools/sourceTag';
-import { replaceAll } from '../folderSearch';
+import { replaceAll } from '../../codeEditor/textSearch';
 import { isImageFile } from '../imageLibrary';
 import { SessionRenderCache } from '../renderCache';
-import { createSearchPanel } from '../searchPanel';
+import { createSearchPanel } from '../../codeEditor/searchPanel';
 import { PageSettings } from '../store';
 import { ToolRun } from '../toolsInfo';
 import { StudioDom } from './domBuilder';
@@ -129,7 +129,8 @@ export function createEventsController(deps: EventsControllerDeps) {
 
   const searchPanel = createSearchPanel({
     cls: CLS,
-    count: () => getDocs().length,
+    label: 'Search all emails',
+    batch: { count: () => getDocs().length, exportZip: (keys, minify) => void exportBatch(keys, minify) },
     files: async () => {
       const docs = getDocs();
       await ensureRead(docs);
@@ -170,7 +171,6 @@ export function createEventsController(deps: EventsControllerDeps) {
       refreshTree();
       return r.count;
     },
-    exportZip: (keys, minify) => void exportBatch(keys, minify),
     replaced: (n, files) => say(`Replaced ${n} in ${plural(files, 'file')} (the open email: Ctrl+Z undoes it)`, 'ok'),
   });
 

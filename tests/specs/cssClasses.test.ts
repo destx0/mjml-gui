@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classAt, cssIndex, queryable, rulesOfClass, ruleSource, selectorAt } from '../../src/htmlTools/cssClasses';
+import { classAt, cssIndex, queryable, rulesOfClass, ruleSource, selectorAt } from '../../src/codeEditor/cssClasses';
 
 const EMAIL = `<html><head>
 <style type="text/css">

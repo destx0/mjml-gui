@@ -37,6 +37,10 @@ export interface ErrorLensOptions {
   extra?: (src: string) => Diagnostic[];
   /** Offer "Ignore …" quick fixes (ignore comments are dropped from the output). */
   canIgnore?: () => boolean;
+  /** Icons in the glyph margin (default on). */
+  glyphs?: boolean;
+  /** What the checks are called where no other name fits (default `.mah`). */
+  source?: string;
 }
 
 /** One problem in the code view, any checker (Error Lens, CSS, Compatibility, Velocity). */
@@ -81,7 +85,7 @@ function registerQuickFixes(monaco: any) {
   if (quickFixes.has(monaco)) return;
   quickFixes.add(monaco);
   try {
-    monaco.languages.registerCodeActionProvider(MAH_LANGUAGE, {
+    const provider = {
       provideCodeActions(model: any, _range: any, context: any) {
         const lens = lensByModel.get(model);
         if (!lens) return { actions: [], dispose() {} };
@@ -120,7 +124,8 @@ function registerQuickFixes(monaco: any) {
         });
         return { actions, dispose() {} };
       },
-    });
+    };
+    [MAH_LANGUAGE, 'html'].forEach((lang) => monaco.languages.registerCodeActionProvider(lang, provider));
   } catch {
     // older Monaco: the problem list still offers Ignore
   }
@@ -204,6 +209,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
   };
 
   const count = (all: any[]) => {
+    if (codeEditor.getModel?.() !== model) return;
     const own = all.filter((m: any) => m.owner === OWNER_MAH || m.owner === OWNER_CSS);
     const next = {
       errors: own.filter((m: any) => m.severity >= Sev.Error).length,
@@ -255,7 +261,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       mapped = mapErrors(src, rawErrors);
     } catch (err: any) {
       if (disposed || thisRun !== runSeq) return [];
-      mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: '.mah' }];
+      mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: opts.source ?? '.mah' }];
     }
     const entities = await loadEntities().catch(() => null); // didn't load: the other checks still show
     if (disposed || thisRun !== runSeq) return [];
@@ -281,7 +287,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       if (cssModel && keys.includes(String(cssModel.uri))) mirrorCss();
     }),
   ];
-  const lines = attachLineLens(monaco, codeEditor, { onRender: count });
+  const lines = attachLineLens(monaco, codeEditor, { onRender: count, glyphs: opts.glyphs });
   run();
 
   const handle: ErrorLensHandle = {

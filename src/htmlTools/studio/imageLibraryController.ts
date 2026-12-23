@@ -7,7 +7,7 @@ import { packImages } from '../../clientPreview/packImages';
 import { plural } from '../../core/dom';
 import { resolveAssets } from '../../library/context';
 import { W as KIT_W, dialog, el as kitEl, prompt as promptDialog } from '../../workspace/ui/kit';
-import { CodePaneHandle } from '../codePane';
+import { CodePaneHandle } from '../../codeEditor/codePane';
 import { requestFolderPermission, scanFolderImages } from '../folderSync';
 import {
   CID_MAP_NAME,

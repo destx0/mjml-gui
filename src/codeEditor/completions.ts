@@ -356,6 +356,14 @@ export function completionsAt(src: string, offset: number, ctx: CompletionContex
   return items.length ? { from: spot.valueFrom!, to, items } : null;
 }
 
+/** The same for a plain HTML email: its tags and attributes are Monaco's own, what goes in them is ours. */
+export function htmlCompletionsAt(src: string, offset: number, ctx: CompletionContext = {}): Completions | null {
+  const spot = spotAt(src, offset);
+  if (spot.kind === 'value' && /^(bgcolor|color)$/i.test(spot.attr!)) return { from: spot.valueFrom!, to: offset, items: colorItems(ctx) };
+  if (spot.kind === 'value' && /^background$/i.test(spot.attr!)) return { from: spot.valueFrom!, to: offset, items: imageItems(ctx) };
+  return spot.kind === 'css' || spot.kind === 'value' || spot.kind === 'text' ? completionsAt(src, offset, ctx) : null;
+}
+
 /** Past the `}` / `}}` the editor closed by itself. */
 function closeOf(src: string, offset: number): number {
   let to = offset;

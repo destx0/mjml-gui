@@ -282,6 +282,9 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
       'branch.merge': showing && { detail: `into ${branch}`, step: branchStep(`Merge into ${branch}`, true, topbar.branches.merge) },
       'branch.delete': showing && { danger: true, step: branchStep('Delete a branch', true, topbar.branches.remove, true) },
       'code.files': showing && !!dock && view('files'),
+      'code.layers': showing && !!dock && view('layers'),
+      // Its shortcut works in the code; elsewhere the same keys search from here.
+      'code.search': showing && !!dock && { keyWhen: () => dock.el.contains(document.activeElement), run: view('search') },
       'code.closeStyle': !!style && { detail: style.path, run: () => dock?.closeStylesheet() },
     });
   };

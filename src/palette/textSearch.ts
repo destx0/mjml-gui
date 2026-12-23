@@ -1,6 +1,6 @@
 /** `%`: the lines of a file holding what was typed, as rows. */
 import type { PaletteItem } from '../core/palette';
-import { compileQuery, findAll } from '../htmlTools/folderSearch';
+import { compileQuery, findAll } from '../codeEditor/textSearch';
 
 /** More than this says "type more", not "scroll". */
 export const TEXT_MAX = 400;

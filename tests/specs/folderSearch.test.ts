@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compileQuery, findAll, replaceAll } from '../../src/htmlTools/folderSearch';
+import { compileQuery, findAll, replaceAll } from '../../src/codeEditor/textSearch';
 
 const q = (text: string, o: Partial<{ caseSensitive: boolean; wholeWord: boolean; regex: boolean }> = {}) =>
   compileQuery({ text, caseSensitive: false, wholeWord: false, regex: false, ...o });

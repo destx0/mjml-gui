@@ -33,6 +33,7 @@ import { bind, flip } from '../catalog';
 import { spaceHeld } from '../keys';
 import { grouped } from '../results';
 import { askStep } from '../steps';
+import { findRule } from '../../codeEditor/classLinks';
 import { codeCaret } from './monaco';
 import type { Openers } from './open';
 
@@ -98,20 +99,6 @@ function toggleClass(cmp: Component, name: string) {
   setAttrs(cmp, { class: (now.indexOf(name) >= 0 ? now.filter((c) => c !== name) : now.concat(name)).join(' ') });
 }
 const swatchesOf = (c: { color?: string; background?: string }) => (c.background || c.color ? [c.background || c.color!, ...(c.background && c.color ? [c.color] : [])] : undefined);
-
-/** Where a class is written: its stylesheet and line. */
-function findRule(files: Record<string, string>, name: string): { path: string; line: number } | null {
-  const re = new RegExp(`\\.${name.replace(/[-]/g, '\\-')}(?![\\w-])`);
-  const paths = Object.keys(files).filter((p) => /\.(s[ac]ss|css)$/i.test(p));
-  for (let i = 0; i < paths.length; i++) {
-    const lines = files[paths[i]].split('\n');
-    // Its own rule, before a mention in another one's selector.
-    const own = lines.findIndex((l) => re.test(l) && /^\s*\.[\w-]+\s*[,{]/.test(l));
-    const at = own >= 0 ? own : lines.findIndex((l) => re.test(l) && !/^\s*(\/\/|\*)/.test(l));
-    if (at >= 0) return { path: paths[i], line: at + 1 };
-  }
-  return null;
-}
 
 export function provideEmail(editor: Editor, session: Session, open: Openers): () => void {
   const selected = () => editor.getSelected() || null;
@@ -318,6 +305,9 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       shell?.setCodeOpen(true);
       return fn();
     };
+    /** On the source itself, whatever tab was open. */
+    const source = (fn: () => unknown) => code(() => (dock?.showTab('source'), fn()));
+    const file = !!session.state.file;
     const several = editor.getSelectedAll() as Component[];
     const outlines = editor.Commands.isActive('sw-visibility');
     const dataOn = shell?.getRightTab() === 'data' && shell.isRightOpen();
@@ -382,6 +372,12 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'code.full': !!shell && { value: isCodeMode(editor) ? 'Code' : 'Canvas', run: switchMode },
       'code.colors': !!dock && flip(dock.isColorizerEnabled(), () => dock.setColorizerEnabled(!dock.isColorizerEnabled())),
       'code.problems': !!dock && code(() => dock.showProblems()),
+      'code.pin': !!dock && file && source(() => dock.bookmarks.toggle(dock.code.getCursorLine())),
+      'code.pinNext': !!dock && file && source(() => dock.bookmarks.step(1)),
+      'code.pinPrev': !!dock && file && source(() => dock.bookmarks.step(-1)),
+      'code.section': !!dock && file && source(() => dock.sections.add()),
+      'code.sectionNext': !!dock && file && source(() => dock.sections.step(1)),
+      'code.sectionPrev': !!dock && file && source(() => dock.sections.step(-1)),
       'compat.rules': () => openLintRules(editor),
     });
   };

@@ -17,16 +17,12 @@ import { compatSettings, onCompatSettings } from './settings';
 import { isMahActive } from '../mah/editor/state';
 import { ignoreRules } from '../codeEditor/ignore';
 import { pace } from '../codeEditor/pace';
-import { isRuleOff } from './lintConfig';
-import { linkDiagnostics } from './linkChecks';
-import { htmlQuality } from './sourceQuality';
 import { COMPAT_NAME, MARK_SVG, MarkKind, TIER_MARK } from './ui';
 
 import { cmdCompatGuide } from '../core/contracts';
 
 export { cmdCompatGuide };
 const OWNER = 'email-compat';
-export const LINKS_OWNER = 'email-links';
 export const GUIDE_COMMAND = 'mahmail.compatGuide';
 
 interface ModelState {
@@ -166,12 +162,10 @@ export interface CompatAttachOptions {
   onUpdate?: (issues: CompatIssue[]) => void;
   /** What the model on screen holds; null: nothing to check (test data). Default: .mah, or HTML with no .mah open. */
   format?: (model: any) => CompatFormat | null;
-  /** Check plain HTML's links and images too (the .mah code view has its own lens for them). */
-  links?: boolean;
 }
 
 /** Attach checks to a Monaco editor; they follow its model. */
-export function attachCompat(editor: Editor, monaco: any, codeEditor: any, { onUpdate, format, links: withLinks }: CompatAttachOptions = {}): CompatEditorHandle {
+export function attachCompat(editor: Editor, monaco: any, codeEditor: any, { onUpdate, format }: CompatAttachOptions = {}): CompatEditorHandle {
   registerOnce(monaco);
   lastEditor = editor;
   let timer: any = null;
@@ -217,25 +211,6 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, { onU
           };
         });
         monaco.editor.setModelMarkers(model, OWNER, markers);
-        const off = (rule: string) => isRuleOff(editor, rule);
-        const links = withLinks && kind === 'html' && level !== 'off' ? [...linkDiagnostics(src, off), ...htmlQuality(src, off)] : [];
-        withLinks && monaco.editor.setModelMarkers(
-          model,
-          LINKS_OWNER,
-          links
-            .map((d) => ({ d, a: model.getPositionAt(d.start), b: model.getPositionAt(d.end) }))
-            .filter(({ d, a }) => !ignored(a.lineNumber, { rule: d.code!, group: 'mah' }))
-            .map(({ d, a, b }) => ({
-              severity: d.severity === 'info' ? monaco.MarkerSeverity.Info ?? monaco.MarkerSeverity.Hint : monaco.MarkerSeverity.Warning,
-              message: d.message,
-              source: d.source,
-              code: d.code,
-              startLineNumber: a.lineNumber,
-              startColumn: a.column,
-              endLineNumber: b.lineNumber,
-              endColumn: b.column,
-            })),
-        );
         onUpdate?.(issues);
         cost = performance.now() - started;
       })
@@ -275,7 +250,7 @@ export function attachCompat(editor: Editor, monaco: any, codeEditor: any, { onU
       offSettings();
       try {
         const model = codeEditor.getModel?.();
-        [OWNER, LINKS_OWNER].forEach((owner) => model && monaco.editor.setModelMarkers(model, owner, []));
+        model && monaco.editor.setModelMarkers(model, OWNER, []);
       } catch {
         // editor already gone
       }

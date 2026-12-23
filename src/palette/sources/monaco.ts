@@ -58,8 +58,8 @@ export async function goToLine(line: number, host: () => HTMLElement | null | un
   }
 }
 
-/** Ours do the same, better. */
-const NOT = /^(mahmail\.|editor\.action\.(quickCommand|quickOutline|gotoLine|openLink|inspectTokens|toggleHighContrast)$)/;
+/** Ours do the same, better (one we added is `vs.editor.ICodeEditor:1:mahmail.pin`). */
+const NOT = /^(.*:)?(mahmail\.|editor\.action\.(quickCommand|quickOutline|gotoLine|openLink|inspectTokens|toggleHighContrast)$)/;
 const NAMES: Record<string, string> = { ctrl: 'Ctrl', cmd: 'Mod', shift: 'Shift', alt: 'Alt', up: 'Up', down: 'Down', left: 'Left', right: 'Right', escape: 'Esc', enter: 'Enter', delete: 'Delete', backspace: 'Backspace', space: 'Space', tab: 'Tab', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown', insert: 'Insert' };
 /** "ctrl+shift+k" → "Mod+Shift+K". */
 const chord = (label: string) =>

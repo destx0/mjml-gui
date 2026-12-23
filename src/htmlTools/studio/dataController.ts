@@ -4,9 +4,10 @@
  * and switching the code editor between email HTML, XML, derived.vm, case table, and cid-map.json.
  */
 import { keyHint as mod, plural } from '../../core/dom';
+import { dataPaths } from '../../templating/tokens';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
-import { CodePaneHandle } from '../codePane';
-import { DataSet, missingNames, parseDataXml, renderCase, suggestDerived } from '../dataSet';
+import { CodePaneHandle } from '../../codeEditor/codePane';
+import { DataSet, derivedNames, missingNames, parseDataXml, renderCase, suggestDerived } from '../dataSet';
 import { inspectableHtml } from '../devtools/iframeBridge';
 import { INSPECT_SANDBOX, Inspector } from '../devtools/panel';
 import { SourceIndex, tagSourceForPreview } from '../devtools/sourceTag';
@@ -490,8 +491,20 @@ export function createDataController(deps: DataControllerDeps) {
     if (pane !== 'derived') openPane(d, 'derived');
   };
 
+  /** What `$name`s the open email can use: its data's, then the derived ones. */
+  const variableNames = (): { token: string; detail: string }[] => {
+    const d = getCurrent();
+    const set = d ? setOf(d) : null;
+    if (!d || !set) return [];
+    const from = new Map<string, string>();
+    derivedNames(dataOf(d)?.prelude ?? '').forEach((n) => from.set(n, DERIVED_NAME));
+    set.cases.forEach((c) => dataPaths(c.values).forEach((n) => from.has(n) || from.set(n, 'Test data')));
+    return Array.from(from, ([name, detail]) => ({ token: `$${name}`, detail }));
+  };
+
   return {
     allData,
+    variableNames,
     parsedBy,
     slotIndex,
     editedSlots,

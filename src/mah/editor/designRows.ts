@@ -354,12 +354,12 @@ export function tagRow(editor: Editor, cmp: Component, b: Binding, add: AddRow):
 
 /* ------------------------------------------------- row layouts */
 
-const ROW_LAYOUTS: { value: string; label: string; title: string; widths: (string | null)[] }[] = [
-  { value: '1-1', label: '1:1', title: 'Two equal columns', widths: [null, null] },
+const ROW_LAYOUTS: { value: string; label: string; title: string; widths: string[] }[] = [
+  { value: '1-1', label: '1:1', title: 'Two equal columns', widths: ['50%', '50%'] },
   { value: '1-2', label: '1:2', title: 'Narrow + wide (33% / 67%)', widths: ['33%', '67%'] },
   { value: '2-1', label: '2:1', title: 'Wide + narrow (67% / 33%)', widths: ['67%', '33%'] },
-  { value: '1-1-1', label: '3', title: 'Three equal columns', widths: [null, null, null] },
-  { value: '1-1-1-1', label: '4', title: 'Four equal columns', widths: [null, null, null, null] },
+  { value: '1-1-1', label: '3', title: 'Three equal columns', widths: ['33.33%', '33.33%', '33.33%'] },
+  { value: '1-1-1-1', label: '4', title: 'Four equal columns', widths: ['25%', '25%', '25%', '25%'] },
 ];
 
 const colsOf = (row: Component) => row.components().models.filter((c: Component) => c.get('type') === T.col);
@@ -367,8 +367,7 @@ const colsOf = (row: Component) => row.components().models.filter((c: Component)
 /** Which preset a row matches ('' for any other). */
 function rowLayoutOf(row: Component): string {
   const widths = colsOf(row).map((c) => String(readAttr(c, 'width') ?? '').trim() || null);
-  const equal = (w: string | null, n: number) => w === null || Math.abs(Number.parseFloat(w) - 100 / n) < 1;
-  const hit = ROW_LAYOUTS.find((l) => l.widths.length === widths.length && l.widths.every((w, i) => (w === null ? equal(widths[i], l.widths.length) : w === widths[i])));
+  const hit = ROW_LAYOUTS.find((l) => l.widths.length === widths.length && l.widths.every((w, i) => widths[i] !== null && Math.abs(Number.parseFloat(widths[i]!) - Number.parseFloat(w)) < 1 && widths[i]!.endsWith('%')));
   return hit?.value || '';
 }
 
@@ -379,7 +378,7 @@ export function applyRowLayout(row: Component, value: string): void {
   let cols = colsOf(row);
   const n = layout.widths.length;
   while (cols.length < n) {
-    row.components().add({ type: T.col, tagName: 'td', mahTag: 'col', mahAttrs: [], components: [{ type: T.text, tagName: 'p', mahTag: 'p', mahAttrs: [], content: 'Column' }] });
+    row.components().add({ type: T.col, tagName: 'td', mahTag: 'col', mahAttrs: [], components: [] });
     cols = colsOf(row);
   }
   if (cols.length > n) {
@@ -390,7 +389,7 @@ export function applyRowLayout(row: Component, value: string): void {
     });
     cols = colsOf(row);
   }
-  cols.forEach((c, i) => setAttrs(c, { width: layout.widths[i] ?? '' }));
+  cols.forEach((c, i) => setAttrs(c, { width: layout.widths[i] }));
 }
 
 export function rowLayoutRow(cmp: Component, b: Binding, add: AddRow): void {

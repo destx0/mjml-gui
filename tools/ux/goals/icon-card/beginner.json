@@ -36,20 +36,6 @@
     },
     {
       "do": "drop",
-      "from": "Fast delivery",
-      "target": "image",
-      "at": "next to",
-      "why": "It went to a line of its own: try to pull it over"
-    },
-    {
-      "do": "drop",
-      "from": "Fast delivery",
-      "target": "image",
-      "at": "on",
-      "why": "Then right onto the icon"
-    },
-    {
-      "do": "drop",
       "block": "Text",
       "target": "Fast delivery",
       "at": "after",
@@ -59,6 +45,26 @@
       "do": "text",
       "target": "Write something here",
       "text": "Order before 3 pm and it arrives tomorrow."
+    },
+    {
+      "do": "drop",
+      "block": "Box",
+      "target": "Write your message",
+      "at": "after",
+      "why": "It needs a card around it"
+    },
+    {
+      "do": "menu",
+      "target": "image",
+      "item": "Select around it > Row",
+      "why": "All of it together"
+    },
+    {
+      "do": "drop",
+      "from": "selected",
+      "target": "box",
+      "at": "on",
+      "why": "Into the box"
     },
     {
       "do": "select",
@@ -76,17 +82,6 @@
       "side": "bottom",
       "value": 4,
       "why": "Title and line are too far apart"
-    },
-    {
-      "do": "select",
-      "target": "Order before 3 pm and it arrives tomorrow.",
-      "why": "More space below than above, and the text sits too high"
-    },
-    {
-      "do": "space",
-      "side": "bottom",
-      "value": 0,
-      "why": "No space needed under the last text"
     }
   ]
 }

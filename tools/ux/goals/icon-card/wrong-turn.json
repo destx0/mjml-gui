@@ -12,18 +12,9 @@
     {
       "do": "drop",
       "block": "Image",
-      "target": "Left",
-      "at": "before",
+      "target": "column 1",
+      "at": "on",
       "why": "The icon"
-    },
-    {
-      "do": "select",
-      "target": "Left",
-      "why": "The example text isn’t needed"
-    },
-    {
-      "do": "key",
-      "key": "Delete"
     },
     {
       "do": "select",
@@ -43,8 +34,15 @@
       "part": "Width"
     },
     {
+      "do": "drop",
+      "block": "Text",
+      "target": "column 2",
+      "at": "on",
+      "why": "The title"
+    },
+    {
       "do": "text",
-      "target": "Right",
+      "target": "Write something here",
       "text": "Fast delivery"
     },
     {
@@ -114,17 +112,9 @@
     {
       "do": "drop",
       "from": "selected",
-      "target": "Boxed content",
-      "at": "after",
+      "target": "box",
+      "at": "on",
       "why": "Into the box"
-    },
-    {
-      "do": "select",
-      "target": "Boxed content"
-    },
-    {
-      "do": "key",
-      "key": "Delete"
     },
     {
       "do": "select",
@@ -142,17 +132,6 @@
       "side": "bottom",
       "value": 4,
       "why": "Title and line are too far apart"
-    },
-    {
-      "do": "select",
-      "target": "Order before 3 pm and it arrives tomorrow.",
-      "why": "More space below than above, and the text sits too high"
-    },
-    {
-      "do": "space",
-      "side": "bottom",
-      "value": 0,
-      "why": "No space needed under the last text"
     }
   ]
 }

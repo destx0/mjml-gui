@@ -49,6 +49,9 @@ import { setBodyAttrs, setHeadValue } from './emailSettings';
 export { headValue };
 import { componentLists, componentPropSpecs } from '../include';
 import { listField, pickAssetInto, propField } from './propFields';
+import { hasLinks, linkColorBinding, textColorBinding } from './colors';
+import { readSpacing } from '../../ui/canvasInspector';
+import { fillRow, shareWidths } from './drag/fit';
 import { blockDefaultsField, blockKindLabel, hasBlockDefaults } from './blockDefaults';
 import { CONDITIONS_CSS, showWhenField } from './conditions';
 import { createMahBinding, getAttrs, readAttr, setAttrs, withValues } from './binding';
@@ -139,6 +142,9 @@ function arrange(sec: ReturnType<typeof section>, b: Binding, fields: Field[], f
   fields.push({ el: count, update });
 }
 
+/** "New ones: Look like this" (`blockDefaults.ts`). */
+const NEW_ONES = 'New ones';
+
 /** Which layout rows lead, by tag; a tag not listed shows all of them. */
 const LAYOUT_FIRST: Record<string, string[]> = {
   section: ['Max width', 'Align', 'Full bleed'],
@@ -146,23 +152,37 @@ const LAYOUT_FIRST: Record<string, string[]> = {
   div: ['Width', 'Align'],
   row: ['Layout', '', 'Gap', 'Columns', 'Stack'],
   btn: ['Link', 'Align', 'Width'],
-  img: ['Source', 'Alt text', 'Link', 'Size', 'Align'],
+  img: ['Source', 'Size', 'Align', 'Alt text', 'Link'],
   menu: ['', 'Align', 'Layout', 'Link colour'],
 };
 
-const TEXT_FIRST = ['Class', 'Text', 'Size', 'Weight', 'Align'];
+const TEXT_FIRST = ['Class', 'Text', 'Links', 'Size', 'Weight', 'Align', 'Margin', NEW_ONES];
 const STYLE_FIRST = (type: string, tag: string): string[] =>
   type === T.btn
-    ? ['Class', 'Fill', 'Text', 'Padding', 'Corners']
+    ? ['Class', 'Fill', 'Text', 'Padding', 'Margin', 'Corners', NEW_ONES]
     : type === T.box || type === T.col
-      ? ['Class', 'Fill', 'Padding', 'Align', 'Corners']
+      ? ['Class', 'Fill', 'Text', 'Padding', 'Margin', 'Align', 'Corners', NEW_ONES]
       : tag === 'img'
-        ? ['Class', 'Corners', 'Border']
+        ? ['Class', 'Margin', 'Corners', 'Border']
         : type === T.text
           ? TEXT_FIRST
-          : ['Class', 'Fill', 'Text', 'Padding'];
+          : ['Class', 'Fill', 'Text', 'Padding', 'Margin'];
 
 const BODY_FIRST = ['Width', 'Background', 'Text', 'Links', 'Font'];
+
+/** Padding or margin as the canvas draws it. */
+const drawnSpacing = (cmp: Component, kind: 'padding' | 'margin') => {
+  const el = cmp.getEl?.() as HTMLElement | undefined;
+  if (!el?.isConnected) return undefined;
+  const { top, right, bottom, left } = readSpacing(el, kind);
+  return { top: `${top}px`, right: `${right}px`, bottom: `${bottom}px`, left: `${left}px` };
+};
+/** Where a button without an `align` stands: at the left, unless the block around it says otherwise. */
+const placeOf = (cmp: Component): string => {
+  const around = cmp.parent()?.getEl?.() as HTMLElement | undefined;
+  const align = around?.isConnected ? around.ownerDocument.defaultView?.getComputedStyle(around).textAlign : '';
+  return /^-(?:webkit|moz)-(center|right)$/.exec(align || '')?.[1] ?? 'left';
+};
 
 function rowOf(label: string, fields: Field[], ...items: (Field | HTMLElement)[]): HTMLElement {
   const r = h('div', { class: `${CLS}-row` });
@@ -674,16 +694,21 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
           tagName: 'td',
           mahTag: 'col',
           mahAttrs: [],
-          components: [{ type: T.text, tagName: 'p', mahTag: 'p', mahAttrs: [], content: 'Column' }],
+          components: [],
         } as any);
+      shareWidths(cmp, [col as unknown as Component]);
       editor.select(col as any);
     });
     actions.appendChild(addCol);
     sec.content.appendChild(rowOf('', fields, actions));
   } else if (type === T.col) {
+    const row = cmp.parent();
+    if (row?.get('type') === T.row) add('Gap', numberField(createMahBinding(editor, row), { attr: 'gap', label: 'G', title: 'Space between the columns of its row (px)', placeholder: '0' }));
+    // The other columns fill what's left of the row, in the same undo step.
+    const wide = { ...b, set: (values: Record<string, string>) => editor.UndoManager.group(() => (b.set(values), fillRow(cmp))) } as Binding;
     add(
       'Width',
-      textField(b, { attr: 'width', placeholder: 'auto', title: 'px or %; empty shares the rest', mono: true }),
+      textField(wide, { attr: 'width', placeholder: 'auto', title: 'px or %; the other columns fill the rest', mono: true }),
     );
     add(
       'Align',
@@ -705,7 +730,7 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
         placeholder: 'fit',
       }),
     );
-    add('Align', segmentedField(b, { attr: 'align', segments: ALIGN, fallback: 'center', title: 'Button alignment' }));
+    add('Align', segmentedField(b, { attr: 'align', segments: ALIGN, fallback: placeOf(cmp), title: 'Button alignment' }));
     add(
       'Full below',
       numberField(b, { attr: 'full-at', label: 'px', title: 'Full width below this screen width', placeholder: '—' }),
@@ -769,11 +794,10 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
 }
 
 /** Hidden on phones or on desktop (`hide-on`); desktop-hidden content never reaches classic Outlook. */
-function visibilitySection(editor: Editor, cmp: Component, fields: Field[], canHide = true): HTMLElement {
+function visibilitySection(editor: Editor, cmp: Component, fields: Field[], own: boolean): HTMLElement {
   const b = createMahBinding(editor, cmp);
   const sec = section('Visibility', 'eye');
-  sec.content.appendChild(rowOf('Show when', fields, showWhenField(editor, cmp)));
-  if (!canHide) return sec.el;
+  own || sec.content.appendChild(rowOf('Show when', fields, showWhenField(editor, cmp)));
   sec.content.appendChild(
     rowOf(
       'Hide on',
@@ -808,14 +832,20 @@ function visibilitySection(editor: Editor, cmp: Component, fields: Field[], canH
 function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement {
   const b = createMahBinding(editor, cmp);
   const sec = section('Style', 'palette');
+  const type = cmp.get('type');
+  const tag = String(cmp.get('mahTag') || '');
   sec.content.appendChild(rowOf('Class', fields, classField(editor, cmp)));
   const add = (label: string, ...items: Field[]) => sec.content.appendChild(rowOf(label, fields, ...items));
   add('Fill', colorField(b, { attr: 'style:background-color', title: 'Background colour' }));
-  add('Text', colorField(b, { attr: 'style:color', title: 'Text colour' }));
-  const pad = boxField(b, { attr: 'style:padding', title: 'Inner spacing' });
+  add('Text', colorField(textColorBinding(editor, cmp, b), { attr: 'style:color', title: type === T.box || type === T.col ? 'Text colour of everything in it' : 'Text colour' }));
+  if (type !== T.btn && hasLinks(cmp)) add('Links', colorField(linkColorBinding(editor, cmp, b), { attr: 'mah:links', title: 'Colour of the links in it', placeholder: 'Stylesheet' }));
+  const pad = boxField(b, { attr: 'style:padding', title: 'Inner spacing', longhands: true, drawn: () => drawnSpacing(cmp, 'padding') });
   add('Padding', withSpacingTokens(editor, pad, () => b.get('style:padding').value, (v) => b.set({ 'style:padding': v })));
-  const type = cmp.get('type');
-  const tag = String(cmp.get('mahTag') || '');
+  // Columns have none, and a section's place is the email's.
+  if (type !== T.col && tag !== 'section' && type !== T.row) {
+    const margin = boxField(b, { attr: 'style:margin', title: 'Space around it', longhands: true, drawn: () => drawnSpacing(cmp, 'margin') });
+    add('Margin', withSpacingTokens(editor, margin, () => b.get('style:margin').value, (v) => b.set({ 'style:margin': v, ...Object.fromEntries(['top', 'right', 'bottom', 'left'].map((s) => [`style:margin-${s}`, ''])) })));
+  }
   const texty = type === T.text || type === T.btn || type === T.box || type === T.col;
   if (texty) {
     add(
@@ -844,7 +874,7 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
     sec.content.appendChild(bg.el);
   }
   if (hasBlockDefaults(cmp)) {
-    const row = rowOf('For new', fields, blockDefaultsField(editor, cmp));
+    const row = rowOf(NEW_ONES, fields, blockDefaultsField(editor, cmp));
     row.title = `How new ${blockKindLabel(cmp)} from Elements look`;
     sec.content.appendChild(row);
   }
@@ -987,11 +1017,15 @@ export function mahSections(editor: Editor, cmp: Component): Built {
     el.appendChild(slotSection(editor, cmp));
     return { el, update() {} };
   }
-  if (type === T.include) el.appendChild(includeSection(editor, cmp, fields));
-  const layout = layoutSection(editor, cmp, fields);
-  layout && el.appendChild(layout);
+  const layout = type === T.include ? includeSection(editor, cmp, fields) : layoutSection(editor, cmp, fields);
+  if (layout) {
+    el.appendChild(layout);
+    // With the block's own settings, not at the end of the panel: any block can need it.
+    const body = layout.querySelector(`:scope > .${CLS}-sec-body`)!;
+    body.insertBefore(rowOf('Show when', fields, showWhenField(editor, cmp)), body.querySelector(`:scope > .${CLS}-sec-more`));
+  }
   if (type !== T.include) el.appendChild(styleSection(editor, cmp, fields));
-  el.appendChild(visibilitySection(editor, cmp, fields, type !== T.include));
+  if (!layout || type !== T.include) el.appendChild(visibilitySection(editor, cmp, fields, !!layout));
   el.appendChild(attributesSection(cmp, fields));
   return { el, update: () => fields.forEach((f) => f.update()) };
 }
@@ -1098,7 +1132,8 @@ export function mahEmailSections(editor: Editor): Built {
     const bb = bodyBinding(editor);
     const add = (label: string, ...items: Field[]) => body.content.appendChild(rowOf(label, fields, ...items));
     add('Background', colorField(bb, { attr: 'style:background-color', title: 'The email’s background', placeholder: 'Class' }));
-    add('Text', colorField(bb, { attr: 'style:color', title: 'Text colour', placeholder: 'Class' }));
+    const text = virtualBinding(bb, () => bb.get('text-color').value || bb.get('style:color').value, (v) => bb.set({ 'text-color': v.color, 'style:color': v.color }));
+    add('Text', colorField(text, { attr: 'color', title: 'Paragraphs and lists; headings keep their own colour', placeholder: 'Stylesheet' }));
     add('Links', colorField(bb, { attr: 'link-color', title: 'Links that don’t set their own colour', placeholder: 'Stylesheet' }));
     add('Link hover', colorField(bb, { attr: 'link-hover', title: 'Text links under the pointer (Apple Mail, Gmail web, Outlook.com)', placeholder: 'None' }));
     add(
@@ -1122,6 +1157,16 @@ export function mahEmailSections(editor: Editor): Built {
         label: 'Text at least 16px',
         read: () => !!state.body?.some((a) => a.name === 'phone-text'),
         write: (on) => bb.set({ 'phone-text': on ? '16' : '' }),
+      }),
+    );
+    add(
+      'Last text',
+      toggleField(bb, {
+        attr: 'trim-end',
+        label: 'No space under it',
+        title: 'The last text of a box or column ends where the box’s padding begins',
+        read: () => !!state.body?.some((a) => a.name === 'trim-end'),
+        write: (on) => setBodyAttrs(editor, { 'trim-end': on ? null : '' }),
       }),
     );
     add('Font', selectField(bb, { attr: 'style:font-family', options: fontOptions(editor), allowEmpty: 'Class', full: true, title: 'The email’s font' }));

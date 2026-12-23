@@ -7,7 +7,7 @@
 import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
-import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH } from '../compile';
+import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH, ownColors } from '../compile';
 import { CssItem, importantInMedia, parseCss, printCss } from '../css';
 import { resolvePath } from '../include';
 import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
@@ -52,6 +52,18 @@ body { margin: 0; }
   font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a8478;
   background: rgba(127, 140, 132, .12); border-radius: 4px; padding: 0 6px; margin: 2px 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+}
+/* Which condition a line is of: its colour and indent, and the end says what it ends. */
+.mahl-directive[data-mah-depth] { background: color-mix(in srgb, var(--mah-line) 16%, transparent); margin-left: calc(var(--mah-in, 0) * 14px); }
+.mahl-directive[data-mah-hue="0"] { --mah-line: #7f8c84; }
+.mahl-directive[data-mah-hue="1"] { --mah-line: #3a94c5; }
+.mahl-directive[data-mah-hue="2"] { --mah-line: #b8860b; }
+.mahl-directive[data-mah-hue="3"] { --mah-line: #b0509b; }
+.mahl-directive[data-mah-line="close"][data-mah-of]::after { content: " of " attr(data-mah-of); opacity: .75; }
+/* A box, section or column with nothing in it. */
+:is([data-gjs-type="${T.box}"], [data-gjs-type="${T.col}"]):not(:has(> *)):not([style*="min-height"])::after {
+  content: "Drop something here"; display: block; border: 1px dashed rgba(127, 140, 132, .45); border-radius: 6px;
+  font: 500 11px/34px ui-sans-serif, system-ui, sans-serif; text-align: center; color: #7a8478;
 }
 /* A branch with nothing in it. */
 .mahl-directive[data-mah-line~="open"]:has(+ .mahl-directive[data-mah-line~="close"])::after {
@@ -198,11 +210,19 @@ function rootCss(state: MahDocState): string {
 const bodyAttr = (state: MahDocState, name: string) => (state.body || []).find((a) => a.name === name)?.value?.trim() || '';
 const cssValue = (v: string) => (v && !/[;{}<>]/.test(v) ? v : '');
 
-/** `<body link-color link-underline>`: before the stylesheets, which win over it (as in the compiled email). */
+/** `<body link-underline>`: before the stylesheets, which win over it (as in the compiled email). */
 function linkCss(state: MahDocState): string {
-  const color = cssValue(bodyAttr(state, 'link-color'));
   const plain = /^(none|hover)$/i.test(bodyAttr(state, 'link-underline'));
-  return [plain && 'a { text-decoration: none; }', color && `a { color: ${color}; }`].filter(Boolean).join('\n');
+  return plain ? 'a { text-decoration: none; }' : '';
+}
+
+/** `<body trim-end>`: as the compiler does (`trimEnd` in `lower.ts`). Not the lines and notes only the canvas shows. */
+function trimCss(state: MahDocState): string {
+  if (!(state.body || []).some((a) => a.name === 'trim-end')) return '';
+  const last = ':nth-last-child(1 of :not(.mahl-directive, .mahl-comment))';
+  const text = `${last}[data-mah-plain]`;
+  const holder = `:is([data-gjs-type="${T.box}"][data-mah-box], [data-gjs-type="${T.col}"])`;
+  return `${holder} > ${text}, ${holder} > .mahl-slot${last} > ${text} { margin-bottom: 0 !important; }`;
 }
 
 /** `<body link-hover link-underline="hover">`: text links under the pointer, not buttons and block menus. */
@@ -262,7 +282,7 @@ export function canvasCss(editor: Editor): string {
   const state = getMahState(editor);
   if (!state) return '';
   const css = documentCss(state);
-  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), css, linkHoverCss(state), rootCss(state), layoutRules(editor), hoverRules(editor), hiddenCss(editor)].join('\n');
+  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state), linkHoverCss(state), rootCss(state), layoutRules(editor), hoverRules(editor), hiddenCss(editor)].join('\n');
 }
 
 /** The wrapper stands in for `<body>`: its class and style, and the column rules' anchor. */

@@ -388,29 +388,20 @@ export class Stage {
   }
 }
 
-/** The bar that stays after a drop, by the blocks it's about. */
-export function floatingBar(editor: Editor, bar: HTMLElement, list: Component[]): () => void {
+/** The bar that stays after a drop: at the bottom of the canvas, not over the block one goes to next. */
+export function floatingBar(editor: Editor, bar: HTMLElement): () => void {
   const host = layer();
   bar.setAttribute('data-live', '');
   host.appendChild(bar);
   const place = () => {
-    const box = frameBox(editor);
-    const rects = list.map((c) => elOf(c)).flatMap((el) => (el?.isConnected ? [el.getBoundingClientRect()] : []));
-    if (!rects.length || !box) return;
-    const left = box.left + Math.min(...rects.map((r) => r.left)) * box.scale;
-    const top = box.top + Math.min(...rects.map((r) => r.top)) * box.scale;
-    const bottom = box.top + Math.max(...rects.map((r) => r.bottom)) * box.scale;
-    const h = bar.offsetHeight;
-    bar.style.left = `${Math.max(8, Math.min(left, innerWidth - bar.offsetWidth - 8))}px`;
-    // Under it: the block's own toolbar is above.
-    bar.style.top = `${Math.max(box.clip.top + 8, Math.min(bottom + 8, box.clip.bottom - h - 8, Math.max(top, box.clip.top) + 4000))}px`;
+    const clip = frameBox(editor)?.clip;
+    if (!clip) return;
+    bar.style.left = `${Math.max(8, Math.min((clip.left + clip.right - bar.offsetWidth) / 2, innerWidth - bar.offsetWidth - 8))}px`;
+    bar.style.top = `${clip.bottom - bar.offsetHeight - 12}px`;
   };
   place();
-  const win = editor.Canvas?.getWindow?.();
-  win?.addEventListener('scroll', place, { passive: true });
   window.addEventListener('resize', place);
   return () => {
-    win?.removeEventListener('scroll', place);
     window.removeEventListener('resize', place);
     host.remove();
   };

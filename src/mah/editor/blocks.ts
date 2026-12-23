@@ -35,12 +35,13 @@ const text = (tag: string, content: string, attrs: { name: string; value: string
   mahAttrs: attrs,
   content,
 });
-const col = (content: string, width?: string) => ({
+/** Empty: the canvas shows where to drop. */
+const col = (width: string) => ({
   type: T.col,
   tagName: 'td',
   mahTag: 'col',
   mahAttrs: width ? [{ name: 'width', value: width }] : [],
-  components: [text('p', content)],
+  components: [] as any[],
 });
 const row = (cols: any[], gap = '16px') => ({
   type: T.row,
@@ -175,25 +176,25 @@ export default function loadMahBlocks(editor: Editor) {
     tagName: 'div',
     mahTag: 'section',
     mahAttrs: [],
-    components: [text('p', 'A new section')],
+    components: [],
   });
   add('box', 'Box', 'card', CAT.layout, {
     type: T.box,
     tagName: 'div',
     mahTag: 'box',
     mahAttrs: [],
-    components: [text('p', 'Boxed content')],
+    components: [],
   });
-  add('row-2', '2 columns', 'rowCols', CAT.layout, row([col('Left'), col('Right')]));
-  add('row-3', '3 columns', 'rowCols', CAT.layout, row([col('One'), col('Two'), col('Three')]));
-  add('row-4', '4 columns', 'rowCols', CAT.layout, row([col('One'), col('Two'), col('Three'), col('Four')], '12px'));
-  add('row-1-2', '1 : 2 columns', 'rowCols', CAT.layout, row([col('Narrow', '33%'), col('Wide', '67%')]));
-  add('row-2-1', '2 : 1 columns', 'rowCols', CAT.layout, row([col('Wide', '67%'), col('Narrow', '33%')]));
+  add('row-2', '2 columns', 'rowCols', CAT.layout, row([col('50%'), col('50%')]));
+  add('row-3', '3 columns', 'rowCols', CAT.layout, row([col('33.33%'), col('33.33%'), col('33.33%')]));
+  add('row-4', '4 columns', 'rowCols', CAT.layout, row([col('25%'), col('25%'), col('25%'), col('25%')], '12px'));
+  add('row-1-2', '1 : 2 columns', 'rowCols', CAT.layout, row([col('33%'), col('67%')]));
+  add('row-2-1', '2 : 1 columns', 'rowCols', CAT.layout, row([col('67%'), col('33%')]));
   add('row-icon', 'Icon + text', 'iconLeft', CAT.layout, {
     ...row(
       [
         {
-          ...col('', '60px'),
+          ...col('60px'),
           components: [
             {
               type: T.el,
@@ -208,7 +209,7 @@ export default function loadMahBlocks(editor: Editor) {
             },
           ],
         },
-        col('Text next to the icon'),
+        { ...col(''), components: [text('p', 'Text next to the icon')] },
       ],
       '16px',
     ),

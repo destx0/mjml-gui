@@ -14,6 +14,7 @@ import { CaretItem, CaretMenu, caretMenu } from '../../ui/caretMenu';
 import { tokenMenuItems } from '../../templating/tokens';
 import { T } from './convert';
 import { applyBlockDefaults } from './blockDefaults';
+import { takeColorAround } from './colors';
 import { MAH_BLOCK_PREFIX } from './blocks';
 import { isMahActive } from './state';
 import { readAttr, setAttrs } from './attrs';
@@ -93,11 +94,12 @@ export default function loadMahKeys(editor: Editor): void {
   editor.on('canvas:dragdata', (dt: DataTransfer | null | undefined, result: { content?: any }) => {
     if (isMahActive(editor) && dt?.files?.length) result.content = '';
   });
-  editor.on('block:drag:stop', (cmp: Component | Component[] | undefined, block: any) => {
+  editor.on('block:drag:stop', (cmp: Component | Component[] | undefined, block: any, isNew: (c: Component) => boolean = () => true) => {
     const id = String(block?.id || '');
     if (!cmp || !isMahActive(editor) || !id.startsWith(MAH_BLOCK_PREFIX)) return;
-    applyBlockDefaults(editor, cmp, id);
-    Array.isArray(cmp) || projectSettings(editor).defaults[String(cmp.get('mahTag'))] || smartDefaults(editor, cmp, id);
+    applyBlockDefaults(editor, cmp, id, isNew);
+    takeColorAround(([] as Component[]).concat(cmp).filter(isNew));
+    Array.isArray(cmp) || !isNew(cmp) || projectSettings(editor).defaults[String(cmp.get('mahTag'))] || smartDefaults(editor, cmp, id);
   });
 
   // Click an element in the Elements panel: insert it.

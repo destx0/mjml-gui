@@ -91,6 +91,8 @@ export const isNumberValue = (text: string): boolean =>
 // Number field: [label] [value] [unit] — drag the label to scrub
 // ---------------------------------------------------------------------------
 export interface NumberFieldOptions {
+  /** Takes several values typed at once ("0 0 8px 8px"). */
+  whole?: (text: string) => void;
   attr: string;
   /** Short text (`W`) or an icon name. */
   label?: string;
@@ -147,6 +149,11 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   const commitTyped = () => {
     // Not a size ("12x"): back to what it was.
     if (!isNumberValue(input.value)) return update(true);
+    const parts = input.value.trim().split(/\s+/);
+    if (o.whole && parts.length > 1 && parts.length < 5 && parts.every((p) => splitUnit(p).num !== null)) {
+      o.whole(parts.join(' '));
+      return update(true);
+    }
     let next = normalizeInput(input.value, splitUnit(read().value).unit || unit);
     const { num, unit: u } = splitUnit(next);
     if (num !== null && o.min !== undefined && num < o.min) next = `${o.min}${u}`;
@@ -548,6 +555,8 @@ export interface BoxFieldOptions {
   /** Longhand prefix, if the component supports `padding-top`… */
   longhands?: boolean;
   title?: string;
+  /** The spacing as drawn, for when none is set on the block itself. */
+  drawn?: () => Record<Side, string> | undefined;
 }
 
 export function boxField(binding: Binding, o: BoxFieldOptions): Field {
@@ -561,11 +570,18 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
   el.append(grid, modeBtn);
   const longs = SIDES.map((side) => `${o.attr}-${side}`);
   let four = false;
+  /** Nothing set here: the spacing a class or the stylesheet draws. Told apart from a set value (`inherited`), and kept on the sides that aren't changed. */
+  const drawn = (v: FieldValue): Record<Side, string> | undefined => {
+    if (v.value !== '' || (o.longhands && longs.some((l) => binding.get(l).value !== ''))) return undefined;
+    return o.drawn?.();
+  };
 
   /** Effective sides: shorthand, then longhands (they win). */
   const readBox = (): { box: Record<Side, string>; v: FieldValue } => {
     const v = binding.get(o.attr);
-    const box = parseBoxValue(v.value);
+    const from = drawn(v);
+    if (from) return { box: from, v: { ...v, inherited: true, from: 'the stylesheet' } };
+    const box = v.value === '' && o.longhands ? { ...(o.drawn?.() ?? parseBoxValue('')) } : parseBoxValue(v.value);
     if (o.longhands) {
       SIDES.forEach((side, i) => {
         const lv = binding.get(longs[i]);
@@ -581,9 +597,9 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
     if (o.longhands) longs.forEach((l) => (values[l] = ''));
     binding.set(values, opts);
   };
-  const commitBox = (box: Record<Side, string>, before: Record<Side, string>) => {
+  const commitBox = (box: Record<Side, string>, before: Record<Side, string> | undefined) => {
     const values: Record<string, string> = { [o.attr]: boxShorthand(box) };
-    const prev: Record<string, string> = { [o.attr]: boxShorthand(before) };
+    const prev: Record<string, string> = { [o.attr]: before ? boxShorthand(before) : '' };
     if (o.longhands) longs.forEach((l) => ((values[l] = ''), (prev[l] = '')));
     binding.commit(values, prev);
   };
@@ -601,6 +617,8 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
           const { box, v } = readBox();
           return { ...v, value: box[sides[0]] };
         },
+        // "8px 0 16px": all sides at once.
+        whole: (text) => writeBox(parseBoxValue(text)),
         write: (value, opts) => {
           const { box } = readBox();
           sides.forEach((side) => (box[side] = value || '0px'));
@@ -610,7 +628,8 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
           const { box } = readBox();
           const prev = { ...box };
           sides.forEach((side) => ((box[side] = value || '0px'), (prev[side] = before || box[side])));
-          commitBox(box, prev);
+          // Nothing was set before: undo gives the stylesheet's back.
+          commitBox(box, before === '' ? undefined : prev);
         },
       });
     fields = four
@@ -697,6 +716,11 @@ export function radiusField(binding: Binding, o: { attr: string; title?: string 
         read: () => {
           const { v, r } = read();
           return { ...v, value: v.value === '' ? '' : r[corners[0]] };
+        },
+        // "0 0 8px 8px": all corners at once.
+        whole: (text) => {
+          binding.set({ [o.attr]: radiusShorthand(parseRadius(text)) });
+          update();
         },
         write: (value, opts) => {
           const { r } = read();

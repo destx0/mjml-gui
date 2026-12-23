@@ -166,9 +166,11 @@ export const TAGS: Record<string, TagSpec> = {
     attrs: {
       width: { doc: 'Content width (px)', values: ['600', '640', '680'] },
       'stack-at': { doc: 'Columns stack below this width (px)' },
+      'text-color': { doc: 'Paragraphs and lists that don’t set their own colour', kind: 'color' },
       'link-color': { doc: 'Links that don’t set their own colour', kind: 'color' },
       'link-hover': { doc: 'Text links under the pointer', kind: 'color' },
       'link-underline': { doc: 'Underline text links: never, or under the pointer', values: ['none', 'hover'] },
+      'trim-end': { doc: 'No space under the last text of a box or column' },
       'phone-text': { doc: 'Body text at least this big on phones (px)', values: ['16'] },
     },
   },

@@ -69,13 +69,13 @@ export function setHeadValue(editor: Editor, kind: HeadKind, value: string): voi
   editor.trigger('update');
 }
 
-export function setBodyAttrs(editor: Editor, values: Record<string, string>): void {
+export function setBodyAttrs(editor: Editor, values: Record<string, string | null>): void {
   const state = getMahState(editor);
   if (!state) return;
   const body = state.body || (state.body = []);
   Object.entries(values).forEach(([name, value]) => {
     const at = body.findIndex((a) => a.name === name);
-    if (!value) at >= 0 && body.splice(at, 1);
+    if (value === '') at >= 0 && body.splice(at, 1);
     else if (at >= 0) body[at] = { name, value };
     else body.push({ name, value });
   });

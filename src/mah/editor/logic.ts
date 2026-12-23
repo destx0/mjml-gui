@@ -9,11 +9,12 @@
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../../icons';
 import { CLS, escapeHtml, h } from '../../inspector/fields';
-import { OPERATORS } from '../../inspector/logicSection';
+import { OPERATORS, hasValue } from '../../inspector/logicSection';
 import { getTemplateLanguage } from '../../templating';
 import { scenarioPaths } from '../../templating/tokens';
 import type { ConditionOp, ConditionRow, LoopSpec } from '../../templating/types';
 import { velocityGrammar } from '../../templating/velocityGrammar';
+import { conditionCode, projectSettings } from '../../library/projectSettings';
 import { T } from './convert';
 import { type DirectiveKind, directiveKind } from './directives';
 import { templateSource } from './source';
@@ -23,6 +24,8 @@ export interface MahDirectiveBlock {
   opener: Component;
   branches: Component[];
   closer: Component | null;
+  /** From the opening line to its `#end`, with what is between. */
+  lines: Component[];
 }
 
 const OPENER_RE = /^#\{?(if|foreach|macro|define)\b/i;
@@ -85,7 +88,7 @@ export function directiveBlock(cmp: Component): MahDirectiveBlock | null {
       branches.push(siblings[i]);
     }
   }
-  return { kind: openKind, opener, branches, closer };
+  return { kind: openKind, opener, branches, closer, lines: closer ? siblings.slice(openIdx, siblings.indexOf(closer) + 1) : [] };
 }
 
 /** Update a directive's source, label and canvas chip view. */
@@ -203,6 +206,9 @@ function parseSet(code: string): { name: string; expr: string } | null {
   return m ? { name: m[1], expr: m[2] } : null;
 }
 
+/** Name this condition's code and keep it (`conditions.ts`). */
+export const evSaveCondition = 'mah:save-condition';
+
 let preferCode = false;
 let listSeq = 0;
 
@@ -252,9 +258,10 @@ export function conditionBuilder(rows: ConditionRow[], listId: string, onChange:
       if (i) {
         const join = h(
           'button',
-          { type: 'button', class: `${CLS}-cond-join`, title: 'Both must be true (AND) or either one (OR). Click to switch.' },
-          row.join === 'or' ? 'OR' : 'AND',
+          { type: 'button', class: `${CLS}-cond-join`, title: '“and”: both must hold. “or”: one is enough. “and” goes first. Click to switch.' },
+          row.join === 'or' ? 'or' : 'and',
         );
+        join.dataset.join = row.join;
         join.addEventListener('click', () => {
           row.join = row.join === 'or' ? 'and' : 'or';
           commit();
@@ -277,7 +284,7 @@ export function conditionBuilder(rows: ConditionRow[], listId: string, onChange:
       ).join('');
       op.addEventListener('change', () => {
         row.op = op.value as ConditionOp;
-        value.hidden = row.op === 'truthy';
+        value.hidden = !hasValue(row.op);
         commit();
       });
       const value = input({ class: `${CLS}-cond-val`, placeholder: 'Value', 'aria-label': 'Value' }, row.value, (v) => {
@@ -285,7 +292,7 @@ export function conditionBuilder(rows: ConditionRow[], listId: string, onChange:
         delete (row as any).quoted;
         commit();
       });
-      value.hidden = row.op === 'truthy';
+      value.hidden = !hasValue(row.op);
       const remove = h(
         'button',
         { type: 'button', class: `${CLS}-icon-btn ${CLS}-cond-del`, title: 'Remove this condition', 'aria-label': 'Remove this condition' },
@@ -300,9 +307,9 @@ export function conditionBuilder(rows: ConditionRow[], listId: string, onChange:
       line.append(variable, op, value, remove);
       wrap.appendChild(line);
     });
-    const add = h('button', { type: 'button', class: `${CLS}-tpl-step ${CLS}-tpl-add`, title: 'Add another condition (AND)' }, '+ Condition');
+    const add = h('button', { type: 'button', class: `${CLS}-tpl-step ${CLS}-tpl-add`, title: 'Another one that must hold too' }, '+ Condition');
     add.addEventListener('click', () => {
-      rows.push({ variable: '', op: '==', value: '', join: 'and' });
+      rows.push({ variable: '', op: 'truthy', value: '', join: 'and' });
       commit();
       draw();
       (wrap.querySelector(`[data-row="${rows.length - 1}"] .${CLS}-cond-var`) as HTMLInputElement | null)?.focus();
@@ -311,6 +318,37 @@ export function conditionBuilder(rows: ConditionRow[], listId: string, onChange:
   };
   draw();
   return wrap;
+}
+
+/** The project's named conditions, to use one here or to keep this one. */
+function savedConditions(editor: Editor, cmp: Component, redraw: () => void): HTMLElement {
+  const el = h('div', { class: `${CLS}-tpl-block` });
+  const squeeze = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const now = () => squeeze(conditionCode(codeOf(cmp).replace(/^#\{?elseif\}?/i, '#if')));
+  const paint = () => {
+    const { conditions } = projectSettings(editor);
+    const used = conditions.find((c) => squeeze(c.code) === now());
+    const field = h('label', { class: `${CLS}-input ${CLS}-select ${CLS}-full`, title: 'Conditions with a name can be used again on any block' });
+    const select = h('select', { 'aria-label': 'Saved condition' });
+    select.innerHTML = [
+      `<option value="">${conditions.length ? 'Saved conditions…' : 'No saved conditions yet'}</option>`,
+      ...conditions.map((c, i) => `<option value="${i}">${escapeHtml(c.name)}</option>`),
+      used ? '' : '<option value="save">Save this one…</option>',
+    ].join('');
+    select.value = used ? String(conditions.indexOf(used)) : '';
+    select.addEventListener('change', () => {
+      if (select.value === 'save') return void editor.trigger(evSaveCondition, now(), paint);
+      const pick = conditions[Number(select.value)];
+      if (select.value === '' || !pick) return paint();
+      setDirectiveCode(cmp, `${/^#\{?\w+\}?/.exec(codeOf(cmp).trim())?.[0] ?? '#if'}(${pick.code})`);
+      paint();
+      redraw();
+    });
+    field.append(select, h('span', { class: `${CLS}-chev` }, uiIcon('chevron')));
+    el.replaceChildren(field);
+  };
+  paint();
+  return el;
 }
 
 export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLElement; update(): void } {
@@ -437,6 +475,7 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
   };
 
   drawEditor();
+  if (kind === 'if' || kind === 'elseif') body.appendChild(savedConditions(editor, cmp, drawEditor));
   body.appendChild(editorBox);
 
   // Branch navigation and block actions.

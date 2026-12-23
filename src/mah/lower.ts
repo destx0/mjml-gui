@@ -16,6 +16,8 @@ import { CssItem, Decl, GENERATED_STYLE_ATTR, parseDecls, printStyle } from './c
 import { isBlockContent } from './format';
 
 export interface LowerContext {
+  /** `<body trim-end>`. */
+  trimEnd?: boolean;
   file: string;
   src?: string;
   diagnostics: MahDiagnostic[];
@@ -47,12 +49,16 @@ export interface LoweredDocument {
   head: MahNode[];
   /** `<body>` class/style, for the email's root element. */
   rootAttrs: MahAttr[];
+  /** `<body text-color>`: the colour of paragraphs and lists without a class that sets one. */
+  textColor?: string;
   /** `<body link-color>`: the colour of links that don't set their own. */
   linkColor?: string;
   /** `<body link-underline>`: `none`, or `hover` (only under the pointer). */
   linkUnderline?: 'none' | 'hover';
   /** `<body link-hover>`: the colour of text links under the pointer. */
   linkHover?: string;
+  /** `<body trim-end>`: the last text of a box or column has no space under it. */
+  trimEnd?: boolean;
   /** `<body phone-text>`: body text a little smaller than this (px) grows to it on phones. */
   phoneText?: number;
   body: MahNode[];
@@ -404,6 +410,20 @@ class Lowerer {
     }
   }
 
+  /** With `trim-end`: the last text without a class or a margin of its own has no space under it. */
+  trimmed(children: MahNode[]): MahNode[] {
+    if (!this.ctx.trimEnd) return children;
+    let i = children.length - 1;
+    while (i >= 0 && (isBlankText(children[i]) || children[i].type === 'directive' || children[i].type === 'comment')) i--;
+    const last = children[i];
+    if (!last || !isElement(last) || !/^(p|h[1-6]|ul|ol)$/.test(last.name) || getAttr(last, 'class')) return children;
+    const own = parseDecls(getAttr(last, 'style') || '');
+    if (own.some((d) => d.prop === 'margin' || d.prop === 'margin-bottom')) return children;
+    const next = { ...last, attrs: last.attrs.map((a) => ({ ...a })) };
+    setStyleAttr(next, printStyle([...own, { prop: 'margin-bottom', value: '0', important: false }]));
+    return children.map((c, k) => (k === i ? next : c));
+  }
+
   /** `<section>` / `<box>`: table > tr > td, author class/style on the td. */
   box(n: MahElement): MahElement {
     const width = getAttr(n, 'width');
@@ -416,7 +436,7 @@ class Lowerer {
     // `height`: at least this tall, `valign` places the content (the middle when it isn't set). The px count the padding, as in Word.
     const height = px(getAttr(n, 'height'));
     const bleed = n.name === 'section' && hasAttr(n, 'full-bleed');
-    const content = this.nodes(n.children);
+    const content = this.nodes(n.name === 'box' ? this.trimmed(n.children) : n.children);
     const emailWidth = this.ctx.width ?? 600;
     // A full-bleed band: its background across the window, its content at the email's width.
     const inner = bleed
@@ -479,7 +499,7 @@ class Lowerer {
     const hide = this.takeHide(c);
     const cell = colCell(c.attrs, index, row);
     cell.rules.forEach((r) => this.rule(r.bp, r.selector, r.decls));
-    const td = el('td', cell.attrs, this.nodes(c.children));
+    const td = el('td', cell.attrs, this.nodes(this.trimmed(c.children)));
     gen(td, cell.style);
     if (!hide) return td;
     const out = this.hidden([td], hide);
@@ -892,10 +912,12 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
     // The email's language and direction may sit on <body> (the file has no <html>).
     out.lang = getAttr(bodyEl, 'lang') || out.lang;
     out.dir = getAttr(bodyEl, 'dir') || out.dir;
+    out.textColor = getAttr(bodyEl, 'text-color') || undefined;
     out.linkColor = getAttr(bodyEl, 'link-color') || undefined;
     out.linkHover = getAttr(bodyEl, 'link-hover') || undefined;
     const underline = (getAttr(bodyEl, 'link-underline') || '').trim().toLowerCase();
     if (underline === 'none' || underline === 'hover') out.linkUnderline = underline;
+    out.trimEnd = hasAttr(bodyEl, 'trim-end');
     if (hasAttr(bodyEl, 'phone-text')) out.phoneText = px(getAttr(bodyEl, 'phone-text')) ?? 16;
     const before = list.slice(0, list.indexOf(bodyEl));
     out.leading = before.filter((n) => n.type === 'directive');
@@ -911,7 +933,7 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
 
   addAnchors(content);
   markPositions(content);
-  const lowerer = new Lowerer({ ...ctx, stackAt: out.stackAt, width: out.width });
+  const lowerer = new Lowerer({ ...ctx, stackAt: out.stackAt, width: out.width, trimEnd: out.trimEnd });
   out.body = lowerer.nodes(content);
   out.generatedCss = lowerer.generatedCss();
   return out;

@@ -5,15 +5,19 @@
 import type { ConditionOp } from '../templating/types';
 import { CLS } from './fields';
 
+/** In words; what is written is in the title. */
 export const OPERATORS: { op: ConditionOp; label: string; title: string }[] = [
-  { op: 'equalsIgnoreCase', label: 'equals (any case)', title: 'Same text, ignoring upper/lower case: .equalsIgnoreCase("…")' },
-  { op: '==', label: '==', title: 'Equal to (exact text or number)' },
-  { op: '!=', label: '!=', title: 'Not equal to' },
-  { op: 'truthy', label: 'is truthy', title: 'Set and not false or empty' },
-  { op: '>', label: '>', title: 'Greater than (numbers)' },
-  { op: '<', label: '<', title: 'Less than (numbers)' },
+  { op: 'truthy', label: 'is true', title: 'Set, and not false or empty: $name' },
+  { op: 'falsy', label: 'is false', title: 'False, empty or missing: !$name' },
+  { op: '==', label: 'is', title: 'Exactly this text or number: ==' },
+  { op: '!=', label: 'is not', title: 'Anything but this: !=' },
+  { op: 'equalsIgnoreCase', label: 'is (any case)', title: 'Same text, ignoring upper/lower case: .equalsIgnoreCase("…")' },
+  { op: '>', label: 'is over', title: 'Greater than (numbers): >' },
+  { op: '<', label: 'is under', title: 'Less than (numbers): <' },
   { op: 'contains', label: 'contains', title: 'Text contains: .contains("…")' },
 ];
+/** These say it all by themselves. */
+export const hasValue = (op: ConditionOp) => op !== 'truthy' && op !== 'falsy';
 
 export const LOGIC_PANEL_CSS = `
 .${CLS}-logic-modes { align-self: flex-start; width: 140px; }
@@ -33,8 +37,10 @@ export const LOGIC_PANEL_CSS = `
 .${CLS}-cond input[hidden] { display: none; }
 .${CLS}-cond-join {
   align-self: flex-start; height: 20px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--mj-bg-3); color: var(--mj-fg-2);
-  font: 600 10px/20px inherit; letter-spacing: .06em; cursor: pointer;
+  font: 600 11px/20px var(--mj-font, sans-serif); cursor: pointer;
 }
+/* “and” goes first: an “or” parts the groups. */
+.${CLS}-cond-join[data-join="or"] { align-self: stretch; margin: 6px 0; text-align: center; }
 .${CLS}-cond-join:hover { color: var(--mj-fg); }
 .${CLS}-cond > .${CLS}-tpl-add { align-self: flex-start; }
 `;

@@ -56,14 +56,14 @@ export interface TemplateSnippet {
 }
 
 /** Operators of the visual condition builder. */
-export type ConditionOp = 'equalsIgnoreCase' | '==' | '!=' | 'truthy' | '>' | '<' | 'contains';
+export type ConditionOp = 'equalsIgnoreCase' | '==' | '!=' | 'truthy' | 'falsy' | '>' | '<' | 'contains';
 
 /** One row of a visual condition: `variable op value`, joined to the row before by `join`. */
 export interface ConditionRow {
   /** Data path without the sigil, e.g. `lead.Country`. */
   variable: string;
   op: ConditionOp;
-  /** Ignored for `truthy`. */
+  /** Ignored for `truthy` and `falsy`. */
   value: string;
   /** How this row joins the one before it (ignored on the first row). */
   join: 'and' | 'or';

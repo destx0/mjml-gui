@@ -1,5 +1,5 @@
 /**
- * "Use for new buttons": the look of a block (class, inline style, layout
+ * "New ones: Look like this": the look of a block (class, inline style, layout
  * settings) becomes how new blocks of its kind come in from Elements.
  * Kept per project (`project.json` → `defaults`).
  */
@@ -52,20 +52,20 @@ function editsOf(look: Record<string, string | null>): Record<string, string | n
 /** Elements whose own style is the point of them. */
 const OWN_LOOK = /(?:bg-box|spacer|row-icon)$/;
 
-/** Give freshly inserted blocks (and what's in them) the project's look for their kind. */
-export function applyBlockDefaults(editor: Editor, added: Component | Component[], blockId: string): void {
+/** Give freshly inserted blocks (and what's in them) the project's look for their kind. Not those that were there (`isNew`): a card a button was dropped into. */
+export function applyBlockDefaults(editor: Editor, added: Component | Component[], blockId: string, isNew: (c: Component) => boolean = () => true): void {
   const { defaults } = projectSettings(editor);
   if (!Object.keys(defaults).length || OWN_LOOK.test(blockId)) return;
   const visit = (c: Component) => {
     if (c.get('mahFrozen')) return;
     const look = defaults[kindOf(c)];
-    look && setAttrs(c, editsOf(look));
+    look && isNew(c) && setAttrs(c, editsOf(look));
     c.components().models.slice().forEach(visit);
   };
   (Array.isArray(added) ? added : [added]).forEach(visit);
 }
 
-/** "New buttons: Use this look | Reset". */
+/** "New ones: Look like this | Reset". */
 export function blockDefaultsField(editor: Editor, cmp: Component): Field {
   const kind = kindOf(cmp);
   const el = h('div', { class: `${CLS}-new`, 'data-attr': 'mah:defaults' });
@@ -75,7 +75,7 @@ export function blockDefaultsField(editor: Editor, cmp: Component): Field {
     el.appendChild(b);
     return b;
   };
-  const use = btn('check', 'Use this look', `New ${KINDS[kind]} come in with this one’s class, style and layout`, () => save(lookOf(cmp)));
+  const use = btn('check', 'Look like this', `New ${KINDS[kind]} come in with this one’s class, style and layout`, () => save(lookOf(cmp)));
   const reset = btn('reset', 'Reset', `New ${KINDS[kind]} come in plain again`, () => save(undefined));
   const save = async (look: Record<string, string | null> | undefined) => {
     const defaults = { ...projectSettings(editor).defaults };
@@ -88,7 +88,7 @@ export function blockDefaultsField(editor: Editor, cmp: Component): Field {
     const current = projectSettings(editor).defaults[kind];
     const same = !!current && JSON.stringify(Object.entries(current).sort()) === JSON.stringify(Object.entries(lookOf(cmp)).sort());
     use.disabled = same;
-    use.querySelector('span')!.textContent = same ? 'In use' : 'Use this look';
+    use.querySelector('span')!.textContent = same ? 'Look like this one' : 'Look like this';
     reset.hidden = !current;
   };
   update();

@@ -5,6 +5,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../../icons';
 import { CLS, Field, escapeHtml, h } from '../../inspector/fields';
+import { hasValue } from '../../inspector/logicSection';
 import { NamedCondition, conditionCode, projectSettings, saveProjectSettings } from '../../library/projectSettings';
 import { T } from './convert';
 import { conditionBuilder, directiveBlock, directiveKind, setDirectiveCode, variablePaths } from './logic';
@@ -70,13 +71,50 @@ export function conditionBadges(editor: Editor): { cmp: Component; label: string
   return out;
 }
 
-const SAYS: Record<string, string> = { equalsIgnoreCase: 'is', '==': 'is', '!=': 'is not', truthy: '', '>': 'over', '<': 'under', contains: 'contains' };
+/** Colours to tell nested conditions apart. */
+const HUES = 4;
+/**
+ * Each condition's lines on the canvas: how deep it is, and what its `#end`
+ * ends. Only on the canvas's elements, not in the email.
+ */
+export function markLogic(editor: Editor): void {
+  const { conditions } = projectSettings(editor);
+  const visit = (parent: Component, outer: number) => {
+    const open: string[] = [];
+    parent.components().forEach((c: Component) => {
+      if (!isDirective(c)) return visit(c, outer + open.length);
+      const code = codeOf(c);
+      const kind = directiveKind(code);
+      const opens = kind === 'if' || kind === 'foreach' || /^#\{?(macro|define)\b/i.test(code.trim());
+      if (opens) open.push(kind === 'if' ? nameOf(conditions, conditionCode(code)) || conditionCode(code) : code.trim().replace(/^#\{?\w+\}?\s*\(([\s\S]*)\)$/, '$1'));
+      const el = c.getEl?.() as HTMLElement | undefined;
+      const of = open[open.length - 1];
+      if (el?.setAttribute) {
+        const depth = outer + open.length - 1;
+        if (of === undefined || kind === 'set' || kind === 'comment' || kind === 'other') ['data-mah-depth', 'data-mah-hue', 'data-mah-of'].forEach((a) => el.removeAttribute(a));
+        else {
+          el.setAttribute('data-mah-depth', String(depth));
+          el.setAttribute('data-mah-hue', String(depth % HUES));
+          el.setAttribute('data-mah-of', of.length > 60 ? `${of.slice(0, 59)}…` : of);
+          el.style.setProperty('--mah-in', String(Math.min(depth, 6)));
+        }
+        // Long ones are cut off on the canvas.
+        el.title = opens || kind === 'elseif' ? code : of ? `${code.trim()} of ${of}` : '';
+      }
+      if (kind === 'end') open.pop();
+    });
+  };
+  const root = editor.getWrapper();
+  root && visit(root, 0);
+}
+
+const SAYS: Record<string, string> = { equalsIgnoreCase: 'is', '==': 'is', '!=': 'is not', truthy: '', falsy: 'is false', '>': 'over', '<': 'under', contains: 'contains' };
 /** A condition in words, for one without a name: `$lead.tier == "vip"` → “Tier is vip”. */
 export function conditionLabel(rows: ConditionRow[]): string {
   const words = rows
     .map((r, i) => {
       const what = r.variable.slice(r.variable.lastIndexOf('.') + 1).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
-      return [i ? (r.join === 'or' ? 'or' : 'and') : '', what, SAYS[r.op] ?? r.op, r.op === 'truthy' ? '' : r.value].filter(Boolean).join(' ');
+      return [i ? (r.join === 'or' ? 'or' : 'and') : '', what, SAYS[r.op] ?? r.op, hasValue(r.op) ? r.value : ''].filter(Boolean).join(' ');
     })
     .join(' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -118,10 +156,10 @@ export function showWhenField(editor: Editor, cmp: Component): Field {
 }
 
 /** The project's conditions: name and `#if` code each. Renaming the code updates the open email's blocks that use it. */
-export function openConditions(editor: Editor, o: { add?: boolean; onDone?: (added?: NamedCondition) => void } = {}): void {
+export function openConditions(editor: Editor, o: { add?: boolean; code?: string; onDone?: (added?: NamedCondition) => void } = {}): void {
   const before = projectSettings(editor).conditions;
   const list: (NamedCondition & { was: string; asCode?: boolean })[] = before.map((c) => ({ ...c, was: c.code }));
-  o.add && list.push({ name: '', code: '', was: '' });
+  o.add && list.push({ name: '', code: o.code || '', was: '' });
   const wrap = h('div', { class: 'mah-saved-links' });
   const rows = h('div', { class: 'mah-saved-rows' });
   const listId = 'mah-conditions-vars';
@@ -131,7 +169,7 @@ export function openConditions(editor: Editor, o: { add?: boolean; onDone?: (add
     rows.innerHTML = '';
     list.forEach((c, i) => {
       const r = h('div', { class: 'mah-cond-item' });
-      const terms = velocityGrammar.parseCondition(`#if(${c.code || '$'})`) ?? (c.code ? null : [{ variable: '', op: '==' as const, value: '', join: 'and' as const }]);
+      const terms = velocityGrammar.parseCondition(`#if(${c.code || '$'})`) ?? (c.code ? null : [{ variable: '', op: 'truthy' as const, value: '', join: 'and' as const }]);
       const auto = () => (terms && c.code ? conditionLabel(terms) : 'VIP customers');
       const name = h('input', { type: 'text', value: c.name, placeholder: auto(), 'aria-label': 'Name', class: 'mah-cond-name' });
       name.addEventListener('input', () => (c.name = name.value));

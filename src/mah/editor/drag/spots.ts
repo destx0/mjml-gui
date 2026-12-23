@@ -6,7 +6,7 @@
 import type { Component } from 'grapesjs';
 import { T, includeSlotsOf } from '../convert';
 import { isEmptyBranch } from '../directives';
-import { Item, holdsBlocks, isComponent, isTextual, kids, kindOf, typeOf } from './kinds';
+import { Item, holdsBlocks, isComponent, isNewLogic, isTextual, kids, kindOf, typeOf } from './kinds';
 import { accepts, canBeside } from './place';
 
 export interface Rect {
@@ -38,6 +38,8 @@ export interface Aim {
 
 /** The canvas as last measured, and the email under the preview. */
 export interface Scene {
+  /** Where the pictures and buttons were before anything was previewed. */
+  wasAt?: Map<Component, Rect>;
   root: Component;
   items: Item[];
   rectOf(c: Component): Rect | undefined;
@@ -178,6 +180,13 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
     const spot = onBlock(scene, p, aim.leaf, aim.rect);
     if (spot) return spot;
   }
+  if (slow && (hit === STAY || hit.near)) {
+    // On its own preview or just under it, which pushed away the picture this was going next to.
+    for (const [c, r] of scene.wasAt || []) {
+      const spot = !scene.isMoving(c) && (hit === STAY || hit.near === c) && nextTo(scene, p, c, r);
+      if (spot) return spot;
+    }
+  }
   if (hit === STAY) return undefined;
   const { leaf } = hit;
   const half = (c: Component): Mode => {
@@ -197,12 +206,13 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
   }
   const r = scene.rectOf(leaf);
   if (!r) return undefined;
-  const blank = !!hit.near || (parts(leaf).length === 0 && (holdsBlocks(leaf) || kindOf(leaf) === 'row'));
-  const on = slow && (blank ? beside(scene, p, leaf, r, 12) : onBlock(scene, p, leaf, r));
+  const blank = !!hit.near || (parts(leaf).every((c) => scene.isMoving(c)) && (holdsBlocks(leaf) || kindOf(leaf) === 'row'));
+  const on = slow && (blank ? ((hit.near && nextTo(scene, p, hit.near, scene.rectOf(hit.near))) ?? beside(scene, p, leaf, r, 12)) : onBlock(scene, p, leaf, r));
   if (on) return on;
   if (blank) {
     // Its own edge: before or after it. Further in: among what's in it.
-    const edge = Math.min(10, r.height * 0.15);
+    // A box's own padding is wide enough to aim at: under a card is not in it.
+    const edge = kindOf(leaf) === 'box' ? Math.min(16, r.height * 0.2) : Math.min(10, r.height * 0.15);
     const outer = p.y < r.top + edge || p.y > r.top + r.height - edge;
     if (kindOf(leaf) === 'row' && hit.near) return { mode: hit.after ? 'right' : 'left', target: hit.near, near: leaf };
     if (!outer && accepts(leaf, scene.items)) {
@@ -212,6 +222,25 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
     return next(leaf, hit.near ?? leaf);
   }
   return next(leaf);
+}
+
+/** So far from a small picture or button is still next to it. */
+const NEXT_TO = 120;
+/** Can leave its line partly empty. */
+export const isShort = (c: Component) => ['image', 'button'].includes(kindOf(c));
+/** In the empty space at the side of a block that doesn't fill its line (a small picture, a button). */
+function sideOf(c: Component, r: Rect, p: Point): 'left' | 'right' | undefined {
+  if (!isShort(c) || p.y < r.top || p.y > r.top + r.height) return undefined;
+  const right = r.left + r.width;
+  return p.x < r.left && p.x > r.left - NEXT_TO ? 'left' : p.x > right && p.x < right + NEXT_TO ? 'right' : undefined;
+}
+
+/** There: next to it. */
+function nextTo(scene: Scene, p: Point, near: Component, r?: Rect): Spot | undefined {
+  const side = r && sideOf(near, r, p);
+  const target = side && besideable(scene, near);
+  if (!r || !target) return undefined;
+  return { mode: side, target, near, zone: { left: side === 'left' ? r.left - NEXT_TO : r.left + r.width, top: r.top, width: NEXT_TO, height: r.height } };
 }
 
 /** On the left or right edge of a block, when the pointer went that way on purpose. */
@@ -231,7 +260,8 @@ function beside(scene: Scene, p: Point, leaf: Component, own: Rect, width?: numb
 function onBlock(scene: Scene, p: Point, leaf: Component, r: Rect): Spot | undefined {
   const side = beside(scene, p, leaf, r);
   if (side) return side;
-  const edge = r.height < 40 ? r.height * 0.28 : clamp(r.height * 0.25, 10, 28);
+  // A new condition mostly goes above or below: around a block only from its very middle.
+  const edge = isNewLogic(scene.items) ? r.height * 0.36 : r.height < 40 ? r.height * 0.28 : clamp(r.height * 0.25, 10, 28);
   const zone = { left: r.left, top: r.top + edge, width: r.width, height: r.height - 2 * edge };
   return contains(zone, p) ? { mode: 'on', target: leaf, near: leaf, zone } : undefined;
 }

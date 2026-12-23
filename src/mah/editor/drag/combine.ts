@@ -9,12 +9,12 @@ import { componentProps } from '../../include';
 import { px } from '../../lower';
 import { projectSettings } from '../../../library/projectSettings';
 import { setAttrs } from '../attrs';
-import { T, astOf } from '../convert';
+import { T, astOf, includeSlotsOf } from '../convert';
 import { componentTargetOf } from '../extract';
 import { getMahState } from '../state';
 import { projectStyleClasses } from '../tokens';
 import { MADE, colsOf, fitInto, madeKey, resized } from './fit';
-import { ICON_MAX, Item, attrOf, cardOf, closest, conditional, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isNewLogic, isTextual, itemsIn, kids, kindOf, nameOf, plainOf, typeOf } from './kinds';
+import { ICON_MAX, Item, attrOf, cardOf, closest, conditional, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isNewLogic, isTextual, itemsIn, kids, kindOf, nameOf, plainOf, tagOf, typeOf } from './kinds';
 import { Load, accepts, asPartsOf, canBeside, colDef, copyOf, moving, placeBeside, placeColumns, placeIn, put, rowDef, tableOf, textDef, used } from './place';
 
 export interface Choice {
@@ -357,7 +357,7 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
   if (isNewLogic(items)) {
     // Around a whole row of a table, not in a cell.
     const block = kind === 'cell' && typeOf(target) === T.text ? closest(target, (c) => kindOf(c) === 'tr') : target;
-    if (!block?.parent() || ['line', 'col'].includes(kind) || kindOf(block) === 'cell' || typeOf(target) === 'wrapper') return [];
+    if (!block?.parent() || ['line', 'col'].includes(kind) || kindOf(block) === 'cell' || kind === 'section' || typeOf(target) === 'wrapper') return [];
     const made = logicAround(/^#\{?foreach/i.test(String((items[0] as { mahValue?: string }).mahValue)) ? 'Repeat this' : 'Condition around this');
     return [{ ...made, run: (load, t) => made.run(load, t === target ? block : (closest(t, (c) => kindOf(c) === kindOf(block)) ?? t)) }];
   }
@@ -588,7 +588,10 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
       // A text would take the place of the one that's there: after the card then.
       const props = propChoices(editor, items, target);
       const taken = texts ? props.filter((p) => String(attrOf(target, p.id.replace(/^prop-/, '')) ?? '').trim()) : [];
-      return [...props.filter((p) => !taken.includes(p)), card(), ...taken];
+      // Into its content area, when it has one.
+      const slot = includeSlotsOf(target).find((s) => accepts(s, items));
+      const inside = slot ? [choice('slot', `Into the ${/card/i.test(tagOf(target)) ? 'card' : 'component'}`, (load, t) => (placeIn(load, includeSlotsOf(t)[0], includeSlotsOf(t)[0].components().length), t))] : [];
+      return [...props.filter((p) => !taken.includes(p)), ...inside, card(), ...taken];
     }
 
     default:

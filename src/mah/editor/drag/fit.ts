@@ -41,6 +41,20 @@ export function shareWidths(row: Component, added: Component[] = []): void {
   });
 }
 
+/** A column's width was set: the others fill what is left of the row. */
+export function fillRow(col: Component): void {
+  const row = col.parent();
+  if (!row || kindOf(row) !== 'row' || attrOf(row, 'width') === 'auto') return;
+  const others = colsOf(row).filter((c) => c !== col && !isFixed(c));
+  const now = others.map((c) => percent(attrOf(c, 'width')));
+  // Without a width they already do.
+  if (!others.length || now.some((w) => w === undefined)) return;
+  const own = percent(attrOf(col, 'width'));
+  if (own === undefined || colsOf(row).length > others.length + 1) return others.forEach((c) => setAttrs(c, { width: '' }));
+  const total = now.reduce<number>((sum, w) => sum + w!, 0);
+  if (own < 100 && total) others.forEach((c, i) => setAttrs(c, { width: round((now[i]! / total) * (100 - own)) }));
+}
+
 /** Set by the card recipes: attributes they gave a box, to know it again (see `simplify`). */
 export const MADE = 'mahMade';
 export const madeKey = (attrs: Item) => JSON.stringify(attrsOf(attrs));

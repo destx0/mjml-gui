@@ -16,7 +16,8 @@ import { popoverMenu, PopoverItem } from '../../ui/popover';
 import { evLintConfig } from '../../compat/lintConfig';
 import { evProjectSettings } from '../../library/projectSettings';
 import { readAttr, setAttrs } from './attrs';
-import { conditionBadges } from './conditions';
+import { conditionBadges, markLogic } from './conditions';
+import { directiveBlock } from './logic';
 import { T } from './convert';
 import { BlockIssue, blockIssues } from './issues';
 import { evMahState, isMahActive } from './state';
@@ -37,6 +38,7 @@ const CSS = `
   white-space: nowrap;
 }
 .mah-ov-hidden svg { width: 11px; height: 11px; }
+.mah-ov-cond { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--mj-accent, #a7c080); border-radius: 6px; }
 .mah-ov-grip {
   position: absolute; pointer-events: auto; width: 9px; margin-left: -4px; cursor: col-resize; display: flex; justify-content: center;
 }
@@ -119,7 +121,8 @@ export default function loadMahOverlay(editor: Editor): void {
     if (!box) return;
     // Problems: one badge per block, the count when there are several.
     const byCmp = new Map<Component, BlockIssue[]>();
-    issues.forEach((i) => byCmp.set(i.cmp, [...(byCmp.get(i.cmp) || []), i]));
+    // An empty one says so itself ("Drop something here").
+    issues.filter((i) => i.rule !== 'empty-block').forEach((i) => byCmp.set(i.cmp, [...(byCmp.get(i.cmp) || []), i]));
     byCmp.forEach((list, cmp) => {
       const node = cmp.getEl?.() as HTMLElement | undefined;
       if (!node?.isConnected) return;
@@ -182,8 +185,24 @@ export default function loadMahOverlay(editor: Editor): void {
       chip.style.top = `${y}px`;
       el.appendChild(chip);
     });
-    // Column grips on the selected row (or the row of the selected column).
     const sel = editor.getSelected();
+    // A selected condition or loop: around all that it shows or hides.
+    const rects = (sel && directiveBlock(sel)?.lines ? directiveBlock(sel)!.lines : []).flatMap((c) => {
+      const node = c.getEl?.() as HTMLElement | undefined;
+      const r = node?.isConnected && node.nodeType === 1 ? rectOf(node, box) : undefined;
+      return r && r.width ? [r] : [];
+    });
+    if (rects.length) {
+      const [l, t] = [Math.min(...rects.map((r) => r.left)) - 4, Math.max(box.clip.top - 8, Math.min(...rects.map((r) => r.top)) - 4)];
+      const [right, bottom] = [Math.max(...rects.map((r) => r.left + r.width)) + 4, Math.min(box.clip.bottom + 8, Math.max(...rects.map((r) => r.top + r.height)) + 4)];
+      if (bottom > t) {
+        const frame = document.createElement('div');
+        frame.className = 'mah-ov-cond';
+        Object.assign(frame.style, { left: `${l}px`, top: `${t}px`, width: `${right - l}px`, height: `${bottom - t}px` });
+        el.appendChild(frame);
+      }
+    }
+    // Column grips on the selected row (or the row of the selected column).
     const row = sel?.get('type') === T.row ? sel : sel?.get('type') === T.col ? sel.parent() : sel?.parent()?.get('type') === T.col ? sel.parent()?.parent() : undefined;
     if (row && row.get('type') === T.row) {
       const cols = colsOf(row);
@@ -288,13 +307,14 @@ export default function loadMahOverlay(editor: Editor): void {
       issueTimer = null;
       if (!alive()) return;
       issues = isMahActive(editor) ? blockIssues(editor) : [];
+      isMahActive(editor) && markLogic(editor);
       schedule();
     }, 250);
   };
 
   editor.on('component:update component:add component:remove load', refreshIssues);
   editor.on(evLintConfig, refreshIssues);
-  editor.on(evProjectSettings, schedule);
+  editor.on(evProjectSettings, () => alive() && (isMahActive(editor) && markLogic(editor), schedule()));
   editor.on(evSpacingGuides, schedule);
   editor.on('component:toggled canvas:frame:load frame:load change:device canvas:zoom canvas:coords', schedule);
   editor.on(evMahState, refreshIssues);

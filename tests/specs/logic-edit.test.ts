@@ -90,7 +90,30 @@ describe('one of its lines', () => {
   });
 });
 
+describe('a copy is what is selected', () => {
+  test('of a block', async () => {
+    await open('<p>A</p>\n<p>B</p>');
+    editor.select(by('p', 0));
+    editor.runCommand('tlb-clone');
+    expect(inner()).toBe('<p>A</p><p>A</p><p>B</p>');
+    expect(editor.getSelected()).toBe(by('p', 1));
+  });
+
+  test('of a condition: its first line', async () => {
+    await open(IF_ELSE);
+    editor.select(line('#else'));
+    editor.runCommand('tlb-clone');
+    expect(editor.getSelected()).toBe(line('#if', 1));
+  });
+});
+
 describe('around blocks, and away again', () => {
+  test('a condition around a condition', async () => {
+    await open('#if($a)\n<p>A</p>\n#end');
+    wrapMahBlock(editor, line('#if'), '#if($b)');
+    expect(inner()).toBe('#if($b)#if($a)<p>A</p>#end#end');
+  });
+
   test('several blocks get one condition', async () => {
     await open('<p>A</p>\n<p>B</p>\n<p>C</p>');
     const before = inner();
@@ -137,6 +160,9 @@ describe('a new named condition without code', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     };
     type('.mjf-cond-var', 'lead.tier');
+    const op = root.querySelector<HTMLSelectElement>('.mjf-cond-op')!;
+    op.value = '==';
+    op.dispatchEvent(new Event('change', { bubbles: true }));
     type('.mjf-cond-val', 'gold');
     (root.querySelector('.mah-primary') as HTMLElement).click();
     await tick(20);

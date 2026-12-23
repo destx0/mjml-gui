@@ -311,12 +311,11 @@ export default function loadMahDrag(editor: Editor): void {
   editor.on('undo redo', () => closeBar?.());
 
   /** Other results, the same for the cards next to it, and (`alone`) leaving its condition where it was. */
-  const offer = ({ result, placed, plan, making, twins }: Dropped, alone?: Component) => {
+  const offer = ({ result, plan, making, twins }: Dropped, alone?: Component) => {
     const { choices, pick } = plan;
     const others = twins?.others.filter((c) => c.collection) || [];
     const many = pick !== undefined && choices.length > 1;
     if (!result?.collection || (!many && !others.length && !alone)) return;
-    let current = placed.length ? placed : [result];
     const um = editor.UndoManager;
     const open = (picked: number | undefined, left: Component[], repeat = twins?.repeat) => {
       closeBar?.();
@@ -332,7 +331,6 @@ export default function loadMahDrag(editor: Editor): void {
         });
         if (!out?.result) return closeBar?.();
         select(out.placed);
-        current = out.placed;
         // The cards next to it were for the first result.
         open(i, []);
       });
@@ -369,7 +367,7 @@ export default function loadMahDrag(editor: Editor): void {
         });
         bar.appendChild(only);
       }
-      const remove = floatingBar(editor, bar, current);
+      const remove = floatingBar(editor, bar);
       const away = (e: Event) => !(e.target instanceof Node && bar.contains(e.target)) && closeBar?.();
       const off = listen({ pointerdown: away, keydown: (e: KeyboardEvent) => !['Tab', 'Enter', ' ', 'Shift'].includes(e.key) && closeBar?.() });
       const timer = setTimeout(() => closeBar?.(), 12000);

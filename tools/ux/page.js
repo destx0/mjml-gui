@@ -33,7 +33,8 @@ window.ux = (() => {
   const find = (what) => {
     if (what === 'selected') return ed().getSelected();
     const list = blocks().map((b) => b.c);
-    if (what.startsWith('#')) return list.find((c) => `#${c.cid}` === what);
+    const byId = what.startsWith('#') && list.find((c) => `#${c.cid}` === what);
+    if (byId) return byId;
     const said = list.filter((c) => textOf(c) && textOf(c).toLowerCase().startsWith(words(what).toLowerCase()));
     if (said.length) return said[0];
     const m = /^(last )?([a-z]+)(?: (\d+))?$/i.exec(words(what));

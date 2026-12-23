@@ -201,6 +201,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       const { model, el } = this;
       Array.from((el as HTMLElement).attributes).forEach((a) => el.removeAttribute(a.name));
       const own = canvasAttrs(model, resolve);
+      const tag = String(model.get('mahTag') || '');
       const layout = layoutOf(model, editor);
       const set: Record<string, string> = {
         ...own,
@@ -208,6 +209,9 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         id: own.id || model.getId(),
         'data-gjs-type': model.get('type'),
       };
+      if (tag === 'box') set['data-mah-box'] = '';
+      // The compiler's `trim-end` is for these.
+      if (/^(p|h[1-6]|ul|ol)$/.test(tag) && !own.class && !/(^|[;\s])margin(-bottom)?\s*:/.test(own.style || '')) set['data-mah-plain'] = '';
       if (this.__isDraggable?.()) set.draggable = 'true';
       if (model.get('mahFrozen')) set.contenteditable = 'false';
       const style = [layout.style, own.style].filter(Boolean).join(';');

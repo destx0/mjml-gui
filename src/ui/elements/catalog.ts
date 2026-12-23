@@ -60,10 +60,10 @@ export interface ElementItem {
 
 /** Built-in elements, in the order they show. */
 const PLACES: [key: string, group: GroupId, short?: string][] = [
-  ['h2', 'content'],
   ['p', 'content'],
-  ['btn', 'content'],
+  ['h2', 'content'],
   ['img', 'content'],
+  ['btn', 'content'],
   ['list', 'content'],
   ['quote', 'content'],
   ['table', 'content', 'Table'],
@@ -74,6 +74,8 @@ const PLACES: [key: string, group: GroupId, short?: string][] = [
   ['spacer', 'content'],
   ['section', 'layout'],
   ['box', 'layout'],
+  ['if', 'layout'],
+  ['if-else', 'layout'],
   ['grid', 'layout'],
   ['row-icon', 'layout', 'Icon row'],
   ['bg-box', 'layout', 'Cover'],
@@ -82,8 +84,6 @@ const PLACES: [key: string, group: GroupId, short?: string][] = [
   ['row-4', 'layout', '4 cols'],
   ['row-1-2', 'layout', '1 : 2'],
   ['row-2-1', 'layout', '2 : 1'],
-  ['if', 'code'],
-  ['if-else', 'code'],
   ['foreach', 'code'],
   ['set', 'code', 'Set'],
   ['raw', 'code', 'HTML'],

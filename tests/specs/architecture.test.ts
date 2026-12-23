@@ -47,8 +47,11 @@ describe('architecture', () => {
       );
       // A quoted number stays quoted.
       expect(g.formatCondition('#if($a == "5")', g.parseCondition('#if($a == "5")')!)).toBe('#if($a == "5")');
+      // Is false.
+      expect(g.parseCondition('#if(!$a && $b)')).toEqual([{ variable: 'a', op: 'falsy', value: '', join: 'and' }, { variable: 'b', op: 'truthy', value: '', join: 'and' }]);
+      expect(g.formatCondition('#if($x)', g.parseCondition('#if(!$a && $b)')!)).toBe('#if(!$a && $b)');
       // Too complex for the builder: code only.
-      expect(g.parseCondition('#if(!$a)')).toBeNull();
+      expect(g.parseCondition('#if(!($a || $b))')).toBeNull();
       expect(g.parseCondition('#if(($a || $b) && $c)')).toBeNull();
       expect(g.parseLoop('#foreach($item in $lead.Orders)')).toEqual({ item: 'item', list: 'lead.Orders' });
       expect(g.formatLoop('#foreach($x in $y)', { item: 'order', list: 'lead.Orders' })).toBe('#foreach($order in $lead.Orders)');

@@ -12,18 +12,9 @@
     {
       "do": "drop",
       "block": "Icon row",
-      "target": "Boxed content",
-      "at": "after",
+      "target": "box",
+      "at": "on",
       "why": "An icon with text, inside the box"
-    },
-    {
-      "do": "select",
-      "target": "Boxed content",
-      "why": "The example text isn’t needed"
-    },
-    {
-      "do": "key",
-      "key": "Delete"
     },
     {
       "do": "select",
@@ -68,17 +59,6 @@
       "side": "bottom",
       "value": 4,
       "why": "Title and line are too far apart"
-    },
-    {
-      "do": "select",
-      "target": "Order before 3 pm and it arrives tomorrow.",
-      "why": "More space below than above, and the text sits too high"
-    },
-    {
-      "do": "space",
-      "side": "bottom",
-      "value": 0,
-      "why": "No space needed under the last text"
     }
   ]
 }

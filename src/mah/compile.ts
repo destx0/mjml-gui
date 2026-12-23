@@ -102,6 +102,12 @@ const pushClass = (n: MahElement, name: string) => {
   else n.attrs.push({ name: 'class', value: name });
 };
 
+/** `<body text-color link-color>` as rules after the stylesheets (the canvas has the same). */
+export function ownColors(text?: string, link?: string): string {
+  const ok = (v?: string) => (v && !/[;{}<>]/.test(v) ? v : '');
+  return [ok(text) && `p, li { color: ${text}; }`, ok(link) && `a { color: ${link}; }`].filter(Boolean).join('\n');
+}
+
 /**
  * `<body phone-text="16">`: body text from 13px up to `size` shows at `size`
  * on phones, its px line height in proportion. Buttons keep theirs, and so
@@ -181,8 +187,9 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     // <style media="…">: its rules only apply there, so they stay in a media block (never inlined).
     if (sheet) css += (s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) + '\n';
   }
-  // The email's link colour first: any stylesheet rule for links wins over it.
-  if (doc.linkColor && !/[;{}<>]/.test(doc.linkColor)) css = `a { color: ${doc.linkColor}; }\n${css}`;
+  // The email's own colours win over the stylesheet's for the plain tags, not over a class.
+  const own = ownColors(doc.textColor, doc.linkColor);
+  if (own) css += `${own}\n`;
   if (doc.linkUnderline) css = `a { text-decoration: none; }\n${css}`;
   // No title: the preview text (screen readers and "View in browser" pages show the title).
   if (!doc.title && doc.preheader) doc.title = doc.preheader.replace(/&quot;/g, '"');

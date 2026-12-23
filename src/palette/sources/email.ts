@@ -1,5 +1,6 @@
 /** The email editor: elements, classes, tokens, the views around the canvas, its code and exports. */
 import type { Component, Editor } from 'grapesjs';
+import { projectSettings } from '../../library/projectSettings';
 import { CANVAS_SCALE_PRESETS, getCanvasScaleMode, getCurrentCanvasWidth, setCanvasScale, setCustomWidth } from '../../canvasResize';
 import { clientIcon } from '../../clientPreview/clientIcons';
 import { CLIENT_VARIANTS, getClientPreview, setClientPreview } from '../../clientPreview';
@@ -234,9 +235,11 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       items: async (query) => {
         const q = query.trim();
         const paths = (await variablePaths(editor)).filter((p) => !q || p.toLowerCase().indexOf(q.replace(/^\$/, '').toLowerCase()) >= 0);
+        const saved = kind === 'if' ? projectSettings(editor).conditions.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase())) : [];
+        const named = saved.map((c): PaletteItem => ({ id: `wrap:named:${c.name}`, title: c.name, detail: c.code, icon: 'logic', run: () => wrapMahBlock(editor, blocks, `#if(${c.code})`) }));
         const rows = paths.slice(0, 60).map((p): PaletteItem => ({ id: `wrap:${p}`, title: `$${p}`, detail: code(p), icon: kind === 'if' ? 'logic' : 'loop', run: () => wrapMahBlock(editor, blocks, code(p)) }));
         if (q && !paths.some((p) => p === q.replace(/^\$/, ''))) rows.push({ id: 'wrap:own', title: code(q), detail: 'as typed', icon: 'code', run: () => wrapMahBlock(editor, blocks, code(q)) });
-        return rows.length ? rows : [{ id: 'wrap:none', title: 'Type a variable, like $member', icon: 'info' }];
+        return rows.length || named.length ? [...named, ...rows] : [{ id: 'wrap:none', title: 'Type a variable, like $member', icon: 'info' }];
       },
     };
   };
@@ -327,7 +330,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     const file = !!session.state.file;
     const several = editor.getSelectedAll() as Component[];
     /** What one condition or loop can go around, in words. */
-    const wraps = el && !block && wrapRange(several) ? (several.length > 1 ? `${several.length} blocks` : name) : undefined;
+    const wraps = el && wrapRange(several) ? (several.length > 1 ? `${several.length} blocks` : name) : undefined;
     const outlines = editor.Commands.isActive('sw-visibility');
     const alone = editor.Commands.isActive(cmdPreview);
     const dataOn = shell?.getRightTab() === 'data' && shell.isRightOpen();

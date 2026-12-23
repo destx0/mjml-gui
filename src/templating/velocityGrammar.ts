@@ -1,7 +1,7 @@
 /**
  * The Velocity conditions and loops the visual builders edit:
  * `#if($lead.Country.equalsIgnoreCase("US") && $lead.Score > 10)`,
- * `#foreach($item in $lead.Orders)`. Anything else (parentheses, `!`,
+ * `#if(!$lead.Vip)`, `#foreach($item in $lead.Orders)`. Anything else (parentheses,
  * `and`/`or` words, method calls on both sides…) parses to null and stays
  * code.
  */
@@ -15,6 +15,7 @@ const LIT = String.raw`(?:"([^"]*)"|'([^']*)'|(-?\d+(?:\.\d+)?|true|false))`;
 const METHOD_RE = new RegExp(String.raw`^${REF}\.(equalsIgnoreCase|contains)\(\s*${LIT}\s*\)$`);
 const COMPARE_RE = new RegExp(String.raw`^${REF}\s*(==|!=|>|<)\s*${LIT}$`);
 const TRUTHY_RE = new RegExp(String.raw`^${REF}$`);
+const FALSY_RE = new RegExp(String.raw`^!\s*${REF}$`);
 const LOOP_RE = new RegExp(String.raw`^\$\{?([A-Za-z_]\w*)\}?\s+in\s+${REF}$`);
 /** `#if(…)`: the keyword (1, kept as written: `#if`, `#{elseif}`) and its arguments (2). */
 const DIRECTIVE_RE = /^(#\{?[a-zA-Z]+\}?)\s*\(([\s\S]*)\)\s*$/;
@@ -60,6 +61,8 @@ function parseTerm(term: string): Omit<Row, 'join'> | null {
   if (m) return { variable: m[1], op: m[2] as ConditionOp, ...literal(m, 3) };
   m = TRUTHY_RE.exec(term);
   if (m) return { variable: m[1], op: 'truthy', value: '' };
+  m = FALSY_RE.exec(term);
+  if (m) return { variable: m[1], op: 'falsy', value: '' };
   return null;
 }
 
@@ -72,6 +75,8 @@ function formatTerm(row: Row): string {
   switch (row.op) {
     case 'truthy':
       return ref;
+    case 'falsy':
+      return `!${ref}`;
     case 'equalsIgnoreCase':
     case 'contains':
       return `${ref}.${row.op}(${quote(v)})`;

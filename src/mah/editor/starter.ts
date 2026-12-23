@@ -45,7 +45,7 @@ a { color: $primary; text-decoration: underline; }
 
 // ---------------------------------------------------------------- blocks
 
-.box { background-color: $surface; border-radius: 8px; padding: 24px; margin: 0 0 24px; }
+.box { background-color: $surface; border-radius: 8px; padding: 16px; margin: 0 0 24px; }
 .divider { border: 0; border-top: 1px solid $line; margin: 24px 0; }
 
 .btn {
@@ -87,7 +87,7 @@ export const starterEmail = (title = 'New email', o: StarterOptions = {}) => `<h
   <meta name="preheader" content="${attr(o.preheader || '')}">
 ${(o.styles || []).map((s) => `  <link rel="stylesheet" href="../${s}">\n`).join('')}  <link rel="stylesheet" href="../styles/basic.scss">
 </head>
-<body class="email" width="${o.width || 600}" stack-at="${o.stackAt || 600}px"${o.lang ? ` lang="${attr(o.lang)}"` : ''}>
+<body class="email" width="${o.width || 600}" stack-at="${o.stackAt || 600}px" trim-end${o.lang ? ` lang="${attr(o.lang)}"` : ''}>
   <section>
     <h1>Hello \${firstName}</h1>
     <p>Write your message here. Select any text on the canvas to edit it.</p>

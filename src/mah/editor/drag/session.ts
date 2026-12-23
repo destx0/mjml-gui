@@ -8,11 +8,12 @@ import { getMahState } from '../state';
 import { batch } from 'grapesjs';
 import { applyCanvasCss } from '../canvas';
 import { T, includeSlotsOf } from '../convert';
+import { directiveBlock } from '../logic';
 import { docStackAt } from '../types';
 import { Making, Plan, Twins, isWhereItWas, perform, planFor, twinsOf } from './drop';
 import { Item, holdsBlocks, isComponent, kids, kindOf, typeOf } from './kinds';
 import { accepts, canBeside, emailWidth } from './place';
-import { Aim, Point, Rect, Scene, Spot, contains, ownColumn, placeLabel, spotAt } from './spots';
+import { Aim, Point, Rect, Scene, Spot, contains, isShort, ownColumn, placeLabel, spotAt } from './spots';
 import { Stage, choiceBar, elOf } from './stage';
 
 export interface Source {
@@ -36,6 +37,8 @@ export interface Dropped {
 const SLOW = 0.12;
 /** Over this long (ms), so one odd event doesn't count. */
 const TRAIL = 80;
+/** Faster than this it's on its way: nothing moves aside until it slows down, so what one goes to stays where it is. */
+const FAST = 0.9;
 /** This far outside the email (px) still counts as over it: to scroll, and to drop on its edges. */
 const AROUND = 44;
 /** Still for this long: slow. */
@@ -53,6 +56,7 @@ export class DragSession {
   /** While the pointer is here, the result stays. */
   private hold?: Rect;
   private aim?: Aim;
+  private wasAt = new Map<Component, Rect>();
   private changedAt?: Point;
   private start?: Point;
   private handle?: { from: Point; x: number; y: number };
@@ -60,6 +64,7 @@ export class DragSession {
   /** Where the pointer was a moment ago (`TRAIL` ms). */
   private trail: { p: Point; t: number }[] = [];
   private slow = false;
+  private fast = false;
   private rest?: ReturnType<typeof setTimeout>;
   private raf = 0;
   private roll = 0;
@@ -91,6 +96,10 @@ export class DragSession {
     this.dragged.forEach((c) => this.moving.add(c));
     this.stage.measure();
     this.stage.learnRooms(holdsBlocks);
+    this.base.forEach((_, c) => {
+      const r = isShort(c) && this.stage.rectOf(c);
+      if (r && r.width) this.wasAt.set(c, r);
+    });
     this.start = start && this.stage.toPage(start);
     // By its toolbar, above it: as if it was held by its nearest edge, less so further on.
     const rects = this.dragged.map((c) => this.stage.rectOf(c)).filter(Boolean) as Rect[];
@@ -139,6 +148,7 @@ export class DragSession {
     return {
       root: this.editor.getWrapper()!,
       items: source.items,
+      wasAt: this.wasAt,
       rectOf: stage.rectOf,
       isMoving: (c) => this.moving.has(c),
       parentOf: this.parentOf,
@@ -158,19 +168,23 @@ export class DragSession {
     while (this.trail.length > 1 && now - this.trail[1].t > TRAIL) this.trail.shift();
     const [from] = this.trail;
     this.trail.push({ p, t: now });
-    this.slow = !!from && now - from.t >= TRAIL / 2 && Math.hypot(p.x - from.p.x, p.y - from.p.y) / (now - from.t) < SLOW;
+    const speed = from && now - from.t >= TRAIL / 2 ? Math.hypot(p.x - from.p.x, p.y - from.p.y) / (now - from.t) : undefined;
+    this.slow = speed !== undefined && speed < SLOW;
+    this.fast = speed !== undefined && speed > FAST;
     this.p = this.held(p);
     this.stage.follow(p);
     this.rest && clearTimeout(this.rest);
     this.rest = setTimeout(() => {
       this.slow = true;
+      this.fast = false;
       this.update();
     }, REST);
     if (copy !== this.copy) this.setCopy(copy);
     if (!this.raf)
       this.raf = requestAnimationFrame(() => {
         this.raf = 0;
-        this.update();
+        // Out of the email it always counts: letting go there changes nothing.
+        if (!this.fast || !this.p || !this.inEmail(this.p)) this.update();
         this.autoScroll();
       });
   }
@@ -279,7 +293,14 @@ export class DragSession {
     if (!plan || !out) return stage.hide();
     const on = plan.pick !== undefined;
     if (!on) out.placed.forEach((c) => this.moving.add(c));
-    else if (out.result && !this.base.has(out.result)) this.stands.set(out.result, plan.spot.mode === 'on' ? plan.spot.target : plan.spot.near!);
+    else if (out.result && !this.base.has(out.result)) {
+      const target = plan.spot.mode === 'on' ? plan.spot.target : plan.spot.near!;
+      this.stands.set(out.result, target);
+      // A condition around it is several lines: all of them, or the pointer seems to be on the section behind them.
+      const lines = typeOf(out.result) === T.directive ? (directiveBlock(out.result)?.lines ?? []) : [];
+      lines.filter((c) => !this.base.has(c)).forEach((c) => this.stands.set(c, target));
+      if (lines.length) return this.label(plan, lines);
+    }
     this.label(plan, on && out.result ? [out.result] : out.placed);
   }
 
@@ -408,6 +429,11 @@ export class DragSession {
 
   /** Make it real. `items`: what is dropped when that wasn't known before (files). */
   drop(items?: Item[], natural?: number): Dropped | undefined {
+    // Let go on the way: where the pointer is.
+    if (this.fast) {
+      this.fast = false;
+      this.update();
+    }
     const { plan, editor, stage } = this;
     if (this.done) return undefined;
     if (!plan) return void this.cancel();
@@ -429,7 +455,7 @@ export class DragSession {
         um.group(() => {
           twins = twinsOf(making, real);
           out = perform(making, real);
-          this.source.block && editor.trigger('block:drag:stop', (out.placed.length > 1 ? out.placed : out.placed[0]) as Component, this.source.block);
+          this.source.block && (editor as any).trigger('block:drag:stop', (out.placed.length > 1 ? out.placed : out.placed[0]) as Component, this.source.block, (c: Component) => !this.base.has(c));
         });
       });
       this.restack();

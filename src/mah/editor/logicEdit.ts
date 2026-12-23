@@ -4,7 +4,8 @@
  * An `#else` or `#elseif` is deleted with what it shows.
  */
 import type { Component, Editor } from 'grapesjs';
-import { branchRange, directiveKind, wholeLogic } from './logic';
+import { openConditions } from './conditions';
+import { branchRange, directiveKind, evSaveCondition, wholeLogic } from './logic';
 import { T } from './convert';
 import { isMahActive } from './state';
 
@@ -42,6 +43,17 @@ function runs(list: Component[]): Component[][] {
 
 export default function loadLogicEdit(editor: Editor): void {
   const em = editor.getModel() as any;
+  // Pasted or duplicated: what came is selected, not what it was made from. A condition by its first line.
+  let made: Component[] = [];
+  const selectMade = () => {
+    const list = made.filter((c) => c?.collection && c.get('selectable') !== false);
+    made = [];
+    list.length && editor.select(isDirective(list[0]) ? list[0] : list.length > 1 ? list : list[0]);
+  };
+  editor.on('command:run:before:core:paste', () => (made = []));
+  editor.on('component:paste', (c: Component) => isMahActive(editor) && made.push(c));
+  editor.on('command:run:core:paste', selectMade);
+  editor.on(evSaveCondition, (code: string, done: () => void) => openConditions(editor, { add: true, code, onDone: done }));
   editor.on('command:run:before:core:component-delete', ({ options }: any) => {
     if (!isMahActive(editor)) return;
     const list = ([] as Component[]).concat(options.component || (editor.getSelectedAll() as Component[])).filter(Boolean);
@@ -64,5 +76,6 @@ export default function loadLogicEdit(editor: Editor): void {
         added.forEach((c) => editor.trigger('component:paste', c));
       }),
     );
+    selectMade();
   });
 }

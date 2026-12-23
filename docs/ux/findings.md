@@ -2,7 +2,25 @@
 
 Two goals: an [icon card](icon-card/README.md) in four ways, and a long
 production letter with 33 conditions, built once by a beginner who saw only
-pictures and plain words. Nothing here is changed yet unless it says so.
+pictures and plain words.
+
+**Fixed in v1.42.0:** everything below, except what "Still open" lists. The
+icon card, before and after (steps / effort; every check of the card passes now):
+
+| | Expert | Knows some | Beginner | Wrong turn |
+|---|---|---|---|---|
+| Before | 11 / 30 | 14 / 33 | 14 / 39 | 27 / 67 |
+| After | 9 / 27 | 10 / 29 | 13 / 39 | 22 / 60 |
+
+The steps left out are ones the new defaults make needless. The letter was not
+built again.
+
+## Still open
+
+- Detach on a Feature card: its texts lose the space at their sides.
+- A box can't be dropped around a whole row in one go; it lands between the texts.
+- A section's "Align: Center" doesn't centre rows and buttons in it.
+- The preview still moves the target while passing slowly. Fast moves no longer change it.
 
 The letter took **1,024 steps**: 157 drags, 1,397 clicks, 516 keys. 163
 properties set, 30 undos, 25 deletes, 132 corrections while dragging, 22 drops

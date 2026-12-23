@@ -137,6 +137,8 @@ export function displayAssetUrl(src: string, editor?: Editor, width?: number, he
 export interface LibraryActions {
   /** Make a `.mah` component (`components/<name>.mah`) from source; resolves with its file name. */
   createMahComponent?(name: string, src: string): Promise<string>;
+  /** Write a component's file (`Card.mah`), or delete it (undefined). */
+  saveMahComponent?(file: string, src: string | undefined): void;
   /** Store an image in the project's `assets/`; resolves with its path (`assets/name.png`). */
   addAsset?(file: File): Promise<string>;
   /** Merge settings into the project's `project.json` (lint rules, saved links…). */

@@ -49,8 +49,14 @@ const childComponents = (c: Component): Component[] => {
 /** Walk up to the nearest logical source parent (skipping `<content>` slots and frozen chrome). */
 const logicalParent = (c: Component): Component | undefined => {
   let p = c.parent();
-  while (p && (p.get('type') === T.slot || p.get('mahFrozen'))) p = p.parent();
-  return p;
+  while (p) {
+    // Content put into a component: the component's, whatever is drawn around it.
+    if (p.get('type') === T.slot) while (p && p.get('type') !== T.include) p = p.parent();
+    else if (!p.get('mahFrozen')) return p;
+    else p = p.parent();
+    if (p?.get('type') === T.include && !p.get('mahFrozen')) return p;
+  }
+  return undefined;
 };
 /** Components whose children are written in the code (not inline text or a slotless include). */
 const hasCodeChildren = (c: Component) => {

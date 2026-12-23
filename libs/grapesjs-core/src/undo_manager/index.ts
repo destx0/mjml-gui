@@ -293,6 +293,20 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
   }
 
   /**
+   * mahMail: changes that follow from the last undo step, and go back with it.
+   * @param clb The callback
+   * @return What the callback returns
+   */
+  extend<T>(clb: () => T): T {
+    return this.um.extend(clb);
+  }
+
+  /** mahMail: an undo, redo or taken back preview is being put on the canvas now. */
+  isReplaying(): boolean {
+    return this.um.isReplaying();
+  }
+
+  /**
    * mahMail: make a change now and decide later: `keep()` leaves it as one undo
    * step, `cancel()` takes it back without a trace.
    * @param clb The callback that makes the change

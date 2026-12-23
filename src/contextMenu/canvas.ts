@@ -3,6 +3,7 @@ import type { Component, Editor } from 'grapesjs';
 import { getCodeDock } from '../codeEditor/toggleCodeDock';
 import { type MenuAt, type MenuItem, SEP, tidy } from '../core/contextMenu';
 import { readAttr, setAttrs } from '../mah/editor/attrs';
+import { useEverywhere, useInfo, useOriginal } from '../mah/editor/componentEdit';
 import { T } from '../mah/editor/convert';
 import { detachComponent } from '../mah/editor/designRows';
 import { componentTargetOf, mahSourceOf } from '../mah/editor/extract';
@@ -58,6 +59,12 @@ function own(editor: Editor, cmp: Component): MenuItem[] {
     const path = state ? componentTargetOf(cmp, state).path || '' : '';
     if (state && state.files[path] !== undefined) {
       if (path.startsWith('components/')) out.push({ label: 'Edit component', icon: 'component', hint: 'Double-click', run: () => void editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }) });
+      const info = useInfo(editor, cmp);
+      if (info?.original) {
+        const name = info.original.replace(/\.mah$/, '');
+        out.push({ label: `Change every ${name} to this`, icon: 'component', run: () => useEverywhere(editor, cmp) });
+        out.push({ label: `Back to ${name}`, icon: 'undo', run: () => useOriginal(editor, cmp) });
+      }
       out.push({ label: 'Detach from the component', icon: 'unlink', run: () => void detachComponent(editor, cmp) });
     }
   }

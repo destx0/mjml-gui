@@ -26,6 +26,7 @@ import loadMahTypes from './types';
 import loadMahBlocks from './blocks';
 import loadMahOverlay from './overlay';
 import loadMahKeys from './keys';
+import loadComponentEdit from './componentEdit';
 import loadLogicEdit from './logicEdit';
 import loadMahDrag from './drag';
 import loadSpacingDrag from './drag/spacing';
@@ -212,6 +213,7 @@ export default function loadMahEditor(editor: Editor) {
   loadMahOverlay(editor);
   loadMahKeys(editor);
   loadLogicEdit(editor);
+  loadComponentEdit(editor);
   loadMahDrag(editor);
   loadSpacingDrag(editor);
   loadEmailSettings(editor);

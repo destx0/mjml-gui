@@ -44,6 +44,7 @@ export const INSPECTOR_CSS = `
 .${C}-tierbar-warn svg { width: 13px; height: 13px; color: var(--mj-override); }
 .${C}-link { border: 0; background: none; padding: 0; margin-left: 6px; color: var(--mj-accent); cursor: pointer; font-weight: 500; }
 .${C}-link:hover { text-decoration: underline; }
+.${C}-link.mah-part-of { display: block; margin: 8px 12px 0; }
 .${C}-head-parent { margin-left: 0; color: var(--mj-fg-2); font-weight: inherit; }
 .${C}-head-parent:hover { color: var(--mj-accent); }
 

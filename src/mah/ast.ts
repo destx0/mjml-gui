@@ -21,17 +21,31 @@ export interface MahElement {
   start?: number;
   /** From a component file: `start` is an offset there, not in the document. */
   foreign?: boolean;
+  origin?: MahOrigin;
+}
+
+/**
+ * On the canvas: where a component's part comes from. `node` is it as written
+ * in the component's file `path`, before the props were filled in.
+ */
+export interface MahOrigin {
+  path: string;
+  node: MahNode;
+  /** Drawn from `node` as a whole (an `<each>`): not edited piece by piece. `rest`: all but its first piece. */
+  whole?: 'first' | 'rest';
 }
 
 export interface MahText {
   type: 'text';
   value: string;
+  origin?: MahOrigin;
 }
 
 /** `<!-- … -->`, including Outlook conditional comments; kept verbatim. */
 export interface MahComment {
   type: 'comment';
   value: string;
+  origin?: MahOrigin;
 }
 
 /**
@@ -41,12 +55,14 @@ export interface MahComment {
 export interface MahDirective {
   type: 'directive';
   value: string;
+  origin?: MahOrigin;
 }
 
 /** `<!doctype …>` or other `<!…>` declarations; kept verbatim. */
 export interface MahDeclaration {
   type: 'declaration';
   value: string;
+  origin?: MahOrigin;
 }
 
 export type MahNode = MahElement | MahText | MahComment | MahDirective | MahDeclaration;

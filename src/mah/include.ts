@@ -17,7 +17,7 @@
  *   takes `<item into="x">`.
  * - Includes nest (a component may include others), up to a depth limit.
  */
-import { MahDiagnostic, MahElement, MahNode, cloneNode, getAttr, isBlankText, isComponentTag, isComponentUse, lineCol } from './ast';
+import { MahDiagnostic, MahElement, MahNode, MahOrigin, cloneNode, getAttr, isBlankText, isComponentTag, isComponentUse, lineCol } from './ast';
 import { parseMah } from './parse';
 
 export interface MahHost {
@@ -40,7 +40,7 @@ const MAX_DEPTH = 12;
  * `{{name:boolean|true}}`, `{{size:select(small,large)|small}}`,
  * `{{count:number}}`, `{{note:textarea}}` (also color, image, url, text).
  */
-const PROP_RE = /\{\{\s*([A-Za-z_][\w-]*)\s*(?::\s*([a-z]+(?:\([^)}]*\))?)\s*)?(?:\|([^}]*))?\}\}/g;
+export const PROP_RE = /\{\{\s*([A-Za-z_][\w-]*)\s*(?::\s*([a-z]+(?:\([^)}]*\))?)\s*)?(?:\|([^}]*))?\}\}/g;
 
 /** POSIX dirname + join with `.`/`..` handling. */
 export function resolvePath(from: string, rel: string): string {
@@ -257,8 +257,7 @@ export function expandIncludeForCanvas(
     }
   }
 
-  const parsed = parseMah(text, { file: path });
-  const tree = expandEach(parsed.doc.children.map(cloneNode), items, props, () => {}, new Set());
+  const tree = eachForCanvas(fileNodes(path, text).map((n) => withOrigin(n, path)), items, props);
   applyProps(tree, props, () => {});
 
   const used = new Set<string>();
@@ -280,14 +279,20 @@ export function expandIncludeForCanvas(
             ...(hasGiven ? [] : [{ name: 'data-fallback', value: '1' }]),
           ],
           children: hasGiven ? given! : wrapSlots(n.children),
+          origin: n.origin,
         };
         out.push(slotEl);
         continue;
       }
       if (n.type === 'element' && isComponentUse(n)) {
-        // Nested includes inside component chrome stay expanded & frozen.
+        // A component in it: one part, with parts of its own.
+        if (isComponentTag(n.name) && !holdsContent(n.children)) {
+          out.push(n);
+          continue;
+        }
         const inner: IncludeContext = { ...ctx, file: path, chain: [...chain, path] };
-        out.push(...expandOne(n, inner, text));
+        const own = n.origin!;
+        out.push(...asWhole(expandOne(n, inner, text), own));
         continue;
       }
       if (n.type === 'element') n.children = wrapSlots(n.children);
@@ -307,6 +312,45 @@ export function expandIncludeForCanvas(
     }
   });
   return { nodes, unused, hasSlots };
+}
+
+const parsed = new Map<string, { text: string; nodes: MahNode[] }>();
+
+/** A component's file as nodes: the same ones until it changes. */
+function fileNodes(path: string, text: string): MahNode[] {
+  const had = parsed.get(path);
+  if (had?.text === text) return had.nodes;
+  const nodes = parseMah(text, { file: path }).doc.children;
+  parsed.set(path, { text, nodes });
+  return nodes;
+}
+
+/** A copy that knows what each node was in the component's file. */
+function withOrigin<N extends MahNode>(node: N, path: string): N {
+  const copy = { ...node, origin: { path, node } } as N;
+  if (copy.type === 'element') {
+    copy.attrs = copy.attrs.map((a) => ({ ...a }));
+    copy.children = copy.children.map((c) => withOrigin(c, path));
+  }
+  return copy;
+}
+
+const holdsContent = (nodes: MahNode[]): boolean => nodes.some((n) => n.type === 'element' && (n.name === 'content' || holdsContent(n.children)));
+
+/** What one node of the file is drawn as, for saving it back as that node. */
+function asWhole(nodes: MahNode[], origin: MahOrigin): MahNode[] {
+  const list: MahNode[] = nodes.some((n) => !isBlankText(n)) ? nodes.filter((n) => !isBlankText(n)) : [{ type: 'comment', value: '<!-- -->' }];
+  return list.map((n, i) => ({ ...cloneNode(n), origin: { ...origin, whole: i ? 'rest' : 'first' } }));
+}
+
+/** The component's lists drawn, each as a whole (its items are edited in the Design panel). */
+function eachForCanvas(nodes: MahNode[], items: Map<string, MahElement[]>, props: Record<string, string>): MahNode[] {
+  return nodes.flatMap((n): MahNode[] => {
+    if (n.type !== 'element') return [n];
+    if (n.name === 'each') return asWhole(expandEach([n], items, props, () => {}, new Set()), n.origin!);
+    n.children = eachForCanvas(n.children, items, props);
+    return [n];
+  });
 }
 
 /** A use's `<item>` children by list, and its other children. */

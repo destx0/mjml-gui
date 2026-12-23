@@ -1,0 +1,357 @@
+/**
+ * Editing a component where it is used.
+ *
+ * - The parts of the selected component are blocks like any other; the parts
+ *   of the others are locked, so a click selects the whole component first.
+ * - A change goes into the component's file. Used in more places, this one
+ *   becomes a version of its own (`Card2`) and the others stay as they were.
+ * - The files changed are kept with the email's root (`mahFiles`), so undo
+ *   takes them back in the same step.
+ */
+import type { Component, Editor } from 'grapesjs';
+import { getLibraryActions } from '../../library/context';
+import { componentTagFor } from '../ast';
+import { formatMah } from '../format';
+import { getAttrs, setAttrs } from './attrs';
+import { componentSourceOf } from './componentSource';
+import { T, includeSlotsOf, refreshInclude, showsExample } from './convert';
+import { componentTargetOf } from './extract';
+import { MahDocState, evMahState, getMahState } from './state';
+
+const FILES = 'mahFiles';
+const FOLDER = 'components/';
+type Files = Record<string, string | null>;
+
+const isUse = (c: Component | undefined): c is Component => c?.get('type') === T.include;
+
+/** The use of a component this block is a part of; none for the email's own blocks, also those put into a component's content. */
+export function ownerOf(c: Component): Component | undefined {
+  let deep = 0;
+  for (let p = c.parent(); p; p = p.parent()) {
+    if (p.get('type') === T.slot) deep++;
+    else if (isUse(p) && !deep--) return p;
+  }
+  return undefined;
+}
+
+const pathOf = (use: Component, state: MahDocState): string | undefined => {
+  const { path } = componentTargetOf(use, state);
+  return path?.startsWith(FOLDER) && path !== state.path ? path : undefined;
+};
+
+function usesOf(editor: Editor): Component[] {
+  const out: Component[] = [];
+  const walk = (c: Component) => {
+    isUse(c) && out.push(c);
+    c.components().forEach(walk);
+  };
+  const root = editor.getWrapper();
+  root && walk(root);
+  return out;
+}
+
+/** How often the project uses a component file: in the open email, and in all other emails and components. */
+function countUses(editor: Editor, state: MahDocState, path: string): number {
+  const file = path.slice(FOLDER.length);
+  const tag = componentTagFor(file);
+  const re = new RegExp(`${tag ? `<${tag}(?=[\\s/>])|` : ''}<include\\b[^>]*\\bsrc=["'][^"']*?/?${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`, 'g');
+  let count = usesOf(editor).filter((u) => !ownerOf(u) && pathOf(u, state) === path).length;
+  Object.keys(state.files).forEach((p) => {
+    if (p !== state.path && p.endsWith('.mah')) count += (state.files[p].match(re) || []).length;
+  });
+  return count;
+}
+
+/** Is the component of this use, or one it is a part of, used elsewhere too? */
+function isShared(editor: Editor, state: MahDocState, use: Component): boolean {
+  const path = pathOf(use, state);
+  if (path && countUses(editor, state, path) > 1) return true;
+  const owner = ownerOf(use);
+  return !!owner && isShared(editor, state, owner);
+}
+
+const baseOf = (path: string) => path.replace(/\d*\.mah$/, '.mah');
+
+function freeName(state: MahDocState, path: string): string {
+  const stem = path.replace(/\d*\.mah$/, '');
+  let n = 2;
+  while (state.files[`${stem}${n}.mah`] !== undefined) n++;
+  return `${stem}${n}.mah`;
+}
+
+/** What the Design panel tells about a component. */
+export interface ComponentUseInfo {
+  /** Places that use it, this one included. */
+  count: number;
+  /** A change makes a version of its own. */
+  shared: boolean;
+  /** The component it is a version of (`Card.mah` for `Card2.mah`). */
+  original?: string;
+}
+
+export function useInfo(editor: Editor, use: Component): ComponentUseInfo | undefined {
+  const state = getMahState(editor);
+  const path = state && pathOf(use, state);
+  if (!state || !path) return undefined;
+  const base = baseOf(path);
+  return { count: countUses(editor, state, path), shared: isShared(editor, state, use), ...(base !== path && state.files[base] !== undefined ? { original: base.slice(FOLDER.length) } : {}) };
+}
+
+/** Point a use at another component file. */
+function retarget(use: Component, path: string): void {
+  const file = path.slice(FOLDER.length);
+  const tag = componentTagFor(file);
+  if (tag && use.get('mahTag') !== 'include') use.set('mahTag', tag);
+  else {
+    const src = getAttrs(use).find((a) => a.name === 'src')?.value || '';
+    setAttrs(use, { src: src.replace(/[^/]*$/, file) });
+  }
+}
+
+interface Kept {
+  /** Files before the first change here (undefined: there was none). */
+  before: Map<string, string | undefined>;
+  /** What was last written. */
+  now: Map<string, string | undefined>;
+}
+const kept = new WeakMap<MahDocState, Kept>();
+const keptOf = (state: MahDocState): Kept => kept.get(state) || kept.set(state, { before: new Map(), now: new Map() }).get(state)!;
+
+/** Draw every component again (only what differs). */
+function redrawAll(editor: Editor, state: MahDocState): void {
+  usesOf(editor).forEach((u) => !ownerOf(u) && u.collection && refreshInclude(u, state, editor));
+}
+
+/** Change component files as part of the current step. */
+function saveFiles(editor: Editor, state: MahDocState, changes: Record<string, string | undefined>): void {
+  const root = editor.getWrapper()!;
+  const { before } = keptOf(state);
+  const next: Files = { ...(root.get(FILES) as Files | undefined) };
+  Object.keys(changes).forEach((path) => {
+    before.has(path) || before.set(path, state.files[path]);
+    next[path] = changes[path] ?? null;
+  });
+  root.set(FILES, next);
+  writeFiles(editor, state);
+}
+
+/** Bring the project's files to what the email's root says: after a change here, an undo or a redo. */
+function writeFiles(editor: Editor, state: MahDocState): boolean {
+  const { before, now } = keptOf(state);
+  const wanted = (editor.getWrapper()?.get(FILES) as Files | undefined) || {};
+  let changed = false;
+  before.forEach((old, path) => {
+    const text = path in wanted ? wanted[path] ?? undefined : old;
+    if (text === (now.has(path) ? now.get(path) : old)) return;
+    now.set(path, text);
+    changed = true;
+    if (text === undefined) delete state.files[path];
+    else state.files[path] = text;
+    getLibraryActions(editor)?.saveMahComponent?.(path.slice(FOLDER.length), text);
+  });
+  return changed;
+}
+
+const titleOf = (path: string) => path.slice(FOLDER.length).replace(/\.mah$/, '');
+
+async function tell(message: string, action?: string, onAction?: () => void): Promise<void> {
+  const { toast } = await import('../../workspace/ui/kit');
+  toast(message, { action, onAction, ms: 7000 });
+}
+
+/** A version's look for the component it came from, so everywhere it is used. */
+export function useEverywhere(editor: Editor, use: Component): void {
+  const state = getMahState(editor);
+  const path = state && pathOf(use, state);
+  if (!state || !path || state.files[baseOf(path)] === undefined || baseOf(path) === path) return;
+  const base = baseOf(path);
+  const alone = countUses(editor, state, path) === 1;
+  editor.UndoManager.group(() => {
+    saveFiles(editor, state, { [base]: state.files[path], ...(alone ? { [path]: undefined } : {}) });
+    retarget(use, base);
+  });
+  redrawAll(editor, state);
+  editor.trigger(evMahState, state);
+  editor.trigger('component:toggled');
+}
+
+/** Back to the component a version was made from. */
+export function useOriginal(editor: Editor, use: Component): void {
+  const state = getMahState(editor);
+  const path = state && pathOf(use, state);
+  if (!state || !path || state.files[baseOf(path)] === undefined || baseOf(path) === path) return;
+  const alone = countUses(editor, state, path) === 1;
+  editor.UndoManager.group(() => {
+    retarget(use, baseOf(path));
+    alone && saveFiles(editor, state, { [path]: undefined });
+  });
+  redrawAll(editor, state);
+  editor.trigger(evMahState, state);
+  editor.trigger('component:toggled');
+}
+
+const LOCKS = ['selectable', 'hoverable', 'draggable', 'droppable', 'editable', 'copyable', 'removable', 'layerable', 'highlightable'];
+
+function lock(c: Component, locked: boolean): void {
+  if (!!c.get('mahFrozen') === locked) return;
+  const own = (c as any).defaults || {};
+  const next: Record<string, unknown> = { mahFrozen: locked };
+  LOCKS.forEach((key) => (next[key] = locked ? false : own[key] ?? true));
+  if (!locked && c.get('type') === T.el && (c.get('mahTag') === 'img' || c.get('mahInline'))) next.droppable = false;
+  c.set(next as any, { avoidStore: true } as any);
+  (c as any).view?.updateAttributes?.();
+}
+
+/** Lock or free the parts of a component. */
+function lockParts(use: Component, locked: boolean, editor: Editor): void {
+  const walk = (list: Component[]): void =>
+    list.slice().forEach((c) => {
+      if (c.get('mahOrigin')?.whole) return;
+      const type = c.get('type');
+      if (type === T.slot) {
+        const kids = c.components().models as Component[];
+        if (kids.length && showsExample(c, editor)) walk(kids);
+        return;
+      }
+      lock(c, locked);
+      if (type === T.include) {
+        // What it is given is written in this component.
+        includeSlotsOf(c).forEach((s) => {
+          lock(s, locked);
+          showsExample(s, editor) || walk(s.components().models);
+        });
+      } else if (type !== T.prim) walk(c.components().models);
+    });
+  walk(use.components().models);
+}
+
+interface Saved {
+  use: Component;
+  from: string;
+  /** Another file: it became a version. */
+  to: string;
+  /** The file changed, not only this use. */
+  changed: boolean;
+}
+
+export default function loadComponentEdit(editor: Editor) {
+  const um = editor.UndoManager as any;
+  let open = new Set<Component>();
+  /** Open since the last look for changes. */
+  let looked = new Set<Component>();
+  let busy = false;
+  let due = false;
+  let settling = false;
+  let gone = false;
+
+  const quietly = (fn: () => void) => {
+    const was = busy;
+    busy = true;
+    try {
+      um.skip(fn);
+    } finally {
+      busy = was;
+    }
+  };
+
+  const depth = (c: Component) => {
+    let n = 0;
+    for (let p = c.parent(); p; p = p.parent()) n++;
+    return n;
+  };
+
+  /** Free the parts of what is selected, lock the others. */
+  const follow = (again = false, more = false) => {
+    const state = getMahState(editor);
+    if (!state || gone) return void (open = new Set());
+    const next = new Set<Component>();
+    (editor.getSelectedAll() as Component[]).forEach((c) => {
+      if (isUse(c)) next.add(c);
+      for (let o = ownerOf(c); o; o = ownerOf(o)) next.add(o);
+    });
+    next.forEach((u) => pathOf(u, state) || next.delete(u));
+    more && open.forEach((u) => next.add(u));
+    const changed = Array.from(new Set([...open, ...next])).filter((u) => again || open.has(u) !== next.has(u));
+    open = next;
+    next.forEach((u) => looked.add(u));
+    if (!changed.length) return;
+    quietly(() => changed.sort((a, b) => depth(a) - depth(b)).forEach((u) => u.parent() && lockParts(u, !next.has(u), editor)));
+  };
+
+  const save = (use: Component, state: MahDocState): Saved | undefined => {
+    const path = pathOf(use, state);
+    if (!path || !use.collection) return undefined;
+    const { src, props } = componentSourceOf(use, path, editor);
+    const old = state.files[path];
+    const changed = src !== formatMah(old);
+    if (!changed && !Object.keys(props).length) return undefined;
+    let to = path;
+    um.extend(() => {
+      if (changed) {
+        if (isShared(editor, state, use)) to = freeName(state, path);
+        saveFiles(editor, state, { [to]: src });
+        to !== path && retarget(use, to);
+      }
+      const attrs = getAttrs(use);
+      Object.keys(props).length && use.set('mahAttrs', [...attrs.map((a) => (a.name in props ? { ...a, value: props[a.name] } : a)), ...Object.keys(props).filter((n) => !attrs.some((a) => a.name === n)).map((name) => ({ name, value: props[name] }))]);
+    });
+    return { use, from: path, to, changed };
+  };
+
+  const look = () => {
+    due = false;
+    const state = getMahState(editor);
+    const list = Array.from(looked);
+    looked = new Set(open);
+    if (!state || gone || busy || !list.length) return;
+    busy = true;
+    try {
+      // From the inside out: a component in a component changes the outer one.
+      const saved = list.sort((a, b) => depth(b) - depth(a)).flatMap((u) => save(u, state) || []);
+      if (saved.length) quietly(() => redrawAll(editor, state));
+      if (saved.some((x) => x.changed)) editor.trigger(evMahState, state);
+      const version = saved.filter((x) => x.to !== x.from).pop();
+      version &&
+        void tell(`This ${titleOf(version.from)} is now a version of its own, ${titleOf(version.to)}. The others stay as they were.`, 'Change them all', () => version.use.collection && useEverywhere(editor, version.use));
+    } finally {
+      busy = false;
+    }
+    follow(true);
+  };
+
+  const soon = () => {
+    if (busy || due || !looked.size || um.isReplaying()) return;
+    due = true;
+    queueMicrotask(look);
+  };
+
+  // On the way to another selection nothing is selected for a moment: lock once that is over.
+  editor.on('component:toggled', () => {
+    follow(false, true);
+    if (settling) return;
+    settling = true;
+    queueMicrotask(() => {
+      settling = false;
+      follow();
+    });
+  });
+  editor.on('destroy', () => (gone = true));
+  editor.on('component:add component:remove component:update', soon);
+  editor.on('undo redo', () => {
+    const state = getMahState(editor);
+    if (!state) return;
+    const wrote = writeFiles(editor, state);
+    quietly(() => redrawAll(editor, state));
+    follow(true);
+    wrote && editor.trigger(evMahState, state);
+  });
+  // Another email: what was changed in the last one is done.
+  editor.on(evMahState, (state?: MahDocState) => {
+    if (state && kept.has(state)) return;
+    open = new Set();
+    looked = new Set();
+    state && kept.set(state, { before: new Map(), now: new Map() });
+    const root = editor.getWrapper();
+    root?.get(FILES) && um.skip(() => root.set(FILES, undefined, { silent: true }));
+  });
+}

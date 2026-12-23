@@ -29,7 +29,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `commands/view/SelectComponent.ts` | Toolbar and badge use that gap; the toolbar goes where it covers no content (`_freeSpot`: beside, above, below, page margin) and hides while resizing, measuring, editing text or scrolled out |
 | `canvas/view/FrameWrapView.ts` | Live frame resize while `html.mjml-dragging` (no 350 ms animation) |
 | `undo_manager/config.ts` | `trackSelection` off by default: selecting isn't an undo step |
-| `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | The email is a mobx-keystone document: components (settings, classes, children), CSS rules, selectors, pages. Models write to it, and undo, previews and versions change it and bring the models up to date. New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()` |
+| `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | The email is a mobx-keystone document: components (settings, classes, children), CSS rules, selectors, pages. Models write to it, and undo, previews and versions change it and bring the models up to date. New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()`, `extend()` (changes that follow from the last step), `isReplaying()` |
 | `utils/keymaster.ts` | Shortcuts ignore contenteditable and Monaco, and Enter on a focused button, link or menu item of the app |
 | `keymaps/config.ts` | Ctrl+Y redoes too |
 | `keymaps/index.ts` | No shortcuts while the editor is `inert` (a page lies over it), a modal window is open or a menu has the focus |

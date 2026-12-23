@@ -348,10 +348,16 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         const state = getMahState(editor);
         if (state && !this.components().length) refreshInclude(this, state, editor);
         // Prop edits (including Undo/Redo and Attributes panel) re-render chrome, keeping slot content.
+        this.listenTo(this, 'change:mahTag', updateName);
         this.listenTo(this, 'change:mahAttrs change:mahInner', () => {
           updateName();
-          const st = getMahState(editor);
-          if (st) refreshInclude(this, st, editor);
+          const redraw = () => {
+            const st = getMahState(editor);
+            if (st) refreshInclude(this, st, editor);
+          };
+          // What's in it goes back too: once that is done.
+          if ((editor.UndoManager as any).isReplaying?.()) queueMicrotask(redraw);
+          else redraw();
         });
       },
     },
@@ -400,6 +406,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
           if (added?.get('mahFrozen')) return;
           const fallbacks = this.components().models.filter((c: Component) => c !== added && c.get('mahFrozen'));
           fallbacks.forEach((f: Component) => f.remove({ avoidStore: true }));
+          fallbacks.length && this.set('mahExample', undefined, { avoidStore: true });
           (this as any).view?.updateSlotState?.();
         });
         this.listenTo(this.components(), 'remove reset', () => (this as any).view?.updateSlotState?.());

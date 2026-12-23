@@ -63,6 +63,7 @@ import { isShowingHidden, setShowHidden } from './canvas';
 import { T, includeSlotsOf } from './convert';
 import { mahLogicSection } from './logic';
 import { componentTargetOf } from './extract';
+import { ownerOf, useEverywhere, useInfo, useOriginal } from './componentEdit';
 import { evEditComponent, getMahState } from './state';
 import { MahStyleClass, StyleCategory, mahTokens, projectStyleClasses } from './tokens';
 import { docStackAt } from './types';
@@ -909,6 +910,26 @@ function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEl
     fileRow.appendChild(detach);
   }
   sec.content.appendChild(rowOf('File', fields, fileRow));
+  const info = useInfo(editor, cmp);
+  if (info) {
+    const link = (label: string, title: string, run: () => void) => {
+      const b = h('button', { type: 'button', class: `${CLS}-link`, title }, label);
+      b.addEventListener('click', run);
+      return b;
+    };
+    const about = info.shared ? 'Click a part of it to change it: this one becomes a version of its own, the others stay as they are' : 'Click a part of it to change it: the change goes into the component';
+    const usedRow = h('div', { class: 'mah-field-wrap', title: about });
+    usedRow.appendChild(h('div', { class: `${CLS}-mono mah-path` }, info.count > 1 ? `in ${info.count} places` : 'only here'));
+    sec.content.appendChild(rowOf('Used', fields, usedRow));
+    if (info.original) {
+      const name = info.original.replace(/\.mah$/, '');
+      const from = h('div', { class: 'mah-field-wrap' });
+      from.appendChild(h('div', { class: `${CLS}-mono mah-path` }, escapeHtml(name)));
+      from.appendChild(link('Change all', `${name} takes this look, everywhere it is used`, () => useEverywhere(editor, cmp)));
+      from.appendChild(link('Reset', `Back to ${name}`, () => useOriginal(editor, cmp)));
+      sec.content.appendChild(rowOf('Version of', fields, from));
+    }
+  }
 
   const source = state.files[path];
   if (source === undefined) {
@@ -1012,6 +1033,12 @@ export function mahSections(editor: Editor, cmp: Component): Built {
     sec.content.appendChild(field.el);
     el.appendChild(sec.el);
     return { el, update: () => fields.forEach((f) => f.update()) };
+  }
+  const owner = ownerOf(cmp);
+  if (owner) {
+    const up = h('button', { type: 'button', class: `${CLS}-link mah-part-of`, title: 'Select the whole component' }, `Part of ${escapeHtml(owner.getName())}`);
+    up.addEventListener('click', () => editor.select(owner));
+    el.appendChild(up);
   }
   if (type === T.slot) {
     el.appendChild(slotSection(editor, cmp));

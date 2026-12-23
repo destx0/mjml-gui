@@ -230,7 +230,9 @@ export default function loadMahDrag(editor: Editor): void {
     if (!own) return;
     quiet(e);
     const all = editor.getSelectedAll() as Component[];
-    pickUp(all.includes(own) ? all : [own], e);
+    // A part of the selected component: the component. The part itself once that is selected.
+    const whole = closest(own.parent(), (c) => typeOf(c) === T.include && all.includes(c));
+    pickUp(all.includes(own) ? all : [whole || own], e);
   };
 
   // An element of the Elements panel.

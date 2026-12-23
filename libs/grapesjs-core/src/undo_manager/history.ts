@@ -329,6 +329,20 @@ export default class History implements Store {
     }
   }
 
+  /** More changes for the last step: what follows from it. */
+  extend<T>(fn: () => T): T {
+    this.depth++;
+    try {
+      return batch(fn);
+    } finally {
+      this.depth--;
+    }
+  }
+
+  isReplaying() {
+    return this.replaying;
+  }
+
   /** Make a change now, decide on it later: `keep` leaves it as one step, `cancel` takes it back without a trace. */
   tryOut(fn: () => void): Trial {
     const { stack } = this;

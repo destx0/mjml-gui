@@ -14,6 +14,7 @@ import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
 import { createWorkspace, isMahName, Project, Workspace } from './workspace';
 import { closeMah, ensureSassForSource, isMahActive, loadMahSource, updateMahFiles } from '../mah/editor';
+import { toast } from './ui/kit';
 
 export type FileKind = 'email' | 'component';
 
@@ -96,6 +97,7 @@ export function createSession(editor: Editor) {
   const allMahFiles = async (): Promise<Record<string, string>> => {
     const project = state.project;
     if (!project) return {};
+    await writing;
     const own = await project.mahFiles();
     if (project.isLibrary || !state.workspace) return own;
     try {
@@ -121,6 +123,9 @@ export function createSession(editor: Editor) {
     setLibraryContext(ctx, editor);
     if (isMahActive(editor)) updateMahFiles(editor, await allMahFiles());
   };
+
+  /** Component files being written: read after they are. */
+  let writing: Promise<unknown> = Promise.resolve();
 
   /** Write the canvas to disk now (if it changed). */
   const flush = async () => {
@@ -348,6 +353,17 @@ export function createSession(editor: Editor) {
       filesChanged();
       refreshStatus();
       return finalName;
+    },
+    saveMahComponent(file: string, src: string | undefined) {
+      const { project } = state;
+      if (!project) return;
+      writing = writing
+        .then(() => (src === undefined ? project.deleteComponent(file) : project.writeComponent(file, src)))
+        .catch(() => toast(`Couldn't save “${file}”.`, { kind: 'error' }))
+        .then(() => {
+          filesChanged();
+          refreshStatus();
+        });
     },
     async addAsset(file: File) {
       if (!state.project) throw new Error('Open a project first');

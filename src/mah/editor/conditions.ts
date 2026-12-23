@@ -124,6 +124,18 @@ const autoName = (code: string) => {
   return rows ? conditionLabel(rows) : squeeze(conditionCode(code));
 };
 
+/** The simple yes-or-no conditions of the open email, each with its opposite. */
+function usedConditions(editor: Editor): string[] {
+  const out = new Set<string>();
+  editor.getWrapper()?.onAll((c) => {
+    if (!isDirective(c) || c.get('mahFrozen') || directiveKind(codeOf(c)) !== 'if') return;
+    const rows = velocityGrammar.parseCondition(codeOf(c));
+    if (rows?.length !== 1 || !rows[0].variable || !['truthy', 'falsy'].includes(rows[0].op)) return;
+    (['truthy', 'falsy'] as const).forEach((op) => out.add(conditionCode(velocityGrammar.formatCondition('#if($x)', [{ ...rows[0], op }]))));
+  });
+  return [...out];
+}
+
 // Never valid as an #if code.
 const NEW = '#new';
 const EDIT = '#edit';
@@ -138,7 +150,9 @@ export function showWhenField(editor: Editor, cmp: Component): Field {
     const code = conditionOf(cmp);
     const name = nameOf(conditions, code);
     const opts: [string, string][] = [['', 'Always'], ...conditions.map((c): [string, string] => [c.code, c.name])];
-    if (code && !name) opts.push([code, code]);
+    // What the email already asks, and its opposite: no need to write it again.
+    usedConditions(editor).forEach((c) => nameOf(conditions, c) || opts.push([c, / is false$/.test(autoName(c)) ? autoName(c) : `${autoName(c)} is true`]));
+    if (code && !opts.some(([v]) => v === code)) opts.push([code, code]);
     opts.push([NEW, 'New condition…']);
     conditions.length && opts.push([EDIT, 'Edit conditions…']);
     select.innerHTML = opts.map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join('');

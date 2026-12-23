@@ -73,3 +73,42 @@ run: counts of rare things are hints, not proof.
 | Any block | Show when at the bottom, up to 580px below the edge | Right under the block's own section | Needed on many blocks, found late |
 | Text | For new (under More) | Shown, as "Make new ones look like this" | Found by luck, then used for everything |
 | Row | Gap only when the row is selected | Also on its columns | A click selects the column, never the row |
+
+## Sections from basic elements, three rounds (v1.44 to v1.47)
+
+A beginner (Sonnet, sees only pictures and a brief) builds one section of the letter at a time: banner, cards, footer. Only basic elements: no ready-made components. After each round the findings are fixed, then someone new builds the same. Effort = clicks + 2 × drags + keys + scrolls + corrections.
+
+| Section | | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|---|
+| Banner | steps / effort | 59 / 150 | 62 / 149 | 94 / 186 |
+| Cards | steps / effort | 160 / 361 | 147 / 249 | 75 / 174 |
+| Footer | steps / effort | 247 / 550 | 113 / 316 | 96 / 286 |
+| All | steps / effort | 466 / 1061 | 322 / 714 | 265 / 646 |
+
+All nine were finished; nobody was blocked for good. One person per cell, so small differences mean nothing. The runner got better between rounds too (it waits for scrolling, picks from lists), which is part of the gain. The banner's round 3 lost some 35 steps to guessing what the runner calls the corners button; it now says what the buttons are called. Built once more with everything fixed: 51 / 118.
+
+| Found | Fixed in |
+|---|---|
+| Icons side by side spread over the whole row; no way to a row's margin, corners, border | 1.45 |
+| Line height 1.5 became 1.5px; spacing numbers counted centring as margin | 1.45 |
+| A new If came with `$condition` filled in, in a field without a name (70 steps) | 1.46 |
+| "Show only if…" on a condition put a second one around it | 1.46 |
+| A picture's size in Mobile changed Desktop | 1.46 |
+| New links were blue on dark, their underline split into four properties | 1.46 |
+| Corners at the bottom only: not found | 1.46 (a menu) |
+| Preview stayed wide after Mobile was pressed | 1.47 |
+| A picture wider than its column: full size on the canvas, shrunk in the email | 1.47 (the column gets as wide) |
+| A column's width in Mobile changed Desktop | 1.47 |
+| Space under the last text of an If when there is an Else | 1.47 |
+| Line height stayed 24px at any text size | 1.47 (follows, unless set by hand) |
+| "Show when" offered only named conditions | 1.47 (also what the email already asks, and its opposite) |
+
+Left open:
+
+- The starter email's example content is deleted first by everyone (4 to 8 steps).
+- A drop on the middle of a section goes to the block there, not to the end.
+- Side by side on a phone, a picture of a fixed width takes most of the line: its phone size has to be set by hand (its column follows, since 1.47).
+- Text style for the whole email (size, colour) isn't found; each kind of text is set once, then copied.
+- A click on a row selects a column; the row is one step up.
+- Which test case the preview shows is chosen in Data, looked for on the condition's label.
+- The counts in the status bar aren't understood.

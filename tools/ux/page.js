@@ -132,7 +132,7 @@ window.ux = (() => {
   const covered = (x, y) => {
     const top = document.elementFromPoint(x, y);
     const frame = ed().Canvas.getFrameEl();
-    if (!top || top === frame || !top.closest('button,[role=menu],.mah-drag-label,.gjs-toolbar')) return '';
+    if (!top || top === frame || !top.closest('button,[role=menu],.mah-drag-label,.gjs-toolbar,.gjs-rte-toolbar')) return '';
     return words(top.closest('.mah-drag-label')?.textContent || top.closest('button')?.title || top.textContent) || 'a toolbar';
   };
 
@@ -300,6 +300,8 @@ window.ux = (() => {
     const hit = all.findLast((b) => b.names.some((n) => same(n, label))) || all.findLast((b) => b.names.some((n) => n.toLowerCase().startsWith(label.toLowerCase())));
     return hit ? { ...reach(hit.el), at: middle(hit.el) } : null;
   };
+  /** What the buttons in sight are called (their words, else what they say when pointed at). */
+  const buttonNames = () => [...new Set(buttons().map((b) => b.names.find(Boolean)).filter(Boolean).map((n) => n.slice(0, 40)))];
   /** The toolbars over the email: of a block, or of the text being edited. */
   const tools = () => [...document.querySelectorAll('.gjs-rte-action,.gjs-toolbar-item')].filter(shown).map((el) => words(el.title || el.getAttribute('aria-label') || el.firstElementChild?.title || el.textContent)).filter(Boolean);
   /** An input by its label, title or grey text. */
@@ -362,5 +364,5 @@ window.ux = (() => {
     return { ...out, shape: root ? shape(root) : '' };
   };
 
-  return { block, landed, handle, wordsAt, covered, snapshot, outline, source, tab, elements, element, rows, field, control, choose, read, spacings, scale, bar, menu, button, input, dialog, tools, marked, selected, columns, card, ready: () => !!window.grapesjs?.editors?.[0]?.getWrapper?.()?.components().length };
+  return { block, landed, handle, wordsAt, covered, snapshot, outline, source, tab, elements, element, rows, field, control, choose, read, spacings, scale, bar, menu, button, buttonNames, input, dialog, tools, marked, selected, columns, card, ready: () => !!window.grapesjs?.editors?.[0]?.getWrapper?.()?.components().length };
 })();

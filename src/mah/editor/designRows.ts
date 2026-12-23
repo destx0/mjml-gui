@@ -6,6 +6,7 @@
  * shape, raw HTML.
  */
 import type { Component, Editor } from 'grapesjs';
+import { drawNow } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
 import type { Binding, FieldValue } from '../../inspector/binding';
 import {
@@ -30,7 +31,8 @@ import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, isEle
 import { createMahBinding, readAttr, setAttrs } from './binding';
 import { T, astOf, componentDefs } from './convert';
 import { fitWidth } from './drag/files';
-import { hugIcons } from './drag/fit';
+import { fillRow, hugIcons } from './drag/fit';
+import { imageWidth } from './drag/kinds';
 import { getMahState, hostOf } from './state';
 import { expandComponentUse } from '../include';
 import { assetForCid } from '../../cidAssets';
@@ -282,14 +284,14 @@ export function imageRows(editor: Editor, cmp: Component, b: Binding, add: AddRo
   );
 }
 
-/** A picture's size: its attributes, and on Tablet and Mobile `@media` rules of its own. */
-function imageSizeBinding(base: Binding): Binding {
+/** A picture's or column's size: its attributes, and on Tablet and Mobile `@media` rules of its own. */
+export function tierSizeBinding(base: Binding): Binding {
   const css = (values: Record<string, string>): Record<string, string> => {
     if (!base.isOverrideTier()) return values;
     const px = (v: string) => (/^\d+(\.\d+)?$/.test(v) ? `${v}px` : v);
     const out = Object.fromEntries(Object.entries(values).map(([k, v]) => [`style:${k}`, px(v)]));
     // The height follows, unless it is what was set.
-    return 'width' in values && !('height' in values) ? { ...out, 'style:height': values.width ? 'auto' : '' } : out;
+    return base.type !== T.col && 'width' in values && !('height' in values) ? { ...out, 'style:height': values.width ? 'auto' : '' } : out;
   };
   return {
     ...base,
@@ -308,9 +310,26 @@ function imageSizeBinding(base: Binding): Binding {
   };
 }
 
+/** A picture wider than its share of the row: its column gets as wide, or the email would shrink it. */
+function widenColumn(cmp: Component): void {
+  const col = cmp.parent();
+  const row = col?.parent();
+  const width = imageWidth(cmp);
+  if (!col || !row || col.get('type') !== T.col || !width || readAttr(row, 'width') === 'auto') return;
+  const own = String(readAttr(col, 'width') || '');
+  // Its old size may have stretched the row.
+  drawNow();
+  const all = (row.getEl?.() as HTMLElement | undefined)?.offsetWidth || 0;
+  const has = /%\s*$/.test(own) ? (parseFloat(own) / 100) * all : parseFloat(own);
+  // The others need some of the row too.
+  if (!all || !has || width <= has || width > all * 0.8) return;
+  setAttrs(col, { width: `${width}px` });
+  fillRow(col);
+}
+
 /** Width and height: changing one keeps the image's proportions. */
 export function imageSizeRows(editor: Editor, cmp: Component, base: Binding, add: AddRow): void {
-  const b = imageSizeBinding(base);
+  const b = tierSizeBinding(base);
   const img = () => cmp.getEl?.() as HTMLImageElement | undefined;
   // A stand-in for a picture that isn't there says nothing about its shape.
   const isStandIn = () => /^\s*cid:/i.test(String(readAttr(cmp, 'src') || '')) && /^data:/.test(img()?.src || '');
@@ -330,7 +349,15 @@ export function imageSizeRows(editor: Editor, cmp: Component, base: Binding, add
       unit: '',
       title: attr === 'width' ? 'Width (px): the height follows' : 'Height (px)',
       write: (value, opts) => {
-        if (b.isOverrideTier()) return b.set({ [attr]: value }, opts);
+        if (b.isOverrideTier()) {
+          const col = cmp.parent();
+          // A column as wide as its picture stays so on this device too.
+          const hugs = attr === 'width' && !opts?.transient && col?.get('type') === T.col && parseFloat(String(readAttr(col, 'width'))) === imageWidth(cmp);
+          return void editor.UndoManager.group(() => {
+            b.set({ [attr]: value }, opts);
+            hugs && tierSizeBinding(createMahBinding(editor, col!)).set({ width: value });
+          });
+        }
         const r = ratio();
         const n = parseFloat(value);
         const other = attr === 'width' ? 'height' : 'width';
@@ -340,6 +367,7 @@ export function imageSizeRows(editor: Editor, cmp: Component, base: Binding, add
         if (opts?.transient) return b.set(values, opts);
         editor.UndoManager.group(() => {
           b.set(values, opts);
+          widenColumn(cmp);
           hugIcons(cmp.closestType(T.row));
         });
       },

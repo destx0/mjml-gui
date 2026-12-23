@@ -275,3 +275,45 @@ test('inline styles stay as written', () => {
   expect(parse('color:red;text-decoration:underline;mso-line-height-rule:exactly;')).toEqual({ color: 'red', 'text-decoration': 'underline', 'mso-line-height-rule': 'exactly' });
   expect(parse('background:url("data:a;b:c") no-repeat; /* x: y; */ COLOR: RED!important; color: blue')).toEqual({ background: 'url("data:a;b:c") no-repeat', color: 'blue' });
 });
+
+test('the last text of every branch at the end of a box has no space under it', () => {
+  const lines = ['<box>', '#if($a)', '<p>A</p>', '#elseif($b)', '<p>B</p>', '#if($c)', '<p>C</p>', '#else', '<p>D</p>', '#end', '#else', '<p>E</p>', '#end', '</box>', '<box>', '#foreach($x in $y)', '<p>F</p>', '#end', '</box>'];
+  const html = compile(lines.join('\n'), ' trim-end');
+  const trimmed = 'ABCDEF'.split('').filter((t) => /margin:0[;"]|margin:0 0 0|margin-bottom:0/.test(new RegExp(`<p[^>]*>${t}</p>`).exec(html)![0]));
+  expect(trimmed).toEqual(['A', 'C', 'D', 'E']);
+});
+
+test('a column’s width on Mobile is for Mobile only', async () => {
+  await open('<section><row no-stack><col><p>A</p></col><col width="212px"><p>B</p></col></row></section>');
+  const { getResponsive } = await import('../../src/responsive');
+  getResponsive(editor).setTier('mobile');
+  type(row(panel(pick('col', 1)), 'Width')!.querySelector('input')!, '128px');
+  await tick();
+  const now = source();
+  getResponsive(editor).setTier('desktop');
+  expect(now).toMatch(/<col[^>]*width="212px"/);
+  expect(now).toMatch(/@media[^{]*\{[^}]*width:\s*128px/);
+  const html = compileMahSource(now, { path: 'emails/T.mah', host: { readFile: () => undefined } }).html;
+  expect(html).toMatch(/width:\s*128px\s*!important/);
+});
+
+test('Show when offers what the email already asks, and its opposite', async () => {
+  await open('<section>\n#if($inFad)\n<p>A</p>\n#end\n<box><p>B</p></box></section>');
+  const select = row(panel(pick('box')), 'Show when')!.querySelector('select')!;
+  expect([...select.options].map((o) => o.textContent)).toEqual(['Always', 'In fad is true', 'In fad is false', 'New condition…']);
+  select.value = select.options[2].value;
+  select.dispatchEvent(new Event('change'));
+  expect(source()).toMatch(/#if\(!\$inFad\)<box><p>B<\/p><\/box>#end/);
+});
+
+test('a picture made smaller on Mobile takes its column with it', async () => {
+  await open('<section><row no-stack><col><p>A</p></col><col width="212px"><img src="a.png" width="212"></col></row></section>');
+  const { getResponsive } = await import('../../src/responsive');
+  getResponsive(editor).setTier('mobile');
+  type(row(panel(pick('img')), 'Size')!.querySelector('input')!, '120');
+  await tick();
+  const now = source();
+  getResponsive(editor).setTier('desktop');
+  expect(now).toMatch(/<col[^>]*width="212px"[^>]*><img[^>]*width="212"/);
+  expect(now.match(/width:\s*120px/g)).toHaveLength(2);
+});

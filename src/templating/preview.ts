@@ -192,10 +192,15 @@ export default function mountDataPreview(editor: Editor) {
   const inEmail = (c: any): boolean => !!c && (c === editor.getWrapper() || (!!c.collection?.includes(c) && inEmail(c.parent())));
   /** Selected on the canvas before the preview covered it. */
   let selected: any[] = [];
+  // The canvas gets its new width little by little: the preview follows to the end.
+  const follow = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => !overlay.hidden && fitFrame());
   const syncOverlay = () => {
     const on = isPreviewVisible();
     if (overlay.hidden === !on) return;
     overlay.hidden = !on;
+    follow?.disconnect();
+    const under = on && canvasFrame();
+    under && follow?.observe(under);
     if (on) {
       // Nothing under the preview is selected: its outline would show through, and Delete would remove it.
       selected = editor.getSelectedAll();
@@ -304,6 +309,7 @@ export default function mountDataPreview(editor: Editor) {
     schedule(0);
   });
   editor.on('destroy', () => {
+    follow?.disconnect();
     testData.dispose();
     mounted.destroy();
   });

@@ -13,6 +13,7 @@
  */
 import { MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, cloneNode, el, getAttr, hasAttr, isBlankText, isComponentTag, isElement, lineCol, removeAttr, text } from './ast';
 import { CssItem, Decl, GENERATED_STYLE_ATTR, parseDecls, printStyle } from './css';
+import { directiveKind } from './editor/directives';
 import { isBlockContent } from './format';
 
 export interface LowerContext {
@@ -418,18 +419,47 @@ class Lowerer {
     }
   }
 
-  /** With `trim-end`: the last text without a class or a margin of its own has no space under it. */
+  /**
+   * With `trim-end`: the last text without a class or a margin of its own has
+   * no space under it. A condition at the end has one in each of its branches.
+   */
   trimmed(children: MahNode[]): MahNode[] {
     if (!this.ctx.trimEnd) return children;
-    let i = children.length - 1;
-    while (i >= 0 && (isBlankText(children[i]) || children[i].type === 'directive' || children[i].type === 'comment')) i--;
-    const last = children[i];
-    if (!last || !isElement(last) || !/^(p|h[1-6]|ul|ol)$/.test(last.name) || getAttr(last, 'class')) return children;
-    const own = parseDecls(getAttr(last, 'style') || '');
-    if (own.some((d) => d.prop === 'margin' || d.prop === 'margin-bottom')) return children;
-    const next = { ...last, attrs: last.attrs.map((a) => ({ ...a })) };
-    setStyleAttr(next, printStyle([...own, { prop: 'margin-bottom', value: '0', important: false }]));
-    return children.map((c, k) => (k === i ? next : c));
+    const out = children.slice();
+    /** Trims the last block before `end`; returns where the look back stopped. */
+    const trim = (end: number): void => {
+      let i = end - 1;
+      while (i >= 0 && (isBlankText(out[i]) || out[i].type === 'comment')) i--;
+      const last = out[i];
+      if (!last) return;
+      if (last.type === 'directive') {
+        if (directiveKind(last.value) !== 'end') return;
+        let depth = 0;
+        for (let k = i, stop = i; k >= 0; k--) {
+          const n = out[k];
+          if (n.type !== 'directive') continue;
+          const kind = directiveKind(n.value);
+          if (kind === 'end') depth++;
+          else if (kind === 'if' || kind === 'foreach' || /^#\{?(macro|define)\b/i.test(n.value.trim())) depth--;
+          const branch = depth === 1 && (kind === 'else' || kind === 'elseif');
+          if (branch || depth === 0) {
+            // A loop's last text is followed by the next one.
+            if (branch || kind === 'if') trim(stop);
+            stop = k;
+          }
+          if (depth === 0) return;
+        }
+        return;
+      }
+      if (!isElement(last) || !/^(p|h[1-6]|ul|ol)$/.test(last.name) || getAttr(last, 'class')) return;
+      const own = parseDecls(getAttr(last, 'style') || '');
+      if (own.some((d) => d.prop === 'margin' || d.prop === 'margin-bottom')) return;
+      const next = { ...last, attrs: last.attrs.map((a) => ({ ...a })) };
+      setStyleAttr(next, printStyle([...own, { prop: 'margin-bottom', value: '0', important: false }]));
+      out[i] = next;
+    };
+    trim(out.length);
+    return out;
   }
 
   /** `<section>` / `<box>`: table > tr > td, author class/style on the td. */

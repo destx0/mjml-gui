@@ -40,6 +40,7 @@ import {
   playPosterButton,
   rowLayoutRow,
   tagRow,
+  tierSizeBinding,
   typographyRows,
   virtualBinding,
 } from './designRows';
@@ -49,7 +50,7 @@ import { setBodyAttrs, setHeadValue } from './emailSettings';
 export { headValue };
 import { componentLists, componentPropSpecs } from '../include';
 import { listField, pickAssetInto, propField } from './propFields';
-import { hasLinks, linkColorBinding, textLookBinding } from './colors';
+import { hasLinks, linkColorBinding, textLookBinding, textSizeBinding } from './colors';
 import { readSpacing } from '../../ui/canvasInspector';
 import { alignBinding } from './alignment';
 import { colsOf, fillRow, shareWidths } from './drag/fit';
@@ -730,7 +731,8 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
     const row = cmp.parent();
     if (row?.get('type') === T.row) add('Gap', numberField(createMahBinding(editor, row), { attr: 'gap', label: 'G', title: 'Space between the columns of its row (px)', placeholder: '0' }));
     // The other columns fill what's left of the row, in the same undo step.
-    const wide = { ...b, set: (values: Record<string, string>) => editor.UndoManager.group(() => (b.set(values), fillRow(cmp))) } as Binding;
+    const size = tierSizeBinding(b);
+    const wide = { ...size, set: (values: Record<string, string>) => (b.isOverrideTier() ? size.set(values) : editor.UndoManager.group(() => (b.set(values), fillRow(cmp)))) } as Binding;
     add(
       'Width',
       textField(wide, { attr: 'width', placeholder: 'auto', title: 'px or %; the other columns fill the rest', mono: true }),
@@ -887,7 +889,7 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
   if (texty) {
     add(
       'Size',
-      numberField(textLookBinding(editor, cmp, b, 'font-size'), { attr: 'style:font-size', label: 'Aa', title: 'Font size', placeholder: 'class' }),
+      numberField(textSizeBinding(editor, cmp, b), { attr: 'style:font-size', label: 'Aa', title: 'Font size', placeholder: 'class' }),
     );
     add(
       'Align',

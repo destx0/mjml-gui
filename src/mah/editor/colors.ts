@@ -5,7 +5,7 @@
  * and links get theirs on the links themselves.
  */
 import type { Component, Editor } from 'grapesjs';
-import { batch } from 'grapesjs';
+import { batch, drawNow } from 'grapesjs';
 import type { Binding } from '../../inspector/binding';
 import { parseDecls, printStyle } from '../css';
 import { readAttr, setAttrs } from './attrs';
@@ -61,6 +61,60 @@ export function textLookBinding(editor: Editor, cmp: Component, b: Binding, look
         list.forEach((t) => t.b.commit(values, { [attr]: t.was }));
       });
     },
+  };
+}
+
+/** Line heights written along with a size, by component and device: they go on following it. */
+const following = new WeakMap<Component, Record<string, string>>();
+
+/**
+ * The text size, with the line height in proportion: a stylesheet's is often
+ * in px, made for its own size (`16px/24px`). One set by hand stays.
+ */
+export function textSizeBinding(editor: Editor, cmp: Component, b: Binding): Binding {
+  const size = textLookBinding(editor, cmp, b, 'font-size');
+  const lines = textLookBinding(editor, cmp, b, 'line-height');
+  const measure = () => {
+    const el = (holds(cmp) ? textsIn(cmp, 'style:font-size')[0] : cmp)?.getEl?.() as HTMLElement | undefined;
+    const css = el?.ownerDocument.defaultView?.getComputedStyle(el);
+    return { size: parseFloat(css?.fontSize || ''), line: parseFloat(css?.lineHeight || '') };
+  };
+  const own = () => {
+    const v = lines.get('style:line-height');
+    return v.inherited ? '' : v.value;
+  };
+  /** From before a size being tried out. */
+  let from: ReturnType<typeof measure> | undefined;
+  const follow = (run: () => void) => {
+    const was = from ?? measure();
+    from = undefined;
+    const mine = following.get(cmp) ?? {};
+    editor.UndoManager.group(() => {
+      const line = own();
+      const free = !line || mine[b.tier] === line;
+      run();
+      if (!free) return;
+      if (!size.get('style:font-size').value) return void (line && lines.set({ 'style:line-height': '' }));
+      drawNow();
+      const now = measure();
+      // `1.5` follows by itself.
+      if (!(was.size > 0 && was.line > 0 && now.size > 0) || now.size === was.size || now.line !== was.line) return;
+      const next = `${Math.round((now.size * was.line) / was.size)}px`;
+      following.set(cmp, { ...mine, [b.tier]: next });
+      lines.set({ 'style:line-height': next });
+    });
+  };
+  return {
+    ...size,
+    get tier() {
+      return b.tier;
+    },
+    set(values, opts) {
+      if (!opts?.transient) return follow(() => size.set(values, opts));
+      from ??= measure();
+      size.set(values, opts);
+    },
+    commit: (values, before) => follow(() => size.commit(values, before)),
   };
 }
 

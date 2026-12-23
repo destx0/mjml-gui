@@ -247,7 +247,7 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
     /** Any button in sight: of a dialog, the toolbar, a picker. */
     async click({ button }) {
       const b = await call('button', button);
-      if (!b) throw new Error(`No “${button}” in sight`);
+      if (!b) throw new Error(`No “${button}” in sight. There is: ${(await call('buttonNames')).join(', ')}`);
       if (b.scrolled) took.scrolls++;
       await go(b.at);
       await sleep(250);

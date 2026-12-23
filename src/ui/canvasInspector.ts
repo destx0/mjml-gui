@@ -167,11 +167,13 @@ export function readSpacing(el: Element | null | undefined, prop: 'padding' | 'm
   if (!el || !win) return { ...ZERO };
   const cs = win.getComputedStyle(el);
   const inline = (el as HTMLElement).style;
+  // The canvas centres blocks by a rule of its own: the used value would be the room beside it.
+  const own = prop === 'margin' ? (el as any).computedStyleMap?.() : undefined;
   const out = { ...ZERO };
   SIDES.forEach((side) => {
     const name = prop === 'border' ? `border-${side}-width` : `${prop}-${side}`;
     // `margin: 0 auto` centres a block: that's layout, not spacing.
-    if (prop === 'margin' && /auto/.test(inline?.getPropertyValue?.(name) || '')) return;
+    if (prop === 'margin' && (/auto/.test(inline?.getPropertyValue?.(name) || '') || String(own?.get(name) ?? '') === 'auto')) return;
     if (prop === 'border' && /none|hidden/.test(cs.getPropertyValue(`border-${side}-style`) || '')) return;
     out[side] = Math.max(0, px(cs.getPropertyValue(name)));
   });

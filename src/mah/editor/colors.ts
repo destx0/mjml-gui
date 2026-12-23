@@ -15,25 +15,30 @@ import { virtualBinding } from './designRows';
 import { contentOf } from './drag/kinds';
 
 const COLOR = 'style:color';
+/** What a block's texts take from it. Sizes: not its headings, which stand out by theirs. */
+type Look = 'color' | 'font-size' | 'line-height';
+const LOOKS: Look[] = ['color', 'font-size', 'line-height'];
+const takes = (t: Component, look: string) => look === COLOR || !/^h[1-6]$/.test(String(t.get('mahTag')));
 const holds = (c: Component) => c.get('type') === T.box || c.get('type') === T.col;
 
-/** The texts in a block, but not those of a block in it with a colour of its own. */
-function textsIn(c: Component): Component[] {
+/** The texts in a block, but not those of a block in it with a colour (size…) of its own. */
+function textsIn(c: Component, attr = COLOR): Component[] {
   if (c.get('mahFrozen')) return [];
-  if (c.get('type') === T.text) return [c];
-  return c.components().models.flatMap((k: Component) => (holds(k) && readAttr(k, COLOR) ? [] : textsIn(k)));
+  if (c.get('type') === T.text) return takes(c, attr) ? [c] : [];
+  return c.components().models.flatMap((k: Component) => (holds(k) && readAttr(k, attr) ? [] : textsIn(k, attr)));
 }
 
-/** The "Text" colour of a section, box or column: its own, and that of its texts that had no other. */
-export function textColorBinding(editor: Editor, cmp: Component, b: Binding): Binding {
+/** The text colour (size, line height) of a section, box or column: its own, and that of its texts that had no other. */
+export function textLookBinding(editor: Editor, cmp: Component, b: Binding, look: Look): Binding {
+  const attr = `style:${look}`;
   if (!holds(cmp)) return b;
   /** What each had before a colour being picked was tried on it. */
   let before: { b: Binding; was: string }[] | undefined;
   const followers = () => {
-    const own = b.get(COLOR).value;
-    return textsIn(cmp)
+    const own = b.get(attr).value;
+    return textsIn(cmp, attr)
       .map((t) => createMahBinding(editor, t))
-      .map((t) => ({ b: t, was: t.get(COLOR).inherited ? '' : t.get(COLOR).value }))
+      .map((t) => ({ b: t, was: t.get(attr).inherited ? '' : t.get(attr).value }))
       .filter(({ was }) => !was || was === own);
   };
   const together = (run: () => void) => batch(() => void editor.UndoManager.group(run));
@@ -53,20 +58,24 @@ export function textColorBinding(editor: Editor, cmp: Component, b: Binding): Bi
       before = undefined;
       together(() => {
         b.commit(values, from);
-        list.forEach((t) => t.b.commit(values, { [COLOR]: t.was }));
+        list.forEach((t) => t.b.commit(values, { [attr]: t.was }));
       });
     },
   };
 }
 
-/** New texts in a block with a text colour of its own take it. */
+/** New texts in a block with a text colour (size, line height) of its own take it. */
 export function takeColorAround(list: Component[]): void {
-  list.forEach((c) => {
-    let around = c.parent();
-    while (around && !(holds(around) && readAttr(around, COLOR))) around = around.parent();
-    const color = around && readAttr(around, COLOR);
-    color && textsIn(c).forEach((t) => readAttr(t, COLOR) || setAttrs(t, { [COLOR]: color }));
-  });
+  list.forEach((c) =>
+    LOOKS.forEach((look) => {
+      const attr = `style:${look}`;
+      // A new block with a colour of its own (Cover) gives it to its texts as well.
+      let around = holds(c) ? c : c.parent();
+      while (around && !(holds(around) && readAttr(around, attr))) around = around.parent();
+      const value = around && readAttr(around, attr);
+      value && textsIn(c, attr).forEach((t) => readAttr(t, attr) || setAttrs(t, { [attr]: value }));
+    }),
+  );
 }
 
 const LINK = /<a\b([^>]*)>/gi;

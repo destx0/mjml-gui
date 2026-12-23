@@ -6,7 +6,7 @@
 import type { Component } from 'grapesjs';
 import { T, includeSlotsOf } from '../convert';
 import { isEmptyBranch } from '../directives';
-import { Item, holdsBlocks, isComponent, isNewLogic, isTextual, kids, kindOf, typeOf } from './kinds';
+import { Item, attrOf, holdsBlocks, isComponent, isNewLogic, isTextual, kids, kindOf, typeOf } from './kinds';
 import { accepts, canBeside } from './place';
 
 export interface Rect {
@@ -182,8 +182,12 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
   }
   if (slow && (hit === STAY || hit.near)) {
     // On its own preview or just under it, which pushed away the picture this was going next to.
-    for (const [c, r] of scene.wasAt || []) {
-      const spot = !scene.isMoving(c) && (hit === STAY || hit.near === c) && nextTo(scene, p, c, r);
+    // Past the end of a line of icons: next to the closest of them.
+    const inLine = (c: Component) => attrOf(scene.parentOf(scene.parentOf(c) ?? c) ?? c, 'width') === 'auto';
+    const far = (r: Rect) => Math.abs(p.x - r.left - r.width / 2);
+    const all = Array.from(scene.wasAt || []).sort((a, b) => far(a[1]) - far(b[1]));
+    for (const [c, r] of all) {
+      const spot = !scene.isMoving(c) && (hit === STAY || hit.near === c || inLine(c)) && nextTo(scene, p, c, r);
       if (spot) return spot;
     }
   }
@@ -210,11 +214,17 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
   const blank = (!!hit.near && kindOf(leaf) !== 'use') || (parts(leaf).every((c) => scene.isMoving(c)) && (holdsBlocks(leaf) || kindOf(leaf) === 'row'));
   const on = slow && (blank ? ((hit.near && nextTo(scene, p, hit.near, scene.rectOf(hit.near))) ?? beside(scene, p, leaf, r, 12)) : onBlock(scene, p, leaf, r));
   if (on) return on;
+  const under = rowEdge(scene, p, leaf);
+  if (under) return under;
   if (blank) {
     // Its own edge: before or after it. Further in: among what's in it.
     // A box's own padding is wide enough to aim at: under a card is not in it.
-    const edge = kindOf(leaf) === 'box' ? Math.min(16, r.height * 0.2) : Math.min(10, r.height * 0.15);
-    const outer = p.y < r.top + edge || p.y > r.top + r.height - edge;
+    // But the half of it next to what's in it is in it, or nothing could go under its last row.
+    const most = kindOf(leaf) === 'box' ? Math.min(16, r.height * 0.2) : Math.min(10, r.height * 0.15);
+    const last = hit.near && scene.rectOf(hit.near);
+    const above = last ? Math.min(most, Math.max(0, last.top - r.top) / 2) : most;
+    const below = last ? Math.min(most, Math.max(0, r.top + r.height - last.top - last.height) / 2) : most;
+    const outer = p.y < r.top + (hit.after ? most : above) || p.y > r.top + r.height - (hit.after ? below : most);
     if (kindOf(leaf) === 'row' && hit.near) return { mode: hit.after ? 'right' : 'left', target: hit.near, near: leaf };
     if (!outer && accepts(leaf, scene.items)) {
       return hit.near ? { mode: hit.after ? 'after' : 'before', target: hit.near, near: hit.near } : { mode: 'inside', target: leaf, near: leaf };
@@ -223,6 +233,18 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
     return next(leaf, hit.near ?? leaf);
   }
   return next(leaf);
+}
+
+/** The very top and bottom of a row, whatever column it's over: before and after the row. */
+function rowEdge(scene: Scene, p: Point, leaf: Component): Spot | undefined {
+  let row: Component | undefined = leaf;
+  while (row && kindOf(row) !== 'row') row = scene.parentOf(row);
+  const r = row && scene.rectOf(row);
+  const parent = row && scene.parentOf(row);
+  if (!row || !r || !parent || r.height < 24 || !accepts(parent, scene.items)) return undefined;
+  const edge = clamp(r.height * 0.12, 5, 12);
+  if (p.y >= r.top && p.y < r.top + edge) return { mode: 'before', target: row, near: leaf };
+  return p.y <= r.top + r.height && p.y > r.top + r.height - edge ? { mode: 'after', target: row, near: leaf } : undefined;
 }
 
 /** So far from a small picture or button is still next to it. */

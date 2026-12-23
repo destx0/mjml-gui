@@ -162,3 +162,61 @@ test('the email’s panel has the setting', async () => {
   box.dispatchEvent(new Event('change', { bubbles: true }));
   expect(source()).toMatch(/<body width="600" trim-end>/);
 });
+
+const pick = (tag: string, n = 0) => (editor.select(by(tag, n)), by(tag, n));
+const row = (el: HTMLElement, label: string) => Array.from(el.querySelectorAll<HTMLElement>('.mjf-row')).find((r) => r.textContent!.trim().startsWith(label));
+const panel = (c: Component) => {
+  return mahSections(editor, c).el;
+};
+
+test('a click in Elements goes into the selected section or box; a box after a box', async () => {
+  await open('<section><p>A</p></section><section><p>B</p></section>');
+  pick('section');
+  insertBlock(editor, 'mahb-box');
+  expect(source()).toMatch(/<p>A<\/p><box[^>]*>.*<\/box><\/section><section><p>B/);
+  pick('box');
+  insertBlock(editor, 'mahb-spacer');
+  expect(source()).toMatch(/&nbsp;<\/div><\/box>/);
+  pick('box');
+  insertBlock(editor, 'mahb-box');
+  expect(source()).toMatch(/<\/box><box/);
+  pick('section');
+  insertBlock(editor, 'mahb-section');
+  expect(source()).not.toMatch(/<section[^>]*>(?:(?!<\/section>).)*<section/);
+});
+
+test('small icons side by side: the row is as wide as they are', async () => {
+  await open('<section><img src="a.png" width="32"></section>');
+  const plan = planFor(editor, [], { mode: 'right', target: by('img') } as any, undefined)!;
+  const icon = { type: 'mahl-el', tagName: 'img', mahTag: 'img', mahAttrs: [{ name: 'src', value: 'b.png' }, { name: 'width', value: '32' }] };
+  perform({ editor, take: () => [icon], widthOf: () => 600, naturalOf: () => undefined } as unknown as Making, plan);
+  expect(source()).toMatch(/<row[^>]*width="auto"[^>]*><col width="32px"><img[^>]*><\/col><col width="32px">/);
+});
+
+test('a line height of 24 is pixels, 1.5 is times the size', async () => {
+  await open('<section><p>A</p></section>');
+  const input = row(panel(pick('p')), 'Line height')!.querySelector('input')!;
+  type(input, '24');
+  expect(source()).toContain('line-height:24px');
+  type(input, '1.5');
+  expect(source()).toContain('line-height:1.5"');
+});
+
+test('a spacer has a height', async () => {
+  await open('<section><div style="height:24px;line-height:24px;font-size:1px">&nbsp;</div></section>');
+  type(row(panel(pick('div')), 'Height')!.querySelector('input')!, '16');
+  expect(source()).toContain('height:16px;line-height:16px');
+});
+
+test('a section’s text size reaches its texts, not its headings', async () => {
+  await open('<section><h2>H</h2><p>A</p></section>');
+  type(row(panel(pick('section')), 'Size')!.querySelector('input')!, '12');
+  expect(source()).toContain('<section style="font-size:12px"><h2>H</h2><p style="font-size:12px">A</p>');
+});
+
+test('a row’s margin is padding around it, its rounded corners clip', () => {
+  const html = compile('<section><row style="margin:16px 0 0;background-color:#eeeeee;border-radius:8px"><col><p>A</p></col></row></section>').replace(/\n\s*/g, '');
+  expect(html).toContain('<td style="padding-top:16px"><table');
+  expect(html).toMatch(/border-collapse:separate;overflow:hidden;background-color:#eeeeee;border-radius:8px/);
+  expect(html).not.toContain('data-mah-spaced-row');
+});

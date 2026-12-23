@@ -7,6 +7,7 @@ import type { Component } from 'grapesjs';
 import { drawNow } from 'grapesjs';
 import { readAttr, setAttrs } from './attrs';
 import { T } from './convert';
+import { directiveKind } from './directives';
 
 const px = (v: string) => Math.round(parseFloat(v) || 0);
 /** Less isn't meant as space, more isn't space but a place of its own. */
@@ -46,5 +47,43 @@ export function lineUp(list: Component[]): void {
     // Nothing below it in the box: as far from the bottom as from the sides.
     const bottom = Math.max(px(win.getComputedStyle(el).marginBottom), px(look.paddingBottom) ? 0 : space);
     setAttrs(c, { 'style:margin': `0 ${space}px ${bottom}px` });
+  });
+}
+
+/** The block above, past the lines of a condition: `null` when there is none. */
+function above(c: Component): Component | null {
+  const list = (c.parent()?.components().models || []) as Component[];
+  let skip = false;
+  for (let i = c.index() - 1; i >= 0; i--) {
+    const k = list[i];
+    if (k.get('type') === T.comment || k.get('type') === 'textnode') continue;
+    if (k.get('type') === T.directive) {
+      // From the else branch: what is above the whole condition.
+      const kind = directiveKind(String(k.get('mahValue') || ''));
+      skip = kind === 'else' || kind === 'elseif' ? true : kind === 'if' ? false : skip;
+      continue;
+    }
+    if (!skip) return k;
+  }
+  return null;
+}
+
+/**
+ * The space above a new text in a box or column: none for a heading that is
+ * the first thing in it (the box has its own), some under a row of columns,
+ * which has none itself.
+ */
+export function firstAndNext(list: Component[]): void {
+  const texts = list.filter((c) => c.get('type') === T.text && [T.box, T.col].includes(c.parent()?.get('type') as any) && c.parent()?.get('mahTag') !== 'section');
+  if (!texts.length) return;
+  drawNow();
+  texts.forEach((c) => {
+    const el = c.getEl?.() as HTMLElement | undefined;
+    const win = el?.ownerDocument.defaultView;
+    if (!el?.isConnected || !win || ['style:margin', 'style:margin-top', 'style:padding'].some((a) => readAttr(c, a))) return;
+    const top = px(win.getComputedStyle(el).marginTop);
+    const before = above(c);
+    if (!before && top) setAttrs(c, { 'style:margin-top': '0' });
+    else if (before?.get('type') === T.row && !top) setAttrs(c, { 'style:margin-top': `${px(readAttr(before, 'gap') || '') || 16}px` });
   });
 }

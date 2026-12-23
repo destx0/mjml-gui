@@ -30,6 +30,7 @@ import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, isEle
 import { createMahBinding, readAttr, setAttrs } from './binding';
 import { T, astOf, componentDefs } from './convert';
 import { fitWidth } from './drag/files';
+import { hugIcons } from './drag/fit';
 import { getMahState, hostOf } from './state';
 import { expandComponentUse } from '../include';
 import { assetForCid } from '../../cidAssets';
@@ -55,12 +56,28 @@ export function virtualBinding(b: Binding, read: (attr: string) => string, write
 
 /* ------------------------------------------------------------- type */
 
-export function typographyRows(editor: Editor, b: Binding, add: AddRow): void {
+export function typographyRows(editor: Editor, b: Binding, add: AddRow, lines = b): void {
   add('Font', selectField(b, { attr: 'style:font-family', options: fontOptions(editor), allowEmpty: 'Inherit', title: 'Font family', full: true }));
   add('Weight', selectField(b, { attr: 'style:font-weight', options: WEIGHTS, allowEmpty: 'Inherit', title: 'Font weight', full: true }));
   add(
-    'Spacing',
-    numberField(b, { attr: 'style:line-height', label: 'LH', unit: '', step: 0.1, min: 0, title: 'Line height (1.5, or 24px)', placeholder: 'auto' }),
+    'Line height',
+    numberField(lines, {
+      attr: 'style:line-height',
+      label: 'LH',
+      unit: '',
+      step: 0.1,
+      min: 0,
+      title: 'Line height (24 px, or 1.5 times the size)',
+      placeholder: 'auto',
+      // Nobody means 24 times the size, or a line of 1.5 px.
+      write: (value, opts) => {
+        const n = /^(\d+(?:\.\d+)?)(px)?$/.exec(value);
+        lines.set({ 'style:line-height': n ? (Number(n[1]) > 4 ? `${n[1]}px` : n[1]) : value }, opts);
+      },
+    }),
+  );
+  add(
+    'Letters',
     numberField(b, { attr: 'style:letter-spacing', label: 'LS', step: 0.5, title: 'Letter spacing', placeholder: '0' }),
   );
   add(
@@ -267,12 +284,16 @@ export function imageRows(editor: Editor, cmp: Component, b: Binding, add: AddRo
 
 /** Width and height: changing one keeps the image's proportions. */
 export function imageSizeRows(editor: Editor, cmp: Component, b: Binding, add: AddRow): void {
+  const img = () => cmp.getEl?.() as HTMLImageElement | undefined;
+  // A stand-in for a picture that isn't there says nothing about its shape.
+  const isStandIn = () => /^\s*cid:/i.test(String(readAttr(cmp, 'src') || '')) && /^data:/.test(img()?.src || '');
   const ratio = (): number | undefined => {
+    if (isStandIn()) return undefined;
     const w = parseFloat(String(readAttr(cmp, 'width') || ''));
     const hgt = parseFloat(String(readAttr(cmp, 'height') || ''));
     if (w > 0 && hgt > 0) return hgt / w;
-    const img = cmp.getEl?.() as HTMLImageElement | undefined;
-    return img?.naturalWidth ? img.naturalHeight / img.naturalWidth : undefined;
+    const el = img();
+    return el?.naturalWidth ? el.naturalHeight / el.naturalWidth : undefined;
   };
   const sized = (attr: 'width' | 'height') =>
     numberField(b, {
@@ -288,7 +309,11 @@ export function imageSizeRows(editor: Editor, cmp: Component, b: Binding, add: A
         const hasOther = !!readAttr(cmp, other);
         const values: Record<string, string> = { [attr]: value.replace(/px$/, '') };
         if (r && n > 0 && hasOther) values[other] = String(Math.round(attr === 'width' ? n * r : n / r));
-        b.set(values, opts);
+        if (opts?.transient) return b.set(values, opts);
+        editor.UndoManager.group(() => {
+          b.set(values, opts);
+          hugIcons(cmp.closestType(T.row));
+        });
       },
     });
   const natural = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: 'Use the picture’s own size (at most the email’s width)', 'aria-label': 'Natural size' }, uiIcon('reset'));
@@ -390,6 +415,8 @@ export function applyRowLayout(row: Component, value: string): void {
     cols = colsOf(row);
   }
   cols.forEach((c, i) => setAttrs(c, { width: layout.widths[i] }));
+  // Columns in % have nothing to be a part of in a row as wide as its content.
+  readAttr(row, 'width') === 'auto' && setAttrs(row, { width: '' });
 }
 
 export function rowLayoutRow(cmp: Component, b: Binding, add: AddRow): void {

@@ -20,6 +20,7 @@ export const INSPECTOR_CSS = `
 .${C}-head-ico { display: inline-flex; color: var(--mj-accent); }
 .${C}-head-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${C}-head-type { grid-column: 1 / -1; color: var(--mj-fg-3); padding-left: 24px; }
+.${C}-head-type .${C}-head-parent { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
 .${C}-head-actions { display: flex; gap: 2px; }
 .${C}-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
@@ -195,6 +196,8 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; }
 .${C}-box-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .${C}-box-mode { width: 28px; height: 28px; }
+/* Two fields and a button on a line: room for the numbers, px goes without saying. */
+.${C}-box-grid .${C}-unit[data-unit="px"] { display: none; }
 .${C}-radius:not([data-four]) .${C}-box-grid { grid-template-columns: 1fr; }
 
 /* border */

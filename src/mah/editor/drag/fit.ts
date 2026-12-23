@@ -55,6 +55,19 @@ export function fillRow(col: Component): void {
   if (own < 100 && total) others.forEach((c, i) => setAttrs(c, { width: round((now[i]! / total) * (100 - own)) }));
 }
 
+/** Up to this wide (px) pictures side by side are a line of icons. */
+const LINE_ICON = 64;
+
+/** A row of nothing but small icons: as wide as they are, instead of spread over the line. */
+export function hugIcons(row: Component | undefined): void {
+  if (!row || kindOf(row) !== 'row' || attrOf(row, 'width')) return;
+  const cols = colsOf(row);
+  const icons = cols.map((c) => kids(c)[0]);
+  if (cols.length < 2 || !cols.every((c, i) => kids(c).length === 1 && kindOf(icons[i]) === 'image' && (imageWidth(icons[i]) ?? Infinity) <= LINE_ICON)) return;
+  cols.forEach((c, i) => setAttrs(c, { width: `${imageWidth(icons[i])}px` }));
+  setAttrs(row, { width: 'auto' });
+}
+
 /** Set by the card recipes: attributes they gave a box, to know it again (see `simplify`). */
 export const MADE = 'mahMade';
 export const madeKey = (attrs: Item) => JSON.stringify(attrsOf(attrs));

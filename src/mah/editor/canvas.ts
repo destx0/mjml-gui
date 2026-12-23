@@ -84,8 +84,8 @@ body { margin: 0; }
 hr { border: 0; border-top: 1px solid #cccccc; height: 0; margin: 8px 0; }
 blockquote { margin: 0; }
 img[data-mah-align] { display: block; float: none; }
-img[data-mah-align="center"] { margin-left: auto; margin-right: auto; }
-img[data-mah-align="right"] { margin-left: auto; }
+img[data-mah-align="center"] { margin-left: auto !important; margin-right: auto !important; }
+img[data-mah-align="right"] { margin-left: auto !important; }
 raw { display: block; }
 [data-mah-dragging], [data-mah-dragging] * { cursor: grabbing !important; user-select: none !important; }
 [data-mah-dragging] .gjs-hovered, [data-mah-dragging] .gjs-selected { outline: none !important; }

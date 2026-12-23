@@ -49,10 +49,11 @@ import { setBodyAttrs, setHeadValue } from './emailSettings';
 export { headValue };
 import { componentLists, componentPropSpecs } from '../include';
 import { listField, pickAssetInto, propField } from './propFields';
-import { hasLinks, linkColorBinding, textColorBinding } from './colors';
+import { hasLinks, linkColorBinding, textLookBinding } from './colors';
 import { readSpacing } from '../../ui/canvasInspector';
 import { alignBinding } from './alignment';
-import { fillRow, shareWidths } from './drag/fit';
+import { colsOf, fillRow, shareWidths } from './drag/fit';
+import { isSpacer } from './drag/kinds';
 import { blockDefaultsField, blockKindLabel, hasBlockDefaults } from './blockDefaults';
 import { CONDITIONS_CSS, showWhenField } from './conditions';
 import { createMahBinding, getAttrs, readAttr, setAttrs, withValues } from './binding';
@@ -152,13 +153,13 @@ const LAYOUT_FIRST: Record<string, string[]> = {
   section: ['Max width', 'Full bleed'],
   box: ['Width', 'Align'],
   div: ['Width', 'Align'],
-  row: ['Layout', '', 'Gap', 'Columns', 'Stack'],
+  row: ['Layout', '', 'Gap', 'Columns', 'Width', 'Stack'],
   btn: ['Link', 'Align', 'Width'],
   img: ['Source', 'Size', 'Align', 'Alt text', 'Link'],
   menu: ['', 'Align', 'Layout', 'Link colour'],
 };
 
-const TEXT_FIRST = ['Class', 'Text', 'Links', 'Size', 'Weight', 'Align', 'Margin', NEW_ONES];
+const TEXT_FIRST = ['Class', 'Text', 'Links', 'Size', 'Line height', 'Weight', 'Align', 'Margin', NEW_ONES];
 const STYLE_FIRST = (type: string, tag: string): string[] =>
   type === T.btn
     ? ['Class', 'Fill', 'Text', 'Padding', 'Margin', 'Corners', NEW_ONES]
@@ -168,7 +169,7 @@ const STYLE_FIRST = (type: string, tag: string): string[] =>
         ? ['Class', 'Margin', 'Corners', 'Border']
         : type === T.text
           ? TEXT_FIRST
-          : ['Class', 'Fill', 'Text', 'Padding', 'Margin'];
+          : ['Class', 'Fill', 'Text', 'Padding', 'Margin', 'Corners'];
 
 const BODY_FIRST = ['Width', 'Background', 'Text', 'Links', 'Font'];
 
@@ -643,6 +644,24 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
       }),
     );
     add(
+      'Width',
+      segmentedField(b, {
+        attr: 'width',
+        segments: [
+          { value: '', label: 'Full', title: 'Across the whole line' },
+          { value: 'auto', label: 'Content', title: 'Columns close together, as wide as what’s in them (icons on a line)' },
+        ],
+        read: () => ({ value: String(readAttr(cmp, 'width') ?? ''), inherited: false, overridden: false, baseOnly: true }),
+        write: (value) =>
+          editor.UndoManager.group(() => {
+            // A share of the row means nothing when the row is as wide as its columns.
+            if (value) colsOf(cmp).forEach((c) => /%\s*$/.test(String(readAttr(c, 'width') || '')) && setAttrs(c, { width: '' }));
+            setAttrs(cmp, { width: value });
+          }),
+        title: 'How wide the row is',
+      }),
+    );
+    add(
       'Stack',
       toggleField(b, {
         attr: 'no-stack',
@@ -784,6 +803,16 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
     cellRows(editor, cmp, add);
   } else if (tag === 'raw') {
     sec.content.appendChild(rowOf('', fields, rawField(editor, cmp)));
+  } else if (isSpacer(cmp)) {
+    const height = numberField(b, {
+      attr: 'style:height',
+      label: 'H',
+      title: 'How much space (px)',
+      min: 1,
+      write: (value, opts) => b.set({ 'style:height': value, 'style:line-height': value }, opts),
+      commit: (value, before) => b.commit({ 'style:height': value, 'style:line-height': value }, { 'style:height': before, 'style:line-height': before }),
+    });
+    add('Height', height);
   } else if (type === T.text) {
     tagRow(editor, cmp, b, add);
     add('Anchor', textField(b, { attr: 'id', placeholder: 'none', title: 'Links to #name jump here', mono: true }));
@@ -838,20 +867,22 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
   sec.content.appendChild(rowOf('Class', fields, classField(editor, cmp)));
   const add = (label: string, ...items: Field[]) => sec.content.appendChild(rowOf(label, fields, ...items));
   add('Fill', colorField(b, { attr: 'style:background-color', title: 'Background colour' }));
-  add('Text', colorField(textColorBinding(editor, cmp, b), { attr: 'style:color', title: type === T.box || type === T.col ? 'Text colour of everything in it' : 'Text colour' }));
+  add('Text', colorField(textLookBinding(editor, cmp, b, 'color'), { attr: 'style:color', title: type === T.box || type === T.col ? 'Text colour of everything in it' : 'Text colour' }));
   if (type !== T.btn && hasLinks(cmp)) add('Links', colorField(linkColorBinding(editor, cmp, b), { attr: 'mah:links', title: 'Colour of the links in it', placeholder: 'Stylesheet' }));
+  // The space inside a row is its columns' and the box's around it: a table's own padding does nothing.
+  const pads = type !== T.row || !!b.get('style:padding').value;
   const pad = boxField(b, { attr: 'style:padding', title: 'Inner spacing', longhands: true, drawn: () => drawnSpacing(cmp, 'padding') });
-  add('Padding', withSpacingTokens(editor, pad, () => b.get('style:padding').value, (v) => b.set({ 'style:padding': v })));
+  pads && add('Padding', withSpacingTokens(editor, pad, () => b.get('style:padding').value, (v) => b.set({ 'style:padding': v })));
   // Columns have none, and a section's place is the email's.
-  if (type !== T.col && tag !== 'section' && type !== T.row) {
-    const margin = boxField(b, { attr: 'style:margin', title: 'Space around it', longhands: true, drawn: () => drawnSpacing(cmp, 'margin') });
+  if (type !== T.col && tag !== 'section') {
+    const margin = boxField(b, { attr: 'style:margin', title: 'Space around it', longhands: true, sides: true, drawn: () => drawnSpacing(cmp, 'margin') });
     add('Margin', withSpacingTokens(editor, margin, () => b.get('style:margin').value, (v) => b.set({ 'style:margin': v, ...Object.fromEntries(['top', 'right', 'bottom', 'left'].map((s) => [`style:margin-${s}`, ''])) })));
   }
   const texty = type === T.text || type === T.btn || type === T.box || type === T.col;
   if (texty) {
     add(
       'Size',
-      numberField(b, { attr: 'style:font-size', label: 'Aa', title: 'Font size', placeholder: 'class' }),
+      numberField(textLookBinding(editor, cmp, b, 'font-size'), { attr: 'style:font-size', label: 'Aa', title: 'Font size', placeholder: 'class' }),
     );
     add(
       'Align',
@@ -862,9 +893,9 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
         title: type === T.box || type === T.col ? 'Everything in it: texts, buttons, narrower boxes and rows' : 'Text alignment',
       }),
     );
-    typographyRows(editor, b, add);
+    typographyRows(editor, b, add, textLookBinding(editor, cmp, b, 'line-height'));
   }
-  if (type === T.btn || type === T.box || type === T.col || tag === 'img' || tag === 'table') borderRows(b, add);
+  if (type === T.btn || type === T.box || type === T.col || type === T.row || tag === 'img' || tag === 'table') borderRows(b, add);
   if (type === T.box || type === T.col) {
     const bg = section('Background image', 'tImage');
     collapsible(bg);

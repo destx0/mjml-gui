@@ -6,7 +6,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import type { MahAttr } from '../ast';
-import { colCell, px, rowInfo } from '../lower';
+import { colCell, px, rowInfo, ROUNDED_ROW, hasRadius } from '../lower';
 import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude, refreshPrimitive } from './convert';
 import { directiveKind } from './directives';
 import { blockName } from './names';
@@ -146,7 +146,7 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     const attrs: Record<string, string> = { role: 'presentation', cellpadding: '0', cellspacing: '0', border: '0' };
     if (width !== 'auto') attrs.width = width ? String(px(width) ?? width) : '100%';
     if (info.rtl) attrs.dir = 'rtl';
-    return { attrs, style: '', classes: [] };
+    return { attrs, style: hasRadius(attrsOf(m)) ? ROUNDED_ROW : '', classes: [] };
   }
   if (type === T.box) {
     const width = px(attr(m, 'width'));
@@ -156,8 +156,8 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     if (tag === 'box' && width !== undefined) {
       decls.push(`width:${width}px`, 'max-width:100%');
       const align = attr(m, 'align');
-      if (align === 'center') decls.push('margin-left:auto', 'margin-right:auto');
-      if (align === 'right') decls.push('margin-left:auto');
+      if (align === 'center') decls.push('margin-left:auto !important', 'margin-right:auto !important');
+      if (align === 'right') decls.push('margin-left:auto !important');
     }
     if (tag === 'section' && wide !== undefined && m.parent()?.get('type') === 'wrapper') {
       decls.push(`max-width:${wide}px`);
@@ -177,8 +177,8 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     const decls = ['text-decoration:none', 'text-align:center'];
     if (width !== undefined) decls.push('display:block', `width:${width}px`, 'max-width:100%', 'box-sizing:border-box');
     else decls.push('display:table');
-    if (align === 'center') decls.push('margin-left:auto', 'margin-right:auto');
-    else if (align === 'right') decls.push('margin-left:auto', 'margin-right:0');
+    if (align === 'center') decls.push('margin-left:auto !important', 'margin-right:auto !important');
+    else if (align === 'right') decls.push('margin-left:auto !important', 'margin-right:0');
     else if (align) decls.push('margin-left:0', 'margin-right:auto');
     const fullAt = px(attr(m, 'full-at'));
     const out: Record<string, string> = fullAt ? { 'data-mah-full': String(fullAt) } : {};

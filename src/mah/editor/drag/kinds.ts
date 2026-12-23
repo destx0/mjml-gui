@@ -73,7 +73,7 @@ export function kindOf(item: Item): Kind {
 }
 
 /** The Spacer block: text in name only. */
-const isSpacer = (item: Item) => tagOf(item) === 'div' && !contentOf(item).replace(/&nbsp;|\s| /g, '');
+export const isSpacer = (item: Item) => tagOf(item) === 'div' && !contentOf(item).replace(/&nbsp;|\s| /g, '');
 
 /** What people call it. */
 const NAMES: Partial<Record<Kind, string>> = {

@@ -70,6 +70,8 @@ export { px };
 export const MARK = {
   box: 'data-mah-box',
   btn: 'data-mah-btn',
+  /** A `<row>` with a margin of its own (post.ts: padding on a cell around it). */
+  spacedRow: 'data-mah-spaced-row',
   /** A `<section max-width>` that sits outside the content column (value: px, or `full` for `full-bleed`). */
   wide: 'data-mah-wide',
   /** A `<row fluid>`: drawn fluid-hybrid once its columns' widths are known (post.ts). */
@@ -208,6 +210,10 @@ export function rowInfo(attrs: MahAttr[], defaultStackAt: number): RowInfo {
   };
 }
 
+/** A row with rounded corners: its cells' colours and pictures end there too. */
+export const ROUNDED_ROW = 'border-collapse:separate;overflow:hidden';
+export const hasRadius = (attrs: MahAttr[]): boolean => /(^|[;\s])border-radius\s*:/.test(attrOf(attrs, 'style') || '');
+
 /** The row's `<table>` attributes, and the author attributes it keeps. */
 export function rowTable(attrs: MahAttr[], info: RowInfo): { tableAttrs: MahAttr[]; own: MahAttr[] } {
   const width = attrOf(attrs, 'width');
@@ -216,6 +222,8 @@ export function rowTable(attrs: MahAttr[], info: RowInfo): { tableAttrs: MahAttr
   if (align) tableAttrs.push({ name: 'align', value: align });
   if (info.rtl) tableAttrs.push({ name: 'dir', value: 'rtl' });
   const own = attrs.filter((a) => ['class', 'style', 'id'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-'));
+  const style = own.find((a) => a.name === 'style');
+  if (style && hasRadius(attrs)) own[own.indexOf(style)] = { name: 'style', value: `${ROUNDED_ROW};${style.value}` };
   return { tableAttrs, own };
 }
 
@@ -488,6 +496,7 @@ class Lowerer {
       else cells.push(cell);
     }
     const table = el('table', [...tableAttrs, ...own], [el('tr', [], cells)]);
+    if (/(^|[;\s])margin(-\w+)?\s*:/.test(getAttr(n, 'style') || '')) table.attrs.push({ name: MARK.spacedRow, value: null });
     if (hasAttr(n, 'fluid')) {
       if (info.noStack) this.warn('mah/fluid', 'A fluid row stacks by itself; with no-stack it stays a table.', n);
       else table.attrs.push({ name: MARK.fluid, value: String(info.gap) });

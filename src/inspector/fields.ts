@@ -136,6 +136,7 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     paintState(el, v, binding);
     const { num, unit: u } = splitUnit(v.value);
     unitEl.textContent = num !== null ? u || unit : '';
+    unitEl.dataset.unit = unitEl.textContent;
     if (!typed && isFocused(input)) return;
     if (v.inherited) {
       input.value = '';
@@ -554,10 +555,15 @@ export interface BoxFieldOptions {
   attr: string;
   /** Longhand prefix, if the component supports `padding-top`… */
   longhands?: boolean;
+  /** Shown side by side from the start: mostly one of them is meant. */
+  sides?: boolean;
   title?: string;
   /** The spacing as drawn, for when none is set on the block itself. */
   drawn?: () => Record<Side, string> | undefined;
 }
+
+/** Per property: its sides one by one, or two at a time. */
+const splitBoxes = new Map<string, boolean>();
 
 export function boxField(binding: Binding, o: BoxFieldOptions): Field {
   const el = h('div', { class: `${CLS}-box ${CLS}-full`, 'data-attr': o.attr });
@@ -569,7 +575,8 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
   );
   el.append(grid, modeBtn);
   const longs = SIDES.map((side) => `${o.attr}-${side}`);
-  let four = false;
+  // As it was last left: who sets one side mostly goes on with it.
+  let four = splitBoxes.get(o.attr) ?? !!o.sides;
   /** Nothing set here: the spacing a class or the stylesheet draws. Told apart from a set value (`inherited`), and kept on the sides that aren't changed. */
   const drawn = (v: FieldValue): Record<Side, string> | undefined => {
     if (v.value !== '' || (o.longhands && longs.some((l) => binding.get(l).value !== ''))) return undefined;
@@ -647,6 +654,7 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
 
   modeBtn.addEventListener('click', () => {
     four = !four;
+    splitBoxes.set(o.attr, four);
     build();
   });
 
@@ -660,7 +668,7 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
     fields.forEach((f) => f.update());
   };
   const { box } = readBox();
-  four = !(box.left === box.right && box.top === box.bottom);
+  four ||= !(box.left === box.right && box.top === box.bottom);
   build();
   return { el, update };
 }

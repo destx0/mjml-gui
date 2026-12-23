@@ -2,8 +2,8 @@
  * Keyboard and quick-insert for .mah documents:
  *
  * - Moving the selected block up or down (⌥ + arrows: see drag/).
- * - Clicking an element in Elements inserts it after the selection (or
- *   into the selected column / box), as dropping it there would.
+ * - Clicking an element in Elements inserts it after the selection, or at
+ *   the end of the selected section, box or column.
  * - `/` at the start of an empty paragraph: a searchable menu of the
  *   elements; the pick replaces the paragraph.
  * - `$` or `{{` while typing: the variables and tokens menu, filtered as you
@@ -15,7 +15,7 @@ import { tokenMenuItems } from '../../templating/tokens';
 import { T } from './convert';
 import { applyBlockDefaults } from './blockDefaults';
 import { takeColorAround } from './colors';
-import { lineUp, newIn } from './lineUp';
+import { firstAndNext, lineUp, newIn } from './lineUp';
 import { MAH_BLOCK_PREFIX } from './blocks';
 import { isMahActive } from './state';
 import { readAttr, setAttrs } from './attrs';
@@ -24,14 +24,16 @@ import { projectSettings } from '../../library/projectSettings';
 
 const live = (list: Component[]) => list.filter((c) => !c.get('mahFrozen'));
 
-/** Where a click-inserted element goes: into a selected column/box/slot, else after the selection. */
-function insertionPoint(editor: Editor): { parent: Component; at: number } | undefined {
+/** Where a click-inserted element goes: into a selected section/box/column/slot (a section, or a box with a box selected: after it), else after the selection. */
+function insertionPoint(editor: Editor, blockId: string): { parent: Component; at: number } | undefined {
   const wrapper = editor.getWrapper();
   if (!wrapper) return undefined;
   const sel = editor.getSelected();
   if (!sel || sel === wrapper) return { parent: wrapper, at: wrapper.components().length };
   const type = sel.get('type');
-  if (type === T.col || type === T.slot || (type === T.box && !live(sel.components().models).length)) return { parent: sel, at: sel.components().length };
+  const kind = blockId.slice(MAH_BLOCK_PREFIX.length);
+  const takes = !/^section/.test(kind) && (kind !== 'box' || sel.get('mahTag') === 'section' || !live(sel.components().models).length);
+  if (type === T.col || type === T.slot || (type === T.box && takes)) return { parent: sel, at: sel.components().length };
   let target: Component = sel;
   // A column's or a row's own content: after the row.
   while (target.parent() && target.parent()!.get('type') === T.row) target = target.parent()!;
@@ -40,7 +42,7 @@ function insertionPoint(editor: Editor): { parent: Component; at: number } | und
 }
 
 /** Insert a block's content as a drop would; returns the first component added. */
-export function insertBlock(editor: Editor, blockId: string, place = insertionPoint(editor)): Component | undefined {
+export function insertBlock(editor: Editor, blockId: string, place = insertionPoint(editor, blockId)): Component | undefined {
   const block = (editor.Blocks as any).get(blockId);
   if (!block || !place) return undefined;
   const content = block.get('content');
@@ -104,6 +106,7 @@ export default function loadMahKeys(editor: Editor): void {
     takeColorAround(added);
     Array.isArray(cmp) || !isNew(cmp) || projectSettings(editor).defaults[String(cmp.get('mahTag'))] || smartDefaults(editor, cmp, id);
     lineUp(added);
+    firstAndNext(added);
   });
 
   // Click an element in the Elements panel: insert it.

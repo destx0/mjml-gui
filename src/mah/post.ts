@@ -382,6 +382,14 @@ export function boxMediaMargins(roots: MahNode[], items: CssItem[]): void {
   walk(items, false);
 }
 
+/** A row with a margin written on it: padding on a cell around it, as Word drops a table's margins. */
+function spacedRow(table: MahElement): MahNode[] {
+  const list = decls(table);
+  const margin = list.filter((d) => /^margin(-|$)/.test(d.prop));
+  if (margin.length) setStyle(table, list.filter((d) => !margin.includes(d)));
+  return spaced([table], marginBox(margin));
+}
+
 /** Each box cell → its table. */
 function boxCells(roots: MahNode[]): Map<MahElement, MahElement> {
   const map = new Map<MahElement, MahElement>();
@@ -446,6 +454,7 @@ export function postProcess(nodes: MahNode[], parent: MahElement | null = null, 
     let replaced: MahNode[] = [n];
     if (n.name === 'table' || n.name === 'td' || n.name === 'th') bgcolor(n);
     if (n.name === 'table' && hasAttr(n, MARK.box)) replaced = box(n);
+    if (n.name === 'table' && hasAttr(n, MARK.spacedRow)) replaced = spacedRow(n);
     if (n.name === 'table' && hasAttr(n, MARK.btn)) replaced = button(n, inh, ctx);
     if (n.name === 'img') image(n, parent);
     lineHeightRule(n);

@@ -203,7 +203,8 @@ export default function loadMahOverlay(editor: Editor): void {
       }
     }
     // Column grips on the selected row (or the row of the selected column).
-    const row = sel?.get('type') === T.row ? sel : sel?.get('type') === T.col ? sel.parent() : sel?.parent()?.get('type') === T.col ? sel.parent()?.parent() : undefined;
+    // Not while writing: marking words from the start of a column would take hold of its gap.
+    const row = editor.getEditing() ? undefined : sel?.get('type') === T.row ? sel : sel?.get('type') === T.col ? sel.parent() : sel?.parent()?.get('type') === T.col ? sel.parent()?.parent() : undefined;
     if (row && row.get('type') === T.row) {
       const cols = colsOf(row);
       for (let i = 0; i < cols.length - 1; i++) {
@@ -316,7 +317,7 @@ export default function loadMahOverlay(editor: Editor): void {
   editor.on(evLintConfig, refreshIssues);
   editor.on(evProjectSettings, () => alive() && (isMahActive(editor) && markLogic(editor), schedule()));
   editor.on(evSpacingGuides, schedule);
-  editor.on('component:toggled canvas:frame:load frame:load change:device canvas:zoom canvas:coords', schedule);
+  editor.on('component:toggled canvas:frame:load frame:load change:device canvas:zoom canvas:coords rte:enable rte:disable', schedule);
   editor.on(evMahState, refreshIssues);
   const onScroll = () => schedule();
   editor.on('canvas:frame:load frame:load', () => {

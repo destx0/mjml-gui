@@ -72,8 +72,11 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
   const block = async (what) => {
     const b = await call('block', what);
     if (!b) throw new Error(`“${what}” isn’t in the email`);
-    if (b.scrolled) took.scrolls++;
-    return b;
+    if (!b.scrolled) return b;
+    took.scrolls++;
+    // Where it is once the canvas stands still.
+    await sleep(350);
+    return (await call('block', `#${b.id}`)) || b;
   };
   const inside = (b, x, y) => ({ x: b.x + b.w * x, y: b.y + b.h * y });
 
@@ -191,7 +194,7 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
       if (!f || f.fold) throw new Error(`No “${field}” in the panel. There is: ${[...new Set((await call('rows')).map((r) => r.label).filter(Boolean))].join(', ')}`);
       if (f.scrolled) took.scrolls++;
       const c = await call('control', String(value), part);
-      if (!c) throw new Error(`“${field}” doesn’t take “${value}”`);
+      if (!c) throw new Error(`“${field}” doesn’t take “${value}”${part ? ` at “${part}”. It has: ${((await call('control', String(value)))?.names || []).join(', ')}` : ''}`);
       if (c.kind === 'input') {
         for (const at of c.at) {
           await go(at, { count: 3 });

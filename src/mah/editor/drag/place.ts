@@ -7,7 +7,7 @@ import type { Component, Editor } from 'grapesjs';
 import { px } from '../../lower';
 import { T } from '../convert';
 import { getMahState } from '../state';
-import { fitInto, shareWidths, simplify } from './fit';
+import { fitInto, hugIcons, shareWidths, simplify } from './fit';
 import { Item, attrsOf, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isTextual, itemsIn, kids, kindOf, plainOf, typeOf } from './kinds';
 
 /** What is dropped, and what's known about the canvas before the drop. */
@@ -182,6 +182,7 @@ export function placeColumns(load: Load, row: Component, at: number): Component[
     }
     if (foreign) shareWidths(row, mine);
     fitInto(row, room);
+    foreign && hugIcons(row);
     return mine;
   });
 }

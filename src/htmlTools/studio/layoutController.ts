@@ -10,8 +10,8 @@ export interface LayoutControllerDeps {
 }
 
 const DRAWER_W = 236;
-/** The preview's narrowest: room for the clients bar over it. */
-export const previewMin = (bar: boolean) => (bar ? 420 : 280);
+/** The preview's narrowest: 280px, beside the Clients card (264px and its gaps) when that is open. */
+export const previewMin = (card: boolean) => (card ? 560 : 280);
 
 export function createLayoutController({ ui, code, persistPrefs, fitVisible }: LayoutControllerDeps) {
   const { prefs } = ui;

@@ -10,6 +10,7 @@ const STYLE_ATTR = 'data-mhw-studio';
 const CSS = `
 .mhw [hidden] { display: none !important; }
 .mhw {
+  --mhw-card-w: 264px;
   --mj-brand-yahoo: #a37bff;
   position: fixed; inset: 0; z-index: 900;
   display: grid; grid-template-rows: 44px minmax(0, 1fr) 26px;
@@ -107,11 +108,11 @@ const CSS = `
 }
 .mhw-stage {
   flex: 1; min-height: 0; overflow: auto; position: relative;
-  padding: 14px 20px 44px;
+  padding: 14px 20px 44px; /* its right side makes room for the Clients card (Preview.svelte) */
 }
 .mhw-stage-slots { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 100%; }
 .mhw-slot { display: flex; flex-direction: column; align-items: safe center; width: 100%; }
-/* Zoomed past the width, one client scrolls sideways in its pane. */
+/* Zoomed past the width, one client scrolls sideways instead of running under the Clients card. */
 .mhw-stage[data-view="one"] .mhw-stage-slots { width: max-content; min-width: 100%; }
 /* Kept previews stay laid out (so a render finishing in the background measures right), just unseen. */
 .mhw .mhw-slot[hidden] { display: flex !important; position: absolute; top: 0; left: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }

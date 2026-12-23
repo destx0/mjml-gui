@@ -250,27 +250,27 @@ describe('Studio', () => {
     (global as any).fetch = undefined;
   });
 
-  test('the clients bar is over the preview once a file is open; the top button shows and hides it (remembered)', async () => {
+  test('the clients float in a card over the preview once a file is open; the top button shows and hides it (remembered)', async () => {
     page = openStudio(editor);
     await flush();
     const toggle = $('[data-clients]');
-    const bar = $('[data-clients-bar]');
+    const card = $('[data-clients-card]');
     const code = $('[data-code]') as HTMLElement;
-    expect(bar.parentElement).toBe($('.mhw-center'));
+    expect(card.parentElement).toBe($('.mhw-center'));
     // Nothing open: no clients, no code.
-    expect([bar.hidden, code.hidden]).toEqual([true, true]);
+    expect([card.hidden, code.hidden]).toEqual([true, true]);
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
-    expect([bar.hidden, code.hidden]).toEqual([false, false]);
+    expect([card.hidden, code.hidden]).toEqual([false, false]);
     expect(toggle.closest('[data-top]')).not.toBeNull();
-    expect(bar.contains(choice('Preview', 'All'))).toBe(true);
-    expect(bar.querySelector('[role="tablist"]')).not.toBeNull();
+    expect(card.contains(choice('Preview', 'All'))).toBe(true);
+    expect(card.querySelector('[role="tablist"]')).not.toBeNull();
     // The tools are over the code they change.
     expect($('[data-code-head] [data-tools]')).not.toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     toggle.click();
     expect($('[data-clients]').getAttribute('aria-expanded')).toBe('false');
-    expect(bar.hidden).toBe(true);
+    expect(card.hidden).toBe(true);
     page.close();
     page = openStudio(editor);
     await flush();
@@ -340,7 +340,7 @@ describe('Studio', () => {
     await flush();
     await page.addFiles([file('a.html', INPUT)]);
     await flush(10);
-    const TABS = '[data-clients-bar] [role="tab"]';
+    const TABS = '[data-clients-card] [role="tab"]';
     const tabs = $$(TABS);
     expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Outlook', 'Gmail', 'Apple Mail', 'Yahoo', 'AOL']);
     for (const t of tabs) expect(t.firstElementChild).not.toBeNull();
@@ -353,10 +353,10 @@ describe('Studio', () => {
     expect($('[data-worker]')).not.toBeNull();
     // No issue counts anywhere in the list.
     expect($$('[data-client]').every((r) => !/\d/.test(r.textContent || ''))).toBe(true);
-    // Another brand: its first client.
+    // Browsing another brand doesn't change the preview.
     $(`${TABS}[aria-label="Gmail"]`).click();
     expect(names()).toEqual(['Web (Windows)', 'Web (Mac)', 'Android app', 'iPhone app', 'App, other account']);
-    expect(status('client').textContent).toContain('Gmail on the web (Windows)');
+    expect(status('client').textContent).toContain('Classic Outlook (emulated)');
     expect($('[data-worker]')).toBeNull();
     $$('[data-client]')[2].click();
     expect(status('client').textContent).toContain('Gmail app on Android');
@@ -919,7 +919,7 @@ describe('Studio', () => {
       // Ahead, in the background: the next case.
       await flush(1500);
       expect(sent()).toEqual(['Ana:false', 'Bo:false']);
-      $('[data-clients-bar] button[aria-label^="Render again"]').click();
+      $('[data-clients-card] button[aria-label^="Render again"]').click();
       await settle();
       expect(sent().slice(2)).toEqual(['Ana:true']);
       expect(message()).toContain('the other 1 case in the background');

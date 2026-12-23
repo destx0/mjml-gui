@@ -32,7 +32,7 @@
     {title}
     aria-expanded={open}
     aria-haspopup="true"
-    class="flex h-6.5 min-w-0 items-center gap-1.5 rounded-md px-2 font-medium text-fg-2 hover:bg-hover hover:text-fg aria-expanded:bg-raised-2 aria-expanded:text-fg"
+    class="flex h-6.5 min-w-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fg-2 hover:bg-hover hover:text-fg aria-expanded:bg-raised-2 aria-expanded:text-fg"
     onclick={() => (open = !open)}>
     {@render label()}
     <Icon name="chevron" size={12} class="flex-none text-fg-3" />

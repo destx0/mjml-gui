@@ -23,7 +23,7 @@
 </script>
 
 <BarMenu title={`What the output gets${saved?.title ?? ''}`} align="right" width="250px" class="text-xs" data-tools>
-  {#snippet label()}Tools{#if saved}<span class="tabular font-normal text-fg-3">{saved.text}</span>{/if}{/snippet}
+  {#snippet label()}Tools{#if saved && !ui.missing.count}<span class="tabular text-2xs font-normal text-fg-3">{saved.text}</span>{/if}{/snippet}
   <div class="mb-1 flex h-7 flex-none items-center border-b border-line px-1.5 pb-1 font-semibold">
     <span class="flex-1">Tools</span>
     <MiniSwitch on={all} label={all === true ? 'Turn every tool off' : 'Turn every tool on'} onclick={act.allTools} />

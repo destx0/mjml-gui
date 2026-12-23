@@ -3,7 +3,7 @@
   import Button from '../../../ui/kit/Button.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import { holds, type StudioUi } from '../ui.svelte';
-  import ClientsBar from './ClientsBar.svelte';
+  import ClientsCard from './ClientsCard.svelte';
   import EmptyState from './EmptyState.svelte';
 
   let { ui }: { ui: StudioUi } = $props();
@@ -18,8 +18,8 @@
 <svelte:document onpointerdowncapture={outside} />
 
 <main class="mhw-center" {@attach ui.el('center')}>
-  <ClientsBar {ui} />
-  <div class="mhw-stage" {@attach ui.el('stage')}>
+  <!-- With the Clients card open the preview keeps clear of it: the card, its inset and a gap. -->
+  <div class="mhw-stage" style:padding-right={ui.prefs.right && !ui.empty ? 'calc(var(--mhw-card-w) + 36px)' : '20px'} {@attach ui.el('stage')}>
     <!-- Shown by the renderer itself, so what it draws can be measured at once. -->
     <div class="mhw-stage-slots" hidden {@attach ui.el('slots')}></div>
     {#if ui.empty}<EmptyState {ui} />{/if}
@@ -43,4 +43,6 @@
       <Button size="sm" title="Keep your edits (Save overwrites the file on disk)" onclick={ui.conflict.keepMine}>Keep mine</Button>
     </div>
   {/if}
+
+  <ClientsCard {ui} />
 </main>

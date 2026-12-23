@@ -3,7 +3,7 @@
 
     header:  mahMail / Studio        folder / file ⌕      Sync Saved Clients Send ⧉ ↓ ✕
     left:    the drawer (files, layers, search, versions) and the code
-    middle:  the previews, with the clients in a bar above them
+    middle:  the previews, with the clients in a card over them
     bottom:  a status bar split the same way
 -->
 <script lang="ts">
@@ -65,7 +65,7 @@
             disabled={ui.save === 'saved'}
             onclick={act.save}>{ui.save === 'saving' ? 'Saving…' : ui.save === 'dirty' ? 'Save' : 'Saved'}</Button>
         {/if}
-        <Button variant="ghost" size="sm" icon="mail" title="Show or hide the clients bar" aria-expanded={prefs.right} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
+        <Button variant="ghost" size="sm" icon="mail" title="Show or hide the clients" aria-expanded={prefs.right} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
         {#if ui.canSend}<Button variant="ghost" size="sm" icon="send" title="Send a test of the output" aria-haspopup="dialog" aria-expanded={!!send.to} disabled={!ui.ready} data-send onclick={act.send}><span class="max-[1100px]:sr-only">Send</span></Button>{/if}
         <IconButton size="sm" icon={ui.copied ? 'check' : 'copy'} label="Copy the output (tools applied)" disabled={!ui.ready} onclick={act.copyOutput} />
         <IconButton size="sm" icon="import" label="Download the output (tools applied)" disabled={!ui.ready} onclick={act.downloadOutput} />

@@ -172,7 +172,7 @@ const GROUPS = {
     'studio.copy': c('Copy the output', 'copy', 'studio clipboard html'),
     'studio.download': c('Download the output', 'export', 'studio save html'),
     'studio.left': c('Code pane', 'panelLeft', 'studio toggle hide'),
-    'studio.right': c('Clients bar', 'mail', 'studio toggle hide emulators preview'),
+    'studio.right': c('Clients card', 'mail', 'studio toggle hide emulators preview'),
     'studio.drawer': c('Files drawer', 'layers', 'studio toggle sidebar hide'),
     'studio.files': c('Show files', 'folder', 'studio drawer tree'),
     'studio.outline': c('Show sections', 'outline', 'studio drawer outline'),

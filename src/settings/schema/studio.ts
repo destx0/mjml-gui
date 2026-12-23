@@ -42,7 +42,7 @@ export const studio: Setting[] = section('studio', {
     left('mode', 'Code shows', 'input', { keywords: `${K}input output split minify diff view`, control: { kind: 'choice', options: [{ value: 'input', label: 'Input' }, { value: 'output', label: 'Output' }, { value: 'split', label: 'Split' }] } }),
     left('wrap', 'Wrap lines', true, { keywords: `${K}word wrap line code` }),
     left('left', 'Code pane', true, { keywords: `${K}pane layout hide code` }),
-    left('right', 'Clients bar', true, { keywords: `${K}pane layout hide clients preview` }),
+    left('right', 'Clients card', true, { keywords: `${K}pane layout hide clients preview` }),
     left('drawer', 'Files drawer', true, { keywords: `${K}drawer layout hide files sidebar` }),
     left('drawerView', 'Drawer shows', 'files', { keywords: `${K}drawer files sections search`, control: { kind: 'choice', options: [{ value: 'files', label: 'Files' }, { value: 'outline', label: 'Sections' }, { value: 'search', label: 'Search' }] } }),
     left('dataOpen', 'Test data list', true, { keywords: `${K}test data panel open xml` }),

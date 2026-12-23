@@ -53,6 +53,11 @@ body { margin: 0; }
   background: rgba(127, 140, 132, .12); border-radius: 4px; padding: 0 6px; margin: 2px 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
 }
+/* A branch with nothing in it. */
+.mahl-directive[data-mah-line~="open"]:has(+ .mahl-directive[data-mah-line~="close"])::after {
+  content: "Drop something here"; display: block; margin: 2px 0 6px; border: 1px dashed rgba(127, 140, 132, .45); border-radius: 6px;
+  font: 500 11px/34px ui-sans-serif, system-ui, sans-serif; text-align: center;
+}
 .mahl-comment { display: none; }
 [data-gjs-type="${T.include}"] { cursor: default; }
 .mahl-slot[data-mah-empty] {

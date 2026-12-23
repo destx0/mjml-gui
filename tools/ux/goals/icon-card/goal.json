@@ -1,0 +1,55 @@
+{
+  "name": "Icon card",
+  "about": "A light rounded card: an icon on the left, a bold title and one line of text next to it, centred on the icon, the same space above and below.",
+  "ways": [
+    "expert",
+    "knows-some",
+    "beginner",
+    "wrong-turn"
+  ],
+  "texts": [
+    "Fast delivery",
+    "Order before 3 pm and it arrives tomorrow."
+  ],
+  "checks": [
+    {
+      "label": "Text beside the icon",
+      "name": "beside",
+      "is": true
+    },
+    {
+      "label": "In a box",
+      "name": "box",
+      "is": true
+    },
+    {
+      "label": "Gap 12–20",
+      "name": "gap",
+      "min": 12,
+      "max": 20
+    },
+    {
+      "label": "Centred on the icon",
+      "name": "offCentre",
+      "min": -4,
+      "max": 4
+    },
+    {
+      "label": "Title and line close",
+      "name": "between",
+      "min": 0,
+      "max": 12
+    },
+    {
+      "label": "Title bold",
+      "name": "bold",
+      "is": true
+    },
+    {
+      "label": "Same space above and below",
+      "name": "uneven",
+      "min": 0,
+      "max": 4
+    }
+  ]
+}

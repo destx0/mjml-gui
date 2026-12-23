@@ -8,6 +8,7 @@ import type { Component, Editor } from 'grapesjs';
 import type { MahAttr } from '../ast';
 import { colCell, px, rowInfo } from '../lower';
 import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude, refreshPrimitive } from './convert';
+import { directiveKind } from './directives';
 import { blockName } from './names';
 import { getMahState } from './state';
 import { cidPlaceholder, isPlaceholderImage, placeholderImage } from '../../placeholder';
@@ -448,7 +449,19 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         code && this.set('name', code.length > 48 ? `${code.slice(0, 47)}…` : code);
       },
     },
-    view: { ...chipView('mahl-directive') },
+    view: {
+      ...chipView('mahl-directive'),
+      render(this: any) {
+        this.updateAttributes();
+        const code = String(this.model.get('mahValue') || '');
+        this.el.textContent = code;
+        // Opens or closes a branch, `#else` does both: an empty one shows where to drop.
+        const kind = directiveKind(code);
+        const line = [['if', 'elseif', 'else', 'foreach'].includes(kind) && 'open', ['elseif', 'else', 'end'].includes(kind) && 'close'].filter(Boolean).join(' ');
+        this.el.setAttribute('data-mah-line', line);
+        return this;
+      },
+    },
   });
 
   Components.addType(T.comment, {

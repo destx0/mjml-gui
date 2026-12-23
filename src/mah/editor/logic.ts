@@ -15,9 +15,8 @@ import { scenarioPaths } from '../../templating/tokens';
 import type { ConditionOp, ConditionRow, LoopSpec } from '../../templating/types';
 import { velocityGrammar } from '../../templating/velocityGrammar';
 import { T } from './convert';
+import { type DirectiveKind, directiveKind } from './directives';
 import { templateSource } from './source';
-
-export type DirectiveKind = 'if' | 'elseif' | 'else' | 'foreach' | 'end' | 'set' | 'comment' | 'other';
 
 export interface MahDirectiveBlock {
   kind: 'if' | 'foreach';
@@ -28,17 +27,7 @@ export interface MahDirectiveBlock {
 
 const OPENER_RE = /^#\{?(if|foreach|macro|define)\b/i;
 
-export function directiveKind(code: string): DirectiveKind {
-  const s = String(code || '').trim();
-  if (/^##|^#\*/.test(s)) return 'comment';
-  if (/^#\{?elseif\}?\b/i.test(s)) return 'elseif';
-  if (/^#\{?else\}?\b/i.test(s)) return 'else';
-  if (/^#\{?if\}?\b/i.test(s)) return 'if';
-  if (/^#\{?foreach\}?\b/i.test(s)) return 'foreach';
-  if (/^#\{?end\}?\b/i.test(s)) return 'end';
-  if (/^#\{?set\}?\b/i.test(s)) return 'set';
-  return 'other';
-}
+export { directiveKind };
 
 const isDirective = (c: Component) => c.get('type') === T.directive;
 const codeOf = (c: Component) => String(c.get('mahValue') || '');
@@ -109,7 +98,7 @@ export function setDirectiveCode(cmp: Component, next: string): void {
   (cmp as any).view?.render();
 }
 
-/** Add a sibling `#elseif` or `#else` branch into `cmp`'s `#if` block. */
+/** Add an empty `#elseif` or `#else` branch into `cmp`'s `#if` block. */
 export function addMahBranch(editor: Editor, cmp: Component, kind: 'elseif' | 'else'): Component | null {
   const block = directiveBlock(cmp);
   const parent = cmp.parent();
@@ -121,15 +110,7 @@ export function addMahBranch(editor: Editor, cmp: Component, kind: 'elseif' | 'e
   const anchor = kind === 'elseif' && existingElse ? existingElse : block.closer;
   const at = anchor ? siblings.indexOf(anchor) : siblings.length;
   const code = kind === 'else' ? '#else' : '#elseif($condition)';
-  const placeholder = kind === 'else' ? 'Otherwise' : 'Alternative';
-
-  const added = parent.components().add(
-    [
-      { type: T.directive, mahValue: code },
-      { type: T.text, tagName: 'p', mahTag: 'p', mahAttrs: [], content: placeholder },
-    ] as any,
-    { at },
-  );
+  const added = parent.components().add({ type: T.directive, mahValue: code } as any, { at });
   const dir = Array.isArray(added) ? added[0] : added;
   dir && editor.select(dir as any);
   return dir || null;

@@ -5,6 +5,7 @@ import { cmdGetSource } from '../../src/commands';
 import { compileOpenMah, loadMahSource } from '../../src/mah/editor';
 import { conditionLabel, openConditions } from '../../src/mah/editor/conditions';
 import { directiveBlock, mahLogicSection, unwrapMahBlock, wrapMahBlock, wrapRange } from '../../src/mah/editor/logic';
+import { isEmptyBranch } from '../../src/mah/editor/directives';
 import { Making, perform, planFor } from '../../src/mah/editor/drag/drop';
 import type { Mode } from '../../src/mah/editor/drag/spots';
 import { projectSettings } from '../../src/library/projectSettings';
@@ -181,20 +182,26 @@ describe('dragged', () => {
   test('a new If on a block goes around it', async () => {
     await open('<p>One</p>\n<p>Last</p>');
     expect(await drop(() => fresh('if'), 'on', by('p'))).toBe('#if($condition)<p>One</p>#end<p>Last</p>');
-    expect(await drop(() => fresh('if-else'), 'on', by('p'))).toBe('#if($condition)<p>One</p>#else<p>Otherwise</p>#end<p>Last</p>');
+    expect(await drop(() => fresh('if-else'), 'on', by('p'))).toBe('#if($condition)<p>One</p>#else#end<p>Last</p>');
     expect(await drop(() => fresh('foreach'), 'on', by('p'))).toBe('#foreach($item in $items)<p>One</p>#end<p>Last</p>');
   });
 
-  test('around a list item and a table row, with an Else that fits', async () => {
+  test('around a list item and a table row, with an empty Else', async () => {
     await open('<ul>\n<li>A</li>\n<li>B</li>\n</ul>\n<table>\n<tr><td>1</td><td>2</td></tr>\n</table>');
-    expect(await drop(() => fresh('if-else'), 'on', by('li'))).toContain('<ul>#if($condition)<li>A</li>#else<li>Otherwise</li>#end<li>B</li></ul>');
+    expect(await drop(() => fresh('if-else'), 'on', by('li'))).toContain('<ul>#if($condition)<li>A</li>#else#end<li>B</li></ul>');
     expect(await drop(() => fresh('if'), 'on', by('td'))).toMatch(/<table>#if\(\$condition\)<tr><td>1<\/td><td>2<\/td><\/tr>#end<\/table>/);
   });
 
   test('between list items and table rows', async () => {
     await open('<ul>\n<li>A</li>\n</ul>\n<table>\n<tr><td>1</td><td>2</td></tr>\n</table>');
-    expect(await drop(() => fresh('if'), 'after', by('li'))).toContain('<li>A</li>#if($condition)<li>Shown when the condition holds</li>#end</ul>');
-    expect(await drop(() => fresh('if'), 'after', by('tr'))).toMatch(/<\/tr>#if\(\$condition\)<tr><td>Shown when the condition holds<\/td><td>&nbsp;<\/td><\/tr>#end<\/table>/);
+    expect(await drop(() => fresh('if'), 'after', by('li'))).toContain('<li>A</li>#if($condition)#end</ul>');
+    expect(await drop(() => fresh('if'), 'after', by('tr'))).toMatch(/<\/tr>#if\(\$condition\)#end<\/table>/);
+  });
+
+  test('into an empty branch: it says where, and what goes there is in it', async () => {
+    await open('#if($a)\n#else\n<p>No</p>\n#end\n<p>Last</p>');
+    expect([line('#if'), line('#else'), line('#end')].map(isEmptyBranch)).toEqual([true, false, false]);
+    expect(await drop(() => [by('p', 1)], 'after', line('#if'))).toBe('#if($a)<p>Last</p>#else<p>No</p>#end');
   });
 
   const COND = '<img src="cid:star" width="48" height="48" alt="">\n#if($a)\n<p>Words</p>\n#end\n<p>Last</p>';

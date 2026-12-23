@@ -324,18 +324,9 @@ export default function loadMahBlocks(editor: Editor) {
     CAT.content,
     text('div', '&nbsp;', [{ name: 'style', value: 'height:24px;line-height:24px;font-size:1px' }]),
   );
-  add('if', 'If', 'logic', CAT.logic, [
-    directive('#if($condition)'),
-    text('p', 'Shown when the condition holds'),
-    directive('#end'),
-  ]);
-  add('if-else', 'If / else', 'logic', CAT.logic, [
-    directive('#if($condition)'),
-    text('p', 'When true'),
-    directive('#else'),
-    text('p', 'Otherwise'),
-    directive('#end'),
-  ]);
+  // Empty: each branch shows where to drop (`.mahl-directive` in `canvas.ts`).
+  add('if', 'If', 'logic', CAT.logic, [directive('#if($condition)'), directive('#end')]);
+  add('if-else', 'If / else', 'logic', CAT.logic, [directive('#if($condition)'), directive('#else'), directive('#end')]);
   add('foreach', 'For each', 'loop', CAT.logic, [
     directive('#foreach($item in $items)'),
     text('p', '${item}'),

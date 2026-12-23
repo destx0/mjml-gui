@@ -5,6 +5,7 @@
  */
 import type { Component } from 'grapesjs';
 import { T, includeSlotsOf } from '../convert';
+import { isEmptyBranch } from '../directives';
 import { Item, holdsBlocks, isComponent, isTextual, kids, kindOf, typeOf } from './kinds';
 import { accepts, canBeside } from './place';
 
@@ -181,7 +182,9 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
   const { leaf } = hit;
   const half = (c: Component): Mode => {
     const r = scene.rectOf(c)!;
-    return p.y > r.top + r.height / 2 ? 'after' : 'before';
+    // The space of an empty branch is part of its line: in there is in the branch.
+    const line = isComponent(c) && isEmptyBranch(c) ? Math.min(r.height, 20) : r.height;
+    return p.y > r.top + line / 2 ? 'after' : 'before';
   };
   const next = (c: Component, near = c): Spot | undefined => {
     const b = placeable(scene, c);

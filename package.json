@@ -1,13 +1,13 @@
 {
   "name": "mahmail",
-  "version": "1.41.0",
+  "version": "1.41.1",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {
     "mah": "./tools/mah-cli.js"
   },
   "scripts": {
-    "lint": "oxlint src dev",
+    "lint": "oxlint src dev tools/ux",
     "lint:fix": "oxlint src dev --fix",
     "typecheck": "tsrs --noEmit --fast",
     "check:arch": "node tools/check-arch.js --fail-cycles",
@@ -17,6 +17,7 @@
     "package:app": "vite build && node tools/package-app.js",
     "serve": "node tools/serve.js",
     "mah": "node tools/mah-cli.js",
+    "ux": "node tools/ux/cli.mjs",
     "start": "vite",
     "test": "vitest run",
     "test:java": "sh tools/java-velocity/fetch.sh && vitest run tests/specs/mah-java.test.ts",

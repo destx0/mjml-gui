@@ -87,7 +87,7 @@
           type="button"
           title="{v} × {v}"
           aria-pressed={S.w === v && S.h === v}
-          class="h-6 rounded-md text-xs text-fg-2 tabular hover:bg-hover hover:text-fg aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-fg"
+          class="h-6 rounded-md text-center text-xs text-fg-2 tabular hover:bg-hover hover:text-fg aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-fg"
           onclick={() => {
             S.w = S.h = v;
             S.link = true;

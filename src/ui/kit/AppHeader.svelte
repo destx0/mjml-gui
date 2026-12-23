@@ -41,7 +41,7 @@
 <header
   class={[
     'relative z-10 grid h-11 shrink-0 items-center gap-4 border-b border-line-2 bg-chrome pl-2.5 pr-2',
-    centerFit ? 'grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)]',
+    centerFit ? 'grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]' : 'grid-cols-[minmax(max-content,1fr)_minmax(0,560px)_minmax(max-content,1fr)]',
   ]}>
   <div class="flex min-w-0 items-center">
     {#if homeHref}

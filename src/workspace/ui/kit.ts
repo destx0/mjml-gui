@@ -80,6 +80,7 @@ export function dialog(opts: { title: string; body?: Node | string; buttons: Dia
         const primary = opts.buttons.find((b) => b.primary);
         if (primary) {
           e.preventDefault();
+          if (box.querySelector<HTMLButtonElement>(`.${W}-btn-primary`)?.disabled) return;
           close(primary.value);
         }
       }
@@ -102,7 +103,14 @@ export async function prompt(title: string, opts: { value?: string; label?: stri
   opts.label && body.append(el('label', { class: `${W}-label` }, opts.label));
   body.append(input);
   opts.hint && body.append(el('p', { class: `${W}-hint` }, opts.hint));
-  const result = await dialog({ title, body, buttons: [{ label: opts.cancel || 'Cancel', value: '' }, { label: opts.ok || 'OK', value: 'ok', primary: true }] });
+  // Nothing typed: nothing to do, and the button says so.
+  const onOpen = (root: HTMLElement) => {
+    const ok = root.querySelector<HTMLButtonElement>(`.${W}-btn-primary`)!;
+    const sync = () => (ok.disabled = !input.value.trim());
+    input.addEventListener('input', sync);
+    sync();
+  };
+  const result = await dialog({ title, body, buttons: [{ label: opts.cancel || 'Cancel', value: '' }, { label: opts.ok || 'OK', value: 'ok', primary: true }], onOpen });
   const value = input.value.trim();
   return result === 'ok' && value ? value : null;
 }
@@ -154,7 +162,12 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: { align?: 'lef
   const left = opts.align === 'right' ? r.right - w : r.left;
   box.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
   const below = r.bottom + 4;
-  box.style.top = `${below + box.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - box.offsetHeight - 4) : below}px`;
+  // Below the button, or above it when only that side has room; else the larger side, scrolling.
+  const roomBelow = innerHeight - 8 - below;
+  const roomAbove = r.top - 12;
+  const up = box.offsetHeight > roomBelow && roomAbove > roomBelow;
+  box.style.maxHeight = `${Math.max(120, up ? roomAbove : roomBelow)}px`;
+  box.style.top = `${up ? Math.max(8, r.top - box.offsetHeight - 4) : below}px`;
   const onDown = (e: MouseEvent) => !box.contains(e.target as Node) && !(anchorEl && anchorEl.contains(e.target as Node)) && close();
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') close();

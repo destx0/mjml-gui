@@ -75,6 +75,12 @@
       .map((x) => `\n${x}. ${f.notesByNum?.[x] || ''}`)
       .join('')}`;
   const catchy = (c: SupportCode) => c === 'n' || c === 'a';
+  /** What the email uses, each once, with how often. */
+  const evidence = $derived.by(() => {
+    const seen = new Map<string, number>();
+    group?.hits.forEach((h) => seen.set(h.hit.evidence, (seen.get(h.hit.evidence) ?? 0) + 1));
+    return [...seen];
+  });
 </script>
 
 {#snippet clients(rows: ReturnType<typeof familyRows>, other: boolean)}
@@ -137,8 +143,8 @@
   {#if group}
     <h2 class="sec">In this email ({group.hits.length})</h2>
     <div class="grid gap-1">
-      {#each group.hits.slice(0, 6) as hit, i (i)}
-        <code class="truncate-1 block rounded-md bg-code px-2.5 py-1.5 font-mono text-xs text-fg-2">{hit.hit.evidence}</code>
+      {#each evidence.slice(0, 6) as [text, n] (text)}
+        <code class="flex gap-3 rounded-md bg-code px-2.5 py-1.5 font-mono text-xs text-fg-2"><span class="truncate-1 min-w-0 flex-1">{text}</span>{#if n > 1}<span class="tabular text-fg-3">×{n}</span>{/if}</code>
       {/each}
     </div>
   {/if}

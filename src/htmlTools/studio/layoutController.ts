@@ -10,6 +10,8 @@ export interface LayoutControllerDeps {
 }
 
 const DRAWER_W = 236;
+/** The preview's narrowest: 280px, beside the Clients card (264px and its gaps) when that is open. */
+export const previewMin = (card: boolean) => (card ? 560 : 280);
 
 export function createLayoutController({ ui, code, persistPrefs, fitVisible }: LayoutControllerDeps) {
   const { prefs } = ui;
@@ -28,7 +30,7 @@ export function createLayoutController({ ui, code, persistPrefs, fitVisible }: L
   const resize = (what: 'left' | 'drawer', from: number, dx: number) => {
     if (what === 'left') {
       const min = prefs.left && drawerOn() ? Math.max(320, prefs.drawerW + 280) : 320;
-      const max = Math.max(360, window.innerWidth - 280, min);
+      const max = Math.max(360, window.innerWidth - previewMin(prefs.right), min);
       prefs[isSplit() ? 'splitW' : 'leftW'] = Math.round(Math.min(max, Math.max(min, from + dx)));
     } else {
       const max = prefs.left ? (isSplit() ? prefs.splitW : prefs.leftW) - 280 : window.innerWidth - 480;

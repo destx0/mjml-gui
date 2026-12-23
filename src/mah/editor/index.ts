@@ -122,6 +122,8 @@ export function loadMahSource(editor: Editor, { path, src, files }: OpenMahOptio
   wrapper?.set(MAH_STYLE_PROP, readEmailStyleText(state), { silent: true });
   // Layers name .mah elements after their tag: the root is the document's <body>.
   wrapper?.set('name', MAH_BODY_NAME);
+  // What was under the pointer is gone (and its label, with the old name).
+  editor.getModel().setHovered?.();
   recordSettings(editor);
   editor.setComponents(componentDefs(split.content, { state, file: path }) as any);
   applyCanvasCss(editor);

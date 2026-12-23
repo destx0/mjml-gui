@@ -300,8 +300,9 @@ const MENU_CSS = `
 .mjml-export-check button { border: 0; background: none; padding: 0; color: var(--mj-accent); cursor: pointer; font: inherit; }
 .mjml-export-ok { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--mj-fg-2); }
 .mjml-export-ok svg { width: 15px; height: 15px; color: var(--mj-accent); }
-.mjml-export-row { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); }
-.mjml-export-info { flex: 1; min-width: 0; }
+.mjml-export-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 2px; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); }
+.mjml-export-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.mjml-export-info { flex: 1 1 200px; min-width: 0; }
 .mjml-export-title { font-weight: 600; color: var(--mj-fg); }
 .mjml-export-desc { color: var(--mj-fg-3); font-size: 11px; }
 .mjml-export-btn {
@@ -399,7 +400,11 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     info.innerHTML = '<div class="mjml-export-title"></div><div class="mjml-export-desc"></div>';
     (info.firstChild as HTMLElement).textContent = title;
     (info.lastChild as HTMLElement).textContent = desc;
-    el.append(info, ...buttons);
+    const acts = document.createElement('div');
+    acts.className = 'mjml-export-acts';
+    acts.append(...buttons);
+    el.append(info);
+    buttons.length && el.append(acts);
     return el;
   };
 
@@ -743,7 +748,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
           if (n < 2) return;
           const all = button(`${n} cases`, 'export', false, download(cmdExportCases));
           all.title = 'Once with each test case’s data: a zip of .eml files';
-          emlRow.append(all);
+          emlRow.querySelector('.mjml-export-acts')!.append(all);
         });
       imagesBlock && wrap.append(imagesBlock);
       fontsBlock && wrap.append(fontsBlock);

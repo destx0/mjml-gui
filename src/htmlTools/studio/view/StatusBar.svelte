@@ -85,7 +85,7 @@
     {#if c === 'add'}
       <StatusButton title="Values for the email’s Velocity: written by hand or from an XML file" class="text-fg" data-case-label onclick={act.revealCase}>Add test data</StatusButton>
     {:else if c}
-      <span class="flex min-w-0 max-w-75 items-center">
+      <span class="flex min-w-0 max-w-75 items-center @max-[640px]/view:max-w-44">
         <StatusButton title="Previous case" aria-label="Previous case" disabled={c.of < 2} onclick={() => act.stepCase(-1)}><Icon name="chevron" size={12} class="rotate-90" /></StatusButton>
         <button type="button" class="flex h-5 min-w-0 items-center gap-1.5 rounded-sm px-1 font-medium text-fg hover:bg-hover" title={c.title} data-case-label onclick={act.revealCase}>
           <span class={['truncate-1', c.failed && 'text-danger']} data-case-name>{c.name}</span>
@@ -164,7 +164,7 @@
   <div class={['grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-1.5 px-2', prefs.left || ui.drawerOn ? '@container/code border-r border-line' : 'max-w-[40vw]']}>
     {#each inBar('code') as z (z.id)}{@render zone(z.id, z.id === 'codeR' ? 'justify-end' : '')}{/each}
   </div>
-  <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-1.5 px-2 @container/view">
+  <div class="grid min-w-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] gap-1.5 px-2 @container/view">
     {#each inBar('view') as z (z.id)}{@render zone(z.id, z.id === 'viewR' ? 'justify-end' : z.id === 'viewC' ? 'justify-center text-fg-2' : '')}{/each}
   </div>
   {#if caret >= 0}<i class="pointer-events-none absolute inset-y-1 w-0.5 rounded-full bg-primary" style:left={`${caret}px`}></i>{/if}

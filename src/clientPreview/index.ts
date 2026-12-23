@@ -147,6 +147,7 @@ function mountStage(editor: Editor, state: State): Stage {
   const scroll = root.querySelector('.mjcp-scroll') as HTMLElement;
   const sheet = root.querySelector('.mjcp-sheet') as HTMLElement;
   (canvasEl || document.body).appendChild(root);
+  editor.trigger('mjml:layout');
 
   // Classic Outlook: Model · Word · Outlook (real renders, when the server has a worker).
   let outlookStatus: OutlookStatus | null = null;
@@ -354,6 +355,7 @@ function mountStage(editor: Editor, state: State): Stage {
       editor.off(evDarkChange, onDark);
       document.removeEventListener('keydown', onKey);
       root.remove();
+      editor.trigger('mjml:layout');
     },
   };
 }

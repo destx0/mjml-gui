@@ -206,7 +206,7 @@ describe('Studio’s folder', () => {
     await until(() => document.querySelector('.mjws-menu'));
     [...document.querySelectorAll<HTMLButtonElement>('.mjws-menu button')].find((b) => b.textContent!.includes('New branch'))!.click();
     await until(() => document.querySelector('.mjws-dialog input'));
-    $<HTMLInputElement>('.mjws-dialog input').value = 'red';
+    type($<HTMLInputElement>('.mjws-dialog input'), 'red');
     await confirmDialog('Create');
     await until(() => $('.mhw [data-st="branch"] button').textContent!.trim() === 'red');
     page.setCode('<p>Red $name</p>');

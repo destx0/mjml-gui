@@ -80,7 +80,7 @@ const PANEL_CSS = `
 .mjml-menu .mjml-menu-check { margin-left: auto; color: var(--mj-accent); }
 .mjml-menu .mjml-menu-swatch { flex: none; width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
 .mjml-menu .mjml-menu-key { margin-left: auto; color: var(--mj-fg-3); font-size: 11px; }
-.mjml-menu { max-height: min(420px, 70vh); overflow: auto; }
+.mjml-menu { max-height: calc(100vh - 16px); overflow: auto; }
 .mjml-menu-heading { padding: 8px 8px 4px; color: var(--mj-fg-3); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
 .mjml-menu button.mjml-menu-mono > span:first-of-type { font-family: var(--mj-mono, monospace); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mjml-menu hr { border: 0; border-top: 1px solid var(--mj-line, rgba(255,255,255,.08)); margin: 4px 2px; }

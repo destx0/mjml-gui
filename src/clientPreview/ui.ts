@@ -158,14 +158,15 @@ export function markCurrent(list: HTMLElement, id: string | null) {
 
 const CSS = `
 .mjcp-stage {
-  position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column;
+  position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; container: mjcp / inline-size;
   background: var(--mj-canvas, #181d20); color: var(--mj-fg); font: 12px/1.3 var(--mj-font, sans-serif);
 }
 .mjcp-bar {
   display: flex; align-items: center; gap: 10px; flex: none; height: 38px; padding: 0 8px 0 14px;
   background: var(--mj-bg, #21272c); box-shadow: 0 1px 0 var(--mj-line, rgba(255,255,255,.06));
 }
-.mjcp-name { font-weight: 600; white-space: nowrap; }
+.mjcp-name { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mjcp-bar > .mjcp-btn, .mjcp-bar > .mjcp-engine { flex: none; }
 .mjcp-meta { color: var(--mj-fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mjcp-grow { flex: 1; }
 .mjcp-status { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--mj-fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
@@ -186,6 +187,13 @@ const CSS = `
 .mjcp-btn[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
 .mjcp-btn svg { width: 15px; height: 15px; }
 .mjcp-btn-text { padding: 0 9px 0 7px; background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
+/* A narrow canvas (a laptop with both panels open): the buttons keep their room. */
+@container mjcp (max-width: 520px) {
+  .mjcp-bar { gap: 6px; }
+  .mjcp-bar > .mjcp-meta { display: none; }
+  .mjcp-bar > .mjcp-btn-text { padding: 0 6px; }
+  .mjcp-bar > .mjcp-btn-text span { display: none; }
+}
 .mjcp-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 24px 16px 72px; }
 .mjcp-sheet { position: relative; margin: 0 auto; min-height: 120px; background: #fff; box-shadow: var(--mj-frame-shadow, 0 4px 18px rgba(0,0,0,.3)); }
 .mjcp-layer { position: absolute; top: 0; left: 0; transform-origin: 0 0; }

@@ -307,7 +307,8 @@ export function canvasBusy(editor: Editor, { altOk = false } = {}) {
   if (typeof document === 'undefined') return true;
   const root = document.documentElement;
   return (
-    !!document.querySelector('.mjml-preview') ||
+    // Preview; or an email client's view or the test data's lies over the canvas.
+    !!document.querySelector('.mjml-preview, .mjcp-stage, .mjtplp:not([hidden])') ||
     !!editor.getModel().isEditing?.() ||
     root.classList.contains('mjml-dragging') ||
     document.body.hasAttribute('data-mah-dragging') ||
@@ -682,6 +683,7 @@ export function mountCanvasInspector(editor: Editor): CanvasInspector {
     'component:hovered',
     'component:resize',
     'canvas:tools:update',
+    'mjml:layout',
     'frame:updated',
     'device:select',
     'change:device',

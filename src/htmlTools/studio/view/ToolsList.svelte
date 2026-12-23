@@ -21,7 +21,7 @@
   });
 </script>
 
-<div class="flex min-h-0 flex-[0_1_auto] flex-col border-t border-line-2 text-xs" data-tools>
+<div class="flex flex-none flex-col border-t border-line-2 text-xs" data-tools>
   <div class="flex h-8 flex-none items-center gap-2 pr-3 text-fg-2">
     <button type="button" class="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 pr-1 font-medium hover:text-fg" title="Show or hide the tools" aria-expanded={prefs.toolsOpen} data-fold onclick={act.toolsFold}>
       <Icon name="chevron" size={11} class={['transition-transform', !prefs.toolsOpen && '-rotate-90'].filter(Boolean).join(' ')} />
@@ -31,7 +31,7 @@
     <MiniSwitch on={all} label={all === true ? 'Turn every tool off' : 'Turn every tool on'} onclick={act.allTools} />
   </div>
   {#if prefs.toolsOpen}
-    <div class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto border-t border-line px-3 py-1.5">
+    <div class="flex flex-col gap-0.5 border-t border-line px-3 py-1.5">
       {#each TOOLS as t (t.id)}
         <div class="flex min-h-6.5 flex-none items-center gap-1.5" data-tool={t.id}>
           <button type="button" class={['truncate-1 min-w-0', !settings.tools[t.id] && 'text-fg-2']} title={t.title} onclick={() => act.tool(t.id)}>{t.label}</button>

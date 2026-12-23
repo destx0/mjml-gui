@@ -80,7 +80,7 @@ export const WORKSPACE_CSS = `
 
 /* ---------- menus ---------- */
 .${W}-menu {
-  position: fixed; z-index: 1001; min-width: 200px; max-width: 320px; max-height: 70vh; overflow: auto; padding: 4px;
+  position: fixed; z-index: 1001; min-width: 200px; max-width: 320px; max-height: calc(100vh - 16px); overflow: auto; padding: 4px;
   border-radius: 9px; background: var(--mj-bg-2); color: var(--mj-fg); box-shadow: var(--mj-shadow); font: 12px var(--mj-font);
 }
 .${W}-menu-item {

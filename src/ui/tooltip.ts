@@ -74,7 +74,9 @@ export default function mountTooltips(doc: Document = document) {
 
   const show = (el: HTMLElement) => {
     const text = el.getAttribute(STASH);
-    if (!text || current !== el || !el.isConnected) return;
+    // A menu is open: the tooltip of the button under the pointer would lie over it.
+    if (!text || current !== el || !el.isConnected || el.getAttribute('aria-expanded') === 'true') return;
+    if (!el.closest('[role="menu"]') && doc.querySelector('[role="menu"]')?.getClientRects().length) return;
     tip.textContent = text;
     el.setAttribute('aria-describedby', ID);
     place(el);

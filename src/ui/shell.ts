@@ -126,8 +126,8 @@ export const evShellReady = 'mjml:shell:ready';
 
 export const LEFT_CODE_WIDTH_KEY = 'mjml-left-code-width';
 export const RIGHT_TAB_KEY = 'mjml-right-tab';
-/** Code sidebar width when nothing was resized. */
-const CODE_DEFAULT_WIDTH = 640;
+/** Code sidebar width when nothing was resized: narrower on a laptop, so the email isn't tiny. */
+const codeDefaultWidth = () => Math.max(CODE_MIN, Math.min(640, Math.round(innerWidth * 0.44)));
 const CODE_MIN = 320;
 
 export interface RightTabOptions {
@@ -304,7 +304,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     const px = parseInt(read(LEFT_CODE_WIDTH_KEY) || '', 10);
     return px >= CODE_MIN ? px : null;
   };
-  const applyWidth = () => layout.setLeftWidth(codeOpen ? storedWidth() ?? CODE_DEFAULT_WIDTH : 0);
+  const applyWidth = () => layout.setLeftWidth(codeOpen ? storedWidth() ?? codeDefaultWidth() : 0);
   applyWidth();
   const grip = h('div', { class: 'mjml-left-resize', hidden: '' });
   editorEl.appendChild(grip);
@@ -327,6 +327,8 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     left.classList.toggle('mjf-left-full', on);
     statusEl.classList.toggle('mjf-status-full', on);
     grip.hidden = on || !codeOpen;
+    // The code lies over it: Tab doesn't go there.
+    right.inert = on;
   }
 
   const codeKeys = `${isMac() ? '⌘' : 'Ctrl'}+\``;

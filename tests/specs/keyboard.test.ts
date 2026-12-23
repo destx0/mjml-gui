@@ -73,6 +73,21 @@ describe('The keyboard', () => {
     }
   });
 
+  test('undoing the first setting of a file without <head> takes the <head> away too', async () => {
+    loadMahSource(editor, { path: 'components/T.mah', src: '<section><p>One</p></section>\n', files: {} });
+    await wait();
+    const start = readMah(editor);
+    setDarkSettings(editor, { scheme: 'light dark' } as any);
+    await wait();
+    expect(readMah(editor)).toContain('<head>');
+    editor.UndoManager.undo();
+    await wait();
+    expect(readMah(editor)).toBe(start);
+    editor.UndoManager.redo();
+    await wait();
+    expect(readMah(editor)).toContain('<head>');
+  });
+
   test('quotes in the preview text read as quotes', () => {
     expect(headValue(editor, 'preheader')).toBe('Say "hi"');
   });

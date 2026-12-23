@@ -223,6 +223,8 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
   height: 28px; padding: 0 10px; border: 0; border-radius: 5px; background: var(--mj-bg-2); color: var(--mj-fg);
   cursor: pointer; font-weight: 500; white-space: nowrap;
 }
+.${C}-btn:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.${C}-btn > svg { width: 14px; height: 14px; flex: none; }
 .${C}-btn:hover { background: var(--mj-bg-3); }
 .${C}-btn-icon { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding-left: 8px; }
 .${C}-btn-icon svg { width: 14px; height: 14px; }

@@ -42,6 +42,12 @@ function hiddenCss(editor: Editor): string {
 const CHROME_CSS = `
 body { margin: 0; }
 [data-mah-root] { min-height: 100vh; }
+/* Nothing in the email yet (sized by the page: a desktop email is drawn much smaller). */
+[data-mah-root]:not(:has(> *))::after {
+  content: "Drag an element here, or click one in Elements"; display: block; padding: 25vh 16px 0; text-align: center;
+  font: 500 clamp(13px, 2.7vw, 28px)/1.4 ui-sans-serif, system-ui, sans-serif; color: #7a8478;
+}
+[data-mah-dragging] [data-mah-root]::after, [data-mah-root][data-mah-dragging]::after { visibility: hidden; }
 .mahl-directive {
   font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a8478;
   background: rgba(127, 140, 132, .12); border-radius: 4px; padding: 0 6px; margin: 2px 0;

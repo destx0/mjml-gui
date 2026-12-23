@@ -37,8 +37,9 @@ const CSS = `
 .${P}-status-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .${P}-status[data-kind="error"] .${P}-status-text { color: var(--mj-danger); }
 .${P}-status b { color: var(--mj-fg); font-weight: 600; }
-.${P}-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 24px; }
-.${P}-frame { flex: none; height: 100%; min-height: 400px; border: 0; background: #fff; border-radius: 2px; box-shadow: var(--mj-frame-shadow, 0 0 0 1px rgba(0,0,0,.1)); }
+.${P}-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 24px; }
+.${P}-sheet { flex: none; margin: 0 auto; }
+.${P}-frame { display: block; transform-origin: 0 0; height: 100%; min-height: 400px; border: 0; background: #fff; border-radius: 2px; box-shadow: var(--mj-frame-shadow, 0 0 0 1px rgba(0,0,0,.1)); }
 .${P}-panel { display: flex; flex-direction: column; overflow: hidden !important; background: var(--mj-bg); font: 11px/16px var(--mj-font); color: var(--mj-fg); }
 .${P}-panel[hidden] { display: none; }
 .${P}-link { border: 0; background: none; padding: 4px 6px; border-radius: 5px; color: var(--mj-accent); font: 500 11px var(--mj-font); cursor: pointer; }
@@ -71,10 +72,28 @@ export default function mountDataPreview(editor: Editor) {
       <div class="${P}-status-text"></div>
       <button type="button" class="${P}-link" title="Return to the editable canvas">Edit canvas</button>
     </div>
-    <div class="${P}-scroll"><iframe class="${P}-frame" title="Email with its test data" sandbox="allow-same-origin"></iframe></div>`;
+    <div class="${P}-scroll"><div class="${P}-sheet"><iframe class="${P}-frame" title="Email with its test data" sandbox="allow-same-origin"></iframe></div></div>`;
   const statusBar = overlay.querySelector(`.${P}-status`) as HTMLElement;
   const statusText = overlay.querySelector(`.${P}-status-text`) as HTMLElement;
   const frame = overlay.querySelector('iframe') as HTMLIFrameElement;
+
+  const sheet = frame.parentElement as HTMLElement;
+
+  /** As wide and as zoomed as the canvas under it. */
+  const canvasFrame = () => editor.Canvas.getFrameEl?.() as HTMLElement | undefined;
+  const fitFrame = () => {
+    const width = canvasFrame()?.offsetWidth || 600;
+    const scale = (editor.Canvas.getZoom?.() || 100) / 100;
+    if (frame.style.width !== `${width}px`) {
+      frame.style.width = `${width}px`;
+      frame.style.height = '400px';
+    }
+    const height = Math.max(400, frame.contentDocument?.documentElement?.scrollHeight || 0);
+    frame.style.height = `${height}px`;
+    frame.style.transform = scale === 1 ? '' : `scale(${scale})`;
+    sheet.style.width = `${Math.round(width * scale)}px`;
+    sheet.style.height = `${Math.round(height * scale)}px`;
+  };
 
   let tabOpen = false;
   let loadedKey: string | null = null;
@@ -151,7 +170,24 @@ export default function mountDataPreview(editor: Editor) {
   /* ---------------- the email with it ---------------- */
   const preview = new PreviewSwitch(() => setPreview(!preview.on));
   const isPreviewVisible = () => tabOpen && preview.on;
-  const syncOverlay = () => (overlay.hidden = !isPreviewVisible());
+  const inEmail = (c: any): boolean => !!c && (c === editor.getWrapper() || (!!c.collection?.includes(c) && inEmail(c.parent())));
+  /** Selected on the canvas before the preview covered it. */
+  let selected: any[] = [];
+  const syncOverlay = () => {
+    const on = isPreviewVisible();
+    if (overlay.hidden === !on) return;
+    overlay.hidden = !on;
+    if (on) {
+      // Nothing under the preview is selected: its outline would show through, and Delete would remove it.
+      selected = editor.getSelectedAll();
+      editor.select();
+      fitFrame();
+    } else {
+      const back = selected.filter(inEmail);
+      selected = [];
+      back.length && !editor.getSelected() && editor.select(back);
+    }
+  };
   const setPreview = (on: boolean) => {
     preview.on = on;
     syncOverlay();
@@ -186,12 +222,10 @@ export default function mountDataPreview(editor: Editor) {
       const y = frame.contentWindow?.scrollY || 0;
       frame.onload = () => {
         frame.contentWindow?.scrollTo(0, y);
-        const h = frame.contentDocument?.documentElement.scrollHeight || 0;
-        frame.style.height = `${Math.max(400, h)}px`;
+        fitFrame();
       };
       frame.srcdoc = out;
-      const width = (editor.Canvas.getFrameEl?.() as HTMLElement | undefined)?.offsetWidth || 600;
-      frame.style.width = `${width}px`;
+      fitFrame();
       setStatus(`<b>Preview with data</b>${scenarios.list.length > 1 ? `<span>${esc(scenarios.active)}</span>` : ''}`);
     } catch (err: any) {
       setStatus(`<b>${lang!.label} error</b> ${esc(firstLine(err?.message))}`, 'error');
@@ -218,6 +252,7 @@ export default function mountDataPreview(editor: Editor) {
     syncOverlay();
   }
 
+  editor.on('canvas:zoom change:device mjml:layout', () => !overlay.hidden && fitFrame());
   editor.on('update', () => tabOpen && schedule(isPreviewVisible() ? 300 : 700));
   // Another email opened (workspace): its own data.
   editor.on('workspace:state', async () => {

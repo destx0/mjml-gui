@@ -12,11 +12,23 @@
     size = 'md',
     stretch = false,
   }: { options: Option[]; value: T; onchange: (value: T) => void; label?: string; size?: 'sm' | 'md'; stretch?: boolean } = $props();
+
+  /** Radio buttons: an arrow key picks the one it moves to. */
+  const follow = (e: KeyboardEvent) => {
+    if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') {
+      const root = e.currentTarget as HTMLElement;
+      setTimeout(() => {
+        const at = document.activeElement as HTMLElement | null;
+        at && root.contains(at) && at.getAttribute('data-state') === 'off' && at.click();
+      });
+    }
+  };
 </script>
 
 <ToggleGroup.Root
   type="single"
   aria-label={label}
+  onkeydown={follow}
   bind:value={() => value, (next) => next && next !== value && onchange(next as T)}
   class={cn('shrink-0 rounded-md bg-secondary p-0.5', stretch ? 'flex w-full' : 'inline-flex w-fit')}>
   {#each options as opt (opt.value)}

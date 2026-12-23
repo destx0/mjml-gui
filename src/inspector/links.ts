@@ -326,7 +326,9 @@ export function openSavedLinks(editor: Editor, onDone?: () => void): void {
 
 export const LINK_CSS = `
 .mah-link { display: grid; gap: 6px; }
-.mah-link-kinds .${CLS}-seg-btn { flex: 1; padding: 0 4px; }
+/* Two rows of three in a narrow panel. */
+.mah-link-kinds.${CLS}-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
+.mah-link-kinds .${CLS}-seg-btn { padding: 0 4px; }
 .mah-link-body { display: grid; gap: 6px; }
 .mah-link-actions { display: flex; gap: 10px; }
 .mah-link-tab { margin-top: 2px; }

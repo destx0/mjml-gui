@@ -176,7 +176,8 @@ export function createHome(editor: Editor, session: Session) {
     const result = await dialog({ title: 'New project', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Create', value: 'ok', primary: true }] });
     const choice = fields.exports.read();
     fields.destroy();
-    return result === 'ok' && choice.name ? choice : null;
+    // Without a name it is made all the same: it can be renamed.
+    return result === 'ok' ? { ...choice, name: choice.name || 'New project' } : null;
   }
 
   const projectMenu = (info: ProjectInfo, anchor: HTMLElement) =>

@@ -765,7 +765,7 @@ function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEl
   const path = target.path ?? target.tried[0] ?? '';
   const sec = section('Component', 'component');
   const fileRow = h('div', { class: 'mah-field-wrap' });
-  fileRow.appendChild(h('div', { class: `${CLS}-mono mah-path`, title: path }, escapeHtml(path)));
+  fileRow.appendChild(h('div', { class: `${CLS}-mono mah-path`, title: path }, escapeHtml(path.replace(/^components\//, ''))));
   if (path.startsWith('components/') && state.files[path] !== undefined) {
     const editBtn = h(
       'button',

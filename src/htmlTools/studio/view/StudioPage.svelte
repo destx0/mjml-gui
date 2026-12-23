@@ -17,6 +17,7 @@
   import { CLS } from '../types';
   import type { StudioUi } from '../ui.svelte';
   import CodeHead from './CodeHead.svelte';
+  import { previewMin } from '../layoutController';
   import Drawer from './Drawer.svelte';
   import Preview from './Preview.svelte';
   import SendDialog from './SendDialog.svelte';
@@ -29,8 +30,8 @@
 
   const leftOn = $derived(prefs.left || ui.drawerOn);
   let room = $state(innerWidth);
-  /** As wide as it was left, in a window with room for it: the preview keeps 280px. */
-  const leftW = $derived(!prefs.left ? prefs.drawerW : Math.min(ui.mode === 'split' ? prefs.splitW : prefs.leftW, Math.max(360, room - 280)));
+  /** As wide as it was left, in a window with room for it: the preview stays large enough to read. */
+  const leftW = $derived(!prefs.left ? prefs.drawerW : Math.min(ui.mode === 'split' ? prefs.splitW : prefs.leftW, Math.max(360, room - previewMin(prefs.right))));
   const columns = $derived(leftOn ? `${leftW}px minmax(0, 1fr)` : 'auto minmax(0, 1fr)');
 </script>
 

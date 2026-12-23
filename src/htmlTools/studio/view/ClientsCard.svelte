@@ -39,7 +39,7 @@
   aria-label="Clients and tools"
   hidden={!prefs.right}
   data-clients-card
-  class="ui absolute right-4 top-2.5 z-12 flex max-h-[calc(100%-60px-var(--mhw-insp-h,0px))] w-(--mhw-card-w) origin-top-right flex-col overflow-hidden rounded-lg border border-line-2 bg-chrome text-xs shadow-pop motion-safe:animate-[mhw-card-in_.14s_ease-out]">
+  class="ui absolute right-4 top-2.5 z-12 flex max-h-[calc(100%-60px-var(--mhw-insp-h,0px))] w-(--mhw-card-w) origin-top-right flex-col overflow-y-auto rounded-lg border border-line-2 bg-chrome text-xs shadow-pop motion-safe:animate-[mhw-card-in_.14s_ease-out]">
   <div class="flex flex-none items-center gap-0.5 px-2 pt-2">
     <Segmented
       label="Preview"
@@ -55,7 +55,7 @@
     <IconButton size="sm" icon="moon" label="Dark mode, where the client’s dark mode is modeled" aria-pressed={settings.dark} data-dark onclick={act.toggleDark} />
   </div>
 
-  <div class="flex-none overflow-y-auto p-2">
+  <div class="flex-none p-2">
     <div bind:this={tabs} role="tablist" aria-label="Email clients" class="grid auto-cols-fr grid-flow-col gap-0.5 rounded-md bg-raised p-0.5">
       {#each groups as g, i (g)}
         {const n = $derived(tickedIn(g))}

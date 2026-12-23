@@ -19,7 +19,7 @@ type HeadKind = 'title' | 'preheader';
 const headNow = (editor: Editor, kind: HeadKind): string | null => (hasHeadValue(editor, kind) ? headValue(editor, kind) : null);
 
 const settingsText = (editor: Editor): string =>
-  JSON.stringify({ body: getMahState(editor)?.body ?? null, title: headNow(editor, 'title'), preheader: headNow(editor, 'preheader'), dark: getDarkSettings(editor) });
+  JSON.stringify({ body: getMahState(editor)?.body ?? null, head: !!headOf(getMahState(editor)?.prefix ?? []), title: headNow(editor, 'title'), preheader: headNow(editor, 'preheader'), dark: getDarkSettings(editor) });
 
 /** What the settings are now, as the undo step of the change just made (or the start, on opening). */
 export function recordSettings(editor: Editor): void {
@@ -90,11 +90,17 @@ export default function loadEmailSettings(editor: Editor): void {
     const state = getMahState(editor);
     const saved = String(cmp.get(MAH_SETTINGS_PROP) || '');
     if (!state || cmp !== editor.getWrapper() || !saved || saved === settingsText(editor)) return;
-    const { body, title, preheader, dark } = JSON.parse(saved);
+    const { body, head, title, preheader, dark } = JSON.parse(saved);
     state.body = body;
     headNow(editor, 'title') !== title && writeHead(state, 'title', title);
     headNow(editor, 'preheader') !== preheader && writeHead(state, 'preheader', preheader);
     JSON.stringify(getDarkSettings(editor)) !== JSON.stringify(dark) && setDarkSettings(editor, dark);
+    // Made only for a setting that is undone: a file without `<head>` is without it again.
+    const made = headOf(state.prefix);
+    if (!head && made && !made.children.length) {
+      const at = state.prefix.indexOf(made);
+      state.prefix.splice(at, state.prefix[at + 1]?.type === 'text' ? 2 : 1);
+    }
     repaint(editor);
   });
   editor.on(evDarkChange, () => getMahState(editor) && recordSettings(editor));

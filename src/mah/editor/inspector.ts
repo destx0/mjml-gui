@@ -50,7 +50,7 @@ export { headValue };
 import { componentLists, componentPropSpecs } from '../include';
 import { listField, pickAssetInto, propField } from './propFields';
 import { blockDefaultsField, blockKindLabel, hasBlockDefaults } from './blockDefaults';
-import { showWhenField } from './conditions';
+import { CONDITIONS_CSS, showWhenField } from './conditions';
 import { createMahBinding, getAttrs, readAttr, setAttrs, withValues } from './binding';
 import type { Binding } from '../../inspector/binding';
 import { parseDecls } from '../css';
@@ -1144,6 +1144,7 @@ export function mahEmailSections(editor: Editor): Built {
 }
 
 export const MAH_PANEL_CSS = `
+${CONDITIONS_CSS}
 .mah-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .mah-chips:empty { display: none; }
 .mah-chip { display: inline-flex; align-items: center; gap: 2px; font: 500 12px/18px var(--mj-mono, ui-monospace, monospace); padding: 0 2px 0 6px; border-radius: 4px; background: var(--mj-bg-3, rgba(127,127,127,.15)); color: var(--mj-fg); }

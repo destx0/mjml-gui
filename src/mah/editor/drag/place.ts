@@ -8,7 +8,7 @@ import { px } from '../../lower';
 import { T } from '../convert';
 import { getMahState } from '../state';
 import { fitInto, shareWidths, simplify } from './fit';
-import { Item, attrsOf, contentOf, holdsBlocks, imageWidth, isComponent, isIcon, isTextual, itemsIn, kids, kindOf, plainOf, typeOf } from './kinds';
+import { Item, attrsOf, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isTextual, itemsIn, kids, kindOf, plainOf, typeOf } from './kinds';
 
 /** What is dropped, and what's known about the canvas before the drop. */
 export interface Load {
@@ -75,8 +75,10 @@ export function accepts(parent: Component, items: Item[]): boolean {
   const kind = kindOf(parent);
   if (parent.get('mahFrozen')) return false;
   if (items.some((i) => isComponent(i) && (i === parent || holds(i, parent)))) return false;
-  if (kind === 'list') return items.every((i) => isTextual(i) || kindOf(i) === 'list');
-  if (isRowHolder(parent)) return items.every((i) => kindOf(i) === 'tr' || (isTextual(i) && kindOf(i) !== 'item'));
+  // A condition or loop goes along with what's in it.
+  const blocks = items.filter((i) => !isDirective(i));
+  if (kind === 'list') return !!blocks.length && blocks.every((i) => isTextual(i) || kindOf(i) === 'list');
+  if (isRowHolder(parent)) return !!blocks.length && blocks.every((i) => kindOf(i) === 'tr' || (isTextual(i) && kindOf(i) !== 'item'));
   if (kind === 'row') return items.every((i) => kindOf(i) !== 'section' && kindOf(i) !== 'tr');
   if (!holdsBlocks(parent)) return false;
   // Sections are bands of the email itself, or of a component's content.
@@ -89,11 +91,11 @@ const holds = (outer: Component, inner: Component) => {
 };
 
 /** The items as `parent` takes them. What they were made from is taken away. */
-function asPartsOf(parent: Component, items: Item[]): Item[] {
+export function asPartsOf(parent: Component, items: Item[]): Item[] {
   const kind = kindOf(parent);
   if (kind === 'list') {
     return items.flatMap((i): Item[] => {
-      if (kindOf(i) === 'item') return [i];
+      if (kindOf(i) === 'item' || isDirective(i)) return [i];
       if (kindOf(i) === 'list') return itemsIn(i).slice();
       return [textDef('li', contentOf(i))];
     });
@@ -101,7 +103,7 @@ function asPartsOf(parent: Component, items: Item[]): Item[] {
   if (isRowHolder(parent)) {
     const count = cellsOf(tableOf(parent)!);
     return items.map((i) =>
-      kindOf(i) === 'tr' ? i : { type: T.el, tagName: 'tr', mahTag: 'tr', mahAttrs: [], components: Array.from({ length: count }, (_, k) => textDef('td', k ? '&nbsp;' : contentOf(i))) },
+      kindOf(i) === 'tr' || isDirective(i) ? i : { type: T.el, tagName: 'tr', mahTag: 'tr', mahAttrs: [], components: Array.from({ length: count }, (_, k) => textDef('td', k ? '&nbsp;' : contentOf(i))) },
     );
   }
   return items.flatMap((i): Item[] => {
@@ -171,7 +173,8 @@ export function placeColumns(load: Load, row: Component, at: number): Component[
     const foreign = rest.length > 0 || cols.some((c) => !isComponent(c) || c.parent() !== row);
     const mine = cols.map((c) => put(row, c, spot()));
     if (rest.length) {
-      const icon = rest.length === 1 && isIcon(rest[0]) ? `${imageWidth(rest[0])}px` : '';
+      const blocks = rest.filter((i) => !isDirective(i));
+      const icon = blocks.length === 1 && isIcon(blocks[0]) ? `${imageWidth(blocks[0])}px` : '';
       const col = put(row, colDef(icon), spot());
       const parts = asPartsOf(col, rest).map((i) => put(col, i));
       rest.forEach((i) => !parts.includes(i as Component) && used(i));
@@ -194,7 +197,8 @@ export function placeBeside(load: Load, target: Component, side: Side): Componen
   }
   const room = load.widthOf(parent);
   return moving(load, () => {
-    const icon = isIcon(target) || (items.length === 1 && isIcon(items[0]));
+    const blocks = items.filter((i) => !isDirective(i));
+    const icon = isIcon(target) || (blocks.length === 1 && isIcon(blocks[0]));
     const row = put(parent, rowDef(icon ? { gap: '16px', valign: 'middle', 'no-stack': null } : { gap: '16px' }), target.index());
     if (target.get('mahBlank')) row.set('mahBlank', true);
     const own = put(row, colDef(isIcon(target) ? `${imageWidth(target)}px` : ''));
@@ -210,5 +214,6 @@ export function placeBeside(load: Load, target: Component, side: Side): Componen
 export const canBeside = (target: Component, items: Item[]): boolean =>
   !!target.parent() &&
   !['line', 'section', 'item', 'tr', 'cell', 'row'].includes(kindOf(target)) &&
-  !items.some((i) => ['line', 'section', 'tr', 'item'].includes(kindOf(i))) &&
+  !items.every(isDirective) &&
+  !items.some((i) => !isDirective(i) && ['line', 'section', 'tr', 'item'].includes(kindOf(i))) &&
   (kindOf(target) === 'col' || holdsBlocks(target.parent()!));

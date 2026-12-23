@@ -14,8 +14,8 @@ import { componentTargetOf } from '../extract';
 import { getMahState } from '../state';
 import { projectStyleClasses } from '../tokens';
 import { MADE, colsOf, fitInto, madeKey, resized } from './fit';
-import { ICON_MAX, Item, attrOf, cardOf, closest, contentOf, holdsBlocks, imageWidth, isComponent, isIcon, isTextual, itemsIn, kids, kindOf, nameOf, plainOf, typeOf } from './kinds';
-import { Load, accepts, canBeside, colDef, copyOf, moving, placeBeside, placeColumns, placeIn, put, rowDef, tableOf, textDef, used } from './place';
+import { ICON_MAX, Item, attrOf, cardOf, closest, conditional, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isNewLogic, isTextual, itemsIn, kids, kindOf, nameOf, plainOf, typeOf } from './kinds';
+import { Load, accepts, asPartsOf, canBeside, colDef, copyOf, moving, placeBeside, placeColumns, placeIn, put, rowDef, tableOf, textDef, used } from './place';
 
 export interface Choice {
   id: string;
@@ -306,6 +306,35 @@ const around = (label: string) =>
   });
 const AROUND: Record<string, string> = { box: 'Into the box', row: 'Into its first column', quote: 'Into the quote' };
 
+/** A new condition or loop dropped on a block goes around it: its sample content isn't needed. Its first line is what's selected, to be filled in. */
+const logicAround = (label: string) =>
+  choice('logic', label, (load, target) => {
+    const parent = target.parent()!;
+    const { items } = load;
+    const rest = asPartsOf(parent, items.slice(items.findIndex((i, k) => k > 0 && isDirective(i))));
+    const opener = put(parent, items[0], target.index());
+    if (target.get('mahBlank')) opener.set('mahBlank', true);
+    rest.forEach((i, k) => put(parent, i, target.index() + 1 + k));
+    return opener;
+  });
+
+/** Results that keep a dropped block as it is, so its condition can stay around it. */
+const KEEPS = /^(card|beside|role|into|caption|column|(icon|picture)-.+)$/;
+const withCondition = (c: Choice): Choice => ({
+  ...c,
+  run: (load, target) =>
+    moving(load, () => {
+      const [opener, block, closer] = load.items;
+      const result = c.run({ ...load, items: [block] }, target);
+      const now = block as Component;
+      const parent = now.parent();
+      if (!parent) return result;
+      put(parent, opener, now.index());
+      put(parent, closer, now.index() + 1);
+      return result;
+    }),
+});
+
 const pictureChoices = (icon: boolean, run: (load: Load, target: Component, layout: Layout) => Component): Choice[] =>
   icon
     ? [
@@ -325,6 +354,15 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
   const kinds = items.map(kindOf);
   const all = (test: (i: Item) => boolean) => items.every(test);
   const one = items.length === 1;
+  if (isNewLogic(items)) {
+    // Around a whole row of a table, not in a cell.
+    const block = kind === 'cell' && typeOf(target) === T.text ? closest(target, (c) => kindOf(c) === 'tr') : target;
+    if (!block?.parent() || ['line', 'col'].includes(kind) || kindOf(block) === 'cell' || typeOf(target) === 'wrapper') return [];
+    const made = logicAround(/^#\{?foreach/i.test(String((items[0] as { mahValue?: string }).mahValue)) ? 'Repeat this' : 'Condition around this');
+    return [{ ...made, run: (load, t) => made.run(load, t === target ? block : (closest(t, (c) => kindOf(c) === kindOf(block)) ?? t)) }];
+  }
+  const own = conditional(items);
+  if (own) return kind === 'item' ? [] : combineChoices(editor, [own], target).filter((c) => KEEPS.test(c.id)).map(withCondition);
   if (!items.length || kind === 'line' || kind === 'col' || kind === 'tr' || kinds.some((k) => ['line', 'tr', 'cell', 'col'].includes(k))) return [];
   if (typeOf(target) === 'wrapper' || !target.parent() || items.some((i) => isComponent(i) && (i === target || closest(target, (c) => c === i)))) return [];
   const images = all((i) => kindOf(i) === 'image');

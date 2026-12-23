@@ -20,7 +20,7 @@ import { isMahActive } from '../state';
 import { combineChoices } from './combine';
 import { perform, planFor } from './drop';
 import { imageDef, pictureBlocks } from './files';
-import { Item, atPath, closest, kids, kindOf, nameOf, plainOf, pathFrom, typeOf } from './kinds';
+import { Item, atPath, closest, conditional, isDirective, kids, kindOf, nameOf, plainOf, pathFrom, typeOf } from './kinds';
 import { DragSession, Dropped, Source } from './session';
 import type { Point, Spot } from './spots';
 import { choiceBar, floatingBar, frameBox } from './stage';
@@ -88,6 +88,10 @@ export default function loadMahDrag(editor: Editor): void {
   let stopListening: (() => void) | undefined;
   /** Before the drag. */
   let selected: Component[] = [];
+  /** The dragged block, when its own condition came along with it. */
+  let lone: Component | undefined;
+  // Picked up by its `#if` line: all of it was meant.
+  const loneOf = (asked: Component[], list: Component[]) => (asked.some(isDirective) ? undefined : (conditional(list) as Component | undefined));
 
   /* ---------- while dragging ---------- */
 
@@ -100,6 +104,7 @@ export default function loadMahDrag(editor: Editor): void {
     document.body.dataset.mahDragging = '';
     const doc = editor.Canvas.getDocument();
     doc?.documentElement?.setAttribute('data-mah-dragging', '');
+    lone = undefined;
     session = new DragSession(editor, source, start);
     return session;
   };
@@ -122,7 +127,10 @@ export default function loadMahDrag(editor: Editor): void {
   };
 
   const select = (list: Component[]) => {
-    const live = list.filter((c) => c?.collection && c.get('selectable') !== false && typeOf(c) !== T.directive);
+    const there = list.filter((c) => c?.collection && c.get('selectable') !== false);
+    const blocks = there.filter((c) => !isDirective(c));
+    // A condition's line only by itself: what's in it is what was moved.
+    const live = blocks.length ? blocks : there.slice(0, 1);
     live.length && editor.select(live.length > 1 ? live : live[0]);
   };
 
@@ -131,7 +139,7 @@ export default function loadMahDrag(editor: Editor): void {
     finish();
     if (!done) return select(selected);
     select(done.placed);
-    offer(done);
+    offer(done, items ? undefined : lone);
   };
 
   /** Point in the app's window, of an event in it or in the canvas's frame. */
@@ -198,6 +206,7 @@ export default function loadMahDrag(editor: Editor): void {
     event.preventDefault?.();
     const at = pointOf(event);
     const s = begin({ items: list }, at);
+    lone = loneOf(asked, list);
     const blocks = list.filter((c) => kindOf(c) !== 'line');
     s.stage.lift(blocks.length ? blocks : list);
     s.move(at, event.altKey);
@@ -301,12 +310,12 @@ export default function loadMahDrag(editor: Editor): void {
 
   editor.on('undo redo', () => closeBar?.());
 
-  /** Other results, and the same for the cards next to it. */
-  const offer = ({ result, placed, plan, making, twins }: Dropped) => {
+  /** Other results, the same for the cards next to it, and (`alone`) leaving its condition where it was. */
+  const offer = ({ result, placed, plan, making, twins }: Dropped, alone?: Component) => {
     const { choices, pick } = plan;
     const others = twins?.others.filter((c) => c.collection) || [];
     const many = pick !== undefined && choices.length > 1;
-    if (!result?.collection || (!many && !others.length)) return;
+    if (!result?.collection || (!many && !others.length && !alone)) return;
     let current = placed.length ? placed : [result];
     const um = editor.UndoManager;
     const open = (picked: number | undefined, left: Component[], repeat = twins?.repeat) => {
@@ -338,6 +347,28 @@ export default function loadMahDrag(editor: Editor): void {
         });
         bar.appendChild(all);
       }
+      if (alone) {
+        bar.childElementCount && bar.appendChild(document.createElement('i'));
+        const only = document.createElement('button');
+        only.type = 'button';
+        only.textContent = 'Move only the block';
+        only.title = 'Its condition or loop stays where it was, empty';
+        only.addEventListener('click', () => {
+          const id = picked === undefined ? undefined : choices[picked].id;
+          let out: ReturnType<typeof perform> | undefined;
+          closeBar?.();
+          batch(() => {
+            um.undo();
+            const bare = { ...making, take: () => making.take().filter((i) => !isDirective(i)) };
+            const again = id === undefined ? { ...plan, pick: undefined } : planFor(editor, bare.take(), plan.spot, undefined);
+            if (!again) return;
+            if (id !== undefined) again.pick = Math.max(0, again.choices.findIndex((c) => c.id === id));
+            um.group(() => (out = perform(bare, again)));
+          });
+          out && select(out.placed);
+        });
+        bar.appendChild(only);
+      }
       const remove = floatingBar(editor, bar, current);
       const away = (e: Event) => !(e.target instanceof Node && bar.contains(e.target)) && closeBar?.();
       const off = listen({ pointerdown: away, keydown: (e: KeyboardEvent) => !['Tab', 'Enter', ' ', 'Shift'].includes(e.key) && closeBar?.() });
@@ -366,6 +397,7 @@ export default function loadMahDrag(editor: Editor): void {
     const list = draggable(editor.getSelectedAll() as Component[]);
     if (!list.length || !isMahActive(editor)) return undefined;
     const s = begin({ items: list });
+    lone = loneOf(selected, list);
     s.tabKey = isMac ? '⌥⇧↑↓' : 'Alt+Shift+↑↓';
     at = s.home();
     stopListening = listen({

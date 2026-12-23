@@ -20,7 +20,7 @@ import { openConditions } from '../../mah/editor/conditions';
 import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
 import { cmdJoin, cmdMove, joinOptions } from '../../mah/editor/drag';
 import { insertBlock } from '../../mah/editor/keys';
-import { addMahBranch, directiveBlock, unwrapMahBlock, variablePaths, wrapMahBlock } from '../../mah/editor/logic';
+import { addMahBranch, branchNames, directiveBlock, unwrapMahBlock, variablePaths, wrapMahBlock, wrapRange } from '../../mah/editor/logic';
 import { projectStyleClasses } from '../../mah/editor/tokens';
 import { getTemplateDataStore } from '../../templating';
 import { parseScenarios } from '../../templating/scenarios';
@@ -222,7 +222,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
 
   /** Around the selection: a condition or a loop, on something the email or its data already has. */
   const wrapStep = (kind: 'if' | 'each') => (): PaletteStep => {
-    const cmp = selected()!;
+    const blocks = (editor.getSelectedAll() as Component[]).slice();
     const code = (x: string) => {
       const ref = /^[$!(]/.test(x) ? x : `$${x}`;
       return kind === 'if' ? `#if(${ref})` : `#foreach($item in ${ref})`;
@@ -234,12 +234,23 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       items: async (query) => {
         const q = query.trim();
         const paths = (await variablePaths(editor)).filter((p) => !q || p.toLowerCase().indexOf(q.replace(/^\$/, '').toLowerCase()) >= 0);
-        const rows = paths.slice(0, 60).map((p): PaletteItem => ({ id: `wrap:${p}`, title: `$${p}`, detail: code(p), icon: kind === 'if' ? 'logic' : 'loop', run: () => wrapMahBlock(editor, cmp, code(p)) }));
-        if (q && !paths.some((p) => p === q.replace(/^\$/, ''))) rows.push({ id: 'wrap:own', title: code(q), detail: 'as typed', icon: 'code', run: () => wrapMahBlock(editor, cmp, code(q)) });
+        const rows = paths.slice(0, 60).map((p): PaletteItem => ({ id: `wrap:${p}`, title: `$${p}`, detail: code(p), icon: kind === 'if' ? 'logic' : 'loop', run: () => wrapMahBlock(editor, blocks, code(p)) }));
+        if (q && !paths.some((p) => p === q.replace(/^\$/, ''))) rows.push({ id: 'wrap:own', title: code(q), detail: 'as typed', icon: 'code', run: () => wrapMahBlock(editor, blocks, code(q)) });
         return rows.length ? rows : [{ id: 'wrap:none', title: 'Type a variable, like $member', icon: 'info' }];
       },
     };
   };
+
+  /** Which branch's content stays when the condition goes. */
+  const keepStep = (): PaletteStep => ({
+    title: 'Remove the condition',
+    placeholder: 'Keep the content of',
+    items: () => {
+      const cmp = selected();
+      const block = cmp && directiveBlock(cmp);
+      return block ? branchNames(block).map(({ branch, label }): PaletteItem => ({ id: `keep:${branch.cid}`, title: `Keep “${label}”`, detail: String(branch.get('mahValue') || ''), icon: 'logic', run: () => unwrapMahBlock(editor, block.opener, branch) })) : [];
+    },
+  });
 
   const joinStep = (): PaletteStep => ({
     title: 'Join with a block next to it',
@@ -315,6 +326,8 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     const source = (fn: () => unknown) => code(() => (dock?.showTab('source'), fn()));
     const file = !!session.state.file;
     const several = editor.getSelectedAll() as Component[];
+    /** What one condition or loop can go around, in words. */
+    const wraps = el && !block && wrapRange(several) ? (several.length > 1 ? `${several.length} blocks` : name) : undefined;
     const outlines = editor.Commands.isActive('sw-visibility');
     const alone = editor.Commands.isActive(cmdPreview);
     const dataOn = shell?.getRightTab() === 'data' && shell.isRightOpen();
@@ -349,12 +362,12 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
         several.length > 1
           ? !!extractRange(several) && { detail: `${several.length} blocks`, run: () => createMahComponentFrom(editor, several) }
           : canExtractMah(el) && { detail: name, run: () => createMahComponentFrom(editor, el) },
-      'edit.if': !!el && !block && { detail: name, step: wrapStep('if') },
-      'edit.each': !!el && !block && { detail: name, step: wrapStep('each') },
+      'edit.if': !!wraps && { detail: wraps, step: wrapStep('if') },
+      'edit.each': !!wraps && { detail: wraps, step: wrapStep('each') },
       'edit.elseif': block?.kind === 'if' && (() => addMahBranch(editor, el!, 'elseif')),
       'edit.else': block?.kind === 'if' && !block.branches.some((b) => /^#\{?else\}?\b/i.test(String(b.get('mahValue') || '').trim())) && (() => addMahBranch(editor, el!, 'else')),
       'edit.conditions': () => openConditions(editor),
-      'edit.unwrap': !!block && block.branches.length < 2 && (() => unwrapMahBlock(editor, el!)),
+      'edit.unwrap': !!block && (block.branches.length < 2 ? () => unwrapMahBlock(editor, el!) : { step: keepStep }),
       'view.code': !!shell && flip(shell.isCodeOpen(), () => shell.setCodeOpen(!shell.isCodeOpen())),
       'view.design': !!shell && flip(shell.isRightOpen(), () => shell.setRightOpen(!shell.isRightOpen())),
       'view.tab.design': !!shell && tab('design'),

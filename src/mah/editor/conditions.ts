@@ -7,7 +7,9 @@ import { uiIcon } from '../../icons';
 import { CLS, Field, escapeHtml, h } from '../../inspector/fields';
 import { NamedCondition, conditionCode, projectSettings, saveProjectSettings } from '../../library/projectSettings';
 import { T } from './convert';
-import { directiveBlock, directiveKind, setDirectiveCode } from './logic';
+import { conditionBuilder, directiveBlock, directiveKind, setDirectiveCode, variablePaths } from './logic';
+import type { ConditionRow } from '../../templating/types';
+import { velocityGrammar } from '../../templating/velocityGrammar';
 
 const codeOf = (c: Component | undefined) => String(c?.get('mahValue') || '');
 const isDirective = (c: Component | undefined) => c?.get('type') === T.directive;
@@ -68,6 +70,22 @@ export function conditionBadges(editor: Editor): { cmp: Component; label: string
   return out;
 }
 
+const SAYS: Record<string, string> = { equalsIgnoreCase: 'is', '==': 'is', '!=': 'is not', truthy: '', '>': 'over', '<': 'under', contains: 'contains' };
+/** A condition in words, for one without a name: `$lead.tier == "vip"` → “Tier is vip”. */
+export function conditionLabel(rows: ConditionRow[]): string {
+  const words = rows
+    .map((r, i) => {
+      const what = r.variable.slice(r.variable.lastIndexOf('.') + 1).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+      return [i ? (r.join === 'or' ? 'or' : 'and') : '', what, SAYS[r.op] ?? r.op, r.op === 'truthy' ? '' : r.value].filter(Boolean).join(' ');
+    })
+    .join(' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+const autoName = (code: string) => {
+  const rows = velocityGrammar.parseCondition(`#if(${conditionCode(code)})`);
+  return rows ? conditionLabel(rows) : squeeze(conditionCode(code));
+};
+
 // Never valid as an #if code.
 const NEW = '#new';
 const EDIT = '#edit';
@@ -102,32 +120,56 @@ export function showWhenField(editor: Editor, cmp: Component): Field {
 /** The project's conditions: name and `#if` code each. Renaming the code updates the open email's blocks that use it. */
 export function openConditions(editor: Editor, o: { add?: boolean; onDone?: (added?: NamedCondition) => void } = {}): void {
   const before = projectSettings(editor).conditions;
-  const list = before.map((c) => ({ ...c, was: c.code }));
+  const list: (NamedCondition & { was: string; asCode?: boolean })[] = before.map((c) => ({ ...c, was: c.code }));
   o.add && list.push({ name: '', code: '', was: '' });
   const wrap = h('div', { class: 'mah-saved-links' });
   const rows = h('div', { class: 'mah-saved-rows' });
+  const listId = 'mah-conditions-vars';
+  const vars = h('datalist', { id: listId });
+  variablePaths(editor).then((paths) => (vars.innerHTML = paths.map((p) => `<option value="${escapeHtml(p)}"></option>`).join('')));
   const paint = (focusLast = false) => {
     rows.innerHTML = '';
     list.forEach((c, i) => {
-      const r = h('div', { class: 'mah-saved-row' });
-      const name = h('input', { type: 'text', value: c.name, placeholder: 'VIP customers', 'aria-label': 'Name' });
-      const code = h('input', { type: 'text', value: c.code, placeholder: '$lead.tier == "vip"', 'aria-label': 'Condition', class: `${CLS}-mono`, spellcheck: 'false' });
+      const r = h('div', { class: 'mah-cond-item' });
+      const terms = velocityGrammar.parseCondition(`#if(${c.code || '$'})`) ?? (c.code ? null : [{ variable: '', op: '==' as const, value: '', join: 'and' as const }]);
+      const auto = () => (terms && c.code ? conditionLabel(terms) : 'VIP customers');
+      const name = h('input', { type: 'text', value: c.name, placeholder: auto(), 'aria-label': 'Name', class: 'mah-cond-name' });
       name.addEventListener('input', () => (c.name = name.value));
-      code.addEventListener('input', () => (c.code = code.value));
-      [name, code].forEach((f) => f.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && save())));
       const del = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: `Remove ${c.name}`, 'aria-label': 'Remove' }, uiIcon('close'));
       del.addEventListener('click', () => (list.splice(i, 1), paint()));
-      r.append(name, code, del);
+      r.append(name, del);
+      const asCode = !terms || !!c.asCode;
+      if (asCode) {
+        const code = h('input', { type: 'text', value: c.code, placeholder: '$lead.tier == "vip"', 'aria-label': 'Condition', class: `${CLS}-mono mah-cond-code`, spellcheck: 'false' });
+        code.addEventListener('input', () => (c.code = code.value));
+        r.appendChild(code);
+      } else {
+        r.appendChild(
+          conditionBuilder(terms!, listId, (now) => {
+            // Without a variable it isn't a condition yet.
+            c.code = now.some((t) => t.variable) ? conditionCode(velocityGrammar.formatCondition('#if($x)', now.filter((t) => t.variable))) : '';
+            name.placeholder = auto();
+          }),
+        );
+      }
+      const mode = h('button', { type: 'button', class: `${CLS}-tpl-step mah-cond-mode`, title: terms ? '' : 'Too complex for the builder' }, asCode ? 'Use the builder' : 'Write it as code') as HTMLButtonElement;
+      mode.disabled = !terms;
+      mode.addEventListener('click', () => {
+        c.asCode = !asCode;
+        paint();
+      });
+      r.appendChild(mode);
+      r.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && save()));
       rows.appendChild(r);
-      focusLast && i === list.length - 1 && setTimeout(() => name.focus());
+      focusLast && i === list.length - 1 && setTimeout(() => (r.querySelector<HTMLElement>(`.${CLS}-cond-var`) || name).focus());
     });
   };
-  const add = h('button', { type: 'button', class: `${CLS}-btn ${CLS}-btn-icon` }, `${uiIcon('plus')}<span>Condition</span>`);
+  const add = h('button', { type: 'button', class: `${CLS}-btn ${CLS}-btn-icon` }, `${uiIcon('plus')}<span>New condition</span>`);
   add.addEventListener('click', () => (list.push({ name: '', code: '', was: '' }), paint(true)));
   const done = h('button', { type: 'button', class: `${CLS}-btn mah-primary` }, 'Save');
   let saved = false;
   const save = async () => {
-    const conditions = list.map((c) => ({ name: c.name.trim(), code: conditionCode(c.code), was: c.was })).filter((c) => c.name && c.code);
+    const conditions = list.map((c) => ({ name: c.name.trim() || autoName(c.code), code: conditionCode(c.code), was: c.was })).filter((c) => c.name && c.code);
     saved = true;
     editor.Modal.close();
     // Blocks of the open email follow a changed condition.
@@ -145,8 +187,18 @@ export function openConditions(editor: Editor, o: { add?: boolean; onDone?: (add
   done.addEventListener('click', save);
   const foot = h('div', { class: 'mah-saved-foot' });
   foot.append(add, done);
-  wrap.append(rows, foot);
+  wrap.append(rows, vars, foot);
   paint(o.add);
   editor.Modal.open({ title: 'Conditions', content: wrap });
   editor.Modal.onceClose?.(() => !saved && o.onDone?.());
 }
+
+export const CONDITIONS_CSS = `
+.mah-cond-item { display: grid; grid-template-columns: minmax(0, 1fr) 24px; gap: 6px; align-items: start; padding-bottom: 12px; border-bottom: 1px solid var(--mj-line, rgba(127,127,127,.2)); }
+.mah-cond-item > .mah-cond-name, .mah-cond-item > .mah-cond-code { height: 26px; padding: 0 8px; border: 1px solid var(--mj-line-2, rgba(255,255,255,.12)); border-radius: 5px; background: var(--mj-input, rgba(0,0,0,.2)); color: var(--mj-fg); font: inherit; min-width: 0; }
+.mah-cond-item > .mah-cond-code, .mah-cond-item > .${CLS}-cond, .mah-cond-item > .mah-cond-mode { grid-column: 1; }
+.mah-cond-item .${CLS}-cond-row { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) 24px; }
+.mah-cond-item .${CLS}-cond-row > .${CLS}-cond-var { grid-column: auto; }
+.mah-cond-item .${CLS}-cond-row > .${CLS}-cond-del { grid-column: 4; }
+.mah-cond-item > .mah-cond-mode { justify-self: start; }
+`;

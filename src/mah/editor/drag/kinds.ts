@@ -7,6 +7,7 @@ import type { Component } from 'grapesjs';
 import type { MahAttr } from '../../ast';
 import { px } from '../../lower';
 import { T } from '../convert';
+import { directiveKind } from '../logic';
 
 /** A component, or the definition of one that isn't in the email yet. */
 export type Item = Component | Record<string, any>;
@@ -84,6 +85,18 @@ export function nameOf(item: Item): string {
   if (kind === 'use') return tagOf(item) === 'include' ? 'Component' : tagOf(item);
   if (tagOf(item) === 'hr') return 'Divider';
   return NAMES[kind] || (typeOf(item) === T.directive ? 'Velocity' : 'Block');
+}
+
+export const isDirective = (item: Item) => typeOf(item) === T.directive;
+const directive = (item: Item | undefined) => (item && isDirective(item) ? directiveKind(String(prop(item, 'mahValue') || '')) : undefined);
+
+/** A new `#if` or `#foreach` from Elements: its lines, with sample content between. */
+export const isNewLogic = (items: Item[]) => items.length > 1 && !isComponent(items[0]) && ['if', 'foreach'].includes(directive(items[0])!) && directive(items[items.length - 1]) === 'end';
+
+/** One block with its own condition or loop around it, and nothing else in there. */
+export function conditional(items: Item[]): Item | undefined {
+  const [opener, block, closer] = items;
+  return items.length === 3 && isComponent(block) && !isDirective(block) && ['if', 'foreach'].includes(directive(opener)!) && directive(closer) === 'end' ? block : undefined;
 }
 
 /** Inner source of a text block. */

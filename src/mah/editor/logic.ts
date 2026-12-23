@@ -135,39 +135,77 @@ export function addMahBranch(editor: Editor, cmp: Component, kind: 'elseif' | 'e
   return dir || null;
 }
 
+/** An `#if`'s branch: its line and what it shows, up to the next branch or `#end`. */
+export function branchRange(cmp: Component): Component[] {
+  const block = directiveBlock(cmp);
+  const parent = cmp.parent();
+  const at = block?.branches.indexOf(cmp) ?? -1;
+  if (!block || !parent || at < 0) return [];
+  const siblings = parent.components().models as Component[];
+  const stop = block.branches[at + 1] || block.closer;
+  return siblings.slice(siblings.indexOf(cmp), stop ? siblings.indexOf(stop) : siblings.length);
+}
+
+/** `list` with all of each `#if` or `#foreach` that one of its lines is in it of. In order, per parent. */
+export function wholeLogic(list: Component[]): Component[] {
+  const out = new Set<Component>();
+  list.forEach((c) => {
+    const block = directiveBlock(c);
+    const siblings = (c.parent()?.components().models || []) as Component[];
+    if (block?.closer) siblings.slice(siblings.indexOf(block.opener), siblings.indexOf(block.closer) + 1).forEach((s) => out.add(s));
+    else out.add(c);
+  });
+  return Array.from(out);
+}
+
 /** Remove an `#elseif` or `#else` branch and its body up to the next sibling branch/`#end`. */
 export function removeMahBranch(editor: Editor, cmp: Component): void {
   const block = directiveBlock(cmp);
-  const parent = cmp.parent();
-  if (!block || block.kind !== 'if' || !parent) return;
-  const bIdx = block.branches.indexOf(cmp);
-  if (bIdx <= 0) return;
-  const siblings = parent.components().models as Component[];
-  const start = siblings.indexOf(cmp);
-  const nextStop = block.branches[bIdx + 1] || block.closer;
-  const end = nextStop ? siblings.indexOf(nextStop) : siblings.length;
-  if (start < 0 || end <= start) return;
-  siblings.slice(start, end).forEach((c) => c.remove());
+  if (!block || block.kind !== 'if' || block.branches.indexOf(cmp) <= 0) return;
+  branchRange(cmp).forEach((c) => c.remove());
   editor.select(block.opener as any);
 }
 
-/** Put `cmp` inside `#if(…)` or `#foreach(…)`: a line before it and `#end` after. */
-export function wrapMahBlock(editor: Editor, cmp: Component, code: string): Component | null {
-  const parent = cmp.parent();
-  if (!parent || cmp.get('mahFrozen')) return null;
-  const at = cmp.index();
-  parent.components().add({ type: T.directive, mahValue: '#end' } as any, { at: at + 1 });
+/** First and last of blocks that follow each other, so one condition can go around them. */
+export function wrapRange(list: Component[]): { first: Component; last: Component } | undefined {
+  const parent = list[0]?.parent();
+  if (!parent || list.some((c) => c.parent() !== parent || c.get('mahFrozen'))) return undefined;
+  const all = new Set(wholeLogic(list));
+  const siblings = parent.components().models as Component[];
+  const at = Array.from(all, (c) => siblings.indexOf(c));
+  const range = siblings.slice(Math.min(...at), Math.max(...at) + 1);
+  const passed = (c: Component) => all.has(c) || c.get('type') === T.comment || (c.get('type') === 'textnode' && !String(c.get('content') ?? '').trim());
+  return range.every(passed) ? { first: range[0], last: range[range.length - 1] } : undefined;
+}
+
+/** Put blocks inside `#if(…)` or `#foreach(…)`: a line before them and `#end` after. */
+export function wrapMahBlock(editor: Editor, blocks: Component | Component[], code: string): Component | null {
+  const range = wrapRange(([] as Component[]).concat(blocks));
+  const parent = range?.first.parent();
+  if (!range || !parent) return null;
+  const at = range.first.index();
+  parent.components().add({ type: T.directive, mahValue: '#end' } as any, { at: range.last.index() + 1 });
   const added = parent.components().add({ type: T.directive, mahValue: code } as any, { at });
   const opener = (Array.isArray(added) ? added[0] : added) as Component | undefined;
   opener && editor.select(opener as any);
   return opener || null;
 }
 
-/** Remove `#if`/`#foreach` and its matching `#end`, keeping the body content inside. */
-export function unwrapMahBlock(editor: Editor, cmp: Component): void {
+/**
+ * Remove `#if`/`#foreach` and its matching `#end`, keeping the body content inside.
+ * With other branches: only what's in `keep` stays.
+ */
+export function unwrapMahBlock(editor: Editor, cmp: Component, keep?: Component): void {
   const block = directiveBlock(cmp);
   if (!block) return;
-  if (block.kind === 'if' && block.branches.length > 1) return;
+  if (block.kind === 'if' && block.branches.length > 1) {
+    if (!keep || !block.branches.includes(keep)) return;
+    const kept = branchRange(keep).slice(1);
+    const gone = [...block.branches.flatMap((b) => (b === keep ? [b] : branchRange(b))), ...(block.closer ? [block.closer] : [])];
+    gone.forEach((c) => c.remove());
+    editor.select(kept.find((c) => !isDirective(c)) as any);
+    return;
+  }
   const parent = cmp.parent();
   const siblings = parent ? (parent.components().models as Component[]) : [];
   const nextSel = siblings[siblings.indexOf(block.opener) + 1];
@@ -209,6 +247,91 @@ const KIND_LABELS: Record<DirectiveKind, string> = {
   other: 'Velocity',
 };
 
+const input = (attrs: Record<string, string>, value: string, onInput: (v: string) => void) => {
+  const el = h('input', { type: 'text', spellcheck: 'false', ...attrs }) as HTMLInputElement;
+  el.value = value;
+  el.addEventListener('input', () => onInput(el.value));
+  el.addEventListener('keydown', (e) => e.stopPropagation());
+  return el;
+};
+
+/** An `#if`'s branches by name; several “Else if” are numbered. */
+export function branchNames(block: MahDirectiveBlock): { branch: Component; label: string }[] {
+  const more = block.branches.filter((b) => directiveKind(codeOf(b)) === 'elseif');
+  return block.branches.map((branch) => ({ branch, label: KIND_LABELS[directiveKind(codeOf(branch))] + (more.length > 1 && more.includes(branch) ? ` ${more.indexOf(branch) + 1}` : '') }));
+}
+
+/** Rows of variable, comparison and value that make a condition. `listId`: the variables to suggest. */
+export function conditionBuilder(rows: ConditionRow[], listId: string, onChange: (rows: ConditionRow[]) => void): HTMLElement {
+  const wrap = h('div', { class: `${CLS}-cond` });
+  const commit = () => onChange(rows);
+  const draw = () => {
+    wrap.innerHTML = '';
+    rows.forEach((row, i) => {
+      if (i) {
+        const join = h(
+          'button',
+          { type: 'button', class: `${CLS}-cond-join`, title: 'Both must be true (AND) or either one (OR). Click to switch.' },
+          row.join === 'or' ? 'OR' : 'AND',
+        );
+        join.addEventListener('click', () => {
+          row.join = row.join === 'or' ? 'and' : 'or';
+          commit();
+          draw();
+        });
+        wrap.appendChild(join);
+      }
+      const line = h('div', { class: `${CLS}-cond-row`, 'data-row': String(i) });
+      const variable = input(
+        { class: `${CLS}-cond-var`, list: listId, placeholder: 'variable', 'aria-label': 'Variable', title: 'Variable (from the Data tab)' },
+        row.variable,
+        (v) => {
+          row.variable = v.replace(/^\$!?\{?|\}$/g, '').trim();
+          commit();
+        },
+      );
+      const op = h('select', { class: `${CLS}-cond-op`, 'aria-label': 'Operator' }) as HTMLSelectElement;
+      op.innerHTML = OPERATORS.map(
+        (o) => `<option value="${escapeHtml(o.op)}" title="${escapeHtml(o.title)}"${o.op === row.op ? ' selected' : ''}>${escapeHtml(o.label)}</option>`,
+      ).join('');
+      op.addEventListener('change', () => {
+        row.op = op.value as ConditionOp;
+        value.hidden = row.op === 'truthy';
+        commit();
+      });
+      const value = input({ class: `${CLS}-cond-val`, placeholder: 'Value', 'aria-label': 'Value' }, row.value, (v) => {
+        row.value = v;
+        delete (row as any).quoted;
+        commit();
+      });
+      value.hidden = row.op === 'truthy';
+      const remove = h(
+        'button',
+        { type: 'button', class: `${CLS}-icon-btn ${CLS}-cond-del`, title: 'Remove this condition', 'aria-label': 'Remove this condition' },
+        uiIcon('close'),
+      ) as HTMLButtonElement;
+      remove.disabled = rows.length < 2;
+      remove.addEventListener('click', () => {
+        rows.splice(i, 1);
+        commit();
+        draw();
+      });
+      line.append(variable, op, value, remove);
+      wrap.appendChild(line);
+    });
+    const add = h('button', { type: 'button', class: `${CLS}-tpl-step ${CLS}-tpl-add`, title: 'Add another condition (AND)' }, '+ Condition');
+    add.addEventListener('click', () => {
+      rows.push({ variable: '', op: '==', value: '', join: 'and' });
+      commit();
+      draw();
+      (wrap.querySelector(`[data-row="${rows.length - 1}"] .${CLS}-cond-var`) as HTMLInputElement | null)?.focus();
+    });
+    wrap.appendChild(add);
+  };
+  draw();
+  return wrap;
+}
+
 export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLElement; update(): void } {
   const kind = directiveKind(codeOf(cmp));
   const listId = `mah-logic-vars-${++listSeq}`;
@@ -223,14 +346,6 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
   });
 
   const editorBox = h('div', { class: `${CLS}-logic-edit` });
-  const input = (attrs: Record<string, string>, value: string, onInput: (v: string) => void) => {
-    const el = h('input', { type: 'text', spellcheck: 'false', ...attrs }) as HTMLInputElement;
-    el.value = value;
-    el.addEventListener('input', () => onInput(el.value));
-    el.addEventListener('keydown', (e) => e.stopPropagation());
-    return el;
-  };
-
   const codeArea = () => {
     const area = h('textarea', {
       class: `${CLS}-tpl-code mah-code`,
@@ -256,76 +371,6 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) apply();
     });
     return area;
-  };
-
-  const conditionBuilder = (rows: ConditionRow[]) => {
-    const wrap = h('div', { class: `${CLS}-cond` });
-    const commit = () => setDirectiveCode(cmp, velocityGrammar.formatCondition(codeOf(cmp), rows));
-    const draw = () => {
-      wrap.innerHTML = '';
-      rows.forEach((row, i) => {
-        if (i) {
-          const join = h(
-            'button',
-            { type: 'button', class: `${CLS}-cond-join`, title: 'Both must be true (AND) or either one (OR). Click to switch.' },
-            row.join === 'or' ? 'OR' : 'AND',
-          );
-          join.addEventListener('click', () => {
-            row.join = row.join === 'or' ? 'and' : 'or';
-            commit();
-            draw();
-          });
-          wrap.appendChild(join);
-        }
-        const line = h('div', { class: `${CLS}-cond-row`, 'data-row': String(i) });
-        const variable = input(
-          { class: `${CLS}-cond-var`, list: listId, placeholder: 'variable', 'aria-label': 'Variable', title: 'Variable (from the Data tab)' },
-          row.variable,
-          (v) => {
-            row.variable = v.replace(/^\$!?\{?|\}$/g, '').trim();
-            commit();
-          },
-        );
-        const op = h('select', { class: `${CLS}-cond-op`, 'aria-label': 'Operator' }) as HTMLSelectElement;
-        op.innerHTML = OPERATORS.map(
-          (o) => `<option value="${escapeHtml(o.op)}" title="${escapeHtml(o.title)}"${o.op === row.op ? ' selected' : ''}>${escapeHtml(o.label)}</option>`,
-        ).join('');
-        op.addEventListener('change', () => {
-          row.op = op.value as ConditionOp;
-          value.hidden = row.op === 'truthy';
-          commit();
-        });
-        const value = input({ class: `${CLS}-cond-val`, placeholder: 'Value', 'aria-label': 'Value' }, row.value, (v) => {
-          row.value = v;
-          delete (row as any).quoted;
-          commit();
-        });
-        value.hidden = row.op === 'truthy';
-        const remove = h(
-          'button',
-          { type: 'button', class: `${CLS}-icon-btn ${CLS}-cond-del`, title: 'Remove this condition', 'aria-label': 'Remove this condition' },
-          uiIcon('close'),
-        ) as HTMLButtonElement;
-        remove.disabled = rows.length < 2;
-        remove.addEventListener('click', () => {
-          rows.splice(i, 1);
-          commit();
-          draw();
-        });
-        line.append(variable, op, value, remove);
-        wrap.appendChild(line);
-      });
-      const add = h('button', { type: 'button', class: `${CLS}-tpl-step ${CLS}-tpl-add`, title: 'Add another condition (AND)' }, '+ Condition');
-      add.addEventListener('click', () => {
-        rows.push({ variable: '', op: '==', value: '', join: 'and' });
-        commit();
-        draw();
-        (wrap.querySelector(`[data-row="${rows.length - 1}"] .${CLS}-cond-var`) as HTMLInputElement | null)?.focus();
-      });
-      wrap.appendChild(add);
-    };
-    draw();
-    return wrap;
   };
 
   const loopBuilder = (loop: LoopSpec) => {
@@ -407,7 +452,7 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
     const code = codeOf(cmp);
     if (kind === 'foreach') editorBox.appendChild(loopBuilder(velocityGrammar.parseLoop(code)!));
     else if (kind === 'set') editorBox.appendChild(setBuilder(parseSet(code)!));
-    else editorBox.appendChild(conditionBuilder(velocityGrammar.parseCondition(code)!));
+    else editorBox.appendChild(conditionBuilder(velocityGrammar.parseCondition(code)!, listId, (rows) => setDirectiveCode(cmp, velocityGrammar.formatCondition(codeOf(cmp), rows))));
   };
 
   drawEditor();
@@ -459,21 +504,23 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
   if (block && (kind === 'if' || kind === 'foreach')) {
     const hasBranches = block.kind === 'if' && block.branches.length > 1;
     const row = h('div', { class: `${CLS}-tpl-block` });
-    const unwrap = h(
-      'button',
-      {
-        type: 'button',
-        class: `${CLS}-tpl-step`,
-        title: hasBranches
-          ? 'Remove the Else if / Else branches first'
-          : kind === 'foreach'
-            ? 'Remove #foreach and #end, keeping the content'
-            : 'Remove #if and #end, keeping the content',
-      },
+    const step = (label: string, title: string, run: () => void) => {
+      const b = h('button', { type: 'button', class: `${CLS}-tpl-step`, title }, escapeHtml(label));
+      b.addEventListener('click', run);
+      return b;
+    };
+    const unwrap = step(
       kind === 'foreach' ? 'Remove loop' : 'Remove condition',
-    ) as HTMLButtonElement;
-    unwrap.disabled = hasBranches;
-    unwrap.addEventListener('click', () => unwrapMahBlock(editor, cmp));
+      hasBranches ? 'Remove the condition, keeping the content of one branch' : kind === 'foreach' ? 'Remove #foreach and #end, keeping the content' : 'Remove #if and #end, keeping the content',
+      () => {
+        if (!hasBranches) return unwrapMahBlock(editor, cmp);
+        // Which content stays?
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', 'Keep the content of');
+        row.replaceChildren(...branchNames(block).map(({ branch, label }) => step(`Keep ${label}`, codeOf(branch), () => unwrapMahBlock(editor, cmp, branch))));
+        row.querySelector('button')?.focus();
+      },
+    );
     row.appendChild(unwrap);
     body.appendChild(row);
   } else if (block && (kind === 'elseif' || kind === 'else')) {

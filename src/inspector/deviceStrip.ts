@@ -81,7 +81,7 @@ export function createDeviceStrip(editor: Editor, o: { values: () => TierValues;
     const btn = h(
       'button',
       { type: 'button', role: 'radio', class: `${CLS}-seg-btn`, 'data-device': tier, 'aria-checked': String(on), tabindex: on ? '0' : '-1' },
-      `${uiIcon(tier)}${on ? `<span class="${CLS}-devices-name">${NAMES[tier]}</span>` : ''}<span class="${CLS}-devices-count"></span>`,
+      `${uiIcon(tier)}<span class="${CLS}-devices-count"></span>`,
     );
     btn.addEventListener('click', () => tier !== ctrl.getTier() && goToDevice(editor, tier));
     seg.appendChild(btn);
@@ -94,15 +94,14 @@ export function createDeviceStrip(editor: Editor, o: { values: () => TierValues;
     e.stopPropagation();
     goToDevice(editor, TIERS[(TIERS.indexOf(ctrl.getTier()) + step + TIERS.length) % TIERS.length]);
   });
-  el.appendChild(seg);
   const clear = h('button', { type: 'button', class: `${CLS}-icon-btn ${CLS}-devices-clear`, title: `Clear everything set for ${NAMES[now]}`, 'aria-label': `Clear everything set for ${NAMES[now]}` }, uiIcon('reset'));
-  const end = h('div', { class: `${CLS}-devices-end` });
-  el.appendChild(end);
   if (now !== 'desktop') {
-    end.appendChild(h('span', { class: `${CLS}-devices-warn`, title: 'Outlook on Windows ignores this and shows the Desktop values' }, uiIcon('alert')));
-    o.clear && end.appendChild(clear);
+    el.appendChild(h('span', { class: `${CLS}-devices-warn`, title: 'Outlook on Windows ignores this and shows the Desktop values' }, uiIcon('alert')));
+    o.clear && el.appendChild(clear);
     clear.addEventListener('click', () => o.clear!(now as NarrowTier));
   }
+  // Last, at the panel's edge: it stays under the pointer.
+  el.appendChild(seg);
 
   const update = (rows: HTMLElement) => {
     rows.querySelectorAll(`.${CLS}-devs`).forEach((n) => n.remove());

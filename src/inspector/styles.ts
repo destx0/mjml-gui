@@ -14,7 +14,7 @@ export const INSPECTOR_CSS = `
 /* ---------- header ---------- */
 .${C}-head {
   display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 0;
-  padding: 10px 8px 8px 16px; border-bottom: 1px solid var(--mj-line);
+  padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--mj-line);
 }
 .${C}-head-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; font-size: 12px; }
 .${C}-head-ico { display: inline-flex; color: var(--mj-accent); }
@@ -31,19 +31,19 @@ export const INSPECTOR_CSS = `
 .${C}-icon-btn[aria-pressed="true"] { background: var(--mj-active); color: var(--mj-fg); }
 
 /* ---------- devices ---------- */
-.${C}-devices { display: flex; align-items: center; gap: 2px; padding: 6px 12px; border-bottom: 1px solid var(--mj-line); container-type: inline-size; }
-.${C}-devices .${C}-seg { flex: 1; }
-@container (max-width: 225px) { .${C}-devices-name { display: none; } }
-.${C}-devices .${C}-seg-btn { gap: 4px; flex: 1 1 0; padding: 0 2px; font-weight: 500; }
+.${C}-head-sub { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 26px; }
+.${C}-head-sub .${C}-head-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${C}-devices { display: flex; align-items: center; flex: none; margin-left: auto; }
+.${C}-devices .${C}-seg { border-radius: 6px; }
+.${C}-devices .${C}-seg-btn { gap: 3px; flex: none; width: 32px; height: 22px; padding: 0; font-weight: 500; }
 .${C}-devices .${C}-seg-btn svg { width: 14px; height: 14px; }
 .${C}-devices .${C}-seg-btn:not([aria-checked="true"]):hover { background: var(--mj-hover); }
 .${C}-devices-count { color: var(--mj-override); font-variant-numeric: tabular-nums; }
 .${C}-devices-count:empty { display: none; }
-/* Always there, so the devices stay under the pointer. */
-.${C}-devices-end { display: flex; align-items: center; flex: none; width: 48px; }
 .${C}-devices-warn { display: inline-flex; padding: 0 3px; color: var(--mj-override); cursor: default; }
 .${C}-devices-warn svg { width: 14px !important; height: 14px !important; }
-.${C}-devices-clear { color: var(--mj-override); }
+.${C}-devices-clear { width: 24px; height: 24px; margin-right: 4px; color: var(--mj-override); }
+.${C}-devices-clear svg { width: 14px; height: 14px; }
 .${C}-devices-clear[hidden] { display: none; }
 .${C}-devs { display: inline-flex; flex: none; margin-left: 3px; color: var(--mj-override); vertical-align: middle; }
 .${C}-row-lab:has(> .${C}-devs) { white-space: normal; line-height: 14px; }

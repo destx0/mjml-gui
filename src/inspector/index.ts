@@ -148,12 +148,12 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     libraryHeaderActions(editor, cmp, act);
     head.append(title, actions);
     // Subtitle: the type when the layer was renamed, otherwise where it lives
-    // ("Inside Icon card", the parent's name selects it).
+    // ("in Icon card", the parent's name selects it).
     const named = cmp.getName() !== meta.label && !String(type).startsWith('mahl-');
     if (named) {
       head.appendChild(h('div', { class: `${CLS}-head-type` }, escapeHtml(meta.label)));
     } else if (parent && String(parent.get('type')) !== 'wrapper') {
-      const sub = h('div', { class: `${CLS}-head-type` }, 'Inside ');
+      const sub = h('div', { class: `${CLS}-head-type` }, 'in ');
       // A component's content area: the component is what people know.
       const owner = String(parent.get('type')) === 'mahl-slot' ? parent.closestType('mahl-include') : undefined;
       const parentName = escapeHtml((owner || parent).getName());
@@ -224,7 +224,11 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       clear: cmp && hasStyle ? (tier) => clearMahTierOverrides(editor, cmp, tier) : undefined,
       notes: { desktop: 'Written inline: what every inbox shows, Outlook too. Tablet and Mobile take these unless they have their own.', tablet: note('tablet'), mobile: note('mobile') },
     });
-    el.appendChild(strip.el);
+    // On the header's second line, beside where the block is.
+    const head = el.querySelector(`.${CLS}-head`)!;
+    const line = h('div', { class: `${CLS}-head-sub` });
+    line.append(head.querySelector(`.${CLS}-head-type`) || '', strip.el);
+    head.appendChild(line);
     el.appendChild(search.el);
     searching && search.el.querySelector('input')?.focus();
     const scroller = h('div', { class: `${CLS}-scroll` });

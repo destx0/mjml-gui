@@ -115,7 +115,7 @@
   ondragover={(e) => hasFiles(e) && e.preventDefault()}
   ondragleave={() => (depth = Math.max(0, depth - 1))}
   ondrop={onDrop}>
-  <AppHeader title="Send" {onMenu} {onHome} {onClose} closeLabel="Close Send (Esc)" />
+  <AppHeader title="Send" icon="send" {onMenu} {onHome} {onClose} closeLabel="Close Send (Esc)" />
 
   <main class="grid min-h-0 grid-cols-[280px_minmax(0,1fr)] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)]">
     <EmailList {sender} dropping={depth > 0} onAdd={() => fileInput?.click()} onFolder={pickFolder} />
@@ -125,8 +125,8 @@
         <ToField bind:this={toField} recipients={r} item={sender.selected}>
           <Button
             variant="primary"
-            icon={sender.progress ? 'reset' : sender.done ? 'check' : 'mail'}
-            class={['h-8 min-w-24 flex-none', sender.progress && '[&_svg]:animate-spin', sender.done && 'bg-success']}
+            icon={sender.progress ? 'spinner' : sender.done ? 'check' : 'mail'}
+            class={['mj-done h-8 min-w-24 flex-none transition-colors', sender.done && 'bg-success']}
             disabled={!!sender.progress || !sender.canSend}
             title={sender.sendTitle}
             data-go

@@ -6,6 +6,7 @@
  * keyboard navigation, and live hover/focus preview (Esc/backdrop reverts).
  */
 import { uiIcon } from '../icons';
+import { leave } from './feel';
 import { ResolvedThemeTokens, applyTheme, currentThemeId, currentThemeInfo, listThemes } from './theme';
 
 const STYLE_ATTR = 'data-mjml-theme-picker-css';
@@ -16,7 +17,7 @@ const CSS = `
   position: fixed; inset: 0; z-index: 2000;
   display: grid; place-items: center; padding: 20px;
   background: rgba(8, 10, 12, 0.56);
-  animation: mjtp-fade .12s ease-out;
+  animation: mj-fade .12s ease-out;
 }
 .mjtp-modal {
   width: min(620px, 100%); max-height: min(640px, calc(100vh - 40px));
@@ -26,7 +27,7 @@ const CSS = `
   border: 1px solid var(--mj-line-2);
   box-shadow: var(--mj-shadow);
   font: 12px/1.4 var(--mj-font);
-  animation: mjtp-rise .14s ease-out;
+  animation: mj-rise .22s var(--mj-ease);
 }
 .mjtp-modal *, .mjtp-modal *::before, .mjtp-modal *::after { box-sizing: border-box; }
 .mjtp-head {
@@ -176,8 +177,6 @@ const CSS = `
 @media (max-width: 540px) {
   .mjtp-grid { grid-template-columns: 1fr; }
 }
-@keyframes mjtp-fade { from { opacity: 0; } }
-@keyframes mjtp-rise { from { opacity: 0; transform: translateY(6px) scale(.985); } }
 @media (prefers-reduced-motion: reduce) {
   .${BACKDROP_CLASS}, .mjtp-modal, .mjtp-card { animation: none; transition: none; }
 }
@@ -455,7 +454,7 @@ export function openThemePicker(): Promise<string | null> {
       if (closed) return;
       closed = true;
       document.removeEventListener('keydown', onKey, true);
-      backdrop.remove();
+      leave(backdrop, {});
       closeOpenPicker = null;
       if (!committed) applyTheme(initialId, false);
       resolve(result);

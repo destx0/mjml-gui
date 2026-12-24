@@ -28,5 +28,5 @@
 
 <div class="flex items-start gap-2 rounded-lg bg-code py-2 pl-4 pr-2 {large ? 'py-3 ring-1 ring-primary/30' : ''}">
   <pre class="min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-all py-1 font-mono text-fg {large ? 'text-md' : 'text-sm'}">{command}</pre>
-  <Button variant={large ? 'primary' : 'secondary'} size="sm" icon={done ? 'check' : 'copy'} title="Copy the command" onclick={copy} class="mt-0.5 w-[78px]">{done ? 'Copied' : 'Copy'}</Button>
+  <Button variant={large ? 'primary' : 'secondary'} size="sm" icon={done ? 'check' : 'copy'} title="Copy the command" onclick={copy} class="mj-done mt-0.5 w-[78px]">{done ? 'Copied' : 'Copy'}</Button>
 </div>

@@ -9,7 +9,7 @@ import { bind } from '../catalog';
 
 export function provideCompat(go: (route: Route) => unknown, inEmail: () => boolean): () => void {
   const show = (slug: string) => (isCompatGuideOpen() ? openGuide()!.go({ slug, tab: 'features', query: '' }) : go({ view: 'guide', slug, tab: 'features', query: '' }));
-  const row = (f: { slug: string; title: string; category: string }): PaletteItem => ({ id: `feature:${f.slug}`, title: f.title, detail: f.category, icon: 'mail', run: () => show(f.slug) });
+  const row = (f: { slug: string; title: string; category: string }): PaletteItem => ({ id: `feature:${f.slug}`, title: f.title, detail: f.category, icon: 'guide', run: () => show(f.slug) });
   const featureStep = (): PaletteStep => ({
     title: 'Look up a feature',
     placeholder: 'border-radius, flex, <video>…',

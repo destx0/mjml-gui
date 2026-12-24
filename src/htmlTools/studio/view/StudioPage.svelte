@@ -43,7 +43,7 @@
 
 <div class={CLS} role="dialog" aria-label="Studio" {@attach ui.el('root')}>
   <div class="ui contents" data-top>
-    <AppHeader title="Studio" onHome={act.home} onMenu={act.appMenu} onClose={act.close} closeLabel="Close" centerFit>
+    <AppHeader title="Studio" icon="studio" onHome={act.home} onMenu={act.appMenu} onClose={act.close} closeLabel="Close" centerFit>
       {#snippet center()}
         <button type="button" class="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-xs hover:bg-hover" title={`Go to file (${mod('P')})`} data-file onclick={() => openPalette('')}>
           {#if ui.file}
@@ -62,6 +62,7 @@
           <Button
             variant="ghost"
             size="sm"
+            class="mj-done"
             icon={ui.save === 'saved' ? 'check' : undefined}
             title={ui.save === 'saving' ? 'Writing changes to disk…' : ui.save === 'dirty' ? `Write changes to disk now (${mod('S')}; auto-saves automatically)` : `All changes saved to ${ui.folder} (${mod('S')})`}
             disabled={ui.save === 'saved'}
@@ -69,7 +70,7 @@
         {/if}
         <Button variant="ghost" size="sm" icon="mail" title="Show or hide clients and tools" aria-expanded={prefs.right && !codeFull} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
         {#if ui.canSend}<Button variant="ghost" size="sm" icon="send" title="Send a test of the output" aria-haspopup="dialog" aria-expanded={!!send.to} disabled={!ui.ready} data-send onclick={act.send}><span class="max-[1100px]:sr-only">Send</span></Button>{/if}
-        <IconButton size="sm" icon={ui.copied ? 'check' : 'copy'} label="Copy the output (tools applied)" disabled={!ui.ready} onclick={act.copyOutput} />
+        <IconButton size="sm" class="mj-done" icon={ui.copied ? 'check' : 'copy'} label="Copy the output (tools applied)" disabled={!ui.ready} onclick={act.copyOutput} />
         <IconButton size="sm" icon="import" label="Download the output (tools applied)" disabled={!ui.ready} onclick={act.downloadOutput} />
       {/snippet}
     </AppHeader>

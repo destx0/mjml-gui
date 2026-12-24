@@ -33,7 +33,7 @@
   });
   const saveVscode = async () => {
     await vscode?.save(vscodePath);
-    toast('VS Code folder path saved.');
+    toast('VS Code folder path saved.', { kind: 'done' });
   };
 </script>
 

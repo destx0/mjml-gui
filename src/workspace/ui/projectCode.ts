@@ -158,7 +158,7 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
     replaced(count, files) {
       session.filesChanged();
       session.refreshStatus();
-      toast(`Replaced ${count} in ${files} ${files === 1 ? 'file' : 'files'}`);
+      toast(`Replaced ${count} in ${files} ${files === 1 ? 'file' : 'files'}`, { kind: 'done' });
     },
   });
 

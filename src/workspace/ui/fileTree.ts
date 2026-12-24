@@ -22,7 +22,7 @@ import { evCodeStylesheet, getCodeDock } from '../../codeEditor/toggleCodeDock';
 import { evFiles, evRenamed, evState, OpenFile, Session } from '../session';
 import { renameInTrail } from '../trail';
 import { isMahName } from '../workspace';
-import { confirm, dialog, el, icon, menu, MenuItem, prompt, toast, W } from './kit';
+import { confirm, dialog, el, icon, menu, MenuItem, prompt, toast, undoToast, W } from './kit';
 import { openStylesheetEditor, StylesheetScope } from './stylesheets';
 import {
   activeTreePath,
@@ -111,7 +111,7 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     getCodeDock(editor)?.closeStylesheet();
     await session.openFile({ kind: 'email', name: last });
     session.refreshStatus();
-    toast(files.length > 1 ? `Imported ${files.length} emails` : `Imported “${last}”`);
+    toast(files.length > 1 ? `Imported ${files.length} emails` : `Imported “${last}”`, { kind: 'done' });
   }
 
   function pickFiles() {
@@ -279,7 +279,7 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     if (open && open.path === stylePath && open.scope === scope) {
       await openStylesheetEditor(editor, session, finalPath, { scope });
     }
-    toast(isGlobal ? `Renamed shared stylesheet to “${finalPath}” across all projects` : `Renamed to ${finalPath}`);
+    toast(isGlobal ? `Renamed shared stylesheet to “${finalPath}” across all projects` : `Renamed to ${finalPath}`, { kind: 'done' });
   }
 
   async function duplicate(name: string) {
@@ -301,7 +301,7 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     const existing = new Set(await library.components());
     if (existing.has(name) && !(await confirm('Replace in library?', `Replace the library’s “${name}” with this one? Projects keep their own copies.`, 'Replace'))) return;
     await library.copyMahComponentFrom(project, name, [name]);
-    toast(`Added “${name}” to the library`);
+    toast(`Added “${name}” to the library`, { kind: 'done' });
     editor.trigger('workspace:library-changed');
   }
 
@@ -324,7 +324,7 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     await onChanged();
     getCodeDock(editor)?.closeStylesheet();
     await session.openFile({ kind: 'component', name });
-    toast(`Copied “${name}” from shared library into this project`);
+    toast(`Copied “${name}” from shared library into this project`, { kind: 'done' });
   }
 
   async function copyStylesheetToLibrary(stylePath: string) {
@@ -344,7 +344,7 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     session.filesChanged();
     editor.trigger('workspace:library-changed');
     await onChanged();
-    toast(`Published “${label}” to the shared library style system (all projects)`);
+    toast(`Published “${label}” to the shared library style system (all projects)`, { kind: 'done' });
   }
 
   async function overrideLibraryStylesheetInProject(stylePath: string) {
@@ -364,22 +364,31 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
     session.filesChanged();
     session.refreshStatus();
     await onChanged();
-    toast(`Copied “${label}” into this project’s styles/ (local override)`);
+    toast(`Copied “${label}” into this project’s styles/ (local override)`, { kind: 'done' });
     await openStylesheetEditor(editor, session, stylePath, { scope: 'project' });
   }
 
   async function removeFile(kind: OpenFile['kind'], name: string) {
     const project = session.state.project;
     if (!project) return;
-    let message = `“${name}” is removed from the folder. Earlier versions keep it, so you can restore it from History.`;
-    if (kind === 'component') {
-      const used = await project.usages(name);
-      if (used.length) message = `“${name}” is used in ${used.join(', ')}. Those places will show it as missing. ${message}`;
-    }
-    if (!(await confirm(kind === 'email' ? 'Delete email?' : 'Delete component?', message, 'Delete', true))) return;
+    // Asked first only where other files depend on it: the message has Undo.
+    const used = kind === 'component' ? await project.usages(name) : [];
+    if (used.length && !(await confirm('Delete component?', `“${name}” is used in ${used.join(', ')}. Those places will show it as missing.`, 'Delete', true))) return;
+    await session.flush();
+    const wasOpen = session.state.file?.kind === kind && session.state.file.name === name;
+    const src = kind === 'email' ? await project.readEmail(name) : await project.readComponent(name);
+    const data = await project.readData(kind, name);
     kind === 'email' ? await project.deleteEmail(name) : await project.deleteComponent(name);
-    toast(`Deleted “${name}”`);
     await session.reload();
+    undoToast(`Deleted “${name}”`, async () => {
+      if ((await (kind === 'email' ? project.emails() : project.components())).includes(name)) throw new Error(`there is a new “${name}”`);
+      await (kind === 'email' ? project.writeEmail(name, src) : project.writeComponent(name, src));
+      if (data !== null) await project.writeData(kind, name, data);
+      if (session.state.project !== project) return;
+      await session.flush();
+      await session.reload();
+      if (wasOpen) await session.openFile({ kind, name });
+    });
   }
 
   async function removeStylesheet(stylePath: string, scope: StylesheetScope) {
@@ -397,17 +406,24 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
       message = `${note}“${label}” is removed from the folder; History keeps earlier versions.`;
     }
     if (!(await confirm(isGlobal ? 'Delete shared stylesheet for all projects?' : 'Delete stylesheet?', message, isGlobal ? 'Delete for all projects' : 'Delete', true))) return;
+    const css = await target.readStylesheet(stylePath);
     await target.deleteStylesheet(stylePath);
     const open = getCodeDock(editor)?.getOpenStylesheet();
     if (open && open.path === stylePath && open.scope === scope) {
       getCodeDock(editor)?.closeStylesheet();
     }
-    await session.refreshLibrary();
-    session.filesChanged();
-    if (isGlobal) editor.trigger('workspace:library-changed');
-    session.refreshStatus();
-    await onChanged();
-    toast(isGlobal ? `Deleted shared stylesheet “${label}” across all projects` : `Deleted “${label}”`);
+    const changed = async () => {
+      await session.refreshLibrary();
+      session.filesChanged();
+      if (isGlobal) editor.trigger('workspace:library-changed');
+      session.refreshStatus();
+      await onChanged();
+    };
+    await changed();
+    undoToast(isGlobal ? `Deleted shared stylesheet “${label}” across all projects` : `Deleted “${label}”`, async () => {
+      await target.writeStylesheet(stylePath, css);
+      await changed();
+    });
   }
 
   return {
@@ -581,7 +597,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
           },
         },
         { separator: true, label: '' },
-        { label: 'Delete…', icon: 'trash', danger: true, run: () => void actions.removeFile('email', entry.name) },
+        { label: 'Delete', icon: 'trash', danger: true, run: () => void actions.removeFile('email', entry.name) },
       ];
     }
 

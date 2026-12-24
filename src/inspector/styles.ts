@@ -178,8 +178,12 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-brand-pop {
   position: fixed; z-index: 1000; display: flex; flex-wrap: wrap; gap: 6px; width: 180px; padding: 8px; box-sizing: border-box;
   background: var(--mj-bg-1, var(--mj-bg)); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.35), 0 0 0 1px var(--mj-line, rgba(255,255,255,.08));
+  animation: mj-pop var(--mj-mid) var(--mj-ease); transform-origin: top right;
 }
-.${C}-brand-chip, .${C}-brand-add { width: 22px; height: 22px; border: 0; padding: 0; border-radius: 5px; cursor: pointer; }
+.${C}-font-pop { max-height: 320px; transform-origin: top; }
+.${C}-font-pop .mah-tok-item { font-size: 13px; padding: 5px 8px; }
+.${C}-brand-chip, .${C}-brand-add { width: 22px; height: 22px; border: 0; padding: 0; border-radius: 5px; cursor: pointer; transition: scale var(--mj-fast) var(--mj-ease); }
+.${C}-brand-chip:hover { scale: 1.15; }
 .${C}-brand-chip {
   background: linear-gradient(var(--sw), var(--sw)), repeating-conic-gradient(#d9d9d9 0 25%, #fff 0 50%) 0 0 / 8px 8px;
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.15);

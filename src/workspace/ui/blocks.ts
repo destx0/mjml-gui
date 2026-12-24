@@ -34,7 +34,7 @@ export function createComponentBlocks(editor: Editor, session: Session) {
     await session.refreshLibrary();
     session.filesChanged();
     session.refreshStatus();
-    toast(`Added “${name.replace(/\.mah$/, '')}” from the library to this project`);
+    toast(`Added “${name.replace(/\.mah$/, '')}” from the library to this project`, { kind: 'done' });
   }
 
   /** Bring a ready-made component (and the ones it uses) with its styles. */

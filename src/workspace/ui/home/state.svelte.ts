@@ -1,4 +1,5 @@
 /** What the projects screen shows, set by its controller (index.ts). */
+import type { RecentFile } from '../../recent';
 import type { ProjectInfo } from '../../workspace';
 
 export class HomeState {
@@ -11,6 +12,8 @@ export class HomeState {
   library = $state.raw<{ components: string[]; styles: string[] } | null>(null);
   /** Null while the folder is read. */
   projects = $state.raw<ProjectInfo[] | null>(null);
+  /** The files last worked on, newest first. */
+  recent = $state.raw<(RecentFile & { projectName: string })[]>([]);
   error = $state('');
   /** The project being made, by name: its files and first version take a moment, longer in a synced folder. */
   creating = $state('');

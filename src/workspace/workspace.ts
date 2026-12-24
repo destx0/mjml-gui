@@ -522,13 +522,16 @@ export type Project = ReturnType<typeof createProject>;
 export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
   const open = (id: string) => createProject(root, id, getAuthor);
 
+  /** Being deleted, still on disk while it can be undone: not a project any more for anyone who asks. */
+  const leaving = new Set<string>();
+
   const ws = {
     root,
     name: root.name,
 
     /** The project folders: those with project.json or emails/. */
     async projectIds(): Promise<string[]> {
-      const folders = (await list(root)).filter((e) => e.kind === 'directory' && !e.name.startsWith('.') && e.name !== LIBRARY_ID);
+      const folders = (await list(root)).filter((e) => e.kind === 'directory' && !e.name.startsWith('.') && e.name !== LIBRARY_ID && !leaving.has(e.name));
       const found = await Promise.all(folders.map(async ({ name }) => !!((await exists(root, `${name}/${META_FILE}`)) || (await exists(root, `${name}/${EMAILS}`)))));
       return folders.filter((_, i) => found[i]).map((e) => e.name);
     },
@@ -549,7 +552,7 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
 
     /** A project folder (project.json or emails/) — so an address never creates one. */
     async hasProject(id: string) {
-      if (!id || id.startsWith('.') || /[\\/]/.test(id)) return false;
+      if (!id || id.startsWith('.') || /[\\/]/.test(id) || leaving.has(id)) return false;
       if (id === LIBRARY_ID) return true;
       return !!((await exists(root, `${id}/${META_FILE}`)) || (await exists(root, `${id}/${EMAILS}`)));
     },
@@ -595,6 +598,13 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
     async deleteProject(id: string) {
       if (!id || id === LIBRARY_ID) throw new Error('Not a project');
       await remove(root, `/${id}`, true);
+      leaving.delete(id);
+    },
+
+    /** Hides a project until `deleteProject`, or until it is wanted after all. */
+    setLeaving(id: string, on: boolean) {
+      if (!id || id === LIBRARY_ID) throw new Error('Not a project');
+      on ? leaving.add(id) : leaving.delete(id);
     },
 
     /** The shared library (created on first use). */

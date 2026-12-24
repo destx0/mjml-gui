@@ -33,7 +33,7 @@
 
 <div class="ui min-h-screen bg-ground">
   <div class="sticky top-0 z-10">
-    <AppHeader title="Install" homeHref="/" homeLabel="Open mahMail" onClose={() => (location.href = '/')} closeLabel="Back to mahMail">
+    <AppHeader title="Install" icon="desktop" homeHref="/" homeLabel="Open mahMail" onClose={() => (location.href = '/')} closeLabel="Back to mahMail">
       {#snippet actions()}
         <Select label="Theme" value={theme} options={themes} onchange={setTheme} class="w-44" />
       {/snippet}

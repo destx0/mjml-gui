@@ -104,7 +104,7 @@
 <svelte:document onkeydowncapture={onKey} />
 
 <div class="ui page-overlay" role="region" aria-label="Settings" data-page="settings">
-  <AppHeader title="Settings" {onHome} {onMenu} onClose={ctx.close}>
+  <AppHeader title="Settings" icon="settings" {onHome} {onMenu} onClose={ctx.close}>
     {#snippet center()}
       <SearchField bind:el={searchEl} bind:value={search.query} hint="/" placeholder="Search settings" aria-label="Search settings" class="max-w-[420px]" />
     {/snippet}
@@ -118,7 +118,7 @@
   </AppHeader>
 
   <div class="grid min-h-0 grid-cols-[212px_minmax(0,1fr)]">
-    <nav class="overflow-y-auto border-r border-line-2 bg-chrome px-2 pb-4 pt-3" aria-label="Settings categories">
+    <nav class="mj-slide mj-kinds overflow-y-auto [--mj-slide:var(--mj-active)] border-r border-line-2 bg-chrome px-2 pb-4 pt-3" aria-label="Settings categories">
       {#each pages as p (p.title)}
         <button
           type="button"

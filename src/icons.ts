@@ -1,6 +1,8 @@
 /**
- * Editor UI icons: one stroke-style set (24×24, 1.8px rounded strokes,
- * `currentColor`) for the top bar, panels, device bar and trait headings.
+ * The app's icons: one two-tone set (24×24, 1.8px rounded strokes in
+ * `currentColor`, over a soft fill of the same color: `uiIconTones`).
+ * What they are coloured and how they move is in ui/feel.ts, by the
+ * `data-i` name every drawn icon carries; `mj-m*` groups are the parts that move.
  */
 export const uiIconBodies = {
   // Devices / viewport
@@ -16,8 +18,8 @@ export const uiIconBodies = {
   ruler: '<rect x="2.5" y="7.5" width="19" height="9" rx="1.5"/><path d="M6.5 7.5v3M10.5 7.5v4.5M14.5 7.5v3M18.5 7.5v4.5"/>',
   // Top bar actions
   code: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/>',
-  import: '<path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 19.5h15"/>',
-  export: '<path d="M12 15.5v-11M7.5 9 12 4.5 16.5 9M4.5 19.5h15"/>',
+  import: '<path d="M4.5 19.5h15"/><path class="mj-m" d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/>',
+  export: '<path d="M4.5 19.5h15"/><path class="mj-m" d="M12 15.5v-11M7.5 9 12 4.5 16.5 9"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
   outline: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.6"/>',
@@ -25,9 +27,8 @@ export const uiIconBodies = {
   fullscreen: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   // Right panel views
   style: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
-  settings:
-    '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12H5M19 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/>',
-  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
+  settings: '<path d="M9.67 4.14a2.34 2.34 0 0 1 4.66 0 2.34 2.34 0 0 0 3.32 1.91 2.34 2.34 0 0 1 2.33 4.03 2.34 2.34 0 0 0 0 3.84 2.34 2.34 0 0 1-2.33 4.03 2.34 2.34 0 0 0-3.32 1.91 2.34 2.34 0 0 1-4.66 0 2.34 2.34 0 0 0-3.32-1.91 2.34 2.34 0 0 1-2.33-4.03 2.34 2.34 0 0 0 0-3.84 2.34 2.34 0 0 1 2.33-4.03 2.34 2.34 0 0 0 3.32-1.91Z"/><circle cx="12" cy="12" r="3"/>',
+  layers: '<path d="m3 13 9 5 9-5"/><path class="mj-m" d="m12 3 9 5-9 5-9-5 9-5Z"/>',
   blocks:
     '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   // Trait group headings
@@ -47,8 +48,8 @@ export const uiIconBodies = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',
-  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/>',
-  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  trash: '<path d="M6.5 7l1 12.5h9l1-12.5M10.3 10.5l.3 5.5M13.7 10.5l-.3 5.5"/><path class="mj-m" d="M4.5 7h15M9.5 7V4.5h5V7"/>',
+  copy: '<path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/><rect class="mj-m" x="8" y="8" width="12" height="12" rx="2"/>',
   arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   move: '<path d="M12 3v18M3 12h18M9 5.5 12 2.5l3 3M9 18.5l3 3 3-3M5.5 9 2.5 12l3 3M18.5 9l3 3-3 3"/>',
   inspect: '<path d="M20 11V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="m13 13 8 3-3.5 1.5L16 21z"/>',
@@ -123,7 +124,7 @@ export const uiIconBodies = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11.5 8.5"/>',
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  check: '<path pathLength="1" d="M5 12.5l4.5 4.5L19 7"/>',
   vscode: '<path d="M16.5 3.5 21 5.6v12.8l-4.5 2.1L7 12z"/><path d="M16.5 3.5v17M7 12l-3.5 3-1-1V10l1-1z"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',
   inbox: '<path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M6 5h12l3 8v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-5z"/>',
@@ -142,7 +143,7 @@ export const uiIconBodies = {
   shrink: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
   compare: '<rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/>',
   preset: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>',
-  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  upload: '<path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/><path class="mj-m" d="M12 16V4M7 9l5-5 5 5"/>',
   'list-bullet': '<circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M9.5 7H20M9.5 12H20M9.5 17H20"/>',
   'list-number': '<path d="M4 5.5 5.5 4.5V10M4.2 14.2a1.4 1.4 0 0 1 2.6.6c0 1.3-2.8 2-2.8 3.7h2.9M9.5 7H20M9.5 12H20M9.5 17H20"/>',
   superscript: '<path d="m4 8 8 10M12 8l-8 10M16 9.5c0-1.2 1-2 2-2s2 .7 2 1.8c0 1.6-4 2.4-4 4.2h4"/>',
@@ -152,11 +153,101 @@ export const uiIconBodies = {
   'clear-format': '<path d="M6 5h12M12 5l-3 14"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/>',
   'list-gap': '<path d="M9.5 6H20M9.5 12H20M9.5 18H20"/><path d="M4.5 4v4M4.5 16v4M3 9.5h3M3 14.5h3"/>',
   highlight: '<path d="m14.5 4.5 5 5-8 8H7.5l-1-1v-4z"/><path d="m11.5 7.5 5 5"/><path d="M4 21h16" stroke-width="2.4"/>',
+  // Pages
+  studio: '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 8.5h19M9.2 12l-2.2 2.2 2.2 2.2M14.8 12l2.2 2.2-2.2 2.2"/>',
+  guide: '<path d="M20 12.8c0 4.7-3.3 7.1-7.4 8.5a1.6 1.6 0 0 1-1.2 0C7.3 19.9 4 17.5 4 12.8V6.3a1.3 1.3 0 0 1 1.3-1.3c1.9 0 4-1 5.7-2.4a1.6 1.6 0 0 1 2 0C14.7 4 16.8 5 18.7 5A1.3 1.3 0 0 1 20 6.3z"/><path d="m8.7 12 2.3 2.3 4.3-4.3"/>',
+  spinner: '<path d="M20.5 12A8.5 8.5 0 0 0 12 3.5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
   'text-color': '<path d="M6.5 16 12 4l5.5 12M8.4 12h7.2"/><path d="M4 20h16" stroke-width="3"/>',
 };
 
 export type UiIconName = keyof typeof uiIconBodies;
 
+const R = (x: number, y: number, w: number, h: number, rx = 1.5) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
+const C = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
+const P = (d: string) => `<path d="${d}"/>`;
+
+/** The second tone: what is filled under the outline. The part that carries the meaning, not always the whole shape. */
+const uiIconTones: Partial<Record<UiIconName, string>> = {
+  alert: P('M12 3.5 2.8 19.5h18.4z'),
+  commit: C(12, 12, 3.5),
+  info: C(12, 12, 8.5),
+  clock: C(12, 12, 8.5),
+  mobile: R(7, 2.5, 10, 19, 2.5),
+  tablet: R(4, 3, 16, 18, 2.5),
+  desktop: R(2.5, 4, 19, 13, 2),
+  ruler: R(2.5, 7.5, 19, 9),
+  eye: P('M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z'),
+  style: C(15, 6, 2) + C(9, 12, 2) + C(17, 18, 2),
+  settings: P('M9.67 4.14a2.34 2.34 0 0 1 4.66 0 2.34 2.34 0 0 0 3.32 1.91 2.34 2.34 0 0 1 2.33 4.03 2.34 2.34 0 0 0 0 3.84 2.34 2.34 0 0 1-2.33 4.03 2.34 2.34 0 0 0-3.32 1.91 2.34 2.34 0 0 1-4.66 0 2.34 2.34 0 0 0-3.32-1.91 2.34 2.34 0 0 1-2.33-4.03 2.34 2.34 0 0 0 0-3.84 2.34 2.34 0 0 1 2.33-4.03 2.34 2.34 0 0 0 3.32-1.91Z'),
+  layers: P('m12 3 9 5-9 5-9-5 9-5Z'),
+  blocks: R(3.5, 3.5, 7, 7) + R(13.5, 13.5, 7, 7),
+  grid: R(4, 4, 7, 7) + R(13, 13, 7, 7),
+  layout: P('M5 4h5v16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'),
+  panelLeft: P('M5 4h4v16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'),
+  panelRight: P('M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4Z'),
+  viewPictures: R(3.5, 3.5, 7.5, 10) + R(13, 11.5, 7.5, 9),
+  viewShelf: R(3.5, 4, 10, 16),
+  card: C(8, 12, 2.5),
+  sun: C(12, 12, 4),
+  moon: P('M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z'),
+  search: C(11, 11, 6),
+  trash: P('M6.5 7l1 12.5h9l1-12.5Z'),
+  copy: R(8, 8, 12, 12, 2),
+  inspect: P('m13 13 8 3-3.5 1.5L16 21z'),
+  target: C(12, 12, 7),
+  lock: R(5, 10.5, 14, 10, 2),
+  iconLeft: R(3, 7, 7, 10),
+  iconRight: R(14, 7, 7, 10),
+  iconTop: R(8, 3, 8, 7),
+  iconBottom: R(8, 14, 8, 7),
+  rowCols: R(3, 5, 8, 14),
+  rowStack: R(4, 3, 16, 8),
+  compare: R(3, 4, 8, 16),
+  dot: C(12, 12, 5),
+  palette: P('M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4z'),
+  padH: R(8, 8, 8, 8, 1),
+  padV: R(8, 8, 8, 8, 1),
+  gap: R(3, 5, 6, 14) + R(15, 5, 6, 14),
+  tSection: P('M8 8h8v8H8z'),
+  tColumn: P('M6 3.5h6v17H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z'),
+  tGroup: R(3.5, 5, 7, 14),
+  tImage: P('m4 18 5-5 4 4 2.5-2.5L20 19a2 2 0 0 1-1.5 .5h-13A2 2 0 0 1 4 18Z') + C(9, 10, 1.8),
+  tButton: R(3, 7, 18, 10, 3),
+  tSocial: C(6, 12, 2.5) + C(18, 6, 2.5) + C(18, 18, 2.5),
+  tTable: P('M5.5 4.5h13a2 2 0 0 1 2 2V10h-17V6.5a2 2 0 0 1 2-2Z'),
+  tQuote: P('M4 7h5v5H4zM14 7h5v5h-5z'),
+  tPlay: R(2.5, 4.5, 19, 15, 2),
+  tWrapper: R(6, 7, 12, 10, 1),
+  tBody: R(4, 2.5, 16, 19, 2),
+  tHero: R(2.5, 4.5, 19, 15, 2),
+  tAccordion: R(3.5, 4, 17, 5),
+  tCarousel: R(6, 5, 12, 14),
+  folder: P('M3 10h18v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'),
+  branch: C(6, 5, 2) + C(6, 19, 2) + C(18, 7, 2),
+  merge: C(6, 5, 2) + C(6, 19, 2) + C(18, 12, 2),
+  history: C(12, 12, 9),
+  mail: R(3, 5, 18, 14, 2),
+  inbox: P('M3 13h5l1.5 2.5h5L16 13h5v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z'),
+  send: P('M21 3l-7 18-4-7-7-4z'),
+  pin: P('M8.5 4h7l-1 5.5 2.5 2.5v2H7v-2l2.5-2.5L8.5 4Z'),
+  component: P('M12 3.5 15 6.5 12 9.5 9 6.5zM12 14.5l3 3-3 3-3-3z'),
+  instance: P('M12 4 20 12 12 20 4 12z'),
+  data: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/>' + P('M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v6.5c0 1.4-3.4 2.5-7.5 2.5s-7.5-1.1-7.5-2.5Z'),
+  keyboard: R(2.5, 6, 19, 12, 2),
+  highlight: P('m14.5 4.5 5 5-8 8H7.5l-1-1v-4z'),
+  vscode: P('M16.5 3.5 21 5.6v12.8l-4.5 2.1Z'),
+  studio: P('M5 4h14a2.5 2.5 0 0 1 2.5 2.5v2h-19v-2A2.5 2.5 0 0 1 5 4Z'),
+  guide: P('M20 12.8c0 4.7-3.3 7.1-7.4 8.5a1.6 1.6 0 0 1-1.2 0C7.3 19.9 4 17.5 4 12.8V6.3A1.3 1.3 0 0 1 5.3 5c1.9 0 4-1 5.7-2.4a1.6 1.6 0 0 1 2 0C14.7 4 16.8 5 18.7 5A1.3 1.3 0 0 1 20 6.3z'),
+};
+
+/** What stands inside the `<svg>`: the soft fill, then the lines. */
+export const iconBody = (name: UiIconName) => {
+  const tone = uiIconTones[name];
+  const track = name === 'spinner' ? '<circle cx="12" cy="12" r="8.5" opacity=".25"/>' : '';
+  return `${tone ? `<g class="mj-tone" fill="currentColor" stroke="none" opacity=".2">${tone}</g>` : track}${uiIconBodies[name]}`;
+};
+
 /** Inline SVG for a UI icon; sized by the surrounding CSS. */
 export const uiIcon = (name: UiIconName, className = '') =>
-  `<svg${className ? ` class="${className}"` : ''} viewBox="0 0 24 24" style="fill:none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${uiIconBodies[name]}</svg>`;
+  `<svg data-i="${name}"${className ? ` class="${className}"` : ''} viewBox="0 0 24 24" style="fill:none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconBody(name)}</svg>`;

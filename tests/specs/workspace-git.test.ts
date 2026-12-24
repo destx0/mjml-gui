@@ -4,7 +4,7 @@
 import { TextDecoder, TextEncoder } from 'util';
 Object.assign(globalThis, { TextEncoder, TextDecoder });
 
-import { createGitFs, exists, list, readText, rename, writeFile } from '../../src/workspace/fsa';
+import { createGitFs, exists, keep, list, remove, readText, rename, writeFile } from '../../src/workspace/fsa';
 import { createRepo, FALLBACK_GIT_DIR, mergeText } from '../../src/workspace/git';
 import { memRoot } from '../helpers/memoryFsa';
 
@@ -17,6 +17,20 @@ describe('File System Access helpers', () => {
     await rename(root, 'p/emails/a.mjml', 'p/emails/b.mjml');
     expect(await exists(root, 'p/emails/a.mjml')).toBe(null);
     expect(await exists(root, 'p/emails/b.mjml')).toBe('file');
+  });
+
+  test('keep puts back a deleted folder and file', async () => {
+    const root = memRoot();
+    await writeFile(root, 'mail/a.vm', 'a');
+    await writeFile(root, 'mail/cases/1.xml', '<x/>');
+    await writeFile(root, 'other.vm', 'o');
+    const back = await keep(root, ['mail', 'other.vm', 'missing']);
+    await remove(root, 'mail', true);
+    await remove(root, 'other.vm');
+    await back();
+    expect(await readText(root, 'mail/cases/1.xml')).toBe('<x/>');
+    expect(await readText(root, 'mail/a.vm')).toBe('a');
+    expect(await readText(root, 'other.vm')).toBe('o');
   });
 
   test('git fs adapter reports node-style errors', async () => {
@@ -80,6 +94,23 @@ describe('project repo', () => {
     expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('one\ntwo\nthree\n');
     expect(await exists(root, 'proj/emails/tmp.mjml')).toBe(null);
     expect(await repo.status()).toEqual([]);
+  });
+
+  test('a discard can be undone: edits, new files and deletions come back', async () => {
+    const { root, repo } = await setup();
+    await writeFile(root, '/proj/emails/gone.mjml', 'gone');
+    await repo.commitAll('Two files');
+    await writeFile(root, '/proj/emails/welcome.mjml', 'edited');
+    await writeFile(root, '/proj/emails/tmp.mjml', 'tmp');
+    await remove(root, '/proj/emails/gone.mjml');
+    const before = await repo.status();
+    const undo = await repo.discard();
+    expect(await readText(root, 'proj/emails/gone.mjml')).toBe('gone');
+    await undo();
+    expect(await readText(root, 'proj/emails/welcome.mjml')).toBe('edited');
+    expect(await readText(root, 'proj/emails/tmp.mjml')).toBe('tmp');
+    expect(await exists(root, 'proj/emails/gone.mjml')).toBe(null);
+    expect(await repo.status()).toEqual(before);
   });
 
   test('branches: create, switch (refused when dirty), merge cleanly', async () => {

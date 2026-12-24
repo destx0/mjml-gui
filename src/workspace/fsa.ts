@@ -144,6 +144,18 @@ export async function copy(root: DirHandle, from: string, to: string): Promise<v
   for (const entry of await list(root, from)) await copy(root, joinPath(from, entry.name), joinPath(to, entry.name));
 }
 
+/** Holds on to what is at `paths` now (files, whole folders); the result puts it back, for Undo after a delete. */
+export async function keep(root: DirHandle, paths: string[]): Promise<() => Promise<void>> {
+  const files: [string, Uint8Array][] = [];
+  const read = async (path: string): Promise<void> => {
+    const kind = await exists(root, path);
+    if (kind === 'directory') for (const entry of await list(root, path)) await read(joinPath(path, entry.name));
+    else if (kind) files.push([path, new Uint8Array(await (await (await getFile(root, path)).getFile()).arrayBuffer())]);
+  };
+  for (const path of paths) await read(path);
+  return () => eachFew(files, ([path, bytes]) => writeFile(root, path, bytes));
+}
+
 /** Rename = copy + remove (portable across Chromium versions). */
 export async function rename(root: DirHandle, from: string, to: string): Promise<void> {
   if (joinPath(from) === joinPath(to)) return;

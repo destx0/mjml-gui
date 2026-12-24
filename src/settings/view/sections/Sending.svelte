@@ -42,7 +42,7 @@
       server = saved;
       key = '';
       status = statusOf(saved.enabled, saved.from);
-      toast(saved.enabled ? 'Sending is set up.' : 'Saved. Add a key, a sender and who may receive tests to send.');
+      toast(saved.enabled ? 'Sending is set up.' : 'Saved. Add a key, a sender and who may receive tests to send.', { kind: 'done' });
     } catch (err: any) {
       toast(`Couldn’t save: ${err?.message || err}`, { kind: 'error' });
     } finally {
@@ -116,7 +116,7 @@
         onclick={() => {
           forgetAllRecipients();
           refresh();
-          toast('Forgot every test recipient.');
+          toast('Forgot every test recipient.', { kind: 'done' });
         }}>Forget all</Button>
     {/if}
   {/snippet}

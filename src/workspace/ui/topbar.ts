@@ -58,7 +58,7 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
   if (status) commandsEl?.append(crumb);
 
   /* ---------------- right: Save version (between undo/redo and Export) ---------------- */
-  const saveDot = el('span', { class: `${W}-save-dot`, 'aria-hidden': 'true' });
+  const saveDot = el('span', { class: `${W}-save-dot`, 'aria-hidden': 'true' }, icon('check'));
   const saveBtn = el('button', { type: 'button', class: `${W}-save` }, saveDot, el('span', { class: `${W}-save-label` }, 'Save'));
   saveBtn.title = `Save a version of the project (${keyHint('S')})`;
   saveBtn.addEventListener('click', () => void saveVersion());
@@ -122,6 +122,8 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
     branchBtn.innerHTML = '';
     branchBtn.append(icon('branch'), el('span', {}, branch), icon('chevron'));
     const n = changes.length;
+    // Saved just now: the tick draws itself. Already saved when it opened: it is simply there.
+    saveBtn.classList.toggle('mj-done', !n && (saveBtn.classList.contains(`${W}-save-dirty`) || saveBtn.classList.contains('mj-done')));
     saveBtn.classList.toggle(`${W}-save-dirty`, n > 0);
     saveBtn.disabled = !n;
     (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? 'Save' : 'Saved';

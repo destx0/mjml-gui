@@ -3,8 +3,9 @@
  * Delegates folder connect/sync/conflict-banner operations to `./folderSyncOps`.
  */
 import { plural } from '../../core/dom';
+import { keep } from '../../workspace/fsa';
 import { appPreferences } from '../../settings/preferences';
-import { confirm as confirmDialog, prompt as promptDialog } from '../../workspace/ui/kit';
+import { confirm as confirmDialog, prompt as promptDialog, undoToast } from '../../workspace/ui/kit';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import {
   FolderFileEntry,
@@ -557,8 +558,14 @@ export function createFolderController(deps: FolderControllerDeps) {
     const ok = await confirmDialog('Delete email?', `Delete ${d.path}${dd ? ' and its test data' : ''} from ${folderName()} on disk?`, 'Delete', true);
     if (!ok || isClosed() || !state.folder) return;
     const i = state.docs.indexOf(d);
+    const root = state.folder;
+    let putBack: () => Promise<void>;
     try {
-      await trackWrite(deleteEmailFromFolder(state.folder, d.entry, state.folderEntries, dd?.dataDir));
+      // What goes is the email's own folder, or the file and its test data.
+      const data = dd?.dataDir && dd.dataDir !== d.entry.dir ? dd.dataDir : '';
+      const alone = d.entry.dir && !data && !state.folderEntries.some((e) => e.id !== d.id && e.dir === d.entry!.dir);
+      putBack = await keep(root, alone ? [d.entry.dir] : [d.entry.path, data].filter(Boolean));
+      await trackWrite(deleteEmailFromFolder(root, d.entry, state.folderEntries, dd?.dataDir));
     } catch (err) {
       say(`Couldn’t delete ${d.name}: ${err instanceof Error ? err.message : String(err)}`, 'error');
       return;
@@ -577,7 +584,10 @@ export function createFolderController(deps: FolderControllerDeps) {
     runs.delete(d.id);
     cache.invalidateFile(d.id);
     scheduleFolderConfig();
-    say(`Deleted ${d.name}`);
+    undoToast(`Deleted ${d.name}`, async () => {
+      await trackWrite(putBack());
+      if (!isClosed() && state.folder === root) await syncOps.syncFolder();
+    });
     if (state.current === d) {
       state.current = null;
       select(state.docs[Math.min(i, state.docs.length - 1)] || null);
@@ -586,6 +596,7 @@ export function createFolderController(deps: FolderControllerDeps) {
 
   const removeUpload = (d: Doc) => {
     const i = state.docs.indexOf(d);
+    const wasOpen = state.current === d;
     state.docs = state.docs.filter((x) => x !== d);
     state.browserUploads = state.docs.filter((x) => x.kind === 'upload');
     deleteFile(d.id);
@@ -595,6 +606,13 @@ export function createFolderController(deps: FolderControllerDeps) {
       state.current = null;
       select(state.docs[Math.min(i, state.docs.length - 1)] || null);
     } else refreshTree();
+    undoToast(`Removed ${d.name}`, () => {
+      if (isClosed()) return;
+      state.docs = state.docs.toSpliced(i, 0, d);
+      state.browserUploads = state.docs.filter((x) => x.kind === 'upload');
+      if (d.upload) saveFile(d.upload);
+      wasOpen ? select(d) : refreshTree();
+    });
   };
 
   const persistUpload = (d: Doc) => {

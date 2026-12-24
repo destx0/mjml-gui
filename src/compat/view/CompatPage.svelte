@@ -193,7 +193,7 @@
 <svelte:document onkeydowncapture={onKey} />
 
 <div class="ui page-overlay grid-cols-[minmax(0,1fr)]" data-page="compat" role="dialog" aria-label="Compatibility" data-detail-open={showDetail || undefined}>
-  <AppHeader title="Compatibility" {onHome} {onMenu} {onClose}>
+  <AppHeader title="Compatibility" icon="guide" {onHome} {onMenu} {onClose}>
     {#snippet center()}
       <SearchField bind:el={searchEl} bind:value={input} hint="/" aria-label="Search features" placeholder="Search a property, tag or unit: gap, <video>, rem, :hover" />
     {/snippet}

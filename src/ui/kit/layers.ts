@@ -4,4 +4,5 @@
  */
 const FLOATING = '.mjws-backdrop, .mjws-menu, [data-slot="select-content"], [data-slot="popover-content"]';
 
-export const floatingLayerOpen = () => !!document.querySelector(FLOATING);
+/** On its way out (ui/feel.ts `leave`): no longer anyone's. */
+export const floatingLayerOpen = () => Array.from(document.querySelectorAll<HTMLElement>(FLOATING)).some((l) => l.dataset.leaving === undefined);

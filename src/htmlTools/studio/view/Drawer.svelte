@@ -28,7 +28,7 @@
 
 <aside class={['flex min-h-0 min-w-0 flex-col bg-canvas', prefs.left && 'border-r border-line']} hidden={!ui.drawerOn} data-drawer={view}>
   <div class="ui flex h-[34px] flex-none items-center gap-1 border-b border-line px-1.5">
-    <div class="flex flex-none gap-px" role="tablist" aria-label="Side panel">
+    <div class="mj-slide flex flex-none gap-px [--mj-slide:var(--mj-active)]" role="tablist" aria-label="Side panel">
       {#each VIEWS as v (v.id)}
         <button
           type="button"
@@ -40,7 +40,7 @@
           data-badge={v.id === 'changes' && ui.changes ? (ui.changes > 99 ? '99+' : ui.changes) : undefined}
           class={[
             'relative grid size-6 place-items-center rounded-md hover:bg-hover',
-            view === v.id ? 'bg-hover text-primary' : 'text-fg-3 hover:text-fg',
+            view === v.id ? 'bg-active text-primary' : 'text-fg-3 hover:text-fg',
             'data-badge:after:absolute data-badge:after:-right-0.5 data-badge:after:-top-px data-badge:after:h-3 data-badge:after:min-w-3 data-badge:after:rounded-full data-badge:after:bg-primary data-badge:after:px-[3px] data-badge:after:text-center data-badge:after:text-[8px]/3 data-badge:after:font-bold data-badge:after:text-primary-foreground data-badge:after:content-[attr(data-badge)]',
           ]}
           onclick={() => act.drawerView(v.id)}>

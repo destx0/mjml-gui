@@ -418,7 +418,7 @@
   <div
     role="dialog"
     aria-label="Search and commands"
-    class="flex h-fit w-full flex-col overflow-hidden rounded-xl bg-popover shadow-[0_0_0_1px_var(--mj-line-2),var(--mj-shadow),0_24px_64px_rgb(0_0_0/0.35)]"
+    class="palette flex h-fit w-full flex-col overflow-hidden rounded-xl bg-popover shadow-[0_0_0_1px_var(--mj-line-2),var(--mj-shadow),0_24px_64px_rgb(0_0_0/0.35)]"
     style="max-width:{width}px">
     <div class="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-line px-4">
       {#if levels.length}
@@ -444,7 +444,7 @@
         autocapitalize="off"
         spellcheck="false"
         class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-lg text-fg outline-none! placeholder:text-fg-3" />
-      {#if busy}<Icon name="reset" size={15} class="animate-spin text-fg-3" />{/if}
+      {#if busy}<Icon name="spinner" size={15} class="animate-spin text-fg-3" />{/if}
       {#if mode === '%' && !level && rows.length}<span class="shrink-0 text-sm text-fg-3 tabular">{plural(rows.length, 'line')}</span>{/if}
     </div>
 
@@ -474,3 +474,10 @@
     {/if}
   </div>
 </div>
+
+<style>
+  .palette {
+    animation: mj-pop var(--mj-mid) var(--mj-ease);
+    transform-origin: top center;
+  }
+</style>

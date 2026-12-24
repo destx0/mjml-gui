@@ -19,6 +19,7 @@ import {
   h,
   numberField,
   segmentedField,
+  fontField,
   selectField,
   textField,
   toggleField,
@@ -1340,7 +1341,7 @@ export function mahEmailSections(editor: Editor): Built {
         write: (on) => setBodyAttrs(editor, { 'trim-end': on ? null : '' }),
       }),
     );
-    add('Font', selectField(bb, { attr: 'style:font-family', options: fontOptions(editor), allowEmpty: 'Class', full: true, title: 'The email’s font' }));
+    add('Font', fontField(bb, { attr: 'style:font-family', options: fontOptions(editor), allowEmpty: 'Class', full: true, title: 'The email’s font' }));
     add('Language', textField(bb, { attr: 'lang', placeholder: 'en', title: 'Screen readers read the email in this language (en, en-GB, cy…)', mono: true }));
     add(
       'Direction',
@@ -1374,9 +1375,9 @@ ${CONDITIONS_CSS}
 .mah-field-wrap > :first-child { flex: 1; min-width: 0; }
 .mah-slot-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .mah-slot-hint { font-size: 12px; line-height: 1.45; color: var(--mj-fg-2, inherit); margin-bottom: 8px; }
-.mah-token-pop { flex-direction: column; width: 200px; max-height: 260px; overflow: auto; gap: 2px; padding: 5px; }
+.mah-token-pop { flex-flow: column nowrap; width: 200px; max-height: 260px; overflow: auto; gap: 2px; padding: 5px; }
 .mah-tok-item {
-  display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 6px; border: 0; border-radius: 5px;
+  display: flex; align-items: center; flex: none; gap: 7px; width: 100%; padding: 4px 6px; border: 0; border-radius: 5px;
   background: none; color: var(--mj-fg); cursor: pointer; text-align: left; font: 12px/1.3 var(--mj-font, sans-serif);
 }
 .mah-tok-item:hover { background: var(--mj-hover, rgba(255,255,255,.08)); }

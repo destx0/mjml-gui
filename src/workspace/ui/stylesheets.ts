@@ -120,7 +120,7 @@ export async function openStylesheetEditor(
       );
       if (!ok) return false;
       await session.saveLibraryStylesheet(path, text);
-      toast(`Updated shared style “${label}” across all projects`);
+      toast(`Updated shared style “${label}” across all projects`, { kind: 'done' });
       return true;
     }
 
@@ -152,7 +152,7 @@ export async function openStylesheetEditor(
           await session.refreshLibrary();
           session.filesChanged();
           session.refreshStatus();
-          toast(`Copied “${label}” into this project’s styles/ (overrides shared library locally)`);
+          toast(`Copied “${label}” into this project’s styles/ (overrides shared library locally)`, { kind: 'done' });
           await openStylesheetEditor(editor, session, path, { scope: 'project' });
         }
       : undefined;

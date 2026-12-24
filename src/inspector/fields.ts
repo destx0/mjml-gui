@@ -9,6 +9,8 @@ import { UiIconName, uiIcon } from '../icons';
 import { Binding, FieldValue } from './binding';
 import { isMahActive } from '../mah/editor/state';
 import { mahTokens } from '../mah/editor/tokens';
+import { leave } from '../ui/feel';
+import { TRY, tryOnHover, tryValue } from './tryOut';
 
 export interface Field {
   el: HTMLElement;
@@ -285,6 +287,69 @@ export function selectField(
   return { el, update };
 }
 
+/**
+ * The font of a text: a select whose list shows each font in itself, and in
+ * the email while it is pointed at. Typing a name still jumps to it.
+ */
+export function fontField(binding: Binding, o: Parameters<typeof selectField>[1]): Field {
+  const field = selectField(binding, o);
+  const select = field.el.querySelector('select')!;
+  let close: (() => void) | null = null;
+  const open = () => {
+    if (close) return close();
+    const current = select.value;
+    const pop = h('div', { class: `${CLS}-brand-pop mah-token-pop ${CLS}-font-pop`, role: 'dialog', 'aria-label': o.title || 'Font' });
+    const options = o.allowEmpty === undefined ? o.options : [{ value: '', label: o.allowEmpty }, ...o.options];
+    options.forEach((opt) => {
+      const item = h('button', { type: 'button', class: 'mah-tok-item', [TRY]: opt.value, 'aria-pressed': String(opt.value === current) }, `<span>${escapeHtml(opt.label)}</span>`);
+      if (opt.value) item.style.fontFamily = opt.value;
+      item.addEventListener('click', () => {
+        close?.();
+        binding.set({ [o.attr]: opt.value });
+        field.update();
+      });
+      pop.append(item);
+    });
+    const back = tryOnHover(pop, tryValue(binding, o.attr));
+    const outside = (e: Event) => !pop.contains(e.target as Node) && !field.el.contains(e.target as Node) && close?.();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close?.();
+      select.focus();
+    };
+    close = () => {
+      close = null;
+      back();
+      leave(pop, {}, 80);
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', esc, true);
+    };
+    document.body.append(pop);
+    const r = field.el.getBoundingClientRect();
+    const height = pop.offsetHeight;
+    const up = r.bottom + 4 + height > innerHeight - 8 && r.top > height + 12;
+    pop.style.width = `${Math.max(180, Math.round(r.width))}px`;
+    pop.style.left = `${Math.max(8, Math.min(Math.round(r.left), innerWidth - Math.max(180, r.width) - 8))}px`;
+    pop.style.top = `${Math.round(up ? r.top - height - 4 : Math.max(8, Math.min(r.bottom + 4, innerHeight - height - 8)))}px`;
+    (pop.querySelector<HTMLElement>('[aria-pressed="true"]') || pop.querySelector('button'))?.focus();
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', esc, true);
+  };
+  select.addEventListener('mousedown', (e) => {
+    if (e.button) return;
+    e.preventDefault();
+    select.focus();
+    open();
+  });
+  select.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ' && !(e.altKey && /^Arrow(Up|Down)$/.test(e.key))) return;
+    e.preventDefault();
+    open();
+  });
+  return field;
+}
+
 // ---------------------------------------------------------------------------
 // Segmented control (icons)
 // ---------------------------------------------------------------------------
@@ -389,7 +454,7 @@ export function colorField(
   el.append(brand, clear, resetButton(binding, [o.attr]));
   brand.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    openBrandColors(binding.editor, brand, binding.get(o.attr).value, (color) => pick(color));
+    openBrandColors(binding.editor, brand, binding.get(o.attr).value, (color) => pick(color), tryValue(binding, o.attr));
   });
 
   const update = () => {
@@ -440,12 +505,14 @@ export function colorField(
  * Under a color field: the last colors picked, then the email's color tokens
  * (`$name: #hex` in `styles/tokens.scss`). Click one to use it.
  */
-export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, current: string, use: (color: string) => void) {
+export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, current: string, use: (color: string) => void, show: (color: string | null) => void = () => {}) {
   document.querySelector(`.${CLS}-brand-pop`)?.remove();
   const doc = anchor.ownerDocument || document;
   const pop = h('div', { class: `${CLS}-brand-pop mah-token-pop`, role: 'dialog', 'aria-label': 'Colors' });
+  const back = tryOnHover(pop, show);
   const close = () => {
-    pop.remove();
+    back();
+    leave(pop, {}, 80);
     doc.removeEventListener('mousedown', outside, true);
     doc.removeEventListener('keydown', esc, true);
   };
@@ -462,13 +529,14 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
           type: 'button',
           class: `${CLS}-brand-chip`,
           title: `${color.toUpperCase()} (recent)`,
+          [TRY]: color,
           'aria-label': color,
           'aria-pressed': String(color === String(current).toLowerCase()),
         });
         chip.style.setProperty('--sw', color);
         chip.addEventListener('click', () => {
-          use(color);
           close();
+          use(color);
         });
         row.appendChild(chip);
       });
@@ -481,14 +549,15 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
           type: 'button',
           class: 'mah-tok-item',
           title: `${tok.name}: ${tok.value}`,
+          [TRY]: tok.value,
           'aria-label': `${tok.name} (${tok.value})`,
           'aria-pressed': String(tok.value.toLowerCase() === String(current).toLowerCase()),
         },
         `<span class="mah-tok-sw" style="--sw:${escapeAttr(tok.value)}"></span><span class="mah-tok-name">${escapeHtml(tok.name)}</span><span class="mah-tok-val">${escapeHtml(tok.value)}</span>`,
       );
       item.addEventListener('click', () => {
-        use(tok.value);
         close();
+        use(tok.value);
       });
       pop.appendChild(item);
     });
@@ -496,9 +565,12 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
   };
   paint();
   const r = anchor.getBoundingClientRect();
-  pop.style.top = `${Math.round(r.bottom + 4)}px`;
   pop.style.left = `${Math.max(8, Math.min(Math.round(r.right - 180), window.innerWidth - 208))}px`;
   doc.body.appendChild(pop);
+  // Below the field; where the page ends before the list does, above it.
+  const height = pop.offsetHeight;
+  const up = r.bottom + 4 + height > innerHeight - 8 && r.top > height + 12;
+  pop.style.top = `${Math.round(up ? r.top - height - 4 : Math.max(8, Math.min(r.bottom + 4, innerHeight - height - 8)))}px`;
   (pop.querySelector<HTMLElement>('[aria-pressed="true"]') || pop.querySelector('button'))?.focus();
   doc.addEventListener('mousedown', outside, true);
   doc.addEventListener('keydown', esc, true);
@@ -871,11 +943,9 @@ export function borderField(binding: Binding, o: { attr: string }): Field {
     const v = binding.get(o.attr);
     return { v, parts: parseBorder(v.value === 'none' ? '' : v.value) };
   };
-  const write = (parts: { width: string; style: string; color: string }, opts?: { transient?: boolean }) => {
-    const width = parts.width || '1px';
-    const value = parts.style === 'none' || (!parts.color && !parts.width && !parts.style) ? '' : `${withPx(width)} ${parts.style || 'solid'} ${parts.color || '#000000'}`;
-    binding.set({ [o.attr]: value }, opts);
-  };
+  const shorthand = (parts: { width: string; style: string; color: string }) =>
+    parts.style === 'none' || (!parts.color && !parts.width && !parts.style) ? '' : `${withPx(parts.width || '1px')} ${parts.style || 'solid'} ${parts.color || '#000000'}`;
+  const write = (parts: { width: string; style: string; color: string }, opts?: { transient?: boolean }) => binding.set({ [o.attr]: shorthand(parts) }, opts);
 
   const width = numberField(binding, {
     attr: `${o.attr}:width`,
@@ -909,7 +979,7 @@ export function borderField(binding: Binding, o: { attr: string }): Field {
   const brand = h('button', { type: 'button', class: `${CLS}-brand`, title: 'Brand and recent colors', 'aria-label': 'Brand and recent colors', 'aria-haspopup': 'true' }, uiIcon('palette'));
   brand.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    openBrandColors(binding.editor, brand, read().parts.color, (value) => (write({ ...read().parts, color: value }), rememberColor(value)));
+    openBrandColors(binding.editor, brand, read().parts.color, (value) => (write({ ...read().parts, color: value }), rememberColor(value)), tryValue(binding, o.attr, (color) => shorthand({ ...read().parts, color })));
   });
   color.appendChild(brand);
   hex.addEventListener('change', () => {

@@ -3,6 +3,7 @@
  * Leaf UI primitive so panels, canvasDesk, and token pickers don't cycle.
  */
 import { UiIconName, uiIcon } from '../icons';
+import { leave } from './feel';
 
 /** A small popover menu under `anchor`; closes on outside click, Esc or pick. */
 export type PopoverItem =
@@ -61,6 +62,8 @@ export function popoverMenu(anchor: HTMLElement | { x: number; y: number } | und
     const up = menu.offsetHeight > innerHeight - below - 8 && over > innerHeight - below;
     const room = up ? over - 8 : innerHeight - below - 8;
     menu.style.top = `${up ? Math.max(8, over - menu.offsetHeight) : below}px`;
+    menu.style.setProperty('--mj-origin', up ? 'bottom right' : 'top right');
+    up && menu.style.setProperty('--mj-from', '4px');
     menu.style.maxHeight = `${Math.max(120, room)}px`;
     menu.style.left = `${Math.max(8, Math.min((rect?.right ?? w) - w, innerWidth - w - 8))}px`;
   }
@@ -68,7 +71,7 @@ export function popoverMenu(anchor: HTMLElement | { x: number; y: number } | und
   const onDown = (e: Event) => !menu.contains(e.target as Node) && !el?.contains(e.target as Node) && close();
   const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close());
   function close() {
-    menu.remove();
+    leave(menu, {}, 80);
     document.removeEventListener('pointerdown', onDown, true);
     document.removeEventListener('keydown', onKey, true);
   }

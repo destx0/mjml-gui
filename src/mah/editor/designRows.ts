@@ -19,6 +19,7 @@ import {
   parseBorder,
   radiusField,
   segmentedField,
+  fontField,
   selectField,
   sidedBorderField,
   textField,
@@ -59,7 +60,7 @@ export function virtualBinding(b: Binding, read: (attr: string) => string, write
 /* ------------------------------------------------------------- type */
 
 export function typographyRows(editor: Editor, b: Binding, add: AddRow, lines = b): void {
-  add('Font', selectField(b, { attr: 'style:font-family', options: fontOptions(editor), allowEmpty: 'Inherit', title: 'Font family', full: true }));
+  add('Font', fontField(b, { attr: 'style:font-family', options: fontOptions(editor), allowEmpty: 'Inherit', title: 'Font family', full: true }));
   add('Weight', selectField(b, { attr: 'style:font-weight', options: WEIGHTS, allowEmpty: 'Inherit', title: 'Font weight', full: true }));
   add(
     'Line height',

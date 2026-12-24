@@ -15,10 +15,11 @@ import { velocity } from '../../../templating/velocity';
 import { mountComponent } from '../../../ui/kit';
 import { pref } from '../../../settings/preferences';
 import { kvDel, kvGet, kvSet } from '../../idb';
-import { OpenFile, Session } from '../../session';
+import { recentFiles, rememberFile } from '../../recent';
+import { OpenFile, Session, evState } from '../../session';
 import { LIBRARY_ID, Project, ProjectInfo, ProjectStart } from '../../workspace';
 import { appHeaderLinks, setAppMenuContext } from '../appMenu';
-import { type MenuAnchor, confirm, dialog, el, menu, prompt, toast } from '../kit';
+import { type MenuAnchor, confirm, dialog, el, menu, prompt, toast, undoToast } from '../kit';
 import { setCovered } from '../../../ui/cover';
 import { openStylesheetEditor } from '../stylesheets';
 import { openInVsCode, rememberFolderPath } from '../vscode';
@@ -160,11 +161,25 @@ export function createHome(editor: Editor, session: Session) {
     const turn = ++reading;
     try {
       const projects = await ws.listProjects();
-      if (turn === reading) home.projects = projects.filter((p) => p.id !== making);
+      if (turn !== reading) return;
+      home.projects = projects.filter((p) => p.id !== making);
+      home.recent = recent(home.projects);
     } catch (err: any) {
       if (turn === reading) home.error = err?.message || String(err);
     }
   }
+
+  /** The files to go on with: those still there. */
+  const recent = (projects: ProjectInfo[]) =>
+    recentFiles(session.state.workspace!.name).flatMap((file) => {
+      const project = projects.find((p) => p.id === file.project);
+      return project && (file.kind !== 'email' || project.emails.includes(file.name)) ? [{ ...file, projectName: project.name }] : [];
+    });
+  const remember = () => {
+    const { workspace, project, file } = session.state;
+    if (workspace && project && !project.isLibrary && file) rememberFile(workspace.name, project.id, file);
+  };
+  editor.on(evState, remember);
 
   /** Projects made, removed or edited outside the app (a sync, a file manager): the list again, without a reload. */
   let looking = false;
@@ -192,7 +207,7 @@ export function createHome(editor: Editor, session: Session) {
   /** Makes a project with its card in the list meanwhile, then has it listed at once. */
   async function make(name: string, run: () => Promise<Project>): Promise<Project> {
     home.creating = name;
-    if (!home.shown) toast(`Creating “${name}”…`);
+    if (!home.shown) toast(`Creating “${name}”…`, { kind: 'busy' });
     try {
       const project = await run();
       const info = await session.state.workspace!.projectInfo(project.id);
@@ -233,7 +248,7 @@ export function createHome(editor: Editor, session: Session) {
         [
           { label: 'Open', run: () => library.onOpen(name) },
           { separator: true, label: '' },
-          { label: 'Delete…', icon: 'trash', danger: true, run: () => void deleteComponent(name) },
+          { label: 'Delete', icon: 'trash', danger: true, run: () => void deleteComponent(name) },
         ],
         { align: 'right' },
       ),
@@ -244,10 +259,21 @@ export function createHome(editor: Editor, session: Session) {
     },
   };
   async function deleteComponent(name: string) {
-    if (!(await confirm('Delete component?', `“${name}” will be deleted from the shared library. Projects keep their own copies.`, 'Delete', true))) return;
-    await (await session.library()).deleteComponent(name);
-    editor.trigger('workspace:library-changed');
-    await showLibrary();
+    const lib = await session.library();
+    const [src, data] = [await lib.readComponent(name), await lib.readData('component', name)];
+    const changed = async () => {
+      editor.trigger('workspace:library-changed');
+      if (home.shown && home.library) await showLibrary();
+    };
+    await lib.deleteComponent(name);
+    await changed();
+    // Projects keep their own copies.
+    undoToast(`Deleted “${name}” from the shared library`, async () => {
+      if ((await lib.components()).includes(name)) throw new Error(`there is a new “${name}”`);
+      await lib.writeComponent(name, src);
+      if (data !== null) await lib.writeData('component', name, data);
+      await changed();
+    });
   }
 
   /** The first email of a project as HTML, its pictures from the project's folder until `release`. */
@@ -268,7 +294,7 @@ export function createHome(editor: Editor, session: Session) {
     try {
       const project = await make(choice.name, () => ws.createProject(choice.name, { start: choice.start, onFolder: (id) => (making = id) }));
       // Gone somewhere else meanwhile: not pulled away from there.
-      if (onHome && !home.shown) toast(`Created “${choice.name}”`);
+      if (onHome && !home.shown) toast(`Created “${choice.name}”`, { kind: 'done' });
       else await openProject(project.id);
     } catch (err: any) {
       console.error('[mahMail] new project failed', err);
@@ -298,6 +324,9 @@ export function createHome(editor: Editor, session: Session) {
       anchor,
       [
         { label: 'Open', run: () => openProject(info.id) },
+        ...(info.emails.length > 1
+          ? [{ label: 'Open an email', icon: 'mail' as const, items: info.emails.map((name) => ({ label: name.replace(/\.mah$/, ''), icon: 'mail' as const, run: () => openProject(info.id, { kind: 'email', name }) })) }]
+          : []),
         { label: 'Open in VS Code', icon: 'vscode', run: () => openInVsCode(session, { scope: 'project', projectId: info.id }) },
         { separator: true, label: '' },
         { label: 'Rename…', run: () => renameProject(info) },
@@ -333,7 +362,7 @@ export function createHome(editor: Editor, session: Session) {
     if (!ws || home.creating) return;
     try {
       await make(`${info.name} copy`, () => ws.duplicateProject(info.id, (id) => (making = id)));
-      toast(`Duplicated “${info.name}”`);
+      toast(`Duplicated “${info.name}”`, { kind: 'done' });
     } catch (err: any) {
       toast(`Couldn't duplicate the project: ${err?.message || err}`, { kind: 'error', ms: 6000 });
     }
@@ -341,13 +370,24 @@ export function createHome(editor: Editor, session: Session) {
   }
 
   async function deleteProject(info: ProjectInfo) {
-    const ok = await confirm('Delete project?', `“${info.name}” and its whole version history will be deleted from the folder. This can't be undone.`, 'Delete', true);
-    if (!ok || !session.state.workspace) return;
+    const ok = await confirm('Delete project?', `“${info.name}” and its whole version history will be deleted from the folder. You can undo it for a few seconds, then it is gone for good.`, 'Delete', true);
+    const ws = session.state.workspace;
+    if (!ok || !ws) return;
     // The open one: leave it first.
     if (session.state.project?.id === info.id) await goHome();
-    await session.state.workspace.deleteProject(info.id);
-    toast(`Deleted “${info.name}”`);
+    // Gone from the lists now, from the disk once it can't be undone. Closing the app before that keeps it.
+    ws.setLeaving(info.id, true);
     await repaint();
+    const back = async () => {
+      ws.setLeaving(info.id, false);
+      await repaint();
+    };
+    undoToast(`Deleted “${info.name}”`, back, () => {
+      ws.deleteProject(info.id).catch(async (err) => {
+        await back();
+        toast(`Couldn't delete “${info.name}”: ${err?.message || err}`, { kind: 'error' });
+      });
+    });
   }
 
   async function openProject(id: string, file?: OpenFile) {
@@ -445,7 +485,7 @@ export function createHome(editor: Editor, session: Session) {
     onBrowserStorage: () => void useBrowserStorage(),
     onFolderMenu: (anchor: HTMLElement) => void folderMenu(anchor),
     onNew: () => void newProject(),
-    onOpen: (id: string) => void openProject(id),
+    onOpen: (id: string, file?: OpenFile) => void openProject(id, file),
     onOpenLibrary: () => void showLibrary(),
     library,
     onProjectMenu: (info: ProjectInfo, anchor: HTMLElement) => void projectMenu(info, anchor),

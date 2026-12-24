@@ -74,9 +74,9 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     { label: 'Projects', icon: 'folder', checked: home && !covered, run: toProjects },
     // Send test sends the open design (or .eml files) and sits over an open email.
     { label: 'Send test', icon: 'send', disabled: !project, run: run(cmdSendPanel) },
-    { label: 'Studio', icon: 'compare', run: run(cmdStudio) },
+    { label: 'Studio', icon: 'studio', run: run(cmdStudio) },
     { label: 'PNG fixer', icon: 'tImage', run: run(cmdPngFixer) },
-    { label: 'Compatibility guide', icon: 'mail', run: run(cmdCompatGuide) },
+    { label: 'Compatibility guide', icon: 'guide', run: run(cmdCompatGuide) },
   ];
   hasPalette() &&
     items.unshift(

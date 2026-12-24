@@ -6,6 +6,7 @@
 import type { MenuItem } from '../../core/contextMenu';
 import { el } from '../../core/dom';
 import { uiIcon } from '../../icons';
+import { leave } from '../../ui/feel';
 import { ensureWorkspaceStyles } from './styles';
 
 const W = 'mjws';
@@ -56,7 +57,7 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
   const closeFrom = (depth: number) => {
     while (levels.length > depth) {
       const gone = levels.pop()!;
-      gone.box.remove();
+      leave(gone.box, {}, 80);
       gone.from?.setAttribute('aria-expanded', 'false');
     }
   };
@@ -149,6 +150,12 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
     box.style.top = `${Math.max(EDGE, Math.min(r.top - 4, innerHeight - box.offsetHeight - EDGE))}px`;
   }
 
+  /** It opens out of the corner that touches what opened it. */
+  const grows = (box: HTMLElement, up: boolean, left: boolean) => {
+    box.style.setProperty('--mj-origin', `${up ? 'bottom' : 'top'} ${left ? 'right' : 'left'}`);
+    up && box.style.setProperty('--mj-from', '4px');
+  };
+
   const main = draw(items, 0);
   host.append(main);
   levels.push({ box: main, from: null });
@@ -158,6 +165,7 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
     // The corner at the pointer; upwards or leftwards when that side has the room.
     const left = at.left + w <= innerWidth - EDGE ? at.left : at.left - w;
     const top = at.top + h <= innerHeight - EDGE ? at.top : at.top - h;
+    grows(main, top < at.top, left < at.left);
     main.style.left = `${Math.max(EDGE, Math.min(left, innerWidth - w - EDGE))}px`;
     main.style.top = `${top >= EDGE ? top : Math.max(EDGE, innerHeight - h - EDGE)}px`;
   } else {
@@ -168,6 +176,7 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
     const roomBelow = innerHeight - EDGE - below;
     const roomAbove = at.top - 12;
     const up = h > roomBelow && roomAbove > roomBelow;
+    grows(main, up, opts.align === 'right');
     main.style.maxHeight = `${Math.max(120, up ? roomAbove : roomBelow)}px`;
     main.style.top = `${up ? Math.max(EDGE, at.top - main.offsetHeight - 4) : below}px`;
   }

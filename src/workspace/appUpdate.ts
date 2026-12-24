@@ -77,7 +77,7 @@ async function reloadWhenBack(commit: string | undefined) {
 }
 
 async function installUpdate() {
-  const busy = openToast('Updating mahMail… (downloading the new version)', { ms: 180e3 });
+  const busy = openToast('Updating mahMail… (downloading the new version)', { ms: 180e3, kind: 'busy' });
   let r: { updated: boolean; latest: Build; restart: 'auto' | 'manual' | 'none'; worker: boolean };
   try {
     r = await post('install');
@@ -87,9 +87,9 @@ async function installUpdate() {
     return;
   }
   busy();
-  if (!r.updated) return void toast(`mahMail is up to date (${label(r.latest)})`);
+  if (!r.updated) return void toast(`mahMail is up to date (${label(r.latest)})`, { kind: 'done' });
   if (r.restart === 'auto') {
-    toast(`Updated to ${label(r.latest)}. Restarting the app…`, { ms: 120e3 });
+    toast(`Updated to ${label(r.latest)}. Restarting the app…`, { ms: 120e3, kind: 'busy' });
     return reloadWhenBack(r.latest.commit);
   }
   if (r.restart === 'manual') {
@@ -100,17 +100,17 @@ async function installUpdate() {
     });
     return;
   }
-  toast(`Updated to ${label(r.latest)}. Reloading…`, { ms: 5000 });
+  toast(`Updated to ${label(r.latest)}. Reloading…`, { ms: 5000, kind: 'busy' });
   setTimeout(() => location.reload(), 900);
 }
 
 /** Menu → Check for updates. */
 export async function checkForAppUpdate() {
-  const busy = openToast('Checking for updates…', { ms: 60e3 });
+  const busy = openToast('Checking for updates…', { ms: 60e3, kind: 'busy' });
   try {
     const c = await post('check');
     busy();
-    if (!c.available) toast(`mahMail is up to date (${label(c.here)})`);
+    if (!c.available) toast(`mahMail is up to date (${label(c.here)})`, { kind: 'done' });
     else
       toast(`A new mahMail is ready: ${label(c.latest)} (you have ${label(c.here)})`, {
         action: 'Update now',

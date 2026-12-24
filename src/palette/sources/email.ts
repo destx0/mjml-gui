@@ -150,7 +150,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
           (cmp as any).view?.render();
         },
       };
-    return { where: 'Copies it', insert: (text) => void navigator.clipboard?.writeText(text).then(() => toast(`Copied ${text}`)) };
+    return { where: 'Copies it', insert: (text) => void navigator.clipboard?.writeText(text).then(() => toast(`Copied ${text}`, { kind: 'done' })) };
   }
 
   const variableStep = (): PaletteStep => {

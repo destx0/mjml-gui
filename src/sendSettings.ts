@@ -81,7 +81,7 @@ export async function openSendingSettings(): Promise<SendSettings | null> {
     if (choice !== 'ok') return null;
     const saved = await field.save();
     if (saved) {
-      toast(saved.enabled ? 'Sending is set up.' : 'Saved. Sending still needs a key, a sender and recipients.');
+      toast(saved.enabled ? 'Sending is set up.' : 'Saved. Sending still needs a key, a sender and recipients.', { kind: 'done' });
       return saved;
     }
   }

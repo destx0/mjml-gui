@@ -40,7 +40,7 @@ const inField = (e: KeyboardEvent) => {
 /** How long a page may glide after Space. */
 const SPACE_GLIDE_MS = 500;
 /** A dialog has the keys: a confirm, the theme window. */
-const dialogOpen = () => !!document.querySelector('.mjws-backdrop, .mjtp-backdrop');
+const dialogOpen = () => !!document.querySelector('.mjws-backdrop:not([data-leaving]), .mjtp-backdrop:not([data-leaving])');
 
 export function mountPalette(): () => void {
   let open: Mounted<Exports> | null = null;

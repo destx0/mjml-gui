@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { paletteButton } from '../paletteButton';
+  import type { UiIconName } from '../../icons';
   import Icon from './Icon.svelte';
   import IconButton from './IconButton.svelte';
   import Wordmark from './Wordmark.svelte';
@@ -12,6 +13,8 @@
   type Props = {
     /** The page's name, after the slash. */
     title: string;
+    /** The page's own picture, in its kind's colour. */
+    icon?: UiIconName;
     /** The wordmark: to Projects (in the app) … */
     onHome?: () => void;
     /** … or a plain link (standalone pages). */
@@ -28,7 +31,7 @@
     centerFit?: boolean;
     actions?: Snippet;
   };
-  let { title, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, centerFit = false, actions }: Props = $props();
+  let { title, icon, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, centerFit = false, actions }: Props = $props();
 
   let menuBtn = $state<HTMLButtonElement>();
   const search = (host: HTMLElement) => {
@@ -68,6 +71,7 @@
       </button>
     {/if}
     <span class="mx-2 select-none text-fg-3 opacity-60" aria-hidden="true">/</span>
+    {#if icon}<span class="mj-kinds mr-1.5 text-fg-2"><Icon name={icon} size={15} /></span>{/if}
     <h1 class="truncate-1 text-base font-semibold tracking-tight text-fg">{title}</h1>
     {#if crumb}<div class="ml-2 flex min-w-0 items-center gap-2">{@render crumb()}</div>{/if}
   </div>

@@ -1,5 +1,6 @@
 <!-- A project (or a component of the library): its first email as a small live picture, its name, when it was edited, and its menu. -->
 <script lang="ts">
+  import Icon from '../../../ui/kit/Icon.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import { sameMenu } from '../../../core/contextMenu';
   import type { ProjectInfo } from '../../workspace';
@@ -18,13 +19,18 @@
   /** The email is laid out this wide, then scaled into the card. */
   const EMAIL_WIDTH = 640;
   let width = $state(0);
+  let boxHeight = $state(0);
   let html = $state('');
+  /** The picture is drawn: it fades in, and is as long as the email. */
+  let drawn = $state(false);
+  let length = $state(EMAIL_WIDTH * 0.75);
   let moreEl = $state<HTMLElement>();
 
   // Drawn again only when the project changed, not each time the list is read.
   const version = $derived(`${info.id}|${info.updatedAt}|${info.emails[0] ?? ''}`);
   $effect(() => {
     void version;
+    drawn = false;
     if (!info.emails.length) {
       html = '';
       return;
@@ -38,21 +44,38 @@
     };
   });
 
+  function measure(e: Event) {
+    const doc = (e.currentTarget as HTMLIFrameElement).contentDocument;
+    // Very long emails: their beginning is enough.
+    length = Math.min(4000, Math.max(EMAIL_WIDTH * 0.75, doc?.documentElement.scrollHeight ?? 0));
+    drawn = true;
+  }
+
+  const scale = $derived(width / EMAIL_WIDTH);
+  /** How far the email runs past the card. Pointing at the card lets it pass by, at a pace to read headings. */
+  const past = $derived(Math.max(0, length * scale - boxHeight));
+
   const count = $derived(`${info.emails.length} email${info.emails.length === 1 ? '' : 's'}`);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions (the same menu as its ⋯ button) -->
 <div class="group relative" oncontextmenu={sameMenu(onMenu)}>
   <button type="button" data-card data-project={info.id} class="block w-full rounded-lg text-left" aria-label="Open {info.name}" onclick={onOpen}>
+    {#if info.emails.length > 1}<span class="sheet" aria-hidden="true"></span>{/if}
     <span
-      class="relative block aspect-[4/3] w-full overflow-hidden rounded-lg bg-raised shadow-[0_0_0_1px_var(--mj-line-2)] transition-shadow group-hover:shadow-[0_0_0_2px_var(--mj-accent)]"
-      bind:clientWidth={width}>
+      class="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-lg bg-raised shadow-[0_0_0_1px_var(--mj-line-2)] transition-shadow group-hover:shadow-[0_0_0_2px_var(--mj-accent)]"
+      bind:clientWidth={width}
+      bind:clientHeight={boxHeight}>
+      <Icon name={info.library ? 'component' : 'mail'} size={30} class="opacity-60 {info.library ? 'text-(--mj-k-component)' : 'text-(--mj-k-email)'}" />
       {#if html && width}
         <iframe
-          class="pointer-events-none absolute left-0 top-0 origin-top-left border-0 bg-white"
+          class="picture pointer-events-none absolute left-0 top-0 origin-top-left border-0 bg-white {drawn ? '' : 'opacity-0'}"
           style:width="{EMAIL_WIDTH}px"
-          style:height="{EMAIL_WIDTH * 0.75}px"
-          style:transform="scale({width / EMAIL_WIDTH})"
+          style:height="{length}px"
+          style:--scale={scale}
+          style:--past="{-past}px"
+          style:--pace="{Math.max(1, past / 90).toFixed(2)}s"
+          onload={measure}
           title=""
           tabindex="-1"
           aria-hidden="true"
@@ -73,3 +96,31 @@
     class="absolute bottom-2.5 right-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100"
     onclick={() => moreEl && onMenu(moreEl)} />
 </div>
+
+<style>
+  .picture {
+    transform: translateY(0) scale(var(--scale));
+    /* Back to the top at once when left; the way down waits for someone who stays. */
+    transition: transform 0.4s var(--mj-ease), opacity 0.24s ease-out;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .group:hover .picture,
+    [data-card]:focus-visible .picture {
+      transform: translateY(var(--past)) scale(var(--scale));
+      transition: transform var(--pace) cubic-bezier(0.3, 0, 0.6, 1) 0.45s, opacity 0.24s ease-out;
+    }
+  }
+  /* More than one email: the next one shows behind the first. */
+  .sheet {
+    position: absolute;
+    top: -6px;
+    left: 10px;
+    right: 10px;
+    height: 20px;
+    border-radius: 8px 8px 0 0;
+    background: var(--mj-bg-3);
+    box-shadow: 0 0 0 1px var(--mj-line-2);
+    transition: translate var(--mj-mid) var(--mj-ease);
+  }
+  .group:hover .sheet { translate: 0 -3px; }
+</style>

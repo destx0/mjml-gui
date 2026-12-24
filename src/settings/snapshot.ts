@@ -73,7 +73,7 @@ export function pickSettingsFile(done: () => void = () => undefined) {
 export function resetAppPreferences() {
   appPreferences.reset();
   touchSettings();
-  toast('Editor and app preferences reset.');
+  toast('Editor and app preferences reset.', { kind: 'done' });
 }
 
 export async function resetEverything(): Promise<boolean> {
@@ -127,6 +127,6 @@ export async function clearStored(s: Stored): Promise<boolean> {
   forget(storedKeys(s));
   await s.clear?.();
   touchSettings();
-  toast(`${s.label}: cleared. Reload if it’s open.`);
+  toast(`${s.label}: cleared. Reload if it’s open.`, { kind: 'done' });
   return true;
 }

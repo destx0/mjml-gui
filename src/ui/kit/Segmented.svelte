@@ -30,7 +30,7 @@
   aria-label={label}
   onkeydown={follow}
   bind:value={() => value, (next) => next && next !== value && onchange(next as T)}
-  class={cn('shrink-0 rounded-md bg-secondary p-0.5', stretch ? 'flex w-full' : 'inline-flex w-fit')}>
+  class={cn('mj-slide shrink-0 rounded-md bg-secondary p-0.5', stretch ? 'flex w-full' : 'inline-flex w-fit')}>
   {#each options as opt (opt.value)}
     <ToggleGroup.Item
       value={opt.value}

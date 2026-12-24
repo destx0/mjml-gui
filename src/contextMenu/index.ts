@@ -11,7 +11,7 @@ import { menu } from '../workspace/ui/kit';
 import { contentItems, editItems, editableAt } from './text';
 
 /** Over the page: only what is in them can be acted on. */
-const OVER = '[data-palette], .mjws-backdrop, .mjtp-backdrop, [aria-modal="true"]';
+const OVER = '[data-palette], .mjws-backdrop:not([data-leaving]), .mjtp-backdrop:not([data-leaving]), [aria-modal="true"]';
 /** Not ours to add to: DevTools' own page. */
 const FOREIGN = /\/vendor\/chii\//;
 

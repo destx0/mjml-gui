@@ -12,7 +12,28 @@
   const themes = listThemes();
   let polarity = $state<'all' | 'dark' | 'light'>('all');
   let themeId = $state(currentThemeId());
-  $effect(() => onThemeChange((t) => (themeId = t.id)));
+  /** Pointing at a card shows its theme; leaving the cards goes back to the chosen one. */
+  let trying = false;
+  let timer = 0;
+  $effect(() => onThemeChange((t) => trying || (themeId = t.id)));
+  function look(id: string) {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      trying = id !== themeId;
+      applyTheme(id, false);
+    }, 140);
+  }
+  function back() {
+    clearTimeout(timer);
+    if (trying) applyTheme(themeId, false);
+    trying = false;
+  }
+  function choose(id: string) {
+    clearTimeout(timer);
+    trying = false;
+    applyTheme(id, true);
+  }
+  $effect(() => back);
   const shown = $derived(polarity === 'all' ? themes : themes.filter((t) => t.mode === polarity));
 </script>
 
@@ -30,14 +51,16 @@
       onchange={(v) => (polarity = v)} />
   {/snippet}
   <Row id="theme" label="Colour theme" keywords="theme dark light palette omarchy color colour" stack bare>
-    <div class="grid w-full grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-3 gap-y-4 pt-1" role="radiogroup" aria-label="Colour theme">
+    <!-- svelte-ignore a11y_interactive_supports_focus (its radios take the focus) -->
+    <div class="grid w-full grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-3 gap-y-4 pt-1" role="radiogroup" aria-label="Colour theme" onpointerleave={back}>
       {#each shown as t (t.id)}
         <button
           type="button"
           role="radio"
           aria-checked={t.id === themeId}
           class="group flex flex-col gap-1.5 text-left"
-          onclick={() => applyTheme(t.id, true)}>
+          onpointerenter={(e) => e.pointerType === 'mouse' && look(t.id)}
+          onclick={() => choose(t.id)}>
           <span
             class="relative block h-16 w-full overflow-hidden rounded-lg shadow-[0_0_0_1px_var(--mj-line-2)] transition-shadow group-hover:shadow-[0_0_0_1px_var(--mj-fg-3)] group-aria-checked:shadow-[0_0_0_2px_var(--mj-accent)]"
             style="background:{t.swatches[0]}">

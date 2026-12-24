@@ -1,6 +1,7 @@
 <!-- Nothing is open: the ways in. -->
 <script lang="ts">
   import Button from '../../../ui/kit/Button.svelte';
+  import Scene from '../../../ui/kit/Scene.svelte';
   import { supportsFolderPicker } from '../../folderSync';
   import type { StudioUi } from '../ui.svelte';
 
@@ -9,7 +10,8 @@
   const { act } = ui;
 </script>
 
-<div class="ui mx-auto mt-24 flex max-w-96 flex-col items-center gap-4 text-center" data-empty>
+<div class="ui mx-auto mt-16 flex max-w-96 flex-col items-center gap-4 text-center" data-empty>
+  <Scene name="studio" />
   <h2 class="text-lg font-semibold tracking-tight">{ui.pending ? `Reopen ${ui.pending}` : ui.files.total ? 'Pick a file' : 'Open some email HTML'}</h2>
   <div class="flex flex-wrap justify-center gap-2">
     {#if ui.pending}

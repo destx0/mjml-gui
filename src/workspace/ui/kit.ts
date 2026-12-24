@@ -5,6 +5,7 @@
 import { uiIcon, UiIconName } from '../../icons';
 import { el, esc } from '../../core/dom';
 import { pref } from '../../settings/preferences';
+import { leave } from '../../ui/feel';
 import { ensureWorkspaceStyles } from './styles';
 
 export { el, esc };
@@ -62,7 +63,7 @@ export function dialog(opts: { title: string; body?: Node | string; buttons: Dia
     const actions = el('div', { class: `${W}-dialog-actions` });
     const close = (value: string) => {
       document.removeEventListener('keydown', onKey, true);
-      back.remove();
+      leave(back, {});
       resolve(value);
     };
     opts.buttons.forEach((b) => {
@@ -125,11 +126,30 @@ export type { MenuAnchor } from './menu';
 export type { MenuItem } from '../../core/contextMenu';
 
 /* ---------------- toasts ---------------- */
-type ToastOptions = { action?: string; onAction?: () => void; kind?: 'info' | 'error'; ms?: number };
+type ToastOptions = {
+  action?: string;
+  onAction?: () => void;
+  /** `done`: something was finished (a tick); `busy`: it is being done. */
+  kind?: 'info' | 'done' | 'busy' | 'error';
+  ms?: number;
+  /** It went away and its action was not taken. */
+  onGone?: () => void;
+};
+const TOAST_ICONS: Record<NonNullable<ToastOptions['kind']>, UiIconName> = { info: 'info', done: 'check', busy: 'spinner', error: 'alert' };
 
 export function toast(message: string, opts: ToastOptions = {}): void {
   openToast(message, opts);
 }
+
+/** Something was done that can be taken back for a few seconds; `gone` once it no longer can. */
+export const undoToast = (message: string, undo: () => unknown, gone?: () => void) =>
+  toast(message, {
+    kind: 'done',
+    action: 'Undo',
+    ms: 8000,
+    onGone: gone,
+    onAction: () => void Promise.resolve(undo()).catch((err) => toast(`Couldn't undo: ${err?.message || err}`, { kind: 'error' })),
+  });
 
 /** A toast that can be taken away early (a "working…" message): returns its remover. */
 export function openToast(message: string, opts: ToastOptions = {}): () => void {
@@ -140,17 +160,51 @@ export function openToast(message: string, opts: ToastOptions = {}): () => void 
     document.body.append(host);
   }
   host.dataset.place = pref('toastPlace');
-  const t = el('div', { class: `${W}-toast${opts.kind === 'error' ? ` ${W}-toast-error` : ''}` }, el('span', {}, message));
+  const kind = opts.kind ?? 'info';
+  const t = el('div', { class: `${W}-toast ${W}-toast-${kind}${kind === 'done' ? ' mj-done' : ''}` }, icon(TOAST_ICONS[kind]), el('span', {}, message));
+  const pace = { short: 0.6, normal: 1, long: 2.5 }[pref('toastTime')];
+  let left = (opts.ms ?? (kind === 'error' ? 7000 : 3500)) * pace;
+
+  let timer: ReturnType<typeof setTimeout>;
+  let since = 0;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    leave(t, { transform: 'translateY(4px) scale(.98)' }, 140);
+  };
+  const run = () => {
+    clearTimeout(timer);
+    since = Date.now();
+    timer = setTimeout(() => {
+      close();
+      opts.onGone?.();
+    }, left);
+  };
   if (opts.action) {
     const b = el('button', { type: 'button', class: `${W}-toast-action` }, opts.action);
     b.addEventListener('click', () => {
-      t.remove();
+      close();
       opts.onAction?.();
     });
-    t.append(b);
+    const time = el('span', { class: `${W}-toast-time`, 'aria-hidden': 'true' });
+    time.style.animationDuration = `${left}ms`;
+    t.append(b, time);
   }
+  // Being read, or about to be pressed: it stays.
+  const held = () => t.matches(':hover') || t.contains(document.activeElement);
+  const hold = () => {
+    clearTimeout(timer);
+    since && (left -= Date.now() - since);
+    since = 0;
+  };
+  const go = () => closed || since || held() || run();
+  t.addEventListener('pointerenter', hold);
+  t.addEventListener('focusin', hold);
+  t.addEventListener('pointerleave', () => setTimeout(go));
+  t.addEventListener('focusout', () => setTimeout(go));
   host.append(t);
-  const pace = { short: 0.6, normal: 1, long: 2.5 }[pref('toastTime')];
-  setTimeout(() => t.remove(), (opts.ms ?? (opts.kind === 'error' ? 7000 : 3500)) * pace);
-  return () => t.remove();
+  run();
+  return close;
 }

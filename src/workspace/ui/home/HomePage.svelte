@@ -7,10 +7,12 @@
   import AppHeader from '../../../ui/kit/AppHeader.svelte';
   import Button from '../../../ui/kit/Button.svelte';
   import Icon from '../../../ui/kit/Icon.svelte';
+  import Scene from '../../../ui/kit/Scene.svelte';
   import SearchField from '../../../ui/kit/SearchField.svelte';
   import { floatingLayerOpen } from '../../../ui/kit/layers';
   import type { ProjectInfo } from '../../workspace';
-  import type { MenuAnchor } from '../kit';
+  import type { OpenFile } from '../../session';
+  import { type MenuAnchor, ago } from '../kit';
   import ProjectCard from './ProjectCard.svelte';
   import Welcome from './Welcome.svelte';
   import type { HomeState } from './state.svelte';
@@ -23,7 +25,7 @@
     onBrowserStorage: () => void;
     onFolderMenu: (anchor: HTMLElement) => void;
     onNew: () => void;
-    onOpen: (id: string) => void;
+    onOpen: (id: string, file?: OpenFile) => void;
     onOpenLibrary: () => void;
     onProjectMenu: (info: ProjectInfo, anchor: MenuAnchor) => void;
     thumbnail: (info: ProjectInfo) => { html: Promise<string>; release: () => void };
@@ -105,6 +107,7 @@
   {#if home.shown}
     <AppHeader
       title={home.library ? 'Shared library' : 'Projects'}
+      icon={home.library ? 'component' : 'folder'}
       {onMenu}
       onHome={home.library ? library.onClose : undefined}
       onClose={home.library ? library.onClose : undefined}
@@ -117,10 +120,10 @@
         <div class="mx-auto max-w-[1320px] px-8 pb-16 pt-8 max-sm:px-4">
           {#if home.library}
             {#if words.length && !components.length}
-              <p class="py-16 text-center text-fg-3">No component matches “{query.trim()}”.</p>
+              {@render nothing(`No component matches “${query.trim()}”.`)}
             {/if}
             <div bind:this={gridEl} class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-6 gap-y-8">
-              {#if !home.library.components.length}{@render first('New component', 'Nothing shared yet', library.onNew)}{/if}
+              {#if !home.library.components.length}{@render first('New component', 'Nothing shared yet', library.onNew, 'component')}{/if}
               {#each components as name (name)}
                 <ProjectCard
                   info={{ id: name, name: nameOf(name), emails: [name], updatedAt: 0, library: true }}
@@ -142,19 +145,36 @@
             <p class="text-fg-2">Couldn't read the folder: {home.error}</p>
           {:else if home.projects}
             {#if words.length && !shown.length}
-              <p class="py-16 text-center text-fg-3">No project or email matches “{query.trim()}”.</p>
+              {@render nothing(`No project or email matches “${query.trim()}”.`)}
+            {/if}
+            {#if home.recent.length > 1 && !words.length}
+              <nav class="mj-kinds -mx-2 mb-7 flex h-11 flex-wrap gap-x-1 overflow-hidden" aria-label="Continue with">
+                {#each home.recent.slice(0, 6) as file (`${file.project}/${file.kind}/${file.name}`)}
+                  <button
+                    type="button"
+                    class="flex h-11 max-w-60 items-center gap-2.5 rounded-md px-2 pr-3 text-left transition-colors hover:bg-hover"
+                    title="Continue with {nameOf(file.name)} in {file.projectName} (open {ago(file.at)})"
+                    onclick={() => onOpen(file.project, { kind: file.kind, name: file.name })}>
+                    <Icon name={file.kind === 'email' ? 'mail' : 'component'} size={18} />
+                    <span class="min-w-0">
+                      <span class="block truncate-1 text-sm font-medium">{nameOf(file.name)}</span>
+                      <span class="block truncate-1 text-xs text-fg-3">{file.projectName}</span>
+                    </span>
+                  </button>
+                {/each}
+              </nav>
             {/if}
             <div bind:this={gridEl} class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-6 gap-y-8">
               {#if home.creating && !words.length}
                 <div role="status" data-creating>
                   <span class="grid aspect-[4/3] w-full place-items-center rounded-lg bg-hover text-fg-3">
-                    <Icon name="reset" size={26} class="animate-spin" />
+                    <Icon name="spinner" size={26} class="animate-spin" />
                   </span>
                   <span class="mt-2.5 block truncate-1 font-semibold" title={home.creating}>{home.creating}</span>
                   <span class="block text-xs text-fg-3">Creating…</span>
                 </div>
               {:else if !home.projects.length}
-                {@render first('New project', 'No projects yet', onNew)}
+                {@render first('New project', 'No projects yet', onNew, 'folder')}
               {/if}
               {#each shown as info (info.id)}
                 <ProjectCard {info} {thumbnail} onOpen={() => onOpen(info.id)} onMenu={(anchor) => onProjectMenu(info, anchor)} />
@@ -166,14 +186,14 @@
                 class="group mt-10 flex w-full items-center gap-3 border-t border-line pt-5 text-left"
                 title="Components and stylesheets every project in this folder can use"
                 onclick={onOpenLibrary}>
-                <Icon name="component" size={18} class="text-primary" />
-                <span class="font-semibold group-hover:text-primary">Shared library</span>
+                <Icon name="component" size={18} class="text-(--mj-k-component)" />
+                <span class="font-semibold transition-colors group-hover:text-primary">Shared library</span>
                 <span class="text-fg-3">For every project</span>
               </button>
             {/if}
           {:else}
             <div role="status" aria-label="Reading the folder" class="grid place-items-center py-24 text-fg-3">
-              <Icon name="reset" size={26} class="animate-spin" />
+              <Icon name="spinner" size={26} class="animate-spin" />
             </div>
           {/if}
         </div>
@@ -185,7 +205,7 @@
 {#if home.opening}
   <div class="ui page-overlay grid place-items-center bg-ground text-fg-2" role="status" data-opening>
     <span class="flex max-w-[80vw] items-center gap-3">
-      <Icon name="reset" size={20} class="animate-spin text-fg-3" />
+      <Icon name="spinner" size={20} class="animate-spin text-fg-3" />
       <span class="truncate-1">Opening {home.opening}…</span>
     </span>
   </div>
@@ -195,10 +215,17 @@
   <SearchField bind:value={query} bind:el={searchEl} hint="/" placeholder={home.library ? 'Search components' : 'Search projects and emails'} aria-label={home.library ? 'Search components' : 'Search projects and emails'} />
 {/snippet}
 
-{#snippet first(name: string, detail: string, run: () => void)}
+{#snippet nothing(text: string)}
+  <div class="flex flex-col items-center gap-4 py-12 text-center text-fg-3">
+    <Scene name="search" />
+    <p>{text}</p>
+  </div>
+{/snippet}
+
+{#snippet first(name: string, detail: string, run: () => void, scene: 'folder' | 'component')}
   <button type="button" data-card class="group block w-full rounded-lg text-left" onclick={run} disabled={!!home.creating}>
-    <span class="grid aspect-[4/3] w-full place-items-center rounded-lg bg-hover text-fg-3 group-hover:bg-primary-soft group-hover:text-primary">
-      <Icon name="plus" size={26} />
+    <span class="grid aspect-[4/3] w-full place-items-center rounded-lg bg-hover transition-colors group-hover:bg-primary-soft">
+      <Scene name={scene} />
     </span>
     <span class="mt-2.5 block font-semibold">{name}</span>
     <span class="block text-xs text-fg-3">{detail}</span>

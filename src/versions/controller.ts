@@ -6,7 +6,7 @@
 import { mountComponent } from '../ui/kit';
 import { pref } from '../settings/preferences';
 import type { CommitFileDiff, GraphVersion } from '../workspace/git';
-import { ago, confirm, dialog, el, toast, W } from '../workspace/ui/kit';
+import { ago, confirm, dialog, el, toast, undoToast, W } from '../workspace/ui/kit';
 import { createBranches } from './branches';
 import DiffOverlay from './DiffOverlay.svelte';
 import PreviewOverlay from './PreviewOverlay.svelte';
@@ -105,7 +105,7 @@ export function createVersions(host: VersionsHost) {
       if (!(await r.status()).length) return toast('No changes since the last version.'), false;
       await r.commitAll(message.trim() || host.suggest());
       if (s.message.trim() === message.trim()) s.message = '';
-      toast('Version saved');
+      toast('Version saved', { kind: 'done' });
       await moved({ committed: true });
       return true;
     } catch (err) {
@@ -146,12 +146,15 @@ export function createVersions(host: VersionsHost) {
     const r = repo();
     if (!r) return;
     const what = paths ? `“${leaf(paths[0])}” goes` : `${count(s.changes.length)} go${s.changes.length === 1 ? 'es' : ''}`;
-    if (!(await confirm('Discard changes?', `${what} back to the last version. This can't be undone.`, 'Discard', true))) return;
+    if (!(await confirm('Discard changes?', `${what} back to the last version. You can undo it for a few seconds.`, 'Discard', true))) return;
     try {
       await host.flush();
-      await r.discard(paths);
+      const putBack = await r.discard(paths);
       await moved({ files: true });
-      toast('Changes discarded');
+      undoToast('Changes discarded', async () => {
+        await putBack();
+        if (repo() === r) await moved({ files: true });
+      });
     } catch (err) {
       fail('Couldn’t discard the changes', err);
     }

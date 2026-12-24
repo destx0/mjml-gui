@@ -25,6 +25,7 @@
   import Glyph from './Glyph.svelte';
   import SettingsRail from './SettingsRail.svelte';
   import SourcesRail from './SourcesRail.svelte';
+  import Scene from '../../ui/kit/Scene.svelte';
   import Stage from './Stage.svelte';
 
   type Props = { onClose: () => void; onMenu?: (anchor: HTMLElement) => void; onHome?: () => void };
@@ -172,7 +173,7 @@
   aria-label="PNG fixer"
   tabindex="-1"
   onkeydown={(e) => e.stopPropagation()}>
-  <AppHeader title="PNG fixer" {onHome} {onMenu} {onClose}>
+  <AppHeader title="PNG fixer" icon="tImage" {onHome} {onMenu} {onClose}>
     {#snippet crumb()}
       {#if s}
         <span class="truncate-1 max-w-[240px] text-fg-2" title={s.name}>{s.name}</span>
@@ -199,7 +200,7 @@
     {:else}
       <section class="grid place-items-center bg-ground" data-empty aria-label="Preview">
         <div class="flex max-w-[320px] flex-col items-center text-center">
-          <Icon name="tImage" size={40} class="mb-4 text-fg-3" />
+          <Scene name="image" class="mb-3" />
           <h3 class="text-lg font-semibold text-fg">Drop PNGs to fix them</h3>
           <p class="mt-1.5 text-fg-2">Set one output size, then resize, turn and line up each image on its canvas.</p>
           <div class="mt-5 flex items-center gap-3">

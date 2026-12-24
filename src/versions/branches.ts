@@ -71,7 +71,7 @@ export function createBranches({ host, repo, saveVersion, moved }: BranchDeps) {
       if (!(await ensureClean(r, 'switch branches'))) return;
       await r.switchBranch(name);
       await moved({ files: true });
-      toast(`Switched to “${name}”`);
+      toast(`Switched to “${name}”`, { kind: 'done' });
     } catch (err) {
       fail('')(err);
     }
@@ -87,7 +87,7 @@ export function createBranches({ host, repo, saveVersion, moved }: BranchDeps) {
       await host.flush();
       await r.createBranch(ref);
       await moved();
-      toast(`Created and switched to “${ref}”`);
+      toast(`Created and switched to “${ref}”`, { kind: 'done' });
     } catch (err) {
       fail('Couldn’t create the branch: ')(err);
     }
@@ -105,7 +105,7 @@ export function createBranches({ host, repo, saveVersion, moved }: BranchDeps) {
       const done = await r.merge(theirs, picks);
       if (done.alreadyMerged) return toast(`“${ours}” already has everything in “${theirs}”`);
       await moved({ files: true, committed: true });
-      toast(`Merged “${theirs}” into “${ours}”`);
+      toast(`Merged “${theirs}” into “${ours}”`, { kind: 'done' });
     } catch (err) {
       fail('Couldn’t merge: ')(err);
     }
@@ -117,7 +117,7 @@ export function createBranches({ host, repo, saveVersion, moved }: BranchDeps) {
     try {
       await r.deleteBranch(name);
       await moved();
-      toast(`Deleted “${name}”`);
+      toast(`Deleted “${name}”`, { kind: 'done' });
     } catch (err) {
       fail('')(err);
     }

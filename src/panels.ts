@@ -62,6 +62,7 @@ const PANEL_CSS = `
   position: fixed; z-index: 1000; min-width: 210px; padding: 4px; border-radius: 8px;
   background: var(--mj-bg, #232429); color: var(--mj-fg, #ddd); font: 12px/16px var(--mj-font, sans-serif);
   box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), 0 12px 32px rgba(0,0,0,.35);
+  animation: mj-pop var(--mj-mid) var(--mj-ease); transform-origin: var(--mj-origin, top left);
 }
 .mjml-menu button {
   display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 5px;

@@ -81,7 +81,7 @@ export function bindProjectAssets(editor: Editor, session: Session) {
             onAction: () =>
               svgFileToPng(file)
                 .then(add)
-                .then((path) => (toast(`Added ${path}`), refreshCidImages(editor), session.refreshStatus()))
+                .then((path) => (toast(`Added ${path}`, { kind: 'done' }), refreshCidImages(editor), session.refreshStatus()))
                 .catch((err) => toast(`Couldn't convert ${file.name}: ${err?.message || err}`, { kind: 'error' })),
           });
         }

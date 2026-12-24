@@ -25,7 +25,7 @@
 </script>
 
 <div class="ui">
-  <AppHeader title="Clients" {onHome} {onMenu} {onClose} centerFit>
+  <AppHeader title="Clients" icon="desktop" {onHome} {onMenu} {onClose} centerFit>
     {#snippet center()}
       <Segmented
         label="Layout"

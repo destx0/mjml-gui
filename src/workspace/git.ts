@@ -511,11 +511,12 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
       }
     },
 
-    /** Throw away uncommitted changes (all, or some paths). */
-    async discard(paths?: string[]) {
+    /** Throw away uncommitted changes (all, or some paths). Returns the way back: the files as they were. */
+    async discard(paths?: string[]): Promise<() => Promise<void>> {
       const ctx = await base();
       const status = await repo.status();
       const targets = paths ? status.filter((s) => paths.includes(s.path)) : status;
+      const before = await Promise.all(targets.map(async ({ path }) => ({ path, bytes: (await fs.promises.readFile(`${dir}/${path}`).catch(() => null)) as Uint8Array | null })));
       const added = targets.filter((s) => s.state === 'added').map((s) => s.path);
       for (const path of added) {
         await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
@@ -523,6 +524,12 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
       }
       const rest = targets.filter((s) => s.state !== 'added').map((s) => s.path);
       if (rest.length) await git.checkout({ ...ctx, ref: await repo.currentBranch(), filepaths: rest, force: true });
+      return async () => {
+        for (const { path, bytes } of before) {
+          if (bytes) await fs.promises.writeFile(`${dir}/${path}`, bytes);
+          else await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
+        }
+      };
     },
 
     /* ---------------- branches ---------------- */

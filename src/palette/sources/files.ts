@@ -79,7 +79,7 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
       { id: 'rename', title: 'Rename…', icon: 'tText' as const, run: () => files.renameFile(kind, name) },
       ...(kind === 'email' ? [{ id: 'duplicate', title: 'Duplicate', icon: 'copy' as const, run: () => files.duplicate(name) }] : []),
       ...(kind === 'component' && !library ? [{ id: 'library', title: 'Share in the library', icon: 'component' as const, run: () => files.addComponentToLibrary(name) }] : []),
-      { id: 'delete', title: 'Delete…', icon: 'trash' as const, danger: true, run: () => files.removeFile(kind, name) },
+      { id: 'delete', title: kind === 'email' ? 'Delete' : 'Delete…', icon: 'trash' as const, danger: true, run: () => files.removeFile(kind, name) },
     ] as PaletteItem[];
 
   const styleActions = (path: string, scope: 'project' | 'library', open: () => unknown) => (): PaletteItem[] =>

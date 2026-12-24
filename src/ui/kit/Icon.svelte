@@ -1,11 +1,12 @@
 <!-- One UI icon from the app's set (src/icons.ts): stroke, currentColor, sized by `size`. -->
 <script lang="ts">
-  import { uiIconBodies, type UiIconName } from '../../icons';
+  import { iconBody, type UiIconName } from '../../icons';
 
   let { name, size = 16, class: cls = '' }: { name: UiIconName; size?: number; class?: string } = $props();
 </script>
 
 <svg
+  data-i={name}
   class="shrink-0 {cls}"
   width={size}
   height={size}
@@ -15,4 +16,4 @@
   stroke-width="1.8"
   stroke-linecap="round"
   stroke-linejoin="round"
-  aria-hidden="true">{@html uiIconBodies[name]}</svg>
+  aria-hidden="true">{@html iconBody(name)}</svg>

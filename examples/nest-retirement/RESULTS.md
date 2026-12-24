@@ -9,12 +9,12 @@ last MJML export of the same email (the old demo project, frozen in `out/today/`
 
 | | Today (MJML) | .mah | Change |
 |---|---:|---:|---|
-| Size | 100.1 KB | 85.1 KB | 15% less |
-| Lines | 160 | 1175 | indented, not compacted |
+| Size | 100.1 KB | 86.8 KB | 13% less |
+| Lines | 160 | 1186 | indented, not compacted |
 | Longest line | 9,311 chars | 1,430 chars | 85% less |
-| Tables | 187 | 66 | 65% less |
+| Tables | 187 | 71 | 62% less |
 | Outlook conditional blocks | 38 | 11 | 71% less |
-| `<style>` size | 4.1 KB | 4.0 KB | |
+| `<style>` size | 4.1 KB | 4.1 KB | |
 
 Source edited by people: 8 files, 31.2 KB, 509 lines
 (today: `DEMO_EMAIL` MJML, 30.7 KB, 303 lines, plus responsive JSON in a CSS comment).
@@ -23,10 +23,10 @@ Source edited by people: 8 files, 31.2 KB, 509 lines
 
 | Scenario | Today | .mah | Tables today | Tables .mah | Same text |
 |---|---:|---:|---:|---:|---:|
-| Registered + FAD | 68.6 KB | 50.7 KB | 145 | 42 | 99.9% of 1161 words |
-| Registered + Standard | 70.9 KB | 54.5 KB | 142 | 44 | 99.8% of 1417 words |
-| Unregistered + Standard | 66.0 KB | 59.2 KB | 128 | 53 | 99.8% of 1418 words |
-| Unregistered + Zero Pot | 53.1 KB | 43.0 KB | 105 | 36 | 99.9% of 1100 words |
+| Registered + FAD | 68.6 KB | 51.9 KB | 145 | 46 | 99.9% of 1161 words |
+| Registered + Standard | 70.9 KB | 55.7 KB | 142 | 48 | 99.8% of 1417 words |
+| Unregistered + Standard | 66.0 KB | 60.1 KB | 128 | 56 | 99.8% of 1418 words |
+| Unregistered + Zero Pot | 53.1 KB | 43.4 KB | 105 | 38 | 99.9% of 1100 words |
 
 Links match today's export in every scenario, except the social icons, which only today's demo links (production doesn't): Registered + FAD: 4, Registered + Standard: 4, Unregistered + Standard: 4, Unregistered + Zero Pot: 4.
 
@@ -37,15 +37,15 @@ in the repo. `MAHMAIL_BENCHMARK_HTML=<file> npx vitest run mah-benchmark` re-mea
 
 | Scenario | Production | .mah | Whitespace collapsed: production / .mah | Tables | Same text | Same links |
 |---|---:|---:|---:|---:|---:|---:|
-| Registered + FAD | 254.2 KB | 50.7 KB | 83.8 KB / 37.2 KB | 173 / 42 | 100.0% of 1161 words | all 9 |
-| Registered + Standard | 264.2 KB | 54.5 KB | 89.3 KB / 39.9 KB | 185 / 44 | 100.0% of 1417 words | all 10 |
-| Unregistered + Standard | 226.4 KB | 59.2 KB | 83.4 KB / 40.2 KB | 170 / 53 | 100.0% of 1418 words | all 10 |
-| Unregistered + Zero Pot | 181.6 KB | 43.0 KB | 68.8 KB / 30.9 KB | 137 / 36 | 100.0% of 1100 words | all 8 |
+| Registered + FAD | 254.2 KB | 51.9 KB | 83.8 KB / 37.7 KB | 173 / 46 | 100.0% of 1161 words | all 9 |
+| Registered + Standard | 264.2 KB | 55.7 KB | 89.3 KB / 40.4 KB | 185 / 48 | 100.0% of 1417 words | all 10 |
+| Unregistered + Standard | 226.4 KB | 60.1 KB | 83.4 KB / 40.7 KB | 170 / 56 | 100.0% of 1418 words | all 10 |
+| Unregistered + Zero Pot | 181.6 KB | 43.4 KB | 68.8 KB / 31.2 KB | 137 / 38 | 100.0% of 1100 words | all 8 |
 
 ## Compatibility audit (`src/compat/htmlAudit.ts`)
 
 - Today: error: Email is 100.1 KB
-- .mah: warn: Email is 85.1 KB
+- .mah: warn: Email is 86.8 KB
 
 ## Compiler diagnostics
 

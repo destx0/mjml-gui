@@ -128,22 +128,104 @@ export function removeUnusedCss(html: string): CombResult {
 /** Outlook conditionals with nothing inside (`<!--[if mso]><![endif]-->`). */
 export const removeEmptyConditionals = (html: string) => html.replace(emptyCondCommentRegex(), '');
 
+/** Where html-crush may start a new line by itself: only in the head, where a line break never shows. */
+const HEAD_BREAKS = ['<html', '</html', '<head', '</head', '<meta', '<link', '<script', '</script', '<!DOCTYPE', '<style', '</style', '<title', '<body', '@media', '</body'];
+
+/**
+ * Lines no longer than `limit`, broken only where the break doesn't show: at
+ * a space in the text, between a tag's attributes, after a `;` in a `style`
+ * and after a CSS rule. A line break between two elements is a space to a
+ * browser: it pushes columns that sit side by side as inline blocks (fluid
+ * rows) onto two lines, and widens menus.
+ */
+export function wrapLines(html: string, limit: number): string {
+  if (!limit || !html.split('\n').some((l) => l.length > limit)) return html;
+  const code = templateRanges(html);
+  let next = 0;
+  let out = '';
+  let from = 0;
+  let lineStart = 0;
+  /** The last place to break: `at` ends the line, `skip` characters (a space) go. */
+  let spot: { at: number; skip: number } | null = null;
+  let place: 'text' | 'tag' | 'css' | 'pre' | 'note' = 'text';
+  let tag = '';
+  let quote = '';
+  let inStyle = false;
+  let brackets = 0;
+  const cut = () => {
+    if (!spot) return;
+    out += `${html.slice(from, spot.at)}\n`;
+    from = lineStart = spot.at + spot.skip;
+    spot = null;
+  };
+  for (let i = 0; i < html.length; i++) {
+    while (next < code.length && code[next][1] <= i) next++;
+    if (next < code.length && i >= code[next][0]) {
+      i = code[next][1] - 1;
+      continue;
+    }
+    const c = html[i];
+    if (i - lineStart >= limit) cut();
+    if (c === '\n') {
+      lineStart = i + 1;
+      spot = null;
+      continue;
+    }
+    if (place === 'tag') {
+      if (quote) {
+        if (c === quote) quote = '';
+        else if (inStyle && c === '(') brackets++;
+        else if (inStyle && c === ')') brackets--;
+        else if (inStyle && c === ';' && brackets <= 0 && !/&#?\w+$/.test(html.slice(Math.max(0, i - 10), i))) spot = { at: i + 1, skip: 0 };
+      } else if (c === '"' || c === "'") {
+        quote = c;
+        brackets = 0;
+        inStyle = /\sstyle\s*=\s*$/i.test(html.slice(Math.max(0, i - 12), i));
+      } else if (c === ' ') spot = { at: i, skip: 1 };
+      else if (c === '>') place = tag === 'style' ? 'css' : tag === 'pre' || tag === 'textarea' ? 'pre' : 'text';
+    } else if (c === '<') {
+      if (place === 'css' && !/^<\/style/i.test(html.slice(i, i + 7))) continue;
+      if (place === 'pre' && !/^<\/(pre|textarea)/i.test(html.slice(i, i + 10))) continue;
+      if (html.startsWith('<!--', i) && !/^<!--(\[if|<!)/i.test(html.slice(i, i + 8))) place = 'note';
+      else if (/^<!--\[if|^<!--<!\[endif|^<!\[endif/i.test(html.slice(i, i + 12))) {
+        // An Outlook conditional: its brackets stay whole, what's between them is markup.
+        const end = html.indexOf('>', i);
+        i = end < 0 ? html.length : html.startsWith('<!-->', end + 1) ? end + 5 : end;
+        place = 'text';
+      } else {
+        place = 'tag';
+        tag = (/^<([a-z][\w:-]*)/i.exec(html.slice(i, i + 24))?.[1] || '').toLowerCase();
+      }
+    } else if (place === 'note') {
+      if (c === '>' && html.startsWith('--', i - 2)) place = 'text';
+    } else if (place === 'css') {
+      if (c === '}') spot = { at: i + 1, skip: 0 };
+    } else if (place === 'text' && c === ' ') spot = { at: i, skip: 1 };
+  }
+  if (html.length - lineStart > limit) cut();
+  return out + html.slice(from);
+}
+
 /**
  * Indentation and line breaks out; lines stay under the length set in
- * Settings (500 characters; SMTP allows 998). With Velocity directives or comments, line breaks stay.
- * Comments stay (Outlook conditionals are comments).
+ * Settings (500 characters; SMTP allows 998) without adding a space anywhere
+ * it would show (`wrapLines`). With Velocity directives or comments, line
+ * breaks stay. Comments stay (Outlook conditionals are comments).
  */
 export function minifyHtml(html: string): string {
   if (!html) return html;
   const { exportLineBreaks, exportLineLimit } = appPreferences.get();
+  const oneLine = exportLineBreaks && !hasTemplateLines(html);
   try {
-    return crush(html, {
+    const out = crush(html, {
       removeIndentations: true,
-      removeLineBreaks: exportLineBreaks && !hasTemplateLines(html),
+      removeLineBreaks: oneLine,
       removeHTMLComments: false,
       removeCSSComments: true,
-      lineLengthLimit: exportLineLimit,
+      lineLengthLimit: 0,
+      breakToTheLeftOf: HEAD_BREAKS,
     }).result;
+    return oneLine ? wrapLines(out, exportLineLimit) : out;
   } catch {
     return html;
   }

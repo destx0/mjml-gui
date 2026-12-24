@@ -380,13 +380,15 @@ describe('classic Outlook', () => {
     const numbered = build('<ol>\n#foreach($i in $items)\n<li>$i</li>\n#end\n</ol>');
     expect(numbered.html).toContain('<ol>');
     expect(numbered.diagnostics.map((d) => d.code)).toEqual(['mah/list-velocity']);
+    expect(numbered.diagnostics[0].message).toContain('write the whole list separately in each #if / #else branch');
   });
 
   test('dividers are tables with a top border on an empty cell', () => {
     const { html } = build('<hr><hr style="width:50%;border-top:2px dashed #f00;margin:24px auto">');
     expect(html).not.toContain('<hr');
     expect(html).toContain('<td style="border-top:1px solid #cccccc;font-size:0;line-height:0;mso-line-height-rule:exactly">&nbsp;</td>');
-    expect(html).toContain('<td style="padding-top:24px;padding-bottom:24px">');
+    // 24px over it, 8 of them already under the one before.
+    expect(html).toContain('<td style="padding-top:16px;padding-bottom:24px">');
     expect(html).toMatch(/width="50%"[^>]*align="center"[^>]*class="mah-hr"/);
   });
 

@@ -14,10 +14,11 @@
  * - Temporary `data-mah-*` markers are removed.
  */
 import { selectAll } from 'css-select';
-import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isElement, lineCol } from './ast';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isElement, lineCol, setAttr } from './ast';
 import { luminance, toHex } from './color';
 import { CssItem, CssRule, Decl, makeAdapter, parseDecls, printStyle, setStyle } from './css';
 import { printInline } from './format';
+import { marginHolder } from './gaps';
 import { MARK } from './lower';
 import { textWidth } from './textWidth';
 
@@ -93,11 +94,41 @@ export function spaced(nodes: MahNode[], margin: (string | undefined)[], classes
   add('bottom', bottom);
   add('left', left);
   if (!pads.length && !classes.length && !centre) return nodes;
+  const hide = takeHiding(nodes.find(isElement));
   const tdAttrs: MahAttr[] = [];
   if (align || centre) tdAttrs.push({ name: 'align', value: align || 'center' });
   if (classes.length) tdAttrs.push({ name: 'class', value: classes.join(' ') });
   if (pads.length) tdAttrs.push({ name: 'style', value: printStyle(pads) });
-  return [el('table', TABLE_ATTRS.map((a) => ({ ...a })), [el('tr', [], [el('td', tdAttrs, nodes)])])];
+  return [el('table', [...TABLE_ATTRS.map((a) => ({ ...a })), ...hide], [el('tr', [], [el('td', tdAttrs, nodes)])])];
+}
+
+/** The classes for the cell around a block (`mah-mN`, `mah-tN`), taken off it. */
+export function takeTwins(n: MahElement): string[] {
+  return takeClasses(n, /^mah-[mt]\d+$/);
+}
+
+function takeClasses(n: MahElement, which: RegExp): string[] {
+  const cls = n.attrs.find((a) => a.name === 'class');
+  const all = (cls?.value || '').split(/\s+/).filter(Boolean);
+  const taken = all.filter((c) => which.test(c));
+  if (!taken.length) return [];
+  const rest = all.filter((c) => !which.test(c));
+  if (rest.length) cls!.value = rest.join(' ');
+  else n.attrs = n.attrs.filter((a) => a !== cls);
+  return taken;
+}
+
+/** `hide-on` moves to the table around a block, so its spacing hides with it. */
+function takeHiding(n: MahElement | undefined): MahAttr[] {
+  if (!n) return [];
+  const classes = takeClasses(n, /^mah-h(m|d[a-z]?)\d+$/);
+  if (!classes.length) return [];
+  const list = decls(n);
+  const hidden = classes.some((c) => c.startsWith('mah-hd'));
+  const isHiding = (d: Decl) => (d.prop === 'display' && d.value === 'none') || d.prop === 'mso-hide' || (d.prop === 'max-height' && d.value === '0') || (d.prop === 'overflow' && d.value === 'hidden');
+  const moved = hidden ? list.filter(isHiding) : [];
+  if (moved.length) setStyle(n, list.filter((d) => !isHiding(d)));
+  return [{ name: 'class', value: classes.join(' ') }, ...(moved.length ? [{ name: 'style', value: printStyle(moved) }] : [])];
 }
 
 const pxNum = (v: string | undefined) => {
@@ -242,7 +273,8 @@ function button(table: MahElement, inherited: Inherited, ctx?: PostContext): Mah
   bgcolor(td);
   if (radius || moved.some((d) => d.prop.startsWith('border'))) setStyle(table, [...decls(table), { prop: 'border-collapse', value: 'separate', important: false }]);
   const align = getAttr(table, 'align') || undefined;
-  const wrap = (nodes: MahNode[]) => (around ? spaced(nodes, around, [], align) : nodes);
+  const twins = takeTwins(table);
+  const wrap = (nodes: MahNode[]) => (around || twins.length ? spaced(nodes, around || [], twins, align) : nodes);
   // Hidden on desktop: Outlook never sees it, so no VML for it either.
   if (hasAttr(table, MARK.hidden)) return wrap([table]);
 
@@ -328,28 +360,24 @@ function box(table: MahElement): MahNode[] {
     tableDecls.push({ prop: 'border-collapse', value: 'separate', important: false });
     setStyle(table, tableDecls);
   }
-  const cls = table.attrs.find((a) => a.name === 'class');
-  const twins = (cls?.value || '').split(/\s+/).filter((c) => /^mah-m\d+$/.test(c));
-  if (twins.length) {
-    const rest = (cls!.value || '').split(/\s+/).filter((c) => c && !twins.includes(c));
-    if (rest.length) cls!.value = rest.join(' ');
-    else table.attrs = table.attrs.filter((a) => a !== cls);
-  }
+  const twins = takeTwins(table);
   const box = marginBox(margin);
   if (box[1]?.trim() === 'auto' && box[3]?.trim() === 'auto' && !hasAttr(table, 'align')) table.attrs.push({ name: 'align', value: 'center' });
   return spaced([table], [box[0], box[1]?.trim() === 'auto' ? undefined : box[1], box[2], box[3]?.trim() === 'auto' ? undefined : box[3]], twins);
 }
 
 /**
- * A box's margin sits on its table (above), so an `@media` rule that sets
- * margin on the box's class would only reach the cell, where margins do
- * nothing. Each such rule gets a twin that targets the tables through a
- * generated `mah-mN` class. Runs before `postProcess` (it needs the markers).
+ * A box's margin becomes padding on a cell around it (above), so an `@media`
+ * rule that sets margin on the box's class would only reach the box's own
+ * cell, where margins do nothing. Each such rule gets a twin for the cell
+ * around it, through a generated `mah-mN` class. The same for rows, buttons,
+ * lists and dividers; there the rule would add its margin to that padding, so
+ * `mah-z` takes it off. Runs before `postProcess` (it needs the markers).
  */
 export function boxMediaMargins(roots: MahNode[], items: CssItem[]): void {
   const adapter = makeAdapter(roots);
-  const cells = boxCells(roots);
-  if (!cells.size) return;
+  const blocks = paddedBlocks(roots);
+  if (!blocks.size) return;
   let n = 0;
   const walk = (list: CssItem[], inMedia: boolean) => {
     for (let k = 0; k < list.length; k++) {
@@ -366,7 +394,8 @@ export function boxMediaMargins(roots: MahNode[], items: CssItem[]): void {
       } catch {
         continue;
       }
-      const tables = found.map((td) => cells.get(td)).filter((t): t is MahElement => !!t);
+      const holders = found.filter((n) => blocks.has(n));
+      const tables = holders.map((n) => blocks.get(n)!);
       if (!tables.length) continue;
       const cls = `mah-m${n++}`;
       for (const t of tables) {
@@ -377,29 +406,33 @@ export function boxMediaMargins(roots: MahNode[], items: CssItem[]): void {
       // The twin sets the padding of the cell around the box (see box()).
       const twin: CssRule = { type: 'rule', selector: `.${cls}`, decls: margin.map((d) => ({ ...d, prop: d.prop.replace('margin', 'padding'), value: d.value.replace(/\bauto\b/g, '0') })) };
       list.splice(++k, 0, twin);
+      const outer = holders.filter((n) => n.name !== 'td');
+      if (!outer.length) continue;
+      for (const n of outer) if (!/(^|\s)mah-z(\s|$)/.test(getAttr(n, 'class') || '')) setAttr(n, 'class', `${getAttr(n, 'class') || ''} mah-z`.trim());
+      list.splice(++k, 0, { type: 'rule', selector: '.mah-z.mah-z.mah-z', decls: [{ prop: 'margin', value: '0', important: true }] });
     }
   };
   walk(items, false);
 }
 
-/** A row with a margin written on it: padding on a cell around it, as Word drops a table's margins. */
+/** A row (grid, menu, icons, data table) with a margin: padding on a cell around it, as Word drops a table's margins. */
 function spacedRow(table: MahElement): MahNode[] {
   const list = decls(table);
   const margin = list.filter((d) => /^margin(-|$)/.test(d.prop));
   if (margin.length) setStyle(table, list.filter((d) => !margin.includes(d)));
-  return spaced([table], marginBox(margin));
+  const box = marginBox(margin);
+  const auto = box[1]?.trim() === 'auto' || box[3]?.trim() === 'auto';
+  return spaced([table], box, takeTwins(table), auto ? undefined : getAttr(table, 'align') || undefined);
 }
 
-/** Each box cell → its table. */
-function boxCells(roots: MahNode[]): Map<MahElement, MahElement> {
+/** Each element whose margins become padding on a cell around it → the element that carries the cell's classes. */
+function paddedBlocks(roots: MahNode[]): Map<MahElement, MahElement> {
   const map = new Map<MahElement, MahElement>();
   const visit = (list: MahNode[]) =>
     list.forEach((n) => {
       if (!isElement(n)) return;
-      if (n.name === 'table' && hasAttr(n, MARK.box)) {
-        const td = n.children.find(isElement)?.children.find(isElement);
-        if (td) map.set(td, n);
-      }
+      const at = marginHolder(n);
+      if (at?.pad) map.set(at.holder, at.carrier);
       visit(n.children);
     });
   visit(roots);

@@ -9,6 +9,7 @@
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
 import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, markTextStyles, parseCss, parseDecls, printCss } from './css';
 import { printMah } from './format';
+import { shareMargins } from './gaps';
 import { MahHost, expandIncludes, resolvePath } from './include';
 import { toHex } from './color';
 import { MARK, lowerDocument } from './lower';
@@ -252,6 +253,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
 
   const kept: CssItem[] = inlineCss([body], items);
   importantInMedia(kept);
+  shareMargins([body], kept);
   boxMediaMargins([body], kept);
   // Lists and dividers become tables once their CSS is inline; rules left in <style> follow them.
   const pass = { diagnostics, file: path };

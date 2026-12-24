@@ -24,7 +24,7 @@ import { toHex } from './color';
 import { CssItem, Decl, parseDecls, printStyle, setStyle } from './css';
 import { printTight } from './format';
 import { MARK, mso, sides } from './lower';
-import { marginBox, plainColor, spaced } from './post';
+import { marginBox, plainColor, spaced, takeTwins } from './post';
 
 const decls = (n: MahElement) => parseDecls(getAttr(n, 'style') || '');
 const lastValue = (list: Decl[], prop: string) => {
@@ -112,7 +112,7 @@ function marker(type: string, number: number): string {
   }
 }
 
-/** The indent: the list's left padding plus its left margin (40px, a browser's, when it sets neither). */
+/** The indent: the list's left padding (40px, a browser's, when it sets none) plus its left margin. */
 function indentOf(list: Decl[]): number {
   let pad: number | undefined;
   let margin: number | undefined;
@@ -122,8 +122,7 @@ function indentOf(list: Decl[]): number {
     else if (d.prop === 'margin') margin = pxOf(sides(d.value)[3]);
     else if (d.prop === 'margin-left') margin = pxOf(d.value);
   }
-  if (pad === undefined && margin === undefined) return 40;
-  return (pad ?? 0) + (margin ?? 0);
+  return (pad ?? 40) + (margin ?? 0);
 }
 
 function listTable(n: MahElement, ctx: PassContext): MahNode[] {
@@ -133,7 +132,8 @@ function listTable(n: MahElement, ctx: PassContext): MahNode[] {
     ctx.diagnostics.push({
       level: 'warning',
       code: 'mah/list-velocity',
-      message: 'A numbered list with Velocity lines in it stays an HTML list (its numbers can’t be known before the merge); Outlook indents it its own way.',
+      message:
+        'A condition or loop inside a numbered list: its numbers aren’t known until the data is in, so it can’t become a table and mail clients number and indent it their own way. If the number of items changes, write the whole list separately in each #if / #else branch.',
       file: ctx.file,
     });
     return [n];
@@ -198,13 +198,14 @@ function listTable(n: MahElement, ctx: PassContext): MahNode[] {
     if (contentDecls.length) td.attrs.push({ name: 'style', value: printStyle(contentDecls) });
     rows.push(el('tr', [{ name: 'role', value: 'listitem' }], indent ? [markerTd, td] : [td]));
   }
+  const twins = takeTwins(n);
   const attrs = tableAttrs([{ name: 'role', value: 'list' }]);
   attrs.splice(0, 1);
   for (const a of n.attrs) if (['id', 'dir'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-')) attrs.push({ ...a });
   const table = el('table', attrs, rows);
   addClass(table, ...(getAttr(n, 'class') || '').split(/\s+/), `mah-${n.name}`);
   if (own.length) setStyle(table, own);
-  return spaced([table], margin);
+  return spaced([table], margin, twins);
 }
 
 /** `<ul>` / `<ol>` → tables, innermost first. */
@@ -245,6 +246,7 @@ function divider(hr: MahElement): MahNode[] {
   attrs.find((a) => a.name === 'width')!.value = widthPx !== undefined ? String(widthPx) : percent || '100%';
   if (widthPx !== undefined || percent) attrs.push({ name: 'align', value: align });
   for (const a of hr.attrs) if (a.name === 'id' || a.name.startsWith('aria-') || a.name.startsWith('data-')) attrs.push({ ...a });
+  const twins = takeTwins(hr);
   const table = el('table', attrs, [
     el('tr', [], [
       el('td', [{ name: 'style', value: `border-top:${line};font-size:0;line-height:0;mso-line-height-rule:exactly` }], [text('&nbsp;')]),
@@ -254,7 +256,7 @@ function divider(hr: MahElement): MahNode[] {
   if (widthPx !== undefined) setStyle(table, [{ prop: 'max-width', value: '100%', important: false }]);
   // A browser's <hr> is 8px from what's around it.
   const space = anyMargin ? [margin[0], undefined, margin[2], undefined] : ['8px', undefined, '8px', undefined];
-  return spaced([table], space);
+  return spaced([table], space, twins);
 }
 
 export function lowerDividers(nodes: MahNode[]): MahNode[] {

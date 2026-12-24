@@ -71,7 +71,7 @@ export { px };
 export const MARK = {
   box: 'data-mah-box',
   btn: 'data-mah-btn',
-  /** A `<row>` with a margin of its own (post.ts: padding on a cell around it). */
+  /** A table the compiler makes (row, grid, menu…) whose margins, if any, become padding on a cell around it (post.ts). */
   spacedRow: 'data-mah-spaced-row',
   /** A `<section max-width>` that sits outside the content column (value: px, or `full` for `full-bleed`). */
   wide: 'data-mah-wide',
@@ -190,7 +190,8 @@ const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'stack-on', 'tablet-at
 
 /** How an element shows when a phone reveals it (`hide-on="desktop"`): its own display. */
 function displayOf(name: string): { display: string; key: string } {
-  if (name === 'table') return { display: 'table', key: 't' };
+  // Lists and dividers become tables (outlook.ts).
+  if (['table', 'ul', 'ol', 'hr'].includes(name)) return { display: 'table', key: 't' };
   if (name === 'tr') return { display: 'table-row', key: 'r' };
   if (name === 'td' || name === 'th') return { display: 'table-cell', key: 'c' };
   if (name === 'img') return { display: 'block', key: '' };
@@ -563,7 +564,7 @@ class Lowerer {
       else cells.push(cell);
     }
     const table = el('table', [...tableAttrs, ...own], [el('tr', [], cells)]);
-    if (/(^|[;\s])margin(-\w+)?\s*:/.test(getAttr(n, 'style') || '')) table.attrs.push({ name: MARK.spacedRow, value: null });
+    table.attrs.push({ name: MARK.spacedRow, value: null });
     if (hasAttr(n, 'fluid')) {
       if (hasAttr(n, 'stack-on')) this.warn('mah/fluid', 'A fluid row stacks by itself on phones; with stack-on it follows that instead.', n);
       else if (!info.steps.length) this.warn('mah/fluid', 'A fluid row stacks by itself; with no-stack it stays a table.', n);
@@ -677,7 +678,7 @@ class Lowerer {
     trs.push(...pending);
     const own = n.attrs.filter((a) => ['class', 'style', 'id'].includes(a.name) || a.name.startsWith('data-') || a.name.startsWith('aria-'));
     addClass(own, 'mah-grid');
-    return el('table', [...TABLE_ATTRS('100%'), ...own], trs);
+    return el('table', [...TABLE_ATTRS('100%'), ...own, { name: MARK.spacedRow, value: null }], trs);
   }
 
   /**
@@ -713,7 +714,7 @@ class Lowerer {
         gen(td, `padding:${pad}`);
         return el('tr', [], [td]);
       });
-      return el('table', [...TABLE_ATTRS('100%'), ...own], rows);
+      return el('table', [...TABLE_ATTRS('100%'), ...own, { name: MARK.spacedRow, value: null }], rows);
     }
     const cellOpen = (padding: string) => mso(`<td style="padding:${padding}">`);
     const sepBp = this.ctx.stackAt;
@@ -737,7 +738,7 @@ class Lowerer {
     if (separator) this.rule(sepBp, `.mah-hm${sepBp}`, { display: 'none' });
     line.push(mso('</tr></table>'));
     const td = el('td', [{ name: 'align', value: align }], line);
-    return el('table', [...TABLE_ATTRS('100%'), ...own], [el('tr', [], [td])]);
+    return el('table', [...TABLE_ATTRS('100%'), ...own, { name: MARK.spacedRow, value: null }], [el('tr', [], [td])]);
   }
 
   /**
@@ -777,7 +778,7 @@ class Lowerer {
       if (index++ > 0 && gap) gen(td, `padding-left:${gap}px`);
       cells.push(td);
     }
-    return el('table', [...TABLE_ATTRS(null), { name: 'align', value: align }, ...own], [el('tr', [], cells)]);
+    return el('table', [...TABLE_ATTRS(null), { name: 'align', value: align }, ...own, { name: MARK.spacedRow, value: null }], [el('tr', [], cells)]);
   }
 
   /**
@@ -838,7 +839,7 @@ class Lowerer {
    * A data table (`<table stripe cell-padding lines>`): the cells get the
    * padding, a line under each row and every other body row the stripe
    * colour (on the cells, where Outlook keeps it). Header cells (`<th>`)
-   * line up left. Anything the author styles wins.
+   * line up left unless they have an `align`. Anything the author styles wins.
    */
   dataTable(n: MahElement): MahElement {
     const stripe = getAttr(n, 'stripe');
@@ -848,7 +849,7 @@ class Lowerer {
     for (const [name, value] of [['cellpadding', '0'], ['cellspacing', '0'], ['border', '0'], ['width', '100%']]) {
       if (!attrs.some((a) => a.name === name)) attrs.push({ name, value });
     }
-    const table = el('table', attrs, this.nodes(n.children));
+    const table = el('table', [...attrs, { name: MARK.spacedRow, value: null }], this.nodes(n.children));
     gen(table, 'border-collapse:collapse');
     let loop = false;
     let bodyRow = 0;
@@ -866,7 +867,8 @@ class Lowerer {
             const decls: string[] = [];
             if (pad) decls.push(`padding:${pad}`);
             if (lines) decls.push(`border-bottom:${lines}`);
-            if (cell.name === 'th') decls.push('text-align:left');
+            // A browser centres header cells; `align` on one still places it.
+            if (cell.name === 'th' && !getAttr(cell, 'align')) decls.push('text-align:left');
             if (striped) decls.push(`background-color:${stripe}`);
             gen(cell, decls.join(';'));
           }

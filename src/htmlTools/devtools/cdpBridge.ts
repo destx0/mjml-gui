@@ -75,6 +75,8 @@ export interface BridgeHost {
   notify(text: string, level?: 'info' | 'warn'): void;
   /** What is picked in DevTools or the preview. */
   selected?(rec: SourceTagRecord | null, el: Element | null): void;
+  /** An element was clicked in inspect mode (`selected` hears of DevTools' own choices too). */
+  picked?(el: Element | null): void;
   /** Inspect mode turned on or off. */
   inspecting?(on: boolean): void;
   /** An edit was written to the code (the index is the source's now). */
@@ -902,7 +904,9 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     if (!track(method, msg.params || {})) return;
     if (method === 'Overlay.inspectNodeRequested') {
       host.inspecting?.(false);
-      reveal(nodeOf(msg.params?.backendNodeId));
+      const node = nodeOf(msg.params?.backendNodeId);
+      reveal(node);
+      host.picked?.(elementAt(node));
     }
     hidePaths(msg.params, shown);
     send(msg);

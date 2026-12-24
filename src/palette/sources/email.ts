@@ -9,7 +9,7 @@ import { arrange } from '../../clientPreview/emulators';
 import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '../../commands/exportMenu';
 import { openLintRules } from '../../compat/lintRules';
-import { cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview } from '../../core/contracts';
+import { cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview, cmdInspectPick } from '../../core/contracts';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import { isDarkPreview, setDarkPreview } from '../../darkMode';
 import { WIDTH_PRESETS } from '../../deviceBar';
@@ -170,7 +170,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
         });
         const name = typed.trim().replace(/^\$!?\{?/, '').toLowerCase();
         const found = rows.filter((r) => r.title.toLowerCase().includes(name));
-        const fresh = newVariableRow(editor, typed, target.insert, rows.map((r) => r.title));
+        const fresh = newVariableRow(typed, target.insert, rows.map((r) => r.title));
         return fresh ? [...found, fresh] : found;
       },
     };
@@ -393,6 +393,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.find.elements': !!shell && tab('elements'),
       'view.tab.data': !!shell && tab('data'),
       'view.tab.inspector': !!shell && (() => (shell.isRightOpen() && shell.getRightTab() === 'inspector' ? shell.setRightTab('design') : tab('inspector')())),
+      'view.inspect': !!shell && run(cmdInspectPick),
       'view.preview': flip(alone, () => (alone ? editor.stopCommand(cmdPreview) : editor.runCommand(cmdPreview))),
       'view.outlines': flip(outlines, () => (outlines ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility'))),
       'view.dark': flip(isDarkPreview(editor), () => setDarkPreview(editor, !isDarkPreview(editor))),

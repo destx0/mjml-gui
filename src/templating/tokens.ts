@@ -8,7 +8,6 @@ import type { Editor } from 'grapesjs';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import { parseScenarios } from './scenarios';
 import { derivedNames } from '../testData/dataSet';
-import { cmdAddVariable } from '../core/contracts';
 import { type PaletteItem, openPaletteStep } from '../core/palette';
 import { uiIcon } from '../icons';
 import { templateSource } from '../mah/editor/source';
@@ -66,7 +65,6 @@ export async function variableMenuItems(editor: Editor, insert: (text: string) =
   return items;
 }
 
-/** Adds `name` to the test data (if it isn't there), and puts it in. */
 /** `$name` as it has to be before `next`: in braces when a letter there would read as part of the name. */
 export const beforeText = (text: string, next: string) => (/^[\w-]|^\.[a-z]/i.test(next) ? text.replace(/^(\$!?)([a-z][\w.-]*)$/i, '$1{$2}') : text);
 
@@ -77,20 +75,15 @@ export function insertVariable(doc: Document, text: string): void {
   doc.execCommand('insertText', false, beforeText(text, next));
 }
 
-export function addVariable(editor: Editor, name: string, insert: (text: string) => void): void {
-  insert(`$${name}`);
-  editor.runCommand(cmdAddVariable, { name, force: true });
-}
-
 /** The row that makes what is typed a new variable; null when it can't be one, or is there already. */
-export function newVariableRow(editor: Editor, typed: string, insert: (text: string) => void, known: string[] = []): PaletteItem | null {
+export function newVariableRow(typed: string, insert: (text: string) => void, known: string[] = []): PaletteItem | null {
   const name = variableName(typed);
   if (!name || known.includes(`$${name}`)) return null;
-  return { id: 'variable:new', title: `New variable $${name}`, detail: 'also added to the test data', icon: 'plus', run: () => addVariable(editor, name, insert) };
+  return { id: 'variable:new', title: `New variable $${name}`, icon: 'plus', run: () => insert(`$${name}`) };
 }
 
 /** Asks for a new variable's name. */
-export function askNewVariable(editor: Editor, insert: (text: string) => void): void {
+export function askNewVariable(insert: (text: string) => void): void {
   openPaletteStep({
     id: 'variable:ask',
     title: 'New variable',
@@ -99,7 +92,7 @@ export function askNewVariable(editor: Editor, insert: (text: string) => void): 
       placeholder: 'Its name, like firstName or lead.city',
       filtered: true,
       items: (typed) => {
-        const row = newVariableRow(editor, typed, insert);
+        const row = newVariableRow(typed, insert);
         if (row) return [row];
         return typed.trim() ? [{ id: 'variable:bad', title: 'Letters, digits and _ only, starting with a letter; a dot for a value inside another', icon: 'info' }] : [];
       },
@@ -110,7 +103,7 @@ export function askNewVariable(editor: Editor, insert: (text: string) => void): 
 /** The variables menu under `anchor`; `insert` gets what was picked. */
 export async function openVariableMenu(editor: Editor, anchor: HTMLElement | undefined, insert: (text: string) => void) {
   const known = await variableMenuItems(editor, insert);
-  popoverMenu(anchor, [{ label: 'New variable…', icon: 'plus', run: () => askNewVariable(editor, insert) }, ...known]);
+  popoverMenu(anchor, [{ label: 'New variable…', icon: 'plus', run: () => askNewVariable(insert) }, ...known]);
 }
 
 export default function loadVariablePicker(editor: Editor) {

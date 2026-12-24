@@ -49,6 +49,7 @@ System Access API.
   `/compatibility/<feature>`. Back and Forward work as expected.
 
 **Inspector** (right panel, `Alt+I`)
+- The arrow before the tabs (`Ctrl+Shift+C`) picks an element on the canvas.
 - Chrome's Elements and Styles on the canvas. What you change there (styles,
   attributes, classes, text) is written into the email.
 
@@ -77,7 +78,8 @@ System Access API.
 - **Autocomplete** in `.mah` code: tags, attributes and their values,
   components and their props, CSS classes and properties, `$variables`.
 - **Add variable:** in the text toolbar, on a right-click in a text, or by
-  typing `$`. A new name also gets a sample value in the test data.
+  typing `$`. A variable without a value shows a sample in the Data panel
+  and in the preview; type over it to use your own.
 - **Named conditions:** *#if* on any block picks one of the project's
   conditions ("VIP customers").
 - **Preview with data:** sample data is edited as a tree (or as JSON),

@@ -134,6 +134,9 @@ const CSS = `
 .${T}-v:focus { background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px var(--mj-accent); text-overflow: clip; }
 .${T}-v.is-num { color: var(--mj-orange, #e69875); font-family: var(--mj-mono, ui-monospace, monospace); font-size: 12px; }
 .${T}-v.is-empty::placeholder { color: var(--mj-fg-3); font-style: italic; }
+/* A sample: nobody gave it a value. */
+.${T}-v::placeholder { color: var(--mj-fg-3); opacity: 1; }
+.${T}-row.is-sample :is(.${T}-sw, .${T}-thumb) { opacity: .55; }
 .${T}-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; color: var(--mj-fg-3); cursor: pointer; }
 .${T}-null { flex: 1; padding: 0 6px; color: var(--mj-fg-3); font-style: italic; }
 .${T}-sw { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 22px; margin-right: auto; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-2); font: inherit; cursor: pointer; }
@@ -259,6 +262,8 @@ export interface DataTreeOptions {
   startOpen?: () => boolean;
   /** Every value is text (XML): no types to choose. */
   textOnly?: () => boolean;
+  /** Nobody gave this one a value: it is shown as a placeholder. */
+  sample?: (path: Path) => boolean;
 }
 
 export function createDataTree(opts: DataTreeOptions) {
@@ -273,7 +278,16 @@ export function createDataTree(opts: DataTreeOptions) {
   let pendingFocus: { path: Path; part: 'key' | 'value' } | null = null;
 
   const pk = (path: Path) => JSON.stringify(path);
-  const emit = () => opts.onChange(clone(data));
+  const isSample = (path: Path) => !!opts.sample?.(path);
+  /** A sample written over is a value like any other. */
+  const paintSamples = () =>
+    root.querySelectorAll<HTMLElement>(`.${T}-row.is-sample`).forEach((r) => {
+      if (!isSample(JSON.parse(r.dataset.path!))) r.classList.remove('is-sample');
+    });
+  const emit = () => {
+    opts.onChange(clone(data));
+    paintSamples();
+  };
 
   /** Replace the value at `path` (path [] = the whole data). */
   const setAt = (path: Path, value: any) => {
@@ -355,9 +369,10 @@ export function createDataTree(opts: DataTreeOptions) {
     const k = path[path.length - 1];
     const inList = typeof k === 'number';
     const items: MenuItem[] = [];
+    const sample = isSample(path);
     t === 'object' && items.push({ label: 'Add key', run: () => addKey(path) });
     t === 'array' && items.push({ label: 'Add item', run: () => addItem(path) });
-    !inList && items.push({ label: 'Rename', kbd: 'F2', run: () => ((pendingFocus = { path, part: 'key' }), render()) });
+    !inList && !sample && items.push({ label: 'Rename', kbd: 'F2', run: () => ((pendingFocus = { path, part: 'key' }), render()) });
     items.push({ label: 'Duplicate', run: () => duplicate(path) });
     if (inList) {
       const len = getAt(data, path.slice(0, -1)).length;
@@ -366,7 +381,7 @@ export function createDataTree(opts: DataTreeOptions) {
     }
     if (!opts.textOnly?.()) items.push('sep', { heading: 'Type' });
     if (!opts.textOnly?.()) (Object.keys(TYPE_LABEL) as JsonType[]).forEach((type) => items.push({ label: TYPE_LABEL[type], checked: type === t, run: () => changeType(path, type) }));
-    items.push('sep', { label: 'Delete', danger: true, kbd: 'Del', run: () => remove(path) });
+    if (!sample) items.push('sep', { label: 'Delete', danger: true, kbd: 'Del', run: () => remove(path) });
     row.classList.add('is-menu');
     popMenu(at, items, () => row.classList.remove('is-menu'));
   }
@@ -445,12 +460,15 @@ export function createDataTree(opts: DataTreeOptions) {
     }
     // text / number
     const input = h('input', `${T}-v${t === 'number' ? ' is-num' : ''}`);
-    input.value = String(v);
-    input.title = String(v);
+    const sample = isSample(path);
+    if (sample) {
+      input.placeholder = String(v);
+      input.title = `Sample: ${v}`;
+    } else input.value = input.title = String(v);
     input.spellcheck = false;
     input.setAttribute('aria-label', `Value of ${normPath(path) || 'data'}`);
     if (t === 'number') input.inputMode = 'decimal';
-    else if (!v) (input.placeholder = 'empty'), input.classList.add('is-empty');
+    else if (!v && !sample) (input.placeholder = 'empty'), input.classList.add('is-empty');
     const out: HTMLElement[] = [];
     let thumb: HTMLImageElement | null = null;
     const makeThumb = (src: string) => {
@@ -491,7 +509,7 @@ export function createDataTree(opts: DataTreeOptions) {
     input.addEventListener('blur', () => {
       // A number left half-typed goes back to the last good one.
       if (t === 'number') {
-        input.value = String(getAt(data, path));
+        input.value = isSample(path) ? '' : String(getAt(data, path));
         input.removeAttribute('aria-invalid');
       }
     });
@@ -544,14 +562,18 @@ export function createDataTree(opts: DataTreeOptions) {
 
     const keyEl = h('span', `${T}-key${typeof key === 'number' ? ' is-index' : ''}`, String(key));
     if (typeof key === 'string') {
-      keyEl.title = `${normPath(path)} — double-click to rename`;
-      keyEl.addEventListener('dblclick', () => keyEditor(path, keyEl));
+      keyEl.title = isSample(path) ? normPath(path) : `${normPath(path)} — double-click to rename`;
+      keyEl.addEventListener('dblclick', () => isSample(path) || keyEditor(path, keyEl));
     } else if (container) keyEl.addEventListener('click', () => toggle(path));
     node.appendChild(keyEl);
     if (used && used.size && !used.has(normPath(path))) {
       node.classList.add('is-unused');
       keyEl.title = `${normPath(path)} — not used in this email`;
     }
+
+    const sample = isSample(path);
+    if (sample) node.classList.add('is-sample');
+    const fixed = typeof key !== 'string' || sample;
 
     const badge = h('button', `${T}-badge`);
     badge.type = 'button';
@@ -580,8 +602,8 @@ export function createDataTree(opts: DataTreeOptions) {
     });
     node.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
-      if (e.key === 'F2' && typeof key === 'string') (e.preventDefault(), keyEditor(path, keyEl));
-      else if (e.key === 'Delete') (e.preventDefault(), remove(path));
+      if (e.key === 'F2' && !fixed) (e.preventDefault(), keyEditor(path, keyEl));
+      else if (e.key === 'Delete' && !sample) (e.preventDefault(), remove(path));
       else if (container && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && isOpen !== (e.key === 'ArrowRight')) (e.preventDefault(), toggle(path));
     });
     return node;
@@ -628,7 +650,7 @@ export function createDataTree(opts: DataTreeOptions) {
     walk(rows, data, [], 0, used);
     root.textContent = '';
     root.append(...rows);
-    if (!Object.keys(data).length) root.prepend(h('div', `${T}-empty`, 'No data yet. Add a key, or “Add missing” to start from the variables this email uses.'));
+    if (!Object.keys(data).length) root.prepend(h('div', `${T}-empty`, 'This email has no variables yet.'));
     else if (!rows.length) root.prepend(h('div', `${T}-empty`, 'No key or value with that.'));
     root.scrollTop = y;
     if (pendingFocus) {

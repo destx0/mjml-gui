@@ -7,7 +7,7 @@
 import type { Editor } from 'grapesjs';
 import { isClientPreview, setClientPreview } from '../clientPreview';
 import { isCodeMode, setCodeMode } from '../codeEditor/toggleCodeDock';
-import { cmdAddVariable, cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evPreview } from '../core/contracts';
+import { cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evPreview } from '../core/contracts';
 import { evDarkChange, getDarkSettings, isDarkPreview, paintDark } from '../darkMode';
 import { resolveAssets } from '../library/context';
 import { templateSource } from '../mah/editor';
@@ -22,18 +22,18 @@ import { Shell, evShellReady, getShell } from '../ui/shell';
 import { uiIcon } from '../icons';
 import { evTemplateData, getTemplateDataStore, getTemplateLanguage } from '.';
 import {
-  activeData,
   addScenario,
   DEFAULT_SCENARIO,
   importXml,
+  ownData,
   parseScenarios,
   removeScenario,
   renameScenario,
   Scenarios,
   serializeScenarios,
   setScenarioData,
+  withDerived,
 } from './scenarios';
-import { scaffoldData } from './velocity';
 
 const P = 'mjtplp';
 
@@ -109,7 +109,7 @@ export default function mountDataPreview(editor: Editor) {
 
   let tabOpen = false;
   let loadedKey: string | null = null;
-  const blank = (): Scenarios => ({ list: [{ name: DEFAULT_SCENARIO, data: scaffoldData(lang.variables(source())) }], active: DEFAULT_SCENARIO });
+  const blank = (): Scenarios => ({ list: [{ name: DEFAULT_SCENARIO, data: {} }], active: DEFAULT_SCENARIO });
   let scenarios: Scenarios = { list: [{ name: DEFAULT_SCENARIO, data: {} }], active: DEFAULT_SCENARIO };
   /** Nothing is saved for this email: its one case is only a start. */
   let unsaved = false;
@@ -256,7 +256,7 @@ export default function mountDataPreview(editor: Editor) {
     }
     if (!isPreviewVisible()) return;
     try {
-      const out = lang!.render(resolveAssets(html, editor), activeData(scenarios));
+      const out = lang!.render(resolveAssets(html, editor), withDerived(scenarios, testData.fill(ownData(scenarios))));
       const y = frame.contentWindow?.scrollY || 0;
       frame.onload = () => {
         frame.contentWindow?.scrollTo(0, y);
@@ -362,15 +362,6 @@ export default function mountDataPreview(editor: Editor) {
     stop: () => {
       if (mountedShell && mountedShell.getRightTab() === 'data') mountedShell.setRightTab('design');
       else onTabHide();
-    },
-  });
-  /** A new variable: every case gets a sample value for it, unless it has one. */
-  editor.Commands.add(cmdAddVariable, {
-    run: async (_ed: Editor, _sender: unknown, opts: { name?: string } = {}) => {
-      if (!opts.name) return;
-      await loadData();
-      change({ ...scenarios, list: scenarios.list.map((s) => ({ ...s, data: scaffoldData([opts.name!], s.data) })) });
-      testData.refresh();
     },
   });
   /** The panel's own import (the palette runs it): `text` and `name` of an XML file. */

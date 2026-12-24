@@ -6,13 +6,11 @@ import grapesjs, { Component, Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { cmdGetSource } from '../../src/commands';
 import { toWordEdge } from '../../src/contextMenu/canvas';
-import { cmdAddVariable } from '../../src/core/contracts';
 import { type BridgeHost, createCdpBridge } from '../../src/htmlTools/devtools/cdpBridge';
 import type { DeclChange } from '../../src/htmlTools/devtools/sourcePatch';
 import { type MahHost, compileMah } from '../../src/mah';
 import { loadMahSource } from '../../src/mah/editor';
 import { blockOf, createCanvasWriter } from '../../src/mah/editor/inspect/writer';
-import { setTemplateDataStore } from '../../src/templating';
 import { beforeText, newVariableRow, variableName } from '../../src/templating/tokens';
 
 const MAH = `<body>
@@ -93,22 +91,11 @@ describe('the canvas in the Inspector', () => {
     expect(source()).not.toContain('<btn');
   });
 
-  test('a new variable gets a value in every test case', async () => {
-    let saved = JSON.stringify({ $active: 'A', $scenarios: { A: { x: 1 }, B: {} } });
-    setTemplateDataStore({ load: async () => saved, save: async (t) => void (saved = t), key: () => 'k-insp' }, editor);
-    open();
-    await editor.runCommand(cmdAddVariable, { name: 'customerName', force: true });
-    await new Promise((r) => setTimeout(r, 900));
-    const { A, B } = JSON.parse(saved).$scenarios;
-    expect(A).toMatchObject({ x: 1, customerName: expect.any(String) });
-    expect(B).toHaveProperty('customerName');
-  });
-
   test('names typed for a new variable', () => {
     expect(variableName('$customerName')).toBe('customerName');
     expect(variableName('1 2')).toBeFalsy();
-    expect(newVariableRow(editor, 'total', () => undefined, ['$total'])).toBeNull();
-    expect(newVariableRow(editor, 'total', () => undefined)?.title).toBe('New variable $total');
+    expect(newVariableRow('total', () => undefined, ['$total'])).toBeNull();
+    expect(newVariableRow('total', () => undefined)?.title).toBe('New variable $total');
   });
 });
 

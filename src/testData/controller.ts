@@ -8,6 +8,7 @@ import { Branch, Skeleton, branchLabel, coverage, dataFor, skeleton } from '../t
 import { missingPaths, usedPathSet } from '../templating/dataTree';
 import type { TemplateLanguage } from '../templating/types';
 import { scaffoldData } from '../templating/velocity';
+import { ownValues } from './samples';
 import { CaseRow, caseRows, derivedNames, derivedValues, suggestDerived } from './dataSet';
 import { TestDataState } from './state.svelte';
 
@@ -135,6 +136,14 @@ export function createTestData(host: TestDataHost) {
     return usedPathSet(names.concat(lang.variables(state.derived)));
   };
 
+  /** `values` with a sample for each variable they lack. An XML's cases stay as they are: what they lack is worth knowing. */
+  const fill = (values: Values): Values => {
+    const { source, derived } = host.read() ?? { source: '', derived: '' };
+    if (source) return values;
+    const given = new Set(derivedNames(derived));
+    return scaffoldData(missingPaths(variables().filter((v) => !given.has(v.split(/[.[]/)[0])), values), values);
+  };
+
   const say = (text: string, error = false) => (state.message = text ? { text, error } : null);
 
   /** Everything the panel shows, from what the host has now. */
@@ -162,6 +171,7 @@ export function createTestData(host: TestDataHost) {
     state.rows = rows;
     state.derivedError = error;
     state.values = now?.values ?? {};
+    state.filled = fill(state.values);
     const key = `${data.key}\u0000${now?.name}`;
     if (key !== shownKey) {
       shownKey = key;
@@ -169,7 +179,7 @@ export function createTestData(host: TestDataHost) {
       state.message = null;
     }
     const given = new Set(derivedNames(derived));
-    state.missing = now ? missingPaths(variables().filter((v) => !given.has(v.split(/[.[]/)[0])), now.values) : [];
+    state.missing = now && source ? missingPaths(variables().filter((v) => !given.has(v.split(/[.[]/)[0])), now.values) : [];
   }
 
   /* ---------------- branches ---------------- */
@@ -180,7 +190,7 @@ export function createTestData(host: TestDataHost) {
     if (!data?.cases.length) return (state.cover = null);
     const html = output();
     if (!html) return (state.cover = null);
-    const found = coverage(withDerived(lang, data.derived), html, data.cases.map((c) => ({ name: c.name, data: c.values })));
+    const found = coverage(withDerived(lang, data.derived), html, data.cases.map((c) => ({ name: c.name, data: fill(c.values) })));
     missed = found.missed;
     state.cover = found.branches.length ? { total: found.branches.length, missed: missed.map((b) => b.text) } : null;
   }
@@ -201,7 +211,7 @@ export function createTestData(host: TestDataHost) {
         const run = withDerived(lang, data!.derived);
         const html = output();
         const skel = throughDerived(lang, skeleton(lang, html), data!.derived);
-        const bases = data!.cases.map((c) => c.values as Record<string, any>);
+        const bases = data!.cases.map((c) => fill(c.values) as Record<string, any>);
         const reached = new Set<number>();
         const added: { name: string; values: Values }[] = [];
         const never: string[] = [];
@@ -216,7 +226,7 @@ export function createTestData(host: TestDataHost) {
           added.push({ name: freeName([...data!.cases, ...added], branchLabel(lang, branch).slice(0, 24)), values });
           coverage(run, html, [{ name: '', data: values }]).hits.forEach((_, i) => reached.add(i));
         }
-        if (added.length) host.addAll(added);
+        if (added.length) host.addAll(added.map((c) => ({ ...c, values: ownValues(c.values, {}, fill({})) })));
         refresh();
         countBranches();
         if (never.length) {
@@ -262,8 +272,9 @@ export function createTestData(host: TestDataHost) {
       host.remove(index);
       done();
     },
+    /** `now` may have samples in it: only what isn't one is kept. */
     setValues(now: Values) {
-      host.setValues(now);
+      if (data) host.setValues(ownValues(now, state.values, state.filled));
       done();
     },
     setDerived(text: string) {
@@ -285,16 +296,13 @@ export function createTestData(host: TestDataHost) {
     async importFile(file: File) {
       actions.importXml(await file.text(), file.name);
     },
-    /** Gives every variable that has none a value to start from. */
+    /** Drafts a line that works out each variable the XML doesn't have. */
     fill() {
       if (!data || !state.missing.length) return;
-      if (!data.source) host.setValues(scaffoldData(variables(), data.cases[data.active]?.values));
-      else {
-        const names = Array.from(new Set(state.missing.map((v) => v.split(/[.[]/)[0])));
-        const set = { name: data.source, record: '', cases: data.cases.map((c) => ({ label: c.name, title: '', values: c.values })) };
-        const lines = suggestDerived(names, host.template(), set);
-        host.setDerived(data.derived.trim() ? `${data.derived.replace(/\s+$/, '')}\n${lines}` : lines);
-      }
+      const names = Array.from(new Set(state.missing.map((v) => v.split(/[.[]/)[0])));
+      const set = { name: data.source, record: '', cases: data.cases.map((c) => ({ label: c.name, title: '', values: c.values })) };
+      const lines = suggestDerived(names, host.template(), set);
+      host.setDerived(data.derived.trim() ? `${data.derived.replace(/\s+$/, '')}\n${lines}` : lines);
       done();
     },
     cover,
@@ -316,6 +324,7 @@ export function createTestData(host: TestDataHost) {
     host,
     actions,
     used,
+    fill,
     say,
     refresh,
     /** The email or its data changed: count again, a moment later. */

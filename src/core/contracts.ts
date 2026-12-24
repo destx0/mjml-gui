@@ -40,8 +40,8 @@ export const cmdExportEml = 'mjml-export-eml';
 export const cmdExportCases = 'mjml-export-eml-cases';
 /** Asks for an XML data file and makes its records the email's test cases. */
 export const cmdImportCases = 'mah-import-cases';
-/** A new variable (`{ name }`) for the email's test data. */
-export const cmdAddVariable = 'mah-add-variable-data';
+/** Pick an element on the canvas for the Inspector (again: stop picking). */
+export const cmdInspectPick = 'mah-inspect-pick';
 export const cmdExportMenu = 'mjml-export-menu';
 
 // Device & viewport commands

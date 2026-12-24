@@ -25,11 +25,13 @@ export class TestDataState {
   guesses = $state(0);
   /** This case's own values. */
   values = $state.raw<Record<string, unknown>>({});
+  /** The same, with a sample for everything the email reads and they lack. */
+  filled = $state.raw<Record<string, unknown>>({});
   /** Goes up when another case or file is shown (the tree folds again). */
   shown = $state(0);
   /** Goes up when the email reads other variables (unused ones are dimmed). */
   usage = $state(0);
-  /** What the email reads and no value gives. */
+  /** What the email reads and the XML doesn't give (written by hand: a sample shows instead). */
   missing = $state.raw<string[]>([]);
   cover = $state.raw<CoverState | null>(null);
   /** Something takes a moment: its name. */

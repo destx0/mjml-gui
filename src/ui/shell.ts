@@ -171,12 +171,16 @@ export interface Shell {
   getRightTab(): string;
   /** Add a tab to the right panel (Design | Elements | History | Data | Inspector). */
   addRightTab(id: string, label: string, panel: HTMLElement, onShow?: () => void, opts?: RightTabOptions): void;
+  /** A button before the right panel's tabs. */
+  addRightAction(button: HTMLElement): void;
 }
 
 /** Tab strip helper: buttons + panels, one visible. */
 function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
-  const bar = h('div', { class: 'mjf-tabs', role: 'tablist' });
-  host.appendChild(bar);
+  const bar = h('div', { class: 'mjf-tablist', role: 'tablist' });
+  const head = h('div', { class: 'mjf-tabs' });
+  head.append(bar);
+  host.appendChild(head);
   const tabs: { id: string; btn: HTMLElement; panel: HTMLElement; order: number; onShow?: () => void; onHide?: () => void; followsSelection?: boolean }[] = [];
   let active = '';
   const select = (id: string) => {
@@ -216,7 +220,7 @@ function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
     tabs.splice(idx, 0, entry);
     if (!active) select(id);
   };
-  return { bar, add, select, active: () => active, followsSelection: () => active === 'design' || !!tabs.find((t) => t.id === active)?.followsSelection, has: (id: string) => tabs.some((t) => t.id === id) };
+  return { head, add, select, active: () => active, followsSelection: () => active === 'design' || !!tabs.find((t) => t.id === active)?.followsSelection, has: (id: string) => tabs.some((t) => t.id === id) };
 }
 
 export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell {
@@ -385,6 +389,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     isRightOpen: () => rightOpen,
     setRightTab,
     searchDesign: () => design.search(),
+    addRightAction: (button) => rightTabs.head.prepend(button),
     getRightTab: () => rightTabs.active(),
     addRightTab: (id, label, panel, onShow, opts) => {
       rightTabs.add(id, label, panel, onShow, opts);

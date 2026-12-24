@@ -13,15 +13,18 @@ import { blockOf, createCanvasWriter } from './writer';
 export interface CanvasInspector {
   start(): void;
   stop(): void;
+  /** The next click on the canvas picks what is under it. */
+  pick(on: boolean): void;
   dispose(): void;
 }
 
-export function createCanvasInspector(editor: Editor, panel: HTMLElement): CanvasInspector {
+export function createCanvasInspector(editor: Editor, panel: HTMLElement, onPicked: () => void): CanvasInspector {
   let on = false;
   let target: BridgeTarget | null = null;
   let timer = 0;
   /** The selection being made comes from Elements. */
   let choosing = false;
+  let picking = false;
 
   const front = createDevToolsFrontend(panel, (raw) => bridge.fromFrontend(raw), { bare: true, quiet: true });
   const bridge = createCdpBridge(
@@ -34,6 +37,15 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement): Canva
       highlighting: front.hovered,
       selected: (_rec, el) => {
         if (front.recentlyUsed()) choose(blockOf(el));
+      },
+      picked: (el) => {
+        pick(false);
+        onPicked();
+        choose(blockOf(el));
+      },
+      // DevTools turns it off as it starts: the arrow says when.
+      inspecting: (now) => {
+        if (!now && picking && !setting) setTimeout(() => picking && setMode(true));
       },
       writer: createCanvasWriter(editor),
     },
@@ -65,6 +77,20 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement): Canva
   };
   const onSelect = () => on && !choosing && follow();
 
+  /** We are the one turning inspect mode on or off. */
+  let setting = false;
+  const setMode = (now: boolean) => {
+    setting = true;
+    bridge.setInspectMode(now);
+    setting = false;
+  };
+  const pick = (now: boolean) => {
+    if (now === picking) return;
+    picking = now;
+    setMode(now);
+    if (!now) bridge.hideHighlight();
+  };
+
   const attach = async () => {
     const frame = editor.Canvas.getFrameEl();
     const chobitsu = frame && (await loadChobitsu(frame));
@@ -72,6 +98,8 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement): Canva
     if (!on || !chobitsu || !win || !doc) return;
     if (target?.doc !== doc) target = { win, doc, chobitsu, index: null };
     bridge.attach(target);
+    // The arrow was pressed before the canvas could be inspected.
+    if (picking) setMode(true);
     follow(12);
   };
   const onFrame = () => on && void attach();
@@ -80,6 +108,7 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement): Canva
 
   const stop = () => {
     if (!on) return;
+    pick(false);
     on = false;
     clearTimeout(timer);
     bridge.hideHighlight();
@@ -94,6 +123,7 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement): Canva
       void attach();
     },
     stop,
+    pick,
     dispose() {
       stop();
       editor.off('component:selected', onSelect);

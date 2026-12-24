@@ -12,6 +12,7 @@
   import SearchField from '../ui/kit/SearchField.svelte';
   import { type PopoverItem, popoverMenu } from '../ui/popover';
   import type { TestDataController, Values } from './controller';
+  import { isSample } from './samples';
 
   type Props = {
     data: TestDataController;
@@ -149,12 +150,14 @@
     used: data.used,
     startOpen: () => !s.source,
     textOnly: () => !!host.textOnly?.(),
+    sample: (path) => !s.source && isSample(s.values, path),
   });
   let shown = -1;
   const showValues = () => {
     const fresh = shown !== s.shown;
     shown = s.shown;
-    if (fresh || JSON.stringify(tree.get()) !== JSON.stringify(s.values)) tree.set(s.values, fresh);
+    if (fresh || JSON.stringify(tree.get()) !== JSON.stringify(s.filled)) tree.set(s.filled, fresh);
+    else if (!s.source) tree.refresh();
   };
   function mountTree(node: HTMLElement) {
     node.append(tree.el);
@@ -165,6 +168,7 @@
   }
   $effect(() => {
     void s.values;
+    void s.filled;
     // Typing in it: the same values under another name wait until it is left.
     if (s.shown !== shown || !tree.el.contains(document.activeElement)) showValues();
   });
@@ -330,7 +334,7 @@
     {#if s.missing.length}
       <div class="flex min-h-8 flex-none items-center gap-2 border-t border-line pl-3 pr-1.5 text-fg-2" data-missing>
         <span class="truncate-1 min-w-0 flex-1" title={`The email reads these and no value gives them:\n${s.missing.join('\n')}`}><b class="font-semibold text-warn">{s.missing.length} not set</b> {s.missing.slice(0, 3).join(', ')}{s.missing.length > 3 ? '…' : ''}</span>
-        <Button size="sm" variant="ghost" title={s.source ? 'Draft a line that works out each one' : 'Give each one a value to start from'} onclick={actions.fill}>Add</Button>
+        <Button size="sm" variant="ghost" title="Draft a line that works out each one" onclick={actions.fill}>Add</Button>
       </div>
     {/if}
     {#if s.cover}

@@ -19,7 +19,7 @@ export { cmdExportEml };
 /**
  * Compile the canvas to HTML and download it as a `.eml` file: the HTML as
  * it goes out (production.ts) plus a plain-text part made from it.
- * Template syntax (e.g. Velocity / Marketo tokens) is rendered using the
+ * Template syntax (e.g. Velocity) is rendered using the
  * email's active sample data or placeholder/default values so the `.eml`
  * previews cleanly in mail clients.
  * Returns the EML source (or a Promise when template rendering or image

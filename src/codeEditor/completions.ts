@@ -46,7 +46,7 @@ export interface CompletionContext {
   components?: ComponentInfo[];
   classes?: { name: string; summary?: string; color?: string }[];
   colors?: { name: string; value: string }[];
-  /** `$name`, `{{lead.First Name}}`. */
+  /** `$name`, a component's own `{{prop}}`. */
   variables?: { token: string; detail?: string }[];
   /** `cid:logo`, `assets/photo.jpg`. */
   images?: string[];
@@ -264,7 +264,7 @@ const imageItems = (ctx: CompletionContext): CompletionItem[] => (ctx.images || 
 const variableItems = (ctx: CompletionContext): CompletionItem[] =>
   (ctx.variables || []).map((v, i) => ({ label: v.token, kind: 'variable', insert: v.token, detail: v.detail, rank: Math.min(9, Math.floor(i / 20)) }));
 
-/** A variable or token being typed right before `offset` (`$na`, `{{lead.`). */
+/** A variable or prop being typed right before `offset` (`$na`, `{{ti`). */
 function variableStart(text: string): string | undefined {
   return /(?:\{\{[^{}\n]*|\$!?\{?[\w.]*)$/.exec(text)?.[0];
 }

@@ -58,7 +58,7 @@ export function goToDevice(editor: Editor, tier: Tier, attr?: string): void {
   getResponsive(editor).setTier(tier);
   // The email is laid out anew: the block may be out of sight now.
   const cmp = editor.getSelected();
-  cmp && setTimeout(() => editor.getSelected() === cmp && cmp.getEl()?.isConnected && editor.Canvas.scrollTo(cmp, { behavior: 'instant', block: 'nearest' } as any), 350);
+  cmp && setTimeout(() => cmp.getEl()?.isConnected && editor.getSelected() === cmp && editor.Canvas.scrollTo(cmp, { behavior: 'instant', block: 'nearest' } as any), 350);
 }
 
 /** Put the cursor in the field a mark led to. */

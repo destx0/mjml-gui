@@ -48,12 +48,12 @@ describe('visual building', () => {
     });
   });
 
-  describe('tokens', () => {
+  describe('variables', () => {
     test('data paths of sample data (lists stop at the list)', () => {
       expect(dataPaths({ lead: { FirstName: 'A', tier: { name: 'Gold' } }, items: [{ a: 1 }], 'bad key': 1 })).toEqual(['lead.FirstName', 'lead.tier.name', 'items']);
     });
 
-    test('Insert token reads paths from every Data tab scenario', async () => {
+    test('Add variable reads paths from every Data tab scenario', async () => {
       const text = JSON.stringify({ $active: 'A', $scenarios: { A: { lead: { FirstName: 'Ann' } }, B: { lead: { FirstName: 'Bo', Plan: 'Gold' }, offers: [] } } });
       setTemplateDataStore({ load: async () => text, save: async () => undefined, key: () => 'k' }, editor);
       expect(await scenarioPaths(editor)).toEqual(['lead.FirstName', 'lead.Plan', 'offers']);

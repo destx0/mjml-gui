@@ -4,7 +4,7 @@
  * survive (no fonts, colors, classes or Docs wrappers), and the typography
  * is fixed by detergent: curly quotes and apostrophes, en dashes in ranges,
  * an ellipsis for "...", broken entities repaired, invisible characters out.
- * Velocity and Marketo code is masked first, so it pastes exactly as typed.
+ * Template code is masked first, so it pastes exactly as typed.
  *
  * Loaded on demand (richText.ts, Studio's tools): detergent is big.
  */

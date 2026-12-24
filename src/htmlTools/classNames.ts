@@ -6,7 +6,7 @@
  * Only names that a rule styles and that are written out in a class attribute
  * change. A name stays when something else may use it: template code
  * (`card-$type`, `#set($look = "promo")`), `[class*="…"]` selectors, scripts,
- * and names inboxes or Marketo look for. When template code could put any name
+ * and names inboxes or sending tools look for. When template code could put any name
  * in (`class="$data.look"`, `#parse`), the email is left as it is.
  */
 import { VELOCITY_SYNTAX_RE, lexVelocity } from '../templating/velocity';
@@ -33,7 +33,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** `card-` and template code as what it can come to: `^card-.*$`. */
 const patternOf = (token: string) => new RegExp(`^${token.split(CODE_RUN_RE).map(escapeRe).join('.*')}$`, 'i');
 
-/** Names inboxes add or look for, and Marketo's own. */
+/** Names inboxes add or look for, and sending tools' own. */
 const HOOKS = [
   ...CSS_WHITELIST.filter((s) => s.startsWith('.')).map((s) => new RegExp(`^${escapeRe(s.slice(1)).replace(/\\\*/g, '.*')}$`, 'i')),
   /^mkt/i,

@@ -6,7 +6,7 @@ import type { Component, Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
 import type { Binding } from '../../inspector/binding';
 import { CLS, Field, colorField, escapeHtml, h, numberField, selectField, textField, toggleField } from '../../inspector/fields';
-import { tokenButton } from '../../inspector/links';
+import { variableButton } from '../../inspector/links';
 import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, text as mkText } from '../ast';
 import type { ComponentListSpec, ComponentPropSpec } from '../include';
 import { withValues } from './attrs';
@@ -30,7 +30,7 @@ export function withToken(editor: Editor, field: Field): Field {
   const input = field.el.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
   if (!input) return field;
   const wrap = h('div', { class: 'mah-field-wrap' });
-  wrap.append(field.el, tokenButton(editor, input));
+  wrap.append(field.el, variableButton(editor, input));
   return { el: wrap, update: () => field.update() };
 }
 

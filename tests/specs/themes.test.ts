@@ -19,7 +19,7 @@ import {
 import { buildDevToolsVars, buildMonacoThemeData, contrastRatio } from '../../src/ui/themeTokens';
 import { openThemePicker, themeSettingsField } from '../../src/ui/themePicker';
 import { defineMahTheme, monacoThemeName } from '../../src/codeEditor/mahLanguage';
-import { applyDevToolsTheme } from '../../src/htmlTools/devtools/panel';
+import { applyDevToolsTheme } from '../../src/htmlTools/devtools/frontend';
 
 describe('Omarchy theme system', () => {
   beforeEach(() => {

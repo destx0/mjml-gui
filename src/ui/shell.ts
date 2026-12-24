@@ -134,8 +134,10 @@ const TWO_PANELS = 1400;
 
 export interface RightTabOptions {
   onHide?: () => void;
-  /** Display order in the right tab strip (Design=0, Elements=1, History=2, Data=3). */
+  /** Display order in the right tab strip (Design=0, Elements=1, History=2, Data=3, Inspector=4). */
   order?: number;
+  /** Shows what is selected itself: selecting on the canvas doesn't lead to Design. */
+  followsSelection?: boolean;
 }
 
 export interface Shell {
@@ -167,7 +169,7 @@ export interface Shell {
   /** Put the cursor in the Design panel's search. */
   searchDesign(): void;
   getRightTab(): string;
-  /** Add a tab to the right panel (Design | Elements | History | Data). */
+  /** Add a tab to the right panel (Design | Elements | History | Data | Inspector). */
   addRightTab(id: string, label: string, panel: HTMLElement, onShow?: () => void, opts?: RightTabOptions): void;
 }
 
@@ -175,7 +177,7 @@ export interface Shell {
 function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
   const bar = h('div', { class: 'mjf-tabs', role: 'tablist' });
   host.appendChild(bar);
-  const tabs: { id: string; btn: HTMLElement; panel: HTMLElement; order: number; onShow?: () => void; onHide?: () => void }[] = [];
+  const tabs: { id: string; btn: HTMLElement; panel: HTMLElement; order: number; onShow?: () => void; onHide?: () => void; followsSelection?: boolean }[] = [];
   let active = '';
   const select = (id: string) => {
     const tab = tabs.find((t) => t.id === id);
@@ -209,12 +211,12 @@ function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
     if (before) bar.insertBefore(btn, before.btn);
     else bar.appendChild(btn);
     host.appendChild(panel);
-    const entry = { id, btn, panel, order, onShow, onHide: opts?.onHide };
+    const entry = { id, btn, panel, order, onShow, onHide: opts?.onHide, followsSelection: opts?.followsSelection };
     const idx = before ? tabs.indexOf(before) : tabs.length;
     tabs.splice(idx, 0, entry);
     if (!active) select(id);
   };
-  return { bar, add, select, active: () => active, has: (id: string) => tabs.some((t) => t.id === id) };
+  return { bar, add, select, active: () => active, followsSelection: () => active === 'design' || !!tabs.find((t) => t.id === active)?.followsSelection, has: (id: string) => tabs.some((t) => t.id === id) };
 }
 
 export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell {
@@ -280,7 +282,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   editorEl.append(left, right, statusEl);
   const design = createDesignPanel(editor, designHost);
   // Selecting something on the canvas (or dropping an element) means designing.
-  editor.on('component:toggled', () => editor.getSelected() && rightTabs.active() !== 'design' && setRightTab('design'));
+  editor.on('component:toggled', () => editor.getSelected() && !rightTabs.followsSelection() && setRightTab('design'));
 
   // --- Right panel shown or hidden (status bar toggle) -------------------------
   let rightOpen = true;

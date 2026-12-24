@@ -28,7 +28,7 @@ export const DEMO_FONTS: WebFont[] = [
   },
 ];
 
-/** Values every scenario shares (Marketo hands flags over as strings). */
+/** Values every scenario shares (flags come as strings, as Java hands them over). */
 const member = {
   addresseeFirstName: 'Asha',
   fundVal: '48,250.00',

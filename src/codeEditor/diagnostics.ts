@@ -39,7 +39,7 @@ export interface ValidationError {
   source?: string;
 }
 
-/** Template code (Velocity, Marketo tokens) — values holding it are never validated. */
+/** Template code (Velocity, `{{…}}`) — values holding it are never validated. */
 export const hasTemplateCode = (s: string) => /\$!?\{|\$!?[a-zA-Z_]|\{\{|#\{?(?:if|elseif|else|end|foreach|set)\b/.test(s);
 
 const lineStarts = (src: string) => {

@@ -392,7 +392,7 @@ function attrCutStart(source: string, start: number): number {
   return a;
 }
 
-const escapeAttr = (value: string, quote: '"' | "'") => value.replace(/&(?=[a-zA-Z#][\w#]*;)/g, '&amp;').replace(quote === '"' ? /"/g : /'/g, quote === '"' ? '&quot;' : '&#39;');
+export const escapeAttr = (value: string, quote: '"' | "'") => value.replace(/&(?=[a-zA-Z#][\w#]*;)/g, '&amp;').replace(quote === '"' ? /"/g : /'/g, quote === '"' ? '&quot;' : '&#39;');
 
 /**
  * The element's style attribute changed in the preview from `before` to

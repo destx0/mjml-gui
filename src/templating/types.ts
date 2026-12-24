@@ -11,7 +11,7 @@ export type TokenKind =
   | 'comment'
   /** `$name`, `${name}`, `$!name.method(…)` */
   | 'reference'
-  /** Platform tokens, e.g. Marketo `{{lead.First Name}}` */
+  /** `{{name}}`: a component's prop, or another tool's code (never filled in) */
   | 'token'
   /** Unparsed block, e.g. `#[[ … ]]#` */
   | 'literal'

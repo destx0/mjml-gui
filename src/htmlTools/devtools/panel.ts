@@ -14,11 +14,8 @@ import { CdpBridge, createCdpBridge } from './cdpBridge';
 import { INSPECT_SANDBOX, loadChobitsu } from './iframeBridge';
 import { EL_PATH_ATTR, SourceIndex, SourceTagRecord } from './sourceTag';
 import { SourceEdit } from './sourcePatch';
-import { currentThemeId, currentThemeInfo } from '../../ui/theme';
-import { buildDevToolsVars } from '../../ui/themeTokens';
+import { createDevToolsFrontend } from './frontend';
 
-/** chii's DevTools frontend, served by the app (dev server and dist-app/). */
-export const DEVTOOLS_URL = '/vendor/chii/front_end/chii_app.html';
 /** Quiet time after the last DevTools edit before the preview is drawn again. */
 export const REFRESH_AFTER = 1200;
 const H_MIN = 160;
@@ -104,45 +101,6 @@ function tagLabel(rec: SourceTagRecord): string {
   return `<${rec.tagName}${id && !/[$#{]/.test(id) ? `#${id}` : ''}${cls ? `.${cls}` : ''}>`;
 }
 
-const themeOf = () => (document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'default' : 'dark');
-const DEVTOOLS_STYLE_ATTR = 'data-mah-devtools-theme';
-
-/**
- * Push mahMail's active Omarchy palette into the embedded chii DevTools
- * document. Inline custom properties on `:root` outrank DevTools' own
- * `:root` / `.-theme-with-dark-background` rules and inherit across every
- * ShadowRoot inside the frontend.
- */
-export function applyDevToolsTheme(doc?: Document | null, themeId: string = currentThemeId()): void {
-  if (!doc?.documentElement) return;
-  const info = currentThemeInfo();
-  const id = themeId || info.id;
-  const vars = buildDevToolsVars(id);
-  const mode = info.id === id ? info.mode : document.documentElement.getAttribute('data-mjml-theme') === 'light' ? 'light' : 'dark';
-  const root = doc.documentElement;
-  root.setAttribute('data-mah-palette', id);
-  root.style.colorScheme = mode;
-  root.style.background = vars['--sys-color-cdt-base'];
-  for (const [k, v] of Object.entries(vars)) {
-    root.style.setProperty(k, v);
-  }
-  if (doc.head) {
-    let style = doc.head.querySelector<HTMLStyleElement>(`style[${DEVTOOLS_STYLE_ATTR}]`);
-    if (!style) {
-      style = doc.createElement('style');
-      style.setAttribute(DEVTOOLS_STYLE_ATTR, '');
-      doc.head.appendChild(style);
-    }
-    style.textContent = `
-      html, body { background: var(--sys-color-cdt-base) !important; color: var(--sys-color-on-surface) !important; }
-      ::selection { background: var(--color-selection-highlight) !important; }
-      ::-webkit-scrollbar-thumb { background-color: var(--color-scrollbar-mac) !important; }
-      ::-webkit-scrollbar-thumb:hover { background-color: var(--color-scrollbar-mac-hover) !important; }
-      ::-webkit-scrollbar-track { background-color: transparent !important; }
-    `;
-  }
-}
-
 export function createInspector(host: InspectorHost, initial: { open: boolean; height: number }): Inspector {
   let open = false;
   let height = Math.max(H_MIN, initial.height || H_DEFAULT);
@@ -161,9 +119,6 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   let pickedRec: SourceTagRecord | null = null;
   /** The ids' index of the frame last shown (before chobitsu is in it). */
   let shownIndex: SourceIndex | null = null;
-  let devFrame: HTMLIFrameElement | null = null;
-  let devReady = false;
-  const outbox: string[] = [];
 
   const el = document.createElement('section');
   el.className = 'mhw-insp';
@@ -210,38 +165,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   const inspectBtn = mkBtn('mhw-st-btn mhw-insp-st', ICON_INSPECT, `Inspect: pick an element in the preview, see its code (${inspectKey})`, () => toggleInspect());
   const drawerBtn = mkBtn('mhw-st-btn mhw-insp-st', `${ICON_DRAWER}<span>DevTools</span>`, `DevTools: elements and styles of the preview; edits go into the code (${drawerKey})`, () => setOpen(!open));
 
-  /* ---------- the DevTools frontend (chii) ---------- */
-
-  const toFrontend = (raw: string) => {
-    if (!devFrame?.contentWindow || !devReady) {
-      outbox.push(raw);
-      return;
-    }
-    devFrame.contentWindow.postMessage(raw, location.origin);
-  };
-
-  /** The frontend's own modules (same origin): what chii's target does to reattach. */
-  const legacy = async (path: string): Promise<any> => {
-    const win = devFrame?.contentWindow as (Window & { runtime?: { loadLegacyModule(p: string): Promise<any> } }) | null;
-    if (!win?.runtime) return null;
-    try {
-      return await win.runtime.loadLegacyModule(path);
-    } catch {
-      return null;
-    }
-  };
-
-  const resetFrontend = async () => {
-    const SDK = await legacy('core/sdk/sdk.js');
-    if (!SDK) return;
-    try {
-      for (const model of SDK.TargetManager.TargetManager.instance().models(SDK.ResourceTreeModel.ResourceTreeModel)) {
-        model.dispatchEventToListeners(SDK.ResourceTreeModel.Events.WillReloadPage, model);
-      }
-    } catch {
-      // another frontend version: the page events alone still refresh Elements
-    }
-  };
+  const front = createDevToolsFrontend(body, (raw) => bridge.fromFrontend(raw));
+  const youInDevTools = front.recentlyUsed;
 
   const bridge: CdpBridge = createCdpBridge(
     {
@@ -255,7 +180,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
         }
       },
       reveal: (rec) => host.reveal(rec.openStart, rec.openEnd),
-      userSelecting: () => !!devFrame && document.activeElement === devFrame,
+      userSelecting: () => front.focused(),
       notify: (text, level) => host.say(text, level === 'warn' ? 'error' : ''),
       selected(rec, el) {
         // DevTools selects <body> by itself when a frame loads: keep what was picked and pick it again there.
@@ -287,123 +212,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
         hold();
       },
     },
-    { toFrontend, resetFrontend },
+    { toFrontend: front.send, resetFrontend: front.reset },
   );
-
-  const onMessage = (ev: MessageEvent) => {
-    if (!devFrame || ev.source !== devFrame.contentWindow || ev.origin !== location.origin || typeof ev.data !== 'string') return;
-    bridge.fromFrontend(ev.data);
-  };
-  window.addEventListener('message', onMessage);
-
-  /** DevTools' settings live in this origin's localStorage: never let it clear the app's. */
-  const guardPreferences = async () => {
-    const Host = await legacy('core/host/host.js');
-    const inst = Host?.InspectorFrontendHost?.InspectorFrontendHostInstance;
-    if (inst) inst.clearPreferences = () => undefined;
-  };
-
-  const syncDevToolsTheme = async () => {
-    try {
-      localStorage.setItem('uiTheme', JSON.stringify(themeOf()));
-    } catch {
-      // private mode
-    }
-    const Common = await legacy('core/common/common.js');
-    try {
-      Common?.Settings?.Settings?.instance?.().moduleSetting?.('uiTheme')?.set?.(themeOf());
-    } catch {
-      // read at the next load
-    }
-    applyDevToolsTheme(devFrame?.contentDocument, currentThemeId());
-    try {
-      const ThemeSupportMod = await legacy('ui/legacy/theme_support/theme_support.js');
-      const ts = ThemeSupportMod?.ThemeSupport?.hasInstance?.() ? ThemeSupportMod.ThemeSupport.instance() : null;
-      if (ts && ThemeSupportMod?.ThemeChangeEvent) {
-        ts.dispatchEvent(new ThemeSupportMod.ThemeChangeEvent());
-      }
-    } catch {
-      // optional notification for canvas-based DevTools widgets
-    }
-  };
-  /**
-   * Elements only: the other panels (Console, Sources, Network, Application…) are of no use on an
-   * email, so their tabs, the » overflow, the screencast and device toggles and the ⋮ menu go; anything that opens
-   * another panel (a stylesheet link in Styles) comes back to Elements; Esc opens no console drawer.
-   */
-  const limitToElements = async (tries = 150): Promise<void> => {
-    const UI = await legacy('ui/legacy/legacy.js');
-    // Needs the Sources panel, which the build leaves out (tools/vite-slim.mjs).
-    UI?.ViewManager?.maybeRemoveViewExtension?.('elements.domBreakpoints');
-    // Only the frontend's own view: instance() would make a new, detached one if it isn't up yet.
-    const iv = UI?.InspectorView?.InspectorView?.maybeGetInspectorViewInstance?.();
-    const pane = iv?.tabbedPane;
-    const header: HTMLElement | undefined = pane?.headerElement?.();
-    if (!pane || !header) {
-      if (tries > 0 && !disposed) window.setTimeout(() => void limitToElements(tries - 1), 200);
-      return;
-    }
-    const root = header.getRootNode() as ShadowRoot | Document;
-    if (!(root as ParentNode).querySelector?.('style[data-mah-elements-only]')) {
-      const style = document.createElement('style');
-      style.setAttribute('data-mah-elements-only', '');
-      style.textContent = `
-        .tabbed-pane-header-tab:not(#tab-elements),
-        .tabbed-pane-header-tabs-drop-down-container { display: none !important; }`;
-      ((root as ShadowRoot).host ? root : header).appendChild(style);
-    }
-    // The toolbars beside the tabs: keep Inspect and Settings, drop the screencast, device toggle and ⋮ menu.
-    header.parentElement?.querySelectorAll('devtools-toolbar, .toolbar').forEach((tb) => {
-      const sr = (tb as HTMLElement).shadowRoot;
-      const host = sr || tb;
-      if (host.querySelector?.('style[data-mah-elements-only]')) return;
-      const st = document.createElement('style');
-      st.setAttribute('data-mah-elements-only', '');
-      st.textContent = `[aria-label="Toggle device toolbar"], [aria-label="Toggle screencast"], [aria-label="Customize and control DevTools"], [aria-label^="Main menu"] { display: none !important; }`;
-      host.appendChild(st);
-    });
-    try {
-      if (pane.selectedTabId !== 'elements') pane.selectTab('elements');
-      pane.addEventListener?.('TabSelected', (e: any) => {
-        if (e?.data?.tabId && e.data.tabId !== 'elements') window.setTimeout(() => pane.selectTab('elements'), 0);
-      });
-      iv.closeDrawer?.();
-      iv.showDrawer = () => undefined;
-    } catch {
-      // another frontend version: the tabs stay hidden all the same
-    }
-  };
-  const themeObserver = new MutationObserver(() => void syncDevToolsTheme());
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
-
-  const ensureFrontend = () => {
-    if (devFrame) return;
-    try {
-      localStorage.setItem('uiTheme', JSON.stringify(themeOf()));
-      localStorage.setItem('panel-selectedTab', JSON.stringify('elements'));
-    } catch {
-      // private mode
-    }
-    devFrame = document.createElement('iframe');
-    devFrame.className = 'mhw-insp-frame';
-    devFrame.title = 'DevTools';
-    devFrame.src = `${DEVTOOLS_URL}#?embedded=${encodeURIComponent(location.origin)}`;
-    devFrame.addEventListener('load', () => {
-      devReady = true;
-      applyDevToolsTheme(devFrame?.contentDocument, currentThemeId());
-      outbox.splice(0).forEach((raw) => devFrame?.contentWindow?.postMessage(raw, location.origin));
-      void guardPreferences();
-      void syncDevToolsTheme();
-      void limitToElements();
-      // Your own clicks and keys in DevTools (it takes the focus by itself when it loads).
-      const d = devFrame?.contentDocument;
-      const mark = () => (lastDevInput = Date.now());
-      d?.addEventListener('pointerdown', mark, true);
-      // Alt (the preview's measuring) and other modifiers alone aren't working in DevTools.
-      d?.addEventListener('keydown', (e) => !['Alt', 'Control', 'Shift', 'Meta', 'AltGraph'].includes(e.key) && mark(), true);
-    });
-    body.append(devFrame);
-  };
 
   /* ---------- the frame inspected ---------- */
 
@@ -438,7 +248,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       reselect(doc, index);
       // Picking again mustn't take the keyboard from the code editor.
       setTimeout(() => {
-        if (before instanceof HTMLElement && before !== document.activeElement && devFrame && document.activeElement === devFrame && before.isConnected) before.focus();
+        if (before instanceof HTMLElement && before !== document.activeElement && front.focused() && before.isConnected) before.focus();
       }, 120);
     });
   };
@@ -464,9 +274,6 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
    * selects <body> by itself once its document is in. Stops once Elements has it, or you click in DevTools.
    */
   let keepTimer = 0;
-  /** When you last clicked or typed in DevTools. */
-  let lastDevInput = 0;
-  const youInDevTools = () => Date.now() - lastDevInput < 1500;
   const keepPicked = (node: Element) => {
     clearTimeout(keepTimer);
     const t = bridge.target();
@@ -482,7 +289,6 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
 
   /* ---------- holding the preview while DevTools edits ---------- */
 
-  const devFocused = () => !!devFrame && document.activeElement === devFrame;
   const hold = () => {
     held = true;
     clearTimeout(refreshTimer);
@@ -490,7 +296,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       refreshTimer = window.setTimeout(() => {
         if (disposed || !held) return;
         // Still typing in Styles: wait until DevTools lets go.
-        if (devFocused()) return later();
+        if (front.focused()) return later();
         held = false;
         host.refresh();
       }, REFRESH_AFTER);
@@ -509,7 +315,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     if (open === on) return;
     open = on;
     el.hidden = !on;
-    if (on) ensureFrontend();
+    if (on) front.load();
     else {
       release();
       if (inspecting) bridge.setInspectMode(false);
@@ -670,11 +476,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       clearTimeout(refreshTimer);
       clearTimeout(keepTimer);
       document.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('message', onMessage);
-      themeObserver.disconnect();
       bridge.dispose();
-      devFrame?.remove();
-      devFrame = null;
+      front.dispose();
       el.remove();
     },
   };

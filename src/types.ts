@@ -145,7 +145,7 @@ export type PluginOptions = {
   /**
    * Template language used in emails (template code is kept exactly on
    * export). `false` turns
-   * it off. Languages: 'velocity' (Velocity + Marketo tokens).
+   * it off. Languages: 'velocity' (Velocity).
    * @default 'velocity'
    */
   templateLanguage?: string | false;

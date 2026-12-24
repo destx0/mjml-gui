@@ -115,7 +115,7 @@ export function registerMahLanguage(monaco: any) {
         [/<!--\[vm\b/, 'comment.vm', '@vm'],
         [/<!--/, 'comment', '@comment'],
         ['<', { token: 'delimiter', next: '@openTag' }],
-        // Template code (Velocity, Marketo tokens) in text.
+        // Template code (Velocity) in text.
         [/##.*$/, 'comment.vtl'],
         [/#\*/, 'comment.vtl', '@vtlComment'],
         [/#\{?(?:if|elseif|else|end|foreach|set|macro|parse|include|evaluate|define|stop|break)\b\}?/, 'keyword.vtl'],

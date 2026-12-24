@@ -1,6 +1,6 @@
 /**
- * Apache Velocity (VTL), as used by Marketo email scripts, plus Marketo's
- * `{{lead.Field}}` / `{{my.Token}}` tokens.
+ * Apache Velocity (VTL), as Java renders it. `{{name}}` (a component's prop,
+ * or another tool's code in a pasted email) is kept as written, never filled in.
  */
 import Velocity from 'velocityjs';
 import { MarkerInfo, TemplateLanguage, TemplateToken } from './types';
@@ -13,7 +13,7 @@ const BUILTIN = new Set(['if', 'elseif', 'else', 'end', 'foreach', 'set', 'macro
 const WITH_ARGS = new Set(['if', 'elseif', 'foreach', 'set', 'macro', 'parse', 'include', 'evaluate', 'define']);
 
 /**
- * Fast pre-check for real Velocity or Marketo syntax — skips hex colors
+ * Fast pre-check for template code (Velocity, `{{…}}`) — skips hex colors
  * (`#fff`, `#f0f0f0`), anchor links (`#top`), HTML entities (`&#39;`), and
  * prices (`$5`).
  */
@@ -183,26 +183,6 @@ function describe(text: string): MarkerInfo {
   return { role: 'output', keyword: tok.kind === 'token' ? '{{ }}' : '$', detail: src, family: 'output' };
 }
 
-/** Marketo tokens: `{{lead.First Name:default=friend}}`. */
-const MKTO_TOKEN = /\{\{\s*([a-zA-Z]+)\.([^}:]+?)\s*(?::\s*default\s*=\s*([^}]*))?\}\}/g;
-
-/** Marketo system tokens, for previews when the data doesn't set them. */
-const SYSTEM_TOKENS: Record<string, string> = {
-  unsubscribeLink: 'https://example.com/unsubscribe',
-  viewAsWebpageLink: 'https://example.com/view',
-  forwardToFriendLink: 'https://example.com/forward',
-  date: new Date().toISOString().slice(0, 10),
-};
-
-function renderTokens(html: string, data: Record<string, any>) {
-  return html.replace(MKTO_TOKEN, (m, ns: string, field: string, fallback?: string) => {
-    const scope = ns === 'system' ? { ...SYSTEM_TOKENS, ...(data.system || {}) } : data[ns] ?? data[ns.toLowerCase()];
-    const value = scope && typeof scope === 'object' ? scope[field] ?? scope[field.replace(/\s+/g, '')] : undefined;
-    if (value != null && value !== '') return String(value);
-    return fallback != null ? fallback.trim() : m;
-  });
-}
-
 /**
  * Flag words in the preview: true/false and yes/no in any case, and real
  * booleans, are one flag each (the user's choice, 2026-12-18), so `True`,
@@ -222,7 +202,7 @@ export const sameFlag = (a: unknown, b: unknown): boolean | undefined => {
 
 /**
  * Java `String` methods Velocity templates call on values that are strings
- * in Marketo / Java (`$flag.equalsIgnoreCase("true")`, `$name.trim()`):
+ * in Java (`$flag.equalsIgnoreCase("true")`, `$name.trim()`):
  * JavaScript strings don't have most of them. Sample data often holds
  * booleans or numbers where Java has strings, so those count as strings too.
  */
@@ -332,15 +312,12 @@ function variables(src: string): string[] {
     } else if (t.kind === 'reference') {
       const parts = pathOf(t.text);
       parts.length && paths.add(parts.join('.'));
-    } else if (t.kind === 'token') {
-      const m = /\{\{\s*([a-zA-Z]+)\.([^}:]+?)\s*(?::|\}\})/.exec(t.text);
-      m && paths.add(`${m[1]}.${m[2]}`);
     }
   });
   const out = new Set<string>();
   paths.forEach((p) => {
     const [head, ...rest] = p.split('.');
-    if (head === 'velocityCount' || head === 'foreach' || head === 'system') return;
+    if (head === 'velocityCount' || head === 'foreach') return;
     if (loops.has(head)) rest.length && out.add(`${loops.get(head)}[].${rest.join('.')}`.replace(/\.$/, ''));
     else if (!locals.has(head)) out.add(p);
   });
@@ -416,8 +393,7 @@ export const velocity: TemplateLanguage = {
   lex: lexVelocity,
   describe,
   render(html, data) {
-    const out = flagCompile(html).render({ ...TOOLS, ...data }, {});
-    return renderTokens(out, data);
+    return flagCompile(html).render({ ...TOOLS, ...data }, {});
   },
   variables,
   snippets: [

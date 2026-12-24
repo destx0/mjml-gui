@@ -110,7 +110,9 @@ function matchBrace(css: string, open: number): number {
   return css.length;
 }
 
-export function parseDecls(body: string): Decl[] {
+export function parseDecls(text: string): Decl[] {
+  // One turned off in the Inspector is a comment.
+  const body = text.includes('/*') ? text.replace(/\/\*[\s\S]*?\*\//g, '') : text;
   const out: Decl[] = [];
   let i = 0;
   while (i < body.length) {

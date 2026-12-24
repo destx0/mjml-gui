@@ -7,7 +7,7 @@
 import type { Editor } from 'grapesjs';
 import { isClientPreview, setClientPreview } from '../clientPreview';
 import { isCodeMode, setCodeMode } from '../codeEditor/toggleCodeDock';
-import { cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evPreview } from '../core/contracts';
+import { cmdAddVariable, cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evPreview } from '../core/contracts';
 import { evDarkChange, getDarkSettings, isDarkPreview, paintDark } from '../darkMode';
 import { resolveAssets } from '../library/context';
 import { templateSource } from '../mah/editor';
@@ -362,6 +362,15 @@ export default function mountDataPreview(editor: Editor) {
     stop: () => {
       if (mountedShell && mountedShell.getRightTab() === 'data') mountedShell.setRightTab('design');
       else onTabHide();
+    },
+  });
+  /** A new variable: every case gets a sample value for it, unless it has one. */
+  editor.Commands.add(cmdAddVariable, {
+    run: async (_ed: Editor, _sender: unknown, opts: { name?: string } = {}) => {
+      if (!opts.name) return;
+      await loadData();
+      change({ ...scenarios, list: scenarios.list.map((s) => ({ ...s, data: scaffoldData([opts.name!], s.data) })) });
+      testData.refresh();
     },
   });
   /** The panel's own import (the palette runs it): `text` and `name` of an XML file. */

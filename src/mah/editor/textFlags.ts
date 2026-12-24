@@ -1,5 +1,5 @@
 /**
- * Flags that are text in the data: `"true"` and `"false"`, as XML and Marketo
+ * Flags that are text in the data: `"true"` and `"false"`, as XML data files
  * give them. To Velocity any text is true, `"false"` too, so `#if($flag)`
  * always shows: they are compared, `$flag.equalsIgnoreCase("true")`.
  */

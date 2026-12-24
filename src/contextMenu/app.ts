@@ -32,10 +32,13 @@ function elementCard(editor: Editor, at: MenuAt): MenuItem[] | null {
 
 /** A value in Design. */
 function designValue(at: MenuAt): MenuItem[] {
+  // Its field takes variables: the button beside it.
+  const variable = editableAt(at) && at.path.map((e) => e.querySelector<HTMLElement>(':scope > .mah-token-btn')).find(Boolean);
+  const add = variable && { label: 'Add variable…', icon: 'data' as const, run: () => variable.click() };
   const row = at.path.find((e) => e.hasAttribute('data-attr'));
-  if (!row) return [];
+  if (!row) return tidy([add]);
   const reset = row.hasAttribute('data-overridden') ? row.querySelector<HTMLElement>('.mjf-reset') : null;
-  return tidy([reset && { label: 'Back to the inherited value', icon: 'reset', run: () => reset.click() }, ...commandItems([['view.find.design', 'Search the Design panel']])]);
+  return tidy([add, reset && { label: 'Back to the inherited value', icon: 'reset', run: () => reset.click() }, ...commandItems([['view.find.design', 'Search the Design panel']])]);
 }
 
 export function mountAppContextMenu(editor: Editor): () => void {

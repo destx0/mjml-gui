@@ -40,6 +40,8 @@ export const cmdExportEml = 'mjml-export-eml';
 export const cmdExportCases = 'mjml-export-eml-cases';
 /** Asks for an XML data file and makes its records the email's test cases. */
 export const cmdImportCases = 'mah-import-cases';
+/** A new variable (`{ name }`) for the email's test data. */
+export const cmdAddVariable = 'mah-add-variable-data';
 export const cmdExportMenu = 'mjml-export-menu';
 
 // Device & viewport commands

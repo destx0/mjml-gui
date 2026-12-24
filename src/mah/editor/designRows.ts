@@ -25,7 +25,7 @@ import {
   toggleField,
 } from '../../inspector/fields';
 import { WEIGHTS, fontOptions } from '../../inspector/fontOptions';
-import { linkField, tokenButton } from '../../inspector/links';
+import { linkField, variableButton } from '../../inspector/links';
 import { getLibraryActions, getLibraryContext } from '../../library/context';
 import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, isElement, text as mkText } from '../ast';
 import { createMahBinding, readAttr, setAttrs } from './binding';
@@ -557,7 +557,7 @@ export function menuItems(editor: Editor, cmp: Component): Field {
         at ? (at.value = v.trim()) : next[i].attrs.unshift({ name: 'href', value: v.trim() });
         commit(next);
       }, true);
-      hrefWrap.append(hrefInput, tokenButton(editor, hrefInput.querySelector('input')!));
+      hrefWrap.append(hrefInput, variableButton(editor, hrefInput.querySelector('input')!));
       el.appendChild(
         listRow(
           h('span', { class: 'mah-items-n' }, String(i + 1)),

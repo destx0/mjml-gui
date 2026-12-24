@@ -197,7 +197,7 @@
     return modeInfo.placeholder;
   });
   const empty = $derived.by(() => {
-    if (level) return busy ? 'Looking…' : query ? `Nothing here is called “${query}”` : 'Nothing to choose from';
+    if (level) return busy ? 'Looking…' : query ? `Nothing here is called “${query}”` : level.step.none || 'Nothing to choose from';
     if (mode === '%') return query.trim().length < 2 ? 'Type two letters or more' : busy ? 'Searching…' : `“${query.trim()}” isn’t in any file`;
     if (mode === '@') return waiting('symbols') ? 'Looking…' : places.some((pl) => pl.symbols) ? (query ? `No section called “${query}”` : 'No sections here') : 'No sections on this page';
     if (mode === '#') return waiting('classes') ? 'Looking…' : places.some((pl) => pl.classes) ? (query ? `No class called “${query}”` : 'No classes here') : 'No classes on this page';

@@ -15,9 +15,9 @@ const VM_MAH = `<head>
 <body>
   #set($greet = "Hi")
   #if($lead.Tier == "Gold")
-  <p>$greet {{lead.First Name:default=friend}}, Gold perk!</p>
+  <p>$greet \${lead.FirstName}, Gold perk!</p>
   #else
-  <p>$greet {{lead.First Name:default=friend}}, Standard</p>
+  <p>$greet \${lead.FirstName}, Standard</p>
   #end
 </body>
 `;
@@ -181,7 +181,7 @@ describe('export menu', () => {
     setTemplateDataStore({ load: async () => saved, save: async (t) => void (saved = t), key: () => 'test-vm' }, editor);
     open(VM_MAH);
 
-    // EML renders using active scenario and has no raw Velocity/Marketo syntax.
+    // EML renders using active scenario and has no raw Velocity syntax.
     const eml = (await editor.Commands.run(cmdExportEml)) as string;
     const parsed = parseEml(eml);
     const body = parsed.html;
@@ -190,7 +190,7 @@ describe('export menu', () => {
     expect(parsed.text).not.toContain('#if(');
     expect(body).toContain('Hi Asha, Gold perk!');
     expect(body).not.toContain('#if(');
-    expect(body).not.toContain('{{lead.');
+    expect(body).not.toContain('${lead.');
     expect(body).not.toContain('$greet');
 
     // Without saved data, falls back to scaffolded placeholder values.
@@ -224,12 +224,12 @@ describe('export menu', () => {
 
     const withScript = (await editor.Commands.run(cmdDownloadHtml, { withScript: true })) as string;
     expect(withScript).toContain('#if($lead.Tier == "Gold")');
-    expect(withScript).toContain('{{lead.First Name:default=friend}}');
+    expect(withScript).toContain('$greet ${lead.FirstName}');
 
     const withoutScript = (await editor.Commands.run(cmdDownloadHtml, { withScript: false })) as string;
     expect(withoutScript).toContain('Hi Ana, Standard');
     expect(withoutScript).not.toContain('#if(');
-    expect(withoutScript).not.toContain('{{lead.');
+    expect(withoutScript).not.toContain('${lead.');
 
     // Export modal exposes the With / Without VM script segmented switch.
     await editor.Commands.run(cmdExportMenu);

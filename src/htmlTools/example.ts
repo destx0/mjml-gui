@@ -1,7 +1,7 @@
 /**
  * The example email on Studio's empty page: small,
  * indented like hand-written HTML, with something for every tool and
- * Fix characters setting to change, and Velocity and Marketo code that
+ * Fix characters setting to change, and template code that
  * must come out exactly as written.
  *
  *   Fix characters   "quotes", it's, 1-5, " - ", "...", &nbsp&pound; (broken),

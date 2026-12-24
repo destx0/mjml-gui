@@ -12,7 +12,7 @@
  * tree): `<style>` rules that can be inlined move into `style=""`; media
  * queries, `:hover` and other selectors that can't stay in `<style>`.
  * Compress class names is classNames.ts. The others are production.ts's passes, so the page and the editor's
- * export clean up the same way. Velocity and Marketo code is never rewritten.
+ * export clean up the same way. Template code is never rewritten.
  *
  * Runs in tools.worker.ts. What the page needs to list the tools and show
  * their results is in toolsInfo.ts, without the libraries this brings in.

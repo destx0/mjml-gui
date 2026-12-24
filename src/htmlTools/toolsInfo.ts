@@ -32,7 +32,7 @@ export const TOOLS: readonly ToolInfo[] = [
   {
     id: 'names',
     label: 'Compress class names',
-    title: 'Give classes the shortest names there are (hero-title becomes a), in <style> and class="" alike. Names that Velocity, [class*="…"] selectors, inboxes or Marketo may use stay as written.',
+    title: 'Give classes the shortest names there are (hero-title becomes a), in <style> and class="" alike. Names that Velocity, [class*="…"] selectors, inboxes or sending tools may use stay as written.',
   },
   {
     id: 'minify',

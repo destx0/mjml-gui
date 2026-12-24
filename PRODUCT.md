@@ -8,9 +8,8 @@ web
 
 ## Users
 
-Email developers and marketers who build HTML emails for real campaigns,
-often Marketo programs and Java Velocity (`.vm`) mail jobs. They spend most of
-the day in an editor: they open a folder of email HTML, edit the code, check
+Email developers and marketers who build HTML emails for real campaigns and
+Java Velocity (`.vm`) mail jobs. They spend most of the day in an editor: they open a folder of email HTML, edit the code, check
 how it renders in Outlook, Gmail, Apple Mail and Yahoo, fix what breaks, then
 send a test or export. One copy runs on an office Windows PC that has Node.js
 and no internet installs, no npm and no `.exe`.
@@ -26,7 +25,7 @@ on time and looks right in Outlook, with no surprise left for the inbox.
 ## Positioning
 
 Nothing leaves the machine: projects are folders on disk with their own git
-history, and the app works offline. It understands Velocity and Marketo tokens
+history, and the app works offline. It understands Velocity
 end to end (it never rewrites a directive) and previews real email-client
 behaviour (emulated clients, real Classic Outlook renders) next to the code.
 

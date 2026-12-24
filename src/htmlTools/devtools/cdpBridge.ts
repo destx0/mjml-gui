@@ -43,8 +43,26 @@ export interface BridgeTarget {
   win: Window;
   doc: Document;
   chobitsu: Chobitsu;
-  /** The index the frame's `data-el-path`s were made with. */
-  index: SourceIndex;
+  /** The index the frame's `data-el-path`s were made with; null when a `writer` takes the edits. */
+  index: SourceIndex | null;
+}
+
+/**
+ * Takes the edits instead of the email's source: the canvas writes them into
+ * its components. Each answers why an edit wasn't written, or nothing.
+ */
+export interface EditWriter {
+  style(el: Element, changes: DeclChange[]): string | void;
+  /** `after` null: removed. */
+  attribute(el: Element, name: string, after: string | null, before: string | null): string | void;
+  /** Text (or a tag inside a text) of `parent` changed in the frame. */
+  text(parent: Element): string | void;
+  /** Removes `el` itself; the frame still has it. */
+  remove(el: Element): string | void;
+  /** An attribute as DevTools shows it; null: not at all. */
+  shown(node: Node | null, name: string, value: string): string | null;
+  /** Rules DevTools doesn't list: the editor's own. */
+  ownRule(selector: string): boolean;
 }
 
 export interface BridgeHost {
@@ -67,6 +85,9 @@ export interface BridgeHost {
    * frame: that selection isn't shown in the code. Leave out: always shown.
    */
   userSelecting?(): boolean;
+  writer?: EditWriter;
+  /** Whether DevTools may draw its box over an element now. Leave out: always. */
+  highlighting?(): boolean;
 }
 
 export interface CdpBridge {
@@ -124,21 +145,25 @@ const HIGHLIGHT = {
   marginColor: 'rgba(246,178,107,.66)',
 };
 
-/** Removes `data-el-path` from the node payloads DevTools gets. */
-function hidePaths(value: any): void {
+/** The attributes in the node payloads DevTools gets, as `shown` says (null: left out); never `data-el-path`. */
+function hidePaths(value: any, shown?: (nodeId: unknown, name: string, value: string) => string | null): void {
   if (!value || typeof value !== 'object') return;
   if (Array.isArray(value)) {
-    value.forEach(hidePaths);
+    value.forEach((v) => hidePaths(v, shown));
     return;
   }
   if (Array.isArray(value.attributes) && (value.nodeId !== undefined || value.nodeType !== undefined)) {
     const attrs: string[] = value.attributes;
-    for (let i = attrs.length - 2; i >= 0; i -= 2) if (attrs[i] === EL_PATH_ATTR) attrs.splice(i, 2);
+    for (let i = attrs.length - 2; i >= 0; i -= 2) {
+      const now = attrs[i] === EL_PATH_ATTR ? null : shown ? shown(value.nodeId, attrs[i], attrs[i + 1]) : attrs[i + 1];
+      if (now === null) attrs.splice(i, 2);
+      else attrs[i + 1] = now;
+    }
   }
   if (typeof value.outerHTML === 'string') value.outerHTML = stripElPaths(value.outerHTML);
   Object.keys(value).forEach((k) => {
     const v = value[k];
-    if (v && typeof v === 'object') hidePaths(v);
+    if (v && typeof v === 'object') hidePaths(v, shown);
   });
 }
 
@@ -248,6 +273,8 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
   let internalId = 0;
   /** Commands that change the page, one after another. */
   let chain: Promise<void> = Promise.resolve();
+  /** Whose `style` an inline stylesheet of chobitsu's is. */
+  const inlineOwner = new Map<string, Element>();
   const served = new Map<string, ServedRule>();
   let ruleIds = new WeakMap<CSSStyleRule, string>();
   let ruleSeq = 0;
@@ -279,11 +306,59 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     }
   };
 
+  const { writer } = host;
+  /** What the frontend was last told of the attributes `writer` rewrites, by node and name. */
+  const told = new Map<string, string | null>();
+  const shown =
+    writer &&
+    ((nodeId: unknown, name: string, value: string) => {
+      const now = writer.shown(nodeOf(nodeId), name, value);
+      told.set(`${nodeId} ${name}`, now);
+      return now;
+    });
+
+  /*
+   * chobitsu sends the children of a picked node's ancestors again on every
+   * pick. DevTools then makes new nodes for them while its tree keeps the old
+   * ones, and Styles comes up empty. So children it already has aren't sent
+   * twice, unless it asked.
+   */
+  const known = new Set<number>();
+  const requested = new Set<number>();
+  const remember = (node: Json) => {
+    if (!Array.isArray(node.children)) return;
+    known.add(node.nodeId);
+    node.children.forEach(remember);
+  };
+  /** The frontend's copy of these nodes is new, and without children. */
+  const forget = (ids: number[]) => {
+    const roots = ids.map(nodeOf);
+    known.forEach((id) => {
+      const node = nodeOf(id);
+      if (!node || ids.includes(id) || roots.some((r) => r?.contains(node))) known.delete(id);
+    });
+  };
+  /** Follows what the frontend has. False: it has these children, don't send. */
+  const track = (method: string, params: Json): boolean => {
+    if (method === 'DOM.documentUpdated') known.clear();
+    else if (method === 'DOM.childNodeInserted') forget([params.node?.nodeId]);
+    else if (method === 'DOM.childNodeRemoved') forget([params.nodeId]);
+    else if (method === 'DOM.setChildNodes') {
+      if (!requested.delete(params.parentId) && known.has(params.parentId)) return false;
+      const nodes: Json[] = params.nodes || [];
+      forget(nodes.map((n) => n.nodeId));
+      known.add(params.parentId);
+      nodes.forEach(remember);
+    }
+    return true;
+  };
+  const elementAt = (node: Node | null): Element | null => (writer ? (node && node.nodeType !== 1 ? node.parentElement : (node as Element | null)) : taggedElement(node));
+
   const recOf = (el: Element | null) => (el && index ? recordFor(index, el.getAttribute(EL_PATH_ATTR)) : null);
 
   const reveal = (node: Node | null, show = true) => {
     if (quietSelect) return;
-    const el = taggedElement(node);
+    const el = elementAt(node);
     const rec = recOf(el);
     host.selected?.(rec, el);
     if (rec && show) host.reveal(rec);
@@ -378,6 +453,10 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     });
   };
 
+  const refused = (why: string | void) => {
+    if (why) host.notify(why, 'warn');
+  };
+
   /** What a command changed in the frame (MutationObserver records), as patches to the code. */
   const writeRecords = (records: MutationRecord[]) => {
     const attrs = new Map<Element, Map<string, string | null>>();
@@ -390,6 +469,32 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
         if (!m.has(r.attributeName)) m.set(r.attributeName, r.oldValue);
       } else if (r.type === 'characterData' && !texts.has(r.target)) texts.set(r.target, r.oldValue);
     });
+    if (writer) {
+      const why: (string | void)[] = [];
+      /** Not written: the frame goes back to what it was. */
+      const back = (el: Element, name: string, before: string | null, reason: string | void) => {
+        why.push(reason);
+        if (!reason) return;
+        if (before === null) el.removeAttribute(name);
+        else el.setAttribute(name, before);
+      };
+      attrs.forEach((names, el) =>
+        names.forEach((before, name) => {
+          const after = el.getAttribute(name);
+          if (before === after) return;
+          if (name !== 'style') return back(el, name, before, writer.attribute(el, name, after, before));
+          const changes = diffDecls(before || '', after || '');
+          if (changes.length) back(el, name, before, writer.style(el, changes));
+        }),
+      );
+      const parents = new Set(Array.from(texts.keys(), (n) => n.parentElement).filter((p): p is HTMLElement => !!p));
+      parents.forEach((p) => {
+        const reason = writer.text(p);
+        why.push(reason);
+        if (reason) texts.forEach((before, n) => n.parentElement === p && (n.nodeValue = before));
+      });
+      return refused(why.find(Boolean));
+    }
     const patches: Array<() => PatchResult> = [];
     const echoes: Array<() => void> = [];
     let foreign = 0;
@@ -469,7 +574,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
           return;
         }
         const style = rule as CSSStyleRule;
-        if (typeof style.selectorText !== 'string') return;
+        if (typeof style.selectorText !== 'string' || writer?.ownRule(style.selectorText)) return;
         const chain = mediaChain(rule);
         let occurrence = 0;
         if (!readOnly) {
@@ -503,7 +608,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     };
     Array.from(t.doc.styleSheets).forEach((sheet) => {
       try {
-        walk(sheet.cssRules, true, isClientResetSheet(sheet));
+        walk(sheet.cssRules, true, !!writer || isClientResetSheet(sheet));
       } catch {
         // not readable
       }
@@ -515,7 +620,8 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
         return {
           rule: {
             selectorList: { selectors: f.parts.map((text) => ({ text })), text: f.rule.selectorText },
-            origin: 'user-agent',
+            // Without a stylesheet id DevTools shows it, but lets nobody edit it.
+            origin: writer ? 'regular' : 'user-agent',
             style: styleFromText('', f.rule.style.cssText),
             ...(media.length ? { media } : {}),
           },
@@ -608,14 +714,21 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
         const answer = await forward({ id: msg.id, method, params: { ...params, edits: inline.map(({ e }) => e) } });
         const records = capture?.stop() || [];
         if (answer.error) return send(answer);
+        // First, so the answer is the style as it was written.
+        if (writer) writeRecords(records);
         const got: Json[] = answer.result?.styles || [];
         inline.forEach(({ i }, k) => {
           const s = got[k];
+          const el = writer && inlineOwner.get(s?.styleSheetId);
+          if (el) {
+            styles[i] = { ...styleFromText(s.styleSheetId, el.getAttribute('style') || ''), shorthandEntries: s.shorthandEntries || [] };
+            return;
+          }
           styles[i] = s && typeof s.styleSheetId === 'string' && typeof s.cssText === 'string'
             ? { ...styleFromText(s.styleSheetId, s.cssText), shorthandEntries: s.shorthandEntries || [] }
             : s;
         });
-        writeRecords(records);
+        if (!writer) writeRecords(records);
       }
       return reply(msg.id, { styles });
     }
@@ -640,6 +753,27 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       el.removeAttribute(params.name);
       writeRecords(capture?.stop() || []);
       return reply(msg.id, {});
+    }
+    if (writer && method === 'DOM.removeNode') {
+      const node = nodeOf(params.nodeId);
+      const parent = node?.parentElement;
+      if (!node || !parent) return fail(msg.id, 'Could not find node with given id');
+      let why: string | void;
+      if (node.nodeType === 1) why = writer.remove(node as Element);
+      else {
+        const next = node.nextSibling;
+        node.parentNode!.removeChild(node);
+        why = writer.text(parent);
+        // Not a text's own: it stays.
+        if (why) parent.insertBefore(node, next);
+      }
+      refused(why);
+      return why ? fail(msg.id, why) : reply(msg.id, {});
+    }
+    if (writer && method === 'DOM.setOuterHTML') {
+      const why = 'Edit this in the code: the canvas shows more than the email’s own HTML';
+      refused(why);
+      return fail(msg.id, why);
     }
     if (method === 'DOM.removeNode') {
       const node = nodeOf(params.nodeId);
@@ -676,7 +810,14 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     const answer = await forward(msg);
     const records = capture?.stop() || [];
     send(answer);
-    if (!answer.error) writeRecords(records);
+    if (!answer.error) return writeRecords(records);
+    // Half done (chobitsu takes the old attribute off first): as it was.
+    records.reverse().forEach((r) => {
+      if (r.type !== 'attributes') return;
+      const el = r.target as Element;
+      if (r.oldValue === null) el.removeAttribute(r.attributeName!);
+      else el.setAttribute(r.attributeName!, r.oldValue);
+    });
   };
 
   /* ---------- the two directions ---------- */
@@ -706,11 +847,13 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       // setRuleSelector, addRule… on a rule served here: not supported.
       return fail(msg.id, 'Edit the selector in the code');
     }
+    if (method === 'Overlay.highlightNode' && host.highlighting && !host.highlighting()) return reply(msg.id, {});
     if (method === 'Overlay.setInspectMode') host.inspecting?.(params.mode && params.mode !== 'none');
     if (method === 'DOM.setInspectedNode') {
       frontSelected = nodeOf(params.nodeId);
       reveal(frontSelected, !host.userSelecting || host.userSelecting());
     }
+    if (method === 'DOM.requestChildNodes') requested.add(params.nodeId);
     pending.set(msg.id, { method, params });
     t.chobitsu.sendRawMessage(raw);
   };
@@ -727,23 +870,41 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       const p = pending.get(msg.id);
       pending.delete(msg.id);
       if (p?.done) {
-        hidePaths(msg.result);
+        hidePaths(msg.result, shown);
         if (p.method === 'CSS.getMatchedStylesForNode' || p.method === 'CSS.getInlineStylesForNode') enhanceStyles(p.method, p.params, msg);
         p.done(msg);
         return;
       }
       if (String(msg.id).startsWith('tmp') || String(msg.id).startsWith('mah-')) return;
       if (p && (p.method === 'CSS.getMatchedStylesForNode' || p.method === 'CSS.getInlineStylesForNode')) enhanceStyles(p.method, p.params, msg);
-      hidePaths(msg.result);
+      if (p?.method === 'DOM.getDocument' && msg.result?.root) {
+        known.clear();
+        remember(msg.result.root);
+      }
+      hidePaths(msg.result, shown);
       return send(msg);
     }
     const method: string = msg.method || '';
     if ((method === 'DOM.attributeModified' || method === 'DOM.attributeRemoved') && msg.params?.name === EL_PATH_ATTR) return;
+    if (writer && method === 'DOM.attributeModified') {
+      const { nodeId, name, value } = msg.params;
+      const before = told.get(`${nodeId} ${name}`) ?? null;
+      const now = shown!(nodeId, name, value);
+      // Only the canvas's own marks changed.
+      if (now === before && name === 'class') return;
+      return send(now === null ? { method: 'DOM.attributeRemoved', params: { nodeId, name } } : { method, params: { nodeId, name, value: now } });
+    }
+    if (writer && method === 'DOM.attributeRemoved') {
+      const key = `${msg.params.nodeId} ${msg.params.name}`;
+      if (msg.params.name === 'class' && (told.get(key) ?? null) === null) return;
+      told.set(key, null);
+    }
+    if (!track(method, msg.params || {})) return;
     if (method === 'Overlay.inspectNodeRequested') {
       host.inspecting?.(false);
       reveal(nodeOf(msg.params?.backendNodeId));
     }
-    hidePaths(msg.params);
+    hidePaths(msg.params, shown);
     send(msg);
   };
 
@@ -756,6 +917,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     const inlineStyle = msg.result.inlineStyle;
     if (inlineStyle && typeof inlineStyle.styleSheetId === 'string') {
       const text = el.getAttribute('style') || '';
+      inlineOwner.set(inlineStyle.styleSheetId, el);
       msg.result.inlineStyle = { ...styleFromText(inlineStyle.styleSheetId, text), shorthandEntries: inlineStyle.shorthandEntries || [] };
     }
     if (method === 'CSS.getMatchedStylesForNode') {
@@ -771,6 +933,10 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     await opts.resetFrontend?.();
     if (t !== current) return;
     served.clear();
+    inlineOwner.clear();
+    known.clear();
+    requested.clear();
+    told.clear();
     ruleIds = new WeakMap();
     send({ method: 'Page.frameNavigated', params: { frame: { id: '1', mimeType: 'text/html', securityOrigin: location.origin, url: t.win.location.href }, type: 'Navigation' } });
     send({ method: 'Runtime.executionContextsCleared' });
@@ -819,8 +985,16 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       const t = current;
       if (!t) return;
       try {
-        const nodeId = t.chobitsu.domain('DOM')?.pushNodesToFrontend?.(el);
+        const dom = t.chobitsu.domain('DOM');
+        const nodeId = dom?.pushNodesToFrontend?.(el);
         if (!nodeId) return;
+        // An ancestor chobitsu knows may be new to DevTools, without its children.
+        const above: Node[] = [];
+        for (let n = el.parentNode; n; n = n.parentNode) above.unshift(n);
+        above.forEach((n) => {
+          const id = dom?.pushNodesToFrontend?.(n);
+          if (id && !known.has(id)) dom?.requestChildNodes?.({ nodeId: id });
+        });
         quietSelect = true;
         send({ method: 'Overlay.inspectNodeRequested', params: { backendNodeId: nodeId } });
       } catch {

@@ -1,5 +1,5 @@
 /**
- * Render template syntax (Velocity / Marketo tokens) out of compiled HTML or
+ * Render template syntax (Velocity) out of compiled HTML or
  * subjects using the email's active sample data scenario (when saved) plus
  * scaffolded placeholder/default values for any missing variables.
  */

@@ -6,12 +6,12 @@
  *   the end of the selected section, box or column.
  * - `/` at the start of an empty paragraph: a searchable menu of the
  *   elements; the pick replaces the paragraph.
- * - `$` or `{{` while typing: the variables and tokens menu, filtered as you
+ * - `$` while typing: the variables menu, filtered as you
  *   type; the pick replaces what was typed.
  */
 import type { Component, Editor } from 'grapesjs';
 import { CaretItem, CaretMenu, caretMenu } from '../../ui/caretMenu';
-import { tokenMenuItems } from '../../templating/tokens';
+import { insertVariable, variableMenuItems } from '../../templating/tokens';
 import { T } from './convert';
 import { applyBlockDefaults } from './blockDefaults';
 import { takeColorAround } from './colors';
@@ -141,7 +141,7 @@ export default function loadMahKeys(editor: Editor): void {
     if (!cmp || !el || !isMahActive(editor)) return;
     const doc = el.ownerDocument;
     const tag = String(cmp.get('mahTag') || '');
-    /** The text the token trigger started at: replaced by the pick. */
+    /** The `$` the menu opened at: replaced by the pick. */
     let trigger: { node: Node; offset: number; length: number } | null = null;
 
     const closeMenu = () => {
@@ -170,11 +170,11 @@ export default function loadMahKeys(editor: Editor): void {
           },
         }));
 
-    const openTokens = async (node: Node, offset: number, length: number) => {
+    const openVariables = async (node: Node, offset: number, length: number) => {
       trigger = { node, offset, length };
       const at = caretPoint(editor, doc);
       if (!at) return;
-      const insert = (token: string) => {
+      const insert = (name: string) => {
         const sel = doc.getSelection();
         if (!sel || !trigger) return;
         const range = doc.createRange();
@@ -183,10 +183,10 @@ export default function loadMahKeys(editor: Editor): void {
         range.setEnd(cur?.endContainer || trigger.node, cur?.endOffset ?? trigger.offset + trigger.length);
         sel.removeAllRanges();
         sel.addRange(range);
-        doc.execCommand('insertText', false, token);
+        insertVariable(doc, name);
         trigger = null;
       };
-      const items = (await tokenMenuItems(editor, insert)).flatMap((it, i, all): CaretItem[] => {
+      const items = (await variableMenuItems(editor, insert)).flatMap((it, i, all): CaretItem[] => {
         if (it === 'sep' || 'heading' in it) return [];
         let group = '';
         for (let k = i; k >= 0; k--) {
@@ -210,7 +210,7 @@ export default function loadMahKeys(editor: Editor): void {
       if (menu && trigger) {
         if (node !== trigger.node || offset < trigger.offset + trigger.length) return closeMenu();
         const query = (node.textContent || '').slice(trigger.offset + trigger.length, offset);
-        if (/\s/.test(query) && !/^\{\{/.test((node.textContent || '').slice(trigger.offset))) return closeMenu();
+        if (/\s/.test(query)) return closeMenu();
         return menu.filter(query.replace(/^[{$!]+/, ''));
       }
       // `/` at the start of an empty paragraph or heading.
@@ -225,12 +225,11 @@ export default function loadMahKeys(editor: Editor): void {
         return menu.filter(slash[1]);
       }
       if (menu && !trigger) return closeMenu();
-      // `$` or `{{` just typed: the token menu.
+      // `$` just typed: the variables menu.
       if (node && node.nodeType === 3) {
         const text = node.textContent || '';
         const before = text.slice(0, offset);
-        if (/(^|[^\\$\w])\$$/.test(before)) openTokens(node, offset - 1, 1);
-        else if (/\{\{$/.test(before)) openTokens(node, offset - 2, 2);
+        if (/(^|[^\\$\w])\$$/.test(before)) openVariables(node, offset - 1, 1);
       }
     };
     const onKey = (e: KeyboardEvent) => {

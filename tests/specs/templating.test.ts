@@ -115,7 +115,7 @@ describe('templates in the editor', () => {
   const SRC = `<body width="600">
   #set($greeting = "Hello")
   #if($lead.Country == "US" && $show)
-  <p>$greeting {{lead.First Name:default=friend}}, #if($n == 1)few#else many#end</p>
+  <p>$greeting $!lead.FirstName, #if($n == 1)few#else many#end</p>
   #foreach($item in $items)
   <btn href="$item.url">$item.name</btn>
   #end
@@ -136,21 +136,21 @@ describe('templates in the editor', () => {
     const { html } = (await editor.runCommand(cmdGetHtml)) as { html: string };
     expect(html).toContain('#set($greeting');
     expect(html).toContain('#foreach($item in $items)');
-    const us = velocity.render(html, { lead: { Country: 'US', 'First Name': 'Ana' }, show: true, n: 1, items: [{ name: 'Shoes', url: 'https://x/s' }, { name: 'Hats', url: 'https://x/h' }] });
+    const us = velocity.render(html, { lead: { Country: 'US', FirstName: 'Ana' }, show: true, n: 1, items: [{ name: 'Shoes', url: 'https://x/s' }, { name: 'Hats', url: 'https://x/h' }] });
     expect(us).toContain('Hello Ana, few');
     expect(us).toContain('Shoes');
     expect(us).toContain('https://x/h');
     expect(us).not.toContain('Elsewhere');
     const other = velocity.render(html, { lead: { Country: 'FR' }, items: [] });
     expect(other).toContain('Elsewhere');
-    expect(other).not.toContain('friend,');
+    expect(other).not.toContain('Hello');
   });
 
   test('sample data from the variables a template reads', () => {
     const vars = velocity.variables(SRC);
-    expect(vars).toEqual(['items[].name', 'items[].url', 'lead.Country', 'lead.First Name', 'n', 'show']);
+    expect(vars).toEqual(['items[].name', 'items[].url', 'lead.Country', 'lead.FirstName', 'n', 'show']);
     const data = scaffoldData(vars);
-    expect(data.lead).toMatchObject({ 'First Name': 'Ana', Country: 'US' });
+    expect(data.lead).toMatchObject({ FirstName: 'Ana', Country: 'US' });
     expect(Array.isArray(data.items) && data.items.length).toBe(2);
     expect(data.items[0]).toHaveProperty('url');
   });

@@ -3,7 +3,7 @@ import type { Editor } from 'grapesjs';
 import type { CompletionContext } from '../../codeEditor/completions';
 import { savedLinks } from '../../inspector/links';
 import { getLibraryContext } from '../../library/context';
-import { LEAD_FIELDS, SYSTEM_TOKENS, scenarioPaths, usedTokens } from '../../templating/tokens';
+import { scenarioPaths, usedVariables } from '../../templating/tokens';
 import { componentTagFor } from '../ast';
 import { componentContentAreas, componentLists, componentProps, componentPropSpecs } from '../include';
 import { isComponentPath } from '../lower';
@@ -21,7 +21,7 @@ export async function completionContext(editor: Editor): Promise<CompletionConte
       const src = state.files[p];
       return name ? [{ name, props: componentPropSpecs(src), lists: componentLists(src), areas: componentContentAreas(src).map((a) => a.name) }] : [];
     });
-  // The props this component already reads, then what the email uses, the test data, Marketo's.
+  // The props this component already reads, then what the email uses, the test data.
   const seen = new Set<string>();
   const variables: { token: string; detail?: string }[] = [];
   const add = (token: string, detail: string) => !seen.has(token) && (seen.add(token), variables.push({ token, detail }));
@@ -29,10 +29,8 @@ export async function completionContext(editor: Editor): Promise<CompletionConte
     const src = state.files[state.path] || '';
     [...componentProps(src), ...componentLists(src).flatMap((l) => l.props)].forEach((p) => add(`{{${p.name}}}`, 'Prop'));
   }
-  usedTokens(templateSource(editor), editor).forEach((t) => add(t, 'In this email'));
+  usedVariables(templateSource(editor), editor).forEach((t) => add(t, 'In this email'));
   (await scenarioPaths(editor)).forEach((p) => add(`$${p}`, 'Test data'));
-  LEAD_FIELDS.forEach(([field, fallback]) => add(`{{lead.${field}:default=${fallback}}}`, 'Marketo'));
-  SYSTEM_TOKENS.forEach((name) => add(`{{system.${name}}}`, 'Marketo'));
   const assets = getLibraryContext(editor).assets?.() || [];
   return {
     components,

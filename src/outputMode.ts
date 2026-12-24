@@ -24,7 +24,7 @@ export function setOutputMode(mode: OutputMode) {
   }
 }
 
-/** Template code (Velocity directives, comments, references; Marketo tokens) as `[start, end]`. */
+/** Template code (Velocity directives, comments, references; `{{…}}`) as `[start, end]`. */
 export function templateRanges(src: string): [number, number][] {
   if (!VELOCITY_SYNTAX_RE.test(src)) return [];
   return lexVelocity(src)

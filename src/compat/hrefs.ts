@@ -4,7 +4,7 @@
  * checks (quality.ts), so both agree.
  */
 
-/** Template code (Velocity, Handlebars, Marketo, ESP merge tags) in a value. */
+/** Template code (Velocity, Handlebars, ESP merge tags) in a value. */
 export const TEMPLATE_CODE = /\$!?\{[^}]*\}|\$!?[a-z_][\w-]*(?:\.[a-z_][\w-]*(?:\([^)]*\))?)*|\{\{[\s\S]*?\}\}|%%[^%]*%%|\*\|[^|]*\|\*/gi;
 export const hasTemplate = (v: string) => /\$!?\{|\$!?[a-z_]|\{\{|%%|\*\|/i.test(v);
 /** The address with template code as `x`. */

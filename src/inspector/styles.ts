@@ -366,16 +366,18 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .mjf-left-full { right: 0; width: auto; z-index: 30; }
 .mjf-left-full ~ .mjml-left-resize { display: none; }
 .mjf-tab[hidden] { display: none; }
-.mjf-tabs { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px; border-bottom: 1px solid var(--mj-line); flex: none; overflow-x: auto; scrollbar-width: none; }
+.mjf-tabs { display: flex; align-items: center; height: 40px; padding: 0 6px; border-bottom: 1px solid var(--mj-line); flex: none; overflow-x: auto; scrollbar-width: none; }
 .mjf-tabs::-webkit-scrollbar { display: none; }
 .mjf-tab {
-  flex: none; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-2);
+  flex: none; height: 28px; padding: 0 5px; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-2);
   font: 600 12px/1 var(--mj-font); white-space: nowrap; cursor: pointer;
 }
 .mjf-tab:hover { color: var(--mj-fg); background: var(--mj-hover); }
 .mjf-tab[aria-selected="true"] { color: var(--mj-fg); background: var(--mj-active); }
 .mjf-tabpanel { flex: 1; min-height: 0; overflow: auto; }
 .mjf-tabpanel[hidden] { display: none; }
+.mah-insp { position: relative; overflow: hidden; }
+.mah-insp > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--mj-bg); }
 .mjf-search { position: sticky; top: 0; z-index: 1; padding: 10px 12px 6px; background: var(--mj-bg); }
 .mjf-search .${C}-input { cursor: text; }
 .mjf-empty-search { padding: 16px; color: var(--mj-fg-3); text-align: center; }

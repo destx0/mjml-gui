@@ -63,6 +63,8 @@ export interface PaletteStep {
   items: (query: string) => PaletteItem[] | Promise<PaletteItem[]>;
   /** The list is already filtered by `query`: show it as given. */
   filtered?: boolean;
+  /** Said when there is nothing to choose from. */
+  none?: string;
   /** Left without choosing: put back what a preview changed. */
   cancel?: () => void;
 }

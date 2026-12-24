@@ -8,7 +8,7 @@
  *
  * plus the plain-text part sent next to the HTML (string-strip-html).
  *
- * Velocity and Marketo code passes through unchanged: template code is never
+ * Template code passes through unchanged: template code is never
  * rewritten, and line breaks stay when the email has directives (`##` comments
  * run to the end of the line, `#else` needs a break before the next word).
  * The compiler's own output stays indented: the code view and preview show it.

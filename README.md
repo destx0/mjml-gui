@@ -2,7 +2,7 @@
 
 [![build](https://github.com/destx0/mjml-gui/actions/workflows/build.yml/badge.svg)](https://github.com/destx0/mjml-gui/actions)
 
-A local-first visual editor for HTML emails, with Velocity / Marketo
+A local-first visual editor for HTML emails, with Velocity
 templating. Your emails are plain `.mah` files (HTML-like markup with a few
 layout tags, styled with SCSS) in a folder you pick, and each project is a
 git repository. Nothing leaves your machine. The `.mah` format and its
@@ -48,13 +48,17 @@ System Access API.
 - **Addresses** for everything: `/projects/<id>/emails/<name>`, `/library`,
   `/compatibility/<feature>`. Back and Forward work as expected.
 
-**Templating** (Velocity + Marketo `{{lead.Field:default=x}}` tokens)
+**Inspector** (right panel, `Alt+I`)
+- Chrome's Elements and Styles on the canvas. What you change there (styles,
+  attributes, classes, text) is written into the email.
+
+**Templating** (Velocity)
 - Directives are written as plain Velocity, on their own lines:
 
   ```html
   <body width="600">
     #if($lead.Country == "US")
-    <p>Hi {{lead.First Name:default=there}}</p>
+    <p>Hi $lead.FirstName</p>
     #end
   </body>
   ```
@@ -62,7 +66,7 @@ System Access API.
   Directives show as brackets with their code beside the email. Add them with *Wrap in #if…* or
   *Wrap in #foreach…*, or from Elements → Logic.
 - **Export** keeps the directives as they are, so the HTML (or `.vm` for
-  Java Velocity) is ready for Marketo.
+  Java Velocity) is ready to send.
 - The code view understands Velocity:
   - highlighting
   - `#if` / `#else` / `#end` chain matching
@@ -72,6 +76,8 @@ System Access API.
   - `vm-*` snippets
 - **Autocomplete** in `.mah` code: tags, attributes and their values,
   components and their props, CSS classes and properties, `$variables`.
+- **Add variable:** in the text toolbar, on a right-click in a text, or by
+  typing `$`. A new name also gets a sample value in the test data.
 - **Named conditions:** *#if* on any block picks one of the project's
   conditions ("VIP customers").
 - **Preview with data:** sample data is edited as a tree (or as JSON),
@@ -97,7 +103,6 @@ System Access API.
   licence). They run locally, and nothing is sent.
 - **Export checks** catch common problems:
   - unmatched directives
-  - tokens without a default
   - links to nowhere
   - missing alt text
   - missing preview text
@@ -188,7 +193,7 @@ To share a project, push it with the git CLI to any remote.
 | `src/` | `mahmail` plugin: Design panel, device bar, code view, export |
 | `src/mah/` | `.mah` parser, formatter and compiler; `src/mah/editor/` puts it on the canvas |
 | `src/responsive/` | Breakpoints and the device switch |
-| `src/templating/` | Template language interface, Velocity + Marketo, markers, data preview |
+| `src/templating/` | Template language interface, Velocity, markers, data preview |
 | `src/compat/` | Compatibility: analyzer, data, page |
 | `src/codeEditor/` | Monaco code view, `.mah` language, VM highlighting |
 | `src/library/` | Library context: project assets and web fonts |

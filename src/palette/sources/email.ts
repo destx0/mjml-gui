@@ -28,7 +28,7 @@ import { addMahBranch, branchNames, directiveBlock, directiveKind, setDirectiveC
 import { projectStyleClasses } from '../../mah/editor/tokens';
 import { getTemplateDataStore } from '../../templating';
 import { parseScenarios } from '../../templating/scenarios';
-import { tokenMenuItems } from '../../templating/tokens';
+import { insertVariable, newVariableRow, variableMenuItems } from '../../templating/tokens';
 import { getShell } from '../../ui/shell';
 import { openSwitcher } from '../../ui/switcher';
 import type { Session } from '../../workspace/session';
@@ -119,8 +119,8 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     openSwitcher(on ? [code, canvas] : [canvas, code], (id) => setCodeMode(editor, id === 'code'));
   };
 
-  /** Where a token goes: the text being typed (canvas or code), else the selected text, else the clipboard. */
-  function tokenTarget(): { where: string; insert: (text: string) => void } {
+  /** Where a variable goes: the text being typed (canvas or code), else the selected text, else the clipboard. */
+  function variableTarget(): { where: string; insert: (text: string) => void } {
     const code = codeCaret();
     if (code) return { where: 'Into the code', insert: code };
     const doc = editor.Canvas?.getDocument?.();
@@ -135,7 +135,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
           const now = doc.getSelection();
           now?.removeAllRanges();
           now?.addRange(range);
-          doc.execCommand('insertText', false, text);
+          insertVariable(doc, text);
         },
       };
     }
@@ -153,20 +153,25 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     return { where: 'Copies it', insert: (text) => void navigator.clipboard?.writeText(text).then(() => toast(`Copied ${text}`)) };
   }
 
-  const tokenStep = (): PaletteStep => {
-    const target = tokenTarget();
+  const variableStep = (): PaletteStep => {
+    const target = variableTarget();
     return {
-      title: 'Insert variable or token',
-      placeholder: 'firstName, lead.Email Address, system.unsubscribeLink…',
-      items: async () => {
+      title: 'Add variable',
+      placeholder: 'Find one, or type the name of a new one',
+      none: 'No variables yet: type a name',
+      filtered: true,
+      items: async (typed) => {
         let group = '';
         const rows: PaletteItem[] = [];
-        (await tokenMenuItems(editor, target.insert)).forEach((i) => {
+        (await variableMenuItems(editor, target.insert)).forEach((i) => {
           if (i === 'sep') return;
           if ('heading' in i) return void (group = i.heading);
-          rows.push({ id: `token:${i.label}`, title: i.label, detail: i.key, icon: 'data', group: `${group} · ${target.where.toLowerCase()}`, run: i.run });
+          rows.push({ id: `variable:${i.label}`, title: i.label, detail: i.key, icon: 'data', group: `${group} · ${target.where.toLowerCase()}`, run: i.run });
         });
-        return rows;
+        const name = typed.trim().replace(/^\$!?\{?/, '').toLowerCase();
+        const found = rows.filter((r) => r.title.toLowerCase().includes(name));
+        const fresh = newVariableRow(editor, typed, target.insert, rows.map((r) => r.title));
+        return fresh ? [...found, fresh] : found;
       },
     };
   };
@@ -356,7 +361,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.undo': um?.hasUndo?.() && run('core:undo'),
       'edit.redo': um?.hasRedo?.() && run('core:redo'),
       'edit.insert': { step: insertStep, deep: true },
-      'edit.token': { step: tokenStep },
+      'edit.token': { step: variableStep },
       'edit.class': !!el && { detail: name, step: classStep },
       'edit.duplicate': !!el && el.get('copyable') !== false && { detail: name, run: run('tlb-clone') },
       'edit.copy': !!el && { detail: name, run: run('core:copy') },
@@ -387,6 +392,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.find.design': !!shell && (() => (tab('design')(), shell.searchDesign())),
       'view.find.elements': !!shell && tab('elements'),
       'view.tab.data': !!shell && tab('data'),
+      'view.tab.inspector': !!shell && (() => (shell.isRightOpen() && shell.getRightTab() === 'inspector' ? shell.setRightTab('design') : tab('inspector')())),
       'view.preview': flip(alone, () => (alone ? editor.stopCommand(cmdPreview) : editor.runCommand(cmdPreview))),
       'view.outlines': flip(outlines, () => (outlines ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility'))),
       'view.dark': flip(isDarkPreview(editor), () => setDarkPreview(editor, !isDarkPreview(editor))),

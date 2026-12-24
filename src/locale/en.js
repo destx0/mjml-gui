@@ -21,7 +21,7 @@ export default {
         htmlDesc: '.html',
         htmlDescRendered: '.html · with sample values',
         copyHtml: 'Copy HTML',
-        copyHtmlTip: 'For Marketo or any other sending tool',
+        copyHtmlTip: 'For any sending tool',
         htmlWithScriptTip: 'Velocity code stays, for the Java pipeline',
         htmlWithoutScriptTip: 'The test data’s values, or placeholders',
         htmlWithScript: 'Keep Velocity',

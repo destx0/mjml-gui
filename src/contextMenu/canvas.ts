@@ -2,6 +2,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { getCodeDock } from '../codeEditor/toggleCodeDock';
 import { type MenuAt, type MenuItem, SEP, tidy } from '../core/contextMenu';
+import { availableCommands, openPaletteStep } from '../core/palette';
 import { readAttr, setAttrs } from '../mah/editor/attrs';
 import { ownerOf, useEverywhere, useInfo, useOriginal } from '../mah/editor/componentEdit';
 import { T } from '../mah/editor/convert';
@@ -37,6 +38,13 @@ const parents = (editor: Editor, cmp: Component): Component[] => {
   return out;
 };
 
+/** The selected element in the Inspector tab. */
+function inspect(editor: Editor) {
+  const shell = getShell(editor);
+  shell?.setRightOpen(true);
+  shell?.setRightTab('inspector');
+}
+
 function showInCode(editor: Editor, cmp: Component) {
   const shell = getShell(editor);
   shell?.setCodeOpen(true);
@@ -67,11 +75,54 @@ function ofComponent(editor: Editor, use: Component, part?: Component): MenuItem
   return out;
 }
 
+/** A caret inside a word goes to the word's nearer end. */
+export function toWordEdge(range: Range): void {
+  const { startContainer: node, startOffset: at } = range;
+  if (node.nodeType !== 3) return;
+  const text = node.nodeValue || '';
+  const before = /[\p{L}\p{N}_$!{}.-]*$/u.exec(text.slice(0, at))![0].length;
+  const after = /^(?:[\p{L}\p{N}_{}-]|\.(?=\p{L}))*/u.exec(text.slice(at))![0].length;
+  if (!before || !after) return;
+  range.setStart(node, before <= after ? at - before : at + after);
+  range.collapse(true);
+}
+
+/** Starts writing in a text where it was right-clicked (from the keyboard: at its end), and asks for the variable to put there. */
+function addVariableAt(editor: Editor, cmp: Component, at: MenuAt) {
+  const { x, y } = at;
+  const inside = !!at.frame && !at.keyboard;
+  editor.once('rte:enable', (view: { el: HTMLElement }) => {
+    const doc = view.el.ownerDocument;
+    const frame = editor.Canvas.getFrameEl();
+    const box = frame.getBoundingClientRect();
+    const scale = frame.offsetWidth ? box.width / frame.offsetWidth : 1;
+    const caret = inside ? doc.caretRangeFromPoint?.((x - box.left) / scale, (y - box.top) / scale) : null;
+    const range = caret && view.el.contains(caret.startContainer) ? caret : null;
+    // Once writing has begun: it puts the caret somewhere of its own.
+    setTimeout(() => {
+      view.el.focus();
+      const sel = doc.getSelection();
+      if (range) {
+        toWordEdge(range);
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      } else {
+        sel?.selectAllChildren(view.el);
+        sel?.collapseToEnd();
+      }
+      const ask = availableCommands().find((c) => c.id === 'edit.token');
+      ask && openPaletteStep(ask);
+    });
+  });
+  cmp.trigger('focus');
+}
+
 /** What only this kind of element can do. */
-function own(editor: Editor, cmp: Component): MenuItem[] {
+function own(editor: Editor, cmp: Component, at?: MenuAt): MenuItem[] {
   const type = cmp.get('type');
   const out: MenuItem[] = [];
   if (type === T.text || type === T.btn) out.push({ label: 'Edit text', icon: 'tText', hint: 'Double-click', run: () => void cmp.trigger('focus') });
+  if (at && (type === T.text || type === T.btn)) out.push({ label: 'Add variable…', icon: 'data', run: () => addVariableAt(editor, cmp, at) });
   if (type === T.include) out.push(...ofComponent(editor, cmp));
   if (cmp.get('mahTag') === 'img') {
     out.push({ label: 'Replace picture…', icon: 'tImage', run: () => pickAssetInto(editor, (src) => setAttrs(cmp, { src })) });
@@ -84,11 +135,11 @@ function own(editor: Editor, cmp: Component): MenuItem[] {
   return out;
 }
 
-export function elementItems(editor: Editor, cmp: Component): MenuItem[] {
+export function elementItems(editor: Editor, cmp: Component, at?: MenuAt): MenuItem[] {
   const up = parents(editor, cmp);
   const several = (editor.getSelectedAll() as Component[]).length > 1;
   return tidy([
-    ...(several ? [] : own(editor, cmp)),
+    ...(several ? [] : own(editor, cmp, at)),
     SEP,
     ...commandItems([['edit.cut', 'Cut'], ['edit.copy', 'Copy'], ['edit.paste', 'Paste'], ['edit.duplicate', 'Duplicate']]),
     !several && { label: 'Copy its code', icon: 'code', run: () => copyText(mahSourceOf(editor, cmp)) },
@@ -109,6 +160,7 @@ export function elementItems(editor: Editor, cmp: Component): MenuItem[] {
     SEP,
     !several && up.length > 0 && { label: 'Select around it', icon: 'target', items: up.map((p) => ({ label: p.getName(), run: () => void editor.select(p) })) },
     !several && { label: 'Show in the code', icon: 'code', run: () => showInCode(editor, cmp) },
+    !several && { label: 'Inspect', icon: 'target', run: () => inspect(editor) },
     SEP,
     ...commandItems([['edit.delete', 'Delete']]),
   ]);
@@ -119,7 +171,7 @@ const writingItems = (cmp: { view?: { el: HTMLElement; disableEditing?: () => vo
   tidy([
     ...editItems(cmp.view!.el),
     SEP,
-    ...commandItems([['edit.token', 'Insert variable…']]),
+    ...commandItems([['edit.token', 'Add variable…']]),
     SEP,
     { label: 'Done writing', icon: 'check', hint: 'Esc', run: () => void cmp.view?.disableEditing?.() },
   ]);
@@ -171,5 +223,5 @@ export function canvasItems(editor: Editor, at: MenuAt): MenuItem[] | null {
   const onTools = overIt || (!inEmail && at.path.some((e) => e.matches('.gjs-toolbar, .gjs-badge, .mah-ov-badge, .gjs-resizer, [class*="grip"]:not(.mjml-frame-grip), button')));
   if (at.keyboard) placeAt(editor, at);
   const cmp = onTools || at.keyboard ? editor.getSelected() : inEmail ? select(editor, at) : null;
-  return cmp && cmp !== root && !cmp.get('mahFrozen') ? elementItems(editor, cmp) : emptyItems();
+  return cmp && cmp !== root && !cmp.get('mahFrozen') ? elementItems(editor, cmp, at) : emptyItems();
 }

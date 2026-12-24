@@ -78,11 +78,10 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
   } catch {
     // Nothing to compile yet (empty editor).
   }
-  const noDefault = new Set<string>();
-  source.replace(/\{\{\s*(lead|company)\.([^}:]+?)\s*\}\}/g, (m) => (noDefault.add(m), m));
-  if (noDefault.size) {
-    const list = Array.from(noDefault);
-    checks.push({ level: 'warn', text: `${list.length} Marketo token${list.length === 1 ? '' : 's'} without a default`, detail: `${list.join('\n')}\nAn empty field prints nothing. Add :default=…` });
+  // Another tool's code (`{{lead.First Name}}`): nothing here or in Java fills it in.
+  const list = Array.from(new Set(source.match(/\{\{\s*[a-zA-Z]+\.[^{}]+\}\}/g) || []));
+  if (list.length) {
+    checks.push({ level: 'warn', text: `${list.length} {{…}} token${list.length === 1 ? '' : 's'} will print as written`, detail: `${list.join('\n')}\nVelocity doesn’t fill these in: use a $variable.` });
   }
 
   // Blocks on the canvas: grouped by rule, the first one to show.

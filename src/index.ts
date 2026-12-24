@@ -18,7 +18,8 @@ import { onPref, pref } from './settings/preferences';
 import { setTemplateLanguage } from './templating';
 import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/highlight';
 import mountDataPreview from './templating/preview';
-import loadTokenPicker from './templating/tokens';
+import loadVariablePicker from './templating/tokens';
+import loadInspectorTab from './mah/editor/inspect';
 import loadRichText from './richText';
 import loadClientPreview from './clientPreview';
 import loadClientPreviewPage from './clientPreview/command';
@@ -151,7 +152,8 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   typeof document !== 'undefined' && mountTooltips();
   mountPopupKeys();
   loadRichText(editor);
-  loadTokenPicker(editor);
+  loadVariablePicker(editor);
+  loadInspectorTab(editor);
 };
 
 export default plugin;

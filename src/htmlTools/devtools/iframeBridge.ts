@@ -66,7 +66,7 @@ export function loadChobitsu(frame: HTMLIFrameElement, scriptSrc: string = chobi
   const doc = frame.contentDocument;
   if (!win || !doc) return Promise.resolve(null);
   if (win.chobitsu) return Promise.resolve(win.chobitsu);
-  if (!(frame.getAttribute('sandbox') || '').split(/\s+/).includes('allow-scripts')) return Promise.resolve(null);
+  if (frame.hasAttribute('sandbox') && !frame.getAttribute('sandbox')!.split(/\s+/).includes('allow-scripts')) return Promise.resolve(null);
   return new Promise((resolve) => {
     let done = false;
     const finish = () => {

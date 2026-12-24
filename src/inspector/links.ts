@@ -12,17 +12,17 @@ import { uiIcon } from '../icons';
 import { getLibraryActions } from '../library/context';
 import type { Binding } from './binding';
 import { CLS, Field, escapeHtml, h } from './fields';
-import { openTokenMenu } from '../templating/tokens';
+import { openVariableMenu } from '../templating/tokens';
 
 export interface SavedLink {
   name: string;
   url: string;
 }
 
-/** What a new project offers (Marketo system tokens; edit them to suit). */
+/** What a new project offers (edit them to suit). */
 export const DEFAULT_LINKS: SavedLink[] = [
-  { name: 'Unsubscribe', url: '{{system.unsubscribeLink}}' },
-  { name: 'View in browser', url: '{{system.viewAsWebpageLink}}' },
+  { name: 'Unsubscribe', url: '$unsubscribeLink' },
+  { name: 'View in browser', url: '$viewInBrowserLink' },
 ];
 
 const saved = new WeakMap<object, SavedLink[]>();
@@ -123,18 +123,18 @@ const KINDS: { kind: LinkKind; label: string; title: string }[] = [
   { kind: 'saved', label: 'Saved', title: 'A saved link: Unsubscribe, View in browser…' },
 ];
 
-/** A `$` button that inserts a variable or token into `input` at the caret. */
-export function tokenButton(editor: Editor, input: HTMLInputElement | HTMLTextAreaElement): HTMLButtonElement {
-  const btn = h('button', { type: 'button', class: `${CLS}-icon-btn mah-token-btn`, title: 'Insert a variable or token', 'aria-label': 'Insert a variable or token' }, uiIcon('logic'));
+/** A `$` button that inserts a variable into `input` at the caret. */
+export function variableButton(editor: Editor, input: HTMLInputElement | HTMLTextAreaElement): HTMLButtonElement {
+  const btn = h('button', { type: 'button', class: `${CLS}-icon-btn mah-token-btn`, title: 'Add variable', 'aria-label': 'Add variable' }, uiIcon('logic'));
   btn.addEventListener('mousedown', (e) => e.preventDefault());
   btn.addEventListener('click', () => {
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? start;
-    openTokenMenu(editor, btn, (token) => {
-      input.value = input.value.slice(0, start) + token + input.value.slice(end);
+    void openVariableMenu(editor, btn, (name) => {
+      input.value = input.value.slice(0, start) + name + input.value.slice(end);
       input.dispatchEvent(new Event('change', { bubbles: true }));
       input.focus();
-      input.setSelectionRange(start + token.length, start + token.length);
+      input.setSelectionRange(start + name.length, start + name.length);
     });
   });
   return btn as HTMLButtonElement;
@@ -190,7 +190,7 @@ export function linkField(binding: Binding, o: LinkFieldOptions = {}): Field {
     wrap.appendChild(field);
     if (opts.tokens === false) return wrap;
     const row = h('div', { class: 'mah-field-wrap' });
-    row.append(wrap, tokenButton(editor, field));
+    row.append(wrap, variableButton(editor, field));
     return row;
   };
 
@@ -300,7 +300,7 @@ export function openSavedLinks(editor: Editor, onDone?: () => void): void {
     list.forEach((l, i) => {
       const r = h('div', { class: 'mah-saved-row' });
       const name = h('input', { type: 'text', value: l.name, placeholder: 'Name', 'aria-label': 'Name' }) as HTMLInputElement;
-      const url = h('input', { type: 'text', value: l.url, placeholder: 'https://… or a token', 'aria-label': 'Address', class: `${CLS}-mono` }) as HTMLInputElement;
+      const url = h('input', { type: 'text', value: l.url, placeholder: 'https://… or a $variable', 'aria-label': 'Address', class: `${CLS}-mono` }) as HTMLInputElement;
       name.addEventListener('input', () => (l.name = name.value));
       url.addEventListener('input', () => (l.url = url.value));
       const del = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: `Remove ${l.name}`, 'aria-label': 'Remove' }, uiIcon('close'));

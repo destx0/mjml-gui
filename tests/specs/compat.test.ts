@@ -269,5 +269,6 @@ describe('compat in the editor', () => {
     expect(guide.querySelector('[role="radiogroup"], [role="group"][aria-label="Show"]')!.textContent).toMatch(/This email \(1\)/);
     expect(guide.getAttribute('aria-label')).toBe('Compatibility');
     expect(guide.querySelector('header h1')!.textContent).toBe('Compatibility');
-  });
+    // The whole guide is drawn: 1 s, more on a busy computer.
+  }, 20000);
 });

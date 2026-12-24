@@ -85,6 +85,7 @@ export const exporting: Setting[] = section('export', {
   'Clean-up': [
     p('exportHeadingWidows', { label: 'No lone last word in headings', keywords: 'export widows nbsp heading production' }),
     p('exportUnusedCss', { label: 'Remove unused CSS', keywords: 'export email-comb classes style production' }),
+    p('exportOptimize', { label: 'Remove redundant tables and styles', hint: '10–20% smaller, looks the same. Tested in Classic Outlook; not yet in Gmail and Apple Mail.', keywords: 'export optimize optimise smaller size gmail clip 102 tables nested inline css compress production' }),
     p('exportEmptyMso', { label: 'Remove empty Outlook conditionals', keywords: 'export mso conditional comments production' }),
     p('exportLineBreaks', { label: 'Join lines when minifying', hint: 'Velocity’s own line breaks always stay.', keywords: 'export minify html-crush line breaks', live: () => outputMode() === 'minified' }),
     p('exportLineLimit', { label: 'Longest line', hint: 'Mail servers cut lines at 998.', keywords: 'export minify line length limit smtp', unit: 'characters', step: 10, live: () => outputMode() === 'minified' }),

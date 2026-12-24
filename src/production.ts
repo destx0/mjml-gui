@@ -3,6 +3,7 @@
  *
  *   headings: no lone last word (string-remove-widows)
  *   → unused CSS and class / id names removed (email-comb)
+ *   → redundant tables and repeated styles removed (optimizeHtml.ts; off at first)
  *   → empty Outlook conditionals removed (regex-empty-conditional-comments)
  *   → minified (html-crush), unless the output mode is "readable"
  *
@@ -23,6 +24,7 @@ import { removeWidows } from 'string-remove-widows';
 import { emptyCondCommentRegex } from 'regex-empty-conditional-comments';
 import { stripHtml } from 'string-strip-html';
 import { OutputMode, hasTemplateLines, outputMode, templateRanges } from './outputMode';
+import { optimizeHtml } from './optimizeHtml';
 import { appPreferences } from './settings/preferences';
 import { VELOCITY_SYNTAX_RE } from './templating/velocity';
 
@@ -247,7 +249,7 @@ export function productionHtml(html: string, opts: ProductionOptions = {}): stri
   if (typeof html !== 'string' || !html.trim()) return html;
   const mode = opts.mode ?? outputMode();
   const p = appPreferences.get();
-  const key = [mode, p.exportHeadingWidows, p.exportUnusedCss, p.exportEmptyMso, p.exportLineBreaks, p.exportLineLimit, html].join('\u0000');
+  const key = [mode, p.exportHeadingWidows, p.exportUnusedCss, p.exportOptimize, p.exportEmptyMso, p.exportLineBreaks, p.exportLineLimit, html].join('\u0000');
   const hit = cache.get(key);
   if (hit !== undefined) {
     cache.delete(key);
@@ -256,6 +258,7 @@ export function productionHtml(html: string, opts: ProductionOptions = {}): stri
   }
   let out = p.exportHeadingWidows ? headingWidows(html) : html;
   if (p.exportUnusedCss) out = removeUnusedCss(out).html;
+  if (p.exportOptimize) out = optimizeHtml(out);
   if (p.exportEmptyMso) out = removeEmptyConditionals(out);
   if (mode === 'minified') out = minifyHtml(out);
   cache.set(key, out);

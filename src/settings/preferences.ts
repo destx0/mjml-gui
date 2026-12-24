@@ -174,6 +174,7 @@ export const PREF_FIELDS = {
   /* ---------------- export and .eml ---------------- */
   exportHeadingWidows: bool(true),
   exportUnusedCss: bool(true),
+  exportOptimize: bool(false),
   exportEmptyMso: bool(true),
   exportLineBreaks: bool(true),
   exportLineLimit: num(500, 120, 998),

@@ -13,6 +13,7 @@ import { compileMah, registerSass } from '../../src/mah';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
 import { productionHtml } from '../../src/production';
+import { appPreferences } from '../../src/settings/preferences';
 
 registerSass(sass);
 
@@ -41,6 +42,15 @@ const norm = (html: string) => html.replace(/\s+/g, ' ').replace(/> </g, '><').t
   test.each([
     ['as compiled', (html: string) => html],
     ['as exported (unused CSS removed, minified)', (html: string) => productionHtml(html, { mode: 'minified' })],
+    [
+      'with redundant tables and styles removed',
+      (html: string) => {
+        appPreferences.set({ exportOptimize: true });
+        const out = productionHtml(html, { mode: 'minified' });
+        appPreferences.set({ exportOptimize: false });
+        return out;
+      },
+    ],
   ])('every scenario renders the same in Java as in the editor preview: %s', (_label, finish) => {
     const compiled = compileMah('emails/Retirement.mah', { readFile: (p) => files[p] });
     expect(compiled.diagnostics.filter((d) => d.level === 'error')).toEqual([]);

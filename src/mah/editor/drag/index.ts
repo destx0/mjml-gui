@@ -422,11 +422,13 @@ export default function loadMahDrag(editor: Editor): void {
   const step = (by: 1 | -1) => {
     const s = byKeys();
     if (!s) return;
-    const all = s.places().map((spot) => ({ spot, key: s.keyFor(spot) }));
+    // Points of a list stay in it: out of it they would be texts (dragging does that).
+    const list = s.items.every((c) => kindOf(c) === 'item') ? s.parentOf(s.items[0]) : undefined;
+    const all = s.places().filter((spot) => !list || (spot.mode !== 'inside' && s.parentOf(spot.target) === list)).map((spot) => ({ spot, key: s.keyFor(spot) }));
     const places = all.filter((x, i) => all.findIndex((y) => y.key === x.key) === i);
     let i = places.findIndex((x) => x.key === at);
     if (i < 0) i = places.findIndex((x) => x.key === s.home());
-    const next = places[i + by];
+    const next = i < 0 ? undefined : places[i + by];
     next && go(s, next.spot);
   };
 

@@ -93,6 +93,7 @@ const GROUPS = {
     'edit.redo': c('Redo', 'redo', 'again', native('Mod+Shift+Z', 'Mod+Y')),
     'edit.duplicate': c('Duplicate element', 'copy', 'clone block', { ...native('Mod+D'), canvas: true }),
     'edit.copy': c('Copy element', 'copy', 'block clipboard', { ...native('Mod+C'), fixed: true, canvas: true }),
+    'edit.cut': c('Cut element', 'copy', 'block clipboard move', { ...native('Mod+X'), fixed: true, canvas: true }),
     'edit.paste': c('Paste element', 'import', 'block clipboard', { ...native('Mod+V'), fixed: true, canvas: true }),
     'edit.delete': c('Delete element', 'trash', 'remove block', { ...native('Delete', 'Backspace'), canvas: true }),
     'edit.up': c('Move element up', 'arrowUp', 'block before order', { ...native('Alt+Up'), canvas: true }),

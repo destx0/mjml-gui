@@ -23,6 +23,8 @@ export interface CssRule {
   type: 'rule';
   selector: string;
   decls: Decl[];
+  /** An `@media` rule of the email's text styles (`markTextStyles`): what a text or its class sets itself wins over it. */
+  textStyle?: true;
 }
 
 export interface CssAtRule {
@@ -190,6 +192,36 @@ export function printCss(items: CssItem[], indent = ''): string {
 /** Inline `style` text: `a:b;c:d`. */
 export const printStyle = (decls: Decl[]) => decls.map((d) => `${d.prop}:${d.value}${d.important ? ' !important' : ''}`).join(';');
 
+const SIDES = ['top', 'right', 'bottom', 'left'];
+
+/** `margin: 0 0 16px` → its four sides; the same for padding. */
+export function longhands(decls: Decl[]): Decl[] {
+  return decls.flatMap((d) => {
+    if (d.prop !== 'margin' && d.prop !== 'padding') return [d];
+    const [t, r = t, b = t, l = r] = d.value.split(/\s+/);
+    return [t, r, b, l].map((value, i) => ({ ...d, prop: `${d.prop}-${SIDES[i]}`, value }));
+  });
+}
+
+const PLAIN_TEXT_TAGS = /^(?:p|li|h[1-6])(?:\s*,\s*(?:p|li|h[1-6]))*$/;
+
+/**
+ * The email's own text styles for a device: `@media (max-width) { h2 { … } }`
+ * in its `<style>`. Media rules win over inline styles, so without this a text
+ * with a size of its own would lose it there. `!important` still means it.
+ */
+export function markTextStyles(items: CssItem[]): CssItem[] {
+  for (const it of items) {
+    if (it.type !== 'at' || it.name !== 'media' || !it.rules || !/max-width/i.test(it.prelude)) continue;
+    for (const r of it.rules) {
+      if (r.type !== 'rule' || !PLAIN_TEXT_TAGS.test(r.selector) || r.decls.some((d) => d.important)) continue;
+      r.textStyle = true;
+      r.decls = longhands(r.decls);
+    }
+  }
+  return items;
+}
+
 /** Mark every declaration inside `@media`/`@supports` important. */
 export function importantInMedia(items: CssItem[], inside = false): void {
   for (const it of items) {
@@ -353,6 +385,8 @@ export function inlineCss(roots: MahNode[], items: CssItem[]): CssItem[] {
     if (keep.length) kept.push({ type: 'rule', selector: keep.join(', '), decls: it.decls });
   }
 
+  keepOwnLook(kept, roots, matches);
+
   const visit = (list: MahNode[]) =>
     list.forEach((n) => {
       if (n.type !== 'element') return;
@@ -369,6 +403,54 @@ export function inlineCss(roots: MahNode[], items: CssItem[]): CssItem[] {
     });
   visit(roots);
   return kept;
+}
+
+/**
+ * A text's own look next to the email's text styles for a device: what it (or
+ * its class) sets itself is said again after them, on a generated class.
+ */
+function keepOwnLook(kept: CssItem[], roots: MahNode[], matches: Map<MahElement, Match[]>): void {
+  const medias = kept.filter((it): it is CssAtRule => it.type === 'at' && it.name === 'media' && !!it.rules);
+  if (!medias.some((m) => m.rules!.some((r) => r.type === 'rule' && r.textStyle))) return;
+  const texts: MahElement[] = [];
+  const walk = (list: MahNode[]) => list.forEach((n) => n.type === 'element' && (texts.push(n), walk(n.children)));
+  walk(roots);
+  /** Properties a class of an element sets in a media block so far: those already win. */
+  const byClass = new Map<string, Set<string>>();
+  const names = new Map<string, string>();
+  for (const media of medias) {
+    const rules = media.rules!;
+    rules.forEach((r) => {
+      const cls = r.type === 'rule' && /^\.([\w-]+)$/.exec(r.selector)?.[1];
+      if (cls) longhands((r as CssRule).decls).forEach((d) => (byClass.get(cls) || byClass.set(cls, new Set()).get(cls)!).add(d.prop));
+    });
+    const added: CssRule[] = [];
+    let last = -1;
+    rules.forEach((r, i) => {
+      if (r.type !== 'rule' || !r.textStyle) return;
+      last = i;
+      const tags = r.selector.split(/\s*,\s*/);
+      for (const el of texts) {
+        if (!tags.includes(el.name)) continue;
+        const classes = (getAttr(el, 'class') || '').split(/\s+/);
+        const own = longhands([...(matches.get(el) || []).filter((m) => m.spec[0] || m.spec[1]).sort((a, b) => cmpSpec(a.spec, b.spec) || a.order - b.order).flatMap((m) => m.decls), ...parseDecls(getAttr(el, 'style') || '')]);
+        const keep = r.decls.flatMap((d) => {
+          const mine = own.filter((o) => o.prop === d.prop).pop();
+          return mine && !classes.some((c) => byClass.get(c)?.has(d.prop)) ? [{ ...mine, important: false }] : [];
+        });
+        if (!keep.length) continue;
+        const key = printStyle(keep);
+        const name = names.get(key) || names.set(key, `mah-own${names.size + 1}`).get(key)!;
+        if (!classes.includes(name)) {
+          const at = el.attrs.find((a) => a.name === 'class');
+          if (at) at.value = `${at.value} ${name}`;
+          else el.attrs.push({ name: 'class', value: name });
+        }
+        if (!added.some((a) => a.selector === `.${name}`)) added.push({ type: 'rule', selector: `.${name}`, decls: keep });
+      }
+    });
+    if (added.length) rules.splice(last + 1, 0, ...added);
+  }
 }
 
 /** The value of one property in an inline style, or undefined. */

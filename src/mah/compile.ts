@@ -7,7 +7,7 @@
  * The host's `readFile` is the only I/O.
  */
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
-import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, parseCss, parseDecls, printCss } from './css';
+import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, markTextStyles, parseCss, parseDecls, printCss } from './css';
 import { printMah } from './format';
 import { MahHost, expandIncludes, resolvePath } from './include';
 import { toHex } from './color';
@@ -181,19 +181,19 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   const doc = lowerDocument(expanded, { file: path, src, diagnostics });
 
   // Stylesheets in document order.
-  let css = '';
+  const items: CssItem[] = [];
   for (const s of doc.styles) {
     const sheet = s.href ? compileStylesheet(resolvePath(path, s.href), host, diagnostics) : s.css || '';
     // <style media="…">: its rules only apply there, so they stay in a media block (never inlined).
-    if (sheet) css += (s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) + '\n';
+    const rules = sheet ? parseCss(s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) : [];
+    items.push(...(s.href || s.media ? rules : markTextStyles(rules)));
   }
   // The email's own colours win over the stylesheet's for the plain tags, not over a class.
   const own = ownColors(doc.textColor, doc.linkColor);
-  if (own) css += `${own}\n`;
-  if (doc.linkUnderline) css = `a { text-decoration: none; }\n${css}`;
+  if (own) items.push(...parseCss(own));
+  if (doc.linkUnderline) items.unshift(...parseCss('a { text-decoration: none; }'));
   // No title: the preview text (screen readers and "View in browser" pages show the title).
   if (!doc.title && doc.preheader) doc.title = doc.preheader.replace(/&quot;/g, '"');
-  const items = parseCss(css);
   // Rules for the built-in blocks' tags follow them to what they compile to.
   rewriteSelectors(items, { grid: '.mah-grid', menu: '.mah-menu', social: '.mah-social', video: '.mah-video', blockquote: '.mah-quote' });
 

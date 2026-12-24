@@ -1,4 +1,5 @@
 /** The email editor: elements, classes, tokens, the views around the canvas, its code and exports. */
+import { cmdCut } from '../../mah/editor/logicEdit';
 import type { Component, Editor } from 'grapesjs';
 import { projectSettings } from '../../library/projectSettings';
 import { CANVAS_SCALE_PRESETS, getCanvasScaleMode, getCurrentCanvasWidth, setCanvasScale, setCustomWidth } from '../../canvasResize';
@@ -356,6 +357,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.class': !!el && { detail: name, step: classStep },
       'edit.duplicate': !!el && el.get('copyable') !== false && { detail: name, run: run('tlb-clone') },
       'edit.copy': !!el && { detail: name, run: run('core:copy') },
+      'edit.cut': !!el && el.get('removable') !== false && { detail: name, run: run(cmdCut) },
       'edit.paste': !!editor.getModel?.().get('clipboard')?.length && run('core:paste'),
       'edit.delete': !!el && el.get('removable') !== false && { detail: name, run: run('core:component-delete') },
       'edit.up': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'up' }) },

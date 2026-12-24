@@ -41,6 +41,8 @@ const TRAIL = 80;
 const FAST = 0.3;
 /** This far outside the email (px) still counts as over it: to scroll, and to drop on its edges. */
 const AROUND = 44;
+/** This near the top or bottom of the canvas (px) it scrolls. */
+const EDGE = 40;
 /** Still for this long: slow. */
 const REST = 70;
 
@@ -69,6 +71,8 @@ export class DragSession {
   private raf = 0;
   private roll = 0;
   private over = false;
+  /** A block picked up near the top or bottom: how deep in the edge (px), until the pointer leaves it. */
+  private edge?: number;
   private done = false;
   copy = false;
   /** Components the dragged block brings that the project lacks: lent to the open email, so the preview draws them. */
@@ -101,6 +105,8 @@ export class DragSession {
       if (r && r.width) this.wasAt.set(c, r);
     });
     this.start = start && this.stage.toPage(start);
+    const box = start && this.dragged.length ? this.stage.clip() : undefined;
+    if (box && start) this.edge = start.y < box.top + EDGE ? start.y - box.top - EDGE : start.y > box.bottom - EDGE ? start.y - box.bottom + EDGE : undefined;
     // By its toolbar, above it: as if it was held by its nearest edge, less so further on.
     const rects = this.dragged.map((c) => this.stage.rectOf(c)).filter(Boolean) as Rect[];
     const { start: from } = this;
@@ -392,9 +398,10 @@ export class DragSession {
       const box = stage.clip();
       const { win } = stage;
       if (this.done || !p || !box || !win) return;
-      const EDGE = 56;
       const by = p.y < box.top + EDGE ? p.y - box.top - EDGE : p.y > box.bottom - EDGE ? p.y - box.bottom + EDGE : 0;
-      if (!by) return;
+      if (!by) return void (this.edge = undefined);
+      // Picked up at the edge: what it goes to stays put, unless the pointer goes on toward the edge.
+      if (this.edge !== undefined && Math.abs(by) < Math.abs(this.edge) + 12) return;
       const was = win.scrollY;
       win.scrollBy(0, (by / EDGE) * 16);
       if (win.scrollY === was) return;
@@ -483,6 +490,8 @@ export class DragSession {
     const { items } = this.source;
     const out: Spot[] = [];
     const big = items.some((i) => ['box', 'row', 'quote', 'table', 'grid'].includes(kindOf(i)));
+    const around = new Set<Component>();
+    for (let p = this.parentOf(this.dragged[0]); p; p = this.parentOf(p)) around.add(p);
     const visit = (c: Component) => {
       const { list } = this.base.get(c)!;
       // From section to section: not between them, unless that's where these are.
@@ -492,9 +501,9 @@ export class DragSession {
       if (open && !rest.length) out.push({ mode: 'inside', target: c });
       rest.forEach((k, i) => {
         if (open && i === 0) out.push({ mode: 'before', target: k, near: k });
-        // Boxes don't go into each other on the way down.
+        // Boxes don't go into each other on the way down. The one these are in is left from inside.
         const inner = kindOf(k) === 'use' ? includeSlotsOf(k) : [k];
-        if (!(big && ['box', 'quote'].includes(kindOf(k)))) inner.forEach((n) => this.base.has(n) && visit(n));
+        if (!(big && ['box', 'quote'].includes(kindOf(k))) || around.has(k)) inner.forEach((n) => this.base.has(n) && visit(n));
         if (open) out.push({ mode: 'after', target: k, near: k });
       });
     };

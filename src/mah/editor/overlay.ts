@@ -16,6 +16,7 @@ import { popoverMenu, PopoverItem } from '../../ui/popover';
 import { evLintConfig } from '../../compat/lintConfig';
 import { evProjectSettings } from '../../library/projectSettings';
 import { readAttr, setAttrs } from './attrs';
+import { hiddenLabel, hiddenOn } from './visibility';
 import { conditionBadges, markLogic } from './conditions';
 import { directiveBlock } from './logic';
 import { T } from './convert';
@@ -161,7 +162,7 @@ export default function loadMahOverlay(editor: Editor): void {
       if (!r.width || !r.height || !inside(r.left + 4, r.top + 4, box)) return;
       const chip = document.createElement('div');
       chip.className = 'mah-ov-hidden';
-      chip.innerHTML = `${uiIcon('eye')}<span>Hidden on ${on}</span>`;
+      chip.innerHTML = `${uiIcon('eye')}<span>Hidden on ${hiddenLabel(hiddenOn(editor, cmp))}</span>`;
       chip.style.left = `${r.left + 4}px`;
       chip.style.top = `${r.top + 4}px`;
       el.appendChild(chip);

@@ -90,7 +90,7 @@ export function elementItems(editor: Editor, cmp: Component): MenuItem[] {
   return tidy([
     ...(several ? [] : own(editor, cmp)),
     SEP,
-    ...commandItems([['edit.copy', 'Copy'], ['edit.paste', 'Paste'], ['edit.duplicate', 'Duplicate']]),
+    ...commandItems([['edit.cut', 'Cut'], ['edit.copy', 'Copy'], ['edit.paste', 'Paste'], ['edit.duplicate', 'Duplicate']]),
     !several && { label: 'Copy its code', icon: 'code', run: () => copyText(mahSourceOf(editor, cmp)) },
     SEP,
     ...commandItems([

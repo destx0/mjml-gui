@@ -8,11 +8,12 @@ import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
 import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH, ownColors } from '../compile';
-import { CssItem, importantInMedia, parseCss, printCss } from '../css';
+import { CssItem, importantInMedia, longhands, markTextStyles, parseCss, printCss } from '../css';
 import { resolvePath } from '../include';
 import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
 import { compileStylesheet, stylesheetCached } from '../styles';
 import { T } from './convert';
+import { readAttr } from './attrs';
 import { MahDocState, getMahState, hostOf } from './state';
 import { docStackAt } from './types';
 
@@ -35,8 +36,15 @@ function hiddenCss(editor: Editor): string {
   const look = isShowingHidden(editor)
     ? 'opacity: .45 !important; outline: 1px dashed rgba(127, 140, 132, .9) !important; outline-offset: -1px;'
     : 'display: none !important;';
-  return `@media (min-width: ${stackAt + 1}px) { [data-mah-hide="desktop"] { ${look} } }
-@media (max-width: ${stackAt}px) { [data-mah-hide="mobile"] { ${look} } }`;
+  // Each width something switches at (`hide-at`), the stack width for the rest.
+  const widths = new Set<number>();
+  editor.getWrapper()?.onAll((c) => {
+    const at = parseInt(String(readAttr(c, 'hide-at') ?? ''), 10);
+    at > 0 && widths.add(at);
+  });
+  const css = (at: number, sel: string) => `@media (min-width: ${at + 1}px) { [data-mah-hide="desktop"]${sel} { ${look} } }
+@media (max-width: ${at}px) { [data-mah-hide="mobile"]${sel} { ${look} } }`;
+  return [css(stackAt, ':not([data-mah-hide-at])'), ...Array.from(widths, (at) => css(at, `[data-mah-hide-at="${at}"]`))].join('\n');
 }
 
 const CHROME_CSS = `
@@ -133,6 +141,27 @@ export function stylesCached(state: MahDocState): boolean {
 let sassRequester: () => void = () => undefined;
 export const setSassRequester = (fn: () => void) => (sassRequester = fn);
 
+/** A device's text styles leave alone what a text or its class sets itself, as in the compiled email (`keepOwnLook` in `css.ts`). */
+function ownLookFirst(items: CssItem[]): void {
+  if (!items.some((it) => it.type === 'at' && it.rules?.some((r) => r.type === 'rule' && r.textStyle))) return;
+  const setters = (prop: string) =>
+    items.flatMap((it) => (it.type === 'rule' && it.selector.includes('.') && !it.selector.includes(':') && longhands(it.decls).some((d) => d.prop === prop) ? it.selector.split(',').filter((sel) => sel.includes('.')).map((sel) => sel.trim()) : []));
+  items.forEach((it) => {
+    if (it.type !== 'at' || !it.rules) return;
+    it.rules = it.rules.flatMap((r): CssItem[] => {
+      if (r.type !== 'rule' || !r.textStyle) return [r];
+      return r.decls.map((d) => {
+        const family = d.prop.replace(/^(margin|padding)-.*$/, '$1');
+        const not = [`[style*="${d.prop}"]`, ...(family === d.prop ? [] : [`[style*="${family}:"]`]), ...setters(d.prop)];
+        // `color` is also the end of `background-color`.
+        if (d.prop === 'color') not.splice(0, 1, '[style^="color"]', '[style*=";color"]', '[style*="; color"]');
+        const skip = `:where(:not(${not.join(', ')}))`;
+        return { type: 'rule' as const, selector: r.selector.split(',').map((t) => t.trim() + skip).join(', '), decls: [d] };
+      });
+    });
+  });
+}
+
 let cache: { key: string; css: string } | null = null;
 
 /** The document's own CSS, compiled (cached until a style file changes). */
@@ -146,12 +175,12 @@ export function documentCss(state: MahDocState): string {
   if (cache?.key === key) return cache.css;
   const host = hostOf(state);
   const diagnostics: any[] = [];
-  let css = '';
+  const items: CssItem[] = [];
   list.forEach((s) => {
-    if (s.css !== undefined) css += s.css + '\n';
-    else if (s.href) css += compileStylesheet(s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href), host, diagnostics) + '\n';
+    if (s.css !== undefined) items.push(...markTextStyles(parseCss(s.css)));
+    else if (s.href) items.push(...parseCss(compileStylesheet(s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href), host, diagnostics)));
   });
-  const items = parseCss(css);
+  ownLookFirst(items);
   // As in the compiled email: media rules win over inline (layout) styles.
   importantInMedia(items);
   const out = printCss(items);

@@ -916,7 +916,8 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
       if (droppable === false && target.isInstanceOf('text') && srcModel.get('textable')) {
         droppable = true;
       } else {
-        const el = srcModel.getEl();
+        // mahMail: what was copied and then deleted is drawn nowhere, but can be pasted.
+        const el = srcModel.getEl() || this.plainEl(srcModel);
         droppable = isArray(droppable) ? droppable.join(',') : droppable;
         droppable = isString(droppable) ? el?.matches(droppable) : droppable;
       }
@@ -928,6 +929,20 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
     if (!droppable || isTargetInside) return { ...result, reason: CanMoveReason.TargetReject };
 
     return { ...result, result: true };
+  }
+
+  /** An element with a component's tag, type and attributes, for one that isn't on the canvas. */
+  private plainEl(cmp: Component): HTMLElement {
+    const el = document.createElement(cmp.get('tagName') || 'div');
+    Object.entries(cmp.getAttributes()).forEach(([name, value]) => {
+      try {
+        el.setAttribute(name, `${value}`);
+      } catch {
+        // Not a name HTML knows.
+      }
+    });
+    el.setAttribute('data-gjs-type', cmp.get('type') || 'default');
+    return el;
   }
 
   allById() {

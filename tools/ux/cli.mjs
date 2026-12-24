@@ -3,7 +3,7 @@
  * Build emails by JSON steps, as a person would, and keep a diary.
  *   node tools/ux/cli.mjs run tools/ux/goals/icon-card [--out docs/ux/icon-card] [--shots dir] [--only expert]
  *   node tools/ux/cli.mjs live [--port 24830] [--save dir] [--start "Example email"]
- *   …then, from another terminal: step '{…}' | see | elements | shot file | whole file | end
+ *   …then, from another terminal: step '{…}' | see | elements | shot file | whole file | measure file | end
  * `--app http://…` for another copy of the app. A goal is a folder: goal.json and one file per way.
  */
 import fs from 'node:fs';
@@ -71,6 +71,7 @@ async function live() {
     see: () => session.see(),
     elements: () => session.diary.elements.Compact.map((e) => `${e.group}: ${e.label}`),
     shot: async (body) => (await session.page.shot(body), { saved: body }),
+    measure: async (body) => (fs.writeFileSync(body, JSON.stringify(await session.measure(), null, 1)), { saved: body }),
     whole: async (body) => (await session.whole(body), { saved: body }),
     end: async () => {
       await session.finish();
@@ -114,7 +115,7 @@ async function ask(name, body) {
     return console.log(lines.filter(Boolean).join('\n'));
   }
   if (name === 'see') {
-    console.log(`EMAIL\n${answer.email}\n\nSELECTED ${answer.selected}`);
+    console.log(`DEVICE ${answer.device}\n\nEMAIL\n${answer.email}\n\nSELECTED ${answer.selected}`);
     if (answer.offered.length) console.log(`OFFERED ${answer.offered.join(' | ')}`);
     if (answer.dialog) console.log(`OPEN ${JSON.stringify(answer.dialog)}`);
     if (answer.tools.length) console.log(`TOOLBAR ${answer.tools.join(' | ')}`);
@@ -126,5 +127,5 @@ async function ask(name, body) {
 
 if (command === 'run' && rest[0]) await run(rest[0]);
 else if (command === 'live') await live();
-else if (['step', 'see', 'elements', 'shot', 'whole', 'end'].includes(command)) await ask(command, rest[0]?.startsWith('--') ? undefined : rest[0]);
-else console.log('node tools/ux/cli.mjs run <goal folder> | live | step <json> | see | elements | shot <file> | whole <file> | end');
+else if (['step', 'see', 'elements', 'shot', 'whole', 'measure', 'end'].includes(command)) await ask(command, rest[0]?.startsWith('--') ? undefined : rest[0]);
+else console.log('node tools/ux/cli.mjs run <goal folder> | live | step <json> | see | elements | shot <file> | whole <file> | measure <file> | end');

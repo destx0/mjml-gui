@@ -48,6 +48,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `commands/view/Preview.ts` | Nothing can be dragged in preview: it listened to an event that no longer exists |
 | `index.ts` | Exports `batch`, `drawNow` |
 | `parser/model/ParserCss.ts` | `parseStyle`: inline styles are kept as written (the browser split `text-decoration` into four and dropped `mso-…`) |
+| `dom_components/index.ts` | `canMove`: a component that is drawn nowhere (copied, then deleted) can be tested, so it can be pasted |
 | `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes |
 
 ## Rules

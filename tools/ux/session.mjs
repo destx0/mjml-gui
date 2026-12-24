@@ -13,8 +13,8 @@ export const LAPTOP = { width: 1280, height: 552 };
 
 /** Where on a block to let go, and how slowly: over its middle or sides the pointer has to rest. */
 const SPOTS = {
-  before: { x: 0.5, y: 0.06, settle: 50 },
-  after: { x: 0.5, y: 0.94, settle: 50 },
+  before: { x: 0.5, y: 0.06, settle: 200 },
+  after: { x: 0.5, y: 0.94, settle: 200 },
   on: { x: 0.5, y: 0.5, settle: 600 },
   left: { x: 0.08, y: 0.5, settle: 600 },
   right: { x: 0.92, y: 0.5, settle: 600 },
@@ -158,8 +158,10 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
     /** New words for a text or button. */
     async text({ target, text }) {
       const b = await block(target);
-      await press(inside(b, Math.min(0.5, 20 / b.w), 0.5), { count: 2 });
+      // On its words: a button's are in its middle.
+      await press(inside(b, /button/i.test(b.kind) ? 0.5 : Math.min(0.5, 20 / b.w), 0.5), { count: 2 });
       await sleep(250);
+      if (!(await call('typing'))) throw new Error('A double click there doesn’t open a text to type in');
       await page.key('Ctrl+A');
       await page.type(text);
       took.keys += 2;
@@ -235,6 +237,8 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
       const b = await block(target);
       await press(inside(b, Math.min(0.5, 12 / b.w), 0.5), { right: true });
       await sleep(300);
+      const on = await call('selectedBlock');
+      if (on && on.id !== b.id) throw new Error(`The menu there is for the ${on.kind}${on.text ? ` “${on.text.slice(0, 30)}”` : ''} in it: “Select around it” in that menu has the ${b.kind}`);
       for (const name of item.split(' > ')) {
         const all = await call('menu');
         const m = all.findLast((x) => x.all.toLowerCase().startsWith(name.toLowerCase()));
@@ -323,15 +327,27 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
     page,
     step,
     /** What a person sees now, in words. */
-    see: async () => ({ email: await call('outline'), selected: await call('selected'), offered: (await call('bar')).map((c) => c.label), dialog: await call('dialog'), tools: await call('tools'), design: await call('rows'), spacing: await call('spacings') }),
+    see: async () => ({ device: await call('device'), email: await call('outline'), selected: await call('selected'), offered: (await call('bar')).map((c) => c.label), dialog: await call('dialog'), tools: await call('tools'), design: await call('rows'), spacing: await call('spacings') }),
     /** The whole email, however long, as on the canvas; then back to the laptop's size. */
     async whole(file) {
       // What is selected stays so: only looking.
-      await page.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: 2000, deviceScaleFactor: 1, mobile: false });
+      await page.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: Math.min(12000, Math.max(2000, (await call('tall')) + 200)), deviceScaleFactor: 1, mobile: false });
       await sleep(500);
       await page.shot(file);
       await page.send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false });
       await sleep(400);
+    },
+    /** Sizes and gaps of every text and picture, on each device; then back to the one on show. */
+    async measure() {
+      const out = {};
+      const tiers = `[role=radio][data-tier]`;
+      const was = await page.evaluate(`document.querySelector('${tiers}[aria-checked=true]')?.dataset.tier`);
+      for (const tier of ['desktop', 'tablet', 'mobile', was]) {
+        await page.evaluate(`document.querySelector('${tiers}[data-tier=${tier}]').click()`);
+        await sleep(500);
+        out[tier] ??= await call('measure');
+      }
+      return out;
     },
     async finish(texts) {
       diary.end = await call('outline');

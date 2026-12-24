@@ -215,6 +215,56 @@ export function getMahOverrides(editor: Editor, cmp: Component): TierOverrides {
 }
 
 /**
+ * Write (or remove: '') declarations of one rule in the email's own
+ * `<head><style>`. Tag rules (`h2`) come before class rules.
+ */
+export function writeEmailRule(editor: Editor, tier: Tier, sel: string, updates: Record<string, string>, opts: { avoidStore?: boolean } = {}): void {
+  const state = getMahState(editor);
+  if (!state) return;
+  const hasNonEmpty = Object.values(updates).some((v) => v !== '' && v !== undefined);
+  const items = parseCss(readEmailStyleText(state));
+  const first = !sel.startsWith('.');
+  let media: CssAtRule | undefined;
+  let rules = items;
+  if (isMahOverrideTier(tier)) {
+    const maxW = tierMaxWidth(tier, mahBreakpoints(editor));
+    media = items.find((it): it is CssAtRule => it.type === 'at' && it.name === 'media' && mediaMaxWidth(it.prelude) === maxW);
+    if (!media && hasNonEmpty) {
+      media = { type: 'at', name: 'media', prelude: `(max-width: ${maxW}px)`, rules: [] };
+      // Keep max-width @media blocks sorted descending (larger width first, narrower last so mobile beats tablet).
+      const insertAt = items.findIndex(
+        (it) => it.type === 'at' && it.name === 'media' && (mediaMaxWidth(it.prelude) ?? Infinity) < maxW,
+      );
+      if (insertAt >= 0) items.splice(insertAt, 0, media);
+      else items.push(media);
+    }
+    if (!media) return;
+    rules = media.rules || (media.rules = []);
+  }
+
+  let rule = rules.find((r): r is CssRule => r.type === 'rule' && r.selector.trim() === sel);
+  if (!rule && hasNonEmpty) {
+    rule = { type: 'rule', selector: sel, decls: [] };
+    if (first) rules.unshift(rule);
+    else rules.push(rule);
+  }
+  if (!rule) return;
+  const { decls } = rule;
+  Object.entries(updates).forEach(([prop, value]) => {
+    const idx = decls.findIndex((d) => d.prop === prop);
+    if (!value) idx >= 0 && decls.splice(idx, 1);
+    else if (idx >= 0) decls[idx] = { prop, value, important: false };
+    else decls.push({ prop, value, important: false });
+  });
+
+  // Prune empty rules and empty media blocks.
+  const full = (list: CssItem[]) => list.filter((r) => r.type !== 'rule' || r.decls.length > 0);
+  if (media) media.rules = full(rules);
+  const cleaned = full(items).filter((it) => it.type !== 'at' || !it.rules || it.rules.length > 0);
+  setEmailStyleText(editor, printCss(cleaned), opts);
+}
+
+/**
  * Write or remove CSS declarations for `cmp` at an override tier (`tablet` or `mobile`)
  * in the email's own `<head><style>`.
  */
@@ -231,50 +281,16 @@ export function setMahTierStyle(
   const cls = targetClassOf(editor, cmp, hasNonEmpty, opts);
   if (!cls) return;
 
-  const bp = mahBreakpoints(editor);
-  const maxW = tierMaxWidth(tier, bp);
-  const sel = `.${cls}`;
-  const items = parseCss(readEmailStyleText(state));
+  writeEmailRule(editor, tier, `.${cls}`, updates, opts);
+}
 
-  // Find or create the @media (max-width: <maxW>px) block.
-  let media = items.find(
-    (it): it is CssAtRule => it.type === 'at' && it.name === 'media' && mediaMaxWidth(it.prelude) === maxW,
-  );
-  if (!media && hasNonEmpty) {
-    media = { type: 'at', name: 'media', prelude: `(max-width: ${maxW}px)`, rules: [] };
-    // Keep max-width @media blocks sorted descending (larger width first, narrower last so mobile beats tablet).
-    const insertAt = items.findIndex(
-      (it) => it.type === 'at' && it.name === 'media' && (mediaMaxWidth(it.prelude) ?? Infinity) < maxW,
-    );
-    if (insertAt >= 0) items.splice(insertAt, 0, media);
-    else items.push(media);
-  }
-  if (!media) return;
-
-  const rules = media.rules || (media.rules = []);
-  let rule = rules.find((r): r is CssRule => r.type === 'rule' && r.selector.trim() === sel);
-  if (!rule && hasNonEmpty) {
-    rule = { type: 'rule', selector: sel, decls: [] };
-    rules.push(rule);
-  }
-  if (rule) {
-    Object.keys(updates).forEach((prop) => {
-      const value = updates[prop];
-      const idx = rule!.decls.findIndex((d) => d.prop === prop);
-      if (!value) {
-        if (idx >= 0) rule!.decls.splice(idx, 1);
-      } else if (idx >= 0) {
-        rule!.decls[idx] = { prop, value, important: false };
-      } else {
-        rule!.decls.push({ prop, value, important: false });
-      }
-    });
-  }
-
-  // Prune empty rules and empty media blocks.
-  media.rules = rules.filter((r) => r.type !== 'rule' || r.decls.length > 0);
-  const cleaned = items.filter((it) => it.type !== 'at' || !it.rules || it.rules.length > 0);
-  setEmailStyleText(editor, printCss(cleaned), opts);
+/** Clear some properties of `cmp` on Tablet and Mobile. */
+export function clearMahTierProps(editor: Editor, cmp: Component, props: string[]): void {
+  const now = getMahOverrides(editor, cmp);
+  (['tablet', 'mobile'] as const).forEach((tier) => {
+    const set = props.filter((p) => now[tier]?.[p]);
+    set.length && setMahTierStyle(editor, cmp, tier, Object.fromEntries(set.map((p) => [p, ''])));
+  });
 }
 
 /** Clear all overrides for `cmp` at `tier`. */

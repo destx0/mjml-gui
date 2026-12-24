@@ -51,7 +51,14 @@ window.ux = (() => {
     const s = b.width / f.offsetWidth;
     return { x: b.left + r.left * s, y: b.top + r.top * s, w: r.width * s, h: r.height * s };
   };
-  const seen = () => ed().Canvas.getFrameEl().closest('.gjs-cv-canvas').getBoundingClientRect();
+  const seen = () => {
+    // The email's page ends before the canvas does.
+    const c = ed().Canvas.getFrameEl().closest('.gjs-cv-canvas').getBoundingClientRect();
+    const f = ed().Canvas.getFrameEl().getBoundingClientRect();
+    return { top: Math.max(c.top, f.top), bottom: Math.min(c.bottom, f.bottom) };
+  };
+  /** Whether a text of the email is being typed in. */
+  const typing = () => !!ed().Canvas.getDocument().activeElement?.isContentEditable;
   /** The block's place in the app's window; scrolled to when it's out of view. */
   const block = (what) => {
     const c = find(what);
@@ -234,7 +241,7 @@ window.ux = (() => {
   };
   const valueOf = (row) => {
     const parts = [...row.querySelectorAll('input:not([type=color]), select, textarea')].map((i) => (i.type === 'checkbox' ? (i.checked ? 'on' : 'off') : i.tagName === 'SELECT' ? words(i.selectedOptions[0]?.textContent) : i.value || `(${i.placeholder})`));
-    const on = [...row.querySelectorAll('[role=radio][aria-checked=true],[aria-pressed=true]')].map((b) => b.title || b.getAttribute('aria-label') || words(b.textContent));
+    const on = [...row.querySelectorAll('[role=radio][aria-checked=true],[role=checkbox][aria-checked=true],[aria-pressed=true]')].map((b) => b.title || b.getAttribute('aria-label') || words(b.textContent));
     return [...on, ...parts].join(' / ');
   };
   const rows = () =>
@@ -328,10 +335,35 @@ window.ux = (() => {
     return c ? `${kindOf(c)}${textOf(c) ? ` “${textOf(c).slice(0, 40)}”` : ''}` : 'nothing';
   };
 
+  const selectedBlock = () => {
+    const c = ed().getSelected();
+    return c ? { id: c.cid, kind: kindOf(c), text: textOf(c) } : null;
+  };
+
   /** Widths of the columns in the first row, as drawn. */
   const columns = () => blocks().filter((b) => kindOf(b.c) === 'column').map((b) => round(b.c.getEl().getBoundingClientRect().width));
 
+  /** The device on show, as its button and the width chip say. */
+  const device = () => {
+    const on = document.querySelector('[role=radio][data-tier][aria-checked=true]');
+    return on ? `${words(on.textContent)}, ${ed().Canvas.getFrameEl().offsetWidth} wide` : '';
+  };
+  /** How tall a screen has to be to show the whole email. */
+  const tall = () => Math.ceil(ed().Canvas.getDocument().body.scrollHeight * scale());
+
   /* ---------- how it came out ---------- */
+
+  /** Every text and picture with its drawn size, line height and the space above it (px of the email). */
+  const measure = () => {
+    let end = 0;
+    return blocks().map((b) => b.c).filter((c) => ['text', 'heading', 'item', 'button', 'image'].includes(kindOf(c)) && c.getEl()?.offsetWidth).map((c) => {
+      const r = c.getEl().getBoundingClientRect();
+      const style = getComputedStyle(c.getEl());
+      const out = { kind: kindOf(c), says: textOf(c) || String(c.getAttributes().src || c.getEl().getAttribute('src') || '').slice(0, 40), x: round(r.x), width: round(r.width), height: round(r.height), size: parseFloat(style.fontSize), line: parseFloat(style.lineHeight), above: round(r.top - end) };
+      end = r.bottom;
+      return out;
+    });
+  };
 
   /** Sizes and distances of a card with a picture and texts, as drawn (px of the email). */
   const card = (texts) => {
@@ -368,5 +400,5 @@ window.ux = (() => {
     return { ...out, shape: root ? shape(root) : '' };
   };
 
-  return { block, landed, handle, wordsAt, covered, snapshot, outline, source, tab, elements, element, rows, field, control, choose, read, spacings, scale, bar, menu, button, buttonNames, input, dialog, tools, marked, selected, columns, card, ready: () => !!window.grapesjs?.editors?.[0]?.getWrapper?.()?.getEl?.()?.isConnected && !!document.querySelector('[data-elements]') };
+  return { block, landed, handle, wordsAt, covered, snapshot, outline, source, tab, elements, element, rows, field, control, choose, read, spacings, scale, bar, menu, button, buttonNames, input, dialog, tools, marked, selected, selectedBlock, columns, card, device, tall, measure, typing, ready: () => !!window.grapesjs?.editors?.[0]?.getWrapper?.()?.getEl?.()?.isConnected && !!document.querySelector('[data-elements]') };
 })();

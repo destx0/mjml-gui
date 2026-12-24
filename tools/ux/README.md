@@ -28,8 +28,10 @@ building it. Results go to `docs/ux/<goal>/`.
 | `blocked` | `wanted`: something the app has no way for |
 
 `live` is for a person or an agent that decides as it goes: `step '{…}'`, `see`,
-`elements`, `shot <file>`, `whole <file>` and `end` talk to it. They never show
-the email's code.
+`elements`, `shot <file>`, `whole <file>`, `measure <file>` and `end` talk to it.
+They never show the email's code. `measure` writes the size and the space above of
+every text and picture on Desktop, Tablet and Mobile. Devices are switched as a
+person does: `click` Tablet or Mobile.
 
 Blocks are named by their first words, or kind and number: `image`, `box 2`,
 `last text`. When the preview of a drag shows another place than was meant, the

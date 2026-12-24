@@ -55,17 +55,21 @@ import { readSpacing } from '../../ui/canvasInspector';
 import { alignBinding } from './alignment';
 import { colsOf, fillRow, shareWidths } from './drag/fit';
 import { isSpacer } from './drag/kinds';
+import { TEXT_KINDS, TextKind, followAll, textKindOf, textStyleBinding, useForAll, withOwnLook } from './textStyles';
+import { sideSpaceBinding } from './sideSpace';
 import { blockDefaultsField, blockKindLabel, hasBlockDefaults } from './blockDefaults';
 import { CONDITIONS_CSS, showWhenField } from './conditions';
 import { createMahBinding, getAttrs, readAttr, setAttrs, withValues } from './binding';
 import type { Binding } from '../../inspector/binding';
 import { parseDecls } from '../css';
-import { fontOptions } from '../../inspector/fontOptions';
+import { WEIGHTS, fontOptions } from '../../inspector/fontOptions';
 import { isShowingHidden, setShowHidden } from './canvas';
 import { T, includeSlotsOf } from './convert';
 import { mahLogicSection } from './logic';
 import { componentTargetOf } from './extract';
 import { ownerOf, useEverywhere, useInfo, useOriginal } from './componentEdit';
+import { Tier, hiddenOn, toggleHidden } from './visibility';
+import { mahBreakpoints, tierMaxWidth } from './responsive';
 import { evEditComponent, getMahState } from './state';
 import { MahStyleClass, StyleCategory, mahTokens, projectStyleClasses } from './tokens';
 import { docStackAt } from './types';
@@ -148,6 +152,8 @@ function arrange(sec: ReturnType<typeof section>, b: Binding, fields: Field[], f
 
 /** "New ones: Look like this" (`blockDefaults.ts`). */
 const NEW_ONES = 'New ones';
+/** The same for those already there (`textStyles.ts`). */
+const ALL_OTHERS = 'All others';
 
 /** Which layout rows lead, by tag; a tag not listed shows all of them. */
 const LAYOUT_FIRST: Record<string, string[]> = {
@@ -160,7 +166,7 @@ const LAYOUT_FIRST: Record<string, string[]> = {
   menu: ['', 'Align', 'Layout', 'Link colour'],
 };
 
-const TEXT_FIRST = ['Class', 'Text', 'Links', 'Size', 'Line height', 'Weight', 'Align', 'Margin', NEW_ONES];
+const TEXT_FIRST = ['Class', 'Text', 'Links', 'Size', 'Line height', 'Weight', 'Align', 'Margin', ALL_OTHERS, NEW_ONES];
 const STYLE_FIRST = (type: string, tag: string): string[] =>
   type === T.btn
     ? ['Class', 'Fill', 'Text', 'Padding', 'Margin', 'Corners', NEW_ONES]
@@ -172,7 +178,7 @@ const STYLE_FIRST = (type: string, tag: string): string[] =>
           ? TEXT_FIRST
           : ['Class', 'Fill', 'Text', 'Padding', 'Margin', 'Corners'];
 
-const BODY_FIRST = ['Width', 'Background', 'Text', 'Links', 'Font'];
+const BODY_FIRST = ['Width', 'Side space', 'Background', 'Text', 'Links', 'Font'];
 
 /** Padding or margin as the canvas draws it. */
 const drawnSpacing = (cmp: Component, kind: 'padding' | 'margin') => {
@@ -830,6 +836,33 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
   return sec.el;
 }
 
+function hideOnField(editor: Editor, cmp: Component): Field {
+  const el = h('div', { class: `${CLS}-seg`, role: 'group', 'aria-label': 'Hide on', 'data-attr': 'hide-on' });
+  const devices: { tier: Tier; title: string }[] = [
+    { tier: 'mobile', title: 'Hidden on phones' },
+    { tier: 'tablet', title: 'Hidden on tablets' },
+    { tier: 'desktop', title: 'Hidden on desktop and in Outlook' },
+  ];
+  const buttons = devices.map(({ tier, title }) => {
+    const btn = h('button', { type: 'button', role: 'checkbox', class: `${CLS}-seg-btn`, title, 'aria-label': title }, uiIcon(tier));
+    btn.addEventListener('click', () => {
+      const next = toggleHidden(hiddenOn(editor, cmp), tier);
+      const wide = `${tierMaxWidth('tablet', mahBreakpoints(editor))}`;
+      const on = next.includes('mobile') ? 'mobile' : next.length ? 'desktop' : '';
+      setAttrs(cmp, { 'hide-on': on, 'hide-at': on && (on === 'mobile') === next.includes('tablet') ? wide : '' });
+      update();
+    });
+    el.appendChild(btn);
+    return btn;
+  });
+  const update = () => {
+    const on = hiddenOn(editor, cmp);
+    buttons.forEach((b, i) => b.setAttribute('aria-checked', String(on.includes(devices[i].tier))));
+  };
+  update();
+  return { el, update };
+}
+
 /** Hidden on phones or on desktop (`hide-on`); desktop-hidden content never reaches classic Outlook. */
 function visibilitySection(editor: Editor, cmp: Component, fields: Field[], own: boolean): HTMLElement {
   const b = createMahBinding(editor, cmp);
@@ -839,15 +872,7 @@ function visibilitySection(editor: Editor, cmp: Component, fields: Field[], own:
     rowOf(
       'Hide on',
       fields,
-      segmentedField(b, {
-        attr: 'hide-on',
-        segments: [
-          { value: 'mobile', icon: 'mobile' as UiIconName, title: 'Hidden on phones' },
-          { value: 'desktop', icon: 'desktop' as UiIconName, title: 'Hidden on desktop and in Outlook' },
-        ],
-        toggle: true,
-        title: 'Where it is hidden',
-      }),
+      hideOnField(editor, cmp),
     ),
   );
   sec.content.appendChild(
@@ -911,6 +936,12 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
     // Open when the block has one.
     readAttr(cmp, 'style:background-image') && bg.el.setAttribute('data-open', '');
     sec.content.appendChild(bg.el);
+  }
+  const kind = TEXT_KINDS.find((k) => k.kind === textKindOf(cmp));
+  if (kind) {
+    const all = h('button', { type: 'button', class: `${CLS}-btn ${CLS}-btn-icon`, title: `All ${kind.many} in this email take this one’s size, colour, weight and space above and below, on every device. One with a look of its own keeps it. Later: click beside the email, Text styles` }, `${uiIcon('check')}<span>Make like this</span>`);
+    all.addEventListener('click', () => useForAll(editor, cmp));
+    sec.content.appendChild(rowOf(ALL_OTHERS, fields, all));
   }
   if (hasBlockDefaults(cmp)) {
     const row = rowOf(NEW_ONES, fields, blockDefaultsField(editor, cmp));
@@ -1097,6 +1128,54 @@ export function mahSections(editor: Editor, cmp: Component): Built {
 
 /* ---------------- email settings (nothing selected) ---------------- */
 
+/** The kind of text on show in "Text styles": it stays from one look at the panel to the next. */
+let textKind: TextKind = 'p';
+
+/** Size, line height, colour and spacing of all texts of a kind, on the device being shown. */
+function textStylesSection(editor: Editor, fields: Field[]): HTMLElement {
+  const sec = section('Text styles', 'tText');
+  const b = textStyleBinding(editor, () => textKind);
+  const add = (label: string, ...items: Field[]) => sec.content.appendChild(rowOf(label, fields, ...items));
+  const update = () => fields.forEach((f) => f.update());
+  const kinds = virtualBinding(b, () => textKind, (v) => {
+    textKind = v.kind as TextKind;
+    color.hidden = textKind === 'p';
+    update();
+  });
+  add('For', segmentedField(kinds, { attr: 'kind', segments: TEXT_KINDS.map((k) => ({ value: k.kind, label: k.label, title: k.title })) }));
+  add(
+    'Size',
+    numberField(b, { attr: 'style:font-size', label: 'Aa', title: 'Font size on this device' }),
+  );
+  add(
+    'Line height',
+    numberField(b, { attr: 'style:line-height', label: 'LH', unit: '', min: 0, title: 'Line height on this device (24 px, or 1.5 times the size)', write: (v, opts) => b.set({ 'style:line-height': /^\d+(\.\d+)?$/.test(v) && Number(v) > 4 ? `${v}px` : v }, opts) }),
+  );
+  const color = add('Colour', colorField(b, { attr: 'style:color', title: 'Colour of these headings' }));
+  // Texts take the email's text colour, above.
+  color.hidden = textKind === 'p';
+  add('Weight', selectField(b, { attr: 'style:font-weight', options: WEIGHTS, allowEmpty: 'Stylesheet', title: 'Font weight', full: true }));
+  add('Space above', numberField(b, { attr: 'style:margin-top', icon: 'padT', title: 'Space above, on this device' }));
+  add('Space below', numberField(b, { attr: 'style:margin-bottom', icon: 'padB', title: 'Space below, on this device' }));
+  const own = h('div', { class: 'mah-field-wrap' });
+  const count = h('span', { class: 'mah-path' });
+  const follow = h('button', { type: 'button', class: `${CLS}-link`, title: 'They lose their own size, colour, weight and space above and below, on every device' }, 'Use this style');
+  follow.addEventListener('click', () => followAll(editor, textKind));
+  own.append(count, follow);
+  const ownRow = rowOf('Own look', fields, {
+    el: own,
+    update: () => {
+      const n = withOwnLook(editor, textKind).length;
+      ownRow.hidden = !n;
+      count.textContent = n === 1 ? '1 text' : `${n} texts`;
+    },
+  });
+  ownRow.title = 'Texts with a size, colour or spacing set on themselves: they keep it';
+  sec.content.appendChild(ownRow);
+  update();
+  return sec.el;
+}
+
 /** The Design panel's binding over `<body>`: its attributes, and `style:prop` in its style. */
 export function bodyBinding(editor: Editor): Binding {
   const state = () => getMahState(editor);
@@ -1198,6 +1277,7 @@ export function mahEmailSections(editor: Editor): Built {
     const add = (label: string, ...items: Field[]) => body.content.appendChild(rowOf(label, fields, ...items));
     add('Background', colorField(bb, { attr: 'style:background-color', title: 'The email’s background', placeholder: 'Class' }));
     const text = virtualBinding(bb, () => bb.get('text-color').value || bb.get('style:color').value, (v) => bb.set({ 'text-color': v.color, 'style:color': v.color }));
+    add('Side space', numberField(sideSpaceBinding(editor), { attr: 'side', icon: 'padH', min: 0, title: 'Space left and right of everything, on this device' }));
     add('Text', colorField(text, { attr: 'color', title: 'Paragraphs and lists; headings keep their own colour', placeholder: 'Stylesheet' }));
     add('Links', colorField(bb, { attr: 'link-color', title: 'Links that don’t set their own colour', placeholder: 'Stylesheet' }));
     add('Link hover', colorField(bb, { attr: 'link-hover', title: 'Text links under the pointer (Apple Mail, Gmail web, Outlook.com)', placeholder: 'None' }));
@@ -1248,7 +1328,7 @@ export function mahEmailSections(editor: Editor): Built {
       }),
     );
     arrange(body, bb, fields, BODY_FIRST, 'body');
-    el.appendChild(body.el);
+    el.append(body.el, textStylesSection(editor, fields));
   }
   return { el, update: () => fields.forEach((f) => f.update()) };
 }

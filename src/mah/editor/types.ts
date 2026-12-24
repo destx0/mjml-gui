@@ -66,6 +66,9 @@ function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, strin
   if (out['hide-on'] !== undefined) {
     out['data-mah-hide'] = out['hide-on'].trim().toLowerCase();
     delete out['hide-on'];
+    const at = parseInt(out['hide-at'] || '', 10);
+    if (at > 0) out['data-mah-hide-at'] = String(at);
+    delete out['hide-at'];
   }
   if (m.get('mahTag') === 'img') {
     out.src = canvasSrc(out.src || '', resolve, out.width, out.height);
@@ -296,7 +299,11 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
     extend: 'text',
     isComponent: never,
     model: { defaults: { ...common, name: blockName('btn'), tagName: 'a', droppable: false } },
-    view: { ...mahView(textProto), events: { ...(textProto.events || {}), click: (e: Event) => e.preventDefault() } },
+    view: { ...mahView(textProto), events(this: any) {
+      // A text's events are a function: spread, its double click (type in it) was lost.
+      const own = typeof textProto.events === 'function' ? textProto.events.call(this) : textProto.events;
+      return { ...own, click: (e: Event) => e.preventDefault() };
+    } },
   });
 
   Components.addType(T.text, {

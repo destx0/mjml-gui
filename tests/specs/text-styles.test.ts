@@ -73,7 +73,9 @@ describe('text styles in the editor', () => {
     tier('desktop');
     expect(b.get('style:font-size').value).toBe('18px');
     expect(textStyleAt(editor, 'p', 'mobile', 'font-size')).toBe('16px');
-    expect(documentCss(getMahState(editor)!)).toContain('p:where(:not([style*="font-size"]))');
+    // Only the canvas needs that: nothing of it for the email or its checks.
+    expect(documentCss(getMahState(editor)!)).not.toContain(':not(');
+    expect(documentCss(getMahState(editor)!, true)).toContain('p:where(:not([style*="font-size"]))');
   });
 
   test('one heading’s look for all of them: the same ones follow, another keeps its own', () => {

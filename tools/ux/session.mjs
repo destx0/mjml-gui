@@ -69,8 +69,8 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
       await sleep(250);
     }
   };
-  const block = async (what) => {
-    const b = await call('block', what);
+  const block = async (what, edge) => {
+    const b = await call('block', what, edge);
     if (!b) throw new Error(`“${what}” isn’t in the email`);
     if (!b.scrolled) return b;
     took.scrolls++;
@@ -117,7 +117,14 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
         moved = b.id;
         start = inside(b, Math.min(0.5, 40 / b.w), 0.5);
       }
-      const goal = await block(target);
+      // Not by the canvas's edge, where a drag scrolls it.
+      const goal = await block(target, 50);
+      // That may have moved what is dragged.
+      if (goal.scrolled && !name) {
+        const now = from === 'selected' ? await call('handle') : await call('block', `#${moved}`, -100000);
+        if (!(now?.y > 70 && now.y < 495)) throw new Error('Both don’t fit on the screen at once: too far to drag in one go');
+        if (now?.x) start = from === 'selected' ? now : inside(now, Math.min(0.5, 40 / now.w), 0.5);
+      }
       const end = inside(goal, spot.x, spot.y);
       end.x += spot.off || 0;
       const known = (await call('snapshot')).map((b) => b.id);
@@ -331,7 +338,7 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
     /** The whole email, however long, as on the canvas; then back to the laptop's size. */
     async whole(file) {
       // What is selected stays so: only looking.
-      await page.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: Math.min(12000, Math.max(2000, (await call('tall')) + 200)), deviceScaleFactor: 1, mobile: false });
+      await page.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: Math.min(16000, Math.max(2000, (await call('tall')) + 200)), deviceScaleFactor: 1, mobile: false });
       await sleep(500);
       await page.shot(file);
       await page.send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false });

@@ -1139,7 +1139,7 @@ function textStylesSection(editor: Editor, fields: Field[]): HTMLElement {
   const update = () => fields.forEach((f) => f.update());
   const kinds = virtualBinding(b, () => textKind, (v) => {
     textKind = v.kind as TextKind;
-    color.hidden = textKind === 'p';
+    showColor();
     update();
   });
   add('For', segmentedField(kinds, { attr: 'kind', segments: TEXT_KINDS.map((k) => ({ value: k.kind, label: k.label, title: k.title })) }));
@@ -1152,8 +1152,13 @@ function textStylesSection(editor: Editor, fields: Field[]): HTMLElement {
     numberField(b, { attr: 'style:line-height', label: 'LH', unit: '', min: 0, title: 'Line height on this device (24 px, or 1.5 times the size)', write: (v, opts) => b.set({ 'style:line-height': /^\d+(\.\d+)?$/.test(v) && Number(v) > 4 ? `${v}px` : v }, opts) }),
   );
   const color = add('Colour', colorField(b, { attr: 'style:color', title: 'Colour of these headings' }));
-  // Texts take the email's text colour, above.
-  color.hidden = textKind === 'p';
+  // Texts take the email's text colour ("Text", above): the same one.
+  const plain = add('Colour', colorField(textColorBinding(editor), { attr: 'color', title: 'Paragraphs and lists, on every device', placeholder: 'Stylesheet' }));
+  const showColor = () => {
+    color.hidden = textKind === 'p';
+    plain.hidden = textKind !== 'p';
+  };
+  showColor();
   add('Weight', selectField(b, { attr: 'style:font-weight', options: WEIGHTS, allowEmpty: 'Stylesheet', title: 'Font weight', full: true }));
   add('Space above', numberField(b, { attr: 'style:margin-top', icon: 'padT', title: 'Space above, on this device' }));
   add('Space below', numberField(b, { attr: 'style:margin-bottom', icon: 'padB', title: 'Space below, on this device' }));
@@ -1174,6 +1179,12 @@ function textStylesSection(editor: Editor, fields: Field[]): HTMLElement {
   sec.content.appendChild(ownRow);
   update();
   return sec.el;
+}
+
+/** The colour of the email's paragraphs and lists. */
+function textColorBinding(editor: Editor): Binding {
+  const bb = bodyBinding(editor);
+  return virtualBinding(bb, () => bb.get('text-color').value || bb.get('style:color').value, (v) => bb.set({ 'text-color': v.color, 'style:color': v.color }));
 }
 
 /** The Design panel's binding over `<body>`: its attributes, and `style:prop` in its style. */
@@ -1276,9 +1287,8 @@ export function mahEmailSections(editor: Editor): Built {
     const bb = bodyBinding(editor);
     const add = (label: string, ...items: Field[]) => body.content.appendChild(rowOf(label, fields, ...items));
     add('Background', colorField(bb, { attr: 'style:background-color', title: 'The email’s background', placeholder: 'Class' }));
-    const text = virtualBinding(bb, () => bb.get('text-color').value || bb.get('style:color').value, (v) => bb.set({ 'text-color': v.color, 'style:color': v.color }));
     add('Side space', numberField(sideSpaceBinding(editor), { attr: 'side', icon: 'padH', min: 0, title: 'Space left and right of everything, on this device' }));
-    add('Text', colorField(text, { attr: 'color', title: 'Paragraphs and lists; headings keep their own colour', placeholder: 'Stylesheet' }));
+    add('Text', colorField(textColorBinding(editor), { attr: 'color', title: 'Paragraphs and lists; headings keep their own colour', placeholder: 'Stylesheet' }));
     add('Links', colorField(bb, { attr: 'link-color', title: 'Links that don’t set their own colour', placeholder: 'Stylesheet' }));
     add('Link hover', colorField(bb, { attr: 'link-hover', title: 'Text links under the pointer (Apple Mail, Gmail web, Outlook.com)', placeholder: 'None' }));
     add(

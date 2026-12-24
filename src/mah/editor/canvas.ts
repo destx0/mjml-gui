@@ -162,17 +162,17 @@ function ownLookFirst(items: CssItem[]): void {
   });
 }
 
-let cache: { key: string; css: string } | null = null;
+let cache: { key: string; css: string; canvas: string } | null = null;
 
-/** The document's own CSS, compiled (cached until a style file changes). */
-export function documentCss(state: MahDocState): string {
+/** The document's own CSS, compiled (cached until a style file changes). `canvas`: as the canvas needs it, not for the email. */
+export function documentCss(state: MahDocState, canvas = false): string {
   const refs = headStyles(state);
   const list = refs.length ? refs : projectStyles(state);
   const styleFiles = Object.keys(state.files)
     .filter((p) => /\.(s[ac]ss|css)$/i.test(p))
     .sort();
   const key = JSON.stringify([state.path, list, styleFiles.map((p) => [p, state.files[p]])]);
-  if (cache?.key === key) return cache.css;
+  if (cache?.key === key) return canvas ? cache.canvas : cache.css;
   const host = hostOf(state);
   const diagnostics: any[] = [];
   const items: CssItem[] = [];
@@ -180,13 +180,14 @@ export function documentCss(state: MahDocState): string {
     if (s.css !== undefined) items.push(...markTextStyles(parseCss(s.css)));
     else if (s.href) items.push(...parseCss(compileStylesheet(s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href), host, diagnostics)));
   });
-  ownLookFirst(items);
   // As in the compiled email: media rules win over inline (layout) styles.
   importantInMedia(items);
   const out = printCss(items);
+  ownLookFirst(items);
+  const drawn = printCss(items);
   if (diagnostics.some((d) => d.code === 'mah/sass-unavailable')) sassRequester();
-  else cache = { key, css: out };
-  return out;
+  else cache = { key, css: out, canvas: drawn };
+  return canvas ? drawn : out;
 }
 
 /** Stacking and button rules for the rows and buttons on the canvas. */
@@ -312,7 +313,7 @@ function hoverRules(editor: Editor): string {
 export function canvasCss(editor: Editor): string {
   const state = getMahState(editor);
   if (!state) return '';
-  const css = documentCss(state);
+  const css = documentCss(state, true);
   return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state), linkHoverCss(state), rootCss(state), layoutRules(editor), hoverRules(editor), hiddenCss(editor)].join('\n');
 }
 

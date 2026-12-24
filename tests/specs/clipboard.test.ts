@@ -48,3 +48,24 @@ describe('clipboard', () => {
     expect(source()).toMatch(/<ul>\s*<li>b<\/li>\s*<li>a<\/li>\s*<\/ul>/);
   });
 });
+
+describe('coloured words', () => {
+  test('are part of their text: not selected or dragged on their own, also in a copy', () => new Promise<void>((done) => {
+    localStorage.clear();
+    const editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
+    editor.getModel().loadOnStart();
+    editor.on('change:readyLoad', () => {
+      loadMahSource(editor, { path: 'emails/T.mah', src: '<body><section><p>one</p></section></body>', files: {} });
+      const p = editor.getWrapper()!.find('p')[0] ?? editor.getWrapper()!.components().at(0).components().at(0);
+      p.components('<span style="color: red">●</span> one <b>two <i>three</i></b>');
+      const copy = p.collection!.add(p.clone() as any) as unknown as Component;
+      const inner: Component[] = [];
+      [p, copy].forEach((c) => c.onAll((x: Component) => void (x !== c && x.get('type') !== 'textnode' && inner.push(x))));
+      expect(inner).toHaveLength(6);
+      expect(inner.some((x) => x.get('selectable') || x.get('draggable'))).toBe(false);
+      expect(p.get('selectable')).not.toBe(false);
+      editor.destroy();
+      done();
+    });
+  }));
+});

@@ -60,14 +60,14 @@ window.ux = (() => {
   /** Whether a text of the email is being typed in. */
   const typing = () => !!ed().Canvas.getDocument().activeElement?.isContentEditable;
   /** The block's place in the app's window; scrolled to when it's out of view. */
-  const block = (what) => {
+  const block = (what, edge = 8) => {
     const c = find(what);
     const el = c?.getEl();
     if (!el) return null;
     let at = inApp(el.getBoundingClientRect());
     const view = seen();
     let scrolled = 0;
-    if (at.y < view.top + 8 || at.y + Math.min(at.h, 60) > view.bottom - 8) {
+    if (at.y < view.top + edge || at.y + Math.min(at.h, 60) > view.bottom - edge) {
       const win = ed().Canvas.getWindow();
       const was = win.scrollY;
       el.scrollIntoView({ block: 'center' });
@@ -98,13 +98,14 @@ window.ux = (() => {
     const b = up(fresh[0]);
     let i = 0;
     while (a[i] && a[i] === b[i]) i++;
+    // Side by side in the email itself, which isn't one of the blocks.
     const common = a[i - 1];
     if (!a[i] || !b[i]) return 'inside';
     const steps = b[i].index() - a[i].index();
     if (kindOf(common) === 'columns') return steps < 0 ? 'left' : 'right';
     const texts = common.components().models.filter((c) => c.get('mahTag') || c.get('type') === 'mahl-directive');
     const apart = texts.indexOf(b[i]) - texts.indexOf(a[i]);
-    if (!known.includes(common.cid)) return 'with';
+    if (common !== ed().getWrapper() && !known.includes(common.cid)) return 'with';
     return a[i] === goal && Math.abs(apart) === 1 ? (apart > 0 ? 'after' : 'before') : apart < 0 ? 'above' : 'below';
   };
 
@@ -223,6 +224,7 @@ window.ux = (() => {
   const design = () => document.querySelector('.mjf-right');
   const rowList = () =>
     [...(design()?.querySelectorAll('.mjf-row') || [])].filter((r) => {
+      if (r.hidden) return false;
       const panel = r.closest('[role=tabpanel]');
       return !panel || panel.offsetParent !== null || getComputedStyle(panel).display !== 'none';
     });

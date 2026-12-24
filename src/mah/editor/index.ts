@@ -241,6 +241,14 @@ export default function loadMahEditor(editor: Editor) {
   });
   editor.on('canvas:frame:load frame:load', () => applyCanvasCss(editor));
 
+  // Coloured, bold or linked words are part of their text: a click on them is on the text.
+  const words = (c: any) => {
+    const parent = c?.parent?.();
+    if (c.get('mahTag') || !parent || c.get('type') === 'textnode' || !(parent.isInstanceOf('text') || parent.get('mahWords'))) return;
+    c.set({ mahWords: true, selectable: false, hoverable: false, draggable: false, highlightable: false }, { avoidStore: true });
+  };
+  editor.on('component:add', (c: any) => (words(c), c.onAll?.(words)));
+
   // A data table's look (stripes follow the rows): redraw its cells when it or its rows change.
   const redrawCells = (table: any) =>
     table?.onAll?.((c: any) => ['td', 'th'].includes(c.get('mahTag')) && c.view?.renderAttributes?.());

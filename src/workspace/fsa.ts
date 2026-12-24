@@ -96,6 +96,15 @@ export async function exists(root: DirHandle, path: string): Promise<'file' | 'd
   return null;
 }
 
+/** `fn` for each item, a few at a time: every write costs a round trip in a synced folder. */
+export async function eachFew<T>(items: Iterable<T>, fn: (item: T) => Promise<unknown>, atOnce = 8): Promise<void> {
+  const queue = Array.from(items);
+  const next = async (): Promise<void> => {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) await fn(item);
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, queue.length) }, next));
+}
+
 export interface Entry {
   name: string;
   kind: 'file' | 'directory';

@@ -12,6 +12,8 @@ export class HomeState {
   /** Null while the folder is read. */
   projects = $state.raw<ProjectInfo[] | null>(null);
   error = $state('');
-  /** A project is being made: its files and first version take a moment on a disk. */
-  creating = $state(false);
+  /** The project being made, by name: its files and first version take a moment, longer in a synced folder. */
+  creating = $state('');
+  /** The project being opened, by name, once that takes longer than a blink. */
+  opening = $state('');
 }

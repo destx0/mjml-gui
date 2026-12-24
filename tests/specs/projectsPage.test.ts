@@ -72,6 +72,24 @@ describe('projects screen', () => {
     page.destroy();
   });
 
+  test('a project being made shows as a card at once; a folder being read shows it is', () => {
+    const { home, page, root, button } = open();
+    home.folder = 'Emails';
+    home.shown = true;
+    flushSync();
+    expect(root.querySelector('[role="status"]')!.getAttribute('aria-label')).toBe('Reading the folder');
+    home.projects = [info('a', 'Acme')];
+    home.creating = 'Spring news';
+    flushSync();
+    expect(root.querySelector('[data-creating]')!.textContent).toContain('Spring news');
+    expect(root.querySelector('[data-creating] .animate-spin')).toBeTruthy();
+    expect((button('New project') as HTMLButtonElement).disabled).toBe(true);
+    home.creating = '';
+    flushSync();
+    expect(root.querySelector('[data-creating]')).toBeNull();
+    page.destroy();
+  });
+
   test('the shared library: its components as pictures, its styles, back to the projects', () => {
     const { home, props, page, root, button } = open();
     home.folder = 'Emails';

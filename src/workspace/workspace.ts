@@ -19,7 +19,7 @@ import { pref } from '../settings/preferences';
 import { DEMO_DATA, DEMO_FONTS } from '../mah/editor/demoData';
 import { WebFont, fontsFile, parseFontsFile } from '../webFonts';
 import { Author, createRepo, FALLBACK_GIT_DIR, Repo } from './git';
-import { copy, DirHandle, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
+import { copy, DirHandle, eachFew, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
 
 export const LIBRARY_ID = '_library';
 export const EMAILS = 'emails';
@@ -278,25 +278,26 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
       const wanted = new Set(names ?? componentNamesIn(MAH_DEMO_FILES));
       // A Set visits what is added while it is walked.
       for (const name of wanted) mahIncludesIn(source(name) || '').forEach((n) => wanted.add(n));
-      const added: string[] = [];
-      for (const [path, text] of Object.entries(MAH_DEMO_FILES)) {
-        const component = path.startsWith(`${COMPONENTS}/`) && path.slice(COMPONENTS.length + 1);
-        if (component ? !wanted.has(component) : !path.startsWith(`${STYLES}/`)) continue;
-        if (await exists(root, p(path))) continue;
+      const added = new Set<string>();
+      const component = (path: string) => (path.startsWith(`${COMPONENTS}/`) ? path.slice(COMPONENTS.length + 1) : '');
+      const files = Object.entries(MAH_DEMO_FILES).filter(([path]) => (component(path) ? wanted.has(component(path)) : path.startsWith(`${STYLES}/`)));
+      await eachFew(files, async ([path, text]) => {
+        if (await exists(root, p(path))) return;
         await writeFile(root, p(path), text);
-        component && added.push(component);
-      }
-      return added;
+        if (component(path)) added.add(component(path));
+      });
+      return files.map(([path]) => component(path)).filter((name) => added.has(name));
     },
     /** The email a new project starts with: its components, styles, pictures and sample data (existing files are kept). */
     async createWelcome(wanted = 'Welcome') {
       const { WELCOME_FILES, WELCOME_IMAGES, WELCOME_DATA } = await import('../mah/editor/welcomeFiles');
-      for (const [path, text] of Object.entries(WELCOME_FILES)) {
-        if (!path.startsWith(`${EMAILS}/`) && !(await exists(root, p(path)))) await writeFile(root, p(path), text);
-      }
-      for (const [path, data] of Object.entries(WELCOME_IMAGES)) {
-        if (!(await exists(root, p(path)))) await writeFile(root, p(path), new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/png' }));
-      }
+      const files: [string, string | Blob][] = [
+        ...Object.entries(WELCOME_FILES).filter(([path]) => !path.startsWith(`${EMAILS}/`)),
+        ...Object.entries(WELCOME_IMAGES).map(([path, data]): [string, Blob] => [path, new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/png' })]),
+      ];
+      await eachFew(files, async ([path, data]) => {
+        if (!(await exists(root, p(path)))) await writeFile(root, p(path), data);
+      });
       const finalName = `${uniqueName(safeName(wanted), (await project.emails()).map(baseName))}${MAH_EXT}`;
       await project.writeEmail(finalName, WELCOME_FILES['emails/Welcome.mah']);
       await project.writeData('email', finalName, WELCOME_DATA);
@@ -525,21 +526,22 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
     root,
     name: root.name,
 
+    /** The project folders: those with project.json or emails/. */
+    async projectIds(): Promise<string[]> {
+      const folders = (await list(root)).filter((e) => e.kind === 'directory' && !e.name.startsWith('.') && e.name !== LIBRARY_ID);
+      const found = await Promise.all(folders.map(async ({ name }) => !!((await exists(root, `${name}/${META_FILE}`)) || (await exists(root, `${name}/${EMAILS}`)))));
+      return folders.filter((_, i) => found[i]).map((e) => e.name);
+    },
+
+    /** What the projects screen shows of one. */
+    async projectInfo(id: string): Promise<ProjectInfo> {
+      const project = open(id);
+      const [meta, emails, updatedAt] = await Promise.all([project.meta(), project.emails(), project.updatedAt()]);
+      return { id, name: meta.name, emails, updatedAt, library: false };
+    },
+
     async listProjects(): Promise<ProjectInfo[]> {
-      const out: ProjectInfo[] = [];
-      for (const entry of await list(root)) {
-        if (entry.kind !== 'directory' || entry.name.startsWith('.') || entry.name === LIBRARY_ID) continue;
-        // A project is a folder with project.json or emails/.
-        if (!(await exists(root, `${entry.name}/${META_FILE}`)) && !(await exists(root, `${entry.name}/${EMAILS}`))) continue;
-        const project = open(entry.name);
-        out.push({
-          id: entry.name,
-          name: (await project.meta()).name,
-          emails: await project.emails(),
-          updatedAt: await project.updatedAt(),
-          library: false,
-        });
-      }
+      const out = await Promise.all((await ws.projectIds()).map(ws.projectInfo));
       return out.sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name));
     },
 
@@ -555,12 +557,14 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
     /**
      * A new project folder, with the ready-made components and their styles.
      * `demo` (the default) starts with a finished example email, `empty` with a
-     * blank one. A name already in use gets a number.
+     * blank one. A name already in use gets a number. `onFolder` gets the
+     * folder's name before anything is in it.
      */
-    async createProject(name: string, opts: { start?: ProjectStart } = {}) {
+    async createProject(name: string, opts: { start?: ProjectStart; onFolder?: (id: string) => void } = {}) {
       const taken = (await list(root)).map((e) => e.name);
       const id = uniqueName(slug(name), taken, '-');
       const project = open(id);
+      opts.onFolder?.(id);
       const names = await Promise.all(taken.filter((n) => !n.startsWith('.')).map(async (n) => (await open(n).meta().catch(() => null))?.name || n));
       await project.setMeta({ name: uniqueName(safeName(name), names), createdAt: Date.now() });
       await project.addReadyMade();
@@ -576,11 +580,12 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       return project;
     },
 
-    async duplicateProject(id: string) {
+    async duplicateProject(id: string, onFolder?: (id: string) => void) {
       const src = open(id);
       const meta = await src.meta();
       const taken = (await list(root)).map((e) => e.name);
       const newId = uniqueName(`${id}-copy`, taken, '-');
+      onFolder?.(newId);
       await copy(root, `/${id}`, `/${newId}`);
       const copyProject = open(newId);
       await copyProject.setMeta({ name: `${meta.name} copy` });

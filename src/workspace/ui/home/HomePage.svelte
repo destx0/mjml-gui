@@ -145,7 +145,15 @@
               <p class="py-16 text-center text-fg-3">No project or email matches “{query.trim()}”.</p>
             {/if}
             <div bind:this={gridEl} class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-6 gap-y-8">
-              {#if !home.projects.length}
+              {#if home.creating && !words.length}
+                <div role="status" data-creating>
+                  <span class="grid aspect-[4/3] w-full place-items-center rounded-lg bg-hover text-fg-3">
+                    <Icon name="reset" size={26} class="animate-spin" />
+                  </span>
+                  <span class="mt-2.5 block truncate-1 font-semibold" title={home.creating}>{home.creating}</span>
+                  <span class="block text-xs text-fg-3">Creating…</span>
+                </div>
+              {:else if !home.projects.length}
                 {@render first('New project', 'No projects yet', onNew)}
               {/if}
               {#each shown as info (info.id)}
@@ -163,6 +171,10 @@
                 <span class="text-fg-3">For every project</span>
               </button>
             {/if}
+          {:else}
+            <div role="status" aria-label="Reading the folder" class="grid place-items-center py-24 text-fg-3">
+              <Icon name="reset" size={26} class="animate-spin" />
+            </div>
           {/if}
         </div>
       </main>
@@ -170,12 +182,21 @@
   {/if}
 </div>
 
+{#if home.opening}
+  <div class="ui page-overlay grid place-items-center bg-ground text-fg-2" role="status" data-opening>
+    <span class="flex max-w-[80vw] items-center gap-3">
+      <Icon name="reset" size={20} class="animate-spin text-fg-3" />
+      <span class="truncate-1">Opening {home.opening}…</span>
+    </span>
+  </div>
+{/if}
+
 {#snippet search()}
   <SearchField bind:value={query} bind:el={searchEl} hint="/" placeholder={home.library ? 'Search components' : 'Search projects and emails'} aria-label={home.library ? 'Search components' : 'Search projects and emails'} />
 {/snippet}
 
 {#snippet first(name: string, detail: string, run: () => void)}
-  <button type="button" data-card class="group block w-full rounded-lg text-left" onclick={run} disabled={home.creating}>
+  <button type="button" data-card class="group block w-full rounded-lg text-left" onclick={run} disabled={!!home.creating}>
     <span class="grid aspect-[4/3] w-full place-items-center rounded-lg bg-hover text-fg-3 group-hover:bg-primary-soft group-hover:text-primary">
       <Icon name="plus" size={26} />
     </span>
@@ -192,5 +213,5 @@
   <Button bind:el={folderEl} variant="ghost" icon="folder" title="Workspace folder" aria-haspopup="menu" class="max-w-56" onclick={() => folderEl && onFolderMenu(folderEl)}>
     <span class="truncate-1">{home.folder}</span>
   </Button>
-  <Button variant="primary" icon="plus" disabled={home.creating} aria-busy={home.creating || undefined} onclick={onNew}>New project</Button>
+  <Button variant="primary" icon="plus" disabled={!!home.creating} aria-busy={!!home.creating || undefined} onclick={onNew}>New project</Button>
 {/snippet}

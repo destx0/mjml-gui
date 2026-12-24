@@ -334,7 +334,8 @@ function button(table: MahElement, inherited: Inherited, ctx?: PostContext): Mah
   // The shape sits on the line like text; a table is placed by its align alone. (Spacing around the button aligns it already.)
   const spacing = !!around?.some((m) => pxLen(m));
   const place = spacing ? undefined : align || (/^(center|right)$/.test(inherited['text-align'] || '') ? 'left' : undefined);
-  const [open, close] = place ? [`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="${place}">`, '</td></tr></table>'] : ['', ''];
+  // Without a cell of its own it would share a line with the button next to it.
+  const [open, close] = spacing ? ['', ''] : [`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td${place ? ` align="${place}"` : ''}>`, '</td></tr></table>'];
   const vml =
     `<!--[if mso]>${open}<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" ` +
     `style="height:${height}px;v-text-anchor:middle;width:${width}px;" arcsize="${arc}%" ${fill ? `fillcolor="${fill}"` : 'filled="f"'} ${stroke}>` +
@@ -440,6 +441,27 @@ function paddedBlocks(roots: MahNode[]): Map<MahElement, MahElement> {
 }
 
 /**
+ * A `<div>` with a fill, a height and nothing in it (a dot, a bar): Word
+ * leaves an empty paragraph out, colour and all. A space in a line of that
+ * height draws it, and changes nothing elsewhere.
+ */
+function filledBar(n: MahElement): void {
+  if (n.name !== 'div' || n.children.some((c) => c.type !== 'text' || c.value.trim())) return;
+  const list = decls(n);
+  const height = pxNum(lastValue(list, 'height'));
+  if (!height || !(lastValue(list, 'background-color') || lastValue(list, 'background'))) return;
+  const set = (prop: string, value: string) => {
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].prop === prop) list.splice(i, 1);
+    list.push({ prop, value, important: false });
+  };
+  set('font-size', '1px');
+  set('line-height', `${height}px`);
+  set('mso-line-height-rule', 'exactly');
+  setStyle(n, list);
+  n.children = [{ type: 'text', value: '&nbsp;' }];
+}
+
+/**
  * Outlook desktop treats line-height as a minimum ("at least"), so a line
  * tighter than Word's natural one (about 1.2× the font size) or a spacer's
  * 0–2px line comes out taller. `mso-line-height-rule:exactly` fixes those;
@@ -490,6 +512,7 @@ export function postProcess(nodes: MahNode[], parent: MahElement | null = null, 
     if (n.name === 'table' && hasAttr(n, MARK.spacedRow)) replaced = spacedRow(n);
     if (n.name === 'table' && hasAttr(n, MARK.btn)) replaced = button(n, inh, ctx);
     if (n.name === 'img') image(n, parent);
+    filledBar(n);
     lineHeightRule(n);
     out.push(...replaced);
   }

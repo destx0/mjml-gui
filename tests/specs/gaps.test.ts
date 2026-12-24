@@ -110,3 +110,21 @@ describe('minified lines', () => {
     expect(out).toContain('x y '.repeat(60));
   });
 });
+
+/** Seen in Classic Outlook, 24 December 2026. */
+describe('what Word draws', () => {
+  test('two buttons in a row each get a line of their own', () => {
+    const btn = '<btn href="https://example.com" style="background-color:#295a76;color:#fff;border-radius:8px;padding:12px 24px">A</btn>';
+    expect(build(btn + btn).match(/<!--\[if mso\]><table[^>]*><tr><td><v:roundrect/g)).toHaveLength(2);
+  });
+
+  test('the class with the inherited text style comes first: Word reads only one', () => {
+    expect(build('<div style="color:#b00020"><row><col><span>x</span></col></row></div>')).toMatch(/class="mah-o\d+ mah-s600"/);
+  });
+
+  test('an empty div with a fill and a height is drawn', () => {
+    const html = build('<div style="width:18px;height:18px;border-radius:9px;background-color:#295a76"></div>');
+    expect(html).toMatch(/<div\s[^>]*line-height:18px;mso-line-height-rule:exactly[^>]*>&nbsp;<\/div>/);
+    expect(build('<div style="height:18px"></div>')).not.toMatch(/18px[^>]*>&nbsp;/);
+  });
+});

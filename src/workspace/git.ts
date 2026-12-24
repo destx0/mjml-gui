@@ -285,6 +285,7 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
         if (await exists(root, `${dir}/${path}`)) await git.add({ ...ctx, filepath: path });
         else await git.remove({ ...ctx, filepath: path });
       }
+      const adds: string[] = [];
       for (const [path, head, workdir, stage] of rows) {
         if (workdir === 0) {
           if (head || stage) {
@@ -292,10 +293,12 @@ export function createRepo(root: DirHandle, dir: string, getAuthor: () => Author
             changed = true;
           }
         } else if (workdir !== head || stage !== workdir || !head) {
-          await git.add({ ...ctx, filepath: String(path) });
+          adds.push(String(path));
           changed = true;
         }
       }
+      // Together: the index is written once per call, not once per file (slow in a synced folder).
+      for (let i = 0; i < adds.length; i += 24) await git.add({ ...ctx, filepath: adds.slice(i, i + 24), parallel: true });
       let hasHead = true;
       try {
         await git.resolveRef({ ...ctx, ref: 'HEAD' });

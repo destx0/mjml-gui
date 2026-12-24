@@ -13,6 +13,7 @@ import { activeData, parseScenarios } from '../../../templating/scenarios';
 import { placeholderTemplateImages } from '../../../templating/templateImages';
 import { velocity } from '../../../templating/velocity';
 import { mountComponent } from '../../../ui/kit';
+import { pref } from '../../../settings/preferences';
 import { kvDel, kvGet, kvSet } from '../../idb';
 import { OpenFile, Session } from '../../session';
 import { LIBRARY_ID, Project, ProjectInfo, ProjectStart } from '../../workspace';
@@ -143,6 +144,10 @@ export function createHome(editor: Editor, session: Session) {
     const name = session.state.workspace?.name ?? '';
     return name === BROWSER_FOLDER ? 'This browser' : name;
   };
+  /** The folder of the project being made: not listed until it is whole. */
+  let making = '';
+  /** Only the last reading of the folder counts. */
+  let reading = 0;
   async function renderProjects() {
     const ws = session.state.workspace;
     if (!ws) return renderWelcome();
@@ -152,10 +157,51 @@ export function createHome(editor: Editor, session: Session) {
     home.folder = folder;
     home.error = '';
     show(true);
+    const turn = ++reading;
     try {
-      home.projects = await ws.listProjects();
+      const projects = await ws.listProjects();
+      if (turn === reading) home.projects = projects.filter((p) => p.id !== making);
     } catch (err: any) {
-      home.error = err?.message || String(err);
+      if (turn === reading) home.error = err?.message || String(err);
+    }
+  }
+
+  /** Projects made, removed or edited outside the app (a sync, a file manager): the list again, without a reload. */
+  let looking = false;
+  async function lookAgain(everything: boolean) {
+    const ws = session.state.workspace;
+    if (looking || making || !ws || !home.shown || home.library || !home.projects || !pref('projectWatch') || document.visibilityState === 'hidden') return;
+    looking = true;
+    try {
+      const shown = home.projects.map((p) => p.id).sort().join('\n');
+      if (everything || (await ws.projectIds()).sort().join('\n') !== shown) await renderProjects();
+    } catch {
+      // The folder is out of reach for a moment: the next look tells.
+    } finally {
+      looking = false;
+    }
+  }
+  const onFocus = () => void lookAgain(true);
+  const lookTimer = setInterval(() => void lookAgain(false), 4000);
+  window.addEventListener('focus', onFocus);
+  editor.on('destroy', () => {
+    clearInterval(lookTimer);
+    window.removeEventListener('focus', onFocus);
+  });
+
+  /** Makes a project with its card in the list meanwhile, then has it listed at once. */
+  async function make(name: string, run: () => Promise<Project>): Promise<Project> {
+    home.creating = name;
+    if (!home.shown) toast(`Creating “${name}”…`);
+    try {
+      const project = await run();
+      const info = await session.state.workspace!.projectInfo(project.id);
+      reading++; // A reading from before would leave it out.
+      home.projects = [info, ...(home.projects ?? []).filter((p) => p.id !== project.id)];
+      return project;
+    } finally {
+      making = '';
+      home.creating = '';
     }
   }
 
@@ -218,15 +264,16 @@ export function createHome(editor: Editor, session: Session) {
     const ws = session.state.workspace;
     const choice = ws && (await newProjectDialog());
     if (!ws || !choice || home.creating) return;
-    home.creating = true;
+    const onHome = home.shown;
     try {
-      const project = await ws.createProject(choice.name, { start: choice.start });
-      await openProject(project.id);
+      const project = await make(choice.name, () => ws.createProject(choice.name, { start: choice.start, onFolder: (id) => (making = id) }));
+      // Gone somewhere else meanwhile: not pulled away from there.
+      if (onHome && !home.shown) toast(`Created “${choice.name}”`);
+      else await openProject(project.id);
     } catch (err: any) {
       console.error('[mahMail] new project failed', err);
       toast(`Couldn't create project: ${err?.message || err}`, { kind: 'error', ms: 6000 });
-    } finally {
-      home.creating = false;
+      await repaint();
     }
   }
 
@@ -282,8 +329,14 @@ export function createHome(editor: Editor, session: Session) {
   }
 
   async function duplicateProject(info: ProjectInfo) {
-    await session.state.workspace?.duplicateProject(info.id);
-    toast(`Duplicated “${info.name}”`);
+    const ws = session.state.workspace;
+    if (!ws || home.creating) return;
+    try {
+      await make(`${info.name} copy`, () => ws.duplicateProject(info.id, (id) => (making = id)));
+      toast(`Duplicated “${info.name}”`);
+    } catch (err: any) {
+      toast(`Couldn't duplicate the project: ${err?.message || err}`, { kind: 'error', ms: 6000 });
+    }
     await repaint();
   }
 
@@ -298,12 +351,16 @@ export function createHome(editor: Editor, session: Session) {
   }
 
   async function openProject(id: string, file?: OpenFile) {
+    const slow = setTimeout(() => (home.opening = home.projects?.find((p) => p.id === id)?.name || 'project'), 250);
     show(false);
     try {
       await session.openProject(id, file);
     } catch (err: any) {
       show(true);
       toast(`Couldn't open the project: ${err?.message || err}`, { kind: 'error' });
+    } finally {
+      clearTimeout(slow);
+      home.opening = '';
     }
   }
 

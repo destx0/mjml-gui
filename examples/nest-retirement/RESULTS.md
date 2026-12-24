@@ -23,8 +23,8 @@ Source edited by people: 8 files, 31.2 KB, 509 lines
 
 | Scenario | Today | .mah | Tables today | Tables .mah | Same text |
 |---|---:|---:|---:|---:|---:|
-| Registered + FAD | 68.6 KB | 51.9 KB | 145 | 46 | 99.9% of 1161 words |
-| Registered + Standard | 70.9 KB | 55.7 KB | 142 | 48 | 99.8% of 1417 words |
+| Registered + FAD | 68.6 KB | 52.0 KB | 145 | 46 | 99.9% of 1161 words |
+| Registered + Standard | 70.9 KB | 55.8 KB | 142 | 48 | 99.8% of 1417 words |
 | Unregistered + Standard | 66.0 KB | 60.1 KB | 128 | 56 | 99.8% of 1418 words |
 | Unregistered + Zero Pot | 53.1 KB | 43.4 KB | 105 | 38 | 99.9% of 1100 words |
 
@@ -37,8 +37,8 @@ in the repo. `MAHMAIL_BENCHMARK_HTML=<file> npx vitest run mah-benchmark` re-mea
 
 | Scenario | Production | .mah | Whitespace collapsed: production / .mah | Tables | Same text | Same links |
 |---|---:|---:|---:|---:|---:|---:|
-| Registered + FAD | 254.2 KB | 51.9 KB | 83.8 KB / 37.7 KB | 173 / 46 | 100.0% of 1161 words | all 9 |
-| Registered + Standard | 264.2 KB | 55.7 KB | 89.3 KB / 40.4 KB | 185 / 48 | 100.0% of 1417 words | all 10 |
+| Registered + FAD | 254.2 KB | 52.0 KB | 83.8 KB / 37.7 KB | 173 / 46 | 100.0% of 1161 words | all 9 |
+| Registered + Standard | 264.2 KB | 55.8 KB | 89.3 KB / 40.5 KB | 185 / 48 | 100.0% of 1417 words | all 10 |
 | Unregistered + Standard | 226.4 KB | 60.1 KB | 83.4 KB / 40.7 KB | 170 / 56 | 100.0% of 1418 words | all 10 |
 | Unregistered + Zero Pot | 181.6 KB | 43.4 KB | 68.8 KB / 31.2 KB | 137 / 38 | 100.0% of 1100 words | all 8 |
 

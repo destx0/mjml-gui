@@ -19,7 +19,7 @@
  * - `url()` in inline styles is written unquoted: Gmail and Outlook.com drop
  *   a whole `style` attribute with a quoted one.
  */
-import { MahAttr, MahDiagnostic, MahElement, MahNode, INLINE_TAGS, el, getAttr, hasAttr, isElement, lineCol, text } from './ast';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, INLINE_TAGS, el, getAttr, hasAttr, isElement, lineCol, text, setAttr } from './ast';
 import { toHex } from './color';
 import { CssItem, Decl, parseDecls, printStyle, setStyle } from './css';
 import { printTight } from './format';
@@ -572,7 +572,8 @@ export function layoutPass(roots: MahNode[], ctx: PassContext): LayoutResult {
         copy.push({ prop, value, important: false });
       }
       if (copy.some((d) => d.prop === 'line-height')) copy.push({ prop: 'mso-line-height-rule', value: 'exactly', important: false });
-      if (copy.length) addClass(n, classFor(copy));
+      // First: of several classes Word reads only the first.
+      if (copy.length) setAttr(n, 'class', [classFor(copy), ...(getAttr(n, 'class') || '').split(/\s+/).filter(Boolean)].join(' '));
     }
 
     // Unitless line heights: px for Word.

@@ -18,6 +18,7 @@ import { conditionCode, projectSettings } from '../../library/projectSettings';
 import { T } from './convert';
 import { type DirectiveKind, directiveKind } from './directives';
 import { templateSource } from './source';
+import { textFlags } from './textFlags';
 
 export interface MahDirectiveBlock {
   kind: 'if' | 'foreach';
@@ -249,7 +250,7 @@ export function branchNames(block: MahDirectiveBlock): { branch: Component; labe
 }
 
 /** Rows of variable, comparison and value that make a condition. `listId`: the variables to suggest. */
-export function conditionBuilder(rows: ConditionRow[], listId: string, onChange: (rows: ConditionRow[]) => void): HTMLElement {
+export function conditionBuilder(editor: Editor, rows: ConditionRow[], listId: string, onChange: (rows: ConditionRow[]) => void): HTMLElement {
   const wrap = h('div', { class: `${CLS}-cond` });
   const commit = () => onChange(rows);
   const draw = () => {
@@ -279,6 +280,15 @@ export function conditionBuilder(rows: ConditionRow[], listId: string, onChange:
           commit();
         },
       );
+      // A flag that is text in the data: compared, or "false" would count as true.
+      variable.addEventListener('change', () => {
+        if (hasValue(row.op) || !row.variable || !textFlags(editor)(row.variable)) return;
+        row.value = row.op === 'truthy' ? 'true' : 'false';
+        row.op = op.value = 'equalsIgnoreCase';
+        value.value = row.value;
+        value.hidden = false;
+        commit();
+      });
       const op = h('select', { class: `${CLS}-cond-op`, 'aria-label': 'Comparison', title: 'What it must be' }) as HTMLSelectElement;
       op.innerHTML = OPERATORS.map(
         (o) => `<option value="${escapeHtml(o.op)}" title="${escapeHtml(o.title)}"${o.op === row.op ? ' selected' : ''}>${escapeHtml(o.label)}</option>`,
@@ -472,7 +482,7 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
     const code = codeOf(cmp);
     if (kind === 'foreach') editorBox.appendChild(loopBuilder(velocityGrammar.parseLoop(code)!));
     else if (kind === 'set') editorBox.appendChild(setBuilder(parseSet(code)!));
-    else editorBox.appendChild(conditionBuilder(velocityGrammar.parseCondition(code)!, listId, (rows) => setDirectiveCode(cmp, velocityGrammar.formatCondition(codeOf(cmp), rows))));
+    else editorBox.appendChild(conditionBuilder(editor, velocityGrammar.parseCondition(code)!, listId, (rows) => setDirectiveCode(cmp, velocityGrammar.formatCondition(codeOf(cmp), rows))));
   };
 
   drawEditor();

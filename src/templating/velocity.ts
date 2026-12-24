@@ -359,12 +359,35 @@ const TOOL_CALL = /^\$!?\{?(?:math|number)\.\w+\(/;
 const RENDER_CONFIG = { escape: false, customMethodHandlers: JAVA_METHOD_HANDLERS };
 
 /**
+ * velocityjs reads `&&` and `||` from left to right; Java Velocity reads `&&`
+ * first (`$a || $b && $c` is `$a || ($b && $c)`). Put such conditions
+ * together again, as Java does; what is in parentheses stays.
+ */
+function javaOrder(node: any): any {
+  if (Array.isArray(node)) return node.map(javaOrder);
+  if (!node || typeof node !== 'object') return node;
+  const isJoin = (n: any) => n?.type === 'math' && (n.operator === '&&' || n.operator === '||');
+  if (!isJoin(node)) return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, v && typeof v === 'object' ? javaOrder(v) : v]));
+  // Left to right: groups of `&&`, joined by `||`.
+  const groups: any[][] = [[]];
+  const walk = (n: any) => {
+    if (!isJoin(n)) return void groups[groups.length - 1].push(javaOrder(n));
+    walk(n.expression[0]);
+    n.operator === '||' && groups.push([]);
+    walk(n.expression[1]);
+  };
+  walk(node);
+  const join = (list: any[], operator: string) => list.reduce((a, b) => ({ type: 'math', expression: [a, b], operator }));
+  return join(groups.map((g) => join(g, '&&')), '||');
+}
+
+/**
  * velocityjs with flag words compared as flags in `==` and `!=` (see
  * `sameFlag`). An override on the instance: this build is ES5, which can't
  * extend velocityjs's class.
  */
 function flagCompile(code: string): { render(ctx: Record<string, unknown>, macros: object): string } {
-  const c = new V.Compile(V.parse(code), RENDER_CONFIG);
+  const c = new V.Compile(javaOrder(V.parse(code)), RENDER_CONFIG);
   const base = c.getExpression.bind(c) as (ast: any) => unknown;
   c.getExpression = (ast: any): unknown => {
     if (ast && ast.type === 'math' && (ast.operator === '==' || ast.operator === '!=')) {

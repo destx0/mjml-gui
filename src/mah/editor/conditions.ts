@@ -8,6 +8,8 @@ import { CLS, Field, escapeHtml, h } from '../../inspector/fields';
 import { NamedCondition, conditionCode, projectSettings, saveProjectSettings } from '../../library/projectSettings';
 import { T } from './convert';
 import { conditionBuilder, directiveKind, setDirectiveCode, variablePaths } from './logic';
+import type { ConditionRow } from '../../templating/types';
+import { textFlags } from './textFlags';
 import { velocityGrammar } from '../../templating/velocityGrammar';
 
 const codeOf = (c: Component | undefined) => String(c?.get('mahValue') || '');
@@ -56,11 +58,16 @@ export const nameOfCondition = (list: NamedCondition[], line: string): string | 
 /** The simple yes-or-no conditions of the open email, each with its opposite. */
 function usedConditions(editor: Editor): string[] {
   const out = new Set<string>();
+  const isText = textFlags(editor);
   editor.getWrapper()?.onAll((c) => {
     if (!isDirective(c) || c.get('mahFrozen') || directiveKind(codeOf(c)) !== 'if') return;
     const rows = velocityGrammar.parseCondition(codeOf(c));
-    if (rows?.length !== 1 || !rows[0].variable || !['truthy', 'falsy'].includes(rows[0].op)) return;
-    (['truthy', 'falsy'] as const).forEach((op) => out.add(conditionCode(velocityGrammar.formatCondition('#if($x)', [{ ...rows[0], op }]))));
+    if (rows?.length !== 1 || !rows[0].variable) return;
+    const [row] = rows;
+    const compared = row.op === 'equalsIgnoreCase' && /^(true|false)$/i.test(row.value);
+    if (!compared && row.op !== 'truthy' && row.op !== 'falsy') return;
+    const both: ConditionRow[] = compared || isText(row.variable) ? ['true', 'false'].map((value) => ({ ...row, op: 'equalsIgnoreCase', value })) : [{ ...row, op: 'truthy' }, { ...row, op: 'falsy' }];
+    both.forEach((r) => out.add(conditionCode(velocityGrammar.formatCondition('#if($x)', [r]))));
   });
   return [...out];
 }
@@ -126,7 +133,7 @@ export function openConditions(editor: Editor, o: { add?: boolean; code?: string
         r.appendChild(code);
       } else {
         r.appendChild(
-          conditionBuilder(terms!, listId, (now) => {
+          conditionBuilder(editor, terms!, listId, (now) => {
             // Without a variable it isn't a condition yet.
             c.code = now.some((t) => t.variable) ? conditionCode(velocityGrammar.formatCondition('#if($x)', now.filter((t) => t.variable))) : '';
             name.placeholder = auto();

@@ -19,6 +19,7 @@ import { readAttr, setAttrs } from '../../mah/editor/attrs';
 import { MAH_BLOCK_PREFIX } from '../../mah/editor/blocks';
 import { T } from '../../mah/editor/convert';
 import { openConditions } from '../../mah/editor/conditions';
+import { compareFlags, textFlags } from '../../mah/editor/textFlags';
 import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
 import { cmdJoin, cmdMove, joinOptions } from '../../mah/editor/drag';
 import { insertBlock } from '../../mah/editor/keys';
@@ -225,9 +226,10 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
   /** Around the selection: a condition or a loop, on something the email or its data already has. */
   const wrapStep = (kind: 'if' | 'each') => (): PaletteStep => {
     const blocks = (editor.getSelectedAll() as Component[]).slice();
+    const isText = textFlags(editor);
     const code = (x: string) => {
       const ref = /^[$!(]/.test(x) ? x : `$${x}`;
-      return kind === 'if' ? `#if(${ref})` : `#foreach($item in ${ref})`;
+      return kind === 'if' ? `#if(${compareFlags(ref, isText)})` : `#foreach($item in ${ref})`;
     };
     // On the line of a condition (or loop) itself: another one there, not a second one around it.
     const own = blocks.length === 1 ? directiveKind(String(blocks[0].get('mahValue') || '')) : undefined;

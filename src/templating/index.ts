@@ -14,6 +14,9 @@ export const LANGUAGES: Record<string, TemplateLanguage> = { velocity };
  * Where sample data for "Preview with data" lives. The workspace stores it
  * next to the email; on its own the editor keeps it in this browser.
  */
+/** The open email's test data was saved. */
+export const evTemplateData = 'template:data';
+
 export interface TemplateDataStore {
   load(): Promise<string | null>;
   save(text: string): Promise<void>;

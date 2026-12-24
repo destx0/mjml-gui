@@ -10,7 +10,10 @@ import { parseDecls } from '../css';
 import { isRuleOff } from '../../compat/lintConfig';
 import { readAttr, setAttrs } from './attrs';
 import { T } from './convert';
+import { directiveKind } from './directives';
+import { setDirectiveCode } from './logic';
 import { isMahActive } from './state';
+import { compareFlags, textFlags } from './textFlags';
 
 export interface BlockIssue {
   cmp: Component;
@@ -31,6 +34,7 @@ export const BLOCK_RULES: Record<string, string> = {
   'nested-vml': 'Background images inside background images (Outlook)',
   contrast: 'Text contrast below WCAG AA',
   'alt-filename': 'File name used as alt text',
+  'text-flag': '#if on a flag that is text (“false” counts as true)',
 };
 
 const VAGUE = /^(click here|here|click|read more|more|learn more|link|this link|find out more|more info|details)[.!…→>»\s]*$/i;
@@ -63,9 +67,18 @@ export function blockIssues(editor: Editor): BlockIssue[] {
   const wrapper = editor.getWrapper();
   if (!wrapper || !isMahActive(editor)) return out;
   const add = (i: BlockIssue) => !isRuleOff(editor, i.rule) && out.push(i);
+  let isText: ((path: string) => boolean) | undefined;
   wrapper.onAll((cmp) => {
     if (cmp.get('mahFrozen')) return;
     const type = String(cmp.get('type') || '');
+    if (type === T.directive) {
+      const code = String(cmp.get('mahValue') || '').trim();
+      if (!['if', 'elseif'].includes(directiveKind(code))) return;
+      const m = /^(#\{?\w+\}?\s*\()([\s\S]*)\)$/.exec(code);
+      const safe = m && compareFlags(m[2], (isText ||= textFlags(editor)));
+      if (m && safe !== m[2]) add({ cmp, rule: 'text-flag', level: 'warn', text: 'The text "false" counts as true here: compare it', fix: { label: 'Use .equalsIgnoreCase()', run: () => setDirectiveCode(cmp, `${m[1]}${safe})`) } });
+      return;
+    }
     const tag = String(cmp.get('mahTag') || '');
     if (!tag) return;
     if (tag === 'img') {

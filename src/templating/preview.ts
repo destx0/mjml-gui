@@ -20,7 +20,7 @@ import { popoverMenu } from '../ui/popover';
 import { closesPopup } from '../ui/popupKeys';
 import { Shell, evShellReady, getShell } from '../ui/shell';
 import { uiIcon } from '../icons';
-import { getTemplateDataStore, getTemplateLanguage } from '.';
+import { evTemplateData, getTemplateDataStore, getTemplateLanguage } from '.';
 import {
   activeData,
   addScenario,
@@ -125,7 +125,7 @@ export default function mountDataPreview(editor: Editor) {
     const store = getTemplateDataStore(editor);
     // Another email is open now: never write this one's data into its file.
     if (store.key() !== loadedKey) return;
-    store.save(serializeScenarios(scenarios)).catch(() => testData.say("Couldn't save the test data", true));
+    store.save(serializeScenarios(scenarios)).then(() => editor.trigger(evTemplateData)).catch(() => testData.say("Couldn't save the test data", true));
   };
   const change = (next: Scenarios, ms = 0) => {
     scenarios = next;

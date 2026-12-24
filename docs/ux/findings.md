@@ -150,3 +150,5 @@ Left open:
 ## Conditions as code (v1.51)
 
 The people who use mahMail know if and else: conditions are written as code everywhere (`#if`, `&&`, `!$x`), not in words as the beginner tests suggested. On the canvas they are brackets beside the email; their lines take no room in it.
+
+Since v1.51.1: the preview reads `&&` before `||` as Java does (`javaOrder` in `velocity.ts`), and `#if($flag)` on a flag that is text in the data gets a warning with a fix (`textFlags.ts`). The letter of the last loop, conditions fixed that way, gives the same text as the original in Java for 224 of 224 members.

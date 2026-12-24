@@ -19,6 +19,8 @@ import { hiddenLabel, hiddenOn } from './visibility';
 import { directiveBlock } from './logic';
 import { T } from './convert';
 import { BlockIssue, blockIssues } from './issues';
+import { evTemplateData } from '../../templating';
+import { refreshTextFlags } from './textFlags';
 import { evMahState, isMahActive } from './state';
 import { dragNumber, gapOf } from './drag/spacing';
 
@@ -297,7 +299,7 @@ export default function loadMahOverlay(editor: Editor): void {
   editor.on(evProjectSettings, () => alive() && schedule());
   editor.on(evSpacingGuides, schedule);
   editor.on('component:toggled canvas:frame:load frame:load change:device canvas:zoom canvas:coords rte:enable rte:disable', schedule);
-  editor.on(evMahState, refreshIssues);
+  editor.on(`${evMahState} ${evTemplateData}`, () => void refreshTextFlags(editor).then(refreshIssues));
   const onScroll = () => schedule();
   // Panels opening and closing move the canvas without an editor event; on another device the blocks take their places after it.
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onScroll) : null;

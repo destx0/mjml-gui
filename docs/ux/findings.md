@@ -152,3 +152,61 @@ Left open:
 The people who use mahMail know if and else: conditions are written as code everywhere (`#if`, `&&`, `!$x`), not in words as the beginner tests suggested. On the canvas they are brackets beside the email; their lines take no room in it.
 
 Since v1.51.1: the preview reads `&&` before `||` as Java does (`javaOrder` in `velocity.ts`), and `#if($flag)` on a flag that is text in the data gets a warning with a fix (`textFlags.ts`). The letter of the last loop, conditions fixed that way, gives the same text as the original in Java for 224 of 224 members.
+
+## Dragging, before and after (benchmark, 2026-12-24)
+
+v1.40.2 (just before the work on dragging) against v1.51.1: 26 drags, six times each with other aim points and pauses, the same ones for both. A real mouse at 1280×552, small test emails, 156 drags per version. Scored by the structure of the email only.
+
+| | v1.40.2 | v1.51.1 |
+|---|---|---|
+| Right on the first try | 66 of 156 (42%) | 122 of 156 (78%) |
+| Corrections per drag | 1.14 | 0.47 |
+| The target moved while dragging, on average | 34px | 9px |
+| Drags where it moved more than 8px | 118 | 45 |
+
+Right on the first try, of 6:
+
+| | Drag | v1.40.2 | v1.51.1 |
+|---|---|---|---|
+| **Lists** | all | **18 of 36 (50%)** | **27 of 36 (75%)** |
+| | New text under a text | 4 | 4 |
+| | New picture above a title | 0 | 5 |
+| | New button under the last text of a section | 0 | 4 |
+| | Move a text up two places | 5 | 5 |
+| | Move a text down two places | 4 | 4 |
+| | Move a text to another section | 5 | 5 |
+| **Side by side** | all | **5 of 30 (17%)** | **28 of 30 (93%)** |
+| | New text beside a small picture | 0 | 6 |
+| | New picture right of a title | 0 | 6 |
+| | New picture left of a text | 4 | 6 |
+| | Move a picture right of a text | 0 | 6 |
+| | New icon beside a picture | 1 | 4 |
+| **Cards and columns** | all | **22 of 42 (52%)** | **33 of 42 (79%)** |
+| | New text into a card, under its texts | 0 | 5 |
+| | New text into a card, on top | 6 | 6 |
+| | New text below a card, not in it | 0 | 6 |
+| | Move a picture into a card | 4 | 4 |
+| | Move a text out of a card | 4 | 4 |
+| | New text into the second column | 4 | 4 |
+| | New text below the columns | 4 | 4 |
+| **Conditions** | all | **15 of 42 (36%)** | **28 of 42 (67%)** |
+| | New text into the `#if` | 0 | 5 |
+| | New text into the `#else` | 0 | 5 |
+| | New text after `#end` | 0 | 4 |
+| | New text after an `#end` at the very end | 1 | 1 |
+| | Move the whole `#if … #end` up | 6 | 5 |
+| | Move the whole `#if … #end` down | 3 | 3 |
+| | Move a text into the `#if` | 5 | 5 |
+| **Sections** | all | **6 of 6 (100%)** | **6 of 6 (100%)** |
+| | New section between two sections | 6 | 6 |
+
+Of the drags that differ, 58 are right only now and 2 were only before.
+
+Still wrong in v1.51.1 (34):
+
+- 24: resting on the lower or upper part of a text combines (a card, one text) instead of placing below or above.
+- 5: below an `#end` at the very end of a section lands outside the section (v1.40.2: also 5 of 6).
+- 3: moving a whole `#if` down does nothing.
+- 2: an icon beside a picture lands on its other side or above it at first.
+
+Scripted drags, not people. How often it came right after correcting isn't given: once two texts had become one, the script had nothing left to aim at, so corrections are a little too low for both.

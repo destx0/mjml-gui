@@ -18,7 +18,7 @@ const KINDS: Record<string, string> = {
 
 /** Layout settings that are part of a block's look (never its content: links, pictures, text). */
 const LOOK = new Set([
-  'class', 'align', 'valign', 'gap', 'row-gap', 'full-at', 'hover-bg', 'hover-color', 'hover-border', 'stripe', 'lines', 'cell-padding', 'no-stack', 'stack-at', 'fluid', 'size', 'item-padding', 'separator',
+  'class', 'align', 'valign', 'gap', 'row-gap', 'full-at', 'hover-bg', 'hover-color', 'hover-border', 'stripe', 'lines', 'cell-padding', 'no-stack', 'stack-at', 'stack-on', 'tablet-at', 'fluid', 'size', 'item-padding', 'separator',
   'separator-color', 'link-color', 'layout', 'full-bleed', 'max-width',
 ]);
 /** A picture belongs to its block, not to every new one. */

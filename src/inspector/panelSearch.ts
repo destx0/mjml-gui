@@ -18,6 +18,7 @@ const WORDS: Record<string, string> = {
   height: 'min-height tall size',
   width: 'size wide',
   'stack-at': 'breakpoint mobile responsive',
+  'stack-on': 'stack under beside side by side columns mobile tablet desktop responsive layout',
   'full-at': 'mobile responsive full width',
   'hide-on': 'hide visibility mobile desktop responsive',
   'mah:show-when': 'condition if velocity hide personalise',

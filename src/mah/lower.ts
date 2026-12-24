@@ -12,7 +12,7 @@
  * attribute so the inliner can rank them below the author's own `style`.
  */
 import { MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, cloneNode, el, getAttr, hasAttr, isBlankText, isComponentTag, isElement, lineCol, removeAttr, text } from './ast';
-import { CssItem, Decl, GENERATED_STYLE_ATTR, parseDecls, printStyle } from './css';
+import { CssItem, Decl, GENERATED_STYLE_ATTR, longhands, parseDecls, printStyle } from './css';
 import { directiveKind } from './editor/directives';
 import { isBlockContent } from './format';
 
@@ -151,10 +151,15 @@ function addClass(attrs: MahAttr[], ...names: string[]): void {
   else attrs.push({ name: 'class', value: list.join(' ') });
 }
 
+/** Screens from this width down are tablets, unless a row or block says otherwise (`tablet-at`). */
+export const TABLET_AT = 991;
+
 export interface RowInfo {
   gap: number;
-  noStack: boolean;
-  stackAt: number;
+  /** One under the other on desktop (and in Outlook). */
+  under: boolean;
+  /** Where that changes, from wide to narrow. */
+  steps: { bp: number; under: boolean }[];
   rtl: boolean;
   valign: string;
 }
@@ -181,7 +186,7 @@ function setStyleAttr(n: MahElement, value: string): void {
   else n.attrs.push({ name: 'style', value });
 }
 
-const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id', 'fluid']);
+const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'stack-on', 'tablet-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id', 'fluid']);
 
 /** How an element shows when a phone reveals it (`hide-on="desktop"`): its own display. */
 function displayOf(name: string): { display: string; key: string } {
@@ -202,10 +207,22 @@ const attrOf = (attrs: MahAttr[], name: string) => attrs.find((a) => a.name === 
 
 /** A row's layout settings (shared by the compiler and the editor canvas). */
 export function rowInfo(attrs: MahAttr[], defaultStackAt: number): RowInfo {
+  const stackAt = px(attrOf(attrs, 'stack-at')) ?? defaultStackAt;
+  const on = attrOf(attrs, 'stack-on');
+  let under = false;
+  const steps: RowInfo['steps'] = [];
+  if (on !== undefined) {
+    const has = (device: string) => new RegExp(`(^|[\\s,])${device}($|[\\s,])`, 'i').test(on || '');
+    under = has('desktop');
+    const tablet = has('tablet');
+    const tabletAt = px(attrOf(attrs, 'tablet-at')) ?? TABLET_AT;
+    if (tablet !== under && tabletAt > stackAt) steps.push({ bp: tabletAt, under: tablet });
+    if (has('mobile') !== (steps.length ? tablet : under)) steps.push({ bp: stackAt, under: has('mobile') });
+  } else if (!attrs.some((a) => a.name === 'no-stack')) steps.push({ bp: stackAt, under: true });
   return {
     gap: px(attrOf(attrs, 'gap')) ?? 0,
-    noStack: attrs.some((a) => a.name === 'no-stack'),
-    stackAt: px(attrOf(attrs, 'stack-at')) ?? defaultStackAt,
+    under,
+    steps,
     rtl: (attrOf(attrs, 'dir') || '').toLowerCase() === 'rtl',
     valign: attrOf(attrs, 'valign') || 'top',
   };
@@ -228,10 +245,11 @@ export function rowTable(attrs: MahAttr[], info: RowInfo): { tableAttrs: MahAttr
   return { tableAttrs, own };
 }
 
-/** The media rule that stacks a row's cells. */
+const UNDER = { display: 'block', width: '100%', 'max-width': '100%', 'box-sizing': 'border-box' };
+
+/** The media rules that stack a row's cells, or put them side by side again. */
 export function stackRules(info: RowInfo): MediaRule[] {
-  if (info.noStack) return [];
-  return [{ bp: info.stackAt, selector: `.mah-s${info.stackAt}`, decls: { display: 'block', width: '100%', 'max-width': '100%', 'box-sizing': 'border-box' } }];
+  return info.steps.map(({ bp, under }) => (under ? { bp, selector: `.mah-s${bp}`, decls: UNDER } : { bp, selector: `.mah-b${bp}`, decls: { display: 'table-cell', 'max-width': 'none' } }));
 }
 
 /** One `<col>` as a `<td>`: attributes, generated style, and its media rules. */
@@ -241,24 +259,41 @@ export function colCell(colAttrs: MahAttr[], index: number, row: RowInfo): { att
   const attrs: MahAttr[] = [];
   const rules: MediaRule[] = [];
   const w = width && !/fr$/.test(width) && width !== 'auto' ? (px(width) !== undefined ? String(px(width)) : width) : null;
-  if (w) attrs.push({ name: 'width', value: w });
+  if (w && !row.under) attrs.push({ name: 'width', value: w });
   attrs.push({ name: 'valign', value: valign });
   colAttrs.forEach((a) => !['width', 'valign'].includes(a.name) && attrs.push({ ...a }));
   if (row.rtl) attrs.push({ name: 'dir', value: 'ltr' });
   const classes: string[] = [];
   const decls: string[] = [`vertical-align:${valign}`];
-  if (w) decls.push(`width:${/%$/.test(w) ? w : w + 'px'}`);
-  if (index > 0 && row.gap) {
-    const side = row.rtl ? 'right' : 'left';
-    decls.push(`padding-${side}:${row.gap}px`);
-    if (!row.noStack) {
+  const wide = w ? (/%$/.test(w) ? w : `${w}px`) : 'auto';
+  if (row.under) decls.push('display:block', 'width:100%', 'box-sizing:border-box');
+  else if (w) decls.push(`width:${wide}`);
+  const side = row.rtl ? 'right' : 'left';
+  const spaced = index > 0 && row.gap > 0;
+  if (spaced) decls.push(row.under ? `padding-top:${row.gap}px` : `padding-${side}:${row.gap}px`);
+  row.steps.forEach(({ bp, under }) => {
+    classes.push(under ? `mah-s${bp}` : `mah-b${bp}`);
+    if (!under) {
+      const cls = `mah-w${bp}-${wide.replace('%', 'p').replace(/[^\w]/g, '_')}`;
+      classes.push(cls);
+      rules.push({ bp, selector: `.${cls}`, decls: { width: wide } });
+    }
+    if (!spaced) return;
+    if (under) {
       const cls = `mah-g${row.rtl ? 'r' : ''}${row.gap}`;
       classes.push(cls);
-      rules.push({ bp: row.stackAt, selector: `.mah-s${row.stackAt}.${cls}`, decls: { [`padding-${side}`]: '0', 'padding-top': `${row.gap}px` } });
+      rules.push({ bp, selector: `.mah-s${bp}.${cls}`, decls: { [`padding-${side}`]: '0', 'padding-top': `${row.gap}px` } });
+      return;
     }
-  }
-  if (!row.noStack) classes.unshift(`mah-s${row.stackAt}`);
-  addClass(attrs, ...classes);
+    // Its own padding again, where the gap above was.
+    const own = longhands(parseDecls(attrOf(colAttrs, 'style') || ''));
+    const pad = (s: string) => own.filter((d) => d.prop === `padding-${s}`).pop()?.value;
+    const beside = { [`padding-${side}`]: pad(side) ?? `${row.gap}px`, 'padding-top': pad('top') ?? '0' };
+    const cls = `mah-n${hashKey(JSON.stringify(beside))}`;
+    classes.push(cls);
+    rules.push({ bp, selector: `.mah-b${bp}.${cls}`, decls: beside });
+  });
+  addClass(attrs, ...Array.from(new Set(classes)));
   return { attrs, style: decls.join(';'), rules };
 }
 
@@ -521,6 +556,8 @@ class Lowerer {
         this.warn('mah/row-child', `<row> holds <col> elements; <${c.name}> was put in a column of its own.`, c);
       }
       const col = c.name === 'col' ? c : el('col', [], [c]);
+      // Outlook has no columns that stack: a row of the table for each.
+      if (info.under && index > 0 && getAttr(col, 'hide-on') !== 'desktop') cells.push({ type: 'comment', value: '<!--[if mso]></tr><tr><![endif]-->' });
       const cell = this.col(col, index++, info);
       if (isElement(cell) && cell.name === 'mah-cells') cells.push(...cell.children);
       else cells.push(cell);
@@ -528,7 +565,8 @@ class Lowerer {
     const table = el('table', [...tableAttrs, ...own], [el('tr', [], cells)]);
     if (/(^|[;\s])margin(-\w+)?\s*:/.test(getAttr(n, 'style') || '')) table.attrs.push({ name: MARK.spacedRow, value: null });
     if (hasAttr(n, 'fluid')) {
-      if (info.noStack) this.warn('mah/fluid', 'A fluid row stacks by itself; with no-stack it stays a table.', n);
+      if (hasAttr(n, 'stack-on')) this.warn('mah/fluid', 'A fluid row stacks by itself on phones; with stack-on it follows that instead.', n);
+      else if (!info.steps.length) this.warn('mah/fluid', 'A fluid row stacks by itself; with no-stack it stays a table.', n);
       else table.attrs.push({ name: MARK.fluid, value: String(info.gap) });
     }
     return table;

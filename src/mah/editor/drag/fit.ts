@@ -77,7 +77,7 @@ function hasOwnLook(c: Component): boolean {
   if (c.get(MADE) && c.get(MADE) === madeKey(c)) return false;
   return getAttrs(c).some((a) => {
     if (a.name === 'style') return /background|border|shadow/.test(a.value || '');
-    return !['valign', 'gap', 'no-stack', 'stack-at', 'fluid', 'width', 'align', 'dir'].includes(a.name);
+    return !['valign', 'gap', 'no-stack', 'stack-at', 'stack-on', 'tablet-at', 'fluid', 'width', 'align', 'dir'].includes(a.name);
   });
 }
 

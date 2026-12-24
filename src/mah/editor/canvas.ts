@@ -316,7 +316,7 @@ export function canvasCss(editor: Editor): string {
   const state = getMahState(editor);
   if (!state) return '';
   const css = documentCss(state, true);
-  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state), linkHoverCss(state), rootCss(state), layoutRules(editor), hoverRules(editor), hiddenCss(editor)].join('\n');
+  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), layoutRules(editor), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state), linkHoverCss(state), rootCss(state), hoverRules(editor), hiddenCss(editor)].join('\n');
 }
 
 /** The wrapper stands in for `<body>`: its class and style, and the column rules' anchor. */

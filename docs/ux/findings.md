@@ -138,12 +138,12 @@ One person per round, and the runner got better too (before round 3: false "wron
 | A coloured word was a block of its own: clicks, paste went to it | 1.49.1 |
 | Dropped after the last `#end`: landed in the condition (the page scrolled at its end) | 1.49.2 |
 | Space below of Text styles went under every bullet too | 1.49.2 |
+| Stacked on desktop, side by side on tablets: only as two versions | 1.50 (a row's "Stack on", or dragging beside while on Tablet or Mobile) |
+| A picture dropped at the right of a wide heading went under it | 1.50 |
 
 Left open:
 
-- Stacked on desktop and side by side on smaller screens: only as two versions with "Hide on".
 - Several blocks at once: no size, gap or colour for all of them.
 - Conditions with "and" and "or" have no brackets. Building a long one took three tries (partly the runner: it can't tell several "and" or "is true" apart).
-- "Next to" a full-width heading does nothing.
 - Space below labels and values in cards and rows is still removed by hand.
 

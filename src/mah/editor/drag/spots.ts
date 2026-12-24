@@ -271,7 +271,7 @@ function beside(scene: Scene, p: Point, leaf: Component, own: Rect, width?: numb
   const target = besideable(scene, leaf);
   const r = target && (target === leaf ? own : scene.rectOf(target));
   if (!target || !r || !contains(r, p)) return undefined;
-  const w = width ?? clamp(r.width * 0.18, 10, 48);
+  const w = width ?? clamp(r.width * 0.18, 10, 96);
   const { sideways } = scene;
   const zone = { top: r.top, height: r.height, width: w };
   if (p.x < r.left + w && (sideways === undefined || sideways < -24)) return { mode: 'left', target, near: leaf, zone: { ...zone, left: r.left } };

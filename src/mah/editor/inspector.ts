@@ -68,6 +68,7 @@ import { T, includeSlotsOf } from './convert';
 import { mahLogicSection } from './logic';
 import { componentTargetOf } from './extract';
 import { ownerOf, useEverywhere, useInfo, useOriginal } from './componentEdit';
+import { setStackedOn, stackedOn } from './rowLayout';
 import { Tier, hiddenOn, toggleHidden } from './visibility';
 import { mahBreakpoints, tierMaxWidth } from './responsive';
 import { evEditComponent, getMahState } from './state';
@@ -160,7 +161,7 @@ const LAYOUT_FIRST: Record<string, string[]> = {
   section: ['Max width', 'Full bleed'],
   box: ['Width', 'Align'],
   div: ['Width', 'Align'],
-  row: ['Layout', '', 'Gap', 'Columns', 'Width', 'Stack'],
+  row: ['Layout', '', 'Gap', 'Columns', 'Width', 'Stack on'],
   btn: ['Link', 'Align', 'Width'],
   img: ['Source', 'Size', 'Align', 'Alt text', 'Link'],
   menu: ['', 'Align', 'Layout', 'Link colour'],
@@ -674,13 +675,8 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
       placed,
     );
     add(
-      'Stack',
-      toggleField(b, {
-        attr: 'no-stack',
-        label: 'On small screens',
-        read: () => readAttr(cmp, 'no-stack') === undefined,
-        write: (on) => setAttrs(cmp, { 'no-stack': on ? '' : null }),
-      }),
+      'Stack on',
+      stackOnField(editor, cmp),
     );
     add(
       'Stack below',
@@ -836,32 +832,38 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
   return sec.el;
 }
 
-function hideOnField(editor: Editor, cmp: Component): Field {
-  const el = h('div', { class: `${CLS}-seg`, role: 'group', 'aria-label': 'Hide on', 'data-attr': 'hide-on' });
-  const devices: { tier: Tier; title: string }[] = [
-    { tier: 'mobile', title: 'Hidden on phones' },
-    { tier: 'tablet', title: 'Hidden on tablets' },
-    { tier: 'desktop', title: 'Hidden on desktop and in Outlook' },
-  ];
-  const buttons = devices.map(({ tier, title }) => {
-    const btn = h('button', { type: 'button', role: 'checkbox', class: `${CLS}-seg-btn`, title, 'aria-label': title }, uiIcon(tier));
-    btn.addEventListener('click', () => {
-      const next = toggleHidden(hiddenOn(editor, cmp), tier);
-      const wide = `${tierMaxWidth('tablet', mahBreakpoints(editor))}`;
-      const on = next.includes('mobile') ? 'mobile' : next.length ? 'desktop' : '';
-      setAttrs(cmp, { 'hide-on': on, 'hide-at': on && (on === 'mobile') === next.includes('tablet') ? wide : '' });
-      update();
-    });
+/** Devices as buttons, any of them on. */
+function deviceField(attr: string, label: string, titles: Record<Tier, string>, read: () => Tier[], toggle: (tier: Tier) => void): Field {
+  const el = h('div', { class: `${CLS}-seg`, role: 'group', 'aria-label': label, 'data-attr': attr });
+  const devices: Tier[] = ['mobile', 'tablet', 'desktop'];
+  const update = () => {
+    const on = read();
+    buttons.forEach((b, i) => b.setAttribute('aria-checked', String(on.includes(devices[i]))));
+  };
+  const buttons = devices.map((tier) => {
+    const btn = h('button', { type: 'button', role: 'checkbox', class: `${CLS}-seg-btn`, title: titles[tier], 'aria-label': titles[tier] }, uiIcon(tier));
+    btn.addEventListener('click', () => (toggle(tier), update()));
     el.appendChild(btn);
     return btn;
   });
-  const update = () => {
-    const on = hiddenOn(editor, cmp);
-    buttons.forEach((b, i) => b.setAttribute('aria-checked', String(on.includes(devices[i].tier))));
-  };
   update();
   return { el, update };
 }
+
+const hideOnField = (editor: Editor, cmp: Component): Field =>
+  deviceField('hide-on', 'Hide on', { mobile: 'Hidden on phones', tablet: 'Hidden on tablets', desktop: 'Hidden on desktop and in Outlook' }, () => hiddenOn(editor, cmp), (tier) => {
+    const next = toggleHidden(hiddenOn(editor, cmp), tier);
+    const wide = `${tierMaxWidth('tablet', mahBreakpoints(editor))}`;
+    const on = next.includes('mobile') ? 'mobile' : next.length ? 'desktop' : '';
+    setAttrs(cmp, { 'hide-on': on, 'hide-at': on && (on === 'mobile') === next.includes('tablet') ? wide : '' });
+  });
+
+/** Where the columns are one under the other; side by side on the rest. */
+const stackOnField = (editor: Editor, row: Component): Field =>
+  deviceField('stack-on', 'Stack on', { mobile: 'One under the other on phones', tablet: 'One under the other on tablets', desktop: 'One under the other on desktop and in Outlook' }, () => stackedOn(editor, row), (tier) => {
+    const on = stackedOn(editor, row);
+    setStackedOn(editor, row, on.includes(tier) ? on.filter((t) => t !== tier) : [...on, tier]);
+  });
 
 /** Hidden on phones or on desktop (`hide-on`); desktop-hidden content never reaches classic Outlook. */
 function visibilitySection(editor: Editor, cmp: Component, fields: Field[], own: boolean): HTMLElement {

@@ -6,6 +6,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { px } from '../../lower';
 import { T } from '../convert';
+import { besideFromHere } from '../rowLayout';
 import { getMahState } from '../state';
 import { fitInto, hugIcons, shareWidths, simplify } from './fit';
 import { Item, attrsOf, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isTextual, itemsIn, kids, kindOf, plainOf, typeOf } from './kinds';
@@ -207,16 +208,20 @@ export function placeBeside(load: Load, target: Component, side: Side): Componen
     return placeColumns(load, parent.parent()!, parent.index() + (side === 'right' ? 1 : 0));
   }
   const room = load.widthOf(parent);
+  // On a tablet or phone: beside each other from there down, and as they were on the wider ones, in the same order.
+  const here = besideFromHere(load.editor);
+  const first = items.find(isComponent);
+  const was = here && first?.parent() === parent ? (first.index() < target.index() ? 'left' : 'right') : side;
   return moving(load, () => {
     const blocks = items.filter((i) => !isDirective(i));
     const icon = isIcon(target) || (blocks.length === 1 && isIcon(blocks[0]));
-    const row = put(parent, rowDef(icon ? { gap: '16px', valign: 'middle', 'no-stack': null } : { gap: '16px' }), target.index());
+    const row = put(parent, rowDef(here ? { gap: '16px', valign: 'middle', ...Object.fromEntries(Object.entries(here).filter(([, v]) => v !== '')), ...(was === side ? {} : { dir: 'rtl' }) } : icon ? { gap: '16px', valign: 'middle', 'no-stack': null } : { gap: '16px' }), target.index());
     if (target.get('mahBlank')) row.set('mahBlank', true);
     const own = put(row, colDef(isIcon(target) ? `${imageWidth(target)}px` : ''));
     put(own, target);
-    const cols = placeColumns({ ...load, items }, row, side === 'left' ? 0 : 1);
+    const cols = placeColumns({ ...load, items }, row, was === 'left' ? 0 : 1);
     shareWidths(row);
-    fitInto(row, room);
+    here || fitInto(row, room);
     return cols;
   });
 }

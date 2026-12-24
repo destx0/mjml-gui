@@ -63,6 +63,8 @@ export const TAGS: Record<string, TagSpec> = {
       gap: { doc: 'Space between columns (px)', values: ['8px', '16px', '24px'] },
       'stack-at': { doc: 'Columns stack below this width (px)' },
       'no-stack': { doc: 'Stay side by side on phones', kind: 'bool' },
+      'stack-on': { doc: 'The devices columns are stacked on, side by side on the others', values: ['desktop', 'desktop tablet', 'desktop mobile', 'tablet', 'tablet mobile', 'mobile'] },
+      'tablet-at': { doc: 'Tablets are up to this wide, for stack-on (px)' },
       fluid: { doc: 'Stack without media queries (Gmail apps)', kind: 'bool' },
       valign: VALIGN,
       dir: { doc: 'rtl: the last column shows first on desktop', values: ['ltr', 'rtl'] },

@@ -214,8 +214,8 @@ export default function loadMahOverlay(editor: Editor): void {
         if (!a || !bEl) continue;
         const ra = rectOf(a, box);
         const rb = rectOf(bEl, box);
-        // Stacked (a phone width): no grips.
-        if (Math.abs(ra.top - rb.top) > 4 && rb.left <= ra.left) continue;
+        // Stacked on this device: no grips.
+        if (Math.abs(ra.top - rb.top) > 4 && Math.abs(rb.left - ra.left) < Math.min(ra.width, rb.width) / 2) continue;
         const x = (ra.left + ra.width + rb.left) / 2;
         if (!inside(x, ra.top + 4, box)) continue;
         const grip = document.createElement('div');
@@ -321,15 +321,16 @@ export default function loadMahOverlay(editor: Editor): void {
   editor.on('component:toggled canvas:frame:load frame:load change:device canvas:zoom canvas:coords rte:enable rte:disable', schedule);
   editor.on(evMahState, refreshIssues);
   const onScroll = () => schedule();
+  // Panels opening and closing move the canvas without an editor event; on another device the blocks take their places after it.
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onScroll) : null;
   editor.on('canvas:frame:load frame:load', () => {
     const win = editor.Canvas?.getWindow?.();
     win?.addEventListener('scroll', onScroll, { passive: true });
     win?.addEventListener('resize', onScroll);
+    [editor.Canvas?.getFrameEl?.(), editor.getWrapper()?.getEl()].forEach((el) => el && ro?.observe(el));
     refreshIssues();
   });
   window.addEventListener('resize', onScroll);
-  // Panels opening and closing move the canvas without an editor event.
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onScroll) : null;
   editor.onReady?.(() => {
     const c = editor.Canvas?.getElement?.();
     c && ro?.observe(c);

@@ -76,7 +76,7 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
     took.scrolls++;
     // Where it is once the canvas stands still.
     await sleep(350);
-    return (await call('block', `#${b.id}`)) || b;
+    return { ...b, ...(await call('block', `#${b.id}`, -100000)), scrolled: b.scrolled };
   };
   const inside = (b, x, y) => ({ x: b.x + b.w * x, y: b.y + b.h * y });
 
@@ -139,7 +139,7 @@ export async function startSession({ base = 'http://127.0.0.1:24817', size = LAP
         // The preview shows something else: on to where the block is now, as anyone would.
         if (!right && took.corrections < 3) {
           took.corrections++;
-          const now = await call('block', `#${goal.id}`);
+          const now = await call('block', `#${goal.id}`, -100000);
           if (now) return inside(now, spot.x, spot.y);
         }
         for (let i = 0; pick && i < offered.length && !(await call('bar')).some((c) => c.on && c.label === pick); i++) {

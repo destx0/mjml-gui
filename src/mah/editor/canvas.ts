@@ -95,6 +95,8 @@ img[data-mah-align] { display: block; float: none; }
 img[data-mah-align="center"] { margin-left: auto !important; margin-right: auto !important; }
 img[data-mah-align="right"] { margin-left: auto !important; }
 raw { display: block; }
+/* Room under the email: what goes after its last block isn't dropped at the very edge, which scrolls. */
+[data-mah-dragging] body { padding-bottom: 160px; }
 [data-mah-dragging], [data-mah-dragging] * { cursor: grabbing !important; user-select: none !important; }
 [data-mah-dragging] .gjs-hovered, [data-mah-dragging] .gjs-selected { outline: none !important; }
 `;

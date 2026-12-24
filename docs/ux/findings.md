@@ -112,3 +112,38 @@ Left open:
 - A click on a row selects a column; the row is one step up.
 - Which test case the preview shows is chosen in Data, looked for on the condition's label.
 - The counts in the status bar aren't understood.
+
+## The whole letter from basic elements, per device, three rounds (v1.49)
+
+A new beginner (Sonnet) each time builds the whole letter: every text and condition, and its sizes and gaps for desktop, tablet and phone. Basic elements only. Found, fixed, next one. Sizes: every text the letter has a size for, measured on the canvas.
+
+| | Round 1 (v1.48) | Round 2 (v1.49.0) | Round 3 (v1.49.1) |
+|---|---|---|---|
+| Steps | 1500 | 1627 | 1095 |
+| Effort | 3466 | 3587 | 3217 |
+| Text sizes right, desktop / tablet / phone | 97 / 97 / 97 of 102 | 98 / 97 / 98 of 98 | 98 / 98 / 98 of 98 |
+| "Oops" in the diary | 36 | 28 | 28 |
+| Steps with nothing to show | 66 | 49 | 45 |
+| Not possible | banner on tablet | – | – |
+
+One person per round, and the runner got better too (before round 3: false "wrong place" reports, long drags), so part of the gain is the tool's. Effort fell less than steps: the third dragged far more (186 drags, against 69 and 87).
+
+| Found | Fixed in |
+|---|---|
+| Size and gaps per device were set text by text | 1.49.0 (Text styles, "All others", Side space) |
+| Double click never opened a button's text | 1.49.0 |
+| Nothing could differ on tablets only ("Hide on") | 1.49.0 |
+| Paste did nothing once the original was deleted; no Cut | 1.49.0 |
+| A box in a box jumped to the top with Alt+Down; bullets left their list | 1.49.0 |
+| A coloured word was a block of its own: clicks, paste went to it | 1.49.1 |
+| Dropped after the last `#end`: landed in the condition (the page scrolled at its end) | 1.49.2 |
+| Space below of Text styles went under every bullet too | 1.49.2 |
+
+Left open:
+
+- Stacked on desktop and side by side on smaller screens: only as two versions with "Hide on".
+- Several blocks at once: no size, gap or colour for all of them.
+- Conditions with "and" and "or" have no brackets. Building a long one took three tries (partly the runner: it can't tell several "and" or "is true" apart).
+- "Next to" a full-width heading does nothing.
+- Space below labels and values in cards and rows is still removed by hand.
+

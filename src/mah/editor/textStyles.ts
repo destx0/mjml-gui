@@ -25,6 +25,16 @@ export const TEXT_KINDS: { kind: TextKind; label: string; title: string; many: s
 
 const TAGS: Record<TextKind, string[]> = { p: ['p', 'li'], h1: ['h1'], h2: ['h2'], h3: ['h3'] };
 const selectorOf = (kind: TextKind) => TAGS[kind].join(', ');
+/** Space above and below is the paragraphs': bullets under each other keep theirs. */
+const spaced = (kind: TextKind, prop: string) => (kind === 'p' && prop.startsWith('margin-') ? 'p' : selectorOf(kind));
+function writeStyle(editor: Editor, tier: Tier, kind: TextKind, values: Record<string, string>, opts: { avoidStore?: boolean } = {}): void {
+  const all = selectorOf(kind);
+  const own = Object.entries(values).filter(([prop]) => spaced(kind, prop) !== all);
+  // Written for both before v1.49.2: no longer for bullets.
+  const rest = { ...values, ...Object.fromEntries(own.map(([prop]) => [prop, ''])) };
+  writeEmailRule(editor, tier, all, rest, opts);
+  own.length && writeEmailRule(editor, tier, 'p', Object.fromEntries(own), opts);
+}
 export const textKindOf = (cmp: Component): TextKind | undefined => TEXT_KINDS.find((k) => TAGS[k.kind].includes(String(cmp.get('mahTag'))))?.kind;
 
 /** What a text style holds. */
@@ -41,7 +51,7 @@ function ownValue(editor: Editor, kind: TextKind, tier: Tier, prop: string): str
   const items = parseCss(readEmailStyleText(state));
   const max = isMahOverrideTier(tier) ? tierMaxWidth(tier, mahBreakpoints(editor)) : 0;
   const rules = max ? items.flatMap((it) => (it.type === 'at' && it.name === 'media' && maxWidthOf(it.prelude) === max ? it.rules || [] : [])) : items;
-  return last(rules.flatMap((r) => (r.type === 'rule' && r.selector === selectorOf(kind) ? r.decls : [])), prop) || '';
+  return last(rules.flatMap((r) => (r.type === 'rule' && [selectorOf(kind), spaced(kind, prop)].includes(r.selector) ? r.decls : [])), prop) || '';
 }
 
 /** What a plain text of a kind has on a device: the stylesheets', then the email's own. */
@@ -102,6 +112,7 @@ export const withOwnLook = (editor: Editor, kind: TextKind): Component[] =>
 function dropRepeats(editor: Editor, kind: TextKind, prop: string, was: string): void {
   textsOf(editor, kind).forEach((c) => {
     const value = ownLook(c)(prop);
+    if (c.get('mahTag') === 'li' && prop.startsWith('margin-')) return;
     if (!value || value !== was) return;
     const tiers = getMahOverrides(editor, c);
     if (!tiers.tablet?.[prop] && !tiers.mobile?.[prop]) letFollow(editor, c, [prop]);
@@ -116,13 +127,14 @@ export function useForAll(editor: Editor, cmp: Component): void {
   if (!kind) return;
   const own = ownLook(cmp);
   const tiers = getMahOverrides(editor, cmp);
-  const base = Object.fromEntries(PROPS.map((p) => [p, own(p)]).filter(([, v]) => v));
+  const props = cmp.get('mahTag') === 'li' ? PROPS.filter((p) => !p.startsWith('margin-')) : PROPS;
+  const base = Object.fromEntries(props.map((p) => [p, own(p)]).filter(([, v]) => v));
   editor.UndoManager.group(() => {
     TIERS.forEach((tier) => {
-      const values = tier === 'desktop' ? base : Object.fromEntries(PROPS.map((p) => [p, tiers[tier as 'tablet' | 'mobile']?.[p] || '']).filter(([, v]) => v));
-      if (Object.keys(values).length) writeEmailRule(editor, tier, selectorOf(kind), values);
+      const values = tier === 'desktop' ? base : Object.fromEntries(props.map((p) => [p, tiers[tier as 'tablet' | 'mobile']?.[p] || '']).filter(([, v]) => v));
+      if (Object.keys(values).length) writeStyle(editor, tier, kind, values);
     });
-    letFollow(editor, cmp, PROPS);
+    letFollow(editor, cmp, props);
     Object.entries(base).forEach(([prop, value]) => dropRepeats(editor, kind, prop, String(value)));
   });
 }
@@ -157,7 +169,7 @@ export function textStyleBinding(editor: Editor, kindNow: () => TextKind): Bindi
           following.set(editor, { ...mine, [key]: edits['line-height'] });
         } else if (!edits['font-size'] && mine[key] === line) edits['line-height'] = '';
       }
-      writeEmailRule(editor, tier, selectorOf(kind), edits, store);
+      writeStyle(editor, tier, kind, edits, store);
       if (!opts.transient) before.forEach(([p, was]) => (dropRepeats(editor, kind, p, was), dropRepeats(editor, kind, p, textStyleAt(editor, kind, 'desktop', p))));
     };
     opts.transient ? run() : editor.UndoManager.group(run);

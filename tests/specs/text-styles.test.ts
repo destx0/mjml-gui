@@ -61,6 +61,17 @@ describe('text styles in the editor', () => {
   }));
   afterEach(() => editor.destroy());
 
+  test('space above and below is for paragraphs, not for each bullet', () => {
+    const b = textStyleBinding(editor, () => 'p');
+    b.set({ 'style:margin-bottom': '28px', 'style:font-size': '18px' });
+    expect(source()).toMatch(/p, li \{ font-size: 18px; line-height: 27px; \}/);
+    expect(source()).toMatch(/(^|\s)p \{ margin-bottom: 28px; \}/);
+    expect(b.get('style:margin-bottom')).toMatchObject({ value: '28px', inherited: false });
+    b.set({ 'style:margin-bottom': '' });
+    expect(source()).not.toContain('28px;');
+    expect(b.get('style:margin-bottom')).toMatchObject({ value: '16px', inherited: true });
+  });
+
   test('show what the stylesheet says, and write each device', () => {
     const b = textStyleBinding(editor, () => 'p');
     expect(b.get('style:font-size')).toMatchObject({ value: '16px', inherited: true });

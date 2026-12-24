@@ -18,6 +18,7 @@ import { getMahState, isMahActive } from '../../mah/editor/state';
 import { readAttr, setAttrs } from '../../mah/editor/attrs';
 import { MAH_BLOCK_PREFIX } from '../../mah/editor/blocks';
 import { T } from '../../mah/editor/convert';
+import { getResponsive } from '../../responsive';
 import { openConditions } from '../../mah/editor/conditions';
 import { compareFlags, textFlags } from '../../mah/editor/textFlags';
 import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
@@ -396,9 +397,9 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.dataImport': () => editor.runCommand(cmdImportCases, { force: true }),
       'view.width': { value: `${getCurrentCanvasWidth(editor) || '?'} px`, step: widthStep },
       'view.scale': { value: scaleText(getCanvasScaleMode(editor)), step: scaleStep },
-      'view.mobile': () => editor.setDevice('Mobile'),
-      'view.tablet': () => editor.setDevice('Tablet'),
-      'view.desktop': () => editor.setDevice('Desktop'),
+      'view.mobile': () => getResponsive(editor).setTier('mobile'),
+      'view.tablet': () => getResponsive(editor).setTier('tablet'),
+      'view.desktop': () => getResponsive(editor).setTier('desktop'),
       'view.client': { value: getClientPreview(editor)?.short || 'Off', deep: true, step: clientStep },
       'code.apply': !!dock?.isDirty() && (() => dock.apply()),
       'code.format': !!dock && code(() => dock.format()),

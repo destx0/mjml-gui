@@ -54,6 +54,10 @@ function ownValue(editor: Editor, kind: TextKind, tier: Tier, prop: string): str
   return last(rules.flatMap((r) => (r.type === 'rule' && [selectorOf(kind), spaced(kind, prop)].includes(r.selector) ? r.decls : [])), prop) || '';
 }
 
+/** Everything the text styles have of their own on a device. */
+export const textStylesOn = (editor: Editor, tier: Tier): { kind: TextKind; prop: string; value: string }[] =>
+  TEXT_KINDS.flatMap(({ kind }) => PROPS.map((prop) => ({ kind, prop, value: ownValue(editor, kind, tier, prop) }))).filter((v) => v.value);
+
 /** What a plain text of a kind has on a device: the stylesheets', then the email's own. */
 export function textStyleAt(editor: Editor, kind: TextKind, tier: Tier, prop: string): string {
   const state = getMahState(editor);

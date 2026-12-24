@@ -55,8 +55,9 @@ import { readSpacing } from '../../ui/canvasInspector';
 import { alignBinding } from './alignment';
 import { colsOf, fillRow, shareWidths } from './drag/fit';
 import { isSpacer } from './drag/kinds';
-import { TEXT_KINDS, TextKind, followAll, textKindOf, textStyleBinding, useForAll, withOwnLook } from './textStyles';
+import { TEXT_KINDS, TextKind, followAll, textKindOf, textStyleBinding, textStylesOn, useForAll, withOwnLook } from './textStyles';
 import { sideSpaceBinding } from './sideSpace';
+import { TierValues, evDeviceValues } from '../../inspector/deviceStrip';
 import { blockDefaultsField, blockKindLabel, hasBlockDefaults } from './blockDefaults';
 import { CONDITIONS_CSS, showWhenField } from './conditions';
 import { createMahBinding, getAttrs, readAttr, setAttrs, withValues } from './binding';
@@ -78,6 +79,8 @@ import { docStackAt } from './types';
 export interface Built {
   el: HTMLElement;
   update(): void;
+  /** What Tablet and Mobile have of their own (the whole email's). */
+  tiers?(): TierValues;
 }
 
 const section = (title: string, icon?: UiIconName) => {
@@ -1143,6 +1146,7 @@ function textStylesSection(editor: Editor, fields: Field[]): HTMLElement {
     textKind = v.kind as TextKind;
     showColor();
     update();
+    editor.trigger(evDeviceValues);
   });
   add('For', segmentedField(kinds, { attr: 'kind', segments: TEXT_KINDS.map((k) => ({ value: k.kind, label: k.label, title: k.title })) }));
   add(
@@ -1221,6 +1225,16 @@ export function bodyBinding(editor: Editor): Binding {
     canOverride: () => false,
     commit: (values) => write(values),
   };
+}
+
+/** Of the whole email: its text styles and side space. */
+function emailTiers(editor: Editor): TierValues {
+  const side = sideSpaceBinding(editor);
+  const on = (tier: 'tablet' | 'mobile') => [
+    ...[side.own(tier)].filter(Boolean).map((value) => ({ prop: 'side', value })),
+    ...textStylesOn(editor, tier).map(({ kind, prop, value }) => ({ prop, value, of: TEXT_KINDS.find((k) => k.kind === kind)!.label, away: kind !== textKind })),
+  ];
+  return { tablet: on('tablet'), mobile: on('mobile') };
 }
 
 export function mahEmailSections(editor: Editor): Built {
@@ -1342,7 +1356,7 @@ export function mahEmailSections(editor: Editor): Built {
     arrange(body, bb, fields, BODY_FIRST, 'body');
     el.append(body.el, textStylesSection(editor, fields));
   }
-  return { el, update: () => fields.forEach((f) => f.update()) };
+  return { el, update: () => fields.forEach((f) => f.update()), tiers: () => emailTiers(editor) };
 }
 
 export const MAH_PANEL_CSS = `

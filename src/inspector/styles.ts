@@ -30,19 +30,27 @@ export const INSPECTOR_CSS = `
 .${C}-icon-btn:disabled { opacity: 0.3; cursor: default; }
 .${C}-icon-btn[aria-pressed="true"] { background: var(--mj-active); color: var(--mj-fg); }
 
-/* ---------- device strip ---------- */
-.${C}-tierbar { padding: 9px 12px; border-bottom: 1px solid var(--mj-line); display: grid; gap: 6px; }
-.${C}-dot { position: absolute; top: 4px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--mj-override); }
-.${C}-tierbar-head { display: flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; font-weight: 500; color: var(--mj-fg-2); cursor: default; }
-.${C}-tierbar-meta { color: var(--mj-fg-3); font-weight: 400; }
-.${C}-tierbar-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
-.${C}-tierbar-row .${C}-link { margin-left: 0; }
-.${C}-tierbar-row .${C}-tierbar-warn + .${C}-link { margin-left: auto; }
-.${C}-tierbar-head svg { width: 14px; height: 14px; color: var(--mj-fg-2); }
-.${C}-tierbar[data-tier="tablet"] .${C}-tierbar-head, .${C}-tierbar[data-tier="desktop"] .${C}-tierbar-head,
-.${C}-tierbar[data-tier="tablet"] .${C}-tierbar-head svg, .${C}-tierbar[data-tier="desktop"] .${C}-tierbar-head svg { color: var(--mj-override); }
-.${C}-tierbar-warn { display: inline-flex; align-items: center; gap: 6px; color: var(--mj-fg-2); line-height: 16px; cursor: default; }
-.${C}-tierbar-warn svg { width: 13px; height: 13px; color: var(--mj-override); }
+/* ---------- devices ---------- */
+.${C}-devices { display: flex; align-items: center; gap: 2px; padding: 6px 12px; border-bottom: 1px solid var(--mj-line); container-type: inline-size; }
+.${C}-devices .${C}-seg { flex: 1; }
+@container (max-width: 225px) { .${C}-devices-name { display: none; } }
+.${C}-devices .${C}-seg-btn { gap: 4px; flex: 1 1 0; padding: 0 2px; font-weight: 500; }
+.${C}-devices .${C}-seg-btn svg { width: 14px; height: 14px; }
+.${C}-devices .${C}-seg-btn:not([aria-checked="true"]):hover { background: var(--mj-hover); }
+.${C}-devices-count { color: var(--mj-override); font-variant-numeric: tabular-nums; }
+.${C}-devices-count:empty { display: none; }
+/* Always there, so the devices stay under the pointer. */
+.${C}-devices-end { display: flex; align-items: center; flex: none; width: 48px; }
+.${C}-devices-warn { display: inline-flex; padding: 0 3px; color: var(--mj-override); cursor: default; }
+.${C}-devices-warn svg { width: 14px !important; height: 14px !important; }
+.${C}-devices-clear { color: var(--mj-override); }
+.${C}-devices-clear[hidden] { display: none; }
+.${C}-devs { display: inline-flex; flex: none; margin-left: 3px; color: var(--mj-override); vertical-align: middle; }
+.${C}-row-lab:has(> .${C}-devs) { white-space: normal; line-height: 14px; }
+.${C}-devs svg { width: 12px !important; height: 12px !important; }
+.${C}-dev { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 14px; padding: 0; border: 0; border-radius: 3px; background: none; color: inherit !important; cursor: pointer; }
+.${C}-dev:hover { background: var(--mj-override-soft); }
+.${C}-sec-collapsible[data-open] > .${C}-sec-head .${C}-devs-in { display: none; }
 .${C}-link { border: 0; background: none; padding: 0; margin-left: 6px; color: var(--mj-accent); cursor: pointer; font-weight: 500; }
 .${C}-link:hover { text-decoration: underline; }
 .${C}-link.mah-part-of { display: block; margin: 8px 12px 0; }

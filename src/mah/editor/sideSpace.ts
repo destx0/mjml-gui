@@ -5,21 +5,20 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import type { Binding, FieldValue } from '../../inspector/binding';
-import { getResponsive } from '../../responsive';
+import { Tier, getResponsive } from '../../responsive';
 import { CssItem, longhands, parseCss, parseDecls } from '../css';
 import { withValues } from './attrs';
 import { setBodyAttrs } from './emailSettings';
 import { isMahOverrideTier, mahBreakpoints, readEmailStyleText, tierMaxWidth, writeEmailRule } from './responsive';
 import { getMahState } from './state';
 
-export function sideSpaceBinding(editor: Editor): Binding {
+export function sideSpaceBinding(editor: Editor): Binding & { own(tier: Tier): string } {
   const ctrl = getResponsive(editor);
   const attr = (name: string) => String(getMahState(editor)?.body?.find((a) => a.name === name)?.value ?? '');
   const classNow = () => attr('class').split(/\s+/).filter(Boolean)[0];
   const sideOf = (decls: { prop: string; value: string; important: boolean }[]) => longhands(decls).filter((d) => d.prop === 'padding-left').pop()?.value || '';
 
-  const own = (): string => {
-    const tier = ctrl.getTier();
+  const own = (tier = ctrl.getTier()): string => {
     if (!isMahOverrideTier(tier)) return sideOf(parseDecls(attr('style')));
     const state = getMahState(editor);
     const max = `${tierMaxWidth(tier, mahBreakpoints(editor))}px`;
@@ -49,6 +48,7 @@ export function sideSpaceBinding(editor: Editor): Binding {
     });
   };
   return {
+    own,
     editor,
     cmp: editor.getWrapper() as Component,
     get tier() {

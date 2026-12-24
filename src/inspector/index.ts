@@ -4,19 +4,20 @@
  * nothing selected it shows the email's settings, dark mode, client preview
  * and delivery checks.
  *
- * On Tablet/Mobile, edits become `@media` rules for that tier (the strip at
- * the top says so); Desktop edits the base styles Outlook shows.
+ * On Tablet/Mobile, edits become `@media` rules for that tier (the devices at
+ * the top switch, see `deviceStrip.ts`); Desktop edits the base styles Outlook shows.
  */
 import { evMahState, getMahState, isMahActive } from '../mah/editor/state';
 import { MAH_PANEL_CSS, mahEmailSections, mahSections } from '../mah/editor/inspector';
 import { LINK_CSS } from './links';
 import { DESIGN_ROWS_CSS } from '../mah/editor/designRows';
-import { clearMahTierOverrides, getMahOverrides, isMahOverrideTier, targetClassOf, tierMaxWidth } from '../mah/editor/responsive';
+import { clearMahTierOverrides, getMahOverrides, targetClassOf, tierMaxWidth } from '../mah/editor/responsive';
 import { T as MAH_T } from '../mah/editor/convert';
 import type { Component, Editor } from 'grapesjs';
 import { altKeyHint, keyHint } from '../core/dom';
 import { UiIconName, uiIcon } from '../icons';
-import { Tier, getResponsive, evResponsiveUpdate } from '../responsive';
+import { TierOverrides, getResponsive, evResponsiveUpdate } from '../responsive';
+import { TierValues, arrive, createDeviceStrip, evDeviceValues } from './deviceStrip';
 import { CLS, escapeHtml, h } from './fields';
 import { INSPECTOR_CSS } from './styles';
 import { evProjectSettings } from '../library/projectSettings';
@@ -55,7 +56,10 @@ const TAG_ICONS: Record<string, UiIconName> = { section: 'layout', img: 'tImage'
 
 export const typeMeta = (type: string) => TYPE_META[type] || { label: type.replace(/^mahl?-/, ''), icon: 'blocks' as UiIconName };
 
-const tierLabel = (tier: Tier) => tier[0].toUpperCase() + tier.slice(1);
+const ownValues = (own: TierOverrides): TierValues => {
+  const list = (tier: 'tablet' | 'mobile') => Object.entries(own[tier] || {}).map(([prop, value]) => ({ prop, value }));
+  return { tablet: list('tablet'), mobile: list('mobile') };
+};
 
 function ensureCss() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjf]')) return;
@@ -195,6 +199,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const cmp = editor.getSelected() as Component | undefined;
     const scroll = el.querySelector(`.${CLS}-scroll`)?.scrollTop || 0;
     const searching = search.el.contains(document.activeElement);
+    const inStrip = !!document.activeElement?.closest(`.${CLS}-devices`);
     el.innerHTML = '';
     built = null;
     if (!isMahActive(editor)) {
@@ -210,61 +215,34 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     else el.appendChild(header(cmp));
     const mahType = cmp ? String(cmp.get('type') || '') : '';
     const hasStyle = cmp && ![MAH_T.directive, MAH_T.comment, MAH_T.include, 'mahl-slot'].includes(mahType);
-    if (hasStyle) {
-      const tier = ctrl.getTier();
-      const bp = ctrl.getBreakpoints();
-      const strip = h('div', { class: `${CLS}-tierbar`, 'data-tier': tier });
-      const head = (label: string, meta: string, tip: string) =>
-        h('div', { class: `${CLS}-tierbar-head`, title: tip }, `${uiIcon(tier as UiIconName)}<span>${label}</span>${meta ? `<span class="${CLS}-tierbar-meta">${meta}</span>` : ''}`);
-      if (!isMahOverrideTier(tier)) {
-        strip.appendChild(head('Base styles', '', 'Desktop styles are written inline (Outlook shows these).'));
-      } else {
-        const maxW = tierMaxWidth(tier, bp);
-        const cls = targetClassOf(editor, cmp, false);
-        const meta = cls ? `≤ ${maxW}px · .${cls}` : `≤ ${maxW}px`;
-        strip.appendChild(
-          head(
-            `${tierLabel(tier)} @media`,
-            meta,
-            `Writes @media (max-width: ${maxW}px) rules into this email’s <style> block.`,
-          ),
-        );
-        const row = h('div', { class: `${CLS}-tierbar-row` });
-        row.appendChild(
-          h(
-            'span',
-            { class: `${CLS}-tierbar-warn`, title: 'Outlook desktop ignores @media rules and keeps the Desktop base styles.' },
-            `${uiIcon('alert')}<span>Not in Outlook desktop</span>`,
-          ),
-        );
-        const base = h('button', { type: 'button', class: `${CLS}-link`, title: 'Switch to Desktop base styles' }, 'Edit base');
-        base.addEventListener('click', () => ctrl.setTier('desktop'));
-        row.appendChild(base);
-        const overrides = getMahOverrides(editor, cmp);
-        if (overrides[tier] && Object.keys(overrides[tier]!).length) {
-          const clear = h('button', { type: 'button', class: `${CLS}-link`, title: `Clear this element’s ${tierLabel(tier)} @media rules` }, 'Clear');
-          clear.addEventListener('click', () => clearMahTierOverrides(editor, cmp, tier));
-          row.appendChild(clear);
-        }
-        strip.appendChild(row);
-      }
-      el.appendChild(strip);
-    }
+    const bp = ctrl.getBreakpoints();
+    const cls = cmp && hasStyle ? targetClassOf(editor, cmp, false) : null;
+    const note = (tier: 'tablet' | 'mobile') => `Up to ${tierMaxWidth(tier, bp)}px wide: @media rules${cls ? ` for .${cls}` : ''} in this email’s <style>. Not in Outlook on Windows.`;
+    let mah: ReturnType<typeof mahEmailSections> | undefined;
+    const strip = createDeviceStrip(editor, {
+      values: () => (cmp ? (hasStyle ? ownValues(getMahOverrides(editor, cmp)) : { tablet: [], mobile: [] }) : mah?.tiers?.() || { tablet: [], mobile: [] }),
+      clear: cmp && hasStyle ? (tier) => clearMahTierOverrides(editor, cmp, tier) : undefined,
+      notes: { desktop: 'Written inline: what every inbox shows, Outlook too. Tablet and Mobile take these unless they have their own.', tablet: note('tablet'), mobile: note('mobile') },
+    });
+    el.appendChild(strip.el);
     el.appendChild(search.el);
     searching && search.el.querySelector('input')?.focus();
     const scroller = h('div', { class: `${CLS}-scroll` });
     const client = cmp ? null : clientPreviewSection(editor);
     client && scroller.appendChild(client);
-    const mah = cmp ? mahSections(editor, cmp) : mahEmailSections(editor);
-    scroller.appendChild(mah.el);
+    const sections = (mah = cmp ? mahSections(editor, cmp) : mahEmailSections(editor));
+    scroller.appendChild(sections.el);
     const dark = cmp ? null : darkModeSection(editor);
     dark && scroller.appendChild(dark.el);
     if (!cmp) scroller.appendChild(deliverySection(editor));
     el.appendChild(scroller);
-    built = { update: () => (mah.update(), dark?.update(), search.update(), find()) };
+    built = { update: () => (sections.update(), dark?.update(), search.update(), strip.update(scroller), find()) };
     cssBinding = !cmp ? (getMahState(editor)?.body ? bodyBinding(editor) : null) : hasStyle ? createMahBinding(editor, cmp) : null;
+    strip.update(scroller);
     find();
     if (lastCmp === cmp) scroller.scrollTop = scroll;
+    if (inStrip) strip.el.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    arrive(editor, scroller);
     lastCmp = cmp;
   };
   let lastCmp: Component | undefined;
@@ -282,17 +260,10 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       upRaf = 0;
       if (destroyed) return;
       built?.update();
-      // Header name and override dots can change too.
+      // The header's name can change too.
       const cmp = editor.getSelected();
       const name = el.querySelector(`.${CLS}-head-name`);
       if (cmp && name && name.textContent !== cmp.getName()) name.textContent = cmp.getName();
-      // "Clear" appears/disappears with this tier's @media rules.
-      if (cmp && isMahOverrideTier(ctrl.getTier())) {
-        const tier = ctrl.getTier() as 'tablet' | 'mobile';
-        const has = !!Object.keys(getMahOverrides(editor, cmp)[tier] || {}).length;
-        const shown = Array.from(el.querySelectorAll(`.${CLS}-tierbar .${CLS}-link`)).some((b) => /^Clear/.test(b.textContent || ''));
-        has !== shown && schedule();
-      }
     };
     upRaf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : (setTimeout(run) as unknown as number);
   };
@@ -309,7 +280,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   const offCompat = onCompatSettings(schedule);
   editor.on(`device:select ${evResponsiveUpdate} ${evClientPreview}`, schedule);
   editor.on('component:update', onUpdate);
-  editor.on('component:styleUpdate undo redo', update);
+  editor.on(`component:styleUpdate undo redo ${evDeviceValues}`, update);
   editor.on('component:add component:remove', update);
   addLibraryKeymaps(editor);
   render();

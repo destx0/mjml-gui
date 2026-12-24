@@ -224,13 +224,13 @@ export async function variablePaths(editor: Editor): Promise<string[]> {
 }
 
 const KIND_LABELS: Record<DirectiveKind, string> = {
-  if: 'If',
-  elseif: 'Else if',
-  else: 'Else',
-  foreach: 'For each',
-  end: 'End',
-  set: 'Set variable',
-  comment: 'Velocity comment',
+  if: '#if',
+  elseif: '#elseif',
+  else: '#else',
+  foreach: '#foreach',
+  end: '#end',
+  set: '#set',
+  comment: '## comment',
   other: 'Velocity',
 };
 
@@ -242,7 +242,7 @@ const input = (attrs: Record<string, string>, value: string, onInput: (v: string
   return el;
 };
 
-/** An `#if`'s branches by name; several “Else if” are numbered. */
+/** An `#if`'s branches by name; several `#elseif` are numbered. */
 export function branchNames(block: MahDirectiveBlock): { branch: Component; label: string }[] {
   const more = block.branches.filter((b) => directiveKind(codeOf(b)) === 'elseif');
   return block.branches.map((branch) => ({ branch, label: KIND_LABELS[directiveKind(codeOf(branch))] + (more.length > 1 && more.includes(branch) ? ` ${more.indexOf(branch) + 1}` : '') }));
@@ -258,8 +258,8 @@ export function conditionBuilder(rows: ConditionRow[], listId: string, onChange:
       if (i) {
         const join = h(
           'button',
-          { type: 'button', class: `${CLS}-cond-join`, title: '“and”: both must hold. “or”: one is enough. “and” goes first. Click to switch.' },
-          row.join === 'or' ? 'or' : 'and',
+          { type: 'button', class: `${CLS}-cond-join`, title: '&&: both must hold. ||: one is enough. && goes first. Click to switch.' },
+          row.join === 'or' ? '||' : '&&',
         );
         join.dataset.join = row.join;
         join.addEventListener('click', () => {
@@ -412,7 +412,7 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
         commit();
       },
     );
-    wrap.append(h('span', { class: `${CLS}-cond-word` }, 'each'), item, h('span', { class: `${CLS}-cond-word` }, 'in'), list);
+    wrap.append(h('span', { class: `${CLS}-cond-word` }, '$'), item, h('span', { class: `${CLS}-cond-word` }, 'in'), list);
     return wrap;
   };
 
@@ -517,8 +517,8 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
         b.addEventListener('click', run);
         add.appendChild(b);
       };
-      btn('+ Else if', 'Add an #elseif branch before #else / #end', () => addMahBranch(editor, cmp, 'elseif'));
-      btn('+ Else', hasElse ? 'This condition already has an #else' : 'Add an #else branch', () => addMahBranch(editor, cmp, 'else'), hasElse);
+      btn('+ #elseif', 'Add an #elseif branch before #else / #end', () => addMahBranch(editor, cmp, 'elseif'));
+      btn('+ #else', hasElse ? 'This condition already has an #else' : 'Add an #else branch', () => addMahBranch(editor, cmp, 'else'), hasElse);
       body.appendChild(add);
     }
   }
@@ -531,7 +531,7 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
       return b;
     };
     const unwrap = step(
-      kind === 'foreach' ? 'Remove loop' : 'Remove condition',
+      kind === 'foreach' ? 'Remove #foreach' : 'Remove #if',
       hasBranches ? 'Remove the condition, keeping the content of one branch' : kind === 'foreach' ? 'Remove #foreach and #end, keeping the content' : 'Remove #if and #end, keeping the content',
       () => {
         if (!hasBranches) return unwrapMahBlock(editor, cmp);
@@ -549,7 +549,7 @@ export function mahLogicSection(editor: Editor, cmp: Component): { el: HTMLEleme
     const del = h(
       'button',
       { type: 'button', class: `${CLS}-tpl-step`, title: 'Remove this branch and its content' },
-      kind === 'else' ? 'Remove else' : 'Remove branch',
+      kind === 'else' ? 'Remove #else' : 'Remove #elseif',
     );
     del.addEventListener('click', () => removeMahBranch(editor, cmp));
     row.appendChild(del);

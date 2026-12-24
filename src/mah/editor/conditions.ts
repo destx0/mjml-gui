@@ -1,15 +1,13 @@
 /**
- * "Show when" on any block: one of the project's named conditions (or a new
- * one) puts the block between `#if(…)` and `#end`; "Always" takes them away.
+ * `#if` on any block: one of the project's named conditions (or a new
+ * one) puts the block between `#if(…)` and `#end`; "None" takes them away.
  */
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../../icons';
 import { CLS, Field, escapeHtml, h } from '../../inspector/fields';
-import { hasValue } from '../../inspector/logicSection';
 import { NamedCondition, conditionCode, projectSettings, saveProjectSettings } from '../../library/projectSettings';
 import { T } from './convert';
-import { conditionBuilder, directiveBlock, directiveKind, setDirectiveCode, variablePaths } from './logic';
-import type { ConditionRow } from '../../templating/types';
+import { conditionBuilder, directiveKind, setDirectiveCode, variablePaths } from './logic';
 import { velocityGrammar } from '../../templating/velocityGrammar';
 
 const codeOf = (c: Component | undefined) => String(c?.get('mahValue') || '');
@@ -51,78 +49,9 @@ export function setCondition(editor: Editor, cmp: Component, code: string): void
 const squeeze = (code: string) => code.replace(/\s+/g, ' ').trim();
 const nameOf = (list: NamedCondition[], code: string) => list.find((c) => squeeze(c.code) === squeeze(code))?.name;
 
-/** The blocks a named condition shows (the first of each branch), for the canvas badges. Others say their code on the canvas already. */
-export function conditionBadges(editor: Editor): { cmp: Component; label: string; title: string }[] {
-  const list = projectSettings(editor).conditions;
-  if (!list.length) return [];
-  const out: { cmp: Component; label: string; title: string }[] = [];
-  editor.getWrapper()?.onAll((c) => {
-    if (!isDirective(c) || c.get('mahFrozen') || !['if', 'elseif', 'else'].includes(directiveKind(codeOf(c)))) return;
-    const block = directiveBlock(c);
-    const siblings = (c.parent()?.components().models || []) as Component[];
-    const first = siblings.slice(siblings.indexOf(c) + 1).find((s) => s.get('type') !== T.comment);
-    if (!first || isDirective(first) || !block) return;
-    const kind = directiveKind(codeOf(c));
-    const cond = conditionCode(codeOf(c).replace(/^#\{?elseif\}?/i, '#if'));
-    const label = kind !== 'else' ? nameOf(list, cond) : nameOf(list, conditionCode(codeOf(block.opener))) && 'Otherwise';
-    if (!label) return;
-    out.push({ cmp: first, label: label.length > 32 ? `${label.slice(0, 31)}…` : label, title: kind === 'else' ? 'Shown when the condition above doesn’t hold' : `Shown when ${cond}` });
-  });
-  return out;
-}
-
-/** Colours to tell nested conditions apart. */
-const HUES = 4;
-/**
- * Each condition's lines on the canvas: how deep it is, and what its `#end`
- * ends. Only on the canvas's elements, not in the email.
- */
-export function markLogic(editor: Editor): void {
-  const { conditions } = projectSettings(editor);
-  const visit = (parent: Component, outer: number) => {
-    const open: string[] = [];
-    parent.components().forEach((c: Component) => {
-      if (!isDirective(c)) return visit(c, outer + open.length);
-      const code = codeOf(c);
-      const kind = directiveKind(code);
-      const opens = kind === 'if' || kind === 'foreach' || /^#\{?(macro|define)\b/i.test(code.trim());
-      if (opens) open.push(kind === 'if' ? nameOf(conditions, conditionCode(code)) || conditionCode(code) : code.trim().replace(/^#\{?\w+\}?\s*\(([\s\S]*)\)$/, '$1'));
-      const el = c.getEl?.() as HTMLElement | undefined;
-      const of = open[open.length - 1];
-      if (el?.setAttribute) {
-        const depth = outer + open.length - 1;
-        if (of === undefined || kind === 'set' || kind === 'comment' || kind === 'other') ['data-mah-depth', 'data-mah-hue', 'data-mah-of'].forEach((a) => el.removeAttribute(a));
-        else {
-          el.setAttribute('data-mah-depth', String(depth));
-          el.setAttribute('data-mah-hue', String(depth % HUES));
-          el.setAttribute('data-mah-of', of.length > 60 ? `${of.slice(0, 59)}…` : of);
-          el.style.setProperty('--mah-in', String(Math.min(depth, 6)));
-        }
-        // Long ones are cut off on the canvas.
-        el.title = opens || kind === 'elseif' ? code : of ? `${code.trim()} of ${of}` : '';
-      }
-      if (kind === 'end') open.pop();
-    });
-  };
-  const root = editor.getWrapper();
-  root && visit(root, 0);
-}
-
-const SAYS: Record<string, string> = { equalsIgnoreCase: 'is', '==': 'is', '!=': 'is not', truthy: '', falsy: 'is false', '>': 'over', '<': 'under', contains: 'contains' };
-/** A condition in words, for one without a name: `$lead.tier == "vip"` → “Tier is vip”. */
-export function conditionLabel(rows: ConditionRow[]): string {
-  const words = rows
-    .map((r, i) => {
-      const what = r.variable.slice(r.variable.lastIndexOf('.') + 1).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
-      return [i ? (r.join === 'or' ? 'or' : 'and') : '', what, SAYS[r.op] ?? r.op, hasValue(r.op) ? r.value : ''].filter(Boolean).join(' ');
-    })
-    .join(' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-const autoName = (code: string) => {
-  const rows = velocityGrammar.parseCondition(`#if(${conditionCode(code)})`);
-  return rows ? conditionLabel(rows) : squeeze(conditionCode(code));
-};
+/** The name of the condition in this line, if the project has one for it. */
+export const nameOfCondition = (list: NamedCondition[], line: string): string | undefined =>
+  ['if', 'elseif'].includes(directiveKind(line)) ? nameOf(list, conditionCode(line.trim().replace(/^#\{?elseif\}?/i, '#if'))) : undefined;
 
 /** The simple yes-or-no conditions of the open email, each with its opposite. */
 function usedConditions(editor: Editor): string[] {
@@ -141,17 +70,17 @@ const NEW = '#new';
 const EDIT = '#edit';
 
 export function showWhenField(editor: Editor, cmp: Component): Field {
-  const el = h('label', { class: `${CLS}-input ${CLS}-select ${CLS}-full`, 'data-attr': 'mah:show-when', title: 'Show this block only when a condition holds (#if in the template)' });
-  const select = h('select', { 'aria-label': 'Show when' });
+  const el = h('label', { class: `${CLS}-input ${CLS}-select ${CLS}-full`, 'data-attr': 'mah:show-when', title: 'Put #if(…) and #end around this block' });
+  const select = h('select', { 'aria-label': '#if' });
   el.append(select, h('span', { class: `${CLS}-chev` }, uiIcon('chevron')));
   const update = () => {
     if (document.activeElement === select) return;
     const { conditions } = projectSettings(editor);
     const code = conditionOf(cmp);
     const name = nameOf(conditions, code);
-    const opts: [string, string][] = [['', 'Always'], ...conditions.map((c): [string, string] => [c.code, c.name])];
+    const opts: [string, string][] = [['', 'None'], ...conditions.map((c): [string, string] => [c.code, c.name])];
     // What the email already asks, and its opposite: no need to write it again.
-    usedConditions(editor).forEach((c) => nameOf(conditions, c) || opts.push([c, / is false$/.test(autoName(c)) ? autoName(c) : `${autoName(c)} is true`]));
+    usedConditions(editor).forEach((c) => nameOf(conditions, c) || opts.push([c, c]));
     if (code && !opts.some(([v]) => v === code)) opts.push([code, code]);
     opts.push([NEW, 'New condition…']);
     conditions.length && opts.push([EDIT, 'Edit conditions…']);
@@ -184,7 +113,7 @@ export function openConditions(editor: Editor, o: { add?: boolean; code?: string
     list.forEach((c, i) => {
       const r = h('div', { class: 'mah-cond-item' });
       const terms = velocityGrammar.parseCondition(`#if(${c.code || '$'})`) ?? (c.code ? null : [{ variable: '', op: 'truthy' as const, value: '', join: 'and' as const }]);
-      const auto = () => (terms && c.code ? conditionLabel(terms) : 'VIP customers');
+      const auto = () => squeeze(c.code) || 'Name';
       const name = h('input', { type: 'text', value: c.name, placeholder: auto(), 'aria-label': 'Name', class: 'mah-cond-name' });
       name.addEventListener('input', () => (c.name = name.value));
       const del = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: `Remove ${c.name}`, 'aria-label': 'Remove' }, uiIcon('close'));
@@ -221,7 +150,7 @@ export function openConditions(editor: Editor, o: { add?: boolean; code?: string
   const done = h('button', { type: 'button', class: `${CLS}-btn mah-primary` }, 'Save');
   let saved = false;
   const save = async () => {
-    const conditions = list.map((c) => ({ name: c.name.trim() || autoName(c.code), code: conditionCode(c.code), was: c.was })).filter((c) => c.name && c.code);
+    const conditions = list.map((c) => ({ name: c.name.trim() || squeeze(conditionCode(c.code)), code: conditionCode(c.code), was: c.was })).filter((c) => c.name && c.code);
     saved = true;
     editor.Modal.close();
     // Blocks of the open email follow a changed condition.

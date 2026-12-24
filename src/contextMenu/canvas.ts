@@ -158,7 +158,7 @@ export function canvasItems(editor: Editor, at: MenuAt): MenuItem[] | null {
   if (!isMahActive(editor)) return null;
   const inEmail = !!at.frame && at.frame === editor.Canvas.getFrameEl();
   // The column grips and spacing numbers lie over the canvas, not in it.
-  const overIt = at.path.some((e) => e.matches('.mah-ov, .mjci-clip'));
+  const overIt = at.path.some((e) => e.matches('.mah-ov, .mah-lg, .mjci-clip'));
   if (!inEmail && !overIt && !editor.Canvas.getElement()?.contains(at.frame || at.target)) return null;
   // A client's emulation drawn in the canvas's place: nothing to edit there.
   if (at.frame && !inEmail) return emptyItems();

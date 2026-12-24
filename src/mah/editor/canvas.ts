@@ -56,18 +56,13 @@ body { margin: 0; }
   font: 500 clamp(13px, 2.7vw, 28px)/1.4 ui-sans-serif, system-ui, sans-serif; color: #7a8478;
 }
 [data-mah-dragging] [data-mah-root]::after, [data-mah-root][data-mah-dragging]::after { visibility: hidden; }
-.mahl-directive {
-  font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a8478;
-  background: rgba(127, 140, 132, .12); border-radius: 4px; padding: 0 6px; margin: 2px 0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
-}
-/* Which condition a line is of: its colour and indent, and the end says what it ends. */
-.mahl-directive[data-mah-depth] { background: color-mix(in srgb, var(--mah-line) 16%, transparent); margin-left: calc(var(--mah-in, 0) * 14px); }
-.mahl-directive[data-mah-hue="0"] { --mah-line: #7f8c84; }
-.mahl-directive[data-mah-hue="1"] { --mah-line: #3a94c5; }
-.mahl-directive[data-mah-hue="2"] { --mah-line: #b8860b; }
-.mahl-directive[data-mah-hue="3"] { --mah-line: #b0509b; }
-.mahl-directive[data-mah-line="close"][data-mah-of]::after { content: " of " attr(data-mah-of); opacity: .75; }
+/* Lines of Velocity take no room, as in the email: their code is beside it (\`logicMarks.ts\`). */
+.mahl-directive { font: 0/0 monospace; margin: 0; padding: 0; }
+.mahl-directive > span { display: none; }
+.mahl-directive.gjs-selected, .mahl-directive.gjs-hovered { outline: none !important; }
+:is(table, tbody, tr) > .mahl-directive { position: absolute; }
+/* Room to drop between two of them, or before and after them all. */
+[data-mah-dragging] .mahl-directive:is(:first-child, :last-child), [data-mah-dragging] .mahl-directive + .mahl-directive { min-height: 8px; }
 /* A cell in the email: the space of what's in it stays in it. */
 :where([data-mah-cell]) { display: flow-root; }
 /* A box, section or column with nothing in it. */

@@ -462,7 +462,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
   Components.addType(T.directive, {
     isComponent: never,
     model: {
-      defaults: { name: 'Velocity', draggable: true, droppable: false, editable: false, copyable: true, mahValue: '' },
+      defaults: { name: 'Velocity', badgable: false, draggable: true, droppable: false, editable: false, copyable: true, mahValue: '' },
       init(this: any) {
         const code = String(this.get('mahValue') || '').trim();
         code && this.set('name', code.length > 48 ? `${code.slice(0, 47)}…` : code);
@@ -477,7 +477,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       render(this: any) {
         this.updateAttributes();
         const code = String(this.model.get('mahValue') || '');
-        this.el.textContent = code;
+        this.el.replaceChildren(Object.assign(this.el.ownerDocument.createElement('span'), { textContent: code }));
         // Opens or closes a branch, `#else` does both: an empty one shows where to drop.
         const kind = directiveKind(code);
         const line = [['if', 'elseif', 'else', 'foreach'].includes(kind) && 'open', ['elseif', 'else', 'end'].includes(kind) && 'close'].filter(Boolean).join(' ');

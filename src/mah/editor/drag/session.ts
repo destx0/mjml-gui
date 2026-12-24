@@ -46,6 +46,9 @@ const EDGE = 40;
 /** Still for this long: slow. */
 const REST = 70;
 
+/** A drag began or ended. */
+export const evMahDrag = 'mah:drag';
+
 export class DragSession {
   readonly stage: Stage;
   /** The email before the drag: each component's parent and the blocks next to it. */
@@ -219,6 +222,14 @@ export class DragSession {
     return { x: Math.max(box.left + 1, Math.min(box.right - 1, p.x)), y: Math.max(box.top + 1, Math.min(box.bottom - 1, p.y)) };
   }
 
+  /** On the code of a condition beside the email: the first thing in that branch. */
+  private inBranch(scene: Scene): Spot | undefined {
+    const code = this.p && Array.from(document.querySelectorAll<HTMLElement>('.mah-lg-code[data-branch]')).find((el) => contains(el.getBoundingClientRect(), this.p!));
+    const line = code && Array.from(this.base.keys()).find((c) => c.cid === code.dataset.line);
+    const parent = line && !scene.isMoving(line) && scene.parentOf(line);
+    return parent && accepts(parent, scene.items) ? { mode: 'after', target: line, near: line } : undefined;
+  }
+
   private update(): void {
     const { stage } = this;
     if (this.done || !this.p) return;
@@ -235,7 +246,7 @@ export class DragSession {
     if (this.hold && contains(this.hold, page)) return;
     const scene = this.scene();
     if (this.aim && !contains(this.aim.rect, page, 40)) this.aim = undefined;
-    const spot = spotAt(scene, page, this.slow, this.aim);
+    const spot = this.inBranch(scene) || spotAt(scene, page, this.slow, this.aim);
     if (!spot) return;
     const key = this.keyOf(spot);
     if (key === this.key) return;

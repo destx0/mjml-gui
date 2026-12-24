@@ -326,14 +326,14 @@ export default function loadMahBlocks(editor: Editor) {
     text('div', '&nbsp;', [{ name: 'style', value: 'height:24px;line-height:24px;font-size:1px' }]),
   );
   // Empty: each branch shows where to drop (`.mahl-directive` in `canvas.ts`).
-  add('if', 'If', 'logic', CAT.logic, [directive('#if($condition)'), directive('#end')]);
-  add('if-else', 'If / else', 'logic', CAT.logic, [directive('#if($condition)'), directive('#else'), directive('#end')]);
-  add('foreach', 'For each', 'loop', CAT.logic, [
+  add('if', '#if', 'logic', CAT.logic, [directive('#if($condition)'), directive('#end')]);
+  add('if-else', '#if / #else', 'logic', CAT.logic, [directive('#if($condition)'), directive('#else'), directive('#end')]);
+  add('foreach', '#foreach', 'loop', CAT.logic, [
     directive('#foreach($item in $items)'),
     text('p', '${item}'),
     directive('#end'),
   ]);
-  add('set', 'Set variable', 'data', CAT.logic, directive('#set($name = "value")'));
+  add('set', '#set', 'data', CAT.logic, directive('#set($name = "value")'));
 
   /** One block per .mah component in the project: inserts `<Name>` with its props and live slots. */
   let key = '';

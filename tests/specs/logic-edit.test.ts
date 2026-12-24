@@ -3,7 +3,7 @@ import grapesjs, { Component, Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { cmdGetSource } from '../../src/commands';
 import { compileOpenMah, loadMahSource } from '../../src/mah/editor';
-import { conditionLabel, openConditions } from '../../src/mah/editor/conditions';
+import { openConditions } from '../../src/mah/editor/conditions';
 import { directiveBlock, mahLogicSection, unwrapMahBlock, wrapMahBlock, wrapRange } from '../../src/mah/editor/logic';
 import { isEmptyBranch } from '../../src/mah/editor/directives';
 import { Making, perform, planFor } from '../../src/mah/editor/drag/drop';
@@ -141,9 +141,9 @@ describe('around blocks, and away again', () => {
     await open(IF_ELSE);
     const { el } = mahLogicSection(editor, line('#if'));
     const button = (text: string) => Array.from(el.querySelectorAll('button')).filter((b) => b.textContent === text).pop()!;
-    expect(button('Remove condition').disabled).toBe(false);
-    button('Remove condition').click();
-    button('Keep Else').click();
+    expect(button('Remove #if').disabled).toBe(false);
+    button('Remove #if').click();
+    button('Keep #else').click();
     expect(inner()).toBe('<p>One</p><p>No</p><p>Last</p>');
   });
 });
@@ -166,7 +166,7 @@ describe('a new named condition without code', () => {
     type('.mjf-cond-val', 'gold');
     (root.querySelector('.mah-primary') as HTMLElement).click();
     await tick(20);
-    expect(added).toEqual({ name: 'Tier is gold', code: '$lead.tier == "gold"' });
+    expect(added).toEqual({ name: '$lead.tier == "gold"', code: '$lead.tier == "gold"' });
     expect(projectSettings(editor).conditions).toContainEqual(added);
   });
 
@@ -178,10 +178,6 @@ describe('a new named condition without code', () => {
     await tick(20);
     expect(added).toBeUndefined();
     expect(projectSettings(editor).conditions).toHaveLength(before);
-  });
-
-  test('in words', () => {
-    expect(conditionLabel([{ variable: 'lead.isVip', op: 'truthy', value: '', join: 'and' }, { variable: 'points', op: '>', value: '5', join: 'or' }])).toBe('Is vip or points over 5');
   });
 });
 

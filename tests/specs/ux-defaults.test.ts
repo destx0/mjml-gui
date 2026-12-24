@@ -297,10 +297,10 @@ test('a column’s width on Mobile is for Mobile only', async () => {
   expect(html).toMatch(/width:\s*128px\s*!important/);
 });
 
-test('Show when offers what the email already asks, and its opposite', async () => {
+test('#if offers what the email already asks, and its opposite', async () => {
   await open('<section>\n#if($inFad)\n<p>A</p>\n#end\n<box><p>B</p></box></section>');
-  const select = row(panel(pick('box')), 'Show when')!.querySelector('select')!;
-  expect([...select.options].map((o) => o.textContent)).toEqual(['Always', 'In fad is true', 'In fad is false', 'New condition…']);
+  const select = row(panel(pick('box')), '#if')!.querySelector('select')!;
+  expect([...select.options].map((o) => o.textContent)).toEqual(['None', '$inFad', '!$inFad', 'New condition…']);
   select.value = select.options[2].value;
   select.dispatchEvent(new Event('change'));
   expect(source()).toMatch(/#if\(!\$inFad\)<box><p>B<\/p><\/box>#end/);

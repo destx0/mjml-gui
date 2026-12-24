@@ -234,7 +234,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     const changes = kind === 'if' ? own === 'if' || own === 'elseif' : own === 'foreach';
     const write = (next: string) => void (changes ? setDirectiveCode(blocks[0], next.replace(/^#\w+/, `#${own}`)) : wrapMahBlock(editor, blocks, next));
     return {
-      title: kind === 'if' ? 'Show only if' : 'Repeat for each',
+      title: kind === 'if' ? 'Wrap in #if' : 'Wrap in #foreach',
       placeholder: kind === 'if' ? '$member.gold, or a whole condition: $points > 100' : '$orders',
       filtered: true,
       items: async (query) => {

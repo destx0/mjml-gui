@@ -59,8 +59,8 @@ System Access API.
   </body>
   ```
 
-  Directives show as markers on the canvas. Add them with *Show only if…* or
-  *Repeat for each…*, or from Elements → Logic.
+  Directives show as brackets with their code beside the email. Add them with *Wrap in #if…* or
+  *Wrap in #foreach…*, or from Elements → Logic.
 - **Export** keeps the directives as they are, so the HTML (or `.vm` for
   Java Velocity) is ready for Marketo.
 - The code view understands Velocity:
@@ -72,8 +72,8 @@ System Access API.
   - `vm-*` snippets
 - **Autocomplete** in `.mah` code: tags, attributes and their values,
   components and their props, CSS classes and properties, `$variables`.
-- **Named conditions:** *Show when* on any block picks one of the project's
-  conditions ("VIP customers"), and the canvas shows its name on the block.
+- **Named conditions:** *#if* on any block picks one of the project's
+  conditions ("VIP customers").
 - **Preview with data:** sample data is edited as a tree (or as JSON),
   with several test scenarios. Variables the email reads but the data lacks
   are listed.

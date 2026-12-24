@@ -21,7 +21,7 @@ const WORDS: Record<string, string> = {
   'stack-on': 'stack under beside side by side columns mobile tablet desktop responsive layout',
   'full-at': 'mobile responsive full width',
   'hide-on': 'hide visibility mobile desktop responsive',
-  'mah:show-when': 'condition if velocity hide personalise',
+  'mah:show-when': 'show when condition if velocity hide personalise',
   'mah:defaults': 'default preset new',
   'phone-text': 'mobile font size minimum 16px',
   'link-underline': 'text-decoration link',

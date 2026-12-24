@@ -147,3 +147,6 @@ Left open:
 - Conditions with "and" and "or" have no brackets. Building a long one took three tries (partly the runner: it can't tell several "and" or "is true" apart).
 - Space below labels and values in cards and rows is still removed by hand.
 
+## Conditions as code (v1.51)
+
+The people who use mahMail know if and else: conditions are written as code everywhere (`#if`, `&&`, `!$x`), not in words as the beginner tests suggested. On the canvas they are brackets beside the email; their lines take no room in it.

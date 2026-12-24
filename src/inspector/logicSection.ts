@@ -5,16 +5,16 @@
 import type { ConditionOp } from '../templating/types';
 import { CLS } from './fields';
 
-/** In words; what is written is in the title. */
+/** As it is written in the condition; what it asks is in the title. */
 export const OPERATORS: { op: ConditionOp; label: string; title: string }[] = [
-  { op: 'truthy', label: 'is true', title: 'Set, and not false or empty: $name' },
-  { op: 'falsy', label: 'is false', title: 'False, empty or missing: !$name' },
-  { op: '==', label: 'is', title: 'Exactly this text or number: ==' },
-  { op: '!=', label: 'is not', title: 'Anything but this: !=' },
-  { op: 'equalsIgnoreCase', label: 'is (any case)', title: 'Same text, ignoring upper/lower case: .equalsIgnoreCase("…")' },
-  { op: '>', label: 'is over', title: 'Greater than (numbers): >' },
-  { op: '<', label: 'is under', title: 'Less than (numbers): <' },
-  { op: 'contains', label: 'contains', title: 'Text contains: .contains("…")' },
+  { op: 'truthy', label: '$x', title: 'Set, and not false or empty: #if($x)' },
+  { op: 'falsy', label: '!$x', title: 'False, empty or missing: #if(!$x)' },
+  { op: '==', label: '==', title: 'Exactly this text or number' },
+  { op: '!=', label: '!=', title: 'Anything but this' },
+  { op: 'equalsIgnoreCase', label: '.equalsIgnoreCase()', title: 'Same text, ignoring upper and lower case' },
+  { op: '>', label: '>', title: 'Greater than (numbers)' },
+  { op: '<', label: '<', title: 'Less than (numbers)' },
+  { op: 'contains', label: '.contains()', title: 'Text contains' },
 ];
 /** These say it all by themselves. */
 export const hasValue = (op: ConditionOp) => op !== 'truthy' && op !== 'falsy';

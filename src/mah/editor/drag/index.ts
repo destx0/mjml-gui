@@ -21,7 +21,7 @@ import { combineChoices } from './combine';
 import { perform, planFor } from './drop';
 import { imageDef, pictureBlocks } from './files';
 import { Item, atPath, closest, conditional, isDirective, kids, kindOf, nameOf, plainOf, pathFrom, typeOf } from './kinds';
-import { DragSession, Dropped, Source } from './session';
+import { DragSession, evMahDrag, Dropped, Source } from './session';
 import type { Point, Spot } from './spots';
 import { choiceBar, floatingBar, frameBox } from './stage';
 
@@ -106,6 +106,7 @@ export default function loadMahDrag(editor: Editor): void {
     doc?.documentElement?.setAttribute('data-mah-dragging', '');
     lone = undefined;
     session = new DragSession(editor, source, start);
+    editor.trigger(evMahDrag);
     return session;
   };
 
@@ -116,6 +117,7 @@ export default function loadMahDrag(editor: Editor): void {
     delete document.body.dataset.mahDragging;
     editor.Canvas?.getDocument?.()?.documentElement?.removeAttribute('data-mah-dragging');
     em.runDefault({ preserveSelected: 1 });
+    editor.trigger(evMahDrag);
   };
 
   const cancel = () => {

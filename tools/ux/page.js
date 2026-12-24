@@ -64,7 +64,12 @@ window.ux = (() => {
     const c = find(what);
     const el = c?.getEl();
     if (!el) return null;
-    let at = inApp(el.getBoundingClientRect());
+    /** A line of Velocity: its code beside the email, else where it is in it. */
+    const where = () => {
+      const code = document.querySelector(`.mah-lg-code[data-line="${c.cid}"]`)?.getBoundingClientRect();
+      return code ? { x: code.left, y: code.top, w: code.width, h: code.height } : inApp(el.getBoundingClientRect());
+    };
+    let at = where();
     const view = seen();
     let scrolled = 0;
     if (at.y < view.top + edge || at.y + Math.min(at.h, 60) > view.bottom - edge) {
@@ -72,7 +77,7 @@ window.ux = (() => {
       const was = win.scrollY;
       el.scrollIntoView({ block: 'center' });
       scrolled = Math.abs(win.scrollY - was);
-      at = inApp(el.getBoundingClientRect());
+      at = where();
     }
     return { ...at, id: c.cid, kind: kindOf(c), text: textOf(c), scrolled: round(scrolled) };
   };
@@ -104,7 +109,19 @@ window.ux = (() => {
     const steps = b[i].index() - a[i].index();
     if (kindOf(common) === 'columns') return steps < 0 ? 'left' : 'right';
     const texts = common.components().models.filter((c) => c.get('mahTag') || c.get('type') === 'mahl-directive');
-    const apart = texts.indexOf(b[i]) - texts.indexOf(a[i]);
+    // A condition that was moved is there from its `#if` to its `#end`.
+    let last = texts.indexOf(b[i]);
+    if (steps < 0 && /^#(if|foreach)/.test(textOf(b[i]))) {
+      for (let depth = 0, n = last; n < texts.length; n++) {
+        const code = kindOf(texts[n]) === 'line' ? textOf(texts[n]) : '';
+        depth += /^#(if|foreach)/.test(code) ? 1 : /^#end/.test(code) ? -1 : 0;
+        if (!depth) {
+          last = n;
+          break;
+        }
+      }
+    }
+    const apart = last - texts.indexOf(a[i]);
     if (common !== ed().getWrapper() && !known.includes(common.cid)) return 'with';
     return a[i] === goal && Math.abs(apart) === 1 ? (apart > 0 ? 'after' : 'before') : apart < 0 ? 'above' : 'below';
   };

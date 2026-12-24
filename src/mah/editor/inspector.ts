@@ -869,7 +869,7 @@ const stackOnField = (editor: Editor, row: Component): Field =>
 function visibilitySection(editor: Editor, cmp: Component, fields: Field[], own: boolean): HTMLElement {
   const b = createMahBinding(editor, cmp);
   const sec = section('Visibility', 'eye');
-  own || sec.content.appendChild(rowOf('Show when', fields, showWhenField(editor, cmp)));
+  own || sec.content.appendChild(rowOf('#if', fields, showWhenField(editor, cmp)));
   sec.content.appendChild(
     rowOf(
       'Hide on',
@@ -1120,7 +1120,7 @@ export function mahSections(editor: Editor, cmp: Component): Built {
     el.appendChild(layout);
     // With the block's own settings, not at the end of the panel: any block can need it.
     const body = layout.querySelector(`:scope > .${CLS}-sec-body`)!;
-    body.insertBefore(rowOf('Show when', fields, showWhenField(editor, cmp)), body.querySelector(`:scope > .${CLS}-sec-more`));
+    body.insertBefore(rowOf('#if', fields, showWhenField(editor, cmp)), body.querySelector(`:scope > .${CLS}-sec-more`));
   }
   if (type !== T.include) el.appendChild(styleSection(editor, cmp, fields));
   if (!layout || type !== T.include) el.appendChild(visibilitySection(editor, cmp, fields, !!layout));

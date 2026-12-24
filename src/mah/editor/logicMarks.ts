@@ -1,0 +1,298 @@
+/**
+ * Conditions and loops beside the email: a bracket along what each branch
+ * shows, with its code (`#if($x)`), in the margin. In the email itself their
+ * lines take no room (`canvas.ts`), so it looks as it is sent.
+ *
+ * The code stands for the line: click selects it, a double click writes in
+ * it, dragging moves all of it, right-click has its menu.
+ */
+import type { Component, Editor } from 'grapesjs';
+import { evProjectSettings, projectSettings } from '../../library/projectSettings';
+import { nameOfCondition } from './conditions';
+import { T } from './convert';
+import { directiveKind, isEmptyBranch } from './directives';
+import { emailWidth } from './drag/place';
+import { evMahDrag } from './drag/session';
+import { evMahState, isMahActive } from './state';
+
+const CSS = `
+.mah-lg { position: fixed; pointer-events: none; z-index: 4; overflow: hidden; }
+.mah-lg-line {
+  position: absolute; box-sizing: border-box; width: 7px; border: 1.5px solid #7fa89e; border-right: 0; border-radius: 4px 0 0 4px;
+  pointer-events: auto; cursor: pointer;
+}
+/* Easier to hit than it is wide. */
+.mah-lg-line::before { content: ""; position: absolute; inset: 0 -2px 0 -5px; }
+.mah-lg-code {
+  position: absolute; box-sizing: border-box; padding: 1px 6px; border-radius: 4px; background: #e4efec; color: #24544b;
+  font: 500 11px/15px var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-ligatures: none;
+  overflow-wrap: anywhere; pointer-events: auto; cursor: pointer; user-select: none;
+}
+.mah-lg-code span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); overflow: hidden; }
+.mah-lg-code b { font-weight: 500; color: #8a3f63; }
+.mah-lg-code:hover { z-index: 2; max-width: 520px !important; background: #d3e6e0; box-shadow: 0 2px 8px rgba(0, 0, 0, .28); }
+.mah-lg-code:hover span { -webkit-line-clamp: none; }
+.mah-lg-code[data-on] { background: #24544b; color: #eef6f3; }
+.mah-lg-code[data-on] b { color: #f0c3d7; }
+.mah-lg-line[data-on] { border-color: #24544b; border-width: 2px; border-right: 0; }
+/* Preview, an email client's view, the test data. */
+html:has(.mjml-preview, .mjcp-stage, .mjtplp:not([hidden])) .mah-lg { display: none; }
+.mah-lg-code[data-narrow] { font-size: 10px; padding: 1px 4px; }
+body[data-mah-dragging] .mah-lg * { pointer-events: none; }
+`;
+
+/** From one bracket to the next one out. */
+const STEP = 12;
+/** One line of code, with its padding. */
+const LINE = 15;
+const PAD = 2;
+
+export interface Mark {
+  /** The line: `#if`, `#elseif`, `#else`, `#foreach`; or one that shows nothing itself (`#set`). */
+  cmp: Component;
+  code: string;
+  /** What it shows, between it and the next line of its own. */
+  blocks: Component[];
+  /** How many brackets there are inside it. */
+  level: number;
+  /** Has a bracket. */
+  opens: boolean;
+}
+
+const isDirective = (c: Component) => c.get('type') === T.directive;
+const codeOf = (c: Component) => String(c.get('mahValue') || '').trim();
+
+/** Every line of Velocity in the email but `#end`, top to bottom. */
+export function logicMarks(root: Component | undefined): Mark[] {
+  const out: Mark[] = [];
+  /** @returns the most brackets inside each other in there. */
+  const visit = (parent: Component): number => {
+    const open: { marks: Mark[]; inside: number }[] = [];
+    let most = 0;
+    const deepest = (level: number) => {
+      const around = open[open.length - 1];
+      if (around) around.inside = Math.max(around.inside, level);
+      else most = Math.max(most, level);
+    };
+    const close = () => {
+      const own = open.pop();
+      if (!own) return;
+      own.marks.forEach((m) => (m.level = own.inside));
+      deepest(own.inside + 1);
+    };
+    parent.components().forEach((c: Component) => {
+      if (!isDirective(c)) {
+        open.forEach((o) => o.marks[o.marks.length - 1].blocks.push(c));
+        return deepest(visit(c));
+      }
+      const code = codeOf(c);
+      const kind = directiveKind(code);
+      if (kind === 'end') return close();
+      const starts = kind === 'if' || kind === 'foreach' || /^#\{?(macro|define)\b/i.test(code);
+      const next = (kind === 'elseif' || kind === 'else') && open.length > 0;
+      const mark: Mark = { cmp: c, code, blocks: [], level: 0, opens: starts || next };
+      out.push(mark);
+      if (starts) open.push({ marks: [mark], inside: 0 });
+      else if (next) open[open.length - 1].marks.push(mark);
+    });
+    // Without its `#end`: up to the last one there.
+    while (open.length) close();
+    return most;
+  };
+  root && visit(root);
+  return out;
+}
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export default function loadLogicMarks(editor: Editor): void {
+  if (typeof document === 'undefined') return;
+  let root: HTMLElement | undefined;
+  let raf = 0;
+  let dead = false;
+  const drawn = new Map<string, { label: HTMLElement; line?: HTMLElement; code: string }>();
+
+  const ensure = () => {
+    if (root) return root;
+    if (!document.head.querySelector('style[data-mah-lg]')) {
+      const style = document.createElement('style');
+      style.setAttribute('data-mah-lg', '');
+      style.textContent = CSS;
+      document.head.appendChild(style);
+    }
+    root = document.createElement('div');
+    root.className = 'mah-lg';
+    document.body.appendChild(root);
+    return root;
+  };
+
+  /** A part of a component selects the component. */
+  const select = (cmp: Component) => editor.select(cmp, { useValid: true } as never);
+
+  const handle = (el: HTMLElement, cmp: Component) => {
+    el.addEventListener('click', () => select(cmp));
+    el.addEventListener('dblclick', () => {
+      select(cmp);
+      setTimeout(() => (document.querySelector('.mjf-right .mjf-cond-var, .mjf-right .mjf-tpl-code') as HTMLInputElement | null)?.select());
+    });
+    // The menu is about what is selected.
+    el.addEventListener('contextmenu', () => select(cmp));
+    el.addEventListener('pointerdown', (down) => {
+      if (down.button) return;
+      const move = (e: PointerEvent) => {
+        if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 4) return;
+        stop();
+        if (!cmp.get('mahFrozen')) editor.runCommand('tlb-move', { target: cmp, event: e });
+      };
+      const stop = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', stop);
+        window.removeEventListener('pointercancel', stop);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', stop);
+      window.addEventListener('pointercancel', stop);
+    });
+  };
+
+  const elementsOf = (m: Mark) => {
+    let made = drawn.get(m.cmp.cid);
+    if (!made) {
+      const label = document.createElement('div');
+      label.className = 'mah-lg-code';
+      label.dataset.line = m.cmp.cid;
+      handle(label, m.cmp);
+      made = { label, code: '' };
+      drawn.set(m.cmp.cid, made);
+      root!.appendChild(label);
+    }
+    if (m.opens && !made.line) {
+      made.line = document.createElement('div');
+      made.line.className = 'mah-lg-line';
+      handle(made.line, m.cmp);
+      root!.insertBefore(made.line, root!.firstChild);
+    } else if (!m.opens && made.line) {
+      made.line.remove();
+      made.line = undefined;
+    }
+    if (made.code !== m.code) {
+      made.code = m.code;
+      const [, word = '', rest = ''] = /^(#\{?\w+\}?)?([\s\S]*)$/.exec(m.code) || [];
+      const text = document.createElement('span');
+      text.append(Object.assign(document.createElement('b'), { textContent: word }));
+      // Long ones go on in the next line at a method, not in the middle of a name.
+      rest.replace(/\s+/g, ' ').split(/(?=\.[a-z])/i).forEach((part, i) => text.append(...(i ? [document.createElement('wbr')] : []), part));
+      made.label.replaceChildren(text);
+    }
+    return made;
+  };
+
+  const clear = () => {
+    drawn.forEach(({ label, line }) => (label.remove(), line?.remove()));
+    drawn.clear();
+  };
+
+  const paint = () => {
+    raf = 0;
+    if (dead || !(editor as any).Components) return;
+    const frame = editor.Canvas?.getFrameEl?.();
+    const canvas = editor.Canvas?.getElement?.() as HTMLElement | undefined;
+    const marks = isMahActive(editor) && frame?.isConnected && canvas ? logicMarks(editor.getWrapper()) : [];
+    if (!marks.length || !frame || !canvas) return clear();
+    const el = ensure();
+    const fr = frame.getBoundingClientRect();
+    const cv = canvas.getBoundingClientRect();
+    Object.assign(el.style, { left: `${cv.left}px`, top: `${cv.top}px`, width: `${cv.width}px`, height: `${cv.height}px` });
+    const scale = frame.offsetWidth ? fr.width / frame.offsetWidth : 1;
+    const [x0, y0] = [fr.left - cv.left, fr.top - cv.top];
+    const boxOf = (c: Component): Box | undefined => {
+      const node = c.getEl?.() as HTMLElement | undefined;
+      if (!node?.isConnected || node.nodeType !== 1) return undefined;
+      const r = node.getBoundingClientRect();
+      return { left: x0 + r.left * scale, top: y0 + r.top * scale, right: x0 + r.right * scale, bottom: y0 + r.bottom * scale };
+    };
+    // The email's own left edge, whatever is in it: all brackets line up.
+    const edge = x0 + Math.max(0, fr.width - emailWidth(editor) * scale) / 2;
+    const [from, to] = [Math.max(0, y0), Math.min(cv.height, y0 + fr.height)];
+    const { conditions } = projectSettings(editor);
+    const selected = editor.getSelectedAll() as Component[];
+
+    const places = marks.flatMap((m) => {
+      const boxes = (m.opens && !isEmptyBranch(m.cmp) ? m.blocks : []).flatMap((c) => boxOf(c) || []).filter((r) => r.right > r.left && r.bottom > r.top);
+      const own = boxes.length ? undefined : boxOf(m.cmp);
+      if (own) boxes.push(own);
+      if (!boxes.length) return [];
+      const top = Math.min(...boxes.map((r) => r.top));
+      const bottom = Math.max(...boxes.map((r) => r.bottom), top + (m.opens ? 12 : 0));
+      return [{ m, top, bottom, x: edge - 14 - m.level * STEP }];
+    });
+    const seen = places.filter((p) => p.bottom > from + 4 && p.top < to - 4);
+    const keep = new Set(seen.map((p) => p.m.cmp.cid));
+    drawn.forEach(({ label, line }, id) => {
+      if (keep.has(id)) return;
+      label.remove();
+      line?.remove();
+      drawn.delete(id);
+    });
+
+    // The code at the top of its bracket (in view, while the bracket is), under the one before it.
+    const wanted = seen.map((p) => ({ ...p, y: Math.max(p.top, from + 2) })).sort((a, b) => a.y - b.y || b.m.level - a.m.level);
+    let free = 0;
+    wanted.forEach(({ m, top, bottom, x, y }, i) => {
+      const { label, line } = elementsOf(m);
+      const on = selected.includes(m.cmp);
+      label.toggleAttribute('data-on', on);
+      line?.toggleAttribute('data-on', on);
+      label.toggleAttribute('data-branch', m.opens);
+      const name = nameOfCondition(conditions, m.code);
+      label.title = name || '';
+      if (line) Object.assign(line.style, { left: `${x}px`, top: `${top + 1}px`, height: `${Math.max(8, bottom - top - 2)}px` });
+      const at = Math.max(y, free);
+      const next = wanted[i + 1];
+      const lines = next ? Math.max(1, Math.min(4, Math.floor((next.y - at - 2 * PAD) / LINE))) : 4;
+      const right = x - (m.opens ? 3 : -4);
+      label.style.setProperty('--lines', String(lines));
+      label.toggleAttribute('data-narrow', right < 130);
+      label.style.maxWidth = `${Math.max(48, right - 2)}px`;
+      label.style.top = `${at}px`;
+      // As it is without the pointer on it: then it grows to the right.
+      if (!label.matches(':hover')) label.style.left = `${Math.max(2, right - label.offsetWidth)}px`;
+      free = at + (label.matches(':hover') ? LINE + PAD : label.offsetHeight) + 2;
+    });
+    // What is dragged moves things all the time.
+    if (document.body.hasAttribute('data-mah-dragging')) schedule();
+  };
+
+  const schedule = () => {
+    if (raf || dead) return;
+    raf = requestAnimationFrame(paint);
+  };
+
+  editor.on(
+    `component:update component:add component:remove component:toggled load canvas:frame:load frame:load change:device canvas:zoom canvas:coords rte:enable rte:disable ${evMahState} ${evProjectSettings} ${evMahDrag}`,
+    schedule,
+  );
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+  const watch = () => {
+    editor.Canvas?.getWindow?.()?.addEventListener('scroll', schedule, { passive: true });
+    [editor.Canvas?.getElement?.(), editor.Canvas?.getFrameEl?.(), editor.getWrapper()?.getEl()].forEach((x) => x && ro?.observe(x as Element));
+    schedule();
+  };
+  editor.on('canvas:frame:load frame:load', watch);
+  editor.onReady?.(watch);
+  // Another email has a new page of its own.
+  editor.on(evMahState, () => setTimeout(() => dead || watch(), 60));
+  window.addEventListener('resize', schedule);
+  editor.on('destroy', () => {
+    dead = true;
+    raf && cancelAnimationFrame(raf);
+    ro?.disconnect();
+    window.removeEventListener('resize', schedule);
+    root?.remove();
+  });
+}

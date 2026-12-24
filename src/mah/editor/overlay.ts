@@ -3,8 +3,7 @@
  *
  * - a badge on each block with a problem (issues.ts): click it for what's
  *   wrong and a one-click fix;
- * - a chip on blocks hidden on phones or desktop (`hide-on`), and one with the
- *   condition's name on blocks shown only when it holds;
+ * - a chip on blocks hidden on phones or desktop (`hide-on`);
  * - grips between the columns of the selected row: drag to set their widths
  *   (in %, keeping the two columns' total); the number on it is the row's gap,
  *   changed by dragging it.
@@ -17,7 +16,6 @@ import { evLintConfig } from '../../compat/lintConfig';
 import { evProjectSettings } from '../../library/projectSettings';
 import { readAttr, setAttrs } from './attrs';
 import { hiddenLabel, hiddenOn } from './visibility';
-import { conditionBadges, markLogic } from './conditions';
 import { directiveBlock } from './logic';
 import { T } from './convert';
 import { BlockIssue, blockIssues } from './issues';
@@ -167,25 +165,6 @@ export default function loadMahOverlay(editor: Editor): void {
       chip.style.top = `${r.top + 4}px`;
       el.appendChild(chip);
     });
-    // Shown only when a condition holds.
-    conditionBadges(editor).forEach(({ cmp, label, title }) => {
-      const node = cmp.getEl?.() as HTMLElement | undefined;
-      if (!node?.isConnected) return;
-      const r = rectOf(node, box);
-      // On the block's top edge, at its right: over the #if line above it, not over its text.
-      const x = r.left + r.width;
-      const y = r.top - 9;
-      if (!r.width || !r.height || !inside(x - 4, y, box)) return;
-      const chip = document.createElement('div');
-      chip.className = 'mah-ov-hidden';
-      chip.dataset.condition = '';
-      chip.title = title;
-      chip.innerHTML = uiIcon('logic');
-      chip.appendChild(document.createElement('span')).textContent = label;
-      chip.style.right = `${window.innerWidth - x}px`;
-      chip.style.top = `${y}px`;
-      el.appendChild(chip);
-    });
     const sel = editor.getSelected();
     // A selected condition or loop: around all that it shows or hides.
     const rects = (sel && directiveBlock(sel)?.lines ? directiveBlock(sel)!.lines : []).flatMap((c) => {
@@ -309,14 +288,13 @@ export default function loadMahOverlay(editor: Editor): void {
       issueTimer = null;
       if (!alive()) return;
       issues = isMahActive(editor) ? blockIssues(editor) : [];
-      isMahActive(editor) && markLogic(editor);
       schedule();
     }, 250);
   };
 
   editor.on('component:update component:add component:remove load', refreshIssues);
   editor.on(evLintConfig, refreshIssues);
-  editor.on(evProjectSettings, () => alive() && (isMahActive(editor) && markLogic(editor), schedule()));
+  editor.on(evProjectSettings, () => alive() && schedule());
   editor.on(evSpacingGuides, schedule);
   editor.on('component:toggled canvas:frame:load frame:load change:device canvas:zoom canvas:coords rte:enable rte:disable', schedule);
   editor.on(evMahState, refreshIssues);

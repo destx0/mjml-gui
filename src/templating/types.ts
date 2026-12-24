@@ -101,7 +101,7 @@ export interface TemplateLanguage {
   render(html: string, data: Record<string, any>): string;
   /** Variables the template reads, as paths (`lead.FirstName`, `items`…), for sample data. */
   variables(src: string): string[];
-  /** Insert-panel snippets ("If", "For each"…). */
+  /** Insert-panel snippets ("#if", "#foreach"…). */
   snippets: TemplateSnippet[];
   /** Wrap a block in a condition / loop (Design panel actions). */
   wrap: { condition: [string, string]; loop: [string, string] };

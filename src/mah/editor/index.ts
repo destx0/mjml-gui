@@ -24,6 +24,7 @@ import { evResponsiveUpdate } from '../../responsive/props';
 import { blockName } from './names';
 import loadMahTypes from './types';
 import loadMahBlocks from './blocks';
+import loadLogicMarks from './logicMarks';
 import loadMahOverlay from './overlay';
 import loadMahKeys from './keys';
 import loadComponentEdit from './componentEdit';
@@ -211,6 +212,7 @@ export default function loadMahEditor(editor: Editor) {
 
   loadMahBlocks(editor);
   loadMahOverlay(editor);
+  loadLogicMarks(editor);
   loadMahKeys(editor);
   loadLogicEdit(editor);
   loadComponentEdit(editor);

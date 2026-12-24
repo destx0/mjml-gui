@@ -64,6 +64,8 @@ const DEVTOOLS_ON_DEMAND = [
   'panels/emulation/emulation.js',
   'panels/screencast/screencast.js',
   'panels/settings/settings.js',
+  // When a value in Styles is edited (its colours): without it the edit is lost.
+  'third_party/codemirror.next/chunk/legacy.js',
 ];
 /** Files that aren't modules: the page, its polyfills (Safari), the texts and the icons. */
 const DEVTOOLS_FILES = /^(chii_app\.html|third_party\/polyfill\/[^/]+\.js|core\/i18n\/locales\/en-US\.json|Images\/[^/]+\.(svg|png|js))$/;

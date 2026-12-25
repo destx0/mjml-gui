@@ -42,7 +42,7 @@ export type GroupKind = 'box' | 'card' | 'section' | 'columns';
 
 /** The selected blocks, when something can go around them. */
 export function groupable(editor: Editor, kind: GroupKind = 'box'): Component[] {
-  const list = draggable(editor.getSelectedAll() as Component[]);
+  const list = draggable(editor.getSelectedAll() as Component[], true);
   const blocks = list.filter((c) => !isDirective(c));
   const parent = list[0]?.parent();
   if (!parent || !blocks.length || !holdsBlocks(parent) || list.some((c) => ['col', 'tr', 'cell', 'item'].includes(kindOf(c)))) return [];

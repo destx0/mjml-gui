@@ -44,6 +44,7 @@ body[data-mah-dragging] :is(.mah-ov, .mjci-clip, .gjs-tools, #gjs-tools) { visib
 /** Pictures are at most this big while they're dragged, whatever their size in the email. */
 const SMALL = { width: 160, height: 120 };
 const SMALL_ATTR = 'data-mah-small';
+const ROOM_ATTR = 'data-mah-room';
 
 const MS = 160;
 const EASE = 'cubic-bezier(.2, 0, 0, 1)';
@@ -212,7 +213,26 @@ export class Stage {
     this.small.textContent = rules.join('\n');
     doc.head.appendChild(this.small);
   }
+  /** An empty branch keeps the room of what was taken out of it: the email under it stays where it is. */
+  keepRoom(line: Component, height: number): void {
+    const el = elOf(line);
+    if (!el || height < 12) return;
+    el.setAttribute(ROOM_ATTR, '');
+    el.style.setProperty('--mah-room', `${height}px`);
+    // The space above the next block was part of that room.
+    const end = el.nextElementSibling as HTMLElement | null;
+    const next = end?.nextElementSibling;
+    if (!end) return;
+    end.setAttribute(ROOM_ATTR, '');
+    end.style.minHeight = '0';
+    end.style.marginBottom = `-${(next && this.win && parseFloat(this.win.getComputedStyle(next).marginTop)) || 0}px`;
+  }
   fullSize(): void {
+    this.doc?.querySelectorAll<HTMLElement>(`[${ROOM_ATTR}]`).forEach((el) => {
+      el.removeAttribute(ROOM_ATTR);
+      ['--mah-room', 'min-height', 'margin-bottom'].forEach((name) => el.style.removeProperty(name));
+      el.getAttribute('style') || el.removeAttribute('style');
+    });
     this.small?.remove();
     this.small = undefined;
     this.doc?.querySelectorAll(`[${SMALL_ATTR}]`).forEach((el) => el.removeAttribute(SMALL_ATTR));

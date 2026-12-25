@@ -78,6 +78,7 @@ body { margin: 0; }
   content: "Drop something here"; display: block; margin: 2px 0 6px; border: 1px dashed rgba(127, 140, 132, .45); border-radius: 6px;
   font: 500 11px/34px ui-sans-serif, system-ui, sans-serif; text-align: center;
 }
+.mahl-directive[data-mah-room][data-mah-line~="open"]:has(+ .mahl-directive[data-mah-line~="close"])::after { box-sizing: border-box; height: var(--mah-room); margin: 0; line-height: calc(var(--mah-room) - 2px); overflow: hidden; }
 .mahl-comment { display: none; }
 [data-gjs-type="${T.include}"] { cursor: default; }
 .mahl-slot[data-mah-empty] {

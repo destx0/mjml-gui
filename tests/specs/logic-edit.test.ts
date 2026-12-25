@@ -7,6 +7,7 @@ import { openConditions } from '../../src/mah/editor/conditions';
 import { directiveBlock, mahLogicSection, unwrapMahBlock, wrapMahBlock, wrapRange } from '../../src/mah/editor/logic';
 import { isEmptyBranch } from '../../src/mah/editor/directives';
 import { Making, perform, planFor } from '../../src/mah/editor/drag/drop';
+import { draggable } from '../../src/mah/editor/drag';
 import type { Mode } from '../../src/mah/editor/drag/spots';
 import { projectSettings } from '../../src/library/projectSettings';
 
@@ -244,6 +245,19 @@ describe('dragged', () => {
       expect(out, id).toMatch(/#if\(\$a\)<p>Words<\/p>#end/);
       expect(out.match(/#end/g), id).toHaveLength(1);
     }
+  });
+
+  test('a block leaves its condition; put together where it is, it stays in it', async () => {
+    await open('<p>First</p>\n#if($a)\n<p>Words</p>\n#else\n<p>No</p>\n#end\n#foreach($i in $l)\n<p>Loop</p>\n#end');
+    for (const i of [1, 2, 3]) expect(draggable([by('p', i)])).toEqual([by('p', i)]);
+    await open(COND);
+    expect(draggable([by('p')])).toEqual([by('p')]);
+    expect(draggable([by('p')], true)).toEqual(group());
+    // By its code: all of it.
+    expect(draggable([line('#if')])).toEqual(group());
+    expect(await drop(() => draggable([by('p')]), 'after', by('p', 1))).toMatch(/#if\(\$a\)#end<p>Last<\/p><p>Words<\/p>$/);
+    await open(COND);
+    expect(await drop(() => draggable([by('p')]), 'before', line('#if'))).toMatch(/<p>Words<\/p>#if\(\$a\)#end<p>Last<\/p>$/);
   });
 
   test('a copy of it too', async () => {

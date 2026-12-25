@@ -73,6 +73,8 @@ export class DragSession {
   /** The empty branches, where they were when the drag began: what one goes to until the first stop. */
   private empty = new Map<Component, Rect>();
   private stopped = false;
+  /** The branch that is empty without what is dragged, and how much room that took. */
+  private left?: { line: Component; height: number };
   private changedAt?: Point;
   private start?: Point;
   private handle?: { from: Point; x: number; y: number };
@@ -120,6 +122,7 @@ export class DragSession {
       const space = isEmptyBranch(c) && !this.moving.has(c) && this.stage.rectOf(c);
       if (space && space.height) this.empty.set(c, space);
     });
+    this.left = this.emptied();
     this.start = start && this.stage.toPage(start);
     const box = start && this.dragged.length ? this.stage.clip() : undefined;
     if (box && start) this.edge = start.y < box.top + EDGE ? start.y - box.top - EDGE : start.y > box.bottom - EDGE ? start.y - box.bottom + EDGE : undefined;
@@ -131,6 +134,19 @@ export class DragSession {
       const at = this.stage.toApp({ left: Math.max(r.left + 6, Math.min(r.left + r.width - 6, from.x)), top: Math.max(r.top + 6, Math.min(r.top + r.height - 6, from.y)), width: 0, height: 0 });
       if (at) this.handle = { from: start, x: at.left - start.x, y: at.top - start.y };
     }
+  }
+
+  private emptied(): { line: Component; height: number } | undefined {
+    const { dragged } = this;
+    const list = dragged.length ? this.listOf(this.parentOf(dragged[0])!) : [];
+    const at = dragged.map((c) => list.indexOf(c));
+    const [line, next] = [list[Math.min(...at) - 1], list[Math.max(...at) + 1]];
+    if (at.includes(-1) || Math.max(...at) - Math.min(...at) !== at.length - 1 || !line || !next || typeOf(line) !== T.directive || typeOf(next) !== T.directive) return undefined;
+    const [from, to] = [this.stage.rectOf(line), this.stage.rectOf(next)];
+    // Down to the block under it: the space between them is part of it.
+    const under = list[list.indexOf(next) + 1];
+    const below = (under && typeOf(under) !== T.directive && this.stage.rectOf(under)) || to;
+    return from && below ? { line, height: below.top - from.top - from.height } : undefined;
   }
 
   /** The pointer, moved onto the block when it was picked up from outside it. */
@@ -352,7 +368,10 @@ export class DragSession {
         }
       });
       this.restack();
-      out && stage.shrink(this.pictures(out));
+      if (out) {
+        stage.shrink(this.pictures(out));
+        this.left && isEmptyBranch(this.left.line) && stage.keepRoom(this.left.line, this.left.height);
+      }
     });
     if (!same) this.hold = undefined;
     this.plan = plan;

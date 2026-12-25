@@ -4,29 +4,33 @@
  * lines take no room (`canvas.ts`), so it looks as it is sent.
  *
  * The code stands for the line: click selects it, a double click writes in
- * it, dragging moves all of it, right-click has its menu.
+ * it, right-click has its menu. Dragging the code of an `#if` moves all of it;
+ * dragging a bracket, or an `#else`, moves that branch.
  */
 import type { Component, Editor } from 'grapesjs';
 import { evProjectSettings, projectSettings } from '../../library/projectSettings';
 import { nameOfCondition } from './conditions';
 import { T } from './convert';
 import { directiveKind, isEmptyBranch } from './directives';
+import { branchPart } from './drag/branch';
 import { emailWidth } from './drag/place';
-import { evMahDrag } from './drag/session';
+import { evMahDrag, previewOf } from './drag/session';
+import { setSideMarks } from '../../canvasResize';
+import { directiveBlock } from './logic';
 import { evMahState, isMahActive } from './state';
 
 const CSS = `
 .mah-lg { position: fixed; pointer-events: none; z-index: 4; overflow: hidden; }
 .mah-lg-line {
   position: absolute; box-sizing: border-box; width: 7px; border: 1.5px solid #7fa89e; border-right: 0; border-radius: 4px 0 0 4px;
-  pointer-events: auto; cursor: pointer;
+  pointer-events: auto; cursor: grab; transition: border-color .12s, box-shadow .12s;
 }
 /* Easier to hit than it is wide. */
-.mah-lg-line::before { content: ""; position: absolute; inset: 0 -2px 0 -5px; }
+.mah-lg-line::before { content: ""; position: absolute; inset: 0 -5px 0 -5px; }
 .mah-lg-code {
   position: absolute; box-sizing: border-box; padding: 1px 6px; border-radius: 4px; background: #e4efec; color: #24544b;
   font: 500 11px/15px var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-ligatures: none;
-  overflow-wrap: anywhere; pointer-events: auto; cursor: pointer; user-select: none;
+  overflow-wrap: anywhere; pointer-events: auto; cursor: grab; user-select: none; transition: background-color .12s, color .12s;
 }
 .mah-lg-code span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); overflow: hidden; }
 .mah-lg-code b { font-weight: 500; color: #8a3f63; }
@@ -39,10 +43,18 @@ const CSS = `
 html:has(.mjml-preview, .mjcp-stage, .mjtplp:not([hidden])) .mah-lg { display: none; }
 .mah-lg-code[data-narrow] { font-size: 10px; padding: 1px 4px; }
 body[data-mah-dragging] .mah-lg * { pointer-events: none; }
+/* What a press here would move, and the branch a drop goes into. */
+.mah-lg-line:is([data-grab], [data-into]) { border-color: #24866f; box-shadow: -2px 0 0 #24866f; }
+.mah-lg-code:is([data-grab], [data-into]) { background: #24866f; color: #fff; }
+.mah-lg-code:is([data-grab], [data-into]) b { color: #fff; }
 `;
 
 /** From one bracket to the next one out. */
 const STEP = 12;
+/** From the email's edge to the bracket next to it. */
+const GAP = 14;
+/** Room for an `#if($name)`. */
+const CODE = 104;
 /** One line of code, with its padding. */
 const LINE = 15;
 const PAD = 2;
@@ -134,7 +146,17 @@ export default function loadLogicMarks(editor: Editor): void {
   /** A part of a component selects the component. */
   const select = (cmp: Component) => editor.select(cmp, { useValid: true } as never);
 
-  const handle = (el: HTMLElement, cmp: Component) => {
+  /** The code of an `#if` takes all of it along, anything else its own branch. */
+  const grabs = (cmp: Component, bracket: boolean): { alone: boolean; lines: Component[] } => {
+    const block = directiveBlock(cmp);
+    const alone = (bracket || block?.opener !== cmp) && !!branchPart(cmp);
+    return { alone, lines: alone ? [cmp] : (block?.branches ?? [cmp]) };
+  };
+  const light = (lines: Component[]) => drawn.forEach(({ label, line }, id) => [label, line].forEach((x) => x?.toggleAttribute('data-grab', lines.some((c) => c.cid === id))));
+
+  const handle = (el: HTMLElement, cmp: Component, bracket = false) => {
+    el.addEventListener('pointerenter', () => light(cmp.collection ? grabs(cmp, bracket).lines : []));
+    el.addEventListener('pointerleave', () => light([]));
     el.addEventListener('click', () => select(cmp));
     el.addEventListener('dblclick', () => {
       select(cmp);
@@ -147,7 +169,10 @@ export default function loadLogicMarks(editor: Editor): void {
       const move = (e: PointerEvent) => {
         if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 4) return;
         stop();
-        if (!cmp.get('mahFrozen')) editor.runCommand('tlb-move', { target: cmp, event: e });
+        if (!cmp.get('mahFrozen')) {
+          light([]);
+          editor.runCommand('tlb-move', { target: cmp, event: e, alone: grabs(cmp, bracket).alone });
+        }
       };
       const stop = () => {
         window.removeEventListener('pointermove', move);
@@ -174,7 +199,8 @@ export default function loadLogicMarks(editor: Editor): void {
     if (m.opens && !made.line) {
       made.line = document.createElement('div');
       made.line.className = 'mah-lg-line';
-      handle(made.line, m.cmp);
+      made.line.dataset.line = m.cmp.cid;
+      handle(made.line, m.cmp, true);
       root!.insertBefore(made.line, root!.firstChild);
     } else if (!m.opens && made.line) {
       made.line.remove();
@@ -203,7 +229,10 @@ export default function loadLogicMarks(editor: Editor): void {
     const frame = editor.Canvas?.getFrameEl?.();
     const canvas = editor.Canvas?.getElement?.() as HTMLElement | undefined;
     const marks = isMahActive(editor) && frame?.isConnected && canvas ? logicMarks(editor.getWrapper()) : [];
-    if (!marks.length || !frame || !canvas) return clear();
+    if (!marks.length || !frame || !canvas) {
+      frame && canvas && setSideMarks(editor, undefined);
+      return clear();
+    }
     const el = ensure();
     const fr = frame.getBoundingClientRect();
     const cv = canvas.getBoundingClientRect();
@@ -233,7 +262,14 @@ export default function loadLogicMarks(editor: Editor): void {
     });
     // What is wider than the column takes them along: they never run through a block.
     const edge = Math.min(column, ...inEmail.map((p) => p.left));
-    const places = inEmail.map((p) => ({ ...p, x: edge - 14 - p.m.level * STEP }));
+    const levels = Math.max(0, ...marks.map((m) => m.level));
+    // Nothing moves under a pointer that is dragging.
+    if (!document.body.hasAttribute('data-mah-dragging')) setSideMarks(editor, { room: GAP + levels * STEP + CODE, start: Math.max(0, Math.round((edge - x0) / scale)) });
+    // Zoomed in by hand there may be no room: they are never out of sight.
+    const places = inEmail.map((p) => ({ ...p, x: Math.max(edge - GAP - p.m.level * STEP, 4 + (levels - p.m.level) * STEP) }));
+    const preview = previewOf(editor);
+    // The innermost one it is in.
+    const into = marks.filter((m) => m.opens && preview.some((c) => m.blocks.includes(c)) && !preview.includes(m.cmp)).sort((a, b) => a.level - b.level)[0];
     const seen = places.filter((p) => p.bottom > from + 4 && p.top < to - 4);
     const keep = new Set(seen.map((p) => p.m.cmp.cid));
     drawn.forEach(({ label, line }, id) => {
@@ -251,9 +287,12 @@ export default function loadLogicMarks(editor: Editor): void {
       const on = selected.includes(m.cmp);
       label.toggleAttribute('data-on', on);
       line?.toggleAttribute('data-on', on);
+      label.toggleAttribute('data-into', m === into);
+      line?.toggleAttribute('data-into', m === into);
       label.toggleAttribute('data-branch', m.opens);
       const name = nameOfCondition(conditions, m.code);
       label.title = name || '';
+      label.dataset.kind = directiveKind(m.code);
       if (line) Object.assign(line.style, { left: `${x}px`, top: `${top + 1}px`, height: `${Math.max(8, bottom - top - 2)}px` });
       const at = Math.max(y, free);
       const next = wanted[i + 1];

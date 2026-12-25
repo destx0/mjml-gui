@@ -285,6 +285,33 @@ function deviceWidth(editor: any): number | null {
   }
 }
 
+/** What is drawn beside the email on its left (the brackets of conditions) and where the email starts in its frame. */
+export interface SideMarks {
+  /** Px on screen. */
+  room: number;
+  /** Px in the frame, from its left edge. */
+  start: number;
+}
+
+/** Fits the canvas again when the marks need more or less room beside it. */
+export function setSideMarks(editor: any, marks: SideMarks | undefined): void {
+  const was = editor.__mjSideMarks as SideMarks | undefined;
+  if (was?.room === marks?.room && was?.start === marks?.start) return;
+  editor.__mjSideMarks = marks;
+  fitCanvas(editor);
+}
+
+/** The space at both sides of the artboard: more of it when what is beside the email has no place in it. */
+export function gutterFor(editor: any, canvas: number, width: number | null): number {
+  const marks = editor?.__mjSideMarks as SideMarks | undefined;
+  if (!marks || !width) return CANVAS_GUTTER;
+  const free = (gutter: number) => Math.max(gutter, (canvas - width) / 2) + marks.start * Math.min(1, (canvas - gutter * 2) / width);
+  if (free(CANVAS_GUTTER) >= marks.room) return CANVAS_GUTTER;
+  // On each side a px more is one gained, less what the email's own margin shrinks by.
+  const need = (marks.room - (marks.start * canvas) / width) / Math.max(0.2, 1 - (2 * marks.start) / width);
+  return Math.round(Math.max(CANVAS_GUTTER, Math.min(canvas * 0.2, need)));
+}
+
 /**
  * Size the artboard in the canvas area. In `fit` mode a viewport wider
  * than the space between the gutters is scaled down (never up) with the
@@ -299,8 +326,8 @@ export function fitCanvas(editor: any, { force = false } = {}) {
   const canvasEl = Canvas?.getElement?.() as HTMLElement | undefined;
   const framesEl = Canvas?.getFramesEl?.() as HTMLElement | undefined;
   if (!canvasEl || !framesEl || !canvasEl.clientWidth) return;
-  const available = Math.max(1, canvasEl.clientWidth - CANVAS_GUTTER * 2);
   const width = deviceWidth(editor);
+  const available = Math.max(1, canvasEl.clientWidth - gutterFor(editor, canvasEl.clientWidth, width) * 2);
   const mode = getCanvasScaleMode(editor);
   const fit = fitScaleFor(width, available);
   const scale = mode === 'fit' ? fit : mode;

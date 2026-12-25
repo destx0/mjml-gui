@@ -28,6 +28,8 @@ export interface Spot {
   near?: Component;
   /** While the pointer is in here, this stays the answer (a result on the canvas moves things). */
   zone?: Rect;
+  /** A dragged branch takes the place of this one of its own condition (`branch.ts`). */
+  branch?: number;
 }
 
 /** The block the pointer went for, where it was before it moved aside. */
@@ -195,8 +197,8 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
   const { leaf } = hit;
   const half = (c: Component): Mode => {
     const r = scene.rectOf(c)!;
-    // The space of an empty branch is part of its line: in there is in the branch.
-    const line = isComponent(c) && isEmptyBranch(c) ? Math.min(r.height, 20) : r.height;
+    // The space of an empty branch is part of its line: all of it but its edge is in the branch.
+    const line = isComponent(c) && isEmptyBranch(c) ? Math.min(r.height, 10) : r.height;
     return p.y > r.top + line / 2 ? 'after' : 'before';
   };
   const next = (c: Component, near = c): Spot | undefined => {

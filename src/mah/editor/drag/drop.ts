@@ -4,6 +4,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { Choice, canRepeat, combineChoices } from './combine';
+import { BranchPart, copyBranch, moveBranch, takeBranch } from './branch';
 import { Item, atPath, closest, isComponent, kids, kindOf, pathFrom, shapeOf, typeOf } from './kinds';
 import { Load, copyOf, placeBeside, placeIn } from './place';
 import type { Spot } from './spots';
@@ -17,7 +18,12 @@ export interface Plan {
 }
 
 /** What it takes to do a drop. */
-export type Making = Omit<Load, 'items'> & { take: () => Item[] };
+export type Making = Omit<Load, 'items'> & {
+  take: () => Item[];
+  /** What is dragged is one branch of a condition. */
+  part?: BranchPart;
+  copy?: boolean;
+};
 
 /**
  * What can come of this spot, in the email as it is now. A block nothing
@@ -32,9 +38,13 @@ export function planFor(editor: Editor, items: Item[], spot: Spot, fallback: Spo
 
 /** Do it. The result, and the blocks that were placed (to select). */
 export function perform(making: Making, plan: Plan): { result?: Component; placed: Component[] } {
-  const { take, ...rest } = making;
-  const load: Load = { ...rest, items: take() };
+  const { take, part, copy, ...rest } = making;
   const { spot, pick, choices } = plan;
+  if (part && spot.branch !== undefined) {
+    const placed = moveBranch(part, spot.branch);
+    return { result: placed[0], placed };
+  }
+  const load: Load = { ...rest, items: part ? (copy ? copyBranch(part) : takeBranch(part)) : take() };
   if (pick !== undefined) {
     const target = spot.mode === 'on' ? spot.target : spot.near!;
     const result = choices[pick].run(load, target);
@@ -73,6 +83,7 @@ export interface Twins {
 
 /** Cards next to the target's own, of the same build. Before the drop; `repeat` after it. */
 export function twinsOf(making: Making, plan: Plan): Twins | undefined {
+  if (making.part) return undefined;
   const { spot, pick, choices } = plan;
   const target = pick !== undefined && spot.mode !== 'on' ? spot.near! : spot.target;
   const id = pick !== undefined ? choices[pick].id : '';

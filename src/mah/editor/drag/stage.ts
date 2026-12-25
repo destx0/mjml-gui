@@ -29,9 +29,11 @@ const CSS = `
 .mah-drag-label > button:focus-visible { outline: 2px solid var(--mj-accent, #a7c080); outline-offset: 1px; }
 .mah-drag-label > i { width: 1px; height: 14px; margin: 0 4px; background: currentColor; opacity: .25; }
 .mah-drag-chip {
-  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 8px; will-change: transform;
+  position: absolute; z-index: 1; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 8px; will-change: transform;
   background: var(--mj-bg-2, #2e383c); color: var(--mj-fg, #d3c6aa); box-shadow: 0 0 0 1px var(--mj-line, rgba(255,255,255,.08)), 0 10px 28px rgba(0,0,0,.35);
 }
+.mah-drag-chip[data-code] { padding: 3px 8px; border-radius: 6px; background: #24544b; color: #eef6f3; font: 500 12px/18px var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-ligatures: none; animation: mah-drag-pick .14s ease-out; }
+@keyframes mah-drag-pick { from { opacity: 0; } }
 .mah-drag-chip svg { width: 18px; height: 18px; }
 body[data-mah-dragging] { cursor: grabbing !important; user-select: none; }
 body[data-mah-dragging] :is(.mah-ov, .mjci-clip, .gjs-tools, #gjs-tools) { visibility: hidden !important; }
@@ -365,12 +367,21 @@ export class Stage {
     this.el.appendChild(this.chip);
   }
 
+  /** A condition: its code. */
+  liftCode(code: string): void {
+    this.chip = document.createElement('div');
+    this.chip.className = 'mah-drag-chip';
+    this.chip.dataset.code = '';
+    this.chip.textContent = code.length > 48 ? `${code.slice(0, 47)}…` : code;
+    this.el.appendChild(this.chip);
+  }
+
   /** `p`: in the app's window. */
   follow(p: Point): void {
     if (this.chip) this.chip.style.transform = `translate(${p.x + 14}px, ${p.y + 14}px)`;
     if (this.ghost) {
       const box = frameBox(this.editor);
-      if (box) this.ghost.el.style.transform = `translate(${(p.x - box.left) / box.scale + 14}px, ${(p.y - box.top) / box.scale + 14}px)`;
+      if (box) this.ghost.el.style.transform = `translate(${(p.x - box.left) / box.scale + 14}px, ${(p.y - box.top + (this.chip ? 30 : 0)) / box.scale + 14}px)`;
     }
   }
 

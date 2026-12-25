@@ -3,6 +3,7 @@ import grapesjs, { Component, Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { loadMahSource } from '../../src/mah/editor';
 import { logicMarks } from '../../src/mah/editor/logicMarks';
+import { gutterFor } from '../../src/canvasResize';
 
 let editor: Editor;
 beforeEach(() => new Promise<void>((done) => {
@@ -33,4 +34,13 @@ test('one inside a box, a #set, and one without its #end', async () => {
     ['#foreach($i in $list)', 1, true, 'box'],
     ['#if($i)', 0, true, 'p'],
   ]);
+});
+
+test('an email that fills the canvas leaves room for the brackets beside it, others stay as they were', () => {
+  const at = (start: number, canvas = 1156, width = 1024) => gutterFor({ __mjSideMarks: { room: 118, start } }, canvas, width);
+  expect(gutterFor({}, 1156, 1024)).toBe(24);
+  expect(at(212)).toBe(24);
+  expect(at(0)).toBe(118);
+  // A phone has the desk beside it.
+  expect(at(0, 1156, 320)).toBe(24);
 });

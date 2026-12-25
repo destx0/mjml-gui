@@ -8,8 +8,10 @@ import { getMahState } from '../state';
 import { batch } from 'grapesjs';
 import { applyCanvasCss } from '../canvas';
 import { T, includeSlotsOf } from '../convert';
-import { directiveBlock } from '../logic';
+import { isEmptyBranch } from '../directives';
+import { branchRange, directiveBlock } from '../logic';
 import { docStackAt } from '../types';
+import { BranchPart, branchAt } from './branch';
 import { Making, Plan, Twins, isWhereItWas, perform, planFor, twinsOf } from './drop';
 import { Item, holdsBlocks, isComponent, kids, kindOf, typeOf } from './kinds';
 import { accepts, canBeside, emailWidth } from './place';
@@ -21,6 +23,8 @@ export interface Source {
   items: Item[];
   /** New ones: where they come from (a block of Elements). */
   block?: any;
+  /** They are one branch of a condition, taken from it. */
+  part?: BranchPart;
   /** A picture's own width, when known. */
   natural?: number;
 }
@@ -49,6 +53,10 @@ const REST = 70;
 /** A drag began or ended. */
 export const evMahDrag = 'mah:drag';
 
+/** What a drop would give now, for the brackets of the conditions it is in. */
+const previews = new WeakMap<Editor, Component[]>();
+export const previewOf = (editor: Editor): Component[] => previews.get(editor) || [];
+
 export class DragSession {
   readonly stage: Stage;
   /** The email before the drag: each component's parent and the blocks next to it. */
@@ -62,6 +70,9 @@ export class DragSession {
   private hold?: Rect;
   private aim?: Aim;
   private wasAt = new Map<Component, Rect>();
+  /** The empty branches, where they were when the drag began: what one goes to until the first stop. */
+  private empty = new Map<Component, Rect>();
+  private stopped = false;
   private changedAt?: Point;
   private start?: Point;
   private handle?: { from: Point; x: number; y: number };
@@ -106,6 +117,8 @@ export class DragSession {
     this.base.forEach((_, c) => {
       const r = isShort(c) && this.stage.rectOf(c);
       if (r && r.width) this.wasAt.set(c, r);
+      const space = isEmptyBranch(c) && !this.moving.has(c) && this.stage.rectOf(c);
+      if (space && space.height) this.empty.set(c, space);
     });
     this.start = start && this.stage.toPage(start);
     const box = start && this.dragged.length ? this.stage.clip() : undefined;
@@ -141,6 +154,8 @@ export class DragSession {
     const { isMove } = this;
     return {
       editor,
+      part: source.part,
+      copy: this.copy,
       take: () => source.items.map((i) => (isComponent(i) ? (isMove ? i : i.clone()) : JSON.parse(JSON.stringify(i)))),
       widthOf: (c) => stage.widthOf(c) || emailWidth(editor),
       naturalOf: (c) => {
@@ -187,6 +202,7 @@ export class DragSession {
       this.slow = true;
       this.fast = false;
       this.update();
+      this.stopped = true;
     }, REST);
     if (copy !== this.copy) this.setCopy(copy);
     if (!this.raf)
@@ -222,12 +238,41 @@ export class DragSession {
     return { x: Math.max(box.left + 1, Math.min(box.right - 1, p.x)), y: Math.max(box.top + 1, Math.min(box.bottom - 1, p.y)) };
   }
 
-  /** On the code of a condition beside the email: the first thing in that branch. */
-  private inBranch(scene: Scene): Spot | undefined {
-    const code = this.p && Array.from(document.querySelectorAll<HTMLElement>('.mah-lg-code[data-branch]')).find((el) => contains(el.getBoundingClientRect(), this.p!));
-    const line = code && Array.from(this.base.keys()).find((c) => c.cid === code.dataset.line);
+  /** On a condition's code or bracket beside the email: in that branch, at the pointer's height. */
+  private inBranch(scene: Scene, page: Point): Spot | undefined {
+    const { p } = this;
+    const on = (query: string, by = 0) => p && Array.from(document.querySelectorAll<HTMLElement>(query)).find((el) => contains(el.getBoundingClientRect(), p, by));
+    const code = on('.mah-lg-code[data-branch]');
+    const el = code || on('.mah-lg-line', 5);
+    const line = el && Array.from(this.base.keys()).find((c) => c.cid === el.dataset.line);
     const parent = line && !scene.isMoving(line) && scene.parentOf(line);
-    return parent && accepts(parent, scene.items) ? { mode: 'after', target: line, near: line } : undefined;
+    if (!parent || !accepts(parent, scene.items)) return undefined;
+    const first: Spot = { mode: 'after', target: line, near: line };
+    if (code) return first;
+    const list = scene.listOf(parent);
+    const all = branchRange(line).filter((c) => c !== line && list.includes(c) && !scene.isMoving(c));
+    const above = all.filter((c) => {
+      const r = scene.rectOf(c);
+      return r && page.y > r.top + r.height / 2;
+    });
+    const last = above[above.length - 1];
+    return last ? { mode: 'after', target: last, near: last } : first;
+  }
+
+  /** On the space of an empty branch that slid away on the way to it. */
+  private inEmpty(scene: Scene, page: Point): Spot | undefined {
+    if (this.stopped) return undefined;
+    const [line, zone] = Array.from(this.empty).find(([, r]) => contains(r, page)) || [];
+    const parent = line && scene.parentOf(line);
+    return line && parent && accepts(parent, scene.items) ? { mode: 'after', target: line, near: line, zone } : undefined;
+  }
+
+  /** One branch of a condition goes between blocks or changes places with another; it isn't combined. */
+  private asPart(spot: Spot | undefined): Spot | undefined {
+    const { part } = this.source;
+    if (!spot || !part) return spot;
+    const { mode, target, zone } = spot;
+    return { mode, target, zone, ...(this.copy ? {} : { branch: branchAt(part, spot, this.parentOf) }) };
   }
 
   private update(): void {
@@ -246,7 +291,8 @@ export class DragSession {
     if (this.hold && contains(this.hold, page)) return;
     const scene = this.scene();
     if (this.aim && !contains(this.aim.rect, page, 40)) this.aim = undefined;
-    const spot = this.inBranch(scene) || spotAt(scene, page, this.slow, this.aim);
+    const { part } = this.source;
+    const spot = this.asPart(this.inBranch(scene, page) || this.inEmpty(scene, page) || spotAt(scene, page, this.slow && !part, this.aim));
     if (!spot) return;
     const key = this.keyOf(spot);
     if (key === this.key) return;
@@ -259,7 +305,7 @@ export class DragSession {
     const rect = near && stage.rectOf(near);
     if (!chosen) this.aim = near && rect && contains(rect, page, this.slow ? 0 : 40) && !holdsBlocks(near) ? { leaf: near, rect } : undefined;
     this.key = key;
-    if (this.isMove && isWhereItWas(this.source.items, spot, scene.parentOf, (c) => this.base.get(c)!.list)) {
+    if (part ? spot.branch === part.own : this.isMove && isWhereItWas(this.source.items, spot, scene.parentOf, (c) => this.base.get(c)!.list)) {
       this.back(true);
       return;
     }
@@ -270,6 +316,7 @@ export class DragSession {
   /** The same place has the same key, however the pointer got there. */
   private keyOf(spot: Spot): string {
     const { mode, target } = spot;
+    if (spot.branch !== undefined) return `branch:${spot.branch}`;
     if (mode === 'on' || mode === 'left' || mode === 'right') return `${mode}:${target.cid}`;
     if (mode === 'inside') return `in:${target.cid}:`;
     const parent = this.base.get(target)?.parent;
@@ -311,6 +358,7 @@ export class DragSession {
     this.plan = plan;
     this.moving = new Set(this.isMove ? this.dragged : []);
     this.stands.clear();
+    previews.set(editor, out?.placed || []);
     if (!plan || !out) return stage.hide();
     const on = plan.pick !== undefined;
     if (!on) out.placed.forEach((c) => this.moving.add(c));
@@ -358,7 +406,9 @@ export class DragSession {
       const parent = this.base.get(spot.target)?.parent;
       const { column } = this;
       const swaps = !!column && parent === this.parentOf(column);
-      const text = (swaps ? '' : placeLabel(spot, this.source.items, spot.mode === 'inside' ? spot.target : parent)) || (this.copy ? 'Copy' : '');
+      const { part } = this.source;
+      // What it asks there.
+      const text = part ? String(around[0]?.get('mahValue') || '') : (swaps ? '' : placeLabel(spot, this.source.items, spot.mode === 'inside' ? spot.target : parent)) || (this.copy ? 'Copy' : '');
       if (text) bar = choiceBar([{ label: text }], 0);
     }
     this.stage.show(around.filter((c) => c.collection), bar);
@@ -385,6 +435,7 @@ export class DragSession {
     this.plan = undefined;
     this.hold = undefined;
     this.stands.clear();
+    previews.delete(this.editor);
     this.moving = new Set(this.isMove ? this.dragged : []);
     if (!keepKey) this.key = '';
     if (trial) {
@@ -488,6 +539,7 @@ export class DragSession {
 
   private end(): void {
     this.done = true;
+    previews.delete(this.editor);
     this.rest && clearTimeout(this.rest);
     cancelAnimationFrame(this.raf);
     cancelAnimationFrame(this.roll);

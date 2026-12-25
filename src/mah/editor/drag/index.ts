@@ -13,10 +13,11 @@
 import type { Component, Editor } from 'grapesjs';
 import { batch } from 'grapesjs';
 import { isMac } from '../../../core/dom';
-import { directiveBlock } from '../logic';
+import { directiveBlock, directiveKind } from '../logic';
 import { conditionOf } from '../conditions';
 import { T } from '../convert';
 import { isMahActive } from '../state';
+import { branchPart } from './branch';
 import { combineChoices } from './combine';
 import { perform, planFor } from './drop';
 import { imageDef, pictureBlocks } from './files';
@@ -90,6 +91,8 @@ export default function loadMahDrag(editor: Editor): void {
   let selected: Component[] = [];
   /** The dragged block, when its own condition came along with it. */
   let lone: Component | undefined;
+  /** Picked up by its code or bracket: the line that stays selected. */
+  let line: Component | undefined;
   // Picked up by its `#if` line: all of it was meant.
   const loneOf = (asked: Component[], list: Component[]) => (asked.some(isDirective) ? undefined : (conditional(list) as Component | undefined));
 
@@ -104,7 +107,7 @@ export default function loadMahDrag(editor: Editor): void {
     document.body.dataset.mahDragging = '';
     const doc = editor.Canvas.getDocument();
     doc?.documentElement?.setAttribute('data-mah-dragging', '');
-    lone = undefined;
+    lone = line = undefined;
     session = new DragSession(editor, source, start);
     editor.trigger(evMahDrag);
     return session;
@@ -140,7 +143,7 @@ export default function loadMahDrag(editor: Editor): void {
     const done = session?.drop(items, natural);
     finish();
     if (!done) return select(selected);
-    select(done.placed);
+    select(line?.collection ? [line] : done.placed);
     offer(done, items ? undefined : lone);
   };
 
@@ -202,15 +205,22 @@ export default function loadMahDrag(editor: Editor): void {
     });
   };
 
-  const pickUp = (asked: Component[], event: MouseEvent) => {
-    const list = draggable(asked);
+  /** `alone`: one branch of a condition, not all of it. An `#else` always goes by itself. */
+  const pickUp = (asked: Component[], event: MouseEvent, alone = false) => {
+    const own = asked.length === 1 && isDirective(asked[0]) ? asked[0] : undefined;
+    const code = String(own?.get('mahValue') || '');
+    const part = own && !own.get('mahFrozen') && (alone || ['else', 'elseif'].includes(directiveKind(code))) ? branchPart(own) : undefined;
+    const list = part ? part.branches[part.own] : draggable(asked);
     if (!list.length) return;
     event.preventDefault?.();
     const at = pointOf(event);
-    const s = begin({ items: list }, at);
+    const s = begin({ items: list, part }, at);
     lone = loneOf(asked, list);
-    const blocks = list.filter((c) => kindOf(c) !== 'line');
-    s.stage.lift(blocks.length ? blocks : list);
+    line = own;
+    const blocks = list.filter((c) => !isDirective(c));
+    blocks.length && s.stage.lift(blocks);
+    // Its code goes along, on top of what it shows.
+    own && s.stage.liftCode(code.trim());
     s.move(at, event.altKey);
     followPointer();
   };
@@ -219,7 +229,7 @@ export default function loadMahDrag(editor: Editor): void {
   editor.on('command:run:before:tlb-move', ({ options }: any) => {
     if (!isMahActive(editor) || options.mode || !options.event) return;
     options.abort = true;
-    pickUp(([] as Component[]).concat(options.target || editor.getSelectedAll()), options.event);
+    pickUp(([] as Component[]).concat(options.target || editor.getSelectedAll()), options.event, options.alone);
   });
 
   // A block on the canvas. By any part of it: a component's own picture is no block, but its browser would drag it.

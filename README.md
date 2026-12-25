@@ -64,7 +64,7 @@ System Access API.
   </body>
   ```
 
-  Directives show as brackets with their code beside the email. Add them with *Wrap in #if…* or
+  Directives show as brackets with their code beside the email; drag the `#if` to move all of it, a bracket or `#else` to move that branch. Add them with *Wrap in #if…* or
   *Wrap in #foreach…*, or from Elements → Logic.
 - **Export** keeps the directives as they are, so the HTML (or `.vm` for
   Java Velocity) is ready to send.

@@ -237,7 +237,7 @@ export default defineConfig({
     ],
   },
   plugins: [
-    slimDeps({ root: ROOT }),
+    slimDeps(),
     scssAsString(),
     // Svelte 5 + Tailwind v4, page by page beside the vanilla UI (src/ui/kit).
     svelte({ compilerOptions: { runes: true } }),
@@ -247,7 +247,6 @@ export default defineConfig({
   ],
   worker: {
     format: 'es',
-    plugins: () => [slimDeps({ root: ROOT, worker: true })],
     rolldownOptions: { output: HASHED_NAMES },
   },
   server: { port: 8080, open: true },

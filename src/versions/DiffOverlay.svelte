@@ -1,10 +1,12 @@
-<!-- Changed files as diffs (@pierre/diffs, loaded with the first one), or an email drawn before and after. -->
+<!-- Changed files as diffs (Monaco's diff editor, loaded with the first one), or an email drawn before and after. -->
 <script lang="ts">
   import { untrack } from 'svelte';
   import { lazy } from '../core/lazy';
   import Button from '../ui/kit/Button.svelte';
+  import IconButton from '../ui/kit/IconButton.svelte';
   import Segmented from '../ui/kit/Segmented.svelte';
   import { type DiffStyleMode, readDiffStyle, storeDiffStyle } from './diffStyle';
+  import type { DiffHandle } from './diffView';
   import FileList from './FileList.svelte';
   import Overlay from './Overlay.svelte';
   import type { DiffView } from './types';
@@ -22,33 +24,39 @@
   const canDraw = $derived(!!file && view.isVisual(file.path));
   const drawn = $derived(visual && canDraw);
 
+  /** Text to compare: not a binary file, nor one that is the same on both sides (renamed). */
+  const note = $derived(!file ? '' : file.binary ? 'A binary file: there is no text to compare' : file.before === file.after ? 'The text is the same' : '');
+
+  /** A new or deleted file: nothing to put beside it. */
+  const oneSided = $derived(!!file && (file.before == null || file.after == null));
+
+  let diff = $state.raw<DiffHandle | null>(null);
   const mountDiff = (host: HTMLElement) => {
     const shown = file;
     // Split or Unified changes in the diff that is there.
-    const style = untrack(() => layout);
+    const diffStyle = untrack(() => layout);
     let gone = false;
-    let handle: { setDiffStyle: (s: DiffStyleMode) => void; cleanUp: () => void } | null = null;
+    let handle: DiffHandle | null = null;
     if (shown)
-      void loadDiffView()
-        .catch(() => null)
-        .then((lib) => {
-          if (gone) return;
-          if (!lib) return void (host.textContent = 'The diff view didn’t load. Reload the page and try again.');
-          handle = lib.mountPierreDiff(host, { path: shown.path, before: shown.before, after: shown.after, binary: shown.binary, diffStyle: style });
-          setLayout = handle.setDiffStyle;
-        });
+      loadDiffView()
+        .then((lib) => (gone ? null : lib.createDiff(host, { path: shown.path, before: shown.before, after: shown.after, diffStyle })))
+        .then((made) => {
+          if (gone) return made?.destroy();
+          diff = handle = made;
+          handle?.setDiffStyle(layout);
+        })
+        .catch(() => gone || (host.textContent = 'The diff view didn’t load. Reload the page and try again.'));
     return () => {
       gone = true;
-      setLayout = null;
-      handle?.cleanUp();
+      diff = null;
+      handle?.destroy();
       host.replaceChildren();
     };
   };
-  let setLayout: ((s: DiffStyleMode) => void) | null = null;
   const pickLayout = (next: DiffStyleMode) => {
     layout = next;
     storeDiffStyle(next);
-    setLayout?.(next);
+    diff?.setDiffStyle(next);
   };
 </script>
 
@@ -68,7 +76,11 @@
     {#if canDraw}
       <Segmented size="sm" label="Show" value={visual ? 'visual' : 'code'} options={[{ value: 'code', label: 'Code' }, { value: 'visual', label: 'Email', title: 'The email drawn before and after' }]} onchange={(v) => (visual = v === 'visual')} />
     {/if}
-    {#if file && !drawn}
+    {#if file && !drawn && !note && !oneSided}
+      <div class="flex">
+        <IconButton size="sm" icon="chevron" label="Previous change (Shift+F7)" class="rotate-180" disabled={!diff} onclick={() => diff?.go('previous')} />
+        <IconButton size="sm" icon="chevron" label="Next change (F7)" disabled={!diff} onclick={() => diff?.go('next')} />
+      </div>
       <Segmented size="sm" label="Diff layout" value={layout} options={[{ value: 'split', label: 'Split' }, { value: 'unified', label: 'Unified' }]} onchange={pickLayout} />
     {/if}
     {#if view.action && view.diffs.length}
@@ -85,7 +97,7 @@
         <FileList label="Changed files" files={view.diffs} active={path} onpick={(p) => (path = p)} />
       </aside>
     {/if}
-    <div class="min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5" data-diff-pane>
+    <div class="min-h-0 min-w-0 flex-1 {drawn ? 'overflow-auto px-4 py-3.5' : 'overflow-hidden'}" data-diff-pane>
       {#key path}
         {#if drawn}
           {#await view.pair(path)}
@@ -95,10 +107,19 @@
           {:catch err}
             <p class="p-7 text-center text-danger">{err?.message || err}</p>
           {/await}
+        {:else if note}
+          <p class="p-7 text-center text-fg-3">{note}</p>
         {:else}
-          <div class="overflow-hidden rounded-md" {@attach mountDiff}></div>
+          <div class="h-full" {@attach mountDiff}></div>
         {/if}
       {/key}
     </div>
   {/if}
 </Overlay>
+
+<style>
+  /* Unified: Monaco leaves the old line numbers' side red beside added lines. */
+  [data-diff-pane] :global(.monaco-diff-editor:not(.side-by-side) .editor.original .margin-view-zones .gutter-delete) {
+    background: none;
+  }
+</style>

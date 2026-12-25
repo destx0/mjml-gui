@@ -1,5 +1,5 @@
 /**
- * What the build leaves out of three big dependencies: code that would ship
+ * What the build leaves out of two big dependencies: code that would ship
  * (in dist-app/ and the portable zip) but never runs in mahMail.
  */
 import fs from 'node:fs';
@@ -9,45 +9,18 @@ const PREFIX = '\0mahmail-slim:';
 const posix = (p) => p.split(path.sep).join('/');
 
 /**
- * `@pierre/diffs` (the diff view)
- *   - `shiki/langs`: the ten or so languages in src/workspace/ui/diffLangs.ts.
- *     Its worker gets grammars from the page, so there it is empty.
- *   - Its theme catalogues, second highlighter (`@pierre/highlights`) and
- *     Oniguruma engine: we register our own themes and use the default
- *     `shiki-js`, so these are never asked for.
- * Monaco
- *   - The TypeScript language service. JS and TS keep their colours, which
- *     come from Monaco's basic languages.
+ * Monaco without the TypeScript language service. JS and TS keep their
+ * colours, which come from Monaco's basic languages.
  */
-export function slimDeps({ root, worker = false }) {
-  const stubs = {
-    empty: 'export {};',
-    langs: 'export const bundledLanguages = {};',
-    pierreThemes: 'export const themes = { getTheme: () => undefined };',
-    zedThemes: 'export const themes = {};',
-    highlights: "export class HighlightsHighlighter { constructor() { throw new Error('The highlights backend is left out of this build (tools/vite-slim.mjs)'); } }",
-    oniguruma: "export const createOnigurumaEngine = () => { throw new Error('The Oniguruma engine is left out of this build (tools/vite-slim.mjs)'); };",
-  };
-  const stub = (name) => PREFIX + name;
+export function slimDeps() {
+  const EMPTY = `${PREFIX}empty`;
   return {
     name: 'mahmail:slim-deps',
     apply: 'build',
     enforce: 'pre',
-    resolveId(source, importer) {
-      const from = posix(importer || '');
-      if (from.includes('/node_modules/@pierre/diffs/')) {
-        if (source === 'shiki/langs') return worker ? stub('langs') : path.resolve(root, 'src/workspace/ui/diffLangs.ts');
-        if (source === '@pierre/theming/themes') return stub('pierreThemes');
-        if (source === '@pierre/highlights/themes/loader') return stub('zedThemes');
-        if (source === 'shiki/wasm') return stub('empty');
-        if (source === 'shiki/engine/oniguruma') return stub('oniguruma');
-        // The backend's own module: backends/highlights.js on the page, highlights-<hash>.js in the worker.
-        if (/^\.\/(backends\/highlights|highlights-[\w-]{8})\.js$/.test(source)) return stub('highlights');
-      }
-      if (from.includes('/node_modules/monaco-editor/') && source.endsWith('/language/typescript/monaco.contribution.js')) return stub('empty');
-      return null;
-    },
-    load: (id) => (id.startsWith(PREFIX) ? stubs[id.slice(PREFIX.length)] : null),
+    resolveId: (source, importer) =>
+      posix(importer || '').includes('/node_modules/monaco-editor/') && source.endsWith('/language/typescript/monaco.contribution.js') ? EMPTY : null,
+    load: (id) => (id === EMPTY ? 'export {};' : null),
   };
 }
 

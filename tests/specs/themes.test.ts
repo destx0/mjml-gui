@@ -69,8 +69,6 @@ describe('Omarchy theme system', () => {
       expect(contrastRatio(t.vars['--mj-accent-fg'], t.vars['--mj-accent'])).toBeGreaterThanOrEqual(t.id === 'everforest-light' ? 4.4 : 4.5);
       expect(contrastRatio(t.vars['--mj-pad-fg'], t.vars['--mj-pad'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(t.vars['--mj-margin-fg'], t.vars['--mj-margin'])).toBeGreaterThanOrEqual(4.5);
-      expect(t.vars['--diffs-bg']).toMatch(/^#[0-9a-f]{6}$/i);
-      expect(t.vars['--diffs-fg']).toMatch(/^#[0-9a-f]{6}$/i);
     }
   });
 

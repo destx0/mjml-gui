@@ -7,7 +7,7 @@
  * Tokens live on <html> (`data-mjml-theme` for polarity `dark` | `light`,
  * `data-mjml-palette` for the active Omarchy theme id), so popovers mounted
  * in <body> (device bar menus, color picker, dialogs) share them. Only
- * `--mj-*` / `--diffs-*` variables and selectors scoped to the editor are
+ * `--mj-*` variables and selectors scoped to the editor are
  * added — nothing leaks to the host page.
  */
 import { FEEL_CSS } from './feel';

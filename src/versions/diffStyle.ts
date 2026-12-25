@@ -1,6 +1,6 @@
 /**
- * Split or Unified, remembered for every diff view (history, Minify). Kept
- * apart from diffView so pages can read it without loading @pierre/diffs.
+ * Split or Unified, remembered for every diff view (history, Studio). Kept
+ * apart from diffView so pages can read it without loading Monaco.
  */
 export type DiffStyleMode = 'split' | 'unified';
 

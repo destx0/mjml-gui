@@ -10,7 +10,8 @@
   const mount = (root: HTMLElement) => {
     const before = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || floatingLayerOpen()) return;
+      // Esc closes the code's search box first.
+      if (e.key !== 'Escape' || floatingLayerOpen() || root.querySelector('.find-widget.visible')) return;
       e.preventDefault();
       e.stopPropagation();
       close();

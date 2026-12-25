@@ -1,6 +1,6 @@
 /**
  * Pure color derivation from an Omarchy palette to mahMail's CSS tokens,
- * Monaco theme, `@pierre/diffs` CSS variables, and standalone static page
+ * Monaco theme, and standalone static page
  * tokens (`/why`, `/install`).
  *
  * Everforest (dark) and Everforest Light keep their exact hand-tuned tokens;
@@ -15,7 +15,7 @@ export interface ResolvedThemeTokens {
   readonly id: string;
   readonly name: string;
   readonly mode: 'dark' | 'light';
-  /** Main app `--mj-*` + `--diffs-*` CSS variables. */
+  /** Main app `--mj-*` CSS variables. */
   readonly vars: Record<string, string>;
   /** Standalone static page (`/why`, `/install`) CSS variables. */
   readonly pageVars: Record<string, string>;
@@ -211,26 +211,6 @@ function diffVars(vars: Record<string, string>, p: OmarchyThemePalette): Record<
     '--mj-cyan': cyan,
     '--mj-blue': blue,
     '--mj-magenta': magenta,
-    '--diffs-bg': vars['--mj-code-bg'],
-    '--diffs-fg': vars['--mj-fg'],
-    '--diffs-background': vars['--mj-code-bg'],
-    '--diffs-foreground': vars['--mj-fg'],
-    '--diffs-token-comment': vars['--mj-fg-3'],
-    '--diffs-token-string': green,
-    '--diffs-token-string-expression': green,
-    '--diffs-token-keyword': magenta,
-    '--diffs-token-constant': orange,
-    '--diffs-token-function': yellow,
-    '--diffs-token-parameter': cyan,
-    '--diffs-token-punctuation': vars['--mj-fg-2'],
-    '--diffs-token-link': vars['--mj-accent'],
-    '--diffs-token-inserted': vars['--mj-success'],
-    '--diffs-token-deleted': vars['--mj-danger'],
-    '--diffs-addition-color-override': vars['--mj-success'],
-    '--diffs-deletion-color-override': vars['--mj-danger'],
-    '--diffs-modified-color-override': vars['--mj-accent'],
-    '--diffs-selection-color-override': vars['--mj-accent'],
-    '--diffs-font-family': 'var(--mj-mono)',
   };
 }
 
@@ -603,6 +583,21 @@ export function buildMonacoThemeData(id: string) {
       'scrollbarSlider.hoverBackground': hexAlpha(fg, 0.22),
       'editorWidget.background': t.vars['--mj-bg-2'],
       'editorWidget.border': t.vars['--mj-bg-3'],
+      // Changes between two versions
+      'diffEditor.insertedLineBackground': hexAlpha(t.vars['--mj-success'], 0.1),
+      'diffEditor.removedLineBackground': hexAlpha(t.vars['--mj-danger'], 0.1),
+      'diffEditor.insertedTextBackground': hexAlpha(t.vars['--mj-success'], 0.16),
+      'diffEditor.removedTextBackground': hexAlpha(t.vars['--mj-danger'], 0.2),
+      'diffEditorGutter.insertedLineBackground': hexAlpha(t.vars['--mj-success'], 0.16),
+      'diffEditorGutter.removedLineBackground': hexAlpha(t.vars['--mj-danger'], 0.16),
+      'diffEditorOverview.insertedForeground': hexAlpha(t.vars['--mj-success'], 0.7),
+      'diffEditorOverview.removedForeground': hexAlpha(t.vars['--mj-danger'], 0.7),
+      'diffEditor.diagonalFill': hexAlpha(fg, 0.07),
+      'diffEditor.border': mixHex(bg, fg, 0.12),
+      'diffEditor.unchangedRegionBackground': t.vars['--mj-bg'],
+      'diffEditor.unchangedRegionForeground': fg2,
+      'diffEditor.unchangedRegionShadow': '#00000000',
+      'diffEditor.unchangedCodeBackground': '#00000000',
     },
   };
 }

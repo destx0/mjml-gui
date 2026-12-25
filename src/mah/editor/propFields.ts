@@ -40,7 +40,10 @@ function propTextarea(editor: Editor, b: Binding, attr: string, placeholder: str
   const wrap = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full ${CLS}-area` });
   wrap.appendChild(area);
   const update = () => {
-    if (document.activeElement !== area) area.value = String(b.get(attr).value ?? '');
+    if (document.activeElement === area) return;
+    const v = b.get(attr);
+    area.value = String(v.value ?? '');
+    area.placeholder = v.mixed ? 'Mixed' : placeholder;
   };
   area.addEventListener('change', () => b.set({ [attr]: area.value }));
   area.addEventListener('keydown', (e) => e.stopPropagation());
@@ -68,7 +71,7 @@ export function propField(editor: Editor, b: Binding, p: ComponentPropSpec): Fie
   if (p.kind === 'url') return withToken(editor, textField(b, { attr: p.name, title: p.name, placeholder: p.default ?? 'https://', mono: true }));
   if (p.kind === 'boolean') {
     const on = (v: string) => /^(true|yes|1|on)$/i.test(v.trim());
-    return toggleField(b, { attr: p.name, label: p.name, read: () => on(b.get(p.name).value || p.default || ''), write: (v) => b.set({ [p.name]: v ? 'true' : 'false' }) });
+    return toggleField(b, { attr: p.name, label: p.name, read: (of) => on(of.get(p.name).value || p.default || ''), write: (v) => b.set({ [p.name]: v ? 'true' : 'false' }) });
   }
   if (p.kind === 'number') return numberField(b, { attr: p.name, unit: '', placeholder, title: p.name, full: true });
   if (p.kind === 'select') {

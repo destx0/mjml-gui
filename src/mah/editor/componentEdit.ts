@@ -72,10 +72,11 @@ function isShared(editor: Editor, state: MahDocState, use: Component): boolean {
 
 const baseOf = (path: string) => path.replace(/\d*\.mah$/, '.mah');
 
-function freeName(state: MahDocState, path: string): string {
+/** The name of a version: the one that is like this already, else a new one. */
+function versionName(state: MahDocState, path: string, src: string): string {
   const stem = path.replace(/\d*\.mah$/, '');
   let n = 2;
-  while (state.files[`${stem}${n}.mah`] !== undefined) n++;
+  while (state.files[`${stem}${n}.mah`] !== undefined && state.files[`${stem}${n}.mah`] !== src) n++;
   return `${stem}${n}.mah`;
 }
 
@@ -278,7 +279,17 @@ export default function loadComponentEdit(editor: Editor) {
     quietly(() => changed.sort((a, b) => depth(a) - depth(b)).forEach((u) => u.parent() && lockParts(u, !next.has(u), editor)));
   };
 
-  const save = (use: Component, state: MahDocState): Saved | undefined => {
+  /** Component files whose every use, all in this email, changed the same way at once (Replace all): no need for versions. */
+  const changedTogether = (uses: Component[], state: MahDocState): Set<string> => {
+    const made = new Map<string, string[]>();
+    uses.forEach((u) => {
+      const path = u.collection && !ownerOf(u) ? pathOf(u, state) : undefined;
+      path && made.set(path, [...(made.get(path) || []), componentSourceOf(u, path, editor).src]);
+    });
+    return new Set(Array.from(made).flatMap(([path, srcs]) => (srcs.length > 1 && new Set(srcs).size === 1 && countUses(editor, state, path) === srcs.length ? [path] : [])));
+  };
+
+  const save = (use: Component, state: MahDocState, together: Set<string>): Saved | undefined => {
     const path = pathOf(use, state);
     if (!path || !use.collection) return undefined;
     const { src, props } = componentSourceOf(use, path, editor);
@@ -288,7 +299,7 @@ export default function loadComponentEdit(editor: Editor) {
     let to = path;
     um.extend(() => {
       if (changed) {
-        if (isShared(editor, state, use)) to = freeName(state, path);
+        if (!together.has(path) && isShared(editor, state, use)) to = versionName(state, path, src);
         saveFiles(editor, state, { [to]: src });
         to !== path && retarget(use, to);
       }
@@ -307,7 +318,8 @@ export default function loadComponentEdit(editor: Editor) {
     busy = true;
     try {
       // From the inside out: a component in a component changes the outer one.
-      const saved = list.sort((a, b) => depth(b) - depth(a)).flatMap((u) => save(u, state) || []);
+      const together = changedTogether(list, state);
+      const saved = list.sort((a, b) => depth(b) - depth(a)).flatMap((u) => save(u, state, together) || []);
       if (saved.length) quietly(() => redrawAll(editor, state));
       if (saved.some((x) => x.changed)) editor.trigger(evMahState, state);
       const version = saved.filter((x) => x.to !== x.from).pop();

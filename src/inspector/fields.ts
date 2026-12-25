@@ -10,6 +10,7 @@ import { Binding, FieldValue } from './binding';
 import { isMahActive } from '../mah/editor/state';
 import { mahTokens } from '../mah/editor/tokens';
 import { leave } from '../ui/feel';
+import { combined, eachOf, setEach } from './several';
 import { TRY, tryOnHover, tryValue } from './tryOut';
 
 export interface Field {
@@ -37,6 +38,12 @@ function paintState(el: HTMLElement, v: FieldValue, binding: Binding) {
   el.toggleAttribute?.('data-overridden', v.overridden);
   el.toggleAttribute?.('data-inherited', v.inherited);
   el.toggleAttribute?.('data-base-only', v.baseOnly);
+  el.toggleAttribute?.('data-mixed', !!v.mixed);
+  if (v.mixed) {
+    const all = v.mixed.map((x) => x || 'not set');
+    el.title = `${all.slice(0, 6).join(', ')}${all.length > 6 ? '…' : ''}\nWhat you set here goes to all of them`;
+    return;
+  }
   const tierName = binding.tier[0].toUpperCase() + binding.tier.slice(1);
   if (v.baseOnly) el.title = 'Applies to all devices (can’t vary per device)';
   else if (v.overridden) el.title = `${tierName} override — click ↺ to inherit`;
@@ -44,6 +51,8 @@ function paintState(el: HTMLElement, v: FieldValue, binding: Binding) {
   else if (v.inherited) el.title = `Inherited — editing sets a ${tierName} override`;
   else el.removeAttribute('title');
 }
+
+const MIXED = 'Mixed';
 
 /** Small ↺ button that clears a tier override. */
 function resetButton(binding: Binding, attrs: string[]) {
@@ -107,7 +116,11 @@ export interface NumberFieldOptions {
   step?: number;
   placeholder?: string;
   /** Read/write through custom functions (e.g. card gap) instead of the binding's attribute. */
-  read?: () => FieldValue;
+  read?: (b: Binding) => FieldValue;
+  /** As it is drawn, where none is set: what the arrows and dragging start from. */
+  drawn?: (b: Binding) => string;
+  /** What a new value makes of a block's own attributes (default: `attr` itself). */
+  values?: (value: string, b: Binding) => Record<string, string>;
   write?: (value: string, opts?: { transient?: boolean }) => void;
   commit?: (value: string, before: string) => void;
   full?: boolean;
@@ -126,13 +139,32 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   const unitEl = h('span', { class: `${CLS}-unit` }, unit);
   el.append(lab, input, unitEl, resetButton(binding, [o.attr]));
 
-  const read = () => (o.read ? o.read() : binding.get(o.attr));
-  const write = (value: string, opts?: { transient?: boolean }) =>
-    o.write ? o.write(value, opts) : binding.set({ [o.attr]: value }, opts);
-  const commit = (value: string, before: string) =>
-    o.commit ? o.commit(value, before) : binding.commit({ [o.attr]: value }, { [o.attr]: before });
+  const readOf = (b: Binding) => (o.read ? o.read(b) : b.get(o.attr));
+  const read = () => combined(eachOf(binding).map(readOf));
+  const valuesOf = (value: string, b: Binding) => (o.values ? o.values(value, b) : { [o.attr]: value });
+  const write = (value: string, opts?: { transient?: boolean }) => (o.write ? o.write(value, opts) : setEach(binding, (b) => valuesOf(value, b), opts));
+  const commit = (value: string, before: string) => {
+    if (binding.each) return write(value);
+    if (o.commit) return o.commit(value, before);
+    binding.commit(valuesOf(value, binding), valuesOf(before, binding));
+  };
 
   const clamp = (n: number) => Math.min(Math.max(n, o.min ?? -Infinity), o.max ?? Infinity);
+
+  /** Values that differ: each goes up or down from its own. */
+  const stepEach = (delta: number, from: Map<Binding, string>, opts?: { transient?: boolean }) =>
+    setEach(
+      binding,
+      (b) => {
+        const { num, unit: u } = splitUnit(from.get(b) ?? '');
+        return num === null ? {} : valuesOf(`${clamp(round(num + delta, step))}${u || unit}`, b);
+      },
+      opts,
+    );
+  const start = (b: Binding) => readOf(b).value || o.drawn?.(b) || '';
+  /** Each from its own: they differ, or none has one and they may be drawn differently. */
+  const apart = (v: FieldValue) => !!binding.each && (!!v.mixed || (!v.value && !!o.drawn));
+  const now = () => new Map(eachOf(binding).map((b) => [b, start(b)]));
 
   const update = (typed = false) => {
     const v = read();
@@ -146,7 +178,7 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
       input.placeholder = num !== null ? String(num) : v.value || o.placeholder || '';
     } else {
       input.value = num !== null ? String(num) : v.value;
-      input.placeholder = o.placeholder || '';
+      input.placeholder = v.mixed ? MIXED : o.placeholder || '';
     }
   };
 
@@ -178,8 +210,10 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
       ev.preventDefault();
       const v = read();
-      const { num, unit: u } = splitUnit(input.value || v.value);
+      const { num, unit: u } = splitUnit(input.value || start(binding));
       const delta = (ev.shiftKey ? 10 : 1) * step * (ev.key === 'ArrowUp' ? 1 : -1);
+      const none = !input.value.trim();
+      if (none && apart(v)) return stepEach(delta, now());
       const next = `${clamp(round((num ?? 0) + delta, step))}${u || splitUnit(v.value).unit || unit}`;
       write(next);
       input.value = String(splitUnit(next).num);
@@ -190,18 +224,28 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   lab.addEventListener('pointerdown', (ev: PointerEvent) => {
     if (ev.button !== 0) return;
     ev.preventDefault();
-    const start = read();
-    const before = start.inherited ? '' : start.value;
-    const { num, unit: u } = splitUnit(start.value);
+    const was = read();
+    const before = was.inherited ? '' : was.value;
+    const { num, unit: u } = splitUnit(was.value || start(binding));
     const startNum = num ?? 0;
     const usedUnit = u || unit;
     const startX = ev.clientX;
     let last = before;
+    const each = apart(was) && now();
+    let by = 0;
     lab.setPointerCapture?.(ev.pointerId);
     document.documentElement.classList.add('mjf-scrubbing');
     const onMove = (mv: PointerEvent) => {
       const dx = mv.clientX - startX;
-      const next = `${clamp(round(startNum + Math.round(dx / 2) * step * (mv.shiftKey ? 10 : 1), step))}${usedUnit}`;
+      const delta = Math.round(dx / 2) * step * (mv.shiftKey ? 10 : 1);
+      if (each) {
+        if (delta === by) return;
+        by = delta;
+        stepEach(by, each, { transient: true });
+        input.value = by ? `${by > 0 ? '+' : ''}${round(by, step)}` : '';
+        return;
+      }
+      const next = `${clamp(round(startNum + delta, step))}${usedUnit}`;
       if (next === last) return;
       last = next;
       write(next, { transient: true });
@@ -210,7 +254,8 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     const onUp = () => {
       lab.removeEventListener('pointermove', onMove);
       document.documentElement.classList.remove('mjf-scrubbing');
-      if (last !== before) commit(last, before);
+      if (each) by ? stepEach(by, each) : binding.restore?.();
+      else if (last !== before) commit(last, before);
       update();
     };
     lab.addEventListener('pointermove', onMove);
@@ -240,7 +285,7 @@ export function textField(
     paintState(el, v, binding);
     if (isFocused(input)) return;
     input.value = v.inherited ? '' : v.value;
-    input.placeholder = v.inherited ? v.value : o.placeholder || '';
+    input.placeholder = v.mixed ? MIXED : v.inherited ? v.value : o.placeholder || '';
   };
   input.addEventListener('change', () => {
     binding.set({ [o.attr]: input.value.trim() });
@@ -269,18 +314,19 @@ export function selectField(
   if (o.icon || o.label) el.append(h('span', { class: `${CLS}-lab ${CLS}-lab-static` }, o.icon ? uiIcon(o.icon) : o.label!));
   el.append(select, chevron, resetButton(binding, [o.attr]));
 
-  const fill = (current: string) => {
+  const fill = (current: string, mixed: boolean) => {
     const options = [...o.options];
     if (o.allowEmpty !== undefined) options.unshift({ value: '', label: o.allowEmpty });
     if (current && !options.some((opt) => opt.value === current)) options.push({ value: current, label: current });
     select.innerHTML = options.map((opt) => `<option value="${escapeAttr(opt.value)}">${escapeHtml(opt.label)}</option>`).join('');
+    mixed && select.insertAdjacentHTML('afterbegin', `<option value="${MIXED}" disabled hidden>${MIXED}</option>`);
   };
   const update = () => {
     const v = binding.get(o.attr);
     paintState(el, v, binding);
-    if (isFocused(select)) return;
-    fill(v.value);
-    select.value = v.value;
+    if (isFocused(select) && !select.querySelector(`[value="${MIXED}"]`)) return;
+    fill(v.value, !!v.mixed);
+    select.value = v.mixed ? MIXED : v.value;
   };
   select.addEventListener('change', () => binding.set({ [o.attr]: select.value }));
   update();
@@ -390,7 +436,8 @@ export function segmentedField(
       seg.icon ? uiIcon(seg.icon) : `<span>${escapeHtml(seg.label || seg.value)}</span>`,
     );
     btn.addEventListener('click', () => {
-      const current = read().value || o.fallback || '';
+      const now = read();
+      const current = now.mixed ? null : now.value || o.fallback || '';
       if (current === seg.value) {
         o.toggle && write('');
         return;
@@ -404,7 +451,7 @@ export function segmentedField(
   const update = () => {
     const v = read();
     paintState(el, v, binding);
-    const current = v.value || o.fallback || '';
+    const current = v.mixed ? null : v.value || o.fallback || '';
     buttons.forEach((btn) => btn.setAttribute('aria-checked', String(btn.dataset.value === current)));
   };
   update();
@@ -427,6 +474,13 @@ export function toHexColor(value: string): string | null {
   probe.remove();
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb);
   return m ? `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}` : null;
+}
+
+/** Colours that differ, side by side. */
+function paintMixed(swatch: HTMLElement, v: FieldValue) {
+  const colors = (v.mixed || []).slice(0, 4);
+  const stops = colors.map((c, i) => `${toHexColor(c) || 'transparent'} ${(i / colors.length) * 100}% ${((i + 1) / colors.length) * 100}%`);
+  swatch.style.background = stops.length ? `linear-gradient(90deg, ${stops.join(', ')}), repeating-conic-gradient(#d9d9d9 0 25%, #fff 0 50%) 0 0 / 8px 8px` : '';
 }
 
 export function colorField(
@@ -462,11 +516,12 @@ export function colorField(
     paintState(el, v, binding);
     const hex = toHexColor(v.value);
     swatch.style.setProperty('--sw', v.value || 'transparent');
-    el.toggleAttribute?.('data-empty', !v.value);
+    paintMixed(swatch, v);
+    el.toggleAttribute?.('data-empty', !v.value && !v.mixed);
     if (hex) picker.value = hex;
     if (isFocused(input)) return;
     input.value = v.inherited ? '' : /^#[0-9a-f]{3,8}$/i.test(v.value) ? v.value.toUpperCase() : v.value;
-    input.placeholder = v.inherited ? v.value : o.placeholder || 'None';
+    input.placeholder = v.mixed ? MIXED : v.inherited ? v.value : o.placeholder || 'None';
   };
   const set = (value: string, transient = false) => binding.set({ [o.attr]: value }, { transient });
 
@@ -582,15 +637,17 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
 // ---------------------------------------------------------------------------
 export function toggleField(
   binding: Binding,
-  o: { attr: string; label: string; title?: string; on?: string; off?: string; read?: () => boolean; write?: (on: boolean) => void },
+  o: { attr: string; label: string; title?: string; on?: string; off?: string; read?: (b: Binding) => boolean; write?: (on: boolean) => void },
 ): Field {
   const el = h('label', { class: `${CLS}-toggle ${CLS}-full`, 'data-attr': o.attr, ...(o.title ? { title: o.title } : {}) });
   const input = h('input', { type: 'checkbox', role: 'switch' });
   el.append(input, h('span', { class: `${CLS}-switch` }), h('span', { class: `${CLS}-toggle-lab` }, escapeHtml(o.label)));
   const onValue = o.on ?? 'true';
-  const read = () => (o.read ? o.read() : binding.get(o.attr).value === onValue);
+  const readOf = (b: Binding) => (o.read ? o.read(b) : b.get(o.attr).value === onValue);
   const update = () => {
-    input.checked = read();
+    const all = eachOf(binding).map(readOf);
+    input.checked = all.every(Boolean);
+    input.indeterminate = !input.checked && all.some(Boolean);
   };
   input.addEventListener('change', () => {
     if (o.write) o.write(input.checked);
@@ -632,7 +689,7 @@ export interface BoxFieldOptions {
   sides?: boolean;
   title?: string;
   /** The spacing as drawn, for when none is set on the block itself. */
-  drawn?: () => Record<Side, string> | undefined;
+  drawn?: (b: Binding) => Record<Side, string> | undefined;
 }
 
 /** Per property: its sides one by one, or two at a time. */
@@ -651,38 +708,40 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
   // As it was last left: who sets one side mostly goes on with it.
   let four = splitBoxes.get(o.attr) ?? !!o.sides;
   /** Nothing set here: the spacing a class or the stylesheet draws. Told apart from a set value (`inherited`), and kept on the sides that aren't changed. */
-  const drawn = (v: FieldValue): Record<Side, string> | undefined => {
-    if (v.value !== '' || (o.longhands && longs.some((l) => binding.get(l).value !== ''))) return undefined;
-    return o.drawn?.();
+  const drawn = (v: FieldValue, b: Binding): Record<Side, string> | undefined => {
+    if (v.value !== '' || (o.longhands && longs.some((l) => b.get(l).value !== ''))) return undefined;
+    return o.drawn?.(b);
   };
 
   /** Effective sides: shorthand, then longhands (they win). */
-  const readBox = (): { box: Record<Side, string>; v: FieldValue } => {
-    const v = binding.get(o.attr);
-    const from = drawn(v);
+  const readBox = (b: Binding): { box: Record<Side, string>; v: FieldValue } => {
+    const v = b.get(o.attr);
+    const from = drawn(v, b);
     if (from) return { box: from, v: { ...v, inherited: true, from: 'the stylesheet' } };
-    const box = v.value === '' && o.longhands ? { ...(o.drawn?.() ?? parseBoxValue('')) } : parseBoxValue(v.value);
+    const box = v.value === '' && o.longhands ? { ...(o.drawn?.(b) ?? parseBoxValue('')) } : parseBoxValue(v.value);
     if (o.longhands) {
       SIDES.forEach((side, i) => {
-        const lv = binding.get(longs[i]);
+        const lv = b.get(longs[i]);
         if (lv.value !== '' && (!lv.inherited || v.inherited)) box[side] = lv.value;
       });
     }
-    const anyOverride = binding.get(o.attr).overridden || (o.longhands && longs.some((l) => binding.get(l).overridden));
+    const anyOverride = v.overridden || (o.longhands && longs.some((l) => b.get(l).overridden));
     return { box, v: { ...v, overridden: !!anyOverride, inherited: !anyOverride && v.inherited } };
   };
 
-  const writeBox = (box: Record<Side, string>, opts?: { transient?: boolean }) => {
+  const boxValues = (box: Record<Side, string>) => {
     const values: Record<string, string> = { [o.attr]: boxShorthand(box) };
     if (o.longhands) longs.forEach((l) => (values[l] = ''));
-    binding.set(values, opts);
+    return values;
   };
   const commitBox = (box: Record<Side, string>, before: Record<Side, string> | undefined) => {
-    const values: Record<string, string> = { [o.attr]: boxShorthand(box) };
+    const values = boxValues(box);
     const prev: Record<string, string> = { [o.attr]: before ? boxShorthand(before) : '' };
-    if (o.longhands) longs.forEach((l) => ((values[l] = ''), (prev[l] = '')));
+    if (o.longhands) longs.forEach((l) => (prev[l] = ''));
     binding.commit(values, prev);
   };
+
+  const symmetric = () => eachOf(binding).every((b) => (({ box }) => box.left === box.right && box.top === box.bottom)(readBox(b)));
 
   let fields: Field[] = [];
   const build = () => {
@@ -693,19 +752,19 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
         icon,
         title,
         min: 0,
-        read: () => {
-          const { box, v } = readBox();
+        read: (b) => {
+          const { box, v } = readBox(b);
           return { ...v, value: box[sides[0]] };
         },
         // "8px 0 16px": all sides at once.
-        whole: (text) => writeBox(parseBoxValue(text)),
-        write: (value, opts) => {
-          const { box } = readBox();
+        whole: (text) => binding.set(boxValues(parseBoxValue(text))),
+        values: (value, b) => {
+          const { box } = readBox(b);
           sides.forEach((side) => (box[side] = value || '0px'));
-          writeBox(box, opts);
+          return boxValues(box);
         },
         commit: (value, before) => {
-          const { box } = readBox();
+          const { box } = readBox(binding);
           const prev = { ...box };
           sides.forEach((side) => ((box[side] = value || '0px'), (prev[side] = before || box[side])));
           // Nothing was set before: undo gives the stylesheet's back.
@@ -732,16 +791,13 @@ export function boxField(binding: Binding, o: BoxFieldOptions): Field {
   });
 
   const update = () => {
-    const { box } = readBox();
-    const symmetric = box.left === box.right && box.top === box.bottom;
-    if (!symmetric && !four) {
+    if (!symmetric() && !four) {
       four = true;
       build();
     }
     fields.forEach((f) => f.update());
   };
-  const { box } = readBox();
-  four ||= !(box.left === box.right && box.top === box.bottom);
+  four ||= !symmetric();
   build();
   return { el, update };
 }
@@ -774,8 +830,8 @@ export function radiusField(binding: Binding, o: { attr: string; title?: string 
   el.append(grid, modeBtn);
   let four = false;
 
-  const read = () => {
-    const v = binding.get(o.attr);
+  const read = (b = binding) => {
+    const v = b.get(o.attr);
     return { v, r: parseRadius(v.value) };
   };
   const ICONS: Record<Corner, [UiIconName, string]> = {
@@ -794,8 +850,8 @@ export function radiusField(binding: Binding, o: { attr: string; title?: string 
         icon,
         title,
         min: 0,
-        read: () => {
-          const { v, r } = read();
+        read: (b) => {
+          const { v, r } = read(b);
           return { ...v, value: v.value === '' ? '' : r[corners[0]] };
         },
         // "0 0 8px 8px": all corners at once.
@@ -803,10 +859,10 @@ export function radiusField(binding: Binding, o: { attr: string; title?: string 
           binding.set({ [o.attr]: radiusShorthand(parseRadius(text)) });
           update();
         },
-        write: (value, opts) => {
-          const { r } = read();
+        values: (value, b) => {
+          const { r } = read(b);
           corners.forEach((c) => (r[c] = value || '0px'));
-          binding.set({ [o.attr]: radiusShorthand(r) }, opts);
+          return { [o.attr]: radiusShorthand(r) };
         },
         commit: (value, before) => {
           const { v, r } = read();
@@ -826,16 +882,17 @@ export function radiusField(binding: Binding, o: { attr: string; title?: string 
 
   /** Round only these, as much as the roundest is now. */
   const only = (corners: Corner[]) => {
-    const { r } = read();
-    const most = CORNERS.map((c) => r[c]).sort((a, b) => parseFloat(b) - parseFloat(a))[0];
-    const size = parseFloat(most) ? most : '8px';
     four = corners.length < 4;
-    binding.set({ [o.attr]: radiusShorthand(Object.fromEntries(CORNERS.map((c) => [c, corners.includes(c) ? size : '0px'])) as Record<Corner, string>) });
+    setEach(binding, (b) => {
+      const { r } = read(b);
+      const most = CORNERS.map((c) => r[c]).sort((x, y) => parseFloat(y) - parseFloat(x))[0];
+      const size = parseFloat(most) ? most : '8px';
+      return { [o.attr]: radiusShorthand(Object.fromEntries(CORNERS.map((c) => [c, corners.includes(c) ? size : '0px'])) as Record<Corner, string>) };
+    });
     build();
   };
   modeBtn.addEventListener('click', () => {
-    const { r } = read();
-    const has = (...round: Corner[]) => CORNERS.every((c) => !!parseFloat(r[c]) === round.includes(c));
+    const has = (...round: Corner[]) => eachOf(binding).every((b) => CORNERS.every((c) => !!parseFloat(read(b).r[c]) === round.includes(c)));
     popoverMenu(modeBtn, [
       { label: 'All corners', icon: 'radius', checked: has(...CORNERS), run: () => only(CORNERS) },
       { label: 'Top only', icon: 'radiusTL', checked: has('tl', 'tr'), run: () => only(['tl', 'tr']) },
@@ -844,15 +901,15 @@ export function radiusField(binding: Binding, o: { attr: string; title?: string 
     ]);
   });
 
-  const uniform = (r: Record<Corner, string>) => CORNERS.every((c) => r[c] === r.tl);
+  const uniform = () => eachOf(binding).every((b) => (({ r }) => CORNERS.every((c) => r[c] === r.tl))(read(b)));
   const update = () => {
-    if (!four && !uniform(read().r)) {
+    if (!four && !uniform()) {
       four = true;
       build();
     }
     fields.forEach((f) => f.update());
   };
-  four = !uniform(read().r);
+  four = !uniform();
   build();
   return { el, update };
 }
@@ -885,7 +942,7 @@ const SIDE_LABEL: Record<(typeof BORDER_SIDES)[number], string> = { top: 'Top', 
 export function sidedBorderField(binding: Binding, o: { attr: string }): Field {
   const sideAttrs = BORDER_SIDES.map((s) => `${o.attr}-${s}`);
   const el = h('div', { class: `${CLS}-sided ${CLS}-full`, 'data-attr': `${o.attr}:sides` });
-  const isIndividual = () => sideAttrs.some((a) => (binding.get(a).value || '') !== '');
+  const isIndividual = () => eachOf(binding).some((b) => sideAttrs.some((a) => (b.get(a).value || '') !== ''));
   let individual = isIndividual();
   const mode = segmentedField(binding, {
     attr: `${o.attr}:mode`,
@@ -899,14 +956,14 @@ export function sidedBorderField(binding: Binding, o: { attr: string }): Field {
     write: (value) => {
       const next = value === 'sides';
       if (next === individual) return;
-      if (next) {
-        const all = binding.get(o.attr).value;
-        const v = all && all !== 'none' ? all : '';
-        binding.set({ [o.attr]: '', ...Object.fromEntries(sideAttrs.map((a) => [a, v])) });
-      } else {
-        const first = sideAttrs.map((a) => binding.get(a).value).find((v) => v && v !== 'none') || '';
-        binding.set({ [o.attr]: first, ...Object.fromEntries(sideAttrs.map((a) => [a, ''])) });
-      }
+      setEach(binding, (b) => {
+        const all = b.get(o.attr).value;
+        const drawn = all && all !== 'none' ? all : '';
+        const first = sideAttrs.map((a) => b.get(a).value).find((v) => v && v !== 'none') || '';
+        // Of several, some may be this way already.
+        if (next) return first ? {} : { [o.attr]: '', ...Object.fromEntries(sideAttrs.map((a) => [a, drawn])) };
+        return { [o.attr]: first || (binding.each ? drawn : ''), ...Object.fromEntries(sideAttrs.map((a) => [a, ''])) };
+      });
       individual = next;
       paint();
     },
@@ -927,7 +984,7 @@ export function sidedBorderField(binding: Binding, o: { attr: string }): Field {
   const update = () => {
     // Undo / another element: follow what's set.
     if (isIndividual()) individual = true;
-    else if ((binding.get(o.attr).value || '') !== '') individual = false;
+    else if (eachOf(binding).some((b) => (b.get(o.attr).value || '') !== '')) individual = false;
     mode.update();
     all.update();
     sides.forEach((s) => s.f.update());
@@ -939,31 +996,41 @@ export function sidedBorderField(binding: Binding, o: { attr: string }): Field {
 
 export function borderField(binding: Binding, o: { attr: string }): Field {
   const el = h('div', { class: `${CLS}-border ${CLS}-full`, 'data-attr': o.attr });
-  const read = () => {
-    const v = binding.get(o.attr);
+  const read = (b: Binding) => {
+    const v = b.get(o.attr);
     return { v, parts: parseBorder(v.value === 'none' ? '' : v.value) };
   };
+  type Part = 'width' | 'style' | 'color';
+  /** One part of it, of all blocks. */
+  const readPart = (part: Part) =>
+    combined(
+      eachOf(binding).map((b) => {
+        const { v, parts } = read(b);
+        return { ...v, value: part === 'style' ? parts.style || (parts.width || parts.color ? 'solid' : 'none') : parts[part] };
+      }),
+    );
   const shorthand = (parts: { width: string; style: string; color: string }) =>
     parts.style === 'none' || (!parts.color && !parts.width && !parts.style) ? '' : `${withPx(parts.width || '1px')} ${parts.style || 'solid'} ${parts.color || '#000000'}`;
-  const write = (parts: { width: string; style: string; color: string }, opts?: { transient?: boolean }) => binding.set({ [o.attr]: shorthand(parts) }, opts);
+  const withPart = (b: Binding, part: Part, value: string) => ({ [o.attr]: shorthand({ ...read(b).parts, [part]: value }) });
+  const write = (part: Part, value: string, opts?: { transient?: boolean }) => setEach(binding, (b) => withPart(b, part, value), opts);
 
   const width = numberField(binding, {
     attr: `${o.attr}:width`,
     label: 'W',
     title: 'Border width',
     min: 0,
-    read: () => {
-      const { v, parts } = read();
+    read: (b) => {
+      const { v, parts } = read(b);
       return { ...v, value: parts.width };
     },
-    write: (value, opts) => write({ ...read().parts, width: value || '0px' }, opts),
-    commit: (value) => write({ ...read().parts, width: value || '0px' }),
+    values: (value, b) => withPart(b, 'width', value || '0px'),
+    commit: (value) => write('width', value || '0px'),
   });
   const style = h('label', { class: `${CLS}-input ${CLS}-select` });
   const select = h('select', { 'aria-label': 'Border style' });
-  select.innerHTML = BORDER_STYLES.map((s) => `<option value="${s}">${s[0].toUpperCase()}${s.slice(1)}</option>`).join('');
+  select.innerHTML = `<option value="${MIXED}" disabled hidden>${MIXED}</option>${BORDER_STYLES.map((s) => `<option value="${s}">${s[0].toUpperCase()}${s.slice(1)}</option>`).join('')}`;
   style.append(select, h('span', { class: `${CLS}-chev` }, uiIcon('chevron')));
-  select.addEventListener('change', () => write({ ...read().parts, style: select.value }));
+  select.addEventListener('change', () => write('style', select.value));
 
   const color = h('div', { class: `${CLS}-input ${CLS}-color ${CLS}-full` });
   const swatch = h('span', { class: `${CLS}-swatch` });
@@ -971,21 +1038,21 @@ export function borderField(binding: Binding, o: { attr: string }): Field {
   swatch.appendChild(picker);
   const hex = h('input', { type: 'text', spellcheck: 'false', 'aria-label': 'Border color', placeholder: 'Color' });
   color.append(swatch, hex);
-  picker.addEventListener('input', () => write({ ...read().parts, color: picker.value }, { transient: true }));
+  picker.addEventListener('input', () => write('color', picker.value, { transient: true }));
   picker.addEventListener('change', () => {
-    write({ ...read().parts, color: picker.value });
+    write('color', picker.value);
     rememberColor(picker.value);
   });
   const brand = h('button', { type: 'button', class: `${CLS}-brand`, title: 'Brand and recent colors', 'aria-label': 'Brand and recent colors', 'aria-haspopup': 'true' }, uiIcon('palette'));
   brand.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    openBrandColors(binding.editor, brand, read().parts.color, (value) => (write({ ...read().parts, color: value }), rememberColor(value)), tryValue(binding, o.attr, (color) => shorthand({ ...read().parts, color })));
+    openBrandColors(binding.editor, brand, readPart('color').value, (value) => (write('color', value), rememberColor(value)), tryValue(binding, o.attr, (color, b) => withPart(b, 'color', color)[o.attr]));
   });
   color.appendChild(brand);
   hex.addEventListener('change', () => {
     let next = hex.value.trim();
     if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(next)) next = `#${next}`;
-    write({ ...read().parts, color: next });
+    write('color', next);
     rememberColor(next);
   });
 
@@ -994,15 +1061,19 @@ export function borderField(binding: Binding, o: { attr: string }): Field {
   el.append(row, color, resetButton(binding, [o.attr]));
 
   const update = () => {
-    const { v, parts } = read();
+    const v = binding.get(o.attr);
     paintState(el, v, binding);
     width.update();
-    if (!isFocused(select)) select.value = parts.style || (parts.width || parts.color ? 'solid' : 'none');
-    swatch.style.setProperty('--sw', parts.color || 'transparent');
-    const hx = toHexColor(parts.color);
+    const line = readPart('style');
+    if (!isFocused(select)) select.value = line.mixed ? MIXED : line.value;
+    const c = readPart('color');
+    swatch.style.setProperty('--sw', c.value || 'transparent');
+    paintMixed(swatch, c);
+    const hx = toHexColor(c.value);
     if (hx) picker.value = hx;
-    if (!isFocused(hex)) hex.value = parts.color.toUpperCase();
-    el.toggleAttribute?.('data-empty', !v.value || v.value === 'none');
+    if (!isFocused(hex)) hex.value = c.value.toUpperCase();
+    hex.placeholder = c.mixed ? MIXED : 'Color';
+    el.toggleAttribute?.('data-empty', !v.mixed && (!v.value || v.value === 'none'));
   };
   update();
   return { el, update };

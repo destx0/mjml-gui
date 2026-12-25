@@ -142,6 +142,10 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-input[data-overridden] :is(input, select, .${C}-lab, .${C}-unit),
 .${C}-box[data-overridden] .${C}-input :is(input, .${C}-lab, .${C}-unit) { color: var(--mj-override); }
 .${C}-input[data-inherited] input::placeholder { color: var(--mj-fg-2); }
+/* Several blocks that differ. */
+.${C}-input[data-mixed] input::placeholder, .${C}-select[data-mixed] select { color: var(--mj-fg-2); font-style: italic; }
+.${C}-input[data-mixed] .${C}-unit { display: none; }
+.${C}-input[data-mixed].${C}-num input { padding-right: 2px; }
 
 /* segmented */
 .${C}-seg { display: flex; gap: 1px; padding: 2px; border-radius: 5px; background: var(--mj-input); min-width: 0; align-items: center; }
@@ -152,6 +156,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-seg-btn svg { width: 15px; height: 15px; }
 .${C}-seg-btn:hover { color: var(--mj-fg); }
 .${C}-seg-btn[aria-checked="true"] { background: var(--mj-thumb, var(--mj-bg)); color: var(--mj-fg); box-shadow: 0 0 0 1px var(--mj-line), 0 1px 1px rgba(0,0,0,.12); }
+.${C}-seg-btn[aria-checked="mixed"] { color: var(--mj-fg); background: color-mix(in srgb, var(--mj-thumb, var(--mj-bg)) 50%, transparent); }
 .${C}-seg[data-overridden] .${C}-seg-btn[aria-checked="true"] { color: var(--mj-override); }
 .${C}-decos { display: flex; gap: 6px; }
 .${C}-decos .${C}-seg { flex: none; }
@@ -202,6 +207,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
 .${C}-toggle input:checked + .${C}-switch { background: var(--mj-accent); }
 .${C}-toggle input:checked + .${C}-switch::after { transform: translateX(12px); }
+.${C}-toggle input:indeterminate + .${C}-switch::after { transform: translateX(6px); }
 .${C}-toggle input:focus-visible + .${C}-switch { outline: 2px solid var(--mj-accent); outline-offset: 2px; }
 
 /* box (padding) */
@@ -250,7 +256,7 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 .${C}-btn:hover { background: var(--mj-bg-3); }
 .${C}-btn-icon { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding-left: 8px; }
 .${C}-btn-icon svg { width: 14px; height: 14px; }
-.${C}-several { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 10px 12px; }
+.${C}-several { display: flex; flex-wrap: wrap; gap: 6px; }
 .${C}-new { display: flex; flex-wrap: wrap; gap: 6px; }
 .${C}-btn[hidden] { display: none; }
 

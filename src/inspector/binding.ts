@@ -16,6 +16,8 @@ export interface FieldValue {
   baseOnly: boolean;
   /** The shown (inherited) value comes from this preset / text style. */
   from?: string;
+  /** Several blocks with values that differ: all of them (`value` is empty). */
+  mixed?: string[];
 }
 
 export interface SetOptions {
@@ -39,4 +41,11 @@ export interface Binding {
   canOverride(attr: string): boolean;
   /** Finish a transient edit: one undo step from the value before it started. */
   commit(attrs: Record<string, string>, before: Record<string, string>): void;
+  /* Of several blocks at once (`several.ts`): */
+  /** Each block's own. */
+  each?: Binding[];
+  /** Like `set`, with values that depend on the block's own. */
+  setEach?(make: (b: Binding) => Record<string, string>, opts?: SetOptions): void;
+  /** Take back what transient edits did. */
+  restore?(): void;
 }

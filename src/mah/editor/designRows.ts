@@ -8,7 +8,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { drawNow } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
-import type { Binding, FieldValue } from '../../inspector/binding';
+import type { Binding, FieldValue, SetOptions } from '../../inspector/binding';
 import {
   CLS,
   Field,
@@ -73,9 +73,9 @@ export function typographyRows(editor: Editor, b: Binding, add: AddRow, lines = 
       title: 'Line height (24 px, or 1.5 times the size)',
       placeholder: 'auto',
       // Nobody means 24 times the size, or a line of 1.5 px.
-      write: (value, opts) => {
+      values: (value) => {
         const n = /^(\d+(?:\.\d+)?)(px)?$/.exec(value);
-        lines.set({ 'style:line-height': n ? (Number(n[1]) > 4 ? `${n[1]}px` : n[1]) : value }, opts);
+        return { 'style:line-height': n ? (Number(n[1]) > 4 ? `${n[1]}px` : n[1]) : value };
       },
     }),
   );
@@ -329,7 +329,7 @@ function widenColumn(cmp: Component): void {
 }
 
 /** Width and height: changing one keeps the image's proportions. */
-export function imageSizeRows(editor: Editor, cmp: Component, base: Binding, add: AddRow): void {
+export function imageSizeBinding(editor: Editor, cmp: Component, base: Binding): Binding {
   const b = tierSizeBinding(base);
   const img = () => cmp.getEl?.() as HTMLImageElement | undefined;
   // A stand-in for a picture that isn't there says nothing about its shape.
@@ -342,37 +342,52 @@ export function imageSizeRows(editor: Editor, cmp: Component, base: Binding, add
     const el = img();
     return el?.naturalWidth ? el.naturalHeight / el.naturalWidth : undefined;
   };
-  const sized = (attr: 'width' | 'height') =>
-    numberField(b, {
-      attr,
-      label: attr === 'width' ? 'W' : 'H',
-      placeholder: 'auto',
-      unit: '',
-      title: attr === 'width' ? 'Width (px): the height follows' : 'Height (px)',
-      write: (value, opts) => {
-        if (b.isOverrideTier()) {
-          const col = cmp.parent();
-          // A column as wide as its picture stays so on this device too.
-          const hugs = attr === 'width' && !opts?.transient && col?.get('type') === T.col && parseFloat(String(readAttr(col, 'width'))) === imageWidth(cmp);
-          return void editor.UndoManager.group(() => {
-            b.set({ [attr]: value }, opts);
-            hugs && tierSizeBinding(createMahBinding(editor, col!)).set({ width: value });
-          });
-        }
-        const r = ratio();
-        const n = parseFloat(value);
-        const other = attr === 'width' ? 'height' : 'width';
-        const hasOther = !!readAttr(cmp, other);
-        const values: Record<string, string> = { [attr]: value.replace(/px$/, '') };
-        if (r && n > 0 && hasOther) values[other] = String(Math.round(attr === 'width' ? n * r : n / r));
-        if (opts?.transient) return b.set(values, opts);
-        editor.UndoManager.group(() => {
-          b.set(values, opts);
-          widenColumn(cmp);
-          hugIcons(cmp.closestType(T.row));
-        });
-      },
+  /** From before a size being tried: the other side changed with it. */
+  let was: Record<string, string> | undefined;
+  const set = (given: Record<string, string>, opts?: SetOptions): void => {
+    const attr = 'width' in given ? 'width' : 'height';
+    const value = given[attr];
+    if (b.isOverrideTier()) {
+      const col = cmp.parent();
+      // A column as wide as its picture stays so on this device too.
+      const hugs = attr === 'width' && !opts?.transient && col?.get('type') === T.col && parseFloat(String(readAttr(col, 'width'))) === imageWidth(cmp);
+      return void editor.UndoManager.group(() => {
+        b.set({ [attr]: value }, opts);
+        hugs && tierSizeBinding(createMahBinding(editor, col!)).set({ width: value });
+      });
+    }
+    if (opts?.transient) was ??= { width: b.get('width').value, height: b.get('height').value };
+    const r = ratio();
+    const n = parseFloat(value);
+    const other = attr === 'width' ? 'height' : 'width';
+    const hasOther = !!readAttr(cmp, other);
+    const values: Record<string, string> = { [attr]: value.replace(/px$/, '') };
+    if (r && n > 0 && hasOther) values[other] = String(Math.round(attr === 'width' ? n * r : n / r));
+    if (opts?.transient) return b.set(values, opts);
+    editor.UndoManager.group(() => {
+      b.set(values, opts);
+      widenColumn(cmp);
+      hugIcons(cmp.closestType(T.row));
     });
+  };
+  return {
+    ...b,
+    get tier() {
+      return b.tier;
+    },
+    set,
+    commit(values, before) {
+      b.set(was ?? before, { transient: true });
+      was = undefined;
+      set(values);
+    },
+  };
+}
+
+export function imageSizeRows(editor: Editor, cmp: Component, base: Binding, add: AddRow): void {
+  const b = imageSizeBinding(editor, cmp, base);
+  const sized = (attr: 'width' | 'height') =>
+    numberField(b, { attr, label: attr === 'width' ? 'W' : 'H', placeholder: 'auto', unit: '', title: attr === 'width' ? 'Width (px): the height follows' : 'Height (px)' });
   const natural = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: 'Use the picture’s own size (at most the email’s width)', 'aria-label': 'Natural size' }, uiIcon('reset'));
   natural.addEventListener('click', () => {
     const img = cmp.getEl?.() as HTMLImageElement | undefined;

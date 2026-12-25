@@ -34,6 +34,7 @@ import { insertVariable, newVariableRow, variableMenuItems } from '../../templat
 import { getShell } from '../../ui/shell';
 import { openSwitcher } from '../../ui/switcher';
 import type { Session } from '../../workspace/session';
+import { lastFound, openFind } from '../../ui/find';
 import { toast } from '../../workspace/ui/kit';
 import { bind, flip } from '../catalog';
 import { spaceHeld } from '../keys';
@@ -357,6 +358,9 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     const several = editor.getSelectedAll() as Component[];
     /** What one condition or loop can go around, in words. */
     const wraps = el && wrapRange(several) ? (several.length > 1 ? `${several.length} blocks` : name) : undefined;
+    /** The code and an inbox's preview have a search of their own. */
+    const findable = !isCodeMode(editor) && !getClientPreview(editor);
+    const onCanvas = () => !dock?.el.contains(document.activeElement);
     const outlines = editor.Commands.isActive('sw-visibility');
     const alone = editor.Commands.isActive(cmdPreview);
     const dataOn = shell?.getRightTab() === 'data' && shell.isRightOpen();
@@ -373,6 +377,10 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'export.source': run(cmdDownloadSource),
       'edit.undo': um?.hasUndo?.() && run('core:undo'),
       'edit.redo': um?.hasRedo?.() && run('core:redo'),
+      'edit.find': findable && { keyWhen: onCanvas, run: () => openFind(editor) },
+      'edit.findReplace': findable && { keyWhen: onCanvas, run: () => openFind(editor, { replace: true }) },
+      'edit.findNext': findable && !!lastFound() && { keyWhen: onCanvas, run: () => openFind(editor, { step: 1 }) },
+      'edit.findPrev': findable && !!lastFound() && { keyWhen: onCanvas, run: () => openFind(editor, { step: -1 }) },
       'edit.insert': { step: insertStep, deep: true },
       'edit.replace': !!el && several.length === 1 && listElements(editor).some((i) => canReplaceWith(editor, el, i.id)) && { detail: name, step: replaceStep },
       'edit.group': !!el && groupable(editor).length > 0 && { detail: several.length > 1 ? `${several.length} blocks` : name, run: () => group(editor) },

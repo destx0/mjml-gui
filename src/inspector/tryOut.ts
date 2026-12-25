@@ -5,6 +5,7 @@
  * only the choice is.
  */
 import type { Binding } from './binding';
+import { setEach } from './several';
 
 /** Marks an item with the value it stands for. */
 export const TRY = 'data-try';
@@ -36,10 +37,11 @@ export function tryOnHover(pop: HTMLElement, show: (value: string | null) => voi
 }
 
 /** Shows values of `attr` through `binding` without a step to undo. */
-export function tryValue(binding: Binding, attr: string, make: (value: string) => string = (v) => v) {
+export function tryValue(binding: Binding, attr: string, make: (value: string, b: Binding) => string = (v) => v) {
   let before: string | null = null;
   return (value: string | null) => {
     if (value === null) {
+      if (binding.restore) return binding.restore();
       before !== null && binding.set({ [attr]: before }, { transient: true });
       before = null;
       return;
@@ -48,6 +50,6 @@ export function tryValue(binding: Binding, attr: string, make: (value: string) =
       const now = binding.get(attr);
       before = now.inherited ? '' : now.value;
     }
-    binding.set({ [attr]: make(value) }, { transient: true });
+    setEach(binding, (b) => ({ [attr]: make(value, b) }), { transient: true });
   };
 }

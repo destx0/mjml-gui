@@ -33,7 +33,7 @@ const writingItems = (cmp: { view?: { el: HTMLElement; disableEditing?: () => vo
     titled('Writing', 'tText'),
     ...editItems(cmp.view!.el),
     SEP,
-    ...commandItems([['edit.token', 'Add variable…']]),
+    ...commandItems([['edit.token', 'Add variable…'], ['edit.find', 'Find text…']]),
     SEP,
     { label: 'Done writing', icon: 'check', hint: 'Esc', run: () => void cmp.view?.disableEditing?.() },
   ]);
@@ -50,7 +50,7 @@ function emailItems(editor: Editor): MenuItem[] {
     SEP,
     // Nothing selected: Design shows the email's own settings.
     { label: 'Email settings', icon: 'settings', run: () => (editor.select(), getShell(editor)?.setRightOpen(true), getShell(editor)?.setRightTab('design')) },
-    ...commandItems([['palette.symbols', 'Go to an element…']]),
+    ...commandItems([['edit.find', 'Find text…'], ['edit.findReplace', 'Find and replace…'], ['palette.symbols', 'Go to an element…']]),
     { label: 'Select everything', icon: 'layers', run: () => editor.select(kids(editor.getWrapper()!)) },
     SEP,
     ...commandItems([['view.client', 'See it in an inbox'], 'view.dark', ['view.data', 'Fill in the data'], '-', ['export.copy', 'Copy HTML'], { sub: 'Export', icon: 'export', list: ['export.html', 'export.vm', 'export.eml', '-', 'export.urls'] }, ['go.send', 'Send test']]),

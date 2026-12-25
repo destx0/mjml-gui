@@ -8,6 +8,8 @@
  * the top switch, see `deviceStrip.ts`); Desktop edits the base styles Outlook shows.
  */
 import { evMahState, getMahState, isMahActive } from '../mah/editor/state';
+import { namesOf, severalSections, styled } from '../mah/editor/severalSections';
+import { severalBinding } from './several';
 import { MAH_PANEL_CSS, mahEmailSections, mahSections } from '../mah/editor/inspector';
 import { LINK_CSS } from './links';
 import { DESIGN_ROWS_CSS } from '../mah/editor/designRows';
@@ -56,8 +58,12 @@ const TAG_ICONS: Record<string, UiIconName> = { section: 'layout', img: 'tImage'
 
 export const typeMeta = (type: string) => TYPE_META[type] || { label: type.replace(/^mahl?-/, ''), icon: 'blocks' as UiIconName };
 
-const ownValues = (own: TierOverrides): TierValues => {
-  const list = (tier: 'tablet' | 'mobile') => Object.entries(own[tier] || {}).map(([prop, value]) => ({ prop, value }));
+/** What Tablet and Mobile have of their own; of several blocks, the values any of them has. */
+const ownValues = (own: TierOverrides[]): TierValues => {
+  const list = (tier: 'tablet' | 'mobile') => {
+    const all = own.flatMap((o) => Object.entries(o[tier] || {}));
+    return Array.from(new Set(all.map(([prop]) => prop)), (prop) => ({ prop, value: Array.from(new Set(all.filter(([p]) => p === prop).map(([, v]) => v))).join(' or ') }));
+  };
   return { tablet: list('tablet'), mobile: list('mobile') };
 };
 
@@ -168,7 +174,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
   };
 
   /** Several blocks selected: what they are, and what can be done with them together. */
-  const renderSeveral = (list: Component[]) => {
+  const headerOfSeveral = (list: Component[]) => {
     const head = h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('layers')}</span><span class="${CLS}-head-name">${list.length} blocks</span></div>`);
     const actions = h('div', { class: `${CLS}-head-actions` });
     const act = (icon: UiIconName, label: string, fn: () => void, disabled = false) => {
@@ -182,15 +188,9 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       act('component', ok ? `Create one component from these (${altKeyHint('K')})` : 'Blocks of one column or section can become a component together', () => createMahComponentFrom(editor, list), !ok);
     }
     act('trash', 'Delete (⌫)', () => editor.runCommand('core:component-delete'));
-    head.appendChild(actions);
-    const items = h('div', { class: `${CLS}-scroll ${CLS}-several` });
-    list.forEach((c) => {
-      const btn = h('button', { type: 'button', class: `${CLS}-btn`, title: 'Select only this one' }, `<span>${escapeHtml(c.getName())}</span>`);
-      btn.addEventListener('click', () => editor.select(c));
-      items.appendChild(btn);
-    });
-    el.append(head, items);
-    lastCmp = undefined;
+    const names = namesOf(list);
+    head.append(actions, h('div', { class: `${CLS}-head-type`, title: names }, escapeHtml(names)));
+    return head;
   };
 
   const render = () => {
@@ -207,21 +207,21 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       return;
     }
     const all = editor.getSelectedAll() as Component[];
-    if (all.length > 1) {
-      renderSeveral(all);
-      return;
-    }
-    if (!cmp) el.appendChild(h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('tBody')}</span><span class="${CLS}-head-name">Email</span></div><div class="${CLS}-head-type">Nothing selected</div>`));
+    const several = all.length > 1;
+    if (several) el.appendChild(headerOfSeveral(all));
+    else if (!cmp) el.appendChild(h('div', { class: `${CLS}-head` }, `<div class="${CLS}-head-title"><span class="${CLS}-head-ico">${uiIcon('tBody')}</span><span class="${CLS}-head-name">Email</span></div><div class="${CLS}-head-type">Nothing selected</div>`));
     else el.appendChild(header(cmp));
     const mahType = cmp ? String(cmp.get('type') || '') : '';
-    const hasStyle = cmp && ![MAH_T.directive, MAH_T.comment, MAH_T.include, 'mahl-slot'].includes(mahType);
+    /** The blocks with a style of their own. */
+    const blocks = several ? styled(all) : cmp && ![MAH_T.directive, MAH_T.comment, MAH_T.include, 'mahl-slot'].includes(mahType) ? [cmp] : [];
+    const hasStyle = blocks.length > 0;
     const bp = ctrl.getBreakpoints();
-    const cls = cmp && hasStyle ? targetClassOf(editor, cmp, false) : null;
+    const cls = blocks.length === 1 ? targetClassOf(editor, blocks[0], false) : null;
     const note = (tier: 'tablet' | 'mobile') => `Up to ${tierMaxWidth(tier, bp)}px wide: @media rules${cls ? ` for .${cls}` : ''} in this email’s <style>. Not in Outlook on Windows.`;
     let mah: ReturnType<typeof mahEmailSections> | undefined;
     const strip = createDeviceStrip(editor, {
-      values: () => (cmp ? (hasStyle ? ownValues(getMahOverrides(editor, cmp)) : { tablet: [], mobile: [] }) : mah?.tiers?.() || { tablet: [], mobile: [] }),
-      clear: cmp && hasStyle ? (tier) => clearMahTierOverrides(editor, cmp, tier) : undefined,
+      values: () => (cmp ? ownValues(blocks.map((c) => getMahOverrides(editor, c))) : mah?.tiers?.() || { tablet: [], mobile: [] }),
+      clear: hasStyle ? (tier) => editor.UndoManager.group(() => blocks.forEach((c) => clearMahTierOverrides(editor, c, tier))) : undefined,
       notes: { desktop: 'Written inline: what every inbox shows, Outlook too. Tablet and Mobile take these unless they have their own.', tablet: note('tablet'), mobile: note('mobile') },
     });
     // On the header's second line, beside where the block is.
@@ -234,22 +234,23 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const scroller = h('div', { class: `${CLS}-scroll` });
     const client = cmp ? null : clientPreviewSection(editor);
     client && scroller.appendChild(client);
-    const sections = (mah = cmp ? mahSections(editor, cmp) : mahEmailSections(editor));
+    const sections = (mah = several ? severalSections(editor, all) : cmp ? mahSections(editor, cmp) : mahEmailSections(editor));
     scroller.appendChild(sections.el);
     const dark = cmp ? null : darkModeSection(editor);
     dark && scroller.appendChild(dark.el);
     if (!cmp) scroller.appendChild(deliverySection(editor));
     el.appendChild(scroller);
     built = { update: () => (sections.update(), dark?.update(), search.update(), strip.update(scroller), find()) };
-    cssBinding = !cmp ? (getMahState(editor)?.body ? bodyBinding(editor) : null) : hasStyle ? createMahBinding(editor, cmp) : null;
+    cssBinding = !cmp ? (getMahState(editor)?.body ? bodyBinding(editor) : null) : hasStyle ? severalBinding(blocks.map((c) => createMahBinding(editor, c))) : null;
     strip.update(scroller);
     find();
-    if (lastCmp === cmp) scroller.scrollTop = scroll;
+    const shown = all.map((c) => c.cid).join();
+    if (lastShown === shown) scroller.scrollTop = scroll;
     if (inStrip) strip.el.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
     arrive(editor, scroller);
-    lastCmp = cmp;
+    lastShown = shown;
   };
-  let lastCmp: Component | undefined;
+  let lastShown = '';
 
   let destroyed = false;
   const schedule = () => {
@@ -267,20 +268,20 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
       // The header's name can change too.
       const cmp = editor.getSelected();
       const name = el.querySelector(`.${CLS}-head-name`);
-      if (cmp && name && name.textContent !== cmp.getName()) name.textContent = cmp.getName();
+      if (cmp && editor.getSelectedAll().length < 2 && name && name.textContent !== cmp.getName()) name.textContent = cmp.getName();
     };
     upRaf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : (setTimeout(run) as unknown as number);
   };
 
   const onUpdate = (cmp: Component) => {
-    const sel = editor.getSelected();
-    if (!sel || cmp === sel) update();
+    const sel = editor.getSelectedAll() as Component[];
+    if (!sel.length || sel.includes(cmp)) update();
   };
 
   editor.on('component:toggled', schedule);
   editor.on(evProjectSettings, update);
   editor.on(evMahState, schedule);
-  editor.on('component:update:mahAttrs', (cmp: Component) => cmp === editor.getSelected() && update());
+  editor.on('component:update:mahAttrs', (cmp: Component) => (editor.getSelectedAll() as Component[]).includes(cmp) && update());
   const offCompat = onCompatSettings(schedule);
   editor.on(`device:select ${evResponsiveUpdate} ${evClientPreview}`, schedule);
   editor.on('component:update', onUpdate);

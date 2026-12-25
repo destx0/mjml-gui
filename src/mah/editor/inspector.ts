@@ -9,6 +9,7 @@
  * - Email settings (title, preview text, body width, stack breakpoint, class)
  */
 import type { Component, Editor } from 'grapesjs';
+import { batch } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
 import {
   CLS,
@@ -83,7 +84,7 @@ export interface Built {
   tiers?(): TierValues;
 }
 
-const section = (title: string, icon?: UiIconName) => {
+export const section = (title: string, icon?: UiIconName) => {
   const el = h('section', { class: `${CLS}-sec` });
   el.appendChild(
     h(
@@ -97,7 +98,7 @@ const section = (title: string, icon?: UiIconName) => {
   return { el, content };
 };
 
-const collapsible = (sec: ReturnType<typeof section>, onToggle?: (open: boolean) => void) => {
+export const collapsible = (sec: ReturnType<typeof section>, onToggle?: (open: boolean) => void) => {
   sec.el.classList.add(`${CLS}-sec-collapsible`);
   const head = sec.el.firstElementChild as HTMLElement;
   head.setAttribute('role', 'button');
@@ -120,7 +121,7 @@ const moreOpen = new Set<string>();
  * The rows named in `first` lead, in that order; the rest go under "More",
  * which says how many of them are set.
  */
-function arrange(sec: ReturnType<typeof section>, b: Binding, fields: Field[], first: string[], key: string): void {
+export function arrange(sec: ReturnType<typeof section>, b: Binding, fields: Field[], first: string[], key: string): void {
   const rows = Array.from(sec.content.children).filter((n): n is HTMLElement => n.classList.contains(`${CLS}-row`));
   const labelOf = (r: HTMLElement) => r.firstElementChild?.textContent || '';
   const rank = (r: HTMLElement) => first.indexOf(labelOf(r));
@@ -146,7 +147,7 @@ function arrange(sec: ReturnType<typeof section>, b: Binding, fields: Field[], f
   more.el.querySelector(`.${CLS}-sec-title`)!.appendChild(count);
   const names = Array.from(new Set(rest.flatMap((r) => [r, ...Array.from(r.querySelectorAll('[data-attr]'))].map((n) => n.getAttribute('data-attr') || '')))).filter((n) => n && !n.startsWith('mah:'));
   const update = () => {
-    const set = names.filter((n) => b.get(n).value !== '').length;
+    const set = names.filter((n) => b.get(n).value !== '' || b.get(n).mixed).length;
     count.textContent = set ? String(set) : '';
     count.title = set ? `${set} set` : '';
   };
@@ -185,11 +186,16 @@ const STYLE_FIRST = (type: string, tag: string): string[] =>
 const BODY_FIRST = ['Width', 'Side space', 'Background', 'Text', 'Links', 'Font'];
 
 /** Padding or margin as the canvas draws it. */
-const drawnSpacing = (cmp: Component, kind: 'padding' | 'margin') => {
+export const drawnSpacing = (cmp: Component, kind: 'padding' | 'margin') => {
   const el = cmp.getEl?.() as HTMLElement | undefined;
   if (!el?.isConnected) return undefined;
   const { top, right, bottom, left } = readSpacing(el, kind);
   return { top: `${top}px`, right: `${right}px`, bottom: `${bottom}px`, left: `${left}px` };
+};
+/** The size of its text on the canvas. */
+export const drawnSize = (cmp: Component): string => {
+  const el = cmp.getEl?.() as HTMLElement | undefined;
+  return el?.isConnected ? el.ownerDocument.defaultView?.getComputedStyle(el).fontSize || '' : '';
 };
 /** Where a button without an `align` stands: at the left, unless the block around it says otherwise. */
 const placeOf = (cmp: Component): string => {
@@ -198,7 +204,7 @@ const placeOf = (cmp: Component): string => {
   return /^-(?:webkit|moz)-(center|right)$/.exec(align || '')?.[1] ?? 'left';
 };
 
-function rowOf(label: string, fields: Field[], ...items: (Field | HTMLElement)[]): HTMLElement {
+export function rowOf(label: string, fields: Field[], ...items: (Field | HTMLElement)[]): HTMLElement {
   const r = h('div', { class: `${CLS}-row` });
   r.appendChild(h('div', { class: `${CLS}-row-lab` }, escapeHtml(label)));
   const holder = items.length > 1 ? h('div', { class: `${CLS}-row2` }) : r;
@@ -221,7 +227,7 @@ const VALIGN = [
   { value: 'middle', icon: 'vMiddle' as UiIconName, title: 'Middle' },
   { value: 'bottom', icon: 'vBottom' as UiIconName, title: 'Bottom' },
 ];
-const TEXT_ALIGN = [
+export const TEXT_ALIGN = [
   { value: 'left', icon: 'textLeft' as UiIconName, title: 'Left' },
   { value: 'center', icon: 'textCenter' as UiIconName, title: 'Center' },
   { value: 'right', icon: 'textRight' as UiIconName, title: 'Right' },
@@ -380,7 +386,7 @@ export function openSpacingTokens(
 }
 
 /** Attach a spacing token picker button next to a spacing field when `tokens.scss` has spacing tokens. */
-function withSpacingTokens(editor: Editor, field: Field, readCurrent: () => string, apply: (value: string) => void): Field {
+export function withSpacingTokens(editor: Editor, field: Field, readCurrent: () => string, apply: (value: string) => void): Field {
   if (!mahTokens(editor).spacing.length) return field;
   const wrap = h('div', { class: 'mah-field-wrap' });
   const btn = h(
@@ -405,8 +411,8 @@ function withSpacingTokens(editor: Editor, field: Field, readCurrent: () => stri
   return { el: wrap, update: () => field.update() };
 }
 
-/** Classes as chips (× removes), a quick input, and a visual Style picker from `system.scss`. */
-function classField(editor: Editor, cmp: Component): Field {
+/** Classes as chips (× removes), a quick input, and a visual Style picker from `system.scss`. Of several blocks: one that only some have is given to all by clicking it. */
+export function classField(editor: Editor, list: Component[]): Field {
   const el = h('div', { class: `${CLS}-full mah-classes` });
   const chips = h('div', { class: 'mah-chips' });
   const listId = `mah-classes-${Math.random().toString(36).slice(2, 8)}`;
@@ -437,22 +443,42 @@ function classField(editor: Editor, cmp: Component): Field {
   bar.append(wrap, pickerBtn);
   el.append(chips, bar, datalist);
 
-  const current = () =>
+  const classesOf = (cmp: Component) =>
     String(readAttr(cmp, 'class') || '')
       .split(/\s+/)
       .filter(Boolean);
-  const write = (list: string[]) => setAttrs(cmp, { class: list.join(' ') });
+  const have = (name: string) => list.filter((c) => classesOf(c).includes(name)).length;
+  const current = () => Array.from(new Set(list.flatMap(classesOf)));
+  /** What all of them have. */
+  const shared = () => current().filter((name) => have(name) === list.length);
+  const change = (make: (own: string[]) => string[]) =>
+    batch(
+      () =>
+        void editor.UndoManager.group(() =>
+          list.forEach((c) => {
+            const own = classesOf(c);
+            const next = make(own).join(' ');
+            next === own.join(' ') || setAttrs(c, { class: next });
+          }),
+        ),
+    );
+  const give = (names: string[]) => change((own) => [...own, ...names.filter((n) => !own.includes(n))]);
+  const take = (name: string) => change((own) => own.filter((c) => c !== name));
   const toggle = (name: string) => {
-    const list = current();
-    write(list.includes(name) ? list.filter((c) => c !== name) : [...list, name]);
+    have(name) === list.length ? take(name) : give([name]);
     update();
   };
   const update = () => {
     chips.innerHTML = '';
     current().forEach((name) => {
-      const chip = h('span', { class: 'mah-chip', title: name }, `<span>${escapeHtml(name)}</span>`);
+      const n = have(name);
+      const some = n < list.length;
+      const chip = h('span', { class: 'mah-chip', ...(some ? { 'data-some': '' } : {}), title: some ? `${name}: on ${n} of ${list.length}` : name });
+      const label = h(some ? 'button' : 'span', some ? { type: 'button', class: 'mah-chip-give', title: `${name}: on ${n} of ${list.length}\nClick to give it to all` } : {}, escapeHtml(name));
+      some && label.addEventListener('click', () => (give([name]), update()));
+      chip.appendChild(label);
       const x = h('button', { type: 'button', 'aria-label': `Remove ${name}`, title: `Remove ${name}` }, '×');
-      x.addEventListener('click', () => write(current().filter((c) => c !== name)));
+      x.addEventListener('click', () => (take(name), update()));
       chip.appendChild(x);
       chips.appendChild(chip);
     });
@@ -461,13 +487,12 @@ function classField(editor: Editor, cmp: Component): Field {
     const names = input.value.trim().split(/\s+/).filter(Boolean);
     input.value = '';
     if (!names.length) return;
-    const list = current();
-    names.forEach((n) => !list.includes(n) && list.push(n));
-    write(list);
+    give(names);
+    update();
   };
   pickerBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    openStylePicker(editor, pickerBtn, current, toggle);
+    openStylePicker(editor, pickerBtn, shared, toggle);
   });
   input.addEventListener('change', add);
   input.addEventListener('keydown', (ev) => ev.key === 'Enter' && (ev.preventDefault(), add()));
@@ -836,12 +861,13 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
 }
 
 /** Devices as buttons, any of them on. */
-function deviceField(attr: string, label: string, titles: Record<Tier, string>, read: () => Tier[], toggle: (tier: Tier) => void): Field {
+export function deviceField(attr: string, label: string, titles: Record<Tier, string>, read: () => Tier[], toggle: (tier: Tier) => void, some: () => Tier[] = () => []): Field {
   const el = h('div', { class: `${CLS}-seg`, role: 'group', 'aria-label': label, 'data-attr': attr });
   const devices: Tier[] = ['mobile', 'tablet', 'desktop'];
   const update = () => {
     const on = read();
-    buttons.forEach((b, i) => b.setAttribute('aria-checked', String(on.includes(devices[i]))));
+    const part = some();
+    buttons.forEach((b, i) => b.setAttribute('aria-checked', on.includes(devices[i]) ? 'true' : part.includes(devices[i]) ? 'mixed' : 'false'));
   };
   const buttons = devices.map((tier) => {
     const btn = h('button', { type: 'button', role: 'checkbox', class: `${CLS}-seg-btn`, title: titles[tier], 'aria-label': titles[tier] }, uiIcon(tier));
@@ -853,8 +879,29 @@ function deviceField(attr: string, label: string, titles: Record<Tier, string>, 
   return { el, update };
 }
 
-const hideOnField = (editor: Editor, cmp: Component): Field =>
-  deviceField('hide-on', 'Hide on', { mobile: 'Hidden on phones', tablet: 'Hidden on tablets', desktop: 'Hidden on desktop and in Outlook' }, () => hiddenOn(editor, cmp), (tier) => setHiddenOn(editor, cmp, toggleHidden(hiddenOn(editor, cmp), tier)));
+export const hideOnField = (editor: Editor, list: Component[]): Field => {
+  const on = (tier: Tier) => list.filter((c) => hiddenOn(editor, c).includes(tier)).length;
+  const tiers: Tier[] = ['mobile', 'tablet', 'desktop'];
+  return deviceField(
+    'hide-on',
+    'Hide on',
+    { mobile: 'Hidden on phones', tablet: 'Hidden on tablets', desktop: 'Hidden on desktop and in Outlook' },
+    () => tiers.filter((t) => on(t) === list.length),
+    (tier) => {
+      const all = on(tier) === list.length;
+      batch(
+        () =>
+          void editor.UndoManager.group(() =>
+            list.forEach((c) => {
+              const was = hiddenOn(editor, c);
+              was.includes(tier) === all && setHiddenOn(editor, c, toggleHidden(was, tier));
+            }),
+          ),
+      );
+    },
+    () => tiers.filter((t) => on(t) > 0),
+  );
+};
 
 /** Where the columns are one under the other; side by side on the rest. */
 const stackOnField = (editor: Editor, row: Component): Field =>
@@ -872,7 +919,7 @@ function visibilitySection(editor: Editor, cmp: Component, fields: Field[], own:
     rowOf(
       'Hide on',
       fields,
-      hideOnField(editor, cmp),
+      hideOnField(editor, [cmp]),
     ),
   );
   sec.content.appendChild(
@@ -896,25 +943,25 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
   const sec = section('Style', 'palette');
   const type = cmp.get('type');
   const tag = String(cmp.get('mahTag') || '');
-  sec.content.appendChild(rowOf('Class', fields, classField(editor, cmp)));
+  sec.content.appendChild(rowOf('Class', fields, classField(editor, [cmp])));
   const add = (label: string, ...items: Field[]) => sec.content.appendChild(rowOf(label, fields, ...items));
   add('Fill', colorField(b, { attr: 'style:background-color', title: 'Background colour' }));
   add('Text', colorField(textLookBinding(editor, cmp, b, 'color'), { attr: 'style:color', title: type === T.box || type === T.col ? 'Text colour of everything in it' : 'Text colour' }));
   if (type !== T.btn && hasLinks(cmp)) add('Links', colorField(linkColorBinding(editor, cmp, b), { attr: 'mah:links', title: 'Colour of the links in it', placeholder: 'Stylesheet' }));
   // The space inside a row is its columns' and the box's around it: a table's own padding does nothing.
   const pads = type !== T.row || !!b.get('style:padding').value;
-  const pad = boxField(b, { attr: 'style:padding', title: 'Inner spacing', longhands: true, drawn: () => drawnSpacing(cmp, 'padding') });
+  const pad = boxField(b, { attr: 'style:padding', title: 'Inner spacing', longhands: true, drawn: ({ cmp }) => drawnSpacing(cmp, 'padding') });
   pads && add('Padding', withSpacingTokens(editor, pad, () => b.get('style:padding').value, (v) => b.set({ 'style:padding': v })));
   // Columns have none, and a section's place is the email's.
   if (type !== T.col && tag !== 'section') {
-    const margin = boxField(b, { attr: 'style:margin', title: 'Space around it', longhands: true, sides: true, drawn: () => drawnSpacing(cmp, 'margin') });
+    const margin = boxField(b, { attr: 'style:margin', title: 'Space around it', longhands: true, sides: true, drawn: ({ cmp }) => drawnSpacing(cmp, 'margin') });
     add('Margin', withSpacingTokens(editor, margin, () => b.get('style:margin').value, (v) => b.set({ 'style:margin': v, ...Object.fromEntries(['top', 'right', 'bottom', 'left'].map((s) => [`style:margin-${s}`, ''])) })));
   }
   const texty = type === T.text || type === T.btn || type === T.box || type === T.col;
   if (texty) {
     add(
       'Size',
-      numberField(textSizeBinding(editor, cmp, b), { attr: 'style:font-size', label: 'Aa', title: 'Font size', placeholder: 'class' }),
+      numberField(textSizeBinding(editor, cmp, b), { attr: 'style:font-size', label: 'Aa', title: 'Font size', placeholder: 'class', drawn: ({ cmp }) => drawnSize(cmp) }),
     );
     add(
       'Align',
@@ -1361,6 +1408,8 @@ ${CONDITIONS_CSS}
 .mah-chip { display: inline-flex; align-items: center; gap: 2px; font: 500 12px/18px var(--mj-mono, ui-monospace, monospace); padding: 0 2px 0 6px; border-radius: 4px; background: var(--mj-bg-3, rgba(127,127,127,.15)); color: var(--mj-fg); }
 .mah-chip button { border: 0; background: none; color: inherit; opacity: .6; cursor: pointer; padding: 0 3px; font-size: 13px; line-height: 1; }
 .mah-chip button:hover { opacity: 1; }
+.mah-chip[data-some] { background: none; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
+.mah-chip button.mah-chip-give { font: inherit; padding: 0; }
 .mah-code { width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical; font: 12px/1.5 var(--mj-mono, ui-monospace, monospace); background: var(--mj-bg-2, transparent); color: var(--mj-fg); border: 1px solid var(--mj-border, rgba(127,127,127,.3)); border-radius: 6px; padding: 6px 8px; }
 .mah-path { flex: 1; min-width: 0; font-size: 12px; color: var(--mj-fg-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mah-warn { font-size: 12px; color: var(--mj-override, #e69875); }

@@ -233,6 +233,33 @@ describe('Studio’s folder', () => {
     expect(await readText(root, 'zebra/other.vm')).toBe('<p>Else</p>');
   });
 
+  test('with one changed file, asked from the header: it goes in, also when it was left out before', async () => {
+    await writeFile(root, 'zebra/other.vm', '<p>Other</p>');
+    await started();
+    page.setCode('<p>Two $name</p>');
+    await page.flushSaves();
+    await writeFile(root, 'zebra/other.vm', '<p>Else</p>');
+    button($('.mhw [data-top]'), 'Sync').click();
+    await until(() => listed().length === 2);
+    $<HTMLInputElement>('.mhw [data-change="zebra/other.vm"] input').click();
+    flushSync();
+    const save = async () => {
+      $<HTMLButtonElement>('.mhw [data-version-save]').click();
+      await until(() => document.querySelector('.mjws-dialog'));
+      return button(document.querySelector('.mjws-dialog')!, 'Save version');
+    };
+    expect((await save()).disabled).toBe(false);
+    button(document.querySelector('.mjws-dialog')!, 'Cancel').click();
+    await writeFile(root, 'welcome/welcome.vm', '<p>One $name</p>');
+    button($('.mhw [data-top]'), 'Sync').click();
+    await until(() => listed().length === 1);
+    const last = await save();
+    expect(document.querySelector('.mjws-dialog')!.textContent).toContain('1 changed file');
+    expect(last.disabled).toBe(false);
+    last.click();
+    await until(() => !listed().length);
+  });
+
   test('a version saved with Git elsewhere shows on coming back to the window', async () => {
     await started();
     page.setCode('<p>Two $name</p>');

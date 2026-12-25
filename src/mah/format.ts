@@ -35,10 +35,21 @@ function openTagInline(node: MahElement): string {
   return `<${node.name}${attrsInline(node.attrs)}${node.selfClosing && !node.children.length ? ' />' : '>'}`;
 }
 
-/** Print nodes exactly as written (inline content). */
-export function printInline(nodes: MahNode[]): string {
+/**
+ * Print nodes exactly as written (inline content). `source`: a directive has
+ * to start a line to be read as one again; one put there by the editor gets it.
+ */
+export function printInline(nodes: MahNode[], source = false): string {
   let out = '';
+  let comment = false;
+  let glued = false;
   for (const n of nodes) {
+    if (source && ((n.type === 'directive' && !/\n[ \t]*$/.test(out)) || (comment && !(n.type === 'text' && /^\r?\n/.test(n.value))))) out += '\n';
+    // `#end` and a word would be one word.
+    if (source && glued && n.type === 'text' && /^\w/.test(n.value)) out += '\n';
+    glued = n.type === 'directive' && /\w$/.test(n.value);
+    // `##` goes on to the end of its line.
+    comment = n.type === 'directive' && n.value.startsWith('##');
     if (n.type !== 'element') {
       out += n.value;
       continue;
@@ -49,7 +60,7 @@ export function printInline(nodes: MahNode[]): string {
     }
     out += openTagInline(n);
     if (VOID_TAGS.has(n.name)) continue;
-    out += printInline(n.children) + `</${n.name}>`;
+    out += printInline(n.children, source) + `</${n.name}>`;
   }
   return out;
 }
@@ -77,14 +88,14 @@ export const isPicture = (n: MahNode): boolean =>
 /**
  * The same for .mah source, where a picture among blocks is a block. The
  * space between two pictures shows in the email: without any, they stay on one
- * line (`Printer.block`).
+ * line (`Printer.block`). So is one with only a condition around it.
  */
 export function isBlockSource(node: MahElement): boolean {
   if (isBlockContent(node)) return true;
   if (RAW_TEXT_TAGS.has(node.name) || printTight.has(node)) return false;
   const list = node.children.filter((c) => !isBlankText(c));
   const isBlock = (c: MahNode | undefined) => !!c && c.type === 'element' && !INLINE_TAGS.has(c.name);
-  return list.some(isBlock) && list.every((c) => isPicture(c) || (c.type !== 'text' && (c.type !== 'element' || isBlock(c))));
+  return list.some((c) => isBlock(c) || c.type === 'directive') && list.every((c) => isPicture(c) || (c.type !== 'text' && (c.type !== 'element' || isBlock(c))));
 }
 
 class Printer {
@@ -159,7 +170,7 @@ class Printer {
     }
     // Inline or raw content: verbatim after the open tag.
     const tag = this.openTag(node, pad, '>');
-    const body = printInline(node.children) + `</${node.name}>`;
+    const body = printInline(node.children, this.source) + `</${node.name}>`;
     const parts = body.split('\n');
     tag[tag.length - 1] += parts[0];
     this.lines.push(...tag, ...parts.slice(1));

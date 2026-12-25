@@ -176,6 +176,8 @@ export function createVersions(host: VersionsHost) {
       const status = await r.status();
       if (!status.length) return toast('No changes since the last version.'), false;
       const suggested = s.message.trim() || host.suggest();
+      // One changed file: there is nothing to choose.
+      if (status.length === 1) all = true;
       if (!pref('versionAsk')) return await commit(suggested, all);
       const list = el('ul', { class: `${W}-changes` });
       const total = el('label', { class: `${W}-label` });
@@ -188,7 +190,7 @@ export function createVersions(host: VersionsHost) {
       };
       status.forEach((f) => {
         const row = el('label', {}, el('span', { class: `${W}-dot ${W}-dot-${f.state}` }), el('span', {}, f.path), el('span', { class: `${W}-change-kind` }, f.state));
-        if (!all && status.length > 1) {
+        if (!all) {
           const box = el('input', { type: 'checkbox', 'aria-label': `Put ${f.path} in this version` }) as HTMLInputElement;
           box.checked = !s.left.has(f.path);
           box.addEventListener('change', () => {

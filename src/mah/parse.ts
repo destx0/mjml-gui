@@ -4,7 +4,8 @@
  * Velocity are all kept as written.
  *
  * - A Velocity directive that starts a line becomes a `directive` node;
- *   anywhere else it is ordinary text.
+ *   anywhere else it is ordinary text. Between blocks, where there is no
+ *   other text, it is one wherever it stands (`splitDirectives`).
  * - `<style>`, `<script>`, `<raw>`, `<title>` hold text, never markup.
  * - HTML void tags (`img`, `br`, `meta`…) never take children; `col` does.
  * - Errors are reported with line and column, and parsing recovers.
@@ -85,6 +86,22 @@ function atLineStart(src: string, i: number): boolean {
   return true;
 }
 
+/** Hold blocks, not words. */
+const HOLDERS = new Set(['body', 'section', 'box', 'row', 'col', 'content', 'div', 'blockquote', 'ul', 'ol', 'table', 'thead', 'tbody', 'tfoot', 'tr']);
+
+/** `#if($a)#end` in one go, as directives; undefined when there is anything else in it. */
+function onlyDirectives(text: string): { value: string; at: number; directive: boolean }[] | undefined {
+  const out: { value: string; at: number; directive: boolean }[] = [];
+  for (let i = 0; i < text.length; ) {
+    const space = /^\s+/.exec(text.slice(i))?.[0];
+    const end = space ? i + space.length : matchDirective(text, i);
+    if (end <= i) return undefined;
+    out.push({ value: text.slice(i, end), at: i, directive: !space });
+    i = end;
+  }
+  return out;
+}
+
 const NAME_START = /[A-Za-z]/;
 const TAG_NAME = /^[A-Za-z][A-Za-z0-9:_-]*/;
 /** HTML tags are case-insensitive; component tags (`<IconCard>`) keep their proper name. */
@@ -100,12 +117,17 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
     diagnostics.push({ level, code, message, file: opts.file, ...lineCol(src, offset) });
   };
 
-  const pushText = (value: string) => {
+  const textAt = new Map<MahNode, number>();
+  const pushText = (value: string, at: number) => {
     if (!value) return;
     const list = children();
     const last = list[list.length - 1];
     if (last && last.type === 'text') last.value += value;
-    else list.push({ type: 'text', value });
+    else {
+      const node: MahNode = { type: 'text', value };
+      textAt.set(node, at);
+      list.push(node);
+    }
   };
 
   const add = (node: MahNode) => children().push(node);
@@ -113,12 +135,30 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
   const closeAt = (node: MahElement, end: number) => {
     const pos = opts.positions && nodePositions.get(node);
     if (pos) pos.end = end;
+    splitDirectives(node);
+  };
+  /** Conditions written on one line with the blocks around them: lines of their own, unless words stand between them. */
+  const splitDirectives = (node: MahElement) => {
+    if (!HOLDERS.has(node.name) && !isComponentTag(node.name)) return;
+    if (!node.children.some((c) => c.type === 'text' && c.value.includes('#'))) return;
+    const parts = node.children.map((c) => (c.type === 'text' ? onlyDirectives(c.value) : undefined));
+    if (node.children.some((c, k) => c.type === 'text' && !parts[k])) return;
+    node.children = node.children.flatMap((c, k) => {
+      const from = textAt.get(c) ?? 0;
+      return (parts[k] ?? []).length
+        ? parts[k]!.map((p): MahNode => {
+            const made: MahNode = { type: p.directive ? 'directive' : 'text', value: p.value };
+            if (p.directive) mark(made, from + p.at, from + p.at + p.value.length);
+            return made;
+          })
+        : [c];
+    });
   };
 
   let i = 0;
   let textStart = 0;
   const flush = (end: number) => {
-    pushText(src.slice(textStart, end));
+    pushText(src.slice(textStart, end), textStart);
   };
 
   while (i < src.length) {

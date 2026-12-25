@@ -1,7 +1,8 @@
 <!-- One setting from the schema (../schema): its row, the control its kind asks for, and "back to default" once changed. -->
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { MenuItem } from '../../core/contextMenu';
+  import { type MenuItem, SEP, tidy, titled } from '../../core/contextMenu';
+  import { recordKeys } from '../../palette/recorder';
   import IconButton from '../../ui/kit/IconButton.svelte';
   import Segmented from '../../ui/kit/Segmented.svelte';
   import Select from '../../ui/kit/Select.svelte';
@@ -38,11 +39,12 @@
   };
 
   const menu = (): MenuItem[] => {
-    const out: MenuItem[] = [];
+    const out: MenuItem[] = [titled(s.label, 'settings', valueText(s, now.value))];
     if (c.kind === 'toggle') out.push({ label: now.value ? 'Turn off' : 'Turn on', icon: 'check', disabled: !now.live, run: () => set(!now.value) });
     if (c.kind === 'choice') options.forEach((o) => out.push({ label: o.label, swatch: o.color, checked: o.value === String(now.value), run: () => set(o.value) }));
-    if (now.changed) out.push({ label: '', separator: true }, { label: `Back to the default: ${valueText(s, s.def)}`, icon: 'reset', run: () => resetSetting(s, ctx.editor) });
-    return out[0]?.separator ? out.slice(1) : out;
+    if (now.changed) out.push(SEP, { label: `Back to the default: ${valueText(s, s.def)}`, icon: 'reset', run: () => resetSetting(s, ctx.editor) });
+    out.push(SEP, { label: 'Give it a shortcut…', icon: 'keyboard', run: () => recordKeys({ id: `setting:${s.id}`, title: name }) }, { label: 'Copy its name', icon: 'copy', run: () => navigator.clipboard?.writeText(s.label) });
+    return tidy(out);
   };
 </script>
 

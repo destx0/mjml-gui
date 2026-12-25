@@ -19,6 +19,9 @@ const pageOf = (id: string) => PAGE[commandInfo(id)?.category || ''] || '';
 /** On one page, two of these share a key on purpose: what has the focus decides. */
 const byFocus = (a: string, b: string) => /^code\./.test(a) !== /^code\./.test(b) && (/^code\./.test(a) || /^code\./.test(b));
 
+/** With an element of the canvas in hand its command comes first (Ctrl+G groups), over one that opens the palette. */
+const elementFirst = (a: string, b: string) => [[a, b], [b, a]].some(([x, y]) => commandInfo(x)?.canvas && /^palette\./.test(y));
+
 /** Studio's own search, over the app-wide one: a page that listens for a key itself comes first there. */
 const pageFirst = (a: string, b: string) => [a, b].filter((id) => commandInfo(id)?.native && pageOf(id)).length === 1 && [a, b].some((id) => /^palette\./.test(id));
 
@@ -26,7 +29,7 @@ const pageFirst = (a: string, b: string) => [a, b].filter((id) => commandInfo(id
 export function clashes(id: string, chord: string): CatalogEntry[] {
   const page = pageOf(id);
   return CATALOG.filter((c) => {
-    if (c.id === id || keysFor(c.id, c.keys).indexOf(chord) < 0 || byFocus(id, c.id) || pageFirst(id, c.id)) return false;
+    if (c.id === id || keysFor(c.id, c.keys).indexOf(chord) < 0 || byFocus(id, c.id) || pageFirst(id, c.id) || elementFirst(id, c.id)) return false;
     const other = pageOf(c.id);
     return !page || !other || page === other;
   });

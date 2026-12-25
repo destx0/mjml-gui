@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { tick } from 'svelte';
+  import { openPalette } from '../core/palette';
   import { createDataTree } from '../templating/dataTree';
   import Button from '../ui/kit/Button.svelte';
   import Icon from '../ui/kit/Icon.svelte';
@@ -150,6 +151,7 @@
     used: data.used,
     startOpen: () => !s.source,
     textOnly: () => !!host.textOnly?.(),
+    onFind: (name) => openPalette('%', name),
     sample: (path) => !s.source && isSample(s.values, path),
   });
   let shown = -1;

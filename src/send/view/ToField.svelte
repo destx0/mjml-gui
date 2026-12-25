@@ -3,7 +3,7 @@
   people to tick, and the open file's own recipients one click away.
 -->
 <script lang="ts">
-  import { type MenuItem, SEP, context, tidy } from '../../core/contextMenu';
+  import { type MenuItem, SEP, context, tidy, titled } from '../../core/contextMenu';
   import Button from '../../ui/kit/Button.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
@@ -84,6 +84,7 @@
 
   const personMenu = (addr: string): MenuItem[] =>
     tidy([
+      titled(addr, 'mail'),
       r.has(addr) ? { label: 'Don’t send to them', icon: 'close', run: () => r.remove(addr) } : { label: 'Send to them', icon: 'check', run: () => r.add(addr) },
       { label: 'Copy address', icon: 'copy', run: () => navigator.clipboard?.writeText(addr) },
       SEP,

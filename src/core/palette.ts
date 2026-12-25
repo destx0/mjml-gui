@@ -48,6 +48,8 @@ export interface PaletteItem {
   deep?: boolean;
   /** While highlighted: try it (a theme). */
   preview?: () => void;
+  /** What it looks like, shown beside the list once it stays highlighted; returns how to take it away. */
+  peek?: (row: DOMRect, list: DOMRect) => () => void;
   /** → on the row: what else can be done with it. */
   actions?: () => PaletteItem[];
   /** Files: opens it at a line (`name:42`). */

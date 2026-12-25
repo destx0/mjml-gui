@@ -5,7 +5,7 @@
 import grapesjs, { Component, Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { cmdGetSource } from '../../src/commands';
-import { toWordEdge } from '../../src/contextMenu/canvas';
+import { toWordEdge } from '../../src/contextMenu/element';
 import { type BridgeHost, createCdpBridge } from '../../src/htmlTools/devtools/cdpBridge';
 import type { DeclChange } from '../../src/htmlTools/devtools/sourcePatch';
 import { type MahHost, compileMah } from '../../src/mah';

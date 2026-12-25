@@ -1,6 +1,6 @@
 import { mountContextMenu } from '../../src/contextMenu';
 import { placeItems } from '../../src/contextMenu/places';
-import { SEP, provideMenu, setContext, tidy } from '../../src/core/contextMenu';
+import { type MenuItem, SEP, provideMenu, setContext, tidy } from '../../src/core/contextMenu';
 import { providePlace } from '../../src/core/palette';
 import { bind, flip } from '../../src/palette/catalog';
 import { menu } from '../../src/workspace/ui/kit';
@@ -47,7 +47,7 @@ describe('right-click menu', () => {
   test('a field gets cut, copy, paste; a locked one only copy', () => {
     const field = document.getElementById('field') as HTMLInputElement;
     right(field);
-    expect(labels()).toEqual(['Cut', 'Copy', 'Paste', 'Select all', 'More']);
+    expect(labels()).toEqual(['Cut', 'Copy', 'Paste', 'Select all', 'Clear', 'More']);
     field.readOnly = true;
     right(field);
     expect(labels()).toEqual(['Copy', 'Select all', 'More']);
@@ -149,8 +149,8 @@ test('a page offers its commands that work now, with their shortcuts and what is
   const off = providePlace({ id: 'png', priority: 70, active: () => true, commands: () => bind({ 'png.copy': () => undefined, 'png.right': () => undefined, 'png.grid': flip(true, () => undefined), 'png.zip': null }) });
   const at = { target: document.body, path: [document.body], frame: null, keyboard: false, x: 0, y: 0 };
   const items = placeItems(at).filter((i) => !i.separator);
-  expect(items.map((i) => i.label)).toEqual(['Copy this PNG', 'Turn right', 'Pixel grid', 'All commands…']);
-  expect(items[1].hint).toBe('R');
-  expect(items[2].checked).toBe(true);
+  expect(items.map((i) => i.label)).toEqual(['Image', 'Copy this PNG', 'Turn and flip', 'Pixel grid', 'All commands…']);
+  expect((items[2].items as MenuItem[])[0]).toMatchObject({ label: 'Turn right', hint: 'R' });
+  expect(items[3].checked).toBe(true);
   off();
 });

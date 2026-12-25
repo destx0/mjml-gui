@@ -3,7 +3,7 @@
  * worker renders, and Alt measure-tools integration.
  */
 import { ALL_COMMANDS, commandItems } from '../../contextMenu/commands';
-import { SEP, setContext, tidy } from '../../core/contextMenu';
+import { SEP, setContext, tidy, titled } from '../../core/contextMenu';
 import { ClientVariant } from '../../clientPreview/clients';
 import { clientIcon } from '../../clientPreview/clientIcons';
 import { arrange } from '../../clientPreview/emulators';
@@ -193,8 +193,11 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     const tag = target.tagName.toLowerCase();
     const known = sourceOf(target);
     const insp = getInspector();
-    const text = (target.textContent || '').trim();
+    const whole = /^(html|body)$/.test(tag);
+    // As it reads: not what a <style> says.
+    const text = ((target as HTMLElement).innerText || '').trim();
     return tidy([
+      whole ? titled('Email', 'mail', 'preview') : titled(`<${tag}>`, 'code', text.replace(/\s+/g, ' ').slice(0, 40)),
       known && { label: 'Show in the code', icon: 'code', run: () => void revealElement(known) },
       insp && !REAL_IDS[settings.current] && {
         label: 'Inspect',
@@ -492,6 +495,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
         setView('one');
       });
       setContext(card, () => [
+        titled(v.short, 'inbox'),
         { label: `Open ${v.short}`, icon: 'eye', run: () => card.click() },
         { label: 'Leave out of All', icon: 'close', disabled: shownIds().length < 2, run: () => ui.act.client(v.id) },
       ]);

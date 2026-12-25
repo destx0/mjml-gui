@@ -4,7 +4,7 @@
   view, and in Studio's drawer.
 -->
 <script lang="ts">
-  import { type MenuItem, SEP, context, tidy } from '../core/contextMenu';
+  import { type MenuItem, SEP, context, tidy, titled } from '../core/contextMenu';
   import Button from '../ui/kit/Button.svelte';
   import Icon from '../ui/kit/Icon.svelte';
   import SearchField from '../ui/kit/SearchField.svelte';
@@ -40,6 +40,7 @@
   const menuFor = (v: GraphVersion | null): MenuItem[] =>
     v
       ? tidy([
+          titled(v.message.split('\n')[0].slice(0, 40) || 'Version', 'history', ago(v.timestamp)),
           { label: 'Show what changed', icon: 'compare', run: () => actions.openCommitDiff(v) },
           { label: 'Preview the emails', icon: 'eye', run: () => actions.openPreview(v) },
           { label: 'Compare with now', icon: 'compare', run: () => actions.openCompare(v) },
@@ -50,6 +51,7 @@
           { label: 'Copy its ID', icon: 'copy', hint: v.oid.slice(0, 7), run: () => navigator.clipboard?.writeText(v.oid) },
         ])
       : [
+          titled('Not saved yet', 'compare', `${s.changes.length} changed`),
           { label: 'Save version…', icon: 'history', run: () => actions.saveVersion() },
           { label: 'Show changes', icon: 'compare', run: () => actions.openWorkingDiff() },
           SEP,

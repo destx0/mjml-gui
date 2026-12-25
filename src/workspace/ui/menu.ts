@@ -14,6 +14,9 @@ const EDGE = 8;
 /** Passing over a row on the way to a submenu doesn't close it at once. */
 const SUBMENU_MS = 140;
 const TYPE_AHEAD_MS = 700;
+/** The pointer rests on a row this long before its preview comes; from one to the next it is quicker. */
+const PREVIEW_MS = 450;
+const PREVIEW_NEXT_MS = 120;
 
 export type MenuAnchor = HTMLElement | { left: number; right: number; top: number; bottom: number };
 export interface MenuOptions {
@@ -49,12 +52,35 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
   const levels: Level[] = [];
   let closed = false;
   let timer = 0;
+  let peekTimer = 0;
+  let unpeek: (() => void) | null = null;
+
+  const hidePeek = () => {
+    clearTimeout(peekTimer);
+    unpeek?.();
+    unpeek = null;
+  };
+  /** Shows what a row would bring, beside all the lists that are open. */
+  function peek(item: MenuItem, btn: HTMLElement) {
+    const wait = unpeek ? PREVIEW_NEXT_MS : PREVIEW_MS;
+    clearTimeout(peekTimer);
+    if (!item.preview) return hidePeek();
+    peekTimer = window.setTimeout(() => {
+      hidePeek();
+      if (closed || !btn.isConnected) return;
+      const own = btn.closest(`.${W}-menu`)!.getBoundingClientRect();
+      const all = levels.map((l) => l.box.getBoundingClientRect());
+      const [left, right] = [Math.min(...all.map((r) => r.left)), Math.max(...all.map((r) => r.right))];
+      unpeek = item.preview!(btn.getBoundingClientRect(), new DOMRect(left, own.top, right - left, own.height));
+    }, wait);
+  }
 
   const later = (fn: () => void) => {
     clearTimeout(timer);
     timer = window.setTimeout(fn, SUBMENU_MS);
   };
   const closeFrom = (depth: number) => {
+    levels.length > depth && hidePeek();
     while (levels.length > depth) {
       const gone = levels.pop()!;
       leave(gone.box, {}, 80);
@@ -71,10 +97,32 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
 
   function draw(list: MenuItem[], depth: number, label?: string): HTMLElement {
     // Room for check marks only where there can be some.
-    const checks = list.some((i) => i.checked !== undefined);
+    const checks = list.some((i) => i.checked !== undefined && !i.strip);
     const box = el('div', { class: `${W}-menu${checks ? '' : ` ${W}-menu-plain`}`, role: 'menu', tabindex: '-1', 'data-file-tree-context-menu-root': 'true', ...(label ? { 'aria-label': label } : {}) });
     list.forEach((item) => {
       if (item.separator) return box.append(el('div', { class: `${W}-menu-sep`, role: 'separator' }));
+      if (item.title) {
+        const row = el('div', { class: `${W}-menu-title` });
+        if (item.iconHtml || item.icon) row.append(ico(item.iconHtml || uiIcon(item.icon!)));
+        row.append(el('span', { class: `${W}-menu-title-name` }, item.label), el('span', { class: `${W}-menu-hint` }, item.hint || ''));
+        return box.append(row);
+      }
+      if (item.strip) {
+        const strip = el('div', { class: `${W}-menu-strip`, role: 'group' });
+        item.strip.forEach((i) => {
+          const b = el('button', { type: 'button', role: 'menuitem', class: `${W}-menu-item ${W}-menu-tool${i.danger ? ` ${W}-danger` : ''}`, disabled: i.disabled, title: i.hint ? `${i.label} (${i.hint})` : i.label });
+          b.append(ico(i.iconHtml || uiIcon(i.icon!)), el('span', { class: `${W}-menu-label` }, i.label));
+          b.addEventListener('pointerenter', (e) => {
+            if (e.pointerType === 'touch') return;
+            atPoint && !i.disabled && b.focus({ preventScroll: true });
+            later(() => closeFrom(depth + 1));
+            hidePeek();
+          });
+          b.addEventListener('click', () => pick(i));
+          strip.append(b);
+        });
+        return box.append(strip);
+      }
       if (item.heading) return box.append(el('div', { class: `${W}-menu-head` }, item.label));
       const more = item.items;
       const btn = el('button', {
@@ -114,7 +162,10 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
         // One highlighted row: the pointer's.
         atPoint && !item.disabled && btn.focus({ preventScroll: true });
         later(() => (more && !item.disabled ? openSub(false) : closeFrom(depth + 1)));
+        peek(item, btn);
       });
+      // With the arrow keys too.
+      btn.addEventListener('focus', () => btn.matches(':hover') || peek(item, btn));
       btn.addEventListener('click', () => (more ? openSub(true) : pick(item)));
       (btn as HTMLElement & { openSub?: () => void }).openSub = more && !item.disabled ? () => openSub(true) : undefined;
       box.append(btn);
@@ -134,9 +185,14 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
   }
 
   const rows = (box: HTMLElement) => Array.from(box.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
-  /** Focuses the row `by` further on, round the ends. */
+  const stripOf = (node: Element | null) => node?.closest<HTMLElement>(`.${W}-menu-strip`) || null;
+  /** Focuses the row `by` further on, round the ends. A strip of icons is one row: the way in is its first. */
   function step(box: HTMLElement, by: 1 | -1) {
-    const btns = rows(box);
+    const mine = stripOf(document.activeElement);
+    const btns = rows(box).filter((b) => {
+      const strip = stripOf(b);
+      return !strip || (strip === mine ? b === document.activeElement : b === rows(strip)[0]);
+    });
     const now = btns.indexOf(document.activeElement as HTMLButtonElement);
     btns[now < 0 ? (by > 0 ? 0 : btns.length - 1) : (now + by + btns.length) % btns.length]?.focus();
   }
@@ -223,6 +279,13 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
       eat();
       return step(level.box, e.key === 'ArrowDown' ? 1 : -1);
     }
+    // Along a strip of icons.
+    const strip = stripOf(document.activeElement);
+    if (strip && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      eat();
+      const btns = rows(strip);
+      return btns[(btns.indexOf(document.activeElement as HTMLButtonElement) + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length]?.focus();
+    }
     if (e.key === 'ArrowRight') {
       const row = document.activeElement as (HTMLElement & { openSub?: () => void }) | null;
       if (!row?.openSub || !level.box.contains(row)) return void (atPoint && eat());
@@ -264,6 +327,7 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('resize', onBlur);
     closeFrom(0);
+    hidePeek();
     anchorEl?.removeAttribute('aria-expanded');
     openMenu = null;
     opts.onClose?.();

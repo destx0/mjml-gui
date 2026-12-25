@@ -217,20 +217,23 @@ export default function loadLogicMarks(editor: Editor): void {
       return { left: x0 + r.left * scale, top: y0 + r.top * scale, right: x0 + r.right * scale, bottom: y0 + r.bottom * scale };
     };
     // The email's own left edge, whatever is in it: all brackets line up.
-    const edge = x0 + Math.max(0, fr.width - emailWidth(editor) * scale) / 2;
+    const column = x0 + Math.max(0, fr.width - emailWidth(editor) * scale) / 2;
     const [from, to] = [Math.max(0, y0), Math.min(cv.height, y0 + fr.height)];
     const { conditions } = projectSettings(editor);
     const selected = editor.getSelectedAll() as Component[];
 
-    const places = marks.flatMap((m) => {
+    const inEmail = marks.flatMap((m) => {
       const boxes = (m.opens && !isEmptyBranch(m.cmp) ? m.blocks : []).flatMap((c) => boxOf(c) || []).filter((r) => r.right > r.left && r.bottom > r.top);
       const own = boxes.length ? undefined : boxOf(m.cmp);
       if (own) boxes.push(own);
       if (!boxes.length) return [];
       const top = Math.min(...boxes.map((r) => r.top));
       const bottom = Math.max(...boxes.map((r) => r.bottom), top + (m.opens ? 12 : 0));
-      return [{ m, top, bottom, x: edge - 14 - m.level * STEP }];
+      return [{ m, top, bottom, left: Math.min(...boxes.map((r) => r.left)) }];
     });
+    // What is wider than the column takes them along: they never run through a block.
+    const edge = Math.min(column, ...inEmail.map((p) => p.left));
+    const places = inEmail.map((p) => ({ ...p, x: edge - 14 - p.m.level * STEP }));
     const seen = places.filter((p) => p.bottom > from + 4 && p.top < to - 4);
     const keep = new Set(seen.map((p) => p.m.cmp.cid));
     drawn.forEach(({ label, line }, id) => {

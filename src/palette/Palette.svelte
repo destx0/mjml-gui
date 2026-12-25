@@ -253,6 +253,22 @@
     if (level && touched && it?.preview && p.paletteThemePreview) untrack(() => it.preview!());
   });
 
+  // What an element looks like, beside the list once the highlight rests on it.
+  let dialog: HTMLElement | undefined = $state();
+  let peeking = false;
+  $effect(() => {
+    const it = current?.item;
+    void [index, text];
+    if (!it?.peek) return void (peeking = false);
+    let hide: (() => void) | undefined;
+    const timer = setTimeout(() => {
+      const row = list?.querySelector('[aria-selected="true"]');
+      if (row && dialog) hide = it.peek!(row.getBoundingClientRect(), dialog.getBoundingClientRect());
+      peeking = true;
+    }, peeking ? 120 : 450);
+    return () => (clearTimeout(timer), hide?.());
+  });
+
   /* ---------------- second lists ---------------- */
   function openStep(item: PaletteItem, step = item.step!()) {
     levels = [...levels, { step, text, at: index, done: false }];
@@ -416,6 +432,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events (a click beside it closes it; Esc does too) -->
 <div class="ui fixed inset-0 z-[3000] flex justify-center px-3" style="padding-top:{top}" data-palette onpointerdown={(e) => e.target === e.currentTarget && (e.preventDefault(), close())}>
   <div
+    bind:this={dialog}
     role="dialog"
     aria-label="Search and commands"
     class="palette flex h-fit w-full flex-col overflow-hidden rounded-xl bg-popover shadow-[0_0_0_1px_var(--mj-line-2),var(--mj-shadow),0_24px_64px_rgb(0_0_0/0.35)]"

@@ -72,7 +72,7 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
       'go.send': !on(cmdSendPanel) && inEmail && (() => go({ view: 'send' })),
       'go.png': !on(cmdPngFixer) && (() => go({ view: 'png' })),
       'go.compat': !isCompatGuideOpen() && (() => go({ view: 'guide', slug: '', tab: 'features', query: '' })),
-      'go.settings': () => go({ view: 'settings' }),
+      'go.settings': !on(cmdSettings) && (() => go({ view: 'settings' })),
       'go.shortcuts': () => reveal('shortcuts'),
       'go.library': !!workspace && project?.id !== LIBRARY_ID && (() => go({ view: 'project', project: LIBRARY_ID })),
       'go.install': () => void window.open('/install', '_blank', 'noopener'),

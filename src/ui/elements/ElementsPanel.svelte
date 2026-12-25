@@ -64,7 +64,9 @@
     }
   }
 
-  /* ---------- a component seen large ---------- */
+  /* ---------- an element seen large ---------- */
+  /** A component's name says little; everything else is a drawing already: that one waits until the pointer rests on it. */
+  const wait = (item: ElementItem) => (item.component ? 220 : 550);
   let timer: ReturnType<typeof setTimeout>;
   /** Going from one to the next, the card follows at once. */
   let warm = 0;
@@ -76,7 +78,7 @@
   function over(e: Event) {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mah-block]');
     const item = el && s.items.find((i) => i.id === el.dataset.mahBlock);
-    if (!el || !item?.component || shelf) return hide();
+    if (!el || !item || (shelf && item.component)) return hide();
     if (card?.item === item) return;
     clearTimeout(timer);
     const show = () => {
@@ -85,7 +87,7 @@
       card = { item, right: window.innerWidth - panel.left + 10, middle: at.top + at.height / 2 };
     };
     if (card || Date.now() - warm < 200) show();
-    else timer = setTimeout(show, 220);
+    else timer = setTimeout(show, wait(item));
   }
 
   $effect(() => {

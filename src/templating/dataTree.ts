@@ -6,6 +6,8 @@
  *
  * Keys the email doesn't use are dimmed. Pure DOM, no editor dependency.
  */
+import { type MenuItem, SEP, pointOf, tidy, titled } from '../core/contextMenu';
+import { menu } from '../workspace/ui/menu';
 
 export type JsonType = 'string' | 'number' | 'boolean' | 'null' | 'object' | 'array';
 export type Path = (string | number)[];
@@ -160,17 +162,6 @@ const CSS = `
 .${T}-row button:focus-visible, .${T}-add:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .${T}-flash { animation: ${T}-flash .7s ease-out; }
 @keyframes ${T}-flash { from { background: var(--mj-accent-soft); } }
-
-.${T}-menu { position: fixed; z-index: 10000; min-width: 168px; padding: 4px; border-radius: 8px; background: var(--mj-bg); color: var(--mj-fg);
-  box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), 0 10px 28px rgba(0,0,0,.32); font: 12px/16px var(--mj-font); }
-.${T}-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 5px;
-  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.${T}-menu button:hover, .${T}-menu button:focus { background: var(--mj-hover); outline: none; }
-.${T}-menu button.is-danger { color: var(--mj-danger); }
-.${T}-menu button[aria-checked="true"]::after { content: '✓'; color: var(--mj-accent); }
-.${T}-menu kbd { color: var(--mj-fg-3); font: 11px var(--mj-mono, monospace); }
-.${T}-menu hr { height: 1px; margin: 4px 2px; border: 0; background: var(--mj-line); }
-.${T}-menu-label { padding: 4px 8px 2px; color: var(--mj-fg-3); font-size: 11px; }
 `;
 
 const ICON = {
@@ -193,62 +184,20 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: strin
   return node;
 }
 
-type MenuItem = { label: string; run: () => void; danger?: boolean; checked?: boolean; kbd?: string } | 'sep' | { heading: string };
-
 let openMenu: (() => void) | null = null;
 
-function popMenu(anchor: { x: number; y: number } | HTMLElement, items: MenuItem[], onClose?: () => void) {
-  openMenu?.();
-  const menu = h('div', `${T}-menu`);
-  menu.setAttribute('role', 'menu');
-  items.forEach((item) => {
-    if (item === 'sep') return menu.appendChild(h('hr'));
-    if ('heading' in item) return menu.appendChild(h('div', `${T}-menu-label`, item.heading));
-    const b = h('button', item.danger ? 'is-danger' : '');
-    b.type = 'button';
-    b.setAttribute('role', item.checked != null ? 'menuitemradio' : 'menuitem');
-    item.checked != null && b.setAttribute('aria-checked', String(item.checked));
-    b.append(h('span', '', item.label));
-    item.kbd && b.append(h('kbd', '', item.kbd));
-    b.addEventListener('click', () => {
-      close();
-      item.run();
-    });
-    menu.appendChild(b);
+function popMenu(anchor: { x: number; y: number } | HTMLElement, items: (MenuItem | false)[], onClose?: () => void) {
+  const close = menu(anchor instanceof HTMLElement ? anchor : pointOf(anchor.x, anchor.y), tidy(items), {
+    align: 'right',
+    onClose: () => {
+      openMenu === close && (openMenu = null);
+      onClose?.();
+    },
   });
-  document.body.appendChild(menu);
-  const r = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
-  const w = menu.offsetWidth;
-  const ht = menu.offsetHeight;
-  const left = anchor instanceof HTMLElement ? r.right - w : r.left;
-  menu.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
-  menu.style.top = `${r.bottom + ht + 8 > innerHeight ? Math.max(8, r.top - ht - 4) : r.bottom + 4}px`;
-  const buttons = () => Array.from(menu.querySelectorAll('button'));
-  buttons()[0]?.focus();
-  const onKey = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const all = buttons();
-      const i = all.indexOf(document.activeElement as HTMLButtonElement);
-      all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus();
-    }
-  };
-  const onDown = (e: MouseEvent) => !menu.contains(e.target as Node) && close();
-  document.addEventListener('keydown', onKey, true);
-  document.addEventListener('mousedown', onDown, true);
-  function close() {
-    document.removeEventListener('keydown', onKey, true);
-    document.removeEventListener('mousedown', onDown, true);
-    menu.remove();
-    openMenu = null;
-    onClose?.();
-  }
   openMenu = close;
 }
+
+const say = (v: any) => (v !== null && typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v ?? ''));
 
 const BADGE: Record<JsonType, string> = { string: 'abc', number: '123', boolean: 'on', null: 'null', object: '{}', array: '[]' };
 const TYPE_LABEL: Record<JsonType, string> = { string: 'Text', number: 'Number', boolean: 'On / off', null: 'Empty (null)', object: 'Group { }', array: 'List [ ]' };
@@ -262,6 +211,8 @@ export interface DataTreeOptions {
   startOpen?: () => boolean;
   /** Every value is text (XML): no types to choose. */
   textOnly?: () => boolean;
+  /** Shows where the email uses a variable. */
+  onFind?: (name: string) => void;
   /** Nobody gave this one a value: it is shown as a placeholder. */
   sample?: (path: Path) => boolean;
 }
@@ -368,20 +319,27 @@ export function createDataTree(opts: DataTreeOptions) {
     const t = typeOf(v);
     const k = path[path.length - 1];
     const inList = typeof k === 'number';
-    const items: MenuItem[] = [];
     const sample = isSample(path);
-    t === 'object' && items.push({ label: 'Add key', run: () => addKey(path) });
-    t === 'array' && items.push({ label: 'Add item', run: () => addItem(path) });
-    !inList && !sample && items.push({ label: 'Rename', kbd: 'F2', run: () => ((pendingFocus = { path, part: 'key' }), render()) });
-    items.push({ label: 'Duplicate', run: () => duplicate(path) });
-    if (inList) {
-      const len = getAt(data, path.slice(0, -1)).length;
-      k > 0 && items.push({ label: 'Move up', run: () => move(path, -1) });
-      k < len - 1 && items.push({ label: 'Move down', run: () => move(path, 1) });
-    }
-    if (!opts.textOnly?.()) items.push('sep', { heading: 'Type' });
-    if (!opts.textOnly?.()) (Object.keys(TYPE_LABEL) as JsonType[]).forEach((type) => items.push({ label: TYPE_LABEL[type], checked: type === t, run: () => changeType(path, type) }));
-    if (!sample) items.push('sep', { label: 'Delete', danger: true, kbd: 'Del', run: () => remove(path) });
+    const len = inList ? getAt(data, path.slice(0, -1)).length : 0;
+    const name = normPath(path);
+    const types = (Object.keys(TYPE_LABEL) as JsonType[]).map((type) => ({ label: TYPE_LABEL[type], checked: type === t, run: () => changeType(path, type) }));
+    const items: (MenuItem | false)[] = [
+      titled(String(k), t === 'object' || t === 'array' ? 'layers' : 'data', sample ? 'sample' : t === 'object' || t === 'array' ? TYPE_LABEL[t] : say(v).slice(0, 26)),
+      t === 'object' && { label: 'Add key', icon: 'plus', run: () => addKey(path) },
+      t === 'array' && { label: 'Add item', icon: 'plus', run: () => addItem(path) },
+      SEP,
+      !!opts.onFind && { label: 'Find where it is used', icon: 'search', run: () => opts.onFind!(name) },
+      !inList && { label: 'Copy the variable', icon: 'copy', hint: `$${String(k)}`.slice(0, 20), run: () => navigator.clipboard?.writeText(`$${name}`) },
+      say(v) !== '' && { label: 'Copy the value', icon: 'copy', run: () => navigator.clipboard?.writeText(say(v)) },
+      SEP,
+      !inList && !sample && { label: 'Rename', icon: 'tText', hint: 'F2', run: () => ((pendingFocus = { path, part: 'key' }), render()) },
+      { label: 'Duplicate', icon: 'duplicate', run: () => duplicate(path) },
+      inList && k > 0 && { label: 'Move up', icon: 'arrowUp', run: () => move(path, -1) },
+      inList && k < len - 1 && { label: 'Move down', icon: 'move', run: () => move(path, 1) },
+      !opts.textOnly?.() && { label: 'Type', icon: 'code', items: types },
+      SEP,
+      !sample && { label: 'Delete', icon: 'trash', danger: true, hint: 'Del', run: () => remove(path) },
+    ];
     row.classList.add('is-menu');
     popMenu(at, items, () => row.classList.remove('is-menu'));
   }

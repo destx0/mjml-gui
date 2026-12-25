@@ -18,6 +18,8 @@ import {
   type FileTreeRowDecorationContext,
 } from '@pierre/trees';
 import type { Editor } from 'grapesjs';
+import { tidy, titled } from '../../core/contextMenu';
+import type { UiIconName } from '../../icons';
 import { evCodeStylesheet, getCodeDock } from '../../codeEditor/toggleCodeDock';
 import { evFiles, evRenamed, evState, OpenFile, Session } from '../session';
 import { renameInTrail } from '../trail';
@@ -35,6 +37,9 @@ import {
   WorkspaceTreeData,
 } from './treeModel';
 import { openInVsCode } from './vscode';
+
+/** What a file is, on top of its menu. */
+const KIND_ICON: Record<string, UiIconName> = { folder: 'folder', email: 'mail', component: 'component', stylesheet: 'style' };
 
 /** Custom SVG icon for `.mah` files inside `@pierre/trees`. */
 const MAH_ICON_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -743,7 +748,9 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
             ctx.close({ restoreFocus: false });
             return;
           }
-          menu(ctx.anchorRect, items, {
+          const entry = treeData.entries.get(item.path) ?? treeData.entries.get(`${item.path}/`);
+          const name = item.path.replace(/\/$/, '').split('/').pop() || '';
+          menu(ctx.anchorRect, tidy([titled(name, KIND_ICON[String(entry?.kind)] || 'mail'), ...items]), {
             align: 'left',
             onClose: () => ctx.close({ restoreFocus: false }),
           });

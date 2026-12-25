@@ -13,7 +13,7 @@
  */
 
 /** Rows of things: menus, the palette, file names. There an icon takes its kind's colour. */
-const LISTS = ':is(.mjws-menu-item, .mjml-menu button, [data-item], .mjws-crumb-file, .mjws-trail-step, .mj-kinds)';
+const LISTS = ':is(.mjws-menu-item, .mjws-menu-title, .mjml-menu button, [data-item], .mjws-crumb-file, .mjws-trail-step, .mj-kinds)';
 const KINDS: Record<string, string[]> = {
   folder: ['folder'],
   email: ['mail', 'tBody', 'inbox', 'send'],
@@ -74,6 +74,7 @@ const parts: [string, string][] = [
   ['import', 'translate: 0 2px'],
   ['trash', 'translate: 0 -1.5px; rotate: -10deg'],
   ['copy', 'translate: 1px 1px'],
+  ['duplicate', 'translate: 1px 1px'],
   ['layers', 'translate: 0 -1.5px'],
 ];
 

@@ -3,7 +3,7 @@
   folder on disk. Tick several to send them together.
 -->
 <script lang="ts">
-  import { SEP, context, tidy } from '../../core/contextMenu';
+  import { SEP, context, tidy, titled } from '../../core/contextMenu';
   import Button from '../../ui/kit/Button.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
@@ -37,6 +37,7 @@
     data-selected={item === sender.selected || undefined}
     {@attach context(() =>
       tidy([
+        titled(title.slice(0, 40), 'mail'),
         { label: 'Show it', icon: 'mail', run: () => sender.select(item) },
         { label: item.ticked ? 'Leave out of this send' : 'Tick to send with others', icon: 'check', run: () => sender.toggle(item) },
         SEP,

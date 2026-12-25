@@ -10,7 +10,7 @@
  * code. Drag a row before or after another to move the whole block (only
  * blocks that are whole: tags and #end in place).
  */
-import { SEP, setContext, tidy } from '../core/contextMenu';
+import { SEP, setContext, tidy, titled } from '../core/contextMenu';
 import { uiIcon, UiIconName } from '../icons';
 import { OutlineKind, OutlineNode, flatten, pathAt } from './outline';
 
@@ -160,6 +160,7 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
         };
         setContext(row, () =>
           tidy([
+            titled(n.label, 'layers', n.detail ? String(n.detail).slice(0, 40) : undefined),
             { label: 'Go to it', icon: 'target', run: () => opts.reveal(n) },
             { label: 'Fold or unfold in the code', icon: 'shrink', run: () => opts.fold(n) },
             SEP,

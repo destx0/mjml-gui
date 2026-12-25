@@ -47,6 +47,9 @@ function hiddenCss(editor: Editor): string {
   return [css(stackAt, ':not([data-mah-hide-at])'), ...Array.from(widths, (at) => css(at, `[data-mah-hide-at="${at}"]`))].join('\n');
 }
 
+/** The room beside the email's column, each side. */
+const GUTTER = '--mah-gutter';
+
 const CHROME_CSS = `
 body { margin: 0; }
 [data-mah-root] { min-height: 100vh; }
@@ -86,6 +89,7 @@ body { margin: 0; }
 /* As the compiler draws them: a divider is a 1px #ccc line, a quote a box, an image's align is not a float. */
 hr { border: 0; border-top: 1px solid #cccccc; height: 0; margin: 8px 0; }
 blockquote { margin: 0; }
+:where([data-mah-root], [data-gjs-type="${T.box}"], [data-gjs-type="${T.col}"], .mahl-slot) > img { display: block; }
 img[data-mah-align] { display: block; float: none; }
 img[data-mah-align="center"] { margin-left: auto !important; margin-right: auto !important; }
 img[data-mah-align="right"] { margin-left: auto !important; }
@@ -229,12 +233,26 @@ function layoutRules(editor: Editor): string {
   return printCss(items);
 }
 
-/** Content column: the email width, centred; wide sections use their own. */
-function rootCss(state: MahDocState): string {
+/**
+ * The email's column: its width, in the middle, with the same room left and
+ * right of it (`fitColumn`). What is in it goes where it goes in the email: at
+ * the start, or as its own `align` and margins say. Wider sections stick out.
+ */
+const ROOT_CSS = `[data-mah-root] { border: 0 solid transparent !important; border-width: 0 var(${GUTTER}, 0px) !important; background-origin: border-box !important; }
+[data-mah-root] > [data-mah-wide] { margin-left: var(--mah-out) !important; margin-right: var(--mah-out) !important; --mah-out: max(-1 * var(${GUTTER}, 0px), (100% - var(--mah-wide)) / 2); }`;
+
+/** Measures the room beside the column: the email's own side space comes off it, and changes with the device. */
+export function fitColumn(editor: Editor): void {
+  const state = getMahState(editor);
+  const root = editor.getWrapper()?.getEl() as HTMLElement | undefined;
+  const win = root?.ownerDocument.defaultView;
+  if (!state || !root || !win) return;
+  const look = win.getComputedStyle(root);
+  const pad = (parseFloat(look.paddingLeft) || 0) + (parseFloat(look.paddingRight) || 0);
   const width = px((state.body || []).find((a) => a.name === 'width')?.value) ?? 600;
-  return `[data-mah-root] > :not([data-mah-wide]) { max-width: ${width}px; margin-left: auto !important; margin-right: auto !important; }
-[data-mah-root] > [data-mah-wide] { margin-left: auto !important; margin-right: auto !important; }`;
+  root.ownerDocument.documentElement.style.setProperty(GUTTER, `max(0px, (100vw - ${pad + width}px) / 2)`);
 }
+const fitting = new WeakSet<Window>();
 
 const bodyAttr = (state: MahDocState, name: string) => (state.body || []).find((a) => a.name === name)?.value?.trim() || '';
 const cssValue = (v: string) => (v && !/[;{}<>]/.test(v) ? v : '');
@@ -311,7 +329,7 @@ export function canvasCss(editor: Editor): string {
   const state = getMahState(editor);
   if (!state) return '';
   const css = documentCss(state, true);
-  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), layoutRules(editor), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state), linkHoverCss(state), rootCss(state), hoverRules(editor), hiddenCss(editor)].join('\n');
+  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), layoutRules(editor), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state), linkHoverCss(state), ROOT_CSS, hoverRules(editor), hiddenCss(editor)].join('\n');
 }
 
 /** The wrapper stands in for `<body>`: its class and style, and the column rules' anchor. */
@@ -351,5 +369,11 @@ export function applyCanvasCss(editor: Editor): void {
   }
   if (style.textContent !== css) style.textContent = css;
   paintRoot(editor);
+  fitColumn(editor);
+  const win = doc.defaultView;
+  if (win && !fitting.has(win)) {
+    fitting.add(win);
+    win.addEventListener('resize', () => fitColumn(editor));
+  }
 }
 

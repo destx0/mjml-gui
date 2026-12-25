@@ -1,6 +1,6 @@
 <!-- The card over the preview: one client or all of them, which ones, and the tools. -->
 <script lang="ts">
-  import { type MenuItem, SEP, context, tidy } from '../../../core/contextMenu';
+  import { type MenuItem, SEP, context, tidy, titled } from '../../../core/contextMenu';
   import { clientGroupIcon } from '../../../clientPreview/clientIcons';
   import Icon from '../../../ui/kit/Icon.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
@@ -27,6 +27,7 @@
 
   const menuFor = (c: (typeof ui.clients)[number]): MenuItem[] =>
     tidy([
+      titled(c.name, 'inbox'),
       { label: 'Show only this one', icon: 'eye', run: () => (settings.view === 'one' || act.view('one'), act.client(c.id)) },
       !one && { label: c.ticked ? 'Leave out of All' : 'Show in All', icon: 'check', run: () => act.client(c.id) },
       { label: one ? 'Every client side by side' : 'One client at a time', icon: 'grid', run: () => act.view(one ? 'all' : 'one') },

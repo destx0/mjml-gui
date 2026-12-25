@@ -31,7 +31,7 @@ const choice = (id: string, label: string, run: Choice['run']): Choice => ({ id,
 const CARD_STYLE = 'margin:0 0 16px;padding:16px;background-color:#f6f6f6;border-radius:8px';
 
 /** A new box, in the project's look for cards. */
-function cardDef(editor: Editor, names: string[]): Item {
+export function cardDef(editor: Editor, names: string[]): Item {
   const look = projectSettings(editor).defaults.box;
   const have = new Set(projectStyleClasses(editor).map((c) => c.name));
   const cls = names.find((n) => have.has(n));

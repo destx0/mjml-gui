@@ -111,6 +111,15 @@ export const WORKSPACE_CSS = `
 .${W}-menu-swatch { width: 14px; height: 14px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
 .${W}-menu-plain .${W}-menu-item { padding-left: 10px; }
 .${W}-menu-plain .${W}-menu-head { padding-left: 10px; }
+.${W}-menu-title { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px 5px; color: var(--mj-fg); }
+.${W}-menu-title > .${W}-ico { color: var(--mj-fg-2); flex: none; }
+.${W}-menu-title .${W}-ico svg { width: 14px; height: 14px; }
+.${W}-menu-title-name { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.${W}-menu-title .${W}-menu-hint { flex: 1; min-width: 0; max-width: none; }
+.${W}-menu-strip { display: flex; gap: 2px; padding: 0 4px 2px; }
+.${W}-menu-strip .${W}-menu-tool { flex: 1; min-height: 30px; padding: 0; justify-content: center; }
+.${W}-menu-tool .${W}-ico svg { width: 15px; height: 15px; }
+.${W}-menu-tool .${W}-menu-label { position: absolute; width: 1px; height: 1px; flex: none; clip-path: inset(50%); }
 .${W}-menu-sep { height: 1px; margin: 4px 6px; background: var(--mj-line); }
 
 /* ---------- toasts ---------- */

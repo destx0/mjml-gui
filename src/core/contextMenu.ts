@@ -19,6 +19,12 @@ export interface MenuItem {
   disabled?: boolean;
   separator?: boolean;
   heading?: boolean;
+  /** Names what was right-clicked, on top of the menu; `hint`: a little more about it. */
+  title?: boolean;
+  /** A row of icons for what everybody knows (Cut, Copy, Paste): the names are in their tooltips. */
+  strip?: MenuItem[];
+  /** Shown beside the menu once the pointer rests on it; returns how to take it away. */
+  preview?: (row: DOMRect, list: DOMRect) => () => void;
   /** Opens these beside it instead of running. */
   items?: MenuItem[] | (() => MenuItem[]);
   run?: () => unknown;
@@ -58,7 +64,7 @@ export const context = (source: MenuSource) => (el: Element) => setContext(el, s
 export function contextOf(at: MenuAt): MenuItem[] {
   for (const el of at.path) {
     const items = sources.get(el)?.(at);
-    if (items && items.length) return items;
+    if (items && tidy(items).length) return items;
   }
   return [];
 }
@@ -95,13 +101,18 @@ export const sameMenu = (open: (anchor: ReturnType<typeof pointOf>) => unknown) 
   open(e.button === 2 || e.clientX || e.clientY ? pointOf(e.clientX, e.clientY) : pointOf(r.left + 12, r.bottom));
 };
 
-/** Without separators at the ends, or two in a row. */
+/** The first row of a menu: what it is about. */
+export const titled = (label: string, icon?: UiIconName, hint?: string): MenuItem => ({ label, icon, hint: hint || undefined, title: true });
+
+/** Without separators at the ends, or two in a row; none under the title either, which stands apart by itself. */
 export function tidy(items: (MenuItem | null | undefined | false)[]): MenuItem[] {
   const out: MenuItem[] = [];
   items.forEach((i) => {
-    if (!i || (i.separator && (!out.length || out[out.length - 1].separator))) return;
+    const last = out[out.length - 1];
+    if (!i || (i.strip && !i.strip.length) || (i.separator && (!last || last.separator || last.title))) return;
     out.push(i);
   });
   while (out.length && out[out.length - 1].separator) out.pop();
-  return out;
+  // A name with nothing under it is no menu.
+  return out.some((i) => !i.title) ? out : [];
 }

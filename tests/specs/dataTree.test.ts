@@ -78,7 +78,7 @@ describe('data tree', () => {
   test('type menu converts a value', () => {
     const { tree, row } = setup({ n: '5' });
     (row(['n']).querySelector('.mjdt-badge') as HTMLElement).click();
-    const number = Array.from(document.querySelectorAll('.mjdt-menu button')).find((b) => b.textContent === 'Number') as HTMLButtonElement;
+    const number = Array.from(document.querySelectorAll('.mjws-menu [role^="menuitem"]')).find((b) => b.textContent!.trim() === 'Number') as HTMLButtonElement;
     number.click();
     expect(tree.get()).toEqual({ n: 5 });
   });

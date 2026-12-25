@@ -174,16 +174,18 @@ export function mountPalette(): () => void {
     const now = availableCommands();
     // The page answers to it itself (Studio's own Ctrl+Shift+F): it comes first.
     if (pages.length && now.some((c) => pages.indexOf(c.id) >= 0 && (!c.keyWhen || c.keyWhen()) && !(c.canvas && typing) && !(typing && isTyping(chord)))) return;
-    for (let i = 0; i < ids.length; i++) {
-      if (ids[i] in OPENS) {
-        eat(e);
-        return show(OPENS[ids[i]]);
-      }
-    }
     const works = (id: string) => {
       const c = now.filter((x) => x.id === id)[0];
       return c && !(c.canvas && typing) && (!c.keyWhen || c.keyWhen()) ? c : null;
     };
+    // With an element in hand its command comes first: Ctrl+G groups, and goes to a line everywhere else.
+    ids.sort((a, b) => Number(!!works(b)?.canvas) - Number(!!works(a)?.canvas));
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] in OPENS && !works(ids[0])?.canvas) {
+        eat(e);
+        return show(OPENS[ids[i]]);
+      }
+    }
     for (let i = 0; i < ids.length; i++) {
       const c = works(ids[i]);
       if (!c) continue;

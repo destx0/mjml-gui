@@ -13,10 +13,9 @@ import { cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import { isDarkPreview, setDarkPreview } from '../../darkMode';
 import { WIDTH_PRESETS } from '../../deviceBar';
-import { UiIconName } from '../../icons';
+import { UiIconName, uiIcon } from '../../icons';
 import { getMahState, isMahActive } from '../../mah/editor/state';
 import { readAttr, setAttrs } from '../../mah/editor/attrs';
-import { MAH_BLOCK_PREFIX } from '../../mah/editor/blocks';
 import { T } from '../../mah/editor/convert';
 import { getResponsive } from '../../responsive';
 import { openConditions } from '../../mah/editor/conditions';
@@ -24,6 +23,9 @@ import { compareFlags, textFlags } from '../../mah/editor/textFlags';
 import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
 import { cmdJoin, cmdMove, joinOptions } from '../../mah/editor/drag';
 import { insertBlock } from '../../mah/editor/keys';
+import { canReplaceWith, canUngroup, group, groupable, keeps, replaceWith, ungroup } from '../../mah/editor/arrange';
+import { GROUPS, listElements } from '../../ui/elements/catalog';
+import { peekElement } from '../../ui/elements/peek';
 import { addMahBranch, branchNames, directiveBlock, directiveKind, setDirectiveCode, unwrapMahBlock, variablePaths, wrapMahBlock, wrapRange } from '../../mah/editor/logic';
 import { projectStyleClasses } from '../../mah/editor/tokens';
 import { getTemplateDataStore } from '../../templating';
@@ -176,27 +178,38 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     };
   };
 
+  /** The elements as rows, each with its picture once the highlight rests on it. */
+  const elementRows = (kind: string, run: (id: string) => unknown): PaletteItem[] =>
+    listElements(editor).map((i): PaletteItem => ({
+      id: `${kind}:${i.id}`,
+      title: i.label,
+      icon: 'plus',
+      iconHtml: !i.component && /^<svg/.test(i.media) ? i.media : uiIcon('component'),
+      group: GROUPS.find((g) => g.id === i.group)?.label,
+      keywords: i.words,
+      run: () => run(i.id),
+      peek: (row, list) => peekElement(editor, i, list, row),
+    }));
+
   const insertStep = (): PaletteStep => ({
     title: 'Insert element',
     placeholder: 'Button, image, two columns, a component…',
-    items: () =>
-      (editor.Blocks.getAll() as unknown as { models: any[] }).models
-        .filter((b) => String(b.id).indexOf(MAH_BLOCK_PREFIX) === 0)
-        .map((b): PaletteItem => {
-          const category = b.get('category');
-          const media = String(b.get('media') || '');
-          return {
-            id: `insert:${b.id}`,
-            title: squeeze(String(b.get('label') || '').replace(/<[^>]*>/g, ' ')),
-            icon: 'plus',
-            iconHtml: /^<svg/.test(media) ? media : undefined,
-            group: typeof category === 'string' ? category : category?.get?.('label') || category?.label || 'Elements',
-            keywords: 'add block element',
-            run: () => insertBlock(editor, String(b.id)),
-          };
-        })
-        .sort((a, b) => Number(a.group === 'Components') - Number(b.group === 'Components')),
+    items: () => elementRows('insert', (id) => insertBlock(editor, id)),
   });
+
+  const replaceStep = (): PaletteStep => {
+    const cmp = selected()!;
+    const stays: Record<string, string> = { text: 'Keeps the text', content: 'Keeps what is in it' };
+    return {
+      title: `Replace ${cut(cmp.getName(), 30)} with`,
+      placeholder: 'Heading, button, box, a component…',
+      items: () => {
+        const rows = elementRows('replace', (id) => replaceWith(editor, cmp, id)).filter((r) => canReplaceWith(editor, cmp, r.id.slice('replace:'.length)));
+        const kept = rows.map((r) => ({ ...r, stays: stays[keeps(editor, cmp, r.id.slice('replace:'.length))] }));
+        return [...kept.filter((r) => r.stays).map((r) => ({ ...r, group: r.stays })), ...kept.filter((r) => !r.stays)].map(({ stays: _, ...r }) => r);
+      },
+    };
+  };
 
   const classStep = (): PaletteStep => {
     const cmp = selected()!;
@@ -361,13 +374,16 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.undo': um?.hasUndo?.() && run('core:undo'),
       'edit.redo': um?.hasRedo?.() && run('core:redo'),
       'edit.insert': { step: insertStep, deep: true },
+      'edit.replace': !!el && several.length === 1 && listElements(editor).some((i) => canReplaceWith(editor, el, i.id)) && { detail: name, step: replaceStep },
+      'edit.group': !!el && groupable(editor).length > 0 && { detail: several.length > 1 ? `${several.length} blocks` : name, run: () => group(editor) },
+      'edit.ungroup': !!el && several.length === 1 && canUngroup(el) && { detail: name, run: () => ungroup(editor, el) },
       'edit.token': { step: variableStep },
       'edit.class': !!el && { detail: name, step: classStep },
       'edit.duplicate': !!el && el.get('copyable') !== false && { detail: name, run: run('tlb-clone') },
       'edit.copy': !!el && { detail: name, run: run('core:copy') },
       'edit.cut': !!el && el.get('removable') !== false && { detail: name, run: run(cmdCut) },
       'edit.paste': !!editor.getModel?.().get('clipboard')?.length && run('core:paste'),
-      'edit.delete': !!el && el.get('removable') !== false && { detail: name, run: run('core:component-delete') },
+      'edit.delete': !!el && el.get('removable') !== false && { detail: name, danger: true, run: run('core:component-delete') },
       'edit.up': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'up' }) },
       'edit.down': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'down' }) },
       'edit.left': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'left' }) },

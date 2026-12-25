@@ -65,7 +65,19 @@ export function attachClassLinks(monaco: any, ed: any, { files, open }: ClassLin
     if (!hit && !decorations.length) return;
     decorations = ed.deltaDecorations(decorations, hit ? [{ range: range(hit.use), options: { inlineClassName: 'mah-component-link' } }] : []);
   };
+  // In the right-click menu only on a class that has a rule.
+  const here = ed.createContextKey?.('mahOnClass', false);
   const subs = [
+    ed.onDidChangeCursorPosition?.((e: any) => here?.set(!!at(e.position))),
+    ed.addAction?.({
+      id: 'mah.openClass',
+      label: 'Go to its CSS',
+      precondition: 'mahOnClass',
+      run: () => {
+        const hit = at(ed.getPosition?.());
+        hit && open(hit.rule);
+      },
+    }),
     ed.onMouseMove((e: any) => underline(isMod(e.event) ? at(e.target?.position) : null)),
     ed.onMouseLeave?.(() => underline(null)),
     ed.onKeyUp((e: any) => !isMod(e) && underline(null)),

@@ -5,7 +5,7 @@
   may break.
 -->
 <script lang="ts">
-  import { context } from '../../core/contextMenu';
+  import { context, titled } from '../../core/contextMenu';
   import { tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import AppHeader from '../../ui/kit/AppHeader.svelte';
@@ -283,6 +283,7 @@
               class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2.5 py-1.5 text-left hover:bg-hover aria-selected:bg-active"
               onclick={() => pick(f)}
               {@attach context(() => [
+                titled(f.title, 'guide'),
                 { label: 'Show it', icon: 'info', run: () => pick(f) },
                 { label: 'Open on caniemail.com', icon: 'link', run: () => void window.open(caniemailUrl(f.slug), '_blank', 'noopener') },
                 { label: 'Copy its name', icon: 'copy', run: () => navigator.clipboard?.writeText(f.title) },

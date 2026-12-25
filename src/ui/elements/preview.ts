@@ -23,7 +23,10 @@ import type { MahDocState } from '../../mah/editor/state';
 import { parseMah } from '../../mah/parse';
 import { compileStylesheet, hasSass, stylesheetCached } from '../../mah/styles';
 import { isPlaceholderImage, pastelFor } from '../../placeholder';
+import { projectSettings } from '../../library/projectSettings';
+import { projectStyleClasses } from '../../mah/editor/tokens';
 import { ElementItem, readableName } from './catalog';
+import { EXAMPLES } from './examples';
 
 /** The width components are drawn at. */
 export const PAPER = 340;
@@ -95,6 +98,22 @@ function exampleOf(state: MahDocState, files: Record<string, string>, path: stri
   const { mahTag, mahAttrs } = componentUse(state.path, file, attrs);
   const inside = (use?.children || []).filter((n) => n.type !== 'directive');
   return el(mahTag, mahAttrs, inside.some((n) => !isBlankText(n)) ? inside : starterItems(componentLists(src)));
+}
+
+/** A built-in element's example, with the look the project gives new ones. */
+function inUse(editor: Editor, mah: string): MahNode[] {
+  const { defaults } = projectSettings(editor);
+  const classes = new Set(projectStyleClasses(editor).map((c) => c.name));
+  const nodes = parseMah(mah).doc.children;
+  const visit = (n: MahNode) => {
+    if (n.type !== 'element') return;
+    const cls = n.name === 'btn' ? ['btn', 'button'].find((c) => classes.has(c)) : undefined;
+    const look = defaults[n.name] || (cls ? { class: cls } : {});
+    Object.entries(look).forEach(([name, value]) => n.attrs.some((a) => a.name === name) || n.attrs.push({ name, value }));
+    n.children.forEach(visit);
+  };
+  nodes.forEach(visit);
+  return nodes;
 }
 
 /** A picture there isn't one of: its colour, and a hill, whatever its size. */
@@ -194,12 +213,13 @@ export function createPreviews(editor: Editor): Previews {
   async function make(item: ElementItem): Promise<DocumentFragment | null> {
     const state = getMahState(editor);
     const { component } = item;
-    if (!state || !component) return null;
+    const example = component ? undefined : EXAMPLES[item.key]?.mah;
+    if (!state || (!component && !example)) return null;
     await ensureSassFor(state);
-    const files = { ...component.files, ...state.files };
+    const files = { ...component?.files, ...state.files };
     const host = { readFile: (p: string) => files[p] };
     // A ready-made one brings its stylesheets; the email's own styles win over them.
-    const own = Object.keys(component.files || {}).filter((p) => /^styles\/[^_/]+\.(s[ac]ss|css)$/.test(p));
+    const own = Object.keys(component?.files || {}).filter((p) => /^styles\/[^_/]+\.(s[ac]ss|css)$/.test(p));
     if (!hasSass() && own.some((p) => !stylesheetCached(p, host))) await ensureSass();
     await new Promise<void>((done) => {
       queue.push(done);
@@ -210,10 +230,10 @@ export function createPreviews(editor: Editor): Previews {
     const body = (state.body || []).filter((a) => ['class', 'style', 'link-color', 'link-underline'].includes(a.name));
     const source = printMah([
       el('head', [], [el('style', [], [text(css)])]),
-      el('body', [...body, { name: 'width', value: String(PAPER) }, { name: 'stack-at', value: '1' }], [exampleOf(state, files, component.path)]),
+      el('body', [...body, { name: 'width', value: String(PAPER) }, { name: 'stack-at', value: '1' }], component ? [exampleOf(state, files, component.path)] : inUse(editor, example!)),
     ]);
     const { html } = compileMahSource(source, { path: state.path, host: hostOf({ ...state, files }) });
-    return draw(html, editor, component.kind === 'sections');
+    return draw(html, editor, component ? component.kind === 'sections' : /^<section/.test(example!));
   }
 
   return {

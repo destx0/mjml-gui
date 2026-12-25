@@ -62,6 +62,13 @@ async function pasteInto(el: HTMLElement) {
   if (!taken) el.ownerDocument.execCommand('insertText', false, got.text);
 }
 
+/** What a field calls itself: its label, or what it asks for. */
+export function fieldName(el: HTMLElement): string {
+  const label = el.getAttribute('aria-label') || (isField(el) && (el.labels?.[0]?.textContent || el.placeholder)) || el.getAttribute('aria-placeholder') || '';
+  const name = label.replace(/\s+/g, ' ').replace(/[…:]+$/, '').trim();
+  return name.length > 36 ? `${name.slice(0, 35)}…` : name;
+}
+
 /** Cut, copy, paste, select all. */
 export function editItems(el: HTMLElement): MenuItem[] {
   const doc = el.ownerDocument;
@@ -72,11 +79,12 @@ export function editItems(el: HTMLElement): MenuItem[] {
   const has = !!selected && !secret;
   const full = field ? !!field.value : !!el.textContent;
   return [
-    ...(locked ? [] : [{ label: 'Cut', hint: chordText('Mod+X'), disabled: !has, run: () => doc.execCommand('cut') }]),
+    ...(locked ? [] : [{ label: 'Cut', icon: 'cut' as const, hint: chordText('Mod+X'), disabled: !has, run: () => doc.execCommand('cut') }]),
     { label: 'Copy', icon: 'copy', hint: chordText('Mod+C'), disabled: !has, run: () => (doc.execCommand('copy') ? undefined : copyText(selected, '')) },
-    ...(locked ? [] : [{ label: 'Paste', hint: chordText('Mod+V'), run: () => pasteInto(el) }]),
+    ...(locked ? [] : [{ label: 'Paste', icon: 'paste' as const, hint: chordText('Mod+V'), run: () => pasteInto(el) }]),
     SEP,
-    { label: 'Select all', hint: chordText('Mod+A'), disabled: !full, run: () => (field ? field.select() : void doc.execCommand('selectAll')) },
+    { label: 'Select all', icon: 'target', hint: chordText('Mod+A'), disabled: !full, run: () => (field ? field.select() : void doc.execCommand('selectAll')) },
+    ...(field && !locked && full ? [{ label: 'Clear', icon: 'close' as const, run: () => (field.focus(), field.select(), void doc.execCommand('delete')) }] : []),
   ];
 }
 
@@ -104,7 +112,8 @@ export function contentItems(at: MenuAt): MenuItem[] {
   }
   const img = at.target.tagName === 'IMG' ? (at.target as HTMLImageElement) : null;
   const src = img?.currentSrc || img?.src || '';
-  if (/^https?:/i.test(src)) {
+  // The app's own icons and marks are no pictures of anybody's.
+  if (/^https?:/i.test(src) && (at.frame || !src.startsWith(`${location.origin}/`))) {
     out.push({ label: 'Open picture in a new tab', icon: 'tImage', run: () => void window.open(src, '_blank', 'noopener') });
     out.push({ label: 'Copy picture address', icon: 'copy', run: () => copyText(src) });
   }

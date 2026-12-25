@@ -27,7 +27,8 @@
   const name = $derived(full ? item.label : item.short);
   const group = $derived(GROUPS.find((g) => g.id === item.group));
   const title = $derived.by(() => {
-    if (!item.component) return `${item.label}: drag onto the email, or click to insert after the selection`;
+    // The card beside it says what it is.
+    if (!item.component) return undefined;
     if (!told) return undefined;
     return [item.component.note, item.component.files && group?.title].filter(Boolean).join('\n') || `<${item.component.tag}>`;
   });

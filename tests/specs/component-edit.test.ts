@@ -277,7 +277,7 @@ test('a list is kept as it is written', async () => {
 });
 
 test('right-click on a part of a component: Detach takes the component apart, one undo puts it back', async () => {
-  const { elementItems } = await import('../../src/contextMenu/canvas');
+  const { elementItems } = await import('../../src/contextMenu/element');
   const commented = `<!-- A card. -->\n${CARD}`;
   open('<section><Card title="Hi"><p>In</p></Card><p>Own</p></section>', { 'components/Card.mah': commented });
   await settle();

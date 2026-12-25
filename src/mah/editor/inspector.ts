@@ -71,8 +71,7 @@ import { mahLogicSection } from './logic';
 import { componentTargetOf } from './extract';
 import { ownerOf, useEverywhere, useInfo, useOriginal } from './componentEdit';
 import { setStackedOn, stackedOn } from './rowLayout';
-import { Tier, hiddenOn, toggleHidden } from './visibility';
-import { mahBreakpoints, tierMaxWidth } from './responsive';
+import { Tier, hiddenOn, setHiddenOn, toggleHidden } from './visibility';
 import { evEditComponent, getMahState } from './state';
 import { MahStyleClass, StyleCategory, mahTokens, projectStyleClasses } from './tokens';
 import { docStackAt } from './types';
@@ -855,12 +854,7 @@ function deviceField(attr: string, label: string, titles: Record<Tier, string>, 
 }
 
 const hideOnField = (editor: Editor, cmp: Component): Field =>
-  deviceField('hide-on', 'Hide on', { mobile: 'Hidden on phones', tablet: 'Hidden on tablets', desktop: 'Hidden on desktop and in Outlook' }, () => hiddenOn(editor, cmp), (tier) => {
-    const next = toggleHidden(hiddenOn(editor, cmp), tier);
-    const wide = `${tierMaxWidth('tablet', mahBreakpoints(editor))}`;
-    const on = next.includes('mobile') ? 'mobile' : next.length ? 'desktop' : '';
-    setAttrs(cmp, { 'hide-on': on, 'hide-at': on && (on === 'mobile') === next.includes('tablet') ? wide : '' });
-  });
+  deviceField('hide-on', 'Hide on', { mobile: 'Hidden on phones', tablet: 'Hidden on tablets', desktop: 'Hidden on desktop and in Outlook' }, () => hiddenOn(editor, cmp), (tier) => setHiddenOn(editor, cmp, toggleHidden(hiddenOn(editor, cmp), tier)));
 
 /** Where the columns are one under the other; side by side on the rest. */
 const stackOnField = (editor: Editor, row: Component): Field =>

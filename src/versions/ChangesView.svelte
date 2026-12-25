@@ -3,7 +3,7 @@
   put files back. The same in a project's code view and in Studio's drawer.
 -->
 <script lang="ts">
-  import { SEP, context, tidy } from '../core/contextMenu';
+  import { SEP, context, tidy, titled } from '../core/contextMenu';
   import Button from '../ui/kit/Button.svelte';
   import Icon from '../ui/kit/Icon.svelte';
   import IconButton from '../ui/kit/IconButton.svelte';
@@ -56,6 +56,7 @@
         {#each s.changes as c (c.path)}
           <li class="group flex h-6 items-center gap-0.5 rounded-sm pr-2 hover:bg-hover" data-change={c.path} {@attach context(() =>
               tidy([
+                titled(leaf(c.path), kindIcon(c.path), c.state),
                 { label: 'Show changes', icon: 'compare', run: () => actions.openWorkingDiff(c.path) },
                 c.state !== 'deleted' && { label: 'Open the file', icon: 'code', run: () => actions.open(c.path) },
                 { label: 'Copy its path', icon: 'copy', run: () => navigator.clipboard?.writeText(c.path) },

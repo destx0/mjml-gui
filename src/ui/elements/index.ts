@@ -13,7 +13,7 @@ import { mountComponent } from '../kit';
 import ElementsPanel from './ElementsPanel.svelte';
 import { listElements } from './catalog';
 import { ownKeys } from './portal';
-import { createPreviews } from './preview';
+import { previewsOf } from './peek';
 import { ElementsState } from './state.svelte';
 
 export const RECENT_KEY = 'mahmail.elements.recent';
@@ -33,7 +33,7 @@ export interface ElementsPanelHandle {
 
 export function mountElements(editor: Editor, host: HTMLElement): ElementsPanelHandle {
   const state = new ElementsState();
-  const previews = createPreviews(editor);
+  const previews = previewsOf(editor);
   let gone = false;
 
   const count = () => {
@@ -83,7 +83,6 @@ export function mountElements(editor: Editor, host: HTMLElement): ElementsPanelH
     if (gone) return;
     gone = true;
     clearTimeout(timer);
-    previews.destroy();
     panel.destroy();
     release();
   };

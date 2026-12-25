@@ -3,6 +3,8 @@
  * icon mapping, context menus, active row sync, `+ Add` menu, and what the drawer counts).
  */
 import { FileTree, type FileTreeRowAttributes, type FileTreeRowDecoration, type FileTreeRowDecorationContext } from '@pierre/trees';
+import { tidy, titled } from '../../core/contextMenu';
+import type { UiIconName } from '../../icons';
 import { keyHint as mod, plural } from '../../core/dom';
 import { menu, type MenuItem } from '../../workspace/ui/kit';
 import { DataSet } from '../../testData/dataSet';
@@ -13,6 +15,9 @@ import { StudioTree, buildStudioTree, compareByRank, entryAt } from '../studioTr
 import { createTreeOpenState } from './treeOpenState';
 import { Doc, DocData, isDirty } from './types';
 import type { StudioUi } from './ui.svelte';
+
+/** What a file is, on top of its menu. */
+const KIND_ICON: Record<string, UiIconName> = { doc: 'mail', xml: 'code', vm: 'code', derived: 'code', case: 'data', cases: 'data', image: 'tImage', images: 'tImage', cidmap: 'data' };
 
 export const TREE_LABELS = { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter files', contextMenuTrigger: 'Actions' };
 
@@ -401,7 +406,9 @@ export function createTreeController(deps: TreeControllerDeps) {
         onOpen: (item, ctx) => {
           const items = menuFor(item.path);
           if (!items.length) return ctx.close({ restoreFocus: false });
-          menu(ctx.anchorRect, items, { align: 'left', onClose: () => ctx.close({ restoreFocus: false }) });
+          const name = item.path.replace(/\/$/, '').split('/').pop() || '';
+          const row = entryAt(treeModel, item.path);
+          menu(ctx.anchorRect, tidy([titled(name.slice(0, 40), KIND_ICON[row?.kind || ''] || 'folder'), ...items]), { align: 'left', onClose: () => ctx.close({ restoreFocus: false }) });
         },
       },
     },

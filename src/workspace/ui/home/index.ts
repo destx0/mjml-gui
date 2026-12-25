@@ -5,6 +5,7 @@
  * The page itself is Svelte (HomePage.svelte).
  */
 import type { Editor } from 'grapesjs';
+import { titled } from '../../../core/contextMenu';
 import { cmdSettings } from '../../../core/contracts';
 import { LibraryContext, resolveAssets } from '../../../library/context';
 import { compileMah } from '../../../mah';
@@ -246,7 +247,9 @@ export function createHome(editor: Editor, session: Session) {
       menu(
         anchor,
         [
-          { label: 'Open', run: () => library.onOpen(name) },
+          titled(name, 'component', 'shared'),
+          { label: 'Open', icon: 'eye', run: () => library.onOpen(name) },
+          { label: 'Copy how it is written', icon: 'code', run: () => navigator.clipboard?.writeText(`<${name.replace(/\.mah$/, '')} />`) },
           { separator: true, label: '' },
           { label: 'Delete', icon: 'trash', danger: true, run: () => void deleteComponent(name) },
         ],
@@ -323,14 +326,15 @@ export function createHome(editor: Editor, session: Session) {
     menu(
       anchor,
       [
-        { label: 'Open', run: () => openProject(info.id) },
+        titled(info.name.slice(0, 40), 'folder', info.emails.length === 1 ? '1 email' : `${info.emails.length} emails`),
+        { label: 'Open', icon: 'eye', run: () => openProject(info.id) },
         ...(info.emails.length > 1
           ? [{ label: 'Open an email', icon: 'mail' as const, items: info.emails.map((name) => ({ label: name.replace(/\.mah$/, ''), icon: 'mail' as const, run: () => openProject(info.id, { kind: 'email', name }) })) }]
           : []),
         { label: 'Open in VS Code', icon: 'vscode', run: () => openInVsCode(session, { scope: 'project', projectId: info.id }) },
         { separator: true, label: '' },
-        { label: 'Rename…', run: () => renameProject(info) },
-        { label: 'Duplicate', icon: 'copy', run: () => duplicateProject(info) },
+        { label: 'Rename…', icon: 'tText', run: () => renameProject(info) },
+        { label: 'Duplicate', icon: 'duplicate', run: () => duplicateProject(info) },
         { separator: true, label: '' },
         { label: 'Delete…', icon: 'trash', danger: true, run: () => deleteProject(info) },
       ],

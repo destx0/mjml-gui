@@ -78,6 +78,8 @@ function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, strin
       delete out.align;
     }
   }
+  // The box is placed by it, not the text in it.
+  if (m.get('type') === T.box && m.get('mahTag') === 'box' && px(out.width) !== undefined) delete out.align;
   return out;
 }
 
@@ -163,7 +165,7 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
       if (align === 'right') decls.push('margin-left:auto !important');
     }
     if (tag === 'section' && wide !== undefined && m.parent()?.get('type') === 'wrapper') {
-      decls.push(`max-width:${wide}px`);
+      decls.push(`--mah-wide:${wide}px`);
       attrs['data-mah-wide'] = String(wide);
     }
     const height = px(attr(m, 'height'));

@@ -1,6 +1,6 @@
 /** Which devices a block is hidden on (`hide-on`, `hide-at`). */
 import type { Component, Editor } from 'grapesjs';
-import { readAttr } from './attrs';
+import { readAttr, setAttrs } from './attrs';
 import { mahBreakpoints, tierMaxWidth } from './responsive';
 
 export type Tier = 'mobile' | 'tablet' | 'desktop';
@@ -24,6 +24,12 @@ export function toggleHidden(was: Tier[], tier: Tier): Tier[] {
   if (tier === 'tablet') return was.includes('desktop') ? ['tablet', 'desktop'] : ['mobile', 'tablet'];
   const other = tier === 'mobile' ? 'desktop' : 'mobile';
   return was.includes(other) ? [tier] : [...was, tier];
+}
+
+/** Hides it on exactly these (as `toggleHidden` gives them). */
+export function setHiddenOn(editor: Editor, cmp: Component, tiers: Tier[]): void {
+  const on = tiers.includes('mobile') ? 'mobile' : tiers.length ? 'desktop' : '';
+  setAttrs(cmp, { 'hide-on': on, 'hide-at': on && (on === 'mobile') === tiers.includes('tablet') ? `${tierMaxWidth('tablet', mahBreakpoints(editor))}` : '' });
 }
 
 const NAMES: Record<Tier, string> = { mobile: 'phones', tablet: 'tablets', desktop: 'desktop' };

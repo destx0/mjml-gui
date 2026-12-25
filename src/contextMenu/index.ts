@@ -4,11 +4,11 @@
  * own source, the element's (`setContext`), then the page's main commands.
  * Shift + right-click opens the browser's own menu.
  */
-import { type MenuAt, type MenuItem, SEP, contextOf, pointOf, providedMenu, tidy } from '../core/contextMenu';
+import { type MenuAt, type MenuItem, SEP, contextOf, pointOf, providedMenu, tidy, titled } from '../core/contextMenu';
 import { rememberFocus } from '../core/focusBack';
 import { isPaletteOpen } from '../core/palette';
 import { menu } from '../workspace/ui/kit';
-import { contentItems, editItems, editableAt } from './text';
+import { contentItems, editItems, editableAt, fieldName } from './text';
 
 /** Over the page: only what is in them can be acted on. */
 const OVER = '[data-palette], .mjws-backdrop:not([data-leaving]), .mjtp-backdrop:not([data-leaving]), [aria-modal="true"]';
@@ -49,7 +49,12 @@ function whereIs(e: MouseEvent): MenuAt | null {
 export function itemsAt(at: MenuAt, parts: ContextMenuParts = {}): MenuItem[] {
   const field = editableAt(at);
   // The canvas's own text has more to it than a field: its source answers below.
-  if (field && !at.frame) return tidy([...editItems(field), SEP, ...(parts.field?.(at) || [])]);
+  if (field && !at.frame) {
+    const more = parts.field?.(at) || [];
+    // What it belongs to knows its name better.
+    const title = more[0]?.title ? more[0] : fieldName(field) ? titled(fieldName(field), 'tText') : null;
+    return tidy([title, ...editItems(field), SEP, ...more.filter((i) => !i.title)]);
+  }
   if (at.path.some((e) => e.matches(OVER)) || isPaletteOpen()) return tidy(contentItems(at));
   const code = !at.frame && parts.code?.(at);
   if (code) return code;

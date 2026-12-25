@@ -43,7 +43,7 @@ import { createStatusPainter } from './studio/statusPainter';
 import { StudioUi } from './studio/ui.svelte';
 import StudioPage from './studio/view/StudioPage.svelte';
 import { createTreeController } from './studio/treeController';
-import { DEFAULT_XML, Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor } from './studio/types';
+import { DEFAULT_XML, Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor, type DrawerView } from './studio/types';
 import { createStudioVersions } from './studio/versionsController';
 import { createWorkerStatus } from './studio/workerStatus';
 import { createZoomController } from './studio/zoomController';
@@ -105,6 +105,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     closeFolder: () => void folderCtrl.closeFolder(),
     reconnect: () => void folderCtrl.reconnect(),
     branches: (anchor) => void versionsCtrl.versions.branches.menu(anchor),
+    saveVersion: () => void versionsCtrl.versions.actions.saveVersion(),
+    showFile: (path) => versionsCtrl.showFile(path),
     drawerView: (view) => outlineCtrl.setDrawerView(view),
     codeMode: (mode) => code.setMode(mode),
     toggleWrap: () => toggleWrap(),
@@ -243,7 +245,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const code = createCodePane({
     initialMode: prefs.mode,
     initialWrap: prefs.wrap,
-    onChange: (value) => editPipe.onEdit(value),
+    onChange: (value) => {
+      editPipe.onEdit(value);
+      versionsCtrl.marks.soon();
+    },
+    changes: () => versionsCtrl.marks,
     onSave: () => void save(),
     onFormat: () => outlineCtrl.formatInput(),
     onCursor: (offset) => dataCtrl.getPane() === 'doc' && outlineCtrl.outlinePanel.setCursor(offset),
@@ -270,6 +276,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   outlineCtrl.mountSticky(code);
 
   const pinsCtrl = createPinsController({
+    shown: () => versionsCtrl.fileShown(),
     code,
     outlineEl: outlineCtrl.outlinePanel.el,
     getDocs: () => folderCtrl.getDocs(),
@@ -379,12 +386,18 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     onDisk: () => versionsCtrl.onDisk(),
   });
 
+  const showDrawer = (view: DrawerView) => {
+    if (!layoutCtrl.drawerOn()) layoutCtrl.toggleDrawer();
+    if (prefs.drawerView !== view) outlineCtrl.setDrawerView(view);
+  };
   const versionsCtrl = createStudioVersions({
     getFolder: folderCtrl.getFolder,
     getPendingFolder: folderCtrl.getPendingFolder,
     folderName: folderCtrl.folderName,
     getDocs: folderCtrl.getDocs,
     getCurrent: folderCtrl.getCurrent,
+    getPane: () => dataCtrl.getPane(),
+    getCode: () => code,
     dataOf: dataCtrl.dataOf,
     ensureDataDir: dataCtrl.ensureDataDir,
     previewAssets: imgLib.previewAssets,
@@ -395,7 +408,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     openPane: dataCtrl.openPane,
     openCidMap: dataCtrl.openCidMap,
     viewShown: (view) => layoutCtrl.drawerOn() && prefs.drawerView === view,
-    paint: (changes, branch) => statusPainter.paintVersions(changes, branch),
+    showView: showDrawer,
+    paint: (changes, branch) => {
+      statusPainter.paintVersions(changes, branch);
+      treeCtrl.refreshTree();
+    },
   });
 
   const caseExp = createCaseExport({
@@ -438,6 +455,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
 
   const treeCtrl = createTreeController({
     ui,
+    getVersions: () => versionsCtrl,
     allData: dataCtrl.allData,
     getDocs: () => folderCtrl.getDocs(),
     getCurrent: () => folderCtrl.getCurrent(),

@@ -12,6 +12,7 @@ import { EDITOR_CLS } from '../../codeEditor/sections';
 import { replaceAll } from '../../codeEditor/textSearch';
 import { evFiles, evState, OpenFile, Session } from '../session';
 import { toast } from './kit';
+import type { ProjectVersions } from './projectVersions';
 import { openStylesheetEditor } from './stylesheets';
 
 const PINS_KEY = 'mahmail.code.pins';
@@ -33,7 +34,7 @@ const fileOf = (path: string): OpenFile | null => {
   return kind && { kind, name: path.slice(path.indexOf('/') + 1) };
 };
 
-export function createProjectCode(editor: Editor, session: Session, dock: CodeDockHandle) {
+export function createProjectCode(editor: Editor, session: Session, dock: CodeDockHandle, versions: ProjectVersions) {
   const openPath = () => (session.state.project && session.state.file ? session.pathOf(session.state.file) : null);
 
   /** Shows an email's or a component's code, read and ready to be scrolled. */
@@ -70,6 +71,14 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
       }
     },
     open: (path, line) => void showSource(path).then((ok) => ok && dock.bookmarks.goToLine(line), failed(path)),
+    // The code view writes its own layout: a file that isn't changed on disk has nothing to mark.
+    async lastVersion(path) {
+      const { project: open, changes } = session.state;
+      if (!open || !changes.some((c) => c.path === path && c.state === 'modified')) return null;
+      const head = await open.repo.head();
+      return head && open.repo.readAt(head, path);
+    },
+    showChanges: (path) => void versions.actions.openWorkingDiff(path),
     openRule({ path, line }: RuleAt) {
       const project = session.state.project;
       if (!project) return;

@@ -42,7 +42,7 @@
 <Settings section="general" group="Versions" {ctx}>
   {#snippet before()}
     {#if session}
-      <Row id="authorName" label="Your name" hint="Written into the versions you save (git)." keywords="git author name commits history">
+      <Row id="authorName" label="Your name" hint="On every version you save. Empty: the name in the folder’s own Git settings." keywords="git author name commits history">
         <TextInput class="w-64" bind:value={name} placeholder="Your name" aria-label="Name on versions" onchange={saveAuthor} />
       </Row>
       <Row id="authorEmail" label="Your email" hint="Stored in this browser only." keywords="git author email commits history">

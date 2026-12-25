@@ -10,7 +10,7 @@ import { ago, confirm, dialog, el, toast, undoToast, W } from '../workspace/ui/k
 import { createBranches } from './branches';
 import DiffOverlay from './DiffOverlay.svelte';
 import PreviewOverlay from './PreviewOverlay.svelte';
-import { VersionsState } from './state.svelte';
+import { type GraphScope, VersionsState } from './state.svelte';
 import { DiffView, PreviewView, VersionsHost, VersionsNow, leaf } from './types';
 
 const short = (oid: string) => oid.slice(0, 7);
@@ -32,11 +32,16 @@ export function createVersions(host: VersionsHost) {
     if (!r) return;
     const at = ++seq;
     stale = false;
-    const { all } = s;
+    const { scope } = s;
+    const path = scope === 'file' ? s.path : null;
     const [graph, own] = await Promise.all([
-      all
+      scope === 'all'
         ? r.graphLog()
-        : Promise.all([r.log(), r.branchRefs(), r.head()]).then(([log, refs, headOid]) => ({ commits: log.map((v): GraphVersion => ({ ...v, refs: refs.filter((b) => b.oid === v.oid) })), headOid })),
+        : Promise.all([path ? r.fileLog(path) : r.log(), r.branchRefs(), r.head()]).then(([log, refs, headOid]) => ({
+            // One file's versions stand under each other: what lies between them left it alone.
+            commits: log.map((v, i): GraphVersion => ({ ...v, ...(path ? { was: v.parents[0] ?? null, parents: log[i + 1] ? [log[i + 1].oid] : [] } : {}), refs: refs.filter((b) => b.oid === v.oid) })),
+            headOid,
+          })),
       r.isPrivate(),
     ]);
     if (at !== seq || disposed) return;
@@ -44,6 +49,26 @@ export function createVersions(host: VersionsHost) {
     s.head = graph.headOid;
     s.own = own;
     s.loaded = true;
+  }
+
+  /** Follows the file open in the editor, where the graph shows one file's versions. */
+  function follow() {
+    const open = (now && host.currentPath()) || null;
+    if (open === s.open) return;
+    s.open = open;
+    if (s.scope !== 'file' || !open || open === s.path) return;
+    s.path = open;
+    s.selected = '';
+    stale = true;
+    if (host.graphShown()) void load();
+  }
+
+  let trackSeq = 0;
+  async function track() {
+    const at = ++trackSeq;
+    const r = repo();
+    const got = r ? await r.tracking().catch(() => null) : null;
+    if (at === trackSeq && !disposed) s.tracking = got;
   }
 
   /** The place it is shown in has other changes, another branch, or another repository. */
@@ -62,8 +87,16 @@ export function createVersions(host: VersionsHost) {
       s.files = {};
       s.selected = null;
       s.message = '';
+      s.left = new Set();
+      s.scope = 'all';
+      s.path = null;
     }
-    if (now?.key !== was?.key || now?.branch !== was?.branch) stale = true;
+    if (s.left.size) s.left = new Set(s.changes.map((c) => c.path).filter((p) => s.left.has(p)));
+    follow();
+    if (now?.key !== was?.key || now?.branch !== was?.branch) {
+      stale = true;
+      void track();
+    }
     if (stale && now && host.graphShown()) void load();
   }
 
@@ -74,9 +107,12 @@ export function createVersions(host: VersionsHost) {
     stale = true;
     if (opts.files) await host.reload();
     await host.refresh();
+    void track();
     if (host.graphShown()) await load();
     if (opts.committed) host.committed?.();
   }
+
+  const parentOf = (v: GraphVersion) => (v.was !== undefined ? v.was : v.parents[0] ?? null);
 
   async function filesOf(v: GraphVersion): Promise<CommitFileDiff[]> {
     const have = s.files[v.oid];
@@ -85,7 +121,7 @@ export function createVersions(host: VersionsHost) {
     if (!r) return [];
     s.files = { ...s.files, [v.oid]: null };
     try {
-      const diffs = await r.diffCommits(v.parents[0] ?? null, v.oid);
+      const diffs = await r.diffCommits(parentOf(v), v.oid);
       if (r === repo()) s.files = { ...s.files, [v.oid]: diffs };
       return diffs;
     } catch (err) {
@@ -96,17 +132,24 @@ export function createVersions(host: VersionsHost) {
   }
 
   /* ---------------- saving, discarding, restoring ---------------- */
-  async function commit(message: string) {
+  /** The changed files the next version takes; undefined: all of them. */
+  const chosen = () => (s.left.size ? s.changes.map((c) => c.path).filter((p) => !s.left.has(p)) : undefined);
+
+  async function commit(message: string, all = false) {
     const r = repo();
     if (!r || s.saving) return false;
     s.saving = true;
     try {
       await host.flush();
       if (!(await r.status()).length) return toast('No changes since the last version.'), false;
-      await r.commitAll(message.trim() || host.suggest());
+      const only = all ? undefined : chosen();
+      if (only && !only.length) return toast('Choose at least one file for the version.'), false;
+      await r.commitAll(message.trim() || host.suggest(), { only });
       if (s.message.trim() === message.trim()) s.message = '';
-      toast('Version saved', { kind: 'done' });
+      toast(only ? `Version saved with ${count(only.length)}` : 'Version saved', { kind: 'done' });
       await moved({ committed: true });
+      // Nothing but what was left out remains: the next version starts from all of it.
+      if (s.changes.every((c) => s.left.has(c.path))) s.left = new Set();
       return true;
     } catch (err) {
       fail('Couldn’t save the version', err);
@@ -117,8 +160,14 @@ export function createVersions(host: VersionsHost) {
   }
 
   let asking = false;
-  /** Save version from anywhere: asks for a description (Settings), one dialog at a time. */
-  async function saveVersion() {
+  const leaveOut = (paths: string[], out: boolean) => {
+    const next = new Set(s.left);
+    paths.forEach((p) => (out ? next.add(p) : next.delete(p)));
+    s.left = next;
+  };
+
+  /** Save version from anywhere: asks for a description (Settings), one dialog at a time. `all`: no file may stay out. */
+  async function saveVersion(all = false) {
     const r = repo();
     if (!r || asking) return false;
     asking = true;
@@ -127,13 +176,35 @@ export function createVersions(host: VersionsHost) {
       const status = await r.status();
       if (!status.length) return toast('No changes since the last version.'), false;
       const suggested = s.message.trim() || host.suggest();
-      if (!pref('versionAsk')) return await commit(suggested);
+      if (!pref('versionAsk')) return await commit(suggested, all);
       const list = el('ul', { class: `${W}-changes` });
-      status.forEach((f) => list.append(el('li', {}, el('span', { class: `${W}-dot ${W}-dot-${f.state}` }), el('span', {}, f.path), el('span', { class: `${W}-change-kind` }, f.state))));
+      const total = el('label', { class: `${W}-label` });
+      const boxes: HTMLInputElement[] = [];
+      const recount = () => {
+        const n = boxes.filter((b) => b.checked).length;
+        total.textContent = all || n === status.length ? `${status.length} changed file${status.length === 1 ? '' : 's'}` : `${n} of ${status.length} changed files`;
+        const save = body.closest(`.${W}-dialog`)?.querySelector<HTMLButtonElement>(`.${W}-btn-primary`);
+        if (save) save.disabled = !all && !n;
+      };
+      status.forEach((f) => {
+        const row = el('label', {}, el('span', { class: `${W}-dot ${W}-dot-${f.state}` }), el('span', {}, f.path), el('span', { class: `${W}-change-kind` }, f.state));
+        if (!all && status.length > 1) {
+          const box = el('input', { type: 'checkbox', 'aria-label': `Put ${f.path} in this version` }) as HTMLInputElement;
+          box.checked = !s.left.has(f.path);
+          box.addEventListener('change', () => {
+            leaveOut([f.path], !box.checked);
+            recount();
+          });
+          boxes.push(box);
+          row.prepend(box);
+        }
+        list.append(el('li', {}, row));
+      });
       const input = el('input', { class: `${W}-input`, placeholder: 'What changed?', 'aria-label': 'Description', value: suggested });
-      const body = el('div', { class: `${W}-form` }, el('label', { class: `${W}-label` }, 'Description'), input, el('label', { class: `${W}-label` }, `${status.length} changed file${status.length === 1 ? '' : 's'}`), list);
-      if ((await dialog({ title: 'Save version', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Save version', value: 'ok', primary: true }] })) !== 'ok') return false;
-      return await commit(input.value.trim() || suggested);
+      const body = el('div', { class: `${W}-form` }, el('label', { class: `${W}-label` }, 'Description'), input, total, list);
+      recount();
+      if ((await dialog({ title: 'Save version', body, buttons: [{ label: 'Cancel', value: '' }, { label: 'Save version', value: 'ok', primary: true }], onOpen: recount })) !== 'ok') return false;
+      return await commit(input.value.trim() || suggested, all);
     } catch (err) {
       fail('Couldn’t save the version', err);
       return false;
@@ -178,6 +249,28 @@ export function createVersions(host: VersionsHost) {
       toast('Version restored. Save version to keep it.', { action: 'Save version', onAction: () => void saveVersion() });
     } catch (err) {
       fail('Couldn’t restore the version', err);
+    }
+  }
+
+  /** One file as it was at a version, the others left as they are. */
+  async function restoreFile(v: GraphVersion, path: string) {
+    const r = repo();
+    if (!r) return;
+    try {
+      await host.flush();
+      const name = leaf(path);
+      const [was, now] = await Promise.all([r.readAt(v.oid, path), r.diffToNow(v.oid)]);
+      if (!now.some((d) => d.path === path)) return void toast(`“${name}” is already as it was then`);
+      if (was === null && !(await confirm('Remove the file?', `“${name}” isn’t in “${v.message}”: going back takes it out.`, 'Remove', true))) return;
+      const before = await r.keepFiles([path]);
+      await r.restore(v.oid, [path]);
+      await moved({ files: true });
+      undoToast(`“${name}” is as it was ${ago(v.timestamp)}`, async () => {
+        await before();
+        if (repo() === r) await moved({ files: true });
+      });
+    } catch (err) {
+      fail('Couldn’t restore the file', err);
     }
   }
 
@@ -230,11 +323,11 @@ export function createVersions(host: VersionsHost) {
         sub: `${short(v.oid)} · ${v.author} · ${new Date(v.timestamp).toLocaleString()}`,
         diffs,
         path: path ?? host.currentPath(),
-        pair: pair(v.parents[0] ?? null, v.parents[0] ? `Before (${short(v.parents[0])})` : 'Before', v.oid, `${v.message} (${short(v.oid)})`),
+        pair: pair(parentOf(v), parentOf(v) ? `Before (${short(parentOf(v)!)})` : 'Before', v.oid, `${v.message} (${short(v.oid)})`),
       });
     });
 
-  const openCompare = (v: GraphVersion) =>
+  const openCompare = (v: GraphVersion, path?: string) =>
     tried('Couldn’t compare the versions', async () => {
       const r = repo();
       if (!r) return;
@@ -243,7 +336,7 @@ export function createVersions(host: VersionsHost) {
         title: `“${v.message}” and now`,
         sub: `${short(v.oid)} · ${ago(v.timestamp)}`,
         diffs: await r.diffToNow(v.oid),
-        path: host.currentPath(),
+        path: path ?? host.currentPath(),
         pair: pair(v.oid, `${v.message} (${short(v.oid)})`, null, 'Now'),
       });
     });
@@ -264,29 +357,37 @@ export function createVersions(host: VersionsHost) {
       });
     });
 
-  const branches = createBranches({ host, repo, saveVersion, moved });
+  const branches = createBranches({ host, state: s, repo, saveVersion, moved, showChanges: () => void openWorkingDiff() });
   changed();
 
   return {
     state: s,
     changed,
+    /** Another file is open in the editor. */
+    follow,
     showGraph,
     /** The repository or its files were changed from elsewhere. */
     moved,
     branches,
     actions: {
       commit: () => commit(s.message),
-      saveVersion,
       discard,
       restore,
+      restoreFile,
+      leaveOut,
       openWorkingDiff,
       openCommitDiff,
       openCompare,
       openPreview,
       open: (path: string) => tried(`Couldn’t open ${leaf(path)}`, async () => ((await host.open(path)) === false ? openWorkingDiff(path) : undefined)),
-      setAll(all: boolean) {
-        if (s.all === all) return;
-        s.all = all;
+      saveVersion: () => saveVersion(),
+      /** `path`: the file, for `'file'` (the open one without it). */
+      setScope(scope: GraphScope, path?: string) {
+        const file = scope === 'file' ? path ?? s.open : null;
+        if ((scope === 'file' && !file) || (s.scope === scope && s.path === file)) return;
+        s.scope = scope;
+        s.path = file;
+        s.selected = '';
         void load();
       },
       select(v: GraphVersion | null) {

@@ -17,13 +17,15 @@ export interface PinsControllerDeps {
   scheduleFolderConfig: () => void;
   selectDoc: (d: Doc) => void;
   openDocPane: (d: Doc) => void;
+  /** Another file, or the same one read again, is in the editor. */
+  shown: () => void;
   say: (msg: string, level?: '' | 'ok' | 'error') => void;
 }
 
 const PINS_KEY = 'mahmail.studio.pins';
 
 export function createPinsController(deps: PinsControllerDeps) {
-  const { code, outlineEl, getDocs, getCurrent, getPane, hasFolder, scheduleFolderConfig, selectDoc, openDocPane, say } = deps;
+  const { code, outlineEl, getDocs, getCurrent, getPane, hasFolder, scheduleFolderConfig, selectDoc, openDocPane, shown, say } = deps;
 
   /** By email: `f:<path>` in a folder (kept in studio.json), `u:<id>` for an added file (kept in this browser). */
   const pinKey = (d: Doc) => (d.kind === 'folder' ? `f:${d.path}` : `u:${d.id}`);
@@ -79,6 +81,7 @@ export function createPinsController(deps: PinsControllerDeps) {
       queueMicrotask(() => {
         marks.apply();
         marks.paint();
+        shown();
       });
     };
   }

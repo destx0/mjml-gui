@@ -72,8 +72,9 @@ export const WORKSPACE_CSS = `
 .${W}-dialog-body p { margin: 0 0 8px; color: var(--mj-fg-2); }
 .${W}-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .${W}-changes { list-style: none; margin: 0; padding: 4px 0; max-height: 180px; overflow: auto; }
-.${W}-changes li { display: flex; align-items: center; gap: 8px; height: 22px; color: var(--mj-fg-2); }
-.${W}-changes li > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${W}-changes li > label { display: flex; align-items: center; gap: 8px; height: 22px; color: var(--mj-fg-2); }
+.${W}-changes input { margin: 0; flex: none; }
+.${W}-changes li .${W}-dot + span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-change-kind { color: var(--mj-fg-3); }
 .${W}-conflict { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--mj-line); }
 .${W}-conflict-path { font-family: var(--mj-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }

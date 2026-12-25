@@ -7,7 +7,7 @@
     bottom:  a status bar split the same way
 -->
 <script lang="ts">
-  import { keyHint as mod } from '../../../core/dom';
+  import { keyHint as mod, plural } from '../../../core/dom';
   import { openPalette } from '../../../core/palette';
   import AppHeader from '../../../ui/kit/AppHeader.svelte';
   import Button from '../../../ui/kit/Button.svelte';
@@ -67,6 +67,16 @@
             title={ui.save === 'saving' ? 'Writing changes to disk…' : ui.save === 'dirty' ? `Write changes to disk now (${mod('S')}; auto-saves automatically)` : `All changes saved to ${ui.folder} (${mod('S')})`}
             disabled={ui.save === 'saved'}
             onclick={act.save}>{ui.save === 'saving' ? 'Saving…' : ui.save === 'dirty' ? 'Save' : 'Saved'}</Button>
+          {#if ui.branch !== null}
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="branch"
+              title={ui.changes ? `Save a version on ${ui.branch}: ${plural(ui.changes, 'file')} changed (${mod('Shift+S')})` : `Everything is in the last version on ${ui.branch}`}
+              disabled={!ui.changes}
+              data-version-save
+              onclick={act.saveVersion}><span class="max-[1100px]:sr-only">Version</span>{#if ui.changes}<span class="tabular text-warn">{ui.changes}</span>{/if}</Button>
+          {/if}
         {/if}
         <Button variant="ghost" size="sm" icon="mail" title="Show or hide clients and tools" aria-expanded={prefs.right && !codeFull} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
         {#if ui.canSend}<Button variant="ghost" size="sm" icon="send" title="Send a test of the output" aria-haspopup="dialog" aria-expanded={!!send.to} disabled={!ui.ready} data-send onclick={act.send}><span class="max-[1100px]:sr-only">Send</span></Button>{/if}

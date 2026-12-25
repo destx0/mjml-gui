@@ -4,16 +4,19 @@
  * project's; `studio.json` (what is open, panel sizes) and rendered cases
  * aren't versioned.
  */
+import { createChangeMarks } from '../../codeEditor/changeMarks';
+import type { EditorOps } from '../../codeEditor/editorOps';
 import { pref } from '../../settings/preferences';
 import { parseDataXml, renderCase } from '../../testData/dataSet';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
 import { createVersions } from '../../versions/controller';
 import { leaf } from '../../versions/types';
-import { Author, FileStatus, Repo, createRepo } from '../../workspace/git';
+import { Author, FileState, FileStatus, Repo, createRepo } from '../../workspace/git';
 import { kvGet } from '../../workspace/idb';
+import type { MenuItem } from '../../workspace/ui/kit';
 import { toast } from '../../workspace/ui/kit';
 import { isSkippedDir, requestFolderPermission, supportsFolderPicker } from '../folderSync';
-import { CID_MAP_NAME, isImageFile } from '../imageLibrary';
+import { CID_MAP_NAME, CID_MAP_PATH, isImageFile } from '../imageLibrary';
 import { isHtmlFile } from '../store';
 import { joinRel, readDiskText } from '../studioFolder';
 import { DERIVED_NAME } from '../studioTree';
@@ -30,6 +33,8 @@ export interface VersionsControllerDeps {
   folderName: () => string;
   getDocs: () => Doc[];
   getCurrent: () => Doc | null;
+  getPane: () => Pane;
+  getCode: () => EditorOps;
   dataOf: (d: Doc | null) => DocData | null;
   ensureDataDir: (d: Doc, dd: DocData) => string;
   previewAssets: (html: string) => string;
@@ -42,12 +47,14 @@ export interface VersionsControllerDeps {
   openCidMap: () => void;
   /** This view of the drawer is on screen. */
   viewShown: (view: DrawerView) => boolean;
+  /** Opens the drawer at a view. */
+  showView: (view: DrawerView) => void;
   /** How many files changed (null: no versions here) and the branch. */
   paint: (changes: number | null, branch: string) => void;
 }
 
 export function createStudioVersions(deps: VersionsControllerDeps) {
-  const { getFolder, getPendingFolder, folderName, getDocs, getCurrent, dataOf, ensureDataDir, previewAssets, flushSaves, rereadFolder, openFolder, reconnect, openPane, openCidMap, viewShown, paint } = deps;
+  const { getFolder, getPendingFolder, folderName, getDocs, getCurrent, getPane, getCode, dataOf, ensureDataDir, previewAssets, flushSaves, rereadFolder, openFolder, reconnect, openPane, openCidMap, viewShown, showView, paint } = deps;
 
   let author: Author = { name: '', email: '' };
   void kvGet<Author>('author').then((a) => a && (author = a), () => undefined);
@@ -58,6 +65,10 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
   let branch = '';
   /** null: not known yet. */
   let started: boolean | null = null;
+  /** The last version as read: another one means Git was used outside. */
+  let head: string | null = null;
+  /** The folder's `.git` only points at a repository in another folder. */
+  let elsewhere = false;
   /** Another folder is another history. */
   let visit = 0;
   let seq = 0;
@@ -85,9 +96,11 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     if (r) {
       try {
         const is = await r.isRepo();
-        const [status, name] = is ? await Promise.all([r.status(), r.currentBranch()]) : [[], ''];
+        const [status, name, last, away] = is ? await Promise.all([r.status(), r.currentBranch(), r.head(), false]) : [[], '', null, await r.isElsewhere()];
         if (at !== seq || disposed) return;
         started = is;
+        head = last;
+        elsewhere = away;
         changes = status;
         branch = name;
       } catch {
@@ -98,7 +111,41 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     }
     versions.changed();
     paint(started ? versions.state.changes.length : null, branch);
+    marks.reset();
   };
+
+  /** Back from another window: a commit, a pull or another branch may have been made there. */
+  const onFocus = async () => {
+    const r = repo;
+    if (disposed || !r || started === null || document.visibilityState === 'hidden') return;
+    try {
+      const [is, last, name] = await Promise.all([r.isRepo(), r.head(), r.currentBranch()]);
+      if (disposed || r !== repo || (is === started && (!is || (last === head && name === branch)))) return;
+      await versions.moved();
+    } catch {
+      // The folder went away: Studio says so itself.
+    }
+  };
+  window.addEventListener('focus', onFocus);
+
+  /** The file whose code is on screen, as the repository calls it. */
+  const openPath = () => {
+    const d = getCurrent();
+    const pane = getPane();
+    if (pane === 'cidmap') return folder ? CID_MAP_PATH : null;
+    if (d?.kind !== 'folder') return null;
+    const dd = dataOf(d);
+    if (dd && (pane === 'xml' || pane === 'derived')) return joinRel(ensureDataDir(d, dd), pane === 'xml' ? dd.xmlName : DERIVED_NAME);
+    return d.path ?? null;
+  };
+  const stateOf = (path: string): FileState => (started && changes.find((c) => c.path === path)?.state) || 'unmodified';
+
+  const marks = createChangeMarks({
+    code: getCode,
+    current: () => (repo && started && getPane() !== 'case' ? openPath() : null),
+    base: async (path) => (repo && head ? repo.readAt(head, path) : null),
+    show: (path) => void versions.actions.openWorkingDiff(path),
+  });
 
   /** A file was written, or the folder read again. */
   const onDisk = () => {
@@ -166,7 +213,9 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
         text: `No versions of ${folderName()} yet`,
         button: 'Start version history',
         icon: 'branch',
-        title: 'Keeps a first version of the emails, test data and images in this folder. It stays on this computer (Git, in the folder itself).',
+        title: elsewhere
+          ? 'This folder belongs to a Git repository in another folder (a worktree or a submodule), which the browser can’t open. Starting here keeps mahMail’s own history beside it.'
+          : 'Keeps a first version of the emails, test data and images in this folder. It stays on this computer (Git, in the folder itself).\nIs this folder part of a Git repository? Open the repository’s top folder instead, and its history is here.',
         run: start,
       };
     },
@@ -189,10 +238,7 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
       }
       return false;
     },
-    currentPath: () => {
-      const d = getCurrent();
-      return d?.kind === 'folder' ? d.path : undefined;
-    },
+    currentPath: () => openPath() ?? undefined,
     suggest: () => {
       const d = getCurrent();
       const name = d?.kind === 'folder' ? d.name : folderName();
@@ -201,8 +247,34 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
   });
 
 
+  const showFile = (path: string) => {
+    showView('graph');
+    versions.actions.setScope('file', path);
+  };
+
   return {
     versions,
+    marks,
+    stateOf,
+    openPath,
+    /** The graph with the versions of one file. */
+    showFile,
+    /** Another file's code is on screen. */
+    fileShown: () => {
+      versions.follow();
+      marks.reset();
+    },
+    /** What a file's menu says about its versions. */
+    menuFor(path: string): MenuItem[] {
+      if (!started || !isVersioned(path)) return [];
+      const state = stateOf(path);
+      return [
+        { separator: true, label: '' },
+        ...(state === 'unmodified' ? [] : [{ label: 'Show changes', icon: 'compare' as const, run: () => void versions.actions.openWorkingDiff(path) }]),
+        ...(state === 'added' ? [] : [{ label: 'Its versions', icon: 'history' as const, run: () => showFile(path) }]),
+        ...(state === 'unmodified' ? [] : [{ label: 'Discard changes…', icon: 'undo' as const, danger: true, run: () => void versions.actions.discard([path]) }]),
+      ];
+    },
     isOn: () => !!started,
     onDisk,
     refresh,
@@ -211,6 +283,8 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     dispose: () => {
       disposed = true;
       clearTimeout(timer);
+      window.removeEventListener('focus', onFocus);
+      marks.dispose();
       versions.dispose();
     },
   };

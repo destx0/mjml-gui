@@ -51,6 +51,7 @@ export const PREF_FIELDS = {
   toastPlace: pick('bottom', ['bottom', 'top', 'left', 'right']),
   versionMessage: text('Update {file}'),
   versionAsk: bool(true),
+  codeChanges: bool(true),
 
   /* ---------------- appearance ---------------- */
   themeDark: text('everforest'),

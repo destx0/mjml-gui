@@ -220,7 +220,7 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
   const views = [mountComponent(ChangesView, { versions }, changesEl), mountComponent(GraphView, { versions }, graphEl)];
 
   /* ================= mount + keep in step ================= */
-  const code = createProjectCode(editor, session, dock);
+  const code = createProjectCode(editor, session, dock, versions);
   dock.mountViews([
     { id: 'files', label: 'Files', icon: uiIcon('folder'), el: tree.el, title: 'Files', onShow: () => void refreshRelated() },
     { id: 'layers', label: 'Layers', icon: uiIcon('layers'), el: dock.sections.panel.el, title: 'Layers: the file’s sections, your own marked ones, conditions and pins; follows the code', onShow: () => dock.sections.show() },
@@ -233,6 +233,7 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
     const { project, file, changes } = session.state;
     dock.setSourceLabel(project && file ? file.name : null);
     dock.setViewBadge('changes', project ? changes.filter((c) => c.state !== 'unmodified').length : null);
+    if (dock.isOpen()) dock.refreshChanges();
     void refreshRelated();
   };
   const reread = () => refreshRelatedSoon();

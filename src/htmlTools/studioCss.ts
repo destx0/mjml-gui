@@ -95,6 +95,8 @@ const CSS = `
   --trees-font-family-override: var(--mj-font);
   --trees-font-size-override: 11.5px;
   --trees-git-modified-color-override: var(--mj-warn);
+  --trees-git-added-color-override: var(--mj-success);
+  --trees-status-added-override: var(--mj-success);
   --trees-status-modified-override: var(--mj-warn);
 }
 .mhw-tree > file-tree-container { display: block; width: 100%; height: 100%; }

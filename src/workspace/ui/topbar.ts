@@ -162,7 +162,7 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
   editor.onReady(watchFrame);
   editor.on('destroy', () => document.removeEventListener('keydown', saveWhileTyping));
 
-  return { saveVersion, paint, branches: versions.branches };
+  return { saveVersion, paint, branches: versions.branches, versions };
 }
 
 export type Topbar = ReturnType<typeof createTopbar>;

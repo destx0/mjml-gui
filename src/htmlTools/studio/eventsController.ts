@@ -276,7 +276,8 @@ export function createEventsController(deps: EventsControllerDeps) {
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && k === 's') {
       ev.preventDefault();
       ev.stopPropagation();
-      void save();
+      if (ev.shiftKey && ui.branch !== null) ui.act.saveVersion();
+      else void save();
     } else if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && !ev.altKey && k === 'f') {
       ev.preventDefault();
       ev.stopPropagation();

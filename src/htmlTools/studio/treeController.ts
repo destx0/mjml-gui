@@ -7,11 +7,12 @@ import { tidy, titled } from '../../core/contextMenu';
 import type { UiIconName } from '../../icons';
 import { keyHint as mod, plural } from '../../core/dom';
 import { menu, type MenuItem } from '../../workspace/ui/kit';
+import type { FileState } from '../../workspace/git';
 import { DataSet } from '../../testData/dataSet';
 import { supportsFolderPicker } from '../folderSync';
 import { CID_MAP_NAME, CID_MAP_PATH, IMAGES_FOLDER, ImageIndex, LibImage, CidMap, brokenCidMappings, cidsForImage, missingCids } from '../imageLibrary';
 import { FOLDER_ICON_CSS, TREE_SPRITE } from '../studioIcons';
-import { StudioTree, buildStudioTree, compareByRank, entryAt } from '../studioTree';
+import { DERIVED_NAME, StudioTree, buildStudioTree, compareByRank, entryAt } from '../studioTree';
 import { createTreeOpenState } from './treeOpenState';
 import { Doc, DocData, isDirty } from './types';
 import type { StudioUi } from './ui.svelte';
@@ -39,6 +40,8 @@ ${FOLDER_ICON_CSS}
 
 export interface TreeControllerDeps {
   ui: StudioUi;
+  /** What a file in the folder is since the last version, and what its menu offers for that. */
+  getVersions: () => { stateOf: (path: string) => FileState; menuFor: (path: string) => MenuItem[] };
   allData: Record<string, DocData>;
   getDocs: () => Doc[];
   getCurrent: () => Doc | null;
@@ -97,6 +100,7 @@ export interface TreeControllerDeps {
 export function createTreeController(deps: TreeControllerDeps) {
   const {
     ui,
+    getVersions,
     allData,
     getDocs,
     getCurrent,
@@ -161,6 +165,22 @@ export function createTreeController(deps: TreeControllerDeps) {
   };
 
   const docById = (id: string) => getDocs().find((x) => x.id === id) || null;
+
+  /** The file on disk behind a row; '' for one that is none (a folder, a case, an added file). */
+  const diskPath = (path: string): string => {
+    const e = entryAt(treeModel, path);
+    if (!e || !getFolder()) return '';
+    if (e.kind === 'cidmap') return CID_MAP_PATH;
+    if (e.kind === 'image') {
+      const img = getImgLib().lib.images.find((i) => i.name.toLowerCase() === e.name.toLowerCase());
+      return (img?.source === 'folder' && img.path) || '';
+    }
+    const d = 'id' in e ? docById(e.id) : null;
+    if (d?.kind !== 'folder') return '';
+    if (e.kind === 'doc') return d.path ?? '';
+    const dd = dataOf(d);
+    return dd && (e.kind === 'xml' || e.kind === 'derived') ? `${ensureDataDir(d, dd)}/${e.kind === 'xml' ? dd.xmlName : DERIVED_NAME}`.replace(/^\//, '') : '';
+  };
 
   const docItems = (d: Doc): MenuItem[] => {
     const dd = dataOf(d);
@@ -404,7 +424,11 @@ export function createTreeController(deps: TreeControllerDeps) {
         triggerMode: 'both',
         buttonVisibility: 'when-needed',
         onOpen: (item, ctx) => {
-          const items = menuFor(item.path);
+          const file = diskPath(item.path);
+          const own = menuFor(item.path);
+          // Before what removes the file, which ends its menu.
+          const last = own.findIndex((x) => x.danger);
+          const items = file && own.length ? [...own.slice(0, last < 0 ? undefined : last), ...getVersions().menuFor(file), { separator: true, label: '' }, ...(last < 0 ? [] : own.slice(last))] : own;
           if (!items.length) return ctx.close({ restoreFocus: false });
           const name = item.path.replace(/\/$/, '').split('/').pop() || '';
           const row = entryAt(treeModel, item.path);
@@ -576,12 +600,14 @@ export function createTreeController(deps: TreeControllerDeps) {
         tree.setExpandedPaths(open);
         selectedFor = null;
       }
-      tree.setGitStatus(
-        docs.filter(isDirty).flatMap((d) => {
-          const p = treeModel.docPath.get(d.id);
-          return p ? [{ path: p, status: 'modified' as const }] : [];
-        }),
-      );
+      const marks = new Map<string, 'added' | 'modified'>();
+      treeModel.entries.forEach((e, path) => {
+        const file = diskPath(path);
+        const state = file ? getVersions().stateOf(file) : 'unmodified';
+        if (state === 'added' || state === 'modified') marks.set(path, state);
+        else if (e.kind === 'doc' && isDirty(docById(e.id)!)) marks.set(path, 'modified');
+      });
+      tree.setGitStatus(Array.from(marks, ([path, status]) => ({ path, status })));
     } finally {
       syncingSel = false;
     }

@@ -1,6 +1,7 @@
 /** Branches: switch, create, merge and delete, with their questions. Shared by projects and Studio. */
 import type { MergeConflict, Repo } from '../workspace/git';
 import { confirm, dialog, el, menu, prompt, toast, W } from '../workspace/ui/kit';
+import type { VersionsState } from './state.svelte';
 import type { VersionsHost } from './types';
 
 type Sides = Record<string, 'ours' | 'theirs'>;
@@ -30,14 +31,16 @@ async function chooseSides(conflicts: MergeConflict[], theirs: string, ours: str
 
 export interface BranchDeps {
   host: VersionsHost;
+  state: VersionsState;
   /** The open repository; nothing runs without one. */
   repo: () => Repo | null;
-  saveVersion: () => Promise<unknown>;
+  saveVersion: (all?: boolean) => Promise<unknown>;
+  showChanges: () => void;
   /** The files or branches are other ones now. */
   moved: (opts?: { files?: boolean; committed?: boolean }) => Promise<unknown>;
 }
 
-export function createBranches({ host, repo, saveVersion, moved }: BranchDeps) {
+export function createBranches({ host, state: s, repo, saveVersion, showChanges, moved }: BranchDeps) {
   const fail = (what: string) => (err: any) => toast(`${what}${err?.message || err}`, { kind: 'error' });
 
   /** Branch operations need a clean folder: offer to save or discard first. */
@@ -55,7 +58,7 @@ export function createBranches({ host, repo, saveVersion, moved }: BranchDeps) {
       ],
     });
     if (choice === 'save') {
-      await saveVersion();
+      await saveVersion(true);
       return !(await r.status()).length;
     }
     if (choice !== 'discard') return false;
@@ -128,13 +131,33 @@ export function createBranches({ host, repo, saveVersion, moved }: BranchDeps) {
     if (!r) return;
     const [all, current] = await Promise.all([r.branches(), r.currentBranch()]);
     const others = all.filter((b) => b !== current);
+    const n = s.changes.length;
+    const ahead = s.tracking?.ahead ?? 0;
     menu(anchor, [
+      ...(n
+        ? [
+            { label: 'Save version…', icon: 'history' as const, hint: `${n} changed`, run: () => void saveVersion() },
+            { label: 'Show changes', icon: 'compare' as const, run: showChanges },
+            { separator: true, label: '' },
+          ]
+        : []),
       { label: 'Branches', heading: true },
       ...all.map((b) => ({ label: b, checked: b === current, run: () => void (b !== current && switchTo(b)) })),
       { separator: true, label: '' },
       { label: 'New branch…', icon: 'plus' as const, run: () => void create() },
       ...(others.length ? [{ label: 'Merge into current', heading: true }, ...others.map((b) => ({ label: `Merge “${b}” into “${current}”`, icon: 'merge' as const, run: () => void merge(b) }))] : []),
       ...(others.length ? [{ separator: true, label: '' }, ...others.map((b) => ({ label: `Delete “${b}”…`, icon: 'trash' as const, danger: true, run: () => void remove(b) }))] : []),
+      ...(ahead
+        ? [
+            { separator: true, label: '' },
+            {
+              label: 'Copy “git push”',
+              icon: 'copy' as const,
+              hint: `${ahead} not on ${s.tracking!.name}`,
+              run: () => navigator.clipboard?.writeText('git push').then(() => toast('Copied. Run it in a terminal in this folder: the browser can’t push itself.')),
+            },
+          ]
+        : []),
     ]);
   }
 

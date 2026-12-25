@@ -58,6 +58,7 @@
 
   const out = $derived(ui.size?.output ?? null);
   const level = $derived(out === null ? '' : out > clipBytes() ? 'text-danger' : out > 85 * 1024 ? 'text-warn' : 'text-fg-2');
+  const tracking = $derived(ui.versions?.state.tracking ?? null);
   const changed = $derived.by(() => {
     const s = ui.summary;
     if (!s) return '';
@@ -74,7 +75,9 @@
     {#if ui.folder}<span class="truncate-1" title={`Folder: ${ui.folder}`}>{ui.folder}</span>{/if}
   {:else if id === 'branch'}
     {#if ui.branch !== null}
-      <StatusButton icon="branch" title={`Branch: ${ui.branch}. Switch, create, merge or delete branches`} aria-haspopup="menu" onclick={(e) => act.branches(e.currentTarget)}>{ui.branch}<Icon name="chevron" size={11} /></StatusButton>
+      <StatusButton icon="branch" title={`Branch: ${ui.branch}. Switch, create, merge or delete branches${ui.changes ? `\n${plural(ui.changes, 'file')} changed since the last version` : ''}${tracking?.ahead ? `\n${plural(tracking.ahead, 'version')} not on ${tracking.name} yet` : ''}`} aria-haspopup="menu" onclick={(e) => act.branches(e.currentTarget)}>{ui.branch}{#if ui.changes}<span class="tabular text-warn">{ui.changes}</span>{/if}{#if tracking?.ahead}<span class="tabular">↑{tracking.ahead}</span>{/if}<Icon name="chevron" size={11} /></StatusButton>
+    {:else if ui.folder && ui.versions?.state.missing?.run}
+      <StatusButton icon="branch" title={ui.versions.state.missing.title ?? ui.versions.state.missing.text} onclick={() => ui.versions?.state.missing?.run?.()}>Start versions</StatusButton>
     {/if}
   {:else if id === 'messages'}
     {#if ui.message.text}<span class={['truncate-1', ui.message.state === 'error' && 'text-danger']} title={ui.message.text} role="status" data-message>{ui.message.text}</span>{/if}

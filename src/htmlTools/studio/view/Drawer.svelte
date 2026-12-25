@@ -80,7 +80,7 @@
   <div class="flex min-h-0 flex-1 flex-col" hidden={view !== 'outline'} {@attach holds(ui.parts.outline)}></div>
   <div class="flex min-h-0 flex-1 flex-col" hidden={view !== 'search'} {@attach holds(ui.parts.search)}></div>
   {#if ui.versions}
-    <div class="min-h-0 flex-1 overflow-hidden" hidden={view !== 'changes'}><ChangesView versions={ui.versions} /></div>
+    <div class="min-h-0 flex-1 overflow-hidden" hidden={view !== 'changes'}><ChangesView versions={ui.versions} onhistory={act.showFile} /></div>
     <div class="min-h-0 flex-1 overflow-hidden" hidden={view !== 'graph'}><GraphView versions={ui.versions} /></div>
   {/if}
 </aside>

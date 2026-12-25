@@ -8,6 +8,8 @@
  * and on the plain textarea until Monaco is there.
  */
 
+import { type ChangeMark, type ChangeMarks, addChangeKeys } from './changeMarks';
+
 /** A line where a section of your own starts or ends (marked in the code). */
 export interface SectionLine {
   line: number;
@@ -48,6 +50,8 @@ export interface EditorOps {
   wrapLinesAsSection: (start: number, end: number, name: string) => boolean;
   /** Marks the lines where your own sections start and end. */
   setSectionLines: (lines: SectionLine[]) => void;
+  /** Colours the line numbers of what differs from the last version (changeMarks.ts). */
+  setChanges: (marks: ChangeMark[]) => void;
   /** The first and last line on screen (1-based; 0 without Monaco). */
   getVisibleLines: () => { first: number; last: number };
   /** Selects `start`…`end` of the input and focuses it. */
@@ -150,6 +154,37 @@ export function createEditorOps(o: EditorOpsHost): EditorOps & { ready: () => vo
       }));
     sectionIds.set(m, m.deltaDecorations(sectionIds.get(m) || [], decos));
   };
+  /** Changed lines, by input model. */
+  const changeIds = new WeakMap<object, string[]>();
+  let pendingChanges: ChangeMark[] | null = null;
+  const RULER = { added: 'rgba(167, 192, 128, 0.7)', modified: 'rgba(219, 188, 127, 0.7)', deleted: 'rgba(230, 126, 128, 0.7)' };
+  const ABOUT = { added: 'New since the last version', modified: 'Changed since the last version. Before:', deleted: 'Taken out here since the last version:' };
+  const setChanges = (marks: ChangeMark[]) => {
+    const m = o.editor?.getModel?.();
+    if (!m || !o.monaco) {
+      pendingChanges = marks;
+      return;
+    }
+    pendingChanges = null;
+    const n = m.getLineCount();
+    const decos = marks
+      .filter((c) => c.first <= n)
+      .map((c) => {
+        const was = c.was.split('\n');
+        const shown = was.slice(0, 12).join('\n') + (was.length > 12 ? `\n… ${was.length - 12} more lines` : '');
+        return {
+          range: new o.monaco.Range(c.first, 1, Math.min(c.last, n), 1),
+          options: {
+            isWholeLine: true,
+            stickiness: o.monaco.editor.TrackedRangeStickiness?.NeverGrowsWhenTypingAtEdges ?? 1,
+            lineNumberClassName: `mah-changed-line mah-changed-line-${c.kind}`,
+            lineNumberHoverMessage: [{ value: ABOUT[c.kind] }, ...(c.kind === 'added' ? [] : [{ value: `\`\`\`\`${m.getLanguageId?.() ?? ''}\n${shown}\n\`\`\`\`` }])],
+            overviewRuler: { color: RULER[c.kind], position: o.monaco.editor.OverviewRulerLane?.Left ?? 1 },
+          },
+        };
+      });
+    changeIds.set(m, m.deltaDecorations(changeIds.get(m) || [], decos));
+  };
   const getPins = (): number[] => {
     const m = o.editor?.getModel?.();
     if (!m) return [];
@@ -190,6 +225,7 @@ export function createEditorOps(o: EditorOpsHost): EditorOps & { ready: () => vo
     applySourceEdit: (start, end, text) => applySourceEdits([{ start, end, text }]),
     applySourceEdits,
     setPins,
+    setChanges,
     getPins,
     getCursorLine: () => o.editor?.getPosition?.()?.lineNumber ?? 1,
     getSelectionLines() {
@@ -358,6 +394,7 @@ export function createEditorOps(o: EditorOpsHost): EditorOps & { ready: () => vo
     ready() {
       if (pendingPins) setPins(pendingPins);
       if (pendingSections) setSectionLines(pendingSections);
+      if (pendingChanges) setChanges(pendingChanges);
     },
     dispose() {
       disposed = true;
@@ -367,6 +404,8 @@ export function createEditorOps(o: EditorOpsHost): EditorOps & { ready: () => vo
 }
 
 export interface EditorKeys {
+  /** What differs from the last version: Alt+F3 / Shift+Alt+F3 step through it. */
+  changes?: () => ChangeMarks | null;
   /** Shift+Alt+F (and Format in the editor's menu): the page formats the input. */
   onFormat?: () => void;
   /** Ctrl+Alt+B: pin (or unpin) this line of the input. */
@@ -381,6 +420,8 @@ export interface EditorKeys {
 
 /** The keys (and the editor's menu entries) of the operations above. */
 export function addEditorKeys(monaco: any, ed: any, on: EditorKeys) {
+  const changes = on.changes?.();
+  if (changes) addChangeKeys(monaco, ed, changes);
   if (on.onFormat) {
     ed.addAction?.({
       id: 'mahmail.format',

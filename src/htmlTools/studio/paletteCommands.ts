@@ -29,6 +29,7 @@ import type { createOutlineController } from './outlineController';
 import type { createPinsController } from './pinsController';
 import type { createPrefetcher } from './prefetch';
 import { Doc, DrawerView, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, ZOOM_STEPS, isDirty, variantOf } from './types';
+import { leaf } from '../../versions/types';
 import type { createStudioVersions } from './versionsController';
 import type { StudioSend } from './send.svelte';
 import type { createWorkerStatus } from './workerStatus';
@@ -327,9 +328,10 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.remove': !!d && { detail: d.name, danger: true, run: () => remove(d) },
       'studio.recent': !!before && { detail: before.name, run: () => s.openDoc(before.id) },
       // ⌘S writes the file here: no shortcut of its own.
-      'version.save': vs.on && { keys: [], detail: vs.changes.length ? `${vs.changes.length} changed` : 'nothing changed', run: () => actions.saveVersion() },
+      'version.save': vs.on && { keys: ['Mod+Shift+S'], detail: vs.changes.length ? `${vs.changes.length} changed` : 'nothing changed', run: () => actions.saveVersion() },
       'version.changes': drawer('changes'),
       'version.graph': drawer('graph'),
+      'version.file': vs.on && !!vs.open && { detail: leaf(vs.open), run: () => s.versions.showFile(vs.open!) },
       'branch.switch': vs.on && { value: vs.branch, step: branchStep('Switch branch', branches.repo, false, branches.switchTo) },
       'branch.new': vs.on && (() => branches.create()),
       'branch.merge': vs.on && { detail: `into ${vs.branch}`, step: branchStep(`Merge into ${vs.branch}`, branches.repo, true, branches.merge) },

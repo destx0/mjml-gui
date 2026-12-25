@@ -99,6 +99,10 @@ const CSS = `
 .mhw-sticky-shadow { position: absolute; left: 0; right: 0; bottom: -7px; height: 6px; pointer-events: none; background: linear-gradient(rgba(0,0,0,.18), transparent); }
 .monaco-editor .mhw-section-open { background: color-mix(in srgb, var(--mj-accent) 9%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mj-accent) 55%, transparent); }
 .monaco-editor .mhw-section-close { background: color-mix(in srgb, var(--mj-accent) 6%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mj-accent) 40%, transparent); }
+.monaco-editor .mah-changed-line { font-weight: 700; }
+.monaco-editor .mah-changed-line-added { color: var(--mj-success) !important; }
+.monaco-editor .mah-changed-line-modified { color: var(--mj-warn) !important; }
+.monaco-editor .mah-changed-line-deleted { color: var(--mj-danger) !important; text-decoration: underline 2px; text-underline-offset: 2px; }
 .mhw-pin-glyph {
   background: var(--mj-accent);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 2.5h7v11L8 10.8l-3.5 2.7z'/%3E%3C/svg%3E") center / 12px 12px no-repeat;

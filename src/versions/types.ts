@@ -36,7 +36,7 @@ export interface VersionsHost {
   render(oid: string | null, path: string): Promise<string | null>;
   /** Opens a changed file in the editor; false: it has no editor. */
   open(path: string): unknown;
-  /** The open file, where a comparison starts. */
+  /** The open file: where a comparison starts, and whose versions the graph shows. */
   currentPath(): string | undefined;
   /** What a version is called when nothing is typed. */
   suggest(): string;

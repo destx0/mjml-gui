@@ -56,7 +56,7 @@ const VIEWS: Record<string, [string, Entry[]]> = {
   layers: ['Layers', ['code.layers', ['palette.symbols', 'Go to an element…'], '-', 'code.section', 'code.sectionNext', 'code.sectionPrev', '-', 'code.pin', 'code.pinNext', 'code.pinPrev']],
   search: ['Search', ['code.search', '-', ['palette.text', 'Search from the palette…'], 'palette.classes', 'palette.last']],
   changes: ['Changes', ['version.changes', 'version.save', '-', 'version.history']],
-  graph: ['Graph', ['version.graph', '-', ...BRANCH.slice(0, 3)]],
+  graph: ['Graph', ['version.graph', 'version.file', '-', ...BRANCH.slice(0, 3)]],
 };
 const STUDIO_VIEWS: Record<string, [string, Entry[]]> = {
   files: ['Files', ['studio.files', '-', ...STUDIO_FILES]],
@@ -145,7 +145,8 @@ const SHARED: Part[] = [
 /* ---------- the other pages ---------- */
 
 const STUDIO: Part[] = [
-  { at: '[data-top] [data-file]', name: textOf, icon: 'mail', list: [['palette.files', 'Go to another file…'], 'studio.recent', '-', 'studio.save', 'studio.copy', 'studio.download', 'studio.send', '-', 'studio.new', 'studio.add', '-', 'studio.remove'] },
+  { at: '[data-top] [data-file]', name: textOf, icon: 'mail', list: [['palette.files', 'Go to another file…'], 'studio.recent', '-', 'studio.save', 'studio.copy', 'studio.download', 'studio.send', '-', 'studio.new', 'studio.add', '-', 'version.file', '-', 'studio.remove'] },
+  { at: '[data-top] [data-version-save]', name: 'Version', icon: 'branch', list: ['version.save', 'version.changes', 'version.file', 'version.graph', '-', ...BRANCH.slice(0, 3), '-', keys('version.save')] },
   { at: '[data-top] [data-clients]', name: 'Clients and tools', icon: 'panelRight', list: ['studio.right', 'studio.left', 'studio.drawer', '-', keys('studio.right')] },
   { at: '[data-top] [aria-label^="Copy the output"]', name: 'Copy', icon: 'copy', list: ['studio.copy', 'studio.output', '-', 'studio.tools', '-', keys('studio.copy')] },
   { at: '[data-top] [aria-label^="Download the output"]', name: 'Download', icon: 'export', list: ['studio.download', 'studio.zip', '-', 'studio.eml', 'studio.emlAll', '-', keys('studio.download')] },

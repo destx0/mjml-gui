@@ -156,7 +156,7 @@ describe('Studio’s folder', () => {
     tab('changes').click();
     await until(() => button($('.mhw [data-changes]'), 'Start version history'));
     button($('.mhw [data-changes]'), 'Start version history').click();
-    await until(() => !!$('.mhw [data-st="branch"] button'));
+    await until(() => $('.mhw [data-st="branch"] button')?.textContent!.trim() === 'main');
   };
 
   test('without a folder it says how versions are kept', async () => {
@@ -197,6 +197,52 @@ describe('Studio’s folder', () => {
     // The test data it didn't have then is gone, and isn't written again.
     await page.flushSaves();
     expect(await exists(root, 'welcome/data.xml')).toBe(null);
+  });
+
+  test('one of two changed files goes into a version, the other waits, and a file has versions of its own', async () => {
+    await writeFile(root, 'zebra/other.vm', '<p>Other</p>');
+    await started();
+    const repo = createRepo(root, '');
+    page.setCode('<p>Two $name</p>');
+    await page.flushSaves();
+    await writeFile(root, 'zebra/other.vm', '<p>Else</p>');
+    button($('.mhw [data-top]'), 'Sync').click();
+    await until(() => listed().length === 2);
+    const box = (path: string) => $<HTMLInputElement>(`.mhw [data-change="${path}"] input`);
+    box('zebra/other.vm').click();
+    flushSync();
+    button($('.mhw [data-changes]'), 'Save 1 of 2').click();
+    await until(() => listed().length === 1);
+    expect(listed()).toEqual(['zebra/other.vm']);
+    expect(await repo.readAt((await repo.head())!, 'zebra/other.vm')).toBe('<p>Other</p>');
+    // Nothing else is left: it is taken again.
+    expect(button($('.mhw [data-changes]'), 'Save version').disabled).toBe(false);
+
+    tab('graph').click();
+    await until(() => document.querySelectorAll('.mhw [data-version]').length === 3);
+    [...document.querySelectorAll<HTMLElement>('.mhw [data-graph] [role="radio"]')].find((b) => b.textContent!.trim() === 'File')!.click();
+    await until(() => $<HTMLInputElement>('.mhw [data-graph] input').placeholder === 'Versions of welcome.vm');
+    await until(() => document.querySelectorAll('.mhw [data-version]').length === 2);
+    const first = document.querySelectorAll<HTMLElement>('.mhw [data-version]')[1];
+    first.querySelector('button')!.click();
+    flushSync();
+    button(first, 'Restore').click();
+    await until(() => page.output().includes('One'));
+    expect(await readText(root, 'welcome/welcome.vm')).toBe('<p>One $name</p>');
+    // The other file stays as it is now.
+    expect(await readText(root, 'zebra/other.vm')).toBe('<p>Else</p>');
+  });
+
+  test('a version saved with Git elsewhere shows on coming back to the window', async () => {
+    await started();
+    page.setCode('<p>Two $name</p>');
+    await page.flushSaves();
+    await until(() => listed().length === 1);
+    await createRepo(root, '').commitAll('From the terminal');
+    window.dispatchEvent(new Event('focus'));
+    await until(() => !listed().length);
+    tab('graph').click();
+    await until(() => $('.mhw [data-graph]').textContent!.includes('From the terminal'));
   });
 
   test('a branch has its own emails', async () => {

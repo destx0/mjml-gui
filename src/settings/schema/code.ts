@@ -29,6 +29,7 @@ export const code: Setting[] = section('editor', {
     p('editorScrollbar', { label: 'Scrollbar width', keywords: `${K}scroll bar size`, unit: 'px' }),
   ],
   Marks: [
+    p('codeChanges', { label: 'Changes since the last version', hint: 'Colours the line numbers.', keywords: `${K}git gutter diff modified added deleted lines versions` }),
     p('editorProblemsInline', { label: 'Problems beside the code', hint: 'The markers and the list stay.', keywords: `${K}error lens inline messages warnings diagnostics`, options: { all: 'All', errors: 'Errors only', off: 'Off' } }),
     p('editorCurrentLine', { label: 'Current line', keywords: `${K}highlight line`, options: { none: 'Off', gutter: 'Number', line: 'Line', all: 'Both' } }),
     p('editorWhitespace', { label: 'Show whitespace', keywords: `${K}render spaces tabs invisible characters`, options: { none: 'None', boundary: 'Boundary', selection: 'Selection', all: 'All' } }),

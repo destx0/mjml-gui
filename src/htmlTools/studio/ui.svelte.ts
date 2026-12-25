@@ -31,6 +31,9 @@ export interface StudioActs {
   closeFolder: () => void;
   reconnect: () => void;
   branches: (anchor: HTMLElement) => void;
+  saveVersion: () => void;
+  /** The graph with the versions of one file. */
+  showFile: (path: string) => void;
   drawerView: (view: DrawerView) => void;
   codeMode: (mode: CodePaneMode) => void;
   toggleWrap: () => void;

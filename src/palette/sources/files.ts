@@ -268,6 +268,14 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
       },
       'version.changes': showing && !!dock && view('changes'),
       'version.graph': showing && !!dock && view('graph'),
+      'version.file': showing && !!file && {
+        detail: file.name,
+        run: () => {
+          shell?.setRightOpen(true);
+          shell?.setRightTab('history');
+          topbar.versions.actions.setScope('file', session.pathOf(file));
+        },
+      },
       'branch.switch': showing && { value: branch, step: branchStep('Switch branch', topbar.branches.repo, false, topbar.branches.switchTo) },
       'branch.new': showing && (() => topbar.branches.create()),
       'branch.merge': showing && { detail: `into ${branch}`, step: branchStep(`Merge into ${branch}`, topbar.branches.repo, true, topbar.branches.merge) },

@@ -72,6 +72,7 @@ const GROUPS = {
     'version.save': c('Save version', 'history', 'commit git', native('Mod+S')),
     'version.history': c('Show history', 'history', 'versions git log'),
     'version.changes': c('Show changes', 'compare', 'diff git unsaved working'),
+    'version.file': c('Versions of this file', 'history', 'git log one email file history blame'),
     'version.graph': c('Show the version graph', 'branch', 'git tree log'),
     'branch.switch': c('Switch branch', 'branch', 'git checkout'),
     'branch.new': c('New branch', 'plus', 'git create'),

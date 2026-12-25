@@ -3,6 +3,7 @@ import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
 import { registerMahLanguage, defineMahTheme, monacoThemeName, setCompletionContext } from './mahLanguage';
 import { createBookmarks, Bookmarks } from './bookmarks';
+import { createChangeMarks } from './changeMarks';
 import { attachClassLinks, RuleAt } from './classLinks';
 import type { CompletionContext } from './completions';
 import { ensureEditorCss } from './editorCss';
@@ -91,6 +92,9 @@ export interface CodeProject {
   savePins: (byKey: Bookmarks['byKey']) => void;
   /** Open a file at a line. */
   open: (key: string, line: number) => void;
+  /** What the last version has of a changed file (null: nothing to mark), and its diff. */
+  lastVersion?: (key: string) => Promise<string | null>;
+  showChanges?: (key: string) => void;
   /** Open a stylesheet at a rule. */
   openRule: (at: RuleAt) => void;
 }
@@ -170,6 +174,8 @@ export interface CodeDockHandle {
   hasConflict: () => boolean;
   /** Tell the dock the canvas may have changed (debounced by the caller). */
   notifyCanvasChanged: () => void;
+  /** The project's files or last version are other ones: the changed lines are marked again. */
+  refreshChanges: () => void;
   getSource: () => string;
   setSource: (value: string) => void;
   getWidth: () => number;
@@ -789,12 +795,19 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     open: (key, line) => project?.open(key, line),
     say: notice,
   });
+  const changes = createChangeMarks({
+    code: () => ops,
+    current: fileOpen,
+    base: async (key) => (await project?.lastVersion?.(key)) ?? null,
+    show: (key) => project?.showChanges?.(key),
+  });
   /** Another file, or the same one read again: its bookmarks and sections. */
   const sourceReplaced = () => {
     bookmarks.byKey.clear();
     project?.loadPins(bookmarks.byKey);
     bookmarks.apply();
     bookmarks.paint();
+    changes.reset();
     sections.refreshSoon();
     sections.resetSticky();
   };
@@ -1167,6 +1180,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       deps.onContentReset?.();
     },
 
+    refreshChanges: changes.reset,
     notifyCanvasChanged: () => {
       // Closed: open() always reloads, nothing to track.
       if (!open || destroyed) return;
@@ -1620,9 +1634,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           sections.paintStickySoon();
           // Read again whole: `sourceReplaced` puts the bookmarks back.
           if (!e?.isFlush) bookmarks.follow();
+          changes.soon();
         });
         sourceEditor.onDidScrollChange?.((e: any) => e.scrollTopChanged && sections.scrolled());
         addEditorKeys(monaco, sourceEditor, {
+          changes: () => changes,
           onPinToggle: bookmarks.toggle,
           onPinStep: bookmarks.step,
           onSectionWrap: sections.add,

@@ -4,6 +4,7 @@
  * to the test data, a property to what inboxes make of it. Then Monaco's
  * commands and ours. Beside the lines: what a line can have.
  */
+import { changeMarksOf } from '../codeEditor/changeMarks';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
 import { openPalette } from '../core/palette';
 import type { UiIconName } from '../icons';
@@ -74,11 +75,25 @@ export function codeItems(at: MenuAt, parts: CodeMenuParts = {}): MenuItem[] | n
   const steps = [act('Next pin', 'mahmail.pin.next'), act('Previous pin', 'mahmail.pin.prev'), SEP, act('Next section', 'mahmail.section.next'), act('Previous section', 'mahmail.section.prev')];
   const folding = [act('Fold', 'editor.fold', 'shrink'), act('Unfold', 'editor.unfold'), SEP, act('Fold everything', 'editor.foldAll'), act('Unfold everything', 'editor.unfoldAll')];
 
+  const marks = changeMarksOf(ed);
+  const change = (line: number): (MenuItem | false)[] => {
+    const mark = marks?.at(line);
+    if (!marks || !mark) return [];
+    const what = mark.kind === 'added' ? 'Take these new lines out' : mark.kind === 'deleted' ? 'Put the lines back' : 'Put it back as it was';
+    return [
+      !locked && { label: what, icon: 'undo', run: () => (ed.focus(), marks.putBack(line)) },
+      { label: 'Show the file’s changes', icon: 'compare', run: () => marks.show() },
+      { label: 'Next change', hint: chordText('Alt+F3'), run: () => (ed.focus(), marks.step(1)) },
+    ];
+  };
+
   const over = at.keyboard ? null : ed.getTargetAtClientPoint?.(at.x, at.y);
   if (over && MARGIN.includes(over.type) && pos) {
     const line = model?.getLineContent?.(pos.lineNumber) || '';
     return tidy([
-      titled(`Line ${pos.lineNumber}`, 'code', LANGUAGE[language]),
+      titled(`Line ${pos.lineNumber}`, 'code', marks?.at(pos.lineNumber)?.kind === 'added' ? 'new' : marks?.at(pos.lineNumber) ? 'changed' : LANGUAGE[language]),
+      ...change(pos.lineNumber),
+      SEP,
       pin,
       section,
       SEP,
@@ -125,6 +140,7 @@ export function codeItems(at: MenuAt, parts: CodeMenuParts = {}): MenuItem[] | n
     SEP,
     !locked && act(lines > 1 ? 'Comment these lines' : 'Comment the line', 'editor.action.commentLine', 'code', 'Mod+/'),
     !locked && act('Format', 'mahmail.format', 'code', 'Shift+Alt+F'),
+    pos && !text && !!marks?.at(pos.lineNumber) && { label: 'Since the last version', icon: 'history', items: tidy(change(pos.lineNumber)) },
     pin,
     more.length > 0 && { label: 'Pins and sections', icon: 'outline', items: more },
     fold.length > 0 && { label: 'Folding', icon: 'shrink', items: fold },

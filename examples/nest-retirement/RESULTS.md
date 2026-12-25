@@ -9,14 +9,14 @@ last MJML export of the same email (the old demo project, frozen in `out/today/`
 
 | | Today (MJML) | .mah | Change |
 |---|---:|---:|---|
-| Size | 100.1 KB | 86.8 KB | 13% less |
+| Size | 100.1 KB | 86.9 KB | 13% less |
 | Lines | 160 | 1186 | indented, not compacted |
 | Longest line | 9,311 chars | 1,430 chars | 85% less |
 | Tables | 187 | 71 | 62% less |
 | Outlook conditional blocks | 38 | 11 | 71% less |
 | `<style>` size | 4.1 KB | 4.1 KB | |
 
-Source edited by people: 8 files, 31.2 KB, 509 lines
+Source edited by people: 8 files, 31.6 KB, 512 lines
 (today: `DEMO_EMAIL` MJML, 30.7 KB, 303 lines, plus responsive JSON in a CSS comment).
 
 ## What each recipient receives
@@ -45,7 +45,7 @@ in the repo. `MAHMAIL_BENCHMARK_HTML=<file> npx vitest run mah-benchmark` re-mea
 ## Compatibility audit (`src/compat/htmlAudit.ts`)
 
 - Today: error: Email is 100.1 KB
-- .mah: warn: Email is 86.8 KB
+- .mah: warn: Email is 86.9 KB
 
 ## Compiler diagnostics
 

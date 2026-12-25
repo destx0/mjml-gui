@@ -115,12 +115,12 @@ describe('templates in the editor', () => {
   const SRC = `<body width="600">
   #set($greeting = "Hello")
   #if($lead.Country == "US" && $show)
-  <p>$greeting $!lead.FirstName, #if($n == 1)few#else many#end</p>
-  #foreach($item in $items)
-  <btn href="$item.url">$item.name</btn>
-  #end
+    <p>$greeting $!lead.FirstName, #if($n == 1)few#else many#end</p>
+    #foreach($item in $items)
+      <btn href="$item.url">$item.name</btn>
+    #end
   #else
-  <p>Elsewhere</p>
+    <p>Elsewhere</p>
   #end
 </body>
 `;

@@ -27,6 +27,8 @@ export interface CompletionItem {
   rank?: number;
   /** Ask again right after (a value follows the attribute). */
   more?: boolean;
+  /** Spaces its line starts with too many: `#end` goes under its `#if`. */
+  outdent?: number;
   /** What a colour looks like. */
   color?: string;
 }
@@ -337,23 +339,31 @@ const directiveStart = (before: string): string | undefined => {
 /** `#if(`, `#if($a && `: where a variable goes. */
 const wantsVariable = (before: string) => /#\{?(?:if|elseif)\}?\s*\((?:[^()\n]*[\s(!&|=<>])?$/.test(before);
 
-/** The blocks still open at the end of `before`: `if`, `foreach`. */
-function openDirectives(before: string): string[] {
-  const open: string[] = [];
-  for (const [, word] of before.replace(/##.*$/gm, '').matchAll(/#\{?(if|foreach|define|macro|end)\b/g)) word === 'end' ? open.pop() : open.push(word);
+/** The blocks still open at the end of `before`: `if`, `foreach`, and how far in their lines are. */
+function openDirectives(before: string): { word: string; pad: number }[] {
+  const open: { word: string; pad: number }[] = [];
+  for (const line of before.replace(/##.*$/gm, '').split('\n')) {
+    const pad = /^[ \t]*/.exec(line)![0].length;
+    for (const [, word, block] of line.matchAll(/#(?:\{?(if|foreach|define|macro|end)\b|@([A-Za-z][\w-]*))/g)) word === 'end' ? open.pop() : open.push({ word: word || `@${block}`, pad });
+  }
   return open;
 }
+
+/** How far in its line what is being typed starts. */
+const typedAt = (before: string, typed: string) => before.length - typed.length - (before.lastIndexOf('\n') + 1);
 
 /** Velocity: a block on lines of its own, or all on one inside a line or value. */
 function directiveItems(before: string, typed: string): CompletionItem[] {
   const inside = openDirectives(before.slice(0, before.length - typed.length));
   const own = /(?:^|\n)[ \t]*$/.test(before.slice(0, before.length - typed.length));
   const body = own ? '\n\t$0\n' : '$0';
-  const top = inside[inside.length - 1];
+  const top = inside[inside.length - 1]?.word;
+  // A closing line goes under the one that opened the block.
+  const outdent = own && top ? Math.max(0, typedAt(before, typed) - inside[inside.length - 1].pad) : 0;
   const item = (label: string, insert: string, detail: string, rank: number, more = false): CompletionItem => ({ label, kind: 'directive', insert, snippet: true, detail, rank, more });
   return [
-    ...(top ? [item('#end', '#end', `Closes the #${top}`, 0)] : []),
-    ...(top === 'if' ? [item('#else', own ? '#else\n\t$0' : '#else$0', 'When no condition above is true', 1), item('#elseif', `#elseif($1)${own ? '\n\t$0' : '$0'}`, 'Another condition', 1, true)] : []),
+    ...(top ? [{ ...item('#end', '#end', `Closes the #${top}`, 0), outdent }] : []),
+    ...(top === 'if' ? [item('#else', own ? '#else\n\t$0' : '#else$0', 'When no condition above is true', 1), item('#elseif', `#elseif($1)${own ? '\n\t$0' : '$0'}`, 'Another condition', 1, true)].map((it) => ({ ...it, outdent })) : []),
     item('#if', `#if($1)${body}#end`, 'Shown only when a condition is true', 2, true),
     item('#if … #else', own ? '#if($1)\n\t$2\n#else\n\t$0\n#end' : '#if($1)$2#else$0#end', 'One or the other', 2, true),
     item('#foreach', `#foreach(\\$\${1:item} in \\$\${2:items})${body}#end`, 'Repeats for every item of a list', 3),

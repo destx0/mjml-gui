@@ -5,6 +5,9 @@
  *   two-space indentation, one blank line kept where the author left any.
  * - Content with text or inline elements (`a`, `b`, `img`…) is printed exactly
  *   as written, so prose and Velocity inside it never move.
+ * - In .mah source, what is between `#if` / `#foreach` / `#macro` / `#define` /
+ *   `#@macro` and its `#end` is one step in, and so are the lines of a text
+ *   that has Velocity lines. Compiled HTML stays flat: spaces are weight.
  * - Attributes keep their order; a tag wider than `lineWidth` puts one
  *   attribute per line.
  * - `<style>`, `<script>`, `<raw>`, `<title>`, comments: verbatim.
@@ -13,6 +16,7 @@
  */
 import { INLINE_TAGS, MahAttr, MahDocument, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, isBlankText } from './ast';
 import { parseMah } from './parse';
+import { Mark, pairMarks, shiftStatement, velocityLines } from './velocityLines';
 
 export interface FormatOptions {
   /** Tags wider than this break one attribute per line. Default 100. */
@@ -98,11 +102,91 @@ export function isBlockSource(node: MahElement): boolean {
   return list.some((c) => isBlock(c) || c.type === 'directive') && list.every((c) => isPicture(c) || (c.type !== 'text' && (c.type !== 'element' || isBlock(c))));
 }
 
+/** Every space in them shows. */
+const KEEPS_SPACE = new Set(['pre', 'textarea']);
+
+/** A picture, a block, Velocity or a comment on lines of their own: no words. */
+const isVelocityBlock = (node: MahElement): boolean =>
+  !RAW_TEXT_TAGS.has(node.name) &&
+  !KEEPS_SPACE.has(node.name) &&
+  !printTight.has(node) &&
+  node.children.some((c) => c.type === 'text' && !!velocityLines(c.value)?.length) &&
+  node.children.every((c) => (c.type === 'text' ? isBlankText(c) || !!velocityLines(c.value) : c.type !== 'element' || !INLINE_TAGS.has(c.name) || isPicture(c)));
+
+/** A line of its own starts with Velocity. */
+const hasVelocityLine = (nodes: MahNode[]): boolean =>
+  nodes.some((n) => n.type === 'directive' || (n.type === 'text' && /\n[ \t]*(?:#[@{[A-Za-z]|\$!?[{A-Za-z])/.test(n.value)) || (n.type === 'element' && !RAW_TEXT_TAGS.has(n.name) && hasVelocityLine(n.children)));
+
+/**
+ * `printInline` for .mah source, with the lines that are there indented by
+ * what they are in. No line is added or joined.
+ */
+class InlineIndenter {
+  out = '';
+  /** In `#[[ … ]]#`: as written. */
+  private literal = false;
+  constructor(private unit: string) {}
+
+  /** What comes next starts its line at `depth`, if it starts one. */
+  private align(depth: number): void {
+    if (!this.literal) this.out = this.out.replace(/\n[ \t]*$/, () => '\n' + this.unit.repeat(depth));
+  }
+
+  /** Adds the text; the depth after it. */
+  text(value: string, marks: Mark[], depth: number): number {
+    const left = marks.slice();
+    for (const [k, line] of value.split('\n').entries()) {
+      if (k) this.out += '\n';
+      const wasLiteral = this.literal;
+      const lit = Math.max(line.lastIndexOf('#[['), -1);
+      const end = line.lastIndexOf(']]#');
+      if (lit >= 0 || end >= 0) this.literal = lit > end;
+      const words = pairMarks([{ type: 'text', value: line }]).values().next().value || [];
+      const mine = wasLiteral ? [] : left.splice(0, words.length);
+      const first = /^\s*#(?:@|\{?(?:if|foreach|macro|define|elseif|else|end)\b)/.test(line) ? mine[0] : undefined;
+      const back = first?.paired && first.role !== 'open' ? 1 : 0;
+      // The first part goes on from what is before it.
+      const own = k > 0 && !wasLiteral;
+      this.out += own ? (line.trim() ? this.unit.repeat(depth - back) + line.trimStart() : line.replace(/^[ \t]+/, '')) : line;
+      for (const m of mine) if (m.paired) depth += m.role === 'open' ? 1 : m.role === 'close' ? -1 : 0;
+    }
+    return depth;
+  }
+
+  nodes(nodes: MahNode[], depth: number): void {
+    const marks = pairMarks(nodes);
+    for (const n of nodes) {
+      if (n.type === 'text') {
+        depth = this.text(n.value, marks.get(n)!, depth);
+        continue;
+      }
+      const mark = n.type === 'directive' ? marks.get(n)![0] : undefined;
+      if (mark?.paired && mark.role === 'close') depth--;
+      this.align(depth - (mark?.paired && mark.role === 'branch' ? 1 : 0));
+      if (mark?.paired && mark.role === 'open') depth++;
+      if (n.type !== 'element') this.out += n.value;
+      else if (RAW_TEXT_TAGS.has(n.name) || KEEPS_SPACE.has(n.name) || VOID_TAGS.has(n.name) || !n.children.length) this.out += printInline([n], true);
+      else {
+        this.out += openTagInline(n);
+        this.nodes(n.children, depth + 1);
+        this.align(depth);
+        this.out += `</${n.name}>`;
+      }
+    }
+  }
+
+  print(nodes: MahNode[], depth: number): string {
+    this.nodes(nodes, depth + 1);
+    this.align(depth);
+    return this.out;
+  }
+}
+
 class Printer {
   private lines: string[] = [];
   private isBlock: (node: MahElement) => boolean;
   constructor(private width: number, private unit: string, private source = false) {
-    this.isBlock = source ? isBlockSource : isBlockContent;
+    this.isBlock = source ? (n) => isBlockSource(n) || isVelocityBlock(n) : isBlockContent;
   }
 
   private openTag(node: MahElement, pad: string, closer: string): string[] {
@@ -115,7 +199,16 @@ class Printer {
   }
 
   block(nodes: MahNode[], depth: number): void {
-    const pad = this.unit.repeat(depth);
+    const marks = this.source ? pairMarks(nodes) : undefined;
+    let pad = this.unit.repeat(depth);
+    const into = (by: number) => (pad = this.unit.repeat((depth += by)));
+    /** A line of Velocity, and the step in or out it makes. */
+    const velocity = (value: string, mark?: Mark) => {
+      const role = mark?.paired ? mark.role : undefined;
+      if (role === 'close' || role === 'branch') into(-1);
+      this.lines.push(pad + (this.source ? shiftStatement(value, pad) : value));
+      if (role === 'open' || role === 'branch') into(1);
+    };
     let pendingBlank = false;
     let printed = false;
     let last: MahNode | undefined;
@@ -127,10 +220,28 @@ class Printer {
           if (printed && (n.value.match(/\n/g) || []).length >= 2) pendingBlank = true;
           continue;
         }
+        // Here each node has its own line, whatever it stood beside.
+        const own = this.source ? velocityLines(`\n${n.value.trim()}\n`) : undefined;
+        if (own && /^[ \t]*\r?\n[ \t]*\r?\n/.test(n.value)) pendingBlank = true;
+        if (own) {
+          const left = marks!.get(n)!.slice();
+          for (const { value, blank } of own) {
+            if (printed && (blank || pendingBlank)) this.lines.push('');
+            pendingBlank = false;
+            velocity(value, pairMarks([{ type: 'text', value }]).values().next().value?.length ? left.shift() : undefined);
+            printed = true;
+          }
+          if (/\n[ \t]*\r?\n[ \t]*$/.test(n.value)) pendingBlank = true;
+          continue;
+        }
         // Text at block level (only possible at the document root).
         if (pendingBlank) this.lines.push('');
         pendingBlank = false;
-        this.lines.push(pad + n.value.trim());
+        if (this.source) {
+          const text = new InlineIndenter(this.unit);
+          into(text.text(`\n${n.value.trim()}`, marks!.get(n)!, depth) - depth);
+          this.lines.push(...text.out.slice(1).split('\n'));
+        } else this.lines.push(pad + n.value.trim());
         printed = true;
         continue;
       }
@@ -138,7 +249,8 @@ class Printer {
       pendingBlank = false;
       printed = true;
       if (n.type !== 'element') {
-        this.lines.push(pad + n.value);
+        if (n.type === 'directive') velocity(n.value, marks?.get(n)?.[0]);
+        else this.lines.push(pad + n.value);
         continue;
       }
       const at = this.lines.length;
@@ -170,7 +282,10 @@ class Printer {
     }
     // Inline or raw content: verbatim after the open tag.
     const tag = this.openTag(node, pad, '>');
-    const body = printInline(node.children, this.source) + `</${node.name}>`;
+    const written = printInline(node.children, this.source);
+    const moves = this.source && !RAW_TEXT_TAGS.has(node.name) && !KEEPS_SPACE.has(node.name) && written.includes('\n') && hasVelocityLine(node.children);
+    // Read again: a directive the editor put in the middle of a line has one of its own now.
+    const body = (moves ? new InlineIndenter(this.unit).print(parseMah(written).doc.children, depth) : written) + `</${node.name}>`;
     const parts = body.split('\n');
     tag[tag.length - 1] += parts[0];
     this.lines.push(...tag, ...parts.slice(1));

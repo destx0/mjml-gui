@@ -174,6 +174,8 @@ describe('completions', () => {
     expect(at('<body>\n  #|\n</body>').items.find((i) => i.label === '#if')!.insert).toBe('#if($1)\n\t$0\n#end');
     expect(at('<p>a #i|</p>').items.find((i) => i.label === '#if')!.insert).toBe('#if($1)$0#end');
     expect(at('#if($a)\n#|').labels.slice(0, 3)).toEqual(['#end', '#else', '#elseif']);
+    // Picked one step in, they go back under the #if.
+    expect(at('  #if($a)\n    #|').items.slice(0, 4).map((i) => i.outdent)).toEqual([2, 2, 2, undefined]);
     expect(at('#foreach($a in $b)\n#|').labels.slice(0, 2)).toEqual(['#end', '#if']);
     expect(at('<p>Order #|</p>').may).toBe(false);
     expect(at('<p>#if(|)</p>')).toMatchObject({ may: true, labels: ['$firstName'] });

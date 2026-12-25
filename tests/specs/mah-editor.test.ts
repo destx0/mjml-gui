@@ -69,7 +69,7 @@ describe('round trip', () => {
   });
 
   test('entities, blank lines and inline markup survive', () => {
-    const src = '<body width="600">\n  <p class="a">Tom &amp; Jerry&nbsp;<b>bold</b> ${name}</p>\n\n  <row gap="8px">\n    <col width="60px"><img src="x.png" width="60" alt=""></col>\n    <col>\n      #if($a)\n      <p>a</p>\n      #end\n    </col>\n  </row>\n  <!-- note -->\n</body>\n';
+    const src = '<body width="600">\n  <p class="a">Tom &amp; Jerry&nbsp;<b>bold</b> ${name}</p>\n\n  <row gap="8px">\n    <col width="60px"><img src="x.png" width="60" alt=""></col>\n    <col>\n      #if($a)\n        <p>a</p>\n      #end\n    </col>\n  </row>\n  <!-- note -->\n</body>\n';
     open('emails/T.mah', src);
     expect(readMah(editor)).toBe(src);
   });

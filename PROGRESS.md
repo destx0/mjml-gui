@@ -943,3 +943,9 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
 - Ctrl+. on a tag: add a column, fluid, order, wrap in `<box>` or `#if`, add the props it needs. A name one or two letters off is a problem with its fix (`tagActions.ts`).
 - *Rename both tags at once* works in .mah and is on by default (a saved setting stays as it was).
 - Not done: inlay hints (their part of Monaco is left out of the build).
+
+## Format indents Velocity (2026-12-25, v1.61.1)
+- In .mah source, what `#if` / `#elseif` / `#else` / `#foreach` / `#macro` / `#define` / `#@macro` (and `#{if}`…) hold is one step in, up to `#end` (`src/mah/velocityLines.ts`, used by `format.ts`). One without its partner moves nothing.
+- A macro call, `$name` or `#[[…]]#` on its own line no longer leaves the whole email unformatted. `#[[…]]#`, `<pre>`, comments and prose stay as written.
+- Saving from the canvas writes the same. Compiled HTML / .vm stays flat between blocks.
+- Typing or picking `#end` / `#else` puts it under its `#if`.

@@ -50,6 +50,7 @@ export function registerCompletions(monaco: any, language: string, complete: typ
           // Attributes and values: as listed, the most useful first.
           sortText: `${it.rank ?? 5}${/^(attribute|value|directive)$/.test(it.kind) ? String(i).padStart(3, '0') : it.label}`,
           ...(it.more ? { command: { id: 'editor.action.triggerSuggest', title: 'Suggest' } } : it.skip ? { command: { id: 'jumpToNextSnippetPlaceholder', title: 'Go on' } } : {}),
+          ...(it.outdent ? { additionalTextEdits: [{ range: { startLineNumber: from.lineNumber, startColumn: 1, endLineNumber: from.lineNumber, endColumn: 1 + it.outdent }, text: '' }] } : {}),
           range,
         })),
       };
@@ -101,8 +102,9 @@ export function registerMahLanguage(monaco: any) {
       { beforeText: tagOpen, action: { indentAction: IndentAction.Indent } },
     ],
     indentationRules: {
-      increaseIndentPattern: /^.*<([a-zA-Z][\w-]*)(\s[^<>]*)?(?<!\/)>(?!.*<\/\1\s*>).*$/,
-      decreaseIndentPattern: /^\s*<\//,
+      // A tag left open, or a Velocity block (as Format has it).
+      increaseIndentPattern: /^.*<([a-zA-Z][\w-]*)(\s[^<>]*)?(?<!\/)>(?!.*<\/\1\s*>).*$|^\s*#(?:\{?(?:if|elseif|else|foreach|macro|define)\b|@)(?!.*#\{?end\b).*$/,
+      decreaseIndentPattern: /^\s*(?:<\/|#\{?(?:end|else|elseif)\b)/,
     },
   });
 

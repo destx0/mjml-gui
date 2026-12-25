@@ -38,7 +38,7 @@ const PAREN_DIRECTIVE = /^#\{?(if|elseif|foreach|set|macro|define|evaluate|parse
 const BARE_DIRECTIVE = /^#\{?(else|end|break|stop)\}?(?![A-Za-z0-9_])/;
 
 /** Index after the `)` matching the `(` at `open`, skipping quoted strings; -1 if unbalanced on this line set. */
-function matchParen(src: string, open: number): number {
+export function matchParen(src: string, open: number): number {
   let depth = 0;
   let quote = '';
   for (let i = open; i < src.length; i++) {

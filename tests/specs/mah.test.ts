@@ -89,7 +89,7 @@ describe('formatMah', () => {
     const src = '<box class="a">\n<p>Hello   <b>there</b></p>\n\n\n\n<row><col>\n#if($x)\n<p>i</p>\n#end\n</col></row></box>';
     const out = formatMah(src);
     expect(out).toBe(
-      '<box class="a">\n  <p>Hello   <b>there</b></p>\n\n  <row>\n    <col>\n      #if($x)\n      <p>i</p>\n      #end\n    </col>\n  </row>\n</box>\n',
+      '<box class="a">\n  <p>Hello   <b>there</b></p>\n\n  <row>\n    <col>\n      #if($x)\n        <p>i</p>\n      #end\n    </col>\n  </row>\n</box>\n',
     );
     expect(formatMah(out)).toBe(out);
   });

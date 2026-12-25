@@ -19,7 +19,7 @@ const MAH = `<body>
     <btn href="https://a.test">Go</btn>
   </section>
   #if($vip)
-  <p>VIP</p>
+    <p>VIP</p>
   #end
 </body>
 `;

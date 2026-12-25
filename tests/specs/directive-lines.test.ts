@@ -19,7 +19,7 @@ test.each(['body', 'section', 'box', 'col', 'IconCard'])('saved in one line in a
   const src = `<${tag}>#if($a.is(")"))#if($b) #end#else#end<img src="x">#foreach($i in $l)<p>#if is a word</p>#end</${tag}>`;
   expect(kinds(src)).toBe(`<${tag} #if($a.is(")")) #if($b) #end #else #end <img #foreach($i in $l) <p "#if is a word #end`);
   const once = formatMah(src);
-  expect(once.split('\n').slice(1, 4)).toEqual(['  #if($a.is(")"))', '  #if($b)', '  #end']);
+  expect(once.split('\n').slice(1, 4)).toEqual(['  #if($a.is(")"))', '    #if($b)', '    #end']);
   expect(formatMah(once)).toBe(once);
 });
 

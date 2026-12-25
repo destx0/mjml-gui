@@ -9,7 +9,7 @@ import { isClientPreview, setClientPreview } from '../clientPreview';
 import { isCodeMode, setCodeMode } from '../codeEditor/toggleCodeDock';
 import { cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evPreview } from '../core/contracts';
 import { evDarkChange, getDarkSettings, isDarkPreview, paintDark } from '../darkMode';
-import { resolveAssets } from '../library/context';
+import { resolveAssets, standInImages } from '../library/context';
 import { templateSource } from '../mah/editor';
 import { TestData, createTestData } from '../testData/controller';
 import { PreviewSwitch } from '../testData/state.svelte';
@@ -50,6 +50,9 @@ const CSS = `
 .${P}-status b { color: var(--mj-fg); font-weight: 600; }
 .${P}-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 24px; }
 .${P}-sheet { flex: none; margin: 0 auto; }
+.${P}-sheet { position: relative; }
+.${P}-none { position: absolute; top: 96px; left: 0; right: 0; margin: 0; text-align: center; font: 500 13px/20px var(--mj-font); color: #6f736e; }
+.${P}-none[hidden] { display: none; }
 .${P}-frame { display: block; transform-origin: 0 0; height: 100%; min-height: 400px; border: 0; background: #fff; border-radius: 2px; box-shadow: var(--mj-frame-shadow, 0 0 0 1px rgba(0,0,0,.1)); }
 .${P}-panel { display: flex; flex-direction: column; overflow: hidden !important; background: var(--mj-bg); font: 12px/16px var(--mj-font); color: var(--mj-fg); }
 .${P}-panel[hidden] { display: none; }
@@ -83,13 +86,22 @@ export default function mountDataPreview(editor: Editor) {
       <div class="${P}-status-text"></div>
       <button type="button" class="${P}-link" title="Return to the editable canvas">Edit canvas</button>
     </div>
-    <div class="${P}-scroll"><div class="${P}-sheet"><iframe class="${P}-frame" title="Email with its test data" sandbox="allow-same-origin"></iframe></div></div>`;
+    <div class="${P}-scroll"><div class="${P}-sheet"><iframe class="${P}-frame" title="Email with its test data" sandbox="allow-same-origin"></iframe><p class="${P}-none" hidden>Nothing to show yet</p></div></div>`;
   const statusBar = overlay.querySelector(`.${P}-status`) as HTMLElement;
   const editBtn = overlay.querySelector(`.${P}-link`) as HTMLButtonElement;
   const statusText = overlay.querySelector(`.${P}-status-text`) as HTMLElement;
   const frame = overlay.querySelector('iframe') as HTMLIFrameElement;
 
   const sheet = frame.parentElement as HTMLElement;
+  /** Only empty conditions, or all of them false for this data: say so, a white sheet looks broken. */
+  const none = overlay.querySelector(`.${P}-none`) as HTMLElement;
+  const noteEmpty = () => {
+    const body = frame.contentDocument?.body;
+    // Without a height nothing is drawn (the preheader is hidden).
+    const drawn = !body || Array.from(body.children).some((el) => el.getBoundingClientRect().height > 1);
+    none.hidden = drawn;
+    none.title = drawn ? '' : 'The email is empty, or its conditions are false for this test data';
+  };
 
   /** As wide and as zoomed as the canvas under it. */
   const canvasFrame = () => editor.Canvas.getFrameEl?.() as HTMLElement | undefined;
@@ -256,13 +268,14 @@ export default function mountDataPreview(editor: Editor) {
     }
     if (!isPreviewVisible()) return;
     try {
-      const out = lang!.render(resolveAssets(html, editor), withDerived(scenarios, testData.fill(ownData(scenarios))));
+      const out = standInImages(resolveAssets(lang!.render(resolveAssets(html, editor), withDerived(scenarios, testData.fill(ownData(scenarios)))), editor));
       const y = frame.contentWindow?.scrollY || 0;
       frame.onload = () => {
         frame.contentWindow?.scrollTo(0, y);
         paintFrameDark();
         // Clicked into: its keys don't reach the page.
         frame.contentDocument?.addEventListener('keydown', (e) => alone && onEsc(e));
+        noteEmpty();
         fitFrame();
       };
       frame.srcdoc = out;

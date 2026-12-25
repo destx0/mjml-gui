@@ -155,6 +155,13 @@ describe('templates in the editor', () => {
     expect(data.items[0]).toHaveProperty('url');
   });
 
+  test('sample data: a loop over plain values has text to show', () => {
+    const src = '#foreach($item in $items)<p>${item}</p>#end';
+    expect(velocity.render(src, scaffoldData(velocity.variables(src)))).toBe('<p>Item</p><p>Item 2</p>');
+    expect(scaffoldData(['categories[]', 'prices[]'])).toEqual({ categories: ['Category', 'Category 2'], prices: [3, 3] });
+    expect(scaffoldData(['items[]'], { items: ['Mine'] })).toEqual({ items: ['Mine'] });
+  });
+
   test('sample data: nested arrays, prototype keys, user values kept', () => {
     const data = scaffoldData(['a[].b[].c', '__proto__.polluted', 'constructor.prototype.x']);
     expect(({} as any).polluted).toBeUndefined();

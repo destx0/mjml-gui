@@ -6,7 +6,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { cmdGetHtml } from '../core/contracts';
-import { resolveAssets } from '../library/context';
+import { resolveAssets, standInImages } from '../library/context';
 import { renderTemplateOutput } from '../templating/renderExport';
 
 /** The whole email (`<html>` to `</html>`), or '' when it doesn't compile. */
@@ -24,7 +24,7 @@ export async function previewHtml(editor: Editor): Promise<string> {
   } catch {
     // Template errors: show the email with its code as written.
   }
-  html = resolveAssets(html, editor);
+  html = standInImages(resolveAssets(html, editor));
   if (!/<html[\s>]/i.test(html)) html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`;
   return html;
 }

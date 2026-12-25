@@ -7,7 +7,7 @@
 import type { Editor } from 'grapesjs';
 import { titled } from '../../../core/contextMenu';
 import { cmdSettings } from '../../../core/contracts';
-import { LibraryContext, resolveAssets } from '../../../library/context';
+import { LibraryContext, resolveAssets, standInImages } from '../../../library/context';
 import { compileMah } from '../../../mah';
 import { ensureSass } from '../../../mah/editor';
 import { activeData, parseScenarios } from '../../../templating/scenarios';
@@ -67,7 +67,7 @@ async function pictureHtml(project: Project, name: string, context: LibraryConte
   } catch {
     // Data that doesn't fit the email: the template as it is.
   }
-  return placeholderTemplateImages(resolveAssets(html, undefined, context));
+  return standInImages(placeholderTemplateImages(resolveAssets(html, undefined, context)));
 }
 
 /** A component of the library on a page of its own, with the library's styles. */
@@ -77,7 +77,7 @@ async function componentHtml(lib: Project, name: string, context: LibraryContext
   if (sheets.some((f) => /\.scss$/i.test(f))) await ensureSass();
   const page = 'emails/library.mah';
   files[page] = `<head>\n${sheets.map((f) => `  <link rel="stylesheet" href="../${f}">`).join('\n')}\n</head>\n<body class="email" width="600">\n  <include src="../components/${name}" />\n</body>\n`;
-  return placeholderTemplateImages(resolveAssets(compileMah(page, { readFile: (p) => files[p] }).html, undefined, context));
+  return standInImages(placeholderTemplateImages(resolveAssets(compileMah(page, { readFile: (p) => files[p] }).html, undefined, context)));
 }
 
 export function createHome(editor: Editor, session: Session) {

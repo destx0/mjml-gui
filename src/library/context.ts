@@ -10,7 +10,7 @@
 import type { Editor } from 'grapesjs';
 import { assetForCid } from '../cidAssets';
 import type { WebFont } from '../webFonts';
-import { cidPlaceholder } from '../placeholder';
+import { cidPlaceholder, placeholderImage } from '../placeholder';
 
 export interface LibraryContext {
   /** Resolve a project-relative asset path to a URL the canvas can load. */
@@ -119,6 +119,26 @@ export function resolveAssets(html: string, editor?: Editor, { assetUrl }: Libra
   }).replace(/url\((['"]?)(\.?\/?assets\/[^'")]+)\1\)/g, (m, q, path) => {
     const url = assetUrl(path.replace(/^\.?\//, ''));
     return url ? `url(${q}${url}${q})` : m;
+  });
+}
+
+/** Can a page load it: an address, not a name, a missing project file or template code (the canvas's rule too, `canvasSrc`). */
+const isLoadable = (src: string) => /^\s*(data:|blob:)/i.test(src) || (/^\s*https?:/i.test(src) && !/\$!?\{?[a-z_]|#(if|set|foreach)\b|\{\{/i.test(src));
+
+/**
+ * Pictures with nothing to load yet (a new image, a file that isn't there, a
+ * variable without a value) as the canvas shows them: a stand-in of their
+ * size. An `<img src="">` has no height, so the email would look empty. Run
+ * after `resolveAssets`, for showing only.
+ */
+export function standInImages(html: string): string {
+  return html.replace(/<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi, (tag) => {
+    const m = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    const src = m ? m[1] ?? m[2] : '';
+    if (isLoadable(src)) return tag;
+    const width = attrNumber(tag, 'width');
+    const url = placeholderImage(width ?? 120, attrNumber(tag, 'height') ?? width ?? 80, { seed: src });
+    return m ? tag.replace(m[0], () => ` src="${url}"`) : tag.replace(/^<img/i, (t) => `${t} src="${url}"`);
   });
 }
 

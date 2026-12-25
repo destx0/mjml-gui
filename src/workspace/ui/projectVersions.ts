@@ -4,7 +4,7 @@
  */
 import type { Editor } from 'grapesjs';
 import type { CodeDockHandle } from '../../codeEditor/dock';
-import { resolveAssets } from '../../library/context';
+import { resolveAssets, standInImages } from '../../library/context';
 import { compileMah } from '../../mah';
 import { ensureSass } from '../../mah/editor';
 import { pref } from '../../settings/preferences';
@@ -35,7 +35,7 @@ async function renderAt(editor: Editor, session: Session, oid: string | null, pa
   if (files[path] == null) return null;
   if (Object.keys(files).some((k) => /\.s[ac]ss$/i.test(k))) await ensureSass();
   const res = compileMah(path, { readFile: (p) => files[p] });
-  return placeholderTemplateImages(resolveAssets(res.html, editor), editor);
+  return standInImages(placeholderTemplateImages(resolveAssets(res.html, editor), editor));
 }
 
 export interface ProjectVersions extends Versions {

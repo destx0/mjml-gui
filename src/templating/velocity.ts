@@ -433,6 +433,11 @@ export function scaffoldData(paths: string[], existing: Record<string, any> = {}
     if (['is', 'if', 'has', 'show', 'enabled', 'can', 'should', 'was', 'did'].includes(words[0])) return true;
     return words.map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
   };
+  /** `items` → "Item", "Item 2". */
+  const plainItems = (key: string) => {
+    const one = sample(key.replace(/ies$/, 'y').replace(/([^s])s$/, '$1'));
+    return typeof one === 'string' && !/[@/]/.test(one) ? [one, `${one} 2`] : [one, one];
+  };
   paths.forEach((path) => {
     let node: any = data;
     const parts = path.split('.');
@@ -444,7 +449,8 @@ export function scaffoldData(paths: string[], existing: Record<string, any> = {}
       const key = isArr ? raw.slice(0, -2) : raw;
       const last = idx === parts.length - 1;
       if (isArr) {
-        if (!Array.isArray(node[key])) node[key] = [{}, {}];
+        // Nothing of an item is read by name: the items are plain values (`$item`).
+        if (!Array.isArray(node[key])) node[key] = last ? plainItems(key) : [{}, {}];
         if (last) return;
         node = node[key];
         // Fill every sample item.

@@ -2,9 +2,22 @@
  * Whether the Compatibility page is open, and how to close it: its own module,
  * so the app menu (which the page's header uses) can ask without a cycle.
  */
+export interface GuideOptions {
+  slug?: string;
+  tab?: 'features' | 'email';
+  query?: string;
+}
+
+export interface GuidePlace {
+  /** Feature the user picked or opened ('' while showing the first result). */
+  slug: string;
+  tab: 'features' | 'email';
+  query: string;
+}
+
 export interface OpenGuide {
   close: (silent?: boolean) => void;
-  go: (opts: { slug?: string; tab?: 'features' | 'email'; query?: string }) => void;
+  go: (opts: GuideOptions) => void;
 }
 
 let open: OpenGuide | null = null;

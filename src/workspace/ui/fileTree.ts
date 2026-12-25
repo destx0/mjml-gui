@@ -9,16 +9,17 @@
  * (global `styles/` + shared `components/`), with live git status, search,
  * inline rename, context menus, and direct Monaco stylesheet opening.
  */
-import {
-  FileTree,
-  type ContextMenuItem,
-  type ContextMenuOpenContext,
-  type FileTreeRenameEvent,
-  type FileTreeRowDecoration,
-  type FileTreeRowDecorationContext,
+import type {
+  ContextMenuItem,
+  ContextMenuOpenContext,
+  FileTree as FileTreeInstance,
+  FileTreeRenameEvent,
+  FileTreeRowDecoration,
+  FileTreeRowDecorationContext,
 } from '@pierre/trees';
 import type { Editor } from 'grapesjs';
 import { tidy, titled } from '../../core/contextMenu';
+import { lazy } from '../../core/lazy';
 import type { UiIconName } from '../../icons';
 import { evCodeStylesheet, getCodeDock } from '../../codeEditor/toggleCodeDock';
 import { evFiles, evRenamed, evState, OpenFile, Session } from '../session';
@@ -40,6 +41,7 @@ import { openInVsCode } from './vscode';
 
 /** What a file is, on top of its menu. */
 const KIND_ICON: Record<string, UiIconName> = { folder: 'folder', email: 'mail', component: 'component', stylesheet: 'style' };
+const loadTrees = lazy(() => import('@pierre/trees'));
 
 /** Custom SVG icon for `.mah` files inside `@pierre/trees`. */
 const MAH_ICON_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -587,7 +589,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
           label: 'Rename',
           run: () => {
             ctx.close({ restoreFocus: false });
-            if (!tree.startRenaming(entry.path)) void actions.renameFile('email', entry.name);
+            if (!tree?.startRenaming(entry.path)) void actions.renameFile('email', entry.name);
           },
         },
         { label: 'Duplicate', icon: 'copy', run: () => void actions.duplicate(entry.name) },
@@ -619,7 +621,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
           label: 'Rename',
           run: () => {
             ctx.close({ restoreFocus: false });
-            if (!tree.startRenaming(entry.path)) void actions.renameFile('component', entry.name);
+            if (!tree?.startRenaming(entry.path)) void actions.renameFile('component', entry.name);
           },
         },
         ...(!project.isLibrary ? [{ label: 'Add to shared library', icon: 'upload' as const, hint: 'All projects', run: () => void actions.addComponentToLibrary(entry.name) }] : []),
@@ -650,7 +652,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
           hint: 'All projects',
           run: () => {
             ctx.close({ restoreFocus: false });
-            if (!tree.startRenaming(entry.path)) void actions.renameStylesheetEntry(entry.stylePath, 'library');
+            if (!tree?.startRenaming(entry.path)) void actions.renameStylesheetEntry(entry.stylePath, 'library');
           },
         },
         { separator: true, label: '' },
@@ -664,7 +666,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
         label: 'Rename',
         run: () => {
           ctx.close({ restoreFocus: false });
-          if (!tree.startRenaming(entry.path)) void actions.renameStylesheetEntry(entry.stylePath, 'project');
+          if (!tree?.startRenaming(entry.path)) void actions.renameStylesheetEntry(entry.stylePath, 'project');
         },
       },
       { label: 'Publish to shared library…', icon: 'upload', hint: 'All projects', run: () => void actions.copyStylesheetToLibrary(entry.stylePath) },
@@ -708,62 +710,75 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     return null;
   };
 
-  const tree = new FileTree({
-    paths: [],
-    flattenEmptyDirectories: false,
-    sort: compareWorkspaceTreeEntries,
-    density: 'compact',
-    search: true,
-    fileTreeSearchMode: 'hide-non-matches',
-    searchBlurBehavior: 'keep',
-    labels: {
-      searchPlaceholder: 'Filter files…',
-      searchAriaLabel: 'Filter workspace files',
-      contextMenuTrigger: 'Actions',
-    },
-    icons: {
-      set: 'complete',
-      colored: true,
-      spriteSheet: MAH_ICON_SPRITE,
-      byFileExtension: {
-        mah: 'mah-file-email',
-      },
-    },
-    unsafeCSS: TREE_UNSAFE_CSS,
-    getRowAttributes: (row) => (row.kind === 'file' && row.path === currentActivePath ? { 'data-active-file': 'true' } : null),
-    renderRowDecoration,
-    renaming: {
-      canRename: (item) => canRenameTreePath(item.path, item.isFolder, treeData.entries, !!session.state.project?.isLibrary),
-      onRename: (ev) => void handleInlineRename(ev),
-      onError: (msg) => toast(msg, { kind: 'error' }),
-    },
-    composition: {
-      contextMenu: {
-        enabled: true,
-        triggerMode: 'both',
-        buttonVisibility: 'when-needed',
-        onOpen: (item, ctx) => {
-          const items = menuItemsFor(item, ctx);
-          if (!items.length) {
-            ctx.close({ restoreFocus: false });
-            return;
-          }
-          const entry = treeData.entries.get(item.path) ?? treeData.entries.get(`${item.path}/`);
-          const name = item.path.replace(/\/$/, '').split('/').pop() || '';
-          menu(ctx.anchorRect, tidy([titled(name, KIND_ICON[String(entry?.kind)] || 'mail'), ...items]), {
-            align: 'left',
-            onClose: () => ctx.close({ restoreFocus: false }),
-          });
+  let tree: FileTreeInstance | null = null;
+  let treePromise: Promise<FileTreeInstance> | null = null;
+  const ensureTree = (): Promise<FileTreeInstance> => {
+    if (tree) return Promise.resolve(tree);
+    return (treePromise ??= loadTrees().then(({ FileTree }) => {
+      const instance = new FileTree({
+        paths: [],
+        flattenEmptyDirectories: false,
+        sort: compareWorkspaceTreeEntries,
+        density: 'compact',
+        search: true,
+        fileTreeSearchMode: 'hide-non-matches',
+        searchBlurBehavior: 'keep',
+        labels: {
+          searchPlaceholder: 'Filter files…',
+          searchAriaLabel: 'Filter workspace files',
+          contextMenuTrigger: 'Actions',
         },
-      },
-    },
-    onSelectionChange: (selectedPaths) => {
-      if (syncingSelection || !selectedPaths.length) return;
-      const entry = treeData.entries.get(selectedPaths[0]);
-      if (!entry || entry.kind === 'folder') return;
-      void openEntry(entry);
-    },
-  });
+        icons: {
+          set: 'complete',
+          colored: true,
+          spriteSheet: MAH_ICON_SPRITE,
+          byFileExtension: {
+            mah: 'mah-file-email',
+          },
+        },
+        unsafeCSS: TREE_UNSAFE_CSS,
+        getRowAttributes: (row) => (row.kind === 'file' && row.path === currentActivePath ? { 'data-active-file': 'true' } : null),
+        renderRowDecoration,
+        renaming: {
+          canRename: (item) => canRenameTreePath(item.path, item.isFolder, treeData.entries, !!session.state.project?.isLibrary),
+          onRename: (ev) => void handleInlineRename(ev),
+          onError: (msg) => toast(msg, { kind: 'error' }),
+        },
+        composition: {
+          contextMenu: {
+            enabled: true,
+            triggerMode: 'both',
+            buttonVisibility: 'when-needed',
+            onOpen: (item, ctx) => {
+              const items = menuItemsFor(item, ctx);
+              if (!items.length) {
+                ctx.close({ restoreFocus: false });
+                return;
+              }
+              const entry = treeData.entries.get(item.path) ?? treeData.entries.get(`${item.path}/`);
+              const name = item.path.replace(/\/$/, '').split('/').pop() || '';
+              menu(ctx.anchorRect, tidy([titled(name, KIND_ICON[String(entry?.kind)] || 'mail'), ...items]), {
+                align: 'left',
+                onClose: () => ctx.close({ restoreFocus: false }),
+              });
+            },
+          },
+        },
+        onSelectionChange: (selectedPaths) => {
+          if (syncingSelection || !selectedPaths.length) return;
+          const entry = treeData.entries.get(selectedPaths[0]);
+          if (!entry || entry.kind === 'folder') return;
+          void openEntry(entry);
+        },
+      });
+      if (destroyed) {
+        instance.cleanUp();
+      } else {
+        tree = instance;
+      }
+      return instance;
+    }));
+  };
 
   const syncActiveSelection = () => {
     const project = session.state.project;
@@ -779,7 +794,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
       componentPath: project.componentPath,
       openStylesheet: openStyle,
     });
-    if (!hasMountedTree) return;
+    if (!hasMountedTree || !tree) return;
     syncingSelection = true;
     try {
       if (currentActivePath) {
@@ -799,11 +814,12 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     const project = session.state.project;
     if (!project || destroyed) {
       treeData = { paths: [], entries: new Map(), gitStatus: [], overriddenStylePaths: new Set(), initialExpandedPaths: [] };
-      if (hasMountedTree) tree.resetPaths([]);
+      if (hasMountedTree && tree) tree.resetPaths([]);
       return;
     }
 
-    const [emails, components, styles] = await Promise.all([
+    const [treeInst, emails, components, styles] = await Promise.all([
+      ensureTree(),
       project.isLibrary ? Promise.resolve([] as string[]) : project.emails(),
       project.components(),
       project.stylesheets(),
@@ -827,7 +843,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
 
     if (destroyed || mine !== refreshSeq) return;
 
-    const prevExpanded = hasMountedTree && lastProjectId === project.id ? tree.getExpandedPaths() : null;
+    const prevExpanded = hasMountedTree && lastProjectId === project.id ? treeInst.getExpandedPaths() : null;
     lastProjectId = project.id;
 
     treeData = buildWorkspaceTreeData({
@@ -844,15 +860,15 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     });
 
     if (!hasMountedTree) {
-      tree.render({ containerWrapper: treeMount });
+      treeInst.render({ containerWrapper: treeMount });
       hasMountedTree = true;
     }
 
     const expanded = prevExpanded && prevExpanded.length ? prevExpanded : treeData.initialExpandedPaths;
     syncingSelection = true;
     try {
-      tree.resetPaths(treeData.paths, { initialExpandedPaths: expanded });
-      tree.setGitStatus(treeData.gitStatus);
+      treeInst.resetPaths(treeData.paths, { initialExpandedPaths: expanded });
+      treeInst.setGitStatus(treeData.gitStatus);
     } finally {
       syncingSelection = false;
     }
@@ -874,15 +890,18 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     void actions.importFiles(dropped);
   });
 
-  const onFiles = () => void refresh();
+  const onFiles = () => {
+    if (hasMountedTree) void refresh();
+  };
   const onState = () => {
+    if (!hasMountedTree) return;
     // Project switched → full reload; same project → update git status + active highlight.
     const id = session.state.project?.id || '';
     if (id !== lastProjectId) {
       void refresh();
       return;
     }
-    if (hasMountedTree && session.state.project) {
+    if (tree && session.state.project) {
       const nextGit = treeData.gitStatus.filter((g) => g.path.startsWith(LIBRARY_PREFIX));
       for (const c of session.state.changes) {
         if (c.state !== 'unmodified' && treeData.entries.has(c.path)) nextGit.push({ path: c.path, status: c.state });
@@ -904,6 +923,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     refresh,
     focusActive: () => {
       syncActiveSelection();
+      if (!tree) return;
       if (currentActivePath) {
         tree.scrollToPath(currentActivePath, { focus: true, offset: 'nearest' });
       } else {
@@ -916,7 +936,10 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
         rows?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus({ preventScroll: true });
       });
     },
-    openSearch: () => tree.openSearch(),
+    openSearch: () => {
+      if (tree) tree.openSearch();
+      else void refresh().then(() => tree?.openSearch());
+    },
     importEmail: () => actions.pasteEmail(),
     importFiles: (files) => actions.importFiles(files),
     pickFiles: () => actions.pickFiles(),
@@ -926,7 +949,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
       editor.off(evState, onState);
       editor.off('workspace:library-changed', onFiles);
       editor.off(evCodeStylesheet, onStyle);
-      tree.cleanUp();
+      tree?.cleanUp();
       wrap.remove();
     },
   };

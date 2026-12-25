@@ -1,4 +1,3 @@
-import loader from '@monaco-editor/loader';
 import { configureCssLint } from './cssLint';
 
 let monacoPromise: Promise<any> | null = null;
@@ -15,8 +14,8 @@ const runWaiting = () => loaded && waiting.splice(0).forEach((fn) => fn(loaded))
 /**
  * Monaco bundled with the app (its own chunk, loaded on first use), so the
  * editor works offline and on a packaged copy. Its language workers are
- * Vite `?worker` chunks too. JS and TS files are coloured but have no language
- * service: the build leaves it out (tools/vite-slim.mjs).
+ * Vite `?worker` chunks too. Unused basic languages, the TS language service,
+ * and unused editor contribs are left out at build time (tools/vite-slim.mjs).
  */
 async function loadBundledMonaco(): Promise<any> {
   const [monaco, editorWorker, cssWorker, htmlWorker, jsonWorker] = await Promise.all([
@@ -34,8 +33,7 @@ async function loadBundledMonaco(): Promise<any> {
       return new editorWorker.default();
     },
   };
-  loader.config({ monaco });
-  return loader.init();
+  return monaco;
 }
 
 /**
@@ -47,8 +45,10 @@ export function loadMonaco(cdnUrl?: string): Promise<any> {
   if (!monacoPromise) {
     let load: Promise<any>;
     if (cdnUrl) {
-      loader.config({ paths: { vs: cdnUrl } });
-      load = loader.init() as Promise<any>;
+      load = import('@monaco-editor/loader').then(({ default: loader }) => {
+        loader.config({ paths: { vs: cdnUrl } });
+        return loader.init() as Promise<any>;
+      });
     } else {
       load = loadBundledMonaco();
     }

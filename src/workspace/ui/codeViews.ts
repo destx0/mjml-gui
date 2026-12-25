@@ -222,7 +222,7 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
   /* ================= mount + keep in step ================= */
   const code = createProjectCode(editor, session, dock, versions);
   dock.mountViews([
-    { id: 'files', label: 'Files', icon: uiIcon('folder'), el: tree.el, title: 'Files', onShow: () => void refreshRelated() },
+    { id: 'files', label: 'Files', icon: uiIcon('folder'), el: tree.el, title: 'Files', onShow: () => { void refreshRelated(); void tree.refresh(); } },
     { id: 'layers', label: 'Layers', icon: uiIcon('layers'), el: dock.sections.panel.el, title: 'Layers: the file’s sections, your own marked ones, conditions and pins; follows the code', onShow: () => dock.sections.show() },
     { id: 'search', label: 'Search', icon: uiIcon('search'), el: code.search.el, title: 'Search and replace in every file (Ctrl+Shift+F)', onShow: () => code.search.refresh() },
     { id: 'changes', label: 'Changes', icon: uiIcon('branch'), el: changesEl, title: 'Changes: save a version' },
@@ -233,7 +233,10 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
     const { project, file, changes } = session.state;
     dock.setSourceLabel(project && file ? file.name : null);
     dock.setViewBadge('changes', project ? changes.filter((c) => c.state !== 'unmodified').length : null);
-    if (dock.isOpen()) dock.refreshChanges();
+    if (dock.isOpen()) {
+      dock.refreshChanges();
+      void tree.refresh();
+    }
     void refreshRelated();
   };
   const reread = () => refreshRelatedSoon();

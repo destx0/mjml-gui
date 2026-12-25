@@ -260,7 +260,7 @@ describe('compat in the editor', () => {
 
   test('the guide opens on a feature and lists this email', async () => {
     open('<body>\n  <p style="gap: 8px">Hi</p>\n</body>\n');
-    editor.runCommand(cmdCompatGuide, { slug: 'css-gap' });
+    await editor.runCommand(cmdCompatGuide, { slug: 'css-gap' });
     await new Promise((resolve) => setTimeout(resolve));
     const guide = document.querySelector('[data-page="compat"]')!;
     expect(guide).toBeTruthy();

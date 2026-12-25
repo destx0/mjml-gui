@@ -10,22 +10,11 @@ import { groupIssues } from './diagnose';
 import { emailIssues } from './emailIssues';
 import { mountComponent } from '../ui/kit/mount';
 import { appHeaderLinks } from '../workspace/ui/appMenu';
-import { openGuide, setOpenGuide } from './guideState';
+import { GuideOptions, GuidePlace, openGuide, setOpenGuide } from './guideState';
 import CompatPage from './view/CompatPage.svelte';
 import type { GuideState } from './view/order';
 
-export interface GuideOptions {
-  slug?: string;
-  tab?: 'features' | 'email';
-  query?: string;
-}
-
-export interface GuidePlace {
-  /** Feature the user picked or opened ('' while showing the first result). */
-  slug: string;
-  tab: 'features' | 'email';
-  query: string;
-}
+export type { GuideOptions, GuidePlace };
 
 export { evCompatGuide };
 

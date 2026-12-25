@@ -1,33 +1,31 @@
 import type { Editor } from 'grapesjs';
+import { cmdCompatGuide } from '../core/contracts';
+import { lazy } from '../core/lazy';
 import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
-import { registerMahLanguage, defineMahTheme, monacoThemeName, setCompletionContext } from './mahLanguage';
 import { createBookmarks, Bookmarks } from './bookmarks';
 import { createChangeMarks } from './changeMarks';
-import { attachClassLinks, RuleAt } from './classLinks';
+import type { RuleAt } from './classLinks';
 import type { CompletionContext } from './completions';
 import { ensureEditorCss } from './editorCss';
 import { addEditorKeys, createEditorOps, EditorOps } from './editorOps';
-import { enableTagColorizer } from './tagColorizer';
-import { enableVmHighlight } from './vmHighlight';
-import { attachComponentLinks, ComponentRef } from './componentLinks';
-import { cssLinter } from './cssLint';
+import type { ComponentRef } from './componentLinks';
 import { pace } from './pace';
-import { attachErrorLens, ErrorLensHandle } from './errorLens';
-import { attachLineLens } from './lineLens';
+import type { ErrorLensHandle } from './errorLens';
 import { createProblemsButton } from './problemsButton';
 import { closeProblemsList, isProblemsListOpen } from './problemsList';
 import { createSections, Sections } from './sections';
 import { createSpaceBack } from './spaceBack';
-import { keepCssMessage } from './diagnostics';
 import type { Diagnostic, ValidationError } from './diagnostics';
 import { isRuleOff } from '../compat/lintConfig';
-import { linkDiagnostics } from '../compat/linkChecks';
-import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../compat/monaco';
+import type { CompatEditorHandle } from '../compat/monaco';
 import { onCompatSettings } from '../compat/settings';
 import type { CompatIssue } from '../compat/diagnose';
 import { ensureCompatStyles, issueCounts, openCompatPopover } from '../compat/ui';
 import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
+
+type MonacoFeatures = typeof import('./monacoFeatures');
+const loadMonacoFeatures = lazy(() => import('./monacoFeatures'));
 
 export interface CodeDockLayoutState {
   open: boolean;
@@ -534,7 +532,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     compatBtn.hidden = !found;
   };
   const offCompatSettings = onCompatSettings(paintCompat);
-  const monacoTheme = () => monacoThemeName();
+  let mf: MonacoFeatures | null = null;
+  const monacoTheme = () => mf!.monacoThemeName();
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
 
@@ -609,7 +608,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   /** Unknown properties, bad colors… (the compiler doesn't mind those). */
   const lintStyle = async (mine: number) => {
     const model = styleEditor?.getModel?.();
-    const lint = model && cssLinter(monaco, model.getLanguageId() === 'css' ? 'css' : 'scss');
+    const lint = model && mf?.cssLinter(monaco, model.getLanguageId() === 'css' ? 'css' : 'scss');
     if (!lint) return;
     try {
       const found = await lint(model);
@@ -683,8 +682,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       return;
     }
     try {
-      styleLens = attachLineLens(monaco, styleEditor, { keep: (m) => keepCssMessage(m.message) });
-      styleCompat = attachCompat(editor, monaco, styleEditor, { format: () => 'stylesheet', onUpdate: paintCompat });
+      styleLens = mf!.attachLineLens(monaco, styleEditor, { keep: (m) => mf!.keepCssMessage(m.message) });
+      styleCompat = mf!.attachCompat(editor, monaco, styleEditor, { format: () => 'stylesheet', onUpdate: paintCompat });
     } catch {
       // checks are optional
     }
@@ -857,7 +856,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     disposeColorizer = null;
     if (colorizerEnabled && monaco && sourceEditor && monacoReady && !useFallback) {
       try {
-        disposeColorizer = enableTagColorizer(monaco, sourceEditor);
+        disposeColorizer = mf!.enableTagColorizer(monaco, sourceEditor);
       } catch {
         disposeColorizer = null;
       }
@@ -1044,6 +1043,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       if (destroyed || open) return;
       open = true;
       el.classList.add('is-open');
+      startMonaco();
       layoutDock();
       handle.refresh();
       try {
@@ -1590,15 +1590,19 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   if (side === 'left') mountParent.insertBefore(el, mountParent.firstChild);
   else mountParent.appendChild(el);
 
-  // Async Monaco init — textarea fallback stays authoritative until ready.
-  deps
-    .loadMonaco()
-    .then((m: any) => {
+  // Async Monaco init — deferred until the dock is first opened; textarea fallback stays authoritative until ready.
+  let monacoStarted = false;
+  const startMonaco = () => {
+    if (monacoStarted || destroyed) return;
+    monacoStarted = true;
+    Promise.all([deps.loadMonaco(), loadMonacoFeatures()])
+    .then(([m, features]: [any, MonacoFeatures]) => {
       if (destroyed) return;
       monaco = m;
+      mf = features;
       try {
-        registerMahLanguage(monaco);
-        defineMahTheme(monaco);
+        features.registerMahLanguage(monaco);
+        features.defineMahTheme(monaco);
         // Read before the Monaco editor exists: getSource() prefers it.
         const initialSource = fallbackSource.value;
         const dockPrefOpts = monacoPrefsOptions();
@@ -1616,7 +1620,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           stickyScroll: { enabled: false },
           renderValidationDecorations: 'on',
         });
-        deps.completions && setCompletionContext(sourceEditor.getModel?.(), deps.completions);
+        deps.completions && features.setCompletionContext(sourceEditor.getModel?.(), deps.completions);
         htmlEditor = monaco.editor.create(monacoHtmlEl, {
           value: fallbackHtml.value,
           language: 'html',
@@ -1665,15 +1669,15 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         }
         try {
           ensureCompatStyles();
-          compat = attachCompat(editor, monaco, sourceEditor, { onUpdate: paintCompat });
+          compat = features.attachCompat(editor, monaco, sourceEditor, { onUpdate: paintCompat });
           paintCompat();
         } catch {
           compat = null; // checks are optional
         }
         try {
-          lens = attachErrorLens(monaco, sourceEditor, {
+          lens = features.attachErrorLens(monaco, sourceEditor, {
             validate: async (src) => (deps.validate ? await deps.validate(src) : (await deps.compile(src)).errors) || [],
-            extra: (src) => linkDiagnostics(src, (rule) => isRuleOff(editor, rule)),
+            extra: (src) => features.linkDiagnostics(src, (rule) => isRuleOff(editor, rule)),
             onChange: problems.paint,
             canIgnore: () => true,
           });
@@ -1697,20 +1701,20 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         sourceReplaced();
         if (deps.files) {
           try {
-            disposeClassLinks = attachClassLinks(monaco, sourceEditor, { files: deps.files, open: (at) => project?.openRule(at) });
+            disposeClassLinks = features.attachClassLinks(monaco, sourceEditor, { files: deps.files, open: (at) => project?.openRule(at) });
           } catch {
             disposeClassLinks = null; // links are optional
           }
         }
         try {
-          disposeVm = enableVmHighlight(monaco, sourceEditor);
+          disposeVm = features.enableVmHighlight(monaco, sourceEditor);
         } catch {
           disposeVm = null; // highlighting is optional
         }
         const links = deps.componentLinks;
         if (links) {
           try {
-            disposeLinks = attachComponentLinks(monaco, sourceEditor, {
+            disposeLinks = features.attachComponentLinks(monaco, sourceEditor, {
               resolve: (ref) => links.resolve(ref),
               // Unapplied code is applied first, so following a link never drops it.
               open: async (path) => {
@@ -1733,6 +1737,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       useFallback = true;
       paintTabs();
     });
+  };
 
   const unsubAppPrefs = appPreferences.subscribe((p) => {
     const next = monacoPrefsOptions(p);

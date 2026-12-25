@@ -19,7 +19,7 @@
  * closing them goes back to the email they were opened from.
  */
 import type { Editor } from 'grapesjs';
-import { GuidePlace, closeCompatGuide } from '../compat/guide';
+import { GuidePlace, closeCompatGuide } from '../compat/guideState';
 import {
   cmdCompatGuide,
   cmdPngFixer,
@@ -33,7 +33,7 @@ import {
   evStudio,
 } from '../core/contracts';
 import { appPreferences } from '../settings/preferences';
-import { SettingsSectionId, isSettingsSection } from '../settings/sections';
+import { SettingsSectionId, isSettingsSection } from '../settings/sectionMeta';
 import { Session, evRenamed, evState, OpenFile } from './session';
 import { setCovered } from '../ui/cover';
 import type { Home } from './ui/home';

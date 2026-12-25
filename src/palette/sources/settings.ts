@@ -7,7 +7,7 @@ import type { Editor } from 'grapesjs';
 import { PaletteItem, PaletteStep } from '../../core/palette';
 import { cmdSettings } from '../../core/contracts';
 import { SETTINGS, Setting, isChanged, resetSetting, setSetting, valueText } from '../../settings/schema';
-import { SETTINGS_SECTIONS } from '../../settings/sections';
+import { SETTINGS_SECTION_META } from '../../settings/sectionMeta';
 import type { SettingsSectionId } from '../../settings/ui';
 import { askStep } from '../steps';
 
@@ -52,7 +52,7 @@ function choices(editor: Editor, s: Setting): PaletteStep {
 /** `studio`: Studio is open, and its own commands hold these settings. */
 export function settingCommands(editor: Editor, reveal: Reveal, studio: boolean): PaletteItem[] {
   const titles: Record<string, string> = {};
-  SETTINGS_SECTIONS.forEach((s) => (titles[s.id] = s.title));
+  SETTINGS_SECTION_META.forEach((s) => (titles[s.id] = s.title));
   return SETTINGS.filter((s) => !(studio && s.studioOwns)).map((s): PaletteItem => {
     const on = s.control.kind === 'toggle' ? !!s.get() : undefined;
     return {
@@ -87,7 +87,7 @@ const ROWS: { section: SettingsSectionId; row: string; title: string; keywords: 
 
 /** Settings' pages, and the rows above. */
 export function settingPages(editor: Editor, reveal: Reveal): PaletteItem[] {
-  return SETTINGS_SECTIONS.map(
+  return SETTINGS_SECTION_META.map(
     (s): PaletteItem => ({ id: `settings:${s.id}`, title: `Settings: ${s.title}`, category: 'Settings', icon: s.icon, keywords: `preferences options page ${s.keywords}`, run: () => reveal(s.id) }),
   ).concat(
     ROWS.filter((r) => !r.workspace || !!(editor as any).workspace?.state.workspace).map((r) => ({

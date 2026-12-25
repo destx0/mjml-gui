@@ -16,9 +16,9 @@ import { isMahActive } from '../mah/editor/state';
 import exportEml from './exportEml';
 import exportMenu from './exportMenu';
 import sendPanel from '../send/page';
-import studio from '../htmlTools/studio';
+import studio from '../htmlTools/page';
 import pngFixer from '../pngFixer/page';
-import settings from '../settings/page';
+import settings from '../settings/command';
 
 export { cmdDeviceCustom, cmdDeviceDesktop, cmdDeviceMobile, cmdDeviceTablet, cmdGetHtml, cmdGetSource };
 

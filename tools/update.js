@@ -12,9 +12,15 @@
  *   node update.js            update when there is a newer build
  *   node update.js --check    only say whether there is one
  *   node update.js --force    download and install it again anyway
+ *   node update.js --zip      download the zip, not the smaller Brotli file
  *   node update.js --from https://mamail.pugg.in    another mahMail address
  *   node update.js --setup    install a new copy (default %LOCALAPPDATA%\mahMail,
  *                             or --dir <folder>), add the shortcuts, start it
+ *
+ * The server has each build twice: a zip, which every copy can read, and the
+ * same files packed with Brotli, about a quarter smaller. latest.json names
+ * both. This file asks for the Brotli one, and for the zip with --zip or when
+ * the Brotli one can't be had. Copies from before Brotli know only the zip.
  *
  * Then restart `node serve.js` (Ctrl+C, and start it again).
  *
@@ -141,6 +147,31 @@ function unzip(buf) {
   return files;
 }
 
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const CHECKSUM = 'the download is incomplete or changed on the way (checksum)';
+
+/**
+ * The newest build's files: the Brotli file (a zip without compression, packed
+ * as a whole) when the server has one, unless `zipOnly`; else the zip.
+ */
+async function fetchFiles(from, latest, zipOnly, log) {
+  const get = async (build) => {
+    log(`Downloading ${(build.size / 1048576).toFixed(1)} MB...`);
+    const data = await download(`${from}/api/update/${build.file}`);
+    if (sha256(data) !== build.sha256) throw new Error(CHECKSUM);
+    return data;
+  };
+  const br = latest.brotli;
+  if (!zipOnly && br && br.file && br.sha256 && typeof zlib.brotliDecompressSync === 'function') {
+    try {
+      return unzip(zlib.brotliDecompressSync(await get(br), { maxOutputLength: 512 * 1048576 }));
+    } catch (err) {
+      log(`The smaller download didn't work (${err.message}): using the zip.`);
+    }
+  }
+  return unzip(await get({ ...latest, file: latest.file || 'mahmail-update.zip' }));
+}
+
 /** `src` into `dest`: a rename when it can (one step), else a copy over the old one (a file in use on Windows). */
 function put(src, dest, old) {
   if (fs.existsSync(dest)) {
@@ -192,16 +223,12 @@ async function install(from = DEFAULT_FROM, opts = {}) {
   const c = await check(from, HERE);
   if (!c.available && !opts.force) return { ...c, updated: false, files: 0, server: false, worker: false };
   const { latest } = c;
-  log(`Downloading ${(latest.size / 1048576).toFixed(1)} MB...`);
-  let zip;
+  let files;
   try {
-    zip = await download(`${c.from}/api/update/${latest.file || 'mahmail-update.zip'}`);
+    files = await fetchFiles(c.from, latest, opts.zip, log);
   } catch (err) {
-    fail(`the download failed (${err.message}).`);
+    fail(`the download failed (${err.message}). Try again.`);
   }
-  if (crypto.createHash('sha256').update(zip).digest('hex') !== latest.sha256) fail('the download is incomplete or changed on the way (checksum). Try again.');
-
-  const files = unzip(zip);
   const fresh = path.join(HERE, '.update-new');
   const old = path.join(HERE, '.update-old');
   fs.mkdirSync(HERE, { recursive: true });
@@ -323,7 +350,7 @@ async function main() {
     console.log(`Newest: ${label(c.latest)}${c.latest.builtAt ? `, built ${c.latest.builtAt.replace('T', ' ').slice(0, 16)} UTC` : ''}`);
     return console.log(c.available ? '\nAn update is ready: run  node update.js' : '\nUp to date.');
   }
-  const r = await install(FROM, { force: flag('--force'), log: (m) => console.log(m) });
+  const r = await install(FROM, { force: flag('--force'), zip: flag('--zip'), log: (m) => console.log(m) });
   console.log(`Newest: ${label(r.latest)}${r.latest.builtAt ? `, built ${r.latest.builtAt.replace('T', ' ').slice(0, 16)} UTC` : ''}`);
   if (!r.updated) return console.log('\nUp to date.');
   console.log(`\nUpdated to ${label(r.latest)} (${r.files} files). Your .env was left as it was.`);

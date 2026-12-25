@@ -25,7 +25,9 @@
      `vite build`, so `dist-app/` and the hosted app update immediately; no
      service restart needed unless `tools/serve.js`, the APIs it loads,
      `mahmail-serve` or `mahmail.service` changed).
-     The same build also writes `dist-pkg/mahmail-update.zip` (no `.env`) and
+     The same build also writes `dist-pkg/mahmail-update.zip` (no `.env`), the
+     same files as `mahmail-update.br` (Brotli, smaller: what `update.js` asks
+     for; copies from before v1.60.3 and `install.ps1` read the zip) and
      `latest.json`, which the hosted server serves at `/api/update/`: on the
      office PC, `node update.js` installs it. `tools/serve.js` changed? Restart
      `mahmail.service` so the hosted app serves the update route.

@@ -19,21 +19,30 @@
  * recipients are set in Settings → Sending on the PC it runs on, which writes
  * .env there. It is never committed (dist-pkg/ is git-ignored).
  *
- * Also written: dist-pkg/mahmail-update.zip (the same files) and
- * dist-pkg/latest.json, and dist-pkg/mahmail.tgz (the npx installer). The hosted server (tools/serve.js) serves both at
- * /api/update/, which is where `node update.js` on that PC gets them.
+ * Also written: dist-pkg/mahmail-update.zip (the same files),
+ * dist-pkg/mahmail-update.br (the same again, packed with Brotli: smaller),
+ * dist-pkg/latest.json, which names both, and dist-pkg/mahmail.tgz (the npx
+ * installer). The hosted server (tools/serve.js) serves them at /api/update/,
+ * which is where `node update.js` on that PC gets them.
+ *
+ * All of it is made in dist-pkg/.next and moved over at the end: packing takes
+ * half a minute, and the server keeps offering the last build meanwhile.
  */
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
+const { promisify } = require('util');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist-app');
-const OUT = path.join(ROOT, 'dist-pkg');
+const FINAL = path.join(ROOT, 'dist-pkg');
+const OUT = path.join(FINAL, '.next');
 const STAGE = path.join(OUT, 'mahmail');
 const ZIP = path.join(OUT, 'mahmail-app.zip');
 const UPDATE_ZIP = path.join(OUT, 'mahmail-update.zip');
+const UPDATE_BR = path.join(OUT, 'mahmail-update.br');
 
 /** The server's files: serve.js, what it requires, and what those require. */
 const TOOLS = ['serve.js', 'mail-api.js', 'url-check-api.js', 'placeholders.js', 'outlook-render-api.js', 'outlook-worker-host.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js'];
@@ -131,33 +140,64 @@ Update to the newest version (needs internet; keeps your .env):
 
   node update.js            then restart node serve.js
   node update.js --check    only say whether there is a newer one
+  node update.js --zip      download the zip, not the smaller Brotli file
 `;
 fs.writeFileSync(path.join(STAGE, 'README.txt'), readme.replace(/\n/g, '\r\n'));
 
-// The update (`node update.js` on the PC): everything but .env, and what it is.
-execFileSync('zip', ['-r', '-q', '-X', UPDATE_ZIP, 'mahmail'], { cwd: OUT, stdio: 'inherit' });
-const updateBytes = fs.readFileSync(UPDATE_ZIP);
-fs.writeFileSync(
-  path.join(OUT, 'latest.json'),
-  JSON.stringify({ app: 'mahmail', version, commit, builtAt, file: 'mahmail-update.zip', size: updateBytes.length, sha256: crypto.createHash('sha256').update(updateBytes).digest('hex') }, null, 2) + '\n'
-);
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const zip = (file, ...options) => execFileSync('zip', [...options, '-r', '-q', '-X', file, 'mahmail'], { cwd: OUT, stdio: 'inherit' });
 
-// No .env (the user's choice, 2026-12-18): the settings are made in the app on the PC it runs on.
-execFileSync('zip', ['-r', '-q', '-X', ZIP, 'mahmail'], { cwd: OUT, stdio: 'inherit' });
-fs.rmSync(STAGE, { recursive: true, force: true });
+/** The npx install (`npx -y https://mahmail.pugg.in/mahmail.tgz`): a tiny package whose bin is
+ * update.js; with no app beside it, it installs a copy (setup()). npm wants the files in package/. */
+function packInstaller() {
+  const NPX = path.join(OUT, 'npx');
+  fs.mkdirSync(path.join(NPX, 'package'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'tools', 'update.js'), path.join(NPX, 'package', 'update.js'));
+  fs.writeFileSync(
+    path.join(NPX, 'package', 'package.json'),
+    JSON.stringify({ name: 'mahmail', version, description: 'Installs or updates mahMail (no administrator, no .exe)', bin: { mahmail: 'update.js' }, engines: { node: '>=18' }, license: 'UNLICENSED' }, null, 2) + '\n'
+  );
+  execFileSync('tar', ['-czf', path.join(OUT, 'mahmail.tgz'), '-C', NPX, 'package'], { stdio: 'inherit' });
+}
 
-// The npx install (`npx -y https://mahmail.pugg.in/mahmail.tgz`): a tiny package whose bin is
-// update.js; with no app beside it, it installs a copy (setup()). npm wants the files in package/.
-const NPX = path.join(OUT, 'npx');
-fs.rmSync(NPX, { recursive: true, force: true });
-fs.mkdirSync(path.join(NPX, 'package'), { recursive: true });
-fs.copyFileSync(path.join(ROOT, 'tools', 'update.js'), path.join(NPX, 'package', 'update.js'));
-fs.writeFileSync(
-  path.join(NPX, 'package', 'package.json'),
-  JSON.stringify({ name: 'mahmail', version, description: 'Installs or updates mahMail (no administrator, no .exe)', bin: { mahmail: 'update.js' }, engines: { node: '>=18' }, license: 'UNLICENSED' }, null, 2) + '\n'
-);
-execFileSync('tar', ['-czf', path.join(OUT, 'mahmail.tgz'), '-C', NPX, 'package'], { stdio: 'inherit' });
-fs.rmSync(NPX, { recursive: true, force: true });
+/** The same files packed with Brotli: a zip that only holds them, so Brotli sees all of them as one text. */
+async function packBrotli() {
+  const plain = path.join(OUT, 'plain.zip');
+  zip(plain, '-0');
+  const bytes = fs.readFileSync(plain);
+  const { BROTLI_PARAM_QUALITY, BROTLI_PARAM_LGWIN, BROTLI_PARAM_SIZE_HINT } = zlib.constants;
+  // 10, not 11: half the time for 2 % more.
+  const packed = await promisify(zlib.brotliCompress)(bytes, { params: { [BROTLI_PARAM_QUALITY]: 10, [BROTLI_PARAM_LGWIN]: 24, [BROTLI_PARAM_SIZE_HINT]: bytes.length } });
+  fs.writeFileSync(UPDATE_BR, packed);
+  return packed;
+}
 
-const mb = (fs.statSync(ZIP).size / 1048576).toFixed(1);
-console.log(`${path.relative(ROOT, ZIP)}  ${mb} MB  (mahMail ${version}${commit ? ` ${commit}` : ''})`);
+async function pack() {
+  // No .env in any of them (the user's choice, 2026-12-18): the settings are made in the app on the PC it runs on.
+  zip(ZIP);
+  fs.copyFileSync(ZIP, UPDATE_ZIP);
+  packInstaller();
+  const br = await packBrotli();
+  const bytes = fs.readFileSync(UPDATE_ZIP);
+  // `file`, `size` and `sha256` are the zip's: copies from before Brotli, and install.ps1, read only those.
+  const latest = {
+    app: 'mahmail',
+    version,
+    commit,
+    builtAt,
+    file: 'mahmail-update.zip',
+    size: bytes.length,
+    sha256: sha256(bytes),
+    brotli: { file: 'mahmail-update.br', size: br.length, sha256: sha256(br) },
+  };
+  fs.writeFileSync(path.join(OUT, 'latest.json'), JSON.stringify(latest, null, 2) + '\n');
+  for (const name of ['mahmail-app.zip', 'mahmail.tgz', 'mahmail-update.zip', 'mahmail-update.br', 'latest.json']) fs.renameSync(path.join(OUT, name), path.join(FINAL, name));
+  fs.rmSync(OUT, { recursive: true, force: true });
+  const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
+  console.log(`dist-pkg/mahmail-app.zip  ${mb(bytes.length)}, updates ${mb(br.length)}  (mahMail ${version}${commit ? ` ${commit}` : ''})`);
+}
+
+pack().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

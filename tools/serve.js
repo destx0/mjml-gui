@@ -95,9 +95,10 @@ try {
 }
 
 // Updates for the portable copy (`node update.js` on the office PC): the newest package
-// without .env, from this checkout's dist-pkg/ (written by `npm run package:app`).
+// without .env, from this checkout's dist-pkg/ (written by `npm run package:app`). The .br is the
+// same files packed with Brotli, for an update.js that knows it; older copies ask for the zip.
 const UPDATES = path.resolve(process.env.MAHMAIL_UPDATES || path.join(__dirname, '..', 'dist-pkg'));
-const UPDATE_FILES = { 'latest.json': 'application/json; charset=utf-8', 'mahmail-update.zip': 'application/zip' };
+const UPDATE_FILES = { 'latest.json': 'application/json; charset=utf-8', 'mahmail-update.zip': 'application/zip', 'mahmail-update.br': 'application/octet-stream' };
 function serveUpdate(req, res) {
   const m = /^\/api\/update\/([^/?#]+)(?:[?#]|$)/.exec(req.url || '');
   if (!m) return false;

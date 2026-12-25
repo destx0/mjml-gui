@@ -1630,6 +1630,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           automaticLayout: true,
           stickyScroll: { enabled: false },
         });
+        features.attachTagHelp(monaco, sourceEditor);
         spaceBack.watch(sourceEditor);
         sourceEditor.onDidChangeModelContent?.((e: any) => {
           paintTabs();
@@ -1677,7 +1678,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         try {
           lens = features.attachErrorLens(monaco, sourceEditor, {
             validate: async (src) => (deps.validate ? await deps.validate(src) : (await deps.compile(src)).errors) || [],
-            extra: (src) => features.linkDiagnostics(src, (rule) => isRuleOff(editor, rule)),
+            extra: async (src) => [
+              ...features.linkDiagnostics(src, (rule) => isRuleOff(editor, rule)),
+              ...features.nameDiagnostics(src, await features.contextOf(sourceEditor.getModel?.())),
+            ],
             onChange: problems.paint,
             canIgnore: () => true,
           });

@@ -4,12 +4,12 @@
  * classes, colours, images, links and variables from the open project
  * (`CompletionContext`).
  */
-import { VOID_TAGS } from '../mah/ast';
+import { INLINE_TAGS, VOID_TAGS } from '../mah/ast';
 import { CSS_PROPS } from '../mah/cssProps';
 import type { ComponentPropSpec } from '../mah/include';
-import { AttrKind, AttrSpec, GLOBAL_ATTRS, TAGS } from '../mah/schema';
+import { AttrKind, AttrSpec, GLOBAL_ATTRS, TAGS, TagSpec, useful } from '../mah/schema';
 
-export type CompletionKind = 'tag' | 'component' | 'attribute' | 'value' | 'class' | 'color' | 'property' | 'variable' | 'image' | 'link';
+export type CompletionKind = 'tag' | 'component' | 'attribute' | 'value' | 'class' | 'color' | 'property' | 'variable' | 'image' | 'link' | 'directive';
 
 export interface CompletionItem {
   label: string;
@@ -19,7 +19,10 @@ export interface CompletionItem {
   snippet?: boolean;
   /** Short note beside the label. */
   detail?: string;
+  /** Markdown, shown beside the list. */
   doc?: string;
+  /** Goes on to the snippet's next stop (the first is back in the tag, for its attributes). */
+  skip?: boolean;
   /** Lower comes first. */
   rank?: number;
   /** Ask again right after (a value follows the attribute). */
@@ -36,6 +39,8 @@ export interface Completions {
 
 export interface ComponentInfo {
   name: string;
+  /** The note its file starts with. */
+  about?: string;
   props: ComponentPropSpec[];
   lists: { name: string; props: ComponentPropSpec[] }[];
   /** Named content areas ('' = the default one). */
@@ -51,6 +56,14 @@ export interface CompletionContext {
   /** `cid:logo`, `assets/photo.jpg`. */
   images?: string[];
   links?: { name: string; url: string }[];
+  /** Values the project already gives this attribute, most used first. */
+  used?: (tag: string, attr: string) => string[];
+  /** What inboxes make of a CSS property: `ok`, or who doesn't take it. */
+  cssSupport?: (prop: string) => { ok: boolean; text: string; missing: boolean } | undefined;
+  /** What the test data in use has for `lead.city`. */
+  testValue?: (path: string) => { value: unknown; from: string } | undefined;
+  /** The address a picture of the project shows from; '' when there is no such picture. */
+  imageUrl?: (src: string) => string;
 }
 
 interface Open {
@@ -173,14 +186,16 @@ function itemProps(ctx: CompletionContext, stack: Open[]): ComponentPropSpec[] {
 }
 
 const PROP_ATTR: Record<string, AttrKind> = { color: 'color', image: 'image', url: 'link' };
+const PROP_DOC: Record<string, string> = { color: 'Color', image: 'Picture', url: 'Address', boolean: 'On or off', number: 'Number', textarea: 'Text, several lines', select: 'One of a list', text: 'Text' };
 const propAttr = (p: ComponentPropSpec): AttrSpec => ({
-  doc: p.default === undefined ? 'Required' : `Default: ${p.default || 'empty'}`,
+  doc: PROP_DOC[p.kind],
+  ...(p.default === undefined ? {} : { default: p.default || 'empty' }),
   ...(PROP_ATTR[p.kind] ? { kind: PROP_ATTR[p.kind] } : {}),
   ...(p.kind === 'boolean' ? { values: ['true', 'false'] } : p.options ? { values: p.options } : {}),
 });
 
 /** The attributes of `tag`, its own first. */
-function attrsFor(tag: string, ctx: CompletionContext, stack: Open[]): { own: Record<string, AttrSpec>; required: Set<string> } {
+export function attrsFor(tag: string, ctx: CompletionContext, stack: Open[]): { own: Record<string, AttrSpec>; required: Set<string> } {
   const comp = ctx.components?.find((c) => c.name === tag);
   const props = tag === 'item' ? itemProps(ctx, stack) : comp?.props;
   if (props) return { own: Object.fromEntries(props.map((p) => [p.name, propAttr(p)])), required: new Set(props.filter((p) => p.default === undefined).map((p) => p.name)) };
@@ -190,6 +205,27 @@ function attrsFor(tag: string, ctx: CompletionContext, stack: Open[]): { own: Re
   return { own, required: new Set() };
 }
 
+const IN_LABEL = new Set(['btn', 'a', 'p', 'h1', 'h2', 'h3', 'h4', 'span', 'strong', 'b', 'em', 'i']);
+
+/** An attribute, for the pane beside the list. */
+function attrDoc(name: string, a: AttrSpec, required: boolean): string {
+  const lines = [`**${name}**${required ? ' · required' : ''}`, a.doc];
+  if (a.values?.length) lines.push(a.values.map((v) => `\`${v}\``).join(' · '));
+  if (a.default) lines.push(`Not set: ${a.default}`);
+  if (a.note) lines.push(a.note);
+  return lines.join('\n\n');
+}
+
+function tagDoc(name: string, t: TagSpec, about = t.doc): string {
+  const lines = [`\`<${name}>\``, about];
+  if (t.writes) lines.push(`Writes: ${t.writes}`);
+  if (t.example) lines.push(`\`\`\`html\n${t.example}\n\`\`\``);
+  const attrs = Object.entries(t.attrs || {});
+  if (attrs.length) lines.push(attrs.map(([n, a]) => `- \`${n}\` ${a.doc}`).join('\n'));
+  if (t.note) lines.push(t.note);
+  return lines.join('\n\n');
+}
+
 function tagItems(ctx: CompletionContext, stack: Open[]): CompletionItem[] {
   const parent = stack[stack.length - 1]?.name || '';
   const parentComp = ctx.components?.find((c) => c.name === parent);
@@ -197,8 +233,11 @@ function tagItems(ctx: CompletionContext, stack: Open[]): CompletionItem[] {
   Object.entries(TAGS).forEach(([name, t]) => {
     if (name === 'item' && !parentComp?.lists.length) return;
     const fits = t.inside?.includes(parent) || (name === 'item' && !!parentComp);
+    // Text goes in a button or a link, not blocks.
+    const rank = fits ? 0 : t.inside || (IN_LABEL.has(parent) && !INLINE_TAGS.has(name)) ? 4 : 2;
     const snippet = t.snippet ?? (VOID_TAGS.has(name) || t.empty ? ' $0/>' : `>$0</${name}>`);
-    items.push({ label: name, kind: 'tag', insert: `${name}${snippet}`, snippet: true, detail: t.doc, rank: fits ? 0 : t.inside ? 4 : 2 });
+    items.push({ label: name, kind: 'tag', insert: `${name}${snippet}`, snippet: true, detail: t.doc, doc: tagDoc(name, t), rank, skip: snippet.startsWith('$1>') });
+    t.variants?.forEach((v) => items.push({ label: v.label, kind: 'tag', insert: `${name}${v.snippet}`, snippet: true, detail: v.doc, doc: tagDoc(name, t, v.doc), rank, skip: v.snippet.includes('$1>') }));
   });
   (ctx.components || []).forEach((c) => {
     let n = 0;
@@ -215,7 +254,11 @@ function tagItems(ctx: CompletionContext, stack: Open[]): CompletionItem[] {
       insert: `${c.name}${required.join('')}${body}`,
       snippet: true,
       detail: 'Component',
-      doc: [...c.props, ...c.lists.flatMap((l) => l.props)].map((p) => `${p.name}${p.default === undefined ? ' (required)' : ` = ${p.default || 'empty'}`}`).join('\n'),
+      doc: [
+        `\`<${c.name}>\``,
+        ...(c.about ? [c.about] : []),
+        [...c.props, ...c.lists.flatMap((l) => l.props)].map((p) => `- \`${p.name}\` ${PROP_DOC[p.kind].toLowerCase()}, ${p.default === undefined ? '**required**' : `\`${p.default || 'empty'}\` when not set`}`).join('\n'),
+      ].filter(Boolean).join('\n\n'),
       rank: 1,
     });
   });
@@ -224,6 +267,13 @@ function tagItems(ctx: CompletionContext, stack: Open[]): CompletionItem[] {
 
 const colorItems = (ctx: CompletionContext): CompletionItem[] =>
   (ctx.colors || []).map((c) => ({ label: c.name, kind: 'color', insert: c.value, detail: c.value, color: c.value, rank: 0 }));
+
+/** CSS that takes a length in px. */
+const SIZED = /^(?:font-size|letter-spacing|(?:min-|max-)?(?:width|height)|(?:padding|margin)(?:-\w+)?|border-(?:radius|width|spacing)|top|left|right|bottom)$/;
+
+/** `16` typed → `16px`. */
+const unitItems = (typed: string, units: string[]): CompletionItem[] =>
+  /^\d*[1-9]\d*$/.test(typed) ? units.filter((u) => u !== '%' || Number(typed) <= 100).map((u, i) => ({ label: `${typed}${u}`, kind: 'value', insert: `${typed}${u}`, rank: i })) : [];
 
 /** Inside CSS (`style="…"`, `<style>`): a property, or the value of one. */
 function cssAt(css: string, offset: number, ctx: CompletionContext): Completions {
@@ -242,7 +292,17 @@ function cssAt(css: string, offset: number, ctx: CompletionContext): Completions
     return {
       from: offset - typed.length,
       to: offset,
-      items: Object.entries(CSS_PROPS).map(([name, p]) => ({ label: name, kind: 'property', insert: `${name}:`, more: !!(p.values || p.color), rank: name.startsWith('mso-') ? 3 : 1 })),
+      items: Object.entries(CSS_PROPS).map(([name, p]) => {
+        const support = ctx.cssSupport?.(name);
+        return {
+          label: name,
+          kind: 'property',
+          insert: `${name}:`,
+          more: !!(p.values || p.color),
+          rank: name.startsWith('mso-') ? 4 : support?.missing ? 3 : support && !support.ok ? 2 : 1,
+          ...(support && !support.ok ? { detail: support.text } : {}),
+        };
+      }),
     };
   }
   const prop = decl.slice(0, colon).trim();
@@ -251,7 +311,7 @@ function cssAt(css: string, offset: number, ctx: CompletionContext): Completions
   if (cid) return { from: offset - cid[1].length, to: offset, items: imageItems(ctx) };
   const typed = /[^\s,]*$/.exec(written)![0];
   const spec = CSS_PROPS[prop];
-  const items: CompletionItem[] = [];
+  const items: CompletionItem[] = SIZED.test(prop) ? unitItems(typed, ['px']) : [];
   if (isColorProp(prop) || /^border/.test(prop)) items.push(...colorItems(ctx));
   // A whole value ("Arial, sans-serif") only at its start.
   const first = !written.slice(0, written.length - typed.length).trim();
@@ -269,13 +329,47 @@ function variableStart(text: string): string | undefined {
   return /(?:\{\{[^{}\n]*|\$!?\{?[\w.]*)$/.exec(text)?.[0];
 }
 
+/** `#`, `#fo`: a directive being typed. In the middle of a line only from its first letter ("Order #"). */
+const directiveStart = (before: string): string | undefined => {
+  const m = /(^|[\s>"';}])(#[a-z]*)$/.exec(before);
+  return m && (m[2].length > 1 || /(?:^|\n)[ \t]*#$/.test(before)) ? m[2] : undefined;
+};
+/** `#if(`, `#if($a && `: where a variable goes. */
+const wantsVariable = (before: string) => /#\{?(?:if|elseif)\}?\s*\((?:[^()\n]*[\s(!&|=<>])?$/.test(before);
+
+/** The blocks still open at the end of `before`: `if`, `foreach`. */
+function openDirectives(before: string): string[] {
+  const open: string[] = [];
+  for (const [, word] of before.replace(/##.*$/gm, '').matchAll(/#\{?(if|foreach|define|macro|end)\b/g)) word === 'end' ? open.pop() : open.push(word);
+  return open;
+}
+
+/** Velocity: a block on lines of its own, or all on one inside a line or value. */
+function directiveItems(before: string, typed: string): CompletionItem[] {
+  const inside = openDirectives(before.slice(0, before.length - typed.length));
+  const own = /(?:^|\n)[ \t]*$/.test(before.slice(0, before.length - typed.length));
+  const body = own ? '\n\t$0\n' : '$0';
+  const top = inside[inside.length - 1];
+  const item = (label: string, insert: string, detail: string, rank: number, more = false): CompletionItem => ({ label, kind: 'directive', insert, snippet: true, detail, rank, more });
+  return [
+    ...(top ? [item('#end', '#end', `Closes the #${top}`, 0)] : []),
+    ...(top === 'if' ? [item('#else', own ? '#else\n\t$0' : '#else$0', 'When no condition above is true', 1), item('#elseif', `#elseif($1)${own ? '\n\t$0' : '$0'}`, 'Another condition', 1, true)] : []),
+    item('#if', `#if($1)${body}#end`, 'Shown only when a condition is true', 2, true),
+    item('#if … #else', own ? '#if($1)\n\t$2\n#else\n\t$0\n#end' : '#if($1)$2#else$0#end', 'One or the other', 2, true),
+    item('#foreach', `#foreach(\\$\${1:item} in \\$\${2:items})${body}#end`, 'Repeats for every item of a list', 3),
+    item('#set', '#set(\\$${1:name} = ${2:"value"})$0', 'Sets a variable; prints nothing', 4),
+  ];
+}
+
 /** `#anchor`s of the source. */
 const anchorsOf = (src: string) => Array.from(new Set(Array.from(src.matchAll(/\sid\s*=\s*"([^"$#{}\s]+)"/g), (m) => m[1])));
 
 /** Is there anything to complete here at all? (Most of what's typed is text.) */
 export function mayComplete(src: string, offset: number): boolean {
   const { kind } = spotAt(src, offset);
-  return kind === 'text' ? variableStart(src.slice(Math.max(0, offset - 80), offset)) !== undefined : kind !== 'none';
+  if (kind !== 'text') return kind !== 'none';
+  const before = src.slice(Math.max(0, offset - 160), offset);
+  return variableStart(before) !== undefined || directiveStart(before) !== undefined || wantsVariable(before);
 }
 
 export function completionsAt(src: string, offset: number, ctx: CompletionContext = {}): Completions | null {
@@ -289,7 +383,9 @@ export function completionsAt(src: string, offset: number, ctx: CompletionContex
   }
   if (spot.kind === 'tag') return { from: spot.from, to: offset + (src[offset] === '>' ? 1 : 0), items: tagItems(ctx, stack) };
   if (spot.kind === 'text') {
-    const typed = variableStart(src.slice(Math.max(0, offset - 80), offset));
+    const directive = directiveStart(src.slice(0, offset));
+    if (directive !== undefined) return { from: offset - directive.length, to: offset, items: directiveItems(src.slice(0, offset), directive) };
+    const typed = variableStart(src.slice(Math.max(0, offset - 80), offset)) ?? (wantsVariable(src.slice(Math.max(0, offset - 160), offset)) ? '' : undefined);
     return typed === undefined ? null : { from: offset - typed.length, to: closeOf(src, offset), items: variableItems(ctx) };
   }
   if (spot.kind === 'attr') {
@@ -298,7 +394,7 @@ export function completionsAt(src: string, offset: number, ctx: CompletionContex
     const taken = new Set(spot.attrs);
     const inComponentUse = !!ctx.components?.some((c) => c.name === stack[stack.length - 1]?.name && (c.areas.some(Boolean) || c.lists.some((l) => l.name)));
     // A component's attributes are its props: `class` or `hide-on` do nothing there.
-    const all = { ...(isUse || spot.tag === 'item' ? {} : GLOBAL_ATTRS), ...own };
+    const all = { ...own, ...(isUse || spot.tag === 'item' ? {} : GLOBAL_ATTRS), ...own };
     if (inComponentUse) all.into = GLOBAL_ATTRS.into;
     else delete all.into;
     // The rest of a name already written is replaced; its value is kept.
@@ -309,13 +405,14 @@ export function completionsAt(src: string, offset: number, ctx: CompletionContex
       from: spot.from,
       to,
       items: Object.entries(all)
-        .filter(([name]) => !taken.has(name))
+        .filter(([name, a]) => !taken.has(name) && useful(a, spot.attrs || []))
         .map(([name, a]) => ({
           label: name,
           kind: 'attribute',
           insert: a.kind === 'bool' || hasValue ? name : `${name}="$1"$0`,
           snippet: !(a.kind === 'bool' || hasValue),
-          detail: a.doc,
+          detail: required.has(name) ? `Required · ${a.doc.toLowerCase()}` : a.doc,
+          doc: attrDoc(name, a, required.has(name)),
           more: !hasValue && !!(a.values || (a.kind && a.kind !== 'bool')) ? true : name === 'into',
           rank: required.has(name) ? 0 : name in own ? 1 : 2,
         })),
@@ -325,10 +422,14 @@ export function completionsAt(src: string, offset: number, ctx: CompletionContex
   const value = spot.value!;
   const typedVar = variableStart(value);
   if (typedVar !== undefined && typedVar !== '') return { from: offset - typedVar.length, to: closeOf(src, offset), items: variableItems(ctx) };
+  if (wantsVariable(value)) return { from: offset, to: offset, items: variableItems(ctx) };
   const name = spot.attr!;
-  if (name === 'style') return cssAt(value, offset, ctx);
   const { own } = attrsFor(spot.tag!, ctx, stack);
   const spec = own[name] || GLOBAL_ATTRS[name];
+  const directive = spec?.kind && spec.kind !== 'class' ? undefined : directiveStart(value);
+  // A `#` alone in a value is as likely a colour or an anchor.
+  if (directive && directive.length > 1) return { from: offset - directive.length, to: offset, items: directiveItems(`"${value}`, directive) };
+  if (name === 'style') return cssAt(value, offset, ctx);
   if (name === 'class') {
     const typed = /\S*$/.exec(value)![0];
     const have = new Set(value.slice(0, value.length - typed.length).split(/\s+/));
@@ -340,7 +441,11 @@ export function completionsAt(src: string, offset: number, ctx: CompletionContex
   const end = src.indexOf(quote, offset);
   // Up to the closing quote, unless it's on another line (it isn't this one's).
   const to = end >= 0 && !src.slice(offset, end).includes('\n') ? end : offset;
-  const items: CompletionItem[] = (spec?.values || []).map((v, i) => ({ label: v, kind: 'value', insert: v, rank: Math.min(i, 9) }));
+  const items: CompletionItem[] = spec?.units ? unitItems(value, spec.units) : [];
+  // What the project uses first, then the usual ones.
+  const used = spec && !spec.kind && (spec.units || spec.values) ? (ctx.used?.(spot.tag!, name) || []).filter((v) => v !== value).slice(0, 4) : [];
+  used.forEach((v, i) => items.some((x) => x.label === v) || items.push({ label: v, kind: 'value', insert: v, detail: 'Used in this project', rank: 1 + i }));
+  (spec?.values || []).forEach((v, i) => items.some((x) => x.label === v) || items.push({ label: v, kind: 'value', insert: v, rank: Math.min(i + 1 + used.length, 9) }));
   if (spec?.kind === 'color') items.push(...colorItems(ctx));
   if (spec?.kind === 'image') items.push(...imageItems(ctx));
   if (spec?.kind === 'link') {

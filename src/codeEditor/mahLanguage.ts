@@ -4,7 +4,9 @@
  */
 
 import { formatMah } from '../mah/format';
-import { CompletionContext, CompletionKind, completionsAt, mayComplete } from './completions';
+import { CompletionKind, completionsAt, mayComplete } from './completions';
+import { contextOf, setCompletionContext } from './projectContext';
+import { registerTagHelp } from './tagHover';
 import { currentThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME } from '../ui/theme';
 import { OMARCHY_THEMES, buildMonacoThemeData } from '../ui/themeTokens';
 import { registerVmLanguageFeatures } from './vmHighlight';
@@ -12,46 +14,42 @@ import { registerVmLanguageFeatures } from './vmHighlight';
 /** Monaco language id of the code view. */
 export const MAH_LANGUAGE = 'mah';
 
-/** What each model's completions know of its project (components, classes, variables…). */
-const contexts = new WeakMap<object, () => CompletionContext | Promise<CompletionContext>>();
-
-/** Complete `model` with its project's components, classes, colours, images, links and variables. */
-export function setCompletionContext(model: object | null | undefined, read: () => CompletionContext | Promise<CompletionContext>): void {
-  model && contexts.set(model, read);
-}
+export { setCompletionContext };
 
 /** Monaco's icon for each kind of completion. */
 const COMPLETION_ICONS: Record<CompletionKind, string> = {
-  tag: 'Property', component: 'Module', attribute: 'Field', value: 'EnumMember', class: 'Class', color: 'Color', property: 'Property', variable: 'Variable', image: 'File', link: 'Reference',
+  tag: 'Property', component: 'Module', attribute: 'Field', value: 'EnumMember', class: 'Class', color: 'Color', property: 'Property', variable: 'Variable', image: 'File', link: 'Reference', directive: 'Keyword',
 };
 
 /** Completions for the models of `language`, from the project (or file) each was given. */
 export function registerCompletions(monaco: any, language: string, complete: typeof completionsAt) {
   const L = monaco.languages;
   L.registerCompletionItemProvider(language, {
-    triggerCharacters: ['<', '/', ' ', '"', "'", ':', ';', '$', '{', '.', '#'],
+    // Digits: `16` offers `16px` (Monaco itself never completes a number).
+    triggerCharacters: ['<', '/', ' ', '"', "'", ':', ';', '$', '{', '.', '#', '(', ...'0123456789'],
     provideCompletionItems: async (model: any, position: any) => {
       const src: string = model.getValue();
       const offset: number = model.getOffsetAt(position);
       // Most of what's typed is text: don't read the project for it.
       if (!mayComplete(src, offset)) return { suggestions: [] };
-      const found = complete(src, offset, (await contexts.get(model)?.()) || {});
+      const found = complete(src, offset, await contextOf(model));
       if (!found || model.isDisposed?.()) return { suggestions: [] };
       const from = model.getPositionAt(found.from);
       const to = model.getPositionAt(found.to);
       const range = { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column };
       const K = L.CompletionItemKind;
       return {
-        suggestions: found.items.map((it) => ({
+        suggestions: found.items.map((it, i) => ({
           label: it.detail ? { label: it.label, description: it.detail } : it.label,
           kind: K[it.color ? 'Color' : COMPLETION_ICONS[it.kind]] ?? K.Snippet,
           // A colour's icon is a swatch of its documentation.
-          documentation: it.color ?? it.doc,
+          documentation: it.color ?? (it.doc && { value: it.doc }),
           insertText: it.insert,
           ...(it.snippet ? { insertTextRules: L.CompletionItemInsertTextRule.InsertAsSnippet } : {}),
           filterText: it.kind === 'color' ? `${it.label} ${it.insert}` : it.label,
-          sortText: `${it.rank ?? 5}${it.label}`,
-          ...(it.more ? { command: { id: 'editor.action.triggerSuggest', title: 'Suggest' } } : {}),
+          // Attributes and values: as listed, the most useful first.
+          sortText: `${it.rank ?? 5}${/^(attribute|value|directive)$/.test(it.kind) ? String(i).padStart(3, '0') : it.label}`,
+          ...(it.more ? { command: { id: 'editor.action.triggerSuggest', title: 'Suggest' } } : it.skip ? { command: { id: 'jumpToNextSnippetPlaceholder', title: 'Go on' } } : {}),
           range,
         })),
       };
@@ -212,6 +210,7 @@ export function registerMahLanguage(monaco: any) {
 
   registerCompletions(monaco, MAH_LANGUAGE, completionsAt);
   registerVmLanguageFeatures(monaco);
+  registerTagHelp(monaco, MAH_LANGUAGE);
 
   L.registerDocumentFormattingEditProvider(MAH_LANGUAGE, {
     provideDocumentFormattingEdits: (model: any) => [

@@ -34,7 +34,7 @@ export interface ErrorLensOptions {
   /** Debounce after typing, ms (default: by what a check costs). */
   delay?: number;
   /** More checks of the text itself (links, images). */
-  extra?: (src: string) => Diagnostic[];
+  extra?: (src: string) => Diagnostic[] | Promise<Diagnostic[]>;
   /** Offer "Ignore …" quick fixes (ignore comments are dropped from the output). */
   canIgnore?: () => boolean;
   /** Icons in the glyph margin (default on). */
@@ -97,13 +97,18 @@ function registerQuickFixes(monaco: any) {
             if (!d.fix || String(d.code) !== String(m.code)) return;
             const a = model.getPositionAt(d.start);
             if (a.lineNumber !== m.startLineNumber || a.column !== m.startColumn) return;
-            const b = model.getPositionAt(d.end);
             actions.push({
               title: d.fix.title,
               kind: 'quickfix',
               isPreferred: true,
               diagnostics: [m],
-              edit: { edits: [{ resource: model.uri, versionId: model.getVersionId(), textEdit: { range: new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column), text: d.fix.text } }] },
+              edit: {
+                edits: [{ start: d.start, end: d.end, text: d.fix.text }, ...(d.fix.also || [])].map((c) => {
+                  const from = model.getPositionAt(c.start);
+                  const to = model.getPositionAt(c.end);
+                  return { resource: model.uri, versionId: model.getVersionId(), textEdit: { range: new monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column), text: c.text } };
+                }),
+              },
             });
           });
         });
@@ -264,8 +269,12 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
       mapped = [{ severity: 'error', message: String(err?.message ?? err), start: 0, end: 1, source: opts.source ?? '.mah' }];
     }
     const entities = await loadEntities().catch(() => null); // didn't load: the other checks still show
+    const extra = (await opts.extra?.(src)) ?? [];
     if (disposed || thisRun !== runSeq) return [];
-    mapped.push(...(entities?.entityDiagnostics(src) ?? []), ...(opts.extra?.(src) ?? []));
+    // The same problem from a check that knows the fix: that one.
+    const lineOf = (d: Diagnostic) => model.getPositionAt(d.start).lineNumber;
+    mapped = mapped.filter((d) => !d.code || !extra.some((e) => e.fix && e.code === d.code && lineOf(e) === lineOf(d)));
+    mapped.push(...(entities?.entityDiagnostics(src) ?? []), ...extra);
     const diags = mapped.filter(
       (d) => d.severity === 'error' || !ignored(model.getPositionAt(d.start).lineNumber, ruleOfMarker({ owner: OWNER_MAH, code: d.code })),
     );

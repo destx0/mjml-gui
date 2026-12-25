@@ -134,6 +134,9 @@ export function codeItems(at: MenuAt, parts: CodeMenuParts = {}): MenuItem[] | n
     SEP,
     !locked && problemAtCursor(ed) && act('Fix the problem here…', 'editor.action.quickFix', 'check', 'Mod+.'),
     component,
+    // Its own actions, in .mah: a problem there has them under "Fix the problem here".
+    !locked && !text && thing && (thing.kind === 'tag' || thing.kind === 'attribute') && act('Add an attribute…', 'mah.addAttribute', 'plus', 'Alt+Enter'),
+    !locked && !text && thing?.kind === 'tag' && !problemAtCursor(ed) && !!act('', 'mah.addAttribute') && act('Change this tag…', 'editor.action.quickFix', 'code', 'Mod+.'),
     ...(thing ? ofThing(thing) : []),
     !locked && !!text && act('Change every occurrence', 'editor.action.changeAll', 'swap', 'Mod+F2'),
     !!text && lines === 1 && { label: 'Search it everywhere', icon: 'search', run: () => openPalette('%', text.trim()) },

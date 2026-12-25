@@ -934,3 +934,12 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
 - The same switch as in the editor (`code.full`): a quick press flips between the code and the canvas on the whole page;
   *Side by side* is the third tile. Remembered on this computer (`codeFull` in Studio's prefs).
 - Under the full-page code the preview keeps its size and scroll, so nothing is drawn again. Asking for something in it (Clients, findings, DevTools) brings it back.
+
+## Help while writing .mah (2026-12-25, v1.61.0)
+- Hover a tag, attribute or component: what it does, what is set, and links that add or change it (`src/codeEditor/tagHelp.ts`, drawn by `tagHover.ts`). Pictures show small, variables their value in the test data in use.
+- One source for hovers and completions: `src/mah/schema.ts` (`default`, `note`, `example`, `writes`, `variants`, `units`, `unless`, `needs`). A component's text is the note its file starts with.
+- Completions: Velocity after `#`, row / section / btn variants, `16` → `16px`, the project's own values first, CSS that inboxes don't take last.
+- After `<row>`, `<box>` or `<section>`, Shift+Tab goes back into the tag; Alt+Enter lists what the tag at the cursor takes.
+- Ctrl+. on a tag: add a column, fluid, order, wrap in `<box>` or `#if`, add the props it needs. A name one or two letters off is a problem with its fix (`tagActions.ts`).
+- *Rename both tags at once* works in .mah and is on by default (a saved setting stays as it was).
+- Not done: inlay hints (their part of Monaco is left out of the build).

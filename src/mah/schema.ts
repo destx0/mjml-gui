@@ -10,13 +10,44 @@ export interface AttrSpec {
   /** Default `text`; `bool` is written without a value (`no-stack`). */
   kind?: AttrKind;
   values?: string[];
+  /** What it is when not set, in words or as a value. */
+  default?: string;
+  /** What an inbox makes of it, when that needs knowing. */
+  note?: string;
+  /** Does nothing beside these. */
+  unless?: string[];
+  /** Only does something with this one. */
+  needs?: string;
+  /** Units a number can take (`16` → `16px`). */
+  units?: string[];
+}
+
+/** Would the attribute do something on a tag that has `attrs`? */
+export const useful = (spec: AttrSpec, attrs: string[]): boolean => !spec.unless?.some((n) => attrs.includes(n)) && (!spec.needs || attrs.includes(spec.needs));
+
+/** Another way to start a tag, offered beside the plain one. */
+export interface TagVariant {
+  label: string;
+  doc: string;
+  /** After the tag's name, like `TagSpec.snippet`. */
+  snippet: string;
 }
 
 export interface TagSpec {
   doc: string;
   attrs?: Record<string, AttrSpec>;
-  /** Snippet after the name (`$0` = cursor): default a closing tag, or ` />` for void ones. */
+  /**
+   * Snippet after the name (`$0` = cursor): default a closing tag, or ` />` for void ones.
+   * One that starts with `$1>` begins after it: Shift+Tab goes back into the tag, for its attributes.
+   */
   snippet?: string;
+  variants?: TagVariant[];
+  /** What the compiler writes for it. */
+  writes?: string;
+  /** A small piece of email that uses it. */
+  example?: string;
+  /** What an inbox makes of it, when that needs knowing. */
+  note?: string;
   /** Only useful directly inside one of these. */
   inside?: string[];
   /** Never has children. */
@@ -25,7 +56,8 @@ export interface TagSpec {
 
 const ALIGN: AttrSpec = { doc: 'Where it sits', values: ['left', 'center', 'right'] };
 const VALIGN: AttrSpec = { doc: 'Vertical alignment', values: ['top', 'middle', 'bottom'] };
-const WIDTH: AttrSpec = { doc: 'Width: px or %' };
+const WIDTH: AttrSpec = { doc: 'Width: px or %', units: ['px', '%'] };
+const HOVER_NOTE = 'Apple Mail, Gmail on the web and Outlook.com show it; elsewhere the button stays as it is.';
 const HREF: AttrSpec = { doc: 'Address: https://…, mailto:, tel:, #anchor or a token', kind: 'link' };
 const SRC: AttrSpec = { doc: 'Picture: cid:name, assets/… or https://…', kind: 'image' };
 
@@ -35,7 +67,7 @@ export const GLOBAL_ATTRS: Record<string, AttrSpec> = {
   style: { doc: 'Inline CSS', kind: 'style' },
   id: { doc: 'Links to #id jump here' },
   'hide-on': { doc: 'Hide on phones, or on desktop (and in Outlook)', values: ['mobile', 'desktop'] },
-  'hide-at': { doc: 'Width hide-on switches at (px)' },
+  'hide-at': { doc: 'Width hide-on switches at (px)', default: 'the width columns stack at', units: ['px'] },
   dir: { doc: 'Text direction', values: ['ltr', 'rtl'] },
   lang: { doc: 'Language, for screen readers', values: ['en', 'fr', 'de', 'es', 'nl', 'ar'] },
   title: { doc: 'Tooltip' },
@@ -46,49 +78,78 @@ export const GLOBAL_ATTRS: Record<string, AttrSpec> = {
 };
 
 const BLOCK: Record<string, AttrSpec> = {
-  height: { doc: 'At least this tall (px), padding included; Outlook too' },
-  valign: { ...VALIGN, doc: 'Where the content sits when a height is set' },
+  height: { doc: 'At least this tall (px), padding included; Outlook too', default: 'as tall as its content', units: ['px'] },
+  valign: { ...VALIGN, doc: 'Where the content sits when a height is set', needs: 'height', default: 'middle' },
 };
 
 export const TAGS: Record<string, TagSpec> = {
   section: {
     doc: 'Full-width band with its own background; Outlook draws its background image',
-    attrs: { 'max-width': { doc: 'Wider than the email (px)' }, 'full-bleed': { doc: 'Background across the window', kind: 'bool' }, align: ALIGN, ...BLOCK },
+    snippet: '$1>\n\t$2\n</section>$0',
+    writes: 'A table as wide as the email, with one cell',
+    example: '<section style="background-color:#eef3f1;padding:24px">\n  <h2>Your order</h2>\n</section>',
+    variants: [{ label: 'section full width', doc: 'Its background goes across the window', snippet: ' full-bleed$1>\n\t$2\n</section>$0' }],
+    attrs: { 'max-width': { doc: 'Wider than the email (px)', default: 'the email’s width', units: ['px'] }, 'full-bleed': { doc: 'Background across the window', kind: 'bool' }, align: ALIGN, ...BLOCK },
   },
-  box: { doc: 'Container: background, padding, border', attrs: { width: WIDTH, align: ALIGN, ...BLOCK } },
+  box: {
+    doc: 'Container: background, padding, border',
+    snippet: '$1>$2</box>$0',
+    writes: 'A table with one cell, so padding and borders hold in Outlook',
+    example: '<box style="padding:16px;border-radius:8px">\n  <p>Kept together</p>\n</box>',
+    attrs: { width: WIDTH, align: ALIGN, ...BLOCK },
+  },
   row: {
     doc: 'Row of columns: side by side, stacked on phones',
-    snippet: '>\n\t<col>$1</col>\n\t<col>$0</col>\n</row>',
+    snippet: '$1>\n\t<col>$2</col>\n\t<col>$3</col>\n</row>$0',
+    writes: 'A table with a cell for each column',
+    example: '<row gap="16px">\n  <col width="60px"><img src="cid:icon" alt="" width="60"></col>\n  <col><p>Fast delivery</p></col>\n</row>',
+    variants: [
+      { label: 'row 3 columns', doc: 'Three columns, 16px apart', snippet: ' gap="16px"$1>\n\t<col>$2</col>\n\t<col>$3</col>\n\t<col>$4</col>\n</row>$0' },
+      { label: 'row icon + text', doc: 'A small picture beside its text, on phones too', snippet: ' gap="16px" valign="middle" no-stack$1>\n\t<col width="60px"><img src="$2" width="60" height="60" alt=""></col>\n\t<col>\n\t\t<p>$3</p>\n\t</col>\n</row>$0' },
+      { label: 'row fluid', doc: 'Two columns that stack without media queries (Gmail apps)', snippet: ' gap="16px" fluid$1>\n\t<col>$2</col>\n\t<col>$3</col>\n</row>$0' },
+    ],
     attrs: {
-      gap: { doc: 'Space between columns (px)', values: ['8px', '16px', '24px'] },
-      'stack-at': { doc: 'Columns stack below this width (px)' },
-      'no-stack': { doc: 'Stay side by side on phones', kind: 'bool' },
-      'stack-on': { doc: 'The devices columns are stacked on, side by side on the others', values: ['desktop', 'desktop tablet', 'desktop mobile', 'tablet', 'tablet mobile', 'mobile'] },
-      'tablet-at': { doc: 'Tablets are up to this wide, for stack-on (px)' },
-      fluid: { doc: 'Stack without media queries (Gmail apps)', kind: 'bool' },
-      valign: VALIGN,
-      dir: { doc: 'rtl: the last column shows first on desktop', values: ['ltr', 'rtl'] },
-      width: WIDTH,
+      gap: { doc: 'Space between columns (px)', values: ['8px', '16px', '24px'], default: '0', units: ['px'] },
+      'no-stack': { doc: 'Stay side by side on phones', kind: 'bool', unless: ['stack-on', 'stack-at', 'fluid'] },
+      'stack-at': { doc: 'Columns stack below this width (px)', unless: ['no-stack'], values: ['480px', '600px'], default: 'the email’s stack-at', units: ['px'] },
+      valign: { ...VALIGN, default: 'top' },
+      fluid: { doc: 'Stack without media queries (Gmail apps)', kind: 'bool', unless: ['no-stack', 'stack-on'], note: 'Gmail’s apps drop media queries for some accounts: a fluid row stacks there too.' },
+      'stack-on': { default: 'mobile', unless: ['no-stack', 'fluid'], doc: 'The devices columns are stacked on, side by side on the others', values: ['desktop', 'desktop tablet', 'desktop mobile', 'tablet', 'tablet mobile', 'mobile'] },
+      'tablet-at': { needs: 'stack-on', doc: 'Tablets are up to this wide, for stack-on (px)', default: '991px', units: ['px'] },
+      dir: { doc: 'rtl: the last column shows first on desktop', values: ['ltr', 'rtl'], default: 'ltr' },
+      width: { ...WIDTH, default: '100%' },
       align: ALIGN,
     },
   },
-  col: { doc: 'Column of a <row>', inside: ['row'], attrs: { width: { doc: 'px or %; empty shares the rest', values: ['50%', '33%', '67%', '25%'] }, valign: VALIGN, align: ALIGN } },
+  col: {
+    doc: 'Column of a <row>',
+    inside: ['row'],
+    writes: 'A cell of the row’s table',
+    example: '<col width="33%"><p>A third of the row</p></col>',
+    attrs: { width: { doc: 'px or %; empty shares the rest', values: ['50%', '33%', '67%', '25%'], default: 'an equal share of the rest', units: ['px', '%'] }, valign: { ...VALIGN, default: 'the row’s valign' }, align: ALIGN },
+  },
   btn: {
     doc: 'Button that works everywhere: rounded in Outlook too',
     snippet: ' href="${1:https://}">$0</btn>',
+    writes: 'A link in a table; with rounded corners, a drawn shape for classic Outlook',
+    example: '<btn href="https://example.com" align="center">Track your parcel</btn>',
+    note: 'Classic Outlook needs side padding in px, or a width, to round the corners.',
+    variants: [{ label: 'btn full on phones', doc: 'As wide as the screen below 480px', snippet: ' href="${1:https://}" full-at="480px">$0</btn>' }],
     attrs: {
       href: HREF,
-      width: { doc: 'Fixed width (px); empty fits the label' },
+      width: { doc: 'Fixed width (px); empty fits the label', default: 'as wide as its label', units: ['px'] },
       align: ALIGN,
-      'full-at': { doc: 'Full width below this screen width (px)' },
-      'hover-bg': { doc: 'Fill under the pointer', kind: 'color' },
-      'hover-color': { doc: 'Label colour under the pointer', kind: 'color' },
-      'hover-border': { doc: 'Border colour under the pointer', kind: 'color' },
+      'full-at': { doc: 'Full width below this screen width (px)', values: ['480px', '600px'], default: 'never', units: ['px'] },
+      'hover-bg': { doc: 'Fill under the pointer', kind: 'color', note: HOVER_NOTE },
+      'hover-color': { doc: 'Label colour under the pointer', kind: 'color', note: HOVER_NOTE },
+      'hover-border': { doc: 'Border colour under the pointer', kind: 'color', note: HOVER_NOTE },
       target: { doc: 'Where the link opens', values: ['_blank'] },
     },
   },
   img: {
     doc: 'Image',
+    example: '<img src="cid:logo" alt="Little Wren Coffee" width="160">',
+    note: 'Classic Outlook ignores a width set in CSS: give it the attribute.',
     snippet: ' src="$1" alt="$2" width="$3" />$0',
     attrs: { src: SRC, alt: { doc: 'What it shows; empty when decorative' }, width: { doc: 'Width in px (Outlook needs it)' }, height: { doc: 'Height in px' }, align: ALIGN, srcset: { doc: 'Retina sources' } },
   },
@@ -117,34 +178,51 @@ export const TAGS: Record<string, TagSpec> = {
   blockquote: { doc: 'Quote' },
   grid: {
     doc: 'Children in a grid of equal cells',
+    writes: 'A table for each row, with cells of one width',
+    example: '<grid cols="3" gap="10px">\n  <img src="cid:one" alt="" width="180">\n  <img src="cid:two" alt="" width="180">\n  <img src="cid:three" alt="" width="180">\n</grid>',
     snippet: ' cols="${1:2}" gap="${2:16px}">\n\t$0\n</grid>',
-    attrs: { cols: { doc: 'Cells a row', values: ['2', '3', '4'] }, gap: { doc: 'Space between cells (px)' }, 'row-gap': { doc: 'Space between rows (px)' }, valign: VALIGN },
+    attrs: { cols: { doc: 'Cells a row', values: ['2', '3', '4'], default: '2' },
+      gap: { doc: 'Space between cells (px)', values: ['8px', '16px', '24px'], default: '0', units: ['px'] },
+      'row-gap': { doc: 'Space between rows (px)', values: ['8px', '16px', '24px'], default: 'the same as gap', units: ['px'] },
+      'no-stack': { doc: 'Stay side by side on phones', kind: 'bool', unless: ['stack-on', 'stack-at', 'fluid'] },
+      'stack-at': { doc: 'Cells stack below this width (px)', unless: ['no-stack'], values: ['480px', '600px'], default: 'the email’s stack-at', units: ['px'] },
+      fluid: { doc: 'Stack without media queries (Gmail apps)', kind: 'bool', unless: ['no-stack', 'stack-on'] },
+      valign: { ...VALIGN, default: 'top' },
+    },
   },
   menu: {
     doc: 'Row of links',
+    writes: 'Links on one line that wrap where they don’t fit; a table in classic Outlook',
+    example: '<menu separator="|">\n  <a href="#">Shop</a>\n  <a href="#">Contact</a>\n</menu>',
     snippet: '>\n\t<a href="${1:https://}">$0</a>\n</menu>',
     attrs: {
       separator: { doc: 'Between the links on desktop', values: ['|', '·', '•'] },
       'separator-color': { doc: 'Separator colour', kind: 'color' },
       'link-color': { doc: 'Link colour', kind: 'color' },
-      'item-padding': { doc: 'Around each link', values: ['5px 15px'] },
-      layout: { doc: 'On a line, or one a row', values: ['horizontal', 'vertical'] },
-      align: ALIGN,
+      'item-padding': { doc: 'Around each link', values: ['5px 15px'], default: '5px 15px' },
+      layout: { doc: 'On a line, or one a row', values: ['horizontal', 'vertical'], default: 'horizontal' },
+      align: { ...ALIGN, default: 'center' },
     },
   },
   social: {
     doc: 'Row of icons that link',
+    writes: 'A table with a cell for each icon, side by side on phones too',
+    example: '<social size="32" gap="12px">\n  <a href="#" icon="cid:facebook" title="Facebook"></a>\n</social>',
     snippet: '>\n\t<a href="${1:https://}" icon="${2:cid:}" title="${3}"></a>$0\n</social>',
-    attrs: { size: { doc: 'Icon width and height (px)', values: ['24', '32', '40'] }, gap: { doc: 'Space between icons (px)' }, align: ALIGN },
+    attrs: { size: { doc: 'Icon width and height (px)', values: ['24', '32', '40'], default: '32' }, gap: { doc: 'Space between icons (px)', values: ['8px', '12px', '16px'], default: '8px', units: ['px'] }, align: { ...ALIGN, default: 'center' } },
   },
   video: {
     doc: 'Poster picture that links to the video',
+    writes: 'The poster, as a picture that links to the video',
+    note: 'Email can’t play a video in most inboxes, so it opens where the video is.',
+    example: '<video src="https://example.com/film" poster="cid:film" alt="Play the film" />',
     snippet: ' src="${1:https://www.youtube.com/watch?v=}" poster="$2" alt="${3:Play the video}" />$0',
     empty: true,
-    attrs: { src: { doc: 'Video page', kind: 'link' }, poster: { ...SRC, doc: 'Picture; YouTube’s own when empty' }, alt: { doc: 'What the picture says' }, width: WIDTH },
+    attrs: { src: { doc: 'Video page', kind: 'link' }, poster: { ...SRC, doc: 'Picture; YouTube’s own when empty', default: 'YouTube’s own' }, alt: { doc: 'What the picture says' }, width: WIDTH },
   },
   table: {
     doc: 'Data table',
+    example: '<table stripe="#f6f6f6" cell-padding="8px 12px">\n  <tr><th>Item</th><th>Price</th></tr>\n  <tr><td>Coffee</td><td>£9</td></tr>\n</table>',
     snippet: '>\n\t<tr>\n\t\t<th>$1</th>\n\t</tr>\n\t<tr>\n\t\t<td>$0</td>\n\t</tr>\n</table>',
     attrs: { stripe: { doc: 'Colour of every other row', kind: 'color' }, lines: { doc: 'Line under each row', values: ['1px solid #dddddd'] }, 'cell-padding': { doc: 'Inside each cell', values: ['8px 12px'] }, width: WIDTH, align: ALIGN },
   },
@@ -158,21 +236,22 @@ export const TAGS: Record<string, TagSpec> = {
   content: { doc: 'In a component: where the content of its use goes', snippet: ' />$0', attrs: { name: { doc: 'Name of the area (filled with into="name")' } } },
   each: { doc: 'In a component: repeats for every <item> of its use', snippet: '>\n\t$0\n</each>', attrs: { name: { doc: 'Name of the list (filled with into="name")' } } },
   item: { doc: 'One item of the component’s list' },
-  style: { doc: 'CSS of this email' },
+  style: { doc: 'CSS of this email', inside: ['head'] },
   head: { doc: 'Title, preview text and stylesheets' },
   title: { doc: 'Title of the email', inside: ['head'] },
   meta: { doc: 'Preview text', inside: ['head'], snippet: ' name="preheader" content="$1" />$0', attrs: { name: { doc: 'What it sets', values: ['preheader'] }, content: { doc: 'Its value' } } },
   link: { doc: 'Stylesheet of the project', inside: ['head'], snippet: ' rel="stylesheet" href="$1" />$0', attrs: { rel: { doc: 'Kind', values: ['stylesheet'] }, href: { doc: 'styles/….scss' } } },
   body: {
     doc: 'The email and its settings',
+    example: '<body width="600" stack-at="480px" lang="en">\n  …\n</body>',
     attrs: {
-      width: { doc: 'Content width (px)', values: ['600', '640', '680'] },
-      'stack-at': { doc: 'Columns stack below this width (px)' },
+      width: { doc: 'Content width (px)', values: ['600', '640', '680'], default: '600' },
+      'stack-at': { doc: 'Columns stack below this width (px)', values: ['480px', '600px'], default: '600px', units: ['px'] },
       'text-color': { doc: 'Paragraphs and lists that don’t set their own colour', kind: 'color' },
       'link-color': { doc: 'Links that don’t set their own colour', kind: 'color' },
       'link-hover': { doc: 'Text links under the pointer', kind: 'color' },
       'link-underline': { doc: 'Underline text links: never, or under the pointer', values: ['none', 'hover'] },
-      'trim-end': { doc: 'No space under the last text of a box or column' },
+      'trim-end': { doc: 'No space under the last text of a box or column', kind: 'bool' },
       'phone-text': { doc: 'Body text at least this big on phones (px)', values: ['16'] },
     },
   },

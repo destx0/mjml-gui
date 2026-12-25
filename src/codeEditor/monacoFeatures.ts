@@ -4,6 +4,9 @@
  * none of these sit in the initial app bundle.
  */
 export { registerMahLanguage, defineMahTheme, monacoThemeName, setCompletionContext } from './mahLanguage';
+export { attachTagHelp } from './tagHover';
+export { nameDiagnostics } from './tagActions';
+export { contextOf } from './projectContext';
 export { attachClassLinks } from './classLinks';
 export { enableTagColorizer } from './tagColorizer';
 export { enableVmHighlight } from './vmHighlight';

@@ -19,7 +19,7 @@ export interface Diagnostic {
   /** Rule id (`mah/unknown-tag`), for ignore comments. */
   code?: string;
   /** Quick fix: replace start…end with `text`. */
-  fix?: { title: string; text: string };
+  fix?: { title: string; text: string; also?: { start: number; end: number; text: string }[] };
 }
 
 /** A compiler error or warning, by line. */

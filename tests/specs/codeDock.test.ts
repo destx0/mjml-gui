@@ -445,7 +445,7 @@ describe('registerMahLanguage', () => {
     setCompletionContext(m, async () => ({ components: [{ name: 'Card', props: [], lists: [], areas: [''] }] }));
     const { suggestions } = await provider.provideCompletionItems(m, 9);
     const byName = (n: string) => suggestions.find((x: any) => (x.label.label ?? x.label) === n);
-    expect(byName('box')).toMatchObject({ insertText: 'box>$0</box>', insertTextRules: 1, range: { startColumn: 10, endColumn: 11 } });
+    expect(byName('box')).toMatchObject({ insertText: 'box$1>$2</box>$0', insertTextRules: 1, command: { id: 'jumpToNextSnippetPlaceholder' }, range: { startColumn: 10, endColumn: 11 } });
     expect(byName('img').insertText).toContain('/>');
     expect(byName('Card').insertText).toBe('Card>$0</Card>');
     expect((await provider.provideCompletionItems(model('<p>plain text</p>'), 8)).suggestions).toEqual([]);

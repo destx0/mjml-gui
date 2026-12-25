@@ -80,7 +80,11 @@ System Access API.
   - folding
   - `vm-*` snippets
 - **Autocomplete** in `.mah` code: tags, attributes and their values,
-  components and their props, CSS classes and properties, `$variables`.
+  components and their props, CSS classes and properties, `$variables`,
+  Velocity after `#`.
+- **Hover** a tag, attribute or component in `.mah` code to see what it does;
+  click a property or value there to add or set it. `Ctrl+.` changes the tag
+  (add a column, wrap it, fix a misspelled name), `Alt+Enter` lists what it takes.
 - **Add variable:** in the text toolbar, on a right-click in a text, or by
   typing `$`. A variable without a value shows a sample in the Data panel
   and in the preview; type over it to use your own.

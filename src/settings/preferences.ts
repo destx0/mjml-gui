@@ -132,7 +132,7 @@ export const PREF_FIELDS = {
   editorAutoClose: pick('languageDefined', ['always', 'languageDefined', 'beforeWhitespace', 'never']),
   editorAutoIndent: pick('full', ['none', 'keep', 'brackets', 'advanced', 'full']),
   editorSurround: bool(true),
-  editorLinkedTags: bool(false),
+  editorLinkedTags: bool(true),
   editorDragDrop: bool(true),
   editorCopyLine: bool(true),
   editorMultiCursor: pick('alt', ['alt', 'ctrlCmd']),

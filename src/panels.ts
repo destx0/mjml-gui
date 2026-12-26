@@ -4,6 +4,7 @@ import { cmdExportMenu } from './core/contracts';
 import { mountDeviceBar } from './deviceBar';
 import { Shell, evShellReady, getShell } from './ui/shell';
 import { uiIcon } from './icons';
+import { chordText } from './palette/keys';
 import { ensureUiStyles } from './ui/styles';
 import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
 import { mountCanvasDesk } from './ui/canvasDesk';
@@ -114,8 +115,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   // --- Right: [undo redo] | [save*] [Export] [⋯] ---
   const optBtns: any = Panels.getPanel('options')?.get('buttons');
   const undoRedo = [
-    { id: 'undo', command: 'core:undo', togglable: false, attributes: { title: t('undo') }, label: uiIcon('undo') },
-    { id: 'redo', command: 'core:redo', togglable: false, attributes: { title: t('redo') }, label: uiIcon('redo') },
+    { id: 'undo', command: 'core:undo', togglable: false, attributes: { title: `${t('undo')} (${chordText('Mod+Z')})`, 'aria-label': t('undo') }, label: uiIcon('undo') },
+    { id: 'redo', command: 'core:redo', togglable: false, attributes: { title: `${t('redo')} (${chordText('Mod+Shift+Z')})`, 'aria-label': t('redo') }, label: uiIcon('redo') },
   ];
   if (optBtns?.add) optBtns.add(undoRedo, { at: 0 });
   else undoRedo.forEach((b) => Panels.addButton('options', b));

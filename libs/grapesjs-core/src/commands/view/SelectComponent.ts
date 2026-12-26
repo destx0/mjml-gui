@@ -334,7 +334,10 @@ export default class CommandSelectComponent extends CommandAbstract<
   select(model: Component, event: MouseEvent) {
     if (!model) return;
     const { em } = this;
-    em.setSelected(model, { event, useValid: true });
+    // mahMail: the app may take a click for itself (a part of a component).
+    const pick = { model, event, done: false };
+    em.trigger('canvas:pick', pick);
+    pick.done || em.setSelected(model, { event, useValid: true });
     this.initResize(em.getSelected());
   }
 

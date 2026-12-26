@@ -13,6 +13,8 @@ const W = 'mjws';
 const EDGE = 8;
 /** Passing over a row on the way to a submenu doesn't close it at once. */
 const SUBMENU_MS = 140;
+/** …and on a straight way to one that is open, only a rest this long does. */
+const AIM_MS = 260;
 const TYPE_AHEAD_MS = 700;
 /** The pointer rests on a row this long before its preview comes; from one to the next it is quicker. */
 const PREVIEW_MS = 450;
@@ -30,6 +32,21 @@ interface Level {
   box: HTMLElement;
   /** The row of the level before that opened this one. */
   from: HTMLElement | null;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+/** Is the pointer on its way from `a` through `b` to the near side of `box`? Then the rows it crosses aren't meant. */
+export function headsFor(a: Point, b: Point, box: { left: number; right: number; top: number; bottom: number }, slack = 12): boolean {
+  const right = box.left >= a.x - 1 || (box.left + box.right) / 2 > a.x;
+  const gone = right ? b.x - a.x : a.x - b.x;
+  const far = right ? box.left - a.x : a.x - box.right;
+  if (gone <= 0 || far <= 0) return false;
+  // Where this way would meet that side.
+  const y = a.y + ((b.y - a.y) * far) / gone;
+  return y >= box.top - slack && y <= box.bottom + slack;
 }
 
 let openMenu: (() => void) | null = null;
@@ -79,6 +96,40 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
     clearTimeout(timer);
     timer = window.setTimeout(fn, SUBMENU_MS);
   };
+  let was: Point | null = null;
+  /** What the row under the pointer would do, held back while the pointer is on its way to the open submenu. */
+  let held: { act: () => void; depth: number; box: HTMLElement } | null = null;
+  let heldTimer = 0;
+  const letGo = (act: boolean) => {
+    clearTimeout(heldTimer);
+    const h = held;
+    held = null;
+    h?.box.removeAttribute('data-aim');
+    act && h?.act();
+  };
+  const aims = (depth: number, to: Point) => !!was && !!levels[depth + 1] && headsFor(was, to, levels[depth + 1].box.getBoundingClientRect());
+  /** The pointer came to a row: at once, or once it is clear that it didn't just pass over it. */
+  const arrive = (e: PointerEvent, depth: number, box: HTMLElement, act: () => void) => {
+    letGo(false);
+    if (!aims(depth, { x: e.clientX, y: e.clientY })) return act();
+    clearTimeout(timer);
+    held = { act, depth, box };
+    box.setAttribute('data-aim', '');
+    heldTimer = window.setTimeout(() => letGo(true), AIM_MS);
+  };
+  const onMove = (e: PointerEvent) => {
+    const to = { x: e.clientX, y: e.clientY };
+    // A few pixels say more about the way than one.
+    if (was && Math.hypot(to.x - was.x, to.y - was.y) < 3) return;
+    if (held) {
+      if (aims(held.depth, to)) {
+        clearTimeout(heldTimer);
+        heldTimer = window.setTimeout(() => letGo(true), AIM_MS);
+      } else letGo(true);
+    }
+    was = to;
+  };
+
   const closeFrom = (depth: number) => {
     levels.length > depth && hidePeek();
     while (levels.length > depth) {
@@ -114,9 +165,11 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
           b.append(ico(i.iconHtml || uiIcon(i.icon!)), el('span', { class: `${W}-menu-label` }, i.label));
           b.addEventListener('pointerenter', (e) => {
             if (e.pointerType === 'touch') return;
-            atPoint && !i.disabled && b.focus({ preventScroll: true });
-            later(() => closeFrom(depth + 1));
-            hidePeek();
+            arrive(e, depth, box, () => {
+              atPoint && !i.disabled && b.focus({ preventScroll: true });
+              later(() => closeFrom(depth + 1));
+              hidePeek();
+            });
           });
           b.addEventListener('click', () => pick(i));
           strip.append(b);
@@ -159,10 +212,12 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
       };
       btn.addEventListener('pointerenter', (e) => {
         if (e.pointerType === 'touch') return;
-        // One highlighted row: the pointer's.
-        atPoint && !item.disabled && btn.focus({ preventScroll: true });
-        later(() => (more && !item.disabled ? openSub(false) : closeFrom(depth + 1)));
-        peek(item, btn);
+        arrive(e, depth, box, () => {
+          // One highlighted row: the pointer's.
+          atPoint && !item.disabled && btn.focus({ preventScroll: true });
+          later(() => (more && !item.disabled ? openSub(false) : closeFrom(depth + 1)));
+          peek(item, btn);
+        });
       });
       // With the arrow keys too.
       btn.addEventListener('focus', () => btn.matches(':hover') || peek(item, btn));
@@ -180,7 +235,11 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
       e.stopPropagation();
       e.preventDefault();
     });
-    box.addEventListener('pointerenter', () => depth && clearTimeout(timer));
+    box.addEventListener('pointerenter', () => {
+      if (!depth) return;
+      clearTimeout(timer);
+      letGo(false);
+    });
     return box;
   }
 
@@ -322,6 +381,8 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
     if (closed) return;
     closed = true;
     clearTimeout(timer);
+    letGo(false);
+    document.removeEventListener('pointermove', onMove, true);
     document.removeEventListener('mousedown', onDown, true);
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('blur', onBlur);
@@ -332,6 +393,7 @@ export function menu(anchor: MenuAnchor, items: MenuItem[], opts: MenuOptions = 
     openMenu = null;
     opts.onClose?.();
   }
+  document.addEventListener('pointermove', onMove, true);
   openMenu = close;
   anchorEl?.setAttribute('aria-expanded', 'true');
   atPoint && main.focus({ preventScroll: true });

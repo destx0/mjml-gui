@@ -37,7 +37,11 @@
     viewEl && popoverMenu(viewEl, VIEWS.map((v) => ({ label: v.label, icon: v.icon, checked: v.id === view, run: () => void appPreferences.set({ elementsView: v.id }) })));
 
   const words = $derived(searchWords(s.query));
-  const found = $derived(words.length ? s.items.filter((i) => matchesWords(i.words, words)) : s.items);
+  const found = $derived.by(() => {
+    if (!words.length) return s.items;
+    const exact = s.items.filter((i) => matchesWords(i.words, words));
+    return exact.length ? exact : s.items.filter((i) => matchesWords(i.words, words, true));
+  });
 
   let root = $state<HTMLElement>();
   let searchEl = $state<HTMLInputElement | null>();

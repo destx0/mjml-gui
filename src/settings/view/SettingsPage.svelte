@@ -29,6 +29,7 @@
 
   let active = $state<SettingsSectionId>(untrack(() => initial));
   const search = new SettingsSearch();
+  search.forgive();
   provideSearch(search);
   let searchEl = $state<HTMLInputElement>();
   let main = $state<HTMLElement>();

@@ -1,4 +1,5 @@
 /** Who a test goes to: the addresses picked, what's being typed, and everyone remembered. */
+import { keep } from '../core/fuzzy';
 import type { EmlAddress } from '../emlParse';
 import { forgetRecipient, isEmail, lastRecipients, recentRecipients, recipientNames, rememberRecipients, saveRecentRecipients } from '../sendTest';
 
@@ -106,7 +107,8 @@ export class Recipients {
       const n = name.toLowerCase();
       return a.startsWith(q) || n.split(/\s+/).some((w) => w.startsWith(q)) ? 1 : a.includes(q) || n.includes(q) ? 2 : 0;
     };
-    const hits = pool.filter(rank).sort((a, b) => rank(a) - rank(b)).slice(0, 8);
+    const found = pool.filter(rank).sort((a, b) => rank(a) - rank(b));
+    const hits = (found.length ? found : keep(pool, q, (s) => `${s.address} ${s.name}`)).slice(0, 8);
     // Typed a whole address that's the only match: nothing to suggest.
     return hits.length === 1 && sameAddr(hits[0].address, q) ? [] : hits;
   }

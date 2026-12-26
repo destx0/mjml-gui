@@ -4,6 +4,7 @@
   view, and in Studio's drawer.
 -->
 <script lang="ts">
+  import { keep, wordsOf } from '../core/fuzzy';
   import { type MenuItem, SEP, context, tidy, titled } from '../core/contextMenu';
   import Button from '../ui/kit/Button.svelte';
   import Icon from '../ui/kit/Icon.svelte';
@@ -37,15 +38,14 @@
   let query = $state('');
   let branchEl = $state<HTMLElement | null>();
   let listEl = $state<HTMLElement>();
-  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
+  const words = $derived(wordsOf(query));
   const textOf = (v: GraphVersion | null) =>
     (v
       ? [v.message, v.author, v.oid, new Date(v.timestamp).toLocaleString(), ago(v.timestamp), ...v.refs.map((r) => r.name), ...(s.files[v.oid] ?? []).map((d) => d.path)]
       : ['uncommitted changes', ...s.changes.map((c) => c.path)]
     )
-      .join(' ')
-      .toLowerCase();
-  const rows = $derived(words.length ? layout.rows.filter((r) => ((text) => words.every((w) => text.includes(w)))(textOf(r.commit))) : layout.rows);
+      .join(' ');
+  const rows = $derived(words.length ? keep(layout.rows, query, (r) => textOf(r.commit)) : layout.rows);
 
   const menuFor = (v: GraphVersion | null): MenuItem[] =>
     v

@@ -10,6 +10,7 @@
  * code. Drag a row before or after another to move the whole block (only
  * blocks that are whole: tags and #end in place).
  */
+import { keep, says, wordsOf } from '../core/fuzzy';
 import { SEP, setContext, tidy, titled } from '../core/contextMenu';
 import { uiIcon, UiIconName } from '../icons';
 import { OutlineKind, OutlineNode, flatten, pathAt } from './outline';
@@ -92,22 +93,23 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
   let rows = new Map<OutlineNode, HTMLElement>();
   let dragNode: OutlineNode | null = null;
 
-  const matches = (n: OutlineNode, q: string): boolean =>
-    `${n.label} ${n.detail}`.toLowerCase().includes(q) || n.children.some((c) => matches(c, q));
+  const matches = (n: OutlineNode, words: string[], loose = false): boolean => says(words, `${n.label} ${n.detail}`, loose) || n.children.some((c) => matches(c, words, loose));
 
   const paint = () => {
     const keepScroll = list.scrollTop;
     list.replaceChildren();
     rows = new Map();
-    const q = filter.value.trim().toLowerCase();
+    const q = filter.value.trim();
+    const words = wordsOf(q);
     const got = opts.outline();
     nodes = got || [];
+    const loose = !nodes.some((n) => matches(n, words));
     empty.hidden = nodes.length > 0;
     empty.textContent = got === null ? 'Open an email to see its sections' : 'No sections found';
     const active = new Set(pathAt(nodes, cursor));
     const walk = (list2: OutlineNode[], depth: number) => {
       for (const n of list2) {
-        if (q && !matches(n, q)) continue;
+        if (q && !matches(n, words, loose)) continue;
         const key = keyOf(n, depth);
         const open = q ? true : !closed.has(key);
         const row = document.createElement('div');
@@ -238,7 +240,7 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
       filter.value = '';
       paint();
     } else if (e.key === 'Enter') {
-      const first = flatten(nodes).find((n) => `${n.label} ${n.detail}`.toLowerCase().includes(filter.value.trim().toLowerCase()));
+      const first = keep(flatten(nodes), filter.value, (n) => `${n.label} ${n.detail}`)[0];
       if (first) opts.reveal(first);
     }
   });

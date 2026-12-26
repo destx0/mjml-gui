@@ -107,6 +107,8 @@ const GROUPS = {
     'edit.join': c('Join with the block above or below', 'merge', 'combine merge card icon drop onto', { ...native('Alt+Shift+Up', 'Alt+Shift+Down'), canvas: true }),
     'edit.parent': c('Select parent', 'target', 'outer element', { ...native('Esc'), canvas: true }),
     'edit.next': c('Select next element', 'arrowLeft', 'sibling', { ...native('D'), canvas: true, fixed: true }),
+    'edit.texts': c('Write in all selected texts at once', 'tText', 'edit several multiple same words type multi cursor', { ...native('Enter'), canvas: true, fixed: true }),
+    'edit.adjust': c('Adjust what I just did', 'settings', 'last action operation copies padding columns change redo', { ...keys('F9'), canvas: true }),
     'edit.find': c('Find text on the canvas', 'search', 'search words email replace', keys('Mod+F')),
     'edit.findReplace': c('Find and replace on the canvas', 'swap', 'search change words text everywhere', keys('Mod+H')),
     'edit.findNext': c('Find next', 'search', 'again match', keys('F3')),

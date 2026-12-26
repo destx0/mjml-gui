@@ -4,6 +4,7 @@
   same way). Before a folder is chosen, the welcome screen.
 -->
 <script lang="ts">
+  import { keep, wordsOf } from '../../../core/fuzzy';
   import AppHeader from '../../../ui/kit/AppHeader.svelte';
   import Button from '../../../ui/kit/Button.svelte';
   import Icon from '../../../ui/kit/Icon.svelte';
@@ -46,15 +47,10 @@
   let folderEl = $state<HTMLElement>();
   let gridEl = $state<HTMLElement>();
 
-  const words = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean));
-  const shown = $derived(
-    (home.projects ?? []).filter((p) => {
-      const text = `${p.name} ${p.emails.join(' ')}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    }),
-  );
+  const words = $derived(wordsOf(query));
+  const shown = $derived(keep(home.projects ?? [], query, (p) => `${p.name} ${p.emails.join(' ')}`));
 
-  const components = $derived((home.library?.components ?? []).filter((c) => words.every((w) => c.toLowerCase().includes(w))));
+  const components = $derived(keep(home.library?.components ?? [], query, (c) => c));
   const nameOf = (file: string) => file.replace(/\.mah$/, '');
 
   // A search is for one visit, to one of the two.

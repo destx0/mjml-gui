@@ -19,7 +19,9 @@
   import { onKeys } from './keys';
   import { chordText, keysFor } from './keys';
   import { commandInfo } from './catalog';
-  import { lastSearch, recentIds, rememberSearch, rememberUse } from './recents';
+  import { calculate } from './calculator';
+  import { teachChord } from './teach';
+  import { favouriteIds, isFavourite, lastSearch, moveFavourite, recentIds, toggleFavourite, rememberSearch, rememberUse } from './recents';
   import { MODES, type Row, commandRows, fileRows, plainRows, splitLine, splitMode } from './results';
 
   type Props = {
@@ -175,9 +177,16 @@
     return [{ marks: [], item: { id: 'line', title: `Go to line ${to}`, detail: `of ${count}`, icon: 'code', run: () => line.go(to) } }];
   };
   const recent = $derived.by(() => (void beat, untrack(recentIds)));
+  const favs = $derived.by(() => (void beat, untrack(favouriteIds)));
+  const sumOf = $derived(!level && (mode === '' || mode === '>') ? calculate(query) : null);
   const rows = $derived.by((): Row[] => {
+    if (!sumOf) return found;
+    const row: Row = { item: sumOf.item, marks: [] };
+    return sumOf.certain ? [row, ...found] : [...found, { ...row, heading: 'Calculator' }];
+  });
+  const found = $derived.by((): Row[] => {
     if (level) return outside.key === 'step' ? plainRows(level.step.filtered ? '' : query, outside.items, level.step.filtered) : [];
-    if (mode === '>') return commandRows(query, { commands, recent: query ? recent : recent.filter((id) => commands.some((c) => c.id === id)).slice(0, p.paletteRecent), choices });
+    if (mode === '>') return commandRows(query, { commands, recent: query ? recent : recent.filter((id) => commands.some((c) => c.id === id)).slice(0, p.paletteRecent), favs, choices });
     if (mode === '@') return plainRows(query, from('symbols'));
     if (mode === '#') return plainRows(query, from('classes'));
     if (mode === '%') return outside.key === 'text' && query.trim().length > 1 ? plainRows('', outside.items, true) : [];
@@ -185,7 +194,7 @@
     if (mode === '?') return helpRows();
     const files = from('files');
     const known = new Set(files.map((f) => f.id));
-    return fileRows(query, { files, here: files[0]?.group || '', commands, recent: query ? recent : recent.filter((id) => known.has(id)).slice(0, p.paletteRecent), choices });
+    return fileRows(query, { files, here: files[0]?.group || '', commands, recent: query ? recent : recent.filter((id) => known.has(id)).slice(0, p.paletteRecent), favs, choices });
   });
   const shown = $derived(rows.slice(0, limit));
   const current = $derived(rows[Math.min(index, rows.length - 1)] as Row | undefined);
@@ -309,9 +318,36 @@
   }
   export { close };
 
+  /** Files and commands; not a choice, a line or a sum. */
+  const canStar = (row: Row | undefined) => !!row && !level && !row.parent && (mode === '' || mode === '>') && row.item.id !== 'calculate';
+  function star(row: Row | undefined) {
+    if (!row || !canStar(row)) return;
+    const { id } = row.item;
+    toggleFavourite(id);
+    beat++;
+    // The highlight stays on it, wherever it goes.
+    void tick().then(() => {
+      const at = rows.findIndex((r) => r.item.id === id);
+      if (at >= 0) index = at;
+      void tick().then(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
+    });
+  }
+  /** Alt+↑ ↓: its place among the favourites shown. */
+  function reorder(by: 1 | -1) {
+    const id = current?.item.id;
+    if (!id || query || !isFavourite(id)) return false;
+    const among = rows.filter((r) => isFavourite(r.item.id)).map((r) => r.item.id);
+    if (!moveFavourite(id, by, among)) return false;
+    beat++;
+    void tick().then(() => (index = Math.max(0, rows.findIndex((r) => r.item.id === id))));
+    return true;
+  }
+
   function run(row: Row | undefined) {
     const it = row?.item;
     if (!it) return;
+    const keys = level || it.runAt ? [] : keysFor(it.id, it.keys);
+    if (keys.length && mode !== '?') teachChord(it.title, keys[0]);
     if (it.step) return openStep(it);
     const line = mode === '' && !level ? splitLine(query).line : 0;
     const go = line && it.runAt ? () => it.runAt!(line) : it.run ? () => it.run!(query) : null;
@@ -324,7 +360,7 @@
       beat++;
       return;
     }
-    if (remember && mode !== ':' && mode !== '%' && mode !== '@' && mode !== '#') rememberUse(remember);
+    if (remember && mode !== ':' && mode !== '%' && mode !== '@' && mode !== '#' && remember !== 'calculate') rememberUse(remember);
     if (level) level.done = true;
     close();
     done(go());
@@ -347,6 +383,8 @@
   export function onKey(e: KeyboardEvent): boolean {
     if (e.isComposing) return false;
     const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') return star(current), true;
+    if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return reorder(e.key === 'ArrowUp' ? -1 : 1), true;
     const atEnd = !!field && field.selectionStart === text.length && field.selectionEnd === text.length;
     switch (e.key) {
       case 'ArrowDown':
@@ -371,7 +409,7 @@
         move(e.shiftKey ? -1 : 1);
         return true;
       case 'Enter':
-        if (e.altKey && current && !level && !current.item.runAt) onshortcut(current.item);
+        if (e.altKey && current && !level && !current.item.runAt && current.item.id !== 'calculate') onshortcut(current.item);
         else run(current);
         return true;
       case 'ArrowRight':
@@ -420,6 +458,8 @@
     const out: [string, string][] = [];
     out.push(['↵', it.step ? 'Choose' : it.keep ? (it.checked ? 'Turn off' : 'Turn on') : it.runAt || mode === '@' || mode === '#' || mode === '%' || mode === ':' ? 'Open' : 'Run']);
     if (it.keep && it.checked === undefined) out[0][1] = 'Run';
+    if (it.id === 'calculate') out[0][1] = 'Copy';
+    if (canStar(current)) out.push([chordText('Mod+D'), isFavourite(it.id) ? 'Not a favourite' : 'Favourite']);
     if (it.actions) out.push(['→', 'More']);
     if (level) out.push(['Esc', 'Back']);
     else if (mode === '>') out.push([chordText(keysFor('palette.files', commandInfo('palette.files')!.keys)[0] || '?'), 'Files']);
@@ -475,7 +515,7 @@
       onscroll={onScroll}>
       {#each shown as row, n (n)}
         {#if row.heading}<div data-heading class="truncate-1 px-3 pb-1 pt-3 text-xs font-medium text-fg-3">{row.heading}</div>{/if}
-        <PaletteRow {row} id="mah-palette-{n}" selected={n === Math.min(index, rows.length - 1)} dense={p.paletteDense} onpick={() => run(row)} onhover={() => ((touched = true), (index = n))} onactions={() => actions(row)} />
+        <PaletteRow {row} id="mah-palette-{n}" selected={n === Math.min(index, rows.length - 1)} dense={p.paletteDense} starred={canStar(row) && favs.includes(row.item.id)} onstar={canStar(row) ? () => star(row) : undefined} onpick={() => run(row)} onhover={() => ((touched = true), (index = n))} onactions={() => actions(row)} />
       {:else}
         <div class="px-3 pb-6 pt-7 text-center text-base text-fg-3" data-empty>{empty}</div>
       {/each}

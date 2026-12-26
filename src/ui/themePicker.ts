@@ -5,6 +5,7 @@
  * Compatibility Guide, Send Test). Supports search, Dark/Light filtering,
  * keyboard navigation, and live hover/focus preview (Esc/backdrop reverts).
  */
+import { keep } from '../core/fuzzy';
 import { uiIcon } from '../icons';
 import { leave } from './feel';
 import { ResolvedThemeTokens, applyTheme, currentThemeId, currentThemeInfo, listThemes } from './theme';
@@ -326,12 +327,7 @@ export function openThemePicker(): Promise<string | null> {
     };
 
     const filtered = () => {
-      const q = query.trim().toLowerCase();
-      return themes.filter((t) => {
-        if (filterMode !== 'all' && t.mode !== filterMode) return false;
-        if (!q) return true;
-        return t.name.toLowerCase().includes(q) || t.id.toLowerCase().includes(q) || t.mode.includes(q);
-      });
+      return keep(themes.filter((t) => filterMode === 'all' || t.mode === filterMode), query, (t) => `${t.name} ${t.id} ${t.mode}`);
     };
 
     function renderCards() {

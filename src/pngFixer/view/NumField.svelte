@@ -1,8 +1,10 @@
 <!--
-  A number field. Drag its label to change the value; ↑ ↓ step it (Shift: ×10).
+  A number field. Drag its label to change the value (Shift: faster, Alt: finer);
+  ↑ ↓ step it (Shift: ×10). Sums work: 24*2, or *2 on what it is.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { sum } from '../../core/math';
   import { cn } from '$lib/utils';
 
   type Props = {
@@ -29,14 +31,21 @@
     if (Number.isFinite(v)) onchange(Math.round(v));
   };
 
+  const typed = (text: string) => commit(sum(text, { num: value ?? 0, unit: '' })?.num ?? parseFloat(text));
+
   function scrub(ev: PointerEvent) {
     if (ev.button !== 0) return;
     ev.preventDefault();
     const label = ev.currentTarget as HTMLElement;
-    const x0 = ev.clientX;
+    let x = ev.clientX;
+    let gone = 0;
     const v0 = value ?? 0;
     label.setPointerCapture(ev.pointerId);
-    const move = (m: PointerEvent) => commit(v0 + Math.round((m.clientX - x0) / 3) * step);
+    const move = (m: PointerEvent) => {
+      gone += ((m.clientX - x) / 3) * (m.shiftKey ? 10 : m.altKey ? 0.1 : 1);
+      x = m.clientX;
+      commit(v0 + Math.round(gone) * step);
+    };
     const up = () => {
       label.removeEventListener('pointermove', move);
       label.removeEventListener('pointerup', up);
@@ -55,7 +64,7 @@
   )}>
   <span
     role="presentation"
-    title="{title} (drag to change)"
+    title="{title} (drag to change: Shift is faster, Alt finer)"
     class="grid h-full w-6 shrink-0 cursor-ew-resize select-none place-items-center text-2xs font-medium text-fg-3 hover:text-fg"
     onpointerdown={scrub}>
     {#if icon}{@render icon()}{:else}{letter}{/if}
@@ -73,7 +82,7 @@
     }}
     onblur={() => (focused = false)}
     oninput={(e) => (draft = e.currentTarget.value)}
-    onchange={(e) => commit(parseFloat(e.currentTarget.value))}
+    onchange={(e) => typed(e.currentTarget.value)}
     onkeydown={(e) => {
       if (e.key === 'Enter') input?.blur();
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;

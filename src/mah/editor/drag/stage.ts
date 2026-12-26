@@ -28,6 +28,11 @@ const CSS = `
 .mah-drag-label > button:hover:not([aria-current]) { background: color-mix(in srgb, currentColor 14%, transparent); }
 .mah-drag-label > button:focus-visible { outline: 2px solid var(--mj-accent, #a7c080); outline-offset: 1px; }
 .mah-drag-label > i { width: 1px; height: 14px; margin: 0 4px; background: currentColor; opacity: .25; }
+.mah-adjust { gap: 10px; padding: 5px 8px 5px 10px; }
+.mah-adjust > span { padding: 0; color: var(--mj-fg-3, #859289); }
+.mah-adjust > label { display: flex; align-items: center; gap: 6px; }
+.mah-adjust > label > span { cursor: ew-resize; user-select: none; touch-action: none; color: var(--mj-fg, #d3c6aa); }
+.mah-adjust .mjf-input { width: 84px; }
 .mah-drag-chip {
   position: absolute; z-index: 1; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 8px; will-change: transform;
   background: var(--mj-bg-2, #2e383c); color: var(--mj-fg, #d3c6aa); box-shadow: 0 0 0 1px var(--mj-line, rgba(255,255,255,.08)), 0 10px 28px rgba(0,0,0,.35);

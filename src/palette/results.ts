@@ -4,7 +4,7 @@
  * it is tested on its own.
  */
 import type { PaletteItem, PaletteMode } from '../core/palette';
-import { Fields, match, wordsOf } from './match';
+import { Fields, match, wordsOf } from '../core/fuzzy';
 
 export interface Row {
   item: PaletteItem;
@@ -44,7 +44,11 @@ interface Scored {
   row: Row;
   score: number;
   at: number;
+  slip?: boolean;
 }
+
+/** Slips are forgiven only when nothing is written as typed. */
+const sure = (list: Scored[]): Scored[] => (list.some((s) => !s.slip) ? list.filter((s) => !s.slip) : list);
 
 const byScore = (a: Scored, b: Scored) => b.score - a.score || a.at - b.at;
 
@@ -56,9 +60,9 @@ export function rank(items: PaletteItem[], query: string, bonus: (i: PaletteItem
   const out: Scored[] = [];
   items.forEach((item, at) => {
     const m = match(words, fieldsOf(item));
-    if (m) out.push({ row: { item, marks: m.marks }, score: m.score + bonus(item, at), at });
+    if (m) out.push({ row: { item, marks: m.marks }, score: m.score + bonus(item, at), at, slip: m.slip });
   });
-  return words.length ? out.sort(byScore) : out;
+  return words.length ? sure(out).sort(byScore) : out;
 }
 
 /** Headings over a list already in group order. */
@@ -87,9 +91,14 @@ export function grouped(items: PaletteItem[], groupOf: (i: PaletteItem) => strin
   return order.reduce<PaletteItem[]>((all, g) => all.concat(by[g]), []);
 }
 
+/** The items with these ids, in this order. */
+const pick = (items: PaletteItem[], ids: string[]) => ids.flatMap((id) => items.find((i) => i.id === id) ?? []);
+
 export interface CommandList {
   commands: PaletteItem[];
   recent: string[];
+  /** Starred: a group of their own on top, in the order they were starred. */
+  favs?: string[];
   /** The choices of a `deep` command (null: not known yet). */
   choices: (c: PaletteItem) => PaletteItem[] | null;
 }
@@ -99,29 +108,30 @@ const COMMON = ['edit.insert', 'view.preview', 'view.client', 'export.menu', 'go
 const FIRST = 6;
 
 /** `>`: nothing typed, the recent ones, the common ones and then every group; else the best matches, choices included. */
-export function commandRows(query: string, { commands, recent, choices }: CommandList): Row[] {
+export function commandRows(query: string, { commands, recent, favs = [], choices }: CommandList): Row[] {
   if (!wordsOf(query).length) {
-    const used = recent.map((id) => commands.filter((c) => c.id === id)[0]).filter(Boolean);
-    const common = COMMON.map((id) => commands.filter((c) => c.id === id && used.indexOf(c) < 0)[0])
+    const starred = pick(commands, favs);
+    const used = pick(commands, recent).filter((c) => !starred.includes(c));
+    const common = COMMON.map((id) => commands.filter((c) => c.id === id && used.indexOf(c) < 0 && !starred.includes(c))[0])
       .filter(Boolean)
       .slice(0, Math.max(0, FIRST - used.length));
-    const first = used.concat(common);
+    const first = starred.concat(used, common);
     const rest = grouped(
       commands.filter((c) => first.indexOf(c) < 0),
       (c) => c.group || c.category || '',
     );
     return headed(
       first.map((item): Row => ({ item, marks: [], note: item.category })).concat(rest.map((item): Row => ({ item, marks: [] }))),
-      (r) => (used.indexOf(r.item) >= 0 ? 'Recently used' : common.indexOf(r.item) >= 0 ? 'Common' : r.item.group || r.item.category || ''),
+      (r) => (starred.includes(r.item) ? 'Favourites' : used.indexOf(r.item) >= 0 ? 'Recently used' : common.indexOf(r.item) >= 0 ? 'Common' : r.item.group || r.item.category || ''),
     );
   }
-  return commandMatches(query, { commands, recent, choices }).map((s) => s.row);
+  return commandMatches(query, { commands, recent, favs, choices }).map((s) => s.row);
 }
 
-export function commandMatches(query: string, { commands, recent, choices }: CommandList): Scored[] {
+export function commandMatches(query: string, { commands, recent, favs = [], choices }: CommandList): Scored[] {
   const lift = (i: PaletteItem) => {
     const at = recent.indexOf(i.id);
-    return at < 0 ? 0 : Math.max(2, 9 - at);
+    return (at < 0 ? 0 : Math.max(2, 9 - at)) + (favs.includes(i.id) ? 10 : 0);
   };
   const own = rank(commands, query, lift);
   own.forEach((s) => (s.row.note = s.row.item.category));
@@ -131,12 +141,12 @@ export function commandMatches(query: string, { commands, recent, choices }: Com
     if (!c.deep) return;
     (choices(c) || []).forEach((item, at) => {
       const m = match(words, fieldsOf(item, `${c.title} ${c.category || ''}`));
-      if (m) inside.push({ row: { item, marks: m.marks, parent: c.title }, score: m.score - 7, at: 10000 + n * 1000 + at });
+      if (m) inside.push({ row: { item, marks: m.marks, parent: c.title }, score: m.score - 7, at: 10000 + n * 1000 + at, slip: m.slip });
     });
   });
   // The command itself comes before what is inside it.
   inside = inside.filter((s) => s.score > 20);
-  return own.concat(inside).sort(byScore);
+  return sure(own.concat(inside)).sort(byScore);
 }
 
 export interface FileList extends CommandList {
@@ -149,11 +159,13 @@ export interface FileList extends CommandList {
 export function fileRows(text: string, { files, here, ...cmds }: FileList): Row[] {
   const { query } = splitLine(text);
   if (!wordsOf(query).length) {
-    const used = cmds.recent.map((id) => files.filter((f) => f.id === id)[0]).filter((f): f is PaletteItem => !!f && !f.checked);
-    const rest = grouped(files.filter((f) => used.indexOf(f) < 0), (f) => f.group || '');
-    return headed(used.concat(rest).map((item): Row => ({ item, marks: [] })), (r) => (used.indexOf(r.item) >= 0 ? 'Recently opened' : r.item.group || ''));
+    // Starred commands are a keystroke away from here too.
+    const starred = pick(files.concat(cmds.commands), cmds.favs ?? []);
+    const used = pick(files, cmds.recent).filter((f) => !f.checked && !starred.includes(f));
+    const rest = grouped(files.filter((f) => used.indexOf(f) < 0 && !starred.includes(f)), (f) => f.group || '');
+    return headed(starred.concat(used, rest).map((item): Row => ({ item, marks: [], note: starred.includes(item) ? item.group || item.category : undefined })), (r) => (starred.includes(r.item) ? 'Favourites' : used.indexOf(r.item) >= 0 ? 'Recently opened' : r.item.group || ''));
   }
-  const found = rank(files, query, (f) => (f.group === here ? 10 : 0) + (cmds.recent.indexOf(f.id) >= 0 ? 6 : 0) - (f.checked ? 8 : 0));
+  const found = rank(files, query, (f) => (f.group === here ? 10 : 0) + (cmds.recent.indexOf(f.id) >= 0 ? 6 : 0) + (cmds.favs?.includes(f.id) ? 10 : 0) - (f.checked ? 8 : 0));
   const commands = commandMatches(query, cmds)
     .filter((s) => s.score > 40)
     .slice(0, found.length ? 6 : 30);

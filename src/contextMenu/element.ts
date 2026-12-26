@@ -427,6 +427,7 @@ function together(editor: Editor, list: Component[]): MenuItem[] {
     titled(`${list.length} selected`, 'layers', Array.from(new Set(list.map((c) => c.getName()))).slice(0, 3).join(', ')),
     strip(),
     SEP,
+    ...commandItems([['edit.texts', 'Write in all of them']]),
     groupable(editor).length > 0 && { label: 'Group in a box', icon: 'group', hint: commandItems(['edit.group'])[0]?.hint, run: () => group(editor) },
     groupable(editor, 'columns').length > 0 && { label: 'Put side by side', icon: 'rowCols', run: () => group(editor, 'columns') },
     wrapItem(editor, 'Wrap in'),

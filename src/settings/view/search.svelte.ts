@@ -3,7 +3,8 @@
  * matches; groups and sections hide when none of theirs do, and the page shows
  * an empty state when nothing anywhere does.
  */
-import { getContext, setContext, untrack } from 'svelte';
+import { getContext, setContext, tick, untrack } from 'svelte';
+import { says, wordsOf } from '../../core/fuzzy';
 
 /** Counts the rows that match, as they say so (a few hundred of them: no walking the list on each). */
 export class RowRegistry {
@@ -32,15 +33,26 @@ export class SettingsSearch extends RowRegistry {
   query = $state('');
   /** Only the settings that aren't at their default. */
   changedOnly = $state(false);
-  readonly terms = $derived(this.query.toLowerCase().trim().split(/\s+/).filter(Boolean));
+  /** Nothing is written as typed: a slip is forgiven. */
+  loose = $state(false);
+  readonly terms = $derived(wordsOf(this.query));
 
   get active(): boolean {
     return this.changedOnly || this.terms.length > 0;
   }
 
-  /** Whether `text` (lowercase) holds every term. */
+  /** Whether `text` holds every term. */
   matches(text: string): boolean {
-    return this.terms.every((t) => text.includes(t));
+    return says(this.terms, text, this.loose);
+  }
+
+  /** Looks again, more forgiving, once every row has said it isn't it. Call while a component is being made. */
+  forgive() {
+    $effect(() => {
+      void this.query;
+      this.loose = false;
+      void tick().then(() => this.terms.length && !this.any && (this.loose = true));
+    });
   }
 }
 

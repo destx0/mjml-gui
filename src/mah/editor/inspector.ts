@@ -8,6 +8,7 @@
  *   live `<content>` drop-target areas
  * - Email settings (title, preview text, body width, stack breakpoint, class)
  */
+import { keep } from '../../core/fuzzy';
 import type { Component, Editor } from 'grapesjs';
 import { batch } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
@@ -30,6 +31,7 @@ import { linkField } from '../../inspector/links';
 import {
   backgroundRows,
   borderRows,
+  opacityField,
   cellRows,
   dividerRows,
   imageRows,
@@ -64,6 +66,7 @@ import { blockDefaultsField, blockKindLabel, hasBlockDefaults } from './blockDef
 import { CONDITIONS_CSS, showWhenField } from './conditions';
 import { createMahBinding, getAttrs, readAttr, setAttrs, withValues } from './binding';
 import type { Binding } from '../../inspector/binding';
+import { opacityBinding } from './opacity';
 import { parseDecls } from '../css';
 import { WEIGHTS, fontOptions } from '../../inspector/fontOptions';
 import { isShowingHidden, setShowHidden } from './canvas';
@@ -206,7 +209,13 @@ const placeOf = (cmp: Component): string => {
 
 export function rowOf(label: string, fields: Field[], ...items: (Field | HTMLElement)[]): HTMLElement {
   const r = h('div', { class: `${CLS}-row` });
-  r.appendChild(h('div', { class: `${CLS}-row-lab` }, escapeHtml(label)));
+  const lab = r.appendChild(h('div', { class: `${CLS}-row-lab` }, escapeHtml(label)));
+  // One number: its name drags it too, not only the small sign in the field.
+  const [scrub, ...others] = items.flatMap((item) => (item as Field).scrubBy || []);
+  if (scrub && !others.length && label) {
+    lab.classList.add(`${CLS}-row-drag`);
+    scrub(lab);
+  }
   const holder = items.length > 1 ? h('div', { class: `${CLS}-row2` }) : r;
   items.forEach((item) => {
     const node = (item as Field).el || (item as HTMLElement);
@@ -281,11 +290,8 @@ export function openStylePicker(
 
   const paint = () => {
     list.innerHTML = '';
-    const q = search.value.trim().toLowerCase();
     const active = new Set(getCurrent());
-    const filtered = q
-      ? classes.filter((c) => c.name.toLowerCase().includes(q) || c.summary.toLowerCase().includes(q))
-      : classes;
+    const filtered = keep(classes, search.value, (c) => `${c.name} ${c.summary}`);
 
     if (!filtered.length) {
       list.appendChild(h('div', { class: 'mah-style-empty' }, classes.length ? 'No matching classes' : 'No classes in stylesheet'));
@@ -408,7 +414,7 @@ export function withSpacingTokens(editor: Editor, field: Field, readCurrent: () 
     });
   });
   wrap.append(field.el, btn);
-  return { el: wrap, update: () => field.update() };
+  return { ...field, el: wrap, update: () => field.update() };
 }
 
 /** Classes as chips (× removes), a quick input, and a visual Style picker from `system.scss`. Of several blocks: one that only some have is given to all by clicking it. */
@@ -975,6 +981,7 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
     typographyRows(editor, b, add, textLookBinding(editor, cmp, b, 'line-height'));
   }
   if (type === T.btn || type === T.box || type === T.col || type === T.row || tag === 'img' || tag === 'table') borderRows(b, add);
+  type !== T.include && add('Opacity', opacityField(opacityBinding(b)));
   if (type === T.box || type === T.col) {
     const bg = section('Background image', 'tImage');
     collapsible(bg);

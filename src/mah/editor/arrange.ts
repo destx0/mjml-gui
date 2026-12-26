@@ -73,7 +73,10 @@ export function group(editor: Editor, kind: GroupKind = 'box'): Component | unde
     placeIn(loadOf(editor, list), box, 0);
     return box;
   });
-  made?.collection && editor.select(made);
+  if (made?.collection) {
+    editor.select(made);
+    editor.trigger('mah:done', kind === 'columns' ? 'Side by side' : 'Grouped', made);
+  }
   return made;
 }
 

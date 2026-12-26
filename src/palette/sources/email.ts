@@ -1,4 +1,5 @@
 /** The email editor: elements, classes, tokens, the views around the canvas, its code and exports. */
+import { keep } from '../../core/fuzzy';
 import { cmdCut } from '../../mah/editor/logicEdit';
 import type { Component, Editor } from 'grapesjs';
 import { projectSettings } from '../../library/projectSettings';
@@ -23,6 +24,7 @@ import { compareFlags, textFlags } from '../../mah/editor/textFlags';
 import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
 import { cmdJoin, cmdMove, joinOptions } from '../../mah/editor/drag';
 import { insertBlock } from '../../mah/editor/keys';
+import { editTogether, textsOf } from '../../mah/editor/textsTogether';
 import { canReplaceWith, canUngroup, group, groupable, keeps, replaceWith, ungroup } from '../../mah/editor/arrange';
 import { GROUPS, listElements } from '../../ui/elements/catalog';
 import { peekElement } from '../../ui/elements/peek';
@@ -171,8 +173,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
           if ('heading' in i) return void (group = i.heading);
           rows.push({ id: `variable:${i.label}`, title: i.label, detail: i.key, icon: 'data', group: `${group} · ${target.where.toLowerCase()}`, run: i.run });
         });
-        const name = typed.trim().replace(/^\$!?\{?/, '').toLowerCase();
-        const found = rows.filter((r) => r.title.toLowerCase().includes(name));
+        const found = keep(rows, typed.trim().replace(/^\$!?\{?/, ''), (r) => r.title);
         const fresh = newVariableRow(typed, target.insert, rows.map((r) => r.title));
         return fresh ? [...found, fresh] : found;
       },
@@ -261,8 +262,8 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       filtered: true,
       items: async (query) => {
         const q = query.trim();
-        const paths = (await variablePaths(editor)).filter((p) => !q || p.toLowerCase().indexOf(q.replace(/^\$/, '').toLowerCase()) >= 0);
-        const saved = kind === 'if' ? projectSettings(editor).conditions.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase())) : [];
+        const paths = keep(await variablePaths(editor), q.replace(/^\$/, ''), (p) => p);
+        const saved = kind === 'if' ? keep(projectSettings(editor).conditions, q, (c) => c.name) : [];
         const named = saved.map((c): PaletteItem => ({ id: `wrap:named:${c.name}`, title: c.name, detail: c.code, icon: 'logic', run: () => write(`#if(${c.code})`) }));
         const rows = paths.slice(0, 60).map((p): PaletteItem => ({ id: `wrap:${p}`, title: `$${p}`, detail: code(p), icon: kind === 'if' ? 'logic' : 'loop', run: () => write(code(p)) }));
         if (q && !paths.some((p) => p === q.replace(/^\$/, ''))) rows.push({ id: 'wrap:own', title: code(q), detail: 'as typed', icon: 'code', run: () => write(code(q)) });
@@ -385,6 +386,8 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.replace': !!el && several.length === 1 && listElements(editor).some((i) => canReplaceWith(editor, el, i.id)) && { detail: name, step: replaceStep },
       'edit.group': !!el && groupable(editor).length > 0 && { detail: several.length > 1 ? `${several.length} blocks` : name, run: () => group(editor) },
       'edit.ungroup': !!el && several.length === 1 && canUngroup(el) && { detail: name, run: () => ungroup(editor, el) },
+      'edit.texts': textsOf(editor).length > 1 && { detail: `${textsOf(editor).length} texts`, run: () => editTogether(editor) },
+      'edit.adjust': () => editor.runCommand('mah:adjust', { force: true }),
       'edit.token': { step: variableStep },
       'edit.class': !!el && { detail: name, step: classStep },
       'edit.duplicate': !!el && el.get('copyable') !== false && { detail: name, run: run('tlb-clone') },

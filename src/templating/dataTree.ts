@@ -6,6 +6,7 @@
  *
  * Keys the email doesn't use are dimmed. Pure DOM, no editor dependency.
  */
+import { says, wordsOf } from '../core/fuzzy';
 import { type MenuItem, SEP, pointOf, tidy, titled } from '../core/contextMenu';
 import { menu } from '../workspace/ui/menu';
 
@@ -577,11 +578,12 @@ export function createDataTree(opts: DataTreeOptions) {
 
   /** Search words: only keys and values with all of them (and the groups they're in) show. */
   let words: string[] = [];
-  const says = (path: Path, v: any) => {
-    const text = `${normPath(path)} ${v !== null && typeof v === 'object' ? '' : v}`.toLowerCase();
-    return words.every((w) => text.includes(w));
+  /** Nothing is written as typed: a slip is forgiven. */
+  let loose = false;
+  const fits = (path: Path, v: any) => {
+    return says(words, `${normPath(path)} ${v !== null && typeof v === 'object' ? '' : v}`, loose);
   };
-  const found = (path: Path, v: any): boolean => says(path, v) || (v !== null && typeof v === 'object' && Object.keys(v).some((k) => found([...path, Array.isArray(v) ? Number(k) : k], v[k])));
+  const found = (path: Path, v: any): boolean => fits(path, v) || (v !== null && typeof v === 'object' && Object.keys(v).some((k) => found([...path, Array.isArray(v) ? Number(k) : k], v[k])));
 
   function walk(out: HTMLElement[], parent: any, parentPath: Path, depth: number, used: Set<string> | null) {
     const entries: [string | number, any][] = Array.isArray(parent) ? parent.map((v, i) => [i, v]) : Object.entries(parent);
@@ -605,7 +607,12 @@ export function createDataTree(opts: DataTreeOptions) {
     const y = root.scrollTop;
     const used = opts.used?.() ?? null;
     const rows: HTMLElement[] = [];
+    loose = false;
     walk(rows, data, [], 0, used);
+    if (words.length && !rows.length) {
+      loose = true;
+      walk(rows, data, [], 0, used);
+    }
     root.textContent = '';
     root.append(...rows);
     if (!Object.keys(data).length) root.prepend(h('div', `${T}-empty`, 'This email has no variables yet.'));
@@ -639,7 +646,7 @@ export function createDataTree(opts: DataTreeOptions) {
     get: () => clone(data),
     /** Show only the keys and values with these words ('' = everything). */
     filter(query: string) {
-      words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      words = wordsOf(query);
       render();
     },
     /** Re-dim after the email changed (variables used). */

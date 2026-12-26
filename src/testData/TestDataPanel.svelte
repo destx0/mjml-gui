@@ -4,6 +4,7 @@
   below them what is missing, the branches no case reaches, and import/export.
 -->
 <script lang="ts">
+  import { keep } from '../core/fuzzy';
   import { tick } from 'svelte';
   import { openPalette } from '../core/palette';
   import { createDataTree } from '../templating/dataTree';
@@ -97,8 +98,7 @@
 
   /* ---------- values ---------- */
   let query = $state('');
-  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
-  const rows = $derived(s.rows.filter((r) => words.every((w) => `${r.name} ${r.value}`.toLowerCase().includes(w))));
+  const rows = $derived(keep(s.rows, query, (r) => `${r.name} ${r.value}`));
   let editing = $state(false);
   let derivedOpen = $state(true);
   let json = $state(stored());

@@ -1,4 +1,5 @@
 /** Sending the output as a test, from Studio's own dialog: who it goes to, and the send. */
+import { keep } from '../../core/fuzzy';
 import { loadProduction } from '../../loadProduction';
 import { Recipients, sameAddr } from '../../send/recipients.svelte';
 import { type SendPart, isEmail, postSend, sendStatus } from '../../sendTest';
@@ -41,10 +42,7 @@ export class StudioSend {
   /** Everyone listed, ticked or not. */
   readonly people = $derived([...this.#first, ...(this.to?.saved ?? []).filter((a) => !this.#first.some((f) => sameAddr(f, a)))]);
   /** …that match what's typed. */
-  readonly shown = $derived.by(() => {
-    const q = this.to?.typed.trim().toLowerCase();
-    return q ? this.people.filter((a) => a.toLowerCase().includes(q) || this.to!.nameOf(a).toLowerCase().includes(q)) : this.people;
-  });
+  readonly shown = $derived(keep(this.people, this.to?.typed ?? '', (a) => `${a} ${this.to!.nameOf(a)}`));
 
   open = () => {
     const { ui, getCurrent, previewHtml, say } = this.#deps;

@@ -27,6 +27,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `code_manager`, `commands/view/ExportTemplate.ts`, SCSS | CodeMirror and the `open-code` / `export-template` command removed: the app has its own code view |
 | `canvas/index.ts` | `getTargetToElementFixed`: `gap` option, and the target stays inside the visible canvas |
 | `commands/view/SelectComponent.ts` | Toolbar and badge use that gap; the toolbar goes where it covers no content (`_freeSpot`: beside, above, below, page margin) and hides while resizing, measuring, editing text or scrolled out |
+| `commands/view/SelectComponent.ts` | `canvas:pick` before a click selects: with `done` set, the app has selected something itself (Ctrl+click on a part of a component) |
 | `canvas/view/FrameWrapView.ts` | Live frame resize while `html.mjml-dragging` (no 350 ms animation) |
 | `undo_manager/config.ts` | `trackSelection` off by default: selecting isn't an undo step |
 | `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | The email is a mobx-keystone document: components (settings, classes, children), CSS rules, selectors, pages. Models write to it, and undo, previews and versions change it and bring the models up to date. New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()`, `extend()` (changes that follow from the last step), `isReplaying()` |

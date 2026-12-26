@@ -28,8 +28,11 @@ import loadLogicMarks from './logicMarks';
 import loadMahOverlay from './overlay';
 import loadMahKeys from './keys';
 import loadComponentEdit from './componentEdit';
+import loadDeepSelect from './deepSelect';
 import loadLogicEdit from './logicEdit';
+import loadAdjust from './adjust';
 import loadMahDrag from './drag';
+import loadOpacityKeys from './opacityKeys';
 import loadSpacingDrag from './drag/spacing';
 
 export { isMahActive, getMahState } from './state';
@@ -217,6 +220,9 @@ export default function loadMahEditor(editor: Editor) {
   loadLogicEdit(editor);
   loadComponentEdit(editor);
   loadMahDrag(editor);
+  loadOpacityKeys(editor);
+  loadDeepSelect(editor);
+  loadAdjust(editor);
   loadSpacingDrag(editor);
   loadEmailSettings(editor);
 

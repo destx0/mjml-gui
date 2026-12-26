@@ -108,11 +108,15 @@ export const palette: Setting[] = section('palette', {
   ],
   Behaviour: [
     p('paletteRecent', { label: 'Recently used first', hint: 'How many are kept on top.', keywords: 'command palette recent history', zero: 'Off' }),
+    p('shortcutTips', { label: 'Show the shortcut of what I click', hint: 'Three times for each, until you use it.', keywords: 'learn teach keyboard keys tips hints' }),
     p('paletteThemePreview', { label: 'Try themes while moving through them', keywords: 'command palette theme live preview' }),
   ],
 });
 
 export const canvas: Setting[] = section('canvas', {
+  'When something was done': [
+    p('adjustBar', { label: 'Offer its numbers', hint: 'Copies, padding, columns: right after duplicating, grouping or inserting. F9 asks for them too.', keywords: 'adjust last action operation redo duplicate copies bar' }),
+  ],
   'When an email opens': [
     p('canvasDevice', { label: 'Width', keywords: 'canvas device desktop mobile tablet responsive start', options: { last: 'Last used', desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' } }),
     p('canvasCode', { label: 'Code sidebar', keywords: 'code view dock panel left start', options: { last: 'As I left it', open: 'Open', closed: 'Closed' } }),

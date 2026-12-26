@@ -115,6 +115,10 @@ export function borderRows(b: Binding, add: AddRow): void {
   add('Corners', radiusField(b, { attr: 'style:border-radius', title: 'Corner radius (Outlook draws square corners, but a sized button stays round)' }));
 }
 
+/** How solid it is, in percent (a binding made by `opacityBinding`). */
+export const opacityField = (b: Binding): Field =>
+  numberField(b, { attr: 'style:opacity', icon: 'moon', unit: '%', min: 0, max: 100, placeholder: '100', drawn: () => '100%', title: 'Opacity: the number keys set it too (5 is 50%). Classic Outlook draws it solid' });
+
 /* ------------------------------------------------ background images */
 
 /** Background image with size, position and repeat (Outlook gets it through VML). */

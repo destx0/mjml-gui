@@ -12,12 +12,15 @@ import { alignBinding } from './alignment';
 import { createMahBinding } from './binding';
 import { hasLinks, linkColorBinding, textLookBinding, textSizeBinding } from './colors';
 import { T } from './convert';
-import { borderRows, imageSizeBinding, typographyRows, virtualBinding } from './designRows';
+import { opacityBinding } from './opacity';
+import { borderRows, imageSizeBinding, opacityField, typographyRows, virtualBinding } from './designRows';
 import { Kind, isSpacer, kindOf, nameOf } from './drag/kinds';
 import { componentTargetOf } from './extract';
 import { Built, TEXT_ALIGN, arrange, classField, collapsible, drawnSize, drawnSpacing, hideOnField, rowOf, section, withSpacingTokens } from './inspector';
 import { propField } from './propFields';
 import { getMahState } from './state';
+import { editTogether, textsOf } from './textsTogether';
+import { uiIcon } from '../../icons';
 
 /** What of a selection has settings: not lines of code, notes, or a component's own insides. */
 export const settable = (list: Component[]): Component[] =>
@@ -113,7 +116,14 @@ function styleRows(editor: Editor, list: Component[], fields: Field[]): HTMLElem
     add('Margin', withSpacingTokens(editor, margin, () => b.get('style:margin').value, (v) => b.set({ 'style:margin': v, ...Object.fromEntries(['top', 'right', 'bottom', 'left'].map((s) => [`style:margin-${s}`, ''])) })));
   });
   rows((c) => type(c) === T.btn || holds(c) || type(c) === T.row || tag(c) === 'img' || tag(c) === 'table', (add, to) => borderRows(to(), add));
+  rows((c) => !isSpacer(c), (add, to) => add('Opacity', opacityField(to((_c, b) => opacityBinding(b)))));
   arrange(sec, severalBinding(list.map((c) => own.get(c)!)), fields, FIRST, 'several');
+  const texts = textsOf(editor);
+  if (texts.length) {
+    const write = h('button', { type: 'button', class: `${CLS}-btn ${CLS}-full`, title: 'Type once, and all of them say it (Enter)' }, `${uiIcon('tText')}<span>Write in ${texts.length === 2 ? 'both' : `all ${texts.length}`} texts</span>`);
+    write.addEventListener('click', () => editTogether(editor));
+    sec.content.prepend(write);
+  }
   return sec.el;
 }
 

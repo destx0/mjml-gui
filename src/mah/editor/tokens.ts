@@ -178,8 +178,25 @@ function tokenFiles(state: MahDocState): string[] {
   return ordered;
 }
 
-/** Extract color, spacing and breakpoint tokens from the open project's SCSS files. */
+interface Read {
+  /** The head and every stylesheet, as they were. */
+  from: string[];
+  tokens: MahTokens;
+}
+const lastRead = new WeakMap<MahDocState, Read>();
+
+/** Color, spacing and breakpoint tokens of the open project's SCSS files. Every field of the Design panel asks: read once, until a stylesheet changes. */
 export function extractMahTokens(state: MahDocState): MahTokens {
+  const from = [JSON.stringify(state.prefix)];
+  for (const path in state.files) if (/\.(s[ac]ss|css)$/i.test(path)) from.push(path, state.files[path]);
+  const was = lastRead.get(state);
+  if (was && was.from.length === from.length && from.every((x, i) => x === was.from[i])) return was.tokens;
+  const tokens = readTokens(state);
+  lastRead.set(state, { from, tokens });
+  return tokens;
+}
+
+function readTokens(state: MahDocState): MahTokens {
   const raw = new Map<string, string>();
   for (const path of tokenFiles(state)) {
     for (const { name, value } of parseScssVars(state.files[path] || '')) {

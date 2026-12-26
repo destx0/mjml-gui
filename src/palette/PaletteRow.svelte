@@ -2,10 +2,10 @@
 <script lang="ts">
   import Icon from '../ui/kit/Icon.svelte';
   import { chordKeys, keysFor } from './keys';
-  import { pieces } from './match';
+  import { pieces } from '../core/fuzzy';
   import type { Row } from './results';
 
-  let { row, id, selected, dense, onpick, onhover, onactions }: { row: Row; id: string; selected: boolean; dense: boolean; onpick: (e: MouseEvent) => void; onhover: () => void; onactions: () => void } = $props();
+  let { row, id, selected, dense, starred = false, onpick, onhover, onactions, onstar }: { row: Row; id: string; selected: boolean; dense: boolean; starred?: boolean; onpick: (e: MouseEvent) => void; onhover: () => void; onactions: () => void; /** Missing: it can’t be starred. */ onstar?: () => void } = $props();
 
   const i = $derived(row.item);
   const keys = $derived(i.runAt ? [] : keysFor(i.id, i.keys));
@@ -43,6 +43,16 @@
     </span>
   {/if}
   {#if i.checked && !i.keep}<Icon name="check" size={15} class="text-primary" />{/if}
+  {#if onstar && (selected || starred)}
+    <button
+      type="button"
+      tabindex="-1"
+      title={starred ? 'Take off the favourites (Ctrl+D)' : 'Add to the favourites (Ctrl+D)'}
+      aria-label={starred ? 'Take off the favourites' : 'Add to the favourites'}
+      aria-pressed={starred}
+      class="grid size-6 shrink-0 place-items-center rounded-md hover:bg-hover {starred ? 'text-primary' : 'text-fg-3 hover:text-fg'}"
+      onclick={(e) => (e.stopPropagation(), onstar())}><Icon name="star" size={15} class={starred ? '[&_path]:fill-current' : ''} /></button>
+  {/if}
   {#if i.step}
     <Icon name="chevron" size={14} class="-rotate-90 text-fg-3" />
   {:else if i.actions && selected}

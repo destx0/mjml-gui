@@ -71,6 +71,8 @@ export const PREF_FIELDS = {
   paletteHints: bool(true),
   paletteRecent: num(6, 0, 20),
   paletteThemePreview: bool(true),
+  shortcutTips: bool(true),
+  adjustBar: bool(true),
   paletteOtherProjects: bool(true),
   paletteLibrary: bool(true),
   paletteStudioFolder: bool(true),

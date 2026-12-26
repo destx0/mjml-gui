@@ -5,8 +5,8 @@ import { mountPalette } from '../../src/palette';
 import { CATALOG, bind, commandInfo, flip } from '../../src/palette/catalog';
 import { assign, clashes } from '../../src/palette/clash';
 import { chordKeys, chordOf, isReserved, isTyping, keysFor, normalChord, resetKeys, setKeys } from '../../src/palette/keys';
-import { match, pieces, wordsOf } from '../../src/palette/match';
-import { recentIds, rememberUse } from '../../src/palette/recents';
+import { keep, match, pieces, wordsOf } from '../../src/core/fuzzy';
+import { favouriteIds, moveFavourite, recentIds, rememberUse, toggleFavourite } from '../../src/palette/recents';
 import { commandRows, fileRows, grouped, plainRows } from '../../src/palette/results';
 import { textRows } from '../../src/palette/textSearch';
 import { paletteButton } from '../../src/ui/paletteButton';
@@ -25,6 +25,20 @@ describe('palette matching', () => {
     expect(score('dark zebra', 'Dark mode')).toBe(-1);
     expect(score('save', 'Save version')).toBeGreaterThan(score('save', 'Autosave'));
     expect(score('hero', 'Hero.mah')).toBeGreaterThan(score('hero', 'SuperHeroBanner.mah'));
+  });
+
+  test('slips and accents are forgiven, but only when nothing is written so', () => {
+    expect(score('buton', 'Insert button')).toBeGreaterThan(0);
+    expect(score('dupicate', 'Duplicate')).toBeGreaterThan(0);
+    expect(score('duplciate', 'Duplicate')).toBeGreaterThan(0);
+    expect(score('hieght', 'Line height')).toBeGreaterThan(0);
+    expect(score('general', 'Général')).toBeGreaterThan(0);
+    expect(score('zebra', 'Duplicate')).toBe(-1);
+    expect(score('send', 'Seen by')).toBe(-1);
+    const list = ['Border', 'Boarder', 'Padding'];
+    expect(keep(list, 'border', (x) => x)).toEqual(['Border']);
+    expect(keep(list, 'paddnig', (x) => x)).toEqual(['Padding']);
+    expect(keep(list, '', (x) => x)).toEqual(list);
   });
 
   test('scattered letters find word starts, not noise', () => {
@@ -406,5 +420,26 @@ describe('settings schema', () => {
       resetSetting(s);
       expect(isChanged(s), s.id).toBe(false);
     });
+  });
+});
+
+describe('favourites', () => {
+  test('come first, in their order, in both lists', () => {
+    const commands = [item('a', { category: 'X' }), item('b', { category: 'X' }), item('c', { category: 'Y' })];
+    const files = [item('one', { group: 'P' }), item('two', { group: 'P' })];
+    const rows = commandRows('', { ...none, commands, favs: ['c', 'a'], recent: ['a', 'b'] });
+    expect(titles(rows)).toEqual(['c', 'a', 'b']);
+    expect(rows.map((r) => r.heading)).toEqual(['Favourites', undefined, 'Recently used']);
+    expect(titles(fileRows('', { ...none, commands, files, here: 'P', favs: ['two', 'b'] }))).toEqual(['two', 'b', 'one']);
+  });
+
+  test('are kept, moved and taken off', () => {
+    favouriteIds().slice().forEach(toggleFavourite);
+    ['x', 'y', 'z'].forEach(toggleFavourite);
+    moveFavourite('z', -1);
+    expect(favouriteIds()).toEqual(['x', 'z', 'y']);
+    toggleFavourite('z');
+    expect(favouriteIds()).toEqual(['x', 'y']);
+    ['x', 'y'].forEach(toggleFavourite);
   });
 });

@@ -6,6 +6,7 @@
  * Data: caniemail.com (https://www.caniemail.com) by Rémi Parmentier and
  * contributors, MIT. Rebuild with `node tools/build-compat-data.js`.
  */
+import { keep } from '../core/fuzzy';
 
 export type SupportCode = 'y' | 'a' | 'n' | 'u';
 
@@ -298,6 +299,8 @@ export function searchFeatures(query: string, features: CompatFeature[] = data?.
     });
     if (s && all) scored.push([s, f]);
   });
+  // A slip: "border-raduis".
+  if (!scored.length) return keep(features, q, (f) => [f.title, f.slug, ...(f.keywords || [])].join(' '));
   return scored.sort((a, b) => b[0] - a[0] || a[1].title.localeCompare(b[1].title)).map(([, f]) => f);
 }
 

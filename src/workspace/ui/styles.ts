@@ -96,6 +96,8 @@ export const WORKSPACE_CSS = `
 .${W}-menu-item.${W}-danger, .${W}-menu-item.${W}-danger > .${W}-ico { color: var(--mj-danger); }
 .${W}-menu-item.${W}-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--mj-danger) 20%, transparent); }
 .${W}-menu-check { width: 16px; display: inline-flex; justify-content: center; flex: none; }
+/* On its way to an open submenu: the rows it crosses stay dark. */
+.${W}-menu[data-aim] .${W}-menu-item:hover:not(:focus):not([aria-expanded="true"]) { background: none; }
 .${W}-menu-check svg, .${W}-menu-item .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-menu-hint { color: var(--mj-fg-3); font-size: 12px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

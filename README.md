@@ -26,6 +26,14 @@ System Access API.
   keyboard. Afterwards: another result, or the same for the cards next to it.
 - **Several blocks at once:** Ctrl+click or Shift+click blocks, and the Design panel
   sets colour, size, font, spacing or class for all of them; what differs says *Mixed*.
+  Enter writes in all selected texts at once.
+- **Quick by hand and keyboard:** number fields take sums (`24*2`, or `*2` on each
+  block's own value) and drag by their name (Shift faster, Alt finer); the number
+  keys set opacity (5 is 50%); Ctrl+click picks a part of a component straight away;
+  after duplicating, grouping or inserting, a small bar has its numbers (F9 brings it back).
+- **Search that forgives typos** in every search field. Ctrl+P also has favourites
+  (Ctrl+D) and a calculator (`600/3 - 16`, `18pt in px`). What you click tells its
+  shortcut, three times at most.
 - **Find and replace on the canvas** (Ctrl+F, Ctrl+H): words are found across bold and
   links, in components too; links and Velocity code are left alone unless you search for `$name`.
 - **Spacing by hand:** drag the numbers on the canvas (padding, margin, the gap

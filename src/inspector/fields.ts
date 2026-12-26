@@ -11,11 +11,14 @@ import { isMahActive } from '../mah/editor/state';
 import { mahTokens } from '../mah/editor/tokens';
 import { leave } from '../ui/feel';
 import { combined, eachOf, setEach } from './several';
+import { sum } from '../core/math';
 import { TRY, tryOnHover, tryValue } from './tryOut';
 
 export interface Field {
   el: HTMLElement;
   update(): void;
+  /** Number fields: makes dragging `handle` sideways change the number too. */
+  scrubBy?(handle: HTMLElement): void;
 }
 
 export const CLS = 'mjf';
@@ -91,7 +94,7 @@ export const normalizeInput = (raw: string, unit: string): string => {
 
 const UNITS = /^(px|pt|em|rem|ex|ch|%|vw|vh|vmin|vmax|in|cm|mm|pc)?$/i;
 const SIZE_WORDS = /^(auto|normal|none|inherit|initial|unset|thin|medium|thick)$/i;
-/** Whether a number field can take this: sizes, size words, and variables or `calc()` as written. */
+/** Whether a number field can take this as written: sizes, size words, and variables or `calc()`. Sums are worked out first. */
 export const isNumberValue = (text: string): boolean =>
   /[${(]/.test(text) ||
   text
@@ -102,6 +105,8 @@ export const isNumberValue = (text: string): boolean =>
 // ---------------------------------------------------------------------------
 // Number field: [label] [value] [unit] — drag the label to scrub
 // ---------------------------------------------------------------------------
+export const DRAG_HINT = 'Drag to change it (Shift: faster, Alt: finer). Sums work too: 24*2';
+
 export interface NumberFieldOptions {
   /** Takes several values typed at once ("0 0 8px 8px"). */
   whole?: (text: string) => void;
@@ -132,7 +137,7 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   const el = h('label', { class: `${CLS}-input ${CLS}-num${o.full ? ` ${CLS}-full` : ''}`, 'data-attr': o.attr });
   const lab = h(
     'span',
-    { class: `${CLS}-lab`, title: o.title ? `${o.title} — drag to adjust` : 'Drag to adjust' },
+    { class: `${CLS}-lab`, title: o.title ? `${o.title}. ${DRAG_HINT}` : DRAG_HINT },
     o.icon ? uiIcon(o.icon) : o.label || '',
   );
   const input = h('input', { type: 'text', spellcheck: 'false', 'aria-label': o.title || o.attr, inputmode: 'decimal' });
@@ -182,15 +187,33 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     }
   };
 
+  /** A sum: `24*2`, or going on from the value (`*2`, `+8`): several blocks each from their own. */
+  const worked = (typed: string): string | undefined => {
+    const result = (b: Binding): string | undefined => {
+      const now = splitUnit(start(b));
+      const v = sum(typed, { num: now.num ?? 0, unit: now.unit || unit });
+      return v ? `${clamp(v.num)}${v.unit || now.unit || unit}` : undefined;
+    };
+    if (binding.each && /^\s*[+*/]/.test(typed)) {
+      if (result(binding) === undefined) return undefined;
+      setEach(binding, (b) => valuesOf(result(b)!, b));
+      return '';
+    }
+    return result(binding);
+  };
+
   const commitTyped = () => {
-    // Not a size ("12x"): back to what it was.
-    if (!isNumberValue(input.value)) return update(true);
-    const parts = input.value.trim().split(/\s+/);
+    const typed = input.value.trim();
+    const parts = typed.split(/\s+/);
     if (o.whole && parts.length > 1 && parts.length < 5 && parts.every((p) => splitUnit(p).num !== null)) {
       o.whole(parts.join(' '));
       return update(true);
     }
-    let next = normalizeInput(input.value, splitUnit(read().value).unit || unit);
+    const out = /[a-z]\(|[${]/i.test(typed) ? undefined : worked(typed);
+    if (out === '') return update(true);
+    // Not a size ("12x"): back to what it was.
+    if (out === undefined && !isNumberValue(typed)) return update(true);
+    let next = out ?? normalizeInput(typed, splitUnit(read().value).unit || unit);
     const { num, unit: u } = splitUnit(next);
     if (num !== null && o.min !== undefined && num < o.min) next = `${o.min}${u}`;
     const current = read();
@@ -220,8 +243,8 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     }
   });
 
-  // Scrub: drag the label horizontally (Shift = ×10).
-  lab.addEventListener('pointerdown', (ev: PointerEvent) => {
+  // Scrub: drag the label sideways (Shift: ten times as fast, Alt: ten times finer).
+  const scrubBy = (handle: HTMLElement) => handle.addEventListener('pointerdown', (ev: PointerEvent) => {
     if (ev.button !== 0) return;
     ev.preventDefault();
     const was = read();
@@ -229,15 +252,18 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     const { num, unit: u } = splitUnit(was.value || start(binding));
     const startNum = num ?? 0;
     const usedUnit = u || unit;
-    const startX = ev.clientX;
+    let x = ev.clientX;
+    /** How far it went, in steps: a modifier changes the pace from here on, not what was done. */
+    let gone = 0;
     let last = before;
     const each = apart(was) && now();
     let by = 0;
-    lab.setPointerCapture?.(ev.pointerId);
+    handle.setPointerCapture?.(ev.pointerId);
     document.documentElement.classList.add('mjf-scrubbing');
     const onMove = (mv: PointerEvent) => {
-      const dx = mv.clientX - startX;
-      const delta = Math.round(dx / 2) * step * (mv.shiftKey ? 10 : 1);
+      gone += ((mv.clientX - x) / 2) * (mv.shiftKey ? 10 : mv.altKey ? 0.1 : 1);
+      x = mv.clientX;
+      const delta = Math.round(gone) * step;
       if (each) {
         if (delta === by) return;
         by = delta;
@@ -252,19 +278,22 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
       input.value = String(splitUnit(next).num);
     };
     const onUp = () => {
-      lab.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
       document.documentElement.classList.remove('mjf-scrubbing');
       if (each) by ? stepEach(by, each) : binding.restore?.();
       else if (last !== before) commit(last, before);
       update();
     };
-    lab.addEventListener('pointermove', onMove);
-    lab.addEventListener('pointerup', onUp, { once: true });
-    lab.addEventListener('pointercancel', onUp, { once: true });
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
   });
+  scrubBy(lab);
 
   update();
-  return { el, update: () => update() };
+  return { el, update: () => update(), scrubBy };
 }
 
 // ---------------------------------------------------------------------------

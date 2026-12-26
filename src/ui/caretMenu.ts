@@ -3,6 +3,7 @@
  * typing keeps going into the text, the list filters as you type, and the
  * caller forwards ↑ ↓ Enter Esc. Leaf UI primitive.
  */
+import { keep } from '../core/fuzzy';
 import { UiIconName, uiIcon } from '../icons';
 
 export interface CaretItem {
@@ -117,8 +118,7 @@ export function caretMenu(at: { x: number; y: number }, items: CaretItem[], opts
 
   const api: CaretMenu = {
     filter(query: string) {
-      const q = query.trim().toLowerCase();
-      shown = q ? items.filter((it) => `${it.label} ${it.keywords || ''} ${it.group || ''}`.toLowerCase().includes(q)) : items.slice();
+      shown = keep(items, query, (it) => `${it.label} ${it.keywords || ''} ${it.group || ''}`);
       active = 0;
       paint();
     },

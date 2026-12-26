@@ -120,6 +120,8 @@ export const INSPECTOR_CSS = `
 }
 .${C}-lab svg { width: 14px; height: 14px; }
 .${C}-lab-static { cursor: default; }
+.${C}-row-drag { cursor: ew-resize; user-select: none; touch-action: none; }
+.${C}-row-drag:hover { color: var(--mj-fg); }
 .${C}-lab:empty { display: none; }
 .${C}-lab + input { padding-left: 0; }
 .${C}-unit { flex: none; padding-right: 6px; color: var(--mj-fg-3); font-size: 11px; }

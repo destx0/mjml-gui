@@ -4,10 +4,11 @@
  * folded ones too. CSS properties without a field of their own get one
  * under "More CSS".
  */
+import { says } from '../core/fuzzy';
 import type { Binding } from './binding';
 import { CSS_PROPS } from '../mah/cssProps';
 import { uiIcon } from '../icons';
-import { CLS, Field, colorField, escapeHtml, h, textField } from './fields';
+import { CLS, DRAG_HINT, Field, colorField, escapeHtml, h, textField } from './fields';
 
 /** Other names for the settings that aren't CSS. */
 const WORDS: Record<string, string> = {
@@ -34,10 +35,10 @@ const WORDS: Record<string, string> = {
 
 const norm = (s: string) => s.toLowerCase().replace(/colour/g, 'color').replace(/centre/g, 'center').replace(/[-_:]+/g, ' ').replace(/\s+/g, ' ').trim();
 export const searchWords = (query: string) => norm(query).split(' ').filter(Boolean);
-/** Every word starts a word of `text` ("text al" finds "text align"). */
-export const matchesWords = (text: string, words: string[]) => {
+/** Every word starts a word of `text` ("text al" finds "text align"); `loose`: or is a slip away from one ("pading"). */
+export const matchesWords = (text: string, words: string[], loose = false) => {
   const t = ` ${norm(text)}`;
-  return words.every((w) => t.includes(` ${w}`));
+  return words.every((w) => t.includes(` ${w}`) || (loose && says([w], t, true)));
 };
 
 function wordsOf(row: Element): string {
@@ -49,7 +50,8 @@ function wordsOf(row: Element): string {
     const name = raw.replace(/^style:/, '');
     out.push(name, CSS_PROPS[name]?.words || '', WORDS[raw] || WORDS[name] || '');
   });
-  return out.join(' ');
+  // What can be done with a number says nothing about which it is.
+  return out.join(' ').split(DRAG_HINT).join(' ');
 }
 
 export interface PanelSearch {
@@ -80,13 +82,13 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
   };
 
   /** Fields for the CSS properties that match and have none in the panel. */
-  const paintExtra = (root: HTMLElement, words: string[], query: string, binding: Binding | null) => {
+  const paintExtra = (root: HTMLElement, words: string[], query: string, binding: Binding | null, loose: boolean) => {
     const has = new Set(Array.from(root.querySelectorAll('[data-attr^="style:"]')).filter((n) => !extra?.el.contains(n)).map((n) => n.getAttribute('data-attr')!.slice(6)));
     const typed = query.trim().toLowerCase();
     const names = !binding
       ? []
       : Object.keys(CSS_PROPS)
-          .filter((p) => !has.has(p) && matchesWords(`${p} ${CSS_PROPS[p].words || ''}`, words))
+          .filter((p) => !has.has(p) && matchesWords(`${p} ${CSS_PROPS[p].words || ''}`, words, loose))
           .sort((a, b) => Number(!norm(a).startsWith(words[0])) - Number(!norm(b).startsWith(words[0])) || a.length - b.length)
           .slice(0, 8);
     // A property we don't list, typed in full.
@@ -117,7 +119,7 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
     return names.length;
   };
 
-  const apply = (root: HTMLElement | null, binding: Binding | null) => {
+  const apply = (root: HTMLElement | null, binding: Binding | null, loose = false): void => {
     scroller = root;
     if (!root) return;
     const words = searchWords(input.value);
@@ -133,17 +135,18 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
       const rows = Array.from(sec.querySelectorAll(`.${CLS}-row`)).filter((r) => r.closest(`.${CLS}-sec`) === sec && !r.parentElement?.closest(`.${CLS}-row`));
       let any = false;
       rows.forEach((r) => {
-        const hit = matchesWords(`${title} ${wordsOf(r)}`, words);
+        const hit = matchesWords(`${title} ${wordsOf(r)}`, words, loose);
         mark(r, hit);
         any = any || hit;
       });
       // Sections drawn another way (checks, client preview): all or nothing.
-      if (!rows.length) any = matchesWords(sec.textContent || '', words);
+      if (!rows.length) any = matchesWords(sec.textContent || '', words, loose);
       any = any || !!sec.querySelector(`.${CLS}-sec[data-hit]`);
       mark(sec, any);
       if (any) hits++;
     });
-    hits += paintExtra(root, words, input.value, binding);
+    hits += paintExtra(root, words, input.value, binding, loose);
+    if (!hits && !loose) return apply(root, binding, true);
     if (hits) none.remove();
     else {
       none.textContent = `Nothing here is called “${input.value.trim()}”`;

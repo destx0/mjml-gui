@@ -33,6 +33,7 @@ import { getLayout } from './layout';
 import { mountCanvasInspector } from './canvasInspector';
 import { mountElements } from './elements';
 import mountCanvasToolbar from './canvasToolbar';
+import { editTogether } from '../mah/editor/textsTogether';
 import { attachSplitter } from './splitter';
 import { readStoredViewsWidth } from '../panelsResize';
 import { ensureUiStyles } from './styles';
@@ -103,7 +104,7 @@ function addShortcuts(editor: Editor) {
     'enter',
     () => {
       const sel = selected();
-      if (!sel) return;
+      if (!sel || editTogether(editor)) return;
       // Text-like: start editing; containers: select the first child.
       if (sel.get('editable')) {
         editor.once('rte:enable', (view: any) => view?.model === sel && caretToEnd(view.el));

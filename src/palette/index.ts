@@ -17,6 +17,7 @@ import { SPACE_TAB, chordKeys, chordOf, isTyping, keyOverrides, isRepeat, isSpac
 import { beforeTyping } from './takeBack';
 import { cancelSwitcher, isSwitcherOpen, releaseSwitcher, switcherKey } from '../ui/switcher';
 import { lastSearch } from './recents';
+import { learned, mountTeacher } from './teach';
 import { isRecording, recordKeys } from './recorder';
 
 type Exports = { onKey: (e: KeyboardEvent) => boolean; next: () => void; setText: (text: string) => void; close: (restore?: boolean) => void };
@@ -166,6 +167,7 @@ export function mountPalette(): () => void {
     }
     if (!chord || e.isComposing) return;
     const { ids, muted, pages } = candidates(chord);
+    (ids.length || pages.length) && !inField(e) && learned(chord);
     if (!ids.length && !muted.length) return;
     const typing = inField(e);
     if (typing && isTyping(chord)) return;
@@ -251,6 +253,7 @@ export function mountPalette(): () => void {
   });
   paintKeys();
   const offKeys = onKeys(paintKeys);
+  const offTeacher = mountTeacher();
 
   return () => {
     window.removeEventListener('keydown', onKey, true);
@@ -261,6 +264,7 @@ export function mountPalette(): () => void {
     cancelSwitcher();
     open?.exports.close(false);
     offKeys();
+    offTeacher();
     setPaletteHost(null);
     setPaletteKeys([]);
   };

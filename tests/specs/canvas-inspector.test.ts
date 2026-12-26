@@ -60,6 +60,16 @@ describe('the canvas in the Inspector', () => {
     expect(source()).toContain('<section class="content wide">');
   });
 
+  test('a picture shows its own source, never the stand-in’s code', () => {
+    loadMahSource(editor, { path: 'emails/T.mah', src: '<body><img src="cid:logo" width="60"><img src="" alt=""><p>Hi <img src="cid:icon" width="20"></p></body>', files: {} });
+    const w = createCanvasWriter(editor);
+    const readSrc = (c: Component) => (c.get('mahAttrs') as any[]).find((a) => a.name === 'src')?.value;
+    const imgs = [by((c) => c.get('mahTag') === 'img' && readSrc(c) !== ''), by((c) => c.get('mahTag') === 'img' && readSrc(c) === '')].map(drawn);
+    expect(imgs.map((i) => w.shown(i, 'src', 'data:image/svg+xml,x'))).toEqual(['cid:logo', '']);
+    const inText = drawn(tag('p')).querySelector('img')!;
+    expect(w.shown(inText, 'src', inText.getAttribute('src')!)).toBe('cid:icon');
+  });
+
   test('the canvas’s own marks are neither written nor shown', () => {
     const w = open();
     const el = drawn(tag('p'));

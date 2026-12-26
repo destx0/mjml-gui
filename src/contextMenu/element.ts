@@ -25,6 +25,7 @@ import { componentTargetOf, mahSourceOf } from '../mah/editor/extract';
 import { insertBlock } from '../mah/editor/keys';
 import { directiveBlock, directiveKind, removeMahBranch } from '../mah/editor/logic';
 import { clearLook, copiedLook, copyLook, hasLook, pasteLook } from '../mah/editor/look';
+import { setPicture } from '../mah/editor/drag/files';
 import { pickAssetInto } from '../mah/editor/propFields';
 import { setStackedOn, stackedOn } from '../mah/editor/rowLayout';
 import { rangeOfComponent } from '../mah/editor/sourceMap';
@@ -338,7 +339,7 @@ function ofKind(editor: Editor, c: Component, at?: MenuAt): Items {
     case 'button':
       return [write[0], linkItem(editor, c), write[1], alignItem(editor, c)];
     case 'image':
-      return [{ label: 'Replace picture…', icon: 'tImage', run: () => pickAssetInto(editor, (src) => setAttrs(c, { src })) }, linkItem(editor, c), altItem(editor), alignItem(editor, c)];
+      return [{ label: 'Replace picture…', icon: 'tImage', run: () => pickAssetInto(editor, (src) => void setPicture(editor, c, src)) }, linkItem(editor, c), altItem(editor), alignItem(editor, c)];
     case 'list': {
       const dots = c.get('mahTag') === 'ul';
       return [

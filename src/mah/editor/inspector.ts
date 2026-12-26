@@ -48,7 +48,7 @@ import {
   typographyRows,
   virtualBinding,
 } from './designRows';
-import { widthForSource } from './drag/files';
+import { setPicture } from './drag/files';
 import { headValue } from './head';
 import { setBodyAttrs, setHeadValue } from './emailSettings';
 export { headValue };
@@ -813,20 +813,18 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
     add('Hover fill', colorField(b, { attr: 'hover-bg', title: 'Fill under the pointer (Apple Mail, Gmail web, Outlook.com)', placeholder: 'None' }));
     add('Hover text', colorField(b, { attr: 'hover-color', title: 'Label colour under the pointer', placeholder: 'None' }));
   } else if (tag === 'img') {
-    // A block that has no size yet gets the picture's own, in the same step.
+    // Its size comes with it, in the same step.
     let coming: string | undefined;
     const srcBinding = virtualBinding(
       b,
       (attr) => coming ?? b.get(attr).value,
       ({ src }, opts) => {
         coming = undefined;
-        if (!src || readAttr(cmp, 'width')) return b.set({ src }, opts);
+        if (!src || opts?.transient || b.isOverrideTier()) return b.set({ src }, opts);
         coming = src;
-        void widthForSource(editor, cmp, src).then((width) => {
-          if (coming !== src) return;
+        void setPicture(editor, cmp, src, (values) => {
           coming = undefined;
-          if (!cmp.collection) return;
-          b.set({ src, ...(width ? { width: String(width) } : {}) }, opts);
+          b.set(values, opts);
         });
       },
     );

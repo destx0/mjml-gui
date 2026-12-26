@@ -14,7 +14,10 @@ import { CaretItem, CaretMenu, caretMenu } from '../../ui/caretMenu';
 import { insertVariable, variableMenuItems } from '../../templating/tokens';
 import { T } from './convert';
 import { applyBlockDefaults } from './blockDefaults';
+import { completeImages } from './newImages';
+import { fitInto } from './drag/fit';
 import { takeColorAround } from './colors';
+import { roomIn } from './drag/files';
 import { firstAndNext, lineUp, newIn } from './lineUp';
 import { MAH_BLOCK_PREFIX } from './blocks';
 import { isMahActive } from './state';
@@ -53,6 +56,8 @@ export function insertBlock(editor: Editor, blockId: string, place = insertionPo
   const list = Array.isArray(added) ? added : [added];
   const first = list[0];
   if (first) {
+    const room = roomIn(editor, place.parent);
+    room && list.forEach((c) => fitInto(c, room));
     editor.trigger('block:drag:stop', (list.length > 1 ? list : first) as Component, block);
     editor.select(first);
     (first.getEl?.() as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' });
@@ -104,6 +109,7 @@ export default function loadMahKeys(editor: Editor): void {
     const id = String(block?.id || '');
     if (!cmp || !isMahActive(editor) || !id.startsWith(MAH_BLOCK_PREFIX)) return;
     applyBlockDefaults(editor, cmp, id, isNew);
+    completeImages(editor, ([] as Component[]).concat(cmp));
     // What came is in it: a drop into a card is told as the card.
     const added = newIn(([] as Component[]).concat(cmp), isNew);
     takeColorAround(added);

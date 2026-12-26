@@ -1,4 +1,6 @@
 /** One drag: where the pointer is, by keyboard, repeated on the other cards, and taken apart again. */
+import { blockIssues } from '../../src/mah/editor/issues';
+import { insertBlock } from '../../src/mah/editor/keys';
 import grapesjs, { Component, Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { cmdGetSource } from '../../src/commands';
@@ -230,8 +232,33 @@ test('redo of a group that moved blocks into a new box puts them back in it', as
 describe('a new picture', () => {
   const block = () => JSON.parse(JSON.stringify((editor.Blocks as any).get('mahb-img').get('content')));
 
-  test('has no size of its own until it has a picture', () => {
-    expect(block().mahAttrs.some((a: any) => a.name === 'width')).toBe(false);
+  test('comes in with a name of its own, a size and an alt', () => {
+    open('<section><p>A</p></section>');
+    const made = [0, 1].map(() => insertBlock(editor, 'mahb-img')!);
+    const [a, b] = made.map((c) => Object.fromEntries((c.get('mahAttrs') as any[]).map((x) => [x.name, x.value])));
+    for (const x of [a, b]) {
+      expect(x.src).toMatch(/^cid:image-[a-z0-9]{6}$/);
+      expect(x).toMatchObject({ width: '300', height: '200', alt: '' });
+    }
+    expect(a.src).not.toBe(b.src);
+  });
+
+  test('an older one without a name or size is pointed out, and filled in with a click', () => {
+    open('<img src="" alt=""><img src="cid:a" width="120" height="40" alt=""><img src="cid:b" width="100%" alt="">');
+    const found = () => blockIssues(editor).filter((i) => i.rule === 'image-size');
+    expect(found().map((i) => i.text)).toEqual(['Image has no picture, width or height: mail clients differ in how they show it']);
+    found()[0].fix!.run();
+    expect(found()).toEqual([]);
+    expect(inner()).toMatch(/<img src="cid:image-[a-z0-9]{6}" alt="" width="\d+" height="\d+"/);
+  });
+
+  test('a picture dropped on a new one brings its own size, not the stand-in’s', () => {
+    open('<img src="cid:image-abc123" width="300" height="200" alt="">');
+    const image = { type: 'mahl-el', tagName: 'img', mahTag: 'img', mahAttrs: [{ name: 'src', value: 'cid:a' }, { name: 'width', value: '240' }, { name: 'height', value: '60' }] };
+    const plan = planFor(editor, [image], { mode: 'on', target: by('img') }, undefined)!;
+    plan.pick = plan.choices.findIndex((c) => /replace/i.test(c.label));
+    perform(making([image]), plan);
+    expect(inner()).toMatch(/<img src="cid:a"[^>]*width="240"[^>]*height="60"|<img src="cid:a"[^>]*height="60"[^>]*width="240"/);
   });
 
   test('a picture dropped on the empty block brings its own width, at most the room there', () => {

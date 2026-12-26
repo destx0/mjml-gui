@@ -13,6 +13,7 @@ import { T, astOf, includeSlotsOf } from '../convert';
 import { componentTargetOf } from '../extract';
 import { getMahState } from '../state';
 import { projectStyleClasses } from '../tokens';
+import { isNewSource } from '../newImages';
 import { MADE, colsOf, fitInto, madeKey, resized } from './fit';
 import { ICON_MAX, Item, attrOf, cardOf, closest, conditional, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isNewLogic, isTextual, itemsIn, kids, kindOf, nameOf, plainOf, tagOf, typeOf } from './kinds';
 import { Load, accepts, asPartsOf, canBeside, colDef, copyOf, moving, placeBeside, placeColumns, placeIn, put, rowDef, tableOf, textDef, used } from './place';
@@ -212,9 +213,10 @@ function textOnPicture(load: Load, image: Item, texts: Item[], place: Component)
 const replacePicture = (load: Load, target: Component) =>
   moving(load, () => {
     const [image] = load.items;
-    // A block without a picture yet has no width: the picture's own, as far as there's room.
+    // A block without a picture yet: the picture's own width, as far as there's room.
     const own = imageWidth(image);
-    const width = imageWidth(target) ?? (own && Math.min(own, load.widthOf(target.parent()!) || own));
+    const kept = own && isNewSource(attrOf(target, 'src')) ? undefined : imageWidth(target);
+    const width = kept ?? (own && Math.min(own, load.widthOf(target.parent()!) || own));
     const size = width ? resized(image, width) : {};
     setAttrs(target, { src: attrOf(image, 'src') ?? null, alt: attrOf(image, 'alt') ?? null, height: '', ...size });
     used(image);

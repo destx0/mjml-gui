@@ -14,7 +14,7 @@ import { isSvgSource } from '../../src/inspector/imageSource';
 import { displayAssetUrl, resolveAssets, setLibraryContext } from '../../src/library/context';
 import { loadMahSource } from '../../src/mah/editor';
 import { MAH_DEMO_FILES } from '../../src/mah/editor/demoFiles';
-import { cidName, cidPlaceholder } from '../../src/placeholder';
+import { cidName, cidPlaceholder, cidsShown } from '../../src/placeholder';
 import { displayImageUrl } from '../../src/templating/templateImages';
 
 const SVG_URI = /data:image\/svg\+xml/i;
@@ -61,6 +61,13 @@ describe('cid images', () => {
     expect(html).toContain('src="cid:Banner"');
     // No SVG image features in the compiled email.
     expect(analyzeSource(html).filter((h) => /svg/.test(h.slug))).toEqual([]);
+  });
+
+  test('a stand-in reads as the reference it stands in for', () => {
+    for (const ref of ['cid:logo', 'cid:my (big) logo@x']) {
+      expect(cidsShown(`<img src="${cidPlaceholder(ref, 60, 60)}" width="60">`)).toBe(`<img src="${ref}" width="60">`);
+    }
+    expect(cidsShown('data:image/svg+xml,x')).toBe('data:image/svg+xml,x');
   });
 
   test('placeholders and thumbnails', () => {

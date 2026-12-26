@@ -8,6 +8,7 @@ import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
 import { componentContentAreas, componentLists, componentProps, componentTarget } from '../include';
 import { MahNode, el as mkEl, text as mkText } from '../ast';
+import { NEW_IMAGE } from './newImages';
 import { T } from './convert';
 import { componentUse } from './extract';
 import { componentPreviewSvg } from './preview';
@@ -233,8 +234,10 @@ export default function loadMahBlocks(editor: Editor) {
     tagName: 'img',
     mahTag: 'img',
     mahAttrs: [
-      // No width: a picture chosen for it brings its own (`drag/files.ts`).
+      // Named as it comes in (`newImages.ts`). A picture chosen for it brings its own size.
       { name: 'src', value: '' },
+      { name: 'width', value: String(NEW_IMAGE.width) },
+      { name: 'height', value: String(NEW_IMAGE.height) },
       { name: 'alt', value: '' },
     ],
   });

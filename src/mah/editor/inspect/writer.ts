@@ -8,7 +8,7 @@ import type { EditWriter } from '../../../htmlTools/devtools/cdpBridge';
 import { applyDeclChanges, escapeAttr } from '../../../htmlTools/devtools/sourcePatch';
 import type { MahAttr } from '../../ast';
 import { getAttrs, readAttr } from '../attrs';
-import { MAH_TYPES, T, decodeEntities } from '../convert';
+import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities } from '../convert';
 
 type Drawn = Node & { __gjsv?: { model?: Component } };
 type View = { el: Node; renderAttributes?: () => void; syncContent?: (opts: object) => unknown };
@@ -131,11 +131,14 @@ export function createCanvasWriter(editor: Editor): EditWriter {
       if (OWN_ATTR.test(name)) return null;
       const c = modelOf(node);
       if (name === 'class') return classes(value).filter((x) => !OWN_CLASS.test(x)).join(' ') || null;
+      // A picture inside a text or a built-in block.
+      const ref = name === 'src' && !(c && isOwn(c)) ? (node as Element | null)?.getAttribute?.(ORIGINAL_SRC) : null;
+      if (ref !== null && ref !== undefined) return ref;
       if (!c || !isOwn(c)) return name === 'id' && c && value === c.getId() ? null : value;
       const own = readAttr(c, name);
       // The canvas gives every block an id, and pictures an address it can load.
       if (name === 'id' && own === undefined) return null;
-      if (name === 'src' && own) return decodeEntities(own);
+      if (name === 'src' && typeof own === 'string') return decodeEntities(own);
       return value;
     },
     ownRule: (selector) => selector.split(',').every((s) => /\.gjs-|\.mahl-|\[data-(gjs|mah|mj)|:root/.test(s)),

@@ -219,5 +219,19 @@ export function cidPlaceholder(ref: string, width?: number, height?: number): st
   const dims = `${width ? w : 'auto'}×${height ? h : 'auto'}`;
   const svg = blobSvg(w, h, name, pastelFor(name), `cid:${name}`, dims, name);
   // Safe in quoted attributes and unquoted CSS url(): quotes and parentheses escaped.
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
+  // What it stands in for goes last, for `cidsShown`.
+  const uri = (s: string) => encodeURIComponent(s).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29');
+  return `data:image/svg+xml;charset=utf-8,${uri(svg)}#cid:${uri(name)}`;
 }
+
+/** `text` with the stand-ins of `cidPlaceholder` as the references they stand in for (the Inspector). */
+export const cidsShown = (text: string): string =>
+  text.includes('#cid:')
+    ? text.replace(/data:image\/svg\+xml;charset=utf-8,[\w%.!~*-]*#cid:([\w%.!~*-]*)/g, (all, name: string) => {
+        try {
+          return `cid:${decodeURIComponent(name)}`;
+        } catch {
+          return all;
+        }
+      })
+    : text;

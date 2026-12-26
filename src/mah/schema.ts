@@ -155,7 +155,7 @@ export const TAGS: Record<string, TagSpec> = {
     doc: 'Image',
     example: '<img src="cid:logo" alt="Little Wren Coffee" width="160">',
     note: 'Classic Outlook ignores a width set in CSS: give it the attribute.',
-    snippet: ' src="$1" alt="$2" width="$3" />$0',
+    snippet: ' src="${1:cid:image}" alt="$2" width="${3:300}" height="${4:200}" />$0',
     attrs: { src: SRC, alt: { doc: 'What it shows; empty when decorative' }, width: { doc: 'Width in px (Outlook needs it)', number: 'size' }, height: { doc: 'Height in px', number: 'size' }, align: { ...ALIGN, also: ['top', 'middle', 'bottom', 'baseline', 'texttop', 'absmiddle', 'absbottom'] }, srcset: { doc: 'Retina sources' } },
   },
   a: { doc: 'Link', snippet: ' href="${1:https://}">$0</a>', attrs: { href: HREF, target: { doc: 'Where it opens', values: ['_blank'] }, rel: { doc: 'With target="_blank"', values: ['noopener'] } } },

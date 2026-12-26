@@ -11,12 +11,14 @@
  *   not those in @media), so they can be edited and written back too;
  * - shows the code of what is picked (a click in the preview, a node in
  *   Elements) in the editor;
- * - hides the preview's own `data-el-path` attributes from DevTools.
+ * - hides the preview's own `data-el-path` attributes from DevTools, and
+ *   shows `cid:logo` where the preview draws a stand-in for it.
  *
  * It never forks either library: chobitsu is reached through its public API
  * (`sendRawMessage`, `setOnMessage`, `domain('DOM').getNode`), the frontend
  * through postMessage.
  */
+import { cidsShown } from '../../placeholder';
 import { Chobitsu, MutationCapture, taggedElement } from './iframeBridge';
 import { EL_PATH_ATTR, SourceIndex, SourceTagRecord, recordFor, reindex, scanSource, stripElPaths } from './sourceTag';
 import {
@@ -157,12 +159,12 @@ function hidePaths(value: any, shown?: (nodeId: unknown, name: string, value: st
   if (Array.isArray(value.attributes) && (value.nodeId !== undefined || value.nodeType !== undefined)) {
     const attrs: string[] = value.attributes;
     for (let i = attrs.length - 2; i >= 0; i -= 2) {
-      const now = attrs[i] === EL_PATH_ATTR ? null : shown ? shown(value.nodeId, attrs[i], attrs[i + 1]) : attrs[i + 1];
+      const now = attrs[i] === EL_PATH_ATTR ? null : shown ? shown(value.nodeId, attrs[i], attrs[i + 1]) : cidsShown(attrs[i + 1]);
       if (now === null) attrs.splice(i, 2);
       else attrs[i + 1] = now;
     }
   }
-  if (typeof value.outerHTML === 'string') value.outerHTML = stripElPaths(value.outerHTML);
+  if (typeof value.outerHTML === 'string') value.outerHTML = cidsShown(stripElPaths(value.outerHTML));
   Object.keys(value).forEach((k) => {
     const v = value[k];
     if (v && typeof v === 'object') hidePaths(v, shown);
@@ -314,7 +316,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
   const shown =
     writer &&
     ((nodeId: unknown, name: string, value: string) => {
-      const now = writer.shown(nodeOf(nodeId), name, value);
+      const now = writer.shown(nodeOf(nodeId), name, cidsShown(value));
       told.set(`${nodeId} ${name}`, now);
       return now;
     });
@@ -888,6 +890,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     }
     const method: string = msg.method || '';
     if ((method === 'DOM.attributeModified' || method === 'DOM.attributeRemoved') && msg.params?.name === EL_PATH_ATTR) return;
+    if (!writer && method === 'DOM.attributeModified') msg.params.value = cidsShown(String(msg.params.value ?? ''));
     if (writer && method === 'DOM.attributeModified') {
       const { nodeId, name, value } = msg.params;
       const before = told.get(`${nodeId} ${name}`) ?? null;

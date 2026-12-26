@@ -9,7 +9,7 @@ import { T } from '../convert';
 import { besideFromHere } from '../rowLayout';
 import { getMahState } from '../state';
 import { fitInto, hugIcons, shareWidths, simplify } from './fit';
-import { Item, attrsOf, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isTextual, itemsIn, kids, kindOf, plainOf, typeOf } from './kinds';
+import { Item, attrOf, attrsOf, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isTextual, itemsIn, kids, kindOf, plainOf, typeOf } from './kinds';
 
 /** What is dropped, and what's known about the canvas before the drop. */
 export interface Load {
@@ -157,7 +157,7 @@ function likeTheOthers(row: Component, items: Item[]): Item[] {
   const like = icons[icons.length - 1];
   if (!like || !icons.every((i) => i && isIcon(i))) return items;
   const size = attrsOf(like).filter((a) => a.name === 'width' || a.name === 'height');
-  return items.map((i) => (isComponent(i) || kindOf(i) !== 'image' || imageWidth(i) ? i : { ...i, mahAttrs: [...attrsOf(i), ...size.map((a) => ({ ...a }))] }));
+  return items.map((i) => (isComponent(i) || kindOf(i) !== 'image' || (imageWidth(i) && attrOf(i, 'src')) ? i : { ...i, mahAttrs: [...attrsOf(i).filter((a) => a.name !== 'width' && a.name !== 'height'), ...size.map((a) => ({ ...a }))] }));
 }
 
 /** Columns between the columns of a row. */

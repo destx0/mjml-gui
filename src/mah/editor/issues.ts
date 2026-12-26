@@ -12,6 +12,7 @@ import { readAttr, setAttrs } from './attrs';
 import { T } from './convert';
 import { directiveKind } from './directives';
 import { setDirectiveCode } from './logic';
+import { missingOf } from './newImages';
 import { isMahActive } from './state';
 import { compareFlags, textFlags } from './textFlags';
 
@@ -26,6 +27,7 @@ export interface BlockIssue {
 /** What each block rule is called in the rules list. */
 export const BLOCK_RULES: Record<string, string> = {
   'alt-missing': 'Images without alt text',
+  'image-size': 'Images without a source, width or height',
   'link-empty': 'Links and buttons that go nowhere',
   'link-http': 'Plain http:// links',
   'vague-link': 'Vague link text (“click here”)',
@@ -82,6 +84,11 @@ export function blockIssues(editor: Editor): BlockIssue[] {
     const tag = String(cmp.get('mahTag') || '');
     if (!tag) return;
     if (tag === 'img') {
+      const missing = missingOf(editor, cmp);
+      if (Object.keys(missing).length) {
+        const what = ['src', 'width', 'height'].filter((a) => missing[a]).map((a) => (a === 'src' ? 'picture' : a)).join(', ').replace(/, (\w+)$/, ' or $1');
+        add({ cmp, rule: 'image-size', level: 'info', text: `Image has no ${what}: mail clients differ in how they show it`, fix: { label: 'Fill in', run: () => setAttrs(cmp, missingOf(editor, cmp)) } });
+      }
       const alt = readAttr(cmp, 'alt');
       if (alt === undefined) {
         add({

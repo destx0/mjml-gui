@@ -20,6 +20,7 @@ import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/high
 import mountDataPreview from './templating/preview';
 import loadVariablePicker from './templating/tokens';
 import loadInspectorTab from './mah/editor/inspect';
+import loadClasses from './ui/classes';
 import loadRichText from './richText';
 import loadClientPreview from './clientPreview';
 import loadClientPreviewPage from './clientPreview/command';
@@ -154,6 +155,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   loadRichText(editor);
   loadVariablePicker(editor);
   loadInspectorTab(editor);
+  loadClasses(editor);
 };
 
 export default plugin;

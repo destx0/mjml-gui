@@ -23,6 +23,8 @@ export const evCompatGuide = 'compat:guide';
 
 /** The email with its test data and nothing around it (run/stop). */
 export const cmdPreview = 'mah-preview';
+/** The Classes tab; `{ name }`: on that class. */
+export const cmdClasses = 'mah-classes';
 /** Preview on (true) or back to the canvas (false). */
 export const evPreview = 'mah:preview';
 

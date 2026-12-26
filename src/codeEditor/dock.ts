@@ -197,6 +197,8 @@ export interface CodeDockHandle {
   closeStylesheet: () => void;
   /** The project's files changed: a stylesheet open here without edits shows its new text. */
   rereadStylesheet: (read: (path: string, scope: OpenStylesheetInfo['scope']) => Promise<string>) => Promise<void>;
+  /** Open a place in any of the project's files. */
+  openPlace: (path: string, start: number, end: number) => void;
   /** Currently active stylesheet tab info (when on the stylesheet tab), or null. */
   getOpenStylesheet: () => OpenStylesheetInfo | null;
   /** Mount a collapsible file tree sidebar inside the code dock (one "Files" view). */
@@ -1389,6 +1391,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     showProblems: () => {
       if (!isProblemsListOpen()) problemsBtn.click();
     },
+    openPlace: (path, start, end) => project?.reveal(path, start, end),
+
     setProject: (next) => {
       project = next;
       sourceReplaced();

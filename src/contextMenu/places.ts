@@ -82,6 +82,7 @@ const RIGHT_TABS: [string, string, UiIconName, Entries][] = [
   ['elements', 'Elements', 'blocks', [['view.find.elements', 'Search it'], '-', 'edit.insert', 'file.newComponent', 'go.library']],
   ['history', 'History', 'history', ['version.save', 'version.changes', 'version.graph', '-', 'branch.switch']],
   ['data', 'Data', 'data', ['view.data', '-', 'view.scenario', 'view.scenarioNext', 'view.scenarioPrev', '-', 'view.dataImport', 'export.emlAll']],
+  ['classes', 'Classes', 'style', ['palette.classes', 'file.newStylesheet']],
   ['inspector', 'Inspector', 'inspect', ['view.inspect']],
 ];
 
@@ -114,7 +115,7 @@ const EDITOR: Part[] = [
   ...RIGHT_TABS.map(([id, name, icon, list]): Part => ({ at: `.mjf-tab[data-tab="${id}"]`, name, icon, list: (el) => [...(list as Entry[]), ...tabsRows('right', el), '-', ['view.design', 'Panel open']] })),
   { at: '.mjf-tabs-act', name: 'Pick an element to inspect', icon: 'inspect', list: ['view.tab.inspector'] },
   { at: '[data-test-data]', name: 'Test data', icon: 'data', list: ['view.data', 'view.scenario', 'view.scenarioNext', 'view.scenarioPrev', '-', 'view.dataImport', '-', 'export.eml', 'export.emlAll'] },
-  { at: '.mjf-right', name: 'Side panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'version.history', 'view.tab.data', 'view.tab.inspector', '-', ['view.design', 'Panel open']] },
+  { at: '.mjf-right', name: 'Side panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'version.history', 'view.tab.data', 'view.tab.inspector', 'view.tab.classes', '-', ['view.design', 'Panel open']] },
 
   // The status bar.
   ...viewPart('.mjml-dock-act', 'left', VIEWS),

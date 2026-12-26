@@ -16,6 +16,9 @@ const CSS = `
 }
 #${ID} kbd { min-width: 20px; padding: 2px 6px; border-radius: 5px; background: var(--mj-bg-3, #3d484d); font: inherit; text-align: center; }
 #${ID} .mj-hint-keys { display: flex; gap: 3px; }
+/* A message there moves up for it. */
+.mjws-toasts { transition: translate var(--mj-mid, .18s) var(--mj-ease, ease-out); }
+body:has(#${ID}) .mjws-toasts:not([data-place="top"]) { translate: 0 -42px; }
 `;
 
 let timer: ReturnType<typeof setTimeout> | undefined;

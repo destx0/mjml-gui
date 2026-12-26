@@ -135,6 +135,7 @@ const GROUPS = {
     'view.tab.elements': c('Show Elements', 'blocks', 'panel tab add'),
     'view.tab.inspector': c('Inspector', 'code', 'show devtools elements styles html dom inspect panel tab', keys('Alt+I')),
     'view.inspect': c('Pick an element to inspect', 'inspect', 'devtools arrow select inspector', keys('Mod+Shift+C')),
+    'view.tab.classes': c('Show Classes', 'style', 'panel tab css class manager unused rename delete styles used where'),
     'view.tab.data': c('Show Data', 'data', 'panel tab sample json'),
     'view.preview': c('Preview', 'eye', 'clean full view email alone toggle'),
     'view.fullscreen': c('Full screen', 'fullscreen', 'window browser'),

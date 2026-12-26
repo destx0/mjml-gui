@@ -10,7 +10,7 @@ import { arrange } from '../../clientPreview/emulators';
 import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '../../commands/exportMenu';
 import { openLintRules } from '../../compat/lintRules';
-import { cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview, cmdInspectPick } from '../../core/contracts';
+import { cmdClasses, cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview, cmdInspectPick } from '../../core/contracts';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import { isDarkPreview, setDarkPreview } from '../../darkMode';
 import { WIDTH_PRESETS } from '../../deviceBar';
@@ -422,6 +422,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.find.design': !!shell && (() => (tab('design')(), shell.searchDesign())),
       'view.find.elements': !!shell && tab('elements'),
       'view.tab.data': !!shell && tab('data'),
+      'view.tab.classes': !!shell && tab('classes'),
       'view.tab.inspector': !!shell && (() => (shell.isRightOpen() && shell.getRightTab() === 'inspector' ? shell.setRightTab('design') : tab('inspector')())),
       'view.inspect': !!shell && run(cmdInspectPick),
       'view.preview': flip(alone, () => (alone ? editor.stopCommand(cmdPreview) : editor.runCommand(cmdPreview))),
@@ -475,6 +476,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
           ...(cmp && cmp !== editor.getWrapper()
             ? [{ id: 'apply', title: classList(cmp).indexOf(c.name) >= 0 ? `Take it off ${cut(cmp.getName(), 40)}` : `Put it on ${cut(cmp.getName(), 40)}`, icon: 'style' as const, run: () => toggleClass(cmp, c.name) }]
             : []),
+          { id: 'uses', title: 'Show where it is used', icon: 'target' as const, run: () => editor.runCommand(cmdClasses, { name: c.name, force: true }) },
           { id: 'copy', title: 'Copy the name', icon: 'copy' as const, run: () => navigator.clipboard?.writeText(c.name) },
         ],
       };

@@ -77,6 +77,8 @@ import { ownerOf, useEverywhere, useInfo, useOriginal } from './componentEdit';
 import { setStackedOn, stackedOn } from './rowLayout';
 import { Tier, hiddenOn, setHiddenOn, toggleHidden } from './visibility';
 import { evEditComponent, getMahState } from './state';
+import { cmdClasses } from '../../core/contracts';
+import { blocksWith, hoverClass, keepClass, keptClass } from '../../ui/classes/light';
 import { MahStyleClass, StyleCategory, mahTokens, projectStyleClasses } from './tokens';
 import { docStackAt } from './types';
 
@@ -480,9 +482,17 @@ export function classField(editor: Editor, list: Component[]): Field {
       const n = have(name);
       const some = n < list.length;
       const chip = h('span', { class: 'mah-chip', ...(some ? { 'data-some': '' } : {}), title: some ? `${name}: on ${n} of ${list.length}` : name });
-      const label = h(some ? 'button' : 'span', some ? { type: 'button', class: 'mah-chip-give', title: `${name}: on ${n} of ${list.length}\nClick to give it to all` } : {}, escapeHtml(name));
+      const label = h('button', { type: 'button', class: 'mah-chip-give', title: some ? `${name}: on ${n} of ${list.length}\nClick to give it to all` : `${name}: show it in Classes` }, escapeHtml(name));
       some && label.addEventListener('click', () => (give([name]), update()));
+      // Where else it is: pointed at, those blocks light up; clicked, they stay lit.
+      some || label.addEventListener('click', () => void editor.runCommand(cmdClasses, { name, force: true }));
       chip.appendChild(label);
+      const all = blocksWith(editor, name).length;
+      const count = h('button', { type: 'button', class: 'mah-chip-n', 'aria-pressed': String(keptClass(editor) === name), title: `${all === 1 ? 'Only this block has' : `${all} blocks of this email have`} ${name}: click to keep them lit up (Esc: off)`, 'aria-label': `${all} with ${name}: light them up` }, String(all));
+      count.addEventListener('pointerenter', () => hoverClass(editor, name));
+      count.addEventListener('pointerleave', () => hoverClass(editor, null));
+      count.addEventListener('click', () => (keepClass(editor, keptClass(editor) === name ? null : name), update()));
+      chip.appendChild(count);
       const x = h('button', { type: 'button', 'aria-label': `Remove ${name}`, title: `Remove ${name}` }, '×');
       x.addEventListener('click', () => (take(name), update()));
       chip.appendChild(x);
@@ -1416,7 +1426,9 @@ ${CONDITIONS_CSS}
 .mah-chip button { border: 0; background: none; color: inherit; opacity: .6; cursor: pointer; padding: 0 3px; font-size: 13px; line-height: 1; }
 .mah-chip button:hover { opacity: 1; }
 .mah-chip[data-some] { background: none; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
-.mah-chip button.mah-chip-give { font: inherit; padding: 0; }
+.mah-chip button.mah-chip-give { font: inherit; padding: 0; opacity: 1; }
+.mah-chip button.mah-chip-n { min-width: 16px; height: 16px; margin-left: 3px; padding: 0 4px; border-radius: 3px; font: 600 10.5px/16px var(--mj-font); font-variant-numeric: tabular-nums; opacity: 1; color: var(--mj-fg-2); }
+.mah-chip button.mah-chip-n:hover, .mah-chip button.mah-chip-n[aria-pressed="true"] { background: var(--mj-magenta, #d699b6); color: var(--mj-bg); }
 .mah-code { width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical; font: 12px/1.5 var(--mj-mono, ui-monospace, monospace); background: var(--mj-bg-2, transparent); color: var(--mj-fg); border: 1px solid var(--mj-border, rgba(127,127,127,.3)); border-radius: 6px; padding: 6px 8px; }
 .mah-path { flex: 1; min-width: 0; font-size: 12px; color: var(--mj-fg-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mah-warn { font-size: 12px; color: var(--mj-override, #e69875); }

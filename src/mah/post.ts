@@ -16,7 +16,7 @@
 import { selectAll } from 'css-select';
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isElement, lineCol, setAttr } from './ast';
 import { luminance, toHex } from './color';
-import { CssItem, CssRule, Decl, makeAdapter, parseDecls, printStyle, setStyle } from './css';
+import { CssItem, CssRule, Decl, longhands, makeAdapter, parseDecls, printStyle, setStyle } from './css';
 import { printInline } from './format';
 import { marginHolder } from './gaps';
 import { MARK } from './lower';
@@ -482,11 +482,19 @@ function lineHeightRule(n: MahElement): void {
   setStyle(n, list);
 }
 
-function image(img: MahElement, parent: MahElement | null): void {
+function image(img: MahElement, parent: MahElement | null, around: Inherited): void {
   if (!hasAttr(img, 'border')) img.attrs.push({ name: 'border', value: '0' });
   const list = decls(img);
   const block = parent && ['td', 'div', 'th', 'center'].includes(parent.name);
   if (block && !list.some((d) => d.prop === 'display')) list.unshift({ prop: 'display', value: 'block', important: false });
+  // A block doesn't follow the text alignment around it (Word's does): its side margins do. A cell's own `align` places it already.
+  const at = parent && hasAttr(parent, 'align') && !lastValue(decls(parent), 'text-align') ? '' : around['text-align'];
+  if (block && lastValue(list, 'display') === 'block' && (at === 'center' || at === 'right')) {
+    const full = longhands(list);
+    for (const [prop, value] of [['margin-left', 'auto'], ['margin-right', at === 'center' ? 'auto' : '0']]) {
+      if ((lastValue(full, prop) ?? '0') !== value) list.push({ prop, value, important: false });
+    }
+  }
   if (!list.some((d) => d.prop === 'border')) list.push({ prop: 'border', value: '0', important: false });
   // Fluid: never wider than its place (phones), its height in proportion to the width it gets.
   // Word sizes it by its width and height attributes.
@@ -511,7 +519,7 @@ export function postProcess(nodes: MahNode[], parent: MahElement | null = null, 
     if (n.name === 'table' && hasAttr(n, MARK.box)) replaced = box(n);
     if (n.name === 'table' && hasAttr(n, MARK.spacedRow)) replaced = spacedRow(n);
     if (n.name === 'table' && hasAttr(n, MARK.btn)) replaced = button(n, inh, ctx);
-    if (n.name === 'img') image(n, parent);
+    if (n.name === 'img') image(n, parent, inh);
     filledBar(n);
     lineHeightRule(n);
     out.push(...replaced);

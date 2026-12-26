@@ -6,6 +6,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import type { MahAttr } from '../ast';
+import { alignMark, parseDecls } from '../css';
 import { colCell, px, rowInfo, ROUNDED_ROW, hasRadius } from '../lower';
 import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude, refreshPrimitive } from './convert';
 import { directiveKind } from './directives';
@@ -220,7 +221,8 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       if (/^(p|h[1-6]|ul|ol)$/.test(tag) && !/(^|[;\s])margin(-bottom)?\s*:/.test(own.style || '')) set['data-mah-plain'] = (own.class || '').trim();
       if (this.__isDraggable?.()) set.draggable = 'true';
       if (model.get('mahFrozen')) set.contenteditable = 'false';
-      const style = [layout.style, own.style].filter(Boolean).join(';');
+      const mark = alignMark(parseDecls(own.style || ''));
+      const style = [layout.style, own.style, mark && `${mark.prop}:${mark.value}`].filter(Boolean).join(';');
       delete set.style;
       delete set.class;
       Object.keys(set).forEach((k) => {

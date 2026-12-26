@@ -410,6 +410,16 @@ describe('classic Outlook', () => {
     expect(html.match(/bgcolor=/g)).toHaveLength(2);
   });
 
+  test('images go where the text around them is aligned, unless they have their own align', () => {
+    const img = (src: string) => build(src).html.match(/<img[^>]*>/)![0];
+    for (const tag of ['section', 'box']) {
+      expect(img(`<${tag} style="text-align:center"><img src="a.png" alt=""></${tag}>`)).toContain('margin-left:auto;margin-right:auto');
+      expect(img(`<${tag} style="text-align:right"><img src="a.png" alt=""></${tag}>`)).toMatch(/margin-left:auto(?!;margin-right:auto)/);
+      expect(img(`<${tag} style="text-align:center"><img src="a.png" alt="" align="left"></${tag}>`)).not.toContain('margin');
+      expect(img(`<${tag}><img src="a.png" alt=""></${tag}>`)).not.toContain('margin');
+    }
+  });
+
   test('images: fluid, and scaled to fit a column narrower than them', () => {
     const { html, diagnostics } = build('<row gap="20px"><col width="50%"><img src="a.png" width="600" height="300" alt=""></col><col>b</col></row>');
     // The first column is 300px; the second's gap is its own.

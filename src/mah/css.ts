@@ -191,6 +191,12 @@ export function printCss(items: CssItem[], indent = ''): string {
   return lines.join('\n');
 }
 
+/** Canvas only: a text alignment as a property its images can ask for (a block image doesn't follow `text-align`). */
+export function alignMark(decls: Decl[]): Decl | undefined {
+  const at = decls.filter((d) => d.prop === 'text-align').pop();
+  return at && { ...at, prop: '--mah-at' };
+}
+
 /** Inline `style` text: `a:b;c:d`. */
 export const printStyle = (decls: Decl[]) => decls.map((d) => `${d.prop}:${d.value}${d.important ? ' !important' : ''}`).join(';');
 

@@ -8,7 +8,7 @@ import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
 import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH, ownColors } from '../compile';
-import { CssItem, deviceClasses, importantInMedia, longhands, markTextStyles, parseCss, printCss } from '../css';
+import { CssItem, alignMark, deviceClasses, importantInMedia, longhands, markTextStyles, parseCss, parseDecls, printCss } from '../css';
 import { resolvePath } from '../include';
 import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
 import { compileStylesheet, stylesheetCached } from '../styles';
@@ -49,6 +49,9 @@ function hiddenCss(editor: Editor): string {
 
 /** The room beside the email's column, each side. */
 const GUTTER = '--mah-gutter';
+
+/** Images drawn as a block, without an `align` of their own. */
+const PLACED_IMG = `:is([data-mah-root], [data-gjs-type="${T.box}"], [data-gjs-type="${T.col}"], .mahl-slot) > img:not([data-mah-align])`;
 
 const CHROME_CSS = `
 body { margin: 0; }
@@ -94,6 +97,12 @@ blockquote { margin: 0; }
 img[data-mah-align] { display: block; float: none; }
 img[data-mah-align="center"] { margin-left: auto !important; margin-right: auto !important; }
 img[data-mah-align="right"] { margin-left: auto !important; }
+/* One without goes where the text around it goes (\`alignMark\`). */
+:where([align="left"]) { --mah-at: left; }
+:where([align="center"]) { --mah-at: center; }
+:where([align="right"]) { --mah-at: right; }
+@container style(--mah-at: center) { ${PLACED_IMG} { margin-left: auto !important; margin-right: auto !important; } }
+@container style(--mah-at: right) { ${PLACED_IMG} { margin-left: auto !important; margin-right: 0 !important; } }
 raw { display: block; }
 /* Room under the email: what goes after its last block isn't dropped at the very edge, which scrolls. */
 [data-mah-dragging] body { padding-bottom: 160px; }
@@ -186,6 +195,11 @@ export function documentCss(state: MahDocState, canvas = false): string {
   importantInMedia(items);
   const out = printCss(items);
   ownLookFirst(items);
+  // Not a device's: the compiled email places images once, for all of them.
+  items.forEach((it) => {
+    const mark = it.type === 'rule' && alignMark(it.decls);
+    if (it.type === 'rule' && mark) it.decls.push(mark);
+  });
   const drawn = printCss(items);
   if (diagnostics.some((d) => d.code === 'mah/sass-unavailable')) sassRequester();
   else cache = { key, css: out, canvas: drawn };
@@ -350,7 +364,10 @@ export function paintRoot(editor: Editor): void {
   cls.split(/\s+/).forEach((c) => c && el.classList.add(c));
   el.setAttribute('data-mah-class-applied', cls);
   const style = body.find((a) => a.name === 'style')?.value;
-  if (style) el.setAttribute('style', `${el.getAttribute('style') || ''};${style}`);
+  if (style) {
+    const mark = alignMark(parseDecls(style));
+    el.setAttribute('style', `${el.getAttribute('style') || ''};${style}${mark ? `;${mark.prop}:${mark.value}` : ''}`);
+  }
   const dir = body.find((a) => a.name === 'dir')?.value;
   dir ? el.setAttribute('dir', dir) : el.removeAttribute('dir');
 }

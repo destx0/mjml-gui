@@ -1,5 +1,5 @@
 /**
- * Putting blocks somewhere: under each other in a section, box or column, as
+ * Putting blocks somewhere: under each other in a box or column, as
  * columns next to a block, as items of a list or rows of a table. Each place
  * takes them the way it needs them (a list makes items of texts).
  */
@@ -9,7 +9,7 @@ import { T } from '../convert';
 import { besideFromHere } from '../rowLayout';
 import { getMahState } from '../state';
 import { fitInto, hugIcons, shareWidths, simplify } from './fit';
-import { Item, attrOf, attrsOf, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isTextual, itemsIn, kids, kindOf, plainOf, typeOf } from './kinds';
+import { Item, attrOf, attrsOf, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isTextual, itemsIn, kids, kindOf, plainOf } from './kinds';
 
 /** What is dropped, and what's known about the canvas before the drop. */
 export interface Load {
@@ -80,10 +80,8 @@ export function accepts(parent: Component, items: Item[]): boolean {
   const blocks = items.filter((i) => !isDirective(i));
   if (kind === 'list') return !!blocks.length && blocks.every((i) => isTextual(i) || kindOf(i) === 'list');
   if (isRowHolder(parent)) return !!blocks.length && blocks.every((i) => kindOf(i) === 'tr' || (isTextual(i) && kindOf(i) !== 'item'));
-  if (kind === 'row') return items.every((i) => kindOf(i) !== 'section' && kindOf(i) !== 'tr');
-  if (!holdsBlocks(parent)) return false;
-  // Sections are bands of the email itself, or of a component's content.
-  return !items.some((i) => kindOf(i) === 'section') || typeOf(parent) === 'wrapper' || typeOf(parent) === T.slot;
+  if (kind === 'row') return items.every((i) => kindOf(i) !== 'tr');
+  return holdsBlocks(parent);
 }
 
 const holds = (outer: Component, inner: Component) => {
@@ -131,7 +129,7 @@ export function moving<R>(load: Load, change: () => R): R {
   return result;
 }
 
-/** Between the blocks of a section, box, column, list or table. */
+/** Between the blocks of a box, column, list or table. */
 export function placeIn(load: Load, parent: Component, at: number): Component[] {
   const { items } = load;
   if (kindOf(parent) === 'row') return placeColumns(load, parent, at);
@@ -229,7 +227,7 @@ export function placeBeside(load: Load, target: Component, side: Side): Componen
 /** Can the block stand next to others in columns? */
 export const canBeside = (target: Component, items: Item[]): boolean =>
   !!target.parent() &&
-  !['line', 'section', 'item', 'tr', 'cell', 'row'].includes(kindOf(target)) &&
+  !['line', 'item', 'tr', 'cell', 'row'].includes(kindOf(target)) &&
   !items.every(isDirective) &&
-  !items.some((i) => !isDirective(i) && ['line', 'section', 'tr', 'item'].includes(kindOf(i))) &&
+  !items.some((i) => !isDirective(i) && ['line', 'tr', 'item'].includes(kindOf(i))) &&
   (kindOf(target) === 'col' || holdsBlocks(target.parent()!));

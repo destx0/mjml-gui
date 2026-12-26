@@ -3,6 +3,7 @@
  * real email changed for a moment (`UndoManager.tryOut`): each new spot takes
  * the last try back and makes the next. The drop is made fresh, as one step.
  */
+import { isAllBoxes, isBand } from '../container';
 import type { Component, Editor } from 'grapesjs';
 import { getMahState } from '../state';
 import { batch } from 'grapesjs';
@@ -576,8 +577,8 @@ export class DragSession {
     for (let p = this.parentOf(this.dragged[0]); p; p = this.parentOf(p)) around.add(p);
     const visit = (c: Component) => {
       const { list } = this.base.get(c)!;
-      // From section to section: not between them, unless that's where these are.
-      const between = !this.parentOf(c) && list.some((k) => kindOf(k) === 'section') && !items.some((i) => ['section', 'use'].includes(kindOf(i)) || (isComponent(i) && this.parentOf(i) === c));
+      // From band to band: not between them, unless that's where these are.
+      const between = !this.parentOf(c) && isAllBoxes(list) && !items.some((i) => ['box', 'use'].includes(kindOf(i)) || (isComponent(i) && this.parentOf(i) === c));
       const open = accepts(c, items) && kindOf(c) !== 'row' && !between;
       const rest = list.filter((k) => !this.dragged.includes(k) && typeOf(k) !== T.comment && typeOf(k) !== 'textnode');
       if (open && !rest.length) out.push({ mode: 'inside', target: c });
@@ -585,7 +586,7 @@ export class DragSession {
         if (open && i === 0) out.push({ mode: 'before', target: k, near: k });
         // Boxes don't go into each other on the way down. The one these are in is left from inside.
         const inner = kindOf(k) === 'use' ? includeSlotsOf(k) : [k];
-        if (!(big && ['box', 'quote'].includes(kindOf(k))) || around.has(k)) inner.forEach((n) => this.base.has(n) && visit(n));
+        if (!(big && ['box', 'quote'].includes(kindOf(k)) && !isBand(k)) || around.has(k)) inner.forEach((n) => this.base.has(n) && visit(n));
         if (open) out.push({ mode: 'after', target: k, near: k });
       });
     };

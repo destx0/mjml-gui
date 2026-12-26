@@ -38,7 +38,7 @@ function once<R>(editor: Editor, change: () => R): R {
 
 /* ---------- group ---------- */
 
-export type GroupKind = 'box' | 'card' | 'section' | 'columns';
+export type GroupKind = 'box' | 'card' | 'columns';
 
 /** The selected blocks, when something can go around them. */
 export function groupable(editor: Editor, kind: GroupKind = 'box'): Component[] {
@@ -48,12 +48,11 @@ export function groupable(editor: Editor, kind: GroupKind = 'box'): Component[] 
   if (!parent || !blocks.length || !holdsBlocks(parent) || list.some((c) => ['col', 'tr', 'cell', 'item'].includes(kindOf(c)))) return [];
   // Half a condition can't go in without the other half.
   if (list.some(isDirective) && !extractRange(list)) return [];
-  if (kind === 'columns') return blocks.length > 1 && blocks.length === list.length && blocks.every((c) => !['section', 'line', 'row'].includes(kindOf(c))) ? list : [];
-  if (blocks.some((c) => kindOf(c) === 'section')) return [];
-  return kind !== 'section' || parent.get('type') === 'wrapper' || parent.get('type') === T.slot ? list : [];
+  if (kind === 'columns') return blocks.length > 1 && blocks.length === list.length && blocks.every((c) => !['line', 'row'].includes(kindOf(c))) ? list : [];
+  return list;
 }
 
-/** Puts a box, card or section around the selected blocks, or stands them side by side. */
+/** Puts a box or card around the selected blocks, or stands them side by side. */
 export function group(editor: Editor, kind: GroupKind = 'box'): Component | undefined {
   const list = groupable(editor, kind);
   const [first] = list;
@@ -67,8 +66,7 @@ export function group(editor: Editor, kind: GroupKind = 'box'): Component | unde
       });
       return closest(first, (c) => kindOf(c) === 'row');
     }
-    const tag = kind === 'section' ? 'section' : 'box';
-    const def = kind === 'card' ? cardDef(editor, ['card', 'box']) : { type: T.box, tagName: 'div', mahTag: tag, mahAttrs: [] };
+    const def = kind === 'card' ? cardDef(editor, ['card', 'box']) : { type: T.box, tagName: 'div', mahTag: 'box', mahAttrs: [] };
     const box = put(first.parent()!, def, first.index());
     placeIn(loadOf(editor, list), box, 0);
     return box;
@@ -80,13 +78,13 @@ export function group(editor: Editor, kind: GroupKind = 'box'): Component | unde
   return made;
 }
 
-/** What comes apart: boxes, sections, quotes, column rows, components, lists, and conditions around a block. */
+/** What comes apart: boxes, quotes, column rows, components, lists, and conditions around a block. */
 export function canUngroup(c: Component | null | undefined): boolean {
   if (!c?.parent() || c.get('mahFrozen')) return false;
   const kind = kindOf(c);
   if (kind === 'use') return true;
   if (isDirective(c)) return (directiveBlock(c)?.branches.length ?? 0) === 1;
-  return ['box', 'section', 'quote', 'row', 'list'].includes(kind) && kids(c).some((k) => kind !== 'row' || kids(k).length > 0);
+  return ['box', 'quote', 'row', 'list'].includes(kind) && kids(c).some((k) => kind !== 'row' || kids(k).length > 0);
 }
 
 /** Takes the block away and leaves what was in it, in its place and order. */
@@ -122,7 +120,7 @@ export function ungroup(editor: Editor, c: Component): Component[] {
 /* ---------- replace ---------- */
 
 const TEXT_KINDS = ['heading', 'text', 'list', 'quote', 'button'];
-const HOLDERS = ['box', 'section', 'quote', 'row'];
+const HOLDERS = ['box', 'quote', 'row'];
 const ROWS: Record<string, string> = { 'row-2': '1-1', 'row-1-2': '1-2', 'row-2-1': '2-1', 'row-3': '1-1-1', 'row-4': '1-1-1-1' };
 const keyOf = (blockId: string) => blockId.replace(MAH_BLOCK_PREFIX, '');
 
@@ -160,7 +158,7 @@ export function canReplaceWith(editor: Editor, c: Component, blockId: string): b
   const defs = defsOf(editor, blockId);
   if (!parent || !defs.length || c.get('mahFrozen') || ['col', 'tr', 'cell', 'item'].includes(kindOf(c)) || (kindOf(c) === 'line' && !/^(hr|raw|div)$/.test(String(c.get('mahTag'))))) return false;
   // The same again changes nothing.
-  if (defs.length === 1 && defs[0].mahTag === c.get('mahTag') && kindOf(c) !== 'row' && !['section', 'use'].includes(kindOf(c))) return false;
+  if (defs.length === 1 && defs[0].mahTag === c.get('mahTag') && kindOf(c) !== 'row' && kindOf(c) !== 'use') return false;
   return accepts(parent, defs) || (defs.every((d) => isDirective(d as Item)) && holdsBlocks(parent));
 }
 

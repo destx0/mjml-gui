@@ -23,7 +23,6 @@ export type Kind =
   | 'table'
   | 'tr'
   | 'cell'
-  | 'section'
   | 'box'
   | 'row'
   | 'col'
@@ -59,7 +58,7 @@ export function kindOf(item: Item): Kind {
   if (type === T.include) return 'use';
   if (type === T.prim) return tag as Kind;
   if (tag === 'blockquote') return 'quote';
-  if (type === T.box) return tag === 'section' ? 'section' : 'box';
+  if (type === T.box) return 'box';
   if (tag === 'img') return 'image';
   if (tag === 'ul' || tag === 'ol') return 'list';
   if (tag === 'li') return 'item';
@@ -77,7 +76,7 @@ export const isSpacer = (item: Item) => tagOf(item) === 'div' && !contentOf(item
 
 /** What people call it. */
 const NAMES: Partial<Record<Kind, string>> = {
-  heading: 'Heading', text: 'Text', image: 'Picture', button: 'Button', list: 'List', item: 'List item', quote: 'Quote', table: 'Table', tr: 'Table row', section: 'Section', box: 'Box', row: 'Columns', col: 'Column',
+  heading: 'Heading', text: 'Text', image: 'Picture', button: 'Button', list: 'List', item: 'List item', quote: 'Quote', table: 'Table', tr: 'Table row', box: 'Box', row: 'Columns', col: 'Column',
   grid: 'Grid', menu: 'Menu', social: 'Social icons', video: 'Video',
 };
 export function nameOf(item: Item): string {
@@ -139,8 +138,8 @@ export function closest(c: Component | undefined, test: (c: Component) => boolea
   return p;
 }
 
-/** The box a block belongs to as part of a card (a section is a band of the email, not a card). */
-export const cardOf = (c: Component): Component | undefined => closest(c.parent(), (p) => kindOf(p) === 'box' || typeOf(p) === 'wrapper' || kindOf(p) === 'section' || typeOf(p) === T.slot) as Component | undefined;
+/** The box a block belongs to as part of a card. */
+export const cardOf = (c: Component): Component | undefined => closest(c.parent(), (p) => kindOf(p) === 'box' || typeOf(p) === 'wrapper' || typeOf(p) === T.slot) as Component | undefined;
 
 /** Path of child positions from `root` down to `c`. */
 export function pathFrom(root: Component, c: Component): number[] {

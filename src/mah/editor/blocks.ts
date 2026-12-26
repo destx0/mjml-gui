@@ -71,8 +71,7 @@ const p = (value: string) => mkEl('p', [], [mkText(value)]);
 
 /** Other words people look for, by block. */
 const BLOCK_WORDS: Record<string, string> = {
-  section: 'band wrapper container full width background',
-  box: 'container card wrapper div panel border',
+  box: 'section container card wrapper div panel border band full width background',
   'row-2': 'two row side by side layout split',
   'row-3': 'three row layout',
   'row-4': 'four row layout',
@@ -172,13 +171,6 @@ export default function loadMahBlocks(editor: Editor) {
       attributes: { 'data-mah-block': `${MAH_BLOCK_PREFIX}${id}`, title: `${label}: drag onto the email, or click to insert after the selection` },
     });
 
-  add('section', 'Section', 'tSection', CAT.layout, {
-    type: T.box,
-    tagName: 'div',
-    mahTag: 'section',
-    mahAttrs: [],
-    components: [],
-  });
   add('box', 'Box', 'card', CAT.layout, {
     type: T.box,
     tagName: 'div',
@@ -282,7 +274,7 @@ export default function loadMahBlocks(editor: Editor) {
   add('bg-box', 'Text on image', 'tHero', CAT.layout, {
     type: T.box,
     tagName: 'div',
-    mahTag: 'section',
+    mahTag: 'box',
     mahAttrs: [
       { name: 'height', value: '320' },
       { name: 'valign', value: 'middle' },

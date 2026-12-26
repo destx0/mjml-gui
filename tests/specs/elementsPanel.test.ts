@@ -9,7 +9,7 @@ import { componentGroup, componentNote, listElements, readableName } from '../..
 import { createPreviews, flattenMedia, mediaHolds } from '../../src/ui/elements/preview';
 
 const FILES = {
-  'components/Hero.mah': '<!-- The top\n  banner. -->\n<section style="background-color:#f8e7e7"><h1>{{title}}</h1><img src="{{image}}" width="80" height="60" onerror="boom()"></section>\n',
+  'components/Hero.mah': '<!-- The top\n  banner. -->\n<box style="background-color:#f8e7e7"><h1>{{title}}</h1><img src="{{image}}" width="80" height="60" onerror="boom()"></box>\n',
   'components/FeatureCard.mah': '<box style="background-color:#eeeeee"><p>{{title}}</p><content /></box>\n',
   'components/CardList.mah': '<div><content><FeatureCard title="An option" /></content></div>\n',
   'components/IconStat.mah': '<row><col><p class="big">{{value}}</p></col></row>\n',
@@ -29,7 +29,7 @@ describe('Elements: names and groups', () => {
 
   test('a component’s group comes from its outer tag, through the components it is made of', () => {
     const group = (name: string) => componentGroup(`components/${name}.mah`, FILES);
-    expect([group('Hero'), group('FeatureCard'), group('CardList'), group('IconStat')]).toEqual(['sections', 'cards', 'cards', 'parts']);
+    expect([group('Hero'), group('FeatureCard'), group('CardList'), group('IconStat')]).toEqual(['cards', 'cards', 'cards', 'parts']);
     // One that uses itself doesn't go round for ever.
     expect(componentGroup('components/A.mah', { 'components/A.mah': '<div><A /></div>' })).toBe('parts');
   });
@@ -124,7 +124,7 @@ describe('Elements panel', () => {
     flushSync();
     expect(host.querySelector('[data-elements]')!.getAttribute('data-elements')).toBe('pictures');
     expect(appPreferences.get().elementsView).toBe('pictures');
-    expect(all('[data-jump]').map((b) => b.dataset.jump)).toEqual(['content', 'sections', 'cards', 'parts', 'layout', 'code']);
+    expect(all('[data-jump]').map((b) => b.dataset.jump)).toEqual(['content', 'cards', 'parts', 'layout', 'code']);
   });
 
   test('search finds by use, name and group; Enter adds the first', async () => {
@@ -148,7 +148,7 @@ describe('Elements panel', () => {
     expect(open()).toBe(0);
     group('cards').click();
     flushSync();
-    expect(ids('[data-shelf] [data-mah-block]')).toEqual(['mahb-inc-CardList', 'mahb-inc-FeatureCard']);
+    expect(ids('[data-shelf] [data-mah-block]')).toEqual(['mahb-inc-CardList', 'mahb-inc-FeatureCard', 'mahb-inc-Hero']);
     group('cards').click();
     flushSync();
     expect(open()).toBe(0);

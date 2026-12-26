@@ -51,7 +51,7 @@ export async function naturalSize(editor: Editor, file: File): Promise<Size | un
   return size;
 }
 
-/** The width inside a column, box or section. A canvas as narrow as a phone says nothing about that. */
+/** The width inside a column or box. A canvas as narrow as a phone says nothing about that. */
 export function roomIn(editor: Editor, holder: Component | undefined): number | undefined {
   const el = holder?.getEl?.() as HTMLElement | undefined;
   const win = el?.ownerDocument?.defaultView;

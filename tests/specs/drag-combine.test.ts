@@ -33,7 +33,7 @@ const FILES = {
   'components/IconCard.mah': '<box class="icon-card">\n  <row gap="16px" no-stack>\n    <col width="60px"><img src="{{icon}}" width="60" height="60" alt=""></col>\n    <col><p>{{text}}</p></col>\n  </row>\n</box>\n',
   'styles/system.css': '.card { background: #fff; } .icon-card { background: #eee; }',
 };
-const page = (...blocks: string[]) => `<body width="600">\n<section>\n${blocks.join('\n')}\n</section>\n</body>\n`;
+const page = (...blocks: string[]) => `<body width="600">\n<box>\n${blocks.join('\n')}\n</box>\n</body>\n`;
 
 let editor: Editor;
 const tick = () => new Promise((r) => setTimeout(r, 3));

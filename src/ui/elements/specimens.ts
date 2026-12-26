@@ -41,7 +41,6 @@ const SHEETS: Record<string, string> = {
   social: dots([7, 17, 27], 12, 4),
   video: box(3, 3, 28, 18, 0.25, 2) + '<path d="M14 8l8 4-8 4z" fill="var(--mj-accent)" stroke="none"/>',
   spacer: '<path d="M7 3h20M7 21h20M17 7v10M14.5 9L17 6.5 19.5 9M14.5 15l2.5 2.5 2.5-2.5"/>',
-  section: box(1, 5, 32, 14, 0.3, 0) + lines([10, 11, 14, 0.7]),
   box: '<rect x="5" y="3.5" width="24" height="17" rx="3.5" fill="currentColor" fill-opacity=".15"/>' + lines([10, 11, 14, 0.6]),
   grid: [0, 1, 2].map((i) => [0, 1].map((j) => box(4 + i * 9.2, 3 + j * 9.5, 7.6, 8)).join('')).join(''),
   'row-icon': '<circle cx="8" cy="12" r="5" fill="var(--mj-accent)" stroke="none"/>' + lines([17, 8, 14], [17, 13.5, 10]),
@@ -57,7 +56,6 @@ const SHEETS: Record<string, string> = {
   set: word('$ =', 4, 17, 14, 500),
   raw: '<path d="M11 7l-5 5 5 5M23 7l5 5-5 5M19 5l-4 14"/>',
   // The groups of the shelf.
-  sections: box(4, 2, 26, 5, 0.7) + box(4, 8.5, 26, 7, 0.35) + box(4, 17, 26, 5, 0.7),
   cards: '<rect x="4" y="3.5" width="26" height="17" rx="3"/><circle cx="10.5" cy="9.5" r="2.4" fill="currentColor" stroke="none"/>' + lines([16, 8.5, 10], [9, 15, 17]),
   parts: '<path d="M17 12V3.5A8.5 8.5 0 1 0 25.5 12z"/><path d="M21 8.5V2.8a7 7 0 0 1 5.7 5.7z" fill="currentColor"/>',
   library: '<path d="M8 4v16M13 4v16"/><path d="M18.5 5l4 15"/>',

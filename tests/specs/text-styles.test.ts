@@ -14,18 +14,18 @@ const PHONE = '@media (max-width: 600px) { p, li { font-size: 14px; } .small { c
 
 describe('a device’s text styles in the email', () => {
   test('reach plain texts; one with a size of its own keeps it', () => {
-    const html = compile(`p, li { font-size: 18px; } ${PHONE}`, '<section><p>a</p><p style="font-size:12px">b</p></section>');
+    const html = compile(`p, li { font-size: 18px; } ${PHONE}`, '<box><p>a</p><p style="font-size:12px">b</p></box>');
     expect(html).toMatch(/p, \.mah-li \{ font-size: 14px !important; \}/);
     expect(html).toMatch(/\.mah-own1 \{ font-size: 12px !important; \}/);
     expect(html).toMatch(/<p [^>]*class="mah-own1"[^>]*>b|<p class="mah-own1"[^>]*>b/);
   });
   test('a class with a size keeps it too; its own value for the device wins over both', () => {
-    const html = compile(`.fine { font-size: 13px; } @media (max-width: 600px) { p, li { font-size: 14px; } .t { font-size: 20px; } }`, '<section><p class="fine">a</p><p class="t" style="font-size:12px">b</p></section>');
+    const html = compile(`.fine { font-size: 13px; } @media (max-width: 600px) { p, li { font-size: 14px; } .t { font-size: 20px; } }`, '<box><p class="fine">a</p><p class="t" style="font-size:12px">b</p></box>');
     expect(html).toContain('.mah-own1 { font-size: 13px !important; }');
     expect(html).not.toContain('font-size: 12px !important');
   });
   test('!important overrides what is written on the text, as before', () => {
-    expect(compile('@media (max-width: 600px) { p { font-size: 14px !important; } }', '<section><p style="font-size:12px">b</p></section>')).not.toContain('mah-own');
+    expect(compile('@media (max-width: 600px) { p { font-size: 14px !important; } }', '<box><p style="font-size:12px">b</p></box>')).not.toContain('mah-own');
   });
 });
 
@@ -35,12 +35,12 @@ describe('text styles in the editor', () => {
   <link rel="stylesheet" href="../styles/a.css">
 </head>
 <body stack-at="600px">
-  <section>
+  <box>
     <h2 style="font-size: 24px; line-height: 32px; color: #28465f">A</h2>
     <h2 style="font-size: 24px; line-height: 32px">B</h2>
     <h2 style="font-size: 30px">C</h2>
     <p>t</p>
-  </section>
+  </box>
 </body>
 `;
   const source = () => String(editor.Commands.run(cmdGetSource));

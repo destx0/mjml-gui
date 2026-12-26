@@ -1,7 +1,7 @@
 /** Pictures among blocks in .mah source: a line of their own, and the space between two pictures stays as it is. */
 import { formatMah } from '../../src/mah';
 
-const body = (inner: string) => `<section>\n${inner}\n</section>\n`;
+const body = (inner: string) => `<box>\n${inner}\n</box>\n`;
 
 test.each([
   ['a picture among paragraphs', '<p>One</p> <img src="a.png"><p>Two</p>', '  <p>One</p>\n  <img src="a.png">\n  <p>Two</p>'],
@@ -14,6 +14,6 @@ test.each([
 });
 
 test('text next to a picture is written as it was', () => {
-  const src = '<section>Words <img src="a.png"> <p>One</p></section>\n';
+  const src = '<box>Words <img src="a.png"> <p>One</p></box>\n';
   expect(formatMah(src)).toBe(src);
 });

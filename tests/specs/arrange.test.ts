@@ -93,8 +93,8 @@ describe('something else in its place', () => {
 
   test('a box turned into a section keeps what is in it', async () => {
     const was = open('  <box>\n    <p>One</p>\n    <btn>Go</btn>\n  </box>');
-    expect(keeps(editor, the('box'), 'mahb-section')).toBe('content');
-    expect(await step(was, () => replaceWith(editor, the('box'), 'mahb-section'))).toMatch(/^<section[^>]*><p>One<\/p><btn>Go<\/btn><\/section>$/);
+    expect(keeps(editor, the('box'), 'mahb-box')).toBe('content');
+    expect(await step(was, () => replaceWith(editor, the('box'), 'mahb-box'))).toMatch(/^<box[^>]*><p>One<\/p><btn>Go<\/btn><\/box>$/);
   });
 
   test('the same again is no replacement; nor is anything for a column', () => {

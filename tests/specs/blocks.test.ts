@@ -19,7 +19,7 @@ describe("blocks", () => {
 
   test(".mah elements: themed icons, their own categories", () => {
     const mah = editor.Blocks.getAll().filter((b: any) => String(b.getId()).startsWith("mahb-"));
-    expect(mah.map((b: any) => b.getId())).toEqual(expect.arrayContaining(["mahb-section", "mahb-row-2", "mahb-btn", "mahb-if"]));
+    expect(mah.map((b: any) => b.getId())).toEqual(expect.arrayContaining(["mahb-box", "mahb-row-2", "mahb-btn", "mahb-if"]));
     mah.forEach((b: any) => expect(b.get("media")).toContain('class="mj-block-icon"'));
   });
 

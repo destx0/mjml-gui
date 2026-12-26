@@ -110,7 +110,7 @@ function styleRows(editor: Editor, list: Component[], fields: Field[]): HTMLElem
     const pad = boxField(b, { attr: 'style:padding', title: 'Inner spacing', longhands: true, drawn: ({ cmp }) => drawnSpacing(cmp, 'padding') });
     add('Padding', withSpacingTokens(editor, pad, () => b.get('style:padding').value, (v) => b.set({ 'style:padding': v })));
   });
-  rows((c) => !isSpacer(c) && type(c) !== T.col && tag(c) !== 'section', (add, to) => {
+  rows((c) => !isSpacer(c) && type(c) !== T.col, (add, to) => {
     const b = to();
     const margin = boxField(b, { attr: 'style:margin', title: 'Space around it', longhands: true, sides: true, drawn: ({ cmp }) => drawnSpacing(cmp, 'margin') });
     add('Margin', withSpacingTokens(editor, margin, () => b.get('style:margin').value, (v) => b.set({ 'style:margin': v, ...Object.fromEntries(['top', 'right', 'bottom', 'left'].map((s) => [`style:margin-${s}`, ''])) })));

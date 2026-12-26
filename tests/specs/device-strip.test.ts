@@ -13,11 +13,11 @@ const SRC = `<head>
   </style>
 </head>
 <body stack-at="600px" class="email">
-  <section>
+  <box>
     <h2>A</h2>
     <p class="t" style="font-size: 16px">B</p>
     <p>C</p>
-  </section>
+  </box>
 </body>
 `;
 let editor: Editor;

@@ -32,7 +32,7 @@ export const BLOCK_RULES: Record<string, string> = {
   'link-http': 'Plain http:// links',
   'vague-link': 'Vague link text (“click here”)',
   'link-noopener': 'New-tab links without rel="noopener"',
-  'empty-block': 'Empty sections, boxes and columns',
+  'empty-block': 'Empty boxes and columns',
   'nested-vml': 'Background images inside background images (Outlook)',
   contrast: 'Text contrast below WCAG AA',
   'alt-filename': 'File name used as alt text',

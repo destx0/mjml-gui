@@ -15,7 +15,7 @@ const kinds = (src: string) => {
   return out.join(' ');
 };
 
-test.each(['body', 'section', 'box', 'col', 'IconCard'])('saved in one line in a %s, they are still read', (tag) => {
+test.each(['body', 'box', 'col', 'IconCard'])('saved in one line in a %s, they are still read', (tag) => {
   const src = `<${tag}>#if($a.is(")"))#if($b) #end#else#end<img src="x">#foreach($i in $l)<p>#if is a word</p>#end</${tag}>`;
   expect(kinds(src)).toBe(`<${tag} #if($a.is(")")) #if($b) #end #else #end <img #foreach($i in $l) <p "#if is a word #end`);
   const once = formatMah(src);
@@ -24,7 +24,7 @@ test.each(['body', 'section', 'box', 'col', 'IconCard'])('saved in one line in a
 });
 
 test('words between them keep them where they are', () => {
-  for (const src of ['<p>#if($a)<b>x</b>#end</p>\n', '<col>#if($a)Hello#end</col>\n', '<section>see #end</section>\n']) expect(formatMah(src)).toBe(src);
+  for (const src of ['<p>#if($a)<b>x</b>#end</p>\n', '<col>#if($a)Hello#end</col>\n', '<box>see #end</box>\n']) expect(formatMah(src)).toBe(src);
 });
 
 test('their places in the file are known', () => {

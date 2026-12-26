@@ -9,6 +9,7 @@ import type { MahAttr } from '../ast';
 import { alignMark, parseDecls } from '../css';
 import { colCell, px, rowInfo, ROUNDED_ROW, hasRadius } from '../lower';
 import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude, refreshPrimitive } from './convert';
+import { fitBand, isOuter, isWide } from './container';
 import { directiveKind } from './directives';
 import { blockName } from './names';
 import { getMahState } from './state';
@@ -80,7 +81,7 @@ function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, strin
     }
   }
   // The box is placed by it, not the text in it.
-  if (m.get('type') === T.box && m.get('mahTag') === 'box' && px(out.width) !== undefined) delete out.align;
+  if (m.get('type') === T.box && px(out.width) !== undefined) delete out.align;
   return out;
 }
 
@@ -155,17 +156,18 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     return { attrs, style: hasRadius(attrsOf(m)) ? ROUNDED_ROW : '', classes: [] };
   }
   if (type === T.box) {
-    const width = px(attr(m, 'width'));
-    const wide = px(attr(m, 'max-width'));
+    const wide = isOuter(m) ? px(attr(m, 'max-width')) : undefined;
+    const width = isWide(m) ? undefined : px(attr(m, 'width'));
     const decls: string[] = [];
     const attrs: Record<string, string> = {};
-    if (tag === 'box' && width !== undefined) {
+    if (width !== undefined) {
       decls.push(`width:${width}px`, 'max-width:100%');
       const align = attr(m, 'align');
       if (align === 'center') decls.push('margin-left:auto !important', 'margin-right:auto !important');
       if (align === 'right') decls.push('margin-left:auto !important');
     }
-    if (tag === 'section' && wide !== undefined && m.parent()?.get('type') === 'wrapper') {
+    if (isOuter(m) && attr(m, 'full-bleed') !== undefined) attrs['data-mah-wide'] = 'full';
+    else if (wide !== undefined) {
       decls.push(`--mah-wide:${wide}px`);
       attrs['data-mah-wide'] = String(wide);
     }
@@ -216,7 +218,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         'data-gjs-type': model.get('type'),
       };
       if (tag === 'box') set['data-mah-box'] = '';
-      if (tag === 'box' || tag === 'section') set['data-mah-cell'] = '';
+      if (tag === 'box') set['data-mah-cell'] = '';
       // The compiler's `trim-end` is for these.
       if (/^(p|h[1-6]|ul|ol)$/.test(tag) && !/(^|[;\s])margin(-bottom)?\s*:/.test(own.style || '')) set['data-mah-plain'] = (own.class || '').trim();
       if (this.__isDraggable?.()) set.draggable = 'true';
@@ -242,6 +244,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         .filter(Boolean);
       const cls = [...own, ...layoutOf(this.model, editor).classes];
       cls.length ? this.el.setAttribute('class', cls.join(' ')) : this.el.removeAttribute('class');
+      fitBand(this.el);
       this.updateStatus?.();
     },
     updateStyle() {

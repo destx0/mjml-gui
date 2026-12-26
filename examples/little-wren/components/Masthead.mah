@@ -1,9 +1,9 @@
 <!-- The brand at the top of every email. -->
-<section class="masthead">
+<box class="masthead">
   <row width="auto" align="center" gap="12px" valign="middle" no-stack>
     <col><img src="cid:wren" width="44" height="44" alt=""></col>
     <col>
       <p class="brand">Little Wren Coffee</p>
     </col>
   </row>
-</section>
+</box>

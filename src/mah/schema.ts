@@ -88,20 +88,19 @@ const BLOCK: Record<string, AttrSpec> = {
 };
 
 export const TAGS: Record<string, TagSpec> = {
-  section: {
-    doc: 'Full-width band with its own background; Outlook draws its background image',
-    snippet: '$1>\n\t$2\n</section>$0',
-    writes: 'A table as wide as the email, with one cell',
-    example: '<section style="background-color:#eef3f1;padding:24px">\n  <h2>Your order</h2>\n</section>',
-    variants: [{ label: 'section full width', doc: 'Its background goes across the window', snippet: ' full-bleed$1>\n\t$2\n</section>$0' }],
-    attrs: { 'max-width': { doc: 'Wider than the email (px)', default: 'the email’s width', units: ['px'] }, 'full-bleed': { doc: 'Background across the window', kind: 'bool' }, align: ALIGN, ...BLOCK },
-  },
   box: {
-    doc: 'Container: background, padding, border',
+    doc: 'Container: background, padding, border. Right in the email it is a band, which can be wider than it; inside something else a card, which can be narrower',
     snippet: '$1>$2</box>$0',
-    writes: 'A table with one cell, so padding and borders hold in Outlook',
-    example: '<box style="padding:16px;border-radius:8px">\n  <p>Kept together</p>\n</box>',
-    attrs: { width: WIDTH, align: ALIGN, ...BLOCK },
+    writes: 'A table with one cell, so padding, borders and a background picture hold in Outlook',
+    example: '<box style="background-color:#eef3f1;padding:24px">\n  <h2>Your order</h2>\n</box>',
+    variants: [{ label: 'box full width', doc: 'Right in the email: its background goes across the window', snippet: ' full-bleed$1>\n\t$2\n</box>$0' }],
+    attrs: {
+      width: { ...WIDTH, unless: ['full-bleed', 'max-width'] },
+      align: ALIGN,
+      ...BLOCK,
+      'max-width': { doc: 'Right in the email: wider than it (px)', default: 'the email’s width', units: ['px'], unless: ['full-bleed'] },
+      'full-bleed': { doc: 'Right in the email: background across the window', kind: 'bool' },
+    },
   },
   row: {
     doc: 'Row of columns: side by side, stacked on phones',

@@ -360,11 +360,11 @@ describe('phase 3 — connect the panels', () => {
   <link rel="stylesheet" href="../styles/system.scss">
 </head>
 <body class="email" width="600" stack-at="767px">
-  <section>
+  <box>
     <p class="hero-copy">Unique</p>
     <p class="fs-18">Shared 1</p>
     <p class="fs-18">Shared 2</p>
-  </section>
+  </box>
 </body>
 `;
     open('emails/T.mah', src);

@@ -64,7 +64,7 @@ describe('a project', () => {
     session = createSession(editor);
     session.useWorkspace(memRoot() as any);
     const project = await session.state.workspace!.createProject('Versions');
-    await project.writeEmail('One.mah', '<body>\n  <section>\n    <p>Hello</p>\n  </section>\n</body>\n');
+    await project.writeEmail('One.mah', '<body>\n  <box>\n    <p>Hello</p>\n  </box>\n</body>\n');
     await project.repo.commitAll('One');
     dock = ensureCodeDock(editor)!;
     versions = createProjectVersions(editor, session);
@@ -106,7 +106,7 @@ describe('a project', () => {
   });
 
   test('a diff draws the email before and after', async () => {
-    await session.state.project!.writeEmail('One.mah', '<body>\n  <section>\n    <p>Goodbye</p>\n  </section>\n</body>\n');
+    await session.state.project!.writeEmail('One.mah', '<body>\n  <box>\n    <p>Goodbye</p>\n  </box>\n</body>\n');
     await session.reload();
     await until(() => versions.state.changes.length);
     void versions.actions.openWorkingDiff('emails/One.mah');

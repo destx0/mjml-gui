@@ -14,10 +14,10 @@ import { blockOf, createCanvasWriter } from '../../src/mah/editor/inspect/writer
 import { beforeText, newVariableRow, variableName } from '../../src/templating/tokens';
 
 const MAH = `<body>
-  <section class="content">
+  <box class="content">
     <p style="color: red;">Hello <b>there</b></p>
     <btn href="https://a.test">Go</btn>
-  </section>
+  </box>
   #if($vip)
     <p>VIP</p>
   #end
@@ -56,8 +56,8 @@ describe('the canvas in the Inspector', () => {
     expect(source()).toMatch(/<p style="color: blue;\s*margin: 0;?">Hello <b>there<\/b><\/p>/);
     expect(w.attribute(drawn(tag('btn')), 'href', 'https://b.test/?a="1"', 'https://a.test')).toBeUndefined();
     expect(source()).toContain('href="https://b.test/?a=&quot;1&quot;"');
-    w.attribute(drawn(tag('section')), 'class', 'content wide gjs-hovered', 'content');
-    expect(source()).toContain('<section class="content wide">');
+    w.attribute(drawn(tag('box')), 'class', 'content wide gjs-hovered', 'content');
+    expect(source()).toContain('<box class="content wide">');
   });
 
   test('a picture shows its own source, never the stand-in’s code', () => {

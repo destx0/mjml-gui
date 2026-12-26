@@ -99,7 +99,7 @@ describe('images', () => {
 
 describe('anchors', () => {
   test('a linked id gets a named anchor (Word); unlinked ids get none', () => {
-    const { html } = compile('<p><a href="#fees">Fees</a></p><section id="fees"><p>Fees</p></section><h2 id="other">Other</h2><h2 id="t2">T</h2><p><a href="#t2">x</a></p>');
+    const { html } = compile('<p><a href="#fees">Fees</a></p><box id="fees"><p>Fees</p></box><h2 id="other">Other</h2><h2 id="t2">T</h2><p><a href="#t2">x</a></p>');
     expect(html).toContain('<a name="fees"></a>');
     expect(html).toContain('<h2 id="t2"><a name="t2"></a>T</h2>');
     expect(html).not.toContain('name="other"');

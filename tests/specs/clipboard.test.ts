@@ -19,7 +19,7 @@ describe('clipboard', () => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => {
-      loadMahSource(editor, { path: 'emails/T.mah', src: '<body>\n  <section>\n    <p style="color: red">one</p>\n    <ul>\n      <li>a</li>\n      <li>b</li>\n    </ul>\n    <h2>two</h2>\n  </section>\n</body>\n', files: {} });
+      loadMahSource(editor, { path: 'emails/T.mah', src: '<body>\n  <box>\n    <p style="color: red">one</p>\n    <ul>\n      <li>a</li>\n      <li>b</li>\n    </ul>\n    <h2>two</h2>\n  </box>\n</body>\n', files: {} });
       done();
     });
   }));
@@ -55,7 +55,7 @@ describe('coloured words', () => {
     const editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => {
-      loadMahSource(editor, { path: 'emails/T.mah', src: '<body><section><p>one</p></section></body>', files: {} });
+      loadMahSource(editor, { path: 'emails/T.mah', src: '<body><box><p>one</p></box></body>', files: {} });
       const p = editor.getWrapper()!.find('p')[0] ?? editor.getWrapper()!.components().at(0).components().at(0);
       p.components('<span style="color: red">●</span> one <b>two <i>three</i></b>');
       const copy = p.collection!.add(p.clone() as any) as unknown as Component;

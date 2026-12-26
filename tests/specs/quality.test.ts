@@ -44,7 +44,7 @@ describe('quality checks', () => {
   });
 
   test('nested background images', () => {
-    const html = compile('<section style="background-image:url(https://x/a.png)"><box style="background-image:url(https://x/b.png)"><p>x</p></box></section>');
+    const html = compile('<box style="background-image:url(https://x/a.png)"><box style="background-image:url(https://x/b.png)"><p>x</p></box></box>');
     expect(rules(html)).toContain('nested-vml');
   });
 

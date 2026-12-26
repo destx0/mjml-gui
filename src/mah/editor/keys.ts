@@ -3,7 +3,7 @@
  *
  * - Moving the selected block up or down (⌥ + arrows: see drag/).
  * - Clicking an element in Elements inserts it after the selection, or at
- *   the end of the selected section, box or column.
+ *   the end of the selected box or column.
  * - `/` at the start of an empty paragraph: a searchable menu of the
  *   elements; the pick replaces the paragraph.
  * - `$` while typing: the variables menu, filtered as you
@@ -14,6 +14,7 @@ import { CaretItem, CaretMenu, caretMenu } from '../../ui/caretMenu';
 import { insertVariable, variableMenuItems } from '../../templating/tokens';
 import { T } from './convert';
 import { applyBlockDefaults } from './blockDefaults';
+import { isOuter } from './container';
 import { completeImages } from './newImages';
 import { fitInto } from './drag/fit';
 import { takeColorAround } from './colors';
@@ -27,22 +28,23 @@ import { projectSettings } from '../../library/projectSettings';
 
 const live = (list: Component[]) => list.filter((c) => !c.get('mahFrozen'));
 
-/** Where a click-inserted element goes: into a selected section/box/column/slot (a section, or a box with a box selected: after it), else after the selection. */
+/** Where a click-inserted element goes: into a selected box/column/slot (a box: into one right in the email that has something in it, else after it), else after the selection. */
 function insertionPoint(editor: Editor, blockId: string): { parent: Component; at: number } | undefined {
   const wrapper = editor.getWrapper();
   if (!wrapper) return undefined;
   const sel = editor.getSelected();
   if (!sel || sel === wrapper) return { parent: wrapper, at: wrapper.components().length };
   const type = sel.get('type');
-  // What the element is made of: a Cover (`bg-box`) is a section too.
+  // What the element is made of: a Cover (`bg-box`) is a box too.
   const parts = ([] as any[]).concat((editor.Blocks as any).get(blockId)?.get('content') ?? []).map((d) => d?.mahTag);
-  const takes = !parts.includes('section') && (!parts.includes('box') || sel.get('mahTag') === 'section' || !live(sel.components().models).length);
+  const cover = blockId === `${MAH_BLOCK_PREFIX}bg-box`;
+  const takes = !parts.includes('box') || (!cover && isOuter(sel) && live(sel.components().models).length > 0);
   if (type === T.col || type === T.slot || (type === T.box && takes)) return { parent: sel, at: sel.components().length };
   let target: Component = sel;
   // A column's or a row's own content: after the row.
   while (target.parent() && target.parent()!.get('type') === T.row) target = target.parent()!;
-  // A section: after the one this is in.
-  while (parts.includes('section') && target.parent() && target.parent() !== wrapper && target.parent()!.get('type') !== T.slot) target = target.parent()!;
+  // A Cover is a band: after the one this is in.
+  if (cover) for (let p: Component | undefined = target; p; p = p.parent()) if (p.get('type') === T.box && isOuter(p)) target = p;
   const parent = target.parent();
   return parent ? { parent, at: target.index() + 1 } : { parent: wrapper, at: wrapper.components().length };
 }
@@ -94,6 +96,8 @@ function smartDefaults(editor: Editor, cmp: Component, blockId: string): void {
   const names = SMART_CLASSES[blockId.slice(MAH_BLOCK_PREFIX.length)];
   if (!names || readAttr(cmp, 'class')) return;
   const have = new Set(projectStyleClasses(editor).map((c) => c.name));
+  // Right in the email a box is a band: plain until it is given a look.
+  if (blockId === `${MAH_BLOCK_PREFIX}box` && isOuter(cmp)) return;
   const pick = names.find((n) => have.has(n));
   if (pick) setAttrs(cmp, { class: pick });
 }

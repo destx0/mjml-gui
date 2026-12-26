@@ -151,7 +151,7 @@ function stack(nodes: MahNode[], w: number, ctx: Ctx): Laid {
   };
 }
 
-/** `<box>` / `<section>`: a tinted card around its content. */
+/** `<box>`: a tinted card around its content. */
 function card(n: MahElement, w: number, ctx: Ctx, opacity: number): Laid {
   const pad = 5;
   const align = (getAttr(n, 'align') as Ctx['align']) || ctx.align;
@@ -222,8 +222,6 @@ function layout(n: MahElement, w: number, ctx: Ctx): Laid {
     case 'link':
     case 'br':
       return empty;
-    case 'section':
-      return card(n, w, ctx, 0.05);
     case 'box':
       return card(n, w, ctx, 0.1);
     case 'row':

@@ -13,13 +13,13 @@ import { memRoot } from '../helpers/memoryFsa';
 
 const EMAIL = `<body>
   <!-- #region Hero -->
-  <section>
+  <box>
     <h1>Hello there</h1>
-  </section>
+  </box>
   <!-- #endregion -->
-  <section>
+  <box>
     <p class="note">Goodbye there</p>
-  </section>
+  </box>
 </body>
 `;
 const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
@@ -56,7 +56,7 @@ describe('the code view of a project', () => {
     session.useWorkspace(memRoot() as any);
     const project = await session.state.workspace!.createProject('Shared');
     await project.writeEmail('One.mah', EMAIL);
-    await project.writeEmail('Two.mah', '<body>\n  <section>\n    <p>Over there</p>\n  </section>\n</body>\n');
+    await project.writeEmail('Two.mah', '<body>\n  <box>\n    <p>Over there</p>\n  </box>\n</body>\n');
     await project.writeStylesheet('styles/extra.scss', '.other { color: red; }\n\n.note {\n  color: #333;\n}\n');
     dock = ensureCodeDock(editor)!;
     views = mountCodeViews(editor, session, dock, createProjectVersions(editor, session));

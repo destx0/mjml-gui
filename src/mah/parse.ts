@@ -87,7 +87,7 @@ function atLineStart(src: string, i: number): boolean {
 }
 
 /** Hold blocks, not words. */
-const HOLDERS = new Set(['body', 'section', 'box', 'row', 'col', 'content', 'div', 'blockquote', 'ul', 'ol', 'table', 'thead', 'tbody', 'tfoot', 'tr']);
+const HOLDERS = new Set(['body', 'box', 'row', 'col', 'content', 'div', 'blockquote', 'ul', 'ol', 'table', 'thead', 'tbody', 'tfoot', 'tr']);
 
 /** `#if($a)#end` in one go, as directives; undefined when there is anything else in it. */
 function onlyDirectives(text: string): { value: string; at: number; directive: boolean }[] | undefined {
@@ -105,7 +105,8 @@ function onlyDirectives(text: string): { value: string; at: number; directive: b
 const NAME_START = /[A-Za-z]/;
 const TAG_NAME = /^[A-Za-z][A-Za-z0-9:_-]*/;
 /** HTML tags are case-insensitive; component tags (`<IconCard>`) keep their proper name. */
-const tagName = (raw: string) => (isComponentTag(raw) ? raw : raw.toLowerCase());
+/** `<section>` was a container of its own once: it reads as a `<box>`, and is written as one. */
+const tagName = (raw: string) => (isComponentTag(raw) ? raw : raw.toLowerCase().replace(/^section$/, 'box'));
 
 export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
   const diagnostics: MahDiagnostic[] = [];

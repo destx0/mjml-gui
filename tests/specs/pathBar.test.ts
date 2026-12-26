@@ -20,7 +20,7 @@ beforeEach(() => {
   editor = grapesjs.init({ container: '#gjs', plugins: [grapesJSMJML] });
   editor.getModel().loadOnStart();
   mountPathBar(editor);
-  loadMahSource(editor, { path: 'emails/A.mah', files: {}, src: wrap('<section>\n<row>\n<col width="100%">\n<p>Hi</p>\n</col>\n</row>\n</section>') });
+  loadMahSource(editor, { path: 'emails/A.mah', files: {}, src: wrap('<box>\n<row>\n<col width="100%">\n<p>Hi</p>\n</col>\n</row>\n</box>') });
 });
 afterEach(() => editor.destroy());
 
@@ -28,14 +28,14 @@ test('each part selects itself; the way down stays', async () => {
   expect(document.querySelector<HTMLElement>('.mj-path')?.hidden ?? true).toBe(true);
   editor.select(the('p'));
   await wait();
-  expect(says()).toEqual(['Section', 'Row', 'Column', 'Text*']);
+  expect(says()).toEqual(['Box', 'Row', 'Column', 'Text*']);
   steps()[1].click();
   await wait();
   expect(editor.getSelected()).toBe(the('row'));
-  expect(says()).toEqual(['Section', 'Row*', 'Column-', 'Text-']);
+  expect(says()).toEqual(['Box', 'Row*', 'Column-', 'Text-']);
   the('p').remove();
   await wait();
-  expect(says()).toEqual(['Section', 'Row*']);
+  expect(says()).toEqual(['Box', 'Row*']);
   editor.select();
   await wait();
   expect(document.querySelector<HTMLElement>('.mj-path')!.hidden).toBe(true);

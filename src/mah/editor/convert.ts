@@ -48,7 +48,7 @@ export function restoreImageSources(html: string): string {
 }
 
 /** Canvas tag for each layout tag. */
-const VIEW_TAG: Record<string, string> = { box: 'div', section: 'div', row: 'table', col: 'td', btn: 'a', include: 'div' };
+const VIEW_TAG: Record<string, string> = { box: 'div', row: 'table', col: 'td', btn: 'a', include: 'div' };
 
 const hasContent = (n: MahElement) => n.children.some((c) => !isBlankText(c)) || (RAW_TEXT_TAGS.has(n.name) && n.children.length > 0);
 
@@ -142,10 +142,9 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
   // `<IconCard>` and `<include src>` are both component uses.
   switch (isComponentTag(n.name) ? 'include' : n.name) {
     case 'box':
-    case 'section':
     case 'row':
     case 'col': {
-      const type = n.name === 'section' ? T.box : (T as any)[n.name];
+      const type = (T as any)[n.name];
       return { ...base, type, tagName: VIEW_TAG[n.name], components: componentDefs(n.children, ctx, inline !== undefined) };
     }
     case 'btn':

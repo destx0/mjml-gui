@@ -41,7 +41,7 @@ describe('several blocks at once', () => {
     expect(severalBinding([one])).toBe(one);
   });
   test('the panel sets all of them, and one undo gives all of them back', async () => {
-    loadMahSource(editor, { path: 'emails/T.mah', src: '<body><section><p style="font-size: 14px">A</p><p style="font-size: 18px">B</p><p>C</p></section></body>', files: {} });
+    loadMahSource(editor, { path: 'emails/T.mah', src: '<body><box><p style="font-size: 14px">A</p><p style="font-size: 18px">B</p><p>C</p></box></body>', files: {} });
     editor.UndoManager.clear();
     const before = source();
     const host = document.body.appendChild(document.createElement('div'));

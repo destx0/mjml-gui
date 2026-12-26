@@ -148,7 +148,7 @@ describe('misspelled names', () => {
   };
   test('an attribute, a tag with its closing one, a component', () => {
     expect(fixed('<row gpa="16px"></row>')).toBe('<row gap="16px"></row>');
-    expect(fixed('<setcion>a</setcion>')).toBe('<section>a</section>');
+    expect(fixed('<bxo>a</bxo>')).toBe('<box>a</box>');
     expect(fixed('<IconCrd />')).toBe('<IconCard />');
     expect(fixed('<IconCard txt="a" />')).toBe('<IconCard text="a" />');
   });

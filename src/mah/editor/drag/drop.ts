@@ -2,6 +2,7 @@
  * One drop: what goes where, run for real or as a preview. The same for the
  * mouse, the keyboard, new elements and files.
  */
+import { isBand } from '../container';
 import type { Component, Editor } from 'grapesjs';
 import { Choice, canRepeat, combineChoices } from './combine';
 import { BranchPart, copyBranch, moveBranch, takeBranch } from './branch';
@@ -123,7 +124,7 @@ export function twinsOf(making: Making, plan: Plan): Twins | undefined {
       };
     }
     own = typeOf(parent) === 'wrapper' ? undefined : parent;
-    if (own && kindOf(own) === 'section') return undefined;
+    if (own && isBand(own)) return undefined;
   }
   return undefined;
 }

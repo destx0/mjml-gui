@@ -8,9 +8,9 @@ import { perform } from '../../src/mah/editor/drag/drop';
 import type { Mode } from '../../src/mah/editor/drag/spots';
 
 let editor: Editor;
-const source = () => String(editor.runCommand(cmdGetSource)).replace(/\n\s*/g, '').replace(/^.*?<section>|<\/section>.*$/g, '');
+const source = () => String(editor.runCommand(cmdGetSource)).replace(/\n\s*/g, '').replace(/^.*?<box>|<\/box>.*$/g, '');
 const open = (inner: string) => {
-  editor.UndoManager.skip(() => loadMahSource(editor, { path: 'emails/T.mah', src: `<body width="600">\n<section>\n${inner.replace(/(?=<\w|#)/g, '\n')}\n</section>\n</body>\n`, files: {} }));
+  editor.UndoManager.skip(() => loadMahSource(editor, { path: 'emails/T.mah', src: `<body width="600">\n<box>\n${inner.replace(/(?=<\w|#)/g, '\n')}\n</box>\n</body>\n`, files: {} }));
   editor.UndoManager.clear();
 };
 const list = () => editor.getWrapper()!.components().at(0).components().models as Component[];

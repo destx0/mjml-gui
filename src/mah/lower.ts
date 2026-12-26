@@ -1,7 +1,7 @@
 /**
  * Lowering: the .mah layout tags become email HTML.
  *
- * - `<section>`, `<box>`  → one table (`table > tr > td`); the author's class
+ * - `<box>`  → one table (`table > tr > td`); the author's class
  *   and style go on the td.
  * - `<row>` / `<col>`     → one table, one td per column; gap is padding on all
  *   but the first; stacking uses shared generated classes.
@@ -21,6 +21,8 @@ export interface LowerContext {
   trimEnd?: boolean;
   /** Classes that only say something on a device (`deviceClasses` in `css.ts`); asked for with `trim-end`. */
   deviceClasses?: (styles: LoweredDocument['styles']) => Set<string>;
+  /** Classes with a fill, a border or padding (`paintClasses` in `css.ts`); the same. */
+  paintClasses?: (styles: LoweredDocument['styles']) => Set<string>;
   file: string;
   src?: string;
   diagnostics: MahDiagnostic[];
@@ -75,7 +77,7 @@ export const MARK = {
   btn: 'data-mah-btn',
   /** A table the compiler makes (row, grid, menu…) whose margins, if any, become padding on a cell around it (post.ts). */
   spacedRow: 'data-mah-spaced-row',
-  /** A `<section max-width>` that sits outside the content column (value: px, or `full` for `full-bleed`). */
+  /** A `<box max-width>` that sits outside the content column (value: px, or `full` for `full-bleed`). */
   wide: 'data-mah-wide',
   /** A `<row fluid>`: drawn fluid-hybrid once its columns' widths are known (post.ts). */
   fluid: 'data-mah-fluid',
@@ -307,6 +309,10 @@ class Lowerer {
 
   /** Classes that don't keep a text from being trimmed. */
   deviceOnly = new Set<string>();
+  /** Classes with a fill, a border or padding. */
+  painted = new Set<string>();
+  /** What stands right in the email. */
+  outer = new Set<MahNode>();
 
   constructor(private ctx: LowerContext) {}
 
@@ -404,7 +410,6 @@ class Lowerer {
 
   element(n: MahElement): MahNode[] {
     switch (n.name) {
-      case 'section':
       case 'box':
         return [this.box(n)];
       case 'row':
@@ -505,19 +510,32 @@ class Lowerer {
     return out;
   }
 
-  /** `<section>` / `<box>`: table > tr > td, author class/style on the td. */
+  /** A band nobody sees the edges of: the space under its last text parts it from the next. */
+  private isPlainBand(n: MahElement): boolean {
+    if (!this.outer.has(n)) return false;
+    if ((getAttr(n, 'class') || '').split(/\s+/).some((name) => this.painted.has(name))) return false;
+    return !parseDecls(getAttr(n, 'style') || '').some((d) => /^(background|border|padding)/.test(d.prop) && !/radius|collapse/.test(d.prop));
+  }
+
+  /**
+   * `<box>`: table > tr > td, author class/style on the td. Right in the email
+   * it can be wider than it (`max-width`, `full-bleed`: a width says nothing
+   * then); anywhere else those do nothing.
+   */
   box(n: MahElement): MahElement {
-    const width = getAttr(n, 'width');
+    const outer = this.outer.has(n);
+    const bleed = outer && hasAttr(n, 'full-bleed');
+    const wide = outer ? px(getAttr(n, 'max-width')) : undefined;
+    const width = bleed || wide !== undefined ? undefined : getAttr(n, 'width');
     const align = getAttr(n, 'align');
-    const tableAttrs = TABLE_ATTRS(n.name === 'box' && width ? String(px(width) ?? width) : '100%');
-    if (n.name === 'box' && width && align) tableAttrs.push({ name: 'align', value: align });
+    const tableAttrs = TABLE_ATTRS(width ? String(px(width) ?? width) : '100%');
+    if (width && align) tableAttrs.push({ name: 'align', value: align });
     const id = getAttr(n, 'id');
     if (id) tableAttrs.push({ name: 'id', value: id });
-    const tdAttrs = n.attrs.filter((a) => !['width', 'id', 'max-width'].includes(a.name) && !(n.name === 'box' && width && a.name === 'align'));
+    const tdAttrs = n.attrs.filter((a) => !['width', 'id', 'max-width'].includes(a.name) && !(width && a.name === 'align'));
     // `height`: at least this tall, `valign` places the content (the middle when it isn't set). The px count the padding, as in Word.
     const height = px(getAttr(n, 'height'));
-    const bleed = n.name === 'section' && hasAttr(n, 'full-bleed');
-    const content = this.nodes(n.name === 'box' ? this.trimmed(n.children) : n.children);
+    const content = this.nodes(this.isPlainBand(n) ? n.children : this.trimmed(n.children));
     const emailWidth = this.ctx.width ?? 600;
     // A full-bleed band: its background across the window, its content at the email's width.
     const inner = bleed
@@ -538,12 +556,11 @@ class Lowerer {
       gen(td, `height:${height}px;box-sizing:border-box`);
     }
     const table = el('table', [...tableAttrs, { name: MARK.box, value: null }], [el('tr', [], [td])]);
-    const wide = px(getAttr(n, 'max-width'));
     if (bleed) table.attrs.push({ name: MARK.wide, value: 'full' });
-    else if (n.name === 'section' && wide !== undefined) table.attrs.push({ name: MARK.wide, value: String(wide) });
-    else if (getAttr(n, 'max-width') !== undefined) this.warn('mah/max-width', 'max-width (px) only applies to a top-level <section>.', n);
-    if (hasAttr(n, 'full-bleed') && n.name !== 'section') this.warn('mah/full-bleed', 'full-bleed only applies to a top-level <section>.', n);
-    if (n.name === 'box' && width && px(width) !== undefined) gen(table, `width:${px(width)}px;max-width:100%`);
+    else if (wide !== undefined) table.attrs.push({ name: MARK.wide, value: String(wide) });
+    else if (getAttr(n, 'max-width') !== undefined) this.warn('mah/max-width', 'max-width (px) only applies to a <box> right in the email.', n);
+    if (hasAttr(n, 'full-bleed') && !outer) this.warn('mah/full-bleed', 'full-bleed only applies to a <box> right in the email.', n);
+    if (width && px(width) !== undefined) gen(table, `width:${px(width)}px;max-width:100%`);
     return table;
   }
 
@@ -1021,6 +1038,8 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
   markPositions(content);
   const lowerer = new Lowerer({ ...ctx, stackAt: out.stackAt, width: out.width, trimEnd: out.trimEnd });
   if (out.trimEnd && ctx.deviceClasses) lowerer.deviceOnly = ctx.deviceClasses(out.styles);
+  if (out.trimEnd && ctx.paintClasses) lowerer.painted = ctx.paintClasses(out.styles);
+  lowerer.outer = new Set(content);
   out.body = lowerer.nodes(content);
   out.generatedCss = lowerer.generatedCss();
   return out;

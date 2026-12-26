@@ -23,23 +23,23 @@ function placedIn(c: Component): Component[] {
     if (k.get('mahFrozen')) return [];
     const type = k.get('type');
     if (type === T.btn) return [k];
-    const own = (type === T.row || (type === T.box && k.get('mahTag') === 'box')) && narrow(k) ? [k] : [];
+    const own = (type === T.row || type === T.box) && narrow(k) ? [k] : [];
     return own.concat(holds(k) && readAttr(k, TEXT) ? [] : placedIn(k));
   });
 }
 
 export function alignBinding(editor: Editor, cmp: Component): Binding {
   const b = createMahBinding(editor, cmp);
-  const section = cmp.get('mahTag') === 'section';
-  // A section's `align` attribute did half of this.
-  const now = () => b.get(TEXT).value || (section && readAttr(cmp, 'align')) || '';
+  // The `align` of a box as wide as its place does half of this.
+  const full = () => cmp.get('type') === T.box && !narrow(cmp);
+  const now = () => b.get(TEXT).value || (full() && readAttr(cmp, 'align')) || '';
   return virtualBinding(b, now, (values) => {
     const next = Object.values(values)[0] || '';
     const was = now() || 'left';
     batch(() =>
       editor.UndoManager.group(() => {
         const follow = placedIn(cmp).filter((c) => (readAttr(c, 'align') || 'left') === was || !readAttr(c, 'align'));
-        b.set({ [TEXT]: next, ...(section ? { align: '' } : {}) });
+        b.set({ [TEXT]: next, ...(full() ? { align: '' } : {}) });
         follow.forEach((c) => setAttrs(c, { align: next === 'justify' ? '' : next }));
       }),
     );

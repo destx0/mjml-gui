@@ -15,7 +15,7 @@ beforeEach(() => new Promise<void>((done) => {
 afterEach(() => editor.destroy());
 
 const marks = async (body: string) => {
-  loadMahSource(editor, { path: 'emails/T.mah', src: `<body>\n<section>\n${body.replace(/(?=<|#)(?<!<\w+>\d)/g, '\n')}\n</section>\n</body>`, files: {} });
+  loadMahSource(editor, { path: 'emails/T.mah', src: `<body>\n<box>\n${body.replace(/(?=<|#)(?<!<\w+>\d)/g, '\n')}\n</box>\n</body>`, files: {} });
   await new Promise((r) => setTimeout(r, 20));
   return logicMarks(editor.getWrapper()).map((m) => [m.code, m.level, m.opens, m.blocks.map((c: Component) => c.get('mahTag')).join(' ')]);
 };

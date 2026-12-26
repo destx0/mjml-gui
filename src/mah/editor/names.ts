@@ -1,7 +1,6 @@
 /** What a block is called in the panel, on the canvas and in the palette (`<btn>` → "Button"). */
 const NAMES: Record<string, string> = {
   body: 'Email',
-  section: 'Section',
   box: 'Box',
   div: 'Block',
   row: 'Row',

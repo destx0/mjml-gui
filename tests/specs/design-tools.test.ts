@@ -21,11 +21,11 @@ import { alignSelection } from '../../src/richText';
 import { createDataTree } from '../../src/templating/dataTree';
 
 const MAH = `<body class="email" link-hover="#ff0000" link-underline="hover" phone-text="16">
-  <section>
+  <box>
     <p style="font-size: 14px; line-height: 20px;">Hello <a href="https://a.com/">there</a></p>
     <btn href="https://a.com/" class="cta" style="background-color: #112233; border-radius: 6px;">Go</btn>
     <p>Bye</p>
-  </section>
+  </box>
 </body>
 `;
 const FEATURES = `<table class="features">
@@ -142,7 +142,7 @@ describe('design tools', () => {
     const look = lookOf(byTag('btn'));
     expect(look).toEqual({ class: 'cta', style: 'background-color:#112233;border-radius:6px' });
     setProjectSettings(editor, { defaults: { btn: look } });
-    const added = byTag('section').append({ type: 'mahl-btn', mahTag: 'btn', mahAttrs: [{ name: 'href', value: 'https://b.com' }], components: [{ type: 'textnode', content: 'New' }] } as any)[0];
+    const added = byTag('box').append({ type: 'mahl-btn', mahTag: 'btn', mahAttrs: [{ name: 'href', value: 'https://b.com' }], components: [{ type: 'textnode', content: 'New' }] } as any)[0];
     applyBlockDefaults(editor, added, 'mahb-button');
     expect(source()).toMatch(/<btn[^>]*href="https:\/\/b\.com"[^>]*border-radius:\s?6px/);
     expect(Object.keys(projectSettings(editor).defaults)).toEqual(['btn']);
@@ -178,7 +178,7 @@ describe('design tools', () => {
     expect(mahSourceOf(editor, extractRange(list)!)).toMatch(/^<p[\s\S]*<btn/);
     await createMahComponentFrom(editor, list, 'Intro');
     expect(made.Intro).toMatch(/^<p[\s\S]*<\/btn>/);
-    expect(source()).toMatch(/<section>\s*<Intro \/>\s*<p>Bye<\/p>/);
+    expect(source()).toMatch(/<box>\s*<Intro \/>\s*<p>Bye<\/p>/);
     // An #if without its #end is never cut in two.
     open('<body>\n  #if($a)\n  <p>One</p>\n  #end\n  <p>Two</p>\n</body>\n');
     const all = editor.getWrapper()!.components().models;

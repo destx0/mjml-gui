@@ -12,7 +12,7 @@ import { getAttrs, setAttrs } from './attrs';
 
 /** What each kind is called ("Use for new …"). */
 const KINDS: Record<string, string> = {
-  btn: 'buttons', p: 'paragraphs', h1: 'H1 headings', h2: 'H2 headings', h3: 'H3 headings', h4: 'H4 headings', section: 'sections', box: 'boxes', row: 'column rows', col: 'columns',
+  btn: 'buttons', p: 'paragraphs', h1: 'H1 headings', h2: 'H2 headings', h3: 'H3 headings', h4: 'H4 headings', box: 'boxes', row: 'column rows', col: 'columns',
   img: 'images', hr: 'dividers', blockquote: 'quotes', table: 'data tables', ul: 'bulleted lists', ol: 'numbered lists', grid: 'grids', menu: 'menus', social: 'social rows',
 };
 

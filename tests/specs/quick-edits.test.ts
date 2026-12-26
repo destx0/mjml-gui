@@ -23,7 +23,7 @@ describe('quick edits', () => {
     editor.destroy();
   });
   const open = (body: string, files = {}) => {
-    loadMahSource(editor, { path: 'emails/T.mah', src: `<body><section>${body}</section></body>`, files });
+    loadMahSource(editor, { path: 'emails/T.mah', src: `<body><box>${body}</box></body>`, files });
     editor.UndoManager.clear();
   };
   const source = () => String(editor.Commands.run(cmdGetSource)).replace(/([a-z]):\s+/g, '$1:');

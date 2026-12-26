@@ -44,7 +44,7 @@ import { copyText } from './text';
 type Items = (MenuItem | null | undefined | false)[];
 
 const KIND_ICON: Partial<Record<Kind, UiIconName>> = {
-  heading: 'tText', text: 'tText', image: 'tImage', button: 'tButton', list: 'alignJustify', item: 'alignJustify', quote: 'tQuote', table: 'tTable', tr: 'tTable', cell: 'tTable', section: 'tSection', box: 'card', row: 'rowCols', col: 'tColumn', grid: 'grid', menu: 'tNav', social: 'tSocial', video: 'tPlay', use: 'component',
+  heading: 'tText', text: 'tText', image: 'tImage', button: 'tButton', list: 'alignJustify', item: 'alignJustify', quote: 'tQuote', table: 'tTable', tr: 'tTable', cell: 'tTable', box: 'card', row: 'rowCols', col: 'tColumn', grid: 'grid', menu: 'tNav', social: 'tSocial', video: 'tPlay', use: 'component',
 };
 const DEVICES: { tier: Tier; label: string }[] = [
   { tier: 'mobile', label: 'Phones' },
@@ -207,7 +207,7 @@ const ALIGNS: { value: string; label: string; icon: UiIconName; text: UiIconName
 function alignItem(editor: Editor, c: Component): MenuItem {
   const kind = kindOf(c);
   const words = ['heading', 'text', 'item', 'cell', 'list', 'quote'].includes(kind);
-  const inside = ['section', 'box', 'col'].includes(kind);
+  const inside = ['box', 'col'].includes(kind);
   const b = inside ? alignBinding(editor, c) : createMahBinding(editor, c);
   const attr = words || inside ? 'style:text-align' : 'align';
   const now = String(b.get(attr).value || '');
@@ -358,7 +358,6 @@ function ofKind(editor: Editor, c: Component, at?: MenuAt): Items {
       return ofRow(editor, c);
     case 'col':
       return COLUMN(editor, c);
-    case 'section':
     case 'box': {
       const pick = () => pickAssetInto(editor, (src) => setAttrs(c, { 'style:background-image': `url(${src})`, 'style:background-size': 'cover', 'style:background-position': 'center' }));
       return [
@@ -409,7 +408,7 @@ function ofKindMore(c: Component): Items {
 
 const asItem = (editor: Editor, i: ElementItem, run: () => unknown): MenuItem => ({ label: i.label, iconHtml: i.component ? uiIcon('component') : i.media, preview: (row, list) => peekElement(editor, i, list, row), run });
 
-const FIRST = ['p', 'h2', 'btn', 'img', 'list', 'hr', 'spacer', 'row-2', 'box', 'section', 'table'];
+const FIRST = ['p', 'h2', 'btn', 'img', 'list', 'hr', 'spacer', 'row-2', 'box', 'table'];
 
 /** The usual ones, and the way to all of them. */
 /** `after`: that block, when it isn't the selected one. */
@@ -426,7 +425,7 @@ export function insertItem(editor: Editor, label: string, after?: Component): Me
   };
 }
 
-const INSTEAD = ['p', 'h2', 'list', 'quote', 'btn', 'box', 'section', 'img', 'row-2', 'row-3', 'table', 'hr', 'spacer'];
+const INSTEAD = ['p', 'h2', 'list', 'quote', 'btn', 'box', 'img', 'row-2', 'row-3', 'table', 'hr', 'spacer'];
 const HEADINGS = ['h1', 'h2', 'h3'];
 
 /** Something else in its place: first what keeps its words or its content. */
@@ -461,10 +460,9 @@ function replaceItem(editor: Editor, c: Component): MenuItem | null {
   };
 }
 
-const AROUND: { kind: 'box' | 'card' | 'section'; label: string; icon: UiIconName }[] = [
+const AROUND: { kind: 'box' | 'card'; label: string; icon: UiIconName }[] = [
   { kind: 'box', label: 'Box', icon: 'group' },
   { kind: 'card', label: 'Card', icon: 'card' },
-  { kind: 'section', label: 'Section', icon: 'tSection' },
 ];
 /** Something around it, or around all that are selected. */
 const wrapItem = (editor: Editor, label: string, more: Items = []): MenuItem | null => {
@@ -530,7 +528,7 @@ function together(editor: Editor, list: Component[]): MenuItem[] {
       items: ALIGNS.map((a) => ({
         label: a.label,
         icon: a.icon,
-        run: () => editor.UndoManager.group(() => align.forEach((c) => ['section', 'box', 'col'].includes(kindOf(c)) ? alignBinding(editor, c).set({ x: a.value }) : setAttrs(c, { [['heading', 'text', 'list', 'quote', 'item', 'cell'].includes(kindOf(c)) ? 'style:text-align' : 'align']: a.value }))),
+        run: () => editor.UndoManager.group(() => align.forEach((c) => ['box', 'col'].includes(kindOf(c)) ? alignBinding(editor, c).set({ x: a.value }) : setAttrs(c, { [['heading', 'text', 'list', 'quote', 'item', 'cell'].includes(kindOf(c)) ? 'style:text-align' : 'align']: a.value }))),
       })),
     },
     lookItem(editor),
@@ -578,7 +576,7 @@ export function elementItems(editor: Editor, cmp: Component, at?: MenuAt): MenuI
   const seen = kind !== 'line' || cmp.get('mahTag') === 'hr' || isSpacer(cmp);
   /** Of a cell or a point: what it is a part of. */
   const whole = ['cell', 'tr', 'item'].includes(kind) ? up.find((p) => ['table', 'list'].includes(kindOf(p))) : undefined;
-  const holds = ['section', 'box', 'col'].includes(kind);
+  const holds = ['box', 'col'].includes(kind);
   const ungroup = kind === 'use' ? [] : commandItems([['edit.ungroup', kind === 'row' ? 'Take the columns apart' : kind === 'list' ? 'Take the list apart' : 'Ungroup']]);
   const more = tidy([
     ...ofKindMore(cmp),

@@ -230,6 +230,19 @@ export function markTextStyles(items: CssItem[]): CssItem[] {
   return items;
 }
 
+/** Classes that give an element an edge to see: a fill, a border or space inside it. */
+export function paintClasses(items: CssItem[]): Set<string> {
+  const out = new Set<string>();
+  items.forEach((it) => {
+    if (it.type !== 'rule' || !it.decls.some((d) => /^(background|border|padding)/.test(d.prop) && !/radius|collapse/.test(d.prop) && !/^(0(px)?|none|transparent)( 0(px)?)*$/i.test(d.value.trim()))) return;
+    // The element itself, not what it is in.
+    it.selector.split(',').forEach((sel) => {
+      for (const m of (sel.trim().split(/[\s>+~]+/).pop() || '').matchAll(/\.(-?[a-zA-Z_][\w-]*)/g)) out.add(m[1]);
+    });
+  });
+  return out;
+}
+
 /**
  * Classes the stylesheets name only inside `@media`: what an element has of its
  * own on a device. They say nothing about how it looks elsewhere.

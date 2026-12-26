@@ -53,6 +53,7 @@ import { headValue } from './head';
 import { setBodyAttrs, setHeadValue } from './emailSettings';
 export { headValue };
 import { componentLists, componentPropSpecs } from '../include';
+import { isOuter } from './container';
 import { listField, pickAssetInto, propField } from './propFields';
 import { hasLinks, linkColorBinding, textLookBinding, textSizeBinding } from './colors';
 import { readSpacing } from '../../ui/canvasInspector';
@@ -169,8 +170,7 @@ const ALL_OTHERS = 'All others';
 
 /** Which layout rows lead, by tag; a tag not listed shows all of them. */
 const LAYOUT_FIRST: Record<string, string[]> = {
-  section: ['Max width', 'Full bleed'],
-  box: ['Width', 'Align'],
+  box: ['Width', 'Align', 'Max width', 'Full bleed'],
   div: ['Width', 'Align'],
   row: ['Layout', '', 'Gap', 'Columns', 'Width', 'Stack on'],
   btn: ['Link', 'Align', 'Width'],
@@ -601,6 +601,28 @@ function heightRows(b: Binding, add: (label: string, ...items: Field[]) => unkno
   );
 }
 
+/** What only a box right in the email can be: wider than it. What says nothing now isn't shown. */
+function bandRows(cmp: Component, b: Binding, add: (label: string, ...items: Field[]) => HTMLElement, rows: HTMLElement): void {
+  const rowOfAttr = (attr: string) => rows.querySelector<HTMLElement>(`[data-attr="${attr}"]`)?.closest<HTMLElement>(`.${CLS}-row`);
+  const place = () => {
+    const bleed = readAttr(cmp, 'full-bleed') !== undefined;
+    const wide = bleed || !!readAttr(cmp, 'max-width');
+    ([['width', wide], ['align', wide], ['max-width', bleed]] as const).forEach(([attr, off]) => {
+      const row = rowOfAttr(attr);
+      if (row) row.hidden = off;
+    });
+  };
+  add('Max width', numberField(b, { attr: 'max-width', label: 'W', title: 'Wider than the email (px)', placeholder: 'email' }));
+  const bleed = toggleField(b, {
+    attr: 'full-bleed',
+    label: 'Background across the window',
+    read: () => readAttr(cmp, 'full-bleed') !== undefined,
+    write: (on) => setAttrs(cmp, { 'full-bleed': on ? null : '' }),
+  });
+  add('Full bleed', { ...bleed, update: () => (bleed.update(), place()) });
+  place();
+}
+
 /** Layout settings of the tag (the attributes the compiler reads). */
 function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement | null {
   const b = createMahBinding(editor, cmp);
@@ -609,27 +631,7 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
   const sec =
     type === T.btn || tag === 'a' ? section('Link', 'link') : tag === 'img' ? section('Image', 'tImage') : type === T.text ? section('Text', 'tText') : section('Layout', 'layout');
   const add = (label: string, ...items: Field[]) => sec.content.appendChild(rowOf(label, fields, ...items));
-  if (type === T.box && tag === 'section') {
-    add(
-      'Max width',
-      numberField(b, {
-        attr: 'max-width',
-        label: 'W',
-        title: 'Wider than the email (full-bleed band); px',
-        placeholder: 'email',
-      }),
-    );
-    add(
-      'Full bleed',
-      toggleField(b, {
-        attr: 'full-bleed',
-        label: 'Background across the window',
-        read: () => readAttr(cmp, 'full-bleed') !== undefined,
-        write: (on) => setAttrs(cmp, { 'full-bleed': on ? null : '' }),
-      }),
-    );
-    heightRows(b, add);
-  } else if (type === T.prim && tag === 'grid') {
+  if (type === T.prim && tag === 'grid') {
     add('Columns', numberField(b, { attr: 'cols', label: '#', title: 'Cells a row', placeholder: '2' }));
     add(
       'Gap',
@@ -681,9 +683,12 @@ function layoutSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEle
     );
     add(
       'Align',
-      segmentedField(b, { attr: 'align', segments: ALIGN, toggle: true, title: 'Box alignment (with a width)' }),
+      segmentedField(b, { attr: 'align', segments: ALIGN, toggle: true, title: 'Where a box with a width stands' }),
     );
-    tag === 'box' && heightRows(b, add);
+    if (tag === 'box') {
+      heightRows(b, add);
+      isOuter(cmp) && bandRows(cmp, b, add, sec.content);
+    }
   } else if (type === T.row) {
     rowLayoutRow(cmp, b, add);
     const gap = numberField(b, { attr: 'gap', label: 'G', title: 'Space between columns (px)', placeholder: '0' });
@@ -968,8 +973,8 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
   const pads = type !== T.row || !!b.get('style:padding').value;
   const pad = boxField(b, { attr: 'style:padding', title: 'Inner spacing', longhands: true, drawn: ({ cmp }) => drawnSpacing(cmp, 'padding') });
   pads && add('Padding', withSpacingTokens(editor, pad, () => b.get('style:padding').value, (v) => b.set({ 'style:padding': v })));
-  // Columns have none, and a section's place is the email's.
-  if (type !== T.col && tag !== 'section') {
+  // Columns have none.
+  if (type !== T.col) {
     const margin = boxField(b, { attr: 'style:margin', title: 'Space around it', longhands: true, sides: true, drawn: ({ cmp }) => drawnSpacing(cmp, 'margin') });
     add('Margin', withSpacingTokens(editor, margin, () => b.get('style:margin').value, (v) => b.set({ 'style:margin': v, ...Object.fromEntries(['top', 'right', 'bottom', 'left'].map((s) => [`style:margin-${s}`, ''])) })));
   }

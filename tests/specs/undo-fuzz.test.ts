@@ -109,7 +109,7 @@ function expectDrawn() {
 }
 
 const PATHS = ['emails/Retirement.mah', 'plain'];
-const PLAIN = `<body width="600">\n  <section class="a">\n    <h2>One</h2>\n    <p>Two <b>bold</b> text</p>\n    <row gap="16px">\n      <col width="50%"><p>Left</p></col>\n      <col width="50%"><img src="a.png" width="60" height="60" alt=""></col>\n    </row>\n  </section>\n  <section class="b">\n    <btn href="#">Go</btn>\n    <p>Last</p>\n  </section>\n</body>\n`;
+const PLAIN = `<body width="600">\n  <box class="a">\n    <h2>One</h2>\n    <p>Two <b>bold</b> text</p>\n    <row gap="16px">\n      <col width="50%"><p>Left</p></col>\n      <col width="50%"><img src="a.png" width="60" height="60" alt=""></col>\n    </row>\n  </box>\n  <box class="b">\n    <btn href="#">Go</btn>\n    <p>Last</p>\n  </box>\n</body>\n`;
 
 describe.each(PATHS)('random edits on %s', (path) => {
   test.each([1, 2, 3])('seed %i', async (seed) => {

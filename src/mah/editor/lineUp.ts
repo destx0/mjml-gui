@@ -6,6 +6,7 @@
 import type { Component } from 'grapesjs';
 import { drawNow } from 'grapesjs';
 import { readAttr, setAttrs } from './attrs';
+import { isOuter, paints } from './container';
 import { T } from './convert';
 import { directiveKind } from './directives';
 
@@ -50,6 +51,9 @@ export function lineUp(list: Component[]): void {
   });
 }
 
+/** A band without an edge: its first heading keeps its space from what is above. */
+const isPlainBand = (c: Component) => c.get('type') === T.box && isOuter(c) && !paints(c);
+
 /** The block above, past the lines of a condition: `null` when there is none. */
 function above(c: Component): Component | null {
   const list = (c.parent()?.components().models || []) as Component[];
@@ -74,7 +78,7 @@ function above(c: Component): Component | null {
  * which has none itself.
  */
 export function firstAndNext(list: Component[]): void {
-  const texts = list.filter((c) => c.get('type') === T.text && [T.box, T.col].includes(c.parent()?.get('type') as any) && c.parent()?.get('mahTag') !== 'section');
+  const texts = list.filter((c) => c.get('type') === T.text && [T.box, T.col].includes(c.parent()?.get('type') as any) && !isPlainBand(c.parent()!));
   if (!texts.length) return;
   drawNow();
   texts.forEach((c) => {

@@ -11,7 +11,7 @@ import mountPopupKeys from '../../src/ui/popupKeys';
 
 const EMAIL = `<head><title>Hi</title><meta name="preheader" content="Say &quot;hi&quot;"></head>
 <body width="600">
-  <section><h1>One</h1><p>Two</p></section>
+  <box><h1>One</h1><p>Two</p></box>
 </body>
 `;
 
@@ -74,7 +74,7 @@ describe('The keyboard', () => {
   });
 
   test('undoing the first setting of a file without <head> takes the <head> away too', async () => {
-    loadMahSource(editor, { path: 'components/T.mah', src: '<section><p>One</p></section>\n', files: {} });
+    loadMahSource(editor, { path: 'components/T.mah', src: '<box><p>One</p></box>\n', files: {} });
     await wait();
     const start = readMah(editor);
     setDarkSettings(editor, { scheme: 'light dark' } as any);

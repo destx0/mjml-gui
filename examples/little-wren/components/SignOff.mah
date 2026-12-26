@@ -1,5 +1,5 @@
 <!-- Address and unsubscribe, under every email. -->
-<section class="signoff">
+<box class="signoff">
   <p class="note">Little Wren Coffee, 12 Example Street, London</p>
   <p class="note"><a href="https://example.com/unsubscribe">Unsubscribe</a></p>
-</section>
+</box>

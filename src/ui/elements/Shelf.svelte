@@ -14,7 +14,7 @@
   type Props = { items: ElementItem[]; previews: Previews; drawn: number; used: ReadonlyMap<string, number>; recent: string[]; open: boolean };
   let { items, previews, drawn, used, recent, open = $bindable() }: Props = $props();
 
-  const ICONS: Record<GroupId, string> = { content: 'h2', layout: 'row-1-2', code: 'raw', sections: 'sections', cards: 'cards', parts: 'parts', library: 'library', ready: 'ready' };
+  const ICONS: Record<GroupId, string> = { content: 'h2', layout: 'row-1-2', code: 'raw', cards: 'cards', parts: 'parts', library: 'library', ready: 'ready' };
   /** Until enough were used, these fill the row. */
   const USUAL = ['p', 'btn', 'img', 'h2', 'row-2', 'list', 'hr', 'spacer'];
 

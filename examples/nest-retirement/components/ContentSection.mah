@@ -1,7 +1,7 @@
 <!-- The body copy column: headings, paragraphs, cards and buttons go inside. -->
-<section class="content">
+<box class="content">
   <content>
     <h2 class="fs-24 first">Heading</h2>
     <p class="fs-18">Write your message here.</p>
   </content>
-</section>
+</box>

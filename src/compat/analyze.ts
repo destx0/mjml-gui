@@ -47,10 +47,10 @@ export interface AnalyzeOptions {
 }
 
 /** .mah tags the compiler replaces (tables, divs), and `<body>` / `<html>` settings. */
-const MAH_LOWERED = new Set(['section', 'box', 'row', 'col', 'btn', 'include', 'content', 'body', 'html', 'main', 'header', 'footer', 'article', 'aside', 'nav', 'figure', 'figcaption', 'hgroup', 'address']);
+const MAH_LOWERED = new Set(['box', 'row', 'col', 'btn', 'include', 'content', 'body', 'html', 'main', 'header', 'footer', 'article', 'aside', 'nav', 'figure', 'figcaption', 'hgroup', 'address']);
 const BACKGROUNDS = new Set(['css-background-image', 'css-background-size', 'css-background-position', 'css-background-repeat', 'css-background-origin']);
 /** Inline styles the compiler draws for classic Outlook too (VML): it says so itself where it can't (`mah/btn-square`). */
-const COMPILED: Record<string, Set<string>> = { btn: new Set(['css-border-radius']), section: BACKGROUNDS, box: BACKGROUNDS, col: BACKGROUNDS };
+const COMPILED: Record<string, Set<string>> = { btn: new Set(['css-border-radius']), box: BACKGROUNDS, col: BACKGROUNDS };
 /** `https://…`, `//…`: a stylesheet the inbox would fetch (the compiler keeps it). */
 const REMOTE_URL = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 

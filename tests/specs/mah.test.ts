@@ -253,7 +253,7 @@ describe('compileMahSource', () => {
   });
 
   test('wide sections get their own column; preheader and leading directives', () => {
-    const { html, stats } = compileMahSource('## top\n#set($x = 1)\n<head><meta name="preheader" content="Pre"></head><section max-width="1200px">w</section><p>n</p>', {
+    const { html, stats } = compileMahSource('## top\n#set($x = 1)\n<head><meta name="preheader" content="Pre"></head><box max-width="1200px">w</box><p>n</p>', {
       path: 'e.mah',
       host: memHost({}),
     });
@@ -412,7 +412,7 @@ describe('classic Outlook', () => {
 
   test('images go where the text around them is aligned, unless they have their own align', () => {
     const img = (src: string) => build(src).html.match(/<img[^>]*>/)![0];
-    for (const tag of ['section', 'box']) {
+    for (const tag of ['box']) {
       expect(img(`<${tag} style="text-align:center"><img src="a.png" alt=""></${tag}>`)).toContain('margin-left:auto;margin-right:auto');
       expect(img(`<${tag} style="text-align:right"><img src="a.png" alt=""></${tag}>`)).toMatch(/margin-left:auto(?!;margin-right:auto)/);
       expect(img(`<${tag} style="text-align:center"><img src="a.png" alt="" align="left"></${tag}>`)).not.toContain('margin');
@@ -464,7 +464,7 @@ describe('classic Outlook', () => {
   });
 
   test('full-bleed sections: the band spans the window, the content keeps the email width', () => {
-    const { html } = build('<section full-bleed style="background:#eee"><p>x</p></section><p>after</p>');
+    const { html } = build('<box full-bleed style="background:#eee"><p>x</p></box><p>after</p>');
     expect(html).toContain('<!--[if mso]><table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->\n      <div>');
     expect(html).toMatch(/<td style="background:#eee" bgcolor="#eeeeee">\s*<!--\[if mso\]><table role="presentation" align="center" width="600"[^>]*><tr><td><!\[endif\]-->\s*<div style="max-width:600px;margin:0 auto">/);
     expect(html.match(/max-width:600px;margin:0 auto/g)).toHaveLength(2);

@@ -28,7 +28,7 @@ describe('.mah completions', () => {
     expect(typed).toBe('co');
     expect(res!.to - res!.from).toBe(3);
     expect(labels[0]).toBe('col');
-    expect(labels).toEqual(expect.arrayContaining(['section', 'btn', 'social', 'video', 'Card', 'Steps']));
+    expect(labels).toEqual(expect.arrayContaining(['box', 'btn', 'social', 'video', 'Card', 'Steps']));
     expect(labels).not.toContain('item');
     expect(at('<Steps><|></Steps>').labels[0]).toBe('item');
     const card = res!.items.find((i) => i.label === 'Card')!;

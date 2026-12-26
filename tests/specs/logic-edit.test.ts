@@ -13,7 +13,7 @@ import { projectSettings } from '../../src/library/projectSettings';
 
 let editor: Editor;
 const tick = (ms = 3) => new Promise((r) => setTimeout(r, ms));
-const inner = () => String(editor.runCommand(cmdGetSource)).replace(/\n\s*/g, '').replace(/^.*?<section>|<\/section>.*$/g, '');
+const inner = () => String(editor.runCommand(cmdGetSource)).replace(/\n\s*/g, '').replace(/^.*?<box>|<\/box><\/body>.*$/g, '');
 const all = () => {
   const out: Component[] = [];
   editor.getWrapper()!.onAll((c) => void out.push(c));
@@ -22,7 +22,7 @@ const all = () => {
 const line = (code: string, n = 0) => all().filter((c) => String(c.get('mahValue') ?? '').startsWith(code))[n];
 const by = (tag: string, n = 0) => all().filter((c) => c.get('mahTag') === tag)[n];
 const open = async (body: string) => {
-  editor.UndoManager.skip(() => loadMahSource(editor, { path: 'emails/T.mah', src: `<body width="600">\n<section>\n${body}\n</section>\n</body>\n`, files: {} }));
+  editor.UndoManager.skip(() => loadMahSource(editor, { path: 'emails/T.mah', src: `<body width="600">\n<box>\n${body}\n</box>\n</body>\n`, files: {} }));
   await tick();
   editor.UndoManager.clear();
 };

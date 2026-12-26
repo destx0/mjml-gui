@@ -33,17 +33,17 @@ const files: Record<string, string> = {};
 
 describe('Compatibility on .mah', () => {
   test('layout tags, <body> settings and local stylesheets are what the compiler rewrites: not reported', () => {
-    const src = '<head><link rel="stylesheet" href="../styles/a.scss"></head>\n<body width="600" stack-at="480px">\n<section align="center"><row gap="8px"><col width="50%"><p>Hi</p></col></row></section>\n<header>x</header>\n</body>';
+    const src = '<head><link rel="stylesheet" href="../styles/a.scss"></head>\n<body width="600" stack-at="480px">\n<box align="center"><row gap="8px"><col width="50%"><p>Hi</p></col></row></box>\n<header>x</header>\n</body>';
     expect(diagnose(src, { mah: true }).filter((i) => i.severity !== 'hint').map((i) => i.feature.slug)).toEqual([]);
     // The same as plain HTML is what the inbox would get.
     expect(analyzeSource(src).map((h) => h.slug)).toEqual(expect.arrayContaining(['html-link', 'html-body', 'html-semantics']));
   });
 
   test('what reaches the inbox is still checked: remote stylesheets, CSS, HTML elements, radius on a button', () => {
-    const src = '<head><link rel="stylesheet" href="https://fonts.example.com/x.css"></head>\n<body><section style="display:flex"><mark>x</mark><btn border-radius="8px" href="#top">Go</btn></section></body>';
+    const src = '<head><link rel="stylesheet" href="https://fonts.example.com/x.css"></head>\n<body><box style="display:flex"><mark>x</mark><btn border-radius="8px" href="#top">Go</btn></box></body>';
     const hits = analyzeSource(src, { mah: true });
     expect(hits.map((h) => h.slug)).toEqual(expect.arrayContaining(['html-link', 'css-display-flex', 'css-border-radius', 'html-anchor-links']));
-    // <mark> stays a semantic element in the output; <section> doesn't.
+    // <mark> stays a semantic element in the output; <box> doesn't.
     expect(hits.filter((h) => h.slug === 'html-semantics').map((h) => h.evidence)).toEqual(['<mark>']);
   });
 
@@ -81,7 +81,7 @@ describe('ignore comments', () => {
     const src = [
       '<!-- mah-ignore css/unknownProperties -->', // 1
       '<!-- mah-ignore-next-line html-semantics css-gap -->', // 2
-      '<section>', // 3
+      '<box>', // 3
       '<!-- mah-ignore-next-line -->', // 4
       '<p>', // 5
       '<!--mah-ignore-next-line mah-->', // 6
@@ -196,7 +196,7 @@ describe('.mah layer names', () => {
       c.components().forEach(walkFooter);
     };
     walkFooter(editor.getWrapper());
-    expect(Array.from(inFooter)).toEqual(expect.arrayContaining(['Section', 'Box']));
+    expect(Array.from(inFooter)).toEqual(expect.arrayContaining(['Box']));
     // A component file opens without warnings about its own <content>.
     loadMahSource(editor, { path: 'components/FeatureCard.mah', src: files['components/FeatureCard.mah'], files });
     expect(compileOpenMah(editor).warnings).toEqual([]);

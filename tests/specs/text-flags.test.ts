@@ -40,7 +40,7 @@ describe('in the editor', () => {
   let editor: Editor;
   const open = async (body: string, data: unknown) => {
     setTemplateDataStore({ load: async () => (data ? JSON.stringify(data) : null), save: async () => {}, key: () => 'k' }, editor);
-    loadMahSource(editor, { path: 'emails/T.mah', src: `<body>\n<section>\n${body}\n</section>\n</body>\n`, files: {} });
+    loadMahSource(editor, { path: 'emails/T.mah', src: `<body>\n<box>\n${body}\n</box>\n</body>\n`, files: {} });
     await refreshTextFlags(editor);
   };
   const line = () => {

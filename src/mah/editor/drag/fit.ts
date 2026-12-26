@@ -6,6 +6,7 @@
 import type { Component } from 'grapesjs';
 import { px } from '../../lower';
 import { getAttrs, readAttr, setAttrs } from '../attrs';
+import { isOuter } from '../container';
 import { T } from '../convert';
 import { attrOf, attrsOf, hasAttr, imageWidth, isComponent, isIcon, Item, itemsIn, kids, kindOf, typeOf } from './kinds';
 
@@ -115,12 +116,13 @@ export function simplify(from: Component | undefined): void {
         c.remove();
       } else return c === from ? shareWidths(c) : undefined;
     } else if (kind === 'box' || kind === 'list' || kind === 'quote' || kind === 'tr' || kind === 'table') {
-      if (taken) c.remove();
+      // A band stays as it was made, unless there is nothing left of it.
+      if (kind === 'box' && isOuter(c)) {
+        if (!taken || hasOwnLook(c) || hasAttr(c, 'height')) return;
+        c.remove();
+      } else if (taken) c.remove();
       else if (kind === 'box' && inside.length === 1 && !hasOwnLook(c) && kindOf(inside[0]) !== 'row') unwrap(c);
       else return;
-    } else if (kind === 'section') {
-      if (!taken || hasOwnLook(c) || hasAttr(c, 'height')) return;
-      c.remove();
     } else return;
     c = parent;
   }
@@ -138,6 +140,7 @@ export const resized = (item: Item, width: number): Record<string, string> => {
  * wide the place it came from was, so what filled that one fills this one.
  */
 export function fitInto(item: Component, width: number, was?: number, natural?: number): void {
+  if (item.get('mahTag') === 'box' && !isOuter(item) && (hasAttr(item, 'full-bleed') || hasAttr(item, 'max-width'))) setAttrs(item, { 'full-bleed': '', 'max-width': '' });
   if (!width) return;
   const kind = kindOf(item);
   const own = imageWidth(item);
@@ -147,7 +150,7 @@ export function fitInto(item: Component, width: number, was?: number, natural?: 
     if (Math.round(next) !== own) setAttrs(item, resized(item, next));
   } else if (kind === 'button' && own && own > width) setAttrs(item, { width: String(Math.floor(width)) });
   else if (kind === 'box' && own && own > width) setAttrs(item, { width: '' });
-  else if (['box', 'section', 'other', 'quote'].includes(kind)) itemsIn(item).forEach((k) => isComponent(k) && fitInto(k, width, was, natural));
+  else if (['box', 'other', 'quote'].includes(kind)) itemsIn(item).forEach((k) => isComponent(k) && fitInto(k, width, was, natural));
   else if (kind === 'row') {
     const cols = colsOf(item);
     const gap = px(attrOf(item, 'gap')) ?? 0;

@@ -45,7 +45,7 @@ describe('The email with its test data', () => {
     await new Promise<void>((done) => editor.on('change:readyLoad', () => done()));
     // happy-dom loads no iframe, so the canvas never says it is ready.
     editor.trigger('load', editor);
-    loadMahSource(editor, { path: 'emails/T.mah', src: '<body><section><p>One</p><p>Two</p></section></body>', files: {} });
+    loadMahSource(editor, { path: 'emails/T.mah', src: '<body><box><p>One</p><p>Two</p></box></body>', files: {} });
     await wait(5);
   });
   afterEach(async () => {

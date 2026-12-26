@@ -139,7 +139,7 @@ function projectImage(ref: string, editor: Editor): string | undefined {
 }
 
 /** Email HTML as nodes to draw: its body, with its styles, and nothing that runs. */
-function draw(html: string, editor: Editor, section: boolean): DocumentFragment {
+function draw(html: string, editor: Editor, box: boolean): DocumentFragment {
   const imageFor = (src: string, width: number, height: number) =>
     /^(https?:|blob:|data:image\/)/i.test(src) && !/\$/.test(src) ? src : projectImage(src, editor) || picture(src.replace(/^cid:/i, '') || 'image', width, height);
   const urls = (css: string) => css.replace(/url\((['"]?)([^'")]+)\1\)/g, (_m, _q, src: string) => `url("${imageFor(src.trim(), 600, 300)}")`);
@@ -167,7 +167,8 @@ function draw(html: string, editor: Editor, section: boolean): DocumentFragment 
   const style = document.createElement('style');
   const css = /<style[^>]*>([\s\S]*?)<\/style>/i.exec(html)?.[1] || '';
   // A coloured band goes from edge to edge; anything else gets some air around it.
-  const band = section && !!root.querySelector('[role="article"] [style*="background-color"]');
+  const fill = box && root.querySelector('[role="article"] [style*="background-color"]')?.getAttribute('style');
+  const band = !!fill && !/(^|;)\s*border(-radius|-width|-style)?\s*:\s*(?!0|none)/.test(fill);
   // Nothing of the app's own look comes in; the email's side margins make way.
   style.textContent = `:host { all: initial; display: block; width: ${PAPER}px; }\n${urls(printCss(flattenMedia(parseCss(css), PAPER)))}\n[role="article"][role="article"] { padding: ${band ? 0 : 14}px !important; min-width: 0 !important; }`;
   root.prepend(style);
@@ -234,7 +235,7 @@ export function createPreviews(editor: Editor): Previews {
       el('body', [...body, { name: 'width', value: String(PAPER) }, { name: 'stack-at', value: '1' }], component ? [exampleOf(state, files, component.path)] : inUse(editor, example!)),
     ]);
     const { html } = compileMahSource(source, { path: state.path, host: hostOf({ ...state, files }) });
-    return draw(html, editor, component ? component.kind === 'sections' : /^<section/.test(example!));
+    return draw(html, editor, component ? component.kind === 'cards' : /^<box/.test(example!));
   }
 
   return {

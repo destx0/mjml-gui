@@ -50,7 +50,7 @@ describe('on the canvas', () => {
   });
 
   test('texts, buttons, cells and conditions, in one step', async () => {
-    open(`<body><section>
+    open(`<body><box>
       <h1>Acme news</h1>
       <p>From <b>Ac</b>me, with $acme</p>
       #if($x)
@@ -58,7 +58,7 @@ describe('on the canvas', () => {
       #end
       <table><tr><td>Acme</td><td>Other <img src="acme.png" alt="Acme" /></td></tr></table>
       <menu><a href="https://acme.com">Acme shop</a></menu>
-    </section></body>`);
+    </box></body>`);
     const before = source();
     const hits = findText(editor, 'acme');
     expect(hits).toHaveLength(5);
@@ -80,7 +80,7 @@ describe('on the canvas', () => {
 
   const Card = '<box>\n  <h2>{{title}}</h2>\n  <p>Made by Acme</p>\n</box>\n';
   test('what a component was given changes here', async () => {
-    open('<body><section><Card title="Acme one" /><Card title="Two" /></section></body>', { 'components/Card.mah': Card });
+    open('<body><box><Card title="Acme one" /><Card title="Two" /></box></body>', { 'components/Card.mah': Card });
     const hits = findText(editor, 'acme one');
     expect(hits).toHaveLength(1);
     replaceText(editor, hits, 'acme one', 'Beta');
@@ -89,7 +89,7 @@ describe('on the canvas', () => {
     expect(files()['components/Card.mah']).toBe(Card);
   });
   test('all of a component’s uses at once: its file; one of them: a version', async () => {
-    open('<body><section><Card title="One" /><Card title="Two" /></section></body>', { 'components/Card.mah': Card });
+    open('<body><box><Card title="One" /><Card title="Two" /></box></body>', { 'components/Card.mah': Card });
     let hits = findText(editor, 'acme');
     expect(hits).toHaveLength(2);
     replaceText(editor, [hits[0]], 'acme', 'Beta');
@@ -106,7 +106,7 @@ describe('on the canvas', () => {
     expect(files()['components/Card.mah']).toContain('Made by Beta');
   });
   test('used elsewhere too: the uses here share one version', async () => {
-    open('<body><section><Card title="One" /><Card title="Two" /><Card title="Three" /></section></body>', { 'components/Card.mah': Card, 'emails/Other.mah': '<body><Card title="x" /></body>' });
+    open('<body><box><Card title="One" /><Card title="Two" /><Card title="Three" /></box></body>', { 'components/Card.mah': Card, 'emails/Other.mah': '<body><Card title="x" /></body>' });
     replaceText(editor, findText(editor, 'acme'), 'acme', 'Beta');
     await tick();
     expect(source().match(/<Card2 /g)).toHaveLength(3);
@@ -114,7 +114,7 @@ describe('on the canvas', () => {
     expect(files()['components/Card3.mah']).toBeUndefined();
   });
   test('the items of a component’s list', async () => {
-    open('<body><section><List>\n<item title="Acme pen" />\n<item title="Book" />\n</List></section></body>', { 'components/List.mah': '<table>\n<each>\n<tr><td>{{title}}</td></tr>\n</each>\n</table>\n' });
+    open('<body><box><List>\n<item title="Acme pen" />\n<item title="Book" />\n</List></box></body>', { 'components/List.mah': '<table>\n<each>\n<tr><td>{{title}}</td></tr>\n</each>\n</table>\n' });
     const hits = findText(editor, 'acme');
     expect(hits).toHaveLength(1);
     replaceText(editor, hits, 'acme', 'Beta');

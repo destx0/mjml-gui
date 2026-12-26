@@ -158,7 +158,7 @@ export function nameDiagnostics(src: string, ctx: CompletionContext, tags = sour
     const takesProps = isUse || !!itemOf;
     const names = name === 'row' ? [...ROW_ATTRS, 'hide-on', 'hide-at', 'into'] : [...Object.keys(own), ...(takesProps ? ['into'] : Object.keys(GLOBAL_ATTRS))];
     // Plain HTML tags take more than the schema lists: only ours are checked in full.
-    const ours = isUse || MAH_TAGS.has(name) || name === 'section';
+    const ours = isUse || MAH_TAGS.has(name);
     for (const a of tag.attrs) {
       if (names.includes(a.name)) continue;
       const isRow = name === 'row' && !/^(data|aria)-/.test(a.name);

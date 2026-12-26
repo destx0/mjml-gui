@@ -7,7 +7,7 @@
  * The host's `readFile` is the only I/O.
  */
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
-import { CssItem, GENERATED_STYLE_ATTR, deviceClasses, importantInMedia, inlineCss, markTextStyles, parseCss, parseDecls, printCss } from './css';
+import { CssItem, GENERATED_STYLE_ATTR, deviceClasses, importantInMedia, inlineCss, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from './css';
 import { printMah } from './format';
 import { shareMargins } from './gaps';
 import { MahHost, expandIncludes, resolvePath } from './include';
@@ -189,7 +189,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
       const rules = sheet ? parseCss(s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) : [];
       return s.href || s.media ? rules : markTextStyles(rules);
     }));
-  const doc = lowerDocument(expanded, { file: path, src, diagnostics, deviceClasses: (styles) => deviceClasses(readSheets(styles)) });
+  const doc = lowerDocument(expanded, { file: path, src, diagnostics, deviceClasses: (styles) => deviceClasses(readSheets(styles)), paintClasses: (styles) => paintClasses(readSheets(styles)) });
   const items = readSheets(doc.styles);
   // The email's own colours win over the stylesheet's for the plain tags, not over a class.
   const own = ownColors(doc.textColor, doc.linkColor);
@@ -201,8 +201,8 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   rewriteSelectors(items, { grid: '.mah-grid', menu: '.mah-menu', social: '.mah-social', video: '.mah-video', blockquote: '.mah-quote' });
 
   // The email tree: root div (body class/style) > Outlook ghost table > container.
-  // Content column(s): consecutive nodes share one; a <section max-width> gets its own, wider one.
-  // A full-bleed section (width 0) spans the window: its own column, as wide as the window.
+  // Content column(s): consecutive nodes share one; a <box max-width> gets its own, wider one.
+  // A full-bleed box (width 0) spans the window: its own column, as wide as the window.
   const segments: { width: number; wide: boolean; nodes: MahNode[] }[] = [];
   for (const n of doc.body) {
     const wide = n.type === 'element' ? n.attrs.find((a) => a.name === MARK.wide)?.value : undefined;

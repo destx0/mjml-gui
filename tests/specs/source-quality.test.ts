@@ -19,7 +19,7 @@ const quality = (src: string) => mahQuality(src, compile(src, true).html).map((d
 describe('quality checks on their line', () => {
   test('.mah: contrast, sizes, headings, buttons, links point at the element', () => {
     const src =
-      '<h1>One</h1>\n<section style="background-color:#ffffff"><p style="color:#cccccc">Low</p></section>\n<p style="font-size:12px">Small</p>\n<h3>Skips</h3>\n<btn href="https://a.com" style="background-color:#003366;color:#ffffff;padding:4px 10px">Buy it</btn>\n<p><a href="https://b.com">click here</a> <a href="https://b.com">www.a.com</a></p>';
+      '<h1>One</h1>\n<box style="background-color:#ffffff"><p style="color:#cccccc">Low</p></box>\n<p style="font-size:12px">Small</p>\n<h3>Skips</h3>\n<btn href="https://a.com" style="background-color:#003366;color:#ffffff;padding:4px 10px">Buy it</btn>\n<p><a href="https://b.com">click here</a> <a href="https://b.com">www.a.com</a></p>';
     expect(quality(src)).toEqual([
       'warning contrast <p',
       'info small-text <p',
@@ -38,7 +38,7 @@ describe('quality checks on their line', () => {
   });
 
   test('colours from data are not guessed', () => {
-    expect(quality('<section style="background-color:$brand"><p style="color:#fff">x</p></section>\n<section style="background-color:#000"><p style="color:$ink">x</p></section>')).toEqual([]);
+    expect(quality('<box style="background-color:$brand"><p style="color:#fff">x</p></box>\n<box style="background-color:#000"><p style="color:$ink">x</p></box>')).toEqual([]);
   });
 
   test('plain HTML: its own <style> counts', () => {
@@ -67,7 +67,7 @@ describe('mah check', () => {
     setCompatData(data as never);
     const slugs = (s: string) => analyzeSource(s, { mah: true }).map((h) => h.slug);
     expect(slugs('<btn href="https://a.com" style="border-radius:8px">Go</btn>')).not.toContain('css-border-radius');
-    expect(slugs('<section style="background-image:url(cid:a);background-size:cover">x</section>').filter((s) => /background/.test(s))).toEqual([]);
+    expect(slugs('<box style="background-image:url(cid:a);background-size:cover">x</box>').filter((s) => /background/.test(s))).toEqual([]);
     expect(slugs('<box style="border-radius:8px">x</box>')).toContain('css-border-radius');
     setCompatData(null);
   });
@@ -100,7 +100,7 @@ describe('email-wide text settings', () => {
     expect(html).toMatch(/<a href="https:\/\/a.com" style="text-decoration:none" class="mah-link">/);
   });
   test('a section’s height and content position, in Outlook’s shape too', () => {
-    const html = compile('<section height="320" valign="bottom" style="background-image:url(cid:a);padding:20px">x</section>').html;
+    const html = compile('<box height="320" valign="bottom" style="background-image:url(cid:a);padding:20px">x</box>').html;
     expect(html).toMatch(/<td[^>]*height="320"[^>]*valign="bottom"[^>]*height:320px;box-sizing:border-box/s);
     expect(html).toMatch(/<v:rect[^>]*height:320px;[\s\S]*<td height="320" valign="bottom" style="padding:20px">/);
   });

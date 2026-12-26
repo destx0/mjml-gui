@@ -13,6 +13,7 @@ import { T, astOf, includeSlotsOf } from '../convert';
 import { componentTargetOf } from '../extract';
 import { getMahState } from '../state';
 import { projectStyleClasses } from '../tokens';
+import { isBand } from '../container';
 import { isNewSource } from '../newImages';
 import { MADE, colsOf, fitInto, madeKey, resized } from './fit';
 import { ICON_MAX, Item, attrOf, cardOf, closest, conditional, contentOf, holdsBlocks, imageWidth, isComponent, isDirective, isIcon, isNewLogic, isTextual, itemsIn, kids, kindOf, nameOf, plainOf, tagOf, typeOf } from './kinds';
@@ -98,7 +99,7 @@ function makeCard(load: Load, target: Component, layout: Layout, look = true): C
 /** The nearest box around a block, when it's small enough to be a card. */
 function cardAround(target: Component): Component | undefined {
   const card = cardOf(target);
-  return card && kindOf(card) === 'box' && kids(card).length <= 6 ? card : undefined;
+  return card && kindOf(card) === 'box' && !isBand(card) && kids(card).length <= 6 ? card : undefined;
 }
 const imagesIn = (c: Component): Component[] => kids(c).flatMap((k) => (kindOf(k) === 'image' ? [k] : ['row', 'col'].includes(kindOf(k)) ? imagesIn(k) : []));
 
@@ -160,7 +161,7 @@ const intoList = (load: Load, list: Component, at: number) => (placeIn(load, lis
 
 const backgroundOf = (src: string) => (/[()'"\s]/.test(src) ? `url('${src.replace(/'/g, '%27')}')` : `url(${src})`);
 
-/** A picture behind the content of a section or box. */
+/** A picture behind the content of a box. */
 function setBackground(load: Load, holder: Component): Component {
   return moving(load, () => {
     const [image] = load.items;
@@ -173,6 +174,17 @@ function setBackground(load: Load, holder: Component): Component {
     return holder;
   });
 }
+
+/** What is in the boxes goes in this one, and they go. */
+const merge = choice('merge', 'One box', (load, t) =>
+  moving(load, () => {
+    load.items.forEach((i) => {
+      itemsIn(i).slice().forEach((k) => put(t, k));
+      used(i);
+    });
+    return t;
+  }),
+);
 
 /** Texts over a picture: a box as tall as the picture, with it as its background. */
 function textOnPicture(load: Load, image: Item, texts: Item[], place: Component): Component {
@@ -359,7 +371,7 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
   if (isNewLogic(items)) {
     // Around a whole row of a table, not in a cell.
     const block = kind === 'cell' && typeOf(target) === T.text ? closest(target, (c) => kindOf(c) === 'tr') : target;
-    if (!block?.parent() || ['line', 'col'].includes(kind) || kindOf(block) === 'cell' || kind === 'section' || typeOf(target) === 'wrapper') return [];
+    if (!block?.parent() || ['line', 'col'].includes(kind) || kindOf(block) === 'cell' || typeOf(target) === 'wrapper') return [];
     const made = logicAround(/^#\{?foreach/i.test(String((items[0] as { mahValue?: string }).mahValue)) ? 'Repeat this' : 'Condition around this');
     return [{ ...made, run: (load, t) => made.run(load, t === target ? block : (closest(t, (c) => kindOf(c) === kindOf(block)) ?? t)) }];
   }
@@ -370,20 +382,6 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
   const images = all((i) => kindOf(i) === 'image');
   const texts = all(isTextual);
 
-  if (kinds.includes('section')) {
-    if (kind !== 'section' || !all((i) => kindOf(i) === 'section')) return [];
-    return [
-      choice('merge', 'One section', (load, t) =>
-        moving(load, () => {
-          load.items.forEach((i) => {
-            itemsIn(i).slice().forEach((k) => put(t, k));
-            used(i);
-          });
-          return t;
-        }),
-      ),
-    ];
-  }
 
   const behind = (): Choice[] => {
     const holder = images && one && closest(target, (c) => typeOf(c) === T.box && kindOf(c) !== 'quote');
@@ -398,7 +396,7 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
   if (row && colsOf(row).length > 1) {
     const whole = choice('around-row', 'Around the whole row', (load, t) => around('').run(load, closest(t, (c) => kindOf(c) === 'row')!));
     const pictured = colsOf(row).some((c) => kids(c).length === 1 && kindOf(kids(c)[0]) === 'image');
-    const boxed = kindOf(row.parent()!) === 'box' && kids(row.parent()!).length === 1;
+    const boxed = kindOf(row.parent()!) === 'box' && !isBand(row.parent()!) && kids(row.parent()!).length === 1;
     const one = kind === 'row' ? [] : [around(AROUND.box), card()];
     return pictured && !boxed ? [whole, ...one] : [...one, whole];
   }
@@ -537,9 +535,6 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
     case 'quote':
       return [into('Into the quote')];
 
-    case 'section':
-      return [into('Into the section'), ...behind()];
-
     case 'box':
       if (images) {
         const [have] = one ? imagesIn(target).filter((i) => !items.includes(i)) : [];
@@ -547,7 +542,7 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
           ? [choice('replace', 'Replace the picture', (load, t) => (replacePicture(load, have), t)), into('Into the card'), ...behind()]
           : [...(kids(target).some((k) => !items.includes(k)) ? pictureChoices(all(isIcon), pictureInto) : [into('Into the box')]), ...behind()];
       }
-      if (all((i) => kindOf(i) === 'box')) return [...(canBeside(target, items) ? [beside] : []), into('Into the card')];
+      if (all((i) => kindOf(i) === 'box')) return [...(canBeside(target, items) ? [beside] : []), into('Into the card'), ...(items.some((i) => itemsIn(i).length) && kids(target).length ? [merge] : [])];
       return [into('Into the card')];
 
     case 'row':

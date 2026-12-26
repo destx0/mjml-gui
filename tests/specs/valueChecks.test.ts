@@ -50,7 +50,7 @@ describe('values that cannot work', () => {
   test('unknown tags', () => {
     expect(said('<body><foo>a</foo></body>')).toEqual(['unknown-tag:foo']);
     expect(said('<my-thing></my-thing>')).toEqual(['unknown-tag:my-thing']);
-    expect(fixed('<setcion>a</setcion>')).toBe('<section>a</section>');
+    expect(fixed('<bxo>a</bxo>')).toBe('<box>a</box>');
   });
 
   test('the same attribute twice', () => {

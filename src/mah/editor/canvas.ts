@@ -8,7 +8,8 @@ import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
 import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH, ownColors } from '../compile';
-import { CssItem, alignMark, deviceClasses, importantInMedia, longhands, markTextStyles, parseCss, parseDecls, printCss } from '../css';
+import { CssItem, alignMark, deviceClasses, importantInMedia, longhands, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from '../css';
+import { fitBand } from './container';
 import { resolvePath } from '../include';
 import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
 import { compileStylesheet, stylesheetCached } from '../styles';
@@ -251,10 +252,13 @@ function layoutRules(editor: Editor): string {
 /**
  * The email's column: its width, in the middle, with the same room left and
  * right of it (`fitColumn`). What is in it goes where it goes in the email: at
- * the start, or as its own `align` and margins say. Wider sections stick out.
+ * the start, or as its own `align` and margins say. Wider boxes stick out;
+ * a `full-bleed` one to the window's edges, what is in it staying at the email's
+ * width (`fitBand`).
  */
 const ROOT_CSS = `[data-mah-root] { border: 0 solid transparent !important; border-width: 0 var(${GUTTER}, 0px) !important; background-origin: border-box !important; }
-[data-mah-root] > [data-mah-wide] { margin-left: var(--mah-out) !important; margin-right: var(--mah-out) !important; --mah-out: max(-1 * var(${GUTTER}, 0px), (100% - var(--mah-wide)) / 2); }`;
+[data-mah-root] [data-mah-wide]:not([data-mah-wide="full"]) { margin-left: var(--mah-out) !important; margin-right: var(--mah-out) !important; --mah-out: max(-1 * var(${GUTTER}, 0px), (100% - var(--mah-wide)) / 2); }
+[data-mah-root] [data-mah-wide="full"] { margin-left: calc(-1 * var(${GUTTER}, 0px)) !important; margin-right: calc(-1 * var(${GUTTER}, 0px)) !important; border-left: max(0px, var(${GUTTER}, 0px) - var(--mah-pad-left, 0px)) solid transparent !important; border-right: max(0px, var(${GUTTER}, 0px) - var(--mah-pad-right, 0px)) solid transparent !important; background-origin: border-box !important; }`;
 
 /** Measures the room beside the column: the email's own side space comes off it, and changes with the device. */
 export function fitColumn(editor: Editor): void {
@@ -266,6 +270,7 @@ export function fitColumn(editor: Editor): void {
   const pad = (parseFloat(look.paddingLeft) || 0) + (parseFloat(look.paddingRight) || 0);
   const width = px((state.body || []).find((a) => a.name === 'width')?.value) ?? 600;
   root.ownerDocument.documentElement.style.setProperty(GUTTER, `max(0px, (100vw - ${pad + width}px) / 2)`);
+  root.querySelectorAll<HTMLElement>('[data-mah-wide="full"]').forEach(fitBand);
 }
 const fitting = new WeakSet<Window>();
 
@@ -282,7 +287,9 @@ function linkCss(state: MahDocState): string {
 function trimCss(state: MahDocState, css: string): string {
   if (!(state.body || []).some((a) => a.name === 'trim-end')) return '';
   const last = ':nth-last-child(1 of :not(.mahl-directive, .mahl-comment))';
-  const holder = `:is([data-gjs-type="${T.box}"][data-mah-box], [data-gjs-type="${T.col}"])`;
+  // A band nobody sees the edges of keeps its space (`isPlainBand` in `lower.ts`).
+  const seen = ['background', 'border:', 'border-', 'padding'].map((p) => `[style*="${p}"]`).concat(Array.from(paintClasses(parseCss(css)), (name) => `.${name}`));
+  const holder = `:is([data-mah-box]:is([data-mah-cell] *, td *, ${seen.join(', ')}), [data-gjs-type="${T.col}"])`;
   const rule = (own: string, important = '') => `${holder} > ${last}${own}, ${holder} > .mahl-slot${last} > ${last}${own} { margin-bottom: 0${important}; }`;
   // One with a class for a device only: what that says there still wins.
   const device = Array.from(deviceClasses(parseCss(css)), (name) => `[data-mah-plain="${name}"]`);

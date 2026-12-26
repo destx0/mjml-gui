@@ -88,7 +88,7 @@ export default function loadAdjust(editor: Editor): void {
     }
     if (kind === 'image') return [{ label: 'Width', field: numberField(within(imageSizeBinding(editor, c, createMahBinding(editor, c))), { attr: 'width', icon: 'width', unit: '', min: 1, placeholder: 'auto', title: 'Width: the height follows' }) }];
     if (kind === 'row') return [{ label: 'Columns', field: columns(c) }, { label: 'Gap', field: gap(c) }];
-    if (kind === 'box' || kind === 'section') return [{ label: 'Padding', field: spacing(c) }, ...(kind === 'box' ? [{ label: 'Corners', field: corners(c) }] : [])];
+    if (kind === 'box') return [{ label: 'Padding', field: spacing(c) }, { label: 'Corners', field: corners(c) }];
     if (kind === 'button') return [{ label: 'Corners', field: corners(c) }];
     return [];
   };

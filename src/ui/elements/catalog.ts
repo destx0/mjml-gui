@@ -12,20 +12,19 @@ import { MAH_BLOCK_PREFIX, blockWords, isBlockForFormat } from '../../mah/editor
 import { getMahState } from '../../mah/editor/state';
 import { parseMah } from '../../mah/parse';
 
-export type GroupId = 'content' | 'layout' | 'code' | 'sections' | 'cards' | 'parts' | 'library' | 'ready';
+export type GroupId = 'content' | 'layout' | 'code' | 'cards' | 'parts' | 'library' | 'ready';
 
 export const GROUPS: { id: GroupId; label: string; title?: string }[] = [
   { id: 'content', label: 'Content' },
   { id: 'layout', label: 'Layout' },
   { id: 'code', label: 'Code' },
-  { id: 'sections', label: 'Sections', title: 'Components as wide as the email' },
-  { id: 'cards', label: 'Cards', title: 'Components in a box of their own' },
+  { id: 'cards', label: 'Boxes', title: 'Components in a box of their own' },
   { id: 'parts', label: 'Parts', title: 'Small components that go inside others' },
   { id: 'library', label: 'Library', title: 'Shared components this project doesn’t have yet: copied into it when you use one' },
   { id: 'ready', label: 'Ready-made', title: 'Come with mahMail: added to this project, with their styles, when you use one' },
 ];
 
-export type ComponentKind = 'sections' | 'cards' | 'parts';
+export type ComponentKind = 'cards' | 'parts';
 
 export interface ComponentInfo {
   /** `components/Hero.mah` */
@@ -73,7 +72,6 @@ const PLACES: [key: string, group: GroupId, short?: string][] = [
   ['social', 'content', 'Social'],
   ['video', 'content'],
   ['spacer', 'content'],
-  ['section', 'layout'],
   ['box', 'layout'],
   ['if', 'layout'],
   ['if-else', 'layout'],
@@ -108,7 +106,7 @@ export function componentNote(src: string): string {
   return /^mah-ignore/.test(text) ? '' : text;
 }
 
-/** Where a component belongs, from its outer tags: a section, a box (or a list of boxes), anything smaller. */
+/** Where a component belongs, from its outer tags: a box (or a list of boxes), anything smaller. */
 export function componentGroup(path: string, files: Record<string, string>, depth = 0): ComponentKind {
   const src = files[path];
   if (!src || depth > 4) return 'parts';
@@ -116,9 +114,8 @@ export function componentGroup(path: string, files: Record<string, string>, dept
   let found = 'parts' as ComponentKind;
   const look = (list: { type: string }[]) => {
     for (const n of list as MahElement[]) {
-      if (n.type !== 'element' || found === 'sections') continue;
-      if (n.name === 'section') found = 'sections';
-      else if (n.name === 'box') found = 'cards';
+      if (n.type !== 'element' || found === 'cards') continue;
+      if (n.name === 'box') found = 'cards';
       else if (isComponentUse(n)) {
         const target = componentTarget(n, path, host).path;
         const of = target && target !== path ? componentGroup(target, files, depth + 1) : 'parts';

@@ -279,7 +279,7 @@ test('a list is kept as it is written', async () => {
 test('right-click on a part of a component: Detach takes the component apart, one undo puts it back', async () => {
   const { elementItems } = await import('../../src/contextMenu/element');
   const commented = `<!-- A card. -->\n${CARD}`;
-  open('<section><Card title="Hi"><p>In</p></Card><p>Own</p></section>', { 'components/Card.mah': commented });
+  open('<box><Card title="Hi"><p>In</p></Card><p>Own</p></box>', { 'components/Card.mah': commented });
   await settle();
   const menu = (c: Component) => (editor.select(c), elementItems(editor, c).flatMap((i: any) => (i.label ? [i] : [])));
   const labels = (c: Component) => menu(c).map((i) => i.label);

@@ -19,11 +19,11 @@ const by = (tag: string, n = 0) => {
   return out[n];
 };
 const open = (inner: string) => {
-  editor.UndoManager.skip(() => loadMahSource(editor, { path: 'emails/T.mah', src: `<body width="600">\n<section>\n${inner}\n</section>\n</body>\n`, files: {} }));
+  editor.UndoManager.skip(() => loadMahSource(editor, { path: 'emails/T.mah', src: `<body width="600">\n<box>\n${inner}\n</box>\n</body>\n`, files: {} }));
   editor.UndoManager.clear();
 };
 const making = (items: any[]): Making => ({ editor, take: () => items, widthOf: () => 568 });
-const inner = (s = source()) => s.replace(/^.*?<section>|<\/section>.*$/g, '');
+const inner = (s = source()) => s.replace(/^.*?<box>|<\/box><\/body>.*$/g, '');
 /** Undo gives back `before`, in one step. */
 const undoes = async (before: string) => {
   await tick();
@@ -48,7 +48,7 @@ describe('where the pointer is', () => {
   /** Blocks one under the other, 100 px high, 20 px apart, 400 wide; the section is 20 px around them. */
   const scene = (items: Component[], over: Partial<Scene> = {}): Scene => {
     const root = editor.getWrapper()!;
-    const section = by('section');
+    const section = by('box');
     const rects = new Map<Component, Rect>([[root, { left: 0, top: 0, width: 600, height: 1000 }]]);
     const list = section.components().models as Component[];
     rects.set(section, { left: 80, top: 80, width: 440, height: 40 + list.length * 120 });
@@ -103,7 +103,7 @@ describe('cards in a row', () => {
   beforeEach(() => open(`<row gap="16px">${['One', 'Two', 'Three'].map(card).join('')}</row>`));
 
   test('one dragged over another changes places with it, past its middle', () => {
-    const items = [by('box', 0)];
+    const items = [by('box', 1)];
     const row = by('row');
     const rects = new Map<Component, Rect>([[row, { left: 0, top: 0, width: 600, height: 100 }]]);
     row.components().models.forEach((c: Component, i: number) => rects.set(c, { left: i * 200, top: 0, width: 200, height: 100 }));
@@ -118,7 +118,7 @@ describe('cards in a row', () => {
   test('by keyboard: along the row, then out of it', async () => {
     const before = source();
     for (const [to, out] of [['right', 'Two One Three'], ['left', 'One Two Three']]) {
-      editor.select(by('box', 0));
+      editor.select(by('box', 1));
       editor.runCommand(cmdMove, { to });
       expect(cards()).toBe(out);
       expect(source().match(/33\.33%/g)?.length ?? 0).toBe(to === 'right' ? 3 : 0);
@@ -182,7 +182,7 @@ test('the same for the other cards', () => {
   expect(twins.others).toHaveLength(2);
   perform(make, plan);
   twins.repeat(twins.others);
-  const boxes = source().match(/<box.*?<\/box>/g)!;
+  const boxes = inner().match(/<box.*?<\/box>/g)!;
   expect(boxes).toHaveLength(3);
   expect(new Set(boxes.map((b) => b.replace(/One|Two|Three/, '')))).toHaveProperty('size', 1);
   expect(boxes[0]).toContain('cid:a');
@@ -208,10 +208,10 @@ test('a new layout goes around the block it is dropped on', () => {
 
 test('one side of the spacing, the way it was written', () => {
   open('<box style="padding:8px"><p style="margin:0 0 16px">One</p></box>');
-  setSpacing(by('box'), 'padding', 'left', 24);
+  setSpacing(by('box', 1), 'padding', 'left', 24);
   setSpacing(by('p'), 'margin', 'bottom', 0);
   expect(inner()).toBe('<box style="padding:8px 8px 8px 24px"><p style="margin:0">One</p></box>');
-  setSpacing(by('box'), 'margin', 'top', 12);
+  setSpacing(by('box', 1), 'margin', 'top', 12);
   expect(inner()).toContain('margin-top:12px');
 });
 
@@ -219,7 +219,7 @@ test('redo of a group that moved blocks into a new box puts them back in it', as
   open('<p>One</p><p>Two</p>');
   const before = source();
   editor.UndoManager.group(() => {
-    const [box] = by('section').append({ type: 'mahl-box', tagName: 'div', mahTag: 'box', mahAttrs: [] } as any) as Component[];
+    const [box] = by('box').append({ type: 'mahl-box', tagName: 'div', mahTag: 'box', mahAttrs: [] } as any) as Component[];
     by('p', 0).move(box, { at: 0 });
   });
   const after = source();
@@ -233,7 +233,7 @@ describe('a new picture', () => {
   const block = () => JSON.parse(JSON.stringify((editor.Blocks as any).get('mahb-img').get('content')));
 
   test('comes in with a name of its own, a size and an alt', () => {
-    open('<section><p>A</p></section>');
+    open('<box><p>A</p></box>');
     const made = [0, 1].map(() => insertBlock(editor, 'mahb-img')!);
     const [a, b] = made.map((c) => Object.fromEntries((c.get('mahAttrs') as any[]).map((x) => [x.name, x.value])));
     for (const x of [a, b]) {

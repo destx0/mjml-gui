@@ -54,7 +54,7 @@ describe('stack-on, in the editor', () => {
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => {
-      loadMahSource(editor, { path: 'emails/T.mah', src: '<body><section><row gap="16px"><col>a</col><col>b</col></row></section></body>', files: {} });
+      loadMahSource(editor, { path: 'emails/T.mah', src: '<body><box><row gap="16px"><col>a</col><col>b</col></row></box></body>', files: {} });
       row = editor.getWrapper()!.components().at(0).components().at(0);
       done();
     });
@@ -64,7 +64,7 @@ describe('stack-on, in the editor', () => {
 
   describe('put beside each other', () => {
     const drop = (tier: Tier, side: 'left' | 'right') => {
-      loadMahSource(editor, { path: 'emails/T.mah', src: '<body><section><h1>title</h1><img src="cid:a" alt="" width="212"></section></body>', files: {} });
+      loadMahSource(editor, { path: 'emails/T.mah', src: '<body><box><h1>title</h1><img src="cid:a" alt="" width="212"></box></body>', files: {} });
       getResponsive(editor).setTier(tier);
       const [title, picture] = editor.getWrapper()!.components().at(0).components().models as Component[];
       placeBeside({ editor, items: [picture], widthOf: () => 600 }, title, side);

@@ -5,7 +5,7 @@ import { cmdGetSource } from '../../src/commands';
 import { loadMahSource } from '../../src/mah/editor';
 import { setAttrs } from '../../src/mah/editor/attrs';
 
-const SRC = `<body width="600">\n  <section class="a">\n    <p>One</p>\n    <p>Two</p>\n  </section>\n  <section class="b">\n    <p>Three</p>\n  </section>\n</body>\n`;
+const SRC = `<body width="600">\n  <box class="a">\n    <p>One</p>\n    <p>Two</p>\n  </box>\n  <box class="b">\n    <p>Three</p>\n  </box>\n</body>\n`;
 
 let editor: Editor;
 const tick = () => new Promise((r) => setTimeout(r, 5));

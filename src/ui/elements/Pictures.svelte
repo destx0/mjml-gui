@@ -9,7 +9,7 @@
   let { items, previews, drawn, searching }: Props = $props();
 
   // Components come right after the basics: they are what the pictures are for.
-  const ORDER: GroupId[] = ['content', 'sections', 'cards', 'parts', 'library', 'ready', 'layout', 'code'];
+  const ORDER: GroupId[] = ['content', 'cards', 'parts', 'library', 'ready', 'layout', 'code'];
   const groups = $derived(ORDER.map((id) => ({ ...GROUPS.find((g) => g.id === id)!, items: items.filter((i) => i.group === id) })).filter((g) => g.items.length).map((g) => ({ ...g, shapes: g.items.filter((i) => i.shape), drawings: g.items.filter((i) => !i.shape) })));
   const first = $derived(searching ? groups[0]?.items[0]?.id : '');
 

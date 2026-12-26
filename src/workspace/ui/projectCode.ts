@@ -51,6 +51,14 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
     dock.showTab('source');
     return true;
   };
+  const reveal = (path: string, start: number, end: number) => {
+    const go = isStyle(path)
+      ? openStylesheetEditor(editor, session, path.replace(/^library\//, ''), { scope: path.startsWith('library/') || session.state.project?.isLibrary ? 'library' : 'project', at: { start, end } })
+      : showSource(path).then((ok) => {
+          ok && dock.code.revealOffset(start, end);
+        });
+    go.catch(failed(path));
+  };
   const failed = (path: string) => (err: any) => void toast(`Couldn't open “${leaf(path)}”: ${err?.message || err}`, { kind: 'error' });
 
   /* ================= bookmarks and class rules ================= */
@@ -90,6 +98,7 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
         })
         .catch(failed(path));
     },
+    reveal: (path, start, end) => reveal(path, start, end),
   };
   let wasOpen: string | null = null;
   const follow = () => {
@@ -151,14 +160,7 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
     cls: EDITOR_CLS,
     label: 'Search the project',
     files,
-    open(path, start, end) {
-      const go = isStyle(path)
-        ? openStylesheetEditor(editor, session, path, { scope: session.state.project?.isLibrary ? 'library' : 'project', at: { start, end } })
-        : showSource(path).then((ok) => {
-            ok && dock.code.revealOffset(start, end);
-          });
-      go.catch(failed(path));
-    },
+    open: (path, start, end) => reveal(path, start, end),
     replaceIn: (path, re, replacement, regex) =>
       replaceIn(path, re, replacement, regex).catch((err: any) => {
         toast(`Couldn't replace in “${leaf(path)}”: ${err?.message || err}`, { kind: 'error' });
@@ -185,7 +187,11 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
   };
   dock.el.addEventListener('keydown', onKey, true);
 
-  const reread = () => dock.getView() === 'search' && search.refresh();
+  const reread = () => {
+    dock.getView() === 'search' && search.refresh();
+    const { project } = session.state;
+    project && void dock.rereadStylesheet(async (path, scope) => (scope === 'library' && !project.isLibrary ? await session.library() : project).readStylesheet(path)).catch(() => undefined);
+  };
   editor.on(evState, follow);
   editor.on(evFiles, reread);
   follow();

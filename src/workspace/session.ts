@@ -89,6 +89,8 @@ export function createSession(editor: Editor) {
     }, delay);
   };
 
+  /** Stylesheets under `styles/` that are the shared library's. */
+  let shared = new Set<string>();
   /**
    * Project `.mah` files merged with shared library stylesheets:
    * - Shared library styles are always available at `library/styles/…`.
@@ -99,6 +101,8 @@ export function createSession(editor: Editor) {
     if (!project) return {};
     await writing;
     const own = await project.mahFiles();
+    const fromLibrary = new Set<string>();
+    shared = fromLibrary;
     if (project.isLibrary || !state.workspace) return own;
     try {
       const lib = await session.library();
@@ -109,7 +113,9 @@ export function createSession(editor: Editor) {
         const text = await lib.readStylesheet(path).catch(() => null);
         if (text == null) continue;
         merged[`library/${path}`] = text;
-        if (own[path] === undefined) merged[path] = text;
+        if (own[path] !== undefined) continue;
+        merged[path] = text;
+        fromLibrary.add(path);
       }
       return { ...merged, ...own };
     } catch {
@@ -354,12 +360,23 @@ export function createSession(editor: Editor) {
       refreshStatus();
       return finalName;
     },
-    saveMahComponent(file: string, src: string | undefined) {
+    isShared: (path: string) => path.startsWith('library/') || shared.has(path),
+    saveFile(path: string, src: string | undefined) {
       const { project } = state;
-      if (!project) return;
+      // The library's, under its other name: written there.
+      if (!project || shared.has(path)) return;
+      const name = path.slice(path.indexOf('/') + 1);
+      const save = async () => {
+        if (path.startsWith('library/')) {
+          await (await session.library()).writeStylesheet(name, src || '');
+          editor.trigger('workspace:library-changed');
+        } else if (path.startsWith('components/')) await (src === undefined ? project.deleteComponent(name) : project.writeComponent(name, src));
+        else if (src === undefined) return;
+        else await (path.startsWith('emails/') ? project.writeEmail(name, src) : project.writeStylesheet(path, src));
+      };
       writing = writing
-        .then(() => (src === undefined ? project.deleteComponent(file) : project.writeComponent(file, src)))
-        .catch(() => toast(`Couldn't save “${file}”.`, { kind: 'error' }))
+        .then(save)
+        .catch(() => toast(`Couldn't save “${name}”.`, { kind: 'error' }))
         .then(() => {
           filesChanged();
           refreshStatus();

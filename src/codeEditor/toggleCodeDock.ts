@@ -9,6 +9,7 @@ import { emailIssues } from '../compat/emailIssues';
 import { loadMonaco } from './monacoLoader';
 import { syncSelection } from './selectionSync';
 import { compileOpenMahAsync, formatMah, getMahState, loadMahSource, validateMah } from '../mah/editor';
+import { projectFiles, renameName } from '../mah/editor/renameName';
 import { completionContext } from '../mah/editor/completionContext';
 import { evEditComponent, evMahState, hostOf } from '../mah/editor/state';
 import { componentTarget } from '../mah/include';
@@ -101,6 +102,13 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
             open: (path) => editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }),
           },
           files: () => getMahState(editor)?.files ?? {},
+          names: {
+            path: () => getMahState(editor)?.path,
+            files: () => projectFiles(editor),
+            rename: (from, to) => renameName(editor, from, to),
+            undo: () => void editor.runCommand('core:undo'),
+            redo: () => void editor.runCommand('core:redo'),
+          },
           readSource: () => Commands.run(cmdGetSource),
           // No file open (an empty project): nothing to compile or check.
           compile: async (src: string) => {
@@ -113,7 +121,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           format: (src: string) => formatMah(src),
           writeSource: (src: string) => {
             const mah = getMahState(editor);
-            mah && loadMahSource(editor, { path: mah.path, src, files: mah.files });
+            mah && loadMahSource(editor, { path: mah.path, src, files: mah.files, again: true });
           },
           mountTo: () => shell?.codeHost ?? layout.editorEl,
           maxWidth: () => (shell ? Number.MAX_SAFE_INTEGER : layout.maxDockWidth()),

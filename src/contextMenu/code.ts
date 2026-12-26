@@ -4,6 +4,7 @@
  * to the test data, a property to what inboxes make of it. Then Monaco's
  * commands and ours. Beside the lines: what a line can have.
  */
+import { nameHere } from '../codeEditor/nameActions';
 import { changeMarksOf } from '../codeEditor/changeMarks';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
 import { openPalette } from '../core/palette';
@@ -114,6 +115,9 @@ export function codeItems(at: MenuAt, parts: CodeMenuParts = {}): MenuItem[] | n
   const lines = range && text ? range.endLineNumber - range.startLineNumber + 1 : 0;
   const thing = !text && pos ? thingAt(model?.getLineContent?.(pos.lineNumber) || '', (pos.column || 1) - 1, language) : null;
   const component = act('Open component', 'mah.openComponent', 'component', 'F12');
+  const named = !text && !locked ? nameHere(ed) : null;
+  const uses = named && act('See every use', 'editor.action.goToReferences', 'target', 'Shift+F12');
+  const renamed = named && act('Rename it everywhere…', 'editor.action.rename', 'tText', 'F2');
   const more = tidy([section, SEP, ...steps]);
   const fold = tidy(folding);
   const title = thing
@@ -138,6 +142,8 @@ export function codeItems(at: MenuAt, parts: CodeMenuParts = {}): MenuItem[] | n
     !locked && !text && thing && (thing.kind === 'tag' || thing.kind === 'attribute') && act('Add an attribute…', 'mah.addAttribute', 'plus', 'Alt+Enter'),
     !locked && !text && thing?.kind === 'tag' && !problemAtCursor(ed) && !!act('', 'mah.addAttribute') && act('Change this tag…', 'editor.action.quickFix', 'code', 'Mod+.'),
     ...(thing ? ofThing(thing) : []),
+    uses,
+    renamed,
     !locked && !!text && act('Change every occurrence', 'editor.action.changeAll', 'swap', 'Mod+F2'),
     !!text && lines === 1 && { label: 'Search it everywhere', icon: 'search', run: () => openPalette('%', text.trim()) },
     SEP,
@@ -157,7 +163,7 @@ export function codeItems(at: MenuAt, parts: CodeMenuParts = {}): MenuItem[] | n
 
   function ofThing({ kind, name, text: written }: CodeThing): (MenuItem | null | false | undefined)[] {
     const look = !!parts.lookUp && (!parts.known || parts.known(name, kind)) && { label: 'See which inboxes support it', icon: 'guide' as const, run: () => parts.lookUp!(kind === 'tag' ? `<${name}>` : name) };
-    const everywhere = { label: 'Find it everywhere', icon: 'search' as const, run: () => openPalette('%', written) };
+    const everywhere = !uses && { label: 'Find it everywhere', icon: 'search' as const, run: () => openPalette('%', written) };
     switch (kind) {
       case 'class':
         return [act('Go to its CSS', 'mah.openClass', 'style') || act('Go to its CSS', 'editor.action.revealDefinition', 'style'), everywhere, { label: 'Copy its name', icon: 'copy', run: () => copyText(name) }];
@@ -166,7 +172,7 @@ export function codeItems(at: MenuAt, parts: CodeMenuParts = {}): MenuItem[] | n
       case 'property':
         return [look, everywhere];
       case 'tag':
-        return [!component && !OWN.test(name) && look, component ? { ...everywhere, run: () => openPalette('%', `<${name}`) } : null];
+        return [!component && !OWN.test(name) && look, component && everywhere ? { ...everywhere, run: () => openPalette('%', `<${name}`) } : null];
       case 'attribute':
         return [look];
       case 'color':

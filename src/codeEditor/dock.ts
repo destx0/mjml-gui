@@ -6,6 +6,7 @@ import { ensureUiStyles } from '../ui/styles';
 import { createBookmarks, Bookmarks } from './bookmarks';
 import { createChangeMarks } from './changeMarks';
 import type { RuleAt } from './classLinks';
+import type { NameActionOptions } from './nameActions';
 import type { CompletionContext } from './completions';
 import { ensureEditorCss } from './editorCss';
 import { addEditorKeys, createEditorOps, EditorOps } from './editorOps';
@@ -41,6 +42,8 @@ export interface CodeDockDeps {
   componentLinks?: { resolve(ref: ComponentRef): string | undefined; open(path: string): void };
   /** The project's files, by path: where a class's rule is. */
   files?: () => Record<string, string>;
+  /** Every use of a component, prop or class, and renaming it (nameActions.ts). */
+  names?: Omit<NameActionOptions, 'open'>;
   /** The source of truth from the canvas (`cmdGetSource`). */
   readSource: () => string;
   /** Compile the source. Used for the HTML tab + Apply validation. */
@@ -95,6 +98,8 @@ export interface CodeProject {
   showChanges?: (key: string) => void;
   /** Open a stylesheet at a rule. */
   openRule: (at: RuleAt) => void;
+  /** Open a file with a part of it selected. */
+  reveal: (path: string, start: number, end: number) => void;
 }
 
 export interface CodeDockOptions {
@@ -189,6 +194,8 @@ export interface CodeDockHandle {
   openStylesheet: (target: StylesheetEditorTarget) => void;
   /** Close the open stylesheet tab and return to the email/component source. */
   closeStylesheet: () => void;
+  /** The project's files changed: a stylesheet open here without edits shows its new text. */
+  rereadStylesheet: (read: (path: string, scope: OpenStylesheetInfo['scope']) => Promise<string>) => Promise<void>;
   /** Currently active stylesheet tab info (when on the stylesheet tab), or null. */
   getOpenStylesheet: () => OpenStylesheetInfo | null;
   /** Mount a collapsible file tree sidebar inside the code dock (one "Files" view). */
@@ -516,6 +523,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   let disposeVm: (() => void) | null = null;
   let disposeLinks: (() => void) | null = null;
   let disposeClassLinks: (() => void) | null = null;
+  let disposeNames: (() => void) | null = null;
   let selDecorations: string[] = [];
   let themeObserver: MutationObserver | null = null;
   let compat: CompatEditorHandle | null = null;
@@ -1284,6 +1292,14 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       emitStylesheetState();
     },
 
+    rereadStylesheet: async (read) => {
+      const target = styleTarget;
+      if (!target || isStyleDirty()) return;
+      const text = await read(target.path, target.scope);
+      if (styleTarget !== target || isStyleDirty() || text === styleLastSaved) return;
+      styleLastSaved = text;
+      syncStyleEditorContent(target.path, text);
+    },
     getOpenStylesheet: () => (activeTab === 'style' && styleTarget ? { path: styleTarget.path, scope: styleTarget.scope } : null),
 
     mountSidebar: (sidebarEl: HTMLElement | null) =>
@@ -1390,6 +1406,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       disposeVm = null;
       disposeLinks?.();
       disposeLinks = null;
+      disposeNames?.();
       disposeClassLinks?.();
       disposeClassLinks = null;
       clearTimeout(noticeTimer);
@@ -1712,6 +1729,26 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
             disposeClassLinks = features.attachClassLinks(monaco, sourceEditor, { files: deps.files, open: (at) => project?.openRule(at) });
           } catch {
             disposeClassLinks = null; // links are optional
+          }
+        }
+        const { names } = deps;
+        if (names) {
+          try {
+            disposeNames = features.attachNameActions(monaco, sourceEditor, {
+              ...names,
+              open: (use) => project?.reveal(use.path, use.start, use.end),
+              // Unapplied code is part of what is renamed.
+              rename: async (from, to) => {
+                if (handle.isDirty() && !(await handle.apply()).applied) return 'Fix the errors in the code first';
+                const why = await names.rename(from, to);
+                if (why === undefined) handle.refresh();
+                return why;
+              },
+              undo: () => (names.undo(), handle.refresh()),
+              redo: () => (names.redo(), handle.refresh()),
+            });
+          } catch {
+            disposeNames = null; // optional
           }
         }
         try {

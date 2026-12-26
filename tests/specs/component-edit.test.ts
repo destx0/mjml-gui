@@ -31,7 +31,7 @@ beforeAll(async () => {
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', r);
   });
-  setLibraryActions({ saveMahComponent: (file, src) => void (disk[file] = src) }, editor);
+  setLibraryActions({ saveFile: (path, src) => void (disk[path.replace('components/', '')] = src) }, editor);
 });
 afterAll(() => editor.destroy());
 

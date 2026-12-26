@@ -8,6 +8,7 @@ export { attachTagHelp } from './tagHover';
 export { tagDiagnostics } from './valueChecks';
 export { contextOf } from './projectContext';
 export { attachClassLinks } from './classLinks';
+export { attachNameActions } from './nameActions';
 export { enableTagColorizer } from './tagColorizer';
 export { enableVmHighlight } from './vmHighlight';
 export { velocityProblems } from './vmBlocks';

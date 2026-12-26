@@ -5,22 +5,19 @@
  *   of the others are locked, so a click selects the whole component first.
  * - A change goes into the component's file. Used in more places, this one
  *   becomes a version of its own (`Card2`) and the others stay as they were.
- * - The files changed are kept with the email's root (`mahFiles`), so undo
- *   takes them back in the same step.
+ * - The files changed are part of the undo step (fileSteps.ts).
  */
 import type { Component, Editor } from 'grapesjs';
-import { getLibraryActions } from '../../library/context';
 import { componentTagFor } from '../ast';
 import { formatMah } from '../format';
 import { getAttrs, setAttrs } from './attrs';
 import { componentSourceOf } from './componentSource';
 import { T, includeSlotsOf, refreshInclude, showsExample } from './convert';
 import { componentTargetOf } from './extract';
+import { forgetFiles, hasFileSteps, saveFiles, writeFiles } from './fileSteps';
 import { MahDocState, evMahState, getMahState } from './state';
 
-const FILES = 'mahFiles';
 const FOLDER = 'components/';
-type Files = Record<string, string | null>;
 
 const isUse = (c: Component | undefined): c is Component => c?.get('type') === T.include;
 
@@ -109,48 +106,9 @@ function retarget(use: Component, path: string): void {
   }
 }
 
-interface Kept {
-  /** Files before the first change here (undefined: there was none). */
-  before: Map<string, string | undefined>;
-  /** What was last written. */
-  now: Map<string, string | undefined>;
-}
-const kept = new WeakMap<MahDocState, Kept>();
-const keptOf = (state: MahDocState): Kept => kept.get(state) || kept.set(state, { before: new Map(), now: new Map() }).get(state)!;
-
 /** Draw every component again (only what differs). */
 function redrawAll(editor: Editor, state: MahDocState): void {
   usesOf(editor).forEach((u) => !ownerOf(u) && u.collection && refreshInclude(u, state, editor));
-}
-
-/** Change component files as part of the current step. */
-function saveFiles(editor: Editor, state: MahDocState, changes: Record<string, string | undefined>): void {
-  const root = editor.getWrapper()!;
-  const { before } = keptOf(state);
-  const next: Files = { ...(root.get(FILES) as Files | undefined) };
-  Object.keys(changes).forEach((path) => {
-    before.has(path) || before.set(path, state.files[path]);
-    next[path] = changes[path] ?? null;
-  });
-  root.set(FILES, next);
-  writeFiles(editor, state);
-}
-
-/** Bring the project's files to what the email's root says: after a change here, an undo or a redo. */
-function writeFiles(editor: Editor, state: MahDocState): boolean {
-  const { before, now } = keptOf(state);
-  const wanted = (editor.getWrapper()?.get(FILES) as Files | undefined) || {};
-  let changed = false;
-  before.forEach((old, path) => {
-    const text = path in wanted ? wanted[path] ?? undefined : old;
-    if (text === (now.has(path) ? now.get(path) : old)) return;
-    now.set(path, text);
-    changed = true;
-    if (text === undefined) delete state.files[path];
-    else state.files[path] = text;
-    getLibraryActions(editor)?.saveMahComponent?.(path.slice(FOLDER.length), text);
-  });
-  return changed;
 }
 
 const titleOf = (path: string) => path.slice(FOLDER.length).replace(/\.mah$/, '');
@@ -359,11 +317,9 @@ export default function loadComponentEdit(editor: Editor) {
   });
   // Another email: what was changed in the last one is done.
   editor.on(evMahState, (state?: MahDocState) => {
-    if (state && kept.has(state)) return;
+    if (state && hasFileSteps(state)) return;
     open = new Set();
     looked = new Set();
-    state && kept.set(state, { before: new Map(), now: new Map() });
-    const root = editor.getWrapper();
-    root?.get(FILES) && um.skip(() => root.set(FILES, undefined, { silent: true }));
+    forgetFiles(editor, state);
   });
 }

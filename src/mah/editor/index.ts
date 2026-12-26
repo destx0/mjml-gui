@@ -5,7 +5,7 @@
  * preview and the compatibility audit.
  */
 import type { Editor } from 'grapesjs';
-import { MahDiagnostic, MahElement, MahNode } from '../ast';
+import { MahDiagnostic, MahNode } from '../ast';
 import { CompileOptions, compileMahSource } from '../compile';
 import type { ValidationError } from '../../codeEditor/diagnostics';
 import { isRuleOff } from '../../compat/lintConfig';
@@ -20,6 +20,7 @@ import loadEmailSettings, { recordSettings } from './emailSettings';
 import { MAH_STYLE_PROP, readEmailStyleText, writeEmailStyleToHead } from './responsive';
 import { MahDocState, evMahState, getMahState, hostOf, isMahActive, setMahState } from './state';
 import { readMah } from './source';
+import { splitDocument } from './document';
 import { evResponsiveUpdate } from '../../responsive/props';
 import { blockName } from './names';
 import loadMahTypes from './types';
@@ -87,26 +88,14 @@ export async function ensureSassForSource({ path, src, files }: OpenMahOptions):
   await ensureSassFor({ path, files: { ...files, [path]: src }, prefix });
 }
 
-/** Split a parsed file into what the canvas edits (body content) and what it keeps. */
-function splitDocument(nodes: MahNode[]): Pick<MahDocState, 'prefix' | 'body' | 'bodyBlank' | 'suffix'> & { content: MahNode[] } {
-  const bodyAt = nodes.findIndex((n) => n.type === 'element' && n.name === 'body');
-  if (bodyAt >= 0) {
-    const body = nodes[bodyAt] as MahElement;
-    const before = nodes.slice(0, bodyAt);
-    const lastWs = before[before.length - 1];
-    const bodyBlank = !!lastWs && lastWs.type === 'text' && (lastWs.value.match(/\n/g) || []).length >= 2;
-    return { prefix: before, body: body.attrs.map((a) => ({ ...a })), bodyBlank, suffix: nodes.slice(bodyAt + 1), content: body.children };
-  }
-  const headAt = nodes.findIndex((n) => n.type === 'element' && n.name === 'head');
-  return { prefix: nodes.slice(0, headAt + 1), body: null, bodyBlank: false, suffix: [], content: nodes.slice(headAt + 1) };
-}
-
 export interface OpenMahOptions {
   /** Project-relative path of the file. */
   path: string;
   src: string;
   /** Project text files by path (components, styles, emails). */
   files: Record<string, string>;
+  /** The open file again, changed: undo still knows the files changed before. */
+  again?: boolean;
 }
 
 const MAH_BODY_NAME = blockName('body');
@@ -118,10 +107,12 @@ export async function openMah(editor: Editor, opts: OpenMahOptions): Promise<voi
 }
 
 /** Synchronous part of `openMah` (Sass must be registered). */
-export function loadMahSource(editor: Editor, { path, src, files }: OpenMahOptions): void {
+export function loadMahSource(editor: Editor, { path, src, files, again }: OpenMahOptions): void {
   const { doc } = parseMah(src, { file: path });
   const split = splitDocument(doc.children);
-  const state: MahDocState = { path, files: { ...files, [path]: src }, prefix: split.prefix, body: split.body, bodyBlank: split.bodyBlank, suffix: split.suffix };
+  const next: MahDocState = { path, files: { ...files, [path]: src }, prefix: split.prefix, body: split.body, bodyBlank: split.bodyBlank, suffix: split.suffix };
+  const now = again ? getMahState(editor) : undefined;
+  const state = now?.path === path ? Object.assign(now, next) : next;
   setMahState(editor, state);
   editor.select(undefined as any);
   const wrapper = editor.Components.getWrapper();

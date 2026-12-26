@@ -92,6 +92,8 @@ System Access API.
 - **Checks** in `.mah` code, with a fix on `Ctrl+.` where it is clear: values and sizes that
   can't work, props a component doesn't have, unknown tags, attributes set twice.
   Hints for classes no stylesheet has and `$variables` the test data doesn't give.
+  Shift+F12 lists every use of a component, a prop or a class in the project; F2 renames
+  it everywhere, as one undo step (the shared library only after you agree).
 - **Autocomplete** in `.mah` code: tags, attributes and their values,
   components and their props, CSS classes and properties, `$variables`,
   Velocity after `#`.

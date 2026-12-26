@@ -8,6 +8,10 @@
   import ChangesView from '../../../versions/ChangesView.svelte';
   import GraphView from '../../../versions/GraphView.svelte';
   import { supportsFolderPicker } from '../../folderSync';
+  import { fromStore } from '../../../ui/kit/store';
+  import { provideTabs, tabsDots } from '../../../ui/tabs';
+  import { dragOrder } from '../../../ui/tabs/dragOrder';
+  import { inOrder, moveTab, tabStore } from '../../../ui/tabs/tabOrder';
   import type { DrawerView } from '../types';
   import { holds, type StudioUi } from '../ui.svelte';
 
@@ -23,13 +27,24 @@
     { id: 'graph', icon: 'history', label: 'Graph', title: 'Graph: versions and branches' },
   ];
   const view = $derived(prefs.drawerView);
+  const store = tabStore('studio');
+  const saved = fromStore(store.get, store.subscribe);
+  const ids = VIEWS.map((v) => v.id as string);
+  const listed = $derived(inOrder(saved.current, ids).map((id) => VIEWS.find((v) => v.id === id)!).filter((v) => v.id === view || !saved.current.hidden.includes(v.id)));
+  /** Among those on screen → among all. */
+  const move = (id: string, index: number) => {
+    const next = listed.filter((v) => v.id !== id)[index];
+    const rest = inOrder(saved.current, ids).filter((x) => x !== id);
+    store.set(moveTab(saved.current, ids, id, next ? rest.indexOf(next.id) : rest.length));
+  };
+  $effect(() => provideTabs('studio', { tabs: () => VIEWS, active: () => prefs.drawerView, go: (id) => (id === prefs.drawerView && ui.drawerOn) || act.drawerView(id as DrawerView) }));
   const count = $derived([plural(ui.files.total, 'file'), ui.files.unsaved && `${ui.files.unsaved} unsaved`].filter(Boolean).join(' · '));
 </script>
 
 <aside class={['flex min-h-0 min-w-0 flex-col bg-canvas', prefs.left && 'border-r border-line']} hidden={!ui.drawerOn} data-drawer={view}>
   <div class="ui flex h-[34px] flex-none items-center gap-1 border-b border-line px-1.5">
-    <div class="mj-slide flex flex-none gap-px [--mj-slide:var(--mj-active)]" role="tablist" aria-label="Side panel">
-      {#each VIEWS as v (v.id)}
+    <div class="mj-slide flex flex-none gap-px [--mj-slide:var(--mj-active)]" role="tablist" aria-label="Side panel" {@attach (host: HTMLElement) => dragOrder(host, { axis: 'x', move })}>
+      {#each listed as v (v.id)}
         <button
           type="button"
           role="tab"
@@ -37,6 +52,7 @@
           aria-label={v.label}
           title={v.title}
           data-view={v.id}
+          data-st={v.id}
           data-badge={v.id === 'changes' && ui.changes ? (ui.changes > 99 ? '99+' : ui.changes) : undefined}
           class={[
             'relative grid size-6 place-items-center rounded-md hover:bg-hover',
@@ -48,6 +64,7 @@
         </button>
       {/each}
     </div>
+    <span class="contents" {@attach (host: HTMLElement) => host.append(tabsDots('studio'))}></span>
     <span class="truncate-1 min-w-0 flex-1 pr-1 text-right text-2xs font-semibold text-fg-2">{view === 'files' ? '' : VIEWS.find((v) => v.id === view)?.label}</span>
     {#if view === 'files'}
       <IconButton size="sm" icon="plus" label="New email, add files, or add test data" aria-haspopup="menu" data-add onclick={(e) => act.addMenu(e.currentTarget as HTMLElement)} />

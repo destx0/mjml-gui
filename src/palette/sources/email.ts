@@ -34,6 +34,7 @@ import { getTemplateDataStore } from '../../templating';
 import { parseScenarios } from '../../templating/scenarios';
 import { insertVariable, newVariableRow, variableMenuItems } from '../../templating/tokens';
 import { getShell } from '../../ui/shell';
+import { tabsButton } from '../../ui/tabs';
 import { openSwitcher } from '../../ui/switcher';
 import type { Session } from '../../workspace/session';
 import { lastFound, openFind } from '../../ui/find';
@@ -414,6 +415,8 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.unwrap': !!block && (block.branches.length < 2 ? () => unwrapMahBlock(editor, el!) : { step: keepStep }),
       'view.code': !!shell && flip(shell.isCodeOpen(), () => shell.setCodeOpen(!shell.isCodeOpen())),
       'view.design': !!shell && flip(shell.isRightOpen(), () => shell.setRightOpen(!shell.isRightOpen())),
+      'view.tabs': !!shell && (() => (shell.setRightOpen(true), tabsButton('right')?.click())),
+      'view.tabsLeft': !!tabsButton('left') && (() => tabsButton('left')?.click()),
       'view.tab.design': !!shell && tab('design'),
       'view.tab.elements': !!shell && tab('elements'),
       'view.find.design': !!shell && (() => (tab('design')(), shell.searchDesign())),

@@ -37,6 +37,7 @@ import { editTogether } from '../mah/editor/textsTogether';
 import { attachSplitter } from './splitter';
 import { readStoredViewsWidth } from '../panelsResize';
 import { ensureUiStyles } from './styles';
+import { arrangeTabs, tabsDots } from './tabs';
 import { pref } from '../settings/preferences';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
 
@@ -182,7 +183,7 @@ function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
   const head = h('div', { class: 'mjf-tabs' });
   head.append(bar);
   host.appendChild(head);
-  const tabs: { id: string; btn: HTMLElement; panel: HTMLElement; order: number; onShow?: () => void; onHide?: () => void; followsSelection?: boolean }[] = [];
+  const tabs: { id: string; label: string; btn: HTMLElement; panel: HTMLElement; order: number; onShow?: () => void; onHide?: () => void; followsSelection?: boolean }[] = [];
   let active = '';
   const select = (id: string) => {
     const tab = tabs.find((t) => t.id === id);
@@ -196,17 +197,34 @@ function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
       t.panel.hidden = t.id !== id;
     });
     tab.onShow?.();
+    arranged.paint();
   };
+  const dots = tabsDots('right');
+  head.append(dots);
+  const arranged = arrangeTabs(
+    'right',
+    bar,
+    { tabs: () => tabs.filter((t) => !t.btn.hidden).map(({ id, label }) => ({ id, label })), active: () => active, go: onChange },
+    () => {
+      const others = Array.from(head.children).reduce((n, c) => n + (c === bar ? 0 : (c as HTMLElement).offsetWidth), 0);
+      return head.clientWidth - 6 - others;
+    },
+  );
+  // Another width, a tab that comes with a project: other tabs fit.
+  const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => arranged.paint());
+  watch?.observe(head);
+  watch?.observe(bar);
   const add = (id: string, label: string, panel: HTMLElement, onShow?: () => void, opts?: RightTabOptions) => {
     const order = opts?.order ?? tabs.length;
-    const btn = h('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'false', 'data-tab': id }, label);
+    const btn = h('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'false', 'data-tab': id, 'data-st': id }, label);
     btn.addEventListener('click', () => onChange(id));
     btn.addEventListener('keydown', (e: KeyboardEvent) => {
-      const i = tabs.findIndex((t) => t.id === active);
-      const to = { ArrowRight: i + 1, ArrowLeft: i - 1 + tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
+      const seen = Array.from(bar.children).flatMap((b) => tabs.filter((t) => t.btn === b && !b.hasAttribute('data-off') && !t.btn.hidden));
+      const i = seen.findIndex((t) => t.id === active);
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1 + seen.length, Home: 0, End: seen.length - 1 }[e.key];
       if (to === undefined) return;
       e.preventDefault();
-      const next = tabs[to % tabs.length];
+      const next = seen[to % seen.length];
       onChange(next.id);
       next.btn.focus();
     });
@@ -216,12 +234,14 @@ function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
     if (before) bar.insertBefore(btn, before.btn);
     else bar.appendChild(btn);
     host.appendChild(panel);
-    const entry = { id, btn, panel, order, onShow, onHide: opts?.onHide, followsSelection: opts?.followsSelection };
+    const entry = { id, label, btn, panel, order, onShow, onHide: opts?.onHide, followsSelection: opts?.followsSelection };
     const idx = before ? tabs.indexOf(before) : tabs.length;
     tabs.splice(idx, 0, entry);
     if (!active) select(id);
+    arranged.paint();
   };
-  return { head, add, select, active: () => active, followsSelection: () => active === 'design' || !!tabs.find((t) => t.id === active)?.followsSelection, has: (id: string) => tabs.some((t) => t.id === id) };
+  const destroy = () => (watch?.disconnect(), arranged.destroy());
+  return { head, add, select, destroy, paint: arranged.paint, active: () => active, followsSelection: () => active === 'design' || !!tabs.find((t) => t.id === active)?.followsSelection, has: (id: string) => tabs.some((t) => t.id === id) };
 }
 
 export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell {
@@ -245,6 +265,8 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const designHost = h('div', { class: 'mjf-design-host' });
   const elementsPanel = h('div', { class: 'mjf-tabpanel mjf-insert' });
   const rightTabs = tabStrip(right, (id) => setRightTab(id));
+
+  editor.on('destroy', rightTabs.destroy);
 
   const elements = mountElements(editor, elementsPanel);
 

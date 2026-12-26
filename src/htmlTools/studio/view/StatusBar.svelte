@@ -10,7 +10,7 @@
   import { ZONES, layoutOf, loadLayout, moveItem, saveLayout, type SavedLayout, type StatusItemId, type StatusZone } from '../../statusBar';
   import { clipBytes } from '../types';
   import { holds, type StudioUi } from '../ui.svelte';
-  import { dropAt } from './statusDrag';
+  import { dropAt } from '../../../ui/tabs/dropAt';
   import StatusButton from './StatusButton.svelte';
   import StatusMenu from './StatusMenu.svelte';
 

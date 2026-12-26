@@ -4,7 +4,7 @@
   import Button from '../../../ui/kit/Button.svelte';
   import Icon from '../../../ui/kit/Icon.svelte';
   import { STATUS_ITEMS, ZONES, layoutOf, moveItem, showItem, stepItem, type SavedLayout, type StatusItemId, type StatusZone } from '../../statusBar';
-  import { dropAt } from './statusDrag';
+  import { dropAt } from '../../../ui/tabs/dropAt';
 
   type Props = {
     at: { x: number; y: number };

@@ -127,6 +127,8 @@ const GROUPS = {
   View: {
     'view.code': c('Code sidebar', 'panelLeft', 'dock source toggle', native('Mod+`')),
     'view.design': c('Design panel', 'panelRight', 'inspector right toggle', keys('Mod+Alt+P')),
+    'view.tabs': c('Show, hide and reorder the panel’s tabs', 'panelRight', 'arrange order design elements history data inspector customise'),
+    'view.tabsLeft': c('Show, hide and reorder the side views', 'panelLeft', 'arrange order files layers search changes graph customise'),
     'view.tab.design': c('Show Design', 'settings', 'panel tab inspector'),
     'view.find.design': c('Search the Design panel', 'search', 'find property setting style css field inspector', keys('Mod+Alt+F')),
     'view.find.elements': c('Search elements', 'search', 'find block component add panel'),
@@ -188,6 +190,7 @@ const GROUPS = {
     'studio.right': c('Inboxes card', 'mail', 'clients studio toggle hide emulators preview'),
     'studio.drawer': c('Files drawer', 'layers', 'studio toggle sidebar hide'),
     'studio.files': c('Show files', 'folder', 'studio drawer tree'),
+    'studio.tabs': c('Show, hide and reorder the drawer’s tabs', 'panelLeft', 'studio arrange order files layers search changes graph customise'),
     'studio.outline': c('Show sections', 'outline', 'studio drawer outline'),
     'studio.search': c('Search in every email', 'search', 'studio replace find drawer', native('Mod+Shift+F')),
     'studio.client': c('Preview as an inbox', 'mail', 'studio client gmail outlook apple'),

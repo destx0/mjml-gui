@@ -10,6 +10,7 @@ import { type MenuAt, type MenuItem, titled } from '../core/contextMenu';
 import { type PaletteItem, activePlaces, availableCommands } from '../core/palette';
 import type { UiIconName } from '../icons';
 import { type CommandId } from '../palette/catalog';
+import { type TabBarId, hideTab, tabsButton } from '../ui/tabs';
 import { ALL_COMMANDS, type Entry, choicesOf, commandItems } from './commands';
 import { copyText } from './text';
 
@@ -67,7 +68,14 @@ const STUDIO_VIEWS: Record<string, [string, Entry[]]> = {
   graph: VIEWS.graph,
 };
 const viewIcon: Record<string, UiIconName> = { files: 'folder', layers: 'layers', outline: 'layers', search: 'search', changes: 'compare', graph: 'branch' };
-const viewPart = (at: string, views: Record<string, [string, Entry[]]>): Part[] => Object.entries(views).map(([id, [name, list]]) => ({ at: `${at}[data-view="${id}"]`, name, icon: viewIcon[id], list }));
+const viewPart = (at: string, bar: TabBarId, views: Record<string, [string, Entry[]]>): Part[] => Object.entries(views).map(([id, [name, list]]) => ({ at: `${at}[data-view="${id}"]`, name, icon: viewIcon[id], list: (el) => [...list, ...tabsRows(bar, el)] }));
+
+/** Its 3-dot menu, and out of sight without opening that. */
+const tabsRows = (bar: TabBarId, el: HTMLElement): Entry[] => [
+  '-',
+  { label: 'Hide this tab', icon: 'close', run: () => hideTab(bar, el.dataset.st!) },
+  { label: 'Show, hide and reorder tabs…', icon: 'more', run: () => tabsButton(bar)?.click() },
+];
 
 const RIGHT_TABS: [string, string, UiIconName, Entries][] = [
   ['design', 'Design', 'settings', [['view.find.design', 'Search it'], '-', 'edit.class', 'edit.replace']],
@@ -103,13 +111,13 @@ const EDITOR: Part[] = [
   { at: '.gjs-pn-commands, .gjs-pn-options', name: 'mahMail', icon: 'mail', list: [...PANELS, 'view.preview', '-', ...PAGE] },
 
   // The right panel.
-  ...RIGHT_TABS.map(([id, name, icon, list]): Part => ({ at: `.mjf-tab[data-tab="${id}"]`, name, icon, list: [...(list as Entry[]), '-', ['view.design', 'Panel open']] })),
+  ...RIGHT_TABS.map(([id, name, icon, list]): Part => ({ at: `.mjf-tab[data-tab="${id}"]`, name, icon, list: (el) => [...(list as Entry[]), ...tabsRows('right', el), '-', ['view.design', 'Panel open']] })),
   { at: '.mjf-tabs-act', name: 'Pick an element to inspect', icon: 'inspect', list: ['view.tab.inspector'] },
   { at: '[data-test-data]', name: 'Test data', icon: 'data', list: ['view.data', 'view.scenario', 'view.scenarioNext', 'view.scenarioPrev', '-', 'view.dataImport', '-', 'export.eml', 'export.emlAll'] },
   { at: '.mjf-right', name: 'Side panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'version.history', 'view.tab.data', 'view.tab.inspector', '-', ['view.design', 'Panel open']] },
 
   // The status bar.
-  ...viewPart('.mjml-dock-act', VIEWS),
+  ...viewPart('.mjml-dock-act', 'left', VIEWS),
   { at: '.mjf-status-pane-l .mjf-status-toggle', name: 'Code sidebar', icon: 'panelLeft', list: ['code.full', '-', 'code.source', 'code.html', '-', 'code.files', 'code.layers'] },
   { at: '.mjf-status-toggle', name: 'Design panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'view.tab.data', 'view.tab.inspector'] },
   { at: '.mjd-tier', name: (el) => textOf(el), icon: 'mobile', list: [['view.width', 'Another width…'], 'view.scale', '-', ['view.client', 'See it in an inbox']] },
@@ -149,7 +157,7 @@ const STUDIO: Part[] = [
   { at: '[data-top] [aria-label^="Copy the output"]', name: 'Copy', icon: 'copy', list: ['studio.output', 'studio.tools'] },
   { at: '[data-top] [aria-label^="Download the output"]', name: 'Download', icon: 'export', list: ['studio.zip', '-', 'studio.eml', 'studio.emlAll'] },
   { at: '[data-top]', name: 'Studio', icon: 'studio', list: ['studio.left', 'studio.right', 'studio.drawer', '-', ...PAGE] },
-  ...viewPart('[data-drawer] ', STUDIO_VIEWS),
+  ...viewPart('[data-drawer] ', 'studio', STUDIO_VIEWS),
   { at: '[data-drawer] [data-add]', name: 'New', icon: 'plus', list: ['studio.new', 'studio.add', '-', 'studio.dataAdd'] },
   { at: '.mhw-tree', name: 'Files', icon: 'folder', list: STUDIO_FILES },
   { at: '[data-drawer]', name: 'Side panel', icon: 'panelLeft', list: ['studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', 'studio.drawer'] },

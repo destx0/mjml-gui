@@ -272,6 +272,12 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
   display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px 0 6px; border: 0; border-radius: 5px;
   background: none; color: var(--mj-fg-2); font: 500 12px/1 var(--mj-font); cursor: pointer;
 }
+.mjml-dock-act[data-off] { display: none; }
+.mj-tabs-dots { flex: none; display: grid; place-items: center; width: 18px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--mj-fg-3); cursor: pointer; }
+.mj-tabs-dots:hover, .mj-tabs-dots[aria-expanded="true"] { background: var(--mj-hover); color: var(--mj-fg); }
+.mj-tabs-dots:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: -2px; }
+.mj-tabs-dots svg { width: 14px; height: 14px; }
+[data-st][data-dragged] { opacity: .65; cursor: grabbing; }
 .mjml-dock-act:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mjml-dock-act.is-on { background: var(--mj-active); color: var(--mj-fg); }
 .mjml-dock-act:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: -2px; }

@@ -8,6 +8,7 @@ import { isCompatGuideOpen } from '../../compat/guideState';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import type { UiIconName } from '../../icons';
 import { bind, flip } from '../../palette/catalog';
+import { tabsButton } from '../../ui/tabs';
 import { askStep, branchStep } from '../../palette/steps';
 import { textRows } from '../../palette/textSearch';
 import { pref } from '../../settings/preferences';
@@ -279,6 +280,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.right': flip(prefs.right && !prefs.codeFull, () => layout.toggleRight()),
       'studio.drawer': flip(drawerOn, () => layout.toggleDrawer()),
       'studio.files': drawer('files'),
+      'studio.tabs': !!tabsButton('studio') && (() => tabsButton('studio')?.click()),
       'studio.outline': drawer('outline'),
       'studio.search': () => s.events.openSearch(),
       'studio.client': { value: settings.view === 'all' ? 'All' : shown?.short, deep: true, step: clientStep },

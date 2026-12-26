@@ -3,6 +3,7 @@ import { cmdCompatGuide } from '../core/contracts';
 import { lazy } from '../core/lazy';
 import { attachSplitter } from '../ui/splitter';
 import { ensureUiStyles } from '../ui/styles';
+import { arrangeTabs, tabsDots } from '../ui/tabs';
 import { createBookmarks, Bookmarks } from './bookmarks';
 import { createChangeMarks } from './changeMarks';
 import type { RuleAt } from './classLinks';
@@ -334,6 +335,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   /** What the source tab is called. */
   const srcName = () => '.mah';
   ensureUiStyles();
+  // Its counter is in the bottom bar before the code was ever open.
+  ensureCompatStyles();
   const side = opts.side ?? 'left';
   let refreshSeq = 0;
   let currentWidth = opts.width ?? readStoredWidth() ?? DOCK_WIDTH_DEFAULT;
@@ -503,6 +506,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       // storage unavailable
     }
   };
+  let arranged: ReturnType<typeof arrangeTabs> | undefined;
   let views: (CodeDockView & { btn: HTMLButtonElement; badge: HTMLElement; shown: boolean })[] = [];
   let sidebarOpen = stored(SIDEBAR_OPEN_KEY) !== '0';
   let currentView = stored(SIDEBAR_VIEW_KEY) || 'files';
@@ -835,6 +839,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       v.btn.setAttribute('aria-pressed', String(on));
       v.btn.title = on ? `Hide ${v.label}` : v.title || v.label;
     });
+    arranged?.paint();
     if ((active?.id ?? null) !== lastShown) {
       lastShown = active?.id ?? null;
       active?.onShow?.();
@@ -1313,6 +1318,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         btn.type = 'button';
         btn.className = 'mjml-dock-act';
         btn.dataset.view = v.id;
+        btn.dataset.st = v.id;
         btn.innerHTML = `<span class="mjml-dock-act-ico" aria-hidden="true">${v.icon}</span>`;
         const label = document.createElement('span');
         label.className = 'mjml-dock-act-label';
@@ -1332,6 +1338,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         sidebarHost.appendChild(v.el);
         return { ...v, btn, badge, shown: false };
       });
+      arranged?.destroy();
+      arranged = arrangeTabs('left', activity, {
+        tabs: () => views.map(({ id, label }) => ({ id, label })),
+        active: () => (open && shownView()?.id) || '',
+        go: (id) => (handle.setView(id), open || (deps.onOpenRequest ? deps.onOpenRequest() : handle.open())),
+      });
+      views.length > 1 && activity.append(tabsDots('left'));
       lastShown = null;
       paintSidebar();
     },
@@ -1689,7 +1702,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
         }
         try {
-          ensureCompatStyles();
           compat = features.attachCompat(editor, monaco, sourceEditor, { onUpdate: paintCompat });
           paintCompat();
         } catch {

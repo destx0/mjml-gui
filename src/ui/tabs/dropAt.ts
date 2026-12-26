@@ -1,4 +1,4 @@
-/** Where a status bar item dropped at `pos` lands in `zone`: the index among its other items, and the one it goes before. */
+/** Where an item (`data-st`) dropped at `pos` lands in `zone`: the index among its other items, and the one it goes before. */
 export function dropAt(zone: HTMLElement, pos: number, axis: 'x' | 'y', dragging: string): { index: number; before?: HTMLElement; last?: HTMLElement } {
   const others = Array.from(zone.querySelectorAll<HTMLElement>(':scope > [data-st]')).filter((n) => n.dataset.st !== dragging);
   const seen = (n: HTMLElement) => n.getClientRects().length > 0;

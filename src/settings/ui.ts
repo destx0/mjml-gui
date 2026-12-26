@@ -30,7 +30,7 @@ export interface SectionContext {
 export interface SectionSpec {
   id: SettingsSectionId;
   /** The page it is on. */
-  group: 'General' | 'Appearance' | 'Editor' | 'Studio and PNG fixer' | 'Email clients' | 'Sending and export' | 'Search and shortcuts';
+  group: 'General' | 'Appearance' | 'Editor' | 'Studio and PNG fixer' | 'Inboxes' | 'Sending and export' | 'Search and shortcuts';
   title: string;
   icon: UiIconName;
   /** Extra words a search for this section should find. */

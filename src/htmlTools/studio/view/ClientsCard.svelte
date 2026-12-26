@@ -30,12 +30,12 @@
       titled(c.name, 'inbox'),
       { label: 'Show only this one', icon: 'eye', run: () => (settings.view === 'one' || act.view('one'), act.client(c.id)) },
       !one && { label: c.ticked ? 'Leave out of All' : 'Show in All', icon: 'check', run: () => act.client(c.id) },
-      { label: one ? 'Every client side by side' : 'One client at a time', icon: 'grid', run: () => act.view(one ? 'all' : 'one') },
+      { label: one ? 'Every inbox side by side' : 'One inbox at a time', icon: 'grid', run: () => act.view(one ? 'all' : 'one') },
       SEP,
       { label: 'Render again', icon: 'reset', disabled: !ui.ready, run: act.rerender },
       { label: 'Dark mode', icon: 'moon', checked: settings.dark || undefined, run: act.toggleDark },
       SEP,
-      { label: 'Order and hide clients…', icon: 'settings', run: () => act.emulatorSettings() },
+      { label: 'Order and hide inboxes…', icon: 'settings', run: () => act.emulatorSettings() },
     ]);
 
   let tabs = $state<HTMLElement>();
@@ -50,7 +50,7 @@
 </script>
 
 <aside
-  aria-label="Clients and tools"
+  aria-label="Inboxes and tools"
   hidden={!prefs.right || ui.empty}
   data-clients-card
   class="ui absolute right-4 top-2.5 z-12 flex max-h-[calc(100%-60px-var(--mhw-insp-h,0px))] w-(--mhw-card-w) origin-top-right flex-col overflow-y-auto rounded-lg border border-line-2 bg-chrome text-xs shadow-pop motion-safe:animate-[mhw-card-in_.14s_ease-out]">
@@ -59,18 +59,18 @@
       label="Preview"
       size="sm"
       options={[
-        { value: 'one', label: 'One', title: 'One client at a time' },
-        { value: 'all', label: 'All', title: 'Every ticked client side by side' },
+        { value: 'one', label: 'One', title: 'One inbox at a time' },
+        { value: 'all', label: 'All', title: 'Every ticked inbox side by side' },
       ]}
       value={settings.view}
       onchange={act.view} />
     <span class="flex-1"></span>
     <IconButton size="sm" icon="reset" label="Render again (real renders skip their cache). With test data: this case now, then every other case" disabled={!ui.ready} onclick={act.rerender} />
-    <IconButton size="sm" icon="moon" label="Dark mode, where the client’s dark mode is modeled" aria-pressed={settings.dark} data-dark onclick={act.toggleDark} />
+    <IconButton size="sm" icon="moon" label="Dark mode, where the inbox’s dark mode is modeled" aria-pressed={settings.dark} data-dark onclick={act.toggleDark} />
   </div>
 
   <div class="flex-none p-2">
-    <div bind:this={tabs} role="tablist" aria-label="Email clients" class="grid auto-cols-fr grid-flow-col gap-0.5 rounded-md bg-raised p-0.5">
+    <div bind:this={tabs} role="tablist" aria-label="Inboxes" class="grid auto-cols-fr grid-flow-col gap-0.5 rounded-md bg-raised p-0.5">
       {#each groups as g, i (g)}
         {const n = $derived(tickedIn(g))}
         <button

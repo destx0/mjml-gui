@@ -5,6 +5,7 @@ import grapesJSMJML from '../../src';
 import { elementItems } from '../../src/contextMenu/element';
 import { registerSass } from '../../src/mah';
 import { loadMahSource, readMah } from '../../src/mah/editor';
+import { moveWays } from '../../src/mah/editor/drag';
 import {
   addColumn, addListItem, addTableColumn, addTableRow, canReplaceWith, equalColumns, group, groupable, keeps, removeColumn, removeTableColumn, removeTableRow, replaceWith, reverseColumns, tablePlace, ungroup,
 } from '../../src/mah/editor/arrange';
@@ -153,13 +154,53 @@ describe('every kind has a menu of its own', () => {
     const menus = Object.fromEntries(['h1', 'p', 'img', 'btn', 'ul', 'li', 'row', 'col', 'td', 'hr'].map((t) => [t, names(the(t))]));
     expect(menus.p).toContain('Edit text');
     expect(menus.img).toContain('Replace picture…');
-    expect(menus.btn).toEqual(expect.arrayContaining(['As wide as it can be', 'Open its link']));
+    expect(menus.btn).toEqual(expect.arrayContaining(['Edit text', 'Change link…']));
+    expect(menus.img).toEqual(expect.arrayContaining(['Add a link…', 'Edit alt text…']));
     expect(menus.ul).toEqual(expect.arrayContaining(['Add an item', 'Number the items']));
-    expect(menus.row).toEqual(expect.arrayContaining(['Add a column', 'Layout', 'Reverse the order']));
-    expect(menus.col).toEqual(expect.arrayContaining(['Add a column to the left', 'Delete the column']));
-    expect(menus.td).toEqual(expect.arrayContaining(['Add a row', 'Add a column', 'Delete the row']));
+    expect(menus.row).toEqual(expect.arrayContaining(['Add a column', 'Layout']));
+    expect(menus.col).toEqual(expect.arrayContaining(['Add a column', 'Delete the column']));
+    expect(menus.td).toContain('Rows and columns');
+    expect(menus.hr).toEqual(expect.arrayContaining(['Columns around it', 'More']));
     const said = Object.values(menus).map((m) => m.join());
     expect(new Set(said).size).toBe(said.length);
+    // Short enough for a small screen: the name on top aside, and the strip's four in one.
+    Object.entries(menus).forEach(([tag, m]) => expect([tag, m.length - 1 <= 9]).toEqual([tag, true]));
+  });
+
+  /** The rows under one, and of the menu itself without a name. */
+  const under = (c: Component, label?: string): string[] => {
+    editor.select(c);
+    const list = elementItems(editor, c);
+    const items = label ? list.find((i) => i.label === label)!.items! : list;
+    return (typeof items === 'function' ? (items as () => typeof list)() : items).map((i) => i.label).filter(Boolean);
+  };
+  const more = (c: Component, label: string) => {
+    editor.select(c);
+    const items = elementItems(editor, c).find((i) => i.label === 'More')!.items as ReturnType<typeof elementItems>;
+    return (items.find((i) => i.label === label)?.items as typeof items | undefined)?.map((i) => i.label).filter(Boolean) ?? [];
+  };
+
+  test('only what can be done now: where it can move, a look that is there', () => {
+    open('  <p>One</p>\n  <ul>\n    <li>a</li>\n    <li>b</li>\n  </ul>\n  <p style="color: red">Two</p>');
+    const [first] = all('li');
+    const ways = (c: Component) => (editor.select(c), moveWays(editor));
+    expect(ways(first)).toEqual(['down']);
+    expect(ways(all('li')[1])).toEqual(['up']);
+    expect(ways(the('p'))).toContain('down');
+    // Looking changes nothing.
+    expect(editor.UndoManager.hasUndo()).toBe(false);
+    expect(under(the('p'), 'More')).not.toContain('Look');
+    expect(more(all('p')[1], 'Look')).toEqual(expect.arrayContaining(['Copy its look', 'Make all texts and lists like this', 'Clear the look']));
+  });
+
+  test('what a quote, a divider, a grid and a video can do', () => {
+    open('  <blockquote><p>Said</p></blockquote>\n  <hr>\n  <grid cols="2">\n    <p>a</p>\n    <p>b</p>\n  </grid>\n  <video src="https://example.com/f" poster="p.png" alt="Play" />');
+    expect(under(the('blockquote'))).toEqual(expect.arrayContaining(['Edit text', 'Align']));
+    expect(under(the('hr'), 'More')).toContain('Hide on');
+    expect(under(the('grid'))).toEqual(expect.arrayContaining(['Add a cell', 'Columns']));
+    expect(under(the('video'))).toEqual(expect.arrayContaining(['Change the poster…', 'Open the video']));
+    elementItems(editor, the('grid')).find((i) => i.label === 'Add a cell')!.run!();
+    expect(src()).toMatch(/<p>b<\/p>\s*<p>b<\/p>/);
   });
 
   test('several: what can be done with them together', () => {
@@ -167,6 +208,6 @@ describe('every kind has a menu of its own', () => {
     editor.select(all('p'));
     const items = elementItems(editor, the('p'));
     expect(items[0]).toMatchObject({ title: true, label: '2 selected' });
-    expect(items.map((i) => i.label)).toEqual(expect.arrayContaining(['Group in a box', 'Put side by side', 'Align', 'Look']));
+    expect(items.map((i) => i.label)).toEqual(expect.arrayContaining(['Group in a box', 'Put side by side', 'Align', 'Copy their code']));
   });
 });

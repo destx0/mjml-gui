@@ -520,6 +520,17 @@ function setInner(editor: Editor, cmp: Component, inner: MahNode[]): void {
   editor.trigger('update');
 }
 
+/** A grid's cells: the elements in it. */
+export const gridCells = (grid: Component): number => ((grid.get('mahInner') as MahNode[]) || []).filter(isElement).length;
+/** One more cell in a grid, like the last one. */
+export function addGridCell(editor: Editor, grid: Component): void {
+  const inner = innerOf(grid);
+  const last = inner.map((n) => isElement(n)).lastIndexOf(true);
+  const cell = last < 0 ? mkEl('p', [], [mkText('New cell')]) : cloneNode(inner[last]);
+  inner.splice(last + 1, 0, mkText('\n'), cell);
+  setInner(editor, grid, inner);
+}
+
 const itemsOf = (inner: MahNode[]) => inner.filter((n): n is MahElement => isElement(n) && n.name === 'a');
 
 /** Rebuild the inner nodes from items, one a line (Velocity and notes between them are kept at the end). */

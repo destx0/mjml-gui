@@ -86,7 +86,7 @@ export function createWidthGrips(opts: WidthGripsOptions): WidthGrips {
     g.setAttribute('aria-label', 'Preview width');
     g.setAttribute('aria-valuemin', String(RULER_MIN));
     g.setAttribute('aria-valuemax', String(RULER_MAX));
-    g.title = 'Drag to try the email narrower or wider (Shift: 10px steps); double-click: the client’s own width';
+    g.title = 'Drag to try the email narrower or wider (Shift: 10px steps); double-click: the inbox’s own width';
     return g;
   };
   const left = grip('left');

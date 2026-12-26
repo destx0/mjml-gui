@@ -106,14 +106,14 @@
     <span class="truncate-1" title={ui.client.title}>
       {ui.client.text}
       {#if ui.client.media}<span class="text-primary">{ui.client.media}</span>{/if}
-      {#if ui.client.own !== null}<button type="button" class="size-4.5 rounded-sm text-center text-fg-3 hover:bg-hover hover:text-fg" title={`Back to the client’s own width, ${ui.client.own}px`} aria-label={`Back to the client’s own width, ${ui.client.own}px`} onclick={act.resetWidth}>↺</button>{/if}
+      {#if ui.client.own !== null}<button type="button" class="size-4.5 rounded-sm text-center text-fg-3 hover:bg-hover hover:text-fg" title={`Back to the inbox’s own width, ${ui.client.own}px`} aria-label={`Back to the inbox’s own width, ${ui.client.own}px`} onclick={act.resetWidth}>↺</button>{/if}
     </span>
   {:else if id === 'changes'}
     {#if changed}
       <span class={['truncate-1', ui.summary?.level === 'error' && 'text-danger']} title={ui.summary?.title}>{#if before === 'client'}<span class="mr-1.5 text-fg-3" aria-hidden="true">·</span>{/if}<span data-summary>{changed}</span></span>
     {/if}
   {:else if id === 'problems'}
-    {#if ui.summary?.issues}<StatusButton icon="alert" title="Problems the client found" onclick={act.findings}>{ui.summary.issues}</StatusButton>{/if}
+    {#if ui.summary?.issues}<StatusButton icon="alert" title="Problems the inbox found" onclick={act.findings}>{ui.summary.issues}</StatusButton>{/if}
   {:else if id === 'width'}
     {#if ui.gripsOn}<StatusButton icon="ruler" lit title="Width grips on the preview’s sides: drag to try the email narrower or wider, its @media breakpoints as guides (click: show or hide)" aria-pressed={prefs.widthRuler} onclick={act.widthRuler} />{/if}
   {:else if id === 'sync'}

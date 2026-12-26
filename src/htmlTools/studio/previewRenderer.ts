@@ -2,7 +2,8 @@
  * Studio preview renderer: emulated single/grid email previews, real Outlook
  * worker renders, and Alt measure-tools integration.
  */
-import { ALL_COMMANDS, commandItems } from '../../contextMenu/commands';
+import { commandItems } from '../../contextMenu/commands';
+import { STUDIO_PREVIEW } from '../../contextMenu/places';
 import { SEP, setContext, tidy, titled } from '../../core/contextMenu';
 import { ClientVariant } from '../../clientPreview/clients';
 import { clientIcon } from '../../clientPreview/clientIcons';
@@ -212,7 +213,8 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
       !!text && { label: 'Copy its text', icon: 'copy', run: () => navigator.clipboard?.writeText(text) },
       { label: `Copy <${tag}> as HTML`, icon: 'copy', run: () => navigator.clipboard?.writeText(stripElPaths(target.outerHTML)) },
       SEP,
-      ...commandItems(['studio.client', 'studio.dark', 'studio.zoom', 'studio.all', 'studio.rerender', '-', 'studio.findings', 'studio.send', ALL_COMMANDS()]),
+      // One element's own rows, then the whole email's in one.
+      ...commandItems(whole ? STUDIO_PREVIEW : [{ sub: 'Whole email', icon: 'mail', list: STUDIO_PREVIEW }]),
     ]);
   });
 
@@ -418,7 +420,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
       .catch((err) => {
         if (isAbort(err) || stale()) return;
         const offline = err instanceof OutlookOfflineError;
-        realSums.set(k, failed(offline ? 'The Outlook worker isn’t running on this PC (see Windows in the clients list)' : err instanceof Error ? err.message : String(err)));
+        realSums.set(k, failed(offline ? 'The Outlook worker isn’t running on this PC (see Windows in the list of inboxes)' : err instanceof Error ? err.message : String(err)));
         sheet.querySelector(`.${CLS}-busy-card`)?.remove();
         if (offline) {
           slot.prepend(offlineNotice('The Outlook worker isn’t running on this PC.', () => pickClient('outlook'), 'Use emulated', 'worker', () => openEmulators('outlookWorker')));

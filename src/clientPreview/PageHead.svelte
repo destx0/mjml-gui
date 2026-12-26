@@ -25,13 +25,13 @@
 </script>
 
 <div class="ui">
-  <AppHeader title="Clients" icon="desktop" {onHome} {onMenu} {onClose} centerFit>
+  <AppHeader title="Inboxes" icon="desktop" {onHome} {onMenu} {onClose} centerFit>
     {#snippet center()}
       <Segmented
         label="Layout"
         options={[
-          { value: 'one', label: 'One', title: 'One client at a time, with what it changed' },
-          { value: 'grid', label: 'All', title: 'Every client side by side' },
+          { value: 'one', label: 'One', title: 'One inbox at a time, with what it changed' },
+          { value: 'grid', label: 'All', title: 'Every inbox side by side' },
         ]}
         value={head.layout}
         onchange={onLayout} />

@@ -127,7 +127,7 @@ describe('shell: code sidebar and Design panel toggles', () => {
   });
 
   /** The canvas menu's Pattern or Color list. */
-  const desk = (label: string) => deskItems().find((i) => i.label === label)!.items as { label: string; checked?: boolean; swatch?: string; run: () => void }[];
+  const desk = (label: string) => deskItems().filter((i) => !i.separator && ('swatch' in i) === (label === 'Color')) as { label: string; checked?: boolean; swatch?: string; run: () => void }[];
 
   test('the canvas menu picks a dotted desk, and it is remembered', () => {
     expect(currentDesk()).toBe('dots');

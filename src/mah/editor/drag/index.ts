@@ -64,6 +64,10 @@ export function draggable(list: Component[], around = false): Component[] {
 
 export const cmdMove = 'mah-move';
 export const cmdJoin = 'mah-join';
+export type Way = 'up' | 'down' | 'left' | 'right';
+const waysOf = new WeakMap<Editor, () => Way[]>();
+/** Where the selected blocks can move from where they are. */
+export const moveWays = (editor: Editor): Way[] => waysOf.get(editor)?.() ?? [];
 
 /** A result of joining the selected blocks with one next to them (`cmdJoin`). */
 export interface JoinOption {
@@ -381,7 +385,10 @@ export default function loadMahDrag(editor: Editor): void {
    * (again: the next result). Letting go of Alt drops it, Esc takes it back.
    */
   let at = '';
+  /** Only looking where a step would go. */
+  let probe: { s: DragSession; found: boolean } | undefined;
   const byKeys = (): DragSession | undefined => {
+    if (probe) return probe.s;
     if (session) return session;
     const list = draggable(editor.getSelectedAll() as Component[]);
     if (!list.length || !isMahActive(editor)) return undefined;
@@ -401,6 +408,7 @@ export default function loadMahDrag(editor: Editor): void {
     return s;
   };
   const go = (s: DragSession, spot: Spot, pick?: number) => {
+    if (probe) return void (probe.found = pick !== undefined || s.keyFor(spot) !== s.home());
     at = s.keyFor(spot);
     if (at === s.home() && pick === undefined) s.goHome();
     else s.show(spot, pick);
@@ -489,9 +497,31 @@ export default function loadMahDrag(editor: Editor): void {
   key('mah:join-up', 'alt+shift+up', () => join(-1));
   key('mah:join-down', 'alt+shift+down', () => join(1));
 
+  waysOf.set(editor, () => {
+    const list = session || !isMahActive(editor) ? [] : draggable(editor.getSelectedAll() as Component[]);
+    if (!list.length) return [];
+    const s = new DragSession(editor, { items: list });
+    at = s.home();
+    const can = (run: () => void) => {
+      probe = { s, found: false };
+      try {
+        run();
+        return probe.found;
+      } finally {
+        probe = undefined;
+      }
+    };
+    const ways: [Way, () => void][] = [['up', () => step(-1)], ['down', () => step(1)], ['left', () => aside('left')], ['right', () => aside('right')]];
+    try {
+      return ways.filter(([, run]) => can(run)).map(([way]) => way);
+    } finally {
+      s.cancel();
+    }
+  });
+
   /* ---------- from the command palette ---------- */
 
-  editor.Commands.add(cmdMove, (_ed: Editor, _sender: unknown, { to }: { to?: 'up' | 'down' | 'left' | 'right' } = {}) => {
+  editor.Commands.add(cmdMove, (_ed: Editor, _sender: unknown, { to }: { to?: Way } = {}) => {
     if (to === 'up' || to === 'down') step(to === 'up' ? -1 : 1);
     else if (to) aside(to);
     if (session) session.dropping ? drop() : cancel();

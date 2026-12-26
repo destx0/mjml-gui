@@ -177,7 +177,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
 
   /* ---------------- commands ---------------- */
   const clientStep = (): PaletteStep => ({
-    title: 'Preview client',
+    title: 'Preview as an inbox',
     placeholder: 'Gmail, Outlook, Apple Mail…',
     items: () =>
       arrange(VARIANTS).map(
@@ -197,7 +197,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       ),
   });
   const shownStep = (): PaletteStep => ({
-    title: 'Clients shown in All',
+    title: 'Inboxes shown in All',
     items: () =>
       arrange(VARIANTS).map((v): PaletteItem => {
         const on = clients.shownIds().indexOf(v.id) >= 0;

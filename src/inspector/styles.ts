@@ -51,6 +51,8 @@ export const INSPECTOR_CSS = `
 .${C}-dev { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 14px; padding: 0; border: 0; border-radius: 3px; background: none; color: inherit !important; cursor: pointer; }
 .${C}-dev:hover { background: var(--mj-override-soft); }
 .${C}-sec-collapsible[data-open] > .${C}-sec-head .${C}-devs-in { display: none; }
+.${C}-row { border-radius: 5px; transition: background-color .25s; }
+.${C}-row[data-shown] { background: var(--mj-active); transition-duration: 0s; }
 .${C}-link { border: 0; background: none; padding: 0; margin-left: 6px; color: var(--mj-accent); cursor: pointer; font-weight: 500; }
 .${C}-link:hover { text-decoration: underline; }
 .${C}-link.mah-part-of { display: block; margin: 8px 12px 0; }

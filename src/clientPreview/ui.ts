@@ -32,8 +32,8 @@ export type StatusLevel = 'busy' | 'ok' | 'warn' | 'error';
 
 /** One line about a draw: drawing, how many changes, or why it failed. */
 export function statusOf(status: 'loading' | 'drawing' | 'done' | 'error', findings: Findings | null, error: string | null): { level: StatusLevel; text: string; title: string } {
-  if (status === 'loading') return { level: 'busy', text: 'Loading models…', title: 'Loading the email client models (once per session)' };
-  if (status === 'drawing' && !findings) return { level: 'busy', text: 'Drawing…', title: 'Drawing the email as the client shows it' };
+  if (status === 'loading') return { level: 'busy', text: 'Loading models…', title: 'Loading the inbox models (once per session)' };
+  if (status === 'drawing' && !findings) return { level: 'busy', text: 'Drawing…', title: 'Drawing the email as the inbox shows it' };
   if (status === 'error' || !findings) return { level: 'error', text: "Couldn't draw", title: error || 'The preview failed' };
   const busy = status === 'drawing';
   const changes = findings.removed.reduce((n, r) => n + r.count, 0);
@@ -42,11 +42,11 @@ export function statusOf(status: 'loading' | 'drawing' | 'done' | 'error', findi
   const parts = [changes ? `${changes} change${changes === 1 ? '' : 's'}` : 'No changes'];
   if (issues) parts.push(`${issues} finding${issues === 1 ? '' : 's'}`);
   if (missing) parts.push(`${missing} missing`);
-  const approx = findings.approximate ? ' This client’s model is approximate for this email: small differences in spacing and line breaks are expected.' : '';
+  const approx = findings.approximate ? ' This inbox’s model is approximate for this email: small differences in spacing and line breaks are expected.' : '';
   return {
     level: busy ? 'busy' : issues || missing ? 'warn' : 'ok',
     text: busy ? `Redrawing… ${parts.join(' · ')}` : parts.join(' · '),
-    title: `What the client removed or changed, and what the render found, are in the Design panel (nothing selected).${approx}`,
+    title: `What the inbox removed or changed, and what the render found, are in the Design panel (nothing selected).${approx}`,
   };
 }
 
@@ -79,7 +79,7 @@ export function findingsList(findings: Findings | null, checks: CapturedCheck[] 
     box.append(head, list);
   };
   if (findings.error) {
-    group('Preview failed', 'The client render failed; the email may not compile.', [{ icon: 'alert', level: 'error', text: findings.error }]);
+    group('Preview failed', 'The inbox’s render failed; the email may not compile.', [{ icon: 'alert', level: 'error', text: findings.error }]);
     return box;
   }
   group(
@@ -89,17 +89,17 @@ export function findingsList(findings: Findings | null, checks: CapturedCheck[] 
   );
   group(
     'Removed or changed',
-    'What the client strips or rewrites in this email, by kind, as the model counts it.',
+    'What the inbox strips or rewrites in this email, by kind, as the model counts it.',
     findings.removed.map((r) => ({ icon: 'minus', level: 'info', text: removedLabel(r.what), count: r.count })),
   );
   group(
     'Checks',
-    'Checks of the whole email, from captures of the real client.',
+    'Checks of the whole email, from captures of the real inbox.',
     checks.map((c) => ({ icon: c.severity === 'warning' ? 'alert' : 'info', level: c.severity === 'warning' ? 'warn' : 'info', text: c.message, tip: [c.fix && `Fix: ${c.fix}`, c.line && `Line ${c.line} of the compiled HTML`].filter(Boolean).join('\n') || undefined })),
   );
   group(
     'Missing',
-    'What this preview could not load. The render may differ from the client there.',
+    'What this preview could not load. The render may differ from the inbox there.',
     findings.missing.map((m) => ({ icon: 'alert', level: 'warn', text: missingLabel(m) })),
   );
   if (!box.childElementCount) {

@@ -78,7 +78,7 @@
               onclick={act.saveVersion}><span class="max-[1100px]:sr-only">Version</span>{#if ui.changes}<span class="tabular text-warn">{ui.changes}</span>{/if}</Button>
           {/if}
         {/if}
-        <Button variant="ghost" size="sm" icon="mail" title="Show or hide clients and tools" aria-expanded={prefs.right && !codeFull} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Clients</span></Button>
+        <Button variant="ghost" size="sm" icon="mail" title="Show or hide inboxes and tools" aria-expanded={prefs.right && !codeFull} class="aria-expanded:bg-secondary aria-expanded:text-foreground" data-clients onclick={act.toggleRight}><span class="max-[1100px]:sr-only">Inboxes</span></Button>
         {#if ui.canSend}<Button variant="ghost" size="sm" icon="send" title="Send a test of the output" aria-haspopup="dialog" aria-expanded={!!send.to} disabled={!ui.ready} data-send onclick={act.send}><span class="max-[1100px]:sr-only">Send</span></Button>{/if}
         <IconButton size="sm" class="mj-done" icon={ui.copied ? 'check' : 'copy'} label="Copy the output (tools applied)" disabled={!ui.ready} onclick={act.copyOutput} />
         <IconButton size="sm" icon="import" label="Download the output (tools applied)" disabled={!ui.ready} onclick={act.downloadOutput} />

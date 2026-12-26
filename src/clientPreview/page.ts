@@ -85,7 +85,7 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
   const root = document.createElement('div');
   root.className = 'mjcp-page';
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', 'Email client previews');
+  root.setAttribute('aria-label', 'Inbox previews');
   const body = document.createElement('div');
   body.className = 'mjcp-page-body';
   root.appendChild(body);
@@ -165,7 +165,7 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
     el.className = `mjcp-status is-${st.level}`;
     el.innerHTML = '<i></i><span></span>';
     (el.lastChild as HTMLElement).textContent = st.text;
-    el.title = st.title.replace(/ are in the Design panel \(nothing selected\)\./, ' are listed with each client.');
+    el.title = st.title.replace(/ are in the Design panel \(nothing selected\)\./, ' are listed with each inbox.');
   };
 
   /* --- One client --- */

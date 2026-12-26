@@ -289,7 +289,7 @@ test('right-click on a part of a component: Detach takes the component apart, on
   // The email's own blocks, also those in its content area, aren't parts.
   expect([...labels(said('In')), ...labels(said('Own'))].filter((l) => /Detach/.test(l))).toEqual([]);
   editor.UndoManager.clear();
-  menu(said('Hi')).find((i) => i.label === 'Detach from Card')!.run();
+  menu(said('Hi')).find((i) => i.label === 'Card')!.items.find((i: any) => i.label === 'Detach from the component').run();
   await settle();
   expect(uses()).toHaveLength(0);
   expect(file('Card')).toBe(commented);

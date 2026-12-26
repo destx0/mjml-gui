@@ -1,7 +1,8 @@
 /**
  * Right-click on an element of the email. On top what it is and Cut, Copy,
- * Paste, Duplicate; then what only its kind can do; then what every element
- * can: something after it, something else in its place, something around it.
+ * Paste, Duplicate; then what only its kind can do; then something after it,
+ * in its place, around it; what is rarely wanted is under More. What can't be
+ * done now isn't there.
  */
 import type { Component, Editor } from 'grapesjs';
 import { getCodeDock } from '../codeEditor/toggleCodeDock';
@@ -16,9 +17,10 @@ import {
 import { readAttr, setAttrs } from '../mah/editor/attrs';
 import { ownerOf, useEverywhere, useInfo, useOriginal } from '../mah/editor/componentEdit';
 import { T } from '../mah/editor/convert';
-import { applyRowLayout, detachComponent, retag } from '../mah/editor/designRows';
+import { addGridCell, applyRowLayout, detachComponent, gridCells, retag } from '../mah/editor/designRows';
 import { colsOf } from '../mah/editor/drag/fit';
-import { type Kind, kindOf, plainOf } from '../mah/editor/drag/kinds';
+import { moveWays } from '../mah/editor/drag';
+import { type Kind, isSpacer, kids, kindOf, plainOf } from '../mah/editor/drag/kinds';
 import { componentTargetOf, mahSourceOf } from '../mah/editor/extract';
 import { insertBlock } from '../mah/editor/keys';
 import { directiveBlock, directiveKind, removeMahBranch } from '../mah/editor/logic';
@@ -32,6 +34,7 @@ import { type Tier, hiddenOn, setHiddenOn, toggleHidden } from '../mah/editor/vi
 import { type ElementItem, listElements } from '../ui/elements/catalog';
 import { peekElement } from '../ui/elements/peek';
 import { getShell } from '../ui/shell';
+import { showField } from '../ui/showField';
 import { commandItems } from './commands';
 import { copyText } from './text';
 
@@ -45,6 +48,7 @@ const DEVICES: { tier: Tier; label: string }[] = [
   { tier: 'tablet', label: 'Tablets' },
   { tier: 'desktop', label: 'Desktop and Outlook' },
 ];
+const OPENABLE = /^(https?|mailto|tel):/i;
 
 export function iconOf(c: Component): UiIconName {
   if (c.get('type') === T.directive) return directiveKind(String(c.get('mahValue') || '')) === 'foreach' ? 'loop' : 'logic';
@@ -104,21 +108,20 @@ function showInCode(editor: Editor, cmp: Component) {
   dock.code.revealOffset(range.start, range.end);
 }
 
-/** What can be done with a component where it is used; `part`: asked from a block in it, which says which component is meant. */
-function ofComponent(editor: Editor, use: Component, part?: Component): MenuItem[] {
+/** What can be done with a component where it is used; `part`: asked from a block in it. */
+function ofComponent(editor: Editor, use: Component, part = false): MenuItem[] {
   const out: MenuItem[] = [];
   const state = getMahState(editor);
   const path = state ? componentTargetOf(use, state).path || '' : '';
   if (!state || state.files[path] === undefined) return out;
-  const called = part && use.getName();
-  if (path.startsWith('components/')) out.push({ label: called ? `Edit ${called}` : 'Edit component', icon: 'component', hint: part ? undefined : 'Double-click', run: () => void editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }) });
+  if (path.startsWith('components/')) out.push({ label: 'Edit component', icon: 'component', hint: part ? undefined : 'Double-click', run: () => void editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }) });
   const info = part ? undefined : useInfo(editor, use);
   if (info?.original) {
     const name = info.original.replace(/\.mah$/, '');
     out.push({ label: `Change every ${name} to this`, icon: 'component', run: () => useEverywhere(editor, use) });
     out.push({ label: `Back to ${name}`, icon: 'undo', run: () => useOriginal(editor, use) });
   }
-  out.push({ label: `Detach from ${called || 'the component'}`, icon: 'unlink', run: () => void detachComponent(editor, use) });
+  out.push({ label: 'Detach from the component', icon: 'unlink', run: () => void detachComponent(editor, use) });
   return out;
 }
 
@@ -213,41 +216,69 @@ function ofRow(editor: Editor, row: Component): Items {
   const all = listElements(editor);
   return [
     { label: 'Add a column', icon: 'plus', run: () => addColumn(editor, row) },
-    { label: 'Layout', icon: 'layout', items: LAYOUTS.map(([value, label, block]) => ({ label, iconHtml: all.find((i) => i.key === block)?.media || uiIcon('rowCols'), run: () => editor.UndoManager.group(() => applyRowLayout(row, value)) })) },
-    colsOf(row).length > 1 && { label: 'Make the columns equal', icon: 'tGroup', run: () => equalColumns(editor, row) },
-    colsOf(row).length > 1 && { label: 'Reverse the order', icon: 'swap', run: () => reverseColumns(editor, row) },
+    {
+      label: 'Layout',
+      icon: 'layout',
+      items: tidy([
+        ...LAYOUTS.map(([value, label, block]) => ({ label, iconHtml: all.find((i) => i.key === block)?.media || uiIcon('rowCols'), run: () => editor.UndoManager.group(() => applyRowLayout(row, value)) })),
+        SEP,
+        colsOf(row).length > 1 && { label: 'Make the columns equal', icon: 'tGroup', run: () => equalColumns(editor, row) },
+        colsOf(row).length > 1 && { label: 'Reverse the order', icon: 'swap', run: () => reverseColumns(editor, row) },
+      ]),
+    },
     stackItem(editor, row),
   ];
 }
 
+/** The columns a block is in: a click lands on what is in them, seldom on them. */
+function columnsAround(editor: Editor, up: Component[]): MenuItem | false {
+  const row = up.find((p) => kindOf(p) === 'row');
+  if (!row) return false;
+  const col = up[up.indexOf(row) - 1];
+  return {
+    label: 'Columns around it',
+    icon: 'rowCols',
+    items: () => tidy([
+      { label: 'Select the columns', icon: 'target', run: () => void editor.select(row) },
+      !!col && kindOf(col) === 'col' && { label: 'Select this column', icon: 'tColumn', run: () => void editor.select(col) },
+      SEP,
+      ...ofRow(editor, row),
+      !!col && kindOf(col) === 'col' && { label: 'Delete this column', icon: 'minus', run: () => removeColumn(editor, col) },
+    ]),
+  };
+}
+
 const COLUMN = (editor: Editor, col: Component): Items => [
-  { label: 'Add a column to the left', icon: 'plus', run: () => addColumn(editor, col, 'left') },
-  { label: 'Add a column to the right', icon: 'plus', run: () => addColumn(editor, col, 'right') },
-  { label: 'Make the columns equal', icon: 'tGroup', run: () => equalColumns(editor, col.parent()!) },
+  { label: 'Add a column', icon: 'plus', items: [{ label: 'To the left', run: () => addColumn(editor, col, 'left') }, { label: 'To the right', run: () => addColumn(editor, col, 'right') }] },
+  colsOf(col.parent()!).length > 1 && { label: 'Make the columns equal', icon: 'tGroup', run: () => equalColumns(editor, col.parent()!) },
   alignItem(editor, col),
 ];
 
 function ofTable(editor: Editor, place: TablePlace): Items {
   const { row, cell } = place;
+  if (!row)
+    return [
+      { label: 'Add a row', icon: 'plus', run: () => addTableRow(editor, place) },
+      { label: 'Add a column', icon: 'plus', run: () => addTableColumn(editor, place) },
+    ];
   return [
-    ...(row
-      ? [
-          { label: 'Add a row', icon: 'plus' as const, items: [{ label: 'Above', run: () => addTableRow(editor, place, 'above') }, { label: 'Below', run: () => addTableRow(editor, place) }] },
-          { label: 'Add a column', icon: 'plus' as const, items: [{ label: 'To the left', run: () => addTableColumn(editor, place, 'left') }, { label: 'To the right', run: () => addTableColumn(editor, place) }] },
-          { label: 'Delete the row', icon: 'minus' as const, run: () => removeTableRow(editor, place) },
-          cell && { label: 'Delete the column', icon: 'minus' as const, run: () => removeTableColumn(editor, place) },
-        ]
-      : [
-          { label: 'Add a row', icon: 'plus' as const, run: () => addTableRow(editor, place) },
-          { label: 'Add a column', icon: 'plus' as const, run: () => addTableColumn(editor, place) },
-        ]),
+    { label: 'Add a row above', icon: 'plus', run: () => addTableRow(editor, place, 'above') },
+    { label: 'Add a row below', icon: 'plus', run: () => addTableRow(editor, place) },
+    !!cell && { label: 'Add a column to the left', icon: 'plus', run: () => addTableColumn(editor, place, 'left') },
+    !!cell && { label: 'Add a column to the right', icon: 'plus', run: () => addTableColumn(editor, place) },
+    SEP,
+    !!cell && { label: 'Delete the row', icon: 'minus', run: () => removeTableRow(editor, place) },
+    !!cell && { label: 'Delete the column', icon: 'minus', run: () => removeTableColumn(editor, place) },
   ];
 }
 
-const link = (c: Component): MenuItem | false => {
-  const href = readAttr(c, 'href') || '';
-  return /^(https?|mailto|tel):/i.test(href) && { label: 'Open its link', icon: 'link', run: () => void window.open(href, '_blank', 'noopener') };
+/** Where it leads: its setting in Design, with everything a link can be. */
+const linkItem = (editor: Editor, c: Component): MenuItem => ({ label: readAttr(c, 'href') ? 'Change link…' : 'Add a link…', icon: 'link', run: () => void showField(editor, 'href') });
+const openItem = (c: Component, attr: string, label: string): MenuItem | false => {
+  const href = readAttr(c, attr) || '';
+  return OPENABLE.test(href) && { label, icon: 'link', run: () => void window.open(href, '_blank', 'noopener') };
 };
+const altItem = (editor: Editor): MenuItem => ({ label: 'Edit alt text…', icon: 'tText', run: () => void showField(editor, 'alt') });
 
 const design = (editor: Editor) => () => {
   const shell = getShell(editor);
@@ -256,29 +287,31 @@ const design = (editor: Editor) => () => {
 };
 
 /** How many texts of its kind the email has. */
-const sameKind = (editor: Editor, c: Component) => editor.getWrapper()!.find('*').filter((x) => textKindOf(x) === textKindOf(c)).length;
+const sameKind = (editor: Editor, c: Component): number => {
+  let n = 0;
+  editor.getWrapper()!.onAll((x) => void (textKindOf(x) === textKindOf(c) && n++));
+  return n;
+};
 
 function ofKind(editor: Editor, c: Component, at?: MenuAt): Items {
   const kind = kindOf(c);
-  const written = c.get('type') === T.text || c.get('type') === T.btn;
-  const write: Items = kind === 'line' || !written ? [] : [
-    { label: 'Edit text', icon: 'tText', hint: 'Double-click', run: () => void c.trigger('focus') },
-    !!at && { label: 'Add variable…', icon: 'data', run: () => addVariableAt(editor, c, at) },
+  const writeIn = (text: Component): Items => [
+    { label: 'Edit text', icon: 'tText', hint: 'Double-click', run: () => (text !== c && editor.select(text), void text.trigger('focus')) },
+    !!at && { label: 'Add variable…', icon: 'data', run: () => (text !== c && editor.select(text), addVariableAt(editor, text, text === c ? at : { ...at, keyboard: true })) },
   ];
-  const same = TEXT_KINDS.find((k) => k.kind === textKindOf(c));
+  const write: Items = kind === 'line' || (c.get('type') !== T.text && c.get('type') !== T.btn) ? [] : writeIn(c);
   switch (kind) {
     case 'heading':
     case 'text':
-      return [...write, alignItem(editor, c), !!same && sameKind(editor, c) > 1 && { label: `Make all ${same.many} like this`, icon: 'check', run: () => useForAll(editor, c) }];
+      return [...write, alignItem(editor, c)];
+    case 'quote': {
+      const text = kids(c).find((k) => k.get('type') === T.text);
+      return [...(text ? writeIn(text) : []), alignItem(editor, c)];
+    }
     case 'button':
-      return [
-        ...write,
-        alignItem(editor, c),
-        { label: 'As wide as it can be', icon: 'width', checked: readAttr(c, 'width') === '100%' || undefined, run: () => setAttrs(c, { width: readAttr(c, 'width') === '100%' ? '' : '100%' }) },
-        link(c),
-      ];
+      return [write[0], linkItem(editor, c), write[1], alignItem(editor, c)];
     case 'image':
-      return [{ label: 'Replace picture…', icon: 'tImage', run: () => pickAssetInto(editor, (src) => setAttrs(c, { src })) }, alignItem(editor, c), link(c)];
+      return [{ label: 'Replace picture…', icon: 'tImage', run: () => pickAssetInto(editor, (src) => setAttrs(c, { src })) }, linkItem(editor, c), altItem(editor), alignItem(editor, c)];
     case 'list': {
       const dots = c.get('mahTag') === 'ul';
       return [
@@ -289,7 +322,7 @@ function ofKind(editor: Editor, c: Component, at?: MenuAt): Items {
     case 'item':
       return [...write, { label: 'Add an item below', icon: 'plus', run: () => addListItem(editor, c) }];
     case 'cell':
-      return [...write, alignItem(editor, c), SEP, ...ofTable(editor, tablePlace(c)!)];
+      return [...write, alignItem(editor, c), { label: 'Rows and columns', icon: 'tTable', items: tidy(ofTable(editor, tablePlace(c)!)) }];
     case 'table':
     case 'tr':
       return ofTable(editor, tablePlace(c)!);
@@ -298,22 +331,47 @@ function ofKind(editor: Editor, c: Component, at?: MenuAt): Items {
     case 'col':
       return COLUMN(editor, c);
     case 'section':
-    case 'box':
+    case 'box': {
+      const pick = () => pickAssetInto(editor, (src) => setAttrs(c, { 'style:background-image': `url(${src})`, 'style:background-size': 'cover', 'style:background-position': 'center' }));
       return [
         alignItem(editor, c),
-        { label: 'Background picture…', icon: 'tImage', run: () => pickAssetInto(editor, (src) => setAttrs(c, { 'style:background-image': `url(${src})`, 'style:background-size': 'cover', 'style:background-position': 'center' })) },
-        !!readAttr(c, 'style:background-image') && { label: 'Take the background picture away', icon: 'close', run: () => setAttrs(c, { 'style:background-image': '', 'style:background-size': '', 'style:background-position': '', 'style:background-repeat': '' }) },
+        readAttr(c, 'style:background-image')
+          ? { label: 'Background picture', icon: 'tImage', items: [{ label: 'Change it…', icon: 'tImage', run: pick }, { label: 'Take it away', icon: 'close', run: () => setAttrs(c, { 'style:background-image': '', 'style:background-size': '', 'style:background-position': '', 'style:background-repeat': '' }) }] }
+          : { label: 'Background picture…', icon: 'tImage', run: pick },
       ];
+    }
     case 'menu':
       return [{ label: 'Edit its links', icon: 'link', run: design(editor) }, alignItem(editor, c)];
     case 'social':
       return [{ label: 'Edit its icons', icon: 'tSocial', run: design(editor) }, alignItem(editor, c)];
     case 'video':
-      return [{ label: 'Edit the video', icon: 'tPlay', run: design(editor) }];
-    case 'grid':
-      return [{ label: 'Edit the grid', icon: 'grid', run: design(editor) }];
+      return [
+        { label: readAttr(c, 'src') ? 'Change the video…' : 'Set the video…', icon: 'tPlay', run: () => void showField(editor, 'src') },
+        { label: 'Change the poster…', icon: 'tImage', run: () => pickAssetInto(editor, (src) => setAttrs(c, { poster: src })) },
+        altItem(editor),
+        openItem(c, 'src', 'Open the video'),
+      ];
+    case 'grid': {
+      const now = parseInt(readAttr(c, 'cols') || '2', 10);
+      return [
+        { label: 'Add a cell', icon: 'plus', hint: `${gridCells(c)} now`, run: () => addGridCell(editor, c) },
+        { label: 'Columns', icon: 'rowCols', items: [1, 2, 3, 4, 5, 6].map((n) => ({ label: String(n), checked: n === now, run: () => setAttrs(c, { cols: String(n) }) })) },
+      ];
+    }
     case 'use':
       return ofComponent(editor, c);
+    default:
+      return [];
+  }
+}
+
+/** What only its kind can do, but is rarely wanted. */
+function ofKindMore(c: Component): Items {
+  switch (kindOf(c)) {
+    case 'button':
+      return [{ label: 'As wide as it can be', icon: 'width', checked: readAttr(c, 'width') === '100%' || undefined, run: () => setAttrs(c, { width: readAttr(c, 'width') === '100%' ? '' : '100%' }) }, openItem(c, 'href', 'Open its link')];
+    case 'image':
+      return [openItem(c, 'href', 'Open its link')];
     default:
       return [];
   }
@@ -326,15 +384,16 @@ const asItem = (editor: Editor, i: ElementItem, run: () => unknown): MenuItem =>
 const FIRST = ['p', 'h2', 'btn', 'img', 'list', 'hr', 'spacer', 'row-2', 'box', 'section', 'table'];
 
 /** The usual ones, and the way to all of them. */
-export function insertItem(editor: Editor, label: string): MenuItem {
+/** `after`: that block, when it isn't the selected one. */
+export function insertItem(editor: Editor, label: string, after?: Component): MenuItem {
   const all = listElements(editor);
   return {
     label,
     icon: 'plus',
     items: () => [
-      ...FIRST.flatMap((k) => all.find((i) => i.key === k && !i.component) || []).map((i) => asItem(editor, i, () => insertBlock(editor, i.id))),
+      ...FIRST.flatMap((k) => all.find((i) => i.key === k && !i.component) || []).map((i) => asItem(editor, i, () => (after && editor.select(after), insertBlock(editor, i.id)))),
       SEP,
-      ...commandItems([['edit.insert', 'All elements…']]),
+      ...(after ? [] : commandItems([['edit.insert', 'All elements…']])),
     ],
   };
 }
@@ -400,24 +459,29 @@ const strip = (): MenuItem => ({
     return commandItems([[`edit.${k}`, label]])[0] || { label, icon: k, disabled: true };
   }),
 });
-const MOVE = () => commandItems([{ sub: 'Move', icon: 'move', list: [['edit.up', 'Up'], ['edit.down', 'Down'], ['edit.left', 'To the left'], ['edit.right', 'To the right'], '-', ['edit.join', 'Join with…']] }]);
+/** Only where it can go from where it is. */
+function moveItem(editor: Editor): MenuItem | false {
+  const ways = moveWays(editor);
+  const items = commandItems([ways.includes('up') && ['edit.up', 'Up'], ways.includes('down') && ['edit.down', 'Down'], ways.includes('left') && ['edit.left', 'To the left'], ways.includes('right') && ['edit.right', 'To the right'], '-', ['edit.join', 'Join with…']]);
+  return items.length > 0 && { label: 'Move', icon: 'move', items };
+}
 
 /** Its class and style, taken along to others. */
-export function lookItem(editor: Editor): MenuItem {
+export function lookItem(editor: Editor): MenuItem | false {
   const list = editor.getSelectedAll() as Component[];
   const from = copiedLook();
-  return {
-    label: 'Look',
-    icon: 'style',
-    items: tidy([
-      ...commandItems([['edit.class', 'CSS class…']]),
-      SEP,
-      list.length === 1 && { label: 'Copy its look', icon: 'copy', disabled: !hasLook(list[0]), run: () => copyLook(list[0]) },
-      { label: from ? `Paste the look of ${from.name}` : 'Paste the look', icon: 'paste', disabled: !from, run: () => pasteLook(editor, list) },
-      SEP,
-      list.some(hasLook) && { label: 'Clear the look', icon: 'reset', run: () => clearLook(editor, list) },
-    ]),
-  };
+  const one = list.length === 1 && hasLook(list[0]) ? list[0] : undefined;
+  const same = one && TEXT_KINDS.find((k) => k.kind === textKindOf(one));
+  const items = tidy([
+    ...commandItems([['edit.class', 'CSS class…']]),
+    SEP,
+    !!one && { label: 'Copy its look', icon: 'copy', run: () => copyLook(one) },
+    !!from && { label: `Paste the look of ${from.name}`, icon: 'paste', run: () => pasteLook(editor, list) },
+    !!one && !!same && sameKind(editor, one) > 1 && { label: `Make all ${same.many} like this`, icon: 'check', run: () => useForAll(editor, one) },
+    SEP,
+    list.some(hasLook) && { label: 'Clear the look', icon: 'reset', run: () => clearLook(editor, list) },
+  ]);
+  return items.length < 2 ? items[0] || false : { label: 'Look', icon: 'style', items };
 }
 
 /** Several at once: what can be done with them together. */
@@ -442,7 +506,7 @@ function together(editor: Editor, list: Component[]): MenuItem[] {
       })),
     },
     lookItem(editor),
-    ...MOVE(),
+    moveItem(editor),
     { label: 'Copy their code', icon: 'code', run: () => copyText(mahSourceOf(editor, list)) },
     SEP,
     ...commandItems([['edit.delete', 'Delete']]),
@@ -481,33 +545,43 @@ export function elementItems(editor: Editor, cmp: Component, at?: MenuAt): MenuI
   const kind = kindOf(cmp);
   // A part of a component: a right-click on the component lands on one.
   const owner = cmp.get('type') === T.include ? undefined : ownerOf(cmp);
-  const around = up.length > 0 && { label: 'Select around it', icon: 'target' as const, items: up.map((p) => ({ label: p.getName(), icon: iconOf(p), hint: aboutOf(p) || undefined, run: () => void editor.select(p) })) };
   const box = cmp.parent();
-  const inTable = kind !== 'cell' && kind !== 'tr' && kind !== 'table';
+  // A spacer or a divider is seen; a comment and raw code aren't.
+  const seen = kind !== 'line' || cmp.get('mahTag') === 'hr' || isSpacer(cmp);
+  /** Of a cell or a point: what it is a part of. */
+  const whole = ['cell', 'tr', 'item'].includes(kind) ? up.find((p) => ['table', 'list'].includes(kindOf(p))) : undefined;
   const holds = ['section', 'box', 'col'].includes(kind);
-  const ungroup = commandItems([['edit.ungroup', kind === 'row' ? 'Take the columns apart' : kind === 'list' ? 'Take the list apart' : 'Ungroup']]);
+  const ungroup = kind === 'use' ? [] : commandItems([['edit.ungroup', kind === 'row' ? 'Take the columns apart' : kind === 'list' ? 'Take the list apart' : 'Ungroup']]);
+  const more = tidy([
+    ...ofKindMore(cmp),
+    ...(kind === 'box' ? [] : ungroup),
+    // Right after grouping, the pointer is on what is in it.
+    !ungroup.length && !!box && kindOf(box) === 'box' && canUngroup(box) && { label: `Ungroup ${box.getName()} around it`, icon: 'ungroup', run: () => ungroupBlock(editor, box) },
+    SEP,
+    moveItem(editor),
+    ...(kind !== 'line' && kind !== 'use' ? [lookItem(editor)] : commandItems([['edit.class', 'CSS class…']])),
+    seen && kind !== 'tr' && hideItem(editor, cmp),
+    SEP,
+    up.length > 0 && { label: 'Select around it', icon: 'target', items: up.map((p) => ({ label: p.getName(), icon: iconOf(p), hint: aboutOf(p) || undefined, run: () => void editor.select(p) })) },
+    SEP,
+    { label: 'Show in the code', icon: 'code', run: () => showInCode(editor, cmp) },
+    { label: 'Copy its code', icon: 'copy', run: () => copyText(mahSourceOf(editor, cmp)) },
+    { label: 'Inspect', icon: 'inspect', run: () => inspect(editor) },
+  ]);
   return tidy([
     titled(cmp.getName(), iconOf(cmp), aboutOf(cmp)),
     strip(),
     SEP,
     ...ofKind(editor, cmp, at),
-    ...(owner ? [SEP, ...ofComponent(editor, owner, cmp)] : []),
+    !!owner && { label: owner.getName(), icon: 'component', items: [{ label: 'Select all of it', icon: 'target', run: () => void editor.select(owner) }, ...ofComponent(editor, owner, true)] },
+    kind !== 'col' && columnsAround(editor, up),
     SEP,
-    inTable && kind !== 'item' && insertItem(editor, holds ? 'Insert in it' : 'Insert after'),
+    insertItem(editor, holds ? 'Insert in it' : whole ? `Insert after the ${whole.get('mahTag') === 'table' ? 'table' : 'list'}` : 'Insert after', whole),
     replaceItem(editor, cmp),
     wrapItem(editor, 'Wrap in'),
-    // A component comes apart with Detach, above.
-    ...(kind === 'use' ? [] : ungroup),
-    // Right after grouping, the pointer is on what is in it.
-    !ungroup.length && !!box && kindOf(box) === 'box' && canUngroup(box) && { label: `Ungroup ${box.getName()} around it`, icon: 'ungroup', run: () => ungroupBlock(editor, box) },
+    ...(kind === 'box' ? ungroup : []),
     SEP,
-    ...MOVE(),
-    ...(kind !== 'line' && kind !== 'use' ? [lookItem(editor)] : commandItems([['edit.class', 'CSS class…']])),
-    kind !== 'line' && kind !== 'tr' && hideItem(editor, cmp),
-    SEP,
-    around,
-    { label: 'Code', icon: 'code', items: [{ label: 'Show in the code', icon: 'code', run: () => showInCode(editor, cmp) }, { label: 'Copy its code', icon: 'copy', run: () => copyText(mahSourceOf(editor, cmp)) }, { label: 'Inspect', icon: 'inspect', run: () => inspect(editor) }] },
-    SEP,
+    { label: 'More', icon: 'more', items: more },
     kind === 'col' ? { label: 'Delete the column', icon: 'trash', danger: true, run: () => removeColumn(editor, cmp) } : commandItems([['edit.delete', 'Delete']])[0],
   ]);
 }

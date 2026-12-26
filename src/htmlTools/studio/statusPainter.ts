@@ -121,7 +121,7 @@ export function createStatusPainter(deps: StatusPainterDeps) {
   };
 
   const clientStat = (v: ClientVariant): StudioUi['client'] => {
-    if (settings.view !== 'one') return { text: `${shownIds().length} clients`, media: '', title: '', own: null };
+    if (settings.view !== 'one') return { text: `${shownIds().length} inboxes`, media: '', title: '', own: null };
     const w = overWidth();
     if (w === null) return { text: `${v.name} · ${v.width}px`, media: '', title: '', own: null };
     const media = breakpointsOf(cssIndex(getCurrent()?.text ?? ''))
@@ -131,7 +131,7 @@ export function createStatusPainter(deps: StatusPainterDeps) {
     return {
       text: `${v.name} · ${w}px`,
       media,
-      title: `${w}px instead of the client’s ${v.width}px${media ? ` · @media ${media} apply` : ''} (the preview’s side grips; double-click one to go back)`,
+      title: `${w}px instead of the inbox’s ${v.width}px${media ? ` · @media ${media} apply` : ''} (the preview’s side grips; double-click one to go back)`,
       own: v.width,
     };
   };

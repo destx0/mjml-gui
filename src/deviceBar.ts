@@ -455,7 +455,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   const scaleItems = [fitItem, ...CANVAS_SCALE_PRESETS.map((v) => scaleItem(pct(v), v))];
 
   // Client previews: the editable canvas, each client, and the full-screen views.
-  const clientsPop = h('div', { class: `${CLS}-pop ${CLS}-pop-clients ${pfx}two-color`, role: 'menu', hidden: '', 'aria-label': 'Email client previews' });
+  const clientsPop = h('div', { class: `${CLS}-pop ${CLS}-pop-clients ${pfx}two-color`, role: 'menu', hidden: '', 'aria-label': 'Inbox previews' });
   const menuItem = (icon: Parameters<typeof uiIcon>[0], label: string, title: string, run: () => void) => {
     const btn = h('button', { type: 'button', role: 'menuitem', class: `${CLS}-preset`, title }, `${uiIcon(icon)}<span class="${CLS}-preset-name">${label}</span><span></span>`) as HTMLButtonElement;
     btn.addEventListener('click', () => {
@@ -471,11 +471,11 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     editItem,
     clientsList,
     h('div', { class: `${CLS}-pop-sep`, role: 'separator' }),
-    menuItem('fullscreen', 'Full screen', 'One client at a time, with what it changed', () =>
+    menuItem('fullscreen', 'Full screen', 'One inbox at a time, with what it changed', () =>
       editor.runCommand(cmdClientPreview, { layout: 'one', id: getClientPreview(editor)?.id || lastClientId() }),
     ),
-    menuItem('grid', 'Compare all clients', 'Every client side by side', () => editor.runCommand(cmdClientPreview, { layout: 'grid' })),
-    menuItem('settings', 'Choose clients…', 'Which clients are listed, and how Classic Outlook is drawn', () => editor.runCommand(cmdSettings, { section: 'emulators' })),
+    menuItem('grid', 'Compare all inboxes', 'Every inbox side by side', () => editor.runCommand(cmdClientPreview, { layout: 'grid' })),
+    menuItem('settings', 'Choose inboxes…', 'Which inboxes are listed, and how Classic Outlook is drawn', () => editor.runCommand(cmdSettings, { section: 'emulators' })),
   );
 
   const popovers: [HTMLElement, HTMLButtonElement][] = [
@@ -590,10 +590,10 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     });
     const client = getClientPreview(editor);
     clientBtn.setAttribute('aria-pressed', String(!!client));
-    clientLabel.textContent = client ? client.name : 'Clients';
+    clientLabel.textContent = client ? client.name : 'Inboxes';
     clientBtn.title = client
-      ? `${client.name}: the email as this client draws it (read-only, redrawn as you edit). Pick another client, or Editable canvas to edit.`
-      : 'Preview the email in Outlook, Gmail, Apple Mail, Yahoo or AOL, as each client draws it';
+      ? `${client.name}: the email as this inbox draws it (read-only, redrawn as you edit). Pick another inbox, or Editable canvas to edit.`
+      : 'Preview the email in Outlook, Gmail, Apple Mail, Yahoo or AOL, as each inbox draws it';
     editItem.setAttribute('aria-checked', String(!client));
     markCurrent(clientsList, client?.id ?? null);
     const dark = isDarkPreview(editor);

@@ -46,14 +46,14 @@ function emailItems(editor: Editor): MenuItem[] {
   return tidy([
     titled('Email', 'mail', file),
     insertItem(editor, 'Insert at the end'),
-    ...commandItems([['edit.paste', 'Paste'], '-', 'edit.undo', 'edit.redo']),
+    ...commandItems([['edit.paste', 'Paste']]),
     SEP,
     // Nothing selected: Design shows the email's own settings.
     { label: 'Email settings', icon: 'settings', run: () => (editor.select(), getShell(editor)?.setRightOpen(true), getShell(editor)?.setRightTab('design')) },
-    ...commandItems([['edit.find', 'Find text…'], ['edit.findReplace', 'Find and replace…'], ['palette.symbols', 'Go to an element…']]),
+    ...commandItems([['edit.find', 'Find text…']]),
     { label: 'Select everything', icon: 'layers', run: () => editor.select(kids(editor.getWrapper()!)) },
     SEP,
-    ...commandItems([['view.client', 'See it in an inbox'], 'view.dark', ['view.data', 'Fill in the data'], '-', ['export.copy', 'Copy HTML'], { sub: 'Export', icon: 'export', list: ['export.html', 'export.vm', 'export.eml', '-', 'export.urls'] }, ['go.send', 'Send test']]),
+    ...commandItems([['view.client', 'See it in an inbox'], ['view.data', 'Fill in the data'], '-', { sub: 'Export', icon: 'export', list: [['export.copy', 'Copy HTML'], '-', 'export.html', 'export.vm', 'export.eml', '-', 'export.urls'] }, ['go.send', 'Send test']]),
   ]);
 }
 
@@ -62,11 +62,9 @@ const deskMenu = (): MenuItem[] =>
   tidy([
     titled('Canvas', 'desktop'),
     choicesOf('view.scale', 'Zoom'),
-    ...commandItems([WIDTHS, 'view.client', '-', 'view.dark', 'view.outlines', ['view.preview', 'Preview alone'], 'view.fullscreen']),
+    ...commandItems([WIDTHS, ['view.client', 'See it in an inbox'], '-', 'view.dark', 'view.outlines', ['view.preview', 'Preview alone']]),
     SEP,
-    ...deskItems(),
-    SEP,
-    ...commandItems([['view.code', 'Code sidebar'], ['view.design', 'Design panel'], '-', ['palette.files', 'Search…']]),
+    { label: 'Background', icon: 'grid', items: deskItems() },
   ]);
 
 /** The grips at the sides of the email. */

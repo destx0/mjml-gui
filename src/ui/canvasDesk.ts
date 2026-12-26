@@ -4,7 +4,7 @@
  * The patterns are CSS in theme.ts (`html[data-mj-desk]`); the colors are
  * below (`html[data-mj-desk-color]`), one shade per theme.
  */
-import type { MenuItem } from '../core/contextMenu';
+import { type MenuItem, SEP } from '../core/contextMenu';
 
 export const DESK_KEY = 'mjml-canvas-desk';
 export const DESK_COLOR_KEY = 'mjml-canvas-desk-color';
@@ -104,7 +104,8 @@ export function deskItems(): MenuItem[] {
   const color = currentDeskColor();
   const dark = root()?.getAttribute('data-mjml-theme') === 'dark';
   return [
-    { label: 'Pattern', icon: 'grid', items: DESKS.map((d) => ({ label: d.label, checked: d.id === pattern, run: () => applyDesk(d.id, true) })) },
-    { label: 'Color', icon: 'palette', items: DESK_COLORS.map((c) => ({ label: c.label, swatch: dark ? c.dark : c.light, checked: c.id === color, run: () => applyDeskColor(c.id, true) })) },
+    ...DESKS.map((d) => ({ label: d.label, checked: d.id === pattern, run: () => applyDesk(d.id, true) })),
+    SEP,
+    ...DESK_COLORS.map((c) => ({ label: c.label, swatch: dark ? c.dark : c.light, checked: c.id === color, run: () => applyDeskColor(c.id, true) })),
   ];
 }

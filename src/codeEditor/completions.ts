@@ -4,6 +4,7 @@
  * classes, colours, images, links and variables from the open project
  * (`CompletionContext`).
  */
+import type { KnownNames } from './knownNames';
 import { INLINE_TAGS, VOID_TAGS } from '../mah/ast';
 import { CSS_PROPS } from '../mah/cssProps';
 import type { ComponentPropSpec } from '../mah/include';
@@ -50,6 +51,8 @@ export interface ComponentInfo {
 }
 
 export interface CompletionContext {
+  /** What tells a name nothing has from one that is right. */
+  names?: KnownNames;
   components?: ComponentInfo[];
   classes?: { name: string; summary?: string; color?: string }[];
   colors?: { name: string; value: string }[];

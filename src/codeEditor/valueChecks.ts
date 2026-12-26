@@ -10,6 +10,7 @@ import type { Diagnostic } from './diagnostics';
 import { type SourceAttr, type SourceTag, sourceTags } from './sourceTags';
 import { conditionalAttrs, meant, nameDiagnostics } from './tagActions';
 import { specsOf } from './tagHelp';
+import { unknownNames } from './unknownNames';
 
 /** Velocity, a component's prop, an entity: what it becomes isn't known. */
 const UNKNOWN = /[$#&]|\{\{/;
@@ -109,5 +110,5 @@ export function valueDiagnostics(src: string, ctx: CompletionContext, tags = sou
 /** Everything about the tags of a file, read once. */
 export function tagDiagnostics(src: string, ctx: CompletionContext): Diagnostic[] {
   const tags = sourceTags(src);
-  return [...nameDiagnostics(src, ctx, tags), ...valueDiagnostics(src, ctx, tags)];
+  return [...nameDiagnostics(src, ctx, tags), ...valueDiagnostics(src, ctx, tags), ...unknownNames(src, ctx, tags)];
 }

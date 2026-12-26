@@ -91,6 +91,7 @@ System Access API.
   - `vm-*` snippets
 - **Checks** in `.mah` code, with a fix on `Ctrl+.` where it is clear: values and sizes that
   can't work, props a component doesn't have, unknown tags, attributes set twice.
+  Hints for classes no stylesheet has and `$variables` the test data doesn't give.
 - **Autocomplete** in `.mah` code: tags, attributes and their values,
   components and their props, CSS classes and properties, `$variables`,
   Velocity after `#`.

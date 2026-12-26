@@ -52,10 +52,11 @@ export const INSPECTOR_CSS = `
 .${C}-dev:hover { background: var(--mj-override-soft); }
 .${C}-sec-collapsible[data-open] > .${C}-sec-head .${C}-devs-in { display: none; }
 .${C}-row { border-radius: 5px; transition: background-color .25s; }
-.${C}-row[data-shown] { background: var(--mj-active); transition-duration: 0s; }
+.${C}-row[data-shown] { background: color-mix(in srgb, var(--mj-accent) 24%, transparent); scroll-margin-block: 72px; transition-duration: 0s; }
 .${C}-link { border: 0; background: none; padding: 0; margin-left: 6px; color: var(--mj-accent); cursor: pointer; font-weight: 500; }
 .${C}-link:hover { text-decoration: underline; }
-.${C}-link.mah-part-of { display: block; margin: 8px 12px 0; }
+.mah-part-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 8px 12px 0; }
+.${C}-link.mah-part-prop { padding: 1px 6px; border-radius: 4px; background: var(--mj-bg-3); font: 500 11.5px/16px var(--mj-mono); }
 .${C}-head-parent { margin-left: 0; color: var(--mj-fg-2); font-weight: inherit; }
 .${C}-head-parent:hover { color: var(--mj-accent); }
 

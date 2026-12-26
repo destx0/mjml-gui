@@ -74,6 +74,7 @@ import { T, includeSlotsOf } from './convert';
 import { mahLogicSection } from './logic';
 import { componentTargetOf } from './extract';
 import { ownerOf, useEverywhere, useInfo, useOriginal } from './componentEdit';
+import { evShowField, listAttr, propsOfPart } from './propOfPart';
 import { type Family, askNewVariant, chooseVariant, familyOfUse, onBoard, showVariants } from './variants';
 import { setStackedOn, stackedOn } from './rowLayout';
 import { Tier, hiddenOn, setHiddenOn, toggleHidden } from './visibility';
@@ -1104,7 +1105,9 @@ function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEl
     sec.content.appendChild(row);
   });
   componentLists(source).forEach((list) => {
-    sec.content.appendChild(rowOf(list.name || 'Items', fields, listField(editor, cmp, list)));
+    const field = listField(editor, cmp, list);
+    field.el.dataset.attr ??= listAttr(list.name);
+    sec.content.appendChild(rowOf(list.name || 'Items', fields, field));
   });
 
   const slots = includeSlotsOf(cmp);
@@ -1197,7 +1200,16 @@ export function mahSections(editor: Editor, cmp: Component): Built {
   if (owner) {
     const up = h('button', { type: 'button', class: `${CLS}-link mah-part-of`, title: 'Select the whole component' }, `Part of ${escapeHtml(owner.getName())}`);
     up.addEventListener('click', () => editor.select(owner));
-    el.appendChild(up);
+    const line = h('div', { class: 'mah-part-line' });
+    line.appendChild(up);
+    // What it shows is a setting of the component: over to it.
+    propsOfPart(cmp, owner).slice(0, 3).forEach((name) => {
+      const label = name.replace(/^each:/, '') || 'Items';
+      const to = h('button', { type: 'button', class: `${CLS}-link mah-part-prop`, title: `${label}: a setting of ${escapeHtml(owner.getName())}. Go to it` }, escapeHtml(label));
+      to.addEventListener('click', () => (editor.select(owner), void editor.trigger(evShowField, name)));
+      line.appendChild(to);
+    });
+    el.appendChild(line);
   }
   if (type === T.slot) {
     el.appendChild(slotSection(editor, cmp));

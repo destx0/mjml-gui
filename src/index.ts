@@ -21,6 +21,7 @@ import mountDataPreview from './templating/preview';
 import loadVariablePicker from './templating/tokens';
 import loadInspectorTab from './mah/editor/inspect';
 import loadClasses from './ui/classes';
+import loadPartField from './ui/partField';
 import loadRichText from './richText';
 import loadClientPreview from './clientPreview';
 import loadClientPreviewPage from './clientPreview/command';
@@ -156,6 +157,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   loadVariablePicker(editor);
   loadInspectorTab(editor);
   loadClasses(editor);
+  loadPartField(editor);
 };
 
 export default plugin;

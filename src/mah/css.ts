@@ -224,6 +224,23 @@ export function markTextStyles(items: CssItem[]): CssItem[] {
   return items;
 }
 
+/**
+ * Classes the stylesheets name only inside `@media`: what an element has of its
+ * own on a device. They say nothing about how it looks elsewhere.
+ */
+export function deviceClasses(items: CssItem[]): Set<string> {
+  const device = new Set<string>();
+  const everywhere = new Set<string>();
+  const walk = (list: CssItem[], inside: boolean): void =>
+    list.forEach((it) => {
+      if (it.type === 'rule') for (const m of it.selector.matchAll(/\.(-?[a-zA-Z_][\w-]*)/g)) (inside ? device : everywhere).add(m[1]);
+      else if (it.rules) walk(it.rules, inside || it.name === 'media');
+    });
+  walk(items, false);
+  everywhere.forEach((name) => device.delete(name));
+  return device;
+}
+
 /** Mark every declaration inside `@media`/`@supports` important. */
 export function importantInMedia(items: CssItem[], inside = false): void {
   for (const it of items) {

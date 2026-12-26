@@ -676,6 +676,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       styleEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
         saveActiveStylesheet();
       });
+      styleEditor.addCommand?.(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => handle.format());
       styleEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
     } catch {
       styleEditor = null;
@@ -1644,6 +1645,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         sourceEditor.onDidScrollChange?.((e: any) => e.scrollTopChanged && sections.scrolled());
         addEditorKeys(monaco, sourceEditor, {
           changes: () => changes,
+          // Monaco's own key for it is another one on Linux.
+          onFormat: () => handle.format(),
           onPinToggle: bookmarks.toggle,
           onPinStep: bookmarks.step,
           onSectionWrap: sections.add,

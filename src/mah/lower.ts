@@ -19,6 +19,8 @@ import { isBlockContent } from './format';
 export interface LowerContext {
   /** `<body trim-end>`. */
   trimEnd?: boolean;
+  /** Classes that only say something on a device (`deviceClasses` in `css.ts`); asked for with `trim-end`. */
+  deviceClasses?: (styles: LoweredDocument['styles']) => Set<string>;
   file: string;
   src?: string;
   diagnostics: MahDiagnostic[];
@@ -303,6 +305,9 @@ class Lowerer {
   /** Rules outside `@media` (button hover colours), in the order they were made. */
   private plain = new Map<string, Decl[]>();
 
+  /** Classes that don't keep a text from being trimmed. */
+  deviceOnly = new Set<string>();
+
   constructor(private ctx: LowerContext) {}
 
   warn(code: string, message: string, node?: MahElement) {
@@ -456,12 +461,14 @@ class Lowerer {
   }
 
   /**
-   * With `trim-end`: the last text without a class or a margin of its own has
+   * With `trim-end`: the last text without a class (one for a
+   * device only doesn't count) or a margin of its own has
    * no space under it. A condition at the end has one in each of its branches.
    */
   trimmed(children: MahNode[]): MahNode[] {
     if (!this.ctx.trimEnd) return children;
     const out = children.slice();
+    const styled = (n: MahElement) => (getAttr(n, 'class') || '').split(/\s+/).some((name) => name && !this.deviceOnly.has(name));
     /** Trims the last block before `end`; returns where the look back stopped. */
     const trim = (end: number): void => {
       let i = end - 1;
@@ -487,7 +494,7 @@ class Lowerer {
         }
         return;
       }
-      if (!isElement(last) || !/^(p|h[1-6]|ul|ol)$/.test(last.name) || getAttr(last, 'class')) return;
+      if (!isElement(last) || !/^(p|h[1-6]|ul|ol)$/.test(last.name) || styled(last)) return;
       const own = parseDecls(getAttr(last, 'style') || '');
       if (own.some((d) => d.prop === 'margin' || d.prop === 'margin-bottom')) return;
       const next = { ...last, attrs: last.attrs.map((a) => ({ ...a })) };
@@ -1013,6 +1020,7 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
   addAnchors(content);
   markPositions(content);
   const lowerer = new Lowerer({ ...ctx, stackAt: out.stackAt, width: out.width, trimEnd: out.trimEnd });
+  if (out.trimEnd && ctx.deviceClasses) lowerer.deviceOnly = ctx.deviceClasses(out.styles);
   out.body = lowerer.nodes(content);
   out.generatedCss = lowerer.generatedCss();
   return out;

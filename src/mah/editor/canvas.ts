@@ -8,7 +8,7 @@ import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
 import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH, ownColors } from '../compile';
-import { CssItem, importantInMedia, longhands, markTextStyles, parseCss, printCss } from '../css';
+import { CssItem, deviceClasses, importantInMedia, longhands, markTextStyles, parseCss, printCss } from '../css';
 import { resolvePath } from '../include';
 import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
 import { compileStylesheet, stylesheetCached } from '../styles';
@@ -265,12 +265,14 @@ function linkCss(state: MahDocState): string {
 }
 
 /** `<body trim-end>`: as the compiler does (`trimEnd` in `lower.ts`). Not the lines and notes only the canvas shows. */
-function trimCss(state: MahDocState): string {
+function trimCss(state: MahDocState, css: string): string {
   if (!(state.body || []).some((a) => a.name === 'trim-end')) return '';
   const last = ':nth-last-child(1 of :not(.mahl-directive, .mahl-comment))';
-  const text = `${last}[data-mah-plain]`;
   const holder = `:is([data-gjs-type="${T.box}"][data-mah-box], [data-gjs-type="${T.col}"])`;
-  return `${holder} > ${text}, ${holder} > .mahl-slot${last} > ${text} { margin-bottom: 0 !important; }`;
+  const rule = (own: string, important = '') => `${holder} > ${last}${own}, ${holder} > .mahl-slot${last} > ${last}${own} { margin-bottom: 0${important}; }`;
+  // One with a class for a device only: what that says there still wins.
+  const device = Array.from(deviceClasses(parseCss(css)), (name) => `[data-mah-plain="${name}"]`);
+  return [rule('[data-mah-plain=""]', ' !important'), device.length ? rule(`:is(${device.join(', ')})`) : ''].join('\n');
 }
 
 /** `<body link-hover link-underline="hover">`: text links under the pointer, not buttons and block menus. */
@@ -330,7 +332,7 @@ export function canvasCss(editor: Editor): string {
   const state = getMahState(editor);
   if (!state) return '';
   const css = documentCss(state, true);
-  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), layoutRules(editor), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state), linkHoverCss(state), ROOT_CSS, hoverRules(editor), hiddenCss(editor)].join('\n');
+  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), layoutRules(editor), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state, css), linkHoverCss(state), ROOT_CSS, hoverRules(editor), hiddenCss(editor)].join('\n');
 }
 
 /** The wrapper stands in for `<body>`: its class and style, and the column rules' anchor. */

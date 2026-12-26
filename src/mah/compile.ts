@@ -7,12 +7,12 @@
  * The host's `readFile` is the only I/O.
  */
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
-import { CssItem, GENERATED_STYLE_ATTR, importantInMedia, inlineCss, markTextStyles, parseCss, parseDecls, printCss } from './css';
+import { CssItem, GENERATED_STYLE_ATTR, deviceClasses, importantInMedia, inlineCss, markTextStyles, parseCss, parseDecls, printCss } from './css';
 import { printMah } from './format';
 import { shareMargins } from './gaps';
 import { MahHost, expandIncludes, resolvePath } from './include';
 import { toHex } from './color';
-import { MARK, lowerDocument } from './lower';
+import { LoweredDocument, MARK, lowerDocument } from './lower';
 import { parseMah } from './parse';
 import { finish, layoutPass, lowerDividers, lowerLists, rewriteSelectors } from './outlook';
 import { boxMediaMargins, plainColor, postProcess } from './post';
@@ -179,16 +179,18 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   diagnostics.push(...parsed.diagnostics);
 
   const expanded = expandIncludes(parsed.doc.children, { host, file: path, diagnostics }, src);
-  const doc = lowerDocument(expanded, { file: path, src, diagnostics });
 
-  // Stylesheets in document order.
-  const items: CssItem[] = [];
-  for (const s of doc.styles) {
-    const sheet = s.href ? compileStylesheet(resolvePath(path, s.href), host, diagnostics) : s.css || '';
-    // <style media="…">: its rules only apply there, so they stay in a media block (never inlined).
-    const rules = sheet ? parseCss(s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) : [];
-    items.push(...(s.href || s.media ? rules : markTextStyles(rules)));
-  }
+  // Stylesheets in document order; read once, by whoever needs them first.
+  let sheets: CssItem[] | undefined;
+  const readSheets = (styles: LoweredDocument['styles']): CssItem[] =>
+    (sheets ??= styles.flatMap((s) => {
+      const sheet = s.href ? compileStylesheet(resolvePath(path, s.href), host, diagnostics) : s.css || '';
+      // <style media="…">: its rules only apply there, so they stay in a media block (never inlined).
+      const rules = sheet ? parseCss(s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) : [];
+      return s.href || s.media ? rules : markTextStyles(rules);
+    }));
+  const doc = lowerDocument(expanded, { file: path, src, diagnostics, deviceClasses: (styles) => deviceClasses(readSheets(styles)) });
+  const items = readSheets(doc.styles);
   // The email's own colours win over the stylesheet's for the plain tags, not over a class.
   const own = ownColors(doc.textColor, doc.linkColor);
   if (own) items.push(...parseCss(own));

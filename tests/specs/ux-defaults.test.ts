@@ -154,6 +154,18 @@ describe('in the email', () => {
   });
 });
 
+test('trim-end: a class for a device only doesn’t bring the space back', () => {
+  const css = 'p { margin: 0 0 16px; } .c { color: #00ff00; } @media (max-width: 600px) { .p-1 { font-size: 20px; } .p-2 { margin-bottom: 8px; } .c { font-size: 20px; } }';
+  const last = (cls: string) => /<p[^>]*>A<\/p>/.exec(compile(`<box><p class="${cls}">A</p></box>`, ' trim-end', css))![0];
+  expect(last('p-1')).toMatch(/margin-bottom:0/);
+  expect(last('p-1 p-2')).toMatch(/margin-bottom:0/);
+  // A look of its own, everywhere: as written.
+  expect(last('c')).not.toMatch(/margin-bottom:0/);
+  expect(last('p-1 c')).not.toMatch(/margin-bottom:0/);
+  // What it says for the device stays.
+  expect(compile('<box><p class="p-2">A</p></box>', ' trim-end', css)).toMatch(/@media[^{]*\{[^@]*\.p-2[^}]*margin-bottom:\s*8px\s*!important/);
+});
+
 test('the email’s panel has the setting', async () => {
   await open('<section><p>A</p></section>');
   const { el } = mahEmailSections(editor);

@@ -217,7 +217,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       if (tag === 'box') set['data-mah-box'] = '';
       if (tag === 'box' || tag === 'section') set['data-mah-cell'] = '';
       // The compiler's `trim-end` is for these.
-      if (/^(p|h[1-6]|ul|ol)$/.test(tag) && !own.class && !/(^|[;\s])margin(-bottom)?\s*:/.test(own.style || '')) set['data-mah-plain'] = '';
+      if (/^(p|h[1-6]|ul|ol)$/.test(tag) && !/(^|[;\s])margin(-bottom)?\s*:/.test(own.style || '')) set['data-mah-plain'] = (own.class || '').trim();
       if (this.__isDraggable?.()) set.draggable = 'true';
       if (model.get('mahFrozen')) set.contenteditable = 'false';
       const style = [layout.style, own.style].filter(Boolean).join(';');

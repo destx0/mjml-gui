@@ -4,6 +4,7 @@
  * same way; one of them opens like a project's.
  * The page itself is Svelte (HomePage.svelte).
  */
+import { boardOf } from '../../../mah/variants';
 import type { Editor } from 'grapesjs';
 import { titled } from '../../../core/contextMenu';
 import { cmdSettings } from '../../../core/contracts';
@@ -429,7 +430,8 @@ export function createHome(editor: Editor, session: Session) {
     if (file) {
       const project = session.state.project?.id === id ? session.state.project : ws.project(id);
       const names = await (file.kind === 'email' ? project.emails() : project.components());
-      if (!names.includes(file.name)) {
+      const board = file.kind === 'component' && boardOf(file.name);
+      if (!names.includes(board ? `${board}.mah` : file.name)) {
         toast(`There's no ${file.kind} “${file.name}” in this project.`, { kind: 'error' });
         target = undefined;
       }

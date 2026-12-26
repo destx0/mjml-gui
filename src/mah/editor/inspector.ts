@@ -74,6 +74,7 @@ import { T, includeSlotsOf } from './convert';
 import { mahLogicSection } from './logic';
 import { componentTargetOf } from './extract';
 import { ownerOf, useEverywhere, useInfo, useOriginal } from './componentEdit';
+import { type Family, askNewVariant, chooseVariant, familyOfUse, onBoard, showVariants } from './variants';
 import { setStackedOn, stackedOn } from './rowLayout';
 import { Tier, hiddenOn, setHiddenOn, toggleHidden } from './visibility';
 import { evEditComponent, getMahState } from './state';
@@ -1016,6 +1017,29 @@ function styleSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElem
   return sec.el;
 }
 
+/** Which of its variants it is; a new one; all of them side by side. */
+function variantField(editor: Editor, cmp: Component, now: Family): HTMLElement {
+  const wrap = h('div', { class: 'mah-field-wrap' });
+  const board = onBoard(editor);
+  if (!board) {
+    const box = h('label', { class: `${CLS}-input ${CLS}-select`, 'data-attr': 'variant' });
+    const select = h('select', { 'aria-label': 'Variant' }, now.all.map((v) => `<option value="${escapeHtml(v.tag)}">${escapeHtml(v.label)}</option>`).join('')) as HTMLSelectElement;
+    select.value = now.tag;
+    select.disabled = now.all.length < 2;
+    select.addEventListener('change', () => chooseVariant(editor, cmp, select.value));
+    box.append(select, h('span', { class: `${CLS}-chev` }, uiIcon('chevron')));
+    wrap.appendChild(box);
+  } else wrap.appendChild(h('div', { class: `${CLS}-mono mah-path` }, escapeHtml(now.all.find((v) => v.tag === now.tag)?.label || now.tag)));
+  const button = (icon: UiIconName, title: string, run: () => void) => {
+    const b = h('button', { type: 'button', class: `${CLS}-btn ${CLS}-btn-icon`, title, 'aria-label': title }, uiIcon(icon));
+    b.addEventListener('click', run);
+    wrap.appendChild(b);
+  };
+  button('plus', `New variant of ${now.root}`, () => void askNewVariant(editor, cmp));
+  board || button('viewPictures', `All variants of ${now.root} side by side`, () => showVariants(editor, now.root));
+  return wrap;
+}
+
 /** A component use's typed props (from `{{name | default}}`), Edit component action, and content areas. */
 function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement {
   const state = getMahState(editor)!;
@@ -1033,7 +1057,7 @@ function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEl
     editBtn.addEventListener('click', () => editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }));
     fileRow.appendChild(editBtn);
   }
-  if (state.files[path] !== undefined) {
+  if (state.files[path] !== undefined && !onBoard(editor)) {
     const detach = h(
       'button',
       { type: 'button', class: `${CLS}-link`, title: 'Replace this use with the component’s content as ordinary blocks (it no longer follows the component file)' },
@@ -1043,6 +1067,8 @@ function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEl
     fileRow.appendChild(detach);
   }
   sec.content.appendChild(rowOf('File', fields, fileRow));
+  const variants = familyOfUse(editor, cmp);
+  if (variants) sec.content.appendChild(rowOf('Variant', fields, variantField(editor, cmp, variants)));
   const info = useInfo(editor, cmp);
   if (info) {
     const link = (label: string, title: string, run: () => void) => {
@@ -1050,9 +1076,9 @@ function includeSection(editor: Editor, cmp: Component, fields: Field[]): HTMLEl
       b.addEventListener('click', run);
       return b;
     };
-    const about = info.shared ? 'Click a part of it to change it: this one becomes a version of its own, the others stay as they are' : 'Click a part of it to change it: the change goes into the component';
+    const about = info.shared ? 'Click a part of it to change it: this one becomes a variant of its own, the others stay as they are' : 'Click a part of it to change it: the change goes into the component';
     const usedRow = h('div', { class: 'mah-field-wrap', title: about });
-    usedRow.appendChild(h('div', { class: `${CLS}-mono mah-path` }, info.count > 1 ? `in ${info.count} places` : 'only here'));
+    usedRow.appendChild(h('div', { class: `${CLS}-mono mah-path` }, onBoard(editor) ? (info.count ? `in ${info.count} place${info.count === 1 ? '' : 's'}` : 'not yet') : info.count > 1 ? `in ${info.count} places` : 'only here'));
     sec.content.appendChild(rowOf('Used', fields, usedRow));
     if (info.original) {
       const name = info.original.replace(/\.mah$/, '');

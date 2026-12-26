@@ -19,6 +19,7 @@ import type { Home } from '../../workspace/ui/home';
 import type { Topbar } from '../../workspace/ui/topbar';
 import { openInVsCode } from '../../workspace/ui/vscode';
 import { Project, ProjectInfo } from '../../workspace/workspace';
+import { boardOf } from '../../mah/variants';
 import { bind } from '../catalog';
 import { branchStep } from '../steps';
 import { TextFile, textRows } from '../textSearch';
@@ -236,6 +237,8 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
     const style = showing ? dock?.getOpenStylesheet() : null;
     const prev = before;
     const title = file?.name;
+    // Variants side by side: no file of its own.
+    const board = file?.kind === 'component' && !!boardOf(file.name);
     return bind({
       'go.back': showing && trail.length > 0 && { detail: trail[trail.length - 1].name, run: () => backTo(editor, session, trail.length - 1) },
       'go.previous': !!prev && !!workspace && { detail: prev.file.name, run: () => openFile(prev.project, prev.file) },
@@ -246,10 +249,10 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
       'file.demo': !!project && showing && (() => files.newMahDemo()),
       'file.import': !!project && showing && (() => files.pickFiles()),
       'file.paste': !!project && showing && (() => files.pasteEmail()),
-      'file.rename': showing && !!file && { detail: style ? style.path : title, run: () => (style ? files.renameStylesheetEntry(style.path, style.scope) : files.renameFile(file.kind, file.name)) },
+      'file.rename': showing && !!file && !board && { detail: style ? style.path : title, run: () => (style ? files.renameStylesheetEntry(style.path, style.scope) : files.renameFile(file.kind, file.name)) },
       'file.duplicate': showing && file?.kind === 'email' && { detail: title, run: () => files.duplicate(file.name) },
-      'file.toLibrary': showing && file?.kind === 'component' && !project?.isLibrary && { detail: title, run: () => files.addComponentToLibrary(file.name) },
-      'file.delete': showing && !!file && { detail: style ? style.path : title, danger: true, run: () => (style ? files.removeStylesheet(style.path, style.scope) : files.removeFile(file.kind, file.name)) },
+      'file.toLibrary': showing && !board && file?.kind === 'component' && !project?.isLibrary && { detail: title, run: () => files.addComponentToLibrary(file.name) },
+      'file.delete': showing && !!file && !board && { detail: style ? style.path : title, danger: true, run: () => (style ? files.removeStylesheet(style.path, style.scope) : files.removeFile(file.kind, file.name)) },
       'file.vscode': showing && !!file && (() => openInVsCode(session, { scope: 'file' })),
       'project.vscode': showing && (() => openInVsCode(session, { scope: 'project' })),
       'workspace.vscode': !!workspace && (() => openInVsCode(session, { scope: 'workspace' })),

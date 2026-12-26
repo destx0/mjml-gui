@@ -63,7 +63,7 @@ export async function openInVsCode(session: Session, opts: { scope: 'file' | 'pr
   if (opts.scope !== 'workspace' && projectId) target += `/${projectId}`;
   if (opts.scope === 'file' && session.state.file && session.state.project) {
     await session.flush();
-    target += `/${session.pathOf(session.state.file)}`;
+    target += `/${session.pathOf(session.diskFile(session.state.file))}`;
   }
   window.location.href = vscodeUrl(target);
 }

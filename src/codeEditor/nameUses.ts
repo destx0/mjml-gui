@@ -4,6 +4,7 @@
  */
 import { COMPONENT_TAG_RE, componentTagFor } from '../mah/ast';
 import { PROP_RE, componentLists, componentProps } from '../mah/include';
+import { variantMark } from '../mah/variants';
 import { lexVelocity } from '../templating/velocity';
 import { type SourceTag, sourceTags } from './sourceTags';
 
@@ -195,7 +196,11 @@ export function usesOfName(files: Files, name: ProjectName): NameUse[] {
     }
     if (!isMah(path)) continue;
     const tags = sourceTags(src);
-    if (name.kind === 'component') add(tags.filter((t) => fileOfUse(t, files) === name.component).flatMap((t) => namePart(t) || []));
+    if (name.kind === 'component') {
+      add(tags.filter((t) => fileOfUse(t, files) === name.component).flatMap((t) => namePart(t) || []));
+      const mark = variantMark(src);
+      mark?.name === name.name && add([mark]);
+    }
     else {
       if (path === name.component) add(placeholders(src).filter((p) => p.name === name.name));
       add(tags.filter((t) => propsOwner(t, files) === name.component).flatMap((t) => t.attrs.filter((a) => a.name === name.name).map((a) => ({ start: a.from, end: a.from + a.name.length }))));

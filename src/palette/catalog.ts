@@ -131,6 +131,8 @@ const GROUPS = {
     'view.tabsLeft': c('Show, hide and reorder the side views', 'panelLeft', 'arrange order files layers search changes graph customise'),
     'view.tab.design': c('Show Design', 'settings', 'panel tab inspector'),
     'view.find.design': c('Search the Design panel', 'search', 'find property setting style css field inspector', keys('Mod+Alt+F')),
+    'component.newVariant': c('New variant of this component', 'plus', 'version copy outline solid button'),
+    'component.variants': c('Variants side by side', 'viewPictures', 'component page all versions compare edit'),
     'view.find.elements': c('Search elements', 'search', 'find block component add panel'),
     'view.tab.elements': c('Show Elements', 'blocks', 'panel tab add'),
     'view.tab.inspector': c('Inspector', 'code', 'show devtools elements styles html dom inspect panel tab', keys('Alt+I')),

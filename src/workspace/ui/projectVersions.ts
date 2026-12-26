@@ -66,7 +66,7 @@ export function createProjectVersions(editor: Editor, session: Session, shell?: 
       if (!(open && open.kind === kind && open.name === name)) await session.openFile({ kind, name });
       dock.showTab('source');
     },
-    currentPath: () => (session.state.file ? session.pathOf(session.state.file) : undefined),
+    currentPath: () => (session.state.file ? session.pathOf(session.diskFile(session.state.file)) : undefined),
     suggest: () => {
       const { file, projectName } = session.state;
       return pref('versionMessage').replace(/\{file\}/g, file?.name || 'project').replace(/\{project\}/g, projectName || 'project').trim() || `Update ${file?.name || 'project'}`;

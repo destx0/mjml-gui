@@ -9,6 +9,8 @@ import { ensureCodeDock } from '../codeEditor/toggleCodeDock';
 import { setExportName } from '../exportFiles';
 import type { Editor } from 'grapesjs';
 import { evEditComponent } from '../mah/editor/state';
+import { evVariants } from '../mah/editor/variants';
+import { mountVariantBoard } from '../ui/variants/board';
 import { Shell, evShellReady, getShell } from '../ui/shell';
 import { setTemplateDataStore } from '../templating';
 import { Session, createSession, evState } from './session';
@@ -59,12 +61,15 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
     },
     async load() {
       const { project, file } = session.state;
-      return project && file ? project.readData(file.kind, file.name) : null;
+      if (!project || !file) return null;
+      const { kind, name } = session.diskFile(file);
+      return project.readData(kind, name);
     },
     async save(text) {
       const { project, file } = session.state;
       if (!project || !file) return;
-      await project.writeData(file.kind, file.name, text.endsWith('\n') ? text : `${text}\n`);
+      const { kind, name } = session.diskFile(file);
+      await project.writeData(kind, name, text.endsWith('\n') ? text : `${text}\n`);
       session.refreshStatus();
     },
   }, editor);
@@ -89,6 +94,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
       const offPalette = mountAppPalette(editor, { session, home, topbar, go: router?.open ?? plainGo(editor, home) });
       editor.on('destroy', offPalette);
       mountPathBar(editor);
+      mountVariantBoard(editor);
       editor.on('destroy', mountAppContextMenu(editor));
     };
     const shell = getShell(editor);
@@ -160,5 +166,11 @@ function followComponentEdits(editor: Editor, session: Session) {
     if (!project || !ref) return;
     if (!(await project.components()).includes(ref)) return toast(`“${ref}” isn't in this project.`, { kind: 'error' });
     await openFromHere(editor, session, { kind: 'component', name: ref });
+  });
+  editor.on(evVariants, async ({ name }: { name: string }) => {
+    const { file, trail } = session.state;
+    // Open already: drawn again with what there is now.
+    if (file?.kind === 'component' && file.name === name) await session.openFile(file, { trail });
+    else await openFromHere(editor, session, { kind: 'component', name });
   });
 }

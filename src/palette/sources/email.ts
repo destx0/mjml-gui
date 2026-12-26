@@ -21,6 +21,9 @@ import { T } from '../../mah/editor/convert';
 import { getResponsive } from '../../responsive';
 import { openConditions } from '../../mah/editor/conditions';
 import { compareFlags, textFlags } from '../../mah/editor/textFlags';
+import { tagOfFile } from '../../mah/variants';
+import { askNewVariant, family, familyOfUse, onBoard, showVariants } from '../../mah/editor/variants';
+import { ownerOf } from '../../mah/editor/componentEdit';
 import { canExtractMah, createMahComponentFrom, extractRange } from '../../mah/editor/extract';
 import { cmdJoin, cmdMove, joinOptions } from '../../mah/editor/drag';
 import { insertBlock } from '../../mah/editor/keys';
@@ -357,6 +360,10 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     /** On the source itself, whatever tab was open. */
     const source = (fn: () => unknown) => code(() => (dock?.showTab('source'), fn()));
     const file = !!session.state.file;
+    const owner = el ? (el.get('type') === T.include ? el : ownerOf(el)) : undefined;
+    // Of what is selected, else of the component that is open.
+    const openTag = tagOfFile(getMahState(editor)?.path || '');
+    const kin = owner ? familyOfUse(editor, owner) : openTag ? family(editor, openTag) : undefined;
     const several = editor.getSelectedAll() as Component[];
     /** What one condition or loop can go around, in words. */
     const wraps = el && wrapRange(several) ? (several.length > 1 ? `${several.length} blocks` : name) : undefined;
@@ -407,6 +414,8 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
         several.length > 1
           ? !!extractRange(several) && { detail: `${several.length} blocks`, run: () => createMahComponentFrom(editor, several) }
           : canExtractMah(el) && { detail: name, run: () => createMahComponentFrom(editor, el) },
+      'component.newVariant': !!owner && { detail: owner.getName(), run: () => askNewVariant(editor, owner) },
+      'component.variants': !!kin && !onBoard(editor) && { detail: kin.root, run: () => showVariants(editor, kin.root) },
       'edit.if': !!wraps && { detail: wraps, step: wrapStep('if') },
       'edit.each': !!wraps && { detail: wraps, step: wrapStep('each') },
       'edit.elseif': block?.kind === 'if' && (() => addMahBranch(editor, el!, 'elseif')),

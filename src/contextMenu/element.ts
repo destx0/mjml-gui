@@ -32,6 +32,8 @@ import { evEditComponent, getMahState } from '../mah/editor/state';
 import { TEXT_KINDS, textKindOf, useForAll } from '../mah/editor/textStyles';
 import { type Tier, hiddenOn, setHiddenOn, toggleHidden } from '../mah/editor/visibility';
 import { type ElementItem, listElements } from '../ui/elements/catalog';
+import { askRenameVariant } from '../mah/editor/renameVariant';
+import { askNewVariant, chooseVariant, deleteVariant, familyOfUse, onBoard, showVariants } from '../mah/editor/variants';
 import { peekElement } from '../ui/elements/peek';
 import { getShell } from '../ui/shell';
 import { showField } from '../ui/showField';
@@ -109,12 +111,37 @@ function showInCode(editor: Editor, cmp: Component) {
 }
 
 /** What can be done with a component where it is used; `part`: asked from a block in it. */
-function ofComponent(editor: Editor, use: Component, part = false): MenuItem[] {
+export function ofComponent(editor: Editor, use: Component, part = false): MenuItem[] {
   const out: MenuItem[] = [];
   const state = getMahState(editor);
   const path = state ? componentTargetOf(use, state).path || '' : '';
   if (!state || state.files[path] === undefined) return out;
   if (path.startsWith('components/')) out.push({ label: 'Edit component', icon: 'component', hint: part ? undefined : 'Double-click', run: () => void editor.trigger(evEditComponent, { ref: path.slice('components/'.length) }) });
+  const now = familyOfUse(editor, use);
+  if (now) {
+    const board = onBoard(editor);
+    const { count = 0 } = now.all.find((v) => v.tag === now.tag) || {};
+    const make = { label: 'New variant…', icon: 'plus' as const, run: () => void askNewVariant(editor, use) };
+    if (board) {
+      out.push(make, { label: 'Open on its own', icon: 'component', run: () => void editor.trigger(evEditComponent, { ref: `${now.tag}.mah` }) });
+      out.splice(0, out.length - 2);
+      now.tag !== now.root && out.push({ label: 'Rename…', icon: 'tText', run: () => void askRenameVariant(editor, now.tag) });
+      now.tag !== now.root && !count && out.push({ label: 'Delete', icon: 'trash', danger: true, run: () => deleteVariant(editor, now.tag) });
+      return out;
+    }
+    const pictures = new Map(listElements(editor).flatMap((i) => (i.component ? [[i.component.tag, i] as const] : [])));
+    out.push({
+      label: 'Variant',
+      icon: 'component',
+      hint: now.all.find((v) => v.tag === now.tag)?.label,
+      items: () => [
+        ...now.all.map((v): MenuItem => ({ label: v.label, checked: v.tag === now.tag, preview: pictures.has(v.tag) ? (row, list) => peekElement(editor, pictures.get(v.tag)!, list, row) : undefined, run: () => chooseVariant(editor, use, v.tag) })),
+        SEP,
+        make,
+        { label: 'All side by side', icon: 'viewPictures', run: () => showVariants(editor, now.root) },
+      ],
+    });
+  }
   const info = part ? undefined : useInfo(editor, use);
   if (info?.original) {
     const name = info.original.replace(/\.mah$/, '');

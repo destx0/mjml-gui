@@ -4,6 +4,7 @@
  * is made of (its outer tag): sections, cards, and the small parts that go
  * inside them. Those the project doesn't have yet keep a group of their own.
  */
+import { withoutMark } from '../../mah/variants';
 import type { Editor } from 'grapesjs';
 import { MahElement, isComponentUse } from '../../mah/ast';
 import { componentProps, componentTarget } from '../../mah/include';
@@ -150,7 +151,7 @@ export function listElements(editor: Editor): ElementItem[] {
       const made = componentGroup(path, files);
       const group: GroupId = from === 'lib' ? 'library' : from === 'ready' ? 'ready' : made;
       const kind = GROUPS.find((g) => g.id === group)!.label;
-      const note = componentNote(src);
+      const note = componentNote(withoutMark(src));
       return {
         id,
         key,

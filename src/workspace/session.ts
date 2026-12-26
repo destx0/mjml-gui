@@ -13,6 +13,9 @@ import { setSavedLinks } from '../inspector/links';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
 import { createWorkspace, isMahName, Project, Workspace } from './workspace';
+import { boardOf, boardPath, fileOfTag } from '../mah/variants';
+import { lockBoard } from '../ui/variants/lockBoard';
+import { boardSource } from '../ui/variants/source';
 import { closeMah, ensureSassForSource, isMahActive, loadMahSource, updateMahFiles } from '../mah/editor';
 import { toast } from './ui/kit';
 
@@ -69,8 +72,10 @@ export function createSession(editor: Editor) {
   // .mah comes back canonically formatted already.
   const readCanvas = () => String(editor.Commands.run(cmdGetSource) || '');
 
-  const pathOf = (file: OpenFile) => (file.kind === 'email' ? state.project!.emailPath(file.name) : state.project!.componentPath(file.name));
-  const read = (file: OpenFile) => (file.kind === 'email' ? state.project!.readEmail(file.name) : state.project!.readComponent(file.name));
+  /** A component whose variants are open side by side: not a file. */
+  const board = (file: OpenFile | null) => (file?.kind === 'component' ? boardOf(file.name) : undefined);
+  const pathOf = (file: OpenFile) => (board(file) ? boardPath(board(file)!) : file.kind === 'email' ? state.project!.emailPath(file.name) : state.project!.componentPath(file.name));
+  const read = async (file: OpenFile) => (board(file) ? boardSource(await allMahFiles(), board(file)!) : file.kind === 'email' ? state.project!.readEmail(file.name) : state.project!.readComponent(file.name));
   const write = (file: OpenFile, src: string) => (file.kind === 'email' ? state.project!.writeEmail(file.name, src) : state.project!.writeComponent(file.name, src));
 
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -138,7 +143,7 @@ export function createSession(editor: Editor) {
     timer && clearTimeout(timer);
     timer = null;
     const file = state.file;
-    if (!file || !state.project || loading) return;
+    if (!file || !state.project || loading || board(file)) return;
     const text = readCanvas();
     if (text === loadedText && text !== diskText && diskText) return; // untouched canvas: keep the file's own formatting
     if (text === diskText) return;
@@ -157,7 +162,7 @@ export function createSession(editor: Editor) {
   };
 
   const schedule = () => {
-    if (loading || !state.file) return;
+    if (loading || !state.file || board(state.file)) return;
     timer && clearTimeout(timer);
     timer = setTimeout(flush, pref('projectAutoSaveMs'));
   };
@@ -166,10 +171,11 @@ export function createSession(editor: Editor) {
   const loadIntoCanvas = async (src: string, file: OpenFile | null = state.file) => {
     loading = true;
     try {
-      if (file && isMahName(file.name) && state.project) {
+      if (file && (isMahName(file.name) || board(file)) && state.project) {
         const files = await allMahFiles();
         await ensureSassForSource({ path: pathOf(file), src, files });
         loadMahSource(editor, { path: pathOf(file), src, files });
+        board(file) && lockBoard(editor);
       } else {
         // No file: an empty canvas.
         closeMah(editor);
@@ -279,7 +285,7 @@ export function createSession(editor: Editor) {
       const file = state.file;
       const emails = await state.project.emails();
       const components = await state.project.components();
-      const stillThere = file && (file.kind === 'email' ? emails : components).includes(file.name);
+      const stillThere = file && (file.kind === 'email' ? emails : components).includes(board(file) ? `${board(file)}.mah` : file.name);
       await refreshLibrary();
       if (stillThere) {
         const src = await read(file!);
@@ -345,6 +351,8 @@ export function createSession(editor: Editor) {
     filesChanged,
     emit,
     pathOf,
+    /** The file it is kept in: a component's own for its variants side by side. */
+    diskFile: (file: OpenFile): OpenFile => (board(file) ? { kind: 'component', name: fileOfTag(board(file)!).slice('components/'.length) } : file),
     readCanvas,
 
   };

@@ -65,7 +65,7 @@ const nodesOf = (src: string): MahNode[] => {
 const hasLogic = (n: MahElement): boolean => n.attrs.some((a) => /[$#]\w|\$[!{]/.test(a.value || '')) || n.children.some((c) => c.type === 'directive' || (c.type === 'element' && hasLogic(c)));
 
 /** Where the project uses the component: its settings and content, plain ones first. */
-function useIn(state: MahDocState, files: Record<string, string>, path: string): MahElement | undefined {
+function useIn(state: Pick<MahDocState, 'path'>, files: Record<string, string>, path: string): MahElement | undefined {
   const host = { readFile: (p: string) => files[p] };
   const found: MahElement[] = [];
   const emails = Object.keys(files).filter((p) => p.startsWith('emails/') && p !== state.path);
@@ -83,20 +83,21 @@ function useIn(state: MahDocState, files: Record<string, string>, path: string):
   return short.find((n) => !hasLogic(n)) || short.find((n) => n.attrs.length);
 }
 
-/** The component written out for its picture. */
-function exampleOf(state: MahDocState, files: Record<string, string>, path: string): MahNode {
+/** The component written out for its picture. `bare`: with only what it can't do without. */
+export function exampleOf(state: Pick<MahDocState, 'path'>, files: Record<string, string>, path: string, bare = false): MahNode {
   const src = files[path] || '';
   const file = path.slice('components/'.length);
   const use = useIn(state, files, path);
   const given = new Map((use?.attrs || []).filter((a) => a.name !== 'src').map((a) => [a.name, a]));
   const attrs: MahAttr[] = componentPropSpecs(src).flatMap((p): MahAttr[] => {
+    if (bare && p.default !== undefined) return [];
     if (given.has(p.name)) return [{ ...given.get(p.name)! }];
     if (p.default !== undefined) return [];
     const value = { color: '#8aa9b8', image: `cid:${p.name}`, url: '#', number: '24', boolean: 'true', select: p.options?.[0] || '', text: '', textarea: '' }[p.kind];
     return [{ name: p.name, value: value || readableName(p.name) }];
   });
   const { mahTag, mahAttrs } = componentUse(state.path, file, attrs);
-  const inside = (use?.children || []).filter((n) => n.type !== 'directive');
+  const inside = (bare ? [] : use?.children || []).filter((n) => n.type !== 'directive');
   return el(mahTag, mahAttrs, inside.some((n) => !isBlankText(n)) ? inside : starterItems(componentLists(src)));
 }
 

@@ -9,6 +9,8 @@ import { STYLE_PREFIX, createMahBinding, readAttr, setAttrs } from '../mah/edito
 import { blockKindLabel } from '../mah/editor/blockDefaults';
 import { bodyBinding } from '../mah/editor/inspector';
 import { insertBlock } from '../mah/editor/keys';
+import { rootOf } from '../mah/variants';
+import { showVariants } from '../mah/editor/variants';
 import { evEditComponent, getMahState } from '../mah/editor/state';
 import { appPreferences } from '../settings/preferences';
 import { GROUPS, listElements } from '../ui/elements/catalog';
@@ -44,6 +46,7 @@ export function elementsItems(editor: Editor, at: MenuAt): MenuItem[] | null {
       SEP,
       // Shared and ready-made ones become the project's own once used.
       !!component && !component.files && { label: 'Edit component', icon: 'component', run: () => void editor.trigger(evEditComponent, { ref: component.path.replace(/^components\//, '') }) },
+      !!component && !component.files && { label: 'Variants side by side', icon: 'viewPictures', run: () => showVariants(editor, rootOf(getMahState(editor)?.files || {}, component.tag)) },
       !!component && { label: 'Copy how it is written', icon: 'code', run: () => copyText(`<${component.tag} />`) },
       SEP,
       showAs(),

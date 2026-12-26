@@ -9,7 +9,10 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { componentTagFor } from '../ast';
+import { showHint } from '../../ui/hint';
 import { formatMah } from '../format';
+import { PROP_RE, componentProps } from '../include';
+import { isBoard, withoutMark } from '../variants';
 import { getAttrs, setAttrs } from './attrs';
 import { componentSourceOf } from './componentSource';
 import { T, includeSlotsOf, refreshInclude, showsExample } from './convert';
@@ -48,11 +51,12 @@ function usesOf(editor: Editor): Component[] {
 }
 
 /** How often the project uses a component file: in the open email, and in all other emails and components. */
-function countUses(editor: Editor, state: MahDocState, path: string): number {
+export function countUses(editor: Editor, state: MahDocState, path: string): number {
   const file = path.slice(FOLDER.length);
   const tag = componentTagFor(file);
   const re = new RegExp(`${tag ? `<${tag}(?=[\\s/>])|` : ''}<include\\b[^>]*\\bsrc=["'][^"']*?/?${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`, 'g');
-  let count = usesOf(editor).filter((u) => !ownerOf(u) && pathOf(u, state) === path).length;
+  // Side by side they are only shown.
+  let count = isBoard(state.path) ? 0 : usesOf(editor).filter((u) => !ownerOf(u) && pathOf(u, state) === path).length;
   Object.keys(state.files).forEach((p) => {
     if (p !== state.path && p.endsWith('.mah')) count += (state.files[p].match(re) || []).length;
   });
@@ -61,6 +65,8 @@ function countUses(editor: Editor, state: MahDocState, path: string): number {
 
 /** Is the component of this use, or one it is a part of, used elsewhere too? */
 function isShared(editor: Editor, state: MahDocState, use: Component): boolean {
+  // Side by side with its variants: that is the component itself.
+  if (isBoard(state.path) && !ownerOf(use)) return false;
   const path = pathOf(use, state);
   if (path && countUses(editor, state, path) > 1) return true;
   const owner = ownerOf(use);
@@ -96,7 +102,7 @@ export function useInfo(editor: Editor, use: Component): ComponentUseInfo | unde
 }
 
 /** Point a use at another component file. */
-function retarget(use: Component, path: string): void {
+export function retarget(use: Component, path: string): void {
   const file = path.slice(FOLDER.length);
   const tag = componentTagFor(file);
   if (tag && use.get('mahTag') !== 'include') use.set('mahTag', tag);
@@ -107,7 +113,7 @@ function retarget(use: Component, path: string): void {
 }
 
 /** Draw every component again (only what differs). */
-function redrawAll(editor: Editor, state: MahDocState): void {
+export function redrawAll(editor: Editor, state: MahDocState): void {
   usesOf(editor).forEach((u) => !ownerOf(u) && u.collection && refreshInclude(u, state, editor));
 }
 
@@ -126,7 +132,7 @@ export function useEverywhere(editor: Editor, use: Component): void {
   const base = baseOf(path);
   const alone = countUses(editor, state, path) === 1;
   editor.UndoManager.group(() => {
-    saveFiles(editor, state, { [base]: state.files[path], ...(alone ? { [path]: undefined } : {}) });
+    saveFiles(editor, state, { [base]: withoutMark(state.files[path]), ...(alone ? { [path]: undefined } : {}) });
     retarget(use, base);
   });
   redrawAll(editor, state);
@@ -149,9 +155,17 @@ export function useOriginal(editor: Editor, use: Component): void {
   editor.trigger('component:toggled');
 }
 
+/** On the component's own page a value that is a prop is its default. `taken`: the props whose default it became. */
+function asDefaults(src: string, values: Record<string, string>): { src: string; taken: string[] } {
+  const known = new Map(componentProps(src).flatMap((p) => (p.default === undefined ? [] : [[p.name, p.default] as const])));
+  const taken = Object.keys(values).filter((name) => known.has(name) && !/[{}]/.test(values[name]));
+  const out = src.replace(PROP_RE, (code, name: string, type: string | undefined, def: string | undefined) => (taken.includes(name) && def?.trim() === known.get(name) && values[name] !== known.get(name) ? `{{${name}${type ? `:${type}` : ''}${/\s\|/.test(code) ? ' | ' : '|'}${values[name]}}}` : code));
+  return { src: out, taken };
+}
+
 const LOCKS = ['selectable', 'hoverable', 'draggable', 'droppable', 'editable', 'copyable', 'removable', 'layerable', 'highlightable'];
 
-function lock(c: Component, locked: boolean): void {
+export function lock(c: Component, locked: boolean): void {
   if (!!c.get('mahFrozen') === locked) return;
   const own = (c as any).defaults || {};
   const next: Record<string, unknown> = { mahFrozen: locked };
@@ -250,10 +264,15 @@ export default function loadComponentEdit(editor: Editor) {
   const save = (use: Component, state: MahDocState, together: Set<string>): Saved | undefined => {
     const path = pathOf(use, state);
     if (!path || !use.collection) return undefined;
-    const { src, props } = componentSourceOf(use, path, editor);
+    const { src: drawn, props } = componentSourceOf(use, path, editor);
     const old = state.files[path];
+    const { src, taken } = isBoard(state.path) && !ownerOf(use) ? asDefaults(drawn, { ...Object.fromEntries(getAttrs(use).map((a) => [a.name, a.value ?? ''])), ...props }) : { src: drawn, taken: [] as string[] };
+    taken.forEach((name) => delete props[name]);
+    // It has no default: here it is only shown.
+    const [example] = isBoard(state.path) && !ownerOf(use) ? Object.keys(props) : [];
+    example && showHint(`${example} is filled in where the component is used: here it is an example`, { ms: 3500 });
     const changed = src !== formatMah(old);
-    if (!changed && !Object.keys(props).length) return undefined;
+    if (!changed && !Object.keys(props).length && !taken.length) return undefined;
     let to = path;
     um.extend(() => {
       if (changed) {
@@ -261,7 +280,8 @@ export default function loadComponentEdit(editor: Editor) {
         saveFiles(editor, state, { [to]: src });
         to !== path && retarget(use, to);
       }
-      const attrs = getAttrs(use);
+      const attrs = getAttrs(use).filter((a) => !taken.includes(a.name));
+      taken.length && use.set('mahAttrs', attrs);
       Object.keys(props).length && use.set('mahAttrs', [...attrs.map((a) => (a.name in props ? { ...a, value: props[a.name] } : a)), ...Object.keys(props).filter((n) => !attrs.some((a) => a.name === n)).map((name) => ({ name, value: props[name] }))]);
     });
     return { use, from: path, to, changed };
@@ -282,7 +302,7 @@ export default function loadComponentEdit(editor: Editor) {
       if (saved.some((x) => x.changed)) editor.trigger(evMahState, state);
       const version = saved.filter((x) => x.to !== x.from).pop();
       version &&
-        void tell(`This ${titleOf(version.from)} is now a version of its own, ${titleOf(version.to)}. The others stay as they were.`, 'Change them all', () => version.use.collection && useEverywhere(editor, version.use));
+        void tell(`This ${titleOf(version.from)} is now a variant of its own, ${titleOf(version.to)}. The others stay as they were.`, 'Change them all', () => version.use.collection && useEverywhere(editor, version.use));
     } finally {
       busy = false;
     }

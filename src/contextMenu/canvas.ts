@@ -119,7 +119,7 @@ export function canvasItems(editor: Editor, at: MenuAt): MenuItem[] | null {
   if (at.path.some((e) => e.matches('.gjs-rte-toolbar'))) return now ? writingItems(now) : null;
   const root = editor.getWrapper();
   // Its toolbar and grips, and the menu key, are about what is selected.
-  const onTools = overIt || (!inEmail && at.path.some((e) => e.matches('.gjs-toolbar, .gjs-badge, .mah-ov-badge, .gjs-resizer, [class*="grip"]:not(.mjml-frame-grip), button')));
+  const onTools = overIt || (!inEmail && at.path.some((e) => e.matches('.mj-path, .gjs-toolbar, .gjs-badge, .mah-ov-badge, .gjs-resizer, [class*="grip"]:not(.mjml-frame-grip), button')));
   if (at.keyboard) placeAt(editor, at);
   // Between two columns: about both.
   const between = at.path.some((e) => e.matches('.mah-ov-grip, .mah-ov-gap')) && closest(editor.getSelected(), (c) => kindOf(c) === 'row');

@@ -5,7 +5,7 @@
  */
 export { registerMahLanguage, defineMahTheme, monacoThemeName, setCompletionContext } from './mahLanguage';
 export { attachTagHelp } from './tagHover';
-export { nameDiagnostics } from './tagActions';
+export { tagDiagnostics } from './valueChecks';
 export { contextOf } from './projectContext';
 export { attachClassLinks } from './classLinks';
 export { enableTagColorizer } from './tagColorizer';

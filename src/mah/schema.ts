@@ -20,6 +20,11 @@ export interface AttrSpec {
   needs?: string;
   /** Units a number can take (`16` → `16px`). */
   units?: string[];
+  /** Nothing but `values` does something (and `also`, which isn't offered). Without it they are only suggestions. */
+  closed?: true;
+  also?: string[];
+  /** Only a number: `px` may follow, `size` takes % too, `count` nothing. */
+  number?: 'px' | 'size' | 'count';
 }
 
 /** Would the attribute do something on a tag that has `attrs`? */
@@ -54,8 +59,8 @@ export interface TagSpec {
   empty?: boolean;
 }
 
-const ALIGN: AttrSpec = { doc: 'Where it sits', values: ['left', 'center', 'right'] };
-const VALIGN: AttrSpec = { doc: 'Vertical alignment', values: ['top', 'middle', 'bottom'] };
+const ALIGN: AttrSpec = { doc: 'Where it sits', values: ['left', 'center', 'right'], closed: true, also: ['justify', 'char'] };
+const VALIGN: AttrSpec = { doc: 'Vertical alignment', values: ['top', 'middle', 'bottom'], closed: true, also: ['baseline'] };
 const WIDTH: AttrSpec = { doc: 'Width: px or %', units: ['px', '%'] };
 const HOVER_NOTE = 'Apple Mail, Gmail on the web and Outlook.com show it; elsewhere the button stays as it is.';
 const HREF: AttrSpec = { doc: 'Address: https://…, mailto:, tel:, #anchor or a token', kind: 'link' };
@@ -66,14 +71,14 @@ export const GLOBAL_ATTRS: Record<string, AttrSpec> = {
   class: { doc: 'Classes from the stylesheet', kind: 'class' },
   style: { doc: 'Inline CSS', kind: 'style' },
   id: { doc: 'Links to #id jump here' },
-  'hide-on': { doc: 'Hide on phones, or on desktop (and in Outlook)', values: ['mobile', 'desktop'] },
+  'hide-on': { doc: 'Hide on phones, or on desktop (and in Outlook)', values: ['mobile', 'desktop'], closed: true },
   'hide-at': { doc: 'Width hide-on switches at (px)', default: 'the width columns stack at', units: ['px'] },
-  dir: { doc: 'Text direction', values: ['ltr', 'rtl'] },
+  dir: { doc: 'Text direction', values: ['ltr', 'rtl'], closed: true, also: ['auto'] },
   lang: { doc: 'Language, for screen readers', values: ['en', 'fr', 'de', 'es', 'nl', 'ar'] },
   title: { doc: 'Tooltip' },
   role: { doc: 'ARIA role', values: ['presentation', 'img', 'heading'] },
   'aria-label': { doc: 'Name for screen readers' },
-  'aria-hidden': { doc: 'Skipped by screen readers', values: ['true'] },
+  'aria-hidden': { doc: 'Skipped by screen readers', values: ['true'], closed: true, also: ['false'] },
   into: { doc: 'Content area of the component this goes into' },
 };
 
@@ -116,7 +121,7 @@ export const TAGS: Record<string, TagSpec> = {
       fluid: { doc: 'Stack without media queries (Gmail apps)', kind: 'bool', unless: ['no-stack', 'stack-on'], note: 'Gmail’s apps drop media queries for some accounts: a fluid row stacks there too.' },
       'stack-on': { default: 'mobile', unless: ['no-stack', 'fluid'], doc: 'The devices columns are stacked on, side by side on the others', values: ['desktop', 'desktop tablet', 'desktop mobile', 'tablet', 'tablet mobile', 'mobile'] },
       'tablet-at': { needs: 'stack-on', doc: 'Tablets are up to this wide, for stack-on (px)', default: '991px', units: ['px'] },
-      dir: { doc: 'rtl: the last column shows first on desktop', values: ['ltr', 'rtl'], default: 'ltr' },
+      dir: { doc: 'rtl: the last column shows first on desktop', values: ['ltr', 'rtl'], closed: true, also: ['auto'], default: 'ltr' },
       width: { ...WIDTH, default: '100%' },
       align: ALIGN,
     },
@@ -151,7 +156,7 @@ export const TAGS: Record<string, TagSpec> = {
     example: '<img src="cid:logo" alt="Little Wren Coffee" width="160">',
     note: 'Classic Outlook ignores a width set in CSS: give it the attribute.',
     snippet: ' src="$1" alt="$2" width="$3" />$0',
-    attrs: { src: SRC, alt: { doc: 'What it shows; empty when decorative' }, width: { doc: 'Width in px (Outlook needs it)' }, height: { doc: 'Height in px' }, align: ALIGN, srcset: { doc: 'Retina sources' } },
+    attrs: { src: SRC, alt: { doc: 'What it shows; empty when decorative' }, width: { doc: 'Width in px (Outlook needs it)', number: 'size' }, height: { doc: 'Height in px', number: 'size' }, align: { ...ALIGN, also: ['top', 'middle', 'bottom', 'baseline', 'texttop', 'absmiddle', 'absbottom'] }, srcset: { doc: 'Retina sources' } },
   },
   a: { doc: 'Link', snippet: ' href="${1:https://}">$0</a>', attrs: { href: HREF, target: { doc: 'Where it opens', values: ['_blank'] }, rel: { doc: 'With target="_blank"', values: ['noopener'] } } },
   p: { doc: 'Paragraph' },
@@ -172,7 +177,7 @@ export const TAGS: Record<string, TagSpec> = {
   sub: { doc: 'Subscript' },
   br: { doc: 'Line break', snippet: ' />$0' },
   ul: { doc: 'Bulleted list', snippet: '>\n\t<li>$0</li>\n</ul>' },
-  ol: { doc: 'Numbered list', snippet: '>\n\t<li>$0</li>\n</ol>', attrs: { start: { doc: 'First number' }, type: { doc: 'Numbering', values: ['1', 'a', 'A', 'i', 'I'] } } },
+  ol: { doc: 'Numbered list', snippet: '>\n\t<li>$0</li>\n</ol>', attrs: { start: { doc: 'First number' }, type: { doc: 'Numbering', values: ['1', 'a', 'A', 'i', 'I'], closed: true } } },
   li: { doc: 'List item', inside: ['ul', 'ol'] },
   hr: { doc: 'Divider line', snippet: ' />$0', attrs: { align: ALIGN } },
   blockquote: { doc: 'Quote' },
@@ -181,7 +186,7 @@ export const TAGS: Record<string, TagSpec> = {
     writes: 'A table for each row, with cells of one width',
     example: '<grid cols="3" gap="10px">\n  <img src="cid:one" alt="" width="180">\n  <img src="cid:two" alt="" width="180">\n  <img src="cid:three" alt="" width="180">\n</grid>',
     snippet: ' cols="${1:2}" gap="${2:16px}">\n\t$0\n</grid>',
-    attrs: { cols: { doc: 'Cells a row', values: ['2', '3', '4'], default: '2' },
+    attrs: { cols: { doc: 'Cells a row', number: 'count', values: ['2', '3', '4'], default: '2' },
       gap: { doc: 'Space between cells (px)', values: ['8px', '16px', '24px'], default: '0', units: ['px'] },
       'row-gap': { doc: 'Space between rows (px)', values: ['8px', '16px', '24px'], default: 'the same as gap', units: ['px'] },
       'no-stack': { doc: 'Stay side by side on phones', kind: 'bool', unless: ['stack-on', 'stack-at', 'fluid'] },
@@ -200,7 +205,7 @@ export const TAGS: Record<string, TagSpec> = {
       'separator-color': { doc: 'Separator colour', kind: 'color' },
       'link-color': { doc: 'Link colour', kind: 'color' },
       'item-padding': { doc: 'Around each link', values: ['5px 15px'], default: '5px 15px' },
-      layout: { doc: 'On a line, or one a row', values: ['horizontal', 'vertical'], default: 'horizontal' },
+      layout: { doc: 'On a line, or one a row', values: ['horizontal', 'vertical'], closed: true, default: 'horizontal' },
       align: { ...ALIGN, default: 'center' },
     },
   },
@@ -209,7 +214,7 @@ export const TAGS: Record<string, TagSpec> = {
     writes: 'A table with a cell for each icon, side by side on phones too',
     example: '<social size="32" gap="12px">\n  <a href="#" icon="cid:facebook" title="Facebook"></a>\n</social>',
     snippet: '>\n\t<a href="${1:https://}" icon="${2:cid:}" title="${3}"></a>$0\n</social>',
-    attrs: { size: { doc: 'Icon width and height (px)', values: ['24', '32', '40'], default: '32' }, gap: { doc: 'Space between icons (px)', values: ['8px', '12px', '16px'], default: '8px', units: ['px'] }, align: { ...ALIGN, default: 'center' } },
+    attrs: { size: { doc: 'Icon width and height (px)', number: 'px', values: ['24', '32', '40'], default: '32' }, gap: { doc: 'Space between icons (px)', values: ['8px', '12px', '16px'], default: '8px', units: ['px'] }, align: { ...ALIGN, default: 'center' } },
   },
   video: {
     doc: 'Poster picture that links to the video',
@@ -229,8 +234,8 @@ export const TAGS: Record<string, TagSpec> = {
   thead: { doc: 'Header rows', inside: ['table'] },
   tbody: { doc: 'Rows', inside: ['table'] },
   tr: { doc: 'Table row', inside: ['table', 'thead', 'tbody'] },
-  td: { doc: 'Cell', inside: ['tr'], attrs: { colspan: { doc: 'Columns it spans' }, rowspan: { doc: 'Rows it spans' }, align: ALIGN, valign: VALIGN, width: WIDTH } },
-  th: { doc: 'Header cell', inside: ['tr'], attrs: { colspan: { doc: 'Columns it spans' }, scope: { doc: 'What it heads', values: ['col', 'row'] }, align: ALIGN } },
+  td: { doc: 'Cell', inside: ['tr'], attrs: { colspan: { doc: 'Columns it spans', number: 'count' }, rowspan: { doc: 'Rows it spans', number: 'count' }, align: ALIGN, valign: VALIGN, width: WIDTH } },
+  th: { doc: 'Header cell', inside: ['tr'], attrs: { colspan: { doc: 'Columns it spans', number: 'count' }, scope: { doc: 'What it heads', values: ['col', 'row'], closed: true, also: ['colgroup', 'rowgroup'] }, align: ALIGN } },
   raw: { doc: 'HTML written to the email exactly as is' },
   include: { doc: 'Use a component file by path', snippet: ' src="$1" />$0', attrs: { src: { doc: 'components/Name.mah' } } },
   content: { doc: 'In a component: where the content of its use goes', snippet: ' />$0', attrs: { name: { doc: 'Name of the area (filled with into="name")' } } },
@@ -245,14 +250,14 @@ export const TAGS: Record<string, TagSpec> = {
     doc: 'The email and its settings',
     example: '<body width="600" stack-at="480px" lang="en">\n  …\n</body>',
     attrs: {
-      width: { doc: 'Content width (px)', values: ['600', '640', '680'], default: '600' },
+      width: { doc: 'Content width (px)', number: 'px', values: ['600', '640', '680'], default: '600' },
       'stack-at': { doc: 'Columns stack below this width (px)', values: ['480px', '600px'], default: '600px', units: ['px'] },
       'text-color': { doc: 'Paragraphs and lists that don’t set their own colour', kind: 'color' },
       'link-color': { doc: 'Links that don’t set their own colour', kind: 'color' },
       'link-hover': { doc: 'Text links under the pointer', kind: 'color' },
-      'link-underline': { doc: 'Underline text links: never, or under the pointer', values: ['none', 'hover'] },
+      'link-underline': { doc: 'Underline text links: never, or under the pointer', values: ['none', 'hover'], closed: true },
       'trim-end': { doc: 'No space under the last text of a box or column', kind: 'bool' },
-      'phone-text': { doc: 'Body text at least this big on phones (px)', values: ['16'] },
+      'phone-text': { doc: 'Body text at least this big on phones (px)', number: 'px', values: ['16'] },
     },
   },
 };

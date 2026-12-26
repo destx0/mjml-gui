@@ -154,7 +154,7 @@ describe('misspelled names', () => {
   });
 
   test('quiet about what is right, or not close', () => {
-    ['<table cellpadding="0" bgcolor="#fff"><tr><td nowrap></td></tr></table>', '<center><font color="red">a</font></center>', '<row data-gap="1" foo="2"></row>', '<p x="1">', '<p #if($a) class="b"#end>'].forEach((s) => expect(nameDiagnostics(s, ctx), s).toEqual([]));
+    ['<table cellpadding="0" bgcolor="#fff"><tr><td nowrap></td></tr></table>', '<center><font color="red">a</font></center>', '<row data-gap="1"></row>', '<p x="1">', '<p #if($a) class="b"#end>'].forEach((s) => expect(nameDiagnostics(s, ctx), s).toEqual([]));
   });
 
   test('every ready-made file', () => {

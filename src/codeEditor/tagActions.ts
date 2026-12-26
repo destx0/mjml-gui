@@ -3,6 +3,7 @@
  * cursor, and misspelled names with their fix. Pure: changes out.
  */
 import { INLINE_TAGS, MAH_TAGS, isComponentTag } from '../mah/ast';
+import { ROW_ATTRS } from '../mah/lower';
 import { GLOBAL_ATTRS, TAGS } from '../mah/schema';
 import type { CompletionContext } from './completions';
 import type { Diagnostic } from './diagnostics';
@@ -90,7 +91,7 @@ export function distance(a: string, b: string, max = 2): number {
 }
 
 /** The name meant by `typed`: one letter off, or two in a long one. */
-function meant(typed: string, names: string[]): string | undefined {
+export function meant(typed: string, names: string[]): string | undefined {
   const max = typed.length > 5 ? 2 : typed.length > 2 ? 1 : 0;
   let best: string | undefined;
   let least = max + 1;
@@ -104,40 +105,73 @@ function meant(typed: string, names: string[]): string | undefined {
 /** HTML attributes that are right as they are, though close to one of ours. */
 const HTML_ATTRS = /^(data-|aria-|xmlns|on[a-z]+$|v:|o:|w:)|^(name|media|type|content|charset|bgcolor|border|background|cellpadding|cellspacing|color|face|size|summary|headers|abbr|axis|nowrap|hspace|vspace|usemap|ismap|download|tabindex|label|value|cite|start|scope|rel|rowspan|colspan|sizes|loading|items?|hidden|clear|alink|vlink|link|text|sizes|thumbnail|height|width|align|valign|alt|src|href|target|icon|title|class|style|id|dir|lang|role|into)$/;
 /** HTML tags beyond those of the schema. */
-const HTML_TAGS = new Set('html abbr acronym address area article aside base basefont bdi bdo big button caption center cite code col colgroup dd del details dfn dir dl dt embed fieldset figcaption figure font footer form frame h5 h6 header hgroup input ins kbd label legend main map mark nav noscript object option optgroup param picture pre q rp rt ruby samp script select source spacer strike summary svg template textarea tfoot time track tt var wbr audio canvas iframe path circle rect line g'.split(' '));
+const HTML_TAGS = new Set('html abbr acronym address area article aside base basefont bdi bdo big button caption center cite code col colgroup dd del details dfn dir dl dt embed fieldset figcaption figure font footer form frame h5 h6 header hgroup input ins kbd label legend main map mark nav noscript object option optgroup param picture pre q rp rt ruby samp script select source spacer strike summary svg template textarea tfoot time track tt var wbr audio canvas iframe path circle rect line g body menu video dialog data progress output meter search slot frame frameset noframes nobr noembed marquee blink bgsound applet center tt keygen isindex listing plaintext xmp dir image multicol nextid rb rtc portal picture math'.split(' '));
 
-/** Tags, attributes and props one letter off a real one, with the fix. */
-export function nameDiagnostics(src: string, ctx: CompletionContext): Diagnostic[] {
+/** In a drawing or a formula, the names are its own. */
+const inForeign = (tag: SourceTag): boolean => !!tag.parent && (tag.parent.name === 'svg' || tag.parent.name === 'math' || inForeign(tag.parent));
+
+/** Attributes stand between Velocity (`<a #if($x) href="…"#end>`): which are there can't be told. */
+export function conditionalAttrs(src: string, tag: SourceTag): boolean {
+  let at = tag.nameTo;
+  for (const a of [...tag.attrs, undefined]) {
+    if (/[$#{]/.test(src.slice(at, a ? a.from : tag.end))) return true;
+    if (!a) break;
+    if (a.value !== undefined && a.valueFrom !== undefined && !/["']/.test(src[a.valueFrom - 1]) && /[$#{]/.test(a.value)) return true;
+    at = a.to;
+  }
+  return false;
+}
+
+const listed = (names: string[]) => `${names.slice(0, 6).join(', ')}${names.length > 6 ? '…' : ''}`;
+
+/**
+ * Tags and props there aren't, and attributes one letter off a real one, with
+ * the fix when it is clear. Every one on a `<row>`, as the compiler has it.
+ */
+export function nameDiagnostics(src: string, ctx: CompletionContext, tags = sourceTags(src)): Diagnostic[] {
   const out: Diagnostic[] = [];
   const components = (ctx.components || []).map((c) => c.name);
-  const tags = sourceTags(src);
   const tagNames = Object.keys(TAGS);
   for (const tag of tags) {
     if (tag.closing) continue;
     const { name } = tag;
     const isUse = components.includes(name);
     if (!TAGS[name] && !isUse) {
-      const fix = isComponentTag(name) ? meant(name, components) : /^[a-z]+$/.test(name) && !HTML_TAGS.has(name) && !MAH_TAGS.has(name) ? meant(name, tagNames.filter((n) => n.length > 2)) : undefined;
-      if (fix)
-        out.push({
-          severity: isComponentTag(name) ? 'error' : 'warning', code: isComponentTag(name) ? 'mah/include-missing' : 'mah/unknown-tag', source: '.mah', start: tag.nameFrom, end: tag.nameTo,
-          message: `There is no <${name}>. Did you mean <${fix}>?`,
-          fix: { title: `Change to <${fix}>`, text: fix, ...(tag.mate ? { also: [{ start: tag.mate.nameFrom, end: tag.mate.nameTo, text: fix }] } : {}) },
-        });
+      const isComponent = isComponentTag(name);
+      const plain = name.toLowerCase();
+      if (!isComponent && (/[:@.]/.test(name) || TAGS[plain] || HTML_TAGS.has(plain) || MAH_TAGS.has(plain) || inForeign(tag))) continue;
+      const fix = isComponent ? meant(name, components) : meant(name, tagNames.filter((n) => n.length > 2));
+      // Without a fix, the compiler says where it looked for the component.
+      if (isComponent && !fix) continue;
+      out.push({
+        severity: isComponent ? 'error' : 'warning', code: isComponent ? 'mah/include-missing' : 'mah/unknown-tag', source: '.mah', start: tag.nameFrom, end: tag.nameTo,
+        message: `There is no <${name}>${fix ? `. Did you mean <${fix}>?` : ' in email: inboxes show what is in it and skip the tag'}`,
+        ...(fix ? { fix: { title: `Change to <${fix}>`, text: fix, ...(tag.mate ? { also: [{ start: tag.mate.nameFrom, end: tag.mate.nameTo, text: fix }] } : {}) } } : {}),
+      });
       continue;
     }
+    if (conditionalAttrs(src, tag)) continue;
     const { own } = specsOf(tag, ctx);
-    const names = [...Object.keys(own), ...(isUse || name === 'item' ? ['into'] : Object.keys(GLOBAL_ATTRS))];
+    const itemOf = name === 'item' ? tag.parent?.name : undefined;
+    // `<item>` in something that isn't a component of the project: its props aren't known.
+    if (name === 'item' && !components.includes(itemOf ?? '')) continue;
+    const takesProps = isUse || !!itemOf;
+    const names = name === 'row' ? [...ROW_ATTRS, 'hide-on', 'hide-at', 'into'] : [...Object.keys(own), ...(takesProps ? ['into'] : Object.keys(GLOBAL_ATTRS))];
     // Plain HTML tags take more than the schema lists: only ours are checked in full.
     const ours = isUse || MAH_TAGS.has(name) || name === 'section';
     for (const a of tag.attrs) {
-      if (names.includes(a.name) || /[$#{]/.test(a.name) || (!isUse && HTML_ATTRS.test(a.name)) || (!ours && a.name.length < 5)) continue;
-      const fix = meant(a.name, names);
-      if (!fix || attrOf(tag, fix)) continue;
+      if (names.includes(a.name)) continue;
+      const isRow = name === 'row' && !/^(data|aria)-/.test(a.name);
+      if (!takesProps && !isRow && (HTML_ATTRS.test(a.name) || (!ours && a.name.length < 5))) continue;
+      const near = meant(a.name, names);
+      const fix = near && !attrOf(tag, near) ? near : undefined;
+      if (!fix && !takesProps && !isRow) continue;
+      const what = itemOf ? `An item of <${itemOf}>` : `<${name}>`;
+      const props = Object.keys(own);
       out.push({
-        severity: 'warning', code: name === 'row' ? 'mah/row-attr' : 'mah/unknown-attr', source: '.mah', start: a.from, end: a.from + a.name.length,
-        message: `<${name}> has no ${a.name}. Did you mean ${fix}?`,
-        fix: { title: `Change to ${fix}`, text: fix },
+        severity: 'warning', code: takesProps ? 'mah/unknown-prop' : isRow ? 'mah/row-attr' : 'mah/unknown-attr', source: '.mah', start: a.from, end: a.from + a.name.length, tagStart: tag.start,
+        message: `${what} has no ${takesProps ? 'prop ' : ''}${a.name}${fix ? `. Did you mean ${fix}?` : `: it does nothing${takesProps && props.length ? `. It takes ${listed(props)}` : ''}`}`,
+        ...(fix ? { fix: { title: `Change to ${fix}`, text: fix } } : {}),
       });
     }
   }

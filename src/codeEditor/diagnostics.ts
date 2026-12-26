@@ -18,6 +18,8 @@ export interface Diagnostic {
   source: string;
   /** Rule id (`mah/unknown-tag`), for ignore comments. */
   code?: string;
+  /** Where its tag starts: the compiler reports the same problem there. */
+  tagStart?: number;
   /** Quick fix: replace start…end with `text`. */
   fix?: { title: string; text: string; also?: { start: number; end: number; text: string }[] };
 }

@@ -271,9 +271,10 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
     const entities = await loadEntities().catch(() => null); // didn't load: the other checks still show
     const extra = (await opts.extra?.(src)) ?? [];
     if (disposed || thisRun !== runSeq) return [];
-    // The same problem from a check that knows the fix: that one.
-    const lineOf = (d: Diagnostic) => model.getPositionAt(d.start).lineNumber;
-    mapped = mapped.filter((d) => !d.code || !extra.some((e) => e.fix && e.code === d.code && lineOf(e) === lineOf(d)));
+    // The same problem from a check that knows its exact place (and the fix): that one.
+    const lineOf = (offset: number) => model.getPositionAt(offset).lineNumber;
+    const placed = new Set(extra.map((e) => `${e.code}:${lineOf(e.tagStart ?? e.start)}`));
+    mapped = mapped.filter((d) => !d.code || !placed.has(`${d.code}:${lineOf(d.start)}`));
     mapped.push(...(entities?.entityDiagnostics(src) ?? []), ...extra);
     const diags = mapped.filter(
       (d) => d.severity === 'error' || !ignored(model.getPositionAt(d.start).lineNumber, ruleOfMarker({ owner: OWNER_MAH, code: d.code })),

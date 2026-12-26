@@ -188,7 +188,7 @@ function setStyleAttr(n: MahElement, value: string): void {
   else n.attrs.push({ name: 'style', value });
 }
 
-const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'stack-on', 'tablet-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id', 'fluid']);
+export const ROW_ATTRS = new Set(['gap', 'no-stack', 'stack-at', 'stack-on', 'tablet-at', 'dir', 'valign', 'width', 'align', 'class', 'style', 'id', 'fluid']);
 
 /** How an element shows when a phone reveals it (`hide-on="desktop"`): its own display. */
 function displayOf(name: string): { display: string; key: string } {

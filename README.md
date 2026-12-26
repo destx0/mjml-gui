@@ -89,6 +89,8 @@ System Access API.
   - Velocity (`#if … #end`, as it is or in a comment): folds, its branches light up
     together, and blocks that aren't closed or conditions Velocity can't read are errors
   - `vm-*` snippets
+- **Checks** in `.mah` code, with a fix on `Ctrl+.` where it is clear: values and sizes that
+  can't work, props a component doesn't have, unknown tags, attributes set twice.
 - **Autocomplete** in `.mah` code: tags, attributes and their values,
   components and their props, CSS classes and properties, `$variables`,
   Velocity after `#`.

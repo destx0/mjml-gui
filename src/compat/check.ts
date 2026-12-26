@@ -18,6 +18,7 @@ import { auditCompiledHtml } from './htmlAudit';
 import { linkDiagnostics } from './linkChecks';
 import { LintConfig, normalizeLint, runCustomRules, visibleText } from './lintConfig';
 import { qualityIssues } from './quality';
+import { velocityProblems } from '../codeEditor/vmBlocks';
 import { mahQuality } from './sourceQuality';
 
 export interface Finding {
@@ -70,6 +71,8 @@ function sourceFindings(file: string, src: string, lint: LintConfig, stylesheet 
       if (!off(rule) && !ignored(pos.line, { rule, group: 'mah' })) out.push({ level: d.severity, file, ...pos, rule, message: d.message });
     });
   if (!stylesheet) add([...linkDiagnostics(src, off), ...entityDiagnostics(src)]);
+  // Broken Velocity breaks the email: like a compile error, it can't be ignored.
+  if (!stylesheet) velocityProblems(src).forEach((d) => out.push({ level: 'error', file, ...at(d.start), rule: d.code!, message: d.message }));
   if (compatData()) {
     visibleIssues(diagnose(src, stylesheet ? { stylesheet } : { mah: true }), 'all').forEach((i) => {
       const pos = at(i.hit.start);

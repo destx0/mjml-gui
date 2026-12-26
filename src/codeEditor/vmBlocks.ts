@@ -1,20 +1,30 @@
 /**
- * VM comments in the source (`<!--[vm #if(…)]-->`) and the blocks they
- * form: #if → #elseif/#else → #end, #foreach → #end. Pure (no Monaco) so the
- * code view's highlighting, folding and checks share one tested reading.
+ * Velocity in the source and the blocks it forms: #if → #elseif/#else → #end,
+ * #foreach → #end. Both ways of writing it are read, also in one block: as it
+ * is (`#if($a)`), and in a comment (`<!--[vm #if($a)]-->`). Pure (no Monaco)
+ * so highlighting, hover, folding and checks share one tested reading.
  */
+import { matchParen, matchReference } from '../templating/velocity';
+import type { Diagnostic } from './diagnostics';
+import { expressionProblem } from './vmExpression';
 
 export type VmRole = 'open' | 'mid' | 'close' | 'line';
 
 export interface VmDirective {
-  /** Offsets of the whole comment, `<!--[vm` … `]-->`. */
+  /** Offsets of all of it (the whole comment, `<!--[vm` … `]-->`). */
   start: number;
   end: number;
-  /** The Velocity code inside, trimmed. */
+  /** In a comment, or as it is. */
+  form: 'comment' | 'plain';
+  /** The Velocity code, trimmed. */
   code: string;
   /** Leading directive name (`if`, `foreach`, `end`…), `##` for a note, `$` for output. */
   keyword: string;
   role: VmRole;
+  /** Where the code starts. */
+  codeStart: number;
+  /** Its `(` was never closed, or isn't there. */
+  broken?: 'open' | 'missing';
 }
 
 export interface VmBlock {
@@ -28,11 +38,11 @@ export interface VmBlock {
 export interface VmScan {
   directives: VmDirective[];
   blocks: VmBlock[];
-  /** #else / #elseif / #end with no block to belong to. */
+  /** #else / #elseif / #end with no block to belong to, or after its #else. */
   stray: number[];
 }
 
-const VM_RE = /<!--\[vm\s([\s\S]*?)\]-->/g;
+const VM_END = ']-->';
 const OPENERS = new Set(['if', 'foreach', 'macro', 'define']);
 const MIDS = new Set(['elseif', 'else']);
 /** Strings out of the way before counting directives. */
@@ -54,32 +64,165 @@ function classify(code: string): Pick<VmDirective, 'keyword' | 'role'> {
   return { keyword, role: 'line' };
 }
 
+const NAME = /#(\{?)(@?[A-Za-z]\w*)(\}?)/y;
+/** Read as directives (other names are macro calls, colours, links…). */
+const DIRECTIVES = new Set(['if', 'elseif', 'else', 'end', 'foreach', 'set', 'macro', 'define', 'parse', 'include', 'evaluate', 'stop', 'break']);
+const WITH_ARGS = new Set(['if', 'elseif', 'foreach', 'set', 'macro', 'define', 'parse', 'include', 'evaluate']);
+/** A tag or a directive on a later line of the brackets: they were never closed. */
+const RUNS_ON = /\n[ \t]*(?:<[/!A-Za-z]|#\{?(?:if|elseif|else|end|foreach|set)\b)/;
+
+/** The directive written at `i` (a `#`), or null. */
+function plainAt(src: string, i: number): VmDirective | null {
+  const make = (end: number, keyword: string, role: VmRole, broken?: VmDirective['broken']): VmDirective => ({ start: i, end, form: 'plain', code: src.slice(i, end), keyword, role, codeStart: i, ...(broken ? { broken } : {}) });
+  const lineEnd = () => {
+    const nl = src.indexOf('\n', i);
+    return nl < 0 ? src.length : nl;
+  };
+  if (src[i + 1] === '#') return make(lineEnd(), '##', 'line');
+  if (src[i + 1] === '*') {
+    const close = src.indexOf('*#', i + 2);
+    return make(close < 0 ? src.length : close + 2, '##', 'line');
+  }
+  NAME.lastIndex = i;
+  const m = NAME.exec(src);
+  if (!m) return null;
+  const block = m[2][0] === '@';
+  const name = block ? m[2].slice(1) : m[2];
+  if (!!m[1] !== !!m[3]) return null;
+  let j = i + m[0].length;
+  const role: VmRole = block || OPENERS.has(name) ? 'open' : MIDS.has(name) ? 'mid' : name === 'end' ? 'close' : 'line';
+  if (!block && DIRECTIVES.has(name) && !WITH_ARGS.has(name)) return make(j, name, role);
+  const nameEnd = j;
+  while (src[j] === ' ' || src[j] === '\t') j++;
+  if (src[j] === '(') {
+    const close = matchParen(src, j);
+    if (close > 0 && !RUNS_ON.test(src.slice(j, close))) return block || DIRECTIVES.has(name) ? make(close + 1, name, role) : null;
+    if (!block && !DIRECTIVES.has(name)) return null;
+    // As far as it can be meant: the line, without the tag after it.
+    const line = src.slice(j, lineEnd());
+    const tag = line.search(/<[/!A-Za-z]/);
+    return make(j + (tag < 0 ? line : line.slice(0, tag)).trimEnd().length, name, role, 'open');
+  }
+  if (block || !['if', 'elseif', 'foreach', 'set'].includes(name)) return null;
+  // `#if $a`, or `#if` alone on its line; "#if you like" is text.
+  const rest = src.slice(j, lineEnd());
+  const alone = !rest.trim() && !src.slice(src.lastIndexOf('\n', i - 1) + 1, i).trim();
+  return alone || /^!?\$/.test(rest) ? make(nameEnd, name, role, 'missing') : null;
+}
+
+let last: { src: string; scan: VmScan } | undefined;
+
+/** The last source is remembered: colours, folds, hover and checks each ask. */
 export function scanVm(src: string): VmScan {
+  if (last?.src !== src) last = { src, scan: read(src) };
+  return last.scan;
+}
+
+function read(src: string): VmScan {
   const directives: VmDirective[] = [];
   const blocks: VmBlock[] = [];
   const stray: number[] = [];
   const stack: VmBlock[] = [];
-  const re = new RegExp(VM_RE.source, 'g');
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(src))) {
-    const code = m[1].trim();
-    const index = directives.length;
-    const d: VmDirective = { start: m.index, end: m.index + m[0].length, code, ...classify(code) };
-    directives.push(d);
+  const add = (d: VmDirective) => {
+    const index = directives.push(d) - 1;
     if (d.role === 'open') {
       const block = { open: index, mids: [], close: null };
       blocks.push(block);
       stack.push(block);
     } else if (d.role === 'mid') {
       const top = stack[stack.length - 1];
-      // #else / #elseif only belong to an #if.
-      top && directives[top.open].keyword === 'if' ? top.mids.push(index) : stray.push(index);
+      const opener = top && directives[top.open].keyword;
+      const ended = top?.mids.some((k) => directives[k].keyword === 'else');
+      // A #foreach may have an #else: for an empty list.
+      if (top && !ended && (opener === 'if' || (opener === 'foreach' && d.keyword === 'else'))) top.mids.push(index);
+      else stray.push(index);
     } else if (d.role === 'close') {
       const top = stack.pop();
-      top ? (top.close = index) : stray.push(index);
+      if (top) top.close = index;
+      else stray.push(index);
+    }
+  };
+  const next = /[\\#$]|<!--/g;
+  for (let m = next.exec(src); m; m = next.exec(src)) {
+    const i = m.index;
+    if (m[0] === '\\') next.lastIndex = i + 2;
+    else if (m[0] === '$') next.lastIndex = Math.max(i + 1, matchReference(src, i));
+    else if (m[0] === '<!--') {
+      if (/^\[vm\s/.test(src.slice(i + 4, i + 8))) {
+        const close = src.indexOf(VM_END, i);
+        if (close < 0) continue;
+        const inside = src.slice(i + 8, close);
+        const code = inside.trim();
+        next.lastIndex = close + VM_END.length;
+        add({ start: i, end: next.lastIndex, form: 'comment', code, ...classify(code), codeStart: i + 8 + inside.indexOf(code) });
+      } else if (!/^\s*(?:\[if|<!)/i.test(src.slice(i + 4, i + 12))) {
+        // A plain comment: what is in it is switched off.
+        const close = src.indexOf('-->', i + 4);
+        if (close < 0) break;
+        next.lastIndex = close + 3;
+      }
+    } else if (src.startsWith('#[[', i)) {
+      const close = src.indexOf(']]#', i + 3);
+      if (close < 0) break;
+      next.lastIndex = close + 3;
+    } else {
+      const d = plainAt(src, i);
+      if (!d) continue;
+      // `href="#end"` and `#end { … }` in a stylesheet, with no block to close.
+      if (!stack.length && (d.keyword === 'end' || d.keyword === 'else') && (/["'(]/.test(src[i - 1] ?? '') ? /["')]/.test(src[d.end] ?? '') : /^\s*[{,]/.test(src.slice(d.end, d.end + 8)))) continue;
+      add(d);
+      next.lastIndex = d.end;
     }
   }
   return { directives, blocks, stray };
+}
+
+/** How `#end` is written where `d` is. */
+export const endLike = (d: VmDirective): string => (d.form === 'comment' ? '<!--[vm #end]-->' : '#end');
+
+/** What Velocity would stop at: blocks that aren't closed or opened, and conditions it can't read. */
+export function velocityProblems(src: string): Diagnostic[] {
+  const { directives, blocks, stray } = scanVm(src);
+  const out: Diagnostic[] = [];
+  const report = (at: { start: number; end: number }, code: string, message: string, fix?: Diagnostic['fix']) =>
+    out.push({ severity: 'error', message, code: `velocity/${code}`, start: at.start, end: at.end, source: 'Velocity', ...(fix ? { fix } : {}) });
+  for (const b of blocks) {
+    if (b.close !== null) continue;
+    const d = directives[b.open];
+    report(d, 'unclosed', `#${d.keyword} is never closed: add ${endLike(d)} where it should stop`);
+  }
+  for (const i of stray) {
+    const d = directives[i];
+    const around = blocks.filter((b) => b.open < i && (b.close === null || b.close > i)).pop();
+    const after = around?.mids.some((k) => k < i && directives[k].keyword === 'else');
+    report(d, 'stray', d.role === 'close' ? '#end closes nothing: every #if and #foreach before it is already closed' : after ? `#${d.keyword} comes after the #else of its #if: #else is the last branch` : `#${d.keyword} has no #if to belong to`);
+  }
+  for (const d of directives) {
+    const { keyword } = d;
+    if (d.broken === 'open') {
+      const quotes = (d.code.match(/"/g) ?? []).length % 2 ? '"' : (d.code.match(/'/g) ?? []).length % 2 ? "'" : '';
+      report(d, 'malformed', `#${keyword}( is never closed: add ${quotes ? `the missing ${quotes} and ` : ''})`, quotes ? undefined : { title: 'Add )', text: `${d.code})` });
+      continue;
+    }
+    if (keyword !== 'if' && keyword !== 'elseif' && keyword !== 'foreach' && keyword !== 'set') continue;
+    if (d.broken) {
+      report(d, 'empty', `#${keyword} needs brackets: ${keyword === 'foreach' ? '#foreach($item in $items)' : keyword === 'set' ? '#set($name = "value")' : `#${keyword}($name)`}`);
+      continue;
+    }
+    const open = d.code.indexOf('(');
+    const close = open < 0 ? -1 : matchParen(d.code, open);
+    if (close < 0) {
+      report(d, open < 0 ? 'empty' : 'malformed', open < 0 ? `#${keyword} needs a condition in brackets` : `#${keyword}( is never closed: add )`);
+      continue;
+    }
+    const text = d.code.slice(open + 1, close);
+    const p = expressionProblem(text, keyword);
+    if (!p) continue;
+    const from = d.codeStart + open + 1;
+    if (!text.trim()) report(d, 'empty', p.message);
+    else report({ start: from + p.start, end: from + p.end }, 'malformed', p.message, p.fix ? { title: `Change to ${p.fix}`, text: p.fix } : undefined);
+  }
+  return out.sort((a, b) => a.start - b.start);
 }
 
 /** The block a directive opens, continues or closes. */

@@ -1683,6 +1683,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
             validate: async (src) => (deps.validate ? await deps.validate(src) : (await deps.compile(src)).errors) || [],
             extra: async (src) => [
               ...features.linkDiagnostics(src, (rule) => isRuleOff(editor, rule)),
+              ...features.velocityProblems(src),
               ...features.nameDiagnostics(src, await features.contextOf(sourceEditor.getModel?.())),
             ],
             onChange: problems.paint,

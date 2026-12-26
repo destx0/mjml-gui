@@ -10,6 +10,7 @@ export { contextOf } from './projectContext';
 export { attachClassLinks } from './classLinks';
 export { enableTagColorizer } from './tagColorizer';
 export { enableVmHighlight } from './vmHighlight';
+export { velocityProblems } from './vmBlocks';
 export { attachComponentLinks } from './componentLinks';
 export { cssLinter } from './cssLint';
 export { attachErrorLens } from './errorLens';

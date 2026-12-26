@@ -11,10 +11,10 @@
  */
 import { Tok, tokenize } from './beautify';
 import type { ValidationError } from './diagnostics';
+import { velocityProblems } from './vmBlocks';
 
 /** HTML ends these by itself. */
 const OPTIONAL = new Set(['p', 'li', 'dt', 'dd', 'option', 'html', 'head', 'body', 'tbody', 'thead', 'tfoot', 'colgroup']);
-const NAME = /^#\{?([a-z]+)/;
 
 type Open = Extract<Tok, { t: 'open' }>;
 
@@ -22,20 +22,9 @@ export function checkHtml(src: string): ValidationError[] {
   const out: ValidationError[] = [];
   const toks = tokenize(src);
   const report = (tok: Tok, message: string, code: string, level: 'error' | 'warning', end = tok.end) =>
-    out.push({ message, code, level, start: tok.start, end, source: code.startsWith('velocity') ? 'Velocity' : 'HTML' });
+    out.push({ message, code, level, start: tok.start, end, source: 'HTML' });
 
-  /* Velocity: every opener has its #end. */
-  const blocks: { tok: Tok; name: string }[] = [];
-  for (const tok of toks) {
-    if (tok.t !== 'vtl') continue;
-    const name = NAME.exec(tok.raw)?.[1] ?? '';
-    if (tok.kind === 'open') blocks.push({ tok, name });
-    else if (tok.kind === 'mid') {
-      const top = blocks[blocks.length - 1];
-      if (!top || (top.name !== 'if' && !(top.name === 'foreach' && name === 'else'))) report(tok, `#${name} has no #if to belong to`, 'velocity/stray', 'error');
-    } else if (tok.kind === 'end' && !blocks.pop()) report(tok, '#end closes nothing: every #if and #foreach before it is already closed', 'velocity/stray', 'error');
-  }
-  blocks.forEach(({ tok, name }) => report(tok, `#${name} is never closed: add #end where it should stop`, 'velocity/unclosed', 'error'));
+  velocityProblems(src).forEach((d) => out.push({ ...d, level: 'error' }));
   // Which branch is which is a guess then: tags can't be told.
   if (out.length) return out;
 

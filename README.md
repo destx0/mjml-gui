@@ -86,6 +86,8 @@ System Access API.
   - unclosed-block errors
   - hovers
   - folding
+  - Velocity (`#if … #end`, as it is or in a comment): folds, its branches light up
+    together, and blocks that aren't closed or conditions Velocity can't read are errors
   - `vm-*` snippets
 - **Autocomplete** in `.mah` code: tags, attributes and their values,
   components and their props, CSS classes and properties, `$variables`,

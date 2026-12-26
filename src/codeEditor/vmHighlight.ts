@@ -1,23 +1,22 @@
 /**
- * VM comments in the code view (`<!--[vm #if(…)]-->`):
+ * Velocity in the code view, as it is (`#if(…)`) or in a comment (`<!--[vm #if(…)]-->`):
  *
- * - every VM line gets a faint tint and a mark in the scrollbar;
+ * - a comment that is Velocity gets a faint tint and a mark in the scrollbar;
  * - the cursor on #if / #else / #end lights up the whole chain;
- * - a long block's `#end` says what it closes (`#if($lead.Tier == "Gold")`);
- * - an #if that's never closed or a stray #end is an error;
+ * - a long block's `#end` comment says what it closes (`#if($lead.Tier == "Gold")`);
  * - hover tells what a directive does and where its block ends;
  * - #if…#else…#end and #foreach…#end fold (tags still fold too);
  * - `vm-if`, `vm-foreach`, `vm-set`… snippets.
  *
+ * What is wrong with it is `velocityProblems` (vmBlocks.ts), shown by the Error Lens.
  * Token colors live in the Monarch grammar (mahLanguage.ts).
  */
 import { matchTagPairs, parseTagTokens } from './tagColorizer';
-import { VmScan, blockLabel, blockOf, scanVm } from './vmBlocks';
+import { VmScan, blockLabel, blockOf, endLike, scanVm } from './vmBlocks';
 
 const STYLE_ID = 'mjml-vm-style';
 /** Per-editor rules for end-of-block hints (CSS `::after`: works in every Monaco). */
 let hintSeq = 0;
-const OWNER = 'vm';
 /** Blocks this tall (lines) or more say what they close at `#end`. */
 const HINT_MIN_LINES = 4;
 
@@ -67,18 +66,21 @@ export function registerVmLanguageFeatures(monaco: any) {
       const index = scan.directives.findIndex((d) => offset >= d.start && offset <= d.end);
       if (index < 0) return null;
       const d = scan.directives[index];
+      // In the brackets, what is said is about the variable there.
+      const nameEnd = d.start + (/^#\{?\w+\}?/.exec(d.code)?.[0].length ?? d.code.length);
+      if (d.form === 'plain' && offset > nameEnd) return null;
       const block = blockOf(scan, index);
       const parts = [`**Velocity \`${d.keyword === '##' || d.keyword === '$' ? d.keyword : `#${d.keyword}`}\`** — ${KEYWORD_INFO[d.keyword] || 'Runs here.'}`];
       if (block) {
         const open = scan.directives[block.open];
         const from = line(model, open.start);
-        if (block.close == null) parts.push(`⚠ Never closed: add \`<!--[vm #end]-->\` after line ${from}.`);
+        if (block.close == null) parts.push(`⚠ Never closed: add \`${endLike(open)}\` after line ${from}.`);
         else {
           const to = line(model, scan.directives[block.close].start);
           parts.push(index === block.open ? `Block: lines ${from}–${to}${block.mids.length ? ` · ${block.mids.map((m) => `#${scan.directives[m].keyword}`).join(', ')}` : ''}` : `Part of \`${blockLabel(open.code)}\` (lines ${from}–${to})`);
         }
       } else if (scan.stray.includes(index)) parts.push(`⚠ No \`#if\`${d.keyword === 'end' ? ' / `#foreach`' : ''} to belong to.`);
-      parts.push('In the exported HTML this is plain Velocity.');
+      if (d.form === 'comment') parts.push('In the exported HTML this is plain Velocity.');
       const s = model.getPositionAt(d.start);
       const e = model.getPositionAt(d.end);
       return { range: new monaco.Range(s.lineNumber, s.column, e.lineNumber, e.column), contents: parts.map((value) => ({ value })) };
@@ -143,7 +145,7 @@ export function registerVmLanguageFeatures(monaco: any) {
   });
 }
 
-/* ---------------- per editor: tints, chain, hints, errors ---------------- */
+/* ---------------- per editor: tints, chain, hints ---------------- */
 
 export function enableVmHighlight(monaco: any, sourceEditor: any): () => void {
   const model = sourceEditor?.getModel?.();
@@ -171,7 +173,7 @@ export function enableVmHighlight(monaco: any, sourceEditor: any): () => void {
     try {
       scan = scanVm(model.getValue());
       const ruler = monaco.editor?.OverviewRulerLane?.Right ?? 4;
-      const decos: any[] = scan.directives.map((d) => ({
+      const decos: any[] = scan.directives.filter((d) => d.form === 'comment').map((d) => ({
         range: range(d.start, d.end),
         options: { isWholeLine: true, className: 'mjml-vm-line', overviewRuler: { color: 'rgba(214, 153, 182, 0.55)', position: ruler } },
       }));
@@ -180,22 +182,13 @@ export function enableVmHighlight(monaco: any, sourceEditor: any): () => void {
         if (b.close == null) return;
         const open = scan.directives[b.open];
         const close = scan.directives[b.close];
-        if (lineOf(close.start) - lineOf(open.start) + 1 < HINT_MIN_LINES) return;
+        if (close.form !== 'comment' || lineOf(close.start) - lineOf(open.start) + 1 < HINT_MIN_LINES) return;
         const cls = `${hintPrefix}${hintRules.length}`;
         hintRules.push(`.${cls}::after { content: ${cssString(`  ${blockLabel(open.code)}`)}; }`);
         decos.push({ range: range(close.start, close.end), options: { afterContentClassName: `mjml-vm-hint ${cls}` } });
       });
       hintStyle && (hintStyle.textContent = hintRules.join('\n'));
       baseIds = sourceEditor.deltaDecorations(baseIds, decos);
-      const error = monaco.MarkerSeverity?.Error ?? 8;
-      const marker = (i: number, message: string) => {
-        const r = range(scan.directives[i].start, scan.directives[i].end);
-        return { severity: error, message, startLineNumber: r.startLineNumber, startColumn: r.startColumn, endLineNumber: r.endLineNumber, endColumn: r.endColumn, source: 'Velocity' };
-      };
-      monaco.editor.setModelMarkers(model, OWNER, [
-        ...scan.blocks.filter((b) => b.close == null).map((b) => marker(b.open, `#${scan.directives[b.open].keyword} is never closed: add <!--[vm #end]--> where it should stop.`)),
-        ...scan.stray.map((i) => marker(i, `#${scan.directives[i].keyword} has no #if${scan.directives[i].keyword === 'end' ? ' or #foreach' : ''} to belong to.`)),
-      ]);
     } catch {
       // decorations are best-effort; editing must never break
     }
@@ -238,7 +231,6 @@ export function enableVmHighlight(monaco: any, sourceEditor: any): () => void {
     try {
       sourceEditor.deltaDecorations(baseIds, []);
       sourceEditor.deltaDecorations(activeIds, []);
-      monaco.editor.setModelMarkers(model, OWNER, []);
     } catch {
       // editor already gone
     }

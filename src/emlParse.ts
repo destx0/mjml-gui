@@ -177,6 +177,17 @@ export function parseAddressList(value: string): EmlAddress[] {
   return out;
 }
 
+/** Addresses of a header: split first, names decoded after, so `Müller, Jürgen` written as encoded words is one. */
+function headerAddresses(bin: string): EmlAddress[] {
+  const words: string[] = [];
+  const raw = /[\x80-\xff]/.test(bin) ? decodeCharset(bin) : bin;
+  const held = raw.replace(/=\?[^?\s]+\?[BbQq]\?[^?]*\?=(?:\s+=\?[^?\s]+\?[BbQq]\?[^?]*\?=)*/g, (run) => `\ue000${words.push(decodeWords(run)) - 1}\ue001`);
+  const back = (s: string) => s.replace(/\ue000(\d+)\ue001/g, (_m, i) => words[Number(i)]);
+  const list = parseAddressList(held).map((a) => ({ name: back(a.name), address: back(a.address) }));
+  // (Some encode the address with the name.)
+  return list.length ? list : parseAddressList(headerText(bin));
+}
+
 interface Entity {
   headers: [string, string][];
   body: string;
@@ -220,10 +231,10 @@ export function parseEml(raw: string): ParsedEml {
   };
   const h = (name: string) => headerText(getHeader(top.headers, name));
   out.subject = h('subject');
-  out.from = parseAddressList(h('from'))[0] || null;
-  out.to = parseAddressList(h('to'));
-  out.cc = parseAddressList(h('cc'));
-  out.replyTo = parseAddressList(h('reply-to'));
+  out.from = headerAddresses(getHeader(top.headers, 'from'))[0] || null;
+  out.to = headerAddresses(getHeader(top.headers, 'to'));
+  out.cc = headerAddresses(getHeader(top.headers, 'cc'));
+  out.replyTo = headerAddresses(getHeader(top.headers, 'reply-to'));
   out.date = h('date');
 
   let n = 0;

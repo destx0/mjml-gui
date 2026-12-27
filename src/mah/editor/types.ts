@@ -15,6 +15,8 @@ import { directiveKind } from './directives';
 import { blockName } from './names';
 import { getMahState } from './state';
 import { drawHtml, inertLabel, isInertTag, safeAttrs } from './safeCanvas';
+import { isAssetRef } from '../../cidAssets';
+import { mapCssUrls } from '../../core/cssUrl';
 import { cidPlaceholder, isPlaceholderImage, placeholderImage } from '../../placeholder';
 
 /** Stack breakpoint of the open document (`<body stack-at>`, default 600). */
@@ -46,6 +48,13 @@ const canvasSrc = (src: string, resolve: AssetResolver, w?: string | null, h?: s
   return local && !generic && !/[$#{]/.test(src) ? local : placeholderSrc(src, w, h);
 };
 
+/** A style's pictures as the canvas can load them; an address made by template code stays. */
+const canvasStyle = (style: string, resolve: AssetResolver) =>
+  mapCssUrls(style, (src) => {
+    if (/[$#{]/.test(src) || !(isAssetRef(src) || /^\s*cid:/i.test(src))) return undefined;
+    return resolve(src.trim()) ?? (isAssetRef(src) ? undefined : cidPlaceholder(src));
+  });
+
 /** Images inside text content (rendered from source): same treatment as image components. */
 function fixImages(root: HTMLElement, resolve: AssetResolver): void {
   root.querySelectorAll?.('img').forEach((img) => {
@@ -69,6 +78,8 @@ export function canvasAttrs(m: Component, resolve: AssetResolver): Record<string
     // One page shows one branch of a condition.
     if (a.name === 'class' || a.name === 'style') out[a.name] = firstBranches(out[a.name]);
   });
+  if (out.style?.includes('url(')) out.style = canvasStyle(out.style, resolve);
+  if (isAssetRef(out.background || '')) out.background = resolve(out.background) ?? out.background;
   // Visibility shows through the canvas stylesheet (hiddenCss), not a raw attribute.
   if (out['hide-on'] !== undefined) {
     out['data-mah-hide'] = out['hide-on'].trim().toLowerCase();

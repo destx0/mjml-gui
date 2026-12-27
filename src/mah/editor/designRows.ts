@@ -8,6 +8,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { drawNow } from 'grapesjs';
 import { uiIcon, UiIconName } from '../../icons';
+import { cssUrl, cssUrls } from '../../core/cssUrl';
 import type { Binding, FieldValue, SetOptions } from '../../inspector/binding';
 import {
   CLS,
@@ -125,8 +126,8 @@ export const opacityField = (b: Binding): Field =>
 export function backgroundRows(editor: Editor, b: Binding, add: AddRow, pick: (onPick: (src: string) => void) => void): void {
   const imgBinding = virtualBinding(
     b,
-    () => /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(b.get('style:background-image').value || '')?.[1] || '',
-    (values, opts) => b.set({ 'style:background-image': values.src ? `url(${values.src})` : '' }, opts),
+    () => cssUrls(b.get('style:background-image').value || '')[0] || '',
+    (values, opts) => b.set({ 'style:background-image': values.src ? cssUrl(values.src) : '' }, opts),
   );
   const src = textField(imgBinding, { attr: 'src', placeholder: 'assets/… or cid:…', mono: true, title: 'Background image' });
   const wrap = h('div', { class: 'mah-field-wrap' });

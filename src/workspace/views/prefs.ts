@@ -54,6 +54,9 @@ export function writeViewsPrefs(patch: Partial<ViewsPrefs>): ViewsPrefs {
   return next;
 }
 
+/** Storage was written by something else (it is read each time): tells everyone. */
+export const reloadViewsPrefs = () => listeners.forEach((fn) => fn(readViewsPrefs()));
+
 export function onViewsPrefs(fn: Listener): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);

@@ -11,9 +11,13 @@ export interface Sum {
 
 /** One of each in px: 96 to the inch, and the email's usual 16px text. */
 const PX: Record<string, number> = { px: 1, pt: 96 / 72, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, em: 16, rem: 16 };
-const TOKEN = /\s*(?:(\d+(?:[.,]\d+)?|[.,]\d+)\s*(px|pt|pc|in|cm|mm|rem|em|%)?(?![a-wyz\d])|(\bof\b|[-+*/()×÷−x]))/iy;
+/** `1,000` and `12,500.5` have grouping commas; `1,5` and `0,125` a decimal one. */
+const TOKEN = /\s*(?:([1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?(?![\d,])|\d+(?:[.,]\d+)?|[.,]\d+)\s*(px|pt|pc|in|cm|mm|rem|em|%)?(?![a-wyz\d])|(\bof\b|[-+*/()×÷−x]))/iy;
 
 type Token = Sum | string;
+
+const GROUPED = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/;
+const number = (text: string) => Number(GROUPED.test(text) ? text.replace(/,/g, '') : text.replace(',', '.'));
 
 function tokens(text: string): Token[] | null {
   const out: Token[] = [];
@@ -22,7 +26,7 @@ function tokens(text: string): Token[] | null {
     if (!text.slice(TOKEN.lastIndex).trim()) break;
     const m = TOKEN.exec(text);
     if (!m) return null;
-    if (m[1]) out.push({ num: Number(m[1].replace(',', '.')), unit: (m[2] || '').toLowerCase() });
+    if (m[1]) out.push({ num: number(m[1]), unit: (m[2] || '').toLowerCase() });
     else out.push({ '×': '*', x: '*', X: '*', '÷': '/', '−': '-' }[m[3]] || m[3].toLowerCase());
   }
   return out;

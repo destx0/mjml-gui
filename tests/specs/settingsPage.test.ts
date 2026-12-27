@@ -98,6 +98,25 @@ describe('settings page (/settings)', () => {
     handle.close();
   });
 
+  test('an emptied number keeps what was set, not the least it takes', () => {
+    const handle = openSettings(mockEditor(), { section: 'canvas' });
+    const width = handle.el.querySelector<HTMLInputElement>('[data-setting] input[type="number"][min="320"]')!;
+    const put = (value: string) => {
+      width.value = value;
+      width.dispatchEvent(new Event('input', { bubbles: true }));
+      width.dispatchEvent(new Event('change', { bubbles: true }));
+      flushSync();
+    };
+    put('640');
+    expect(appPreferences.get().newEmailWidth).toBe(640);
+    put('');
+    expect(appPreferences.get().newEmailWidth).toBe(640);
+    expect(width.value).toBe('640');
+    put('100');
+    expect(appPreferences.get().newEmailWidth).toBe(320);
+    handle.close();
+  });
+
   test('compatibility, export, and recipient controls persist real app settings', () => {
     const editor = mockEditor();
     const handle = openSettings(editor, { section: 'compatibility' });

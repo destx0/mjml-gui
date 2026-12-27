@@ -4,15 +4,13 @@ import { cmdCompatGuide, cmdExportCases, cmdExportEml, cmdExportMenu, cmdGetHtml
 import { showUnapplied, unappliedCode, unappliedText, warnUnapplied } from '../codeEditor/unapplied';
 import { downloadFile, downloadName, fileText } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
-import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
-import { cidName } from '../placeholder';
+import { ExportCheck, imageChecks } from './imageChecks';
 import { loadHtmlAudit } from '../compat/loadAudit';
 import { qualityIssues } from '../compat/quality';
 import { isRuleOff, lintConfig, runCustomRules, setRuleOff, visibleText } from '../compat/lintConfig';
 import { openLintRules } from '../compat/lintRules';
 import { BLOCK_RULES, BlockIssue, blockIssues } from '../mah/editor/issues';
 import { getLibraryContext } from '../library/context';
-import { assetForCid } from '../cidAssets';
 import { FontMode, fontMode, getWebFonts, inlineFontBytes, setFontMode, usedFaces } from '../webFonts';
 import { uiIcon, UiIconName } from '../icons';
 import { headText } from '../inspector/emailSettings';
@@ -29,7 +27,8 @@ import { sendStatus } from '../sendTest';
 import { loadProduction } from '../loadProduction';
 import { OutputMode, outputMode, setOutputMode } from '../outputMode';
 
-export { cmdExportMenu };
+export { cmdExportMenu, imageChecks };
+export type { ExportCheck };
 /** The open file's `.mah` source. */
 export const cmdDownloadSource = 'mah-download-source';
 export const cmdDownloadHtml = 'mjml-download-html';
@@ -48,21 +47,6 @@ export async function exportHtmlRendered(editor: Editor, preloadedData?: Record<
   const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   const { html } = await renderTemplateOutput(editor, rawHtml, undefined, preloadedData);
   return asExported(html);
-}
-
-export interface ExportCheck {
-  level: 'warn' | 'info';
-  text: string;
-  /** Why it matters / how to fix (tooltip). */
-  detail?: string;
-  /** Component to select from the check. */
-  target?: Component;
-  /** Button instead of "Show". */
-  action?: { label: string; run: () => void };
-  /** Lint rule id: "Dismiss" turns it off for the project. */
-  rule?: string;
-  /** A one-click fix (next to "Show"). */
-  fix?: { label: string; run: () => void };
 }
 
 /** Things worth fixing before an email goes out. */
@@ -165,13 +149,7 @@ export function qualityChecks(editor: Editor, html: string, source = ''): Export
 async function bigImageChecks(editor: Editor, html: string): Promise<ExportCheck[]> {
   const { assetUrl } = getLibraryContext(editor);
   if (!assetUrl || typeof fetch === 'undefined') return [];
-  const paths = new Set<string>();
-  html.replace(/(?:src|background)=["'](?:\.\/)?(assets\/[^"']+)["']/gi, (m, p) => (paths.add(p), m));
-  html.replace(/cid:([^"')\s]+)/gi, (m, ref) => {
-    const path = assetForCid(`cid:${ref}`, (p) => !!assetUrl(p));
-    path && paths.add(path);
-    return m;
-  });
+  const paths = new Set([...projectImages(html), ...resolveCidRefs(html, editor).found.map((f) => f.path)]);
   const big: string[] = [];
   for (const path of Array.from(paths)) {
     const url = assetUrl(path);
@@ -224,53 +202,6 @@ export async function urlChecks(editor: Editor, html: string, onProgress?: (done
     checks: found.map((f) => ({ level: f.level === 'info' ? 'info' : 'warn', text: f.text, detail: f.detail, target: componentWithUrl(editor, f.url) })),
     summary: `${urls.length - found.filter((f) => f.level !== 'info').length} of ${urls.length} fine${left ? `. Left out: ${left}` : ''}`,
   };
-}
-
-/** The first component whose image source matches. */
-function imageComponent(editor: Editor, test: (src: string) => boolean): Component | undefined {
-  let found: Component | undefined;
-  editor.getWrapper()?.onAll((cmp) => {
-    if (found) return;
-    const attrs = cmp.getAttributes();
-    if ([attrs.src, attrs['background-url']].some((v) => typeof v === 'string' && test(v))) found = cmp;
-  });
-  return found;
-}
-
-/**
- * Images in the compiled email: SVG (Gmail and Outlook desktop don't show
- * it), `cid:` references with no file in `assets/` (they'd go out broken
- * in .eml files and test sends), and how many travel as cid: parts.
- */
-export function imageChecks(editor: Editor, html: string): ExportCheck[] {
-  const checks: ExportCheck[] = [];
-  const svgData = (html.match(/data:image\/svg\+xml/gi) || []).length;
-  const svgFiles = (html.match(/(?:\s(?:src|background)=["']|url\(['"]?)[^"')]*\.svg(?:[?#][^"')]*)?["')]/gi) || []).length;
-  const svg = svgData + svgFiles;
-  svg &&
-    checks.push({
-      level: 'warn',
-      text: `${svg} SVG image${svg === 1 ? '' : 's'}`,
-      detail: `${SVG_WARNING}${svgData ? '\nInline data:image/svg+xml images are also blocked by many inboxes.' : ''}`,
-      target: imageComponent(editor, isSvgSource),
-    });
-  const { found, missing } = resolveCidRefs(html, editor);
-  missing.length &&
-    checks.push({
-      level: 'warn',
-      text: `${missing.length} cid: image${missing.length === 1 ? '' : 's'} with no file in assets/`,
-      detail: `${missing.map((c) => `cid:${c}`).slice(0, 12).join(', ')}${missing.length > 12 ? '…' : ''}\nAdd assets/<name>.png to the project so .eml files and test sends carry ${missing.length === 1 ? 'it' : 'them'}, or upload ${missing.length === 1 ? 'it' : 'them'} to your sending tool under the same Content-ID.`,
-      target: imageComponent(editor, (src) => missing.includes(cidName(src))),
-    });
-  const count = toCidImages(html, 'rfc').images.length + found.length;
-  count &&
-    cidMode() !== 'keep' &&
-    checks.push({
-      level: 'info',
-      text: `${count} image${count === 1 ? '' : 's'} as cid: links`,
-      detail: `Embedded in the email file. For pasted HTML, upload ${count === 1 ? 'it' : 'them'} and replace the cid: links.`,
-    });
-  return checks;
 }
 
 /** Project images in the compiled email (`assets/…`), whatever the mode. */

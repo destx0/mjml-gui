@@ -5,6 +5,7 @@
  */
 import { templateSource } from '../mah/editor';
 import type { Editor } from 'grapesjs';
+import { decodeEntities } from '../core/htmlText';
 import { getTemplateDataStore, getTemplateLanguage } from '.';
 import { activeData, parseScenarios, Scenarios, withDerived } from './scenarios';
 import { hasTemplateSyntax } from './transform';
@@ -51,7 +52,7 @@ export function renderWithData(editor: Editor, text: string, data: Record<string
 /** Extract rendered `<title>` text if present (covers `#set` variables used in `<title>`). */
 const renderedTitle = (html: string): string | null => {
   const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  return m ? m[1].trim() : null;
+  return m ? decodeEntities(m[1].trim()) : null;
 };
 
 /**

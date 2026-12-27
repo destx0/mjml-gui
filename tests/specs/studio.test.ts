@@ -279,6 +279,26 @@ describe('Studio', () => {
     expect($('[data-clients]').getAttribute('aria-expanded')).toBe('false');
   });
 
+  test('Replace all in every email, the open one too, is taken back by one Undo', async () => {
+    page = openStudio(editor);
+    await flush();
+    await page.addFiles([file('a.html', '<p>old one</p>'), file('b.html', '<p>old two</p>')]);
+    await flush(10);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    const find = $('.mhw-search-input') as HTMLInputElement;
+    const hits = () => $$('.mhw-search-hit .mhw-search-text').map((h) => h.textContent);
+    type(find, 'old');
+    await vi.waitFor(() => expect(hits()).toHaveLength(2));
+    $('.mhw-search-twist').click();
+    type($('.mhw-search-replace-row input') as HTMLInputElement, 'new');
+    $('.mhw-search-replall').click();
+    $('.mhw-search-replall').click();
+    await vi.waitFor(() => expect($('.mhw-search-summary').textContent).toBe('Replaced 2 in 2 files'));
+    $$('.mjws-toast-action').filter((b) => b.textContent === 'Undo').pop()!.click();
+    await vi.waitFor(() => expect(hits().sort()).toEqual(['<p>old one</p>', '<p>old two</p>']));
+    expect(message()).toBe('Put back');
+  });
+
   test('Space+Tab: code or canvas on the whole page, side by side one Tab further', async () => {
     page = openStudio(editor);
     await flush();

@@ -8,7 +8,8 @@
  * The workspace sets this when a project opens; the plugin works without it.
  */
 import type { Editor } from 'grapesjs';
-import { assetForCid } from '../cidAssets';
+import { assetForCid, assetPath, isAssetRef } from '../cidAssets';
+import { mapCssUrls } from '../core/cssUrl';
 import type { WebFont } from '../webFonts';
 import { cidPlaceholder, placeholderImage } from '../placeholder';
 
@@ -109,17 +110,15 @@ export function resolveAssets(html: string, editor?: Editor, { assetUrl }: Libra
       .replace(/<img\b[^>]*>/gi, (tag) =>
         tag.replace(/(\ssrc=)(["'])(cid:[^"']+)\2/i, (_m, a, q, ref) => `${a}${q}${cidUrl(ref) || cidPlaceholder(ref, attrNumber(tag, 'width'), attrNumber(tag, 'height'))}${q}`),
       )
-      .replace(/(\s(?:src|background)=["'])(cid:[^"']+)(["'])/gi, (_m, a, ref, z) => `${a}${cidUrl(ref) || cidPlaceholder(ref)}${z}`)
-      .replace(/url\((['"]?)(cid:[^'")]+)\1\)/gi, (_m, q, ref) => `url(${q}${cidUrl(ref) || cidPlaceholder(ref)}${q})`);
+      .replace(/(\s(?:src|background)=["'])(cid:[^"']+)(["'])/gi, (_m, a, ref, z) => `${a}${cidUrl(ref) || cidPlaceholder(ref)}${z}`);
+    html = mapCssUrls(html, (ref) => (/^\s*cid:/i.test(ref) ? cidUrl(ref) || cidPlaceholder(ref) : undefined));
   }
   if (!assetUrl) return html;
-  return html.replace(/(\s(?:src|background|href)=["'])(\.?\/?assets\/[^"']+)(["'])/g, (m, a, path, z) => {
-    const url = assetUrl(path.replace(/^\.?\//, ''));
+  html = html.replace(/(\s(?:src|background|href)=["'])(\.?\/?assets\/[^"']+)(["'])/g, (m, a, path, z) => {
+    const url = assetUrl(assetPath(path));
     return url ? `${a}${url}${z}` : m;
-  }).replace(/url\((['"]?)(\.?\/?assets\/[^'")]+)\1\)/g, (m, q, path) => {
-    const url = assetUrl(path.replace(/^\.?\//, ''));
-    return url ? `url(${q}${url}${q})` : m;
   });
+  return mapCssUrls(html, (ref) => (isAssetRef(ref) ? assetUrl(assetPath(ref)) : undefined));
 }
 
 /** Can a page load it: an address, not a name, a missing project file or template code (the canvas's rule too, `canvasSrc`). */
@@ -146,7 +145,7 @@ export function standInImages(html: string): string {
 export function displayAssetUrl(src: string, editor?: Editor, width?: number, height?: number): string {
   if (!/^\s*cid:/i.test(src)) {
     const { assetUrl } = getLibraryContext(editor);
-    return (/^\.?\/?assets\//.test(src) && assetUrl?.(src.replace(/^\.?\//, ''))) || src;
+    return (isAssetRef(src) && assetUrl?.(assetPath(src))) || src;
   }
   const { assetUrl } = getLibraryContext(editor);
   const path = assetUrl && assetForCid(src, (p) => !!assetUrl(p));

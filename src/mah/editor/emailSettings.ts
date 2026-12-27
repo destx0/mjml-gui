@@ -8,7 +8,7 @@ import { evDarkChange, getDarkSettings, setDarkSettings } from '../../darkMode';
 import { MahElement, el, getAttr, text } from '../ast';
 import { applyCanvasCss } from './canvas';
 import { T } from './convert';
-import { hasHeadValue, headOf, headValue } from './head';
+import { hasHeadValue, headMarkup, headOf, headValue } from './head';
 import { MahDocState, getMahState } from './state';
 
 export const MAH_SETTINGS_PROP = 'mahSettings';
@@ -37,13 +37,13 @@ function writeHead(state: MahDocState, kind: HeadKind, value: string | null): vo
   if (kind === 'title') {
     const at = kids.findIndex((n) => n.type === 'element' && n.name === 'title');
     if (value === null) at >= 0 && kids.splice(at, 1);
-    else if (at >= 0) (kids[at] as MahElement).children = [text(value)];
-    else kids.unshift(el('title', [], [text(value)]));
+    else if (at >= 0) (kids[at] as MahElement).children = [text(headMarkup(value, kind))];
+    else kids.unshift(el('title', [], [text(headMarkup(value, kind))]));
   } else {
     const at = kids.findIndex((n) => n.type === 'element' && n.name === 'meta' && getAttr(n, 'name') === 'preheader');
     const attrs = [
       { name: 'name', value: 'preheader' },
-      { name: 'content', value: (value || '').replace(/"/g, '&quot;') },
+      { name: 'content', value: headMarkup(value || '', kind) },
     ];
     if (value === null) at >= 0 && kids.splice(at, 1);
     else if (at >= 0) (kids[at] as MahElement).attrs = attrs;

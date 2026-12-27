@@ -28,8 +28,10 @@
     typed = String(now.value);
   });
   const commit = () => {
-    if (typed !== String(now.value)) set(c.kind === 'number' ? Number(typed) : typed.trim());
-    // Out of range, or not a number: what was kept.
+    // A number field gives a number back, or null once it is empty: then there is nothing to keep.
+    const text = String(typed ?? '').trim();
+    if (text !== String(now.value) && (text || c.kind !== 'number')) set(c.kind === 'number' ? Number(text) : text);
+    // Empty, out of range, or not a number: what was kept.
     typed = String(s.get());
   };
   const onEnter = (e: KeyboardEvent) => {

@@ -3,6 +3,7 @@
  * (kept while the tab is open, so closing and coming back keeps them), which
  * one is shown, and every change made to an image.
  */
+import { untrack } from 'svelte';
 import { IDENTITY, normRot, rotatedBox } from './geometry';
 import { loadPngSettings } from './settings';
 import type { FixSettings, Placement, Transform } from './geometry';
@@ -33,11 +34,28 @@ export class Fixer {
   /** A message in the status bar (an error), for a few seconds. */
   message = $state('');
   private messageTimer = 0;
+  private stopFitting: () => void;
 
   constructor() {
     // The proxy is what outlives the page.
     kept.sources = this.sources;
     this.clampCurrent();
+    // Fitted images follow the canvas: another size, fit or trim, another scale.
+    this.stopFitting = $effect.root(() => {
+      $effect.pre(() => {
+        void [this.S.w, this.S.h, this.S.fit, this.S.trim];
+        untrack(() => this.refit());
+      });
+    });
+  }
+
+  /** Every image sized by Fit or Fill, fitted to the canvas as it is now. */
+  refit() {
+    for (const s of this.sources) {
+      if (!s.fitTo) continue;
+      const k = this.fitScale(s, s.fitTo === 'fill');
+      if (s.t.sx !== k || s.t.sy !== k) s.t = { ...s.t, sx: k, sy: k };
+    }
   }
 
   get current() {
@@ -180,6 +198,7 @@ export class Fixer {
   }
 
   dispose() {
+    this.stopFitting();
     clearTimeout(this.messageTimer);
     if (!pref('pngKeepSources')) {
       kept.sources = [];

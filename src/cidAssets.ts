@@ -1,5 +1,19 @@
 /** `cid:` references back to project images (imported emails, the canvas). */
 
+/** `./assets/big%20hero.png` → `assets/big hero.png`: the project file an address in the email names. */
+export function assetPath(ref: string): string {
+  const path = ref.trim().replace(/^\.?\//, '');
+  try {
+    return decodeURI(path);
+  } catch {
+    // A lone `%` in the name: as written.
+    return path;
+  }
+}
+
+/** A project image's address (`assets/…`). */
+export const isAssetRef = (ref: string): boolean => /^\s*\.?\/?assets\//.test(ref);
+
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'];
 
 /**
@@ -8,7 +22,7 @@ const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'];
  * `assets/img/a.png`. `has` tells whether a project path exists.
  */
 export function assetForCid(cid: string, has: (path: string) => boolean): string | undefined {
-  const raw = cid.replace(/^cid:/i, '').trim();
+  const raw = assetPath(cid.trim().replace(/^cid:/i, ''));
   if (!raw) return undefined;
   const rfc = /^(.*)@mahmail$/i.exec(raw);
   if (rfc) {

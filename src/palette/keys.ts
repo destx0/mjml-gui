@@ -126,6 +126,10 @@ export const chordText = (chord: string) => chordKeys(chord).join(isMac && chord
 const RESERVED = ['Mod+N', 'Mod+T', 'Mod+W', 'Mod+Shift+N', 'Mod+Shift+T', 'Mod+Shift+W', 'Mod+Tab', 'Mod+Shift+Tab', 'Alt+F4', 'F11'];
 export const isReserved = (chord: string) => RESERVED.indexOf(chord) >= 0 || (isMac && ['Mod+Q', 'Mod+H', 'Mod+M'].indexOf(chord) >= 0);
 
+/** Chords every text field answers to: a command that took one would leave no way to copy, paste or undo there. */
+const TEXT_EDIT = ['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Shift+Z', 'Mod+Y'];
+export const isTextEdit = (chord: string) => TEXT_EDIT.includes(chord);
+
 /** Typing it would write something: letters and signs with no Ctrl, ⌘ or Alt. */
 export const isTyping = (chord: string) => chord !== SPACE_TAB && !/^(Mod|Ctrl|Alt)\+/.test(chord) && !/^(Shift\+)?(F\d+|Esc|Delete|Insert|Home|End|PageUp|PageDown)$/.test(chord);
 
@@ -169,7 +173,8 @@ export function setKeys(id: string, keys: string[], defaults: string[] = [], tit
   store.replace({ own });
 }
 
-export function resetKeys(id?: string) {
+/** Forgets what was changed, for one command or all. What people click is `resetKeys` (clash.ts): it also settles who has the shortcut then. */
+export function forgetKeys(id?: string) {
   if (!id) return void store.replace({ own: {} });
   const own = { ...keyOverrides() };
   delete own[id];

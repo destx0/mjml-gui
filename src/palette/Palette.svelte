@@ -19,7 +19,7 @@
   import { onKeys } from './keys';
   import { chordText, keysFor } from './keys';
   import { commandInfo } from './catalog';
-  import { calculate } from './calculator';
+  import { calculate, isSum } from './calculator';
   import { teachChord } from './teach';
   import { favouriteIds, isFavourite, lastSearch, moveFavourite, recentIds, toggleFavourite, rememberSearch, rememberUse } from './recents';
   import { MODES, type Row, commandRows, fileRows, plainRows, splitLine, splitMode } from './results';
@@ -312,7 +312,7 @@
   function close(restore = true) {
     if (closed) return;
     leaveLevels();
-    if (text.trim().length > 1) rememberSearch(text);
+    if (text.trim().length > 1 && !isSum(text)) rememberSearch(text);
     closed = true;
     onclose(restore);
   }

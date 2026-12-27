@@ -71,6 +71,12 @@ export function onWorkerHost(fn: () => void): () => void {
 export const lastWorkerHost = () => host;
 export const workerOptions = () => options;
 
+/** This browser's own options, read again; a server on this PC has its say the next time it is asked. */
+export function reloadWorkerOptions(): void {
+  if (!host) options = kept();
+  tell();
+}
+
 async function call(path: string, init: RequestInit = {}): Promise<WorkerHost | null> {
   if (none || !isLocalPage() || typeof fetch !== 'function') return null;
   const res = await fetch(`${API}${path}`, { ...init, headers: { 'X-Mahmail': 'worker', Accept: 'application/json', 'Content-Type': 'application/json' } });

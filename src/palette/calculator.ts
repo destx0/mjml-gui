@@ -6,6 +6,12 @@ import { toast } from '../workspace/ui/kit';
 /** What isn't a sum on its own: a date, a version, a phone number, a path. */
 const NAME = /^\d+(?:-\d+)+$|^\d+(?:\/\d+){2,}$/;
 
+/** Typed as a sum, finished or not: nothing to search for again. */
+export function isSum(typed: string): boolean {
+  const text = typed.replace(/^\s*>?\s*/, '');
+  return text.startsWith('=') || !!calculate(text)?.certain;
+}
+
 /** `certain`: it can't be the name of a file, so it goes on top. */
 export function calculate(typed: string): { item: PaletteItem; certain: boolean } | null {
   const text = typed.trim();

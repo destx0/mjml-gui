@@ -3,10 +3,12 @@ import { flushSync } from 'svelte';
 import { PaletteItem, activePlaces, availableCommands, isPaletteOpen, openPalette, providePlace } from '../../src/core/palette';
 import { mountPalette } from '../../src/palette';
 import { CATALOG, bind, commandInfo, flip } from '../../src/palette/catalog';
-import { assign, clashes } from '../../src/palette/clash';
-import { chordKeys, chordOf, isReserved, isTyping, keysFor, normalChord, resetKeys, setKeys } from '../../src/palette/keys';
+import { assign, clashes, resetKeys } from '../../src/palette/clash';
+import { recordKeys } from '../../src/palette/recorder';
+import { isSum } from '../../src/palette/calculator';
+import { chordKeys, chordOf, isReserved, isTextEdit, isTyping, keysFor, normalChord, setKeys } from '../../src/palette/keys';
 import { keep, match, pieces, wordsOf } from '../../src/core/fuzzy';
-import { favouriteIds, moveFavourite, recentIds, rememberUse, toggleFavourite } from '../../src/palette/recents';
+import { favouriteIds, lastSearch, moveFavourite, recentIds, rememberUse, toggleFavourite } from '../../src/palette/recents';
 import { commandRows, fileRows, grouped, plainRows } from '../../src/palette/results';
 import { textRows } from '../../src/palette/textSearch';
 import { paletteButton } from '../../src/ui/paletteButton';
@@ -170,6 +172,56 @@ describe('text in files', () => {
   });
 });
 
+describe('one shortcut, one command', () => {
+  beforeEach(() => void resetKeys());
+  afterEach(() => void resetKeys());
+
+  test('two added ones clash too; the second takes it, the first is told apart by its title', () => {
+    assign('setting:studio.wrap', 'Mod+Alt+9', [], 'Wrap lines');
+    expect(clashes('setting:studio.dark', 'Mod+Alt+9').map((c) => c.title)).toEqual(['Wrap lines']);
+    // … and with a command of the catalog, either way round.
+    expect(clashes('go.studio', 'Mod+Alt+9').map((c) => c.id)).toEqual(['setting:studio.wrap']);
+    expect(clashes('setting:studio.wrap', 'Mod+Alt+9')).toEqual([]);
+    assign('setting:studio.dark', 'Mod+Alt+9', [], 'Dark mode');
+    expect(keysFor('setting:studio.wrap')).toEqual([]);
+    expect(keysFor('setting:studio.dark')).toEqual(['Mod+Alt+9']);
+  });
+
+  test('a default that comes back is taken from who had it meanwhile', () => {
+    const files = commandInfo('palette.files')!;
+    assign('palette.files', 'Mod+Alt+9', files.keys);
+    assign('setting:studio.dark', 'Mod+P', [], 'Dark mode');
+    assign('go.studio', 'Mod+P');
+    expect(keysFor('setting:studio.dark')).toEqual([]);
+    expect(resetKeys('palette.files').map((c) => c.id)).toEqual(['go.studio']);
+    expect(keysFor('palette.files', files.keys)).toEqual(['Mod+P']);
+    expect(keysFor('go.studio')).toEqual([]);
+    expect(clashes('palette.files', 'Mod+P')).toEqual([]);
+    expect(resetKeys('palette.files')).toEqual([]);
+  });
+
+  test('the recorder turns down what edits text, and lets undo have its own back', async () => {
+    const record = async (cmd: { id: string; title: string }, key: string, mods: KeyboardEventInit = {}) => {
+      const done = recordKeys(cmd);
+      await new Promise((r) => setTimeout(r, 5));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true, ...mods }));
+      const said = document.querySelector('[role="status"].mjws-hint')!.textContent;
+      (Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Save') as HTMLElement).click();
+      await done;
+      return said;
+    };
+    for (const key of ['a', 'c', 'v', 'x', 'z', 'y']) {
+      expect(isTextEdit(`Mod+${key.toUpperCase()}`)).toBe(true);
+      expect(await record({ id: 'go.studio', title: 'Studio' }, key)).toMatch(/is for editing text/);
+      expect(keysFor('go.studio')).toEqual([]);
+    }
+    expect(await record({ id: 'go.studio', title: 'Studio' }, 'Z', { shiftKey: true })).toMatch(/is for editing text/);
+    setKeys('edit.undo', ['Mod+Alt+9'], ['Mod+Z']);
+    expect(await record({ id: 'edit.undo', title: 'Undo' }, 'z')).not.toMatch(/is for editing text/);
+    expect(keysFor('edit.undo', ['Mod+Z'])).toEqual(['Mod+Z']);
+  });
+});
+
 describe('the palette', () => {
   let off: () => void;
   const offs: (() => void)[] = [];
@@ -200,6 +252,39 @@ describe('the palette', () => {
   afterEach(() => {
     off();
     offs.splice(0).forEach((f) => f());
+  });
+
+  test('copy, paste and undo stay the field’s, also when a command was given them', async () => {
+    const run = vi.fn();
+    place({ commands: () => bind({ 'go.studio': run }) });
+    const input = document.body.appendChild(document.createElement('input'));
+    // As kept by a version that let it.
+    setKeys('go.studio', ['Mod+V', 'Mod+A']);
+    input.focus();
+    for (const key of ['v', 'a']) {
+      const e = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+      input.dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(false);
+    }
+    expect(run).not.toHaveBeenCalled();
+    input.blur();
+    await press('v', { ctrlKey: true });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  test('a sum is nothing to search for again', async () => {
+    const ask = async (text: string) => {
+      await press('p', { ctrlKey: true });
+      await type(text);
+      await press('Escape');
+      box() && (await press('Escape'));
+      expect(box()).toBeNull();
+      return lastSearch();
+    };
+    expect(await ask('welcome')).toBe('welcome');
+    for (const text of ['=24*2', '=1,000*2', '24*2', '= 5 +', '>=3*3']) expect(await ask(text)).toBe('welcome');
+    expect(isSum('2026-12-26')).toBe(false);
+    expect(await ask('footer')).toBe('footer');
   });
 
   test('Ctrl+P opens files, Ctrl+Shift+P and F1 commands, Esc closes and gives the focus back', async () => {

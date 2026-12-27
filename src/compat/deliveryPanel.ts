@@ -32,7 +32,8 @@ export function deliverySection(editor: Editor, onDone?: () => void): HTMLElemen
     await idle();
     if (!sec.isConnected) return;
     // Measured as it goes out: cleaned up and minified.
-    const html = toCidImages(productionHtml(raw)).html;
+    const clean = productionHtml(raw);
+    const html = toCidImages(clean).html;
     const rendered: { name: string; html: string }[] = [];
     for (const r of await renderedScenarios(editor, raw).catch(() => [])) {
       await idle();
@@ -40,7 +41,7 @@ export function deliverySection(editor: Editor, onDone?: () => void): HTMLElemen
       rendered.push({ name: r.name, html: toCidImages(productionHtml(r.html)).html });
     }
     const summary = sizeSummary(html, rendered);
-    const issues = auditCompiledHtml(html, { unresolvedCids: resolveCidRefs(html, editor).missing, rendered });
+    const issues = auditCompiledHtml(html, { unresolvedCids: resolveCidRefs(clean, editor).missing, rendered });
     const line = (icon: 'check' | 'alert' | 'info', text: string, title = '', level = '') => {
       const row = h('div', { class: `${CLS}-src-note`, 'data-level': level || 'info', title });
       row.innerHTML = `${uiIcon(icon)}<span></span>`;

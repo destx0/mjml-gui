@@ -4,23 +4,32 @@
  */
 import type { Editor } from 'grapesjs';
 import { MahElement, MahNode, el, getAttr, text } from '../ast';
+import { decodeEntities } from '../../core/htmlText';
+import { outsideVelocity } from '../attrText';
 import { getMahState } from './state';
+
+const readHead = (raw: string): string => outsideVelocity(raw, decodeEntities);
 
 export const headOf = (prefix: MahNode[]): MahElement | undefined =>
   prefix.find((n): n is MahElement => n.type === 'element' && n.name === 'head');
 
+const NOT_TEXT: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\u00a0': '&nbsp;' };
+
+/** A title or preview text as `<head>` writes it. Velocity stays as it is: it wouldn't run otherwise. */
+export const headMarkup = (value: string, kind: 'title' | 'preheader'): string => outsideVelocity(value, (s) => s.replace(kind === 'title' ? /[&<>\u00a0]/g : /[&<>"\u00a0]/g, (c) => NOT_TEXT[c]));
+
+/** The email's title or preview text as people read it (`Tom & Jerry's`). */
 export function headValue(editor: Editor, kind: 'title' | 'preheader'): string {
   const head = headOf(getMahState(editor)?.prefix || []);
   if (!head) return '';
   if (kind === 'title') {
     const t = head.children.find((n): n is MahElement => n.type === 'element' && n.name === 'title');
-    return t ? t.children.map((c) => (c.type === 'text' ? c.value : '')).join('') : '';
+    return t ? readHead(t.children.map((c) => (c.type === 'text' ? c.value : '')).join('')) : '';
   }
   const meta = head.children.find(
     (n): n is MahElement => n.type === 'element' && n.name === 'meta' && getAttr(n, 'name') === 'preheader',
   );
-  // Its quotes are entities in the source.
-  return meta ? String(getAttr(meta, 'content') || '').replace(/&quot;/g, '"') : '';
+  return meta ? readHead(String(getAttr(meta, 'content') || '')) : '';
 }
 
 /** Whether the tag is there at all, with a text or not. */

@@ -8,19 +8,34 @@ import type { Binding } from '../../inspector/binding';
 import { CLS, Field, colorField, escapeHtml, h, numberField, selectField, textField, toggleField } from '../../inspector/fields';
 import { variableButton } from '../../inspector/links';
 import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, text as mkText } from '../ast';
+import { parsePlaceholderUrl } from '../../placeholderSync';
 import type { ComponentListSpec, ComponentPropSpec } from '../include';
 import { readableValue } from '../attrText';
 import { withValues } from './attrs';
 import { createMahBinding } from './binding';
 
-/** Open the project asset manager to pick an image URL into a callback. */
+/**
+ * What the source writes for a picture of the asset manager: the project file
+ * (`assets/logo.png`, never the `blob:` address this tab shows it by). The
+ * app's own placeholders are only served here: `cid:placeholder-600x300`,
+ * which the canvas draws and Export asks a file for.
+ */
+export function pickedSrc(asset: any): string {
+  const path = asset?.get?.('mjwsPath');
+  if (path) return String(path);
+  const src = String(asset?.getSrc?.() ?? asset?.get?.('src') ?? (typeof asset === 'string' ? asset : ''));
+  const own = parsePlaceholderUrl(src);
+  return own ? `cid:placeholder-${own.width}x${own.height}` : src;
+}
+
+/** Open the project asset manager to pick an image into a callback. */
 export function pickAssetInto(editor: Editor, onPick: (src: string) => void): void {
   editor.runCommand('core:open-assets', {
     types: ['image'],
     accept: 'image/*',
     select(asset: any, complete: boolean) {
-      const src = asset?.getSrc?.() ?? asset?.get?.('src') ?? asset;
-      if (src) onPick(String(src));
+      const src = pickedSrc(asset);
+      if (src) onPick(src);
       complete && editor.Modal.close();
     },
   });

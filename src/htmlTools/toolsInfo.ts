@@ -1,5 +1,7 @@
 /** Studio's tools as the page shows them: names, settings, defaults and results. Running them is tools.ts. */
 
+import { decodeEntities } from '../core/htmlText';
+
 export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'minify';
 
 export interface ToolInfo {
@@ -171,6 +173,6 @@ export function deltaText(step: Pick<ToolStep, 'before' | 'after'> & Partial<Too
 /** The email's subject for a send: its `<title>`, else the file name. */
 export function titleOf(html: string, fallback: string): string {
   const m = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html);
-  const t = (m?.[1] || '').replace(/\s+/g, ' ').trim();
+  const t = decodeEntities(m?.[1] || '').replace(/\s+/g, ' ').trim();
   return t || fallback.replace(/\.(html?|vm)$/i, '');
 }

@@ -32,7 +32,8 @@ $bp-mobile: 600px;
 
 // ---------------------------------------------------------------- frame
 
-.email { background-color: $white; padding: 0 24px; }
+// Lists, tables, menus and loose text take their type from here.
+.email { background-color: $white; padding: 0 24px; font-family: $font; font-size: 16px; line-height: 24px; color: $ink; }
 
 // ---------------------------------------------------------------- type
 

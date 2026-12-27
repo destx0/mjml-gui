@@ -13,7 +13,7 @@ import { Mounted, mountComponent } from '../ui/kit/mount';
 import Palette from './Palette.svelte';
 import { CATALOG, commandInfo } from './catalog';
 import { setPaletteKeys } from '../ui/paletteButton';
-import { SPACE_TAB, chordKeys, chordOf, isTyping, keyOverrides, isRepeat, isSpace, keysFor, onKeys, releaseSpace, spaceHeld, trackSpace } from './keys';
+import { SPACE_TAB, chordKeys, chordOf, isTextEdit, isTyping, keyOverrides, isRepeat, isSpace, keysFor, onKeys, releaseSpace, spaceHeld, trackSpace } from './keys';
 import { beforeTyping } from './takeBack';
 import { cancelSwitcher, isSwitcherOpen, releaseSwitcher, switcherKey } from '../ui/switcher';
 import { lastSearch } from './recents';
@@ -152,7 +152,7 @@ export function mountPalette(): () => void {
     if (isRecording()) return;
 
     if (open) {
-      const again = candidates(chord).ids.filter((id) => id in OPENS)[0];
+      const again = !isTextEdit(chord) && candidates(chord).ids.filter((id) => id in OPENS)[0];
       if (again) {
         eat(e);
         if (again === 'palette.files') open.exports.next();
@@ -170,7 +170,8 @@ export function mountPalette(): () => void {
     (ids.length || pages.length) && !inField(e) && learned(chord);
     if (!ids.length && !muted.length) return;
     const typing = inField(e);
-    if (typing && isTyping(chord)) return;
+    // Copy, paste and undo stay the field's, whatever they were given to.
+    if (typing && (isTyping(chord) || isTextEdit(chord))) return;
     if (dialogOpen()) return void (ids.some((id) => id in OPENS) && e.preventDefault());
 
     const now = availableCommands();

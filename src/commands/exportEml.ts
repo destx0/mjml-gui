@@ -29,8 +29,17 @@ export { cmdExportEml };
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Commands } = editor;
 
+  /** Pictures the file goes without, named once it is made. */
+  const warnMissing = (lost: Set<string>) => {
+    if (!lost.size) return;
+    const names = Array.from(lost, (n) => (/^assets\//.test(n) ? n : `cid:${n}`));
+    const text = `${names.length} image${names.length === 1 ? ' isn’t' : 's aren’t'} in the project, so the .eml goes without: ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}`;
+    editor.log(text, { ns: cmdExportEml, level: 'warning' });
+    void import('../workspace/ui/kit').then(({ toast }) => toast(text, { kind: 'error', ms: 8000 }));
+  };
+
   /** The email as it goes out; `data`: drawn with one case's data. */
-  async function emlOf(data?: Record<string, any>): Promise<string> {
+  async function emlOf(lost: Set<string>, data?: Record<string, any>): Promise<string> {
     const result = (await Commands.run(cmdGetHtml)) ?? {};
     (result.errors ?? []).forEach((error: any) => {
       editor.log(error.formattedMessage ?? String(error), {
@@ -46,7 +55,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     const rawSubject = emlOpts.subject ?? (headText(editor, 'title') || prefs.exportDefaultSubject || EML_DEFAULTS.subject);
     const rendered = hasTemplates(editor, rawHtml, rawSubject) ? await renderTemplateOutput(editor, rawHtml, rawSubject, data) : { html: rawHtml, subject: rawSubject };
     const { plainText, productionHtml } = await loadProduction();
-    const { html, parts } = await emailWithImages(productionHtml(rendered.html), editor);
+    const { html, parts, missing } = await emailWithImages(productionHtml(rendered.html), editor);
+    missing.forEach((name) => lost.add(name));
     const headers = {
       from: emlOpts.from ?? (prefs.exportDefaultFrom || EML_DEFAULTS.from),
       to: emlOpts.to ?? (prefs.exportDefaultTo || EML_DEFAULTS.to),
@@ -60,7 +70,9 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   /** Downloads the email with the case on screen (or stand-in values); resolves to the .eml's text. */
   Commands.add(cmdExportEml, async () => {
     warnUnapplied(editor);
-    const eml = await emlOf();
+    const lost = new Set<string>();
+    const eml = await emlOf(lost);
+    warnMissing(lost);
     try {
       downloadEml(eml, opts.eml?.filename ?? `${downloadName(editor)}.eml`);
     } catch {
@@ -79,14 +91,16 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       const paths = getTemplateLanguage(editor)?.variables(templateSource(editor)) ?? [];
       const stem = downloadName(editor);
       const taken = new Set<string>();
+      const lost = new Set<string>();
       const files: { name: string; eml: string }[] = [];
       for (const { name, data } of list) {
         const base = `${stem}-${safeFileName(name)}`;
         let file = base;
         for (let n = 2; taken.has(file.toLowerCase()); n++) file = `${base} (${n})`;
         taken.add(file.toLowerCase());
-        files.push({ name: `${file}.eml`, eml: await emlOf(scaffoldData(paths, withDerived(all, data))) });
+        files.push({ name: `${file}.eml`, eml: await emlOf(lost, scaffoldData(paths, withDerived(all, data))) });
       }
+      warnMissing(lost);
       if (files.length === 1) downloadEml(files[0].eml, files[0].name);
       else {
         const enc = new TextEncoder();

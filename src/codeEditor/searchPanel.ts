@@ -17,6 +17,13 @@ export interface SearchFile {
   text: string;
 }
 
+/** What a replace did in one file; null: nothing. */
+export type Replaced = {
+  count: number;
+  /** Puts the file back; false when it changed since, or is gone. */
+  undo: () => Promise<boolean>;
+} | null;
+
 export interface SearchPanelOptions {
   cls: string;
   /** What the search box says when empty. */
@@ -24,16 +31,16 @@ export interface SearchPanelOptions {
   /** Every file with its text (read from disk when not yet). */
   files: () => Promise<SearchFile[]>;
   open: (key: string, start: number, end: number) => void;
-  /** Replaces in one file; resolves to how many it replaced. */
-  replaceIn: (key: string, re: RegExp, replacement: string, regex: boolean) => Promise<number>;
+  /** Replaces in one file. */
+  replaceIn: (key: string, re: RegExp, replacement: string, regex: boolean) => Promise<Replaced>;
   batch?: {
     /** `keys` null for every email. */
     exportZip: (keys: string[] | null, minify: boolean) => void;
     /** How many emails there are (for the labels). */
     count: () => number;
   };
-  /** A replace finished (for the page's message line). */
-  replaced?: (count: number, files: number) => void;
+  /** A replace finished: for the page to say so. `undo` puts every file back; it resolves to how many it couldn't. */
+  replaced?: (count: number, files: number, undo: () => Promise<number>) => void;
 }
 
 const MAX_HITS = 2000;
@@ -116,8 +123,19 @@ export function createSearchPanel(opts: SearchPanelOptions) {
   let compiled: RegExp | null = null;
   const closed = new Set<string>();
   let seq = 0;
+  /** The hits on screen are another search's: nothing is replaced by them. */
+  let stale = false;
   /** What the last replace did: shown while nothing matches any more. */
   let note = '';
+
+  let armed = 0;
+  /** The question on “All” was about another search or text: it asks again. */
+  const disarm = () => {
+    clearTimeout(armed);
+    armed = 0;
+    replAll.textContent = 'All';
+    replAll.classList.remove('is-armed');
+  };
 
   const paintFoot = () => {
     if (!opts.batch) return;
@@ -190,11 +208,14 @@ export function createSearchPanel(opts: SearchPanelOptions) {
 
   const run = async () => {
     const my = ++seq;
+    disarm();
+    stale = true;
     const re = compileQuery(q());
     summary.classList.remove('is-error');
     if (!re) {
       compiled = null;
       results = [];
+      stale = false;
       summary.textContent = '';
       paint();
       return;
@@ -202,6 +223,7 @@ export function createSearchPanel(opts: SearchPanelOptions) {
     if ('error' in re) {
       compiled = null;
       results = [];
+      stale = false;
       summary.textContent = re.error;
       summary.classList.add('is-error');
       paint();
@@ -221,11 +243,15 @@ export function createSearchPanel(opts: SearchPanelOptions) {
     }
     compiled = re;
     results = out;
+    stale = false;
+    disarm();
     paint();
   };
   let timer = 0;
   query.addEventListener('input', () => {
     note = '';
+    stale = true;
+    disarm();
     clearTimeout(timer);
     timer = window.setTimeout(() => void run(), 180);
   });
@@ -237,47 +263,50 @@ export function createSearchPanel(opts: SearchPanelOptions) {
   });
   twist.addEventListener('click', () => {
     row2.hidden = !row2.hidden;
+    disarm();
     twist.setAttribute('aria-expanded', String(!row2.hidden));
     paint();
     (row2.hidden ? query : repl).focus();
   });
 
   const replaceKeys = async (only: string[] | null) => {
-    if (!compiled) return;
+    if (!compiled || stale) return;
     const re = compiled;
+    // As asked for: typing on while it works changes nothing of it.
+    const by = repl.value;
+    const { regex } = q();
     let n = 0;
-    let files = 0;
+    const undos: (() => Promise<boolean>)[] = [];
     for (const r of results) {
       if (only && !only.includes(r.file.key)) continue;
-      const k = await opts.replaceIn(r.file.key, new RegExp(re.source, re.flags), repl.value, q().regex);
-      if (k) {
-        n += k;
-        files++;
-      }
+      const done = await opts.replaceIn(r.file.key, new RegExp(re.source, re.flags), by, regex);
+      if (!done) continue;
+      n += done.count;
+      undos.push(done.undo);
     }
+    const files = undos.length;
     note = `Replaced ${n} in ${files} ${files === 1 ? 'file' : 'files'}`;
-    opts.replaced?.(n, files);
+    opts.replaced?.(n, files, async () => {
+      let kept = 0;
+      for (const undo of undos.reverse()) if (!(await undo().catch(() => false))) kept++;
+      note = '';
+      await run();
+      return kept;
+    });
     await run();
   };
   // Replace all asks once more, in the button itself.
-  let armed = 0;
+  repl.addEventListener('input', disarm);
   replAll.addEventListener('click', () => {
-    if (!compiled || !results.length) return;
+    if (!compiled || stale || !results.length) return;
     if (!armed) {
       const total = results.reduce((n, r) => n + r.hits.length, 0);
-      replAll.textContent = `Replace ${total} in ${results.length} ${results.length === 1 ? 'file' : 'files'}?`;
+      replAll.textContent = `Replace ${total}${total >= MAX_HITS ? '+' : ''} in ${results.length} ${results.length === 1 ? 'file' : 'files'}?`;
       replAll.classList.add('is-armed');
-      armed = window.setTimeout(() => {
-        armed = 0;
-        replAll.textContent = 'All';
-        replAll.classList.remove('is-armed');
-      }, 3500);
+      armed = window.setTimeout(disarm, 3500);
       return;
     }
-    clearTimeout(armed);
-    armed = 0;
-    replAll.textContent = 'All';
-    replAll.classList.remove('is-armed');
+    disarm();
     void replaceKeys(null);
   });
 

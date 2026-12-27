@@ -4,6 +4,7 @@
  * rest. Used by the mouse, the keyboard, new elements and pictures from disk.
  */
 import type { Component, Editor } from 'grapesjs';
+import { cssUrl } from '../../../core/cssUrl';
 import { MahNode, el, text } from '../../ast';
 import { componentProps } from '../../include';
 import { px } from '../../lower';
@@ -160,14 +161,12 @@ const toList = (load: Load, target: Component) =>
 /** Texts and lists as the items of one list, in the order given. */
 const intoList = (load: Load, list: Component, at: number) => (placeIn(load, list, at), list);
 
-const backgroundOf = (src: string) => (/[()'"\s]/.test(src) ? `url('${src.replace(/'/g, '%27')}')` : `url(${src})`);
-
 /** A picture behind the content of a box. */
 function setBackground(load: Load, holder: Component): Component {
   return moving(load, () => {
     const [image] = load.items;
     setAttrs(holder, {
-      'style:background-image': backgroundOf(String(attrOf(image, 'src') ?? '')),
+      'style:background-image': cssUrl(String(attrOf(image, 'src') ?? '')),
       'style:background-size': 'cover',
       'style:background-position': 'center',
     });
@@ -206,7 +205,7 @@ function textOnPicture(load: Load, image: Item, texts: Item[], place: Component)
           { name: 'valign', value: 'middle' },
           {
             name: 'style',
-            value: `margin:0 0 16px;padding:24px;background-color:#1f2d3d;background-image:${backgroundOf(String(attrOf(image, 'src') ?? ''))};background-size:cover;background-position:center;color:#ffffff;text-align:center`,
+            value: `margin:0 0 16px;padding:24px;background-color:#1f2d3d;background-image:${cssUrl(String(attrOf(image, 'src') ?? ''))};background-size:cover;background-position:center;color:#ffffff;text-align:center`,
           },
         ],
       },

@@ -194,6 +194,28 @@ export function mergeCrossTabState(local: ViewsState, incoming: ViewsState): Vie
   return { v: 1, sets, current: localCurrent };
 }
 
+/**
+ * What storage has now, around the tab on screen: it stays, as itself, as the
+ * same page there, or added to it. `kept` null: only that tab is left.
+ */
+export function aroundOpenView(local: ViewsState, kept: ViewsState | null): ViewsState {
+  const open = activeSet(local)?.views.find((v) => v.id === activeSet(local).active);
+  if (!kept) {
+    const fresh = createInitialState();
+    return open ? { ...fresh, sets: [{ ...fresh.sets[0], views: [open], active: open.id }] } : fresh;
+  }
+  if (!open) return kept;
+  const target = JSON.stringify(open.target);
+  const home = kept.sets.find((s) => s.views.some((v) => v.id === open.id)) ?? kept.sets.find((s) => s.views.some((v) => JSON.stringify(v.target) === target)) ?? activeSet(kept);
+  const same = home.views.find((v) => v.id === open.id) ?? home.views.find((v) => JSON.stringify(v.target) === target);
+  const views = same ? home.views : sortPinnedFirst([...home.views, open]);
+  return { ...kept, current: home.id, sets: kept.sets.map((s) => (s.id === home.id ? { ...s, views, active: (same ?? open).id } : s)) };
+}
+
+const reloaders = new Set<() => void>();
+/** Storage was written by something else (a settings file, a reset): the tabs follow it. */
+export const reloadViewsStores = () => reloaders.forEach((fn) => fn());
+
 export interface ViewsStore {
   get(): ViewsState;
   set(next: ViewsState, opts?: { persist?: boolean }): void;
@@ -208,7 +230,7 @@ export interface ViewsStore {
   destroy(): void;
 }
 
-export function createViewsStore(opts: { initial?: ViewsState; fallbackTarget?: ViewTarget; persist?: boolean } = {}): ViewsStore {
+export function createViewsStore(opts: { initial?: ViewsState; fallbackTarget?: ViewTarget; persist?: boolean; onReload?: (state: ViewsState) => void } = {}): ViewsStore {
   const persistByDefault = opts.persist !== false;
   const loaded = opts.initial
     ? { state: opts.initial, recovered: false, migrated: false }
@@ -250,6 +272,18 @@ export function createViewsStore(opts: { initial?: ViewsState; fallbackTarget?: 
   if (typeof window !== 'undefined' && persistByDefault) {
     window.addEventListener('storage', onStorage);
   }
+  const reload = () => {
+    let kept: ViewsState | null = null;
+    try {
+      kept = parseViewsState(JSON.parse(globalThis.localStorage?.getItem(VIEWS_STORAGE_KEY) || 'null'));
+    } catch {
+      // broken: as if there were none
+    }
+    state = aroundOpenView(state, kept);
+    notify();
+    opts.onReload?.(state);
+  };
+  if (persistByDefault) reloaders.add(reload);
 
   return {
     get: () => state,
@@ -284,6 +318,7 @@ export function createViewsStore(opts: { initial?: ViewsState; fallbackTarget?: 
     canReopen: () => closedStack.length > 0,
     recovered: loaded.recovered,
     destroy: () => {
+      reloaders.delete(reload);
       if (typeof window !== 'undefined' && persistByDefault) {
         window.removeEventListener('storage', onStorage);
       }

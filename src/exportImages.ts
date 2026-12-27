@@ -12,7 +12,11 @@
  * - `keep`: no `cid:` at all, the `assets/…` paths stay (host them yourself).
  */
 import type { Editor } from 'grapesjs';
+import { assetForCid, assetPath, isAssetRef } from './cidAssets';
+import { mapCssUrls } from './core/cssUrl';
 import { getLibraryContext } from './library/context';
+
+export { assetForCid };
 
 export type CidMode = 'clean' | 'rfc' | 'keep';
 export const CID_MODES: CidMode[] = ['clean', 'rfc', 'keep'];
@@ -45,21 +49,20 @@ export function setCidMode(mode: CidMode) {
 
 // Images only: a link to `assets/guide.pdf` isn't a MIME part.
 const ASSET_RE = /(\s(?:src|background)=["'])(\.?\/?assets\/[^"']+)(["'])/g;
-const URL_RE = /url\((['"]?)(\.?\/?assets\/[^'")]+)\1\)/g;
+const CID_ATTR_RE = /(\s(?:src|background)=["'])(cid:[^"']+)(["'])/gi;
 
-const clean = (path: string) => path.replace(/^\.?\//, '');
 /**
  * Content-ID for a project image (RFC 2392 `local@domain`): its path without
  * `assets/`, other characters hex-escaped so `a/b.png` and `a-b.png` differ.
  */
 export const cidFor = (path: string) =>
-  `${clean(path)
+  `${assetPath(path)
     .replace(/^assets\//, '')
     .replace(/[^\w.-]/g, (c) => `=${c.charCodeAt(0).toString(16).toUpperCase()}`)}@mahmail`;
 
 /** `assets/img/Logo Big.png` → `Logo-Big` (clean Content-ID). */
 const cleanName = (path: string) =>
-  (clean(path).split('/').pop() || 'image')
+  (assetPath(path).split('/').pop() || 'image')
     .replace(/\.[^.]+$/, '')
     .replace(/[^\w.-]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'image';
@@ -72,7 +75,7 @@ export function cidsFor(paths: string[], mode: CidMode = cidMode()): Record<stri
   const out: Record<string, string> = {};
   const taken = new Set<string>();
   paths.forEach((raw) => {
-    const path = clean(raw);
+    const path = assetPath(raw);
     if (out[path]) return;
     if (mode !== 'clean') return void (out[path] = cidFor(path));
     const base = cleanName(path);
@@ -84,27 +87,47 @@ export function cidsFor(paths: string[], mode: CidMode = cidMode()): Record<stri
   return out;
 }
 
+/**
+ * The Content-ID a written `cid:` reference goes out with: as it is, unless
+ * it has something a Content-ID can't (`cid:big hero` → `big-hero`). A
+ * reference made by template code is left alone.
+ */
+export function cidSent(ref: string): string {
+  const raw = ref.trim().replace(/^cid:/i, '').trim();
+  if (/[$#{]/.test(raw)) return raw;
+  const name = assetPath(raw);
+  if (name === raw && !/[^\x21-\x7e]|[<>()"']/.test(raw)) return raw;
+  return name.replace(/[^\w.@=+-]+/g, '-').replace(/^-+|-+$/g, '') || 'image';
+}
+
 /** Rewrite project image paths to `cid:` references; returns the paths found and their Content-IDs. */
 export function toCidImages(html: string, mode: CidMode = cidMode()): { html: string; images: string[]; cids: Record<string, string> } {
   if (mode === 'keep') return { html, images: [], cids: {} };
   const found: string[] = [];
-  html.replace(ASSET_RE, (m, _a, path) => (found.push(path), m)).replace(URL_RE, (m, _q, path) => (found.push(path), m));
+  html.replace(ASSET_RE, (m, _a, path) => (found.push(path), m));
+  mapCssUrls(html, (ref) => void (isAssetRef(ref) && found.push(ref)));
   const cids = cidsFor(found, mode);
-  const out = html
-    .replace(ASSET_RE, (_m, a, path, z) => `${a}cid:${cids[clean(path)]}${z}`)
-    .replace(URL_RE, (_m, q, path) => `url(${q}cid:${cids[clean(path)]}${q})`);
+  const isCid = (ref: string) => /^\s*cid:/i.test(ref);
+  const attrs = html
+    .replace(CID_ATTR_RE, (_m, a, ref, z) => `${a}cid:${cidSent(ref)}${z}`)
+    .replace(ASSET_RE, (_m, a, path, z) => `${a}cid:${cids[assetPath(path)]}${z}`);
+  const out = mapCssUrls(attrs, (ref) => (isAssetRef(ref) ? `cid:${cids[assetPath(ref)]}` : isCid(ref) ? `cid:${cidSent(ref)}` : undefined));
   return { html: out, images: Object.keys(cids), cids };
 }
-
-import { assetForCid } from './cidAssets';
-export { assetForCid };
-
-const CID_REF_RE = /(?:\s(?:src|background)=["']|url\(['"]?)cid:([^"')\s]+)/gi;
 
 /** `cid:` references written in the email (`cid:logo`), unique, in order. */
 export function cidRefs(html: string): string[] {
   const out: string[] = [];
-  String(html || '').replace(CID_REF_RE, (m, name) => (out.includes(name) || out.push(name), m));
+  const add = (ref: string) => {
+    const m = /^\s*cid:(.*)$/is.exec(ref);
+    const name = m && assetPath(m[1]);
+    name && !out.includes(name) && out.push(name);
+  };
+  // In the order they are written, attributes and CSS alike.
+  String(html || '').replace(/\s(?:src|background)=["'](cid:[^"']+)|url\([^)]*\)/gi, (m, ref?: string) => {
+    ref ? add(ref) : mapCssUrls(m, (src) => void add(src));
+    return m;
+  });
   return out;
 }
 
@@ -129,11 +152,12 @@ export function resolveCidRefs(html: string, editor?: Editor): { found: { cid: s
  * image travels as an inline part, both those and the `cid:` references
  * the source names directly (`cid:logo` → `assets/logo.png`).
  */
-export async function emailWithImages(rendered: string, editor?: Editor): Promise<{ html: string; parts: InlinePart[]; missing: string[] }> {
-  const { html, images, cids } = toCidImages(rendered);
+export async function emailWithImages(rendered: string, editor?: Editor, mode: CidMode = cidMode()): Promise<{ html: string; parts: InlinePart[]; missing: string[] }> {
+  const { html, images, cids } = toCidImages(rendered, mode);
   const own = images.length ? await inlineParts(images, editor, cids) : { parts: [], missing: [] };
-  const named = cidMode() === 'keep' ? { found: [], missing: [] } : resolveCidRefs(html, editor);
-  const extra = named.found.filter(({ cid }) => !own.parts.some((p) => p.cid === cid));
+  // By what the source calls them: `cid:big hero` is `assets/big hero.png`.
+  const named = mode === 'keep' ? { found: [], missing: [] } : resolveCidRefs(rendered, editor);
+  const extra = named.found.map(({ cid, path }) => ({ cid: cidSent(cid), path })).filter(({ cid }, i, all) => !own.parts.some((p) => p.cid === cid) && all.findIndex((o) => o.cid === cid) === i);
   const refs = await Promise.all(extra.map(({ cid, path }) => inlineParts([path], editor, { [path]: cid })));
   return { html, parts: [...own.parts, ...refs.flatMap((r) => r.parts)], missing: [...own.missing, ...named.missing] };
 }

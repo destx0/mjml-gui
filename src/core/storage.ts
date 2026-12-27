@@ -10,8 +10,16 @@ export interface PrefStore<T> {
   set(patch: Partial<T>): T;
   replace(next: T): T;
   reset(): T;
+  /** Reads storage again (it was written by something else: a settings file, a reset) and tells everyone. */
+  reload(): T;
   subscribe(listener: (value: T) => void): () => void;
 }
+
+/** Every store of the page, by the name it is kept under. */
+const stores = new Map<string, PrefStore<any>>();
+
+/** Storage changed under the stores: none of them keeps, or later writes back, what it had read. */
+export const reloadPrefStores = () => stores.forEach((s) => s.reload());
 
 export function createPrefStore<T extends Record<string, any>>(
   key: string,
@@ -49,7 +57,7 @@ export function createPrefStore<T extends Record<string, any>>(
     return next;
   };
 
-  return {
+  const store: PrefStore<T> = {
     key,
     get: read,
     set(patch: Partial<T>): T {
@@ -72,6 +80,12 @@ export function createPrefStore<T extends Record<string, any>>(
       listeners.forEach((fn) => fn(next));
       return next;
     },
+    reload(): T {
+      cache = null;
+      const next = read();
+      listeners.forEach((fn) => fn(next));
+      return next;
+    },
     subscribe(listener: (value: T) => void) {
       listeners.add(listener);
       return () => {
@@ -79,6 +93,8 @@ export function createPrefStore<T extends Record<string, any>>(
       };
     },
   };
+  stores.set(key, store);
+  return store;
 }
 
 export interface IdbClient {

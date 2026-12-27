@@ -12,6 +12,7 @@ import { printMah } from './format';
 import { shareMargins } from './gaps';
 import { MahHost, expandIncludes, resolvePath } from './include';
 import { toHex } from './color';
+import { flattenHidden } from './conditionals';
 import { LoweredDocument, MARK, lowerDocument } from './lower';
 import { parseMah } from './parse';
 import { finish, layoutPass, lowerDividers, lowerLists, rewriteSelectors } from './outlook';
@@ -265,6 +266,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   if (doc.linkHover || doc.linkUnderline === 'hover') linkHover(body, doc.linkHover, doc.linkUnderline === 'hover', doc.generatedCss);
   body.children = postProcess(body.children, body, { diagnostics, file: path, src });
   const { msoCss } = layoutPass([body], { ...pass, src });
+  flattenHidden(body.children);
   finish([body], opts.positions);
 
   // Email background: on <body> and the Outlook table too.
@@ -273,7 +275,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   body.attrs = [{ name: 'style', value: `margin:0;padding:0;word-spacing:normal${bg ? `;background-color:${bg}` : ''}` }];
   const bgHex = toHex(bg);
   for (const g of ghosts) {
-    (g.node as { value: string }).value = `<!--[if mso]><table role="presentation" align="center" width="${g.width ? doc.width : '100%'}" cellpadding="0" cellspacing="0" border="0"${bgHex ? ` bgcolor="${bgHex}"` : ''}><tr><td><![endif]-->`;
+    (g.node as { value: string }).value = `<!--[if mso]><table role="presentation" align="center" width="${g.width || '100%'}" cellpadding="0" cellspacing="0" border="0"${bgHex ? ` bgcolor="${bgHex}"` : ''}><tr><td><![endif]-->`;
   }
 
   // Lists that stay lists (a numbered list with Velocity in it): dark mode recolours their text, not their markers.

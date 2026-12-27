@@ -54,6 +54,9 @@ function save(next: EmulatorPrefs) {
   listeners.slice().forEach((fn) => fn());
 }
 
+/** Storage was written by something else (it is read each time): the lists are drawn again. */
+export const reloadEmulators = () => listeners.slice().forEach((fn) => fn());
+
 export function onEmulators(fn: () => void): () => void {
   listeners.push(fn);
   return () => {

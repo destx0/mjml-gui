@@ -110,6 +110,23 @@ describe('the code view of a project', () => {
     expect(dock.isDirty()).toBe(false);
     expect(session.readCanvas()).toContain('Goodbye you');
     expect(await session.state.project!.readEmail('Two.mah')).toContain('Over you');
+
+    // Taken back in both files at once, then done again for what follows.
+    const undo = () => [...document.querySelectorAll<HTMLElement>('.mjws-toast-action')].filter((b) => b.textContent === 'Undo').pop()!.click();
+    undo();
+    await until(() => $$('.mhw-search-hit').length === 3);
+    expect(dock.getSource()).toContain('<h1>Hello there</h1>');
+    expect(session.readCanvas()).toContain('Goodbye there');
+    expect(await session.state.project!.readEmail('Two.mah')).toContain('Over there');
+    $('.mhw-search-replall').click();
+    $('.mhw-search-replall').click();
+    await until(() => /Replaced 3 in 2 files/.test($('.mhw-search-summary').textContent!));
+    // Edited since: that file stays as it is now.
+    await session.state.project!.writeEmail('Two.mah', (await session.state.project!.readEmail('Two.mah')) + '<!-- mine -->');
+    undo();
+    await until(() => /1 file changed since/.test(document.body.textContent!));
+    expect(dock.getSource()).toContain('<h1>Hello there</h1>');
+    expect(await session.state.project!.readEmail('Two.mah')).toContain('Over you');
   });
 
   test('a hit in a stylesheet opens it there; one in another email opens that email', async () => {

@@ -4,6 +4,7 @@
  */
 import { flushSync } from 'svelte';
 import { plural } from '../../core/dom';
+import { undoToast } from '../../workspace/ui/kit';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { Inspector, createInspector } from '../devtools/panel';
 import { EL_PATH_ATTR, SourceIndex } from '../devtools/sourceTag';
@@ -121,6 +122,21 @@ export function createEventsController(deps: EventsControllerDeps) {
     }
   };
 
+  /** A whole new text for one email: the open one through its code, as one undo step. */
+  const putText = (d: Doc, text: string) => {
+    if (d === getCurrent() && getPane() === 'doc') {
+      const code = getCode();
+      code.applySourceEdits([{ start: 0, end: code.getInputValue().length, text }]);
+    } else {
+      d.text = text;
+      runs.delete(d.id);
+      cache.invalidateFile(d.id);
+      if (d.kind === 'folder') scheduleAutoSave(d);
+      else persistUpload(d);
+    }
+    refreshTree();
+  };
+
   const searchPanel = createSearchPanel({
     cls: CLS,
     label: 'Search all emails',
@@ -148,24 +164,27 @@ export function createEventsController(deps: EventsControllerDeps) {
     },
     replaceIn: async (key, re, replacement, regex) => {
       const d = getDocs().find((x) => x.id === key);
-      if (!d) return 0;
+      if (!d) return null;
       await ensureRead([d]);
-      const r = replaceAll(d.text ?? '', re, replacement, regex);
-      if (!r.count) return 0;
-      if (d === getCurrent() && getPane() === 'doc') {
-        const code = getCode();
-        code.applySourceEdits([{ start: 0, end: code.getInputValue().length, text: r.text }]);
-      } else {
-        d.text = r.text;
-        runs.delete(d.id);
-        cache.invalidateFile(d.id);
-        if (d.kind === 'folder') scheduleAutoSave(d);
-        else persistUpload(d);
-      }
-      refreshTree();
-      return r.count;
+      const before = d.text ?? '';
+      const r = replaceAll(before, re, replacement, regex);
+      if (!r.count) return null;
+      putText(d, r.text);
+      const undo = async () => {
+        // Edited, saved over or removed since: what is there now stays.
+        const now = getDocs().find((x) => x.id === key);
+        if (!now || now.text !== r.text) return false;
+        putText(now, before);
+        return true;
+      };
+      return { count: r.count, undo };
     },
-    replaced: (n, files) => say(`Replaced ${n} in ${plural(files, 'file')} (the open email: Ctrl+Z undoes it)`, 'ok'),
+    replaced: (n, files, undo) =>
+      files &&
+      undoToast(`Replaced ${n} in ${plural(files, 'file')}`, async () => {
+        const kept = await undo();
+        say(kept ? `${plural(kept, 'file')} changed since and stayed as ${kept === 1 ? 'it is' : 'they are'}` : 'Put back', kept ? '' : 'ok');
+      }),
   });
 
   let searchTimer = 0;

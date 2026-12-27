@@ -14,10 +14,13 @@ import { primitivePreview, px } from '../lower';
 import { isBlockSource, isPicture, printInline, printMah } from '../format';
 import { SLOT_SENTINEL, componentTarget, expandIncludeForCanvas } from '../include';
 import { parseMah } from '../parse';
+import { decodeEntities } from '../../core/htmlText';
 import { getTemplateLanguage } from '../../templating';
 import { restoreTemplates } from '../../templating/transform';
 import { isInertTag } from './safeCanvas';
 import { MahDocState, hostOf } from './state';
+
+export { decodeEntities };
 
 export const T = {
   box: 'mahl-box',
@@ -79,17 +82,6 @@ export interface FromAstContext {
   file: string;
   /** Component files being drawn (one that uses itself stops there). */
   chain?: string[];
-}
-
-let decoder: HTMLTextAreaElement | null = null;
-
-/** Entities → characters (text nodes show decoded text). */
-export function decodeEntities(raw: string): string {
-  if (!/&/.test(raw)) return raw;
-  if (typeof document === 'undefined') return raw;
-  decoder = decoder || document.createElement('textarea');
-  decoder.innerHTML = raw;
-  return decoder.value;
 }
 
 const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\u00a0/g, '&nbsp;');

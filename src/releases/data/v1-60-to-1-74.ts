@@ -6,6 +6,25 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.76.3',
+      date: '2026-12-28',
+      title: 'Cleaner Outlook output, project images and safer Replace all',
+      summary: 'Fixes from the third live QA sweep covering image picking, Outlook hide-on comments, EML headers, Replace all, shortcuts, Settings backup and /install.',
+      improvements: [
+        'Replace all now offers an Undo toast across every modified file in projects and Studio, and disarms immediately whenever the query, replacement or toggles change.',
+        'Settings import validates the whole file before writing, clears omitted keys and reloads shortcuts, theme, Look, icons, layouts and tabs live.',
+        '/install now follows the active Look, icon pack, UI preferences and self-hosted fonts before first paint.',
+        'Export and EML warn about missing assets, blob:/localhost URLs and non-ASCII headers, with RFC 2047 word folding and a working Show button.',
+      ],
+      fixes: [
+        'Choosing an image from the project writes its assets/... path (and placeholders use cid:) instead of a temporary blob: or localhost URL, and uploading a file refreshes matching cid: placeholders.',
+        'hide-on="desktop" boxes and rows containing rounded buttons, menus or backgrounds no longer leak into Classic Outlook or break the layout below them.',
+        'Wide <box max-width="..."> elements keep their full width in Outlook tables, background images with spaces export with matching CIDs and draw on the canvas, and blank starters set sans-serif defaults on .email.',
+        'Email subjects and preview text decode HTML entities cleanly without touching Velocity expressions, and fitted PNGs rescale when canvas size, fit mode or trim changes.',
+        'Shortcut clash detection covers custom non-catalog bindings and default resets, text-editing chords (Ctrl+A/C/V/X/Z/Y) are protected while typing, emptied number settings keep their value, and calculator thousands separators (=1,000*2) work cleanly without polluting last-search history.',
+      ],
+    },
+    {
       version: '1.76.2',
       date: '2026-12-28',
       title: 'A safer canvas, and variants you can read and preview',

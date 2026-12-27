@@ -6,19 +6,23 @@
 import type { Component, Editor } from 'grapesjs';
 import { Session, evState } from '../session';
 import { toast } from './kit';
+import { getAttrs } from '../../mah/editor/attrs';
+import { T } from '../../mah/editor/convert';
+import { changePictures, pictureRefs } from '../../mah/editor/pictures';
 import { SVG_WARNING, isSvgSource, svgFileToPng } from '../../inspector/imageSource';
 
-const SRC_ATTRS = ['src', 'background-url', 'icon-src'];
-
 /**
- * Redraw the elements showing a `cid:` image: a new `assets/logo.png`
- * replaces the canvas placeholder of `cid:logo` right away.
+ * Redraw the blocks showing a `cid:` picture: a new `assets/logo.png`
+ * replaces the canvas placeholder of `cid:logo` right away. The source
+ * doesn't change, so this is no undo step.
  */
 export function refreshCidImages(editor: Editor) {
+  const isCid = (src: string) => /^\s*cid:/i.test(src);
   editor.getWrapper()?.onAll((cmp) => {
-    const attrs = cmp.getAttributes();
-    const refs = [attrs.src, attrs['background-url']].filter((v) => typeof v === 'string' && /^\s*cid:/i.test(v));
-    refs.length && (cmp.view as any)?.rerender?.();
+    // A text's own pictures are drawn from its source.
+    const inText = cmp.get('type') === T.text && /<img\b[^>]*\ssrc=["']?\s*cid:/i.test(String(cmp.get('content') || ''));
+    if (inText) cmp.trigger('rerender');
+    else if (pictureRefs(cmp).some(isCid)) (cmp.view as { renderAttributes?(): void } | undefined)?.renderAttributes?.();
   });
 }
 
@@ -95,17 +99,9 @@ export function bindProjectAssets(editor: Editor, session: Session) {
 
   // Picked images: store the project path, not the browser-only blob URL.
   const toPath = (cmp: Component) => {
-    const attrs = cmp.getAttributes() as Record<string, string>;
-    let next: Record<string, string> | null = null;
-    SRC_ATTRS.forEach((k) => {
-      const path = attrs[k] && paths.get(attrs[k]);
-      if (path) (next ||= { ...attrs })[k] = path;
-    });
-    const prop = cmp.get('src');
-    if (typeof prop === 'string' && paths.has(prop)) cmp.set('src', paths.get(prop));
-    next && cmp.setAttributes(next);
+    if (getAttrs(cmp).some((a) => a.value?.includes('blob:'))) changePictures(cmp, (src) => paths.get(src));
   };
-  editor.on('component:update:attributes component:update:src', toPath);
+  editor.on('component:update:mahAttrs', toPath);
 
   editor.on(evState, load);
   load();

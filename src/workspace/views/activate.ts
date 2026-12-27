@@ -107,6 +107,7 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
   const store = createViewsStore({
     fallbackTarget: initialTarget,
     persist: prefs.restoreOnStart,
+    onReload: (s) => setLayoutWorkspaceKey(activeSet(s).id),
   });
 
   const studioPool = getStudioPool(editor);

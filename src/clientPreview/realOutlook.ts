@@ -17,7 +17,7 @@ import type { Editor } from 'grapesjs';
 import { cmdGetHtml } from '../core/contracts';
 import type { ClientVariant } from './clients';
 import type { Findings } from './draw';
-import { inlineParts, InlinePart, resolveCidRefs, toCidImages } from '../exportImages';
+import { InlinePart, emailWithImages } from '../exportImages';
 import { uiIcon } from '../icons';
 import { loadProduction } from '../loadProduction';
 import { missingCidRefs, packImages, placeholderSize } from './packImages';
@@ -366,13 +366,10 @@ export async function outlookPayload(editor: Editor): Promise<{ html: string; in
   }
   html = (await loadProduction()).productionHtml(html);
   // Always as parts (whatever the export setting): the worker can't reach the project folder.
-  const cidHtml = toCidImages(html, 'clean');
-  const own = cidHtml.images.length ? await inlineParts(cidHtml.images, editor, cidHtml.cids) : { parts: [], missing: [] };
-  const named = resolveCidRefs(cidHtml.html, editor).found.filter(({ cid }) => !own.parts.some((p) => p.cid === cid));
-  const more = await Promise.all(named.map(({ cid, path }) => inlineParts([path], editor, { [path]: cid })));
+  const sent = await emailWithImages(html, editor, 'clean');
   // This app's own images (placeholders, data: and blob: URLs) and placeholders for images with no
   // file go as parts too: the worker can't reach this app.
-  return packImages(cidHtml.html, [...own.parts, ...more.flatMap((r) => r.parts)]);
+  return packImages(sent.html, sent.parts);
 }
 
 /**

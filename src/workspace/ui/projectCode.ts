@@ -7,11 +7,12 @@ import type { Editor } from 'grapesjs';
 import type { CodeDockHandle, CodeProject } from '../../codeEditor/dock';
 import type { RuleAt } from '../../codeEditor/classLinks';
 import type { Pin } from '../../codeEditor/pins';
-import { createSearchPanel, SearchFile } from '../../codeEditor/searchPanel';
+import { createSearchPanel, type Replaced, SearchFile } from '../../codeEditor/searchPanel';
+import { plural } from '../../core/dom';
 import { EDITOR_CLS } from '../../codeEditor/sections';
 import { replaceAll } from '../../codeEditor/textSearch';
 import { evFiles, evState, OpenFile, Session } from '../session';
-import { toast } from './kit';
+import { toast, undoToast } from './kit';
 import type { ProjectVersions } from './projectVersions';
 import { openStylesheetEditor } from './stylesheets';
 
@@ -129,14 +130,11 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
     return file.kind === 'email' ? project.readEmail(file.name) : project.readComponent(file.name);
   };
 
-  const replaceIn = async (path: string, re: RegExp, replacement: string, regex: boolean): Promise<number> => {
-    const project = session.state.project;
-    if (!project) return 0;
-    const before = await textOf(path);
-    const { text, count } = replaceAll(before, re, replacement, regex);
-    if (!count) return 0;
+  /** `text` over `before` in one file: the open one through its code, as one undo step. */
+  const put = async (path: string, before: string, text: string) => {
+    const project = session.state.project!;
     if (path === openPath()) {
-      // In the code, as one undo step; on to the email unless other edits were waiting there.
+      // On to the email unless other edits were waiting there.
       const waiting = dock.isDirty();
       dock.code.applySourceEdits([{ start: 0, end: before.length, text }]);
       if (!waiting) await dock.apply();
@@ -153,7 +151,21 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
         await session.refreshLibrary();
       }
     }
-    return count;
+  };
+  const replaceIn = async (path: string, re: RegExp, replacement: string, regex: boolean): Promise<Replaced> => {
+    const { project } = session.state;
+    if (!project) return null;
+    const before = await textOf(path);
+    const { text, count } = replaceAll(before, re, replacement, regex);
+    if (!count) return null;
+    await put(path, before, text);
+    const undo = async () => {
+      // Edited since, or another project is open: what is there now stays.
+      if (session.state.project !== project || (await textOf(path)) !== text) return false;
+      await put(path, text, before);
+      return true;
+    };
+    return { count, undo };
   };
 
   const search = createSearchPanel({
@@ -164,12 +176,20 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
     replaceIn: (path, re, replacement, regex) =>
       replaceIn(path, re, replacement, regex).catch((err: any) => {
         toast(`Couldn't replace in “${leaf(path)}”: ${err?.message || err}`, { kind: 'error' });
-        return 0;
+        return null;
       }),
-    replaced(count, files) {
-      session.filesChanged();
-      session.refreshStatus();
-      toast(`Replaced ${count} in ${files} ${files === 1 ? 'file' : 'files'}`, { kind: 'done' });
+    replaced(count, files, undo) {
+      const changed = () => {
+        session.filesChanged();
+        session.refreshStatus();
+      };
+      changed();
+      if (!files) return;
+      undoToast(`Replaced ${count} in ${plural(files, 'file')}`, async () => {
+        const kept = await undo();
+        changed();
+        if (kept) toast(`${plural(kept, 'file')} changed since and stayed as ${kept === 1 ? 'it is' : 'they are'}`);
+      });
     },
   });
 

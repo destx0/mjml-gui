@@ -67,6 +67,9 @@ export function fontMode(): FontMode {
   return fontModeCache;
 }
 
+/** Storage was written by something else: read it again when asked. */
+export const reloadFontMode = () => void (fontModeCache = null);
+
 export function setFontMode(mode: FontMode) {
   fontModeCache = isFontMode(mode) ? mode : 'link';
   try {

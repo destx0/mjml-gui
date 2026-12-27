@@ -6,14 +6,20 @@
 import { el } from '../core/dom';
 import { dialog, toast, W } from '../workspace/ui/kit';
 import { commandInfo } from './catalog';
-import { assign, clashes } from './clash';
-import { chordKeys, chordOf, chordText, isReserved, isTyping, keysFor, normalChord, resetKeys, setKeys } from './keys';
+import { assign, clashes, resetKeys } from './clash';
+import { chordKeys, chordOf, chordText, isReserved, isTextEdit, isTyping, keysFor, normalChord, setKeys } from './keys';
 
 let listening = false;
 /** The app's own shortcuts rest meanwhile. */
 export const isRecording = () => listening;
 
 const quote = (names: string[]) => names.map((n) => `“${n}”`).join(' and ');
+
+/** Back to the shortcut it comes with; says so when another command had it by now. */
+export function restoreKeys(id: string, defaults?: string[]): void {
+  const lost = resetKeys(id, defaults);
+  if (lost.length) toast(`Taken back from ${quote(lost.map((c) => c.title))}.`, { kind: 'done' });
+}
 
 export async function recordKeys(cmd: { id: string; title: string; keys?: string[] }): Promise<void> {
   if (listening) return;
@@ -44,18 +50,21 @@ export async function recordKeys(cmd: { id: string; title: string; keys?: string
       );
     const others = chord ? clashes(cmd.id, chord) : [];
     const kept = others.filter((c) => c.fixed);
-    bad = !!chord && (isReserved(chord) || kept.length > 0);
+    const editing = isTextEdit(chord) && !defaults.includes(chord);
+    bad = !!chord && (isReserved(chord) || editing || kept.length > 0);
     note.textContent = !chord
       ? 'Press the new shortcut'
       : isReserved(chord)
         ? `The browser keeps ${chordText(chord)} for itself. Press another one.`
-        : kept.length
-          ? `${chordText(chord)} always belongs to ${quote(kept.map((c) => c.title))}. Press another one.`
-          : others.length
-            ? `Now on ${quote(others.map((c) => c.title))}. Saving takes it from there.`
-            : isTyping(chord)
-              ? 'Works while you aren’t typing in a field.'
-              : '';
+        : editing
+          ? `${chordText(chord)} is for editing text. Press another one.`
+          : kept.length
+            ? `${chordText(chord)} always belongs to ${quote(kept.map((c) => c.title))}. Press another one.`
+            : others.length
+              ? `Now on ${quote(others.map((c) => c.title))}. Saving takes it from there.`
+              : isTyping(chord)
+                ? 'Works while you aren’t typing in a field.'
+                : '';
   };
   paint();
 
@@ -92,6 +101,6 @@ export async function recordKeys(cmd: { id: string; title: string; keys?: string
     window.removeEventListener('keydown', onKey, true);
   }
   if (answer === 'none') setKeys(cmd.id, [], defaults, cmd.title);
-  else if (answer === 'reset') resetKeys(cmd.id);
+  else if (answer === 'reset') restoreKeys(cmd.id, defaults);
   else if (answer === 'ok' && chord && !bad) assign(cmd.id, chord, defaults, cmd.title);
 }

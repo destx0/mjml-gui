@@ -6,6 +6,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { getCodeDock } from '../codeEditor/toggleCodeDock';
+import { cssUrl } from '../core/cssUrl';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
 import { availableCommands, openPaletteStep } from '../core/palette';
 import { type UiIconName, uiIcon } from '../icons';
@@ -360,7 +361,7 @@ function ofKind(editor: Editor, c: Component, at?: MenuAt): Items {
     case 'col':
       return COLUMN(editor, c);
     case 'box': {
-      const pick = () => pickAssetInto(editor, (src) => setAttrs(c, { 'style:background-image': `url(${src})`, 'style:background-size': 'cover', 'style:background-position': 'center' }));
+      const pick = () => pickAssetInto(editor, (src) => setAttrs(c, { 'style:background-image': cssUrl(src), 'style:background-size': 'cover', 'style:background-position': 'center' }));
       return [
         alignItem(editor, c),
         readAttr(c, 'style:background-image')

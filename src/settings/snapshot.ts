@@ -6,14 +6,11 @@ import { pickFiles } from '../core/pickFiles';
 import { downloadFile } from '../exportFiles';
 import { confirm, toast } from '../workspace/ui/kit';
 import { clearFiles } from '../htmlTools/store';
-import { reloadLayoutsStore } from '../layouts/store';
-import { APP_PREFS_KEY, appPreferences } from './preferences';
 import { LAYOUT_PREFIX, clearLayout, parseLayout, saveLayout, type DockSurface } from '../ui/dock/store';
+import { appPreferences } from './preferences';
+import { reloadSettings } from './reload';
 import { touchSettings } from './schema/events';
-
-export const SETTINGS_KEY_PREFIXES = ['mahmail', 'mah-', 'mjml-'];
-
-const isOurs = (k: string) => SETTINGS_KEY_PREFIXES.some((p) => k.startsWith(p));
+import { isOurs, isPreference, isPrivate, parseSettingsFile } from './settingsFile';
 
 export function settingsSnapshot(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -29,10 +26,6 @@ export function settingsSnapshot(): Record<string, string> {
   }
   return out;
 }
-
-/** Work in progress, and a broken copy put aside: never in a settings file, in or out. */
-const PRIVATE = ['mahmail.code.drafts', 'mahmail.views.broken'];
-const isPrivate = (k: string) => PRIVATE.includes(k);
 
 /** What a settings file holds. */
 export const exportedSettings = (): Record<string, string> => Object.fromEntries(Object.entries(settingsSnapshot()).filter(([k]) => !isPrivate(k)));
@@ -61,6 +54,7 @@ const forget = (keys: string[]) => {
     }
   });
   relayLayouts(keys);
+  reloadSettings();
 };
 
 export function exportSettings() {
@@ -68,21 +62,29 @@ export function exportSettings() {
   downloadFile(payload, 'mahmail-settings.json', 'application/json');
 }
 
-/** Reads a settings file into this browser; how many it held. */
+/**
+ * Reads a settings file into this browser; how many it held. The preferences
+ * are then the file's: one it doesn't have is at its default again. A file
+ * with anything broken in it, or no room for it, changes nothing.
+ */
 export async function importSettings(file: File): Promise<number> {
-  const map = JSON.parse(await file.text())?.storage;
-  if (!map || typeof map !== 'object') throw new Error('not a mahMail settings file');
-  let count = 0;
-  Object.keys(map).forEach((k) => {
-    if (typeof map[k] !== 'string' || !isOurs(k) || isPrivate(k)) return;
-    localStorage.setItem(k, map[k]);
-    count++;
-  });
-  relayLayouts(Object.keys(map));
-  reloadLayoutsStore();
-  appPreferences.replace(JSON.parse(localStorage.getItem(APP_PREFS_KEY) || '{}'));
-  touchSettings();
-  return count;
+  const next = parseSettingsFile(await file.text());
+  const was = settingsSnapshot();
+  const gone = Object.keys(was).filter((k) => isPreference(k) && !(k in next));
+  try {
+    gone.forEach((k) => localStorage.removeItem(k));
+    // The docks let go of theirs before the rest comes: it may bring what they start from.
+    relayLayouts(gone);
+    Object.entries(next).forEach(([k, v]) => localStorage.setItem(k, v));
+  } catch (err) {
+    Object.keys(next).forEach((k) => k in was || localStorage.removeItem(k));
+    Object.entries(was).forEach(([k, v]) => localStorage.setItem(k, v));
+    relayLayouts(Object.keys(was));
+    throw err;
+  }
+  relayLayouts(Object.keys(next));
+  reloadSettings();
+  return Object.keys(next).length;
 }
 
 /** Asks for a settings file and imports it. */
@@ -91,7 +93,7 @@ export function pickSettingsFile(done: () => void = () => undefined) {
     try {
       const n = await importSettings(file);
       done();
-      toast(`Imported ${n} settings. Reload to apply them everywhere.`, { action: 'Reload', onAction: () => location.reload(), ms: 8000 });
+      toast(`Imported ${n} settings. An open Studio takes its own after a reload.`, { action: 'Reload', onAction: () => location.reload(), ms: 8000 });
     } catch (err: any) {
       toast(`Couldn’t import: ${err?.message || err}`, { kind: 'error' });
     }
@@ -112,16 +114,10 @@ export async function resetEverything(): Promise<boolean> {
     true,
   );
   if (!ok) return false;
-  forget(Object.keys(settingsSnapshot()).filter((k) => !CONTENT.includes(k)));
-  reloadLayoutsStore();
-  appPreferences.reset();
-  touchSettings();
+  forget(Object.keys(settingsSnapshot()).filter(isPreference));
   toast('Every preference is back to its default.', { action: 'Reload', onAction: () => location.reload(), ms: 8000 });
   return true;
 }
-
-/** Work kept in localStorage, not a preference: only its own Clear takes it. */
-const CONTENT = [...PRIVATE, 'mahmail.code.pins', 'mahmail.studio.data', 'mahmail.studio.pins', 'mahmail.imageLibrary.cidMap', 'mjml-template-data'];
 
 export interface Stored {
   id: string;
@@ -160,7 +156,6 @@ export async function clearStored(s: Stored): Promise<boolean> {
   if (s.ask && !(await confirm(`Clear ${s.label}?`, s.ask, 'Clear', true))) return false;
   forget(storedKeys(s));
   await s.clear?.();
-  if (s.id === 'layouts') reloadLayoutsStore();
   touchSettings();
   toast(`${s.label}: cleared. Reload if it’s open.`, { kind: 'done' });
   return true;

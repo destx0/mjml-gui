@@ -46,10 +46,75 @@ function utf8ToBase64(input: string): string {
   return btoa(binary);
 }
 
-/** RFC 2047-encode subjects containing non-ASCII characters. */
-export function encodeSubject(subject: string): string {
-  if (/^[\x20-\x7e]*$/.test(subject)) return subject;
-  return `=?UTF-8?B?${utf8ToBase64(subject)}?=`;
+/** One encoded word is 75 characters at most, `=?UTF-8?B?` and `?=` included. */
+const WORD_MAX = 75;
+const WORD_EXTRA = '=?UTF-8?B??='.length;
+
+/**
+ * Text as RFC 2047 encoded words, folded so no word is over 75 characters
+ * and no line over 76. `used`: what is on the first line already.
+ * A character is never split over two words.
+ */
+export function encodeWords(text: string, used = 0): string {
+  const words: string[] = [];
+  const bytesFor = (room: number) => Math.max(1, Math.floor((room - WORD_EXTRA) / 4)) * 3;
+  let max = bytesFor(Math.min(WORD_MAX, 76 - used));
+  let part = '';
+  let size = 0;
+  for (const ch of text) {
+    const bytes = new TextEncoder().encode(ch).length;
+    if (part && size + bytes > max) {
+      words.push(part);
+      part = '';
+      size = 0;
+      max = bytesFor(WORD_MAX);
+    }
+    part += ch;
+    size += bytes;
+  }
+  words.push(part);
+  return words.map((w) => `=?UTF-8?B?${utf8ToBase64(w)}?=`).join('\r\n ');
+}
+
+/** Needs encoding: not plain ASCII, or it would be read as an encoded word. */
+const isPlain = (text: string) => /^[\x20-\x7e]*$/.test(text) && !text.includes('=?');
+
+/** The subject as its header has it. */
+export const encodeSubject = (subject: string): string => (isPlain(subject) && subject.length < 900 ? subject : encodeWords(subject, 'Subject: '.length));
+
+/** `Name <a@b.c>, …`: the names encoded, the addresses as they are. */
+export function encodeAddresses(value: string, used = 0): string {
+  if (isPlain(value)) return value;
+  // Commas in quotes or brackets, or in a name without quotes (`Müller, Hans <…>`), don't part two addresses.
+  const list = (value.match(/(?:"(?:\\.|[^"\\])*"|<[^>]*>|[^,"<]|["<])+/g) || []).reduce<string[]>((out, part) => {
+    const last = out[out.length - 1];
+    if (last !== undefined && !last.includes('@')) out[out.length - 1] = `${last},${part}`;
+    else out.push(part);
+    return out;
+  }, []);
+  return list
+    .map((part, i) => {
+      const m = /^(.*?)\s*(<[^<>]*>)\s*$/.exec(part.trim());
+      const name = (m ? m[1] : part).trim();
+      if (isPlain(name) || (!m && name.includes('@'))) return part.trim();
+      const said = name.replace(/^"(.*)"$/, '$1').replace(/\\(.)/g, '$1');
+      return `${encodeWords(said, i ? 1 : used)}${m ? `\r\n ${m[2]}` : ''}`;
+    })
+    .join(',\r\n ');
+}
+
+/**
+ * A file name as a MIME parameter, each on a line of its own. One that isn't
+ * plain ASCII goes twice: as encoded words (what Outlook reads), and for
+ * `filename` as RFC 2231 too (the standard, which others prefer).
+ */
+function fileParam(name: 'name' | 'filename', value: string): string {
+  const file = sanitizeHeader(value).replace(/["\\]/g, '');
+  if (isPlain(file)) return `; ${name}="${file}"`;
+  const words = `;\r\n ${name}="${encodeWords(file, name.length + 4)}"`;
+  if (name === 'name') return words;
+  const pct = encodeURIComponent(file).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `${words};\r\n filename*=UTF-8''${pct}`;
 }
 
 const wrap76 = (b64: string) => b64.replace(/.{1,76}/g, '$&\r\n').replace(/\r\n$/, '');
@@ -75,7 +140,7 @@ export function buildEml(html: string, opts: EmlOptions = {}, date = new Date(),
   const to = sanitizeHeader(opts.to ?? EML_DEFAULTS.to);
   const subject = sanitizeHeader(opts.subject ?? EML_DEFAULTS.subject);
   const messageId = `<${date.getTime()}.${Math.random().toString(36).slice(2)}@mahmail>`;
-  const headers = [`From: ${from}`, `To: ${to}`, `Subject: ${encodeSubject(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${messageId}`, 'MIME-Version: 1.0'];
+  const headers = [`From: ${encodeAddresses(from, 6)}`, `To: ${encodeAddresses(to, 4)}`, `Subject: ${encodeSubject(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${messageId}`, 'MIME-Version: 1.0'];
   if (opts.draft) headers.push('X-Unsent: 1');
 
   // The HTML, alone or with its images: [content-type header, body] as one part.
@@ -85,10 +150,10 @@ export function buildEml(html: string, opts: EmlOptions = {}, date = new Date(),
       htmlPart,
       ...inline.map((part) =>
         [
-          `Content-Type: ${sanitizeHeader(part.contentType)}; name="${sanitizeHeader(part.filename).replace(/"/g, '')}"`,
+          `Content-Type: ${sanitizeHeader(part.contentType)}${fileParam('name', part.filename)}`,
           'Content-Transfer-Encoding: base64',
           `Content-ID: <${sanitizeHeader(part.cid)}>`,
-          `Content-Disposition: inline; filename="${sanitizeHeader(part.filename).replace(/"/g, '')}"`,
+          `Content-Disposition: inline${fileParam('filename', part.filename)}`,
           '',
           wrap76(part.data),
         ].join('\r\n'),

@@ -25,7 +25,8 @@ function pieces(value: string): { text: string; velocity: boolean }[] {
   return out;
 }
 
-const outsideVelocity = (value: string, change: (text: string) => string) => pieces(value).map((p) => (p.velocity ? p.text : change(p.text))).join('');
+/** The value with what isn't Velocity changed. */
+export const outsideVelocity = (value: string, change: (text: string) => string) => pieces(value).map((p) => (p.velocity ? p.text : change(p.text))).join('');
 
 /** `"` as `&quot;`, but not in Velocity, which would no longer run. */
 export const escapeQuotes = (value: string): string => (value.includes('"') ? outsideVelocity(value, (s) => s.replace(/"/g, '&quot;')) : value);

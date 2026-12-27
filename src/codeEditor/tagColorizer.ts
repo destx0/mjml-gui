@@ -168,7 +168,7 @@ function ensureStyleElement(palette: readonly string[], pairHighlight: string): 
   }
   const rules = palette.map((color, i) => `.${TAG_COLOR_CSS_PREFIX}${i} { color: ${color} !important; font-weight: 600; }`);
   rules.push(
-    `.${TAG_PAIR_ACTIVE_CLASS} { background: ${pairHighlight}; border-radius: 3px; }`,
+    `.${TAG_PAIR_ACTIVE_CLASS} { background: ${pairHighlight}; border-radius: var(--ds-r-in); }`,
   );
   style.textContent = rules.join('\n');
 }

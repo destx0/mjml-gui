@@ -74,7 +74,7 @@
     {#if canUpdateApp()}
       <Button icon="import" onclick={() => void checkForAppUpdate()}>Check for updates</Button>
     {:else}
-      <span class="text-sm text-fg-3">Up to date</span>
+      <span class="text-xs text-fg-3">Up to date</span>
     {/if}
   </Row>
   <Row label="Install on a PC" hint="One line in PowerShell, no administrator." keywords="install windows portable offline">

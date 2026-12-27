@@ -364,15 +364,15 @@ export const CANVAS_INSPECTOR_CSS = `
 }
 .${CLS}-content { position: absolute; box-sizing: border-box; border: 1px dashed color-mix(in srgb, var(--mj-pad, #237a5a) 55%, transparent); }
 .${CLS}-label, .${CLS}-mpill {
-  position: absolute; transform: translate(-50%, -50%); padding: 1px 4px; border-radius: 3px; white-space: nowrap;
-  font: 600 11px/12px var(--mj-font, system-ui, sans-serif); font-variant-numeric: tabular-nums; letter-spacing: 0;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+  position: absolute; transform: translate(-50%, -50%); padding: 1px 4px; border-radius: var(--ds-r-in, 3px); white-space: nowrap;
+  font: 600 11px/12px var(--mj-font-ui, system-ui, sans-serif); font-variant-numeric: tabular-nums; letter-spacing: 0;
+  box-shadow: var(--mj-elevation-sm, 0 1px 3px rgb(0 0 0 / 0.24));
 }
 .${CLS}-label[data-kind="pad"] { background: var(--mj-pad, #237a5a); color: var(--mj-pad-fg, #fff); }
 .${CLS}-label[data-kind="margin"] { background: var(--mj-margin, #8f5b00); color: var(--mj-margin-fg, #fff); }
 .${CLS}-label { pointer-events: auto; cursor: ns-resize; touch-action: none; }
 .${CLS}-label:is([data-side="left"], [data-side="right"]) { cursor: ew-resize; }
-.${CLS}-label:is(:hover, [data-drag]) { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent), 0 1px 3px rgba(0, 0, 0, 0.24); }
+.${CLS}-label:is(:hover, [data-drag]) { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent); }
 .${CLS}-measure svg { position: absolute; left: 0; top: 0; overflow: visible; }
 .${CLS}-mpill { background: var(--mj-measure, #c93a62); color: var(--mj-measure-fg, #fff); }
 html.${ALT_MEASURE_CLASS} .${CLS}-box { display: none; }

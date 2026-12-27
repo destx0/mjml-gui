@@ -10,19 +10,19 @@ import type { Point, Rect } from './spots';
 import { T, includeSlotsOf } from '../convert';
 
 const CSS = `
-.mah-drag { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; font: 500 12px/1.3 var(--mj-font, system-ui, sans-serif); }
+.mah-drag { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; font: 500 12px/1.3 var(--mj-font-ui, system-ui, sans-serif); }
 .mah-drag-frame {
-  position: absolute; border-radius: 6px; box-shadow: 0 0 0 2px var(--mj-accent, #a7c080);
+  position: absolute; border-radius: var(--ds-r-ctl, 6px); box-shadow: 0 0 0 2px var(--mj-accent, #a7c080);
   background: color-mix(in srgb, var(--mj-accent, #a7c080) 12%, transparent); transition: left .16s, top .16s, width .16s, height .16s; transition-timing-function: cubic-bezier(.2, 0, 0, 1);
 }
 .mah-drag-frame[data-instant] { transition: none; }
 .mah-drag-label {
-  position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 8px; white-space: nowrap;
-  background: var(--mj-bg-3, #343f44); color: var(--mj-fg-2, #9da9a0); box-shadow: 0 0 0 1px var(--mj-line, rgba(255,255,255,.08)), 0 6px 20px rgba(0,0,0,.3);
+  position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--ds-r-pop, 8px); white-space: nowrap;
+  background: var(--mj-bg-3, #343f44); color: var(--mj-fg-2, #9da9a0); box-shadow: var(--ds-pop-shadow, 0 6px 20px rgb(0 0 0 / 0.3));
 }
-.mah-drag-label > span, .mah-drag-label > button { padding: 3px 8px; border-radius: 5px; border: 0; background: none; color: inherit; font: inherit; }
+.mah-drag-label > span, .mah-drag-label > button { padding: 3px 8px; border-radius: var(--ds-r-ctl, 5px); border: 0; background: none; color: inherit; font: inherit; }
 .mah-drag-label > [aria-current] { background: var(--mj-accent, #a7c080); color: var(--mj-accent-fg, #1e2326); font-weight: 600; }
-.mah-drag-label kbd { margin: 0 4px 0 6px; padding: 1px 5px; border-radius: 4px; font: inherit; font-size: 11px; box-shadow: 0 0 0 1px currentColor; opacity: .55; }
+.mah-drag-label kbd { margin: 0 4px 0 6px; padding: 1px 5px; border-radius: var(--ds-r-in, 4px); font: inherit; font-size: 11px; box-shadow: 0 0 0 1px currentColor; opacity: .55; }
 .mah-drag-label[data-live] { pointer-events: auto; animation: mah-drag-in .16s cubic-bezier(.2, 0, 0, 1); }
 .mah-drag-label > button { cursor: pointer; }
 .mah-drag-label > button:hover:not([aria-current]) { background: color-mix(in srgb, currentColor 14%, transparent); }
@@ -34,10 +34,10 @@ const CSS = `
 .mah-adjust > label > span { cursor: ew-resize; user-select: none; touch-action: none; color: var(--mj-fg, #d3c6aa); }
 .mah-adjust .mjf-input { width: 84px; }
 .mah-drag-chip {
-  position: absolute; z-index: 1; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 8px; will-change: transform;
-  background: var(--mj-bg-2, #2e383c); color: var(--mj-fg, #d3c6aa); box-shadow: 0 0 0 1px var(--mj-line, rgba(255,255,255,.08)), 0 10px 28px rgba(0,0,0,.35);
+  position: absolute; z-index: 1; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: var(--ds-r-pop, 8px); will-change: transform;
+  background: var(--mj-bg-2, #2e383c); color: var(--mj-fg, #d3c6aa); box-shadow: var(--ds-pop-shadow, 0 10px 28px rgb(0 0 0 / 0.35));
 }
-.mah-drag-chip[data-code] { padding: 3px 8px; border-radius: 6px; background: #24544b; color: #eef6f3; font: 500 12px/18px var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-ligatures: none; animation: mah-drag-pick .14s ease-out; }
+.mah-drag-chip[data-code] { padding: 3px 8px; border-radius: var(--ds-r-ctl, 6px); background: #24544b; color: #eef6f3; font: 500 12px/18px var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-ligatures: none; animation: mah-drag-pick .14s ease-out; }
 @keyframes mah-drag-pick { from { opacity: 0; } }
 .mah-drag-chip svg { width: 18px; height: 18px; }
 body[data-mah-dragging] { cursor: grabbing !important; user-select: none; }
@@ -377,7 +377,7 @@ export class Stage {
     if (list.length > 1) {
       const count = box.appendChild(doc.createElement('div'));
       count.textContent = String(list.length);
-      count.style.cssText = `position:absolute;left:${r.width * scale - 10}px;top:-10px;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:10px;background:#a7c080;color:#1e2326;font:600 12px/20px system-ui,sans-serif;text-align:center;`;
+      count.style.cssText = `position:absolute;left:${r.width * scale - 10}px;top:-10px;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:var(--ds-r-pop, 10px);background:#a7c080;color:#1e2326;font:600 12px/20px system-ui,sans-serif;text-align:center;`;
     }
     doc.body.appendChild(box);
     this.ghost = { el: box, doc };

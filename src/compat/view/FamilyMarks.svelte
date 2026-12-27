@@ -37,10 +37,10 @@
     bottom: -4px;
     width: 10px;
     height: 10px;
-    border-radius: 50%;
-    /* Cuts the badge out of the logo, in the row's own colour. */
-    box-shadow: 0 0 0 1.5px var(--row, var(--mj-chrome, var(--mj-bg)));
+    overflow: visible;
   }
+  /* Cuts the badge out of the logo, in the row's own colour. */
+  .badge circle { stroke: var(--mj-bg); stroke-width: 3.6; paint-order: stroke; }
   .badge path { fill: none; stroke: var(--mj-bg); stroke-width: 1.8; stroke-linecap: round; }
   .is-n .badge { color: var(--mj-danger); }
   .is-a .badge { color: var(--mj-warn); }

@@ -12,6 +12,12 @@
   <style>
     @font-face { font-family: 'Bodoni Moda'; font-style: italic; font-weight: 600; font-display: swap; src: url(fonts/BodoniModa-600i-wordmark.woff2) format('woff2'); unicode-range: U+61, U+68, U+6d; }
     @font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/SpaceGrotesk-700-wordmark.woff2) format('woff2'); unicode-range: U+4d, U+61, U+6c, U+131; }
+    /* What the app is set in, self-hosted (works offline): Inter, and per Look a heading or mono face. */
+    @font-face { font-family: 'Inter'; font-style: normal; font-weight: 400 700; font-display: swap; src: url(fonts/Inter-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD, U+2196-2199, U+21A9, U+21B5, U+21E7, U+2303, U+2318, U+2325, U+2326, U+232B, U+23CE, U+2713, U+2715, U+25B6, U+25BC, U+25CF; }
+    @font-face { font-family: 'Space Grotesk Full'; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/SpaceGrotesk-700-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/IBMPlexMono-400-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 600; font-display: swap; src: url(fonts/IBMPlexMono-600-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: 'Literata'; font-style: normal; font-weight: 600; font-display: swap; src: url(fonts/Literata-600-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
   </style>
   <!-- GrapesJS fork JS + compiled SCSS are bundled from dev/main.ts (vite.config.mjs). -->
   <script type="module" src="/dev/main.ts"></script>
@@ -29,10 +35,10 @@
         }
         document.documentElement.style.background = bg;
         var look = localStorage.getItem('mahmail.look');
-        if (look !== 'classic' && look !== 'glass' && look !== 'tactile' && look !== 'swiss' && look !== 'terminal') look = 'classic';
+        if (['classic', 'glass', 'tactile', 'swiss', 'terminal', 'blender', 'linear', 'paper'].indexOf(look) < 0) look = 'classic';
         document.documentElement.setAttribute('data-mah-look', look);
         var icons = localStorage.getItem('mahmail.iconPack');
-        if (icons !== 'duotone' && icons !== 'line' && icons !== 'solid' && icons !== 'sharp') icons = 'duotone';
+        if (['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel'].indexOf(icons) < 0) icons = 'duotone';
         document.documentElement.setAttribute('data-mah-icons', icons);
         var m = document.querySelector('meta[name="theme-color"]');
         if (m && meta) m.setAttribute('content', meta);

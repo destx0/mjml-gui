@@ -11,7 +11,8 @@
     <li>
       <button
         type="button"
-        class={['flex h-6 w-full items-center gap-1.5 rounded-sm px-1.5 text-left', f.path === active ? 'bg-active font-medium text-fg' : 'text-fg-2 hover:bg-hover hover:text-fg']}
+        data-ds="row"
+        class={['flex w-full items-center gap-1.5 px-2 text-left', f.path === active ? 'font-medium' : 'text-fg-2 hover:text-fg']}
         title={f.state ? `${f.path}\n${LETTER_TITLE[f.state]}` : f.path}
         aria-current={f.path === active ? 'true' : undefined}
         data-file={f.path}

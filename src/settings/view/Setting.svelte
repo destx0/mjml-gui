@@ -55,7 +55,7 @@
   {#if c.kind === 'toggle'}
     <Switch label={name} checked={!!now.value} disabled={!now.live} onchange={set} />
   {:else if c.kind === 'choice' && options.every((o) => o.color)}
-    <div class="flex items-center gap-1.5" role="radiogroup" aria-label={name}>
+    <div class="flex items-center gap-2" role="radiogroup" aria-label={name}>
       {#each options as o (o.value)}
         <button
           type="button"
@@ -63,7 +63,7 @@
           aria-checked={o.value === now.value}
           title={o.label}
           aria-label={o.label}
-          class="size-6 rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_0_0_1px_var(--mj-line-2)] transition-shadow aria-checked:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_0_0_2px_var(--mj-bg),0_0_0_4px_var(--mj-accent)]"
+          class="ds-swatch"
           style="background:{o.color}"
           onclick={() => set(o.value)}></button>
       {/each}
@@ -84,7 +84,7 @@
       title="{c.min} to {c.max}{c.zero ? ` (0: ${c.zero.toLowerCase()})` : ''}"
       onchange={commit}
       onkeydown={onEnter} />
-    <span class="w-[68px] text-sm text-fg-3">{c.zero && Number(now.value) === 0 ? c.zero : c.unit || ''}</span>
+    <span class="w-17 text-xs text-fg-3">{c.zero && Number(now.value) === 0 ? c.zero : c.unit || ''}</span>
   {:else}
     <TextInput class="w-64" type={c.type || 'text'} mono={c.mono} bind:value={typed} placeholder={c.placeholder} aria-label={name} onchange={commit} onkeydown={onEnter} />
   {/if}

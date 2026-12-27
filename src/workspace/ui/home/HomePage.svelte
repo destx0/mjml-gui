@@ -10,6 +10,8 @@
   import Button from '../../../ui/kit/Button.svelte';
   import Icon from '../../../ui/kit/Icon.svelte';
   import Scene from '../../../ui/kit/Scene.svelte';
+  import EmptyState from '../../../ui/kit/EmptyState.svelte';
+  import PageBody from '../../../ui/kit/PageBody.svelte';
   import SearchField from '../../../ui/kit/SearchField.svelte';
   import { floatingLayerOpen } from '../../../ui/kit/layers';
   import type { ProjectInfo } from '../../workspace';
@@ -105,6 +107,7 @@
     <AppHeader
       title={home.library ? 'Shared library' : 'Projects'}
       icon={home.library ? 'component' : 'folder'}
+      tabless={!home.library}
       {onMenu}
       onHome={home.library ? library.onClose : undefined}
       onClose={home.library ? library.onClose : undefined}
@@ -113,8 +116,7 @@
     {#if !home.folder}
       <Welcome reopen={home.reopen} {onReopen} {onPickFolder} {onBrowserStorage} />
     {:else}
-      <main class="overflow-auto bg-ground">
-        <div class="mx-auto max-w-[1320px] px-8 pb-16 pt-8 max-sm:px-4">
+      <PageBody column="mx-auto max-w-[1320px]">
           {#if home.library}
             {#if words.length && !components.length}
               {@render nothing(`No component matches “${query.trim()}”.`)}
@@ -149,13 +151,14 @@
                 {#each home.recent.slice(0, 6) as file (`${file.project}/${file.kind}/${file.name}`)}
                   <button
                     type="button"
-                    class="flex h-11 max-w-60 items-center gap-2.5 rounded-md px-2 pr-3 text-left transition-colors hover:bg-hover"
+                    data-ds="row"
+                    class="flex h-11 max-w-60 items-center gap-2.5 px-2 pr-3 text-left"
                     title="Continue with {nameOf(file.name)} in {file.projectName} (open {ago(file.at)})"
                     onclick={() => onOpen(file.project, { kind: file.kind, name: file.name })}>
                     <Icon name={file.kind === 'email' ? 'mail' : 'component'} size={18} />
                     <span class="min-w-0">
-                      <span class="block truncate-1 text-sm font-medium">{nameOf(file.name)}</span>
-                      <span class="block truncate-1 text-xs text-fg-3">{file.projectName}</span>
+                      <span class="block truncate-1 text-xs font-medium">{nameOf(file.name)}</span>
+                      <span class="block truncate-1 text-2xs text-fg-2">{file.projectName}</span>
                     </span>
                   </button>
                 {/each}
@@ -168,7 +171,7 @@
                     <Icon name="spinner" size={26} class="animate-spin" />
                   </span>
                   <span class="mt-2.5 block truncate-1 font-semibold" title={home.creating}>{home.creating}</span>
-                  <span class="block text-xs text-fg-3">Creating…</span>
+                  <span class="block text-2xs text-fg-2">Creating…</span>
                 </div>
               {:else if !home.projects.length}
                 {@render first('New project', 'No projects yet', onNew, 'folder')}
@@ -180,12 +183,12 @@
             {#if !words.length}
               <button
                 type="button"
-                class="group mt-10 flex w-full items-center gap-3 border-t border-line pt-5 text-left"
+                class="group mt-10 flex w-full items-center gap-3 border-t border-line pb-2 pt-5 text-left"
                 title="Components and stylesheets every project in this folder can use"
                 onclick={onOpenLibrary}>
                 <Icon name="component" size={18} class="text-(--mj-k-component)" />
                 <span class="font-semibold transition-colors group-hover:text-primary">Shared library</span>
-                <span class="text-fg-3">For every project</span>
+                <span class="text-fg-2">For every project</span>
               </button>
             {/if}
           {:else}
@@ -193,8 +196,7 @@
               <Icon name="spinner" size={26} class="animate-spin" />
             </div>
           {/if}
-        </div>
-      </main>
+      </PageBody>
     {/if}
   {/if}
 </div>
@@ -209,14 +211,13 @@
 {/if}
 
 {#snippet search()}
-  <SearchField bind:value={query} bind:el={searchEl} hint="/" placeholder={home.library ? 'Search components' : 'Search projects and emails'} aria-label={home.library ? 'Search components' : 'Search projects and emails'} />
+  <SearchField bind:value={query} bind:el={searchEl} hint="/" placeholder={home.library ? 'Search components' : 'Search projects'} aria-label={home.library ? 'Search components' : 'Search projects and emails'} />
 {/snippet}
 
 {#snippet nothing(text: string)}
-  <div class="flex flex-col items-center gap-4 py-12 text-center text-fg-3">
-    <Scene name="search" />
-    <p>{text}</p>
-  </div>
+  <EmptyState scene="search" title={text}>
+    <Button onclick={() => ((query = ''), searchEl?.focus())}>Clear the search</Button>
+  </EmptyState>
 {/snippet}
 
 {#snippet first(name: string, detail: string, run: () => void, scene: 'folder' | 'component')}
@@ -225,7 +226,7 @@
       <Scene name={scene} />
     </span>
     <span class="mt-2.5 block font-semibold">{name}</span>
-    <span class="block text-xs text-fg-3">{detail}</span>
+    <span class="block text-2xs text-fg-2">{detail}</span>
   </button>
 {/snippet}
 

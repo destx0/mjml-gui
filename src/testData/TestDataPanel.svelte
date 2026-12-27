@@ -252,7 +252,7 @@
   {:else}
     <div class="flex h-9 flex-none items-center gap-0.5 border-b border-line pl-1.5 pr-1">
       {#if renaming}
-        <input {@attach rename} class="h-6 min-w-0 flex-1 rounded-sm bg-field px-1.5 outline-1 outline-primary" value={now?.name} aria-label="Case name" />
+        <input {@attach rename} data-ds="field" class="h-6 min-w-0 flex-1 px-1.5" value={now?.name} aria-label="Case name" />
       {:else}
         <button
           type="button"

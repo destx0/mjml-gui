@@ -29,14 +29,12 @@ export interface CaretMenu {
 const CSS = `
 .mah-caret-menu {
   position: fixed; z-index: 1001; width: 248px; max-height: 300px; overflow: auto; padding: 4px; box-sizing: border-box;
-  background: var(--mj-bg-1, #2d353b); color: var(--mj-fg, #d3c6aa); border-radius: 8px;
-  box-shadow: 0 8px 28px rgba(0,0,0,.38), 0 0 0 1px var(--mj-line, rgba(255,255,255,.08));
-  font: 12px/1.3 var(--mj-font, system-ui, sans-serif);
+  font: 12px/1.3 var(--mj-font-ui, system-ui, sans-serif);
 }
-.mah-caret-group { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--mj-fg-3, #859289); }
-.mah-caret-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 5px; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.mah-caret-group { padding: 6px 8px 2px; }
+.mah-caret-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--ds-row); padding: 4px 8px; border: 0; border-radius: var(--ds-r-ctl); background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .mah-caret-item svg { width: 15px; height: 15px; flex: none; color: var(--mj-fg-3, #859289); }
-.mah-caret-item[aria-selected="true"] { background: var(--mj-accent-soft, rgba(167,192,128,.18)); }
+.mah-caret-item[aria-selected="true"] { background: var(--ds-row-on); color: var(--ds-row-on-ink); box-shadow: var(--ds-row-on-shadow); }
 .mah-caret-item .mono { font-family: var(--mj-mono, ui-monospace, monospace); }
 .mah-caret-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mah-caret-hint { color: var(--mj-fg-3, #859289); font-size: 11px; flex: none; }

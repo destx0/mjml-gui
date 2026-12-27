@@ -28,7 +28,7 @@
   {type}
   variant={variants[variant]}
   size={size === 'sm' ? 'sm' : 'default'}
-  class={cn(variant === 'ghost' && 'text-fg-2 aria-pressed:bg-accent aria-pressed:text-foreground', cls)}
+  class={cn(variant === 'ghost' && 'text-fg-2', cls)}
   {...rest as Record<string, unknown>}>
   {#if icon}<Icon name={icon} size={size === 'sm' ? 13 : 15} />{/if}
   {#if children}{@render children()}{/if}

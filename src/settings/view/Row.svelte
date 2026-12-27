@@ -68,12 +68,12 @@
   data-setting={label}
   data-setting-id={anchor || undefined}
   {@attach context((at) => menu?.(at))}
-  class="border-t border-line first:border-t-0 {dense ? 'py-1.5' : 'py-3'} {stack ? 'flex flex-col gap-2.5' : lead ? 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8'}">
+  class="border-t border-line first:border-t-0 {dense ? 'py-1.5' : 'py-3'} {bare && stack ? 'first:pt-1' : ''} {stack ? 'flex flex-col gap-2.5' : lead ? 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8'}">
   {@render lead?.()}
   {#if !bare}
-    <div class="min-w-0 {dim ? 'opacity-55' : ''}" title={tip}>
-      <div class="text-base text-fg {dense ? '' : 'font-medium'}">{label}</div>
-      {#if hint}<div class="mt-0.5 text-sm text-fg-3">{hint}</div>{/if}
+    <div class="min-w-0" title={tip}>
+      <div class="text-xs {dim ? 'text-fg-3' : 'text-fg'} {dense ? '' : 'font-medium'}">{label}</div>
+      {#if hint}<div class="mt-0.5 text-xs text-fg-3">{hint}</div>{/if}
     </div>
   {/if}
   <div class="flex min-w-0 items-center gap-2 {stack ? '' : 'justify-end'}">

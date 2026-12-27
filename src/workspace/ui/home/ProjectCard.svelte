@@ -63,7 +63,7 @@
   <button type="button" data-card data-project={info.id} class="block w-full rounded-lg text-left" aria-label="Open {info.name}" onclick={onOpen}>
     {#if info.emails.length > 1}<span class="sheet" aria-hidden="true"></span>{/if}
     <span
-      class="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-lg bg-raised shadow-[0_0_0_1px_var(--mj-line-2)] transition-shadow group-hover:shadow-[0_0_0_2px_var(--mj-accent)]"
+      class="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-lg bg-raised ds-frame transition-shadow duration-(--ds-fast) group-hover:[box-shadow:0_0_0_2px_var(--mj-accent)]"
       bind:clientWidth={width}
       bind:clientHeight={boxHeight}>
       <Icon name={info.library ? 'component' : 'mail'} size={30} class="opacity-60 {info.library ? 'text-(--mj-k-component)' : 'text-(--mj-k-email)'}" />
@@ -86,7 +86,7 @@
       {/if}
     </span>
     <span class="mt-2.5 block truncate-1 pr-8 font-semibold" title={info.name}>{info.name}</span>
-    <span class="block text-xs text-fg-3">{detail ?? `${count}${info.updatedAt ? ` · edited ${ago(info.updatedAt)}` : ''}`}</span>
+    <span class="block text-2xs text-fg-2">{detail ?? `${count}${info.updatedAt ? ` · edited ${ago(info.updatedAt)}` : ''}`}</span>
   </button>
   <IconButton
     bind:el={moreEl}
@@ -117,7 +117,7 @@
     left: 10px;
     right: 10px;
     height: 20px;
-    border-radius: 8px 8px 0 0;
+    border-radius: var(--ds-r-pop) var(--ds-r-pop) 0 0;
     background: var(--mj-bg-3);
     box-shadow: 0 0 0 1px var(--mj-line-2);
     transition: translate var(--mj-mid) var(--mj-ease);

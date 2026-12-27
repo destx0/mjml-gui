@@ -211,7 +211,8 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
 <div
-  class="ui bar fixed z-[5] grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1.5 rounded-lg bg-popover p-1.5 text-xs shadow-pop"
+  class="ui bar fixed z-[5] grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1.5 p-1.5 text-xs"
+  data-ds="pop"
   data-find-bar
   style:top="{corner.top}px"
   style:right="{corner.right}px"
@@ -251,7 +252,7 @@
   .case {
     height: 20px;
     padding: 0 5px;
-    border-radius: 4px;
+    border-radius: var(--ds-r-in);
     color: var(--mj-fg-3);
     cursor: pointer;
   }

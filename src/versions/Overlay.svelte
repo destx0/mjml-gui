@@ -28,7 +28,7 @@
 <div class="ui fixed inset-0 z-[950] flex flex-col bg-canvas text-xs text-fg" role="dialog" aria-modal="true" aria-label={title} data-version-overlay {@attach mount}>
   <header class="mah-header flex flex-none items-center gap-3 pl-4 pr-2">
     <div class="flex min-w-0 flex-1 items-baseline gap-2.5">
-      <h1 class="truncate-1 text-base font-semibold tracking-tight">{title}</h1>
+      <h1 class="truncate-1 text-xs font-semibold tracking-tight">{title}</h1>
       <span class="truncate-1 min-w-0 flex-shrink-[2] text-fg-3">{sub}</span>
     </div>
     {#if tools}{@render tools()}{/if}

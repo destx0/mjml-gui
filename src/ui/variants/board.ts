@@ -13,11 +13,11 @@ import { boardUses } from './lockBoard';
 
 const CSS = `
 .mj-variants { position: fixed; z-index: 3; overflow: hidden; pointer-events: none; }
-.mj-variant { position: absolute; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 3px 0 8px; border-radius: 6px; pointer-events: auto; background: var(--mj-bg-2); color: var(--mj-fg); box-shadow: 0 0 0 1px var(--mj-line-2); font: 600 12px/1 var(--mj-font); white-space: nowrap; cursor: pointer; }
+.mj-variant { position: absolute; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 3px 0 8px; border-radius: var(--ds-r-ctl, 6px); pointer-events: auto; background: var(--mj-bg-2); color: var(--mj-fg); box-shadow: 0 0 0 1px var(--mj-line-2); font: 600 12px/1 var(--mj-font-ui); white-space: nowrap; cursor: pointer; }
 .mj-variant:hover, .mj-variant[data-on] { background: var(--mj-bg-3); }
 .mj-variant[data-on] { box-shadow: 0 0 0 1.5px var(--mj-accent); }
-.mj-variant small { font: 500 11px/1 var(--mj-font); color: var(--mj-fg-3); }
-.mj-variant button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-2); cursor: pointer; }
+.mj-variant small { font: 500 11px/1 var(--mj-font-ui); color: var(--mj-fg-3); }
+.mj-variant button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--ds-r-in, 4px); background: none; color: var(--mj-fg-2); cursor: pointer; }
 .mj-variant button:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mj-variant svg { width: 12px; height: 12px; }
 `;

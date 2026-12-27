@@ -12,6 +12,7 @@
   import { onDestroy } from 'svelte';
   import AppHeader from '../../ui/kit/AppHeader.svelte';
   import Button from '../../ui/kit/Button.svelte';
+  import EmptyState from '../../ui/kit/EmptyState.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
   import Kbd from '../../ui/kit/Kbd.svelte';
   import { floatingLayerOpen } from '../../ui/kit/layers';
@@ -25,7 +26,6 @@
   import Glyph from './Glyph.svelte';
   import SettingsRail from './SettingsRail.svelte';
   import SourcesRail from './SourcesRail.svelte';
-  import Scene from '../../ui/kit/Scene.svelte';
   import Stage from './Stage.svelte';
 
   type Props = { onClose: () => void; onMenu?: (anchor: HTMLElement) => void; onHome?: () => void };
@@ -177,13 +177,13 @@
     {#snippet crumb()}
       {#if s}
         <span class="truncate-1 max-w-[240px] text-fg-2" title={s.name}>{s.name}</span>
-        <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-fg-3 tabular">
+        <span class="inline-flex shrink-0 items-center gap-1.5 text-2xs text-fg-3 tabular">
           {s.img.width} × {s.img.height}<Glyph name="arrow" size={11} /><b class="font-semibold text-primary">{fixer.S.w} × {fixer.S.h}</b>
         </span>
       {/if}
     {/snippet}
     {#snippet actions()}
-      <Button variant="ghost" icon="copy" disabled={!s} title="Copy this PNG to the clipboard" onclick={copy} class={copied === 'Not allowed' ? 'text-destructive' : ''}>{copied || 'Copy'}</Button>
+      <Button variant="ghost" icon="copy" disabled={!s} title="Copy this PNG to the clipboard" onclick={copy} class={copied === 'Not allowed' ? 'text-danger' : ''}>{copied || 'Copy'}</Button>
       {#if n > 1}
         <Button variant="secondary" disabled={zipping} title="Download every source at the output size, in one zip" onclick={downloadAll}>
           <Glyph name="zip" size={15} />All {n} as zip
@@ -193,30 +193,25 @@
     {/snippet}
   </AppHeader>
 
-  <div class="grid min-h-0 grid-cols-[256px_minmax(0,1fr)_288px]">
+  <div class="flex min-h-0">
     <SourcesRail {fixer} onPick={pick} />
     {#if n}
       <Stage {fixer} />
     {:else}
-      <section class="grid place-items-center bg-ground" data-empty aria-label="Preview">
-        <div class="flex max-w-[320px] flex-col items-center text-center">
-          <Scene name="image" class="mb-3" />
-          <h3 class="text-lg font-semibold text-fg">Drop PNGs to fix them</h3>
-          <p class="mt-1.5 text-fg-2">Set one output size, then resize, turn and line up each image on its canvas.</p>
-          <div class="mt-5 flex items-center gap-3">
-            <Button variant="secondary" icon="plus" onclick={pick}>Choose files</Button>
-            <span class="text-xs text-fg-3">or paste with <Kbd>{mod}</Kbd> <Kbd>V</Kbd></span>
-          </div>
-        </div>
+      <section class="grid min-w-0 flex-1 place-items-center bg-ground" aria-label="Preview">
+        <EmptyState scene="image" title="Drop PNGs to fix them" text="Set one output size, then resize, turn and line up each image on its canvas.">
+          <Button variant="primary" icon="plus" onclick={pick}>Choose files</Button>
+          <span class="text-2xs text-fg-2">or paste with <Kbd>{mod}</Kbd> <Kbd>V</Kbd></span>
+        </EmptyState>
       </section>
     {/if}
     <SettingsRail {fixer} />
   </div>
 
-  <footer class="grid h-7 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-t border-border bg-chrome px-3 text-xs text-fg-3">
+  <footer class="grid h-7 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-t border-line-2 bg-chrome px-3 text-2xs text-fg-3">
     <div class="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
       {#if fixer.message}
-        <span class="truncate-1 text-destructive">{fixer.message}</span>
+        <span class="truncate-1 text-danger">{fixer.message}</span>
       {:else if s}
         <span title={'Drag to move, handles to resize, the knob to rotate\nArrow keys: nudge\n+ and −: size\nR: turn'}><Icon name="keyboard" size={14} /></span>
       {/if}

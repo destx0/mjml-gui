@@ -16,15 +16,18 @@ import {
   onLookChange,
   readLook,
 } from '../../src/ui/looks';
+import { ICON_PACKS, ICON_PACK_KEY } from '../../src/icons/packs';
 import { applyTheme, currentThemeId, listThemes } from '../../src/ui/theme';
 import { contrastRatio, mixHex } from '../../src/ui/themeTokens';
 import { openThemePicker } from '../../src/ui/themePicker';
 import { appPreferences } from '../../src/settings/preferences';
 import { uiPrefsCss } from '../../src/ui/uiPrefs';
 import { settingsSnapshot } from '../../src/settings/snapshot';
+import { best } from '../../src/core/fuzzy';
 import { CATALOG } from '../../src/palette/catalog';
+import { DS_CSS, dsTokens } from '../../src/ui/designSystem';
 
-describe('Five full-look structural themes', () => {
+describe('Eight full-look structural themes', () => {
   beforeEach(() => {
     localStorage.clear();
     document.head.innerHTML = '<meta name="theme-color" content="#141a1e">';
@@ -36,8 +39,8 @@ describe('Five full-look structural themes', () => {
     appPreferences.reset();
   });
 
-  test('registers all 5 looks, sets data-mah-look on <html>, persists cleanly, and restores', () => {
-    expect(LOOK_IDS).toEqual(['classic', 'glass', 'tactile', 'swiss', 'terminal']);
+  test('registers all 8 looks, sets data-mah-look on <html>, persists cleanly, and restores', () => {
+    expect(LOOK_IDS).toEqual(['classic', 'glass', 'tactile', 'swiss', 'terminal', 'blender', 'linear', 'paper']);
     expect(LOOK_KEY.startsWith('mahmail.')).toBe(true);
     expect(readLook()).toBe(DEFAULT_LOOK);
 
@@ -58,8 +61,8 @@ describe('Five full-look structural themes', () => {
     // Simulate reload: clear DOM attribute and module cache
     document.documentElement.removeAttribute('data-mah-look');
     _resetLookState();
-    expect(readLook()).toBe('terminal');
-    expect(currentLook()).toBe('terminal');
+    expect(readLook()).toBe('paper');
+    expect(currentLook()).toBe('paper');
 
     // Unknown stored values safely fall back to classic
     localStorage.setItem(LOOK_KEY, 'not-a-real-look');
@@ -154,9 +157,16 @@ describe('Five full-look structural themes', () => {
   });
 
   test('Tactile leaves the palette’s field flat; Swiss is square and Terminal mono on tabs, bars and switches too', () => {
-    expect(LOOK_CSS).toMatch(/tactile"\][^{]*\.palette input[^{]*\{[^}]*box-shadow: none/);
-    const square = (LOOK_CSS.match(/[^{}]*\{[^}]*border-radius: 0(?:px)? !important[^}]*\}/g) || []).filter((r) => r.includes('"swiss"')).join('\n');
-    for (const part of ['.mah-vstrip', '.mjf-switch::after', '[role="tab"]', '.mjws-mode', '.mjml-frame-grip']) expect(square).toContain(part);
+    // The palette's field is bare: the paint of a field never reaches it, whatever the Look.
+    const source = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../src', f), 'utf8');
+    expect(source('palette/Palette.svelte')).toMatch(/<input[^>]*data-ds="bare"/);
+    expect(DS_CSS).not.toContain('.palette input');
+    // Every corner of Swiss is a token, and every token is 0.
+    const swiss = dsTokens('swiss');
+    expect(swiss['--ds-round']).toBe('0px');
+    const own = LOOK_CSS.match(/html\[data-mah-look="swiss"\], \[data-look-preview="swiss"\] \{([^}]*)\}/)![1];
+    for (const size of ['xs', 'sm', 'md', 'lg']) expect(own).toMatch(new RegExp(`--mj-r-${size}: 0(?:px)?;`));
+    for (const corner of ['--ds-r-ctl', '--ds-r-in', '--ds-r-pop', '--ds-r-dialog'] as const) expect(swiss[corner]).toMatch(/^var\(--mj-r-(xs|sm|md|lg)\)$/);
     expect(LOOK_CSS).toMatch(/html\[data-mjml-theme\]\[data-mah-look="terminal"\] \{[^}]*--mj-font: var\(--mj-mono\)/);
   });
 
@@ -204,13 +214,40 @@ describe('Five full-look structural themes', () => {
     expect(html).toContain("localStorage.getItem('mahmail.look')");
     expect(html).toContain("setAttribute('data-mah-look'");
 
-    localStorage.setItem(LOOK_KEY, 'swiss');
     const syncSrc = fs.readFileSync(path.resolve(__dirname, '../../tools/theme-sync.js'), 'utf8');
-    new Function(syncSrc)();
-    expect(document.documentElement.getAttribute('data-mah-look')).toBe('swiss');
+    for (const id of LOOK_IDS) {
+      localStorage.setItem(LOOK_KEY, id);
+      new Function(syncSrc)();
+      expect(document.documentElement.getAttribute('data-mah-look')).toBe(id);
+    }
   });
 
-  test('Theme Picker exposes Look selector with suggested palette button and Command Palette registers all 5 looks', async () => {
+  test('the script of index.html knows every Look and icon pack before the app is there', () => {
+    const html = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
+    const before = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((js) => js.includes('mahmail.look'))!;
+    const root = document.documentElement;
+    const reload = () => {
+      root.removeAttribute('data-mah-look');
+      root.removeAttribute('data-mah-icons');
+      new Function(before)();
+      return [root.getAttribute('data-mah-look'), root.getAttribute('data-mah-icons')];
+    };
+    for (const id of LOOK_IDS) {
+      localStorage.setItem(LOOK_KEY, id);
+      expect(reload()[0]).toBe(id);
+    }
+    for (const { id } of ICON_PACKS) {
+      localStorage.setItem(ICON_PACK_KEY, id);
+      expect(reload()[1]).toBe(id);
+    }
+    // Nothing kept, or something else: the defaults.
+    for (const bad of [null, '', 'neon', 'line solid']) {
+      for (const key of [LOOK_KEY, ICON_PACK_KEY]) bad === null ? localStorage.removeItem(key) : localStorage.setItem(key, bad);
+      expect(reload()).toEqual(['classic', 'duotone']);
+    }
+  });
+
+  test('Theme Picker exposes Look selector with suggested palette button and Command Palette registers all 8 looks', async () => {
     applyTheme('everforest', true);
     applyLook('classic', true);
 
@@ -241,9 +278,18 @@ describe('Five full-look structural themes', () => {
     await p;
 
     const ids = new Set(CATALOG.map((c) => c.id));
-    for (const id of ['app.look', 'app.look.classic', 'app.look.glass', 'app.look.tactile', 'app.look.swiss', 'app.look.terminal']) {
+    for (const id of ['app.look', 'app.look.classic', 'app.look.glass', 'app.look.tactile', 'app.look.swiss', 'app.look.terminal', 'app.look.blender', 'app.look.linear', 'app.look.paper']) {
       expect(ids.has(id), id).toBe(true);
     }
-    expect(LOOKS).toHaveLength(5);
+    expect(LOOKS).toHaveLength(8);
+    // Each Look says what a picker needs, and suggests a palette that exists.
+    for (const l of LOOKS) {
+      expect(listThemes().find((t) => t.id === l.suggestedPalette)?.name, l.id).toBe(l.suggestedPaletteName);
+      expect(l.preview.radius, l.id).toBeGreaterThanOrEqual(l.preview.inner);
+    }
+    const finds = (q: string) => best(CATALOG.filter((c) => c.id.startsWith('app.look')), q, (c) => c).map((c) => c.id);
+    for (const [word, id] of [['blender', 'blender'], ['linear', 'linear'], ['paper', 'paper'], ['editorial', 'paper'], ['minimal', 'linear']]) {
+      expect(finds(word), word).toContain(`app.look.${id}`);
+    }
   });
 });

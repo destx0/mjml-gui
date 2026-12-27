@@ -2,36 +2,57 @@
 import { ensureStudioCss } from '../../src/htmlTools/studioCss';
 import { folderIconVars, treeSprite } from '../../src/htmlTools/studioIcons';
 import { openStudio } from '../../src/htmlTools/studio';
-import { DEFAULT_ICON_PACK, ICON_PACKS, _resetIconPackState, applyIconPack } from '../../src/icons/packs';
+import { ICON_COLOURS, PACK_TONES, TONED_PACKS, type TonedPack } from '../../src/icons/colors';
+import { DEFAULT_ICON_PACK, ICON_PACKS, _resetIconPackState, applyIconPack, type IconPackId } from '../../src/icons/packs';
 import { LOOK_CSS, LOOK_IDS } from '../../src/ui/looks';
 import { applyTheme, listThemes } from '../../src/ui/theme';
 import { contrastRatio } from '../../src/ui/themeTokens';
 
 const PACKS = ICON_PACKS.map((p) => p.id);
+const isToned = (pack: IconPackId): pack is TonedPack => (TONED_PACKS as string[]).includes(pack);
+/** What a plain folder is coloured with. */
+const amber = (pack: IconPackId, mode: 'dark' | 'light', theme: string) =>
+  isToned(pack) ? PACK_TONES[pack].amber[mode === 'dark' ? 0 : 1] : pack === 'colorful' ? ICON_COLOURS[mode].amber : theme;
 const doc = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml');
 const picture = (url: string) => decodeURIComponent(url.slice('url("data:image/svg+xml,'.length, -2));
 
 describe('Studio’s file icons', () => {
+  test('nine packs, eight Looks', () => {
+    expect(PACKS).toEqual(['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel']);
+    expect(LOOK_IDS).toEqual(['classic', 'glass', 'tactile', 'swiss', 'terminal', 'blender', 'linear', 'paper']);
+  });
+
   test.each(PACKS)('%s: the same symbols, in the theme’s live colours', (pack) => {
     const sprite = treeSprite(pack);
     const ids = Array.from(doc(sprite).querySelectorAll('symbol'), (s) => s.getAttribute('id'));
     expect(ids).toEqual(['mhw-ico-mail', 'mhw-ico-image', 'mhw-ico-map', 'mhw-ico-xml', 'mhw-ico-derived', 'mhw-ico-eye']);
-    for (const c of ['blue', 'orange', 'green', 'yellow', 'magenta']) expect(sprite).toContain(`var(--mj-${c})`);
+    const colours = isToned(pack) ? [`ic-${pack}-blue`, `ic-${pack}-`] : pack === 'colorful' ? ['ic-blue', 'ic-orange', 'ic-pink', 'ic-amber', 'ic-purple'] : ['blue', 'orange', 'green', 'yellow', 'magenta'];
+    for (const c of colours) expect(sprite).toMatch(new RegExp(`var\\(--mj-${c}${c.endsWith('-') ? '' : '[-,)]'}`));
     expect(sprite).not.toMatch(/(fill|stroke|color)="#/);
   });
 
   test('every pack draws its own, and every theme colours its folders', () => {
-    expect(new Set(PACKS.map((p) => treeSprite(p))).size).toBe(4);
+    expect(new Set(PACKS.map((p) => treeSprite(p))).size).toBe(PACKS.length);
     for (const t of listThemes()) {
       const plain = PACKS.map((p) => picture(folderIconVars(t, p)['--mhw-folder-plain']));
-      expect(new Set(plain).size).toBe(4);
-      for (const svg of plain) {
-        expect(svg).toContain(`="${t.vars['--mj-yellow']}"`);
+      expect(new Set(plain).size).toBe(PACKS.length);
+      for (const [i, svg] of plain.entries()) {
+        expect(svg).toContain(`="${amber(PACKS[i], t.mode, t.vars['--mj-yellow'])}"`);
         // A picture in CSS can't read the theme.
         expect(svg).not.toContain('var(');
         expect(doc(svg).querySelector('parsererror')).toBeNull();
       }
+      for (const pack of PACKS) for (const url of Object.values(folderIconVars(t, pack))) expect(picture(url), pack).not.toMatch(/var\(|undefined/);
     }
+  });
+
+  test.each(['colorful', ...TONED_PACKS] as const)('%s: every kind of folder is told apart, and the previewed case is in the row’s colour', (pack) => {
+    for (const t of [listThemes().find((x) => x.mode === 'dark')!, listThemes().find((x) => x.mode === 'light')!]) {
+      const vars = folderIconVars(t, pack);
+      const kinds = ['plain', 'mail', 'cases', 'series', 'images'].map((k) => picture(vars[`--mhw-folder-${k}`]));
+      expect(new Set(kinds).size).toBe(5);
+    }
+    expect(doc(treeSprite(pack)).querySelector('#mhw-ico-eye')!.innerHTML).not.toContain('--mj-ic-');
   });
 
   test('switching packs redraws the open tree, files and folders, and switching themes keeps the pack', async () => {
@@ -51,10 +72,19 @@ describe('Studio’s file icons', () => {
         applyIconPack(pack);
         seen.add(symbol()).add(folder());
       }
-      expect(seen.size).toBe(8);
+      expect(seen.size).toBe(PACKS.length * 2);
+      // A pack with colours of its own: the theme only decides whether they are the dark or the light ones.
+      for (const pack of ['colorful', ...TONED_PACKS] as const) {
+        applyTheme('everforest');
+        applyIconPack(pack);
+        expect(folder(), pack).toContain(amber(pack, 'dark', ''));
+        applyTheme('everforest-light');
+        expect(folder(), pack).toContain(amber(pack, 'light', ''));
+      }
+      applyIconPack('sharp');
       applyTheme('nord');
       const nord = listThemes().find((t) => t.id === 'nord')!;
-      expect(folder()).toBe(picture(folderIconVars(nord, PACKS.at(-1))['--mhw-folder-plain']));
+      expect(folder()).toBe(picture(folderIconVars(nord, 'sharp')['--mhw-folder-plain']));
     } finally {
       page.close();
       (global as any).fetch = undefined;

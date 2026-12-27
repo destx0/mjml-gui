@@ -36,7 +36,7 @@
   <div class="contents" {@attach holds(ui.parts.grips)}></div>
 
   {#if ui.findings}
-    <div class="ui absolute bottom-[calc(52px+var(--mhw-insp-h,0px))] right-4 z-15 max-h-105 w-78 overflow-auto rounded-lg border border-line-2 bg-popover p-3 text-xs shadow-pop" data-findings>
+    <div class="ui absolute bottom-[calc(52px+var(--mhw-insp-h,0px))] right-4 z-15 max-h-105 w-78 overflow-auto p-3 text-xs" data-findings>
       <div class="mb-2 flex items-center justify-between font-semibold">
         {ui.findings.client}
         <IconButton size="sm" icon="close" label="Close" onclick={() => (ui.findings = null)} />
@@ -46,7 +46,7 @@
   {/if}
 
   {#if ui.conflict}
-    <div class="ui absolute bottom-[calc(14px+var(--mhw-insp-h,0px))] left-1/2 z-14 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-lg border border-line-2 bg-popover py-2 pl-3 pr-2 text-xs shadow-pop" role="alert" data-conflict>
+    <div class="ui absolute bottom-[calc(14px+var(--mhw-insp-h,0px))] left-1/2 z-14 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 py-2 pl-3 pr-2 text-xs" role="alert" data-conflict>
       <span class="truncate-1 mr-1">{ui.conflict.text}</span>
       <Button size="sm" title="Drop your edits and load the file from disk" onclick={ui.conflict.useDisk}>Use disk</Button>
       <Button size="sm" title="Keep your edits (Save overwrites the file on disk)" onclick={ui.conflict.keepMine}>Keep mine</Button>

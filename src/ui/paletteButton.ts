@@ -11,11 +11,11 @@ const CLS = 'mah-search';
 let keys: string[] = [];
 
 const CSS = `
-.${CLS} { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 28px; padding: 0 8px; border: 0; color: var(--mj-fg-2); font: 400 12px/1 var(--mj-font, inherit); cursor: pointer; white-space: nowrap; }
-.${CLS}:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
+.${CLS} { display: inline-flex; align-items: center; gap: 7px; flex: none; height: var(--ds-ctl); padding: 0 8px; border: 0; color: var(--mj-fg-2); font: 400 12px/1 var(--mj-font-ui, inherit); cursor: pointer; white-space: nowrap; }
 .${CLS}[hidden] { display: none; }
 .${CLS} svg { width: 15px; height: 15px; flex: none; }
-.${CLS} kbd { font: inherit; font-size: 12px; }
+/* As tall as its letters' line, in the editor's bar and on the pages: in the middle of the button in both. */
+.${CLS} > kbd { flex: none; height: 18px; font: 500 11px/18px var(--mj-font-ui, inherit); }
 @media (max-width: 1400px) { .${CLS} > span { display: none; } }
 @media (max-width: 1180px) { .${CLS} > kbd { display: none; } }
 `;

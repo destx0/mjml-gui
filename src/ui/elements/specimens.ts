@@ -9,7 +9,7 @@ const accent = (x: number, y: number, w: number, h: number, r = 1.5) => `<rect x
 /** Lines of text: x, y, width. */
 const lines = (...list: [number, number, number, number?][]) => list.map(([x, y, w, o]) => box(x, y, w, 2.2, o ?? 0.42, 1.1)).join('');
 const word = (text: string, x: number, y: number, size: number, weight = 700) =>
-  `<text x="${x}" y="${y}" font-family="var(--mj-font, sans-serif)" font-size="${size}" font-weight="${weight}" fill="currentColor" stroke="none">${text}</text>`;
+  `<text x="${x}" y="${y}" font-family="var(--mj-font-ui, sans-serif)" font-size="${size}" font-weight="${weight}" fill="currentColor" stroke="none">${text}</text>`;
 const dots = (xs: number[], y: number, r: number) => xs.map((x) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" fill-opacity=".42" stroke="none"/>`).join('');
 
 /** Columns in their real proportions. */

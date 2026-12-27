@@ -13,7 +13,7 @@
 <div
 	bind:this={ref}
 	data-slot="popover-title"
-	class={cn("text-sm font-medium", className)}
+	class={cn("text-md font-semibold", className)}
 	{...restProps}
 >
 	{@render children?.()}

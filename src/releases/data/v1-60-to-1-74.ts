@@ -6,6 +6,29 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.76.0',
+      date: '2026-12-28',
+      title: 'One design, eight looks',
+      summary: 'Every page, panel, menu and window is drawn from one design system, with three new looks and five colourful icon packs.',
+      features: [
+        'Three new looks: Blender is compact, with lit keys and dark value fields; Linear is quiet hairlines; Paper is warm and roomy, with headings from a book.',
+        'Five icon packs with colours of their own: Colorful as in iOS, Pastel Soft, Warm Pigment, App Squircle and Studio Jewel. Studio’s file tree wears them too.',
+        'Every look and icon pack is in Settings, in the theme window and in the command palette by name.',
+      ],
+      improvements: [
+        'Buttons, fields, switches, lists, menus and dialogs have the same sizes, corners and depth everywhere: in the editor, in Studio and on every page.',
+        'One header on every page: the wordmark, the tabs, search, what the page can do and close always stand at the same place.',
+        'Settings, Compatibility, the PNG fixer, Send and this log share one layout: a rail of the same width, titles of one size, the same empty screens.',
+        'What has the keyboard’s focus always has the same clear outline, in every look.',
+        'The app brings its letters along: Inter, Space Grotesk, IBM Plex Mono and Literata look the same on every computer, also offline.',
+      ],
+      fixes: [
+        'Closing Send, the PNG fixer or the release log with Esc lights up the tab of the email you are back at.',
+        'A reload starts in the look and icons you chose, without a flash of the default ones.',
+        'Coloured icons stay readable on buttons and tabs filled with the accent.',
+      ],
+    },
+    {
       version: '1.75.0',
       date: '2026-12-27',
       title: 'Several things open, arranged your way',

@@ -6,7 +6,6 @@
 	type ToggleVariants = VariantProps<typeof toggleVariants>;
 
 	interface ToggleGroupContext extends ToggleVariants {
-		spacing?: number;
 		orientation?: "horizontal" | "vertical";
 	}
 
@@ -28,13 +27,11 @@
 		value = $bindable(),
 		class: className,
 		size = "default",
-		spacing = 0,
 		orientation = "horizontal",
 		variant = "default",
 		...restProps
 	}: ToggleGroupPrimitive.RootProps &
 		ToggleVariants & {
-			spacing?: number;
 			orientation?: "horizontal" | "vertical";
 		} = $props();
 
@@ -44,9 +41,6 @@
 		},
 		get size() {
 			return size;
-		},
-		get spacing() {
-			return spacing;
 		},
 		get orientation() {
 			return orientation;
@@ -65,10 +59,8 @@ get along, so we shut typescript up by casting `value` to `never`.
 	data-slot="toggle-group"
 	data-variant={variant}
 	data-size={size}
-	data-spacing={spacing}
-	style={`--gap: ${spacing}`}
 	class={cn(
-		"rounded-md data-[size=sm]:rounded-[min(var(--radius-md),8px)] group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] data-vertical:flex-col data-vertical:items-stretch",
+		"flex w-fit items-center data-vertical:flex-col data-vertical:items-stretch",
 		className
 	)}
 	{...restProps}

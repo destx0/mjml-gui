@@ -15,6 +15,10 @@ Web fonts → Embed), since it quickly passes Gmail's 16 KB `<style>` and
 | --- | --- | --- | --- |
 | Mulish | `Mulish-400.woff2`, `Mulish-700.woff2` | Google Fonts (variable font, instanced at 400/700) | SIL OFL 1.1 (`OFL-Mulish.txt`) |
 | Bodoni Moda (600 italic), Space Grotesk (700) | `BodoniModa-600i-wordmark.woff2`, `SpaceGrotesk-700-wordmark.woff2` | Google Fonts, subset to the wordmark's letters (`mah`, `Maıl`); app UI only (`index.html`) | SIL OFL 1.1 (`OFL-BodoniModa.txt`, `OFL-SpaceGrotesk.txt`) |
+| Inter (400–700, variable) | `Inter-latin.woff2` | Google Fonts, subset to Latin plus arrows and key symbols; app UI only | SIL OFL 1.1 (`OFL-Inter.txt`) |
+| Space Grotesk (700) | `SpaceGrotesk-700-latin.woff2` | Google Fonts; headings of the Swiss Look (`Space Grotesk Full`) | SIL OFL 1.1 (`OFL-SpaceGrotesk.txt`) |
+| Literata (600) | `Literata-600-latin.woff2` | Google Fonts; headings of the Paper Look | SIL OFL 1.1 (`OFL-Literata.txt`) |
+| IBM Plex Mono (400, 600) | `IBMPlexMono-400-latin.woff2`, `IBMPlexMono-600-latin.woff2` | Google Fonts' own Latin files, unchanged (“Plex” is a reserved name); code in the app, all of the Terminal Look | SIL OFL 1.1 (`OFL-IBMPlexMono.txt`) |
 | Hurme Geometric Sans 3 / 4 | `hurme/*.woff2` | nestpensions.org.uk web fonts | Commercial — **not in git** (`/fonts/hurme/` is ignored) |
 
 All files are subset to Latin (Basic Latin, Latin-1, common punctuation,

@@ -72,10 +72,10 @@
     </span>
   {/snippet}
   {#if server === undefined}
-    <Row label="Server" keywords="resend api status server sending"><span class="text-sm text-fg-3">Checking…</span></Row>
+    <Row label="Server" keywords="resend api status server sending"><span class="text-xs text-fg-3">Checking…</span></Row>
   {:else if server === null}
     <Row label="Server" hint="Test sending needs the mahMail server (node serve.js)." keywords="resend api status server sending">
-      <span class="text-sm text-fg-3">Not available</span>
+      <span class="text-xs text-fg-3">Not available</span>
     </Row>
   {:else}
     <Row

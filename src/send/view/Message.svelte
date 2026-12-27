@@ -55,7 +55,7 @@
     aria-label="Subject"
     placeholder="No subject"
     title={item.changed ? `Was: ${item.original || 'no subject'}` : 'Click to change the subject for this send'}
-    class={['field-sizing-content min-w-0 flex-1 resize-none rounded-sm px-1 py-0.5 text-md font-semibold tracking-tight outline-none! hover:bg-hover focus:bg-field', item.changed && 'text-override']}
+    class={['field-sizing-content min-w-0 flex-1 resize-none rounded-sm px-1 py-0.5 text-md font-semibold tracking-tight hover:bg-hover focus:bg-field', item.changed && 'text-override']}
     data-subject-field
     data-changed={item.changed || undefined}
     {onkeydown}

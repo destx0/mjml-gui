@@ -118,11 +118,11 @@ function summary(v: any): string {
 }
 
 const CSS = `
-.${T} { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 10px; font: 12px/18px var(--mj-font); color: var(--mj-fg); outline: none; }
+.${T} { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 10px; font: 12px/18px var(--mj-font-ui); color: var(--mj-fg); outline: none; }
 .${T}-row { position: relative; display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 4px 0 calc(6px + var(--d, 0) * 14px); }
-.${T}-row:hover, .${T}-row.is-menu { background: var(--mj-hover); }
-.${T}-row.is-unused .${T}-key { opacity: .5; }
-.${T}-tw { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--mj-fg-3); cursor: pointer; }
+.${T}-row:hover, .${T}-row.is-menu { background: var(--ds-row-hover); }
+.${T}-row.is-unused .${T}-key { color: var(--mj-fg-3); }
+.${T}-tw { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: var(--ds-r-in); background: none; color: var(--mj-fg-3); cursor: pointer; }
 .${T}-tw:hover { color: var(--mj-fg); }
 .${T}-tw svg { width: 10px; height: 10px; transition: transform .12s; }
 .${T}-row[aria-expanded="true"] > .${T}-tw svg { transform: rotate(90deg); }
@@ -131,11 +131,12 @@ const CSS = `
 .${T}-key { flex: none; width: max(56px, calc(38% - var(--d, 0) * 14px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px 0 0; color: var(--mj-fg-2); cursor: default; user-select: none; }
 .${T}-row.is-group > .${T}-key { width: auto; max-width: 70%; }
 .${T}-key.is-index { color: var(--mj-fg-3); font-family: var(--mj-mono, ui-monospace, monospace); font-size: 11px; min-width: 14px; }
-.${T}-key-in, .${T}-v { min-width: 0; height: 22px; padding: 0 6px; border: 0; border-radius: 4px; outline: none; background: transparent; color: inherit; font: inherit; }
-.${T}-key-in { flex: none; width: max(56px, calc(38% - var(--d, 0) * 14px)); background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px var(--mj-accent); }
+.${T}-key-in, .${T}-v { min-width: 0; height: 22px; padding: 0 6px; border: 0; border-radius: var(--ds-r-in); outline: none; background: transparent; color: inherit; font: inherit; }
+.${T}-key-in { flex: none; width: max(56px, calc(38% - var(--d, 0) * 14px)); background: var(--ds-field); }
 .${T}-v { flex: 1; width: 0; text-overflow: ellipsis; }
-.${T}-v:hover { background: var(--mj-input, var(--mj-bg-2)); }
-.${T}-v:focus { background: var(--mj-input, var(--mj-bg-2)); box-shadow: inset 0 0 0 1px var(--mj-accent); text-overflow: clip; }
+.${T}-v:hover { background: var(--ds-field-hover); }
+.${T}-v:focus { background: var(--ds-field); text-overflow: clip; }
+:is(.${T}-key-in, .${T}-v):focus { outline: var(--ds-focus); outline-offset: -2px; }
 .${T}-v.is-num { color: var(--mj-orange, #e69875); font-family: var(--mj-mono, ui-monospace, monospace); font-size: 12px; }
 .${T}-v.is-empty::placeholder { color: var(--mj-fg-3); font-style: italic; }
 /* A sample: nobody gave it a value. */
@@ -143,25 +144,21 @@ const CSS = `
 .${T}-row.is-sample :is(.${T}-sw, .${T}-thumb) { opacity: .55; }
 .${T}-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; color: var(--mj-fg-3); cursor: pointer; }
 .${T}-null { flex: 1; padding: 0 6px; color: var(--mj-fg-3); font-style: italic; }
-.${T}-sw { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 22px; margin-right: auto; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-2); font: inherit; cursor: pointer; }
-.${T}-sw:hover { background: var(--mj-input, var(--mj-bg-2)); }
-.${T}-sw i { position: relative; width: 24px; height: 14px; border-radius: 7px; background: var(--mj-bg-3, var(--mj-line-2)); transition: background .12s; }
-.${T}-sw i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--mj-fg-2); transition: transform .12s, background .12s; }
-.${T}-sw[aria-checked="true"] i { background: var(--mj-accent); }
-.${T}-sw[aria-checked="true"] i::after { transform: translateX(10px); background: var(--mj-accent-fg, #fff); }
-.${T}-thumb { flex: none; width: 18px; height: 18px; border-radius: 3px; object-fit: cover; background: var(--mj-bg-2); box-shadow: 0 0 0 1px var(--mj-line); }
-.${T}-badge { flex: none; min-width: 26px; height: 18px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-3);
+.${T}-sw { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 22px; margin-right: auto; padding: 0 6px; border: 0; border-radius: var(--ds-r-in); background: none; color: var(--mj-fg-2); font: inherit; cursor: pointer; }
+.${T}-sw:hover { background: var(--ds-row-hover); }
+.${T}-thumb { flex: none; width: 18px; height: 18px; border-radius: var(--ds-r-in); object-fit: cover; background: var(--mj-bg-2); box-shadow: inset 0 0 0 1px var(--mj-line); }
+.${T}-badge { flex: none; min-width: 26px; height: 18px; padding: 0 4px; border: 0; border-radius: var(--ds-r-in); background: none; color: var(--mj-fg-3);
   font: 11px/18px var(--mj-mono, ui-monospace, monospace); text-align: center; cursor: pointer; }
 .${T}-badge:hover { background: var(--mj-bg-2); color: var(--mj-fg); }
-.${T}-more { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-3); cursor: pointer; opacity: 0; }
+.${T}-more { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--ds-r-in); background: none; color: var(--mj-fg-3); cursor: pointer; opacity: 0; }
 .${T}-row:hover .${T}-more, .${T}-more:focus-visible, .${T}-row.is-menu .${T}-more { opacity: 1; }
 .${T}-more:hover { background: var(--mj-bg-2); color: var(--mj-fg); }
 .${T}-more svg { width: 14px; height: 14px; }
-.${T}-add { display: flex; align-items: center; gap: 4px; height: 24px; margin-left: calc(26px + var(--d, 0) * 14px); padding: 0 6px; border: 0; border-radius: 4px; background: none;
+.${T}-add { display: flex; align-items: center; gap: 4px; height: 24px; margin-left: calc(26px + var(--d, 0) * 14px); padding: 0 6px; border: 0; border-radius: var(--ds-r-in); background: none;
   color: var(--mj-fg-3); font: inherit; font-size: 12px; cursor: pointer; }
-.${T}-add:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${T}-add:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 .${T}-empty { padding: 12px 14px; color: var(--mj-fg-3); }
-.${T}-row button:focus-visible, .${T}-add:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.${T} { --ds-focus-off: -2px; }
 .${T}-flash { animation: ${T}-flash .7s ease-out; }
 @keyframes ${T}-flash { from { background: var(--mj-accent-soft); } }
 `;

@@ -1,6 +1,11 @@
 /*
  * The Svelte pages' design tokens and base (Tailwind v4, no Preflight).
  *
+ * The paint of a control (its ground, frame, corners, shadow, focus) is not
+ * here: `--ds-*` and the `[data-slot]` / `[data-ds]` roles in
+ * src/ui/designSystem.ts give it, in every Look. This file names those tokens
+ * for Tailwind and adds the few shapes only the pages have. See DESIGN.md.
+ *
  * Every colour is the active theme's own `--mj-*` token (src/ui/theme.ts), so
  * all Omarchy themes, dark and light, keep working. Tailwind's default palette,
  * type scale, radii and shadows are cleared: only these names exist, which keeps
@@ -96,15 +101,13 @@
   --font-sans: var(--mj-font-ui, var(--mj-font, ui-sans-serif, system-ui, sans-serif));
   --font-mono: var(--mj-mono, ui-monospace, monospace);
 
-  /* 13px base, ~1.15 steps: product UI, not a poster. */
+  /* The whole type scale: 11 badges and keys, 12 dense, 13 text, 14 lead, 16 sub-section, 19 page, 24 the one big line. */
+  --text-3xs: 11px;
+  --text-3xs--line-height: 16px;
   --text-2xs: 12px;
   --text-2xs--line-height: 17px;
   --text-xs: 13px;
   --text-xs--line-height: 19px;
-  --text-sm: 13px;
-  --text-sm--line-height: 19px;
-  --text-base: 13px;
-  --text-base--line-height: 20px;
   --text-md: 14px;
   --text-md--line-height: 21px;
   --text-lg: 16px;
@@ -113,21 +116,27 @@
   --text-xl--line-height: 26px;
   --text-2xl: 24px;
   --text-2xl--line-height: 30px;
+  /* `xs` by its old names: write `text-xs`. */
+  --text-sm: 13px;
+  --text-sm--line-height: 19px;
+  --text-base: 13px;
+  --text-base--line-height: 19px;
 
   --tracking-tight: -0.015em;
   --tracking-tighter: -0.025em;
 
-  --radius-sm: var(--mj-r-xs, 4px);
-  --radius-md: var(--mj-r-sm, 6px);
-  --radius-lg: var(--mj-r-md, 8px);
-  --radius-xl: var(--mj-r-lg, 12px);
-  --radius-full: 9999px;
+  /* A corner is a role, never a number: inside a control, a control, what floats, a dialog, what is round. */
+  --radius-sm: var(--ds-r-in);
+  --radius-md: var(--ds-r-ctl);
+  --radius-lg: var(--ds-r-pop);
+  --radius-xl: var(--ds-r-dialog);
+  --radius-full: var(--ds-round);
 
-  --shadow-xs: var(--mj-elevation-sm, 0 1px 2px rgb(0 0 0 / 0.12));
-  --shadow-sm: var(--mj-elevation-sm, 0 1px 3px rgb(0 0 0 / 0.16));
-  --shadow-md: var(--mj-elevation-md, var(--mj-shadow));
-  --shadow-lg: var(--mj-elevation-lg, var(--mj-shadow));
-  --shadow-pop: var(--mj-elevation-lg, var(--mj-shadow));
+  --shadow-xs: var(--mj-elevation-sm);
+  --shadow-sm: var(--mj-elevation-sm);
+  --shadow-md: var(--mj-elevation-md);
+  --shadow-lg: var(--mj-elevation-lg);
+  --shadow-pop: var(--ds-pop-shadow);
   --shadow-frame: var(--mj-frame-shadow);
 }
 
@@ -148,7 +157,6 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    font-feature-settings: 'cv11', 'ss01';
   }
   .ui :where(button, input, select, textarea) {
     margin: 0;
@@ -198,21 +206,6 @@
     font-family: var(--mj-mono, ui-monospace, monospace);
     font-variant-ligatures: none;
   }
-  .ui ::selection {
-    background: var(--mj-accent-soft-2);
-    color: inherit;
-  }
-  .ui ::placeholder {
-    color: var(--mj-fg-3);
-    opacity: 1;
-  }
-  .ui :focus {
-    outline: none;
-  }
-  .ui :focus-visible {
-    outline: 2px solid var(--mj-accent);
-    outline-offset: 1px;
-  }
   .ui :where(input[type='search'])::-webkit-search-cancel-button {
     -webkit-appearance: none;
   }
@@ -245,4 +238,44 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--mj-bg);
+}
+
+/* A hairline around a picture, a sample or a swatch, outside its own colours. */
+@utility ds-frame {
+  box-shadow: 0 0 0 1px var(--mj-line-2);
+}
+
+/* One of a few colours. */
+@utility ds-swatch {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: var(--ds-round);
+  box-shadow: 0 0 0 1px var(--mj-line-2);
+  transition: box-shadow var(--ds-fast);
+  &:is([aria-checked='true'], [aria-pressed='true'], [data-selected]) {
+    box-shadow:
+      0 0 0 2px var(--mj-bg),
+      0 0 0 4px var(--mj-accent);
+  }
+  &:has(:focus-visible) {
+    outline: var(--ds-focus);
+    outline-offset: 5px;
+  }
+}
+
+/* `[data-ds="row"]` (designSystem.ts), for rows chosen by another word than `page` or `aria-selected`, and reached with the arrow keys. */
+html [data-ds='row']:is([aria-current='true'], [data-selected]) {
+  --mj-fg-3: var(--mj-fg-2);
+  background: var(--ds-row-on);
+  color: var(--ds-row-on-ink);
+  box-shadow: var(--ds-row-on-shadow);
+}
+html [data-ds='row'][role='option']:focus-visible {
+  outline: var(--ds-focus);
+  outline-offset: -2px;
+}
+/* The name of a section is read, not looked at: the interface's letters, also where a heading element carries it. */
+html .ui [data-ds='label'] {
+  font-family: var(--mj-font-ui);
 }

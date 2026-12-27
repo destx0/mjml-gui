@@ -57,7 +57,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions (Escape and Close do the same) -->
 <div class="ui fixed inset-0 z-60 flex items-start justify-center bg-[rgb(14_17_19/0.55)] px-4 pb-4 pt-[12vh] text-xs" data-send-dialog onpointerdown={(e) => e.target === e.currentTarget && send.close()}>
-  <div bind:this={dialog} role="dialog" aria-modal="true" aria-labelledby="mhw-send-title" tabindex="-1" class="flex max-h-[76vh] w-full max-w-130 flex-col rounded-xl bg-popover shadow-pop outline-1 outline-line-2" {onkeydown} {@attach focusField}>
+  <div bind:this={dialog} role="dialog" aria-modal="true" aria-labelledby="mhw-send-title" tabindex="-1" class="flex max-h-[76vh] w-full max-w-130 flex-col" data-ds="dialog" {onkeydown} {@attach focusField}>
     <div class="flex items-start gap-3 pb-3 pl-4.5 pr-3 pt-4">
       <div class="min-w-0 flex-1">
         <h2 id="mhw-send-title" class="text-md font-semibold">Send a test</h2>

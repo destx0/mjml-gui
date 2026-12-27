@@ -7,6 +7,7 @@
   import Icon from '../../ui/kit/Icon.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
   import Kbd from '../../ui/kit/Kbd.svelte';
+  import PageRail from '../../ui/kit/PageRail.svelte';
   import { isIdentity } from '../geometry';
   import type { Fixer } from '../fixer.svelte';
   import { render } from '../render';
@@ -35,21 +36,22 @@
   }
 </script>
 
-<aside class="flex min-h-0 flex-col border-r border-border bg-chrome" aria-label="Sources">
+<PageRail label="Sources" class="flex flex-col overflow-hidden p-0">
   <div class="flex h-10 shrink-0 items-center justify-between pl-4 pr-2">
-    <h2 class="text-sm font-semibold text-fg">
+    <h2 data-ds="label">
       Sources {#if fixer.sources.length}<span class="ml-1 font-normal text-fg-3 tabular">{fixer.sources.length}</span>{/if}
     </h2>
     <IconButton icon="plus" size="sm" label="Add PNGs" onclick={onPick} />
   </div>
 
-  <div bind:this={list} class="min-h-0 flex-1 overflow-auto px-1.5" role="listbox" aria-label="Sources">
+  <div bind:this={list} class="min-h-0 flex-1 overflow-auto px-2" role="listbox" aria-label="Sources">
     {#each fixer.sources as s, i (s.id)}
       <div
         role="option"
         tabindex="0"
         aria-selected={i === fixer.current}
-        class="group grid cursor-pointer grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-hover aria-selected:bg-active"
+        data-ds="row"
+        class="group grid cursor-pointer grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-2.5 px-2 py-1.5"
         onclick={() => fixer.select(i)}
         {@attach context(() => (fixer.select(i), null))}
         onkeydown={(e) => {
@@ -66,8 +68,8 @@
           <canvas {@attach thumb(s)} class="[image-rendering:pixelated]"></canvas>
         </div>
         <div class="min-w-0">
-          <div class="truncate-1 text-fg" title={s.name}>{s.name}</div>
-          <div class="truncate-1 text-xs text-fg-3 tabular">
+          <div class="truncate-1" title={s.name}>{s.name}</div>
+          <div class="truncate-1 text-2xs text-fg-3 tabular">
             {s.img.width} × {s.img.height}{#if s.moved || !isIdentity(s.t)}<span class="text-primary" title="Resized, turned or moved by hand">{' · edited'}</span>{/if}{#if fixer.placeOf(s).clipped}<span class="text-warn" title="Part of the image falls outside the canvas and will be cut off">{' · clipped'}</span>{/if}
           </div>
         </div>
@@ -86,13 +88,13 @@
 
   <button
     type="button"
-    class="m-2 flex shrink-0 items-center gap-3 rounded-lg border border-dashed border-input px-3 py-3 text-left text-xs text-fg-3 transition-colors hover:border-ring hover:text-fg-2"
+    class="m-2 flex shrink-0 items-center gap-3 rounded-md border border-dashed border-line-2 px-3 py-2.5 text-left text-2xs text-fg-2 transition-colors duration-(--ds-fast) hover:border-fg-3 hover:bg-hover"
     title="Choose PNGs"
     onclick={onPick}>
     <Icon name="upload" size={18} class="text-fg-2" />
     <span>
-      <b class="block font-medium text-fg-2">Drop PNGs here</b>
+      <b class="block text-xs font-medium text-fg">Drop PNGs here</b>
       or paste with <Kbd>{mod}</Kbd> <Kbd>V</Kbd>
     </span>
   </button>
-</aside>
+</PageRail>

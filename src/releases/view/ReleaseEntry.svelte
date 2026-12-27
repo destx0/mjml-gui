@@ -72,7 +72,7 @@
     align-items: center;
     height: 20px;
     padding: 0 8px;
-    border-radius: 9999px;
+    border-radius: var(--ds-round);
     background: color-mix(in srgb, var(--tone) 10%, transparent);
     color: color-mix(in srgb, var(--tone) 60%, var(--mj-fg));
     font-size: 12px;

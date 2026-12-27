@@ -1,7 +1,7 @@
 /**
  * How the app moves and what its colours stand for, in one place.
  *
- *   Motion   smooth and quick, never bouncing: --mj-fast (120 ms) answers a
+ *   Motion   smooth and quick, never bouncing: --mj-fast (150 ms) answers a
  *            click, --mj-mid (180 ms) opens something, --mj-slow (240 ms) moves
  *            something. Leaving is quicker than arriving (`leave`).
  *   Colour   a kind of thing has one colour everywhere, from the active theme:
@@ -28,25 +28,28 @@ const kindCss = Object.entries(KINDS)
   .map(([kind, icons]) => `html[data-mjml-theme] ${LISTS} svg:is(${icons.map((i) => `[data-i="${i}"]`).join(', ')}) { color: var(--mj-k-${kind}); }`)
   .join('\n');
 
-/** One of a few choices, side by side: the mark behind the chosen one slides to the next. [strip, chosen item, mark, radius] */
-const SLIDERS: [string, string, string, string][] = [
-  ['.mjf-tablist', '.mjf-tab[aria-selected="true"]', 'var(--mj-active)', '5px'],
-  ['.mjws-mode', 'button[aria-checked="true"]', 'var(--mj-bar-on)', 'var(--mj-bar-r)'],
-  ['.mjws-seg', 'button[aria-checked="true"]', 'var(--mj-thumb, var(--mj-bg))', '5px'],
-  ['.mjtp-seg', 'button[aria-pressed="true"]', 'var(--mj-accent)', '5px'],
-  ['.mjf-seg[role="radiogroup"]', '.mjf-seg-btn[aria-checked="true"]', 'var(--mj-thumb, var(--mj-bg))', '4px'],
-  ['.mjcp-seg', 'button[aria-checked="true"]', 'var(--mj-bg-3)', '5px'],
-  ['.mjc-seg', 'button.is-on', 'var(--mj-bg-3)', '5px'],
-  ['.mj-slide', ':is([data-state="on"], [aria-selected="true"], [aria-current="page"])', 'var(--mj-slide, var(--mj-bg-3))', '5px'],
+/** One of a few choices, side by side: the mark behind the chosen one slides to the next, and wears its paint. [strip, chosen item, ground, shadow, corners] */
+const SEG = ['var(--ds-sheen), var(--ds-seg-on)', 'var(--ds-seg-on-shadow)', 'var(--ds-seg-r)'] as const;
+const SLIDERS: [string, string, string, string, string][] = [
+  ['.mjf-tablist', '.mjf-tab[aria-selected="true"]', ...SEG],
+  ['.mjws-mode', 'button[aria-checked="true"]', 'var(--mj-bar-on)', 'var(--mj-bar-on-shadow)', 'var(--mj-bar-r)'],
+  ['.mjws-seg', 'button[aria-checked="true"]', ...SEG],
+  ['.mjtp-seg', 'button[aria-pressed="true"]', ...SEG],
+  ['.mjf-seg[role="radiogroup"]', '.mjf-seg-btn[aria-checked="true"]', ...SEG],
+  ['.mjcp-seg', 'button[aria-checked="true"]', ...SEG],
+  ['.mjc-seg', 'button.is-on', ...SEG],
+  // A page's own strip of choices, or its list of pages.
+  ['.mj-slide:where(:not([data-slot="toggle-group"]))', ':is([data-state="on"], [aria-selected="true"], [aria-current="page"])', 'var(--ds-row-on)', 'var(--ds-row-on-shadow)', 'var(--ds-r-ctl)'],
+  ['.mj-slide[data-slot="toggle-group"]', ':is([data-state="on"], [aria-checked="true"])', ...SEG],
 ];
 const sliderCss = SLIDERS.map(
-  ([strip, on, mark, radius]) => `
+  ([strip, on, mark, shadow, radius]) => `
 html[data-mjml-theme] ${strip} { position: relative; isolation: isolate; anchor-scope: --mj-on; }
 html[data-mjml-theme] ${strip} > ${on} { anchor-name: --mj-on; background: transparent; box-shadow: none; }
 html[data-mjml-theme] ${strip}:has(> ${on})::before {
   content: ''; position: absolute; z-index: -1; position-anchor: --mj-on;
   top: anchor(top); left: anchor(left); width: anchor-size(width); height: anchor-size(height);
-  border-radius: ${radius}; background: ${mark}; box-shadow: 0 1px 2px rgb(0 0 0 / .14); pointer-events: none;
+  border-radius: ${radius}; background: ${mark}; box-shadow: ${shadow}; pointer-events: none;
   transition: left var(--mj-slow) var(--mj-ease), top var(--mj-slow) var(--mj-ease), width var(--mj-slow) var(--mj-ease), height var(--mj-slow) var(--mj-ease);
 }`,
 ).join('');
@@ -80,7 +83,7 @@ const parts: [string, string][] = [
 
 export const FEEL_CSS = `
 html[data-mjml-theme] {
-  --mj-ease: cubic-bezier(.16, 1, .3, 1); --mj-fast: .12s; --mj-mid: .18s; --mj-slow: .24s;
+  --mj-ease: cubic-bezier(.16, 1, .3, 1); --mj-fast: .15s; --mj-mid: .18s; --mj-slow: .24s;
   --mj-k-folder: var(--mj-yellow); --mj-k-email: var(--mj-blue); --mj-k-component: var(--mj-magenta); --mj-k-image: var(--mj-green);
   --mj-k-style: var(--mj-orange); --mj-k-code: var(--mj-cyan); --mj-k-data: var(--mj-cyan); --mj-k-guide: var(--mj-green);
 }

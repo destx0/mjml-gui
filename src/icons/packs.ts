@@ -1,5 +1,6 @@
 /**
- * Whole-app switchable icon packs (duotone, line, solid, sharp).
+ * Whole-app switchable icon packs: duotone, line, solid and sharp in the text's
+ * own colour; colorful, pastel, warm, squircle and jewel in theirs (colors.ts).
  *
  * Every pack covers 100% of registered `UiIconName` entries offline, with
  * zero CDN URLs and zero CSS filters. Switching packs updates:
@@ -8,13 +9,19 @@
  *   2. Reactive Svelte `<Icon />` instances via `onIconPackChange`.
  *   3. Early-captured icon strings (panels, toolbar, blocks) via subscription.
  */
+import { COLORFUL } from './colorful';
+import { ensureIconColours } from './colors';
 import { DUOTONE, DUOTONE_TONES, type UiIconName } from './duotone';
+import { JEWEL } from './jewel';
 import { LINE } from './line';
+import { PASTEL } from './pastel';
 import { SHARP } from './sharp';
 import { SOLID } from './solid';
+import { SQUIRCLE } from './squircle';
+import { WARM } from './warm';
 
 export type { UiIconName };
-export type IconPackId = 'duotone' | 'line' | 'solid' | 'sharp';
+export type IconPackId = 'duotone' | 'line' | 'solid' | 'sharp' | 'colorful' | 'pastel' | 'warm' | 'squircle' | 'jewel';
 
 export const ICON_PACK_KEY = 'mahmail.iconPack';
 export const DEFAULT_ICON_PACK: IconPackId = 'duotone';
@@ -56,6 +63,41 @@ export const ICON_PACKS: readonly IconPackInfo[] = [
     keywords: 'sharp angular geometric square miter swiss vscode icons glyphs icon style',
     sample: ['folder', 'mail', 'layers', 'settings', 'star', 'trash'],
   },
+  {
+    id: 'colorful',
+    name: 'Colorful',
+    tagline: 'iOS-inspired multi-color icons',
+    keywords: 'colorful colourful ios apple macos sf symbols multicolor multi-color vivid rainbow color colour icons glyphs icon style',
+    sample: ['folder', 'mail', 'layers', 'palette', 'tImage', 'trash'],
+  },
+  {
+    id: 'pastel',
+    name: 'Pastel Soft',
+    tagline: 'Soft pastel tinted icons',
+    keywords: 'pastel soft calm gentle airy light tint tinted low glare notion macos sky lavender mint peach rose multicolor color colour colorful icons glyphs icon style',
+    sample: ['folder', 'mail', 'layers', 'palette', 'tImage', 'trash'],
+  },
+  {
+    id: 'warm',
+    name: 'Warm Pigment',
+    tagline: 'Earthy terracotta, ochre & sage icons',
+    keywords: 'warm pigment earth earthy terracotta ochre sage clay sand natural organic botanical editorial paper print riso ink retro everforest multicolor color colour colorful icons glyphs icon style',
+    sample: ['folder', 'mail', 'layers', 'palette', 'tImage', 'trash'],
+  },
+  {
+    id: 'squircle',
+    name: 'App Squircle',
+    tagline: 'iOS home-screen squircle tile icons',
+    keywords: 'app squircle tile tiles badge ios iphone apple macos home screen settings rounded square launcher multicolor color colour colorful icons glyphs icon style',
+    sample: ['folder', 'mail', 'layers', 'palette', 'tImage', 'trash'],
+  },
+  {
+    id: 'jewel',
+    name: 'Studio Jewel',
+    tagline: 'Deep jewel-toned two-color icons',
+    keywords: 'jewel studio gem stone facet deep rich two-tone two-color cobalt emerald ruby marigold plum linear arc pro multicolor color colour colorful icons glyphs icon style',
+    sample: ['folder', 'mail', 'layers', 'palette', 'tImage', 'trash'],
+  },
 ];
 
 export interface PackSvgAttrs {
@@ -66,6 +108,16 @@ export interface PackSvgAttrs {
   readonly strokeLinejoin: 'round' | 'miter' | 'bevel';
   readonly style: string;
 }
+
+/** Every shape says its own colour (colors.ts). */
+const COLOURED: PackSvgAttrs = {
+  fill: 'currentColor',
+  stroke: 'none',
+  strokeWidth: '2.2',
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  style: 'fill:currentColor;stroke:none',
+};
 
 const PACK_ATTRS: Record<IconPackId, PackSvgAttrs> = {
   duotone: {
@@ -100,13 +152,18 @@ const PACK_ATTRS: Record<IconPackId, PackSvgAttrs> = {
     strokeLinejoin: 'miter',
     style: 'fill:none;stroke:currentColor',
   },
+  colorful: COLOURED,
+  pastel: COLOURED,
+  warm: COLOURED,
+  squircle: COLOURED,
+  jewel: { ...COLOURED, strokeLinecap: 'butt', strokeLinejoin: 'miter' },
 };
 
 export const UI_ICON_NAMES = Object.keys(DUOTONE) as UiIconName[];
 const ICON_NAME_SET = new Set<string>(UI_ICON_NAMES);
 
 export function isIconPackId(value: unknown): value is IconPackId {
-  return value === 'duotone' || value === 'line' || value === 'solid' || value === 'sharp';
+  return typeof value === 'string' && Object.hasOwn(PACK_ATTRS, value);
 }
 
 export function isUiIconName(value: unknown): value is UiIconName {
@@ -168,6 +225,21 @@ export function iconBody(name: UiIconName, pack: IconPackId = currentIconPack())
       return SOLID[name];
     case 'sharp':
       return SHARP[name];
+    case 'colorful':
+      ensureIconColours();
+      return COLORFUL[name];
+    case 'pastel':
+      ensureIconColours();
+      return PASTEL[name];
+    case 'warm':
+      ensureIconColours();
+      return WARM[name];
+    case 'squircle':
+      ensureIconColours();
+      return SQUIRCLE[name];
+    case 'jewel':
+      ensureIconColours();
+      return JEWEL[name];
     case 'duotone':
     default:
       return duotoneBody(name);
@@ -239,6 +311,7 @@ export function applyIconPack(pack: IconPackId, persist = false): IconPackId {
   const resolved = isIconPackId(pack) ? pack : DEFAULT_ICON_PACK;
   activePack = resolved;
   if (typeof document !== 'undefined') {
+    ensureIconColours();
     document.documentElement.setAttribute('data-mah-icons', resolved);
     refreshDomIcons(resolved, document);
   }

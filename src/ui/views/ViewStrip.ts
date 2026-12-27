@@ -50,6 +50,10 @@ export interface MountedViewStrip {
 
 const colorSwatch = (id: string | undefined) => WORKSPACE_COLORS.find((c) => c.id === id)?.swatch || 'var(--mj-accent)';
 
+/** Settings and the projects are no tab: there, none is the one on screen. */
+const elsewhere = (strip: HTMLElement, active?: View) =>
+  !!strip.closest('[data-page="settings"]') || (!!strip.closest('.mjws-home') && active?.target.kind !== 'library');
+
 export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}): MountedViewStrip {
   ensureViewsCss();
 
@@ -365,8 +369,10 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
       return;
     }
 
+    const away = elsewhere(root, set.views.find((v) => v.id === set.active));
     set.views.forEach((v) => {
-      const isSelected = set.active === v.id;
+      const isActive = set.active === v.id;
+      const isSelected = isActive && !away;
       const label = displayViewLabel(v, set.views);
       const dirty = ctrl.dirtyInfo(v);
       const tooltip = tooltipOf(v, label, dirty);
@@ -374,7 +380,7 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
       const tab = el('div', {
         class: `mah-vtab${v.pinned ? ' mah-vtab-pinned' : ''}`,
         role: 'tab',
-        tabindex: isSelected ? '0' : '-1',
+        tabindex: isActive ? '0' : '-1',
         'aria-selected': String(isSelected),
         'data-st': v.id,
         'data-view-id': v.id,

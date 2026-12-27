@@ -27,17 +27,17 @@
 
 <Group title="In this browser">
   <Row label="Everything stored" keywords="storage localstorage size keys usage preferences">
-    <span class="text-sm text-fg-2 tabular">{plural(now.keys, 'key')} · {kb(now.bytes)}</span>
+    <span class="text-xs text-fg-2 tabular">{plural(now.keys, 'key')} · {kb(now.bytes)}</span>
   </Row>
   <Row label="Settings changed" hint="From how mahMail comes." keywords="storage changed modified defaults">
-    <span class="text-sm text-fg-2 tabular">{now.changed}</span>
+    <span class="text-xs text-fg-2 tabular">{now.changed}</span>
   </Row>
 </Group>
 
 <Group title="Clear one thing">
   {#each now.stored as { s, bytes } (s.id)}
     <Row label={s.label} hint={s.hint} keywords="storage clear delete forget reset cache">
-      {#if !s.clear}<span class="text-sm text-fg-3 tabular">{bytes ? kb(bytes) : 'Empty'}</span>{/if}
+      {#if !s.clear}<span class="text-xs text-fg-3 tabular">{bytes ? kb(bytes) : 'Empty'}</span>{/if}
       <Button disabled={!s.clear && !bytes} onclick={() => void clearStored(s)}>Clear</Button>
     </Row>
   {/each}

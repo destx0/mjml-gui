@@ -119,19 +119,19 @@
       {/if}
     </div>
   </div>
-  <div bind:this={list} class="min-h-0 flex-1 overflow-y-auto p-1.5" role="list" aria-label="Classes">
+  <div bind:this={list} class="min-h-0 flex-1 overflow-y-auto p-1.5" data-ds="clip" role="list" aria-label="Classes">
     {#each found as c (c.name)}
       {const on = $derived(chosen === c.name)}
-      <div role="listitem" class={['rounded-md', on && 'bg-active']} data-class={c.name} {@attach menuOf(c)}>
+      <div role="listitem" class={['rounded-md', on && 'bg-(--ds-row-on)']} data-class={c.name} {@attach menuOf(c)}>
         <button
           type="button"
           aria-expanded={on}
-          class="flex h-10 w-full items-center gap-2.5 rounded-md px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          class="flex h-10 w-full items-center gap-2.5 rounded-md px-1.5 text-left hover:bg-hover"
           onclick={() => choose(on ? null : c.name)}
           onpointerenter={() => hoverClass(editor, c.name)}
           onpointerleave={() => hoverClass(editor, null)}
           onkeydown={(e) => e.key === 'F2' && (e.preventDefault(), startRename(c))}>
-          <span class="grid h-7 w-10 flex-none place-items-center overflow-hidden rounded-[5px] bg-white text-[13px]/none text-[#222]" aria-hidden="true"><span class="px-1 py-0.5" style={sampleStyle(c.decls)}>Aa</span></span>
+          <span class="grid h-7 w-10 flex-none place-items-center overflow-hidden rounded-sm bg-white text-xs/none text-[#222]" aria-hidden="true"><span class="px-1 py-0.5" style={sampleStyle(c.decls)}>Aa</span></span>
           <span class="grid min-w-0 flex-1 gap-0.5">
             <span class={['truncate-1 font-mono', c.unused && 'text-fg-3']}>{c.name}</span>
             {#if c.summary || c.missing}<span class="truncate-1 text-2xs text-fg-3">{c.missing ? 'no rule' : c.summary}</span>{/if}
@@ -151,14 +151,14 @@
             {/if}
             <span class="text-2xs text-fg-2">{where(c)}</span>
             {#each byFile(c) as [path, uses] (path)}
-              <button type="button" class="-mx-1 flex h-6 items-center gap-1.5 rounded px-1 text-left hover:bg-hover" title={`Open ${path} there`} onclick={() => open(path, uses[0].start, uses[0].end)}>
+              <button type="button" class="-mx-1 flex h-6 items-center gap-1.5 rounded-sm px-1 text-left hover:bg-hover" title={`Open ${path} there`} onclick={() => open(path, uses[0].start, uses[0].end)}>
                 <Icon name={path.startsWith('components/') || path.startsWith('library/') ? 'component' : 'mail'} size={13} class="flex-none text-fg-3" />
                 <span class="truncate-1 flex-1">{short(path)}</span>
                 <span class="tabular text-2xs text-fg-3">{uses.length}</span>
               </button>
             {/each}
             {#if Object.keys(c.decls).length}
-              <div class="max-h-28 overflow-y-auto rounded bg-raised px-2 py-1.5 font-mono text-[11px]/[1.5] text-fg-2">{#each Object.entries(c.decls) as [k, v] (k)}<div class="truncate-1"><span class="text-fg-3">{k}:</span> {v}</div>{/each}</div>
+              <div class="max-h-28 overflow-y-auto rounded-sm bg-raised px-2 py-1.5 font-mono text-3xs text-fg-2">{#each Object.entries(c.decls) as [k, v] (k)}<div class="truncate-1"><span class="text-fg-3">{k}:</span> {v}</div>{/each}</div>
             {/if}
             <div class="-ml-1.5 flex items-center gap-0.5">
               {#if c.rules.length}

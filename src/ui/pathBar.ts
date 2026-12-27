@@ -11,17 +11,15 @@ import { isMahActive } from '../mah/editor/state';
 import { uiIcon } from '../icons';
 
 const CSS = `
-.mj-path { position: absolute; left: 12px; bottom: 1px; z-index: 7; display: flex; align-items: center; max-width: calc(100% - 24px); height: 22px; padding: 0 3px; border-radius: 6px; background: var(--mj-bg); box-shadow: 0 0 0 1px var(--mj-line), 0 2px 8px rgb(0 0 0 / .18); font: 500 11.5px/1 var(--mj-font); color: var(--mj-fg-2); }
+.mj-path { position: absolute; left: 12px; bottom: 1px; z-index: 7; display: flex; align-items: center; max-width: calc(100% - 24px); height: 22px; padding: 0 3px; border-radius: var(--ds-r-ctl); background: var(--mj-bg); box-shadow: 0 0 0 1px var(--mj-line-2), var(--mj-elevation-sm); font: 500 12px/1 var(--mj-font-ui); color: var(--mj-fg-2); }
 .mj-path[hidden] { display: none; }
-.mj-path-step { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 22px; height: 18px; padding: 0 5px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mj-path-step { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 22px; height: 18px; padding: 0 5px; border: 0; border-radius: var(--ds-r-in); background: none; color: inherit; font: inherit; cursor: pointer; }
 .mj-path-step svg { flex: none; width: 12px; height: 12px; }
 .mj-path-step span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
-.mj-path-step:hover { background: var(--mj-hover); color: var(--mj-fg); }
-.mj-path-step:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.mj-path-step:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 .mj-path-step[aria-current] { flex: none; max-width: 180px; color: var(--mj-fg); font-weight: 600; }
-.mj-path-step[data-under] { opacity: .55; }
-.mj-path-step[data-under]:hover { opacity: 1; }
-.mj-path-sep { flex: none; color: var(--mj-fg-3); opacity: .7; }
+.mj-path-step[data-under]:not(:hover) { color: var(--mj-fg-3); }
+.mj-path-sep { flex: none; color: var(--mj-fg-3); }
 .mj-path-sep::before { content: '›'; }
 `;
 

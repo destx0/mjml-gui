@@ -117,16 +117,16 @@
   ondrop={onDrop}>
   <AppHeader title="Send" icon="send" {onMenu} {onHome} {onClose} closeLabel="Close Send (Esc)" />
 
-  <main class="grid min-h-0 grid-cols-[280px_minmax(0,1fr)] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)]">
+  <main class="flex min-h-0 max-md:flex-col">
     <EmailList {sender} dropping={depth > 0} onAdd={() => fileInput?.click()} onFolder={pickFolder} />
-    <section class="flex min-h-0 min-w-0 flex-col">
+    <section class="flex min-h-0 min-w-0 flex-1 flex-col bg-ground">
       <Message bind:this={message} {sender} />
       <footer class="grid flex-none gap-2 border-t border-line py-3 pl-4 pr-3 text-xs">
         <ToField bind:this={toField} recipients={r} item={sender.selected}>
           <Button
             variant="primary"
             icon={sender.progress ? 'spinner' : sender.done ? 'check' : 'mail'}
-            class={['mj-done h-8 min-w-24 flex-none transition-colors', sender.done && 'bg-success']}
+            class={['mj-done h-(--ds-ctl-lg) min-w-24 flex-none', sender.done && '[--ds-main-hover:var(--mj-success)] [--ds-main:var(--mj-success)]']}
             disabled={!!sender.progress || !sender.canSend}
             title={sender.sendTitle}
             data-go

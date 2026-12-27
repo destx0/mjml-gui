@@ -7,6 +7,7 @@
   import Button from '../../ui/kit/Button.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
+  import PageRail from '../../ui/kit/PageRail.svelte';
   import { MAX_FOLDER_FILES } from '../folder';
   import type { SendItem } from '../item.svelte';
   import type { Sender } from '../sender.svelte';
@@ -32,7 +33,8 @@
   {const title = $derived(item.subjectLine || item.name)}
   {const now = $derived(state(item))}
   <li
-    class={['group relative rounded-md', item === sender.selected ? 'bg-active' : 'hover:bg-hover']}
+    class="group relative"
+    data-ds="row"
     data-email={item.name}
     data-selected={item === sender.selected || undefined}
     {@attach context(() =>
@@ -54,7 +56,7 @@
       title={item.error || item.sendError || title}
       data-pick
       onclick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? sender.toggle(item, e.shiftKey) : sender.select(item))}>
-      <span class={['truncate-1 block font-medium', item.isDesign ? 'text-primary' : 'text-fg']} data-subject>{title}</span>
+      <span class="truncate-1 block font-medium" data-subject>{title}</span>
       <span class="flex gap-2 text-2xs text-fg-3">
         <span class="truncate-1 min-w-0 flex-1" data-file>{item.name}</span>
         {#if now}<span class={['flex-none', now.bad ? 'text-danger' : 'text-success']}>{now.text}</span>{/if}
@@ -72,19 +74,19 @@
       <Tick on={item.ticked} />
     </button>
     {#if !item.isDesign && item.path === undefined}
-      <IconButton size="sm" icon="close" label={`Remove ${item.name}`} class="absolute right-1.5 top-1.5 size-6 opacity-0 focus-visible:opacity-100 group-hover:opacity-100" data-remove onclick={() => sender.removeFile(item)} />
+      <IconButton size="sm" icon="close" label={`Remove ${item.name}`} class="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover:opacity-100" data-remove onclick={() => sender.removeFile(item)} />
     {/if}
   </li>
 {/snippet}
 
-<aside class={['flex min-h-0 flex-col border-r border-line text-xs max-md:max-h-48 max-md:border-b max-md:border-r-0', dropping && 'bg-primary-soft']} aria-label="Emails" data-emails>
+<PageRail label="Emails" class={['flex flex-col overflow-hidden p-0 text-xs max-md:max-h-48 max-md:w-full max-md:border-b max-md:border-r-0', dropping && 'bg-primary-soft']} data-emails>
   <div class="min-h-0 flex-1 overflow-auto p-2">
     <ul class="grid list-none grid-cols-1 gap-0.5">
       {@render row(sender.design)}
       {#each sender.library as item (item.id)}{@render row(item)}{/each}
     </ul>
     {#if folder}
-      <div class="mt-3 flex h-7 items-center gap-1 pl-1.5 text-fg-2" data-folder={folder.name}>
+      <div class="mt-3 flex h-(--ds-row) items-center gap-1 pl-1.5 text-fg-2" data-folder={folder.name}>
         {#if inFolder.length}
           {const all = $derived(folderTicks === inFolder.length)}
           <button
@@ -124,7 +126,7 @@
   </div>
 
   {#if anyTicked}
-    <div class="flex h-8 flex-none items-center gap-0.5 border-t border-line pl-4 pr-2" data-ticked={sender.ticked.length}>
+    <div class="flex h-(--ds-ctl-lg) flex-none items-center gap-0.5 border-t border-line pl-4 pr-2" data-ticked={sender.ticked.length}>
       <span class="flex-1 font-semibold text-fg-2">{sender.ticked.length} selected</span>
       {#if sender.ticked.length < sender.items.length}<Button variant="ghost" size="sm" title="Tick every email" onclick={() => sender.tick(sender.items, true)}>All</Button>{/if}
       <Button variant="ghost" size="sm" title="Untick all, and send just the open email" data-untick onclick={() => sender.tick(sender.items, false)}>Clear</Button>
@@ -134,4 +136,4 @@
     <Button icon="upload" title="Choose .eml files, or drop them anywhere here" onclick={onAdd}>Add files</Button>
     <Button icon="folder" title="List every .eml in a folder on this computer, read in place. Or drop a folder here." data-open-folder onclick={onFolder}>Open folder</Button>
   </div>
-</aside>
+</PageRail>

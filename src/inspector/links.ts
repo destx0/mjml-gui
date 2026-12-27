@@ -333,10 +333,10 @@ export const LINK_CSS = `
 .mah-link-actions .${CLS}-icon-btn { width: 24px; height: var(--mjf-field, 26px); }
 .mah-link-actions .${CLS}-icon-btn[aria-pressed="true"] { background: none; color: var(--mj-accent); }
 .mah-link .mah-token-btn { width: 22px; height: 24px; }
-.mah-saved-links { display: grid; gap: 10px; min-width: 420px; font: 12px var(--mj-font, sans-serif); }
+.mah-saved-links { display: grid; gap: 10px; min-width: 420px; font: 12px var(--mj-font-ui, sans-serif); }
 .mah-saved-rows { display: grid; gap: 6px; }
 .mah-saved-row { display: grid; grid-template-columns: 140px 1fr 24px; gap: 6px; align-items: center; }
-.mah-saved-row input { height: 26px; padding: 0 8px; border: 1px solid var(--mj-line-2, rgba(255,255,255,.12)); border-radius: 5px; background: var(--mj-input, rgba(0,0,0,.2)); color: var(--mj-fg); font: inherit; min-width: 0; }
+.mah-saved-row input { height: var(--ds-ctl); padding: 0 8px; border: 0; border-radius: var(--ds-r-ctl); background: var(--ds-field); box-shadow: var(--ds-field-shadow); color: var(--mj-fg); font: inherit; min-width: 0; }
 .mah-saved-foot { display: flex; justify-content: space-between; }
-.mah-primary { background: var(--mj-accent) !important; color: var(--mj-accent-fg) !important; }
+.mah-primary { background: var(--ds-sheen), var(--ds-main) !important; color: var(--mj-accent-fg) !important; box-shadow: var(--ds-main-shadow) !important; }
 `;

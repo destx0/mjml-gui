@@ -111,19 +111,20 @@
   {/each}
 </div>
 {#if inEmail.length}
-  <h3 class="px-3 pb-1 pt-3 font-semibold">In this email</h3>
+  <h3 data-ds="label" class="px-3 pb-1 pt-3">In this email</h3>
   <div class="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] px-2">
     {#each inEmail as item (item.id)}<Element {item} {previews} {drawn} look="row" />{/each}
   </div>
 {/if}
-<h3 class="px-3 pb-1 pt-3 font-semibold" title="What you added last">Quick add</h3>
+<h3 data-ds="label" class="px-3 pb-1 pt-3" title="What you added last">Quick add</h3>
 <div class="grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] px-2">
   {#each quick as item (item.id)}<Element {item} {previews} {drawn} look="tile" />{/each}
 </div>
 
 {#if group}
   <div
-    class="ui fixed z-[20] overflow-y-auto bg-chrome pb-3 text-2xs shadow-pop"
+    class="ui fixed z-[20] overflow-y-auto rounded-none! pb-3 text-2xs"
+    data-ds="pop"
     data-shelf
     role="group"
     aria-label={group.label}
@@ -136,7 +137,7 @@
     {@attach portal}
     {@attach ownKeys}
     {@attach watch}>
-    <h3 class="px-4 pb-2 pt-3 text-base font-semibold" title={group.title}>{group.label}</h3>
+    <h3 data-ds="label" class="px-4 pb-2 pt-3" title={group.title}>{group.label}</h3>
     {#key group.id}
       {#if group.items[0].component}
         <div class="columns-2 gap-3.5 px-4">

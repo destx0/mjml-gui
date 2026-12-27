@@ -63,15 +63,15 @@
   bind:this={el}
   role="menu"
   aria-label="Status bar items"
-  class="ui fixed z-1000 flex max-h-[min(520px,75vh)] w-62 flex-col rounded-lg bg-popover text-xs shadow-pop outline-1 outline-line-2"
+  class="ui fixed z-1000 flex max-h-[min(520px,75vh)] w-62 flex-col text-xs" data-ds="pop"
   style:left={`${Math.max(8, Math.min(at.x - 12, innerWidth - width - 8))}px`}
   style:bottom={`${Math.max(8, innerHeight - at.y + 6)}px`}
   data-status-menu
   {@attach place}>
   <div class="overflow-y-auto p-1">
     {#each ZONES as z (z.id)}
-      <div class={['rounded-md pb-0.5', drop?.zone === z.id && !drop.before && 'shadow-[inset_0_-2px_0_var(--mj-accent)]']} role="group" aria-label={z.label} ondragover={(e) => over(e, z.id)} ondrop={(e) => dropped(e, z.id)}>
-        <div class="px-2 pb-0.5 pt-1.5 text-2xs font-semibold text-fg-3">{z.label}</div>
+      <div class={['rounded-md pb-0.5', drop?.zone === z.id && !drop.before && 'drop-after']} role="group" aria-label={z.label} ondragover={(e) => over(e, z.id)} ondrop={(e) => dropped(e, z.id)}>
+        <div class="px-2 pb-0.5 pt-1.5" data-ds="label">{z.label}</div>
         {#if !layout[z.id].length}<div class={['mx-1 rounded-md px-2 py-1 text-2xs text-fg-3', dragging && 'outline-1 -outline-offset-1 outline-dashed outline-line-2']}>Drop here</div>{/if}
         {#each layout[z.id] as id (id)}
           {const on = $derived(!saved.hidden.includes(id))}
@@ -82,7 +82,7 @@
             draggable="true"
             title="Click: show or hide · drag (or Alt+↑/↓): move"
             data-st={id}
-            class={['group flex h-7 w-full items-center gap-1.5 rounded-md pl-1 pr-2 hover:bg-hover focus-visible:bg-hover focus-visible:outline-none!', !on && 'text-fg-3', drop?.zone === z.id && drop.before === id && 'shadow-[inset_0_2px_0_var(--mj-accent)]']}
+            class={['group flex h-7 w-full items-center gap-1.5 rounded-md pl-1 pr-2 hover:bg-hover focus-visible:bg-hover focus-visible:outline-none!', !on && 'text-fg-3', drop?.zone === z.id && drop.before === id && 'drop-before']}
             onclick={() => onchange(showItem(saved, id, !on))}
             onkeydown={(e) => onkeydown(e, id)}
             ondragstart={(e) => ((dragging = id), e.dataTransfer?.setData('text/plain', id))}
@@ -100,3 +100,13 @@
     <Button variant="ghost" size="sm" title="Every item back in its place, all shown" data-reset onclick={() => onchange({ zones: {}, hidden: [] })}>Reset</Button>
   </div>
 </div>
+
+<style>
+  /* Where a dragged item lands. */
+  .drop-before {
+    box-shadow: inset 0 2px 0 var(--mj-accent);
+  }
+  .drop-after {
+    box-shadow: inset 0 -2px 0 var(--mj-accent);
+  }
+</style>

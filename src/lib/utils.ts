@@ -2,7 +2,7 @@ import { type ClassValue, clsx } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
 /** tailwind-merge, told about the kit's own type sizes (src/ui/kit/kit.css). */
-const twMerge = extendTailwindMerge({ extend: { theme: { text: ['2xs', 'md'] } } });
+const twMerge = extendTailwindMerge({ extend: { theme: { text: ['3xs', '2xs', 'md'] } } });
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

@@ -146,11 +146,11 @@
     {/if}
   </Row>
   {#if advice || (bad && !host)}
-    <p class="flex gap-2 pb-3 text-sm text-warn" role="status">{advice || 'Start it on this PC with one of the ways below, then check again. Running already? Allow this site to reach your local network (the icon in the address bar).'}</p>
+    <p class="flex gap-2 pb-3 text-xs text-warn" role="status">{advice || 'Start it on this PC with one of the ways below, then check again. Running already? Allow this site to reach your local network (the icon in the address bar).'}</p>
   {/if}
   {#each engines as e (e.mode)}
     <Row label={e.label} hint={engineLine(e.mode, e.what)} keywords="outlook worker engine hook test try sample render classic {e.mode}" id="worker.{e.mode}">
-      {#if tried[e.mode]?.url}<a href={tried[e.mode]!.url} target="_blank" rel="noopener" title="Open the picture"><img src={tried[e.mode]!.url} alt="The sample as {e.label} drew it" class="h-9 rounded-sm shadow-[0_0_0_1px_var(--mj-line-2)]" /></a>{/if}
+      {#if tried[e.mode]?.url}<a href={tried[e.mode]!.url} target="_blank" rel="noopener" title="Open the picture"><img src={tried[e.mode]!.url} alt="The sample as {e.label} drew it" class="ds-frame h-9 rounded-sm" /></a>{/if}
       <Button disabled={tried[e.mode]?.state === 'busy' || (online && !status!.engines[e.mode])} onclick={() => tryEngine(e.mode)}>{tried[e.mode] ? 'Try again' : 'Try it'}</Button>
     </Row>
   {/each}
@@ -169,7 +169,7 @@
   <Row stack label="2. Or run the file" hint={host ? 'Double-click outlook-worker.cmd in mahMail’s folder, or:' : 'Download it, then double-click. Windows may ask: More info, Run anyway.'} keywords="outlook worker download bat file manual backup">
     <div class="flex w-full items-center gap-2">
       <div class="min-w-0 flex-1"><CopyCommand command={host ? `& "${host.launcher}"` : cmd.file} /></div>
-      <a class="text-sm text-primary hover:underline" href={WORKER_DOWNLOAD} download>Download</a>
+      <a class="text-xs text-primary hover:underline" href={WORKER_DOWNLOAD} download>Download</a>
     </div>
   </Row>
   <Row stack label="3. Stop one that hangs" hint={host ? 'Stop above does this. By hand, in PowerShell:' : 'In PowerShell. Then start it again.'} keywords="outlook worker kill port taken existing stop process">
@@ -187,7 +187,7 @@
     </Row>
     {#if host.log.length}
       <Row stack label="What it printed" keywords="outlook worker log output error messages">
-        <pre class="max-h-56 w-full overflow-auto rounded-lg bg-code px-4 py-3 font-mono text-xs text-fg-2 select-text">{host.log.join('\n')}</pre>
+        <pre class="max-h-56 w-full overflow-auto rounded-md bg-code px-4 py-3 font-mono text-xs text-fg-2 select-text">{host.log.join('\n')}</pre>
       </Row>
     {/if}
   {/if}

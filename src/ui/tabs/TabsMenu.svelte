@@ -55,7 +55,7 @@
   bind:this={el}
   role="menu"
   aria-label="Tabs of this panel"
-  class="ui fixed z-1000 w-56 rounded-lg bg-popover text-xs shadow-pop outline-1 outline-line-2"
+  class="ui fixed z-1000 w-56 text-xs" data-ds="pop"
   style:left={`${left}px`}
   style:top={`${top}px`}
   data-tabs-menu
@@ -66,7 +66,7 @@
   <div class="p-1" {@attach (host: HTMLElement) => dragOrder(host, { axis: 'y', move: (id, index) => store.set(moveTab(now.current, ids, id, index)) })}>
     {#each listed as t (t.id)}
       {const on = $derived(isOn(t.id))}
-      <div class="group flex h-7 items-center rounded-md hover:bg-hover has-focus-visible:bg-hover data-dragged:bg-active" data-st={t.id}>
+      <div class="group flex h-7 items-center rounded-md hover:bg-hover has-focus-visible:bg-hover data-dragged:bg-(--ds-row-on)" data-st={t.id}>
         <svg viewBox="0 0 16 16" class="ml-1 size-3.5 flex-none cursor-grab text-fg-3 opacity-50 group-hover:opacity-100" aria-hidden="true">{#each [4, 8, 12] as y (y)}<circle cx="6" cy={y} r="1.1" fill="currentColor" /><circle cx="10" cy={y} r="1.1" fill="currentColor" />{/each}</svg>
         <button
           type="button"
@@ -77,7 +77,7 @@
           onclick={() => open(t.id)}
           onkeydown={(e) => onkeydown(e, t.id)}>{t.label}</button>
         <button type="button" tabindex="-1" aria-label={`${on ? 'Hide' : 'Show'} ${t.label}`} title={on ? 'Hide this tab' : 'Show this tab'} data-check={on} class="grid h-full w-8 flex-none place-items-center" onclick={() => flip(t.id)}>
-          <span class={['grid size-3.5 place-items-center rounded-[4px] outline-1 -outline-offset-1', on ? 'bg-primary text-primary-foreground outline-primary' : 'outline-line-2']}>{#if on}<Icon name="check" size={11} />{/if}</span>
+          <span class={['grid size-3.5 place-items-center rounded-sm outline-1 -outline-offset-1', on ? 'bg-primary text-primary-foreground outline-primary' : 'outline-line-2']}>{#if on}<Icon name="check" size={11} />{/if}</span>
         </button>
       </div>
     {/each}

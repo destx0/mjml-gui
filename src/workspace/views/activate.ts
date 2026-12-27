@@ -592,7 +592,12 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
     if (activating > 0 || !target) return;
     const cur = activeView(store.get());
     if (cur && targetKey(cur.target) === targetKey(target)) return;
-    store.update((s) => openViewState(s, target, { activate: true }).state);
+    store.update((s) => {
+      // A tab opened before its folder was known is the same tab: it gets the folder now.
+      const root = 'root' in target ? target.root : undefined;
+      const early = root && activeSet(s).views.find(({ target: t }) => t.kind === target.kind && !('root' in t && t.root) && targetKey({ ...t, root } as ViewTarget) === targetKey(target));
+      return openViewState(early ? updateView(s, early.id, { target }) : s, target, { activate: true }).state;
+    });
   };
 
   const onSessionState = () => {
@@ -622,8 +627,28 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
     }
   };
 
+  /**
+   * A page was closed (Esc, ✕): its tab stays, and the one now on screen lights
+   * up. Once the page that takes its place, if one does, has said so.
+   */
+  const onPageClosed = () => {
+    if (activating > 0) return;
+    queueMicrotask(() => {
+      if (activating > 0) return;
+      const running = (cmd: string) => editor.Commands.isActive(cmd);
+      // Send opened from Studio: Studio was under it all along.
+      if (isCompatGuideOpen() || running(cmdSettings)) return;
+      if (running(cmdSendPanel)) onSendEv(true);
+      else if (running(cmdPngFixer)) onPngEv(true);
+      else if (running(cmdReleases)) onReleasesEv(true);
+      else if (running(cmdStudio)) onStudioEv(true);
+      else onSessionState();
+    });
+  };
+
   const onStudioEv = (open: boolean) => {
-    if (!open || activating > 0) return;
+    if (!open) return onPageClosed();
+    if (activating > 0) return;
     const poolId = studioPool.activeId();
     if (poolId && findView(store.get(), poolId)) {
       store.update((s) => activateViewState(s, poolId));
@@ -632,19 +657,21 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
     syncExternalTarget({ kind: 'studio' });
   };
   const onGuideEv = (place: GuidePlace | null) => {
-    if (!place || activating > 0) return;
+    if (!place) return onPageClosed();
+    if (activating > 0) return;
     syncExternalTarget({ kind: 'compat', tab: place.tab, slug: place.slug || undefined, query: place.query || undefined });
   };
-  const onPngEv = (open: boolean) => open && syncExternalTarget({ kind: 'png' });
+  const onPngEv = (open: boolean) => (open ? syncExternalTarget({ kind: 'png' }) : onPageClosed());
   const onSendEv = (open: boolean) => {
-    if (!open || activating > 0) return;
+    if (!open) return onPageClosed();
+    if (activating > 0) return;
     syncExternalTarget({
       kind: 'send',
       project: session.state.project?.id,
       file: session.state.file?.name,
     });
   };
-  const onReleasesEv = (open: boolean) => open && syncExternalTarget({ kind: 'releases' });
+  const onReleasesEv = (open: boolean) => (open ? syncExternalTarget({ kind: 'releases' }) : onPageClosed());
   const onModeChange = () => {
     if (activating > 0) return;
     rememberCurrentMode();

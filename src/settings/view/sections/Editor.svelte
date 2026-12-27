@@ -20,7 +20,7 @@
 <Group title="How it looks">
   <Row label="Sample" keywords="preview sample code monaco" stack bare>
     <pre
-      class="w-full overflow-x-auto rounded-lg bg-code px-4 py-3 text-fg-2 shadow-[inset_0_0_0_1px_var(--mj-line)]"
+      class="w-full overflow-x-auto rounded-md bg-code px-4 py-3 text-fg-2"
       style="font-family:{codeFont(p)};font-size:{p.editorFontSize}px;font-weight:{p.editorFontWeight};letter-spacing:{p.editorLetterSpacing}px;tab-size:{p.editorTabSize};line-height:{Math.round(p.editorFontSize * p.editorLineHeight)}px;white-space:{p.editorWordWrap ? 'pre-wrap' : 'pre'};font-variant-ligatures:{p.editorLigatures
         ? 'normal'
         : 'none'}">{#each sample as line, i}{#if p.editorLineNumbers !== 'off'}<span class="select-none text-fg-3 opacity-60">{String(p.editorLineNumbers === 'relative' ? Math.abs(i - 2) || 3 : i + 1).padStart(2, ' ')}  </span>{/if}{line}{'\n'}{/each}</pre>

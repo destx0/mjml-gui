@@ -25,19 +25,19 @@ import { evMahState, isMahActive } from './state';
 const CSS = `
 .mah-lg { position: fixed; pointer-events: none; z-index: 4; overflow: hidden; }
 .mah-lg-line {
-  position: absolute; box-sizing: border-box; width: 7px; border: 1.5px solid var(--d); border-right: 0; border-radius: 4px 0 0 4px;
+  position: absolute; box-sizing: border-box; width: 7px; border: 1.5px solid var(--d); border-right: 0; border-radius: var(--ds-r-in, 4px) 0 0 var(--ds-r-in, 4px);
   pointer-events: auto; cursor: grab; transition: border-color .12s, box-shadow .12s;
 }
 /* Easier to hit than it is wide. */
 .mah-lg-line::before { content: ""; position: absolute; inset: 0 -5px 0 -5px; }
 .mah-lg-code {
-  position: absolute; box-sizing: border-box; padding: 1px 6px; border-radius: 4px; background: var(--mj-code-bg); color: var(--mj-fg);
+  position: absolute; box-sizing: border-box; padding: 1px 6px; border-radius: var(--ds-r-in, 4px); background: var(--mj-code-bg); color: var(--mj-fg);
   font: 500 11px/15px var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-ligatures: none;
   overflow-wrap: anywhere; pointer-events: auto; cursor: grab; user-select: none; transition: background-color .12s, color .12s;
 }
 .mah-lg-code span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); overflow: hidden; }
 .mah-lg-code b { font-weight: 500; color: var(--d); }
-.mah-lg-code:hover { z-index: 2; max-width: 520px !important; box-shadow: 0 0 0 1px var(--d), 0 2px 8px rgba(0, 0, 0, .28); }
+.mah-lg-code:hover { z-index: 2; max-width: 520px !important; box-shadow: 0 0 0 1px var(--d), var(--mj-elevation-sm, 0 2px 8px rgb(0 0 0 / 0.28)); }
 .mah-lg-code:hover span { -webkit-line-clamp: none; }
 .mah-lg-code[data-on] { background: var(--d); color: var(--mj-code-bg); }
 .mah-lg-code[data-on] b { color: inherit; }

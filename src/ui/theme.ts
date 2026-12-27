@@ -39,7 +39,7 @@ const PALETTE_STYLE_ATTR = 'data-mjml-palette-css';
 
 const BASE_FONTS = `
   --mj-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --mj-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --mj-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 `;
 
 const LIGHT_FALLBACK = `${BASE_FONTS}\n${themeCssDeclarations(getThemeTokens(DEFAULT_LIGHT_THEME))}\n`;
@@ -50,25 +50,23 @@ const E = '.gjs-editor-cont';
 export const THEME_CSS = `
 html[data-mjml-theme] { ${LIGHT_FALLBACK} }
 html[data-mjml-theme="dark"] { ${DARK_FALLBACK} }
-/* Browser surfaces follow the theme too. */
+/* What browsers draw follows the theme too, everywhere: what is selected, hints in fields, the caret, scrollbars, sums. */
 html[data-mjml-theme] { accent-color: var(--mj-accent); caret-color: var(--mj-accent); }
-html[data-mjml-theme] ::selection { background: var(--mj-accent-soft-2); }
-html[data-mjml-theme] :where(button, a, summary, [role="button"], [role="tab"], [tabindex]:not(input, textarea)):focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
+:where(html[data-mjml-theme]) ::selection { background: var(--mj-accent-soft-2); }
+:where(html[data-mjml-theme]) ::placeholder { color: var(--ds-hint, var(--mj-fg-2)); opacity: 1; }
+:where(html[data-mjml-theme]) :where(input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], output, meter, progress, time, .tabular-nums) { font-variant-numeric: tabular-nums; }
+:where(html[data-mjml-theme]), :where(html[data-mjml-theme]) :where(*) { scrollbar-width: thin; scrollbar-color: var(--mj-scroll) transparent; }
 
-${E} { font-family: var(--mj-font-ui, var(--mj-font)); font-size: 12px; color: var(--mj-fg); background: var(--mj-canvas); -webkit-font-smoothing: antialiased; }
+${E} { font-family: var(--mj-font-ui); font-size: 12px; color: var(--mj-fg); background: var(--mj-canvas); -webkit-font-smoothing: antialiased; }
 ${E} .gjs-one-bg { background-color: var(--mj-bg); }
 ${E} .gjs-two-color { color: var(--mj-fg); }
 ${E} .gjs-three-bg { background-color: var(--mj-accent); color: var(--mj-accent-fg); }
 ${E} .gjs-four-color, ${E} .gjs-four-color-h:hover { color: var(--mj-accent); }
-${E} * { scrollbar-width: thin; scrollbar-color: var(--mj-scroll) transparent; }
-${E} ::-webkit-scrollbar { width: 8px; height: 8px; }
-${E} ::-webkit-scrollbar-thumb { background: var(--mj-scroll); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-${E} ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- top bar ---------- */
 ${E} .gjs-pn-panel { box-shadow: none; }
 ${E} .gjs-pn-btn { color: var(--mj-fg); }
-${E} .gjs-pn-commands .gjs-pn-btn:hover, ${E} .gjs-pn-options .gjs-pn-btn:hover { background: var(--mj-hover); }
+${E} .gjs-pn-commands .gjs-pn-btn:hover, ${E} .gjs-pn-options .gjs-pn-btn:hover { background: var(--ds-row-hover); }
 ${E} .gjs-pn-commands .gjs-pn-btn.gjs-pn-active, ${E} .gjs-pn-options .gjs-pn-btn.gjs-pn-active {
   background: var(--mj-accent-soft); color: var(--mj-accent); box-shadow: none;
 }
@@ -110,44 +108,44 @@ html[data-mj-desk="staggered"] ${E} .gjs-cv-canvas {
   background-size: 20px 20px;
   background-position: 0 0, 10px 10px;
 }
-${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: var(--mj-r-sm, 6px); }
+${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: var(--ds-r-ctl); }
 /* The email sits on the canvas like an artboard: room on every side, so
    the resize grips in the gutter are never clipped behind the panels.
    The collapsible viewport dock hovers cleanly over the bottom edge. */
 ${E} .gjs-cv-canvas .gjs-frame-wrapper {
   top: calc(24px / var(--mj-fit, 1)) !important; bottom: calc(24px / var(--mj-fit, 1)); height: auto !important; margin: 0 auto;
-  max-width: calc(100% - 48px / var(--mj-fit, 1)); border-radius: 6px;
+  max-width: calc(100% - 48px / var(--mj-fit, 1));
 }
 /* Wider than the canvas: keep the real width, centred (scroll sideways or Space+drag pans). */
 ${E} .gjs-cv-canvas.mjml-canvas-overflow .gjs-frame-wrapper {
   max-width: none; left: calc(50% - var(--mj-frame-w, 100%) / 2) !important; right: auto; margin: 0;
 }
-${E} .gjs-frame { border-radius: var(--mj-r-sm, 6px); }
+${E} .gjs-frame { border-radius: var(--ds-r-ctl); }
 ${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }
 
 /* Hover badge: icon + name pill, 4px above the element. */
 ${E} .gjs-badge {
-  background: var(--mj-accent); color: var(--mj-accent-fg); font: 600 11px/12px var(--mj-font); padding: 3px 6px; border-radius: 4px;
-  white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  background: var(--mj-accent); color: var(--mj-accent-fg); font: 600 11px/12px var(--mj-font-ui); padding: 3px 6px; border-radius: var(--ds-r-in);
+  white-space: nowrap; box-shadow: var(--mj-elevation-sm);
 }
 ${E} .gjs-badge__icon { display: inline-flex; vertical-align: top; width: 12px; height: 12px; margin-right: 4px; }
 ${E} .gjs-badge__icon svg { width: 12px; height: 12px; }
 ${E} .gjs-badge__icon svg:not([data-i]) { fill: none; stroke: currentColor; }
 ${E} .gjs-badge__name { display: inline-block; vertical-align: top; padding: 0; }
 
-/* Component toolbar: elevated pill of 26px icon buttons. */
+/* Component toolbar: a pop of 26px icon buttons. */
 ${E} .gjs-toolbar {
-  background: var(--mj-bg); color: var(--mj-fg); border-radius: var(--mj-r-md, 8px); box-shadow: var(--mj-elevation-md, var(--mj-shadow)); padding: 3px;
+  background: var(--ds-pop); color: var(--mj-fg); padding: 3px;
   display: inline-flex; align-items: center; gap: 2px;
 }
 /* Upright beside the block. */
 ${E} .gjs-toolbar.mjml-tlb-side > div { flex-direction: column; }
 ${E} .gjs-toolbar > div { display: inline-flex; align-items: center; gap: 2px; }
 ${E} .gjs-toolbar-item {
-  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--mj-r-sm, 5px); padding: 0;
-  color: var(--mj-fg-2); cursor: pointer; transition: background-color .12s, color .12s;
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--ds-r-in); padding: 0;
+  color: var(--mj-fg-2); cursor: pointer; transition: background-color var(--ds-fast), color var(--ds-fast);
 }
-${E} .gjs-toolbar-item:hover { background: var(--mj-hover); color: var(--mj-fg); }
+${E} .gjs-toolbar-item:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 ${E} .gjs-toolbar-item svg { width: 15px; height: 15px; }
 ${E} .gjs-toolbar-item svg:not([data-i]) { fill: none; stroke: currentColor; }
 ${E} .gjs-toolbar-item.mjml-tlb-move { cursor: grab; }
@@ -162,8 +160,8 @@ ${E} .gjs-placeholder.horizontal, ${E} .gjs-placeholder.vertical { border-width:
 ${E} .gjs-placeholder.horizontal { margin: -1px 0 0; }
 ${E} .gjs-placeholder.vertical { margin: 0 0 0 -1px; }
 ${E} .gjs-placeholder-int {
-  position: relative; padding: 0; border-radius: 1px; background-color: var(--mj-accent) !important;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  position: relative; padding: 0; border-radius: min(1px, var(--ds-r-in)); background-color: var(--mj-accent) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #fff 85%, transparent);
 }
 ${E} .gjs-placeholder.horizontal .gjs-placeholder-int { height: 2px; width: 100%; }
 ${E} .gjs-placeholder.vertical .gjs-placeholder-int { width: 2px; height: 100%; }
@@ -176,7 +174,7 @@ ${E} .gjs-placeholder.horizontal .gjs-placeholder-int::after { right: -3px; top:
 ${E} .gjs-placeholder.vertical .gjs-placeholder-int::before { top: -3px; left: -2px; }
 ${E} .gjs-placeholder.vertical .gjs-placeholder-int::after { bottom: -3px; left: -2px; }
 
-${E} .gjs-resizer-h { border: 1px solid var(--mj-accent); background: #fff; border-radius: 1px; width: 8px; height: 8px; }
+${E} .gjs-resizer-h { border: 1px solid var(--mj-accent); background: #fff; border-radius: min(1px, var(--ds-r-in)); width: 8px; height: 8px; }
 /* The box-model overlay (canvasInspector.ts) draws spacing accurately:
    the core's margin/padding fills would only clash with it. */
 ${E} .gjs-margin-v-el, ${E} .gjs-padding-v-el, ${E} .gjs-offset-v-top, ${E} .gjs-offset-v-bottom, ${E} .gjs-offset-v-left, ${E} .gjs-offset-v-right,
@@ -188,17 +186,15 @@ ${E} .gjs-fixedmargin-v-el, ${E} .gjs-fixedpadding-v-el { background-color: tran
 }
 
 /* ---------- inputs / buttons (core) ---------- */
-${E} .gjs-field, ${E} .gjs-input-holder input, ${E} .gjs-field input, ${E} .gjs-field select, ${E} .gjs-field textarea {
-  background-color: var(--mj-input); color: var(--mj-fg); border: var(--mj-border-w, 1px) solid transparent; border-radius: var(--mj-r-sm, 5px); box-shadow: none; font: inherit;
-}
-${E} .gjs-field:hover { background-color: var(--mj-input-hover); }
-${E} .gjs-field:focus-within { border-color: var(--mj-accent); background-color: var(--mj-bg); }
-${E} .gjs-field input, ${E} .gjs-field select { border: 0; background: transparent; }
+/* The core's own fields and main button: painted like the app's (designSystem.ts). */
+${E} .gjs-field { background: var(--ds-field); color: var(--mj-fg); border: 0; border-radius: var(--ds-r-ctl); box-shadow: var(--ds-field-shadow); font: inherit; }
+${E} .gjs-field:hover:not(:focus-within) { background: var(--ds-field-hover); }
+${E} :is(.gjs-field, .gjs-input-holder) :is(input, select, textarea) { border: 0; background: none; color: var(--mj-fg); font: inherit; }
 ${E} .gjs-btn-prim, .gjs-mdl-dialog .gjs-btn-prim {
-  background: var(--mj-accent); color: var(--mj-accent-fg); border: 0; border-radius: 5px; padding: 7px 12px;
-  font: 500 12px/1 var(--mj-font); cursor: pointer;
+  height: var(--ds-ctl); padding: 0 12px; border: 0; border-radius: var(--ds-r-ctl); background: var(--ds-sheen), var(--ds-main); color: var(--mj-accent-fg);
+  box-shadow: var(--ds-main-shadow); font: 600 12px/1 var(--mj-font-ui); cursor: pointer;
 }
-${E} .gjs-btn-prim:hover, .gjs-mdl-dialog .gjs-btn-prim:hover { background: var(--mj-accent-2); }
+${E} .gjs-btn-prim:hover, .gjs-mdl-dialog .gjs-btn-prim:hover { background: var(--ds-sheen), var(--ds-main-hover); }
 
 /* ---------- traits (Settings section of the Design panel) ---------- */
 /* Same grid and fields as the Design panel's own rows (76px label, 8px gap). */
@@ -207,40 +203,35 @@ ${E} .gjs-trt-trait { padding: 0; min-height: 28px; display: grid; grid-template
 ${E} .gjs-trt-trait .gjs-label-wrp { width: auto; min-width: 0; color: var(--mj-fg-2); }
 ${E} .gjs-trt-trait .gjs-label { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 ${E} .gjs-trt-trait .gjs-field-wrp { min-width: 0; }
-${E} .gjs-trt-trait .gjs-field { height: 28px; display: flex; align-items: center; border-radius: 5px; border: 1px solid transparent; background: var(--mj-input); }
-${E} .gjs-trt-trait .gjs-field:hover { border-color: var(--mj-line-2); background: var(--mj-input); }
-${E} .gjs-trt-trait .gjs-field:focus-within { border-color: var(--mj-accent); background: var(--mj-bg); }
-${E} .gjs-trt-trait .gjs-field input, ${E} .gjs-trt-trait .gjs-field select { height: 26px; padding: 0 6px; width: 100%; font: 12px var(--mj-font); color: var(--mj-fg); }
-${E} .gjs-trt-trait .gjs-field input::placeholder { color: var(--mj-fg-3); opacity: 1; }
-${E} .gjs-trt-trait .gjs-field-checkbox { width: 16px; height: 16px; padding: 0; background: var(--mj-input); }
+${E} .gjs-trt-trait .gjs-field { height: var(--ds-field-h); display: flex; align-items: center; }
+${E} .gjs-trt-trait .gjs-field input, ${E} .gjs-trt-trait .gjs-field select { height: 100%; padding: 0 6px; width: 100%; font: 12px var(--mj-font-ui); }
+${E} .gjs-trt-trait .gjs-field-checkbox { width: 16px; height: 16px; padding: 0; }
 ${E} .gjs-trt-header { display: none; }
 
 /* ---------- modal / asset manager ---------- */
 .gjs-mdl-container { background-color: rgba(0, 0, 0, 0.35); }
 .gjs-mdl-dialog {
-  background: var(--mj-bg) !important; color: var(--mj-fg) !important; border-radius: var(--mj-r-lg, 12px); border: 0;
-  box-shadow: var(--mj-elevation-lg, var(--mj-shadow)); font-family: var(--mj-font-ui, var(--mj-font)); font-size: 12px; overflow: hidden;
+  background: var(--ds-pop) !important; color: var(--mj-fg) !important; font-size: 12px; overflow: hidden;
 }
 .gjs-mdl-header { border-bottom: 1px solid var(--mj-line); padding: 14px 16px; }
-.gjs-mdl-title { font: 600 13px/1.2 var(--mj-font); }
-.gjs-mdl-btn-close { color: var(--mj-fg-2); font-size: 20px; opacity: 1; }
+.gjs-mdl-title { font-size: 13px; line-height: 1.2; }
+.gjs-mdl-btn-close { color: var(--mj-fg-2); font-size: 19px; opacity: 1; }
 .gjs-mdl-content { border-top: 0; padding: 16px; }
-.gjs-am-assets-cont, .gjs-am-file-uploader > form { background: var(--mj-bg-2); border-radius: 8px; border: 0; }
-.gjs-am-add-asset .gjs-field { background: var(--mj-input); border-radius: 6px; }
+.gjs-am-assets-cont, .gjs-am-file-uploader > form { background: var(--mj-bg-2); border-radius: var(--ds-r-ctl); border: 0; }
 .gjs-am-asset { border-bottom: 1px solid var(--mj-line); }
 .gjs-am-assets-header, .gjs-am-file-uploader #gjs-am-title { color: var(--mj-fg-2); }
 
 /* ---------- rich text toolbar ---------- */
-${E} .gjs-rte-toolbar { background: var(--mj-bg) !important; border: 0; border-radius: var(--mj-r-md, 8px); box-shadow: var(--mj-elevation-md, var(--mj-shadow)); padding: 2px; }
+${E} .gjs-rte-toolbar { background: var(--ds-pop) !important; border: 0; padding: 2px; }
 /* Two rows: one is wider than a narrow canvas. */
 ${E} .gjs-rte-actionbar { display: flex; flex-wrap: wrap; width: 252px; }
-${E} .gjs-rte-action { color: var(--mj-fg); border: 0; border-radius: 5px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
-${E} .gjs-rte-action:hover { background: var(--mj-hover); }
+${E} .gjs-rte-action { color: var(--mj-fg); border: 0; border-radius: var(--ds-r-in); width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+${E} .gjs-rte-action:hover { background: var(--ds-row-hover); }
 ${E} .gjs-rte-active { background: var(--mj-accent-soft); color: var(--mj-accent); }
 
 /* ---------- color picker (spectrum, mounted in <body>) ---------- */
-.sp-container.gjs-one-bg, .sp-container { background: var(--mj-bg, #fff); border: 0; border-radius: 10px; box-shadow: var(--mj-shadow); font-family: var(--mj-font); }
-.sp-container button { border-radius: 5px; }
+.sp-container.gjs-one-bg, .sp-container { background: var(--ds-pop, #fff); border: 0; }
+.sp-container button { border-radius: var(--ds-r-ctl); }
 
 /* ---------- preview mode ---------- */
 /* The top bar stays (devices, exit with the eye button or Esc); the canvas

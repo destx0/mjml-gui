@@ -1,11 +1,13 @@
 /**
  * Studio's file tree icons, in the active theme's colours. With the Duotone
  * pack they are filled and flat, like the client brand icons beside the
- * preview; the other packs draw them with their own icons (src/icons). Files
- * take them from a sprite (`byPath`); folders keep the tree's chevron, so you
- * can see what opens, and draw their folder after it (CSS, open and closed).
+ * preview, and in Colorful the same way in its own vivid colours; the other
+ * packs draw them with their own icons (src/icons), those with colours of
+ * their own with a rose folder for the image library. Files take them from a sprite (`byPath`); folders keep the tree's chevron, so you can see
+ * what opens, and draw their folder after it (CSS, open and closed).
  */
 import { currentIconPack, iconBody, packSvgAttrs, type IconPackId, type UiIconName } from '../icons';
+import { ICON_COLOURS, TONED_PACKS, iconColour, withLiteralColours, type IconColour, type TonedPack } from '../icons/colors';
 import { mixHex, type ResolvedThemeTokens } from '../ui/themeTokens';
 
 /** `mix`: some of another colour in it. */
@@ -120,21 +122,78 @@ function drawIn(pack: IconPackId, of: (token: string) => string): Drawings {
   };
 }
 
+type Mix = (a: string, b: string, t: number) => string;
+
+/** Colorful: amber folders, a rose image library, and a badge of its own colour for each kind of file. */
+function drawColorful(of: (c: IconColour) => string, mix: Mix): Drawings {
+  const C: Colours = {
+    blue: of('blue'),
+    blueLight: of('teal'),
+    blueDeep: of('indigo'),
+    orange: of('orange'),
+    orangeLight: mix(of('orange'), '#ffffff', 0.5),
+    purple: of('purple'),
+    green: of('green'),
+    greenDeep: mix(of('green'), '#000000', 0.25),
+    yellow: of('amber'),
+    yellowDeep: of('orange'),
+    paper: of('paper'),
+  };
+  const { files, folders } = draw(C);
+  // White is lost on amber and orange.
+  const dark = draw({ ...C, paper: of('ink') }).files;
+  const rose = draw({ ...C, green: of('pink'), greenDeep: mix(of('pink'), '#000000', 0.25) }).folders;
+  const own = drawIn('colorful', () => 'currentColor').files;
+  return {
+    files: { ...files, 'mhw-ico-mail': own['mhw-ico-mail'], 'mhw-ico-image': own['mhw-ico-image'], 'mhw-ico-map': dark['mhw-ico-map'], 'mhw-ico-xml': dark['mhw-ico-xml'] },
+    folders: { ...folders, mail: { shut: own['mhw-ico-mail'], open: own['mhw-ico-mail'] }, images: rose.images },
+  };
+}
+
+const isToned = (pack: IconPackId): pack is TonedPack => (TONED_PACKS as string[]).includes(pack);
+
+/** Pastel, Warm, Squircle and Jewel: every icon brings its colours, in light and dark (`withLiteralColours`). */
+function drawToned(pack: TonedPack): Drawings {
+  const { files, folders } = drawIn(pack, () => 'currentColor');
+  const rose = (body: string) => body.replace(/--mj-ic-(\w+)-(?:amber|orange)/g, '--mj-ic-$1-pink');
+  return {
+    // The previewed case is said in the row's colour, like in every other pack.
+    files: { ...files, 'mhw-ico-eye': drawIn('solid', () => 'currentColor').files['mhw-ico-eye'] },
+    folders: { ...folders, images: { shut: rose(folders.images.shut), open: rose(folders.images.open) } },
+  };
+}
+
+const liveMix: Mix = (a, b, t) => `color-mix(in srgb, ${a}, ${b} ${t * 100}%)`;
+
+/** A pack's drawings in colours the page keeps up to date. */
+function liveDrawings(pack: IconPackId): Drawings {
+  if (pack === 'colorful') return drawColorful(iconColour, liveMix);
+  if (isToned(pack)) return drawToned(pack);
+  const live = (token: string) => `var(${token})`;
+  return pack === 'duotone' ? draw(colours(live, liveMix)) : drawIn(pack, live);
+}
+
+/** The same with the theme's colours written out. */
+function fixedDrawings(pack: IconPackId, theme: ResolvedThemeTokens): Drawings {
+  if (pack === 'colorful') return drawColorful((c) => ICON_COLOURS[theme.mode][c], mixHex);
+  if (isToned(pack)) return drawToned(pack);
+  const of = (token: string) => theme.vars[token];
+  return pack === 'duotone' ? draw(colours(of, mixHex)) : drawIn(pack, of);
+}
+
 /** Symbols for `@pierre/trees` (`icons.spriteSheet`): they follow the theme by themselves. */
 export function treeSprite(pack: IconPackId = currentIconPack()): string {
-  const live = (token: string) => `var(${token})`;
-  const { files } = pack === 'duotone' ? draw(colours(live, (a, b, t) => `color-mix(in srgb, ${a}, ${b} ${t * 100}%)`)) : drawIn(pack, live);
+  const { files } = liveDrawings(pack);
   const symbols = Object.entries(files).map(([id, body]) => `<symbol id="${id}" viewBox="0 0 16 16">${body}</symbol>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${symbols.join('')}</svg>`;
 }
 
-const url = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(svg(body))}")`;
 const KINDS: FolderKind[] = ['plain', 'mail', 'cases', 'series', 'images'];
 
 /** The folders are pictures in CSS, which can't read the theme: their drawings, to set on the tree for the theme and icon pack it has. */
 export function folderIconVars(theme: ResolvedThemeTokens, pack: IconPackId = currentIconPack()): Record<string, string> {
-  const of = (token: string) => theme.vars[token];
-  const { folders } = pack === 'duotone' ? draw(colours(of, mixHex)) : drawIn(pack, of);
+  const { folders } = fixedDrawings(pack, theme);
+  const url = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(svg(withLiteralColours(body, theme.mode)))}")`;
   return Object.fromEntries(KINDS.flatMap((k) => [
     [`--mhw-folder-${k}`, url(folders[k].shut)],
     [`--mhw-folder-${k}-open`, url(folders[k].open)],

@@ -25,7 +25,7 @@
 </script>
 
 <div class="ui">
-  <AppHeader title="Inboxes" icon="desktop" {onHome} {onMenu} {onClose} centerFit>
+  <AppHeader title="Inboxes" icon="desktop" {onHome} {onMenu} {onClose} centerFit tabless>
     {#snippet center()}
       <Segmented
         label="Layout"

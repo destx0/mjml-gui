@@ -232,7 +232,7 @@
   const checker = 'conic-gradient(#e4e4e4 25%, #fff 0 50%, #e4e4e4 0 75%, #fff 0) 0 0 / 16px 16px';
 </script>
 
-<section class="stage relative min-w-0 overflow-hidden" aria-label="Preview">
+<section class="stage relative min-w-0 flex-1 overflow-hidden" aria-label="Preview">
   {#if fixer.cur && p}
     <!-- Under the canvas: the checkerboard (transparency), and the frame's shadow. -->
     <div class="pointer-events-none absolute shadow-frame" style:left="{frame.x}px" style:top="{frame.y}px" style:width="{frame.w}px" style:height="{frame.h}px" style:background={checker}></div>
@@ -272,9 +272,9 @@
       </div>
     </div>
 
-    <div class="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-lg bg-popover p-1 shadow-md ring-1 ring-foreground/10">
+    <div data-ds="pop" class="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-0.5 p-1">
       <IconButton icon="minus" size="sm" label="Zoom out (Ctrl + wheel)" onclick={() => stepZoom(-1)} />
-      <button type="button" class="h-6 min-w-12 rounded-md px-1 text-center text-xs text-fg-2 tabular hover:bg-hover hover:text-fg" title="Zoom to fit" onclick={() => (fixer.zoom = 0)}>
+      <button type="button" class="h-(--ds-ctl-sm) min-w-12 rounded-md px-1 text-center text-xs text-fg-2 tabular hover:bg-hover hover:text-fg" title="Zoom to fit" onclick={() => (fixer.zoom = 0)}>
         {Math.round(z * 100)}%
       </button>
       <IconButton icon="plus" size="sm" label="Zoom in (Ctrl + wheel)" onclick={() => stepZoom(1)} />

@@ -58,10 +58,8 @@
 </script>
 
 <div
-  class={cn(
-    'group flex h-7 min-w-0 items-center rounded-md border border-input bg-input/30 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30',
-    cls,
-  )}>
+  data-ds="field"
+  class={cn('flex h-(--ds-field-h) min-w-0 items-center', cls)}>
   <span
     role="presentation"
     title="{title} (drag to change: Shift is faster, Alt finer)"
@@ -75,7 +73,7 @@
     aria-label={title}
     {placeholder}
     value={shown}
-    class="h-full w-full min-w-0 bg-transparent pr-1 text-xs text-fg tabular outline-none placeholder:text-fg-3"
+    class="h-full w-full min-w-0 pr-1 text-xs text-fg tabular"
     onfocus={() => {
       draft = value == null ? '' : String(value);
       focused = true;

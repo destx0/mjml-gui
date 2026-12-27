@@ -98,15 +98,16 @@
 {/snippet}
 
 <div class="relative flex items-start gap-2.5">
-  <label for="send-to" class="w-5 flex-none pt-1.5 text-fg-3">To</label>
+  <label for="send-to" class="w-5 flex-none pt-1.5 text-fg-2">To</label>
   <!-- svelte-ignore a11y_no_static_element_interactions (a click beside the text goes to the input) -->
   <div
-    class="flex min-h-8 min-w-0 flex-1 cursor-text flex-wrap items-center gap-1 rounded-md bg-field p-1 focus-within:shadow-[inset_0_0_0_1px_var(--mj-accent)]"
+    data-ds="field"
+    class="flex min-h-(--ds-ctl-lg) min-w-0 flex-1 cursor-text flex-wrap items-center gap-1 p-1"
     data-to
     onmousedown={(e) => e.target === e.currentTarget && (e.preventDefault(), input?.focus())}>
     {#each r.to as addr (addr)}
       {const ok = $derived(isEmail(addr))}
-      <span class={['inline-flex h-6 max-w-full items-center rounded-full pl-2 pr-0.5', ok ? 'bg-raised-2' : 'bg-[var(--mj-override-soft)] text-danger']} title={ok ? r.label(addr) : 'Not a valid email address'} data-chip={addr} {@attach context(() => personMenu(addr))}>
+      <span class={['inline-flex h-6 max-w-full items-center rounded-full pl-2 pr-0.5', ok ? 'bg-raised-2' : 'bg-danger/15 text-danger']} title={ok ? r.label(addr) : 'Not a valid email address'} data-chip={addr} {@attach context(() => personMenu(addr))}>
         <span class="truncate-1">{addr}</span>
         <button type="button" class="grid size-5 flex-none place-items-center rounded-full text-fg-3 hover:bg-active hover:text-fg" title={`Remove ${addr}`} aria-label={`Remove ${addr}`} onclick={() => (r.remove(addr), input?.focus())}><Icon name="close" size={10} /></button>
       </span>
@@ -124,7 +125,7 @@
       aria-expanded={matches.length > 0}
       aria-activedescendant={matches.length && active >= 0 ? `send-opt-${active}` : undefined}
       placeholder={r.to.length ? '' : 'Add addresses'}
-      class="h-6 min-w-36 flex-1 px-1 outline-none!"
+      class="h-6 min-w-36 flex-1 px-1"
       {onkeydown}
       {oninput}
       onpaste={() => setTimeout(commit)}
@@ -133,7 +134,7 @@
   {@render children()}
 
   {#if matches.length}
-    <div id="send-suggest" role="listbox" aria-label="Remembered recipients" class="absolute bottom-full left-7.5 z-10 mb-1.5 max-h-72 w-105 max-w-[calc(100%-30px)] overflow-auto rounded-lg bg-popover p-1 shadow-pop outline-1 outline-line-2" data-suggest>
+    <div id="send-suggest" role="listbox" aria-label="Remembered recipients" class="absolute bottom-full left-7.5 z-10 mb-1.5 max-h-72 w-105 max-w-[calc(100%-30px)] overflow-auto p-1" data-ds="pop" data-suggest>
       {#each matches as m, n (m.address)}
         <!-- svelte-ignore a11y_click_events_have_key_events (the field handles the keys) -->
         <div
@@ -141,7 +142,8 @@
           role="option"
           tabindex="-1"
           aria-selected={n === active}
-          class={['group flex min-h-8 cursor-pointer items-center gap-2 rounded-md py-1 pl-2.5 pr-1', n === active && 'bg-active']}
+          data-ds="row"
+          class="group flex cursor-pointer items-center gap-2 py-1 pl-2.5 pr-1"
           {@attach n === active && show}
           onmousedown={(e) => e.preventDefault()}
           onmousemove={() => (at = n)}
@@ -151,7 +153,7 @@
             <span class={['truncate-1 block', m.name ? 'text-2xs text-fg-3' : 'text-fg-2']}>{@render marked(m.address)}</span>
           </span>
           {#if m.recent}
-            <IconButton size="sm" icon="close" label={`Forget ${m.address}`} tabindex={-1} class={['size-6 group-hover:opacity-100', n !== active && 'opacity-0']} data-forget onclick={(e) => (e.stopPropagation(), r.forget(m.address))} />
+            <IconButton size="sm" icon="close" label={`Forget ${m.address}`} tabindex={-1} class={['group-hover:opacity-100', n !== active && 'opacity-0']} data-forget onclick={(e) => (e.stopPropagation(), r.forget(m.address))} />
           {:else}
             <span class="flex-none pr-1.5 text-2xs text-fg-3">In the file</span>
           {/if}

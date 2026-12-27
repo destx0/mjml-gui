@@ -12,8 +12,8 @@
   import { APP_VERSION } from '../../core/version';
   import AppHeader from '../../ui/kit/AppHeader.svelte';
   import Button from '../../ui/kit/Button.svelte';
+  import EmptyState from '../../ui/kit/EmptyState.svelte';
   import { floatingLayerOpen } from '../../ui/kit/layers';
-  import Scene from '../../ui/kit/Scene.svelte';
   import SearchField from '../../ui/kit/SearchField.svelte';
   import Segmented from '../../ui/kit/Segmented.svelte';
   import Select from '../../ui/kit/Select.svelte';
@@ -145,14 +145,14 @@
       <span class="tabular rounded-md bg-raised px-1.5 py-0.5 font-mono text-2xs text-fg-2" title="The version you have" data-version>v{APP_VERSION}</span>
     {/snippet}
     {#snippet center()}
-      <SearchField bind:el={searchEl} bind:value={input} hint="/" placeholder="Search releases: Outlook, drag, 1.60" aria-label="Search releases" class="max-w-[420px]" />
+      <SearchField bind:el={searchEl} bind:value={input} hint="/" placeholder="Search releases" aria-label="Search releases" />
     {/snippet}
   </AppHeader>
 
-  <div class="grid min-h-0 grid-cols-[264px_minmax(0,1fr)] max-[900px]:grid-cols-1">
+  <div class="flex min-h-0">
     <Timeline {eras} {active} onshow={show} />
 
-    <div class="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] bg-ground">
+    <div class="grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] bg-ground">
       <div class="border-b border-line-2 bg-chrome px-10 max-[760px]:px-4">
         <div class="mx-auto flex min-h-11 max-w-[880px] flex-wrap items-center gap-x-4 gap-y-2 py-2">
           <Segmented label="Show" value={filter} options={filters} onchange={pickFilter} />
@@ -177,11 +177,9 @@
               {/each}
             </section>
           {:else}
-            <div class="flex flex-col items-center gap-3 py-20 text-center" data-empty>
-              <Scene name="search" />
-              <p class="text-md text-fg-2">No release mentions “{query.trim()}”{filter === 'all' ? '' : ` in its ${KINDS.find((k) => k.id === filter)!.plural.toLowerCase()}`}.</p>
+            <EmptyState scene="search" class="py-20" title={`No release mentions “${query.trim()}”${filter === 'all' ? '' : ` in its ${KINDS.find((k) => k.id === filter)!.plural.toLowerCase()}`}.`}>
               <Button onclick={clear}>Show every release</Button>
-            </div>
+            </EmptyState>
           {/each}
         </div>
       </main>

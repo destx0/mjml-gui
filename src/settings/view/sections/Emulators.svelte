@@ -142,7 +142,7 @@
         <div class="group/emu grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-1.5">
           {@render grip(null, g.group, g.group)}
           <span class="grid size-4 place-items-center [&_.emu-icon]:size-4">{@html clientGroupIcon(g.group, 'emu-icon')}</span>
-          <span class="text-base font-medium text-fg">{g.group}</span>
+          <span class="text-xs font-medium text-fg">{g.group}</span>
           <span class="text-xs text-fg-3 tabular">{on(g)} of {g.items.length}</span>
           <Switch label="Show every {g.group} emulator" checked={on(g) > 0} onchange={(v) => show(g.items.map((i) => i.v.id), v)} />
         </div>
@@ -151,7 +151,7 @@
             <div animate:flip={speed} class="group/emu rounded-md {drag?.id === v.id ? 'relative z-10 bg-raised' : ''}">
               <Row label={v.name} keywords="emulator client inbox {g.group} {v.short} order reorder hide show" changed={hidden} dim={hidden} dense id="emulator:{v.id}">
                 {#snippet lead()}
-                  <span class="flex items-center gap-2 {hidden ? 'opacity-55' : ''}">{@render grip(g.group, v.id, v.name)}<Icon name={v.device === 'phone' ? 'mobile' : 'desktop'} size={14} class="text-fg-3" /></span>
+                  <span class="flex items-center gap-2 {hidden ? 'text-fg-3' : ''}">{@render grip(g.group, v.id, v.name)}<Icon name={v.device === 'phone' ? 'mobile' : 'desktop'} size={14} class="text-fg-3" /></span>
                 {/snippet}
                 <span class="text-xs text-fg-3 tabular" title={REAL_IDS[v.id] ? 'Drawn on the Windows worker' : v.dark ? 'Its dark mode is modeled too' : undefined}>{v.width} px</span>
                 <Switch label="Show {v.name}" checked={!hidden} onchange={(next) => show([v.id], next)} />

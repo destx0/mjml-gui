@@ -7,6 +7,7 @@
   import Segmented from '../ui/kit/Segmented.svelte';
   import { type DiffStyleMode, readDiffStyle, storeDiffStyle } from './diffStyle';
   import type { DiffHandle } from './diffView';
+  import PageRail from '../ui/kit/PageRail.svelte';
   import FileList from './FileList.svelte';
   import Overlay from './Overlay.svelte';
   import type { DiffView } from './types';
@@ -92,10 +93,10 @@
     <p class="flex-1 p-7 text-center text-fg-3">No differences</p>
   {:else}
     {#if view.diffs.length > 1}
-      <aside class="flex w-60 flex-none flex-col gap-1.5 overflow-auto border-r border-line bg-chrome px-2 py-2.5 max-[760px]:max-h-40 max-[760px]:w-auto max-[760px]:border-r-0 max-[760px]:border-b" aria-label="Changed files">
-        <p class="px-1.5 text-fg-3">{view.diffs.length} changed files</p>
+      <PageRail label="Changed files" class="flex flex-col gap-1.5 max-[760px]:max-h-40 max-[760px]:w-full max-[760px]:border-r-0 max-[760px]:border-b">
+        <p class="px-2 pt-1" data-ds="label">{view.diffs.length} changed files</p>
         <FileList label="Changed files" files={view.diffs} active={path} onpick={(p) => (path = p)} />
-      </aside>
+      </PageRail>
     {/if}
     <div class="min-h-0 min-w-0 flex-1 {drawn ? 'overflow-auto px-4 py-3.5' : 'overflow-hidden'}" data-diff-pane>
       {#key path}

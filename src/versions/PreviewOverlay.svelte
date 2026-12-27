@@ -1,6 +1,7 @@
 <!-- The emails as they were at a version. -->
 <script lang="ts">
   import Button from '../ui/kit/Button.svelte';
+  import PageRail from '../ui/kit/PageRail.svelte';
   import FileList from './FileList.svelte';
   import Overlay from './Overlay.svelte';
   import type { PreviewView } from './types';
@@ -18,9 +19,9 @@
     {#if view.action}<Button size="sm" icon="history" onclick={() => view.action?.run(close)}>{view.action.label}</Button>{/if}
   {/snippet}
   {#if files.length > 1}
-    <aside class="w-60 flex-none overflow-auto border-r border-line bg-chrome px-2 py-2.5 max-[760px]:max-h-40 max-[760px]:w-auto max-[760px]:border-r-0 max-[760px]:border-b" aria-label="Files">
+    <PageRail label="Files" class="max-[760px]:max-h-40 max-[760px]:w-full max-[760px]:border-r-0 max-[760px]:border-b">
       <FileList label="Files" {files} active={path} onpick={(p) => (path = p)} />
-    </aside>
+    </PageRail>
   {/if}
   <div class="flex min-h-0 min-w-0 flex-1 justify-center overflow-auto p-6">
     {#if !path}

@@ -68,10 +68,10 @@ const SHOW_AFTER_MS = 130;
 const CSS = `
 .${CLS} { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; animation: ${CLS}-in 70ms ease-out ${SHOW_AFTER_MS}ms both; }
 .${CLS}.${CLS}-now { animation-delay: 0ms; background: rgb(0 0 0 / .24); }
-.${CLS}-tiles { display: flex; gap: 6px; padding: 10px; border-radius: 16px; background: var(--mj-bg); border: 1px solid var(--mj-line); box-shadow: 0 24px 64px rgb(0 0 0 / .42), 0 4px 14px rgb(0 0 0 / .24); }
-.${CLS}-tile { display: grid; justify-items: center; align-content: center; gap: 14px; width: 132px; height: 116px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--mj-fg-3); font: 500 13px/1 var(--mj-font); cursor: pointer; }
+.${CLS}-tiles { display: flex; gap: 6px; padding: 10px; border-radius: var(--ds-r-dialog); background: var(--ds-pop); box-shadow: var(--ds-pop-shadow); -webkit-backdrop-filter: var(--ds-pop-filter); backdrop-filter: var(--ds-pop-filter); }
+.${CLS}-tile { display: grid; justify-items: center; align-content: center; gap: 14px; width: 132px; height: 116px; padding: 0; border: 0; border-radius: var(--ds-r-pop); background: none; color: var(--mj-fg-2); font: 500 13px/1 var(--mj-font-ui); cursor: pointer; }
 .${CLS}-tile svg { width: 34px; height: 34px; stroke-width: 1.4; }
-.${CLS}-tile[aria-selected="true"] { background: var(--mj-active); color: var(--mj-fg); }
+.${CLS}-tile[aria-selected="true"] { background: var(--ds-row-on); color: var(--ds-row-on-ink); box-shadow: var(--ds-row-on-shadow); }
 .${CLS}-tile[aria-selected="true"] svg { color: var(--mj-accent); }
 @keyframes ${CLS}-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .${CLS} { animation-duration: 1ms; } }

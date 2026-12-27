@@ -28,34 +28,34 @@ const CSS = `
 .mah-ov { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
 .mah-ov-badge {
   position: absolute; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center;
-  min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; border: 0; cursor: pointer;
-  font: 700 11px/1 var(--mj-font, system-ui, sans-serif); color: #1e2326; background: var(--mj-override, #e69875);
-  box-shadow: 0 1px 4px rgba(0,0,0,.35); transform: translate(-50%, -50%);
+  min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: var(--ds-r-pop, 8px); border: 0; cursor: pointer;
+  font: 700 11px/1 var(--mj-font-ui, system-ui, sans-serif); color: #1e2326; background: var(--mj-override, #e69875);
+  box-shadow: var(--mj-elevation-sm, 0 1px 4px rgb(0 0 0 / 0.35)); transform: translate(-50%, -50%);
 }
 .mah-ov-badge[data-level="info"] { background: var(--mj-fg-3, #9da9a0); }
 .mah-ov-hidden {
   position: absolute; display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 6px 0 4px;
-  border-radius: 8px; background: rgba(30, 35, 38, .82); color: #d3c6aa; font: 500 11px/1 var(--mj-font, system-ui, sans-serif);
+  border-radius: var(--ds-r-pop, 8px); background: rgba(30, 35, 38, .82); color: #d3c6aa; font: 500 11px/1 var(--mj-font-ui, system-ui, sans-serif);
   white-space: nowrap;
 }
 .mah-ov-hidden svg { width: 11px; height: 11px; }
-.mah-ov-cond { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--mj-accent, #a7c080); border-radius: 6px; }
+.mah-ov-cond { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--mj-accent, #a7c080); border-radius: var(--ds-r-ctl, 6px); }
 .mah-ov-grip {
   position: absolute; pointer-events: auto; width: 9px; margin-left: -4px; cursor: col-resize; display: flex; justify-content: center;
 }
-.mah-ov-grip::before { content: ""; width: 2px; height: 100%; border-radius: 1px; background: var(--mj-accent, #a7c080); opacity: .55; }
+.mah-ov-grip::before { content: ""; width: 2px; height: 100%; border-radius: min(1px, var(--ds-r-in, 3px)); background: var(--mj-accent, #a7c080); opacity: .55; }
 .mah-ov-grip:hover::before, .mah-ov-grip[data-drag]::before { opacity: 1; width: 3px; }
 .mah-ov-grip span {
-  position: absolute; top: -18px; padding: 1px 5px; border-radius: 4px; background: var(--mj-accent, #a7c080); color: var(--mj-accent-fg, #1e2326);
-  font: 600 11px/14px var(--mj-font, system-ui, sans-serif); white-space: nowrap; display: none;
+  position: absolute; top: -18px; padding: 1px 5px; border-radius: var(--ds-r-in, 4px); background: var(--mj-accent, #a7c080); color: var(--mj-accent-fg, #1e2326);
+  font: 600 11px/14px var(--mj-font-ui, system-ui, sans-serif); white-space: nowrap; display: none;
 }
 .mah-ov-grip[data-drag] span, .mah-ov-grip:hover span { display: block; }
 .mah-ov-gap {
-  position: absolute; pointer-events: auto; transform: translate(-50%, -50%); min-width: 14px; box-sizing: border-box; padding: 1px 4px; border-radius: 3px;
-  background: var(--mj-margin, #8f5b00); color: var(--mj-margin-fg, #fff); font: 600 11px/12px var(--mj-font, system-ui, sans-serif); font-variant-numeric: tabular-nums;
-  text-align: center; cursor: ew-resize; touch-action: none; box-shadow: 0 1px 3px rgba(0,0,0,.24);
+  position: absolute; pointer-events: auto; transform: translate(-50%, -50%); min-width: 14px; box-sizing: border-box; padding: 1px 4px; border-radius: var(--ds-r-in, 3px);
+  background: var(--mj-margin, #8f5b00); color: var(--mj-margin-fg, #fff); font: 600 11px/12px var(--mj-font-ui, system-ui, sans-serif); font-variant-numeric: tabular-nums;
+  text-align: center; cursor: ew-resize; touch-action: none; box-shadow: var(--mj-elevation-sm, 0 1px 3px rgb(0 0 0 / 0.24));
 }
-.mah-ov-gap:is(:hover, [data-drag]) { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent), 0 1px 3px rgba(0,0,0,.24); }
+.mah-ov-gap:is(:hover, [data-drag]) { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent); }
 `;
 
 /** Columns of a row (in order). */

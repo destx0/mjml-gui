@@ -79,7 +79,7 @@ export function iconPackStep(): PaletteStep {
   const was = readIconPack();
   return {
     title: 'Icon pack',
-    placeholder: 'Duotone, Line, Solid, Sharp…',
+    placeholder: 'Duotone, Line, Solid, Sharp, Colorful…',
     items: () =>
       ICON_PACKS.map(
         (p): PaletteItem => ({
@@ -194,11 +194,19 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
       'app.look.tactile': { checked: currentLook() === 'tactile', run: () => void applyLook('tactile', true) },
       'app.look.swiss': { checked: currentLook() === 'swiss', run: () => void applyLook('swiss', true) },
       'app.look.terminal': { checked: currentLook() === 'terminal', run: () => void applyLook('terminal', true) },
+      'app.look.blender': { checked: currentLook() === 'blender', run: () => void applyLook('blender', true) },
+      'app.look.linear': { checked: currentLook() === 'linear', run: () => void applyLook('linear', true) },
+      'app.look.paper': { checked: currentLook() === 'paper', run: () => void applyLook('paper', true) },
       'app.iconPack': { value: getIconPackInfo(currentIconPack()).name, step: iconPackStep },
       'app.iconPack.duotone': { checked: currentIconPack() === 'duotone', run: () => void applyIconPack('duotone', true) },
       'app.iconPack.line': { checked: currentIconPack() === 'line', run: () => void applyIconPack('line', true) },
       'app.iconPack.solid': { checked: currentIconPack() === 'solid', run: () => void applyIconPack('solid', true) },
       'app.iconPack.sharp': { checked: currentIconPack() === 'sharp', run: () => void applyIconPack('sharp', true) },
+      'app.iconPack.colorful': { checked: currentIconPack() === 'colorful', run: () => void applyIconPack('colorful', true) },
+      'app.iconPack.pastel': { checked: currentIconPack() === 'pastel', run: () => void applyIconPack('pastel', true) },
+      'app.iconPack.warm': { checked: currentIconPack() === 'warm', run: () => void applyIconPack('warm', true) },
+      'app.iconPack.squircle': { checked: currentIconPack() === 'squircle', run: () => void applyIconPack('squircle', true) },
+      'app.iconPack.jewel': { checked: currentIconPack() === 'jewel', run: () => void applyIconPack('jewel', true) },
       'app.update': canUpdateApp() && (() => checkForAppUpdate()),
       'view.fullscreen': !!document.documentElement.requestFullscreen && {
         checked: !!document.fullscreenElement,

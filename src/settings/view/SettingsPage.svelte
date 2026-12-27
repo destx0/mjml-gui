@@ -7,7 +7,10 @@
   import { onMount, tick, untrack } from 'svelte';
   import AppHeader from '../../ui/kit/AppHeader.svelte';
   import Button from '../../ui/kit/Button.svelte';
-  import Icon from '../../ui/kit/Icon.svelte';
+  import EmptyState from '../../ui/kit/EmptyState.svelte';
+  import NavRow from '../../ui/kit/NavRow.svelte';
+  import PageBody from '../../ui/kit/PageBody.svelte';
+  import PageRail from '../../ui/kit/PageRail.svelte';
   import { floatingLayerOpen } from '../../ui/kit/layers';
   import SearchField from '../../ui/kit/SearchField.svelte';
   import { fromStore } from '../../ui/kit/store';
@@ -32,7 +35,7 @@
   search.forgive();
   provideSearch(search);
   let searchEl = $state<HTMLInputElement>();
-  let main = $state<HTMLElement>();
+  let main = $state<HTMLElement | null>();
 
   const pages = [...new Set(SETTINGS_SECTIONS.map((s) => s.group))].map((title) => ({ title, sections: SETTINGS_SECTIONS.filter((s) => s.group === title) }));
   const page = $derived(pages.find((p) => p.sections.some((s) => s.id === active)) || pages[0]);
@@ -105,50 +108,43 @@
 <svelte:document onkeydowncapture={onKey} />
 
 <div class="ui page-overlay" role="region" aria-label="Settings" data-page="settings">
-  <AppHeader title="Settings" icon="settings" {onHome} {onMenu} onClose={ctx.close}>
+  <AppHeader title="Settings" icon="settings" tabless {onHome} {onMenu} onClose={ctx.close}>
     {#snippet center()}
-      <SearchField bind:el={searchEl} bind:value={search.query} hint="/" placeholder="Search settings" aria-label="Search settings" class="max-w-[420px]" />
+      <SearchField bind:el={searchEl} bind:value={search.query} hint="/" placeholder="Search settings" aria-label="Search settings" />
     {/snippet}
     {#snippet actions()}
       {#if changed.current || search.changedOnly}
-        <Button variant="ghost" aria-pressed={search.changedOnly} class="aria-pressed:bg-accent aria-pressed:text-foreground" title="Only the settings that aren’t at their default" onclick={() => (search.changedOnly = !search.changedOnly)}>
+        <Button variant="ghost" aria-pressed={search.changedOnly} title="Only the settings that aren’t at their default" onclick={() => (search.changedOnly = !search.changedOnly)}>
           Changed <span class="tabular text-fg-3">{changed.current}</span>
         </Button>
       {/if}
     {/snippet}
   </AppHeader>
 
-  <div class="grid min-h-0 grid-cols-[212px_minmax(0,1fr)]">
-    <nav class="mj-slide mj-kinds overflow-y-auto [--mj-slide:var(--mj-active)] border-r border-line-2 bg-chrome px-2 pb-4 pt-3" aria-label="Settings categories">
+  <div class="flex min-h-0">
+    <PageRail as="nav" label="Settings categories" class="mj-kinds flex flex-col gap-0.5">
       {#each pages as p (p.title)}
-        <button
-          type="button"
-          data-section={p.sections[0].id}
-          aria-current={!search.active && p === page ? 'page' : undefined}
-          class="flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm text-fg-2 transition-colors duration-100 hover:bg-hover hover:text-fg aria-[current=page]:bg-active aria-[current=page]:font-medium aria-[current=page]:text-fg"
-          onclick={() => select(p.sections[0].id)}>
-          <Icon name={p.sections[0].icon} size={15} class="text-fg-3" />
-          {p.title}
-        </button>
+        <NavRow icon={p.sections[0].icon} current={!search.active && p === page && 'page'} data-section={p.sections[0].id} onclick={() => select(p.sections[0].id)}>{p.title}</NavRow>
       {/each}
-    </nav>
+    </PageRail>
 
-    <main bind:this={main} class="overflow-y-auto bg-ground">
-      <div class="mx-auto max-w-[700px] px-10 pb-28 pt-7">
-        {#if search.active}
-          {#each SETTINGS_SECTIONS as s (s.id)}
-            <SectionBody spec={s} {ctx} />
-          {/each}
-          {#if search.count === 0}
-            <p class="py-16 text-center text-base text-fg-3" data-empty>{search.query.trim() ? `No settings match “${search.query.trim()}”.` : 'Everything is at its default.'}</p>
-          {/if}
-        {:else}
-          {#key page.title}
-            {#each page.sections as s (s.id)}<SectionBody spec={s} {ctx} />{/each}
-          {/key}
+    <PageBody bind:el={main} column="mx-auto max-w-[720px] pb-28">
+      {#if search.active}
+        {#each SETTINGS_SECTIONS as s (s.id)}
+          <SectionBody spec={s} {ctx} />
+        {/each}
+        {#if search.count === 0}
+          {const words = $derived(search.query.trim())}
+          <EmptyState scene="search" title={words ? `No settings match “${words}”` : 'Everything is at its default'} text={words ? 'Try another word for it.' : undefined}>
+            <Button onclick={() => ((search.query = ''), (search.changedOnly = false))}>Show every setting</Button>
+          </EmptyState>
         {/if}
-      </div>
-    </main>
+      {:else}
+        {#key page.title}
+          {#each page.sections as s (s.id)}<SectionBody spec={s} {ctx} />{/each}
+        {/key}
+      {/if}
+    </PageBody>
   </div>
 </div>
 
@@ -159,9 +155,9 @@
   @keyframes -global-setting-flash {
     0%,
     40% {
-      background: var(--mj-accent-soft, rgb(128 128 128 / 0.16));
-      box-shadow: 0 0 0 10px var(--mj-accent-soft, rgb(128 128 128 / 0.16));
-      border-radius: 4px;
+      background: var(--mj-accent-soft);
+      box-shadow: 0 0 0 10px var(--mj-accent-soft);
+      border-radius: var(--ds-r-in);
     }
   }
 </style>

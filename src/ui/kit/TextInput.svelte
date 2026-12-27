@@ -8,4 +8,4 @@
   let { value = $bindable(''), mono = false, class: cls = '', el = $bindable(), ...rest }: Props = $props();
 </script>
 
-<Input bind:ref={() => el ?? null, (v) => (el = v as typeof el)} bind:value class={cn('w-auto', mono && 'font-mono text-xs', cls)} {...rest} />
+<Input bind:ref={() => el ?? null, (v) => (el = v as typeof el)} bind:value class={cn('w-auto', mono && 'font-mono', cls)} {...rest} />

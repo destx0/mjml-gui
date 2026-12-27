@@ -36,7 +36,7 @@ export async function recordKeys(cmd: { id: string; title: string; keys?: string
           el(
             'kbd',
             {
-              style: `display:grid;place-items:center;min-width:34px;height:34px;padding:0 10px;border-radius:8px;font:500 15px/1 inherit;background:var(--mj-raised-2,rgb(128 128 128/.16));color:inherit;opacity:${chord ? 1 : 0.55}`,
+              style: `display:grid;place-items:center;min-width:34px;height:34px;padding:0 10px;border-radius:var(--ds-r-pop);font:500 15px/1 inherit;background:var(--mj-raised-2,rgb(128 128 128/.16));color:inherit;opacity:${chord ? 1 : 0.55}`,
             },
             k,
           ),

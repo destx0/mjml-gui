@@ -11,8 +11,8 @@
 </script>
 
 <section class="mt-9 first:mt-0" hidden={search.active && !rows.any} aria-label={title}>
-  <div class="mb-1 flex min-h-7 items-center justify-between gap-4">
-    <h3 class="text-sm font-semibold text-fg-2">{title}</h3>
+  <div class="mb-1 flex min-h-(--ds-ctl) items-center justify-between gap-4">
+    <h3 data-ds="label">{title}</h3>
     {#if aside}{@render aside()}{/if}
   </div>
   <div>{@render children()}</div>

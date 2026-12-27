@@ -2,7 +2,7 @@
 import grapesjs, { Editor } from 'grapesjs';
 import { flushSync } from 'svelte';
 import mahmail from '../../src';
-import { cmdReleases, cmdStudio } from '../../src/core/contracts';
+import { cmdPngFixer, cmdReleases, cmdSendPanel, cmdStudio } from '../../src/core/contracts';
 import { loadCompat } from '../../src/compat/data';
 import CompatPage from '../../src/compat/view/CompatPage.svelte';
 import { ensureStudioCss } from '../../src/htmlTools/studioCss';
@@ -153,6 +153,32 @@ describe('tabs over a real session', () => {
     await wait(300);
     expect(document.querySelector('[data-page="compat"]')).toBeNull();
     expect(covered()).toBeFalsy();
+  });
+
+  test.each([[cmdSendPanel, 'send'], [cmdPngFixer, 'png'], [cmdReleases, 'releases']])('%s closed with Esc: its tab stays, and the email on screen is the lit one', async (cmd, kind) => {
+    const a = await soon(ctrl.openTarget(email(ids[0], 'Welcome.mah')));
+    const strip = mountViewStrip(ctrl);
+    document.body.append(strip.el);
+    const lit = () => strip.el.querySelector<HTMLElement>('[aria-selected="true"]')?.dataset.viewId;
+    editor.runCommand(cmd);
+    await until(() => ctrl.getActiveView()!.target.kind === kind);
+    expect(lit()).not.toBe(a.id);
+    editor.stopCommand(cmd);
+    await until(() => ctrl.getActiveView()!.id === a.id);
+    expect(lit()).toBe(a.id);
+    expect(ctrl.getActiveSet().views.map((v) => v.target.kind)).toEqual(['email', kind]);
+    strip.destroy();
+  });
+
+  test('Send closed over Studio: Studio is the lit one', async () => {
+    await soon(ctrl.openTarget(email(ids[0], 'Welcome.mah')));
+    const studio = await soon(ctrl.openTarget({ kind: 'studio' }));
+    editor.runCommand(cmdSendPanel);
+    expect(ctrl.getActiveView()!.target.kind).toBe('send');
+    editor.stopCommand(cmdSendPanel);
+    await until(() => ctrl.getActiveView()!.id === studio.id);
+    editor.stopCommand(cmdStudio);
+    await until(() => ctrl.getActiveView()!.target.kind === 'email');
   });
 
   test('the searches of Compatibility and the release log stay with several tabs open, and keep the focus', async () => {

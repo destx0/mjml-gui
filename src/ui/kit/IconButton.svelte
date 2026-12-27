@@ -17,7 +17,7 @@
   size={size === 'sm' ? 'icon-sm' : 'icon'}
   title={label}
   aria-label={label}
-  class={cn('text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground', cls)}
+  class={cn('text-fg-3', cls)}
   {...rest as Record<string, unknown>}>
   <Icon name={icon} size={size === 'sm' ? 14 : 16} />
 </UiButton>

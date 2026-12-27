@@ -73,7 +73,7 @@
 </div>
 
 <div class="flex-none p-2">
-  <div bind:this={tabs} role="tablist" aria-label="Inboxes" class="grid auto-cols-fr grid-flow-col gap-0.5 rounded-md bg-raised p-0.5">
+  <div bind:this={tabs} role="tablist" aria-label="Inboxes" class="grid auto-cols-fr grid-flow-col" data-ds="seg">
     {#each groups as g, i (g)}
       {const n = $derived(tickedIn(g))}
       <button
@@ -83,14 +83,14 @@
         aria-selected={g === open}
         tabindex={g === open ? 0 : -1}
         title={one ? g : `${g}: ${n} of ${ui.clients.filter((c) => c.group === g).length} shown`}
-        class={['grid h-7 place-items-center rounded-sm', g === open ? 'bg-raised-2 text-fg' : 'text-fg-2 hover:bg-hover', !one && !n && 'opacity-40 grayscale']}
+        class={['grid h-(--ds-ctl) place-items-center', !one && !n && 'opacity-40 grayscale']}
         onclick={() => browse(g)}
         onkeydown={(e) => onTabKey(e, i)}>{@html clientGroupIcon(g, 'block size-3.5 object-contain')}</button>
     {/each}
   </div>
 
-  <div class="flex items-center gap-1.5 px-1.5 pb-0.5 pt-2 text-2xs font-semibold text-fg-3">
-    <span class="flex-1">{open}</span>
+  <div class="flex items-center gap-1.5 px-1.5 pb-0.5 pt-2 text-2xs text-fg-3">
+    <span class="flex-1" data-ds="label">{open}</span>
     {#if !one}<span class="tabular font-normal">{tickedIn(open)} of {listed.length}</span>{/if}
     <button type="button" class="-mr-1 grid size-5 place-items-center rounded-sm hover:bg-hover hover:text-fg" title="Order and hide emulators" aria-label="Order and hide emulators" onclick={() => act.emulatorSettings()}><Icon name="settings" size={12} /></button>
   </div>
@@ -104,10 +104,10 @@
         title={c.title}
         data-client={c.id}
         {@attach context(() => menuFor(c))}
-        class={['flex h-6.5 w-full items-center gap-2 rounded-md px-1.5', one && on ? 'bg-primary-soft font-medium text-fg' : 'text-fg-2 hover:bg-hover hover:text-fg']}
+        class={['flex h-6.5 w-full items-center gap-2 rounded-md px-1.5', one && on ? 'bg-(--ds-row-on) font-medium text-(--ds-row-on-ink) shadow-(--ds-row-on-shadow)' : 'text-fg-2 hover:bg-hover hover:text-fg']}
         onclick={() => act.client(c.id)}>
         {#if !one}
-          <span class={['grid size-3.5 flex-none place-items-center rounded-sm', on ? 'bg-primary text-primary-foreground' : 'text-transparent shadow-[inset_0_0_0_1.5px_var(--mj-fg-3)]']}><Icon name="check" size={10} /></span>
+          <span class={['grid size-3.5 flex-none place-items-center rounded-sm', on ? 'bg-primary text-primary-foreground' : 'text-transparent inset-ring-[1.5px] inset-ring-fg-3']}><Icon name="check" size={10} /></span>
         {/if}
         <span class="truncate-1 min-w-0 flex-1">{c.name}</span>
         {#if c.failed}<Icon name="alert" size={12} class="text-danger" />{/if}

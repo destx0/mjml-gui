@@ -38,7 +38,8 @@
   {:else}
     <div class="flex flex-none flex-col gap-1.5 p-2">
       <textarea
-        class="min-h-11 resize-y rounded-md bg-field px-2 py-1.5 outline-none focus:outline-1 focus:outline-primary"
+        data-slot="input"
+        class="min-h-11 resize-y px-2 py-1.5"
         rows="2"
         placeholder="Describe this version"
         aria-label="Version description"
@@ -67,7 +68,7 @@
       </div>
       <ul class="flex-none list-none px-1.5 pb-2">
         {#each s.changes as c (c.path)}
-          <li class="group flex h-6 items-center gap-0.5 rounded-sm pr-2 hover:bg-hover" data-change={c.path} {@attach context(() =>
+          <li data-ds="row" class="group flex h-(--ds-row) items-center gap-0.5 pr-2" data-change={c.path} {@attach context(() =>
               tidy([
                 titled(leaf(c.path), kindIcon(c.path), c.state),
                 { label: 'Show changes', icon: 'compare', run: () => actions.openWorkingDiff(c.path) },
@@ -95,8 +96,8 @@
               <span class="truncate-1 min-w-0 text-2xs text-fg-3">{dirOf(c.path)}</span>
             </button>
             <span class="hidden flex-none group-hover:inline-flex group-focus-within:inline-flex">
-              {#if c.state !== 'deleted'}<IconButton size="sm" icon="code" class="size-5" label={`Open ${leaf(c.path)}`} onclick={() => actions.open(c.path)} />{/if}
-              <IconButton size="sm" icon="undo" class="size-5" label={`Discard changes to ${leaf(c.path)}`} onclick={() => actions.discard([c.path])} />
+              {#if c.state !== 'deleted'}<IconButton size="sm" icon="code" label={`Open ${leaf(c.path)}`} onclick={() => actions.open(c.path)} />{/if}
+              <IconButton size="sm" icon="undo" label={`Discard changes to ${leaf(c.path)}`} onclick={() => actions.discard([c.path])} />
             </span>
             <span class={['w-3 flex-none text-center font-mono text-2xs font-semibold', LETTER_CLASS[c.state]]} title={`${LETTER_TITLE[c.state]} since the last version`}>{LETTER[c.state]}</span>
           </li>

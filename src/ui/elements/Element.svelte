@@ -46,7 +46,7 @@
 <button
   type="button"
   draggable="true"
-  class={['select-none active:bg-primary-soft', LOOKS[look], first && (look === 'picture' ? '[&>[data-paper]]:outline-2' : 'bg-active')]}
+  class={['select-none active:bg-primary-soft', LOOKS[look], first && (look === 'picture' ? '[&>[data-paper]]:outline-2' : 'bg-(--ds-row-on)')]}
   data-mah-block={item.id}
   {title}
   aria-label={item.shape ? item.label : undefined}>
@@ -56,7 +56,7 @@
   {:else if look === 'chip'}
     {name}
   {:else if item.component}
-    <Paper {item} {previews} {drawn} thumb={{ width: 31, height: 22 }} class="flex-none rounded-[2px]" />
+    <Paper {item} {previews} {drawn} thumb={{ width: 31, height: 22 }} class="flex-none rounded-sm" />
     <span class="truncate-1 min-w-0">{name}</span>
   {:else}
     <span class={['flex-none text-fg-2 [&>svg]:block [&>svg]:size-full', look === 'block' ? 'h-[34px] w-12' : look === 'row' ? 'h-[22px] w-[31px]' : 'h-6 w-[34px]']}>{@html drawing}</span>

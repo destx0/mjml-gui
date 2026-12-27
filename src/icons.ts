@@ -1,7 +1,7 @@
 /**
  * Barrel facade for mahMail's unified offline icon registry (`src/icons/`).
  * Keeps all existing imports (`uiIcon`, `iconBody`, `uiIconBodies`, `UiIconName`)
- * valid while exposing the 4 switchable icon packs (`duotone`, `line`, `solid`, `sharp`).
+ * valid while exposing the 9 switchable icon packs (`ICON_PACKS`).
  */
 export { DUOTONE as uiIconBodies, DUOTONE_TONES } from './icons/duotone';
 export {

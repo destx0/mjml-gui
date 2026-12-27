@@ -94,7 +94,7 @@
       <button
         type="button"
         bind:this={branchEl}
-        class="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm px-1.5 text-left font-semibold hover:bg-hover"
+        class="flex h-(--ds-ctl-sm) min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left font-semibold hover:bg-hover"
         title={`Branch: ${s.branch}. Switch, create, merge or delete branches${away ? `.\n${away.ahead} not on ${away.name} yet, ${away.behind} only there` : ''}${s.own ? '.\nThis history is mahMail’s own (.mahmail-history): the browser can’t open a .git folder here' : ''}`}
         aria-haspopup="menu"
         data-branch
@@ -115,7 +115,9 @@
         <li data-version={v ? v.oid : 'working'} {@attach context(() => menuFor(v))}>
           <button
             type="button"
-            class={['flex w-full items-stretch pl-1.5 pr-2.5 text-left', open ? 'bg-active' : 'hover:bg-hover']}
+            data-ds="row"
+            data-selected={open || undefined}
+            class="flex w-full items-stretch pl-1.5 pr-2.5 text-left"
             aria-expanded={open}
             title={v ? `${v.message}\n${v.oid}\n${new Date(v.timestamp).toLocaleString()}` : undefined}
             onclick={() => actions.select(v)}>
@@ -125,7 +127,7 @@
                 <span class="flex min-w-0 flex-wrap items-center gap-1">
                   {#each v.refs as r (r.name)}
                     <span
-                      class={['inline-flex h-4 max-w-full items-center rounded-sm px-1.5 text-[11px] font-semibold', r.current ? 'text-fg' : 'bg-raised-2 text-fg-2']}
+                      class={['inline-flex h-4 max-w-full items-center rounded-sm px-1.5 text-3xs font-semibold', r.current ? 'text-fg' : 'bg-raised-2 text-fg-2']}
                       style:background={r.current ? `color-mix(in srgb, ${GRAPH_COLORS[row.color % GRAPH_COLORS.length]} 26%, transparent)` : undefined}><span class={['truncate-1', r.remote && 'font-normal']}>{r.name}</span></span>
                   {/each}
                   <span class="line-clamp-2 min-w-0 font-medium [overflow-wrap:anywhere]">{v.message}</span>

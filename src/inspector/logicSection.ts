@@ -29,15 +29,14 @@ export const LOGIC_PANEL_CSS = `
 .${CLS}-loop-row > .${CLS}-cond-var { grid-column: 2; }
 .${CLS}-cond-word { color: var(--mj-fg-2); font-size: 12px; }
 .${CLS}-cond input, .${CLS}-cond select, .${CLS}-loop-row input {
-  min-width: 0; height: 26px; padding: 0 7px; border: 1px solid transparent; border-radius: 5px;
-  background: var(--mj-input); color: var(--mj-fg); font: 12px var(--mj-mono, ui-monospace, monospace); outline: none;
+  min-width: 0; height: var(--ds-field-h); padding: 0 7px; border: 0; border-radius: var(--ds-r-ctl); box-shadow: var(--ds-field-shadow);
+  background: var(--ds-field); color: var(--mj-fg); font: 12px var(--mj-mono, ui-monospace, monospace);
 }
 .${CLS}-cond select { font-family: inherit; }
-.${CLS}-cond input:focus, .${CLS}-cond select:focus, .${CLS}-loop-row input:focus { border-color: var(--mj-accent); }
 .${CLS}-cond input[hidden] { display: none; }
 .${CLS}-cond-join {
-  align-self: flex-start; height: 20px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--mj-bg-3); color: var(--mj-fg-2);
-  font: 600 11px/20px var(--mj-font, sans-serif); cursor: pointer;
+  align-self: flex-start; height: 20px; padding: 0 8px; border: 0; border-radius: var(--ds-r-in); background: var(--mj-bg-3); color: var(--mj-fg-2);
+  font: 600 11px/20px var(--mj-font-ui, sans-serif); cursor: pointer;
 }
 /* “and” goes first: an “or” parts the groups. */
 .${CLS}-cond-join[data-join="or"] { align-self: stretch; margin: 6px 0; text-align: center; }
@@ -46,19 +45,18 @@ export const LOGIC_PANEL_CSS = `
 .${CLS}-cond select { width: 100%; }
 .${CLS}-logic-edit { display: grid; gap: 6px; }
 .${CLS}-tpl-code {
-  width: 100%; min-height: 56px; resize: vertical; padding: 7px 8px; border: 1px solid transparent; border-radius: 5px; box-sizing: border-box;
-  background: var(--mj-input); color: var(--mj-fg); font: 11.5px/17px var(--mj-mono, ui-monospace, monospace); outline: none; user-select: text;
+  width: 100%; min-height: 56px; resize: vertical; padding: 7px 8px; border: 0; border-radius: var(--ds-r-ctl); box-sizing: border-box;
+  background: var(--ds-field); box-shadow: var(--ds-field-shadow); color: var(--mj-fg); font: 12px/17px var(--mj-mono, ui-monospace, monospace); user-select: text;
   font-variant-ligatures: none;
 }
-.${CLS}-tpl-code:focus { border-color: var(--mj-accent); }
 .${CLS}-tpl-block { display: flex; flex-wrap: wrap; gap: 6px; }
 .${CLS}-tpl-block > .${CLS}-full { flex: 1; }
 .${CLS}-tpl-step {
-  height: 26px; padding: 0 9px; border: 0; border-radius: 5px; background: var(--mj-bg-2); color: var(--mj-fg-2);
-  font: 500 12px var(--mj-font, system-ui, sans-serif); cursor: pointer; white-space: nowrap;
+  height: var(--ds-field-h); padding: 0 9px; border: 0; border-radius: var(--ds-r-ctl); background: var(--ds-sheen), var(--ds-btn); box-shadow: var(--ds-btn-shadow); color: var(--mj-fg);
+  font: 500 12px var(--mj-font-ui, system-ui, sans-serif); cursor: pointer; white-space: nowrap;
 }
-.${CLS}-tpl-step:hover { background: var(--mj-bg-3); color: var(--mj-fg); }
-.${CLS}-tpl-add { background: none; color: var(--mj-accent); }
+.${CLS}-tpl-step:hover { background: var(--ds-sheen), var(--ds-btn-hover); }
+.${CLS}-tpl-add { background: none; box-shadow: none; color: var(--mj-accent); }
 .${CLS}-tpl-add:disabled { opacity: .45; cursor: default; }
 .${CLS}-tpl-step.is-current { background: var(--mj-accent-soft); color: var(--mj-fg); cursor: default; }
 `;

@@ -50,21 +50,15 @@ export const WIDTH_PRESETS: { width: number; key: string }[] = [
 const STYLES = `
 .${CLS}-dock {
   position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 8;
-  max-width: calc(100% - 20px); padding: 0; border-radius: 999px;
-  background: color-mix(in srgb, var(--mj-bg, #21272c) 88%, transparent);
-  box-shadow: var(--mj-shadow, 0 8px 24px rgba(0, 0, 0, 0.4));
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  opacity: 0.78;
-  transition: bottom 0.18s cubic-bezier(.2,.8,.2,1), opacity 0.16s ease, border-radius 0.18s ease, padding 0.18s ease;
+  max-width: calc(100% - 20px); padding: 0; border-radius: var(--ds-round);
+  transition: bottom 0.18s cubic-bezier(.2,.8,.2,1), border-radius 0.18s ease, padding 0.18s ease;
 }
 /* Invisible bottom hover cushion so drifting near the bottom edge wakes the dock. */
 .${CLS}-dock::before {
   content: ''; position: absolute; inset: -10px -22px -12px -22px; z-index: -1;
 }
-.${CLS}-dock:hover, .${CLS}-dock.is-open { opacity: 1; }
 .${CLS}-dock.is-open {
-  bottom: 14px; padding: 4px; border-radius: 12px;
-  background: color-mix(in srgb, var(--mj-bg, #21272c) 94%, transparent);
+  bottom: 14px; padding: 4px; border-radius: var(--ds-r-dialog);
 }
 .${CLS}-dock:not(.is-open) > .${CLS} { display: none; }
 .${CLS}-dock.is-open > .${CLS} { animation: ${CLS}-in 0.16s cubic-bezier(.2,.8,.2,1); }
@@ -75,11 +69,10 @@ const STYLES = `
 }
 .${CLS}-pill {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
-  border: 0; border-radius: 999px; background: none; color: var(--mj-fg, #ddd);
-  font: 600 12px/1 var(--mj-font, Helvetica, Arial, sans-serif); font-variant-numeric: tabular-nums;
+  border: 0; border-radius: var(--ds-round); background: none; color: var(--mj-fg, #ddd);
+  font: 600 12px/1 var(--mj-font-ui, Helvetica, Arial, sans-serif); font-variant-numeric: tabular-nums;
   cursor: pointer; white-space: nowrap; user-select: none;
 }
-.${CLS}-pill:focus-visible { outline: 2px solid var(--mj-accent, #2f7fae); outline-offset: 2px; }
 .${CLS}-pill-ico { display: inline-flex; color: var(--mj-fg-2, #9da9a0); }
 .${CLS}-pill-ico svg { width: 13px; height: 13px; display: block; }
 .${CLS}-pill-px { letter-spacing: 0.01em; }
@@ -94,23 +87,19 @@ const STYLES = `
 .${CLS}-pill-lenses { display: inline-flex; align-items: center; gap: 4px; }
 .${CLS}-pill-lenses:empty { display: none; }
 .${CLS}-pill-badge {
-  display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: var(--ds-round);
   background: var(--mj-accent-soft, rgba(127, 187, 179, 0.18)); color: var(--mj-accent, #7fbbb3);
-  font-size: 10.5px; font-weight: 600;
+  font-size: 11px; font-weight: 600;
 }
 .${CLS}-pill-badge svg { width: 10px; height: 10px; display: block; }
-.${CLS}-pin-btn { width: 26px; height: 28px; border-radius: 7px; opacity: 0.65; }
-.${CLS}-pin-btn:hover { opacity: 1; }
-.${CLS}-pin-btn[aria-pressed="true"] { opacity: 1; background: var(--mj-accent-soft, var(--mjd-thumb)); color: var(--mj-accent, #7fbbb3); }
+.${CLS}-pin-btn { width: 26px; height: 28px; border-radius: var(--ds-r-ctl); }
+.${CLS}-pin-btn[aria-pressed="true"] { background: var(--ds-row-on); color: var(--ds-rail-on-ink); }
 .${CLS}, .${CLS}-pop {
   /* Popovers live in <body> (outside the dock): they need the tokens too. */
   --mjd-track: var(--mj-bg-2, rgba(0, 0, 0, 0.28));
-  --mjd-line: transparent;
   --mjd-hover: var(--mj-hover, rgba(255, 255, 255, 0.07));
-  --mjd-thumb: var(--mj-thumb, rgba(255, 255, 255, 0.13));
-  --mjd-menu: var(--mj-bg, #232429);
   color: var(--mj-fg, #ddd);
-  font-family: var(--mj-font, Helvetica, Arial, sans-serif);
+  font-family: var(--mj-font-ui, Helvetica, Arial, sans-serif);
 }
 .${CLS} {
   display: flex; align-items: center; gap: 4px;
@@ -121,33 +110,26 @@ const STYLES = `
 
 /* Segmented tier switch */
 .${CLS}-seg {
-  position: relative; display: flex; padding: 2px; gap: 2px;
-  background: var(--mjd-track); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--mjd-line);
+  position: relative; display: flex;
 }
 .${CLS}-thumb {
-  position: absolute; top: 2px; bottom: 2px; left: 0; width: 0; border-radius: 6px;
-  background: var(--mjd-thumb); box-shadow: 0 0 0 1px var(--mj-line, transparent), 0 1px 2px rgba(0, 0, 0, 0.12);
+  position: absolute; top: 2px; bottom: 2px; left: 0; width: 0;
   transition: transform 0.22s cubic-bezier(.3,.7,.3,1), width 0.22s cubic-bezier(.3,.7,.3,1);
   pointer-events: none;
 }
 .${CLS}-thumb[data-instant] { transition: none; }
 .${CLS}-tier {
   position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 5px;
-  width: 30px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none;
-  cursor: pointer; color: var(--mj-fg-2); opacity: 0.78; transition: opacity 0.15s, background 0.15s, color 0.15s;
+  width: 30px; height: 26px; padding: 0; cursor: pointer;
 }
-.${CLS}-tier:hover { opacity: 1; color: var(--mj-fg); }
 .${CLS}-tier:not([aria-checked="true"]):hover { background: var(--mjd-hover); }
-.${CLS}-tier[aria-checked="true"] { opacity: 1; color: var(--mj-fg); }
-.${CLS}-tier:focus-visible, .${CLS}-chip:focus-within, .${CLS}-icon-btn:focus-visible {
-  outline: 2px solid var(--mj-accent, #2f7fae); outline-offset: 1px;
-}
+.${CLS}-chip:focus-within { outline: var(--ds-focus); outline-offset: -1px; }
 .${CLS}-tier-name {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 .${CLS}-dot {
-  position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%;
+  position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: var(--ds-round);
   background: var(--mj-override, currentColor); display: none;
 }
 .${CLS}-tier[data-overridden] .${CLS}-dot { display: block; }
@@ -155,33 +137,30 @@ const STYLES = `
 /* Width chip */
 .${CLS}-chip {
   display: flex; align-items: center; height: 30px; padding: 0 2px 0 8px; gap: 4px;
-  background: var(--mjd-track); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--mjd-line);
+  background: var(--mjd-track); border-radius: var(--ds-r-ctl);
 }
 .${CLS}-width {
-  width: 38px; padding: 0; border: 0; outline: 0; background: none; color: inherit;
+  width: 38px; padding: 0; border: 0; outline: 0 !important; background: none; color: inherit;
   font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right;
 }
 .${CLS}-unit { color: var(--mj-fg-3); font-size: 12px; margin-left: -2px; }
 .${CLS}-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--mj-line-2, rgba(255, 255, 255, 0.14)); flex: none; }
 .${CLS}-icon-btn {
   display: flex; align-items: center; justify-content: center; width: 26px; height: 26px;
-  border: 0; border-radius: 6px; background: none; color: var(--mj-fg-2); cursor: pointer;
+  border: 0; border-radius: var(--ds-r-ctl); background: none; color: var(--mj-fg-2); cursor: pointer;
   transition: color 0.15s, background 0.15s, opacity 0.15s;
 }
 .${CLS}-icon-btn:hover, .${CLS}-icon-btn[aria-expanded="true"] { color: var(--mj-fg); background: var(--mjd-hover); }
 .${CLS}-toggle {
-  width: auto; min-width: 28px; height: 28px; padding: 0 8px; gap: 5px; border-radius: 7px;
+  width: auto; min-width: 28px; height: 28px; padding: 0 8px; gap: 5px; border-radius: var(--ds-r-ctl);
 }
 .${CLS}-toggle > span { font-size: 12px; font-weight: 500; }
-.${CLS}-toggle[aria-pressed="true"] { background: var(--mj-accent-soft, var(--mjd-thumb)); color: var(--mj-accent, #7fbbb3); }
+.${CLS}-toggle[aria-pressed="true"] { background: var(--ds-row-on); color: var(--ds-rail-on-ink); }
 
 /* Popovers (presets menu, scale, clients) */
 .${CLS}-pop {
   position: fixed; z-index: 1000; min-width: 220px; padding: 6px;
-  background: #232429; background: var(--mjd-menu); color: var(--mj-fg, #ddd); border-radius: 10px;
-  font-family: var(--mj-font, Helvetica, Arial, sans-serif); /* popovers sit outside the editor */
   font-size: 12px; line-height: 1; user-select: none; white-space: nowrap;
-  box-shadow: var(--mj-shadow, 0 12px 32px rgba(0, 0, 0, 0.45));
   opacity: 0; transform: translateY(-4px); transition: opacity 0.14s, transform 0.14s;
 }
 .${CLS}-pop[data-above] { transform: translateY(4px); }
@@ -191,12 +170,11 @@ const STYLES = `
 .${CLS}-pop svg { width: 16px; height: 16px; flex: none; }
 .${CLS}-preset {
   display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 10px; width: 100%;
-  padding: 8px 10px; border: 0; border-radius: 6px; background: none; cursor: pointer; text-align: left;
+  padding: 8px 10px; border: 0; border-radius: var(--ds-r-ctl); background: none; cursor: pointer; text-align: left;
 }
-.${CLS}-preset:hover, .${CLS}-preset:focus-visible { background: var(--mjd-hover); outline: none; }
-.${CLS}-preset[aria-current="true"] { background: var(--mjd-thumb); }
-.${CLS}-preset-name { opacity: 0.9; }
-.${CLS}-preset-px { font-variant-numeric: tabular-nums; opacity: 0.55; }
+.${CLS}-preset:hover { background: var(--mjd-hover); }
+.${CLS}-preset:is([aria-current="true"], :focus-visible) { background: var(--ds-row-on); color: var(--ds-row-on-ink); box-shadow: var(--ds-row-on-shadow); outline: none !important; }
+.${CLS}-preset-px { font-variant-numeric: tabular-nums; color: var(--mj-fg-3); }
 .${CLS}-preset svg { opacity: 0.7; }
 
 /* Client previews menu */
@@ -206,16 +184,16 @@ const STYLES = `
 .${CLS}-pop-clients { width: 228px; max-height: min(560px, calc(100vh - 24px)); overflow: auto; white-space: normal; }
 .${CLS}-pop-clients .mjcp-clients { padding: 2px 0; }
 
-/* Inline in the app's status bar: flat, text-like, always visible. */
+/* Inline in the app's status bar: small and always visible, on the same strip as every other choice. */
 .${CLS}-inline { gap: 2px; height: 100%; font-size: 12px; font-weight: 500; color: var(--mj-fg-2); }
 .${CLS}-inline svg { width: 13px; height: 13px; }
-.${CLS}-inline .${CLS}-seg { padding: 0; gap: 1px; background: none; box-shadow: none; }
-.${CLS}-inline .${CLS}-thumb { top: 0; bottom: 0; border-radius: 5px; background: var(--mj-active); box-shadow: none; }
-.${CLS}-inline .${CLS}-tier { width: 24px; height: 24px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-seg { padding: 0; gap: 1px; }
+.${CLS}-inline .${CLS}-thumb { top: 0; bottom: 0; }
+.${CLS}-inline .${CLS}-tier { width: 24px; height: 24px; border-radius: var(--ds-r-ctl); }
 .${CLS}-inline .${CLS}-dot { top: 3px; right: 4px; width: 4px; height: 4px; }
-.${CLS}-inline .${CLS}-chip { height: 24px; padding: 0 6px; gap: 0; border-radius: 5px; background: none; box-shadow: none; cursor: text; }
-.${CLS}-inline .${CLS}-chip:hover, .${CLS}-inline .${CLS}-chip:focus-within { background: var(--mj-hover); }
-.${CLS}-inline .${CLS}-chip:focus-within { outline: 0; box-shadow: inset 0 0 0 1px var(--mj-accent); }
+.${CLS}-inline .${CLS}-chip { height: 24px; padding: 0 6px; gap: 0; border-radius: var(--ds-r-ctl); background: none; box-shadow: none; cursor: text; }
+.${CLS}-inline .${CLS}-chip:hover, .${CLS}-inline .${CLS}-chip:focus-within { background: var(--ds-row-hover); }
+.${CLS}-inline .${CLS}-chip:focus-within { outline-offset: -2px; }
 .${CLS}-inline .${CLS}-width { width: auto; min-width: 2ch; field-sizing: content; text-align: left; font-weight: 500; color: var(--mj-fg); }
 .${CLS}-inline .${CLS}-unit { margin: 0 0 0 1px; font-size: 12px; font-weight: 400; display: inline; }
 /* A faint presets caret; the number itself is typed into. */
@@ -224,8 +202,8 @@ const STYLES = `
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn[aria-expanded="true"] { opacity: .85; }
 .${CLS}-inline .${CLS}-scale-chip .${CLS}-unit { margin-left: 0; }
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn svg { width: 11px; height: 11px; }
-.${CLS}-inline .${CLS}-icon-btn { width: 24px; height: 24px; border-radius: 5px; }
-.${CLS}-inline .${CLS}-toggle { width: auto; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 5px; font-size: 12px; font-weight: 500; }
+.${CLS}-inline .${CLS}-icon-btn { width: 24px; height: 24px; border-radius: var(--ds-r-ctl); }
+.${CLS}-inline .${CLS}-toggle { width: auto; min-width: 24px; height: 24px; padding: 0 6px; border-radius: var(--ds-r-ctl); font-size: 12px; font-weight: 500; }
 .${CLS}-inline .${CLS}-toggle > span { font-weight: 500; }
 .${CLS}-inline .${CLS}-client-btn .${CLS}-client-caret { display: none; }
 .${CLS}-lenses { flex: 1; min-width: 0; }

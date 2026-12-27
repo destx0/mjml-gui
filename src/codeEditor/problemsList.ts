@@ -24,31 +24,29 @@ let closeOpen: (() => void) | null = null;
 
 export const PROBLEMS_CSS = `
 .${P} { position: fixed; z-index: 1001; width: 400px; max-width: calc(100vw - 16px); max-height: min(460px, 70vh); display: flex; flex-direction: column;
-  border-radius: 10px; background: var(--mj-bg, #232429); color: var(--mj-fg); font: 12px/17px var(--mj-font, sans-serif);
-  box-shadow: 0 0 0 1px var(--mj-line-2, rgba(255,255,255,.1)), 0 12px 32px rgba(0,0,0,.35); }
+  font: 12px/17px var(--mj-font-ui, sans-serif); }
 .${P}-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; }
 .${P}-title { font-weight: 600; flex: 1; }
 .${P}-count { color: var(--mj-fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.${P}-step { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
+.${P}-step { display: inline-flex; align-items: center; justify-content: center; width: var(--ds-ctl-sm); height: var(--ds-ctl-sm); padding: 0; border: 0; border-radius: var(--ds-r-ctl);
   background: none; color: var(--mj-fg-2); cursor: pointer; }
-.${P}-step:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${P}-step:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 .${P}-step svg { width: 14px; height: 14px; }
 .${P}-step--up svg { transform: rotate(180deg); }
 .${P}-list { overflow: auto; padding: 0 6px 6px; outline: none; }
 .${P}-empty { padding: 4px 6px 8px; color: var(--mj-fg-3); }
-.${P}-row { display: grid; grid-template-columns: 10px 1fr auto; align-items: start; gap: 9px; padding: 5px 6px; border-radius: 5px; cursor: pointer; color: var(--mj-fg-2); }
-.${P}-row:hover { background: var(--mj-hover); color: var(--mj-fg); }
-.${P}-row.is-active { background: var(--mj-bg-3, var(--mj-hover)); color: var(--mj-fg); }
-.${P}-row::before { content: ''; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--mj-danger, #e67e80); }
-.${P}-row--warning::before { background: var(--mj-warn, #dbbc7f); border-radius: 1px; transform: rotate(45deg) scale(.85); }
+.${P}-row { display: grid; grid-template-columns: 10px 1fr auto; align-items: start; gap: 9px; padding: 5px 6px; border-radius: var(--ds-r-ctl); cursor: pointer; color: var(--mj-fg-2); }
+.${P}-row:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
+.${P}-row.is-active { --mj-fg-3: var(--mj-fg-2); background: var(--ds-row-on); color: var(--ds-row-on-ink); box-shadow: var(--ds-row-on-shadow); }
+.${P}-row::before { content: ''; width: 7px; height: 7px; margin-top: 5px; border-radius: var(--ds-round); background: var(--mj-danger, #e67e80); }
+.${P}-row--warning::before { background: var(--mj-warn, #dbbc7f); border-radius: min(1px, var(--ds-r-in)); transform: rotate(45deg) scale(.85); }
 .${P}-row--info::before { background: var(--mj-fg-3); }
 .${P}-msg { overflow-wrap: anywhere; }
 .${P}-meta { display: block; color: var(--mj-fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .${P}-acts { display: flex; gap: 2px; visibility: hidden; }
 .${P}-row:hover .${P}-acts, .${P}-row.is-active .${P}-acts, .${P}-acts:focus-within { visibility: visible; }
-.${P}-ign { height: 20px; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--mj-fg-3); font: 500 12px var(--mj-font, sans-serif); cursor: pointer; white-space: nowrap; }
+.${P}-ign { height: 20px; padding: 0 6px; border: 0; border-radius: var(--ds-r-in); background: none; color: var(--mj-fg-3); font: 500 12px var(--mj-font-ui, sans-serif); cursor: pointer; white-space: nowrap; }
 .${P}-ign:hover { background: var(--mj-bg, #232429); color: var(--mj-fg); }
-.${P}-step:focus-visible, .${P}-ign:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 `;
 
 export function ensureProblemStyles() {

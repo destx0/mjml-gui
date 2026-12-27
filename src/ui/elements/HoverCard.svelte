@@ -21,7 +21,8 @@
 </script>
 
 <div
-  class="ui card pointer-events-none fixed z-[3100] w-[280px] overflow-hidden rounded-lg bg-popover text-2xs shadow-pop"
+  class="ui card pointer-events-none fixed z-[3100] w-[280px] overflow-hidden text-2xs"
+  data-ds="pop"
   data-element-card={item.id}
   role="tooltip"
   style:right={at.right === undefined ? undefined : `${at.right}px`}

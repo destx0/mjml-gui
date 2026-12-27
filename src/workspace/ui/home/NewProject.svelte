@@ -17,11 +17,11 @@
 
 <div class="ui grid gap-4">
   <label class="grid gap-1.5">
-    <span class="text-xs text-fg-2">Name</span>
+    <span data-ds="label">Name</span>
     <TextInput bind:value={name} class="w-full" placeholder="Acme newsletters" autocomplete="off" />
   </label>
   <div class="grid gap-1.5">
-    <span class="text-xs text-fg-2">Start with</span>
+    <span data-ds="label">Start with</span>
     <Segmented options={STARTS} value={start} onchange={(v) => (start = v)} label="Start with" />
   </div>
 </div>

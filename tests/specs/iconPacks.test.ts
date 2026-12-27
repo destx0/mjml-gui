@@ -14,13 +14,17 @@ import {
   readIconPack,
   uiIcon,
 } from '../../src/icons';
+import { ICON_COLOURS, ICON_COLOUR_CSS, ICON_HUES, PACK_TONES, TONED_PACKS, type TonedPack, withLiteralColours } from '../../src/icons/colors';
+import { TILES } from '../../src/icons/squircle';
 import { _resetIconPackState } from '../../src/icons/packs';
 import { compileMahSource } from '../../src/mah/compile';
 import { settingsSnapshot } from '../../src/settings/snapshot';
 import { openThemePicker } from '../../src/ui/themePicker';
 import { CATALOG } from '../../src/palette/catalog';
+import { listThemes } from '../../src/ui/theme';
+import { contrastRatio } from '../../src/ui/themeTokens';
 
-const PACK_IDS: IconPackId[] = ['duotone', 'line', 'solid', 'sharp'];
+const PACK_IDS: IconPackId[] = ['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel'];
 
 describe('Whole-app switchable icon packs', () => {
   beforeEach(() => {
@@ -31,13 +35,15 @@ describe('Whole-app switchable icon packs', () => {
     _resetIconPackState();
   });
 
-  test('registers 4 distinct packs covering 100% of icon names (including base) with valid SVG markup', () => {
+  test('registers 9 distinct packs covering 100% of icon names (including base) with valid SVG markup', () => {
     expect(ICON_PACKS.map((p) => p.id)).toEqual(PACK_IDS);
     expect(UI_ICON_NAMES).toContain('base');
-    expect(UI_ICON_NAMES.length).toBeGreaterThan(130);
+    expect(UI_ICON_NAMES.length).toBe(173);
+    expect(new Set(ICON_PACKS.map((p) => p.name)).size).toBe(9);
 
     for (const name of UI_ICON_NAMES) {
       const rendered = new Set<string>();
+      const bodies = new Set<string>();
       for (const pack of PACK_IDS) {
         const body = iconBody(name, pack);
         expect(body.trim().length, `${pack}:${name} body`).toBeGreaterThan(0);
@@ -50,9 +56,14 @@ describe('Whole-app switchable icon packs', () => {
         expect(svg).toContain(`data-pack="${pack}"`);
         expect(svg).toContain('viewBox="0 0 24 24"');
         rendered.add(svg);
+        bodies.add(body);
+        // A path that starts in the wrong place, or a sum gone wrong.
+        expect(body, `${pack}:${name}`).not.toMatch(/NaN|undefined|Infinity|z\s*m(?=[\d.-])/);
       }
-      // Every icon must have 4 distinct SVG renderings across the 4 packs.
-      expect(rendered.size, `distinct SVG across packs for "${name}"`).toBe(4);
+      // Every icon must have 9 distinct SVG renderings across the 9 packs.
+      expect(rendered.size, `distinct SVG across packs for "${name}"`).toBe(9);
+      // Duotone, Line and Sharp share a few lines and differ in weight; the coloured packs share none.
+      expect(bodies.size, `drawings of "${name}"`).toBeGreaterThanOrEqual(6);
     }
 
     // Verify genuine stylistic traits of each pack
@@ -66,6 +77,187 @@ describe('Whole-app switchable icon packs', () => {
     expect(packSvgAttrs('sharp').strokeLinecap).toBe('square');
     expect(packSvgAttrs('sharp').strokeLinejoin).toBe('miter');
     expect(iconBody('mobile', 'sharp')).not.toContain('rx=');
+  });
+
+  const huesOf = (body: string) => new Set(Array.from(body.matchAll(/var\(--mj-ic-([\w-]+),/g), (m) => m[1]));
+
+  test('Colorful draws every icon in its own colours, most of them in several, and all from the one palette', () => {
+    const known = new Set(Object.keys(ICON_COLOURS.dark));
+    const used = new Set<string>();
+    let several = 0;
+    for (const name of UI_ICON_NAMES) {
+      const body = iconBody(name, 'colorful');
+      const hues = huesOf(body);
+      expect(hues.size, name).toBeGreaterThan(0);
+      for (const h of hues) expect(known.has(h), `${name}: ${h}`).toBe(true);
+      if (hues.size > 1) several++;
+      hues.forEach((h) => used.add(h));
+      // The parts that move on hover are the ones that move in every pack.
+      expect(body.includes('mj-m'), `${name} motion`).toBe(iconBody(name, 'duotone').includes('mj-m'));
+      expect(new DOMParser().parseFromString(uiIcon(name, '', 'colorful').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '), 'image/svg+xml').querySelector('parsererror'), name).toBeNull();
+      const literal = withLiteralColours(body, 'light');
+      expect(literal, name).not.toContain('var(');
+    }
+    expect(several / UI_ICON_NAMES.length).toBeGreaterThan(0.7);
+    for (const h of ICON_HUES) expect(used.has(h), h).toBe(true);
+    // The tick is drawn by a stroke of length 1 (ui/feel.ts).
+    expect(iconBody('check', 'colorful')).toContain('pathLength="1"');
+    // Chevrons and grips stay quiet.
+    for (const name of ['chevron', 'grip', 'dots', 'moreVertical'] as const) expect([...huesOf(iconBody(name, 'colorful'))]).toEqual(['slate']);
+  });
+
+  test('Colorful’s hues stand out from every theme’s panels', () => {
+    for (const t of listThemes()) {
+      for (const h of ICON_HUES) {
+        // Amber only ever fills whole shapes.
+        const least = t.mode === 'dark' ? 3 : h === 'amber' ? 1.7 : 2.5;
+        for (const ground of ['--mj-bg', '--mj-canvas']) expect(contrastRatio(ICON_COLOURS[t.mode][h], t.vars[ground]), `${t.id} ${h} on ${ground}`).toBeGreaterThanOrEqual(least);
+      }
+    }
+  });
+
+  test('Colorful: the colours come with the page once, and give way to a button’s ink', () => {
+    applyIconPack('colorful');
+    applyIconPack('line');
+    applyIconPack('colorful');
+    const sheets = document.head.querySelectorAll('style[data-mah-icon-colours]');
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0].textContent).toBe(ICON_COLOUR_CSS);
+    for (const h of ICON_HUES) {
+      expect(ICON_COLOUR_CSS).toContain(`--mj-ic-${h}: ${ICON_COLOURS.dark[h]};`);
+      expect(ICON_COLOUR_CSS).toContain(`--mj-ic-${h}: ${ICON_COLOURS.light[h]};`);
+    }
+    const primary = ICON_COLOUR_CSS.split('\n').find((l) => l.includes('.bg-primary'))!;
+    expect(primary).toContain('--mj-ic-blue: currentColor;');
+    expect(primary).toContain('--mj-ic-paper: var(--mj-accent);');
+    expect(ICON_COLOUR_CSS).toMatch(/:disabled[^{]*svg\[data-pack="colorful"\] \{ --mj-ic-blue: currentColor;/);
+  });
+
+  test('switching to Colorful and back is live, kept over a reload, and forgets nothing of the icon', () => {
+    document.body.innerHTML = `<button>${uiIcon('layers', 'mine', 'duotone')}</button>`;
+    applyIconPack('colorful', true);
+    const svg = document.querySelector('svg')!;
+    expect(svg.getAttribute('data-pack')).toBe('colorful');
+    expect(svg.getAttribute('class')).toBe('mine');
+    expect(huesOf(svg.innerHTML).size).toBe(3);
+    expect(settingsSnapshot()[ICON_PACK_KEY]).toBe('colorful');
+    document.documentElement.removeAttribute('data-mah-icons');
+    _resetIconPackState();
+    expect(currentIconPack()).toBe('colorful');
+    applyIconPack('duotone', true);
+    expect(huesOf(svg.innerHTML).size).toBe(0);
+    expect(svg.style.fill).toBe('none');
+  });
+
+  const parses = (svg: string) => new DOMParser().parseFromString(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '), 'image/svg+xml').querySelector('parsererror') === null;
+
+  test.each(TONED_PACKS)('%s: every icon in its own tones, all of them known, moving where the others move', (pack) => {
+    const used = new Set<string>();
+    for (const name of UI_ICON_NAMES) {
+      const body = iconBody(name, pack);
+      const tones = [...huesOf(body)];
+      expect(tones.length, name).toBeGreaterThan(0);
+      for (const t of tones) {
+        expect(t.startsWith(`${pack}-`), `${name}: ${t}`).toBe(true);
+        const tone = t.slice(pack.length + 1);
+        expect(PACK_TONES[pack][tone], `${name}: ${t}`).toHaveLength(2);
+        used.add(tone);
+      }
+      expect(body.includes('mj-m'), `${name} motion`).toBe(iconBody(name, 'duotone').includes('mj-m'));
+      expect(body, `${name}: an id would clash with its copies`).not.toMatch(/\bid=|url\(#/);
+      expect(parses(uiIcon(name, '', pack)), name).toBe(true);
+      const [dark, light] = (['dark', 'light'] as const).map((mode) => withLiteralColours(body, mode));
+      expect(dark + light, name).not.toMatch(/var\(|undefined/);
+      // Tiles are white on much the same colour in both; everything else is tuned for each.
+      expect(dark, name).not.toBe(light);
+    }
+    // No tone is left over.
+    expect(Object.keys(PACK_TONES[pack]).filter((t) => !used.has(t))).toEqual([]);
+    expect(iconBody('check', pack)).toContain('pathLength="1"');
+    for (const name of ['chevron', 'chevronUp', 'chevronRight', 'close', 'grip', 'dots', 'moreVertical'] as const) expect(huesOf(iconBody(name, pack)).size, name).toBe(1);
+  });
+
+  test('each of the four draws in its own way', () => {
+    expect(iconBody('folder', 'pastel')).toContain('fill-opacity=".42"');
+    expect(iconBody('folder', 'warm')).toContain('translate(1.3 1.3)');
+    expect(iconBody('folder', 'jewel')).toContain('clip-path: polygon(');
+    expect(packSvgAttrs('jewel').strokeLinecap).toBe('butt');
+    expect(iconBody('folder', 'squircle')).toContain('rx="4.8"');
+  });
+
+  test('Solid’s layers are three, inside the frame', () => {
+    // A joined path that went on from where the one before it began put the lowest one below the icon.
+    expect(iconBody('layers', 'solid')).toContain('M4.7 15.9l7.3 4');
+    expect(iconBody('layers', 'solid')).not.toMatch(/zm/);
+  });
+
+  test('Squircle puts tools and places on tiles, and nothing that only steers', () => {
+    for (const name of UI_ICON_NAMES) expect(iconBody(name, 'squircle').includes('mj-tile'), name).toBe(name in TILES);
+    for (const name of ['folder', 'mail', 'layers', 'settings', 'search', 'trash', 'code', 'palette', 'tImage', 'tButton', 'history', 'data'] as const) expect(name in TILES, name).toBe(true);
+    const steers = UI_ICON_NAMES.filter((n) => /^(chevron|arrow|grip|close|dots?$|more|check|plus|minus|undo|redo|move|spinner|align|text|pad|radius|v(Top|Middle|Bottom))/.test(n));
+    expect(steers.length).toBeGreaterThan(35);
+    expect(steers.filter((n) => n in TILES)).toEqual([]);
+    for (const [i, mode] of (['dark', 'light'] as const).entries()) {
+      for (const [name, hue] of Object.entries(TILES)) {
+        const ink = iconBody(name as 'folder', 'squircle').includes('--mj-ic-squircle-ink') ? 'ink' : 'paper';
+        expect(contrastRatio(PACK_TONES.squircle[hue][i], PACK_TONES.squircle[ink][i]), `${name} ${mode}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  /** What lines and bare shapes are drawn in; washes, plates and shaded sides lie under or beside them. */
+  const CARRIES: Record<TonedPack, (tone: string) => boolean> = {
+    pastel: (t) => !t.endsWith('-wash'),
+    warm: (t) => t === 'ink' || t.endsWith('-brush'),
+    squircle: (t) => ['quiet', 'tint', 'go', 'hot', 'warm', 'bloom'].includes(t),
+    jewel: (t) => t !== 'glint' && !t.endsWith('-deep'),
+  };
+  test.each(TONED_PACKS)('%s stands out from every theme’s panels', (pack) => {
+    for (const t of listThemes()) {
+      for (const [tone, colours] of Object.entries(PACK_TONES[pack]).filter(([tone]) => CARRIES[pack](tone))) {
+        // Jewel's amber only ever fills whole shapes, with their shaded side.
+        const least = t.mode === 'dark' ? 3 : pack === 'jewel' && tone === 'amber' ? 1.6 : 2.4;
+        for (const ground of ['--mj-bg', '--mj-canvas']) expect(contrastRatio(colours[t.mode === 'dark' ? 0 : 1], t.vars[ground]), `${t.id} ${tone} on ${ground}`).toBeGreaterThanOrEqual(least);
+      }
+    }
+  });
+
+  test('the four packs’ colours: a set for dark and one for light, one ink on a button, red for an error', () => {
+    const [dark, light] = ['html {\n', 'html[data-mjml-theme="light"] {\n'].map((head) => ICON_COLOUR_CSS.slice(ICON_COLOUR_CSS.lastIndexOf(head)).split('\n}')[0]);
+    const line = (pack: string, has: string) => ICON_COLOUR_CSS.split('\n').find((l) => l.includes(`svg[data-pack="${pack}"]`) && l.includes(has))!;
+    for (const pack of TONED_PACKS) {
+      for (const [tone, [d, l]] of Object.entries(PACK_TONES[pack])) {
+        expect(dark).toContain(`--mj-ic-${pack}-${tone}: ${d};`);
+        expect(light).toContain(`--mj-ic-${pack}-${tone}: ${l};`);
+      }
+      for (const state of ['.bg-primary', ':disabled']) {
+        const own = line(pack, state);
+        expect(own).toContain('currentColor');
+        expect(own, `${pack} ${state}`).not.toMatch(/#[0-9a-f]{3}/i);
+        for (const tone of Object.keys(PACK_TONES[pack])) expect(own).toContain(`--mj-ic-${pack}-${tone}: `);
+      }
+      expect(line(pack, 'data-level="error"')).toContain(`--mj-ic-${pack}-orange: var(--mj-ic-${pack}-red);`);
+      expect(iconBody('alert', pack)).toContain(`--mj-ic-${pack}-orange`);
+      expect(ICON_COLOUR_CSS).toContain(`html[data-mah-icons="${pack}"] file-tree-container`);
+    }
+  });
+
+  test('all nine packs switch live, one after another, and each is kept over a reload', () => {
+    document.body.innerHTML = `<button>${uiIcon('trash', 'mine', 'duotone')}</button>`;
+    const svg = document.querySelector('svg')!;
+    for (const pack of PACK_IDS) {
+      applyIconPack(pack, true);
+      expect(document.querySelector('svg')).toBe(svg);
+      expect([svg.getAttribute('data-pack'), svg.getAttribute('class'), svg.getAttribute('stroke-linecap')]).toEqual([pack, 'mine', packSvgAttrs(pack).strokeLinecap]);
+      const fresh = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      fresh.innerHTML = iconBody('trash', pack);
+      expect(svg.innerHTML).toBe(fresh.innerHTML);
+      expect(svg.querySelector('.mj-m')).toBeTruthy();
+      document.documentElement.removeAttribute('data-mah-icons');
+      _resetIconPackState();
+      expect(currentIconPack()).toBe(pack);
+      expect(settingsSnapshot()[ICON_PACK_KEY]).toBe(pack);
+    }
   });
 
   test('persists under mahmail.* prefix so Settings snapshot includes it and restore works', () => {
@@ -116,7 +308,7 @@ describe('Whole-app switchable icon packs', () => {
     off();
   });
 
-  test('exported email HTML is byte-identical across all 4 icon packs', () => {
+  test('exported email HTML is byte-identical across all 9 icon packs', () => {
     const sample = `
       <head><style>.lead { color: #222222; font-size: 16px; }</style></head>
       <body width="600">
@@ -130,6 +322,7 @@ describe('Whole-app switchable icon packs', () => {
         </box>
       </body>
     `;
+    expect(PACK_IDS).toHaveLength(9);
     const outputs = PACK_IDS.map((pack) => {
       applyIconPack(pack, false);
       return compileMahSource(sample, { path: 'emails/Welcome.mah', host: { readFile: () => undefined } as any }).html;
@@ -140,7 +333,7 @@ describe('Whole-app switchable icon packs', () => {
     }
   });
 
-  test('no @lucide/svelte imports remain in select components and command palette exposes all 4 icon packs', () => {
+  test('no @lucide/svelte imports remain in select components and command palette exposes the first 5 icon packs', () => {
     const selectDir = path.resolve(__dirname, '../../src/lib/components/ui/select');
     for (const file of fs.readdirSync(selectDir)) {
       if (!file.endsWith('.svelte')) continue;
@@ -149,7 +342,7 @@ describe('Whole-app switchable icon packs', () => {
     }
 
     const ids = new Set(CATALOG.map((c) => c.id));
-    for (const id of ['app.iconPack', 'app.iconPack.duotone', 'app.iconPack.line', 'app.iconPack.solid', 'app.iconPack.sharp']) {
+    for (const id of ['app.iconPack', 'app.iconPack.duotone', 'app.iconPack.line', 'app.iconPack.solid', 'app.iconPack.sharp', 'app.iconPack.colorful', 'app.iconPack.pastel', 'app.iconPack.warm', 'app.iconPack.squircle', 'app.iconPack.jewel']) {
       expect(ids.has(id), id).toBe(true);
     }
   });

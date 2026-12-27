@@ -9,12 +9,12 @@ const ID = 'mj-hint';
 const CSS = `
 #${ID} {
   position: fixed; z-index: 3100; left: 50%; bottom: 44px; translate: -50% 0; pointer-events: none;
-  display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 32px); padding: 7px 12px; border-radius: 9px;
-  background: var(--mj-bg-2, #2d353b); color: var(--mj-fg, #d3c6aa); box-shadow: 0 0 0 1px var(--mj-line-2, #475258), 0 6px 20px rgb(0 0 0 / .28);
-  font: 500 12px/1.3 var(--mj-font, system-ui, sans-serif); white-space: nowrap; font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 32px); padding: 7px 12px;
+  font: 500 12px/1.3 var(--mj-font-ui, system-ui, sans-serif); white-space: nowrap; font-variant-numeric: tabular-nums;
   --mj-from: 6px; animation: mj-pop var(--mj-mid, .18s) var(--mj-ease, ease-out);
 }
-#${ID} kbd { min-width: 20px; padding: 2px 6px; border-radius: 5px; background: var(--mj-bg-3, #3d484d); font: inherit; text-align: center; }
+/* With a window open it stands under it, on the status bar: never on the window's last row. */
+#${ID}[data-low] { bottom: 8px; }
 #${ID} .mj-hint-keys { display: flex; gap: 3px; }
 /* A message there moves up for it. */
 .mjws-toasts { transition: translate var(--mj-mid, .18s) var(--mj-ease, ease-out); }
@@ -22,6 +22,9 @@ body.${ID}-on .mjws-toasts:not([data-place="top"]) { translate: 0 -42px; }
 `;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+let watch: ReturnType<typeof setInterval> | undefined;
+
+const windowOpen = () => [...document.querySelectorAll<HTMLElement>('.gjs-mdl-container, [aria-modal="true"]')].some((el) => el.style.display !== 'none');
 
 export function showHint(text: string, { keys = [], ms = 1400 }: { keys?: string[]; ms?: number } = {}): void {
   if (typeof document === 'undefined') return;
@@ -45,10 +48,16 @@ export function showHint(text: string, { keys = [], ms = 1400 }: { keys?: string
     keys.forEach((k) => (box.appendChild(document.createElement('kbd')).textContent = k));
   }
   (document.fullscreenElement || document.body).appendChild(el);
+  // A window may open while it shows: what it teaches is often just that.
+  const place = () => (windowOpen() ? el.setAttribute('data-low', '') : el.removeAttribute('data-low'));
+  place();
+  clearInterval(watch);
+  watch = setInterval(place, 100);
   const { body } = document;
   body.classList.add(`${ID}-on`);
   clearTimeout(timer);
   timer = setTimeout(() => {
+    clearInterval(watch);
     leave(el, { transform: 'translateY(4px)' }, 140);
     body.classList.remove(`${ID}-on`);
   }, ms);

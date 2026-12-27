@@ -17,6 +17,6 @@
       <Button variant={reopen ? 'secondary' : 'primary'} icon="folder" disabled={!onPickFolder} onclick={() => onPickFolder?.()}>{reopen ? 'Choose another folder…' : 'Choose a folder…'}</Button>
       <Button title="Keep projects inside this browser (no folder on disk). You can still export them." onclick={onBrowserStorage}>Use browser storage</Button>
     </div>
-    {#if !onPickFolder}<p class="mt-4 text-xs text-fg-3">Folder access needs a Chromium browser (Chrome, Edge, Brave, Arc).</p>{/if}
+    {#if !onPickFolder}<p class="mt-4 text-xs text-fg-2">Folder access needs a Chromium browser (Chrome, Edge, Brave, Arc).</p>{/if}
   </div>
 </main>

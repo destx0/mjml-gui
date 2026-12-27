@@ -20,7 +20,7 @@
 
 {#each groups as g (g.id)}
   <section aria-label={g.label} data-group={g.id}>
-    <h3 class="px-3 pb-1 pt-2.5 font-semibold" title={g.title}>{g.label}</h3>
+    <h3 data-ds="label" class="px-3 pb-1 pt-2.5" title={g.title}>{g.label}</h3>
     {#if g.id === 'code'}
       <div class="flex flex-wrap gap-1 px-3 pt-0.5">
         {#each g.items as item (item.id)}<Element {item} {previews} {drawn} look="chip" first={item.id === first} />{/each}

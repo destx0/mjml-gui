@@ -475,12 +475,12 @@
     bind:this={dialog}
     role="dialog"
     aria-label="Search and commands"
-    class="palette flex h-fit w-full flex-col overflow-hidden rounded-xl bg-popover shadow-[0_0_0_1px_var(--mj-line-2),var(--mj-shadow),0_24px_64px_rgb(0_0_0/0.35)]"
+    class="palette flex h-fit w-full flex-col overflow-hidden"
     style="max-width:{width}px">
     <div class="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-line px-4">
       {#if levels.length}
         {#each levels as lv, n (n)}
-          <button type="button" tabindex="-1" class="truncate-1 max-w-[240px] shrink-0 rounded-md bg-raised-2 px-2 py-0.5 text-base text-fg hover:bg-hover" title="Back (Esc)" onclick={back}>{lv.step.title}</button>
+          <button type="button" tabindex="-1" class="truncate-1 max-w-[240px] shrink-0 rounded-md bg-raised-2 px-2 py-0.5 text-xs text-fg hover:bg-hover" title="Back (Esc)" onclick={back}>{lv.step.title}</button>
         {/each}
       {:else}
         <Icon name="search" size={18} class="text-fg-3" />
@@ -488,6 +488,7 @@
       <input
         bind:this={field}
         bind:value={text}
+        data-ds="bare"
         oninput={reset}
         type="text"
         role="combobox"
@@ -500,9 +501,9 @@
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
-        class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-lg text-fg outline-none! placeholder:text-fg-3" />
+        class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-lg text-fg outline-none! " />
       {#if busy}<Icon name="spinner" size={15} class="animate-spin text-fg-3" />{/if}
-      {#if mode === '%' && !level && rows.length}<span class="shrink-0 text-sm text-fg-3 tabular">{plural(rows.length, 'line')}</span>{/if}
+      {#if mode === '%' && !level && rows.length}<span class="shrink-0 text-xs text-fg-3 tabular">{plural(rows.length, 'line')}</span>{/if}
     </div>
 
     <div
@@ -514,10 +515,10 @@
       style="max-height:min({p.paletteRows * rowH + 40}px, calc(100vh - {top} - 120px))"
       onscroll={onScroll}>
       {#each shown as row, n (n)}
-        {#if row.heading}<div data-heading class="truncate-1 px-3 pb-1 pt-3 text-xs font-medium text-fg-3">{row.heading}</div>{/if}
+        {#if row.heading}<div data-heading data-ds="label" class="truncate-1 px-3 pb-1 pt-3">{row.heading}</div>{/if}
         <PaletteRow {row} id="mah-palette-{n}" selected={n === Math.min(index, rows.length - 1)} dense={p.paletteDense} starred={canStar(row) && favs.includes(row.item.id)} onstar={canStar(row) ? () => star(row) : undefined} onpick={() => run(row)} onhover={() => ((touched = true), (index = n))} onactions={() => actions(row)} />
       {:else}
-        <div class="px-3 pb-6 pt-7 text-center text-base text-fg-3" data-empty>{empty}</div>
+        <div class="px-3 pb-6 pt-7 text-center text-xs text-fg-3" data-empty>{empty}</div>
       {/each}
     </div>
 
@@ -525,7 +526,7 @@
       <div class="flex h-8 shrink-0 items-center justify-between gap-4 border-t border-line px-4 text-xs text-fg-3">
         <span class="truncate-1">{level ? '' : modeInfo.label}</span>
         <span class="flex shrink-0 items-center gap-3.5">
-          {#each hint as [k, what] (what)}<span class="flex items-center gap-1.5"><kbd class="font-sans text-fg-2">{k}</kbd>{what}</span>{/each}
+          {#each hint as [k, what] (what)}<span class="flex items-center gap-1.5"><kbd>{k}</kbd>{what}</span>{/each}
         </span>
       </div>
     {/if}

@@ -3,8 +3,8 @@
  *
  * Works on every page in the SPA (Projects, Editor, Studio, PNG Fixer,
  * Compatibility Guide, Send Test). Brings together:
- *   - 5 Structural Looks (with rich visual mini-previews + optional suggested palette button)
- *   - 4 Switchable Icon Packs (with real sample icons rendered in each pack's style)
+ *   - 8 Structural Looks (each pictured in its own tokens + optional suggested palette button)
+ *   - 9 Switchable Icon Packs (with real sample icons rendered in each pack's style)
  *   - 28 Omarchy Color Palettes (with Dark/Light filter, keyboard nav, live hover preview)
  * All three filter live via fuzzy search; Esc/backdrop reverts uncommitted previews.
  */
@@ -34,241 +34,102 @@ const CSS = `
 }
 .mjtp-modal {
   width: min(660px, 100%); max-height: min(680px, calc(100vh - 40px));
-  display: flex; flex-direction: column;
-  border-radius: var(--mj-r-lg, 12px); overflow: hidden;
-  background: var(--mj-bg); color: var(--mj-fg);
-  border: var(--mj-border-w, 1px) solid var(--mj-line-2);
-  box-shadow: var(--mj-elevation-lg, var(--mj-shadow));
-  font: 12px/1.4 var(--mj-font-ui, var(--mj-font));
+  display: flex; flex-direction: column; overflow: hidden;
+  font: 12px/1.4 var(--mj-font-ui);
   animation: mj-rise .22s var(--mj-ease);
 }
 .mjtp-modal *, .mjtp-modal *::before, .mjtp-modal *::after { box-sizing: border-box; }
-.mjtp-head {
-  display: flex; align-items: center; gap: 10px;
-  padding: 13px 14px 11px 18px;
-  border-bottom: 1px solid var(--mj-line);
-}
-.mjtp-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--mj-fg); }
+.mjtp-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px; border-bottom: 1px solid var(--mj-line); }
+.mjtp-title { margin: 0; font-size: 14px; color: var(--mj-fg); }
 .mjtp-active-pill {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 2px 8px; border-radius: 999px;
-  background: var(--mj-accent-soft); color: var(--mj-fg);
-  font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: var(--ds-round);
+  background: var(--mj-accent-soft); color: var(--mj-fg); font-size: 12px; font-weight: 600;
 }
 .mjtp-spacer { flex: 1; }
 .mjtp-close {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--mj-r-sm, 6px);
-  background: none; color: var(--mj-fg-2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; width: var(--ds-ctl); height: var(--ds-ctl); padding: 0; border: 0;
+  border-radius: var(--ds-r-ctl); background: none; color: var(--mj-fg-2); cursor: pointer;
 }
-.mjtp-close:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mjtp-close:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 .mjtp-close svg { width: 15px; height: 15px; }
 
-.mjtp-controls {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 10px 18px;
-  border-bottom: 1px solid var(--mj-line);
-  background: var(--mj-bg);
-}
-.mjtp-search-wrap {
-  position: relative; flex: 1; min-width: 180px;
-  display: flex; align-items: center;
-}
-.mjtp-search-ico {
-  position: absolute; left: 9px; display: inline-flex; color: var(--mj-fg-3); pointer-events: none;
-}
+.mjtp-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 18px; border-bottom: 1px solid var(--mj-line); }
+.mjtp-search-wrap { position: relative; flex: 1; min-width: 180px; display: flex; align-items: center; }
+.mjtp-search-ico { position: absolute; left: 9px; display: inline-flex; color: var(--mj-fg-3); pointer-events: none; }
 .mjtp-search-ico svg { width: 14px; height: 14px; }
-.mjtp-search {
-  width: 100%; height: 30px; padding: 0 10px 0 30px;
-  border: 1px solid var(--mj-line-2); border-radius: var(--mj-r-sm, 7px);
-  background: var(--mj-input); color: var(--mj-fg);
-  font: 12px var(--mj-font-ui, var(--mj-font)); outline: none;
-}
-.mjtp-search::placeholder { color: var(--mj-fg-3); }
-.mjtp-search:focus { border-color: var(--mj-accent); box-shadow: 0 0 0 1px var(--mj-accent); }
+.mjtp-search { width: 100%; height: var(--ds-ctl); padding: 0 10px 0 30px; color: var(--mj-fg); font: 12px var(--mj-font-ui); }
 
-.mjtp-seg {
-  display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--mj-r-sm, 7px);
-  background: var(--mj-bg-2); border: 1px solid var(--mj-line);
-}
-.mjtp-seg button {
-  height: 24px; padding: 0 9px; border: 0; border-radius: var(--mj-r-xs, 5px);
-  background: none; color: var(--mj-fg-2); font: 500 12px/1 var(--mj-font-ui, var(--mj-font));
-  cursor: pointer; white-space: nowrap;
-}
-.mjtp-seg button:hover { color: var(--mj-fg); }
-.mjtp-seg button[aria-pressed="true"] {
-  background: var(--mj-accent); color: var(--mj-accent-fg); font-weight: 600;
-}
+.mjtp-seg { display: inline-flex; height: var(--ds-ctl); }
+.mjtp-seg button { height: 100%; padding: 0 9px; font: 500 12px/1 var(--mj-font-ui); cursor: pointer; white-space: nowrap; }
 
-.mjtp-body {
-  flex: 1; min-height: 0; overflow: auto;
-  padding: 12px 18px 16px;
-  display: flex; flex-direction: column; gap: 14px;
-  scrollbar-width: thin; scrollbar-color: var(--mj-scroll) transparent;
-}
-.mjtp-sec { display: flex; flex-direction: column; gap: 7px; }
+.mjtp-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 18px 16px; display: flex; flex-direction: column; gap: 16px; }
+.mjtp-sec { display: flex; flex-direction: column; gap: 8px; }
 .mjtp-sec[hidden] { display: none; }
-.mjtp-sec-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-}
-.mjtp-sec-label {
-  font-size: 11px; font-weight: 600; color: var(--mj-fg-3); letter-spacing: 0.03em; text-transform: uppercase;
-}
-.mjtp-suggest-btn {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
-  border-radius: var(--mj-r-xs, 5px); border: 1px solid var(--mj-line-2);
-  background: var(--mj-bg-2); color: var(--mj-fg-2); font: 500 11px/1 var(--mj-font-ui, var(--mj-font));
-  cursor: pointer;
-}
-.mjtp-suggest-btn:hover { border-color: var(--mj-accent); color: var(--mj-fg); }
+.mjtp-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--ds-ctl-sm); }
+.mjtp-suggest-btn { display: inline-flex; align-items: center; gap: 4px; height: var(--ds-ctl-sm); padding: 0 8px; font: 500 12px/1 var(--mj-font-ui); cursor: pointer; }
 .mjtp-suggest-btn[hidden] { display: none; }
 
-/* Look selector strip */
-.mjtp-looks {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px;
+/* A card to choose: one paint for Looks, icon packs and palettes (data-ds="option"). */
+.mjtp-looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.mjtp-icons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mjtp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
+.mjtp-look-card, .mjtp-icon-card, .mjtp-card {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 8px; text-align: left; font: 12px/16px var(--mj-font-ui); cursor: pointer;
 }
-.mjtp-look-card {
-  display: flex; flex-direction: column; gap: 5px;
-  padding: 7px; border-radius: var(--mj-r-md, 8px); text-align: left; cursor: pointer;
-  background: var(--mj-bg-2); color: var(--mj-fg);
-  border: 1.5px solid var(--mj-line); transition: border-color .1s, background .1s;
-}
-.mjtp-look-card:hover, .mjtp-look-card:focus-visible { border-color: var(--mj-accent); outline: none; }
-.mjtp-look-card[data-selected="true"] { border-color: var(--mj-accent); box-shadow: 0 0 0 1px var(--mj-accent-soft-2); }
+.mjtp-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mjtp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mjtp-mode { flex: none; color: var(--mj-fg-2); font-size: 11px; }
+.mjtp-check { flex: none; display: none; color: var(--mj-accent); }
+[data-selected="true"] > .mjtp-meta > .mjtp-check { display: inline-flex; }
+.mjtp-check svg { width: 14px; height: 14px; }
+
+/* A Look's picture: a heading, a choice, a field and the main button, in that Look's own values (data-look-preview). */
 .mjtp-look-pv {
-  position: relative; height: 34px; width: 100%; overflow: hidden;
-  background: var(--mj-canvas); border: 1px solid var(--mj-line-2);
-  display: flex; flex-direction: column; padding: 4px; gap: 3px;
+  display: grid; grid-template-rows: 14px 13px; gap: 6px; padding: 7px; overflow: hidden; border-radius: var(--ds-r-in);
+  background: var(--mj-bg); box-shadow: inset 0 0 0 var(--ds-line-w) var(--mj-line-2);
 }
-.mjtp-look-pv-bar { display: flex; align-items: center; gap: 3px; }
-.mjtp-look-pv-tab { font-size: 8px; line-height: 1; padding: 2px 4px; color: var(--mj-fg); background: var(--mj-active); }
-.mjtp-look-pv-body { flex: 1; display: flex; gap: 3px; align-items: center; }
-.mjtp-look-pv-in { flex: 1; height: 9px; background: var(--mj-bg-2); border: 1px solid var(--mj-line-2); }
-.mjtp-look-pv-btn { width: 16px; height: 9px; background: var(--mj-accent); }
-/* Per-look miniature visual traits */
-.mjtp-look-pv[data-pv="classic"] { border-radius: 5px; }
-.mjtp-look-pv[data-pv="classic"] :is(.mjtp-look-pv-tab, .mjtp-look-pv-in, .mjtp-look-pv-btn) { border-radius: 3px; }
-.mjtp-look-pv[data-pv="glass"] { border-radius: 9px; box-shadow: inset 0 1px 0 rgba(255,255,255,.22); background: color-mix(in srgb, var(--mj-bg-2) 78%, var(--mj-accent) 12%); }
-.mjtp-look-pv[data-pv="glass"] :is(.mjtp-look-pv-tab, .mjtp-look-pv-in, .mjtp-look-pv-btn) { border-radius: 6px; }
-.mjtp-look-pv[data-pv="tactile"] { border-radius: 7px; }
-.mjtp-look-pv[data-pv="tactile"] .mjtp-look-pv-in { border-radius: 4px; box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
-.mjtp-look-pv[data-pv="tactile"] .mjtp-look-pv-btn { border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1px 2px rgba(0,0,0,.35); }
-.mjtp-look-pv[data-pv="swiss"] { border-radius: 0; border-width: 1.5px; border-color: var(--mj-fg-3); }
-.mjtp-look-pv[data-pv="swiss"] :is(.mjtp-look-pv-tab, .mjtp-look-pv-in, .mjtp-look-pv-btn) { border-radius: 0; }
-.mjtp-look-pv[data-pv="swiss"] .mjtp-look-pv-tab { background: transparent; border-bottom: 2px solid var(--mj-accent); padding: 1px 2px; font-weight: 700; }
-.mjtp-look-pv[data-pv="terminal"] { border-radius: 1px; font-family: var(--mj-mono); }
-.mjtp-look-pv[data-pv="terminal"] :is(.mjtp-look-pv-in, .mjtp-look-pv-btn) { border-radius: 1px; }
-.mjtp-look-pv[data-pv="terminal"] .mjtp-look-pv-tab { background: transparent; color: var(--mj-accent); padding: 0; font-weight: 700; }
-.mjtp-look-name { font-size: 11px; font-weight: 600; color: var(--mj-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mjtp-look-pv > span { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; }
+.mjtp-look-aa { font: var(--ds-h-weight) 13px/14px var(--ds-h-font); letter-spacing: var(--ds-h-track); color: var(--mj-fg); }
+.mjtp-look-seg { display: flex; gap: min(1px, var(--ds-seg-gap)); padding: min(1px, var(--ds-seg-pad)); border-radius: min(5px, var(--ds-r-ctl)); background: var(--ds-seg); box-shadow: var(--ds-seg-shadow); }
+.mjtp-look-seg i { width: 15px; height: 11px; border-radius: min(4px, var(--ds-seg-r)); }
+.mjtp-look-seg i + i { box-shadow: var(--ds-seg-rule); }
+.mjtp-look-seg .is-on { background: var(--ds-sheen), var(--ds-seg-on); box-shadow: var(--ds-seg-on-shadow); }
+.mjtp-look-in { flex: 1; height: 13px; border-radius: min(5px, var(--ds-r-ctl)); background: var(--ds-field); box-shadow: var(--ds-field-shadow); }
+.mjtp-look-btn { width: 24px; height: 13px; border-radius: min(5px, var(--ds-r-ctl)); background: var(--ds-sheen), var(--ds-main); box-shadow: var(--ds-main-shadow); }
 
-/* Icon pack selector strip */
-.mjtp-icons {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px;
-}
-.mjtp-icon-card {
-  display: flex; flex-direction: column; gap: 6px;
-  padding: 8px 9px; border-radius: var(--mj-r-md, 8px); text-align: left; cursor: pointer;
-  background: var(--mj-bg-2); color: var(--mj-fg);
-  border: 1.5px solid var(--mj-line); transition: border-color .1s, background .1s;
-}
-.mjtp-icon-card:hover, .mjtp-icon-card:focus-visible { border-color: var(--mj-accent); outline: none; }
-.mjtp-icon-card[data-selected="true"] { border-color: var(--mj-accent); box-shadow: 0 0 0 1px var(--mj-accent-soft-2); }
-.mjtp-icon-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--mj-fg); }
+.mjtp-icon-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .mjtp-icon-row svg { width: 15px; height: 15px; flex: none; }
-.mjtp-icon-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.mjtp-icon-name { font-size: 11.5px; font-weight: 600; color: var(--mj-fg); }
+.mjtp-empty { grid-column: 1 / -1; padding: 20px 0; text-align: center; color: var(--mj-fg-2); }
 
-.mjtp-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px; align-content: start;
-}
-.mjtp-empty {
-  grid-column: 1 / -1; padding: 20px 0; text-align: center; color: var(--mj-fg-3);
-}
-
-.mjtp-card {
-  position: relative; display: flex; flex-direction: column; gap: 8px;
-  padding: 10px 11px; border-radius: var(--mj-r-md, 9px); text-align: left; cursor: pointer;
-  background: var(--mj-bg-2); color: var(--mj-fg);
-  border: 1.5px solid var(--mj-line);
-  transition: border-color .1s, background .1s, transform .1s;
-}
-.mjtp-card:hover, .mjtp-card:focus-visible {
-  border-color: var(--mj-accent); background: var(--mj-input-hover); outline: none;
-}
-.mjtp-card[data-selected="true"] {
-  border-color: var(--mj-accent);
-  box-shadow: 0 0 0 1px var(--mj-accent-soft-2);
-}
-
-.mjtp-preview {
-  display: flex; align-items: stretch; height: 26px; border-radius: var(--mj-r-xs, 5px); overflow: hidden;
-  border: 1px solid rgba(128, 128, 128, 0.22);
-}
+.mjtp-preview { display: flex; align-items: stretch; height: 26px; border-radius: var(--ds-r-in); overflow: hidden; }
 .mjtp-pv-canvas { flex: 1.3; display: flex; align-items: center; gap: 4px; padding: 0 7px; }
 .mjtp-pv-panel { flex: 1.7; display: flex; align-items: center; justify-content: space-between; padding: 0 7px; }
-.mjtp-pv-bar { height: 5px; width: 22px; border-radius: 3px; }
-.mjtp-pv-accent { height: 7px; width: 18px; border-radius: 3px; }
+.mjtp-pv-bar { height: 5px; width: 22px; border-radius: min(3px, var(--ds-r-in)); }
+.mjtp-pv-accent { height: 7px; width: 18px; border-radius: min(3px, var(--ds-r-in)); }
 .mjtp-pv-dots { display: inline-flex; gap: 3px; align-items: center; }
 .mjtp-pv-dot { width: 6px; height: 6px; border-radius: 50%; }
 
-.mjtp-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.mjtp-name {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; font-weight: 600; color: var(--mj-fg);
-}
-.mjtp-mode {
-  flex: none; padding: 1px 6px; border-radius: var(--mj-r-xs, 4px);
-  background: var(--mj-bg); color: var(--mj-fg-3);
-  border: 1px solid var(--mj-line);
-  font-size: 11px; font-weight: 500;
-}
-.mjtp-check {
-  flex: none; display: inline-flex; color: var(--mj-accent);
-}
-.mjtp-check svg { width: 14px; height: 14px; }
-
 .mjtp-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 18px;
-  border-top: 1px solid var(--mj-line);
-  background: var(--mj-bg); color: var(--mj-fg-3); font-size: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px;
+  border-top: 1px solid var(--mj-line); color: var(--mj-fg-2); font-size: 12px;
 }
 .mjtp-foot-actions { display: flex; gap: 8px; }
-.mjtp-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  height: 28px; padding: 0 12px; border-radius: var(--mj-r-sm, 6px); cursor: pointer;
-  border: 1px solid var(--mj-line-2); background: var(--mj-bg-2); color: var(--mj-fg);
-  font: 500 12px/1 var(--mj-font-ui, var(--mj-font));
-}
-.mjtp-btn:hover { background: var(--mj-bg-3); }
-.mjtp-btn-primary {
-  background: var(--mj-accent); border-color: transparent; color: var(--mj-accent-fg); font-weight: 600;
-}
-.mjtp-btn-primary:hover { background: var(--mj-accent-2); }
+.mjtp-btn { display: inline-flex; align-items: center; justify-content: center; height: var(--ds-ctl); padding: 0 12px; font: 500 12px/1 var(--mj-font-ui); cursor: pointer; }
+.mjtp-btn-primary { font-weight: 600; }
 
 /* Settings inline row */
-.mjtp-setting-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 8px 10px; border-radius: var(--mj-r-sm, 7px);
-  background: var(--mj-bg-2); border: 1px solid var(--mj-line-2);
-}
+.mjtp-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .mjtp-setting-info { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .mjtp-setting-swatches { display: inline-flex; gap: 2px; flex: none; }
-.mjtp-setting-swatches i {
-  display: inline-block; width: 10px; height: 10px; border-radius: 3px;
-  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28);
-}
+.mjtp-setting-swatches i { display: inline-block; width: 12px; height: 12px; border-radius: var(--ds-r-in); box-shadow: inset 0 0 0 1px var(--mj-line-2); }
 .mjtp-setting-name { font-weight: 600; color: var(--mj-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 540px) {
   .mjtp-grid { grid-template-columns: 1fr; }
-  .mjtp-looks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mjtp-icons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mjtp-looks, .mjtp-icons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .${BACKDROP_CLASS}, .mjtp-modal, .mjtp-card, .mjtp-look-card, .mjtp-icon-card { animation: none; transition: none; }
+  .${BACKDROP_CLASS}, .mjtp-modal { animation: none; }
 }
 `;
 
@@ -283,6 +144,20 @@ export function ensureThemePickerStyles() {
 type FilterMode = 'all' | 'dark' | 'light';
 
 let closeOpenPicker: (() => void) | null = null;
+
+/** The name of a card, what it says beside it, and the check it shows once chosen. */
+function cardMeta(name: string, aside?: HTMLElement): HTMLElement {
+  const meta = document.createElement('span');
+  meta.className = 'mjtp-meta';
+  const text = document.createElement('span');
+  text.className = 'mjtp-name';
+  text.textContent = name;
+  const check = document.createElement('span');
+  check.className = 'mjtp-check';
+  check.innerHTML = uiIcon('check');
+  meta.append(text, ...(aside ? [aside] : []), check);
+  return meta;
+}
 
 function fixedPreviewIcon(name: IconPackInfo['sample'][number], pack: IconPackId): string {
   return uiIcon(name, '', pack).replace('<svg ', '<svg data-pack-preview="" ');
@@ -349,7 +224,7 @@ export function openThemePicker(): Promise<string | null> {
     const search = document.createElement('input');
     search.type = 'search';
     search.className = 'mjtp-search';
-    search.placeholder = `Search ${themes.length} palettes, 5 looks, 4 icon packs…`;
+    search.placeholder = `Search ${themes.length} palettes, ${LOOKS.length} looks, ${ICON_PACKS.length} icon packs…`;
     search.setAttribute('aria-label', 'Search themes, looks, and icon packs');
     searchWrap.append(searchIco, search);
 
@@ -505,6 +380,7 @@ export function openThemePicker(): Promise<string | null> {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'mjtp-look-card';
+        card.dataset.ds = 'option';
         card.setAttribute('role', 'radio');
         card.dataset.lookId = l.id;
         card.title = `${l.name} — ${l.tagline}`;
@@ -514,17 +390,13 @@ export function openThemePicker(): Promise<string | null> {
 
         const pv = document.createElement('span');
         pv.className = 'mjtp-look-pv';
-        pv.dataset.pv = l.id;
+        pv.dataset.lookPreview = l.id;
         pv.setAttribute('aria-hidden', 'true');
         pv.innerHTML =
-          `<span class="mjtp-look-pv-bar"><span class="mjtp-look-pv-tab">${l.id === 'terminal' ? '[Tab]' : 'Tab'}</span></span>` +
-          `<span class="mjtp-look-pv-body"><span class="mjtp-look-pv-in"></span><span class="mjtp-look-pv-btn"></span></span>`;
+          '<span><b class="mjtp-look-aa">Aa</b><span class="mjtp-look-seg"><i></i><i class="is-on"></i><i></i></span></span>' +
+          '<span><i class="mjtp-look-in"></i><i class="mjtp-look-btn"></i></span>';
 
-        const nm = document.createElement('span');
-        nm.className = 'mjtp-look-name';
-        nm.textContent = l.shortName;
-
-        card.append(pv, nm);
+        card.append(pv, cardMeta(l.shortName));
         card.addEventListener('pointerenter', () => applyLook(l.id, false));
         card.addEventListener('focus', () => applyLook(l.id, false));
         card.addEventListener('click', () => {
@@ -547,6 +419,7 @@ export function openThemePicker(): Promise<string | null> {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'mjtp-icon-card';
+        card.dataset.ds = 'option';
         card.setAttribute('role', 'radio');
         card.dataset.packId = p.id;
         card.title = `${p.name} — ${p.tagline}`;
@@ -559,14 +432,7 @@ export function openThemePicker(): Promise<string | null> {
         row.setAttribute('aria-hidden', 'true');
         row.innerHTML = p.sample.slice(0, 5).map((name) => fixedPreviewIcon(name, p.id)).join('');
 
-        const meta = document.createElement('span');
-        meta.className = 'mjtp-icon-meta';
-        const nm = document.createElement('span');
-        nm.className = 'mjtp-icon-name';
-        nm.textContent = p.name;
-        meta.append(nm);
-
-        card.append(row, meta);
+        card.append(row, cardMeta(p.name));
         card.addEventListener('pointerenter', () => applyIconPack(p.id, false));
         card.addEventListener('focus', () => applyIconPack(p.id, false));
         card.addEventListener('click', () => {
@@ -599,6 +465,7 @@ export function openThemePicker(): Promise<string | null> {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'mjtp-card';
+        card.dataset.ds = 'option';
         card.setAttribute('role', 'option');
         card.dataset.themeId = t.id;
         const isSel = t.id === selectedId;
@@ -634,24 +501,10 @@ export function openThemePicker(): Promise<string | null> {
         pvPanel.append(pvAccent, pvDots);
         pv.append(pvCanvas, pvPanel);
 
-        const meta = document.createElement('div');
-        meta.className = 'mjtp-meta';
-        const name = document.createElement('span');
-        name.className = 'mjtp-name';
-        name.textContent = t.name;
         const mode = document.createElement('span');
         mode.className = 'mjtp-mode';
         mode.textContent = t.mode === 'dark' ? 'Dark' : 'Light';
-        meta.append(name, mode);
-        if (t.id === initialId) {
-          const chk = document.createElement('span');
-          chk.className = 'mjtp-check';
-          chk.title = 'Current theme';
-          chk.innerHTML = uiIcon('check');
-          meta.append(chk);
-        }
-
-        card.append(pv, meta);
+        card.append(pv, cardMeta(t.name, mode));
         card.addEventListener('pointerenter', () => preview(t));
         card.addEventListener('focus', () => preview(t));
         card.addEventListener('click', () => commit(t.id));

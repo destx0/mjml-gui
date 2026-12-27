@@ -183,7 +183,7 @@ export function openConditions(editor: Editor, o: { add?: boolean; code?: string
 
 export const CONDITIONS_CSS = `
 .mah-cond-item { display: grid; grid-template-columns: minmax(0, 1fr) 24px; gap: 6px; align-items: start; padding-bottom: 12px; border-bottom: 1px solid var(--mj-line, rgba(127,127,127,.2)); }
-.mah-cond-item > .mah-cond-name, .mah-cond-item > .mah-cond-code { height: 26px; padding: 0 8px; border: 1px solid var(--mj-line-2, rgba(255,255,255,.12)); border-radius: 5px; background: var(--mj-input, rgba(0,0,0,.2)); color: var(--mj-fg); font: inherit; min-width: 0; }
+.mah-cond-item > .mah-cond-name, .mah-cond-item > .mah-cond-code { height: var(--ds-ctl); padding: 0 8px; color: var(--mj-fg); font: inherit; min-width: 0; }
 .mah-cond-item > .mah-cond-code, .mah-cond-item > .${CLS}-cond, .mah-cond-item > .mah-cond-mode { grid-column: 1; }
 .mah-cond-item .${CLS}-cond-row { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) 24px; }
 .mah-cond-item .${CLS}-cond-row > .${CLS}-cond-var { grid-column: auto; }

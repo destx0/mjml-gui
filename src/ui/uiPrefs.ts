@@ -9,7 +9,7 @@ const FONTS: Record<AppPreferences['uiFont'], string> = {
   theme: '',
   system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   humanist: '"Segoe UI", Seravek, "Gill Sans Nova", Ubuntu, Calibri, "DejaVu Sans", source-sans-pro, sans-serif',
-  mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  mono: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 };
 
 export function uiPrefsCss(p: AppPreferences): string {
@@ -31,7 +31,7 @@ export function uiPrefsCss(p: AppPreferences): string {
   if (!p.uiMotion)
     out.push('*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: .001ms !important; animation-delay: 0s !important; scroll-behavior: auto !important; }');
   if (p.uiScrollbars !== 'thin')
-    out.push(`html .ui, html .ui *, html .mhw *, html .gjs-editor-cont * { scrollbar-width: ${p.uiScrollbars === 'hidden' ? 'none' : 'auto'} !important; }`);
+    out.push(`html[data-mjml-theme] * { scrollbar-width: ${p.uiScrollbars === 'hidden' ? 'none' : 'auto'} !important; }`);
   if (p.uiFocusRings) out.push(':is(button, a, input, textarea, select, [tabindex], [role="button"]):focus { outline: 2px solid var(--mj-accent) !important; outline-offset: 1px; }');
   if (p.editorProblemsInline === 'off') out.push('.mjml-lens-msg::after { display: none !important; } .mjml-lens-line { background: none !important; }');
   if (p.editorProblemsInline === 'errors') out.push(':is(.mjml-lens-msg--warning, .mjml-lens-msg--info)::after { display: none !important; } .mjml-lens-line--warning { background: none !important; }');

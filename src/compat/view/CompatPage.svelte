@@ -11,6 +11,8 @@
   import AppHeader from '../../ui/kit/AppHeader.svelte';
   import Button from '../../ui/kit/Button.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
+  import PageBody from '../../ui/kit/PageBody.svelte';
+  import PageRail from '../../ui/kit/PageRail.svelte';
   import SearchField from '../../ui/kit/SearchField.svelte';
   import Segmented from '../../ui/kit/Segmented.svelte';
   import Select from '../../ui/kit/Select.svelte';
@@ -63,7 +65,7 @@
 
   let searchEl = $state<HTMLInputElement>();
   let listEl = $state<HTMLElement>();
-  let detailEl = $state<HTMLElement>();
+  let detailEl = $state<HTMLElement | null>();
 
   /** Rows drawn above and below those on screen. */
   const SPARE = 8;
@@ -252,7 +254,7 @@
 <div class="ui page-overlay grid-cols-[minmax(0,1fr)]" data-page="compat" role="dialog" aria-label="Compatibility" data-detail-open={showDetail || undefined}>
   <AppHeader title="Compatibility" icon="guide" {onHome} {onMenu} {onClose}>
     {#snippet center()}
-      <SearchField bind:el={searchEl} bind:value={input} hint="/" aria-label="Search features" placeholder="Search a property, tag or unit: gap, <video>, rem, :hover" />
+      <SearchField bind:el={searchEl} bind:value={input} hint="/" aria-label="Search features" placeholder="Search gap, <video>, rem" />
     {/snippet}
     {#snippet actions()}
       <Popover.Root bind:open={inboxesOpen}>
@@ -266,9 +268,9 @@
           {/snippet}
         </Popover.Trigger>
         <Popover.Content align="end" class="w-64 gap-0 p-1.5" aria-label="Your inboxes">
-          <p class="px-2 pb-1.5 pt-1 text-xs text-fg-3">Verdicts and code markers use these.</p>
+          <p class="px-2 pb-1.5 pt-1 text-2xs text-fg-2">Verdicts and code markers use these.</p>
           {#each KEY_FAMILIES as fam (fam)}
-            <div class="flex h-8 items-center justify-between rounded-md px-2 hover:bg-hover">
+            <div class="flex items-center justify-between px-2" data-ds="row">
               <span class="flex items-center gap-2.5 {families.includes(fam) ? 'text-fg' : 'text-fg-2'}">
                 <FamilyIcon family={fam} size={18} class={families.includes(fam) ? '' : 'opacity-50 grayscale'} />{familyName(fam)}
               </span>
@@ -280,9 +282,9 @@
     {/snippet}
   </AppHeader>
 
-  <div class="grid min-h-0 grid-cols-[minmax(300px,360px)_minmax(0,1fr)] max-[760px]:grid-cols-1">
-    <aside class="flex min-h-0 flex-col border-r border-line-2 bg-chrome max-[760px]:border-r-0 {showDetail ? 'max-[760px]:hidden' : ''}">
-      <div class="grid gap-2 px-3 pb-2 pt-3">
+  <div class="flex min-h-0">
+    <PageRail label="Features" width="list" class="flex flex-col overflow-hidden p-0 max-[760px]:w-full max-[760px]:border-r-0 {showDetail ? 'max-[760px]:hidden' : ''}">
+      <div class="grid gap-2 p-2 pb-1">
         <Segmented
           stretch
           label="Show"
@@ -298,11 +300,11 @@
         </div>
       </div>
 
-      <div class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-line pl-[18px] pr-3 text-xs text-fg-3 tabular">
+      <div class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-line pl-4.5 pr-2 text-2xs text-fg-3 tabular">
         <span class="flex min-w-0 items-center gap-1.5">
           <span class="truncate-1">{countText}</span>
           {#if breaks}
-            <button type="button" class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--mj-danger)_16%,transparent)] pl-2 pr-1.5 font-medium text-danger" title="Show every inbox again" onclick={() => ((breaks = ''), showRow('nearest'))}>
+            <button type="button" class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-danger/15 pl-2 pr-1.5 font-medium text-danger" title="Show every inbox again" onclick={() => ((breaks = ''), showRow('nearest'))}>
               fail in {familyName(breaks)}<Icon name="close" size={11} />
             </button>
           {:else if filtered}
@@ -314,7 +316,7 @@
             {#each families as fam (fam)}
               <button
                 type="button"
-                class="grid size-6 place-items-center rounded-md hover:bg-hover aria-pressed:bg-[color-mix(in_srgb,var(--mj-danger)_24%,transparent)] {breaks && breaks !== fam ? 'opacity-40 hover:opacity-100' : ''}"
+                class="grid size-6 place-items-center rounded-md hover:bg-hover aria-pressed:bg-danger/25 {breaks && breaks !== fam ? 'opacity-40 hover:opacity-100' : ''}"
                 aria-label="Only features that fail in {familyName(fam)}"
                 aria-pressed={breaks === fam}
                 title={breaks === fam ? 'Show every inbox again' : `Only features that fail in ${familyName(fam)}`}
@@ -324,7 +326,7 @@
         {/if}
       </div>
 
-      <div bind:this={listEl} bind:clientHeight={listH} onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)} class="min-h-0 flex-1 overflow-auto px-1.5 pb-4 pt-1.5" role="listbox" aria-label="Features">
+      <div bind:this={listEl} bind:clientHeight={listH} onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)} class="min-h-0 flex-1 overflow-auto p-2 pb-4" role="listbox" aria-label="Features">
         {#if failed}
           <p class="px-3 py-5 text-fg-3">Couldn’t load the support data. Check the connection and open the page again.</p>
         {:else if !data}
@@ -340,9 +342,10 @@
                   aria-posinset={at + 1}
                   aria-setsize={shown.length}
                   data-slug={f.slug}
+                  data-ds="row"
                   tabindex={f === current ? 0 : -1}
                   style:top="{at * rowH}px"
-                  class="absolute grid w-full scroll-my-1.5 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2.5 py-1.5 text-left hover:bg-hover aria-selected:bg-active"
+                  class="absolute grid w-full scroll-my-1.5 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2.5 py-1.5 text-left"
                   onclick={() => pick(f)}
                   {@attach context(() => [
                     titled(f.title, 'guide'),
@@ -351,8 +354,8 @@
                     { label: 'Copy its name', icon: 'copy', run: () => navigator.clipboard?.writeText(f.title) },
                   ])}>
                   <span class="min-w-0">
-                    <span class="truncate-1 block text-fg">{f.title}{#if hitCount(f) > 1}<span class="text-fg-3 tabular"> · {hitCount(f)}×</span>{/if}</span>
-                    <span class="truncate-1 block text-xs text-fg-3">{(f.description || CATEGORY_LABEL[f.category] || '').replace(/`/g, '')}</span>
+                    <span class="truncate-1 block">{f.title}{#if hitCount(f) > 1}<span class="text-fg-3 tabular"> · {hitCount(f)}×</span>{/if}</span>
+                    <span class="truncate-1 block text-2xs text-fg-3">{(f.description || CATEGORY_LABEL[f.category] || '').replace(/`/g, '')}</span>
                   </span>
                   <FamilyMarks feature={f} {families} />
                 </button>
@@ -365,15 +368,15 @@
           {/if}
         {/if}
       </div>
-    </aside>
+    </PageRail>
 
-    <main bind:this={detailEl} data-detail class="min-w-0 overflow-auto bg-ground px-11 pb-16 pt-8 max-[760px]:px-4 max-[760px]:pt-4 {showDetail ? '' : 'max-[760px]:hidden'}">
+    <PageBody bind:el={detailEl} data-detail class={showDetail ? '' : 'max-[760px]:hidden'}>
       {#if current}
         {#if narrow.current}
           <Button variant="ghost" icon="arrowLeft" class="-ml-2 mb-3" onclick={backToList}>All results</Button>
         {/if}
         <FeatureDetail feature={current} {families} {targets} group={groups.find((g) => g.feature.slug === current.slug)} />
       {/if}
-    </main>
+    </PageBody>
   </div>
 </div>

@@ -30,7 +30,7 @@ function depthClass(depth: number) {
 
 const CSS = `
 .mjml-vm-line { background: color-mix(in srgb, var(--mj-override, #d699b6) 8%, transparent); }
-.mjml-vm-active { background: color-mix(in srgb, var(--mj-override, #d699b6) 24%, transparent); border-radius: 3px; }
+.mjml-vm-active { background: color-mix(in srgb, var(--mj-override, #d699b6) 24%, transparent); border-radius: var(--ds-r-in); }
 .mjml-vm-hint::after { color: var(--mj-fg-3, #7a8478); font-style: italic; white-space: pre; pointer-events: none; }
 ${Array.from({ length: DEPTHS }, (_, i) => `.${depthClass(i)} { color: var(${depthVar(i)}) !important; }`).join('\n')}
 `;

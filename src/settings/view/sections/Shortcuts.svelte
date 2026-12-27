@@ -8,6 +8,7 @@
   import Button from '../../../ui/kit/Button.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import Icon from '../../../ui/kit/Icon.svelte';
+  import Kbd from '../../../ui/kit/Kbd.svelte';
   import { CATALOG, commandInfo } from '../../../palette/catalog';
   import { chordKeys, chordText, keyOverrides, keysFor, normalChord, onKeys, resetKeys, setKeys } from '../../../palette/keys';
   import { recordKeys } from '../../../palette/recorder';
@@ -62,17 +63,17 @@
       <Row label={l.title} keywords="shortcut key {l.words} {l.keys.map(chordText).join(' ')} {g.title}" changed={!!own.current[l.id]} dense id="key:{l.id}" menu={() => menuFor(l)}>
         {#if own.current[l.id]}<IconButton icon="reset" size="sm" label="Back to {l.defaults.length ? chordText(l.defaults[0]) : 'no shortcut'}" onclick={() => resetKeys(l.id)} />{/if}
         {#if l.fixed}
-          <span class="flex h-7 items-center gap-2.5 px-1.5" title="This one can’t be changed">
+          <span class="flex h-(--ds-ctl) items-center gap-2.5 px-1.5" title="This one can’t be changed">
             {#each l.keys as k (k)}{@render chord(k)}{/each}
           </span>
         {:else}
           <button
             type="button"
-            class="group/keys flex h-7 min-w-16 items-center justify-end gap-2.5 rounded-md px-1.5 hover:bg-hover"
+            class="group/keys flex h-(--ds-ctl) min-w-16 items-center justify-end gap-2.5 rounded-md px-1.5 hover:bg-hover"
             title="Change the shortcut"
             aria-label="Shortcut for {l.title}: {l.keys.map(chordText).join(' or ') || 'none'}. Change it"
             onclick={() => void recordKeys({ id: l.id, title: l.title, keys: l.defaults })}>
-            {#each l.keys as k (k)}{@render chord(k)}{:else}<span class="flex items-center gap-1 text-sm text-fg-3 opacity-0 transition-opacity group-hover/keys:opacity-100 group-focus-visible/keys:opacity-100"><Icon name="plus" size={13} />Add</span>{/each}
+            {#each l.keys as k (k)}{@render chord(k)}{:else}<span class="flex items-center gap-1 text-xs text-fg-3 opacity-0 transition-opacity group-hover/keys:opacity-100 group-focus-visible/keys:opacity-100"><Icon name="plus" size={13} />Add</span>{/each}
           </button>
         {/if}
       </Row>
@@ -81,5 +82,5 @@
 {/each}
 
 {#snippet chord(k: string)}
-  <span class="flex gap-1">{#each chordKeys(k) as part, n (n)}<kbd class="grid h-5 min-w-5 place-items-center rounded-sm bg-raised-2 px-1.5 font-sans text-2xs text-fg-2">{part}</kbd>{/each}</span>
+  <span class="flex gap-1">{#each chordKeys(k) as part, n (n)}<Kbd>{part}</Kbd>{/each}</span>
 {/snippet}

@@ -1,5 +1,6 @@
 <!-- One section: its title and settings. While searching, hidden when none of its rows match. -->
 <script lang="ts">
+  import PageTitle from '../../ui/kit/PageTitle.svelte';
   import type { SectionContext, SectionSpec } from '../ui';
   import { RowRegistry, provideSection, useSearch } from './search.svelte';
 
@@ -17,6 +18,6 @@
 </script>
 
 <section class="mb-14 last:mb-0" hidden={search.active && !rows.any} aria-label={spec.title} data-settings-section={spec.id} style:scroll-margin-top="28px">
-  <h2 class="mb-5 text-xl font-semibold tracking-tight text-fg" data-section-title>{spec.title}</h2>
+  <PageTitle class="mb-5" data-section-title>{spec.title}</PageTitle>
   <View {ctx} />
 </section>

@@ -7,13 +7,13 @@
   import Button from '../../ui/kit/Button.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
   import Segmented from '../../ui/kit/Segmented.svelte';
+  import PageRail from '../../ui/kit/PageRail.svelte';
   import Switch from '../../ui/kit/Switch.svelte';
-  import { Input } from '$lib/components/ui/input';
   import { cn } from '$lib/utils';
   import type { Align, FixSettings } from '../geometry';
   import { clampSize, isIdentity } from '../geometry';
   import type { Fixer } from '../fixer.svelte';
-  import Glyph from './Glyph.svelte';
+  import Glyph, { GLYPH_MAP } from './Glyph.svelte';
   import NumField from './NumField.svelte';
 
   let { fixer }: { fixer: Fixer } = $props();
@@ -21,7 +21,7 @@
   const s = $derived(fixer.cur);
   const p = $derived(s ? fixer.placeOf(s) : null);
 
-  const PRESETS = [24, 32, 48, 60, 64, 96];
+  const PRESETS = [24, 32, 48, 60, 64, 96].map((v) => ({ value: String(v), label: String(v), title: `${v} × ${v}` }));
   const FITS: { value: FixSettings['fit']; label: string; title: string }[] = [
     { value: 'none', label: '1 : 1', title: 'Keep every pixel as it is and pad with transparency' },
     { value: 'contain', label: 'Contain', title: 'Scale to fit inside, keeping proportions' },
@@ -44,6 +44,11 @@
   const setH = (v: number) => {
     S.h = clampSize(v);
     if (S.link) S.w = S.h;
+    fixer.zoom = 0;
+  };
+  const setSquare = (v: number) => {
+    S.w = S.h = v;
+    S.link = true;
     fixer.zoom = 0;
   };
   const toggleLink = () => {
@@ -69,33 +74,22 @@
 </script>
 
 {#snippet heading(title: string)}
-  <h3 class="mb-3 text-xs font-semibold text-fg">{title}</h3>
+  <h3 class="mb-2.5" data-ds="label">{title}</h3>
 {/snippet}
 
-<aside class="min-h-0 overflow-auto border-l border-border bg-chrome" aria-label="Settings" data-settings>
+<PageRail label="Settings" side="right" width="tools" class="p-0" data-settings>
   <!-- Canvas: every image -->
-  <section class="px-4 pb-5 pt-4" data-section="Canvas">
+  <section class="px-4 pb-4 pt-3.5" data-section="Canvas">
     {@render heading('Canvas')}
     <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
       <NumField letter="W" title="Output width" value={S.w} onchange={setW} />
       <IconButton icon="link" size="sm" label={S.link ? 'Width and height move together' : 'Keep it square'} aria-pressed={S.link} onclick={toggleLink} />
       <NumField letter="H" title="Output height" value={S.h} onchange={setH} />
     </div>
-    <div class="mt-2 grid grid-cols-6 gap-1" role="group" aria-label="Square sizes">
-      {#each PRESETS as v (v)}
-        <button
-          type="button"
-          title="{v} × {v}"
-          aria-pressed={S.w === v && S.h === v}
-          class="h-6 rounded-md text-center text-xs text-fg-2 tabular hover:bg-hover hover:text-fg aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-fg"
-          onclick={() => {
-            S.w = S.h = v;
-            S.link = true;
-            fixer.zoom = 0;
-          }}>{v}</button>
-      {/each}
+    <div class="mt-2">
+      <Segmented stretch size="sm" label="Square sizes" value={S.w === S.h ? String(S.w) : ''} options={PRESETS} onchange={(v) => setSquare(Number(v))} />
     </div>
-    <div class="mt-4">
+    <div class="mt-2">
       <Segmented
         stretch
         label="Fit"
@@ -106,46 +100,42 @@
           fixer.zoom = 0;
         }} />
     </div>
-    <div class="mt-4 flex items-center gap-2" role="group" aria-label="Background">
+    <div class="mt-3.5 flex items-center gap-2.5" role="group" aria-label="Background">
       {#each SWATCHES as sw (sw.value)}
         <button
           type="button"
           title={sw.label}
           aria-label={sw.label}
           aria-pressed={S.bg === sw.value}
-          class="size-6 rounded-full ring-1 ring-border ring-offset-0 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 aria-pressed:ring-offset-chrome"
+          class="ds-swatch"
           style:background={sw.value || 'conic-gradient(#e4e4e4 25%, #fff 0 50%, #e4e4e4 0 75%, #fff 0) 0 0 / 8px 8px'}
           onclick={() => (S.bg = sw.value)}></button>
       {/each}
       <label
         title="Any colour"
-        class="relative size-6 cursor-pointer overflow-hidden rounded-full bg-[conic-gradient(from_180deg,#e67e80,#dbbc7f,#a7c080,#83c092,#7fbbb3,#d699b6,#e67e80)] ring-1 ring-border {customBg
-          ? 'ring-2 ring-primary ring-offset-2 ring-offset-chrome'
-          : ''}">
+        data-selected={customBg || undefined}
+        class="ds-swatch relative cursor-pointer bg-[conic-gradient(from_180deg,#e67e80,#dbbc7f,#a7c080,#83c092,#7fbbb3,#d699b6,#e67e80)]">
         <input type="color" aria-label="Background colour" class="absolute inset-0 cursor-pointer opacity-0" value={customBg ? S.bg : '#ffffff'} oninput={(e) => (S.bg = e.currentTarget.value)} />
       </label>
-      <span class="ml-auto font-mono text-xs text-fg-3">{S.bg ? S.bg.toUpperCase() : 'Transparent'}</span>
+      <span class="ml-auto font-mono text-2xs text-fg-2">{S.bg ? S.bg.toUpperCase() : 'Transparent'}</span>
     </div>
   </section>
 
   <!-- Image: the one shown -->
   {#if s && p}
-    <section class="border-t border-border px-4 pb-5 pt-4" data-section="Image">
+    <section class="border-t border-line px-4 pb-4 pt-3.5" data-section="Image">
       {@render heading('Image')}
-      <div class="grid grid-cols-2 gap-1.5">
-        {#each [{ mode: 'fit', label: 'Fit', glyph: 'fitIn', title: 'Scale to fit inside the canvas (all of it shows)' }, { mode: 'fill', label: 'Fill', glyph: 'fill', title: 'Scale to fill the canvas (the rest is cropped)' }] as const as b (b.mode)}
-          <button
-            type="button"
-            title={b.title}
-            aria-pressed={s.fitTo === b.mode}
-            class="flex h-9 items-center justify-center gap-2 rounded-md bg-secondary text-sm font-medium text-fg-2 transition-colors hover:text-fg aria-pressed:bg-primary-soft aria-pressed:text-primary"
-            onclick={() => fixer.fitTo(s, b.mode)}>
-            <Glyph name={b.glyph} />{b.label}
-          </button>
-        {/each}
-      </div>
+      <Segmented
+        stretch
+        label="Fit this image"
+        value={s.fitTo ?? ''}
+        options={[
+          { value: 'fit', label: 'Fit', icon: 'fitIn', title: 'Scale to fit inside the canvas (all of it shows)' },
+          { value: 'fill', label: 'Fill', icon: 'fillFrame', title: 'Scale to fill the canvas (the rest is cropped)' },
+        ]}
+        onchange={(mode) => fixer.fitTo(s, mode)} />
 
-      <div class="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
+      <div class="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
         <NumField letter="W" title="Image width" value={p.dw} onchange={(v) => fixer.setImageSize(s, v, null)} />
         <IconButton icon="link" size="sm" label="Keep proportions" aria-pressed={S.ratio} onclick={() => (S.ratio = !S.ratio)} />
         <NumField letter="H" title="Image height" value={p.dh} onchange={(v) => fixer.setImageSize(s, null, v)} />
@@ -160,33 +150,27 @@
       </div>
       <div class="mt-1.5 flex gap-0.5">
         {#each [{ g: 'rotL', title: 'Rotate 90° left (Shift + R)', run: () => fixer.transform(s, { rot: s.t.rot - 90 }), on: false }, { g: 'rotR', title: 'Rotate 90° right (R)', run: () => fixer.transform(s, { rot: s.t.rot + 90 }), on: false }, { g: 'flipH', title: 'Flip horizontally', run: () => fixer.transform(s, { fx: !s.t.fx }), on: s.t.fx }, { g: 'flipV', title: 'Flip vertically', run: () => fixer.transform(s, { fy: !s.t.fy }), on: s.t.fy }] as const as t (t.g)}
-          <button
-            type="button"
-            title={t.title}
-            aria-label={t.title}
-            aria-pressed={t.g.startsWith('flip') ? t.on : undefined}
-            class="grid size-7 place-items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg aria-pressed:bg-accent aria-pressed:text-fg"
-            onclick={t.run}><Glyph name={t.g} /></button>
+          <IconButton icon={GLYPH_MAP[t.g]} label={t.title} aria-pressed={t.g.startsWith('flip') ? t.on : undefined} onclick={t.run} />
         {/each}
       </div>
 
       <div class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
-        <div class="grid grid-cols-3 gap-0.5 rounded-md bg-secondary p-1" role="group" aria-label="Align (every image)">
+        <div class="grid grid-cols-3 rounded-md p-0.5 [background:var(--ds-seg)] [box-shadow:var(--ds-seg-shadow)]" role="group" aria-label="Align (every image)">
           {#each ALIGN_NAMES as name, i (name)}
             <button
               type="button"
               title="{name} (every image)"
               aria-label={name}
               aria-pressed={alignOn(i)}
-              class="group/a grid size-5 place-items-center rounded-sm hover:bg-hover"
+              class="group/a grid size-6 place-items-center rounded-sm hover:bg-hover"
               onclick={() => fixer.align((i % 3) as Align, Math.floor(i / 3) as Align)}>
-              <span class={cn('size-1.5 rounded-full bg-fg-3 transition-all group-hover/a:bg-fg-2', alignOn(i) && 'size-2.5 rounded-[3px] bg-primary group-hover/a:bg-primary')}></span>
+              <span class={cn('size-1.5 rounded-full bg-fg-3 group-hover/a:bg-fg-2', alignOn(i) && 'size-2.5 rounded-sm bg-primary group-hover/a:bg-primary')}></span>
             </button>
           {/each}
         </div>
         <div class="grid gap-1">
-          <NumField letter="X" title="Left offset" value={p.x} onchange={(v) => fixer.moveTo(s, { x: v })} class={s.moved ? 'border-primary/60' : ''} />
-          <NumField letter="Y" title="Top offset" value={p.y} onchange={(v) => fixer.moveTo(s, { y: v })} class={s.moved ? 'border-primary/60' : ''} />
+          <NumField letter="X" title="Left offset" value={p.x} onchange={(v) => fixer.moveTo(s, { x: v })} class={s.moved ? '[--ds-field-shadow:inset_0_0_0_1px_var(--mj-accent)]' : ''} />
+          <NumField letter="Y" title="Top offset" value={p.y} onchange={(v) => fixer.moveTo(s, { y: v })} class={s.moved ? '[--ds-field-shadow:inset_0_0_0_1px_var(--mj-accent)]' : ''} />
         </div>
       </div>
 
@@ -203,23 +187,23 @@
   {/if}
 
   <!-- Export -->
-  <section class="border-t border-border px-4 pb-5 pt-4" data-section="Export">
+  <section class="border-t border-line px-4 pb-4 pt-3.5" data-section="Export">
     {@render heading('Export')}
-    <label class="relative flex items-center" title={'{name}, {w} and {h} are filled in for each file'}>
-      <Input
+    <label data-ds="field" class="flex h-(--ds-field-h) items-center" title={'{name}, {w} and {h} are filled in for each file'}>
+      <input
         aria-label="File name"
         spellcheck="false"
-        class="pr-11 font-mono text-xs"
+        class="h-full min-w-0 flex-1 pl-2 font-mono text-2xs"
         value={S.pattern}
         oninput={(e) => (S.pattern = e.currentTarget.value)}
         onchange={(e) => {
           if (!e.currentTarget.value.trim()) S.pattern = '{name}-{w}x{h}';
         }} />
-      <span class="pointer-events-none absolute right-2.5 font-mono text-xs text-fg-3">.png</span>
+      <span class="pr-2 font-mono text-2xs text-fg-3">.png</span>
     </label>
-    <div class="mt-2 grid">
+    <div class="mt-2 grid gap-0.5">
       {#each [{ key: 'x2', label: 'Also export @2x', tip: `Also save a ${S.w * 2} × ${S.h * 2} copy of each image, for high-density screens` }, { key: 'trim', label: 'Trim transparent edges', tip: 'Cut fully transparent rows and columns off each source first, so sizes and alignment use the visible pixels' }, { key: 'crisp', label: 'Crisp enlarging', tip: 'Nearest-neighbour when enlarging, for pixel art and tiny icons (shrinking and free angles are always smooth)' }] as const as row (row.key)}
-        <div class="flex h-8 items-center justify-between" title={row.tip}>
+        <div class="flex h-(--ds-row) items-center justify-between" title={row.tip}>
           <span class="text-fg-2">{row.label}</span>
           <Switch
             label={row.label}
@@ -235,4 +219,4 @@
       {/each}
     </div>
   </section>
-</aside>
+</PageRail>

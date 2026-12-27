@@ -1,7 +1,7 @@
 /**
  * Styles for the 3-dock editor workbench (Left, Right, Bottom), the unified
  * 4-edge Blender-style icon rail, drag-and-drop overlays, and structural Look
- * adaptations across all 28 palettes and 5 Looks.
+ * adaptations across every palette and Look.
  */
 
 export const DOCK_STYLE_ATTR = 'data-mjml-dock-css';
@@ -70,7 +70,7 @@ export const DOCK_CSS = `
   border-top: var(--mj-border-w, 1px) solid var(--mj-line);
   background: var(--mj-bg);
   color: var(--mj-fg);
-  font: 12px/16px var(--mj-font-ui, var(--mj-font));
+  font: 12px/16px var(--mj-font-ui);
   overflow: hidden;
 }
 .mjf-panel-host.mjf-bottom[hidden] { display: none !important; }
@@ -94,15 +94,14 @@ export const DOCK_CSS = `
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: var(--mj-r-sm, 5px);
+  border-radius: var(--ds-r-in);
   background: none;
   color: var(--mj-fg-3);
   cursor: pointer;
 }
 .mjf-status-bottom-toggle svg { width: 14px; height: 14px; }
-.mjf-status-bottom-toggle:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mjf-status-bottom-toggle:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 .mjf-status-bottom-toggle[aria-pressed="true"] { color: var(--mj-accent); }
-.mjf-status-bottom-toggle:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .mjf-status-full > .mjf-status-lenses > .mjf-status-bottom-toggle { display: none; }
 .mjf-status-toggle[data-reopen="true"] {
   color: var(--mj-accent);
@@ -216,52 +215,38 @@ export const DOCK_CSS = `
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: var(--mj-r-sm, 5px);
+  border-radius: var(--ds-r-ctl);
   background: none;
-  color: var(--mj-fg-3);
+  color: var(--mj-fg-2);
   cursor: pointer;
-  transition: color var(--mj-fast, .12s), background-color var(--mj-fast, .12s);
+  transition: color var(--ds-fast), background-color var(--ds-fast);
 }
 .mj-dock-rail :is(.mj-dock-rail-tool, .mj-dock-rail-acts > button) svg { width: 15px; height: 15px; pointer-events: none; }
-.mj-dock-rail :is(.mj-dock-rail-tool, .mj-dock-rail-acts > button):hover { background: var(--mj-hover); color: var(--mj-fg); }
-.mj-dock-rail :is(.mj-dock-rail-tool, .mj-dock-rail-acts > button):focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.mj-dock-rail :is(.mj-dock-rail-tool, .mj-dock-rail-acts > button):hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 .mj-dock-rail .mj-dock-rail-acts > button[aria-pressed="true"] { background: var(--mj-active); color: var(--mj-accent); }
 
-.mj-dock-rail[data-edge="left"] { padding: 4px 0 4px 3px; }
-.mj-dock-rail[data-edge="right"] { padding: 4px 3px 4px 0; }
-.mj-dock-rail[data-edge="top"] { padding: 3px 4px 0; }
-.mj-dock-rail[data-edge="bottom"] { padding: 0 4px 3px; }
+/* A key among keys, the same on every edge: nothing leans on the panel beside it. */
+.mj-dock-rail[aria-orientation="vertical"] { padding: 4px 2px; }
+.mj-dock-rail[aria-orientation="horizontal"] { padding: 2px 4px; }
 
 .mj-dock-rail-btn {
   position: relative;
   flex: none;
   display: grid;
   place-items: center;
-  width: 29px;
+  width: 28px;
   height: 28px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--mj-fg-3);
+  color: var(--mj-fg-2);
   cursor: pointer;
-  transition: color var(--mj-fast, .12s), background-color var(--mj-fast, .12s), opacity var(--mj-mid, .18s);
+  transition: color var(--ds-fast), background-color var(--ds-fast), opacity var(--ds-mid);
 }
-.mj-dock-rail[aria-orientation="horizontal"] .mj-dock-rail-btn {
-  width: 32px;
-  height: 29px;
-}
-.mj-dock-rail[data-edge="left"] .mj-dock-rail-btn { border-radius: var(--mj-r-sm, 4px) 0 0 var(--mj-r-sm, 4px); }
-.mj-dock-rail[data-edge="right"] .mj-dock-rail-btn { border-radius: 0 var(--mj-r-sm, 4px) var(--mj-r-sm, 4px) 0; }
-.mj-dock-rail[data-edge="top"] .mj-dock-rail-btn { border-radius: var(--mj-r-sm, 4px) var(--mj-r-sm, 4px) 0 0; }
-.mj-dock-rail[data-edge="bottom"] .mj-dock-rail-btn { border-radius: 0 0 var(--mj-r-sm, 4px) var(--mj-r-sm, 4px); }
 
 .mj-dock-rail-btn > svg { width: 16px; height: 16px; pointer-events: none; }
-.mj-dock-rail-btn:hover { color: var(--mj-fg); background: var(--mj-hover); }
-.mj-dock-rail-btn[aria-selected="true"] {
-  background: var(--mj-bg);
-  color: var(--mj-accent);
-}
-.mj-dock-rail-btn:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.mj-dock-rail-btn:hover { color: var(--mj-fg); background: var(--ds-row-hover); }
+.mj-dock-rail-btn[aria-selected="true"] { background: var(--ds-sheen), var(--ds-rail-on); color: var(--ds-rail-on-ink); }
 .mj-dock-rail-btn[data-dragging="true"] { opacity: 0.45; }
 
 /* Insertion mark while reordering within a rail */
@@ -270,7 +255,7 @@ export const DOCK_CSS = `
   content: '';
   position: absolute;
   background: var(--mj-accent);
-  border-radius: 1px;
+  border-radius: min(1px, var(--ds-r-in));
   pointer-events: none;
   z-index: 2;
 }
@@ -293,15 +278,15 @@ export const DOCK_CSS = `
   bottom: 1px;
   min-width: 12px;
   padding: 0 2px;
-  border-radius: 3px;
+  border-radius: var(--ds-r-in);
   background: var(--mj-canvas);
   color: var(--mj-accent);
-  font: 700 9.5px/11px var(--mj-font);
+  font: 700 10px/11px var(--mj-font-ui);
   font-variant-numeric: tabular-nums;
   text-align: center;
   pointer-events: none;
 }
-.mj-dock-rail-btn[aria-selected="true"] > .mj-dock-rail-badge { background: var(--mj-bg); }
+.mj-dock-rail-btn[aria-selected="true"] > .mj-dock-rail-badge { background: none; }
 .mj-dock-rail-badge:empty { display: none; }
 
 /* ---------- Drag-and-drop dock overlays ---------- */
@@ -337,21 +322,21 @@ html.mjml-dock-dragging .mj-dock-dropzones { display: block; }
   inset: 4px;
   z-index: 5;
   border: 2px dashed var(--mj-accent);
-  border-radius: var(--mj-r-md, 8px);
+  border-radius: var(--ds-r-pop);
   background: color-mix(in srgb, var(--mj-accent) 10%, transparent);
   pointer-events: none;
 }
 .mj-dock-dropzone--left {
   top: 8px; bottom: 8px; left: 8px; width: 84px;
-  border-radius: var(--mj-r-md, 8px);
+  border-radius: var(--ds-r-pop);
 }
 .mj-dock-dropzone--right {
   top: 8px; bottom: 8px; right: 8px; width: 84px;
-  border-radius: var(--mj-r-md, 8px);
+  border-radius: var(--ds-r-pop);
 }
 .mj-dock-dropzone--bottom {
   left: max(104px, calc(${LEFT} + ${DOCK_L} + 12px)); right: max(104px, calc(${VIEWS} + ${DOCK_R} + 12px)); bottom: 8px; height: 72px;
-  border-radius: var(--mj-r-md, 8px);
+  border-radius: var(--ds-r-pop);
 }
 .mj-dock-dropzone.is-over {
   border-style: solid;
@@ -360,12 +345,12 @@ html.mjml-dock-dragging .mj-dock-dropzones { display: block; }
 }
 .mj-dock-dropzone-pill {
   padding: 4px 10px;
-  border-radius: var(--mj-r-sm, 5px);
+  border-radius: var(--ds-r-ctl);
   background: var(--mj-bg);
   color: var(--mj-fg);
   border: 1px solid var(--mj-line-2);
-  font: 600 11px/1.2 var(--mj-font-ui, var(--mj-font));
-  box-shadow: var(--mj-elevation-sm, 0 1px 4px rgb(0 0 0 / .2));
+  font: 600 11px/1.2 var(--mj-font-ui);
+  box-shadow: var(--mj-elevation-sm);
   pointer-events: none;
 }
 .mj-dock-dropzone.is-over > .mj-dock-dropzone-pill {
@@ -382,7 +367,7 @@ html.mjml-dock-dragging .mj-dock-dropzones { display: block; }
   overflow: auto;
   padding: 6px;
   gap: 2px;
-  font: 12px/17px var(--mj-font-ui, var(--mj-font));
+  font: 12px/17px var(--mj-font-ui);
 }
 .mj-problems-panel > button {
   flex: none;
@@ -391,7 +376,6 @@ html.mjml-dock-dragging .mj-dock-dropzones { display: block; }
   font: inherit;
   text-align: left;
 }
-.mj-problems-panel > button:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
 .mj-problems-empty {
   padding: 16px 12px;
   color: var(--mj-fg-3);
@@ -404,18 +388,7 @@ html[data-mah-look="glass"] .mj-dock-body {
   background: var(--mj-glass-bg, var(--mj-bg));
   backdrop-filter: blur(14px);
 }
-html[data-mah-look="glass"] .mj-dock-rail-btn[aria-selected="true"] {
-  background: var(--mj-glass-bg, var(--mj-bg));
-}
-html[data-mah-look="tactile"] .mj-dock-rail-btn[aria-selected="true"] {
-  box-shadow: var(--mj-elevation-sm);
-}
 html[data-mah-look="swiss"] .mjf-bottom { border-top: 1.5px solid var(--mj-line-2); }
-html[data-mah-look="swiss"] .mj-dock-rail-btn { border-radius: 0 !important; }
-html[data-mah-look="swiss"] .mj-dock-rail-btn[aria-selected="true"] {
-  box-shadow: inset 0 0 0 1px var(--mj-line-2);
-}
-html[data-mah-look="terminal"] .mj-dock-rail-btn { border-radius: 0 !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .mj-dock-rail-btn, .mj-dock-rail-tool, .mj-dock-dropzone, .mj-left-split-grip::after { transition: none; }

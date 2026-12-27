@@ -54,7 +54,7 @@
     {#each groups as g (g.id)}
       <button
         type="button"
-        class={['flex-none border-b-2 pb-1.5 pt-1 text-[11px] hover:text-fg', here === g.id ? 'border-primary text-fg' : 'border-transparent text-fg-2']}
+        class={['flex-none border-b-2 pb-1.5 pt-1 text-3xs hover:text-fg', here === g.id ? 'border-primary text-fg' : 'border-transparent text-fg-2']}
         aria-current={here === g.id ? 'true' : undefined}
         title={g.title}
         data-jump={g.id}
@@ -66,7 +66,7 @@
 <div class="relative min-h-0 flex-1 overflow-y-auto pb-3" bind:this={body} onscroll={look} onwheel={() => (asked = undefined)}>
   {#each groups as g (g.id)}
     <section aria-label={g.label} data-group={g.id}>
-      <h3 class="px-3 pb-1.5 pt-2.5 font-semibold" title={g.title}>{g.label}</h3>
+      <h3 data-ds="label" class="px-3 pb-1.5 pt-2.5" title={g.title}>{g.label}</h3>
       {#if g.items[0].component}
         <div class="columns-[104px] gap-2.5 px-3">
           {#each g.items as item (item.id)}<Element {item} {previews} {drawn} look="picture" first={item.id === first} />{/each}

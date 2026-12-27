@@ -8,6 +8,8 @@
   import { KEY_FAMILIES, alternativeFor, allSupport, caniemailUrl, compatData, familyName, noteText, platformName, tierInfo, verdict } from '../data';
   import type { IssueGroup } from '../diagnose';
   import { CODE_COLOR, CODE_LABEL, TIER_COLOR, TIER_MARK } from '../ui';
+  import Button from '../../ui/kit/Button.svelte';
+  import PageTitle from '../../ui/kit/PageTitle.svelte';
   import FamilyIcon from './FamilyIcon.svelte';
   import Mark from './Mark.svelte';
   import Rich from './Rich.svelte';
@@ -96,7 +98,7 @@
             <span class="plat is-{s.code}" title={tip(s)}>
               <Mark kind={s.code} size={12} class="self-center" />
               <span class="name">{platformName(s.platform)}</span>
-              {#if catchy(s.code) && s.notes.length}<sup class="text-[11px] leading-none">{s.notes.join(',')}</sup>{/if}
+              {#if catchy(s.code) && s.notes.length}<sup class="text-3xs leading-none">{s.notes.join(',')}</sup>{/if}
             </span>
           {/each}
           {#each r.notes as x (x)}
@@ -109,7 +111,7 @@
 {/snippet}
 
 <article class="max-w-[740px]">
-  <h1 class="text-2xl font-semibold tracking-tight text-balance text-fg">{f.title}</h1>
+  <PageTitle level={1}>{f.title}</PageTitle>
   <p class="mt-0.5 text-fg-3">{type}{f.tested ? ` · tested ${f.tested.slice(0, 7)}` : ''}</p>
   {#if f.description}<p class="mt-2 max-w-[68ch] text-fg-2"><Rich text={f.description} /></p>{/if}
 
@@ -160,14 +162,11 @@
   {#if others.length}
     <h2 class="sec">
       Other clients
-      <small class="text-xs font-normal text-fg-3">{othersFailing ? `${othersFailing} of ${others.length} fail somewhere` : `${others.length} clients`}</small>
+      <small class="font-sans text-xs font-normal text-fg-3">{othersFailing ? `${othersFailing} of ${others.length} fail somewhere` : `${others.length} clients`}</small>
     </h2>
     {#if otherRows.length}{@render clients(otherRows, true)}{/if}
     {#if othersFolded.length && !unfold}
-      <button type="button" class="mt-1.5 -ml-2 inline-flex h-7 items-center gap-1 rounded-md px-2 text-sm text-fg-2 hover:bg-hover hover:text-fg" onclick={() => (unfold = true)}>
-        {othersFolded.length} more client{othersFolded.length === 1 ? '' : 's'}, all working
-        <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
-      </button>
+      <Button variant="ghost" icon="chevron" class="mt-1.5 -ml-2" onclick={() => (unfold = true)}>{othersFolded.length} more client{othersFolded.length === 1 ? '' : 's'}, all working</Button>
     {/if}
   {/if}
 
@@ -201,7 +200,6 @@
     gap: 12px;
     margin: 32px 0 8px;
     font-size: 14px;
-    font-weight: 600;
     color: var(--mj-fg);
   }
   .plat {
@@ -220,5 +218,5 @@
     text-decoration-thickness: 1.5px;
     text-decoration-color: color-mix(in srgb, var(--mj-danger) 60%, transparent);
   }
-  .plat.is-u { color: var(--mj-fg-3); opacity: 0.7; }
+  .plat.is-u { color: var(--mj-fg-3); }
 </style>
